@@ -12,6 +12,7 @@ const phoneLandscape = window.matchMedia("(pointer: coarse) and (orientation: la
 let viewW = VIEW_WIDTH;
 let viewH = VIEW_HEIGHT;
 let pixelRatio = 1;
+let cssUnit = 1; // сколько единиц экрана в одном CSS-пикселе (для мини-карты и полосы босса)
 let groundCache = null;
 let groundKey = "";
 
@@ -33,16 +34,19 @@ export function resizeCanvas() {
     canvas.width = Math.round(rect.width * deviceRatio);
     canvas.height = Math.round(rect.height * deviceRatio);
     pixelRatio = canvas.height / viewH;
+    cssUnit = deviceRatio / pixelRatio;
     return;
   }
   const panelWidth = wrap.parentElement.clientWidth;
   const height = wrap.clientHeight;
   if (!panelWidth || !height) return;
   let width = panelWidth;
-  let scale = height / VIEW_HEIGHT;
+  // Сколько единиц карты видно по высоте: на больших картах кампании — меньше, танки крупнее.
+  const visibleHeight = (game.map && game.map.viewHeight) || VIEW_HEIGHT;
+  let scale = height / visibleHeight;
   if (game.map) {
     // Стараемся заполнить ширину картой; если карта уже вся по ширине — поле уже панели.
-    const fit = height / VIEW_HEIGHT;
+    const fit = height / visibleHeight;
     scale = Math.min(Math.max(panelWidth / game.map.width, fit), fit * MAX_DESKTOP_ZOOM);
     width = Math.min(panelWidth, Math.round(game.map.width * scale));
   }
@@ -52,6 +56,7 @@ export function resizeCanvas() {
   canvas.width = Math.round(width * deviceRatio);
   canvas.height = Math.round(height * deviceRatio);
   pixelRatio = canvas.height / viewH;
+  cssUnit = deviceRatio / pixelRatio;
 }
 
 export function cameraView() {
@@ -183,6 +188,8 @@ function buildGround() {
     g.ellipse(x, y, 3 + random() * 5, 2 + random() * 3, random() * Math.PI, 0, Math.PI * 2);
     g.fill();
   }
+  drawRoads(g, map);
+  drawDecor(g, map);
   const showBases = game.modeDef.teamBased || game.modeDef.id === "flags4";
   if (showBases) {
     game.usedBases.forEach((base, team) => {
@@ -196,6 +203,87 @@ function buildGround() {
   g.lineWidth = 3;
   g.strokeRect(6, 6, map.width - 12, map.height - 12);
   return groundCache;
+}
+
+function drawRoads(g, map) {
+  if (!map.roads) return;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  for (const pass of [{ color: map.theme.roadEdge, extra: 10 }, { color: map.theme.road, extra: 0 }]) {
+    for (const road of map.roads) {
+      g.strokeStyle = pass.color;
+      g.lineWidth = road.width - 30 + pass.extra;
+      g.beginPath();
+      road.path.forEach((point, index) => (index ? g.lineTo(point.x, point.y) : g.moveTo(point.x, point.y)));
+      g.stroke();
+    }
+  }
+  // Колея посреди дороги.
+  g.setLineDash([18, 22]);
+  g.strokeStyle = "rgba(60,44,24,.35)";
+  g.lineWidth = 4;
+  for (const road of map.roads) {
+    for (const side of [-14, 14]) {
+      g.beginPath();
+      road.path.forEach((point, index) => {
+        const next = road.path[Math.min(index + 1, road.path.length - 1)];
+        const previous = road.path[Math.max(index - 1, 0)];
+        const dx = next.x - previous.x;
+        const dy = next.y - previous.y;
+        const length = Math.hypot(dx, dy) || 1;
+        const x = point.x - dy / length * side;
+        const y = point.y + dx / length * side;
+        if (index) g.lineTo(x, y);
+        else g.moveTo(x, y);
+      });
+      g.stroke();
+    }
+  }
+  g.setLineDash([]);
+}
+
+function drawDecor(g, map) {
+  if (!map.decor) return;
+  for (const item of map.decor) {
+    if (item.kind === "bush") {
+      const color = map.theme.bush[Math.floor(item.tone * map.theme.bush.length)];
+      g.fillStyle = "rgba(0,0,0,.14)";
+      g.beginPath();
+      g.ellipse(item.x + 3, item.y + 4, item.size, item.size * 0.7, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = color;
+      for (const [ox, oy, scale] of [[-0.45, 0.1, 0.65], [0.45, 0.1, 0.65], [0, -0.2, 0.75]]) {
+        g.beginPath();
+        g.arc(item.x + ox * item.size, item.y + oy * item.size, item.size * scale, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else {
+      const color = map.theme.flowers[Math.floor(item.tone * map.theme.flowers.length)];
+      g.fillStyle = color;
+      for (let index = 0; index < 5; index += 1) {
+        const angle = index * 1.3 + item.tone * 6;
+        g.beginPath();
+        g.arc(item.x + Math.cos(angle) * item.size * 0.6, item.y + Math.sin(angle) * item.size * 0.6, 2.2, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+}
+
+function drawZones() {
+  for (const zone of game.zones) {
+    ctx.beginPath();
+    ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,.07)";
+    ctx.fill();
+    ctx.setLineDash([14, 10]);
+    ctx.lineDashOffset = -game.elapsed * 20;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = zone.color;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    toonText(zone.label, zone.x, zone.y + 7, 20, "#ffffff", 900);
+  }
 }
 
 function drawGround() {
@@ -214,8 +302,125 @@ function drawGround() {
   }
 }
 
-function drawWalls() {
+function drawTree(obstacle) {
+  const cx = obstacle.x + obstacle.w / 2;
+  const cy = obstacle.y + obstacle.h / 2;
+  const r = obstacle.w * 0.78;
+  const tone = obstacle.tone || 0;
+  const base = tone < 0.33 ? "#2f7d3f" : tone < 0.66 ? "#3b8f45" : "#2b6e45";
+  const light = tone < 0.33 ? "#58b05a" : tone < 0.66 ? "#69c063" : "#4f9e63";
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.beginPath();
+  ctx.ellipse(cx + 6, cy + 9, r, r * 0.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonCircle(cx, cy, r, base, 3);
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.25, cy - r * 0.28, r * 0.52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.22)";
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.38, cy - r * 0.42, r * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawRock(obstacle) {
+  const { x, y, w, h } = obstacle;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 5, y + 7, w, h);
+  toonRect(x, y, w, h, Math.min(w, h) * 0.38, "#8d9298");
+  ctx.save();
+  toonPath(x, y, w, h, Math.min(w, h) * 0.38);
+  ctx.clip();
+  ctx.fillStyle = "rgba(255,255,255,.28)";
+  ctx.beginPath();
+  ctx.ellipse(x + w * 0.35, y + h * 0.25, w * 0.32, h * 0.18, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.16)";
+  ctx.fillRect(x, y + h * 0.72, w, h * 0.28);
+  ctx.restore();
+}
+
+function drawLog(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const horizontal = w >= h;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 4, y + 6, w, h);
+  toonRect(x, y, w, h, Math.min(w, h) / 2, "#9a6a3d");
+  ctx.save();
+  toonPath(x, y, w, h, Math.min(w, h) / 2);
+  ctx.clip();
+  ctx.fillStyle = "rgba(255,220,170,.25)";
+  if (horizontal) ctx.fillRect(x, y + 3, w, h * 0.25);
+  else ctx.fillRect(x + 3, y, w * 0.25, h);
+  ctx.restore();
+  const endX = horizontal ? x + w - h / 2 : x + w / 2;
+  const endY = horizontal ? y + h / 2 : y + h - w / 2;
+  toonCircle(endX, endY, Math.min(w, h) / 2 - 2, "#e2b878", 2.5);
+  ctx.strokeStyle = "rgba(120,72,30,.7)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(endX, endY, Math.min(w, h) / 4, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawCrate(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const ratio = obstacle.health / COVER_MAX_HEALTH;
+  const fill = ratio > 2 / 3 ? "#c8924f" : ratio > 1 / 3 ? "#a87a42" : "#86603a";
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 4, y + 6, w, h);
+  toonRect(x, y, w, h, 3, fill);
+  ctx.save();
+  toonPath(x, y, w, h, 3);
+  ctx.clip();
+  ctx.fillStyle = "rgba(255,236,200,.3)";
+  ctx.fillRect(x, y, w, 4);
+  ctx.strokeStyle = "rgba(70,40,16,.6)";
+  ctx.lineWidth = 2;
+  const horizontal = w >= h;
+  const length = horizontal ? w : h;
+  const step = Math.min(w, h);
+  for (let offset = 0; offset < length - 1; offset += step) {
+    ctx.beginPath();
+    if (horizontal) {
+      ctx.moveTo(x + offset + 3, y + 3);
+      ctx.lineTo(x + Math.min(offset + step, w) - 3, y + h - 3);
+    } else {
+      ctx.moveTo(x + 3, y + offset + 3);
+      ctx.lineTo(x + w - 3, y + Math.min(offset + step, h) - 3);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawWalls(camera) {
+  const margin = 60;
+  const left = camera.x - margin;
+  const top = camera.y - margin;
+  const right = camera.x + camera.width + margin;
+  const bottom = camera.y + camera.height + margin;
+  const trees = [];
   for (const obstacle of game.obstacles) {
+    if (obstacle.x > right || obstacle.y > bottom || obstacle.x + obstacle.w < left || obstacle.y + obstacle.h < top) continue;
+    if (obstacle.owner) continue;
+    if (obstacle.kind === "tree") {
+      trees.push(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "rock") {
+      drawRock(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "log") {
+      drawLog(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "crate") {
+      drawCrate(obstacle);
+      continue;
+    }
     ctx.fillStyle = "rgba(0,0,0,.3)";
     ctx.fillRect(obstacle.x + 4, obstacle.y + 6, obstacle.w, obstacle.h);
     if (obstacle.destructible) {
@@ -264,6 +469,11 @@ function drawWalls() {
       ctx.restore();
     }
   }
+  return trees;
+}
+
+function drawTrees(trees) {
+  for (const tree of trees) drawTree(tree);
 }
 
 // --- Флаги, точки, бонусы ---
@@ -428,6 +638,14 @@ function drawLaserSight(actor) {
 
 function drawActor(actor) {
   if (!actor.alive) return;
+  if (actor.kind === "depot") {
+    drawDepot(actor);
+    return;
+  }
+  if (actor.kind === "truck") {
+    drawTruck(actor);
+    return;
+  }
   const palette = actor.palette;
   const flashing = actor.hitFlash > 0;
   const bodyColor = flashing ? "#ffffff" : palette.color;
@@ -464,19 +682,49 @@ function drawActor(actor) {
 
   ctx.save();
   ctx.rotate(actor.hullAngle);
-  drawTankTracks(actor.trackPhase);
-  toonRect(-19, -14, 38, 28, 7, bodyColor);
-  if (!flashing) {
-    toonRect(-15, -11, 30, 6, 3, palette.light, 0);
-    toonRect(-15, 6, 30, 4, 2, palette.dark, 0);
-    toonRect(14, -10, 3.5, 5, 1.5, "#fff3c4", 0);
-    toonRect(14, 5, 3.5, 5, 1.5, "#fff3c4", 0);
+  if (actor.kind === "turret") {
+    // Турель: бетонная восьмиугольная плита вместо гусениц.
+    ctx.beginPath();
+    for (let index = 0; index < 8; index += 1) {
+      const angle = index * Math.PI / 4 + Math.PI / 8;
+      const x = Math.cos(angle) * 26;
+      const y = Math.sin(angle) * 26;
+      if (index) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#7c858f";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.stroke();
+    toonCircle(0, 0, 18, bodyColor);
+  } else {
+    drawTankTracks(actor.trackPhase);
+    toonRect(-19, -14, 38, 28, 7, bodyColor);
+    if (!flashing) {
+      toonRect(-15, -11, 30, 6, 3, palette.light, 0);
+      toonRect(-15, 6, 30, 4, 2, palette.dark, 0);
+      toonRect(14, -10, 3.5, 5, 1.5, "#fff3c4", 0);
+      toonRect(14, 5, 3.5, 5, 1.5, "#fff3c4", 0);
+    }
+    if (actor.kind === "boss" && !flashing) {
+      // Броневые листы с заклёпками.
+      toonRect(-17, -15, 12, 30, 3, palette.dark, 2.5);
+      for (const y of [-9, 0, 9]) toonCircle(-11, y, 1.8, "#e8e2ff", 0);
+    }
   }
   ctx.restore();
 
   ctx.save();
   ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
-  drawTankBarrel(actor, bodyColor);
+  if (actor.kind === "boss") {
+    const recoil = actor.recoil * 4;
+    for (const y of [-11, -2.5, 6]) toonRect(3 - recoil, y, 33, 6, 2.5, bodyColor);
+    toonRect(30 - recoil, -13, 9, 25, 3, TOON_OUTLINE, 0);
+  } else {
+    drawTankBarrel(actor, bodyColor);
+  }
   ctx.restore();
   toonCircle(0, 0, 12.5, bodyColor);
   if (!flashing) {
@@ -485,22 +733,216 @@ function drawActor(actor) {
   }
   ctx.restore();
 
-  const top = actor.y - actor.radius;
-  toonMeter(actor.x - 23, top - 21, 46, 8, actor.health / actor.maxHealth,
-    actor.health <= 1 ? "#ff5d6a" : "#6ee59f", actor.maxHealth);
-  const label = actor.name + (actor.buffs.damage > 0 ? " ×2" : "") + (actor.buffs.speed > 0 ? " »" : "");
-  toonText(label, actor.x, top - 28, 15, actor === game.player ? "#fff6c8" : "#ffffff");
-
-  if (actor === game.player) {
-    const weapon = weaponOf(actor);
-    const reloading = actor.reloadTimer > 0;
-    const progress = reloading ? 1 - actor.reloadTimer / weapon.reload : actor.ammo / weapon.magazine;
-    toonMeter(actor.x - 22, actor.y + actor.radius + 10, 44, 7, progress,
-      reloading ? "#ffc879" : palette.flag, reloading ? 1 : Math.min(weapon.magazine, 12));
-  }
   if (actor.carrying) {
     drawFlagShape(actor.x - 8, actor.y - 4, game.teams[actor.carrying.team].palette, 1.1, actor.x);
   }
+}
+
+// Склад: деревянный амбар с крышей.
+function drawDepot(actor) {
+  const w = actor.width;
+  const h = actor.height;
+  const x = actor.x - w / 2;
+  const y = actor.y - h / 2;
+  const flashing = actor.hitFlash > 0;
+  const damage = 1 - actor.health / actor.maxHealth;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 6, y + 9, w, h);
+  toonRect(x, y, w, h, 6, flashing ? "#ffffff" : "#b5773f", 4);
+  ctx.save();
+  toonPath(x, y, w, h, 6);
+  ctx.clip();
+  ctx.strokeStyle = "rgba(70,38,14,.45)";
+  ctx.lineWidth = 2;
+  for (let offset = 12; offset < w; offset += 14) {
+    ctx.beginPath();
+    ctx.moveTo(x + offset, y);
+    ctx.lineTo(x + offset, y + h);
+    ctx.stroke();
+  }
+  // Крыша: два ската.
+  ctx.fillStyle = flashing ? "#ffffff" : "#d0534a";
+  ctx.fillRect(x, y, w, h * 0.5);
+  ctx.fillStyle = flashing ? "#ffffff" : "#a83d37";
+  ctx.fillRect(x, y + h * 0.5, w, h * 0.12);
+  ctx.fillStyle = "rgba(255,255,255,.25)";
+  ctx.fillRect(x, y, w, 5);
+  if (damage > 0.3) {
+    ctx.strokeStyle = "rgba(20,8,6,.8)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.2, y);
+    ctx.lineTo(x + w * 0.35, y + h * 0.4);
+    ctx.lineTo(x + w * 0.3, y + h);
+    ctx.stroke();
+  }
+  if (damage > 0.6) {
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.8, y + h);
+    ctx.lineTo(x + w * 0.65, y + h * 0.5);
+    ctx.lineTo(x + w * 0.75, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+  toonRect(actor.x - 14, y + h * 0.66, 28, h * 0.34 - 2, 3, "#6b4423", 2.5);
+}
+
+// Грузовик: кабина и кузов с бочками, поворачивается по ходу движения.
+function drawTruck(actor) {
+  const flashing = actor.hitFlash > 0;
+  const palette = actor.palette;
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(actor.hullAngle);
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  toonPath(-30, -16, 64, 38, 8);
+  ctx.fill();
+  for (const wheelX of [-20, 16]) {
+    toonRect(wheelX - 7, -20, 14, 8, 3, "#2e3342", 2.5);
+    toonRect(wheelX - 7, 12, 14, 8, 3, "#2e3342", 2.5);
+  }
+  toonRect(-30, -15, 42, 30, 5, flashing ? "#ffffff" : "#8a6a44");
+  for (const [bx, by] of [[-20, -6], [-20, 6], [-6, -6], [-6, 6]]) toonCircle(bx, by, 5.5, flashing ? "#ffffff" : "#d0534a", 2);
+  toonRect(13, -14, 20, 28, 6, flashing ? "#ffffff" : palette.color);
+  if (!flashing) {
+    toonRect(23, -10, 7, 20, 2, "#bfeaff", 2);
+    toonRect(15, -11, 6, 22, 2, palette.light, 0);
+  }
+  ctx.restore();
+}
+
+// Полоски здоровья и имена рисуются поверх крон деревьев.
+function drawActorLabels() {
+  for (const actor of game.actors) {
+    if (!actor.alive) continue;
+    const top = actor.kind === "depot" ? actor.y - actor.height / 2 : actor.y - actor.radius;
+    const segments = Math.min(actor.maxHealth, 10);
+    const width = actor.kind === "boss" ? 0 : actor.kind === "depot" || actor.kind === "truck" ? 70 : 46;
+    if (width) {
+      toonMeter(actor.x - width / 2, top - 21, width, 8, actor.health / actor.maxHealth,
+        actor.health / actor.maxHealth <= 0.25 ? "#ff5d6a" : "#6ee59f", segments);
+    }
+    const label = actor.name + (actor.buffs.damage > 0 ? " ×2" : "") + (actor.buffs.speed > 0 ? " »" : "");
+    toonText(label, actor.x, top - (width ? 28 : 12), actor.kind === "boss" ? 20 : 15,
+      actor === game.player ? "#fff6c8" : actor.kind === "boss" ? "#e3d4ff" : "#ffffff");
+    if (actor === game.player) {
+      const weapon = weaponOf(actor);
+      const reloading = actor.reloadTimer > 0;
+      const progress = reloading ? 1 - actor.reloadTimer / weapon.reload : actor.ammo / weapon.magazine;
+      toonMeter(actor.x - 22, actor.y + actor.radius + 10, 44, 7, progress,
+        reloading ? "#ffc879" : actor.palette.flag, reloading ? 1 : Math.min(weapon.magazine, 12));
+    }
+  }
+}
+
+// Босс целится для тарана: красная полоса на земле.
+function drawBossTelegraph() {
+  const boss = game.boss;
+  if (!boss || !boss.alive || boss.bossState.mode !== "aim") return;
+  const state = boss.bossState;
+  const length = 620;
+  ctx.save();
+  ctx.globalAlpha = 0.35 + Math.sin(game.elapsed * 25) * 0.15;
+  ctx.strokeStyle = "#ff3b4e";
+  ctx.lineCap = "round";
+  ctx.lineWidth = boss.radius * 2;
+  ctx.beginPath();
+  ctx.moveTo(boss.x, boss.y);
+  ctx.lineTo(boss.x + state.chargeX * length, boss.y + state.chargeY * length);
+  ctx.stroke();
+  ctx.globalAlpha = 0.9;
+  ctx.setLineDash([16, 12]);
+  ctx.lineDashOffset = -game.elapsed * 120;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#ffd1d6";
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Полоса здоровья босса внизу экрана.
+function drawBossBar() {
+  const boss = game.boss;
+  if (!boss || !boss.alive) return;
+  const width = Math.min(viewW * 0.6, 420 * cssUnit);
+  const height = 14 * cssUnit;
+  const x = viewW / 2 - width / 2;
+  const y = viewH - 34 * cssUnit;
+  toonMeter(x, y, width, height, boss.health / boss.maxHealth, "#b28cff", 10);
+  toonText(boss.name.toUpperCase(), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, "#e3d4ff", 900);
+}
+
+// --- Мини-карта: только если карта не помещается на экран ---
+let minimapCache = null;
+let minimapKey = "";
+
+function minimapBase(map, width, height) {
+  const key = map.id + ":" + Math.round(width) + ":" + game.obstacleVersion;
+  if (minimapKey === key && minimapCache) return minimapCache;
+  minimapKey = key;
+  minimapCache = document.createElement("canvas");
+  const pixels = Math.min(2, window.devicePixelRatio || 1);
+  minimapCache.width = Math.round(width / cssUnit * pixels);
+  minimapCache.height = Math.round(height / cssUnit * pixels);
+  const g = minimapCache.getContext("2d");
+  const scale = minimapCache.width / map.width;
+  g.fillStyle = map.theme.ground;
+  g.fillRect(0, 0, minimapCache.width, minimapCache.height);
+  if (map.roads) {
+    g.strokeStyle = map.theme.road;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    for (const road of map.roads) {
+      g.lineWidth = Math.max(2, road.width * scale * 0.7);
+      g.beginPath();
+      road.path.forEach((point, index) => (index ? g.lineTo(point.x * scale, point.y * scale) : g.moveTo(point.x * scale, point.y * scale)));
+      g.stroke();
+    }
+  }
+  for (const obstacle of game.obstacles) {
+    g.fillStyle = obstacle.kind === "tree" ? "#1f4a27" : obstacle.destructible ? "#a87a42" : obstacle.owner ? "#d0534a" : "#9aa3ad";
+    g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
+  }
+  return minimapCache;
+}
+
+function drawMinimap(camera) {
+  const map = game.map;
+  if (map.width <= camera.width + 1 && map.height <= camera.height + 1) return;
+  const maxWidth = Math.min(190 * cssUnit, viewW * 0.2);
+  const scale = maxWidth / map.width;
+  const width = maxWidth;
+  const height = map.height * scale;
+  const x = 10 * cssUnit;
+  const y = 10 * cssUnit;
+  ctx.save();
+  ctx.globalAlpha = 0.9;
+  toonRect(x - 3 * cssUnit, y - 3 * cssUnit, width + 6 * cssUnit, height + 6 * cssUnit, 8 * cssUnit, "#151722", 0);
+  ctx.drawImage(minimapBase(map, width, height), x, y, width, height);
+  ctx.globalAlpha = 1;
+  const dot = (worldX, worldY, radius, color) => {
+    ctx.beginPath();
+    ctx.arc(x + worldX * scale, y + worldY * scale, radius * cssUnit, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  for (const zone of game.zones) dot(zone.x, zone.y, 5, "#fff6c8");
+  for (const point of game.points) dot(point.x, point.y, 5, point.owner >= 0 ? game.teams[point.owner].palette.color : "#d9e2e0");
+  for (const flag of game.flags) {
+    const position = flag.state === "carried" && flag.carrier ? flag.carrier : flag;
+    dot(position.x, position.y, 4.5, game.teams[flag.team].palette.flag);
+  }
+  for (const actor of game.actors) {
+    if (!actor.alive || actor === game.player) continue;
+    dot(actor.x, actor.y, actor.kind === "boss" ? 5 : actor.kind === "depot" || actor.kind === "truck" ? 4.5 : 3, actor.palette.color);
+  }
+  if (game.player.alive) {
+    dot(game.player.x, game.player.y, 4.5, "#151722");
+    dot(game.player.x, game.player.y, 3, "#fff6c8");
+  }
+  ctx.strokeStyle = "rgba(255,255,255,.7)";
+  ctx.lineWidth = 1.5 * cssUnit;
+  ctx.strokeRect(x + camera.x * scale, y + camera.y * scale, Math.min(camera.width, map.width) * scale, Math.min(camera.height, map.height) * scale);
+  ctx.restore();
 }
 
 // --- Страж, кристалл, помощник ---
@@ -672,6 +1114,7 @@ function offscreenTargets() {
     const owner = point.owner >= 0 ? game.teams[point.owner].palette.color : "#d9e2e0";
     targets.push({ x: point.x, y: point.y, color: owner, label: point.id });
   }
+  for (const marker of game.markers) targets.push(marker);
   return targets;
 }
 
@@ -749,10 +1192,11 @@ export function draw() {
   ctx.setTransform(scale, 0, 0, scale, -scale * camera.x + shakeX * pixelRatio, -scale * camera.y + shakeY * pixelRatio);
 
   drawGround();
+  drawZones();
   drawPoints();
   for (const flag of game.flags) drawFlagBase(flag);
   drawPickups();
-  drawWalls();
+  const trees = drawWalls(camera);
   for (const flag of game.flags) {
     if (flag.state !== "carried") drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
   }
@@ -763,14 +1207,19 @@ export function draw() {
   drawBullets();
   drawGuardian();
   drawDiamond();
+  drawBossTelegraph();
   for (const actor of game.actors) drawActor(actor);
   drawCompanion();
+  drawTrees(trees);
   drawEffects();
+  drawActorLabels();
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   drawLowHealth();
   drawOffscreenIndicators(camera);
-  if (!game.player.alive && game.phase === "running") drawRespawnCountdown();
+  drawMinimap(camera);
+  drawBossBar();
+  if (!game.player.alive && game.phase === "running" && Number.isFinite(game.player.respawnTimer)) drawRespawnCountdown();
 }
 
 // --- Только визуал: поворот корпуса по ходу, гусеницы, вибрация телефона ---

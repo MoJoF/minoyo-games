@@ -1,12 +1,14 @@
 // --- ТОЧКА ВХОДА: меню, пауза, игровой цикл ---
 import { game, resetGameState } from "./state.js";
 import { startMatch, updateMatch } from "./match.js";
+import { isMissionUnlocked, startMission } from "./campaign.js";
 import { draw, resizeCanvas, updateTankVisuals } from "./render.js";
 import { bindInput, readControls, releaseAllInput } from "./input.js";
 import { bindPwa } from "./pwa.js";
 import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled } from "./sound.js";
 import {
-  dom, hideOverlay, initMenu, overlayState, readMenuSettings, renderScoreboard, setStatus, showMenu, showPause, updateHud
+  dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
+  showMenu, showPause, updateHud
 } from "./ui.js";
 import { updateEffects } from "./effects.js";
 
@@ -14,13 +16,31 @@ const soundButton = document.getElementById("soundButton");
 const touchSoundButton = document.getElementById("touchSoundButton");
 const canvasWrap = document.querySelector(".canvas-wrap");
 
-function newMatch() {
-  initAudio();
-  releaseAllInput();
-  startMatch(readMenuSettings());
+function beginPlay() {
   resizeCanvas();
   hideOverlay();
   updateHud();
+}
+
+function newMatch() {
+  initAudio();
+  releaseAllInput();
+  const settings = readMenuSettings();
+  if (settings.tab === "campaign") {
+    if (!isMissionUnlocked(settings.mission)) return;
+    startMission(settings, settings.mission);
+  } else {
+    startMatch(settings);
+  }
+  beginPlay();
+}
+
+function playMission(missionId) {
+  initAudio();
+  releaseAllInput();
+  selectMission(missionId);
+  startMission(readMenuSettings(), missionId);
+  beginPlay();
 }
 
 function togglePause() {
@@ -60,8 +80,19 @@ dom.primaryButton.addEventListener("click", () => {
   initAudio();
   playSound("click");
   const kind = overlayState();
-  if (kind === "pause") togglePause();
-  else newMatch();
+  if (kind === "pause") {
+    togglePause();
+  } else if (kind === "mission-result") {
+    const info = missionResultInfo();
+    if (info.success && !info.nextId) backToMenu();
+    else playMission(info.success ? info.nextId : game.mission.def.id);
+  } else {
+    newMatch();
+  }
+});
+dom.retryButton.addEventListener("click", () => {
+  playSound("click");
+  if (game.mission) playMission(game.mission.def.id);
 });
 dom.secondaryButton.addEventListener("click", () => {
   playSound("click");

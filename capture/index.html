@@ -31,7 +31,7 @@
       <div class="game-heading">
         <div>
           <h1>The Capture</h1>
-          <p>Танковые бои с ботами: флаги, точки и чистая перестрелка.</p>
+          <p>Танковые бои: кампания, флаги, точки и чистая перестрелка.</p>
         </div>
         <div class="game-actions">
           <button class="button" id="soundButton" type="button">Звук: вкл</button>
@@ -76,19 +76,36 @@
               <h2 id="dialogTitle">Новый бой</h2>
               <p class="dialog-copy" id="dialogCopy">Выбери режим, корпус и пушку. Остальные места займут боты.</p>
 
+              <div class="menu-tabs" id="menuTabs" role="tablist" aria-label="Что играем">
+                <button class="menu-tab" type="button" role="tab" data-tab="campaign" id="tabCampaign">Кампания</button>
+                <button class="menu-tab" type="button" role="tab" data-tab="versus" id="tabVersus">Свободный бой</button>
+              </div>
+
+              <div class="campaign-panel" id="campaignPanel">
+                <div class="world-head">
+                  <span class="world-title" id="worldTitle">Мир 1 · Лес</span>
+                  <span class="world-stars" id="worldStars">★ 0</span>
+                </div>
+                <div class="mission-list" id="missionList"></div>
+                <div class="mission-brief" id="missionBrief" aria-live="polite"></div>
+                <p class="world-upcoming" id="worldUpcoming"></p>
+              </div>
+
               <div class="menu-form" id="menuForm">
                 <label class="text-field" for="playerName">Твоё имя
                   <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="Например, Алекс">
                 </label>
-                <div class="menu-setting">
+                <div class="menu-setting versus-only">
                   <label for="modeSelect">Режим</label>
                   <select id="modeSelect"></select>
                   <small id="modeDescription"></small>
                 </div>
-                <div class="menu-setting">
+                <div class="menu-setting versus-only">
                   <label for="lineupSelect" id="lineupLabel">Состав</label>
                   <select id="lineupSelect"></select>
-                  <label for="difficultySelect">Боты</label>
+                </div>
+                <div class="menu-setting">
+                  <label for="difficultySelect">Сложность</label>
                   <select id="difficultySelect">
                     <option value="easy">Новички</option>
                     <option value="normal" selected>Бывалые</option>
@@ -112,8 +129,11 @@
                 <tbody id="resultBody"></tbody>
               </table>
 
+              <ul class="mission-stars" id="missionStars" hidden></ul>
+
               <div class="dialog-buttons" id="dialogButtons">
                 <button class="button button-primary" id="primaryButton" type="button">В бой</button>
+                <button class="button" id="retryButton" type="button" hidden>Ещё раз</button>
                 <button class="button" id="secondaryButton" type="button" hidden>В меню</button>
               </div>
             </div>

@@ -126,7 +126,31 @@ function fireProjectile(actor) {
   if (actor === game.player) shakeScreen(weapon.twin ? 1.5 : 3);
 }
 
-function damageCover(obstacle, amount, x, y) {
+// Снаряд с произвольными параметрами: для босса и особых врагов кампании.
+export function spawnBullet(actor, angle, { speed = 420, damage = 1, range = 700, radius = 6, coverDamage = 1, knockback = 6 } = {}) {
+  const tip = actor.radius + 10;
+  const x = actor.x + Math.cos(angle) * tip;
+  const y = actor.y + Math.sin(angle) * tip;
+  game.bullets.push({
+    x, y,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    range, damage, coverDamage, knockback, radius,
+    owner: actor,
+    team: actor.team,
+    palette: actor.palette,
+    boosted: false
+  });
+  muzzleFlash(x, y, angle, radius / 5);
+}
+
+function damageCover(obstacle, amount, x, y, attacker, team) {
+  // Стена здания: урон идёт самому зданию, если оно чужое.
+  if (obstacle.owner) {
+    if (obstacle.owner.team !== team) damageActor(obstacle.owner, amount, attacker, null, 0);
+    else sparks(x, y, "#d9e2e0", 2, 100);
+    return;
+  }
   if (!obstacle.destructible) {
     sparks(x, y, "#d9e2e0", 3, 120);
     return;
@@ -154,7 +178,7 @@ function fireBeam(actor) {
   const multiplier = damageMultiplier(actor);
   const endX = originX + directionX * ray.distance;
   const endY = originY + directionY * ray.distance;
-  if (ray.obstacle) damageCover(ray.obstacle, weapon.coverDamage * multiplier, endX, endY);
+  if (ray.obstacle) damageCover(ray.obstacle, weapon.coverDamage * multiplier, endX, endY, actor, actor.team);
 
   const hits = [];
   const consider = (target, kind) => {
@@ -209,7 +233,7 @@ export function updateBullets(dt) {
       }
       const obstacle = getObstacleCollision(bullet.x, bullet.y, 2);
       if (obstacle) {
-        damageCover(obstacle, bullet.coverDamage, bullet.x, bullet.y);
+        damageCover(obstacle, bullet.coverDamage, bullet.x, bullet.y, bullet.owner, bullet.team);
         hit = true;
         break;
       }
@@ -239,6 +263,7 @@ export function updateBullets(dt) {
 // --- Урон и гибель ---
 export function damageActor(victim, amount, attacker, direction, knockback = 0) {
   if (!victim.alive || amount <= 0) return;
+  if (victim.damageScale) amount *= victim.damageScale;
   if (victim.invulnerable > 0) {
     sparks(victim.x, victim.y, "#ffffff", 3);
     return;
@@ -250,7 +275,7 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0) 
   if (attacker && attacker !== victim) victim.lastAttacker = attacker;
   floatText(victim.x, victim.y - victim.radius - 8, "-" + formatDamage(amount), attacker === game.player ? "#fff6c8" : "#ffffff");
   sparks(victim.x, victim.y, victim.palette.light, 5);
-  if (direction && knockback) moveBody(victim, direction.x, direction.y, knockback);
+  if (direction && knockback && !victim.immovable) moveBody(victim, direction.x, direction.y, knockback);
   if (victim === game.player) {
     playSound("hurt");
     shakeScreen(5);
@@ -285,8 +310,10 @@ export function killActor(victim, attacker) {
     floatText(victim.x, victim.y - 40, "+1", "#fff6c8");
   }
   if (victim === game.player) {
-    announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · возвращение через " + Math.ceil(victim.respawnTimer) + " с");
-  } else if (killer) {
+    if (Number.isFinite(victim.respawnTimer)) {
+      announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · возвращение через " + Math.ceil(victim.respawnTimer) + " с");
+    }
+  } else if (killer && !game.modeDef.quietKills) {
     announce(killer.name + " → " + victim.name);
   }
 }
@@ -294,9 +321,11 @@ export function killActor(victim, attacker) {
 // --- Возрождение: точка подальше от врагов ---
 function chooseSpawn(actor) {
   const map = game.map;
-  const candidates = game.modeDef.teamBased || game.modeDef.id === "flags4"
-    ? map.bases[actor.team].spawns
-    : map.freeSpawns;
+  const candidates = game.modeDef.spawnPoints
+    ? game.modeDef.spawnPoints(actor)
+    : game.modeDef.teamBased || game.modeDef.id === "flags4"
+      ? map.bases[actor.team].spawns
+      : map.freeSpawns;
   let best = candidates[0];
   let bestScore = -Infinity;
   for (const spawn of candidates) {
@@ -365,7 +394,7 @@ export function updateActorTimers(actor, dt) {
   if (actor.recoil > 0) actor.recoil = Math.max(0, actor.recoil - dt * 8);
   actor.buffs.speed = Math.max(0, actor.buffs.speed - dt);
   actor.buffs.damage = Math.max(0, actor.buffs.damage - dt);
-  if (actor.health < actor.maxHealth && game.elapsed - actor.lastDamageAt >= REGEN_DELAY) {
+  if (!actor.noRegen && actor.health < actor.maxHealth && game.elapsed - actor.lastDamageAt >= REGEN_DELAY) {
     actor.regenTimer += dt;
     if (actor.regenTimer >= REGEN_INTERVAL) {
       actor.regenTimer = 0;
@@ -399,7 +428,7 @@ export function updatePickups(dt) {
       continue;
     }
     for (const actor of game.actors) {
-      if (!actor.alive) continue;
+      if (!actor.alive || actor.kind !== "tank") continue;
       if (Math.hypot(actor.x - pickup.x, actor.y - pickup.y) > actor.radius + pickup.radius) continue;
       if (pickup.type === "repair" && actor.health >= actor.maxHealth) continue;
       if (pickup.type === "repair") actor.health = Math.min(actor.maxHealth, actor.health + 2);

@@ -11,16 +11,17 @@ import { updateEffects } from "./effects.js";
 import { playSound } from "./sound.js";
 import { announce, setStatus, showResult, updateHud, renderScoreboard } from "./ui.js";
 
-const BOT_NAMES = ["Гром", "Искра", "Бульдог", "Комета", "Ёжик", "Шторм", "Пиксель", "Тайфун", "Барсик", "Ракета", "Сова", "Кнопка"];
+export const BOT_NAMES = ["Гром", "Искра", "Бульдог", "Комета", "Ёжик", "Шторм", "Пиксель", "Тайфун", "Барсик", "Ракета", "Сова", "Кнопка"];
 const TEAM_NAMES = ["Синие", "Красные"];
 
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 
-function createActor({ id, name, isBot, team, paletteIndex, hullId, weaponId, difficulty, botIndex }) {
+export function createActor({ id, name, isBot, team, paletteIndex, hullId, weaponId, difficulty, botIndex }) {
   const hull = HULLS[hullId] || HULLS.medium;
   const weapon = WEAPONS[weaponId] || WEAPONS.smoke;
   return {
     id, name, isBot, team,
+    kind: "tank",
     palette: PALETTE[paletteIndex % PALETTE.length],
     hullId, weaponId,
     radius: hull.radius,
@@ -142,7 +143,8 @@ export function updateMatch(dt, playerControls) {
   if (game.player) Object.assign(game.player.controls, playerControls);
   for (const actor of actors) updateActorTimers(actor, dt);
   for (const actor of actors) {
-    if (actor.isBot) updateBot(actor, dt);
+    if (actor.controller) actor.controller(actor, dt);
+    else if (actor.isBot) updateBot(actor, dt);
   }
   for (const actor of actors) {
     if (!actor.alive) continue;
@@ -156,7 +158,8 @@ export function updateMatch(dt, playerControls) {
   updatePickups(dt);
   modeDef.update(dt);
   updateEffects(dt);
-  checkVictory();
+  if (modeDef.checkVictory) modeDef.checkVictory(dt);
+  else checkVictory();
 }
 
 function checkVictory() {

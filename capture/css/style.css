@@ -900,3 +900,242 @@ kbd {
   cursor: default;
   transform: none;
 }
+
+/* --- Кампания в меню --- */
+.menu-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 5px;
+  border: 1px solid rgba(193, 214, 230, 0.14);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.menu-tab {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #a9b5c1;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.menu-tab.active {
+  background: #227db9;
+  color: #fff;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+}
+
+.menu-tabs[hidden],
+.campaign-panel[hidden],
+.mission-stars[hidden],
+.versus-only[hidden] {
+  display: none;
+}
+
+.campaign-panel {
+  margin: 0 0 12px;
+  text-align: left;
+}
+
+.world-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.world-title {
+  color: #e2eaf1;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.world-stars {
+  color: #ffd15f;
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.mission-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.mission-card {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 9px;
+  border: 2px solid rgba(193, 214, 230, 0.14);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e2eaf1;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mission-card:hover:not(:disabled) {
+  border-color: rgba(105, 197, 255, 0.5);
+}
+
+.mission-card.selected {
+  border-color: #69c5ff;
+  background: rgba(34, 125, 185, 0.25);
+}
+
+.mission-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mission-card.boss .mission-number {
+  background: #9a72ea;
+}
+
+.mission-number {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  grid-row: span 2;
+  place-items: center;
+  border: 2px solid #151722;
+  border-radius: 50%;
+  background: #54c79a;
+  color: #151722;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.mission-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-card-stars {
+  color: #ffd15f;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+}
+
+.mission-brief {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(193, 214, 230, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #c4cfd9;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.mission-brief p {
+  margin: 4px 0 0;
+}
+
+.mission-brief strong {
+  color: #fff;
+  font-size: 15px;
+}
+
+.mission-goals {
+  color: #ffd15f;
+  font-size: 13px;
+}
+
+.world-upcoming {
+  margin: 8px 0 0;
+  color: #7f8c99;
+  font-size: 12px;
+}
+
+.mission-stars {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.mission-stars li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border: 1px solid rgba(193, 214, 230, 0.12);
+  border-radius: 10px;
+  color: #8d9aa8;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mission-stars li.earned {
+  border-color: rgba(255, 209, 95, 0.4);
+  background: rgba(255, 209, 95, 0.08);
+  color: #fff6c8;
+}
+
+.mission-star {
+  color: #ffd15f;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.mission-chip {
+  min-width: 0;
+}
+
+.mission-chip .score-chip-name {
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
+
+@container (max-width: 420px) {
+  .mission-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .menu-tabs {
+    margin-bottom: 8px;
+  }
+
+  .mission-card {
+    padding: 5px 7px;
+  }
+
+  .mission-brief {
+    margin-top: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .world-upcoming {
+    display: none;
+  }
+}
+
+.mission-chip.hearts .score-chip-name {
+  color: #ff6b78;
+  letter-spacing: 0.06em;
+}

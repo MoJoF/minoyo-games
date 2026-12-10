@@ -135,13 +135,13 @@ function updateFlagTimers(dt, autoReturn) {
 }
 
 // --- Контрольные точки ---
-function createPoints() {
+export function createPoints() {
   game.points = game.map.points.map((point) => ({
     ...point, radius: POINT_RADIUS, owner: -1, progress: 0, capturingTeam: -1, contested: false
   }));
 }
 
-function updatePoints(dt) {
+export function updatePoints(dt) {
   for (const point of game.points) {
     const counts = new Map();
     for (const actor of game.actors) {
@@ -183,7 +183,7 @@ function updatePoints(dt) {
 }
 
 // --- Цели ботов ---
-function nearestEnemy(actor) {
+export function nearestEnemy(actor) {
   let best = null;
   let bestDistance = Infinity;
   for (const other of game.actors) {
@@ -236,7 +236,7 @@ function flagGoal(actor, defenders) {
   return isCarrier ? { target: best, engage: true } : { target: best, rush: true };
 }
 
-function pointGoal(actor) {
+export function pointGoal(actor) {
   // Каждый бот «закреплён» за своей точкой, но если она уже наша и спокойна — едет туда, где нужна помощь.
   const points = game.points;
   const preferred = points[(actor.ai ? actor.ai.pointPreference : 0) % points.length];

@@ -29,7 +29,11 @@ export const game = {
   announceTimer: 0,
   shake: 0,
   winnerTeam: null,
-  pointTick: 0
+  pointTick: 0,
+  mission: null, // состояние миссии кампании
+  zones: [], // круги-цели на земле
+  markers: [], // стрелки у края экрана
+  boss: null
 };
 
 export function resetGameState() {
@@ -58,7 +62,11 @@ export function resetGameState() {
     announceTimer: 0,
     shake: 0,
     winnerTeam: null,
-    pointTick: 0
+    pointTick: 0,
+  mission: null, // состояние миссии кампании
+  zones: [], // круги-цели на земле
+  markers: [], // стрелки у края экрана
+  boss: null
   });
   game.obstacleVersion += 1;
 }

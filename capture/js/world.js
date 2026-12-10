@@ -2,8 +2,49 @@
 import { NAV_STEP } from "./config.js";
 import { game } from "./state.js";
 
-export function getObstacleCollision(x, y, radius) {
+// Сетка-индекс препятствий: на больших лесных картах их сотни, а проверок — тысячи за кадр.
+const BUCKET = 100;
+let bucketVersion = -1;
+let bucketColumns = 0;
+let buckets = [];
+
+function obstacleBuckets() {
+  if (bucketVersion === game.obstacleVersion && buckets.length) return buckets;
+  bucketVersion = game.obstacleVersion;
+  bucketColumns = Math.ceil(game.map.width / BUCKET) + 1;
+  const rows = Math.ceil(game.map.height / BUCKET) + 1;
+  buckets = Array.from({ length: bucketColumns * rows }, () => []);
   for (const obstacle of game.obstacles) {
+    const left = Math.max(0, Math.floor(obstacle.x / BUCKET));
+    const right = Math.min(bucketColumns - 1, Math.floor((obstacle.x + obstacle.w) / BUCKET));
+    const top = Math.max(0, Math.floor(obstacle.y / BUCKET));
+    const bottom = Math.min(rows - 1, Math.floor((obstacle.y + obstacle.h) / BUCKET));
+    for (let row = top; row <= bottom; row += 1) {
+      for (let column = left; column <= right; column += 1) buckets[row * bucketColumns + column].push(obstacle);
+    }
+  }
+  return buckets;
+}
+
+export function getObstacleCollision(x, y, radius) {
+  if (!game.map) return null;
+  const grid = obstacleBuckets();
+  const rows = grid.length / bucketColumns;
+  const left = Math.max(0, Math.floor((x - radius) / BUCKET));
+  const right = Math.min(bucketColumns - 1, Math.floor((x + radius) / BUCKET));
+  const top = Math.max(0, Math.floor((y - radius) / BUCKET));
+  const bottom = Math.min(rows - 1, Math.floor((y + radius) / BUCKET));
+  for (let row = top; row <= bottom; row += 1) {
+    for (let column = left; column <= right; column += 1) {
+      const hit = collideList(grid[row * bucketColumns + column], x, y, radius);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+function collideList(list, x, y, radius) {
+  for (const obstacle of list) {
     const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.w));
     const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
     const dx = x - nearestX;

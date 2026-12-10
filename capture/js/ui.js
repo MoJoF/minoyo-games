@@ -3,6 +3,8 @@ import { DEFAULT_STATUS, HULLS, HULL_IDS } from "./config.js";
 import { game } from "./state.js";
 import { MODES, MODE_IDS } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
+import { MISSIONS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
+import { isMissionUnlocked, loadProgress, starLabels } from "./campaign.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
@@ -20,6 +22,15 @@ export const dom = {
   hullDescription: $("hullDescription"),
   weaponSelect: $("weaponSelect"),
   weaponDescription: $("weaponDescription"),
+  menuTabs: [...document.querySelectorAll(".menu-tab")],
+  campaignPanel: $("campaignPanel"),
+  worldTitle: $("worldTitle"),
+  worldStars: $("worldStars"),
+  missionList: $("missionList"),
+  missionBrief: $("missionBrief"),
+  worldUpcoming: $("worldUpcoming"),
+  missionStars: $("missionStars"),
+  retryButton: $("retryButton"),
   resultTable: $("resultTable"),
   resultBody: $("resultBody"),
   primaryButton: $("primaryButton"),
@@ -37,6 +48,9 @@ let toastTimer = 0;
 let chipValues = [];
 let timerValue = null;
 let overlayKind = "menu";
+let menuTab = "campaign";
+let selectedMission = MISSIONS[0].id;
+let missionResult = null;
 
 // --- Сообщения ---
 export function setStatus(message) {
@@ -98,6 +112,10 @@ export function initMenu() {
   if (WEAPONS[saved.weapon]) dom.weaponSelect.value = saved.weapon;
   if (saved.difficulty) dom.difficultySelect.value = saved.difficulty;
   refreshMenuDetails(saved.lineup);
+  if (saved.tab === "versus" || saved.tab === "campaign") menuTab = saved.tab;
+  if (MISSIONS.some((mission) => mission.id === saved.mission)) selectedMission = saved.mission;
+  if (!isMissionUnlocked(selectedMission)) selectedMission = MISSIONS[0].id;
+  for (const tab of dom.menuTabs) tab.addEventListener("click", () => setMenuTab(tab.dataset.tab));
   dom.modeSelect.addEventListener("change", () => refreshMenuDetails());
   dom.hullSelect.addEventListener("change", () => refreshMenuDetails());
   dom.weaponSelect.addEventListener("change", () => refreshMenuDetails());
@@ -114,7 +132,9 @@ export function readMenuSettings() {
     lineup: dom.lineupSelect.value,
     difficulty: dom.difficultySelect.value,
     hull: dom.hullSelect.value,
-    weapon: dom.weaponSelect.value
+    weapon: dom.weaponSelect.value,
+    tab: menuTab,
+    mission: selectedMission
   };
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -124,18 +144,91 @@ export function readMenuSettings() {
   return settings;
 }
 
+// --- Кампания в меню ---
+const starText = (count) => "★".repeat(count) + "☆".repeat(3 - count);
+
+function renderCampaign() {
+  const progress = loadProgress();
+  const world = WORLDS[0];
+  const total = world.missions.reduce((sum, mission) => sum + (progress[mission.id] || 0), 0);
+  dom.worldTitle.textContent = "Мир 1 · " + world.title;
+  dom.worldStars.textContent = "★ " + total + " / " + world.missions.length * 3;
+  dom.missionList.replaceChildren(...world.missions.map((mission, index) => {
+    const unlocked = isMissionUnlocked(mission.id, progress);
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "mission-card" + (mission.id === selectedMission ? " selected" : "") + (mission.boss ? " boss" : "");
+    card.disabled = !unlocked;
+    card.setAttribute("aria-pressed", String(mission.id === selectedMission));
+    const number = document.createElement("span");
+    number.className = "mission-number";
+    number.textContent = unlocked ? (mission.boss ? "☠" : String(index + 1)) : "🔒";
+    const title = document.createElement("span");
+    title.className = "mission-title";
+    title.textContent = mission.title;
+    const stars = document.createElement("span");
+    stars.className = "mission-card-stars";
+    stars.textContent = starText(progress[mission.id] || 0);
+    card.append(number, title, stars);
+    card.addEventListener("click", () => {
+      selectedMission = mission.id;
+      renderCampaign();
+    });
+    return card;
+  }));
+  const mission = MISSIONS.find((candidate) => candidate.id === selectedMission) || MISSIONS[0];
+  const brief = document.createElement("p");
+  brief.textContent = mission.brief;
+  const goals = document.createElement("p");
+  goals.className = "mission-goals";
+  goals.textContent = starLabels(mission).map((label) => "★ " + label).join("   ");
+  const title = document.createElement("strong");
+  title.textContent = mission.title;
+  dom.missionBrief.replaceChildren(title, brief, goals);
+  dom.worldUpcoming.textContent = "Скоро: " + UPCOMING_WORLDS.join(", ") + ". Совместное прохождение — с сетевой игрой.";
+}
+
+export function setMenuTab(tab) {
+  menuTab = tab === "versus" ? "versus" : "campaign";
+  for (const button of dom.menuTabs) {
+    const active = button.dataset.tab === menuTab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  }
+  const campaign = menuTab === "campaign";
+  dom.campaignPanel.hidden = !campaign;
+  for (const element of dom.menuForm.querySelectorAll(".versus-only")) element.hidden = campaign;
+  if (overlayKind === "menu") {
+    dom.title.textContent = campaign ? "Кампания" : "Новый бой";
+    dom.copy.textContent = campaign
+      ? "Проходи миссии мира «Лес» по порядку. За каждую — до трёх звёзд."
+      : "Выбери режим, корпус и пушку. Остальные места займут боты.";
+    dom.primaryButton.textContent = campaign ? "Начать миссию" : "В бой";
+  }
+  if (campaign) renderCampaign();
+}
+
+export function selectMission(missionId) {
+  if (MISSIONS.some((mission) => mission.id === missionId)) selectedMission = missionId;
+}
+
 // --- Окна ---
 function showOverlay(kind, title, copy, primary, secondary) {
   overlayKind = kind;
   dom.title.textContent = title;
   dom.copy.textContent = copy;
   dom.menuForm.hidden = kind !== "menu";
+  dom.menuTabs[0].parentElement.hidden = kind !== "menu";
+  dom.campaignPanel.hidden = kind !== "menu" || menuTab !== "campaign";
   dom.resultTable.hidden = kind !== "result";
+  dom.missionStars.hidden = kind !== "mission-result";
+  dom.retryButton.hidden = true;
   dom.primaryButton.textContent = primary;
   dom.secondaryButton.hidden = !secondary;
   dom.secondaryButton.textContent = secondary || "";
   dom.overlay.hidden = false;
   dom.overlay.scrollTop = 0;
+  dom.overlay.querySelector(".dialog").scrollTop = 0;
 }
 
 export function overlayState() {
@@ -143,7 +236,31 @@ export function overlayState() {
 }
 
 export function showMenu() {
-  showOverlay("menu", "Новый бой", "Выбери режим, корпус и пушку. Остальные места займут боты.", "В бой", null);
+  showOverlay("menu", "Новый бой", "", "В бой", null);
+  setMenuTab(menuTab);
+}
+
+export function missionResultInfo() {
+  return missionResult;
+}
+
+export function showMissionResult(info) {
+  missionResult = info;
+  const title = info.success ? "Миссия выполнена!" : "Миссия провалена";
+  const copy = info.reason + " · Время " + info.time + " · Подбито врагов: " + info.kills;
+  const primary = info.success ? (info.nextId ? "Следующая миссия" : "К миссиям") : "Ещё раз";
+  showOverlay("mission-result", title, copy, primary, "В меню");
+  dom.retryButton.hidden = !info.success;
+  dom.missionStars.replaceChildren(...info.stars.map((earned, index) => {
+    const item = document.createElement("li");
+    item.className = earned ? "earned" : "";
+    const star = document.createElement("span");
+    star.className = "mission-star";
+    star.textContent = earned ? "★" : "☆";
+    item.append(star, info.labels[index]);
+    return item;
+  }));
+  if (info.nextId) selectedMission = info.nextId;
 }
 
 export function showPause() {
@@ -188,9 +305,11 @@ export function showResult() {
 // --- Счёт ---
 export function renderScoreboard() {
   dom.scoreChips.replaceChildren();
+  missionChips = [];
   chipValues = [];
   timerValue = null;
   if (!game.modeDef) return;
+  if (game.modeDef.hudChips) return;
   game.teams.forEach((team, index) => {
     const chip = document.createElement("div");
     chip.className = "score-chip" + (game.player && game.player.team === index ? " is-player" : "");
@@ -223,7 +342,36 @@ function formatTime(seconds) {
   return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
 }
 
+let missionChips = [];
+
+function updateMissionChips() {
+  const chips = game.modeDef.hudChips();
+  if (chips.length !== missionChips.length) {
+    dom.scoreChips.replaceChildren();
+    missionChips = chips.map(() => {
+      const chip = document.createElement("div");
+      chip.className = "score-chip mission-chip";
+      const dot = document.createElement("span");
+      dot.className = "score-chip-dot";
+      const value = document.createElement("span");
+      value.className = "score-chip-name";
+      chip.append(dot, value);
+      dom.scoreChips.appendChild(chip);
+      return { chip, dot, value };
+    });
+  }
+  chips.forEach((data, index) => {
+    const { chip, dot, value } = missionChips[index];
+    if (value.textContent !== data.text) value.textContent = data.text;
+    dot.style.backgroundColor = data.color;
+    chip.classList.toggle("timer", Boolean(data.timer));
+    chip.classList.toggle("hearts", Boolean(data.hearts));
+  });
+}
+
 export function updateHud() {
+  if (game.modeDef && game.modeDef.hudChips) updateMissionChips();
+  else if (missionChips.length) missionChips = [];
   const limit = game.modeDef ? game.modeDef.scoreLimit : 0;
   chipValues.forEach((value, index) => {
     value.textContent = game.scores[index] + " / " + limit;
