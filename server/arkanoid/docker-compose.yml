@@ -13,7 +13,7 @@ services:
       TLS_CERT: /etc/letsencrypt/live/market.aurora-friend.store/fullchain.pem
       TLS_KEY: /etc/letsencrypt/live/market.aurora-friend.store/privkey.pem
       # С каких сайтов можно подключаться. Впишите адрес сайта на Cloudflare Pages:
-      # ALLOWED_ORIGINS: "https://ВАШ-САЙТ.pages.dev,*.ВАШ-САЙТ.pages.dev"
+      ALLOWED_ORIGINS: "https://minoyo-games.pages.dev,*.minoyo-games.pages.dev"
     volumes:
       # Вся папка целиком: файлы в live/ — ссылки на ../../archive/.
       # Сервер сам перечитывает сертификат раз в 6 часов, хук certbot не нужен.
