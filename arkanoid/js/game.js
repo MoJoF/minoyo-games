@@ -5,7 +5,9 @@ import {
 } from './config.js';
 import { WORLDS, LEVELS_PER_WORLD } from './levels/index.js';
 import { generateLevel, dailySeed, todayKey } from './generator.js';
-import { field, state, paddle } from './state.js';
+import { field, state, paddle, isOnline, isHost, isGuest } from './state.js';
+import { onlineFinish, guestAction, guestPause } from './online/session.js';
+import { openOnlineRoom } from './online/lobby.js';
 import {
   settings, save, recordLevelResult, submitRecord, isWorldUnlocked,
   isImpossibleUnlocked, getSavedRun, saveRun, clearRun
@@ -13,8 +15,10 @@ import {
 import { initBricks, totalRequiredHp } from './bricks.js';
 import { createBoss, bossBottom } from './boss.js';
 import { serveBalls, launchServe, releaseAllCaught } from './balls.js';
-import { clearPowerups } from './powerups.js';
+import { clearPowerups, paddleScale } from './powerups.js';
 import { addScore, resetCombo } from './scoring.js';
+import { decodeLevel, customLevelConfig, codeId } from './custom-level.js';
+import { openEditor } from './editor.js';
 import { sound } from './sound.js';
 import { music } from './music.js';
 import {
@@ -24,22 +28,30 @@ import {
 
 // --- Сведения о текущей партии ---
 
-export const MODE_NAMES = { campaign: 'Кампания', endless: 'Бесконечный', daily: 'Испытание дня' };
+export const MODE_NAMES = { campaign: 'Кампания', endless: 'Бесконечный', daily: 'Испытание дня', custom: 'Уровень игрока', online: 'Онлайн' };
 
 export function recordKey(mode = state.mode, difficulty = state.difficulty) {
   if (mode === 'daily') return `daily:${todayKey()}:${difficulty}`;
+  if (mode === 'custom' && state.customLevel) {
+    // Проверка из редактора не ставит рекордов
+    return state.customTest ? 'custom-test' : `custom:${codeId(state.customLevel.code)}:${difficulty}`;
+  }
   return `${mode}:${difficulty}`;
 }
 
 export function levelLabel() {
   if (state.mode === 'endless') return `∞ ${state.endlessLevel}`;
   if (state.mode === 'daily') return 'День';
+  if (state.mode === 'custom') return 'Свой';
+  if (state.mode === 'online') return 'Онлайн';
   return `${state.world + 1}-${state.levelIndex + 1}`;
 }
 
 export function levelHeading() {
   if (state.mode === 'endless') return `БЕСКОНЕЧНЫЙ РЕЖИМ · УРОВЕНЬ ${state.endlessLevel}`;
   if (state.mode === 'daily') return `ИСПЫТАНИЕ ДНЯ · ${todayKey()}`;
+  if (state.mode === 'custom') return state.customTest ? 'ПРОВЕРКА УРОВНЯ ИЗ РЕДАКТОРА' : 'УРОВЕНЬ ИГРОКА';
+  if (state.mode === 'online') return `ОНЛАЙН · ИГРОКОВ: ${state.paddles.length}`;
   const world = WORLDS[state.world];
   return `МИР ${state.world + 1} «${world.name.toUpperCase()}» · УРОВЕНЬ ${state.levelIndex + 1} ИЗ ${LEVELS_PER_WORLD}`;
 }
@@ -51,28 +63,39 @@ function resolveLevelConfig() {
   if (state.mode === 'daily') {
     return { ...generateLevel(dailySeed(), 10), name: 'Испытание дня', subtitle: 'Один уровень на всех — сегодня' };
   }
+  if (state.mode === 'custom') return customLevelConfig(state.customLevel);
+  if (state.mode === 'online') return state.online.levelConfig;
   return WORLDS[state.world].levels[state.levelIndex];
 }
 
 function currentTheme() {
   if (state.mode === 'endless') return WORLDS[(state.endlessLevel - 1) % WORLDS.length].music;
   if (state.mode === 'daily') return WORLDS[dailySeed() % WORLDS.length].music;
+  if (state.mode === 'custom') return (WORLDS[state.customLevel.theme] || WORLDS[0]).music;
+  if (state.mode === 'online') return state.online.music || WORLDS[0].music;
   return WORLDS[state.world].music;
 }
 
 // --- Подготовка уровня ---
 
+// Платформы по местам: одна — по центру, несколько — равномерно по ширине поля.
 function resetPaddle() {
   const diff = getDifficulty(state.difficulty);
-  paddle.width = PADDLE.width;
-  paddle.x = (field.w - paddle.width) / 2;
-  paddle.stun = 0;
+  const n = state.paddles.length;
+  const width = Math.round(PADDLE.width * paddleScale());
+  state.paddles.forEach((p, i) => {
+    p.width = width;
+    p.x = (field.w * (i + 1)) / (n + 1) - width / 2;
+    p.stun = 0;
+  });
   // Скорость стрелок подстраивается под скорость мяча
   paddle.speed = PADDLE.keySpeed * (diff.speedMult >= 2.0 ? 1.35 : diff.speedMult >= 1.5 ? 1.18 : 1.0);
 }
 
 function persistRun() {
+  if (state.customTest || state.mode === 'online') return; // не затирать сохранённую одиночную партию
   saveRun({
+    custom: state.mode === 'custom' ? state.customLevel.code : undefined,
     mode: state.mode,
     difficulty: state.difficulty,
     world: state.world,
@@ -85,7 +108,7 @@ function persistRun() {
   });
 }
 
-function loadLevel() {
+export function loadLevel() {
   const cfg = resolveLevelConfig();
   state.levelConfig = cfg;
   state.levelSteps = 0;
@@ -122,9 +145,23 @@ function loadLevel() {
 
 // --- Старт партии ---
 
-export function startRun(mode, { world = 0, levelIndex = 0 } = {}) {
+// Одиночная игра: одна своя платформа, без онлайн-ожиданий
+function resetSinglePlayer() {
+  state.paddles = [paddle];
+  Object.assign(paddle, { slot: 0, remote: false });
+  state.lossGraceSteps = 0;
+  state.contrib = [0, 0, 0, 0];
+  state.online.role = null;
+  state.online.inGame = false;
+}
+
+// custom — свой уровень { name, theme, grid, code }, test — проверка из редактора
+export function startRun(mode, { world = 0, levelIndex = 0, custom = null, test = false } = {}) {
+  resetSinglePlayer();
   const diff = getDifficulty(settings.difficulty);
   state.mode = mode;
+  state.customLevel = mode === 'custom' ? custom : null;
+  state.customTest = mode === 'custom' && test;
   state.difficulty = diff.key;
   state.world = world;
   state.levelIndex = levelIndex;
@@ -140,6 +177,7 @@ export function startRun(mode, { world = 0, levelIndex = 0 } = {}) {
 
 function retryRun() {
   if (state.mode === 'campaign') startRun('campaign', { world: state.world, levelIndex: state.levelIndex });
+  else if (state.mode === 'custom') startRun('custom', { custom: state.customLevel, test: state.customTest });
   else startRun(state.mode);
 }
 
@@ -148,7 +186,16 @@ export function hasContinue() {
   const run = getSavedRun();
   if (!run) return false;
   if (run.mode === 'daily' && run.date !== todayKey()) return false;
+  if (run.mode === 'custom' && !savedCustomLevel(run)) return false;
   return true;
+}
+
+function savedCustomLevel(run) {
+  try {
+    return decodeLevel(run.custom);
+  } catch {
+    return null;
+  }
 }
 
 export function continueRun() {
@@ -162,7 +209,11 @@ export function continueRun() {
   }
   const run = getSavedRun();
   if (!run) return;
+  resetSinglePlayer();
   state.mode = run.mode;
+  state.customLevel = run.mode === 'custom' ? savedCustomLevel(run) : null;
+  state.customTest = false;
+  if (run.mode === 'custom' && !state.customLevel) return;
   state.difficulty = DIFFICULTY_CONFIGS[run.difficulty] ? run.difficulty : 'easy';
   state.world = run.world || 0;
   state.levelIndex = run.levelIndex || 0;
@@ -178,6 +229,12 @@ export function continueRun() {
 
 // Кнопка 🏠: партия не теряется, в меню появляется «Продолжить».
 export function goToMenu() {
+  // Онлайн: 🏠 открывает комнату; хост ставит игру на паузу, у гостей она идёт дальше
+  if (isOnline() && state.online.inGame) {
+    if (isHost()) pauseIfPlaying();
+    openOnlineRoom();
+    return;
+  }
   const gs = state.gameState;
   if (state.runActive && ['SERVE', 'PLAYING', 'PAUSED', 'CLEAR'].includes(gs)) {
     state.resumeState = gs === 'PLAYING' ? 'PAUSED' : gs;
@@ -189,6 +246,14 @@ export function goToMenu() {
 
 // Главное действие игрока (клик, тап, пробел): подача мяча или отрыв прилипших мячей.
 export function primaryAction() {
+  if (isGuest()) return guestAction();
+  if (isHost()) {
+    if (state.gameState === 'CLEAR' && state.clearInfo) {
+      state.clearInfo.steps = 0;
+      return true;
+    }
+    return launchFor(paddle);
+  }
   if (state.gameState === 'SERVE') {
     launchServe();
     state.gameState = 'PLAYING';
@@ -202,6 +267,21 @@ export function primaryAction() {
     state.clearInfo.steps = 0; // пропустить баннер
     return true;
   }
+  return false;
+}
+
+// Онлайн: игрок p запускает свои мячи. Первый запуск начинает уровень,
+// мячи остальных сорвутся сами через 5 секунд, если хозяин не запустит раньше.
+export function launchFor(p) {
+  if (state.gameState === 'SERVE') {
+    if (!state.balls.some(b => b.attached && (b.owner || paddle) === p)) return false;
+    launchServe(p);
+    state.gameState = 'PLAYING';
+    sound.hitPaddle();
+    state.balls.forEach(b => { if (b.attached && b.stickSteps === 0) b.stickSteps = 300; });
+    return true;
+  }
+  if (state.gameState === 'PLAYING') return releaseAllCaught(p);
   return false;
 }
 
@@ -240,6 +320,10 @@ function finishRun() {
 function gameOver() {
   state.gameState = 'GAMEOVER';
   sound.gameOver();
+  if (isOnline()) {
+    onlineFinish(false);
+    return;
+  }
   const isRecord = submitRecord(recordKey(), state.score);
   finishRun();
   const diff = getDifficulty(state.difficulty);
@@ -249,7 +333,9 @@ function gameOver() {
     subtitle: `Итоговый счёт: ${state.score}${isRecord ? ' — новый рекорд!' : ''}\n` +
       `${MODE_NAMES[state.mode]} · ${diff.name} · Уровень ${levelLabel()}${cfg ? ` «${cfg.name}»` : ''}`,
     primary: { label: 'ЕЩЁ РАЗ', action: retryRun },
-    secondary: { label: 'ГЛАВНОЕ МЕНЮ', action: showMainMenu }
+    secondary: state.customTest
+      ? { label: 'В РЕДАКТОР', action: openEditor }
+      : { label: 'ГЛАВНОЕ МЕНЮ', action: showMainMenu }
   });
 }
 
@@ -283,11 +369,15 @@ export function levelCleared() {
 }
 
 export function advanceAfterClear() {
-  if (state.mode === 'endless') {
+  if (state.mode === 'online') {
+    onlineFinish(true);
+  } else if (state.mode === 'endless') {
     state.endlessLevel++;
     loadLevel();
   } else if (state.mode === 'daily') {
     dailyComplete();
+  } else if (state.mode === 'custom') {
+    customComplete();
   } else if (state.levelIndex < LEVELS_PER_WORLD - 1) {
     state.levelIndex++;
     loadLevel();
@@ -338,6 +428,27 @@ function dailyComplete() {
   });
 }
 
+function customComplete() {
+  const stars = state.clearInfo ? state.clearInfo.stars : 1;
+  const test = state.customTest;
+  const name = state.customLevel.name;
+  state.gameState = 'WIN';
+  finishRun();
+  showMessage({
+    title: test ? 'УРОВЕНЬ ПРОХОДИМ!' : 'УРОВЕНЬ ПРОЙДЕН!',
+    subtitle: test
+      ? `«${name}» пройден со счётом ${state.score}. Можно получать код и отправлять другу.`
+      : `«${name}» пройден со счётом ${state.score}.`,
+    stars,
+    primary: test
+      ? { label: 'В РЕДАКТОР', action: openEditor }
+      : { label: 'ЕЩЁ РАЗ', action: retryRun },
+    secondary: test
+      ? { label: 'ЕЩЁ РАЗ', action: retryRun }
+      : { label: 'ГЛАВНОЕ МЕНЮ', action: showMainMenu }
+  });
+}
+
 // --- Настройки ---
 
 export function setDifficulty(diffKey) {
@@ -355,6 +466,10 @@ export function setDifficulty(diffKey) {
 }
 
 export function togglePause() {
+  if (isGuest()) {
+    if (state.online.inGame) guestPause(); // паузу ставит хост для всех
+    return;
+  }
   if (state.gameState === 'PLAYING') {
     state.gameState = 'PAUSED';
     setPauseIcon(true);
@@ -366,6 +481,7 @@ export function togglePause() {
 
 // Автопауза, когда вкладка скрыта или окно потеряло фокус.
 export function pauseIfPlaying() {
+  if (isGuest()) return; // гость свернул вкладку — остальные играют дальше
   if (state.gameState === 'PLAYING') togglePause();
 }
 

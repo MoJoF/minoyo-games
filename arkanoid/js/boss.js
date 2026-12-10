@@ -63,12 +63,13 @@ export function updateBoss() {
   }
 }
 
-// Выстрел в сторону платформы.
+// Выстрел в сторону платформы (в онлайне — случайного игрока).
 function fire(boss) {
   const sx = boss.x + boss.w / 2;
   const sy = boss.y + boss.h;
-  const tx = paddle.x + paddle.width / 2;
-  const ty = paddle.y;
+  const target = state.paddles[Math.floor(Math.random() * state.paddles.length)] || paddle;
+  const tx = target.x + target.width / 2;
+  const ty = target.y;
   const dist = Math.hypot(tx - sx, ty - sy) || 1;
   const speed = enraged(boss) ? 4.6 : 3.6;
   state.projectiles.push({ x: sx, y: sy, vx: ((tx - sx) / dist) * speed, vy: ((ty - sy) / dist) * speed });
@@ -80,19 +81,19 @@ export function updateProjectiles() {
     const p = list[i];
     p.x += p.vx;
     p.y += p.vy;
-    const hitsPaddle =
-      p.y + PROJECTILE_RADIUS >= paddle.y &&
-      p.y - PROJECTILE_RADIUS <= paddle.y + paddle.height &&
-      p.x >= paddle.x - PROJECTILE_RADIUS &&
-      p.x <= paddle.x + paddle.width + PROJECTILE_RADIUS;
-    if (hitsPaddle) {
+    const hit = state.paddles.find(pd =>
+      p.y + PROJECTILE_RADIUS >= pd.y &&
+      p.y - PROJECTILE_RADIUS <= pd.y + pd.height &&
+      p.x >= pd.x - PROJECTILE_RADIUS &&
+      p.x <= pd.x + pd.width + PROJECTILE_RADIUS);
+    if (hit) {
       list.splice(i, 1);
-      paddle.stun = STUN_STEPS;
+      hit.stun = STUN_STEPS;
       sound.stun();
       sound.vibrate(80);
       shake(8);
-      spawnParticles(p.x, paddle.y, '#fb923c', 14);
-      addFloater('Оглушение!', paddle.x + paddle.width / 2, paddle.y - 16, '#fb923c', 15);
+      spawnParticles(p.x, hit.y, '#fb923c', 14);
+      addFloater('Оглушение!', hit.x + hit.width / 2, hit.y - 16, '#fb923c', 15);
     } else if (p.y > field.h + 20 || p.x < -20 || p.x > field.w + 20) {
       list.splice(i, 1);
     }

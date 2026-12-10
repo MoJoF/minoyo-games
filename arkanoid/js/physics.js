@@ -3,7 +3,7 @@
 // Быстрый мяч двигается подшагами по ≤4 пикселя, чтобы не пролетать сквозь блоки.
 import { BALL, AIM, STEEL_RETURN_STEPS } from './config.js';
 import { field, state, paddle, keys, isStrict } from './state.js';
-import { targetSpeed, placeAttached, attachBall, releaseBall, clampAim, setAim } from './balls.js';
+import { targetSpeed, placeAttached, attachBall, releaseBall, clampAim, setAim, ownerOf } from './balls.js';
 import { damageBrick, isImmune, updateBricks, countRequired } from './bricks.js';
 import { updateBoss, updateProjectiles, hitBoss } from './boss.js';
 import { updatePowerupTimers, updateCapsules, updateLasers } from './powerups.js';
@@ -53,7 +53,7 @@ function applyAntiStuck(ball) {
   }
 }
 
-function movePaddleByKeys() {
+export function movePaddleByKeys() {
   if (paddle.stun > 0) return;
   if (keys.left) paddle.x -= paddle.speed;
   if (keys.right) paddle.x += paddle.speed;
@@ -61,7 +61,7 @@ function movePaddleByKeys() {
 }
 
 // Q / E поворачивают прицел, пока мяч лежит на платформе
-function rotateAimByKeys() {
+export function rotateAimByKeys() {
   const dir = (keys.aimRight ? 1 : 0) - (keys.aimLeft ? 1 : 0);
   if (dir && state.balls.some(b => b.attached)) setAim(state.aim + dir * AIM.keyStep);
 }
@@ -151,7 +151,9 @@ function collideBoss(ball, prevX, prevY) {
   if (!circleHitsRect(ball, boss.x, boss.y, boss.w, boss.h)) return;
   bounceOffRect(ball, prevX, prevY, boss.x, boss.y, boss.w, boss.h);
   ball.steelSince = null;
+  state.scorer = ownerOf(ball);
   hitBoss(state.effects.fire > 0 ? 3 : 1, ball.x, ball.y);
+  state.scorer = null;
   applyAntiStuck(ball);
 }
 
@@ -193,7 +195,9 @@ function collideBricks(ball, prevX, prevY) {
 
       ball.steelSince = null;
       const fire = state.effects.fire > 0;
+      state.scorer = ownerOf(ball); // очки — игроку, чей мяч
       const result = damageBrick(b, fire ? 'fire' : 'ball');
+      state.scorer = null;
       // Огненный мяч пролетает сквозь разбитые блоки
       if (!(fire && result === 'destroyed')) {
         bounceOffRect(ball, prevX, prevY, b.x, b.y, b.width, b.height);
@@ -205,36 +209,49 @@ function collideBricks(ball, prevX, prevY) {
   return true;
 }
 
-// Отскок от платформы: учитывается радиус мяча, поэтому край платформы тоже ловит мяч.
+// Отбой мяча платформой p в точке x (общая часть для физики и онлайн-подтверждений).
 // Возвращает false, если мяч прилип (клейкая платформа).
-function collidePaddle(ball) {
-  if (ball.dy <= 0) return true;
-  if (ball.y > paddle.y + paddle.height / 2) return true; // уже ниже платформы — не спасти
-  if (!circleHitsRect(ball, paddle.x, paddle.y, paddle.width, paddle.height)) return true;
-
-  const center = paddle.x + paddle.width / 2;
+export function bounceFromPaddle(ball, p, x) {
+  const center = p.x + p.width / 2;
+  ball.owner = p;
   ball.hitsWithoutPaddle = 0;
   ball.steelSince = null;
+  ball.crossStep = null;
   resetCombo();
   state.speedRamp = Math.min(BALL.rampMax, state.speedRamp + BALL.rampPerHit);
 
   if (state.effects.catch > 0) {
     // Прицел по месту касания (как раньше), дальше игрок может его повернуть
-    if (!state.balls.some(b => b.attached)) {
-      state.aim = clampAim(clamp((ball.x - center) / (paddle.width / 2), -1, 1) * (60 * Math.PI) / 180);
+    if (!state.balls.some(b => b.attached && ownerOf(b) === p)) {
+      p.aim = clampAim(clamp((x - center) / (p.width / 2), -1, 1) * (60 * Math.PI) / 180);
     }
-    attachBall(ball, ball.x - center, CATCH_RELEASE_STEPS);
+    ball.x = x;
+    attachBall(ball, x - center, CATCH_RELEASE_STEPS, p);
     sound.hitPaddle();
     return false;
   }
 
-  const hitPoint = clamp((ball.x - center) / (paddle.width / 2 + ball.radius), -1, 1);
+  const hitPoint = clamp((x - center) / (p.width / 2 + ball.radius), -1, 1);
   const bounceAngle = hitPoint * (75 * Math.PI) / 180; // максимум 75 градусов
   const speed = targetSpeed();
+  ball.x = x;
   ball.dx = speed * Math.sin(bounceAngle);
   ball.dy = -speed * Math.cos(bounceAngle);
-  ball.y = paddle.y - ball.radius - 0.1;
+  ball.y = p.y - ball.radius - 0.1;
   sound.hitPaddle();
+  return true;
+}
+
+// Отскок от платформы: учитывается радиус мяча, поэтому край платформы тоже ловит мяч.
+// Платформы других игроков в онлайне ловят мяч через подтверждение (online.js).
+function collidePaddle(ball) {
+  if (ball.dy <= 0) return true;
+  for (const p of state.paddles) {
+    if (p.remote) continue;
+    if (ball.y > p.y + p.height / 2) continue; // уже ниже платформы — не спасти
+    if (!circleHitsRect(ball, p.x, p.y, p.width, p.height)) continue;
+    return bounceFromPaddle(ball, p, ball.x);
+  }
   return true;
 }
 
@@ -279,11 +296,18 @@ function updateBalls() {
 
     ball.trail.push({ x: ball.x, y: ball.y });
     if (ball.trail.length > TRAIL_LENGTH) ball.trail.shift();
+
+    // Мяч прошёл линию платформ вниз — запоминаем где и когда (для онлайн-отбоев)
+    if (ball.crossStep === null && ball.dy > 0 && ball.y - ball.radius > paddle.y + paddle.height / 2) {
+      ball.crossStep = state.levelSteps;
+      ball.crossX = ball.x;
+    }
   }
 
   // Упавшие мячи. Обычно жизнь теряется, когда не осталось ни одного мяча;
-  // на «Невозможном» — как только упал любой.
-  const fallen = state.balls.filter(b => b.y - b.radius > field.h);
+  // на «Невозможном» — как только упал любой. В онлайне ждём, не отбил ли его гость.
+  const fallen = state.balls.filter(b => b.y - b.radius > field.h &&
+    (state.lossGraceSteps === 0 || (b.crossStep !== null && state.levelSteps - b.crossStep > state.lossGraceSteps)));
   if (fallen.length === 0) return;
   if (isStrict()) {
     loseLife();
@@ -322,7 +346,7 @@ export function step() {
 
   state.levelSteps++;
   runScheduled();
-  if (paddle.stun > 0) paddle.stun--;
+  state.paddles.forEach(p => { if (p.stun > 0) p.stun--; });
   updatePowerupTimers();
   movePaddleByKeys();
   rotateAimByKeys();

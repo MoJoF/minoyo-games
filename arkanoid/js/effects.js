@@ -1,5 +1,8 @@
 // --- ВИЗУАЛЬНЫЕ ЭФФЕКТЫ: частицы, всплывающие очки, уведомления, тряска ---
 import { state } from './state.js';
+import { recordEvent } from './online/events.js';
+
+const r1 = (v) => Math.round(v * 10) / 10;
 
 export class Particle {
   constructor(x, y, color) {
@@ -32,6 +35,7 @@ const MAX_PARTICLES = 600;
 
 // Выпустить count частиц из точки; speedMult разгоняет их (для взрывов).
 export function spawnParticles(x, y, color, count, speedMult = 1) {
+  recordEvent(['p', r1(x), r1(y), color, count, speedMult]);
   for (let i = 0; i < count; i++) {
     if (state.particles.length >= MAX_PARTICLES) state.particles.shift();
     const p = new Particle(x, y, color);
@@ -43,15 +47,18 @@ export function spawnParticles(x, y, color, count, speedMult = 1) {
 
 // Всплывающий текст над местом события («+50», «Мультимяч»).
 export function addFloater(text, x, y, color = '#ffffff', size = 14) {
+  recordEvent(['f', text, r1(x), r1(y), color, size]);
   state.floaters.push({ text, x, y, color, size, life: 50, maxLife: 50 });
 }
 
 // Сообщение по центру экрана на несколько секунд.
 export function showNotice(text, steps = 180) {
+  recordEvent(['n', text, steps]);
   state.notice = { text, timer: steps };
 }
 
 export function shake(amount) {
+  recordEvent(['k', amount]);
   state.screenShake = Math.max(state.screenShake, amount);
 }
 

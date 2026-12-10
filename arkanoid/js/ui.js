@@ -13,6 +13,8 @@ import {
   startRun, continueRun, hasContinue, goToMenu, setDifficulty, togglePause,
   toggleSound, toggleMusic, recordKey, levelLabel
 } from './game.js';
+import { openEditor, openCustom } from './editor.js';
+import { openOnline } from './online/lobby.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,7 +24,8 @@ const levelDisplay = $('levelDisplay');
 const diffDisplay = $('diffDisplay');
 const livesDisplay = $('livesDisplay');
 
-const overlays = ['mainMenuOverlay', 'worldSelectOverlay', 'levelSelectOverlay', 'helpOverlay', 'aboutOverlay', 'messageOverlay'].map($);
+const overlays = ['mainMenuOverlay', 'worldSelectOverlay', 'levelSelectOverlay', 'helpOverlay', 'aboutOverlay',
+  'messageOverlay', 'editorOverlay', 'customOverlay', 'onlineOverlay'].map($);
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 export const starsText = (n, max = 3) => '★'.repeat(n) + '☆'.repeat(Math.max(0, max - n));
@@ -78,7 +81,7 @@ export function closeAllOverlays() {
   overlays.forEach(o => o.classList.add('hidden'));
 }
 
-function openOverlay(id) {
+export function openOverlay(id) {
   closeAllOverlays();
   $(id).classList.remove('hidden');
 }
@@ -215,8 +218,13 @@ export function showMessage(opts) {
 
 // Escape: шаг назад по меню или пауза в игре.
 export function handleEscape() {
+  if (isOverlayOpen('onlineOverlay')) {
+    // Посреди онлайн-игры Esc возвращает к игре, иначе — в главное меню
+    if (state.online.inGame) return $('onResume').click();
+    return showMainMenu();
+  }
   if (isOverlayOpen('levelSelectOverlay')) return showWorldSelect();
-  if (isOverlayOpen('worldSelectOverlay') || isOverlayOpen('helpOverlay') || isOverlayOpen('aboutOverlay')) {
+  if (['worldSelectOverlay', 'helpOverlay', 'aboutOverlay', 'editorOverlay', 'customOverlay'].some(isOverlayOpen)) {
     return showMainMenu();
   }
   if (isOverlayOpen('mainMenuOverlay')) {
@@ -239,11 +247,14 @@ export function bindMenuButtons() {
   document.querySelectorAll('.diff-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       wakeAudio();
+      // Подсказка — в том окне, где нажали (главное меню или «Уровень друга»)
+      const hint = btn.closest('.overlay')?.querySelector('.diff-hint') || $('diffHint');
       if (!setDifficulty(btn.dataset.diff)) {
-        $('diffHint').textContent =
+        hint.textContent =
           `«Невозможный» откроется после ${IMPOSSIBLE_UNLOCK_HARD_LEVELS} уровней, пройденных на «Сложном» (сейчас ${hardDoneCount()}).`;
         return;
       }
+      hint.textContent = '';
       refreshMainMenu();
     });
   });
@@ -252,6 +263,12 @@ export function bindMenuButtons() {
   onClick('btnCampaign', showWorldSelect);
   onClick('btnEndless', () => startRun('endless'));
   onClick('btnDaily', () => startRun('daily'));
+  onClick('btnOnline', () => openOnline());
+  onClick('btnBackFromOnline', () => (state.online.inGame ? $('onResume').click() : showMainMenu()));
+  onClick('btnEditor', openEditor);
+  onClick('btnCustom', () => openCustom());
+  onClick('btnBackFromEditor', showMainMenu);
+  onClick('btnBackFromCustom', showMainMenu);
   onClick('btnHelp', () => openOverlay('helpOverlay'));
   onClick('btnAbout', () => openOverlay('aboutOverlay'));
   onClick('btnBackFromWorlds', showMainMenu);

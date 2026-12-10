@@ -1,6 +1,7 @@
 // --- ЗВУКОВОЙ ДВИЖОК (Web Audio API) ---
 // Все звуки синтезируются на лету осцилляторами, внешних файлов нет.
 import { settings } from './storage.js';
+import { recordEvent } from './online/events.js';
 
 class SoundFX {
   constructor() {
@@ -117,3 +118,15 @@ class SoundFX {
 }
 
 export const sound = new SoundFX();
+
+// Онлайн: звуки игры хоста повторяются у гостей (см. online/events.js)
+export const NET_SOUNDS = ['hitPaddle', 'hitWall', 'hitBrick', 'hitSteel', 'explode', 'laser', 'portal', 'stun',
+  'bossHit', 'unlock', 'powerup', 'combo', 'loseLife', 'win', 'gameOver'];
+NET_SOUNDS.forEach(name => {
+  const original = sound[name].bind(sound);
+  sound[name] = (...args) => {
+    recordEvent(['s', name, ...args]);
+    original(...args);
+  };
+  sound[name].local = original; // без записи — для гостей
+});

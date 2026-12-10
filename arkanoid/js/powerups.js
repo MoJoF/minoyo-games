@@ -38,23 +38,31 @@ export function maybeDropCapsule(x, y) {
   state.capsules.push({ type: pickType(), x: x - CAPSULE_W / 2, y, w: CAPSULE_W, h: CAPSULE_H });
 }
 
-// Ширина платформы по активным эффектам; центр платформы сохраняется.
-function updatePaddleWidth() {
+// Втроём и вчетвером платформы чуть уже, иначе им тесно на поле
+export function paddleScale() {
+  return state.paddles.length >= 3 ? 0.8 : state.paddles.length === 2 ? 0.9 : 1;
+}
+
+// Ширина платформ по активным эффектам (бонусы общие на всю команду); центр сохраняется.
+export function updatePaddleWidth() {
   let target = PADDLE.width;
   if (state.effects.wide > 0) target = PADDLE.wideWidth;
   else if (state.effects.shrink > 0) target = PADDLE.narrowWidth;
-  if (paddle.width === target) return;
-  const center = paddle.x + paddle.width / 2;
-  paddle.width = target;
-  paddle.x = Math.max(0, Math.min(field.w - paddle.width, center - paddle.width / 2));
+  target = Math.round(target * paddleScale());
+  state.paddles.forEach(p => {
+    if (p.width === target) return;
+    const center = p.x + p.width / 2;
+    p.width = target;
+    p.x = Math.max(0, Math.min(field.w - p.width, center - p.width / 2));
+  });
 }
 
-function applyPowerup(type) {
+function applyPowerup(type, by = paddle) {
   const p = POWERUPS[type];
   const fx = state.effects;
   sound.powerup(!!p.bad);
   sound.vibrate(20);
-  addFloater(p.name, paddle.x + paddle.width / 2, paddle.y - 18, p.color, 15);
+  addFloater(p.name, by.x + by.width / 2, by.y - 18, p.color, 15);
 
   switch (type) {
     case 'wide': fx.wide = p.steps; fx.shrink = 0; break;
@@ -82,16 +90,18 @@ export function updatePowerupTimers() {
   if (hadCatch && fx.catch === 0) releaseAllCaught();
   updatePaddleWidth();
 
-  if (fx.laser > 0 && paddle.stun === 0) {
-    if (paddle.laserCooldown > 0) {
-      paddle.laserCooldown--;
+  if (fx.laser <= 0) return;
+  state.paddles.forEach(p => {
+    if (p.stun > 0) return;
+    if (p.laserCooldown > 0) {
+      p.laserCooldown--;
     } else {
-      paddle.laserCooldown = LASER_COOLDOWN;
-      state.lasers.push({ x: paddle.x + 8, y: paddle.y - 4 });
-      state.lasers.push({ x: paddle.x + paddle.width - 8, y: paddle.y - 4 });
-      sound.laser();
+      p.laserCooldown = LASER_COOLDOWN;
+      state.lasers.push({ x: p.x + 8, y: p.y - 4 });
+      state.lasers.push({ x: p.x + p.width - 8, y: p.y - 4 });
+      if (p === paddle || !p.remote) sound.laser();
     }
-  }
+  });
 }
 
 export function updateCapsules() {
@@ -99,14 +109,17 @@ export function updateCapsules() {
   for (let i = caps.length - 1; i >= 0; i--) {
     const cap = caps[i];
     cap.y += CAPSULE_SPEED;
-    const caught =
-      cap.y + cap.h >= paddle.y &&
-      cap.y <= paddle.y + paddle.height &&
-      cap.x + cap.w >= paddle.x &&
-      cap.x <= paddle.x + paddle.width;
-    if (caught) {
+    // Ловит любая платформа; чужой (онлайн) — с запасом на задержку сети
+    const catcher = state.paddles.find(p => {
+      const m = p.remote ? 14 : 0;
+      return cap.y + cap.h >= p.y &&
+        cap.y <= p.y + p.height + m &&
+        cap.x + cap.w >= p.x - m &&
+        cap.x <= p.x + p.width + m;
+    });
+    if (catcher) {
       caps.splice(i, 1);
-      applyPowerup(cap.type);
+      applyPowerup(cap.type, catcher);
     } else if (cap.y > field.h) {
       caps.splice(i, 1);
     }
@@ -147,6 +160,6 @@ export function clearPowerups() {
   for (const key of Object.keys(state.effects)) state.effects[key] = 0;
   state.capsules = [];
   state.lasers = [];
-  paddle.laserCooldown = 0;
+  state.paddles.forEach(p => { p.laserCooldown = 0; });
   updatePaddleWidth();
 }

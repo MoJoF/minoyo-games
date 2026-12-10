@@ -1,7 +1,7 @@
 // --- ОТРИСОВКА ---
-import { getDifficulty, POWERUPS } from './config.js';
-import { ctx, field, view, state, paddle } from './state.js';
-import { aimAngles } from './balls.js';
+import { getDifficulty, POWERUPS, PLAYER_COLORS } from './config.js';
+import { ctx, field, view, state, paddle, isOnline } from './state.js';
+import { aimAngles, ownerOf } from './balls.js';
 import { comboMultiplier } from './scoring.js';
 import { PROJECTILE_SIZE } from './boss.js';
 import { levelHeading } from './game.js';
@@ -276,44 +276,63 @@ function drawLasers() {
 
 // --- Платформа и мячи ---
 
-function drawPaddle(now) {
+// Цвет платформы: в онлайне — цвет игрока
+const paddleColor = (p) => (isOnline() ? PLAYER_COLORS[p.slot] || paddle.color : paddle.color);
+
+function drawOnePaddle(p, now) {
   const fx = state.effects;
-  const stunned = paddle.stun > 0;
-  const color = stunned ? (Math.floor(now / 80) % 2 ? '#64748b' : '#fb923c') : paddle.color;
+  const stunned = p.stun > 0;
+  const base = paddleColor(p);
+  const color = stunned ? (Math.floor(now / 80) % 2 ? '#64748b' : '#fb923c') : base;
 
   ctx.save();
+  // Чужие платформы чуть прозрачнее — своя всегда заметнее
+  if (isOnline() && p !== paddle) ctx.globalAlpha = 0.78;
   ctx.fillStyle = color;
   ctx.shadowColor = color;
   ctx.shadowBlur = 14;
-  roundRect(paddle.x, paddle.y, paddle.width, paddle.height, paddle.radius);
+  roundRect(p.x, p.y, p.width, p.height, p.radius || paddle.radius);
   ctx.fill();
   ctx.shadowBlur = 0;
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-  roundRect(paddle.x + 4, paddle.y + 2, paddle.width - 8, 3, 2);
+  roundRect(p.x + 4, p.y + 2, p.width - 8, 3, 2);
   ctx.fill();
 
   // Клейкая платформа — зелёная полоса сверху
   if (fx.catch > 0) {
     ctx.fillStyle = '#a3e635';
-    roundRect(paddle.x + 6, paddle.y - 2, paddle.width - 12, 3, 2);
+    roundRect(p.x + 6, p.y - 2, p.width - 12, 3, 2);
     ctx.fill();
   }
   // Лазерные пушки по краям
   if (fx.laser > 0) {
     ctx.fillStyle = '#f43f5e';
-    ctx.fillRect(paddle.x + 5, paddle.y - 6, 6, 8);
-    ctx.fillRect(paddle.x + paddle.width - 11, paddle.y - 6, 6, 8);
+    ctx.fillRect(p.x + 5, p.y - 6, 6, 8);
+    ctx.fillRect(p.x + p.width - 11, p.y - 6, 6, 8);
+  }
+  // Имя игрока под платформой
+  if (isOnline() && state.paddles.length > 1) {
+    centerText(p === paddle ? `${p.name || 'Вы'} (вы)` : p.name, p.x + p.width / 2, p.y + p.height + 9 * view.textScale,
+      font(700, 10), base);
   }
   ctx.restore();
+}
+
+function drawPaddle(now) {
+  // Своя платформа — поверх остальных
+  state.paddles.forEach(p => { if (p !== paddle) drawOnePaddle(p, now); });
+  if (state.paddles.includes(paddle)) drawOnePaddle(paddle, now);
 }
 
 function drawBalls() {
   const fire = state.effects.fire > 0;
   const core = fire ? '#fed7aa' : '#ffffff';
-  const glow = fire ? '#f97316' : '#38bdf8';
+  const defaultGlow = fire ? '#f97316' : '#38bdf8';
 
   state.balls.forEach(ball => {
+    // В онлайне мяч светится цветом игрока, который его отбил
+    const glow = fire || !isOnline() ? defaultGlow : paddleColor(ownerOf(ball));
     // След
     ball.trail.forEach((p, i) => {
       const t = (i + 1) / ball.trail.length;
@@ -350,6 +369,22 @@ function drawFloaters() {
     ctx.strokeText(f.text, f.x, f.y);
     ctx.fillStyle = f.color;
     ctx.fillText(f.text, f.x, f.y);
+  });
+  ctx.restore();
+}
+
+// Онлайн: очки каждого игрока (справа вверху)
+function drawScoreboard() {
+  if (!isOnline() || state.paddles.length < 2) return;
+  const t = view.textScale;
+  const rows = state.paddles.slice().sort((a, b) => state.contrib[b.slot] - state.contrib[a.slot]);
+  ctx.save();
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.font = font(700, 11);
+  rows.forEach((p, i) => {
+    ctx.fillStyle = PLAYER_COLORS[p.slot];
+    ctx.fillText(`${p.name} · ${state.contrib[p.slot]}`, field.w - 10, field.top + 12 + i * 15 * t);
   });
   ctx.restore();
 }
@@ -407,13 +442,15 @@ const AIM_DOT_GAP = 15;
 
 function drawAim(now) {
   if (state.gameState !== 'SERVE' && state.gameState !== 'PLAYING') return;
-  const list = aimAngles();
-  if (!list.length) return;
   const phase = (now / 45) % AIM_DOT_GAP; // бегущие точки
   ctx.save();
-  ctx.shadowColor = '#38bdf8';
   ctx.shadowBlur = 8;
-  list.forEach(({ ball, angle }) => {
+  // Прицел каждой платформы; чужие — бледнее
+  const list = [];
+  state.paddles.forEach(p => aimAngles(p).forEach(a => list.push({ ...a, p })));
+  list.forEach(({ ball, angle, p }) => {
+    ctx.shadowColor = paddleColor(p);
+    const dim = p === paddle ? 1 : 0.4;
     let x = ball.x;
     let y = ball.y;
     let dx = Math.sin(angle);
@@ -432,8 +469,8 @@ function drawAim(now) {
       }
       if (travelled >= nextDot) {
         const k = 1 - travelled / L;
-        ctx.globalAlpha = 0.25 + k * 0.75;
-        ctx.fillStyle = '#e0f2fe';
+        ctx.globalAlpha = (0.25 + k * 0.75) * dim;
+        ctx.fillStyle = p === paddle ? '#e0f2fe' : paddleColor(p);
         ctx.beginPath();
         ctx.arc(x, y, 2 + k * 2, 0, Math.PI * 2);
         ctx.fill();
@@ -445,8 +482,8 @@ function drawAim(now) {
     const len = Math.hypot(last.dx, dy);
     const ux = last.dx / len;
     const uy = dy / len;
-    ctx.globalAlpha = 0.6;
-    ctx.strokeStyle = '#e0f2fe';
+    ctx.globalAlpha = 0.6 * dim;
+    ctx.strokeStyle = p === paddle ? '#e0f2fe' : paddleColor(p);
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -470,7 +507,10 @@ function drawServeHint() {
     lines.push({ text: `«${cfg.name}»`, f: font(700, 24), color: '#ffffff', gap: 30, glow: cfg.accent });
     if (cfg.subtitle) lines.push({ text: cfg.subtitle, f: font(400, 14), color: '#94a3b8', gap: 26 });
   }
-  if (view.touch) {
+  if (isOnline()) {
+    lines.push({ text: 'Каждый запускает свой мяч', f: font(600, 15), color: '#38bdf8', gap: 34 });
+    lines.push({ text: view.touch ? 'Коснитесь поля — мяч полетит туда' : 'Клик или ПРОБЕЛ — запуск', f: font(500, 12), color: '#94a3b8', gap: 22 });
+  } else if (view.touch) {
     lines.push({ text: 'Коснитесь поля — мяч полетит туда', f: font(600, 15), color: '#38bdf8', gap: 34 });
     lines.push({ text: 'Платформу двигайте пальцем внизу', f: font(500, 12), color: '#94a3b8', gap: 22 });
   } else {
@@ -584,6 +624,7 @@ export function draw() {
   drawBalls();
   drawFloaters();
   drawHud();
+  drawScoreboard();
 
   if (state.gameState === 'SERVE') drawServeHint();
   else if (state.gameState === 'PAUSED') drawPauseLabel();

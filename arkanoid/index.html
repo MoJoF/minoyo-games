@@ -106,9 +106,14 @@
         <div class="menu-buttons">
           <button id="btnContinue" class="btn btn-continue hidden">▶ Продолжить</button>
           <button id="btnCampaign" class="btn">🗺️ Кампания</button>
+          <button id="btnOnline" class="btn btn-online">🌐 Играть вместе онлайн · до 4 игроков</button>
           <div class="menu-row">
             <button id="btnEndless" class="btn btn-secondary">∞ Бесконечный</button>
             <button id="btnDaily" class="btn btn-secondary">📅 Испытание дня</button>
+          </div>
+          <div class="menu-row">
+            <button id="btnEditor" class="btn btn-secondary">🛠️ Создать уровень</button>
+            <button id="btnCustom" class="btn btn-secondary">🔗 Уровень друга</button>
           </div>
           <div class="menu-row">
             <button id="btnHelp" class="btn btn-secondary">❓ Как играть</button>
@@ -139,6 +144,162 @@
       </div>
     </div>
 
+    <!-- Редактор уровня -->
+    <div id="editorOverlay" class="overlay hidden">
+      <div class="menu-card wide-card editor-card">
+        <h2 class="overlay-heading">РЕДАКТОР УРОВНЯ</h2>
+
+        <div class="editor-settings">
+          <label class="editor-field editor-name">
+            <span>Название</span>
+            <input id="edName" type="text" maxlength="30" placeholder="Мой уровень" autocomplete="off" enterkeyhint="done">
+          </label>
+          <label class="editor-field">
+            <span>Тема и музыка</span>
+            <select id="edTheme"></select>
+          </label>
+          <label class="editor-field">
+            <span>Ширина</span>
+            <select id="edCols"></select>
+          </label>
+        </div>
+
+        <div id="edPalette" class="editor-palette" role="radiogroup" aria-label="Блоки"></div>
+        <p id="edPaletteHint" class="editor-hint"></p>
+
+        <div id="edGrid" class="editor-grid" aria-label="Поле уровня"></div>
+
+        <div class="editor-tools">
+          <button id="edUndo" class="btn btn-secondary btn-small" type="button">↶ Отменить</button>
+          <button id="edMirror" class="btn btn-secondary btn-small" type="button" aria-pressed="false">⇋ Симметрия</button>
+          <button id="edClear" class="btn btn-secondary btn-small" type="button">🗑️ Очистить</button>
+        </div>
+
+        <p id="edStatus" class="editor-status" role="status"></p>
+
+        <div class="end-buttons">
+          <button id="edTest" class="btn btn-secondary" type="button">▶ Проверить</button>
+          <button id="edMakeCode" class="btn" type="button">🔐 Получить код</button>
+        </div>
+
+        <div id="edCodeBox" class="code-box hidden">
+          <p class="overlay-subtitle">Отправьте код другу. Он нажмёт «🔗 Уровень друга» в главном меню и вставит код. Ссылка откроет уровень сразу.</p>
+          <textarea id="edCode" class="code-text" readonly rows="3" spellcheck="false"></textarea>
+          <div class="end-buttons">
+            <button id="edCopyCode" class="btn btn-small" type="button">📋 Копировать код</button>
+            <button id="edCopyLink" class="btn btn-secondary btn-small" type="button">🔗 Копировать ссылку</button>
+            <button id="edShare" class="btn btn-secondary btn-small hidden" type="button">📤 Поделиться</button>
+          </div>
+        </div>
+
+        <button id="btnBackFromEditor" class="btn btn-secondary" type="button">← В меню</button>
+      </div>
+    </div>
+
+    <!-- Игра по сети -->
+    <div id="onlineOverlay" class="overlay hidden">
+      <div class="menu-card wide-card online-card">
+        <h2 class="overlay-heading">ИГРА ПО СЕТИ</h2>
+
+        <div id="onConnect" class="online-panel">
+          <p class="overlay-subtitle">До 4 игроков на одном поле: у каждого своя платформа и свой мяч, жизни и бонусы общие.</p>
+          <label class="editor-field">
+            <span>Ваше имя</span>
+            <input id="onName" type="text" maxlength="16" placeholder="Игрок" autocomplete="nickname" enterkeyhint="done">
+          </label>
+          <button id="onCreate" class="btn" type="button">➕ Создать комнату</button>
+          <div class="online-or">или войдите по коду друга</div>
+          <div class="online-join">
+            <input id="onCode" class="room-input" type="text" maxlength="5" placeholder="КОД" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+            <button id="onJoin" class="btn btn-secondary" type="button">Войти</button>
+          </div>
+        </div>
+
+        <div id="onRoom" class="online-panel hidden">
+          <div class="room-code-row">
+            <span class="room-code-label">Код комнаты</span>
+            <span id="onRoomCode" class="room-code">—</span>
+            <button id="onInvite" class="btn btn-small" type="button">🔗 Пригласить</button>
+          </div>
+          <ul id="onPlayers" class="player-list"></ul>
+          <div id="onResult" class="online-result hidden"></div>
+
+          <div id="onHostSettings" class="online-settings">
+            <div class="editor-settings">
+              <label class="editor-field">
+                <span>Уровень</span>
+                <select id="onSource">
+                  <option value="campaign">Из кампании</option>
+                  <option value="custom">Уровень друга (код)</option>
+                </select>
+              </label>
+              <label class="editor-field">
+                <span>Сложность</span>
+                <select id="onDiff"></select>
+              </label>
+            </div>
+            <div id="onCampaignBox" class="editor-settings">
+              <label class="editor-field"><span>Мир</span><select id="onWorld"></select></label>
+              <label class="editor-field"><span>Уровень мира</span><select id="onLevel"></select></label>
+            </div>
+            <div id="onCustomBox" class="hidden">
+              <textarea id="onCustomCode" class="code-text" rows="2" spellcheck="false" placeholder="ARK-…"></textarea>
+            </div>
+            <p id="onLevelError" class="editor-status error"></p>
+          </div>
+
+          <p id="onSummary" class="overlay-subtitle"></p>
+          <div class="end-buttons">
+            <button id="onResume" class="btn btn-continue hidden" type="button">▶ Вернуться к игре</button>
+            <button id="onStart" class="btn" type="button">▶ Начать игру</button>
+          </div>
+          <button id="onLeave" class="btn btn-secondary btn-small" type="button">Выйти из комнаты</button>
+        </div>
+
+        <p id="onStatus" class="editor-status" role="status"></p>
+        <button id="btnBackFromOnline" class="btn btn-secondary" type="button">← В меню</button>
+      </div>
+    </div>
+
+    <!-- Уровень друга: вставить код и играть -->
+    <div id="customOverlay" class="overlay hidden">
+      <div class="menu-card wide-card">
+        <h2 class="overlay-heading">УРОВЕНЬ ДРУГА</h2>
+        <p class="overlay-subtitle">Вставьте код уровня, который вам прислали (ARK-…), выберите сложность и играйте.</p>
+
+        <textarea id="customCode" class="code-text" rows="3" spellcheck="false" placeholder="ARK-…" autocomplete="off"></textarea>
+        <div class="end-buttons">
+          <button id="customPaste" class="btn btn-secondary btn-small" type="button">📋 Вставить из буфера</button>
+        </div>
+
+        <p id="customError" class="editor-status error" role="status"></p>
+        <div id="customPreview" class="custom-preview hidden">
+          <canvas id="customPreviewCanvas" width="400" height="160"></canvas>
+          <div>
+            <div id="customName" class="custom-name"></div>
+            <div id="customInfo" class="overlay-subtitle"></div>
+          </div>
+        </div>
+
+        <div class="difficulty-box">
+          <div class="diff-header-title">Сложность:</div>
+          <div class="diff-selector">
+            <button class="diff-btn" data-diff="easy" type="button"><span class="diff-name">Легко</span><span class="diff-info">❤❤❤ · 1.0x</span></button>
+            <button class="diff-btn" data-diff="medium" type="button"><span class="diff-name">Средне</span><span class="diff-info">❤❤ · 1.5x</span></button>
+            <button class="diff-btn" data-diff="hard" type="button"><span class="diff-name">Сложно</span><span class="diff-info">❤ · 2.0x</span></button>
+            <button class="diff-btn" data-diff="impossible" type="button"><span class="diff-name">Невозможно</span><span class="diff-info">2 мяча · ❤ · 2.0x</span></button>
+          </div>
+          <p class="diff-hint" role="status"></p>
+        </div>
+
+        <div class="end-buttons">
+          <button id="customPlay" class="btn" type="button" disabled>▶ Играть</button>
+          <button id="customEdit" class="btn btn-secondary" type="button" disabled>✏️ Открыть в редакторе</button>
+        </div>
+        <button id="btnBackFromCustom" class="btn btn-secondary" type="button">← В меню</button>
+      </div>
+    </div>
+
     <!-- Как играть -->
     <div id="helpOverlay" class="overlay hidden">
       <div class="menu-card wide-card help-card">
@@ -160,6 +321,8 @@
             <li><b>Кампания</b> — 10 миров по 20 уровней, в конце мира босс. Пройди 10 уровней мира, чтобы открыть следующий.</li>
             <li><b>Бесконечный</b> — случайные уровни один за другим, пока есть жизни.</li>
             <li><b>Испытание дня</b> — один уровень на всех, каждый день новый.</li>
+            <li><b>Онлайн</b> — «🌐 Играть вместе»: создайте комнату и отправьте друзьям код или ссылку. До 4 игроков на одном поле, у каждого своя платформа (своего цвета) и свой мяч, жизни и бонусы общие. Хост выбирает уровень и сложность и может сменить их, не пересоздавая комнату.</li>
+            <li><b>Свой уровень</b> — «🛠️ Создать уровень»: рисуйте блоками на сетке, проверьте уровень и получите код. Друг вставит его в «🔗 Уровень друга».</li>
             <li><b>Невозможно</b> — сразу 2 мяча, упал любой — проигрыш. Открывается после 10 уровней на «Сложно».</li>
           </ul>
         </section>

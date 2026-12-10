@@ -1014,3 +1014,475 @@ body.touch .controls-hint {
     margin: auto 0;
   }
 }
+
+/* ===== Версия 2.2: редактор уровней и уровни друзей ===== */
+
+input,
+textarea,
+select {
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}
+
+.btn-small {
+  padding: 8px 14px;
+  min-height: 38px;
+  font-size: 13px;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.editor-card {
+  gap: 12px;
+  max-width: 720px;
+}
+
+.editor-settings {
+  display: grid;
+  grid-template-columns: 2fr 1.3fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  font-size: 11px;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  min-width: 0;
+}
+
+.editor-field input,
+.editor-field select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.editor-field input:focus,
+.editor-field select:focus,
+.code-text:focus {
+  outline: 2px solid #6366f1;
+  outline-offset: 1px;
+}
+
+.editor-palette {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.ed-swatch {
+  width: 38px;
+  height: 30px;
+  padding: 3px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.8);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.ed-swatch.active {
+  border-color: #f8fafc;
+  box-shadow: 0 0 0 2px #6366f1;
+  background: rgba(99, 102, 241, 0.35);
+}
+
+.ed-chip {
+  width: 100%;
+  height: 100%;
+}
+
+.editor-hint {
+  font-size: 12px;
+  color: #cbd5e1;
+  min-height: 1.2em;
+  margin-top: -4px;
+}
+
+.editor-grid {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 6px;
+  border-radius: 10px;
+  background: #090d16;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  /* Рисование пальцем не должно прокручивать окно */
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.ed-cell {
+  aspect-ratio: 2.2 / 1;
+  min-width: 0;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.04);
+  outline: 1px dashed rgba(255, 255, 255, 0.07);
+  outline-offset: -1px;
+  display: grid;
+  place-items: center;
+  font-size: clamp(8px, 1.6vw, 12px);
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(15, 23, 42, 0.8);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.ed-cell:not([class*=" ed-"]) {
+  /* пустая клетка */
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ed-cell[class*=" ed-"] {
+  outline: none;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3);
+}
+
+.ed-steel {
+  background: linear-gradient(#94a3b8, #475569 55%, #334155) !important;
+}
+
+.ed-ghost {
+  background: transparent !important;
+  outline: 1px dashed rgba(226, 232, 240, 0.6) !important;
+  color: #cbd5e1;
+  box-shadow: none !important;
+}
+
+.ed-X,
+.ed-K,
+.ed-D,
+.ed-Z,
+.ed-V,
+.ed-M {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.editor-tools .btn.active {
+  background: rgba(99, 102, 241, 0.6);
+  color: #fff;
+  border-color: #a5b4fc;
+}
+
+.editor-status {
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-line;
+  color: #4ade80;
+  text-align: left;
+}
+
+.editor-status.error {
+  color: #fbbf24;
+}
+
+.editor-status:empty {
+  display: none;
+}
+
+.code-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+}
+
+.code-text {
+  width: 100%;
+  resize: none;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(9, 13, 22, 0.95);
+  color: #a5f3fc;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.custom-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+}
+
+.custom-preview canvas {
+  width: 55%;
+  max-width: 280px;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  flex: none;
+}
+
+.custom-name {
+  font-size: 18px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 4px;
+}
+
+@media (max-width: 640px) {
+  .editor-settings {
+    grid-template-columns: 1fr 1fr;
+  }
+  .editor-name {
+    grid-column: 1 / -1;
+  }
+  .ed-swatch {
+    width: 34px;
+    height: 28px;
+  }
+  .editor-grid {
+    gap: 2px;
+    padding: 4px;
+  }
+  .custom-preview {
+    flex-direction: column;
+    text-align: center;
+  }
+  .custom-preview canvas {
+    width: 100%;
+  }
+}
+
+.ed-swatch[data-ch="."] .ed-chip {
+  color: #f8fafc;
+  font-size: 14px;
+}
+
+/* ===== Версия 3: игра по сети ===== */
+
+.btn-online {
+  background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
+  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.4);
+}
+
+.btn-online:hover {
+  background: linear-gradient(135deg, #0284c7, #7c3aed);
+}
+
+.online-card {
+  max-width: 560px;
+}
+
+.online-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.online-or {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.online-join {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.room-input {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.room-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.room-code-label {
+  font-size: 11px;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.room-code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.25em;
+  color: #a5f3fc;
+  text-shadow: 0 0 16px rgba(56, 189, 248, 0.5);
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.player-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.player-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid color-mix(in srgb, var(--pc) 50%, transparent);
+  font-size: 14px;
+  min-width: 0;
+}
+
+.player-row.empty {
+  opacity: 0.4;
+  border-style: dashed;
+}
+
+.player-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pc);
+  box-shadow: 0 0 8px var(--pc);
+}
+
+.player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.player-tag {
+  flex: none;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+
+.player-tag.host {
+  background: rgba(250, 204, 21, 0.15);
+  color: #fde047;
+}
+
+.online-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.online-settings .editor-settings {
+  grid-template-columns: 1fr 1fr;
+}
+
+.online-result {
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  font-size: 13px;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.online-result.won {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.4);
+}
+
+.online-result.lost {
+  background: rgba(244, 63, 94, 0.1);
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+.result-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.result-stars {
+  font-size: 24px;
+  letter-spacing: 4px;
+  color: #facc15;
+}
+
+.result-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.result-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-list b {
+  margin-left: auto;
+  color: #f8fafc;
+}
+
+@media (max-width: 640px) {
+  .player-list,
+  .online-settings .editor-settings {
+    grid-template-columns: 1fr;
+  }
+}

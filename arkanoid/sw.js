@@ -2,7 +2,7 @@
 // Стратегия «сначала сеть»: онлайн всегда берётся свежая версия и кладётся в кэш,
 // без сети игра открывается из кэша. Поэтому при обновлении игры менять VERSION
 // не обязательно — только если меняется список файлов.
-const VERSION = 'arkanoid-v2.1';
+const VERSION = 'arkanoid-v3';
 
 const PRECACHE = [
   './',
@@ -29,6 +29,12 @@ const PRECACHE = [
   './js/physics.js',
   './js/render.js',
   './js/input.js',
+  './js/editor.js',
+  './js/custom-level.js',
+  './js/online/net.js',
+  './js/online/events.js',
+  './js/online/session.js',
+  './js/online/lobby.js',
   './js/layout.js',
   './js/ui.js',
   './js/game.js',

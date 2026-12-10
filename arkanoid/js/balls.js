@@ -4,10 +4,14 @@ import { field, state, paddle, isStrict } from './state.js';
 import { addFloater } from './effects.js';
 import { sound } from './sound.js';
 
-export function createBall(x, y, dx = 0, dy = 0) {
+let nextBallId = 1;
+
+export function createBall(x, y, dx = 0, dy = 0, owner = null) {
   return {
+    id: nextBallId++,       // для онлайна: мяч узнаётся по номеру в снимках
     x, y, dx, dy,
     radius: BALL.radius,
+    owner,                  // платформа, которая последней отбила мяч (null — своя)
     attached: false,
     attachOffset: 0,
     stickSteps: 0,          // через сколько шагов прилипший мяч сорвётся сам (0 — ждёт игрока)
@@ -16,9 +20,13 @@ export function createBall(x, y, dx = 0, dy = 0) {
     portalCooldown: 0,
     ignoreBrick: null,      // блок, о который только что ударились (защита от двойного отскока)
     ignoreSteps: 0,
+    crossStep: null,        // онлайн: шаг, когда мяч прошёл линию платформ вниз
+    crossX: 0,
     trail: []
   };
 }
+
+export const ownerOf = (ball) => ball.owner || paddle;
 
 // Скорость без бонусов — зависит только от сложности.
 export function baseSpeed() {
@@ -32,14 +40,16 @@ export function targetSpeed() {
 }
 
 export function placeAttached(ball) {
-  const center = paddle.x + paddle.width / 2;
-  const maxOffset = paddle.width / 2 - ball.radius;
+  const p = ownerOf(ball);
+  const center = p.x + p.width / 2;
+  const maxOffset = p.width / 2 - ball.radius;
   ball.attachOffset = Math.max(-maxOffset, Math.min(maxOffset, ball.attachOffset));
   ball.x = center + ball.attachOffset;
-  ball.y = paddle.y - ball.radius - 1;
+  ball.y = p.y - ball.radius - 1;
 }
 
-export function attachBall(ball, offset, stickSteps = 0) {
+export function attachBall(ball, offset, stickSteps = 0, owner = null) {
+  if (owner) ball.owner = owner;
   ball.attached = true;
   ball.attachOffset = offset;
   ball.stickSteps = stickSteps;
@@ -47,38 +57,42 @@ export function attachBall(ball, offset, stickSteps = 0) {
   ball.dy = 0;
   ball.hitsWithoutPaddle = 0;
   ball.steelSince = null;
+  ball.crossStep = null;
   ball.trail.length = 0;
   placeAttached(ball);
 }
 
-// Мячи для подачи: 1 обычно, 2 на «Невозможном». Прицел — случайно влево или вправо.
+// Мячи для подачи на каждой платформе: 1 обычно, 2 на «Невозможном».
+// Прицел — случайно влево или вправо.
 export function serveBalls() {
   const count = getDifficulty(state.difficulty).balls;
   state.balls = [];
-  for (let i = 0; i < count; i++) {
-    const ball = createBall(0, 0);
-    const offset = count === 1 ? 0 : (i === 0 ? -24 : 24);
-    attachBall(ball, offset);
-    state.balls.push(ball);
-  }
-  state.aim = (Math.random() > 0.5 ? 1 : -1) * AIM.default;
-  state.aimTouched = false;
+  state.paddles.forEach(p => {
+    for (let i = 0; i < count; i++) {
+      const ball = createBall(0, 0, 0, 0, p);
+      const offset = count === 1 ? 0 : (i === 0 ? -24 : 24);
+      attachBall(ball, offset);
+      state.balls.push(ball);
+    }
+    p.aim = (Math.random() > 0.5 ? 1 : -1) * AIM.default;
+    p.aimTouched = false;
+  });
 }
 
 export const clampAim = (a) => Math.max(-AIM.max, Math.min(AIM.max, a));
 
 // Игрок повернул прицел — подсказка подачи становится прозрачнее
-export function setAim(a) {
-  state.aim = clampAim(a);
-  state.aimTouched = true;
+export function setAim(a, p = paddle) {
+  p.aim = clampAim(a);
+  p.aimTouched = true;
 }
 
-// Угол вылета каждого прилипшего мяча: по прицелу, два мяча слегка расходятся.
-export function aimAngles() {
-  const attached = state.balls.filter(b => b.attached);
+// Угол вылета каждого мяча, лежащего на платформе p: по прицелу, два мяча слегка расходятся.
+export function aimAngles(p = paddle) {
+  const attached = state.balls.filter(b => b.attached && ownerOf(b) === p);
   return attached.map((ball, i) => {
     const spread = attached.length > 1 ? (i - (attached.length - 1) / 2) * 2 * AIM.spread : 0;
-    return { ball, angle: clampAim(state.aim + spread) };
+    return { ball, angle: clampAim(p.aim + spread) };
   });
 }
 
@@ -87,27 +101,29 @@ function launchAt(ball, angle, speed) {
   ball.stickSteps = 0;
   ball.dx = speed * Math.sin(angle);
   ball.dy = -speed * Math.cos(angle);
-  ball.y = paddle.y - ball.radius - 1;
+  ball.y = ownerOf(ball).y - ball.radius - 1;
 }
 
-// Подача: мячи летят туда, куда смотрит прицел.
-export function launchServe() {
+// Подача: мячи летят туда, куда смотрит прицел. p — одна платформа, без p — все.
+export function launchServe(p = null) {
   const speed = targetSpeed();
-  aimAngles().forEach(({ ball, angle }) => launchAt(ball, angle, speed));
+  (p ? [p] : state.paddles).forEach(pd => aimAngles(pd).forEach(({ ball, angle }) => launchAt(ball, angle, speed)));
 }
 
-// Отрыв прилипшего мяча (клей, возврат со стали) — тоже по прицелу.
+// Отрыв прилипшего мяча (клей, возврат со стали) — тоже по прицелу его платформы.
 export function releaseBall(ball) {
   if (!ball.attached) return;
-  const found = aimAngles().find(a => a.ball === ball);
-  launchAt(ball, found ? found.angle : clampAim(state.aim), targetSpeed());
+  const p = ownerOf(ball);
+  const found = aimAngles(p).find(a => a.ball === ball);
+  launchAt(ball, found ? found.angle : clampAim(p.aim), targetSpeed());
   sound.hitPaddle();
 }
 
-export function releaseAllCaught() {
+// Отпустить прилипшие мячи: платформы p или все.
+export function releaseAllCaught(p = null) {
   let released = false;
   state.balls.forEach(ball => {
-    if (ball.attached) {
+    if (ball.attached && (!p || ownerOf(ball) === p)) {
       releaseBall(ball);
       released = true;
     }
@@ -135,7 +151,7 @@ export function splitBalls() {
         dy = -targetSpeed();
       }
       const [ndx, ndy] = rotate(dx, dy, angle);
-      const ball = createBall(src.x, src.attached ? src.y - 4 : src.y, ndx, ndy);
+      const ball = createBall(src.x, src.attached ? src.y - 4 : src.y, ndx, ndy, src.owner);
       state.balls.push(ball);
     });
   });

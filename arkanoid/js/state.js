@@ -24,6 +24,8 @@ export const state = {
   levelIndex: 0,
   endlessLevel: 1,
   runSeed: 0,
+  customLevel: null,         // свой уровень { name, theme, grid, code }
+  customTest: false,         // проверка уровня из редактора
   levelConfig: null,
   runActive: false,          // есть незаконченная партия в памяти
   resumeState: null,         // в какое состояние вернуться по «Продолжить»
@@ -48,8 +50,6 @@ export const state = {
   parSteps: 0,               // время на 3-ю звезду
   combo: 0,
   speedRamp: 0,
-  aim: 0.45,                 // угол подачи от вертикали в радианах (минус — влево)
-  aimTouched: false,         // игрок уже целился в этой подаче
   clearInfo: null,
 
   // Эффекты
@@ -57,7 +57,14 @@ export const state = {
   floaters: [],
   notice: null,
   screenShake: 0,
-  hitStop: 0
+  hitStop: 0,
+
+  // Онлайн: платформы всех игроков (в одиночной игре — одна), очки каждого игрока
+  paddles: [],
+  contrib: [0, 0, 0, 0],
+  scorer: null,              // платформа, чей мяч сейчас бьёт блок (для очков игрока)
+  lossGraceSteps: 0,         // онлайн: сколько ждать подтверждения отбоя от гостя
+  online: { role: null }     // 'host' | 'guest' | null — подробности в online.js
 };
 
 // Платформа
@@ -70,8 +77,22 @@ export const paddle = {
   color: '#38bdf8',
   radius: 7,
   stun: 0,
-  laserCooldown: 0
+  laserCooldown: 0,
+  slot: 0,                   // номер игрока в онлайне (цвет)
+  name: '',
+  remote: false,             // платформа другого игрока (её двигает сеть)
+  aim: 0.45,                 // угол подачи от вертикали в радианах (минус — влево)
+  aimTouched: false          // игрок уже целился в этой подаче
 };
+state.paddles = [paddle];
+
+// state.aim — прицел своей платформы (так короче в коде одиночной игры)
+Object.defineProperty(state, 'aim', { get: () => paddle.aim, set: (v) => { paddle.aim = v; }, enumerable: true });
+Object.defineProperty(state, 'aimTouched', { get: () => paddle.aimTouched, set: (v) => { paddle.aimTouched = v; }, enumerable: true });
+
+export const isOnline = () => state.mode === 'online';
+export const isGuest = () => state.mode === 'online' && state.online.role === 'guest';
+export const isHost = () => state.mode === 'online' && state.online.role === 'host';
 
 // Нажатые клавиши управления
 export const keys = { left: false, right: false, aimLeft: false, aimRight: false };

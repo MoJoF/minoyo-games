@@ -1,0 +1,35 @@
+# /etc/systemd/system/arkanoid-server.service
+# Сервер онлайн-режима Арканоида: wss://market.aurora-friend.store:8082/ws
+[Unit]
+Description=Arkanoid online server (WebSocket rooms, port 8082)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/arkanoid-server/arkanoid-server
+Environment=PORT=8082
+Environment=BIND=0.0.0.0
+Environment=RUST_LOG=info
+
+# Сертификат домена. systemd читает его с правами root и отдаёт сервису копию,
+# поэтому сам сервер работает без root. Пути — как у certbot; если сертификат
+# лежит в другом месте, поменяйте их (см. README.md, шаг 3).
+LoadCredential=cert.pem:/etc/letsencrypt/live/market.aurora-friend.store/fullchain.pem
+LoadCredential=key.pem:/etc/letsencrypt/live/market.aurora-friend.store/privkey.pem
+Environment=TLS_CERT=%d/cert.pem
+Environment=TLS_KEY=%d/key.pem
+
+# С каких сайтов можно подключаться. Впишите адрес сайта с играми (README.md, шаг 4).
+#Environment=ALLOWED_ORIGINS=https://ВАШ-ПРОЕКТ.pages.dev,*.ВАШ-ПРОЕКТ.pages.dev
+
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitNOFILE=8192
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,11 +1,14 @@
 // --- ТОЧКА ВХОДА ---
 import { STEP_MS } from './config.js';
-import { state } from './state.js';
+import { state, isHost, isOnline } from './state.js';
 import { settings } from './storage.js';
 import { step } from './physics.js';
 import { draw } from './render.js';
 import { bindInput } from './input.js';
 import { bindLayout } from './layout.js';
+import { bindEditor, openCustomFromHash } from './editor.js';
+import { bindOnline, openOnlineFromHash } from './online/lobby.js';
+import { guestInGame, guestStep, hostAfterStep, onlineFrame } from './online/session.js';
 import { bindMenuButtons, showMainMenu, updateUI, setSoundIcon, setMusicIcon } from './ui.js';
 import { pauseIfPlaying } from './game.js';
 import { music } from './music.js';
@@ -22,11 +25,18 @@ function frame(now) {
   const dt = Math.min(100, now - lastTime);
   lastTime = now;
 
-  if (SIM_STATES.has(state.gameState)) {
+  // Гость онлайна не считает физику: двигает свою платформу и сглаживает снимки хоста
+  const guest = guestInGame();
+  if (guest || SIM_STATES.has(state.gameState)) {
     accumulator += dt;
     let steps = 0;
     while (accumulator >= STEP_MS && steps < MAX_STEPS_PER_FRAME) {
-      step();
+      if (guest) {
+        guestStep();
+      } else {
+        step();
+        if (isHost()) hostAfterStep();
+      }
       accumulator -= STEP_MS;
       steps++;
     }
@@ -35,6 +45,7 @@ function frame(now) {
     accumulator = 0;
   }
 
+  onlineFrame(now);
   draw();
   requestAnimationFrame(frame);
 }
@@ -49,7 +60,8 @@ function bindVisibility() {
       music.ensure();
     }
   });
-  window.addEventListener('blur', pauseIfPlaying);
+  // В онлайне потеря фокуса не ставит паузу всем (свёрнутая вкладка — ставит)
+  window.addEventListener('blur', () => { if (!isOnline()) pauseIfPlaying(); });
 }
 
 function registerServiceWorker() {
@@ -63,6 +75,8 @@ function registerServiceWorker() {
 bindLayout();
 bindInput();
 bindMenuButtons();
+bindEditor();
+bindOnline();
 bindVisibility();
 registerServiceWorker();
 
@@ -70,4 +84,8 @@ setSoundIcon(settings.sound);
 setMusicIcon(settings.music);
 updateUI();
 showMainMenu();
+// Ссылки от друзей: …/arkanoid/#level=ARK-… (уровень) и …/arkanoid/#room=AB3CD (комната)
+const openFromHash = () => openCustomFromHash() || openOnlineFromHash();
+openFromHash();
+window.addEventListener('hashchange', openFromHash);
 requestAnimationFrame(frame);

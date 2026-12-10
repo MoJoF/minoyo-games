@@ -65,6 +65,8 @@ const MOVE_KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 
 
 function bindKeyboard() {
   window.addEventListener('keydown', (e) => {
+    // Пока игрок печатает название уровня или код — клавиши не управляют игрой
+    if (e.code !== 'Escape' && e.target instanceof Element && e.target.closest('input, textarea, select')) return;
     wakeAudio();
     if (MOVE_KEYS[e.code]) keys[MOVE_KEYS[e.code]] = true;
     if (AIM_KEYS[e.code]) keys[AIM_KEYS[e.code]] = true;
@@ -164,7 +166,7 @@ function onPointerUp(e) {
   drag = null;
 
   // Касание на паузе — продолжить игру
-  if (state.gameState === 'PAUSED' && state.runActive && !isOverlayOpen()) {
+  if (state.gameState === 'PAUSED' && (state.runActive || state.online.inGame) && !isOverlayOpen()) {
     if (!d.moved) togglePause();
     return;
   }

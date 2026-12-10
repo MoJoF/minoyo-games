@@ -14,6 +14,7 @@ export function comboMultiplier() {
 export function addScore(points, x, y, color = '#fde68a') {
   if (points <= 0) return;
   state.score += points;
+  if (state.scorer) state.contrib[state.scorer.slot] += points; // вклад игрока (онлайн)
   if (x !== undefined) addFloater(`+${points}`, x, y, color, 13);
   updateUI();
 }
