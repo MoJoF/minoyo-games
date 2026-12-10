@@ -3,386 +3,603 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090b16">
-  <meta name="description" content="Небольшая коллекция игр Minoyo. Выбирай игру и начинай играть.">
+  <meta name="theme-color" content="#0b0c14">
+  <meta name="description" content="Minoyo Games — небольшая коллекция браузерных игр: Supermarket Paradise, Арканоид и The Capture.">
   <title>Minoyo Games — игры для короткого перерыва</title>
+  <link rel="preload" href="/assets/supermarket-preview.svg" as="image">
   <style>
     :root {
       color-scheme: dark;
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #090b16;
-      color: #f5f5ff;
       font-synthesis: none;
       text-rendering: optimizeLegibility;
       -webkit-font-smoothing: antialiased;
-      --muted: #a4a8c0;
-      --line: rgba(192, 198, 255, 0.13);
-      --violet: #9b82ff;
+
+      --bg: #0b0c14;
+      --tile: #14162280;
+      --tile-solid: #141622;
+      --line: rgba(196, 200, 255, 0.10);
+      --line-strong: rgba(196, 200, 255, 0.22);
+      --text: #f4f4fb;
+      --muted: #9a9eb8;
+      --faint: #6d7190;
+      --violet: #a08bff;
       --cyan: #62e5ed;
+      --pink: #ff7d97;
+      --cream: #fff1e2;
+      --green: #6fd39a;
+      --radius: 26px;
+      --gap: 14px;
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       min-width: 320px;
       min-height: 100vh;
       margin: 0;
-      overflow-x: hidden;
       background:
-        radial-gradient(ellipse at 50% 30%, rgba(86, 62, 177, 0.17), transparent 44rem),
-        #090b16;
+        radial-gradient(60rem 40rem at 85% -10%, rgba(255, 125, 151, 0.08), transparent 60%),
+        radial-gradient(50rem 40rem at 0% 10%, rgba(120, 96, 230, 0.12), transparent 60%),
+        var(--bg);
+      color: var(--text);
     }
 
-    a {
-      color: inherit;
-    }
+    a { color: inherit; text-decoration: none; }
 
     .page {
-      width: min(1120px, calc(100% - 48px));
+      width: min(1200px, calc(100% - 40px));
       margin: 0 auto;
+      padding: 20px 0 28px;
     }
 
-    .topbar {
+    /* ---------- Bento grid ---------- */
+
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-auto-rows: minmax(150px, auto);
+      gap: var(--gap);
+      grid-template-areas:
+        "brand brand super super"
+        "hero  hero  super super"
+        "hero  hero  coop  count"
+        "ark   ark   cap   cap"
+        "free  how   cap   cap"
+        "foot  foot  foot  foot";
+    }
+
+    .tile {
+      position: relative;
       display: flex;
-      min-height: 82px;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+      padding: 26px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(160deg, rgba(28, 30, 46, 0.9), rgba(17, 18, 29, 0.9));
+    }
+
+    a.tile {
+      transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+    }
+
+    a.tile:hover {
+      transform: translateY(-3px);
+      border-color: var(--line-strong);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    a.tile:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 3px;
+    }
+
+    .label {
+      margin: 0;
+      color: var(--faint);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 6px 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      color: #d6d8ee;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .play {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 18px;
+      font-weight: 800;
+      transition: transform 200ms ease;
+    }
+
+    a.tile:hover .play { transform: rotate(-45deg); }
+
+    /* ---------- Brand ---------- */
+
+    .t-brand {
+      grid-area: brand;
+      flex-direction: row;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid var(--line);
+      gap: 16px;
+      min-height: 0;
+      padding: 22px 26px;
     }
 
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 11px;
-      color: #f5f5ff;
+      gap: 12px;
       font-size: 15px;
       font-weight: 800;
-      letter-spacing: 0.13em;
-      text-decoration: none;
+      letter-spacing: 0.14em;
     }
 
     .brand-mark {
       display: grid;
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       place-items: center;
-      border: 1px solid rgba(155, 130, 255, 0.45);
-      border-radius: 11px;
-      background: linear-gradient(145deg, rgba(155, 130, 255, 0.26), rgba(98, 229, 237, 0.12));
-      color: var(--cyan);
-      font-size: 17px;
-      box-shadow: 0 0 24px rgba(155, 130, 255, 0.16);
+      border-radius: 12px;
+      background: linear-gradient(140deg, var(--violet), var(--cyan));
+      color: var(--bg);
+      font-size: 18px;
     }
 
-    .library-count {
+    .online {
       display: inline-flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       color: var(--muted);
       font-size: 13px;
     }
 
-    .status-dot {
+    .dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: var(--cyan);
-      box-shadow: 0 0 12px rgba(98, 229, 237, 0.8);
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
     }
 
-    main {
-      padding: 82px 0 88px;
-    }
+    /* ---------- Hero ---------- */
 
-    .intro {
-      max-width: 700px;
-      margin: 0 auto 50px;
-      text-align: center;
-    }
-
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin: 0 0 18px;
-      color: var(--cyan);
-      font-size: 11px;
-      font-weight: 750;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
+    .t-hero {
+      grid-area: hero;
+      justify-content: space-between;
+      gap: 28px;
+      padding: 34px;
+      background:
+        radial-gradient(30rem 20rem at 100% 100%, rgba(98, 229, 237, 0.10), transparent 60%),
+        radial-gradient(26rem 18rem at 0% 0%, rgba(160, 139, 255, 0.16), transparent 60%),
+        linear-gradient(160deg, rgba(28, 30, 46, 0.95), rgba(17, 18, 29, 0.95));
     }
 
     h1 {
-      margin: 0;
-      font-size: clamp(42px, 7vw, 72px);
+      margin: 14px 0 0;
+      font-size: clamp(40px, 5.4vw, 68px);
       font-weight: 820;
-      letter-spacing: -0.065em;
-      line-height: 1.04;
+      letter-spacing: -0.055em;
+      line-height: 0.98;
     }
 
     h1 span {
       color: transparent;
-      background: linear-gradient(100deg, #bba8ff 12%, #7fdcf1 92%);
-      background-clip: text;
+      background: linear-gradient(100deg, #c2b2ff 10%, #7fdcf1 90%);
       -webkit-background-clip: text;
+      background-clip: text;
     }
 
-    .intro-copy {
-      max-width: 480px;
-      margin: 20px auto 0;
+    .hero-copy {
+      max-width: 400px;
+      margin: 0;
       color: var(--muted);
       font-size: 16px;
-      line-height: 1.7;
+      line-height: 1.6;
     }
 
-    .section-heading {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 18px;
+    /* ---------- Supermarket (featured) ---------- */
+
+    .t-super {
+      grid-area: super;
+      padding: 0;
+      border-color: rgba(255, 196, 170, 0.18);
+      background: #1d1a2b;
     }
 
-    .section-heading h2 {
-      margin: 0;
-      font-size: 13px;
-      font-weight: 750;
-      letter-spacing: 0.13em;
-      text-transform: uppercase;
-    }
-
-    .section-heading span {
-      color: #858aa5;
-      font-size: 12px;
-    }
-
-    .game-card {
-      display: grid;
-      min-height: 340px;
-      grid-template-columns: 1fr 0.92fr;
+    .t-super .shot {
+      position: relative;
+      flex: 1;
+      min-height: 300px;
       overflow: hidden;
-      border: 1px solid rgba(192, 198, 255, 0.17);
-      border-radius: 24px;
-      background: linear-gradient(115deg, rgba(23, 25, 46, 0.97), rgba(16, 20, 38, 0.94));
-      box-shadow: 0 26px 90px rgba(0, 0, 0, 0.28);
-      text-decoration: none;
-      transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+      background: #f3ece2;
     }
 
-    .game-card:hover,
-    .game-card:focus-visible {
-      transform: translateY(-4px);
-      border-color: rgba(155, 130, 255, 0.58);
-      box-shadow: 0 32px 100px rgba(75, 58, 153, 0.2);
+    .t-super .shot img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      image-rendering: pixelated;
+      transition: transform 400ms ease;
     }
 
-    .game-card:focus-visible {
-      outline: 2px solid var(--cyan);
-      outline-offset: 4px;
+    .t-super:hover .shot img { transform: scale(1.035); }
+
+    .t-super .shot::after {
+      position: absolute;
+      inset: auto 0 0;
+      height: 45%;
+      background: linear-gradient(to top, #1d1a2b, transparent);
+      content: "";
+    }
+
+    .badge-new {
+      position: absolute;
+      z-index: 1;
+      top: 18px;
+      left: 18px;
+      padding: 7px 11px;
+      border-radius: 999px;
+      background: var(--pink);
+      color: #2a0f17;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      box-shadow: 0 6px 20px rgba(255, 125, 151, 0.35);
+    }
+
+    .t-super .body {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      margin-top: -36px;
+      padding: 0 28px 28px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .game-title {
+      margin: 12px 0 8px;
+      font-size: clamp(26px, 3vw, 38px);
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 1.05;
+    }
+
+    .game-copy {
+      max-width: 380px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .t-super .chip { border-color: rgba(255, 196, 170, 0.3); color: #ffd9c7; }
+    .t-super .play { background: var(--cream); }
+
+    /* ---------- Small info tiles ---------- */
+
+    .t-coop {
+      grid-area: coop;
+      justify-content: space-between;
+      background: linear-gradient(160deg, #2a1f33, #1a1524);
+      border-color: rgba(255, 125, 151, 0.16);
+    }
+
+    .avatars { display: flex; }
+
+    .avatars span {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      margin-right: -10px;
+      place-items: center;
+      border: 3px solid #241b2e;
+      border-radius: 50%;
+      font-size: 13px;
+      font-weight: 800;
+      color: #1a1524;
+    }
+
+    .avatars span:nth-child(1) { background: #ffd166; }
+    .avatars span:nth-child(2) { background: #f6a6b9; }
+    .avatars span:nth-child(3) { background: #8fdba6; }
+    .avatars span:nth-child(4) { background: #9cc7ff; }
+
+    .tile-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .tile-sub {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .t-count {
+      grid-area: count;
+      justify-content: space-between;
+    }
+
+    .big-num {
+      margin: 0;
+      font-size: 72px;
+      font-weight: 850;
+      letter-spacing: -0.07em;
+      line-height: 0.9;
+      color: transparent;
+      background: linear-gradient(160deg, #fff, #8d90ad);
+      -webkit-background-clip: text;
+      background-clip: text;
+    }
+
+    .t-free {
+      grid-area: free;
+      justify-content: space-between;
+      background: linear-gradient(160deg, #15262a, #111c20);
+      border-color: rgba(98, 229, 237, 0.14);
+    }
+
+    .t-free .icon,
+    .t-how .icon {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      border-radius: 13px;
+      font-size: 20px;
+    }
+
+    .t-free .icon { background: rgba(98, 229, 237, 0.14); color: var(--cyan); }
+
+    .t-how {
+      grid-area: how;
+      justify-content: space-between;
+    }
+
+    .t-how .icon { background: rgba(160, 139, 255, 0.16); color: var(--violet); }
+
+    /* ---------- Game tiles: Arkanoid & Capture ---------- */
+
+    .t-ark {
+      grid-area: ark;
+      flex-direction: row;
+      gap: 20px;
+      padding: 0;
+      background:
+        radial-gradient(24rem 16rem at 80% 50%, rgba(140, 110, 255, 0.22), transparent 65%),
+        linear-gradient(160deg, #1b1a33, #131326);
+      border-color: rgba(160, 139, 255, 0.18);
+    }
+
+    .t-cap {
+      grid-area: cap;
+      padding: 0;
+      background:
+        radial-gradient(26rem 18rem at 50% 30%, rgba(80, 190, 130, 0.18), transparent 65%),
+        linear-gradient(160deg, #142620, #0f1b17);
+      border-color: rgba(111, 211, 154, 0.18);
     }
 
     .game-info {
       display: flex;
+      flex: 1;
       flex-direction: column;
-      align-items: flex-start;
-      justify-content: center;
-      padding: 46px 52px;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 28px;
     }
 
-    .game-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 7px 10px;
-      border: 1px solid rgba(155, 130, 255, 0.25);
-      border-radius: 999px;
-      background: rgba(155, 130, 255, 0.09);
-      color: #c6b8ff;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+    .game-info-foot {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
     }
 
-    .game-info h3 {
-      margin: 20px 0 10px;
-      font-size: clamp(32px, 4vw, 44px);
-      letter-spacing: -0.05em;
-    }
-
-    .game-info p {
-      max-width: 370px;
-      margin: 0;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.7;
-    }
-
-    .play-button {
-      display: inline-flex;
-      min-height: 46px;
-      align-items: center;
-      gap: 12px;
-      margin-top: 28px;
-      padding: 0 17px;
-      border: 1px solid rgba(210, 202, 255, 0.48);
-      border-radius: 12px;
-      background: linear-gradient(110deg, #a68eff, #7d9eff);
-      color: #101121;
-      font-size: 13px;
-      font-weight: 800;
-      box-shadow: 0 8px 26px rgba(142, 117, 255, 0.22);
-    }
-
-    .play-arrow {
-      font-size: 17px;
-      transition: transform 180ms ease;
-    }
-
-    .game-card:hover .play-arrow {
-      transform: translateX(3px);
-    }
-
-    .artwork {
+    .t-ark .art {
       position: relative;
       display: grid;
-      min-height: 340px;
+      flex: 0 0 46%;
       place-items: center;
-      overflow: hidden;
-      background:
-        radial-gradient(ellipse at 54% 46%, rgba(111, 86, 224, 0.3), transparent 56%),
-        linear-gradient(135deg, rgba(29, 32, 63, 0.25), rgba(16, 19, 36, 0.64));
+      padding: 24px 24px 24px 0;
     }
 
-    .artwork::before,
-    .artwork::after {
-      position: absolute;
-      width: 310px;
-      height: 310px;
-      border: 1px solid rgba(167, 152, 255, 0.12);
-      border-radius: 50%;
-      content: "";
-    }
-
-    .artwork::after {
-      width: 390px;
-      height: 390px;
-      border-color: rgba(167, 152, 255, 0.07);
-    }
-
-    .game-screen {
+    .t-cap .art {
       position: relative;
-      z-index: 1;
+      display: grid;
+      flex: 1;
+      min-height: 220px;
+      place-items: center;
+      padding: 28px 28px 0;
+    }
+
+    /* Arkanoid mini scene */
+
+    .ark-screen {
       display: flex;
-      width: min(310px, 76%);
-      aspect-ratio: 1.12;
+      width: 100%;
+      max-width: 260px;
+      aspect-ratio: 1.15;
       flex-direction: column;
-      justify-content: center;
-      gap: 18px;
-      padding: 27px 24px;
+      gap: 14px;
+      padding: 20px 18px;
       border: 1px solid rgba(176, 177, 255, 0.3);
-      border-radius: 19px;
-      background: linear-gradient(145deg, rgba(13, 16, 35, 0.96), rgba(22, 23, 49, 0.93));
-      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.42), 0 0 42px rgba(109, 91, 222, 0.19);
+      border-radius: 18px;
+      background: linear-gradient(145deg, #0e1024, #18183a);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 40px rgba(109, 91, 222, 0.2);
       transform: rotate(-4deg);
+      transition: transform 300ms ease;
     }
 
-    .battle-mini {
-      position: relative;
-      z-index: 1;
-      width: min(330px, 78%);
-      aspect-ratio: 1.5;
-      overflow: hidden;
-      border: 1px solid rgba(176, 208, 190, 0.32);
-      border-radius: 17px;
-      background:
-        linear-gradient(rgba(138, 184, 147, 0.045) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(138, 184, 147, 0.045) 1px, transparent 1px),
-        linear-gradient(145deg, #1d392e, #142720);
-      background-size: 24px 24px, 24px 24px, auto;
-      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.42), 0 0 42px rgba(65, 158, 116, 0.15);
-      transform: rotate(3deg);
+    .t-ark:hover .ark-screen { transform: rotate(-1deg) scale(1.03); }
+
+    .bricks {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
     }
 
-    .battle-mini::before {
-      position: absolute;
-      top: 10%;
-      bottom: 10%;
-      left: 50%;
-      border-left: 1px dashed rgba(215, 237, 211, 0.17);
-      content: "";
+    .brick {
+      height: 14px;
+      border-radius: 4px;
+      background: linear-gradient(135deg, #c18cff, #835cff);
     }
 
-    .mini-base {
+    .brick:nth-child(3n + 2) { background: linear-gradient(135deg, #7fe8ed, #40aeca); }
+    .brick:nth-child(3n) { background: linear-gradient(135deg, #ff9aaf, #ec648e); }
+    .brick.gone { visibility: hidden; }
+
+    .playfield { position: relative; flex: 1; }
+
+    .ball {
       position: absolute;
       top: 26%;
-      width: 23%;
-      height: 48%;
-      border-top: 5px solid #87938d;
-      border-bottom: 5px solid #87938d;
-      filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+      left: 64%;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #e7fbff;
+      box-shadow: 0 0 16px rgba(98, 229, 237, 0.95);
     }
 
-    .mini-base-blue {
-      left: 8%;
-      border-left: 5px solid #87938d;
-      border-right: 5px solid transparent;
-    }
-
-    .mini-base-red {
-      right: 8%;
-      border-right: 5px solid #87938d;
-      border-left: 5px solid transparent;
-    }
-
-    .mini-player,
-    .mini-bot {
+    .trail {
       position: absolute;
       top: 46%;
+      left: 48%;
+      width: 56px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(98, 229, 237, 0.7));
+      transform: rotate(-38deg);
+    }
+
+    .paddle {
+      position: absolute;
+      right: 14%;
+      bottom: 2px;
+      left: 32%;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #8b73ff, #65e2eb);
+      box-shadow: 0 0 16px rgba(126, 128, 255, 0.5);
+    }
+
+    /* Capture mini scene */
+
+    .battle {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      aspect-ratio: 1.6;
+      overflow: hidden;
+      border: 1px solid rgba(176, 208, 190, 0.3);
+      border-bottom: 0;
+      border-radius: 18px 18px 0 0;
+      background:
+        linear-gradient(rgba(138, 184, 147, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(138, 184, 147, 0.05) 1px, transparent 1px),
+        linear-gradient(145deg, #1f3d31, #152a22);
+      background-size: 22px 22px, 22px 22px, auto;
+      box-shadow: 0 -10px 50px rgba(0, 0, 0, 0.35);
+      transition: transform 300ms ease;
+    }
+
+    .t-cap:hover .battle { transform: translateY(-6px); }
+
+    .battle::before {
+      position: absolute;
+      top: 10%;
+      bottom: 0;
+      left: 50%;
+      border-left: 1px dashed rgba(215, 237, 211, 0.18);
+      content: "";
+    }
+
+    .base {
+      position: absolute;
+      top: 24%;
+      width: 22%;
+      height: 50%;
+      border-top: 5px solid #87938d;
+      border-bottom: 5px solid #87938d;
+    }
+
+    .base-blue { left: 7%; border-left: 5px solid #87938d; }
+    .base-red { right: 7%; border-right: 5px solid #87938d; }
+
+    .unit {
+      position: absolute;
+      top: 45%;
       width: 15px;
       height: 15px;
-      border: 2px solid rgba(255, 255, 255, 0.76);
+      border: 2px solid rgba(255, 255, 255, 0.8);
       border-radius: 50%;
-      box-shadow: 0 0 20px currentColor;
+      box-shadow: 0 0 18px currentColor;
     }
 
-    .mini-player {
-      left: 31%;
-      background: #55b8ff;
-      color: #55b8ff;
-    }
+    .unit-blue { left: 32%; background: #55b8ff; color: #55b8ff; }
+    .unit-red { right: 30%; background: #ff6874; color: #ff6874; }
 
-    .mini-bot {
-      right: 30%;
-      background: #ff6874;
-      color: #ff6874;
-    }
-
-    .mini-flag {
+    .flag {
       position: absolute;
-      top: 39%;
-      left: 65%;
-      width: 19px;
-      height: 25px;
+      top: 37%;
+      left: 66%;
+      width: 18px;
+      height: 24px;
       border-left: 2px solid #e8eee8;
     }
 
-    .mini-flag::after {
+    .flag::after {
       position: absolute;
       top: 1px;
       left: 1px;
-      width: 15px;
+      width: 14px;
       height: 10px;
       background: #ff6874;
       clip-path: polygon(0 0, 100% 25%, 0 100%);
       content: "";
     }
 
-    .mini-shot {
+    .shot-line {
       position: absolute;
-      top: 50%;
-      left: 47%;
+      top: 49%;
+      left: 46%;
       width: 16px;
       height: 3px;
       border-radius: 99px;
@@ -391,273 +608,217 @@
       transform: rotate(-8deg);
     }
 
-    .bricks {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-    }
+    .t-ark .chip { border-color: rgba(160, 139, 255, 0.35); color: #d4c9ff; }
+    .t-cap .chip { border-color: rgba(111, 211, 154, 0.35); color: #c4f0d4; }
 
-    .brick {
-      height: 17px;
-      border: 1px solid rgba(255, 255, 255, 0.19);
-      border-radius: 5px;
-      background: linear-gradient(135deg, #c18cff, #835cff);
-      box-shadow: 0 4px 12px rgba(141, 91, 255, 0.26);
-    }
+    /* ---------- Footer ---------- */
 
-    .brick:nth-child(3n + 2) {
-      background: linear-gradient(135deg, #7fe8ed, #40aeca);
-      box-shadow: 0 4px 12px rgba(64, 174, 202, 0.2);
-    }
-
-    .brick:nth-child(3n) {
-      background: linear-gradient(135deg, #ff9aaf, #ec648e);
-      box-shadow: 0 4px 12px rgba(236, 100, 142, 0.2);
-    }
-
-    .playfield {
-      position: relative;
-      flex: 1;
-      min-height: 108px;
-    }
-
-    .ball {
-      position: absolute;
-      top: 28%;
-      left: 67%;
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: #e7fbff;
-      box-shadow: 0 0 18px rgba(98, 229, 237, 0.95);
-    }
-
-    .trail {
-      position: absolute;
-      top: 46%;
-      left: 53%;
-      width: 62px;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(98, 229, 237, 0.7));
-      transform: rotate(-38deg);
-    }
-
-    .paddle {
-      position: absolute;
-      right: 12%;
-      bottom: 6px;
-      left: 30%;
-      height: 9px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #8b73ff, #65e2eb);
-      box-shadow: 0 0 18px rgba(126, 128, 255, 0.52);
-    }
-
-    footer {
-      display: flex;
-      min-height: 74px;
+    .t-foot {
+      grid-area: foot;
+      flex-direction: row;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      border-top: 1px solid var(--line);
-      color: #777d98;
-      font-size: 12px;
+      gap: 12px 24px;
+      min-height: 0;
+      padding: 20px 26px;
+      color: var(--faint);
+      font-size: 13px;
     }
 
-    footer a {
-      color: #a7abc1;
-      text-decoration: none;
+    .t-foot nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+    .t-foot nav a { color: var(--muted); }
+    .t-foot nav a:hover { color: var(--cyan); }
+
+    /* ---------- Responsive ---------- */
+
+    @media (max-width: 960px) {
+      .bento {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-areas:
+          "brand brand"
+          "hero  hero"
+          "super super"
+          "coop  count"
+          "ark   ark"
+          "cap   cap"
+          "free  how"
+          "foot  foot";
+      }
+
+      .t-super .shot { min-height: 340px; }
     }
 
-    footer a:hover {
-      color: var(--cyan);
-    }
+    @media (max-width: 600px) {
+      :root { --radius: 22px; --gap: 10px; }
 
-    @media (max-width: 700px) {
-      .page {
-        width: min(100% - 32px, 540px);
+      .page { width: calc(100% - 20px); padding-top: 10px; }
+
+      .bento {
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-rows: auto;
+        grid-template-areas:
+          "brand"
+          "hero"
+          "super"
+          "ark"
+          "cap"
+          "coop"
+          "count"
+          "free"
+          "how"
+          "foot";
       }
 
-      main {
-        padding: 58px 0 64px;
-      }
+      .tile { padding: 22px; }
+      .t-hero { padding: 28px 22px; }
+      .t-brand { padding: 16px 18px; }
+      .online span:last-child { display: none; }
 
-      .intro {
-        margin-bottom: 38px;
-      }
+      .t-super .shot { min-height: 220px; }
+      .t-super .body { padding: 0 22px 22px; }
 
-      .intro-copy {
-        font-size: 14px;
-      }
+      .t-ark { flex-direction: column-reverse; }
+      .t-ark .art { padding: 28px 22px 0; }
+      .ark-screen { max-width: 230px; }
+      .game-info { padding: 22px; }
+      .t-cap .art { min-height: 180px; padding: 22px 22px 0; }
 
-      .game-card {
-        grid-template-columns: 1fr;
-      }
-
-      .game-info {
-        order: 1;
-        padding: 30px 26px 34px;
-      }
-
-      .artwork {
-        min-height: 270px;
-      }
-
-      .artwork::before {
-        width: 250px;
-        height: 250px;
-      }
-
-      .artwork::after {
-        width: 320px;
-        height: 320px;
-      }
-
-      .game-screen {
-        width: min(270px, 76%);
-      }
-    }
-
-    @media (max-width: 420px) {
-      .topbar {
-        min-height: 70px;
-      }
-
-      .brand {
-        font-size: 13px;
-      }
-
-      .library-count {
-        gap: 7px;
-        font-size: 11px;
-      }
-
-      h1 {
-        font-size: 43px;
-      }
-
-      .artwork {
-        min-height: 235px;
-      }
-
-      .game-screen {
-        gap: 14px;
-        padding: 22px 19px;
-      }
-
-      .brick {
-        height: 14px;
-      }
-
-      .playfield {
-        min-height: 86px;
-      }
+      .big-num { font-size: 60px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      *,
-      *::before,
-      *::after {
-        scroll-behavior: auto !important;
-        transition-duration: 0.01ms !important;
-      }
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
     }
   </style>
 </head>
 <body>
   <div class="page">
-    <header class="topbar">
-      <a class="brand" href="/" aria-label="Minoyo Games — на главную">
-        <span class="brand-mark" aria-hidden="true">✦</span>
-        <span>MINOYO GAMES</span>
-      </a>
-      <div class="library-count">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span>3 игры в коллекции</span>
-      </div>
-    </header>
+    <main class="bento">
 
-    <main>
-      <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> Играй в своём ритме</p>
-        <h1 id="page-title">Маленький мир<br><span>больших игр</span></h1>
-        <p class="intro-copy">Выбирай игру, отвлекись от дел и устрой себе небольшой перерыв.</p>
-      </section>
+      <header class="tile t-brand">
+        <a class="brand" href="/" aria-label="Minoyo Games — на главную">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <span>MINOYO GAMES</span>
+        </a>
+        <span class="online"><span class="dot" aria-hidden="true"></span><span>Играй прямо сейчас</span></span>
+      </header>
 
-      <section aria-labelledby="games-title">
-        <div class="section-heading">
-          <h2 id="games-title">Выбирай игру</h2>
-          <span>Коллекция · 03</span>
+      <section class="tile t-hero" aria-labelledby="page-title">
+        <div>
+          <p class="label">Коллекция браузерных игр</p>
+          <h1 id="page-title">Маленький мир<br><span>больших игр</span></h1>
         </div>
-
-        <a class="game-card" href="/arkanoid" aria-label="Играть в Арканоид">
-          <div class="game-info">
-            <span class="game-tag"><span aria-hidden="true">✦</span> Аркада</span>
-            <h3>Арканоид</h3>
-            <p>Лови мяч, отбивай его платформой и разбей все блоки. Сможешь пройти все уровни?</p>
-            <span class="play-button">Играть <span class="play-arrow" aria-hidden="true">→</span></span>
-          </div>
-          <div class="artwork" aria-hidden="true">
-            <div class="game-screen">
-              <div class="bricks">
-                <span class="brick"></span><span class="brick"></span><span class="brick"></span><span class="brick"></span>
-                <span class="brick"></span><span class="brick"></span><span class="brick"></span><span class="brick"></span>
-                <span class="brick"></span><span class="brick"></span><span class="brick"></span><span class="brick"></span>
-              </div>
-              <div class="playfield">
-                <span class="trail"></span>
-                <span class="ball"></span>
-                <span class="paddle"></span>
-              </div>
-            </div>
-          </div>
-        </a>
-
-        <a class="game-card" href="/capture" aria-label="Играть в The Capture">
-          <div class="game-info">
-            <span class="game-tag"><span aria-hidden="true">✦</span> Тактика</span>
-            <h3>The Capture</h3>
-            <p>Обойди соперника, захвати его знамя и донеси до своей базы. Тебе противостоит бот.</p>
-            <span class="play-button">Играть <span class="play-arrow" aria-hidden="true">→</span></span>
-          </div>
-          <div class="artwork capture-artwork" aria-hidden="true">
-            <div class="battle-mini">
-              <span class="mini-base mini-base-blue"></span>
-              <span class="mini-base mini-base-red"></span>
-              <span class="mini-player"></span>
-              <span class="mini-bot"></span>
-              <span class="mini-flag"></span>
-              <span class="mini-shot"></span>
-            </div>
-          </div>
-        </a>
-
-        <a class="game-card" href="/supermarket" aria-label="Играть в Supermarket Paradise">
-          <div class="game-info">
-            <span class="game-tag"><span aria-hidden="true">✦</span> Тайкун</span>
-            <h3>Supermarket Paradise</h3>
-            <p>Симулятор супермаркета. Играй сам или с друзьями.</p>
-            <span class="play-button">Играть <span class="play-arrow" aria-hidden="true">→</span></span>
-          </div>
-          <div class="artwork capture-artwork" aria-hidden="true">
-            <div class="battle-mini">
-              <span class="mini-base mini-base-blue"></span>
-              <span class="mini-base mini-base-red"></span>
-              <span class="mini-player"></span>
-              <span class="mini-bot"></span>
-              <span class="mini-flag"></span>
-              <span class="mini-shot"></span>
-            </div>
-          </div>
-        </a>
+        <p class="hero-copy">Выбирай игру, отвлекись от дел и устрой себе небольшой перерыв.</p>
       </section>
-    </main>
 
-    <footer>
-      <span>© Minoyo Games</span>
-      <a href="/arkanoid">Арканоид <span aria-hidden="true">↗</span></a>
-      <a href="/capture">The Capture <span aria-hidden="true">↗</span></a>
-      <a href="/supermarket">Supermarket Paradise <span aria-hidden="true">↗</span></a>
-    </footer>
+      <a class="tile t-super" href="/supermarket" aria-label="Играть в Supermarket Paradise">
+        <div class="shot">
+          <span class="badge-new">Новинка</span>
+          <img src="/assets/supermarket-preview.svg" alt="" width="640" height="400">
+        </div>
+        <div class="body">
+          <div>
+            <div class="chips"><span class="chip">Тайкун</span><span class="chip">Кооператив</span></div>
+            <h2 class="game-title">Supermarket Paradise</h2>
+            <p class="game-copy">Симулятор супермаркета. Расставляй товары, обслуживай покупателей и развивай магазин — сам или с друзьями.</p>
+          </div>
+          <span class="play" aria-hidden="true">→</span>
+        </div>
+      </a>
+
+      <a class="tile t-coop" href="/supermarket" aria-label="Supermarket Paradise: играть с друзьями">
+        <div class="avatars" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>+</span></div>
+        <div>
+          <p class="tile-title">Играй с друзьями</p>
+          <p class="tile-sub">Открывайте супермаркет вместе.</p>
+        </div>
+      </a>
+
+      <div class="tile t-count">
+        <p class="label">В коллекции</p>
+        <div>
+          <p class="big-num">03</p>
+          <p class="tile-sub">игры — и будут ещё</p>
+        </div>
+      </div>
+
+      <a class="tile t-ark" href="/arkanoid" aria-label="Играть в Арканоид">
+        <div class="game-info">
+          <span class="chip">Аркада</span>
+          <div class="game-info-foot">
+            <div>
+              <h2 class="game-title">Арканоид</h2>
+              <p class="game-copy">Лови мяч, отбивай его платформой и разбей все блоки. Сможешь пройти все уровни?</p>
+            </div>
+            <span class="play" aria-hidden="true">→</span>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <div class="ark-screen">
+            <div class="bricks">
+              <span class="brick"></span><span class="brick"></span><span class="brick"></span><span class="brick"></span>
+              <span class="brick"></span><span class="brick gone"></span><span class="brick"></span><span class="brick"></span>
+              <span class="brick"></span><span class="brick"></span><span class="brick gone"></span><span class="brick"></span>
+            </div>
+            <div class="playfield">
+              <span class="trail"></span>
+              <span class="ball"></span>
+              <span class="paddle"></span>
+            </div>
+          </div>
+        </div>
+      </a>
+
+      <a class="tile t-cap" href="/capture" aria-label="Играть в The Capture">
+        <div class="game-info">
+          <span class="chip">Тактика</span>
+          <div class="game-info-foot">
+            <div>
+              <h2 class="game-title">The Capture</h2>
+              <p class="game-copy">Обойди соперника, захвати его знамя и донеси до своей базы. Тебе противостоит бот.</p>
+            </div>
+            <span class="play" aria-hidden="true">→</span>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <div class="battle">
+            <span class="base base-blue"></span>
+            <span class="base base-red"></span>
+            <span class="unit unit-blue"></span>
+            <span class="unit unit-red"></span>
+            <span class="flag"></span>
+            <span class="shot-line"></span>
+          </div>
+        </div>
+      </a>
+
+      <div class="tile t-free">
+        <span class="icon" aria-hidden="true">◎</span>
+        <div>
+          <p class="tile-title">Прямо в браузере</p>
+          <p class="tile-sub">Без установки — открыл и играешь.</p>
+        </div>
+      </div>
+
+      <div class="tile t-how">
+        <span class="icon" aria-hidden="true">✦</span>
+        <div>
+          <p class="tile-title">Пара минут — и ты в игре</p>
+          <p class="tile-sub">Для короткого перерыва между делами.</p>
+        </div>
+      </div>
+
+      <footer class="tile t-foot">
+        <span>© Minoyo Games</span>
+        <nav aria-label="Игры">
+          <a href="/supermarket">Supermarket Paradise <span aria-hidden="true">↗</span></a>
+          <a href="/arkanoid">Арканоид <span aria-hidden="true">↗</span></a>
+          <a href="/capture">The Capture <span aria-hidden="true">↗</span></a>
+        </nav>
+      </footer>
+
+    </main>
   </div>
 </body>
 </html>
