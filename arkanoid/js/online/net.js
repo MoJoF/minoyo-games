@@ -3,7 +3,7 @@
 // хост пишет всем, гости — только хосту. Формат — см. комментарий в server/arkanoid/src/main.rs.
 
 // Сервер игры. Для проверки другого сервера: …/arkanoid/?server=wss://host:port/ws
-const DEFAULT_SERVER = 'wss://market.aurora-friend.store:8082/ws';
+const DEFAULT_SERVER = 'wss://market.aurora-friend.store/arkanoid/ws';
 const CONNECT_TIMEOUT_MS = 8000;
 const PING_EVERY_MS = 10000;
 

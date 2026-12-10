@@ -1,0 +1,13 @@
+# Caddy: HTTPS для игровых серверов. Сертификат Let's Encrypt — сам, продление — сам,
+# HTTP → HTTPS — сам. WebSocket проходит как есть.
+{$DOMAIN} {
+	# Арканоид: /arkanoid/ws → arkanoid:8082/ws (handle_path убирает префикс /arkanoid)
+	handle_path /arkanoid/* {
+		reverse_proxy arkanoid:8082
+	}
+
+	# Всё остальное — Supermarket Paradise
+	handle {
+		reverse_proxy game:8081
+	}
+}

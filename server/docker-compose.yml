@@ -1,0 +1,71 @@
+# Игровые серверы на VPS: Supermarket Paradise + Арканоид за одним Caddy (HTTPS).
+# Запуск из этой папки:
+#   cp .env.example .env
+#   docker compose up -d --build
+#
+#   wss://market.aurora-friend.store/             → Supermarket Paradise (game:8081)
+#   wss://market.aurora-friend.store/arkanoid/ws  → Арканоид (arkanoid:8082)
+#
+# Имя проекта прежнее — supermarket-paradise: тома с сертификатами Caddy и снимками
+# магазинов (supermarket-paradise_caddy-data, supermarket-paradise_game-data) остаются.
+name: supermarket-paradise
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  game:
+    build: ./supermarket
+    image: supermarket-paradise-server
+    restart: unless-stopped
+    init: true
+    environment:
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://minoyo-games.pages.dev,http://localhost:*,http://127.0.0.1:*}
+    volumes:
+      - game-data:/data
+    # Снимки всех комнат при остановке успевают записаться.
+    stop_grace_period: 30s
+    logging: *logging
+
+  arkanoid:
+    build: ./arkanoid
+    image: arkanoid-server
+    restart: unless-stopped
+    environment:
+      PORT: '8082'
+      RUST_LOG: info
+      # Формат свой: адреса через запятую, «*.домен» — все поддомены.
+      ALLOWED_ORIGINS: ${ARKANOID_ORIGINS:-https://minoyo-games.pages.dev,*.minoyo-games.pages.dev}
+    # Без TLS: шифрование делает Caddy. Порт наружу не открыт.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - game
+      - arkanoid
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN:-market.aurora-friend.store}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logging
+
+volumes:
+  game-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,16 @@
+{
+  "name": "supermarket-paradise-server",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Supermarket Paradise — игровой сервер (WebSocket) с общей симуляцией из client/src",
+  "scripts": {
+    "start": "node server/index.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

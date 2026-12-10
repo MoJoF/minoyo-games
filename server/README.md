@@ -1,0 +1,78 @@
+# Игровые серверы (VPS Kamatera)
+
+Сайт с играми лежит на Cloudflare Pages, а их серверы работают здесь, в Docker.
+Всё запускается одной командой из этой папки.
+
+| Сервис     | Папка          | Адрес для игры                                  |
+|------------|----------------|-------------------------------------------------|
+| `caddy`    | —              | HTTPS на 80/443, сертификат Let's Encrypt сам   |
+| `game`     | `supermarket/` | `wss://market.aurora-friend.store/`             |
+| `arkanoid` | `arkanoid/`    | `wss://market.aurora-friend.store/arkanoid/ws`  |
+
+Наружу открыты только порты 80 и 443 (Caddy). Серверы игр доступны только через него.
+
+## Первый запуск
+
+```sh
+git clone https://github.com/MoJoF/minoyo-games.git
+cd minoyo-games/server
+cp .env.example .env        # при необходимости поправить
+docker compose up -d --build
+docker compose ps           # game и arkanoid — healthy, caddy — Up
+```
+
+### Переход со старой выкладки Supermarket
+
+Проект называется как раньше, `supermarket-paradise`. Поэтому тома со снимками магазинов
+и сертификатами Caddy подхватятся сами. Перед первым запуском:
+
+```sh
+docker compose -f /opt/supermarket-paradise/deploy/docker-compose.yml down   # старый стек (путь — ваш)
+docker rm -f $(docker ps -aq --filter "name=arkanoid")                        # прошлый пробный арканоид на 8082, если остался
+```
+
+После этого запустите `docker compose up -d --build`, как выше. Снимки магазинов не пропадут:
+они лежат в томе `supermarket-paradise_game-data`, а `down` без `-v` тома не трогает.
+
+Порт 8082 больше не нужен, его можно закрыть в файрволе.
+
+## Обновление
+
+```sh
+sh ~/minoyo-games/server/update.sh            # последняя версия main
+sh ~/minoyo-games/server/update.sh ab51399    # откат на коммит
+```
+
+Пересобираются только изменившиеся контейнеры.
+
+## Полезные команды
+
+```sh
+docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, caddy)
+docker compose restart game
+docker compose ps
+curl https://market.aurora-friend.store/arkanoid/   # arkanoid-server ok: rooms …, connections …
+```
+
+## Резервные копии магазинов
+
+`sh backup.sh` — архив тома в `/opt/backups/supermarket-paradise`, хранится 7 дней.
+Для запуска раз в сутки добавьте в `sudo crontab -e`:
+
+```
+30 4 * * * sh /home/ВАШ_ПОЛЬЗОВАТЕЛЬ/minoyo-games/server/backup.sh >> /var/log/shops-backup.log 2>&1
+```
+
+## Настройки (`.env`)
+
+| Переменная         | Для кого    | Что это                                          |
+|--------------------|-------------|--------------------------------------------------|
+| `DOMAIN`           | Caddy       | Домен сервера                                    |
+| `ALLOWED_ORIGINS`  | Supermarket | Сайты, с которых можно подключаться              |
+| `ARKANOID_ORIGINS` | Арканоид    | То же для арканоида; `*.домен` — все поддомены   |
+
+## Новый сервер игры
+
+1. Папка `server/<игра>/` со своим `Dockerfile`.
+2. Сервис в `docker-compose.yml` без `ports:`.
+3. Блок `handle_path /<игра>/* { reverse_proxy <сервис>:<порт> }` в `Caddyfile` перед `handle`.
