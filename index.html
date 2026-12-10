@@ -262,6 +262,21 @@
       content: "";
     }
 
+    .badge-update {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--violet);
+      color: #14102b;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      vertical-align: middle;
+      box-shadow: 0 6px 18px rgba(160, 139, 255, 0.35);
+    }
+
     .badge-new {
       position: absolute;
       z-index: 1;
@@ -743,13 +758,13 @@
         </div>
       </div>
 
-      <a class="tile t-ark" href="/arkanoid" aria-label="Играть в Арканоид">
+      <a class="tile t-ark" href="/arkanoid/" aria-label="Играть в Арканоид">
         <div class="game-info">
           <span class="chip">Аркада</span>
           <div class="game-info-foot">
             <div>
-              <h2 class="game-title">Арканоид</h2>
-              <p class="game-copy">Лови мяч, отбивай его платформой и разбей все блоки. Сможешь пройти все уровни?</p>
+              <h2 class="game-title">Арканоид <span class="badge-update">update</span></h2>
+              <p class="game-copy">200 уровней в 10 мирах, боссы, бонусы и режим «Невозможно». Сможешь пройти все?</p>
             </div>
             <span class="play" aria-hidden="true">→</span>
           </div>
@@ -813,7 +828,7 @@
         <span>© Minoyo Games</span>
         <nav aria-label="Игры">
           <a href="/supermarket">Supermarket Paradise <span aria-hidden="true">↗</span></a>
-          <a href="/arkanoid">Арканоид <span aria-hidden="true">↗</span></a>
+          <a href="/arkanoid/">Арканоид <span aria-hidden="true">↗</span></a>
           <a href="/capture">The Capture <span aria-hidden="true">↗</span></a>
         </nav>
       </footer>

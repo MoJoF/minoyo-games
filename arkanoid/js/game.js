@@ -1,0 +1,386 @@
+// --- ХОД ИГРЫ: режимы, уровни, жизни, звёзды, пауза, продолжение ---
+import {
+  DIFFICULTY_CONFIGS, getDifficulty, BRICK_LAYOUT, PADDLE,
+  LEVEL_CLEAR_STEPS, LIVES_BONUS, STEPS_PER_SECOND
+} from './config.js';
+import { WORLDS, LEVELS_PER_WORLD } from './levels/index.js';
+import { generateLevel, dailySeed, todayKey } from './generator.js';
+import { field, state, paddle } from './state.js';
+import {
+  settings, save, recordLevelResult, submitRecord, isWorldUnlocked,
+  isImpossibleUnlocked, getSavedRun, saveRun, clearRun
+} from './storage.js';
+import { initBricks, totalRequiredHp } from './bricks.js';
+import { createBoss, bossBottom } from './boss.js';
+import { serveBalls, launchServe, releaseAllCaught } from './balls.js';
+import { clearPowerups } from './powerups.js';
+import { addScore, resetCombo } from './scoring.js';
+import { sound } from './sound.js';
+import { music } from './music.js';
+import {
+  updateUI, closeAllOverlays, showMessage, showMainMenu, showWorldSelect,
+  setPauseIcon, setSoundIcon, setMusicIcon, setActiveDifficultyButton
+} from './ui.js';
+
+// --- Сведения о текущей партии ---
+
+export const MODE_NAMES = { campaign: 'Кампания', endless: 'Бесконечный', daily: 'Испытание дня' };
+
+export function recordKey(mode = state.mode, difficulty = state.difficulty) {
+  if (mode === 'daily') return `daily:${todayKey()}:${difficulty}`;
+  return `${mode}:${difficulty}`;
+}
+
+export function levelLabel() {
+  if (state.mode === 'endless') return `∞ ${state.endlessLevel}`;
+  if (state.mode === 'daily') return 'День';
+  return `${state.world + 1}-${state.levelIndex + 1}`;
+}
+
+export function levelHeading() {
+  if (state.mode === 'endless') return `БЕСКОНЕЧНЫЙ РЕЖИМ · УРОВЕНЬ ${state.endlessLevel}`;
+  if (state.mode === 'daily') return `ИСПЫТАНИЕ ДНЯ · ${todayKey()}`;
+  const world = WORLDS[state.world];
+  return `МИР ${state.world + 1} «${world.name.toUpperCase()}» · УРОВЕНЬ ${state.levelIndex + 1} ИЗ ${LEVELS_PER_WORLD}`;
+}
+
+function resolveLevelConfig() {
+  if (state.mode === 'endless') {
+    return generateLevel(state.runSeed + state.endlessLevel * 7919, state.endlessLevel);
+  }
+  if (state.mode === 'daily') {
+    return { ...generateLevel(dailySeed(), 10), name: 'Испытание дня', subtitle: 'Один уровень на всех — сегодня' };
+  }
+  return WORLDS[state.world].levels[state.levelIndex];
+}
+
+function currentTheme() {
+  if (state.mode === 'endless') return WORLDS[(state.endlessLevel - 1) % WORLDS.length].music;
+  if (state.mode === 'daily') return WORLDS[dailySeed() % WORLDS.length].music;
+  return WORLDS[state.world].music;
+}
+
+// --- Подготовка уровня ---
+
+function resetPaddle() {
+  const diff = getDifficulty(state.difficulty);
+  paddle.width = PADDLE.width;
+  paddle.x = (field.w - paddle.width) / 2;
+  paddle.stun = 0;
+  // Скорость стрелок подстраивается под скорость мяча
+  paddle.speed = PADDLE.keySpeed * (diff.speedMult >= 2.0 ? 1.35 : diff.speedMult >= 1.5 ? 1.18 : 1.0);
+}
+
+function persistRun() {
+  saveRun({
+    mode: state.mode,
+    difficulty: state.difficulty,
+    world: state.world,
+    levelIndex: state.levelIndex,
+    endlessLevel: state.endlessLevel,
+    runSeed: state.runSeed,
+    score: state.score,
+    lives: state.lives,
+    date: todayKey()
+  });
+}
+
+function loadLevel() {
+  const cfg = resolveLevelConfig();
+  state.levelConfig = cfg;
+  state.levelSteps = 0;
+  state.lifeLostThisLevel = false;
+  state.speedRamp = 0;
+  state.scheduled = [];
+  state.keysUnlocked = false;
+  state.projectiles = [];
+  state.particles = [];
+  state.floaters = [];
+  state.notice = null;
+  state.clearInfo = null;
+  state.hitStop = 0;
+  state.screenShake = 0;
+  resetCombo();
+  clearPowerups();
+
+  state.boss = cfg.boss ? createBoss(cfg.boss) : null;
+  const top = cfg.boss ? bossBottom(cfg.boss) + 24 : BRICK_LAYOUT.offsetTop + field.top;
+  initBricks(cfg.grid, top);
+
+  // Время на 3-ю звезду растёт с общей прочностью блоков и босса
+  const hp = totalRequiredHp() + (cfg.boss ? cfg.boss.hp * 2 : 0);
+  state.parSteps = Math.round((25 + hp * 1.2) * STEPS_PER_SECOND);
+
+  resetPaddle();
+  serveBalls();
+  state.gameState = 'SERVE';
+  setPauseIcon(false);
+  music.setTheme(currentTheme());
+  persistRun();
+  updateUI();
+}
+
+// --- Старт партии ---
+
+export function startRun(mode, { world = 0, levelIndex = 0 } = {}) {
+  const diff = getDifficulty(settings.difficulty);
+  state.mode = mode;
+  state.difficulty = diff.key;
+  state.world = world;
+  state.levelIndex = levelIndex;
+  state.endlessLevel = 1;
+  state.runSeed = Math.floor(Math.random() * 1e9);
+  state.score = 0;
+  state.lives = diff.lives;
+  state.runActive = true;
+  state.resumeState = null;
+  closeAllOverlays();
+  loadLevel();
+}
+
+function retryRun() {
+  if (state.mode === 'campaign') startRun('campaign', { world: state.world, levelIndex: state.levelIndex });
+  else startRun(state.mode);
+}
+
+export function hasContinue() {
+  if (state.runActive && state.resumeState) return true;
+  const run = getSavedRun();
+  if (!run) return false;
+  if (run.mode === 'daily' && run.date !== todayKey()) return false;
+  return true;
+}
+
+export function continueRun() {
+  if (state.runActive && state.resumeState) {
+    closeAllOverlays();
+    state.gameState = state.resumeState;
+    state.resumeState = null;
+    setPauseIcon(state.gameState === 'PAUSED');
+    updateUI();
+    return;
+  }
+  const run = getSavedRun();
+  if (!run) return;
+  state.mode = run.mode;
+  state.difficulty = DIFFICULTY_CONFIGS[run.difficulty] ? run.difficulty : 'easy';
+  state.world = run.world || 0;
+  state.levelIndex = run.levelIndex || 0;
+  state.endlessLevel = run.endlessLevel || 1;
+  state.runSeed = run.runSeed || 0;
+  state.score = run.score || 0;
+  state.lives = run.lives || getDifficulty(state.difficulty).lives;
+  state.runActive = true;
+  state.resumeState = null;
+  closeAllOverlays();
+  loadLevel();
+}
+
+// Кнопка 🏠: партия не теряется, в меню появляется «Продолжить».
+export function goToMenu() {
+  const gs = state.gameState;
+  if (state.runActive && ['SERVE', 'PLAYING', 'PAUSED', 'CLEAR'].includes(gs)) {
+    state.resumeState = gs === 'PLAYING' ? 'PAUSED' : gs;
+  }
+  showMainMenu();
+}
+
+// --- Ход игры ---
+
+// Главное действие игрока (клик, тап, пробел): подача мяча или отрыв прилипших мячей.
+export function primaryAction() {
+  if (state.gameState === 'SERVE') {
+    launchServe();
+    state.gameState = 'PLAYING';
+    sound.hitPaddle();
+    return true;
+  }
+  if (state.gameState === 'PLAYING') {
+    return releaseAllCaught();
+  }
+  if (state.gameState === 'CLEAR' && state.clearInfo) {
+    state.clearInfo.steps = 0; // пропустить баннер
+    return true;
+  }
+  return false;
+}
+
+function serveAfterLifeLoss() {
+  clearPowerups();
+  state.projectiles = [];
+  state.speedRamp = 0;
+  resetCombo();
+  resetPaddle();
+  serveBalls();
+  state.gameState = 'SERVE';
+}
+
+export function loseLife() {
+  state.lives--;
+  state.lifeLostThisLevel = true;
+  sound.loseLife();
+  sound.vibrate(200);
+  updateUI();
+
+  if (state.lives <= 0) {
+    gameOver();
+  } else {
+    serveAfterLifeLoss();
+  }
+}
+
+function finishRun() {
+  submitRecord(recordKey(), state.score);
+  state.runActive = false;
+  state.resumeState = null;
+  clearRun();
+  updateUI();
+}
+
+function gameOver() {
+  state.gameState = 'GAMEOVER';
+  sound.gameOver();
+  const isRecord = submitRecord(recordKey(), state.score);
+  finishRun();
+  const diff = getDifficulty(state.difficulty);
+  const cfg = state.levelConfig;
+  showMessage({
+    title: 'ИГРА ОКОНЧЕНА',
+    subtitle: `Итоговый счёт: ${state.score}${isRecord ? ' — новый рекорд!' : ''}\n` +
+      `${MODE_NAMES[state.mode]} · ${diff.name} · Уровень ${levelLabel()}${cfg ? ` «${cfg.name}»` : ''}`,
+    primary: { label: 'ЕЩЁ РАЗ', action: retryRun },
+    secondary: { label: 'ГЛАВНОЕ МЕНЮ', action: showMainMenu }
+  });
+}
+
+// Все разрушаемые блоки сбиты (и босс повержен).
+export function levelCleared() {
+  sound.win();
+  const bonus = state.lives * LIVES_BONUS; // бонус за жизни — на каждом уровне, включая последний
+  addScore(bonus, field.w / 2, field.h / 2 - 40, '#4ade80');
+
+  let stars = 1;
+  if (!state.lifeLostThisLevel) {
+    stars = 2;
+    if (state.levelSteps <= state.parSteps) stars = 3;
+  }
+  if (state.mode === 'campaign') {
+    recordLevelResult(state.world, state.levelIndex, stars, state.difficulty);
+  }
+  submitRecord(recordKey(), state.score);
+
+  state.capsules = [];
+  state.lasers = [];
+  state.projectiles = [];
+  state.clearInfo = {
+    stars,
+    steps: LEVEL_CLEAR_STEPS,
+    seconds: Math.round(state.levelSteps / STEPS_PER_SECOND),
+    parSeconds: Math.round(state.parSteps / STEPS_PER_SECOND),
+    bonus
+  };
+  state.gameState = 'CLEAR';
+}
+
+export function advanceAfterClear() {
+  if (state.mode === 'endless') {
+    state.endlessLevel++;
+    loadLevel();
+  } else if (state.mode === 'daily') {
+    dailyComplete();
+  } else if (state.levelIndex < LEVELS_PER_WORLD - 1) {
+    state.levelIndex++;
+    loadLevel();
+  } else {
+    worldComplete();
+  }
+}
+
+function worldComplete() {
+  const world = WORLDS[state.world];
+  const stars = state.clearInfo ? state.clearInfo.stars : 1;
+  state.gameState = 'WIN';
+  finishRun();
+  const next = state.world + 1;
+
+  if (next < WORLDS.length) {
+    const nextOpen = isWorldUnlocked(next);
+    showMessage({
+      title: 'МИР ПРОЙДЕН!',
+      subtitle: `${world.icon} «${world.name}» пройден со счётом ${state.score}.`,
+      stars,
+      primary: nextOpen
+        ? { label: `СЛЕДУЮЩИЙ МИР ${WORLDS[next].icon}`, action: () => startRun('campaign', { world: next }) }
+        : { label: 'ВЫБРАТЬ МИР', action: showWorldSelect },
+      secondary: { label: 'ГЛАВНОЕ МЕНЮ', action: showMainMenu }
+    });
+  } else {
+    showMessage({
+      title: 'ПОБЕДА!',
+      subtitle: `Поздравляем! Все ${WORLDS.length} миров пройдены. Последний мир — со счётом ${state.score}.`,
+      stars,
+      primary: { label: 'ВЫБРАТЬ МИР', action: showWorldSelect },
+      secondary: { label: 'ГЛАВНОЕ МЕНЮ', action: showMainMenu }
+    });
+  }
+}
+
+function dailyComplete() {
+  const stars = state.clearInfo ? state.clearInfo.stars : 1;
+  state.gameState = 'WIN';
+  finishRun();
+  showMessage({
+    title: 'ИСПЫТАНИЕ ПРОЙДЕНО!',
+    subtitle: `Счёт: ${state.score}. Завтра будет новый уровень.`,
+    stars,
+    primary: { label: 'ЕЩЁ РАЗ', action: () => startRun('daily') },
+    secondary: { label: 'ГЛАВНОЕ МЕНЮ', action: showMainMenu }
+  });
+}
+
+// --- Настройки ---
+
+export function setDifficulty(diffKey) {
+  if (!DIFFICULTY_CONFIGS[diffKey]) return false;
+  if (diffKey === 'impossible' && !isImpossibleUnlocked()) return false;
+  settings.difficulty = diffKey;
+  save();
+  setActiveDifficultyButton(diffKey);
+  if (!state.runActive) {
+    state.difficulty = diffKey;
+    state.lives = DIFFICULTY_CONFIGS[diffKey].lives;
+  }
+  updateUI();
+  return true;
+}
+
+export function togglePause() {
+  if (state.gameState === 'PLAYING') {
+    state.gameState = 'PAUSED';
+    setPauseIcon(true);
+  } else if (state.gameState === 'PAUSED') {
+    state.gameState = 'PLAYING';
+    setPauseIcon(false);
+  }
+}
+
+// Автопауза, когда вкладка скрыта или окно потеряло фокус.
+export function pauseIfPlaying() {
+  if (state.gameState === 'PLAYING') togglePause();
+}
+
+export function toggleSound() {
+  sound.enabled = !sound.enabled;
+  settings.sound = sound.enabled;
+  save();
+  setSoundIcon(sound.enabled);
+}
+
+export function toggleMusic() {
+  music.enabled = !music.enabled;
+  settings.music = music.enabled;
+  save();
+  if (music.enabled) music.ensure();
+  else music.stop();
+  setMusicIcon(music.enabled);
+}
