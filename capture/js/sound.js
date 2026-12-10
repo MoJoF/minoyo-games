@@ -1,0 +1,244 @@
+// --- ЗВУК: всё синтезируется Web Audio, без файлов ---
+// Выстрелы — шум + низкий «удар», попадания — металлический звон, взрывы — шум с падающим фильтром.
+// Громкость и панорама зависят от того, где звук относительно игрока.
+import { game } from "./state.js";
+
+const STORAGE_KEY = "capture.sound";
+
+let context = null;
+let master = null;
+let noiseBuffer = null;
+let enabled = localStorage.getItem(STORAGE_KEY) !== "off";
+const lastPlayed = new Map();
+const listeners = new Set();
+
+export function initAudio() {
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) return;
+  if (!context) {
+    context = new AudioContextConstructor();
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = -16;
+    compressor.ratio.value = 4;
+    master = context.createGain();
+    master.gain.value = enabled ? 0.9 : 0;
+    master.connect(compressor);
+    compressor.connect(context.destination);
+    noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let index = 0; index < data.length; index += 1) data[index] = Math.random() * 2 - 1;
+  }
+  if (context.state === "suspended") context.resume().catch(() => {});
+}
+
+export function isSoundEnabled() {
+  return enabled;
+}
+
+export function setSoundEnabled(value) {
+  enabled = value;
+  localStorage.setItem(STORAGE_KEY, value ? "on" : "off");
+  if (master && context) master.gain.setTargetAtTime(value ? 0.9 : 0, context.currentTime, 0.02);
+  listeners.forEach((listener) => listener(enabled));
+}
+
+export function onSoundChange(listener) {
+  listeners.add(listener);
+}
+
+function output(volume, pan) {
+  const gain = context.createGain();
+  gain.gain.value = volume;
+  if (context.createStereoPanner && pan) {
+    const panner = context.createStereoPanner();
+    panner.pan.value = pan;
+    gain.connect(panner);
+    panner.connect(master);
+  } else {
+    gain.connect(master);
+  }
+  return gain;
+}
+
+function tone(destination, { type = "sine", from, to = from, duration, volume = 0.2, delay = 0, attack = 0.005, detune = 0 }) {
+  const start = context.currentTime + delay;
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = type;
+  oscillator.detune.value = detune;
+  oscillator.frequency.setValueAtTime(from, start);
+  if (to !== from) oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, to), start + duration);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(volume, start + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  oscillator.connect(gain);
+  gain.connect(destination);
+  oscillator.start(start);
+  oscillator.stop(start + duration + 0.02);
+  return oscillator;
+}
+
+function noise(destination, { duration, volume = 0.2, delay = 0, filter = "lowpass", from = 2000, to = from, q = 0.8, attack = 0.003 }) {
+  const start = context.currentTime + delay;
+  const source = context.createBufferSource();
+  source.buffer = noiseBuffer;
+  source.loop = true;
+  const biquad = context.createBiquadFilter();
+  biquad.type = filter;
+  biquad.Q.value = q;
+  biquad.frequency.setValueAtTime(from, start);
+  if (to !== from) biquad.frequency.exponentialRampToValueAtTime(Math.max(20, to), start + duration);
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(volume, start + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  source.connect(biquad);
+  biquad.connect(gain);
+  gain.connect(destination);
+  source.start(start, Math.random() * 0.5);
+  source.stop(start + duration + 0.02);
+}
+
+const jitter = (value, amount) => value * (1 + (Math.random() * 2 - 1) * amount);
+
+const SOUNDS = {
+  smokeShot(out) {
+    noise(out, { duration: 0.16, volume: 0.55, from: 2400, to: 260 });
+    tone(out, { type: "sine", from: jitter(150, 0.06), to: 48, duration: 0.16, volume: 0.6 });
+    tone(out, { type: "square", from: jitter(320, 0.06), to: 120, duration: 0.05, volume: 0.06 });
+  },
+  tweensShot(out) {
+    const pitch = jitter(980, 0.1);
+    tone(out, { type: "square", from: pitch, to: pitch * 0.45, duration: 0.06, volume: 0.07 });
+    noise(out, { duration: 0.035, volume: 0.18, filter: "bandpass", from: 3200, q: 1.4 });
+  },
+  railCharge(out) {
+    const oscillator = tone(out, { type: "sine", from: 180, to: 1100, duration: 0.8, volume: 0.16, attack: 0.25 });
+    tone(out, { type: "triangle", from: 360, to: 2200, duration: 0.8, volume: 0.05, attack: 0.3, detune: 9 });
+    const lfo = context.createOscillator();
+    const depth = context.createGain();
+    lfo.frequency.value = 22;
+    depth.gain.value = 40;
+    lfo.connect(depth);
+    depth.connect(oscillator.frequency);
+    lfo.start();
+    lfo.stop(context.currentTime + 0.82);
+  },
+  railFire(out) {
+    noise(out, { duration: 0.28, volume: 0.5, filter: "highpass", from: 5000, to: 700 });
+    tone(out, { type: "sawtooth", from: 1700, to: 70, duration: 0.32, volume: 0.18 });
+    tone(out, { type: "sine", from: 95, to: 32, duration: 0.42, volume: 0.6 });
+  },
+  hit(out) {
+    tone(out, { type: "sine", from: jitter(1250, 0.05), duration: 0.12, volume: 0.16 });
+    tone(out, { type: "sine", from: jitter(1810, 0.05), duration: 0.09, volume: 0.1 });
+    noise(out, { duration: 0.04, volume: 0.25, filter: "highpass", from: 2500 });
+  },
+  hurt(out) {
+    tone(out, { type: "square", from: 220, to: 110, duration: 0.14, volume: 0.12 });
+    noise(out, { duration: 0.12, volume: 0.35, from: 1200, to: 300 });
+  },
+  coverHit(out) {
+    noise(out, { duration: 0.08, volume: 0.35, from: 700, to: 250 });
+  },
+  coverBreak(out) {
+    noise(out, { duration: 0.4, volume: 0.5, from: 1500, to: 150 });
+    for (let index = 0; index < 4; index += 1) {
+      noise(out, { duration: 0.04, volume: 0.2, filter: "bandpass", from: jitter(900, 0.4), q: 3, delay: 0.05 + index * 0.06 });
+    }
+  },
+  explosion(out) {
+    noise(out, { duration: 0.85, volume: 0.75, from: 2600, to: 70, attack: 0.004 });
+    tone(out, { type: "sine", from: 110, to: 28, duration: 0.7, volume: 0.7 });
+    noise(out, { duration: 0.3, volume: 0.25, filter: "bandpass", from: 400, q: 2, delay: 0.12 });
+  },
+  reload(out) {
+    noise(out, { duration: 0.03, volume: 0.3, filter: "bandpass", from: 2600, q: 3 });
+    noise(out, { duration: 0.04, volume: 0.35, filter: "bandpass", from: 1800, q: 3, delay: 0.13 });
+    tone(out, { type: "square", from: 300, duration: 0.03, volume: 0.04, delay: 0.13 });
+  },
+  reloaded(out) {
+    noise(out, { duration: 0.05, volume: 0.35, filter: "bandpass", from: 3400, q: 4 });
+    tone(out, { type: "triangle", from: 1400, duration: 0.06, volume: 0.08, delay: 0.02 });
+  },
+  flagTake(out) {
+    [660, 880, 1320].forEach((frequency, index) =>
+      tone(out, { type: "triangle", from: frequency, duration: 0.12, volume: 0.2, delay: index * 0.07 }));
+  },
+  flagDrop(out) {
+    tone(out, { type: "square", from: 440, to: 140, duration: 0.25, volume: 0.1 });
+  },
+  flagReturn(out) {
+    tone(out, { type: "triangle", from: 988, duration: 0.1, volume: 0.18 });
+    tone(out, { type: "triangle", from: 740, duration: 0.16, volume: 0.18, delay: 0.1 });
+  },
+  score(out) {
+    [523, 659, 784, 1047].forEach((frequency, index) => {
+      tone(out, { type: "triangle", from: frequency, duration: 0.18, volume: 0.2, delay: index * 0.09 });
+      tone(out, { type: "square", from: frequency, duration: 0.1, volume: 0.04, delay: index * 0.09 });
+    });
+    [523, 659, 784].forEach((frequency) =>
+      tone(out, { type: "triangle", from: frequency * 2, duration: 0.5, volume: 0.1, delay: 0.38 }));
+  },
+  enemyScore(out) {
+    [392, 330, 262].forEach((frequency, index) =>
+      tone(out, { type: "triangle", from: frequency, duration: 0.18, volume: 0.16, delay: index * 0.11 }));
+  },
+  pointCaptured(out) {
+    tone(out, { type: "sine", from: 784, duration: 0.35, volume: 0.2 });
+    tone(out, { type: "sine", from: 1175, duration: 0.45, volume: 0.16, delay: 0.1 });
+  },
+  pointLost(out) {
+    tone(out, { type: "sine", from: 587, duration: 0.25, volume: 0.18 });
+    tone(out, { type: "sine", from: 392, duration: 0.4, volume: 0.18, delay: 0.14 });
+  },
+  pickup(out) {
+    [1046, 1318, 1568, 2093].forEach((frequency, index) =>
+      tone(out, { type: "sine", from: frequency, duration: 0.14, volume: 0.13, delay: index * 0.045 }));
+  },
+  kill(out) {
+    tone(out, { type: "triangle", from: 1568, duration: 0.12, volume: 0.18 });
+    tone(out, { type: "triangle", from: 2093, duration: 0.22, volume: 0.15, delay: 0.07 });
+  },
+  respawn(out) {
+    tone(out, { type: "sine", from: 260, to: 780, duration: 0.35, volume: 0.15, attack: 0.08 });
+  },
+  victory(out) {
+    const melody = [523, 659, 784, 1047, 784, 1047];
+    melody.forEach((frequency, index) =>
+      tone(out, { type: "triangle", from: frequency, duration: 0.22, volume: 0.2, delay: index * 0.13 }));
+    [523, 659, 784, 1047].forEach((frequency) =>
+      tone(out, { type: "triangle", from: frequency, duration: 0.9, volume: 0.08, delay: 0.8 }));
+  },
+  defeat(out) {
+    [392, 349, 311, 262].forEach((frequency, index) =>
+      tone(out, { type: "triangle", from: frequency, to: frequency * 0.97, duration: 0.32, volume: 0.17, delay: index * 0.2 }));
+  },
+  tick(out) {
+    tone(out, { type: "square", from: 1200, duration: 0.03, volume: 0.05 });
+  },
+  click(out) {
+    tone(out, { type: "triangle", from: 700, to: 900, duration: 0.05, volume: 0.1 });
+  },
+  guardianStep(out) {
+    tone(out, { type: "sine", from: 70, to: 40, duration: 0.18, volume: 0.2 });
+  }
+};
+
+// position — где прозвучало (в координатах карты). Без позиции — звук интерфейса.
+export function playSound(name, position) {
+  if (!context || !enabled || !SOUNDS[name]) return;
+  const now = context.currentTime;
+  if (now - (lastPlayed.get(name) || 0) < 0.03) return;
+  lastPlayed.set(name, now);
+  let volume = 1;
+  let pan = 0;
+  const listener = game.player;
+  if (position && listener) {
+    const dx = position.x - listener.x;
+    const dy = position.y - listener.y;
+    volume = Math.max(0.12, Math.min(1, 1 - Math.hypot(dx, dy) / 1300));
+    pan = Math.max(-1, Math.min(1, dx / 700)) * 0.6;
+  }
+  SOUNDS[name](output(volume, pan));
+}

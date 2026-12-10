@@ -1,0 +1,902 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0b1018;
+  color: #edf2f7;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --muted: #9ba8b5;
+  --line: rgba(195, 213, 227, 0.12);
+  --blue: #59baff;
+  --red: #ff6b78;
+  --green: #63d79a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(52, 94, 110, 0.16), transparent 46rem),
+    #0b1018;
+}
+
+button,
+a {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.page {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 18px 0 28px;
+}
+
+.topbar,
+.game-heading,
+.scoreboard,
+.game-actions,
+.control-item {
+  display: flex;
+  align-items: center;
+}
+
+.topbar {
+  justify-content: space-between;
+  min-height: 48px;
+  margin-bottom: 22px;
+}
+
+.back-link {
+  color: #b7c1cc;
+  font-size: 15px;
+  transition: color 150ms ease;
+}
+
+.back-link:hover {
+  color: #fff;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.brand-mark {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid rgba(89, 186, 255, 0.35);
+  border-radius: 9px;
+  background: rgba(89, 186, 255, 0.1);
+  color: #8ed3ff;
+}
+
+.game-heading {
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 15px;
+}
+
+.game-heading h1 {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: -0.045em;
+}
+
+.game-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.game-actions {
+  gap: 8px;
+}
+
+.button {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid rgba(195, 213, 227, 0.15);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  color: #dce5ed;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.button:hover {
+  transform: translateY(-1px);
+  border-color: rgba(195, 213, 227, 0.3);
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #8ed3ff;
+  outline-offset: 3px;
+}
+
+.button-primary {
+  border-color: rgba(89, 186, 255, 0.38);
+  background: #227db9;
+  color: #fff;
+}
+
+.button-primary:hover {
+  border-color: #69c5ff;
+  background: #2a8bca;
+}
+
+.game-panel {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #111922;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32);
+}
+
+.scoreboard {
+  display: flex;
+  flex-direction: column;
+  min-height: 66px;
+  justify-content: center;
+  gap: 12px;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.score-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.score-chip {
+  display: flex;
+  min-width: 96px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.score-chip-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.score-chip-name {
+  min-width: 0;
+  flex: 1;
+  color: #dce5ed;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.score-chip-value {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Ширину поля задаёт render.js (вся ширина панели или по ширине карты), высоту — экран. */
+.canvas-wrap {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: clamp(360px, calc(100dvh - 312px), 1000px);
+  margin: 0 auto;
+  background: transparent;
+  line-height: 0;
+}
+
+#battlefield {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 18px;
+  background: rgba(5, 10, 15, 0.75);
+  backdrop-filter: blur(5px);
+  line-height: 1.5;
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+.dialog {
+  width: min(620px, 100%);
+  min-height: 0;
+  max-height: calc(100% - 12px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  padding: 27px 28px;
+  border: 1px solid rgba(193, 214, 230, 0.18);
+  border-radius: 17px;
+  background: rgba(17, 26, 36, 0.97);
+  box-shadow: 0 18px 70px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.dialog-kicker {
+  margin: 0 0 8px;
+  color: #76caff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 25px;
+  letter-spacing: -0.04em;
+}
+
+.dialog-copy {
+  margin: 12px 0 20px;
+  color: #a9b5c1;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.menu-setting {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 20px;
+  padding: 12px;
+  border: 1px solid rgba(193, 214, 230, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  text-align: left;
+}
+
+.menu-setting[hidden] {
+  display: none;
+}
+
+.menu-setting label {
+  color: #e2eaf1;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.menu-setting select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 30px 0 10px;
+  border: 1px solid rgba(193, 214, 230, 0.2);
+  border-radius: 8px;
+  background: #182431;
+  color: #f0f5f8;
+  font: inherit;
+  font-size: 15px;
+}
+
+.menu-setting small {
+  grid-column: 1 / -1;
+  color: #9ba8b5;
+  font-size: 13px;
+}
+
+.menu-form {
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+
+.menu-form[hidden],
+.dialog-buttons[hidden],
+.result-table[hidden] {
+  display: none;
+}
+
+.menu-form .menu-setting {
+  margin: 0;
+}
+
+.text-field {
+  display: grid;
+  gap: 6px;
+  color: #e2eaf1;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.text-field input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(193, 214, 230, 0.2);
+  border-radius: 9px;
+  background: #101923;
+  color: #f0f5f8;
+  font: inherit;
+  font-size: 15px;
+}
+
+.dialog-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.dialog-buttons .button {
+  flex: 1;
+}
+
+.result-table {
+  width: 100%;
+  margin: 0 0 16px;
+  border-collapse: collapse;
+  color: #dce5ed;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-table th,
+.result-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(193, 214, 230, 0.1);
+  text-align: right;
+}
+
+.result-table th:first-child,
+.result-table td:first-child {
+  text-align: left;
+}
+
+.result-table th {
+  color: #8d9aa8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.result-table .is-player td {
+  color: #fff6c8;
+  font-weight: 800;
+}
+
+.result-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+}
+
+.dialog .button {
+  min-height: 43px;
+  padding: 0 19px;
+  font-size: 15px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 24px;
+  padding: 14px 6px 0;
+  color: #9ba8b5;
+  font-size: 14px;
+}
+
+.touch-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  --pad: min(132px, 28vw);
+}
+
+/* Зоны на всю половину экрана: стик появляется там, где коснулся палец. */
+.touch-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  touch-action: none;
+}
+
+.move-zone {
+  left: 0;
+}
+
+.aim-zone {
+  right: 0;
+}
+
+.move-pad,
+.aim-pad {
+  position: absolute;
+  top: calc(100% - max(14px, env(safe-area-inset-bottom)) - var(--pad) / 2);
+  display: grid;
+  width: var(--pad);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 3px solid rgba(21, 23, 34, 0.55);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  opacity: 0.55;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: opacity 120ms ease;
+}
+
+.move-pad {
+  left: calc(max(14px, env(safe-area-inset-left)) + var(--pad) / 2);
+}
+
+.aim-pad {
+  left: calc(100% - max(14px, env(safe-area-inset-right)) - var(--pad) / 2);
+  background: rgba(255, 120, 130, 0.12);
+}
+
+.move-pad.active,
+.aim-pad.active {
+  opacity: 1;
+  transition: none;
+}
+
+.move-stick,
+.aim-stick {
+  width: 42%;
+  aspect-ratio: 1;
+  border: 3px solid #151722;
+  border-radius: 50%;
+  background: #59baff;
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.22), inset 0 4px 0 rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+
+.aim-stick {
+  background: #ff6b78;
+}
+
+.touch-label {
+  position: absolute;
+  top: 100%;
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.move-pad.active .touch-label,
+.aim-pad.active .touch-label {
+  display: none;
+}
+
+.touch-buttons {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+}
+
+.touch-button {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  padding: 0;
+  border: 3px solid #151722;
+  border-radius: 12px;
+  background: rgba(237, 242, 247, 0.92);
+  color: #151722;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
+  touch-action: manipulation;
+}
+
+.touch-button[hidden] {
+  display: none;
+}
+
+.game-toast {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 1;
+  max-width: calc(100% - 140px);
+  padding: 7px 14px;
+  border: 3px solid #151722;
+  border-radius: 999px;
+  background: rgba(237, 242, 247, 0.95);
+  color: #151722;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -8px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.game-toast.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.orientation-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  place-items: center;
+  padding: 28px;
+  background: #0b1018;
+  color: #f0f5f8;
+  text-align: center;
+}
+
+.orientation-hint p {
+  max-width: 280px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.control-item {
+  gap: 7px;
+}
+
+kbd {
+  min-width: 22px;
+  padding: 3px 6px;
+  border: 1px solid rgba(195, 213, 227, 0.19);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e9ef;
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+}
+
+.mouse-icon {
+  display: inline-grid;
+  width: 17px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid rgba(195, 213, 227, 0.45);
+  border-radius: 9px;
+  color: #e2e9ef;
+  font-size: 8px;
+  line-height: 1;
+}
+
+@media (max-width: 650px) {
+  .page {
+    width: min(100% - 20px, 540px);
+    padding-top: 10px;
+  }
+
+  .topbar {
+    margin-bottom: 16px;
+  }
+
+  .game-heading {
+    align-items: flex-start;
+  }
+
+  .game-heading p {
+    max-width: 245px;
+    line-height: 1.45;
+  }
+
+  .game-actions {
+    flex-direction: column;
+  }
+
+  .button {
+    min-height: 34px;
+    padding: 0 9px;
+  }
+
+  .scoreboard {
+    min-height: 58px;
+    padding: 9px 10px;
+  }
+
+  .score-chip {
+    min-width: 112px;
+  }
+
+
+}
+
+@media (max-width: 390px) {
+  .brand {
+    font-size: 13px;
+  }
+
+  .back-link {
+    font-size: 13px;
+  }
+
+  .game-heading h1 {
+    font-size: 22px;
+  }
+
+  .game-heading p {
+    max-width: 185px;
+    font-size: 13px;
+  }
+
+
+}
+
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 900px) {
+  body.in-match .orientation-hint {
+    display: grid;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  body {
+    overflow: hidden;
+  }
+
+  .page {
+    display: flex;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .topbar {
+    min-height: 28px;
+    flex: 0 0 28px;
+    margin: 0 6px 4px;
+  }
+
+  .brand-mark {
+    width: 22px;
+    height: 22px;
+  }
+
+  main {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .game-heading {
+    display: none;
+  }
+
+  .game-panel {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    border-radius: 10px;
+  }
+
+  .dialog {
+    max-height: calc(100% - 12px);
+    overflow-y: auto;
+    padding: 14px 18px;
+  }
+
+  .dialog-copy {
+    margin: 7px 0 11px;
+  }
+
+  .scoreboard {
+    min-height: 34px;
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: center;
+    gap: 5px;
+    padding: 3px 7px;
+  }
+
+  .score-chips {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    gap: 3px;
+    overflow: hidden;
+  }
+
+  .score-chip {
+    min-width: 0;
+    gap: 4px;
+    padding: 3px 5px;
+  }
+
+  .score-chip-name {
+    font-size: 12px;
+  }
+
+  .score-chip-value {
+    font-size: 15px;
+  }
+
+  .canvas-wrap {
+    min-height: 0;
+    flex: 1;
+    height: auto;
+    max-width: none;
+  }
+
+  .controls {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) and (orientation: landscape) {
+  .touch-controls {
+    display: block;
+  }
+
+  .controls {
+    display: none;
+  }
+}
+
+/* Телефон боком: поле занимает весь экран, а не квадрат 6:5 посередине. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+
+  .install-button {
+    min-height: 24px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.score-chip.is-player {
+  border-color: rgba(255, 246, 200, 0.45);
+}
+
+.score-chip.timer {
+  min-width: 0;
+}
+
+.score-chip.timer .score-chip-value {
+  color: #fff6c8;
+}
+
+/* Широкое окно меню — две колонки, чтобы кнопка «В бой» была видна без прокрутки.
+   Смотрим на ширину самого окна, а не экрана: на ноутбуке поле игры узкое. */
+@container (min-width: 480px) {
+  .menu-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .menu-form .text-field {
+    grid-column: 1 / -1;
+  }
+
+  .dialog-copy {
+    margin-bottom: 14px;
+  }
+}
+
+/* Телефон боком: меню компактнее, пустая полоса счёта в меню не занимает место. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .scoreboard:has(.score-chips:empty) {
+    display: none;
+  }
+
+  .dialog-kicker {
+    display: none;
+  }
+
+  .dialog h2 {
+    font-size: 20px;
+  }
+
+  .dialog-copy {
+    font-size: 13px;
+  }
+
+  .menu-form {
+    gap: 6px;
+  }
+
+  .menu-setting {
+    padding: 8px 10px;
+  }
+
+  .menu-setting small {
+    font-size: 12px;
+  }
+
+  .text-field input,
+  .menu-setting select {
+    min-height: 34px;
+  }
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}

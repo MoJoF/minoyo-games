@@ -1,0 +1,185 @@
+// --- МАТЧ: сборка участников, игровой цикл, победа ---
+import { COVER_MAX_HEALTH, DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE } from "./config.js";
+import { game, resetGameState } from "./state.js";
+import { MAPS } from "./maps.js";
+import { MODES } from "./modes.js";
+import { WEAPONS, WEAPON_IDS } from "./weapons.js";
+import { createBrain, updateBot } from "./ai.js";
+import { applyControls, createPickups, placeActor, updateActorTimers, updateBullets, updatePickups } from "./combat.js";
+import { createGuardian, updateCompanion, updateDiamond, updateGuardian } from "./pve.js";
+import { updateEffects } from "./effects.js";
+import { playSound } from "./sound.js";
+import { announce, setStatus, showResult, updateHud, renderScoreboard } from "./ui.js";
+
+const BOT_NAMES = ["Гром", "Искра", "Бульдог", "Комета", "Ёжик", "Шторм", "Пиксель", "Тайфун", "Барсик", "Ракета", "Сова", "Кнопка"];
+const TEAM_NAMES = ["Синие", "Красные"];
+
+const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
+
+function createActor({ id, name, isBot, team, paletteIndex, hullId, weaponId, difficulty, botIndex }) {
+  const hull = HULLS[hullId] || HULLS.medium;
+  const weapon = WEAPONS[weaponId] || WEAPONS.smoke;
+  return {
+    id, name, isBot, team,
+    palette: PALETTE[paletteIndex % PALETTE.length],
+    hullId, weaponId,
+    radius: hull.radius,
+    scale: hull.radius / 20,
+    maxHealth: hull.health,
+    baseSpeed: hull.speed,
+    x: 0, y: 0, velX: 0, velY: 0,
+    health: hull.health,
+    alive: true,
+    respawnTimer: 0,
+    invulnerable: 1,
+    ammo: weapon.magazine,
+    reloadTimer: 0,
+    shotTimer: 0.6,
+    chargeTimer: 0,
+    barrelSide: 1,
+    recoil: 0,
+    aimX: 1, aimY: 0,
+    controls: { moveX: 0, moveY: 0, aimX: 0, aimY: 0, fire: false, reload: false },
+    carrying: null,
+    hitFlash: 0,
+    lastDamageAt: 0,
+    regenTimer: 0,
+    lastAttacker: null,
+    kills: 0,
+    deaths: 0,
+    buffs: { speed: 0, damage: 0 },
+    ai: isBot ? createBrain(difficulty, botIndex) : null,
+    path: [], pathTarget: null, pathTimer: 0,
+    hullAngle: 0, hullTarget: 0, trackPhase: 0, renderX: 0, renderY: 0, renderHealth: hull.health
+  };
+}
+
+// Номер бота внутри команды (игрок считается первым): по нему боты делят роли и точки.
+function nextTeamBotIndex(counts, team) {
+  const value = counts.has(team) ? counts.get(team) : team === 0 ? 1 : 0;
+  counts.set(team, value + 1);
+  return value;
+}
+
+export function startMatch(settings) {
+  resetGameState();
+  const modeDef = MODES[settings.mode] || MODES.ffa;
+  game.settings = settings;
+  game.modeDef = modeDef;
+  game.map = MAPS[modeDef.mapId];
+  const roster = modeDef.roster(settings.lineup);
+  const teamCount = Math.max(...roster.map((slot) => slot.team)) + 1;
+
+  game.teams = Array.from({ length: teamCount }, (_, index) => ({
+    index,
+    name: modeDef.teamBased ? TEAM_NAMES[index] : "",
+    palette: PALETTE[index % PALETTE.length]
+  }));
+  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
+  let botIndex = 0;
+  const teamBotCounts = new Map();
+  game.actors = roster.map((slot, index) => {
+    const isPlayer = !slot.isBot;
+    const actor = createActor({
+      id: isPlayer ? "player" : "bot-" + index,
+      name: isPlayer ? settings.name : names[botIndex % names.length],
+      isBot: slot.isBot,
+      team: slot.team,
+      paletteIndex: slot.team,
+      hullId: isPlayer ? settings.hull : randomOf(HULL_IDS),
+      weaponId: isPlayer ? settings.weapon : randomOf(WEAPON_IDS),
+      difficulty: settings.difficulty,
+      botIndex: slot.isBot ? nextTeamBotIndex(teamBotCounts, slot.team) : 0
+    });
+    if (slot.isBot) botIndex += 1;
+    return actor;
+  });
+  for (const team of game.teams) {
+    if (!modeDef.teamBased) team.name = game.actors.find((actor) => actor.team === team.index).name;
+  }
+  game.player = game.actors.find((actor) => !actor.isBot);
+  game.scores = game.teams.map(() => 0);
+
+  const map = game.map;
+  const usedBases = modeDef.teamBased || modeDef.id === "flags4" ? map.bases.slice(0, teamCount) : map.bases;
+  game.obstacles = [
+    ...map.walls.map((wall) => ({ ...wall })),
+    ...usedBases.flatMap((base) => base.walls.map((wall) => ({ ...wall }))),
+    ...map.covers.map((cover, index) => ({ ...cover, id: "cover-" + index, health: COVER_MAX_HEALTH, destructible: true }))
+  ];
+  game.obstacleVersion += 1;
+  game.usedBases = usedBases;
+
+  for (const actor of game.actors) placeActor(actor);
+  modeDef.setup();
+  createPickups();
+  game.guardian = createGuardian();
+  game.timeLeft = modeDef.timeLimit;
+  game.phase = "running";
+  renderScoreboard();
+  setStatus("");
+  announce(modeDef.label + " · " + map.label);
+  updateHud();
+}
+
+let lastTickSecond = -1;
+
+export function updateMatch(dt, playerControls) {
+  if (game.phase !== "running") return;
+  game.elapsed += dt;
+  if (Number.isFinite(game.timeLeft)) {
+    game.timeLeft = Math.max(0, game.timeLeft - dt);
+    const second = Math.ceil(game.timeLeft);
+    if (second <= 10 && second !== lastTickSecond && second > 0) playSound("tick");
+    lastTickSecond = second;
+  }
+  if (game.announceTimer > 0) {
+    game.announceTimer -= dt;
+    if (game.announceTimer <= 0) setStatus(DEFAULT_STATUS);
+  }
+
+  const { actors, modeDef } = game;
+  if (game.player) Object.assign(game.player.controls, playerControls);
+  for (const actor of actors) updateActorTimers(actor, dt);
+  for (const actor of actors) {
+    if (actor.isBot) updateBot(actor, dt);
+  }
+  for (const actor of actors) {
+    if (!actor.alive) continue;
+    applyControls(actor, dt);
+    modeDef.onActorUpdate(actor);
+  }
+  updateGuardian(dt);
+  updateDiamond();
+  updateCompanion(dt);
+  updateBullets(dt);
+  updatePickups(dt);
+  modeDef.update(dt);
+  updateEffects(dt);
+  checkVictory();
+}
+
+function checkVictory() {
+  const { scores, modeDef } = game;
+  const leader = scores.indexOf(Math.max(...scores));
+  if (scores[leader] >= modeDef.scoreLimit) {
+    finishMatch(leader);
+  } else if (game.timeLeft <= 0) {
+    const best = Math.max(...scores);
+    const leaders = scores.filter((score) => score === best).length;
+    finishMatch(leaders === 1 ? leader : null);
+  }
+}
+
+function finishMatch(winnerTeam) {
+  game.phase = "finished";
+  game.winnerTeam = winnerTeam;
+  const won = winnerTeam !== null && game.player && game.player.team === winnerTeam;
+  playSound(won ? "victory" : "defeat");
+  updateHud();
+  showResult();
+}
+
+export function stepVisualsOnly(dt) {
+  updateEffects(dt);
+}

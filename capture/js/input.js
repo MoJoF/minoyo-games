@@ -1,0 +1,219 @@
+// --- УПРАВЛЕНИЕ: клавиатура, мышь, сенсорные стики ---
+import { TOUCH_AIM_ASSIST_ANGLE, TOUCH_AIM_ASSIST_RANGE } from "./config.js";
+import { game } from "./state.js";
+import { hasLineOfFire } from "./world.js";
+import { screenToWorld } from "./render.js";
+
+const canvas = document.getElementById("battlefield");
+const moveZone = document.getElementById("moveZone");
+const movePad = document.getElementById("movePad");
+const moveStick = document.getElementById("moveStick");
+const aimZone = document.getElementById("aimZone");
+const aimPad = document.getElementById("aimPad");
+const aimStick = document.getElementById("aimStick");
+
+const MOVE_KEYS = {
+  w: [0, -1], ц: [0, -1], arrowup: [0, -1],
+  s: [0, 1], ы: [0, 1], arrowdown: [0, 1],
+  a: [-1, 0], ф: [-1, 0], arrowleft: [-1, 0],
+  d: [1, 0], в: [1, 0], arrowright: [1, 0]
+};
+
+const input = {
+  keys: new Set(),
+  mouseDown: false,
+  reloadRequested: false,
+  pointerClient: null,
+  touchMove: { x: 0, y: 0 },
+  touchAim: { x: 0, y: 0 },
+  touchAimActive: false
+};
+let movePointerId = null;
+let aimPointerId = null;
+let moveOrigin = null;
+let aimOrigin = null;
+let handlers = { onPause() {}, onToggleSound() {}, onFirstGesture() {} };
+
+const normalizeAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+// Пальцем сложно целиться точно: если враг почти на линии стика и его видно — доворачиваем.
+function touchAimAssist(player, directionX, directionY) {
+  const aimAngle = Math.atan2(directionY, directionX);
+  let best = null;
+  let bestDiff = TOUCH_AIM_ASSIST_ANGLE;
+  const candidates = game.actors.filter((actor) => actor.alive && actor.team !== player.team);
+  if (game.guardian && game.guardian.alive) candidates.push(game.guardian);
+  for (const target of candidates) {
+    if (Math.hypot(target.x - player.x, target.y - player.y) > TOUCH_AIM_ASSIST_RANGE) continue;
+    const diff = Math.abs(normalizeAngle(Math.atan2(target.y - player.y, target.x - player.x) - aimAngle));
+    if (diff < bestDiff && hasLineOfFire(player, target)) {
+      best = target;
+      bestDiff = diff;
+    }
+  }
+  return best;
+}
+
+export function readControls() {
+  const player = game.player;
+  let moveX = input.touchMove.x;
+  let moveY = input.touchMove.y;
+  for (const key of input.keys) {
+    const direction = MOVE_KEYS[key];
+    if (direction) {
+      moveX += direction[0];
+      moveY += direction[1];
+    }
+  }
+  const length = Math.hypot(moveX, moveY);
+  if (length > 1) {
+    moveX /= length;
+    moveY /= length;
+  }
+  let aimX = player ? player.x + player.aimX * 100 : 0;
+  let aimY = player ? player.y + player.aimY * 100 : 0;
+  if (input.touchAimActive && player) {
+    const target = touchAimAssist(player, input.touchAim.x, input.touchAim.y);
+    aimX = target ? target.x : player.x + input.touchAim.x * 100;
+    aimY = target ? target.y : player.y + input.touchAim.y * 100;
+  } else if (input.pointerClient && game.map) {
+    const point = screenToWorld(input.pointerClient.x, input.pointerClient.y);
+    aimX = point.x;
+    aimY = point.y;
+  }
+  const reload = input.reloadRequested;
+  input.reloadRequested = false;
+  return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive, reload };
+}
+
+export function releaseAllInput() {
+  input.keys.clear();
+  input.mouseDown = false;
+  resetTouchMove();
+  resetTouchAim();
+}
+
+// --- Плавающие стики ---
+function placePad(pad, zone, event) {
+  const rect = zone.getBoundingClientRect();
+  pad.style.left = (event.clientX - rect.left) + "px";
+  pad.style.top = (event.clientY - rect.top) + "px";
+  pad.classList.add("active");
+}
+
+function releasePad(pad, stick) {
+  pad.style.left = "";
+  pad.style.top = "";
+  pad.classList.remove("active");
+  stick.style.transform = "";
+}
+
+function stickVector(event, origin, pad) {
+  const radius = pad.getBoundingClientRect().width * 0.34 || 40;
+  const rawX = event.clientX - origin.x;
+  const rawY = event.clientY - origin.y;
+  const scale = Math.max(1, Math.hypot(rawX, rawY) / radius);
+  return { x: rawX / scale, y: rawY / scale, radius };
+}
+
+function resetTouchMove() {
+  movePointerId = null;
+  moveOrigin = null;
+  input.touchMove = { x: 0, y: 0 };
+  releasePad(movePad, moveStick);
+}
+
+function resetTouchAim() {
+  aimPointerId = null;
+  aimOrigin = null;
+  input.touchAim = { x: 0, y: 0 };
+  input.touchAimActive = false;
+  releasePad(aimPad, aimStick);
+}
+
+function bindStick(zone, pad, stick, onMove, onReset, getId, setStart) {
+  zone.addEventListener("pointerdown", (event) => {
+    if (getId() !== null) return;
+    event.preventDefault();
+    handlers.onFirstGesture();
+    setStart(event);
+    try {
+      zone.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // Указатель уже отпущен — захват не нужен.
+    }
+    placePad(pad, zone, event);
+    onMove(event);
+  });
+  zone.addEventListener("pointermove", (event) => {
+    if (event.pointerId === getId()) onMove(event);
+  });
+  const release = (event) => {
+    if (event.pointerId === getId()) onReset();
+  };
+  zone.addEventListener("pointerup", release);
+  zone.addEventListener("pointercancel", release);
+}
+
+export function bindInput(nextHandlers) {
+  handlers = { ...handlers, ...nextHandlers };
+
+  window.addEventListener("keydown", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+    const key = event.key.toLowerCase();
+    if (MOVE_KEYS[key]) {
+      event.preventDefault();
+      input.keys.add(key);
+    } else if (key === "r" || key === "к") {
+      input.reloadRequested = true;
+    } else if (key === "m" || key === "ь") {
+      handlers.onToggleSound();
+    } else if (key === "escape" || key === "p" || key === "з") {
+      handlers.onPause();
+    }
+  });
+  window.addEventListener("keyup", (event) => input.keys.delete(event.key.toLowerCase()));
+  window.addEventListener("blur", releaseAllInput);
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "mouse" || event.pointerType === "pen") input.pointerClient = { x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    handlers.onFirstGesture();
+    input.pointerClient = { x: event.clientX, y: event.clientY };
+    input.mouseDown = true;
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // Указатель уже отпущен — захват не нужен.
+    }
+  });
+  canvas.addEventListener("pointerup", (event) => {
+    if (event.button === 0) input.mouseDown = false;
+  });
+  canvas.addEventListener("pointercancel", () => {
+    input.mouseDown = false;
+  });
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  bindStick(moveZone, movePad, moveStick, (event) => {
+    const vector = stickVector(event, moveOrigin, movePad);
+    input.touchMove = { x: vector.x / vector.radius, y: vector.y / vector.radius };
+    moveStick.style.transform = "translate(" + vector.x + "px, " + vector.y + "px)";
+  }, resetTouchMove, () => movePointerId, (event) => {
+    movePointerId = event.pointerId;
+    moveOrigin = { x: event.clientX, y: event.clientY };
+  });
+
+  bindStick(aimZone, aimPad, aimStick, (event) => {
+    const vector = stickVector(event, aimOrigin, aimPad);
+    input.touchAim = { x: vector.x / vector.radius, y: vector.y / vector.radius };
+    input.touchAimActive = Math.hypot(input.touchAim.x, input.touchAim.y) > 0.25;
+    aimStick.style.transform = "translate(" + vector.x + "px, " + vector.y + "px)";
+  }, resetTouchAim, () => aimPointerId, (event) => {
+    aimPointerId = event.pointerId;
+    aimOrigin = { x: event.clientX, y: event.clientY };
+  });
+}

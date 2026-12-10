@@ -1,0 +1,21 @@
+{
+  "name": "The Capture — Minoyo Games",
+  "short_name": "The Capture",
+  "description": "Танковые бои за флаги с друзьями и ботами.",
+  "lang": "ru",
+  "id": "/capture/",
+  "start_url": "/capture/",
+  "scope": "/capture/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0b1018",
+  "theme_color": "#0b1018",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/capture/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/capture/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/capture/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/capture/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,68 @@
+// --- СОСТОЯНИЕ МАТЧА ---
+// Один общий объект: его читают все модули. Симуляция ведётся на этом устройстве
+// (позже то же самое будет считать сервер, а гости — только рисовать снимки).
+
+export const game = {
+  phase: "menu", // menu | running | paused | finished
+  modeDef: null,
+  map: null,
+  settings: null,
+  elapsed: 0,
+  timeLeft: Infinity,
+  actors: [],
+  player: null,
+  teams: [], // [{ index, name, palette }]
+  scores: [],
+  bullets: [],
+  beams: [],
+  effects: [],
+  flags: [],
+  points: [],
+  pickups: [],
+  obstacles: [],
+  obstacleVersion: 0,
+  usedBases: [],
+  guardian: null,
+  diamond: null,
+  companion: null,
+  status: "",
+  announceTimer: 0,
+  shake: 0,
+  winnerTeam: null,
+  pointTick: 0
+};
+
+export function resetGameState() {
+  Object.assign(game, {
+    phase: "menu",
+    modeDef: null,
+    map: null,
+    elapsed: 0,
+    timeLeft: Infinity,
+    actors: [],
+    player: null,
+    teams: [],
+    scores: [],
+    bullets: [],
+    beams: [],
+    effects: [],
+    flags: [],
+    points: [],
+    pickups: [],
+    obstacles: [],
+    usedBases: [],
+    guardian: null,
+    diamond: null,
+    companion: null,
+    status: "",
+    announceTimer: 0,
+    shake: 0,
+    winnerTeam: null,
+    pointTick: 0
+  });
+  game.obstacleVersion += 1;
+}
+
+export function teamPalette(team) {
+  return game.teams[team] ? game.teams[team].palette : null;
+}
