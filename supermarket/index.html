@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Supermarket Paradise</title>
+  <meta name="theme-color" content="#1f2a3a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Supermarket Paradise">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="client/assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="client/assets/icons/icon-192.png">
+  <link rel="preload" href="client/assets/fonts/PressStart2P-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="client/styles/main.css">
+</head>
+<body>
+  <!-- Экран загрузки (этап 17б): виден сразу, до загрузки кода; прогресс ведёт loading-screen.js,
+       ошибку загрузки — loading-boot.js. -->
+  <div id="loading-screen">
+    <p class="loading-title">Supermarket Paradise</p>
+    <div class="loading-bar" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="loading-fill"></div></div>
+    <p class="loading-step" role="status">Код игры</p>
+    <div id="loading-error" hidden>
+      <p>Не удалось загрузить игру. Проверьте подключение к интернету</p>
+      <button type="button" data-loading="retry">Повторить</button>
+    </div>
+  </div>
+
+  <!-- Игра остановлена из-за ошибки (этап 17в, S17в-1а): тексты — core/user-messages.js, поведение — core/fatal-error-screen.js. -->
+  <div id="fatal-error" role="alertdialog" aria-labelledby="fatal-error-title" hidden>
+    <p class="fatal-title" id="fatal-error-title">Игра остановлена из-за ошибки</p>
+    <p class="fatal-hint">После перезагрузки загрузится последнее сохранение</p>
+    <button type="button" data-fatal="reload">Перезагрузить</button>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Сенсорное управление: показывается на устройствах с тачскрином (см. main.css). -->
+  <div id="touch-controls">
+    <div id="joystick-base"><div id="joystick-knob"></div></div>
+    <div id="switch-buttons" hidden>
+      <button id="switch-prev" type="button" aria-label="Предыдущая цель">&lt;</button>
+      <button id="switch-next" type="button" aria-label="Следующая цель">&gt;</button>
+    </div>
+    <button id="take-button" type="button" aria-label="Забрать товар с полки" hidden>R</button>
+    <button id="drop-button" type="button" aria-label="Бросить" hidden>Q</button>
+    <button id="interact-button" type="button" aria-label="Взаимодействие">E</button>
+  </div>
+
+  <!-- Компьютер в кабинете (docs/09 §8): полноэкранный, закрывается только кнопкой X. -->
+  <div id="computer-screen" hidden>
+    <div class="computer-header">
+      <!-- Вкладки и X не входят в выбор геймпадом: вкладки — LB / RB, закрыть — B / Esc (пользователь 2026-12-07). -->
+      <div class="computer-tabs" role="tablist" data-nav-skip>
+        <button type="button" class="computer-tab active" role="tab" aria-selected="true" data-tab="day">Рабочий день</button>
+        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="staff">Персонал</button>
+        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="order">Заказ</button>
+        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="prices">Цены</button>
+        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="discounts">Скидки</button>
+        <span class="computer-tab-break" aria-hidden="true"></span>
+        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="build">Строительство</button>
+        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="warehouse">Склад</button>
+        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="finance">Финансы и статистика</button>
+        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="development">Развитие</button>
+      </div>
+      <button id="computer-close" type="button" aria-label="Закрыть компьютер" data-nav-skip>X</button>
+    </div>
+    <div class="computer-body" data-panel="day">
+      <p id="computer-day"></p>
+      <p id="computer-time"></p>
+      <p id="computer-status"></p>
+      <p id="computer-rent"></p>
+      <p id="computer-customers"></p>
+      <button id="workday-button" type="button"></button>
+      <p id="workday-reason" role="status"></p>
+    </div>
+    <div class="computer-body" data-panel="staff" hidden></div>
+    <div class="computer-body" data-panel="order" hidden></div>
+    <div class="computer-body" data-panel="prices" hidden></div>
+    <div class="computer-body" data-panel="discounts" hidden></div>
+    <div class="computer-body" data-panel="build" hidden></div>
+    <div class="computer-body" data-panel="warehouse" hidden></div>
+    <div class="computer-body" data-panel="finance" hidden></div>
+    <div class="computer-body" data-panel="development" hidden></div>
+  </div>
+
+  <!-- Режим строительства (этап 11а): что выбрано, причина отказа, кнопки для мыши и касания. -->
+  <div id="build-bar" hidden>
+    <div class="build-info"><span id="build-text"></span> <span id="build-reason" role="status"></span></div>
+    <div class="build-buttons">
+      <button type="button" data-build="undo">Отменить</button>
+      <button type="button" data-build="redo">Повторить</button>
+      <button type="button" data-build="sell">Продать</button>
+      <button type="button" data-build="done">Готово</button>
+    </div>
+  </div>
+
+  <!-- Меню паузы (docs/09 §7, этап 12а): мир не останавливается. Esc / Menu (Options) / кнопка «||». -->
+  <button id="pause-button" type="button" aria-label="Пауза" title="Пауза" hidden></button>
+  <!-- Индикатор соединения (этап 14б): рисуется на верхнем холсте, кнопка над ним — подробности. -->
+  <button id="ping-button" type="button" aria-label="Соединение с сервером" hidden></button>
+  <div id="pause-menu" hidden>
+    <div class="menu-panel pause-panel">
+      <div class="pause-main">
+        <p class="menu-title">Пауза</p>
+        <button type="button" data-menu="continue">Продолжить</button>
+        <button type="button" data-menu="settings">Настройки</button>
+        <button type="button" data-menu="achievements">Достижения</button>
+        <button type="button" data-menu="room">Мультиплеер</button>
+        <button type="button" data-menu="exit">Выйти из супермаркета</button>
+      </div>
+      <!-- Подтверждение выхода (docs/09 «Выход», S17г-5а). -->
+      <div class="pause-confirm" hidden>
+        <p class="menu-title">Выйти в главное меню?</p>
+        <p class="menu-note" data-exit-note></p>
+        <button type="button" data-menu="exit-yes">Да</button>
+        <button type="button" data-menu="exit-no">Нет</button>
+      </div>
+    </div>
+  </div>
+  <!-- Настройки (docs/10): полностью заменяют меню паузы; содержимое строит settings-screen.js. -->
+  <div id="settings-screen" hidden></div>
+  <!-- Главное меню (этап 13): при запуске и после «Выйти из супермаркета»; содержимое строит main-menu.js. -->
+  <div id="main-menu" hidden></div>
+  <!-- Достижения (docs/12): заменяют меню паузы; содержимое строит achievements-screen.js. -->
+  <div id="achievements-screen" hidden></div>
+  <!-- Мультиплеер (этап 14а): заменяет меню паузы; содержимое строит room-screen.js. -->
+  <div id="room-screen" hidden></div>
+  <!-- Найти комнату (этап 14в): поверх главного меню; содержимое строит room-browser.js. -->
+  <div id="room-browser" hidden></div>
+  <!-- Чат комнаты (этап 14в, docs/09 §12): левый нижний угол, поверх компьютера; строит chat.js. -->
+  <div id="chat" hidden></div>
+  <button id="chat-button" type="button" aria-label="Открыть чат (Enter)" hidden>Чат</button>
+  <!-- Перезапуск сервера (этап 14г): под надписью «Сервер перезапускается» — выйти, не дожидаясь. -->
+  <button id="restart-menu-button" type="button" hidden>В главное меню</button>
+  <!-- Расстановка сенсорного управления (docs/10 §7): панель с размерами, кнопки перетаскиваются. -->
+  <div id="touch-editor" hidden></div>
+  <!-- Уведомления и FPS поверх меню и компьютера (docs/09 §10). Нажатия проходят насквозь. -->
+  <canvas id="overlay-canvas"></canvas>
+
+  <!-- Поражение: новая игра (загрузка сохранений — этап 13). -->
+  <button id="new-game-button" type="button" hidden>Новая игра</button>
+
+  <!-- Просьба повернуть устройство: показывается на телефонах/планшетах в вертикальной ориентации. -->
+  <div id="rotate-overlay" role="alert">
+    <div class="rotate-icon"></div>
+    <p>ПОВЕРНИТЕ УСТРОЙСТВО</p>
+    <p class="rotate-hint">Игра работает в горизонтальной ориентации</p>
+  </div>
+
+  <script src="client/src/core/loading-boot.js"></script>
+  <script type="module" src="client/src/main.js"></script>
+</body>
+</html>
