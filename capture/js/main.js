@@ -111,7 +111,7 @@ function sendHelloIfNeeded(force) {
   if (!force && key === helloKey) return;
   helloKey = key;
   const settings = readMenuSettings();
-  netplay.sendHello(settings.hull, settings.weapon);
+  netplay.sendHello(settings.hull, settings.weapon, settings.module);
 }
 
 const LEFT_TEXT = {
@@ -338,6 +338,7 @@ function matchControls() {
     controls.moveY = 0;
     controls.fire = false;
     controls.reload = false;
+    controls.module = false;
   }
   return controls;
 }

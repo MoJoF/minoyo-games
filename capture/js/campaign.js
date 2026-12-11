@@ -5,6 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { MISSIONS, MISSION_BY_ID } from "./missions.js";
 import { BOT_NAMES, createActor } from "./match.js";
 import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js";
+import { placeMine } from "./modules.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
@@ -20,7 +21,7 @@ const HEALTH_SCALE = { easy: 0.8, normal: 1, hard: 1.25 };
 // Отряд: до 4 танков. Каждый лишний танк делает врагов крепче: живой друг на 30%, бот-напарник на 15%.
 export const PARTY_SIZE = 4;
 export const PARTY_HEALTH_STEP = { friend: 0.3, bot: 0.15 };
-const PARTY_LOADOUTS = [["medium", "tesla"], ["light", "tweens"], ["heavy", "mortar"]];
+const PARTY_LOADOUTS = [["medium", "tesla", "repair"], ["light", "tweens", "dash"], ["heavy", "mortar", "shield"]];
 
 // Кто едет с игроком. Места: "bot" — бот-напарник, "open" — место для друга (заработает с сервером).
 // Когда появится сеть, сюда же добавятся живые игроки: они займут места "open".
@@ -38,19 +39,20 @@ export function partyOf(settings) {
 
 // Враги кампании: корпус и пушка как у игрока, плюс особые свойства.
 export const ENEMY_TYPES = {
-  scout: { name: "Разведчик", hull: "light", weapon: "tweens" },
+  // module — модуль врага (см. js/modules.js): разведчики рвутся рывком, громилы прикрываются щитом…
+  scout: { name: "Разведчик", hull: "light", weapon: "tweens", module: "dash" },
   trooper: { name: "Стрелок", hull: "medium", weapon: "smoke" },
-  sniper: { name: "Снайпер", hull: "light", weapon: "railgun" },
-  heavy: { name: "Громила", hull: "heavy", weapon: "smoke", health: 8 },
+  sniper: { name: "Снайпер", hull: "light", weapon: "railgun", module: "mine" },
+  heavy: { name: "Громила", hull: "heavy", weapon: "smoke", health: 8, module: "shield" },
   turret: { name: "Турель", hull: "heavy", weapon: "smoke", health: 6, turret: true, palette: 5 },
   // С новыми пушками (ROADMAP, п. 2): у каждого своя угроза, которую видно заранее.
-  shotgun: { name: "Дробовик", hull: "medium", weapon: "scatter" },          // засада вплотную, издалека слаб
+  shotgun: { name: "Дробовик", hull: "medium", weapon: "scatter", module: "mine" },          // засада вплотную, издалека слаб
   mortar: { name: "Мортирщик", hull: "medium", weapon: "mortar" },           // бьёт навесом из-за стен, метка падения
-  torcher: { name: "Поджигатель", hull: "light", weapon: "torch", health: 4 }, // быстрый, жжёт вблизи
-  tesla: { name: "Разрядник", hull: "medium", weapon: "tesla" },             // молния по толпе, замедляет
-  ricochet: { name: "Рикошетчик", hull: "light", weapon: "bouncer" },        // достаёт за углом в узких местах
+  torcher: { name: "Поджигатель", hull: "light", weapon: "torch", health: 4, module: "dash" }, // быстрый, жжёт вблизи
+  tesla: { name: "Разрядник", hull: "medium", weapon: "tesla", module: "shield" },             // молния по толпе, замедляет
+  ricochet: { name: "Рикошетчик", hull: "light", weapon: "bouncer", module: "dash" },        // достаёт за углом в узких местах
   rocketTurret: { name: "Ракетная турель", hull: "heavy", weapon: "hornet", health: 6, turret: true, palette: 5 }, // резкий манёвр сбивает захват
-  boss: { name: "Дредноут", hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true }
+  boss: { name: "Дредноут", hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" }
 };
 
 // --- Прогресс: лучшие звёзды за миссию ---
@@ -140,7 +142,7 @@ export function startMission(settings, missionId) {
 
   const player = createActor({
     id: "player", name: settings.name, isBot: false, team: 0, paletteIndex: 0,
-    hullId: settings.hull, weaponId: settings.weapon, difficulty: settings.difficulty, botIndex: 0
+    hullId: settings.hull, weaponId: settings.weapon, moduleId: settings.module, difficulty: settings.difficulty, botIndex: 0
   });
   player.human = true;
   game.player = player;
@@ -151,7 +153,7 @@ export function startMission(settings, missionId) {
   (def.allies || []).forEach((ally, index) => {
     const actor = createActor({
       id: "ally-" + index, name: ally.name || names[index], isBot: true, team: 0, paletteIndex: 0,
-      hullId: ally.hull, weaponId: ally.weapon, difficulty: "normal", botIndex: index + 1
+      hullId: ally.hull, weaponId: ally.weapon, moduleId: ally.module, difficulty: "normal", botIndex: index + 1
     });
     game.actors.push(actor);
     placeAt(actor, ally.x, ally.y);
@@ -159,10 +161,10 @@ export function startMission(settings, missionId) {
   // Напарники из отряда встают рядом с игроком.
   const friendNames = names.slice((def.allies || []).length);
   for (let index = 0; index < party.bots; index += 1) {
-    const [hullId, weaponId] = PARTY_LOADOUTS[index % PARTY_LOADOUTS.length];
+    const [hullId, weaponId, moduleId] = PARTY_LOADOUTS[index % PARTY_LOADOUTS.length];
     const actor = createActor({
       id: "party-" + index, name: friendNames[index] || "Напарник " + (index + 1), isBot: true, team: 0, paletteIndex: 0,
-      hullId, weaponId, difficulty: "hard", botIndex: (def.allies || []).length + index + 1
+      hullId, weaponId, moduleId, difficulty: "hard", botIndex: (def.allies || []).length + index + 1
     });
     actor.party = true;
     game.actors.push(actor);
@@ -185,7 +187,7 @@ export function startMission(settings, missionId) {
 export function spawnRemoteAlly(human, index = 0) {
   const actor = createActor({
     id: "net-" + human.id, name: human.name, isBot: false, team: 0, paletteIndex: 0,
-    hullId: human.hull || "medium", weaponId: human.weapon || "smoke", difficulty: game.settings.difficulty, botIndex: 0
+    hullId: human.hull || "medium", weaponId: human.weapon || "smoke", moduleId: human.module, difficulty: game.settings.difficulty, botIndex: 0
   });
   actor.human = true;
   actor.remote = human.id;
@@ -259,7 +261,7 @@ function spawnEnemy(spec) {
   enemyCounter += 1;
   const actor = createActor({
     id: "enemy-" + enemyCounter, name: type.name, isBot: true, team: 1, paletteIndex: type.palette ?? 1,
-    hullId: type.hull, weaponId: type.weapon, difficulty: game.settings.difficulty, botIndex: enemyCounter
+    hullId: type.hull, weaponId: type.weapon, moduleId: type.module, difficulty: game.settings.difficulty, botIndex: enemyCounter
   });
   actor.disposable = true;
   const scale = (HEALTH_SCALE[game.settings.difficulty] || 1) * game.mission.partyScale;
@@ -650,6 +652,11 @@ function bossController(boss, dt) {
       controls.moveY = dx * 0.6;
     }
     controls.fire = distance < 560 && hasLineOfFire(boss, target);
+    // Подъехали вплотную — бросает мину под гусеницы и отходит вбок
+    if (distance < 230 && boss.moduleCooldown === 0) {
+      bossMine(boss, enraged);
+      boss.moduleCooldown = enraged ? 4 : 6;
+    }
     if (state.timer <= 0) {
       state.cycle += 1;
       if (state.cycle % 3 === 0) {
@@ -722,6 +729,7 @@ function bossController(boss, dt) {
     if (state.timer <= 0) {
       state.mode = "charge";
       state.timer = 1.1;
+      state.mineTimer = 0.25;
       state.hit = new Set();
       playSound("railFire", boss);
     }
@@ -729,6 +737,12 @@ function bossController(boss, dt) {
     const beforeX = boss.x;
     const beforeY = boss.y;
     moveBody(boss, state.chargeX, state.chargeY, (enraged ? 640 : 560) * dt);
+    // След из мин за тараном: ехать за ним по пятам опасно
+    state.mineTimer -= dt;
+    if (state.mineTimer <= 0) {
+      state.mineTimer = enraged ? 0.3 : 0.42;
+      bossMine(boss, enraged);
+    }
     for (const actor of game.actors) {
       if (!actor.alive || actor.team === boss.team || state.hit.has(actor)) continue;
       if (Math.hypot(actor.x - boss.x, actor.y - boss.y) < actor.radius + boss.radius + 4) {
@@ -752,6 +766,15 @@ function bossController(boss, dt) {
       state.mode = "advance";
       state.timer = enraged ? 2 : 2.8;
     }
+  }
+}
+
+function bossMine(boss, enraged) {
+  placeMine(boss, enraged ? 7 : 5);
+  const state = boss.bossState;
+  if (!state.minesWarned) {
+    state.minesWarned = true;
+    announce("Дредноут сыплет мины! Объезжай мигающие огни");
   }
 }
 

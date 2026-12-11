@@ -5,6 +5,7 @@ import { DIFFICULTY } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { hasLineOfFire, isBlocked, pathWaypoint } from "./world.js";
+import { botModule } from "./modules.js";
 
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
 const PREFERRED_RANGE = {
@@ -116,6 +117,11 @@ function wantsToFire(actor, weapon, target, distance) {
 }
 
 export function updateBot(actor, dt) {
+  steerBot(actor, dt);
+  if (actor.alive) useModule(actor, actor.ai.shootTarget, weaponOf(actor));
+}
+
+function steerBot(actor, dt) {
   const ai = actor.ai;
   const controls = actor.controls;
   controls.fire = false;
@@ -144,6 +150,7 @@ export function updateBot(actor, dt) {
       Math.hypot(guardian.x - actor.x, guardian.y - actor.y) < 380 && hasLineOfFire(actor, guardian)) {
     shootTarget = guardian;
   }
+  ai.shootTarget = shootTarget;
   if (shootTarget) {
     let targetX = shootTarget.x;
     let targetY = shootTarget.y;
@@ -236,4 +243,12 @@ export function updateBot(actor, dt) {
     controls.moveX = ai.nudge.x;
     controls.moveY = ai.nudge.y;
   }
+}
+
+// Модуль: решает modules.js (рывок, щит, мина, ремонт). Новички пользуются реже.
+function useModule(actor, enemy, weapon) {
+  if (!actor.moduleId) return;
+  if (actor.ai.reaction > 0.5 && Math.random() < 0.5) return;
+  const distance = enemy ? Math.hypot(enemy.x - actor.x, enemy.y - actor.y) : Infinity;
+  botModule(actor, enemy, distance, weapon);
 }

@@ -14,6 +14,7 @@ const aimZone = document.getElementById("aimZone");
 const aimPad = document.getElementById("aimPad");
 const aimStick = document.getElementById("aimStick");
 const touchReloadButton = document.getElementById("touchReloadButton");
+const touchModuleButton = document.getElementById("touchModuleButton");
 
 const MOVE_KEYS = {
   w: [0, -1], ц: [0, -1], arrowup: [0, -1],
@@ -26,6 +27,7 @@ const input = {
   keys: new Set(),
   mouseDown: false,
   reloadRequested: false,
+  moduleRequested: false,
   pointerClient: null,
   touchMove: { x: 0, y: 0 },
   touchAim: { x: 0, y: 0 },
@@ -98,9 +100,12 @@ export function readControls() {
     aimY = point.y;
   }
   const reload = input.reloadRequested || pad.reloadRequested;
+  const module = input.moduleRequested || pad.moduleRequested;
   input.reloadRequested = false;
+  input.moduleRequested = false;
   pad.reloadRequested = false;
-  return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive || pad.fire, reload };
+  pad.moduleRequested = false;
+  return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive || pad.fire, reload, module };
 }
 
 export function releaseAllInput() {
@@ -185,6 +190,10 @@ export function bindInput(nextHandlers) {
       input.keys.add(key);
     } else if (key === "r" || key === "к") {
       input.reloadRequested = true;
+    } else if ((key === " " || key === "shift") && game.phase === "running") {
+      // Модуль. В меню пробел по-прежнему нажимает кнопки.
+      event.preventDefault();
+      if (!event.repeat) input.moduleRequested = true;
     } else if (key === "m" || key === "ь") {
       handlers.onToggleSound();
     } else if (key === "escape" || key === "p" || key === "з") {
@@ -222,6 +231,13 @@ export function bindInput(nextHandlers) {
     event.stopPropagation();
     handlers.onFirstGesture();
     input.reloadRequested = true;
+  });
+
+  touchModuleButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    handlers.onFirstGesture();
+    input.moduleRequested = true;
   });
 
   bindStick(moveZone, movePad, moveStick, (event) => {

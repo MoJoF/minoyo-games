@@ -12,6 +12,7 @@ import { explosion, flameBurst, floatText, muzzleFlash, pickupBurst, recordEvent
 import { dropFlag } from "./modes.js";
 import { damageGuardian } from "./pve.js";
 import { rumble } from "./gamepad.js";
+import { absorbDamage, resetModule, updateModule } from "./modules.js";
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
 export function applyControls(actor, dt) {
@@ -25,7 +26,8 @@ export function applyControls(actor, dt) {
   const moveLength = Math.hypot(controls.moveX, controls.moveY);
   const beforeX = actor.x;
   const beforeY = actor.y;
-  if (moveLength > 0.05) {
+  const dashing = updateModule(actor, dt);
+  if (!dashing && moveLength > 0.05) {
     moveBody(actor, controls.moveX, controls.moveY, speed * Math.min(1, moveLength) * dt);
   }
   actor.velX = (actor.x - beforeX) / Math.max(dt, 0.001);
@@ -359,29 +361,36 @@ function fireBeam(actor) {
   shakeScreen(actor === game.player ? 7 : 4, actor);
 }
 
-// Миномётная мина упала: урон по площади (в центре больше), ящики в радиусе тоже ломаются.
-function explodeShell(bullet) {
-  const x = bullet.targetX;
-  const y = bullet.targetY;
+// Взрыв по площади (мина миномёта, мина-модуль): в центре damage, на краю edge, ящики в радиусе ломаются.
+export function blastDamage(x, y, { splash, damage, edge, owner, team, knockback = 0, coverDamage = 1 }) {
   for (const target of game.actors) {
-    if (!target.alive || target.team === bullet.team) continue;
+    if (!target.alive || target.team === team) continue;
     const distance = Math.max(0, Math.hypot(target.x - x, target.y - y) - target.radius);
-    if (distance > bullet.splash) continue;
-    const t = distance / bullet.splash;
-    const damage = bullet.damage + (bullet.splashEdge - bullet.damage) * t;
+    if (distance > splash) continue;
+    const t = distance / splash;
     const length = Math.hypot(target.x - x, target.y - y) || 1;
-    damageActor(target, damage, bullet.owner, { x: (target.x - x) / length, y: (target.y - y) / length }, bullet.knockback * (1 - t));
+    damageActor(target, damage + (edge - damage) * t, owner, { x: (target.x - x) / length, y: (target.y - y) / length }, knockback * (1 - t));
   }
   const guardian = game.guardian;
-  if (guardian && guardian.alive && Math.hypot(guardian.x - x, guardian.y - y) < bullet.splash + guardian.radius) {
-    damageGuardian(bullet.splashEdge, bullet.owner);
+  if (guardian && guardian.alive && Math.hypot(guardian.x - x, guardian.y - y) < splash + guardian.radius) {
+    damageGuardian(edge, owner);
   }
   for (const obstacle of game.obstacles.slice()) {
     if (!obstacle.destructible && !obstacle.owner) continue;
     const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.w));
     const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
-    if (Math.hypot(nearestX - x, nearestY - y) <= bullet.splash * 0.8) damageCover(obstacle, bullet.coverDamage, nearestX, nearestY, bullet.owner, bullet.team);
+    if (Math.hypot(nearestX - x, nearestY - y) <= splash * 0.8) damageCover(obstacle, coverDamage, nearestX, nearestY, owner, team);
   }
+}
+
+// Миномётная мина упала.
+function explodeShell(bullet) {
+  const x = bullet.targetX;
+  const y = bullet.targetY;
+  blastDamage(x, y, {
+    splash: bullet.splash, damage: bullet.damage, edge: bullet.splashEdge, owner: bullet.owner, team: bullet.team,
+    knockback: bullet.knockback, coverDamage: bullet.coverDamage
+  });
   explosion(x, y, "#9b7b52", 0.8);
   playSound("explosion", { x, y });
   shakeScreen(7, { x, y });
@@ -532,6 +541,13 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
     if (!quiet) sparks(victim.x, victim.y, "#ffffff", 3);
     return;
   }
+  // Щит модуля забирает урон на себя; попадание прерывает ремонт.
+  amount = absorbDamage(victim, amount);
+  if (amount <= 0) {
+    victim.lastDamageAt = game.elapsed;
+    if (attacker && attacker !== victim) victim.lastAttacker = attacker;
+    return;
+  }
   amount = Math.min(amount, victim.health);
   victim.health = Math.max(0, victim.health - amount);
   victim.lastDamageAt = game.elapsed;
@@ -573,6 +589,10 @@ export function killActor(victim, attacker) {
   victim.alive = false;
   victim.health = 0;
   victim.chargeTimer = 0;
+  victim.shieldTimer = 0;
+  victim.shieldHp = 0;
+  victim.dashTimer = 0;
+  victim.repairTimer = 0;
   victim.deaths += 1;
   if (victim.carrying) dropFlag(victim);
   const killer = attacker && game.actors.includes(attacker) && attacker !== victim && attacker.team !== victim.team
@@ -660,6 +680,7 @@ export function respawnActor(actor) {
   actor.burnTimer = 0;
   actor.slowTimer = 0;
   actor.quietDamage = 0;
+  resetModule(actor);
   if (actor === game.player) playSound("respawn");
   if (actor === game.player || actor.remote) announce("Ты снова в бою", actor);
 }

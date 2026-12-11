@@ -63,6 +63,9 @@
                 <span class="touch-label">Огонь</span>
               </div>
             </div>
+            <button class="touch-module" id="touchModuleButton" type="button" aria-label="Модуль" hidden>
+              <span class="touch-module-icon" id="touchModuleIcon" aria-hidden="true">»</span>
+            </button>
             <button class="touch-reload" id="touchReloadButton" type="button" aria-label="Перезарядка">
               <span class="touch-reload-icon" aria-hidden="true">⟳</span>
               <span class="touch-reload-ammo" id="touchReloadAmmo"></span>
@@ -149,6 +152,11 @@
                   <select id="weaponSelect"></select>
                   <small id="weaponDescription"></small>
                 </div>
+                <div class="menu-setting">
+                  <label for="moduleSelect">Модуль</label>
+                  <select id="moduleSelect"></select>
+                  <small id="moduleDescription"></small>
+                </div>
               </div>
 
               <table class="result-table" id="resultTable" hidden>
@@ -173,9 +181,10 @@
         <span class="control-item"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> движение</span>
         <span class="control-item"><span class="mouse-icon" aria-hidden="true">●</span> мышь — прицел, левая кнопка — огонь</span>
         <span class="control-item"><kbd>R</kbd> перезарядка</span>
+        <span class="control-item"><kbd>Пробел</kbd> модуль</span>
         <span class="control-item"><kbd>M</kbd> звук</span>
         <span class="control-item"><kbd>Esc</kbd> пауза</span>
-        <span class="control-item">🎮 геймпад: стики — ехать и целиться, <kbd>RT</kbd> огонь, <kbd>X</kbd> перезарядка, <kbd>Start</kbd> пауза</span>
+        <span class="control-item">🎮 геймпад: стики — ехать и целиться, <kbd>RT</kbd> огонь, <kbd>X</kbd> перезарядка, <kbd>A</kbd> модуль, <kbd>Start</kbd> пауза</span>
       </div>
     </main>
   </div>

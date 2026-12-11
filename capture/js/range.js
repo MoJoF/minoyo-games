@@ -6,6 +6,7 @@ import { COVER_MAX_HEALTH, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { createActor } from "./match.js";
 import { placeActor, respawnActor } from "./combat.js";
+import { MODULES, MODULE_IDS, resetModule } from "./modules.js";
 import { ALL_WEAPON_IDS, WEAPONS } from "./weapons.js";
 import { announce, renderScoreboard, setStatus, updateHud } from "./ui.js";
 import { playSound } from "./sound.js";
@@ -69,6 +70,7 @@ const SIGNS = [
 const range = {
   active: false,
   weaponIndex: 0,
+  moduleId: null,
   hits: [], // [{ t, amount }] урон игрока
   total: 0,
   kills: 0,
@@ -160,8 +162,10 @@ export function startRange(settings) {
   game.scores = [0, 0];
   const player = createActor({
     id: "player", name: settings.name, isBot: false, team: 0, paletteIndex: 0,
-    hullId: settings.hull, weaponId: ALL_WEAPON_IDS[range.weaponIndex], difficulty: "normal", botIndex: 0
+    hullId: settings.hull, weaponId: ALL_WEAPON_IDS[range.weaponIndex], moduleId: range.moduleId || settings.module,
+    difficulty: "normal", botIndex: 0
   });
+  range.moduleId = player.moduleId;
   player.human = true;
   player.home = PLAYER_START;
   const targets = TARGETS.map((spec, index) => {
@@ -226,6 +230,18 @@ function selectWeapon(index) {
   updateHud();
 }
 
+// Модуль на полигоне меняется кнопками панели, перезарядка сразу сбрасывается.
+function selectModule(id) {
+  range.moduleId = id;
+  const player = game.player;
+  if (player) {
+    player.moduleId = id;
+    resetModule(player);
+  }
+  playSound("reloaded");
+  renderPanel();
+}
+
 // Мишени и ящики — как в начале.
 function resetTargets() {
   for (const actor of game.actors) {
@@ -273,6 +289,21 @@ function renderPanel() {
     });
     list.appendChild(button);
   });
+  const modules = document.createElement("div");
+  modules.className = "range-weapons range-modules";
+  for (const id of MODULE_IDS) {
+    const module = MODULES[id];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "range-weapon" + (id === range.moduleId ? " active" : "");
+    button.textContent = module.icon + " " + module.label;
+    button.title = module.description + " Пробел — включить.";
+    button.addEventListener("click", (event) => {
+      event.currentTarget.blur();
+      selectModule(id);
+    });
+    modules.appendChild(button);
+  }
   const weapon = WEAPONS[ALL_WEAPON_IDS[range.weaponIndex]];
   const about = document.createElement("p");
   about.className = "range-about";
@@ -289,9 +320,9 @@ function renderPanel() {
   });
   const hint = document.createElement("span");
   hint.className = "range-hint";
-  hint.textContent = "1–9 — пушка · Q/E — соседняя · Esc — выход";
+  hint.textContent = "1–9 — пушка · Q/E — соседняя · Пробел — модуль · Esc — выход";
   tools.append(reset, hint);
-  panel.replaceChildren(title, list, about, tools);
+  panel.replaceChildren(title, list, modules, about, tools);
 }
 
 // Геймпад на полигоне: Y — следующая пушка, B — мишени на место.

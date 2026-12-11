@@ -3,6 +3,7 @@
 import { MOBILE_ZOOM, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, GUARDIAN_HEALTH } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
+import { MODULES } from "./modules.js";
 import { castRay } from "./world.js";
 
 const canvas = document.getElementById("battlefield");
@@ -1220,6 +1221,99 @@ function drawActor(actor) {
     drawFlagShape(actor.x - 8, actor.y - 4, game.teams[actor.carrying.team].palette, 1.1, actor.x);
   }
   if (actor.burnTimer > 0) drawBurning(actor);
+  drawModuleState(actor);
+}
+
+// --- Модули на танке: купол щита, след рывка, ремонт ---
+function drawModuleState(actor) {
+  if (actor.shieldTimer > 0) {
+    const r = actor.radius + 16;
+    const fading = actor.shieldTimer < 0.6 && Math.floor(game.elapsed * 12) % 2 === 0;
+    ctx.save();
+    ctx.globalAlpha = fading ? 0.35 : 0.75;
+    const gradient = ctx.createRadialGradient(actor.x, actor.y, r * 0.5, actor.x, actor.y, r);
+    gradient.addColorStop(0, "rgba(120,210,255,0)");
+    gradient.addColorStop(0.85, "rgba(120,210,255,.28)");
+    gradient.addColorStop(1, "rgba(190,240,255,.55)");
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#bff0ff";
+    ctx.lineWidth = 2.5;
+    // Чем меньше запас щита, тем короче дуга
+    const left = Math.max(0.15, (actor.shieldHp || 0) / 3);
+    const spin = game.elapsed * 2;
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, r, spin, spin + Math.PI * 2 * left);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (actor.dashTimer > 0) {
+    // След: полупрозрачные копии корпуса позади
+    ctx.save();
+    for (let index = 1; index <= 3; index += 1) {
+      ctx.globalAlpha = 0.25 - index * 0.06;
+      toonCircle(actor.x - actor.dashX * index * 16, actor.y - actor.dashY * index * 16, actor.radius * 0.9, actor.palette.light, 0);
+    }
+    ctx.restore();
+  }
+  if (actor.repairTimer > 0) {
+    ctx.save();
+    for (let index = 0; index < 3; index += 1) {
+      const t = (game.elapsed * 1.4 + index / 3) % 1;
+      ctx.globalAlpha = 1 - t;
+      toonText("+", actor.x + (index - 1) * 14, actor.y - actor.radius - t * 26, 14, "#6ee59f");
+    }
+    ctx.restore();
+  }
+}
+
+// Мины на земле: свои видно чётко, чужие — бледнее, но заметно (опасное видно заранее).
+function drawMines() {
+  for (const mine of game.mines) {
+    const mine0 = game.player && mine.team !== game.player.team;
+    const armed = mine.arm <= 0;
+    ctx.save();
+    ctx.globalAlpha = mine0 ? 0.7 : 1;
+    ctx.fillStyle = "rgba(0,0,0,.3)";
+    ctx.beginPath();
+    ctx.ellipse(mine.x + 2, mine.y + 3, 12, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    toonCircle(mine.x, mine.y, 11, "#4a4f5e", 2.5);
+    toonCircle(mine.x, mine.y, 6, mine.palette.color, 2);
+    const blink = armed && Math.floor(game.elapsed * (mine0 ? 3 : 2)) % 2 === 0;
+    toonCircle(mine.x, mine.y, 2.5, armed ? (blink ? "#ff5d4d" : "#7a2a24") : "#ffd36b", 0);
+    if (armed && mine0) {
+      ctx.strokeStyle = "rgba(255,93,77,.35)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.arc(mine.x, mine.y, 40, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+}
+
+// Значок модуля под своим танком: заполняется по кругу, пока модуль перезаряжается.
+function drawModuleBadge(actor) {
+  const module = MODULES[actor.moduleId];
+  if (!module) return;
+  const x = actor.x + 34;
+  const y = actor.y + actor.radius + 13;
+  const ready = 1 - Math.min(1, (actor.moduleCooldown || 0) / module.cooldown);
+  toonCircle(x, y, 10, ready >= 1 ? "#9fdcff" : "#2a2f3c", 2);
+  if (ready < 1) {
+    ctx.fillStyle = "rgba(89,186,255,.7)";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ready);
+    ctx.closePath();
+    ctx.fill();
+  }
+  toonText(module.icon, x, y + 5, 13, ready >= 1 ? "#151722" : "#e6edf5");
 }
 
 // Горит после огнемёта: три языка пламени над танком
@@ -1336,6 +1430,7 @@ function drawActorLabels() {
       const progress = reloading ? 1 - actor.reloadTimer / weapon.reload : actor.ammo / weapon.magazine;
       toonMeter(actor.x - 22, actor.y + actor.radius + 10, 44, 7, progress,
         reloading ? "#ffc879" : actor.palette.flag, reloading ? 1 : Math.min(weapon.magazine, 12));
+      drawModuleBadge(actor);
     }
   }
 }
@@ -1804,6 +1899,7 @@ export function draw() {
   for (const actor of game.actors) {
     if (actor.alive) drawLaserSight(actor);
   }
+  drawMines();
   drawBullets();
   drawGuardian();
   drawDiamond();

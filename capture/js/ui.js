@@ -4,6 +4,7 @@ import { game } from "./state.js";
 import { recordEvent } from "./effects.js";
 import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, timeLabel } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
+import { MODULES, MODULE_IDS } from "./modules.js";
 import { MISSIONS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
 import * as net from "./net.js";
@@ -28,6 +29,8 @@ export const dom = {
   hullDescription: $("hullDescription"),
   weaponSelect: $("weaponSelect"),
   weaponDescription: $("weaponDescription"),
+  moduleSelect: $("moduleSelect"),
+  moduleDescription: $("moduleDescription"),
   menuTabs: [...document.querySelectorAll(".menu-tab")],
   campaignPanel: $("campaignPanel"),
   worldTitle: $("worldTitle"),
@@ -174,12 +177,14 @@ function refreshMenuDetails(preferredLineup) {
   dom.lineupSelect.value = mode.lineup.options.some((option) => option.value === current) ? current : mode.lineup.fallback;
   dom.hullDescription.textContent = (HULLS[dom.hullSelect.value] || HULLS.medium).description;
   dom.weaponDescription.textContent = (WEAPONS[dom.weaponSelect.value] || WEAPONS.smoke).description;
+  dom.moduleDescription.textContent = (MODULES[dom.moduleSelect.value] || MODULES.dash).description;
 }
 
 export function initMenu() {
   fillSelect(dom.modeSelect, MODE_IDS.map((id) => [id, MODES[id].label]));
   fillSelect(dom.hullSelect, HULL_IDS.map((id) => [id, HULLS[id].label]));
   fillSelect(dom.weaponSelect, WEAPON_IDS.map((id) => [id, WEAPONS[id].label]));
+  fillSelect(dom.moduleSelect, MODULE_IDS.map((id) => [id, MODULES[id].icon + " " + MODULES[id].label]));
   const saved = loadSettings();
   if (saved.goalsByMode && typeof saved.goalsByMode === "object") goalsByMode = saved.goalsByMode;
   dom.playerName.value = saved.name || "";
@@ -187,6 +192,7 @@ export function initMenu() {
   if (HULLS[saved.hull]) dom.hullSelect.value = saved.hull;
   else dom.hullSelect.value = "medium";
   if (WEAPONS[saved.weapon]) dom.weaponSelect.value = saved.weapon;
+  if (MODULES[saved.module]) dom.moduleSelect.value = saved.module;
   if (saved.difficulty) dom.difficultySelect.value = saved.difficulty;
   refreshMenuDetails(saved.lineup);
   if (saved.tab === "versus" || saved.tab === "campaign") menuTab = saved.tab;
@@ -243,6 +249,10 @@ export function initMenu() {
     refreshMenuDetails();
     loadoutListener();
   });
+  dom.moduleSelect.addEventListener("change", () => {
+    refreshMenuDetails();
+    loadoutListener();
+  });
 }
 
 let loadoutListener = () => {};
@@ -263,6 +273,7 @@ export function readMenuSettings() {
     difficulty: dom.difficultySelect.value,
     hull: dom.hullSelect.value,
     weapon: dom.weaponSelect.value,
+    module: dom.moduleSelect.value,
     goals: currentGoals(),
     goalsByMode,
     tab: menuTab,
@@ -1040,10 +1051,25 @@ function updateReloadButton() {
   const player = game.player;
   const show = game.phase === "running" && player && player.alive;
   touchReloadButton.hidden = !show;
+  updateModuleButton(player);
   if (!show) return;
   const weapon = WEAPONS[player.weaponId] || WEAPONS.smoke;
   const reloading = player.reloadTimer > 0;
   touchReloadButton.classList.toggle("busy", reloading);
   touchReloadButton.classList.toggle("empty", !reloading && player.ammo === 0);
   touchReloadAmmo.textContent = reloading ? "…" : player.ammo + "/" + weapon.magazine;
+}
+
+// Кнопка модуля на телефоне: значок и заполнение по кругу, пока идёт перезарядка модуля.
+const touchModuleButton = $("touchModuleButton");
+const touchModuleIcon = $("touchModuleIcon");
+function updateModuleButton(player) {
+  const module = player && MODULES[player.moduleId];
+  touchModuleButton.hidden = !module || !player.alive || game.phase !== "running";
+  if (touchModuleButton.hidden) return;
+  touchModuleIcon.textContent = module.icon;
+  touchModuleButton.setAttribute("aria-label", "Модуль: " + module.label);
+  const ready = 1 - Math.min(1, (player.moduleCooldown || 0) / module.cooldown);
+  touchModuleButton.style.setProperty("--ready", ready);
+  touchModuleButton.classList.toggle("ready", ready >= 1);
 }

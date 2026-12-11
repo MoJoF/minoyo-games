@@ -11,6 +11,7 @@ import { createActor } from "./match.js";
 import { saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
+import { MODULES, dashMove } from "./modules.js";
 import { moveBody } from "./world.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
@@ -25,7 +26,7 @@ const CONTROLS_KEEPALIVE = 1;
 const INTERP_DELAY = 110; // мс: чужие танки рисуем чуть в прошлом, между двумя снимками
 const SNAP_DISTANCE = 160; // свой танк разошёлся с хостом сильнее — переносим сразу
 const STALL_TIME = 2.5; // столько секунд без снимков — «нет связи с хостом»
-const ACTOR_BYTES = 16;
+const ACTOR_BYTES = 18; // + модуль: флаги (щит, рывок, ремонт, запас щита) и перезарядка
 const BULLET_BYTES = 11;
 const SHELL_EXTRA_BYTES = 5; // мина: точка падения и сколько пролетела
 // Вид снаряда в снимке: младшие 3 бита — вид, 8 — отскочил, 16 — ракета захватила цель.
@@ -107,13 +108,13 @@ export function hostReceive(from, data) {
   }
   if (data.hello) {
     const hello = data.hello;
-    rememberLoadout(from, { hull: String(hello.hull || ""), weapon: String(hello.weapon || "") });
+    rememberLoadout(from, { hull: String(hello.hull || ""), weapon: String(hello.weapon || ""), module: String(hello.module || "") });
     return;
   }
   if (Array.isArray(data.c) && session.role === "host") {
     const actor = game.actors.find((candidate) => candidate.remote === from);
     if (!actor) return;
-    const [moveX, moveY, aimX, aimY, fire, reload] = data.c.map(Number);
+    const [moveX, moveY, aimX, aimY, fire, reload, module] = data.c.map(Number);
     const length = Math.hypot(moveX, moveY) || 1;
     actor.controls.moveX = length > 1 ? moveX / length : moveX || 0;
     actor.controls.moveY = length > 1 ? moveY / length : moveY || 0;
@@ -123,6 +124,7 @@ export function hostReceive(from, data) {
     }
     actor.controls.fire = Boolean(fire);
     if (reload) actor.controls.reload = true;
+    if (module) actor.controls.module = true;
     actor.lastControlsAt = game.elapsed;
   }
 }
@@ -160,7 +162,7 @@ function rosterEntry(actor) {
   return [
     actor.netId, actor.name, actor.team, Math.max(0, PALETTE.indexOf(actor.palette)), actor.kind, actor.hullId, actor.weaponId,
     round2(actor.radius), round2(actor.maxHealth), actor.width || 0, actor.height || 0, actor.remote || (actor === game.player ? net.net.you : 0),
-    round2(actor.scale)
+    round2(actor.scale), actor.moduleId || ""
   ];
 }
 
@@ -195,6 +197,12 @@ function encodeHot() {
     view.setUint8(at, clamp(round((actor.reloadTimer || 0) * 20), 0, 255)); at += 1;
     view.setUint8(at, Number.isFinite(actor.respawnTimer) ? clamp(round(actor.respawnTimer * 10), 0, 254) : 255); at += 1;
     view.setUint8(at, clamp(round((actor.chargeTimer || 0) * 100), 0, 255)); at += 1;
+    let moduleFlags = clamp(round((actor.shieldHp || 0) * 10), 0, 31) << 3;
+    if (actor.shieldTimer > 0) moduleFlags |= 1;
+    if (actor.dashTimer > 0) moduleFlags |= 2;
+    if (actor.repairTimer > 0) moduleFlags |= 4;
+    view.setUint8(at, moduleFlags); at += 1;
+    view.setUint8(at, clamp(round((actor.moduleCooldown || 0) * 10), 0, 255)); at += 1;
   }
   view.setUint16(at, bullets.length); at += 2;
   for (const bullet of bullets) {
@@ -237,7 +245,8 @@ function buildCold() {
       guardian.radius, round2(guardian.aimX), round2(guardian.aimY), guardian.hitFlash > 0 ? 1 : 0] : null,
     diamond: game.diamond ? [round(game.diamond.x), round(game.diamond.y), game.diamond.radius] : null,
     companion: game.companion ? [round(game.companion.x), round(game.companion.y), round2(game.companion.aimX), round2(game.companion.aimY)] : null,
-    kd: game.actors.filter((actor) => actor.kind === "tank").map((actor) => [actor.netId, actor.kills, actor.deaths])
+    kd: game.actors.filter((actor) => actor.kind === "tank").map((actor) => [actor.netId, actor.kills, actor.deaths]),
+    mines: game.mines.map((mine) => [round(mine.x), round(mine.y), mine.team, Math.max(0, PALETTE.indexOf(mine.palette)), mine.arm > 0 ? 1 : 0])
   };
 }
 
@@ -245,7 +254,11 @@ function buildCold() {
 export function hostTick(dt) {
   if (session.role !== "host") return;
   // Перезарядка — разовая кнопка: хост её уже применил.
-  for (const actor of game.actors) if (actor.remote) actor.controls.reload = false;
+  for (const actor of game.actors) {
+    if (!actor.remote) continue;
+    actor.controls.reload = false;
+    actor.controls.module = false;
+  }
   host.sendTimer += dt;
   host.coldTimer += dt;
   if (host.sendTimer < SEND_EVERY) return;
@@ -322,7 +335,7 @@ export function stopSession() {
 }
 
 function guestActor(entry) {
-  const [netId, name, team, paletteIndex, kind, hullId, weaponId, radius, maxHealth, width, height, owner, scale] = entry;
+  const [netId, name, team, paletteIndex, kind, hullId, weaponId, radius, maxHealth, width, height, owner, scale, moduleId] = entry;
   let actor = guest.byId.get(netId);
   if (!actor) {
     actor = createActor({ id: "n" + netId, name, isBot: false, team, paletteIndex, hullId, weaponId, difficulty: "normal", botIndex: 0 });
@@ -333,7 +346,7 @@ function guestActor(entry) {
     guest.byId.set(netId, actor);
   }
   Object.assign(actor, {
-    name, team, kind, hullId, weaponId, radius, scale, maxHealth, width, height, owner,
+    name, team, kind, hullId, weaponId, moduleId: moduleId || null, radius, scale, maxHealth, width, height, owner,
     palette: PALETTE[paletteIndex % PALETTE.length]
   });
   return actor;
@@ -376,6 +389,8 @@ function decodeHot(bytes) {
     const reload = view.getUint8(at) / 20; at += 1;
     const respawnByte = view.getUint8(at); at += 1;
     const charge = view.getUint8(at) / 100; at += 1;
+    const moduleFlags = view.getUint8(at); at += 1;
+    const moduleCooldown = view.getUint8(at) / 10; at += 1;
     const actor = guest.byId.get(netId);
     if (!actor) continue;
     const mine = actor === game.player;
@@ -422,6 +437,23 @@ function decodeHot(bytes) {
     actor.reloadTimer = reload;
     actor.respawnTimer = respawnByte === 255 ? Infinity : respawnByte / 10;
     actor.chargeTimer = charge;
+    actor.shieldTimer = moduleFlags & 1 ? 1 : 0;
+    actor.shieldHp = (moduleFlags >> 3) / 10;
+    actor.repairTimer = moduleFlags & 4 ? 1 : 0;
+    if (!mine) {
+      // Рывок чужого танка: направление — по последним снимкам
+      actor.dashTimer = moduleFlags & 2 ? 0.1 : 0;
+      const samples = actor.samples;
+      if (actor.dashTimer && samples.length > 1) {
+        const a = samples[samples.length - 2];
+        const b = samples[samples.length - 1];
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        actor.dashX = (b.x - a.x) / length;
+        actor.dashY = (b.y - a.y) / length;
+      }
+    }
+    // Своя перезарядка модуля: хост знает точно; пока он не узнал о нажатии, держим свою.
+    if (!mine || !(actor.localModuleAt > performance.now() - 400)) actor.moduleCooldown = moduleCooldown;
   }
   const bulletCount = view.getUint16(at); at += 2;
   const bullets = [];
@@ -484,6 +516,7 @@ function applyCold(cold) {
   game.pickups = cold.pickups.map(([x, y, type, active]) => ({ x, y, type, active: Boolean(active), radius: 18 }));
   game.zones = cold.zones || [];
   game.markers = cold.markers || [];
+  game.mines = (cold.mines || []).map(([x, y, team, palette, arming]) => ({ x, y, team, palette: PALETTE[palette] || PALETTE[0], arm: arming ? 1 : 0 }));
   if (Array.isArray(cold.scores)) game.scores = cold.scores;
   game.timeLeft = cold.time === null || cold.time === undefined ? Infinity : cold.time;
   // Ящики: здоровье и разбитые
@@ -602,7 +635,26 @@ function predictOwn(actor, controls, dt) {
   if (actor.chargeTimer > 0) speed *= weapon.chargeMoveMultiplier || 1;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   const length = Math.hypot(controls.moveX, controls.moveY);
-  if (length > 0.05) moveBody(actor, controls.moveX, controls.moveY, speed * Math.min(1, length) * dt);
+  const module = MODULES[actor.moduleId];
+  if (actor.moduleCooldown > 0) actor.moduleCooldown = Math.max(0, actor.moduleCooldown - dt);
+  if (controls.module && module && actor.moduleCooldown === 0) {
+    // Предсказание: модуль сработает у хоста — перезарядку и рывок показываем сразу.
+    actor.moduleCooldown = module.cooldown;
+    actor.localModuleAt = performance.now();
+    if (actor.moduleId === "dash") {
+      const dx = length > 0.1 ? controls.moveX : actor.aimX;
+      const dy = length > 0.1 ? controls.moveY : actor.aimY;
+      const size = Math.hypot(dx, dy) || 1;
+      actor.dashX = dx / size;
+      actor.dashY = dy / size;
+      actor.dashTimer = module.time;
+    }
+  }
+  if (actor.dashTimer > 0) {
+    const step = Math.min(actor.dashTimer, dt);
+    actor.dashTimer -= step;
+    dashMove(actor, step);
+  } else if (length > 0.05) moveBody(actor, controls.moveX, controls.moveY, speed * Math.min(1, length) * dt);
   const aimX = controls.aimX - actor.x;
   const aimY = controls.aimY - actor.y;
   const aimLength = Math.hypot(aimX, aimY);
@@ -615,8 +667,9 @@ function predictOwn(actor, controls, dt) {
 // Пульт — не чаще 20 раз в секунду и только когда он изменился (раз в секунду — всё равно, на случай потери).
 function sendControls(controls, dt) {
   guest.controlsTimer += dt;
-  if (guest.controlsTimer < CONTROLS_EVERY && !controls.reload) return;
-  const c = [round2(controls.moveX), round2(controls.moveY), round(controls.aimX), round(controls.aimY), controls.fire ? 1 : 0, controls.reload ? 1 : 0];
+  if (guest.controlsTimer < CONTROLS_EVERY && !controls.reload && !controls.module) return;
+  const c = [round2(controls.moveX), round2(controls.moveY), round(controls.aimX), round(controls.aimY), controls.fire ? 1 : 0,
+    controls.reload ? 1 : 0, controls.module ? 1 : 0];
   const key = c.join(",");
   if (key === guest.lastControls && guest.controlsTimer < CONTROLS_KEEPALIVE) return;
   guest.lastControls = key;
@@ -665,6 +718,6 @@ export function updateGuest(dt, controls) {
 }
 
 // Гость сообщает хосту своё снаряжение.
-export function sendHello(hull, weapon) {
-  net.sendData({ hello: { hull, weapon } });
+export function sendHello(hull, weapon, module) {
+  net.sendData({ hello: { hull, weapon, module } });
 }

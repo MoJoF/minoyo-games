@@ -197,6 +197,34 @@ const SOUNDS = {
     noise(out, { duration: 0.04, volume: 0.35, filter: "bandpass", from: 1800, q: 3, delay: 0.13 });
     tone(out, { type: "square", from: 300, duration: 0.03, volume: 0.04, delay: 0.13 });
   },
+  // --- Модули ---
+  dash(out) {
+    noise(out, { duration: 0.22, volume: 0.4, filter: "bandpass", from: 600, to: 2400, q: 1.5 });
+    tone(out, { type: "sawtooth", from: 180, to: 520, duration: 0.18, volume: 0.08 });
+  },
+  shieldUp(out) {
+    tone(out, { type: "sine", from: 300, to: 900, duration: 0.3, volume: 0.18 });
+    tone(out, { type: "triangle", from: 600, to: 1500, duration: 0.25, volume: 0.08, delay: 0.05 });
+  },
+  shieldHit(out) {
+    tone(out, { type: "sine", from: 1300, to: 900, duration: 0.09, volume: 0.12 });
+  },
+  shieldBreak(out) {
+    noise(out, { duration: 0.3, volume: 0.35, filter: "highpass", from: 2500 });
+    tone(out, { type: "triangle", from: 1200, to: 200, duration: 0.3, volume: 0.12 });
+  },
+  minePlace(out) {
+    noise(out, { duration: 0.06, volume: 0.35, filter: "bandpass", from: 900, q: 3 });
+    tone(out, { type: "square", from: 220, duration: 0.05, volume: 0.05, delay: 0.05 });
+  },
+  mineArm(out) {
+    tone(out, { type: "square", from: 1600, duration: 0.05, volume: 0.06 });
+    tone(out, { type: "square", from: 1600, duration: 0.05, volume: 0.06, delay: 0.1 });
+  },
+  repair(out) {
+    [520, 660, 880].forEach((frequency, index) =>
+      tone(out, { type: "triangle", from: frequency, duration: 0.1, volume: 0.12, delay: index * 0.06 }));
+  },
   reloaded(out) {
     noise(out, { duration: 0.05, volume: 0.35, filter: "bandpass", from: 3400, q: 4 });
     tone(out, { type: "triangle", from: 1400, duration: 0.06, volume: 0.08, delay: 0.02 });

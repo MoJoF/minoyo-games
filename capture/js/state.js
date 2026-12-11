@@ -14,6 +14,7 @@ export const game = {
   teams: [], // [{ index, name, palette }]
   scores: [],
   bullets: [],
+  mines: [], // мины-модули на земле
   beams: [],
   effects: [],
   flags: [],
@@ -48,6 +49,7 @@ export function resetGameState() {
     teams: [],
     scores: [],
     bullets: [],
+    mines: [],
     beams: [],
     effects: [],
     flags: [],

@@ -4,6 +4,7 @@ import { game, resetGameState } from "./state.js";
 import { MAPS } from "./maps.js";
 import { MODES, goalWord, modeWithGoals } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
+import { MODULES, MODULE_IDS, updateMines } from "./modules.js";
 import { createBrain, updateBot } from "./ai.js";
 import { applyControls, createPickups, placeActor, updateActorTimers, updateBullets, updatePickups } from "./combat.js";
 import { createGuardian, updateCompanion, updateDiamond, updateGuardian } from "./pve.js";
@@ -15,7 +16,7 @@ export const BOT_NAMES = ["Гром", "Искра", "Бульдог", "Коме�
 
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 
-export function createActor({ id, name, isBot, team, paletteIndex, hullId, weaponId, difficulty, botIndex }) {
+export function createActor({ id, name, isBot, team, paletteIndex, hullId, weaponId, moduleId = null, difficulty, botIndex }) {
   const hull = HULLS[hullId] || HULLS.medium;
   const weapon = WEAPONS[weaponId] || WEAPONS.smoke;
   return {
@@ -23,6 +24,8 @@ export function createActor({ id, name, isBot, team, paletteIndex, hullId, weapo
     kind: "tank",
     palette: PALETTE[paletteIndex % PALETTE.length],
     hullId, weaponId,
+    moduleId: MODULES[moduleId] ? moduleId : null,
+    moduleCooldown: 0, dashTimer: 0, dashX: 0, dashY: 0, shieldTimer: 0, shieldHp: 0, repairTimer: 0,
     radius: hull.radius,
     scale: hull.radius / 20,
     maxHealth: hull.health,
@@ -39,7 +42,7 @@ export function createActor({ id, name, isBot, team, paletteIndex, hullId, weapo
     barrelSide: 1,
     recoil: 0,
     aimX: 1, aimY: 0,
-    controls: { moveX: 0, moveY: 0, aimX: 0, aimY: 0, fire: false, reload: false },
+    controls: { moveX: 0, moveY: 0, aimX: 0, aimY: 0, fire: false, reload: false, module: false },
     carrying: null,
     hitFlash: 0,
     lastDamageAt: 0,
@@ -128,6 +131,7 @@ export function startMatch(settings) {
       paletteIndex: slot.team,
       hullId: isPlayer ? settings.hull : human ? human.hull || "medium" : randomOf(HULL_IDS),
       weaponId: isPlayer ? settings.weapon : human ? human.weapon || "smoke" : randomOf(WEAPON_IDS),
+      moduleId: isPlayer ? settings.module : human ? human.module : randomOf(MODULE_IDS),
       difficulty: settings.difficulty,
       botIndex: slot.isBot ? nextTeamBotIndex(teamBotCounts, slot.team) : 0
     });
@@ -196,6 +200,7 @@ export function updateMatch(dt, playerControls) {
   updateDiamond();
   updateCompanion(dt);
   updateBullets(dt);
+  updateMines(dt);
   updatePickups(dt);
   modeDef.update(dt);
   updateEffects(dt);

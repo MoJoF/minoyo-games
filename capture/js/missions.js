@@ -251,7 +251,8 @@ const edgeOfForest = {
   messages: [
     { at: 0.6, text: "Миссия: очисти дорогу до самой заставы" },
     { at: 5, from: CAST.bor, text: "Езжай по дороге на восток. Укрывайся за ящиками" },
-    { at: 12, from: CAST.gaika, text: "Пушку меняй перед миссией: дробовик, миномёт, тесла — на любой вкус" }
+    { at: 12, from: CAST.gaika, text: "Пушку меняй перед миссией: дробовик, миномёт, тесла — на любой вкус" },
+    { at: 24, from: CAST.gaika, text: "Пробел — модуль: рывок, щит, мина или ремонт. Его тоже выбирают перед миссией" }
   ],
   waves: [
     // Опушка
@@ -323,7 +324,7 @@ const sawmill = {
     pickups: [p(1100, 800), p(2300, 2000), p(2400, 700), p(450, 2300)]
   }),
   start: p(1500, 1600),
-  allies: [{ x: 1700, y: 1660, hull: "medium", weapon: "tesla", name: CAST.bor }],
+  allies: [{ x: 1700, y: 1660, hull: "medium", weapon: "tesla", module: "repair", name: CAST.bor }],
   objective: { type: "defend", duration: 180, depot: { x: 1600, y: 1400, w: 120, h: 90, health: 60, label: "Склад" } },
   messages: [
     { at: 0.6, text: "Миссия: удержи склад 3:00" },
@@ -472,8 +473,8 @@ const glades = {
   start: p(300, 2700),
   respawn: [p(300, 2700), p(420, 2760), p(260, 2580)],
   allies: [
-    { x: 420, y: 2760, hull: "medium", weapon: "mortar", name: CAST.ezh },
-    { x: 260, y: 2580, hull: "light", weapon: "hornet", name: CAST.strizh }
+    { x: 420, y: 2760, hull: "medium", weapon: "mortar", module: "shield", name: CAST.ezh },
+    { x: 260, y: 2580, hull: "light", weapon: "hornet", module: "dash", name: CAST.strizh }
   ],
   objective: { type: "points", owner: 1 },
   messages: [
@@ -553,7 +554,7 @@ const fortress = {
   }),
   start: p(300, 2900),
   respawn: [p(300, 2900), p(420, 2950), p(250, 2780)],
-  allies: [{ x: 420, y: 2950, hull: "heavy", weapon: "mortar", name: CAST.ezh }],
+  allies: [{ x: 420, y: 2950, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.ezh }],
   objective: { type: "steal", flag: p(3210, 590), deliver: { x: 300, y: 2900, r: 130 } },
   messages: [
     { at: 0.6, text: "Миссия: укради знамя из крепости" },

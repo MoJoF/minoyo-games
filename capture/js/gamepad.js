@@ -1,6 +1,6 @@
 // --- ГЕЙМПАД (Xbox / PlayStation / любой со «стандартной» раскладкой) ---
 // В бою: левый стик и крестовина — ехать, правый стик — прицел, RT или RB — огонь, X или LB — перезарядка,
-// Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад.
+// A или LT — модуль, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад.
 // Опрашиваем каждый кадр: у Gamepad API нет событий нажатий, только «подключён / отключён».
 
 const DEADZONE = 0.22;
@@ -16,7 +16,8 @@ export const pad = {
   aim: { x: 0, y: 0 },
   aimActive: false,
   fire: false,
-  reloadRequested: false
+  reloadRequested: false,
+  moduleRequested: false
 };
 
 let handlers = {
@@ -193,6 +194,7 @@ function poll(time) {
     if (pad.aimActive) pad.aim = { x: right.x, y: right.y };
     pad.fire = now[B.RT] || now[B.RB];
     if (justPressed(B.X) || justPressed(B.LB)) pad.reloadRequested = true;
+    if (justPressed(B.A) || justPressed(B.LT)) pad.moduleRequested = true;
     if (justPressed(B.Y)) handlers.onAction("next");
     if (justPressed(B.B)) handlers.onAction("back");
   }
@@ -205,6 +207,7 @@ export function releasePad() {
   pad.aimActive = false;
   pad.fire = false;
   pad.reloadRequested = false;
+  pad.moduleRequested = false;
 }
 
 // Короткая вибрация (попадание по своему танку). Не все браузеры и геймпады умеют.
