@@ -1044,6 +1044,135 @@ kbd {
   color: #c9f5da;
 }
 
+/* Сетевая комната */
+.net-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.net-button {
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  border: 1px solid rgba(193, 214, 230, 0.22);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #dfe8ef;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.net-button.primary {
+  flex: 1 1 auto;
+  border-color: #69c5ff;
+  background: rgba(34, 125, 185, 0.45);
+  color: #fff;
+}
+
+.net-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.net-code {
+  width: 6.2em;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid rgba(193, 214, 230, 0.22);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff6c8;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.net-room-label {
+  color: #8d9aa8;
+  font-size: 13px;
+}
+
+.net-room-code {
+  flex: 1 1 auto;
+  color: #fff6c8;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+}
+
+.squad-slot.player {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-style: solid;
+  border-color: rgba(105, 197, 255, 0.45);
+  color: #e6eef4;
+  cursor: default;
+}
+
+.squad-slot.player.away {
+  opacity: 0.55;
+}
+
+.slot-name {
+  overflow: hidden;
+  flex: 1 1 auto;
+  text-overflow: ellipsis;
+}
+
+.slot-mark {
+  color: #6ee59f;
+  font-weight: 900;
+}
+
+.slot-kick {
+  padding: 0 3px;
+  border: 0;
+  background: none;
+  color: #ff8a8a;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.team-badge {
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.team-badge:disabled {
+  cursor: default;
+}
+
+.team-badge.team-0 {
+  background: #2f7fc8;
+}
+
+.team-badge.team-1 {
+  background: #c8443f;
+}
+
+.squad-slots.versus {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.squad-option:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .squad-note {
   margin: 6px 0 0;
   color: #7f8c99;

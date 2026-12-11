@@ -9,7 +9,7 @@ import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js"
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
-import { explosion, pickupBurst, shakeScreen } from "./effects.js";
+import { explosion, pickupBurst, recordEvent, shakeScreen } from "./effects.js";
 
 const PROGRESS_KEY = "capture.campaign";
 const PLAYER_RESPAWN = 3;
@@ -28,9 +28,9 @@ export function partyOf(settings) {
   const squad = settings.squad || {};
   const slots = squad.mode === "friends" && Array.isArray(squad.slots) ? squad.slots.slice(0, PARTY_SIZE - 1) : [];
   const bots = slots.filter((slot) => slot === "bot").length;
-  const friends = 0; // живые друзья — после сервера
+  const friends = (settings.netHumans || []).length; // живые друзья из сетевой комнаты
   return {
-    mode: squad.mode === "friends" ? "friends" : "solo",
+    mode: squad.mode === "friends" || friends ? "friends" : "solo",
     bots, friends, size: 1 + bots + friends,
     scale: 1 + PARTY_HEALTH_STEP.bot * bots + PARTY_HEALTH_STEP.friend * friends
   };
@@ -55,7 +55,7 @@ export function loadProgress() {
   }
 }
 
-function saveStars(missionId, stars) {
+export function saveStars(missionId, stars) {
   const progress = loadProgress();
   progress[missionId] = Math.max(progress[missionId] || 0, stars);
   try {
@@ -115,7 +115,9 @@ export function startMission(settings, missionId) {
     party,
     partyScale: party.scale,
     time: 0,
-    lives: def.lives,
+    // Жизни общие на отряд: за каждого живого друга — ещё две.
+    lives: def.lives + 2 * party.friends,
+    maxLives: def.lives + 2 * party.friends,
     kills: 0,
     respawn: def.respawn || [def.start],
     waves: def.waves.map((wave, index) => ({ ...wave, index, started: false, count: 0, nextAt: null, delayLeft: null })),
@@ -133,6 +135,7 @@ export function startMission(settings, missionId) {
     id: "player", name: settings.name, isBot: false, team: 0, paletteIndex: 0,
     hullId: settings.hull, weaponId: settings.weapon, difficulty: settings.difficulty, botIndex: 0
   });
+  player.human = true;
   game.player = player;
   game.actors.push(player);
   placeAt(player, def.start.x, def.start.y);
@@ -159,6 +162,8 @@ export function startMission(settings, missionId) {
     const angle = Math.PI * (0.5 + index * 0.6);
     placeAt(actor, def.start.x + Math.cos(angle) * 90, def.start.y + Math.sin(angle) * 90);
   }
+  // Живые друзья из сетевой комнаты: их танками управляют их пульты.
+  (settings.netHumans || []).forEach((human, index) => spawnRemoteAlly(human, index));
 
   mission.objective = OBJECTIVES[def.objective.type](def.objective, mission);
   createPickups();
@@ -167,6 +172,21 @@ export function startMission(settings, missionId) {
   renderScoreboard();
   setStatus("");
   updateHud();
+}
+
+// Танк живого друга в кампании (в начале миссии или если друг вошёл посреди боя).
+export function spawnRemoteAlly(human, index = 0) {
+  const actor = createActor({
+    id: "net-" + human.id, name: human.name, isBot: false, team: 0, paletteIndex: 0,
+    hullId: human.hull || "medium", weaponId: human.weapon || "smoke", difficulty: game.settings.difficulty, botIndex: 0
+  });
+  actor.human = true;
+  actor.remote = human.id;
+  game.actors.push(actor);
+  const spot = game.mission.respawn[0] || game.mission.def.start;
+  const angle = Math.PI * (1.3 + index * 0.7);
+  placeAt(actor, spot.x + Math.cos(angle) * 110, spot.y + Math.sin(angle) * 110);
+  return actor;
 }
 
 function buildModeDef(def) {
@@ -191,7 +211,7 @@ function buildModeDef(def) {
     },
     onKill: onMissionKill,
     respawnTime(actor) {
-      if (actor === game.player) return PLAYER_RESPAWN;
+      if (actor === game.player || actor.human) return PLAYER_RESPAWN;
       if (actor.team === 0 && actor.kind === "tank") return ALLY_RESPAWN;
       return Infinity;
     },
@@ -800,13 +820,13 @@ function onMissionKill(killer, victim) {
     game.scores[0] += 1;
   }
   if (mission.ending) return;
-  if (victim === game.player) {
+  if (victim.human) {
     mission.lives -= 1;
     if (mission.lives <= 0) {
       victim.respawnTimer = Infinity;
       failMission("Танк уничтожен, жизни кончились");
     } else {
-      announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · жизней осталось: " + mission.lives);
+      announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · жизней осталось: " + mission.lives, victim);
     }
   } else if (victim === mission.objectiveActor) {
     failMission(victim.name + " уничтожен");
@@ -834,12 +854,14 @@ function finishMission(success, reason) {
   game.phase = "finished";
   game.winnerTeam = success ? 0 : 1;
   const def = mission.def;
-  const stars = [success, success && game.player.deaths === 0, success && thirdStar(def, mission)];
+  const humans = game.actors.filter((actor) => actor.human);
+  const stars = [success, success && humans.every((actor) => actor.deaths === 0), success && thirdStar(def, mission)];
   const count = stars.filter(Boolean).length;
   if (success) saveStars(def.id, count);
   playSound(success ? "victory" : "defeat");
   updateHud();
-  showMissionResult({
+  const info = {
+    id: def.id,
     success,
     reason,
     stars,
@@ -849,7 +871,9 @@ function finishMission(success, reason) {
     kills: mission.kills,
     nextId: success ? nextMissionId(def.id) : null,
     storyAfter: success ? def.storyAfter || null : null
-  });
+  };
+  recordEvent(["missionResult", info]); // гостям сетевой игры
+  showMissionResult(info);
 }
 
 function thirdStar(def, mission) {
@@ -862,7 +886,7 @@ function thirdStar(def, mission) {
 function hudChips() {
   const mission = game.mission;
   if (!mission) return [];
-  const hearts = "♥".repeat(Math.max(0, mission.lives)) + "♡".repeat(Math.max(0, mission.def.lives - mission.lives));
+  const hearts = "♥".repeat(Math.max(0, mission.lives)) + "♡".repeat(Math.max(0, mission.maxLives - mission.lives));
   const chips = [{ text: hearts, color: "#ff6b78", hearts: true }, ...mission.objective.chips()];
   const star3 = mission.def.star3;
   chips.push({

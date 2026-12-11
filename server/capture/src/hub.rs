@@ -405,13 +405,11 @@ impl Hub {
         Ok(())
     }
 
-    /// Хост начинает бой. Всем — общее зерно случайности, чтобы карты и боты совпали.
+    /// Хост начинает бой (или сразу следующий: «Следующая миссия», «Ещё раз»).
+    /// Всем — общее зерно случайности, чтобы карты и боты совпали.
     pub fn start(&mut self, cid: u64) -> Result<(), Fail> {
         let seed = (self.next_random() >> 32) as u32;
         let (code, room) = self.host_room(cid)?;
-        if room.phase == Phase::Playing {
-            return Err(("playing", "Бой уже идёт."));
-        }
         room.phase = Phase::Playing;
         for p in &room.players {
             deliver(p, text(json!({ "t": "start", "seed": seed })));
@@ -569,6 +567,19 @@ mod tests {
         let room = messages.iter().rfind(|m| m["t"] == "room").unwrap();
         assert_eq!(room["host"], 2);
         assert_eq!(room["phase"], "lobby");
+    }
+
+    #[test]
+    fn host_can_restart_while_playing() {
+        let mut hub = Hub::new();
+        let (tx1, _rx1) = conn();
+        let (tx2, mut rx2) = conn();
+        let code = hub.create(1, tx1, "Хост", None, None);
+        hub.join(2, tx2, &code, "Гость", None).unwrap();
+        hub.start(1).unwrap();
+        hub.start(1).unwrap();
+        let starts = drain(&mut rx2).into_iter().filter(|m| m["t"] == "start").count();
+        assert_eq!(starts, 2);
     }
 
     #[test]

@@ -225,8 +225,20 @@ const SOUNDS = {
   }
 };
 
+// Сетевая игра: хост пересылает гостям звуки боя — те, что звучат в точке карты, и общие (GLOBAL).
+// Звуки без позиции — личные (ранение, перезарядка, возрождение): гость выводит их сам из снимков.
+const GLOBAL_SOUNDS = new Set(["tick", "score", "enemyScore", "pointCaptured"]);
+let soundRecorder = null;
+export function setSoundRecorder(fn) {
+  soundRecorder = fn;
+}
+
 // position — где прозвучало (в координатах карты). Без позиции — звук интерфейса.
 export function playSound(name, position) {
+  if (soundRecorder) {
+    if (position) soundRecorder(["snd", name, Math.round(position.x), Math.round(position.y)]);
+    else if (GLOBAL_SOUNDS.has(name)) soundRecorder(["snd", name]);
+  }
   if (!context || !enabled || !SOUNDS[name]) return;
   const now = context.currentTime;
   if (now - (lastPlayed.get(name) || 0) < 0.03) return;

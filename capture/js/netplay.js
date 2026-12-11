@@ -1,0 +1,612 @@
+// --- СЕТЕВОЙ БОЙ: хост ведёт симуляцию, гости рисуют снимки ---
+// Хост: та же игра, что в одиночку; танки друзей управляются их «пультами» из сети (actor.remote).
+//   20 раз в секунду — двоичный снимок (танки и снаряды), по изменению — JSON с остальным
+//   (состав, флаги, точки, бонусы, счёт, строка миссии) и события (эффекты, звуки, сообщения).
+// Гость: строит ту же карту у себя, но ничего не считает. Чужие танки плавно ведёт между снимками,
+//   свой танк двигает сразу по своему пульту (предсказание) и понемногу подтягивает к позиции у хоста.
+import { PALETTE } from "./config.js";
+import { game } from "./state.js";
+import * as net from "./net.js";
+import { createActor } from "./match.js";
+import { saveStars } from "./campaign.js";
+import { createBrain } from "./ai.js";
+import { weaponOf } from "./weapons.js";
+import { moveBody } from "./world.js";
+import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
+import { playSound, setSoundRecorder } from "./sound.js";
+import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
+import { DEFAULT_STATUS } from "./config.js";
+
+const SEND_EVERY = 0.05; // снимок — 20 раз в секунду
+const COLD_EVERY = 0.1; // остальное — не чаще 10 раз в секунду
+const CONTROLS_EVERY = 0.05;
+const INTERP_DELAY = 110; // мс: чужие танки рисуем чуть в прошлом, между двумя снимками
+const SNAP_DISTANCE = 160; // свой танк разошёлся с хостом сильнее — переносим сразу
+const STALL_TIME = 2.5; // столько секунд без снимков — «нет связи с хостом»
+const ACTOR_BYTES = 16;
+const BULLET_BYTES = 10;
+const HOT_KIND = 1;
+
+export const session = {
+  role: null, // null | "host" | "guest"
+  mode: null // "campaign" | "versus"
+};
+
+export function isNetGuest() {
+  return session.role === "guest";
+}
+
+export function isNetHost() {
+  return session.role === "host";
+}
+
+const round = Math.round;
+const round2 = (value) => Math.round(value * 100) / 100;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+// ===================== ХОСТ =====================
+const host = {
+  loadouts: new Map(), // номер игрока → { hull, weapon }
+  events: [],
+  sendTimer: 0,
+  coldTimer: 0,
+  lastCold: "",
+  lastRoster: "",
+  nextNetId: 1
+};
+
+function recordHostEvent(event) {
+  if (host.events.length < 400) host.events.push(event);
+}
+
+export function rememberLoadout(playerId, loadout) {
+  host.loadouts.set(playerId, loadout);
+}
+
+// Живые друзья для старта боя: всё, что о них знает хост.
+export function netHumans() {
+  const room = net.net.room;
+  if (!room) return [];
+  return room.players
+    .filter((player) => player.id !== net.net.you)
+    .map((player) => ({ id: player.id, name: player.name, team: player.team, ...(host.loadouts.get(player.id) || {}) }));
+}
+
+export function hostBegin(mode) {
+  session.role = "host";
+  session.mode = mode;
+  host.events = [];
+  host.sendTimer = 0;
+  host.coldTimer = 0;
+  host.lastCold = "";
+  host.lastRoster = "";
+  host.online = "";
+  setEventRecorder(recordHostEvent);
+  setSoundRecorder(recordHostEvent);
+}
+
+// Сообщение от гостя: пульт или снаряжение.
+export function hostReceive(from, data) {
+  if (!data || typeof data !== "object") return;
+  if (data.sync) {
+    // Гость только что начал бой (или вернулся после перезагрузки) — шлём ему всё заново.
+    host.lastRoster = "";
+    host.lastCold = "";
+    return;
+  }
+  if (data.hello) {
+    const hello = data.hello;
+    rememberLoadout(from, { hull: String(hello.hull || ""), weapon: String(hello.weapon || "") });
+    return;
+  }
+  if (Array.isArray(data.c) && session.role === "host") {
+    const actor = game.actors.find((candidate) => candidate.remote === from);
+    if (!actor) return;
+    const [moveX, moveY, aimX, aimY, fire, reload] = data.c.map(Number);
+    const length = Math.hypot(moveX, moveY) || 1;
+    actor.controls.moveX = length > 1 ? moveX / length : moveX || 0;
+    actor.controls.moveY = length > 1 ? moveY / length : moveY || 0;
+    if (Number.isFinite(aimX) && Number.isFinite(aimY)) {
+      actor.controls.aimX = aimX;
+      actor.controls.aimY = aimY;
+    }
+    actor.controls.fire = Boolean(fire);
+    if (reload) actor.controls.reload = true;
+    actor.lastControlsAt = game.elapsed;
+  }
+}
+
+// Друг пропал со связи — его танк стоит; ушёл совсем — его место занимает бот.
+export function hostSyncPlayers(room) {
+  if (session.role !== "host") return;
+  // Кто-то вошёл или вернулся после обрыва — ему нужно всё состояние, а не только изменения.
+  const online = room.players.filter((player) => !player.away).map((player) => player.id).join(",");
+  if (online !== host.online) {
+    host.online = online;
+    host.lastRoster = "";
+    host.lastCold = "";
+  }
+  for (const actor of game.actors) {
+    if (!actor.remote) continue;
+    const player = room.players.find((candidate) => candidate.id === actor.remote);
+    if (!player) {
+      actor.remote = null;
+      actor.human = false;
+      actor.isBot = true;
+      actor.ai = createBrain(game.settings.difficulty || "normal", 1);
+      actor.name += " (бот)";
+    } else if (player.away) {
+      Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false, reload: false });
+    }
+  }
+}
+
+function assignNetIds() {
+  for (const actor of game.actors) if (!actor.netId) actor.netId = host.nextNetId++;
+}
+
+function rosterEntry(actor) {
+  return [
+    actor.netId, actor.name, actor.team, Math.max(0, PALETTE.indexOf(actor.palette)), actor.kind, actor.hullId, actor.weaponId,
+    round2(actor.radius), round2(actor.maxHealth), actor.width || 0, actor.height || 0, actor.remote || (actor === game.player ? net.net.you : 0),
+    round2(actor.scale)
+  ];
+}
+
+function encodeHot() {
+  const actors = game.actors;
+  const bullets = game.bullets.length > 600 ? game.bullets.slice(-600) : game.bullets;
+  const buffer = new ArrayBuffer(1 + 4 + 2 + actors.length * ACTOR_BYTES + 2 + bullets.length * BULLET_BYTES);
+  const view = new DataView(buffer);
+  let at = 0;
+  view.setUint8(at, HOT_KIND); at += 1;
+  view.setFloat32(at, game.elapsed); at += 4;
+  view.setUint16(at, actors.length); at += 2;
+  for (const actor of actors) {
+    let flags = 0;
+    if (actor.alive) flags |= 1;
+    if (actor.invulnerable > 0) flags |= 2;
+    if (actor.hitFlash > 0) flags |= 4;
+    if (actor.buffs && actor.buffs.speed > 0) flags |= 8;
+    if (actor.buffs && actor.buffs.damage > 0) flags |= 16;
+    if (actor.carrying) flags |= 32;
+    view.setUint16(at, actor.netId); at += 2;
+    view.setUint16(at, clamp(round(actor.x * 8), 0, 65535)); at += 2;
+    view.setUint16(at, clamp(round(actor.y * 8), 0, 65535)); at += 2;
+    view.setInt16(at, round(Math.atan2(actor.aimY, actor.aimX) * 10000)); at += 2;
+    view.setUint16(at, clamp(round(actor.health * 100), 0, 65535)); at += 2;
+    view.setUint8(at, flags); at += 1;
+    view.setUint8(at, clamp(round((actor.recoil || 0) * 255), 0, 255)); at += 1;
+    view.setUint8(at, clamp(actor.ammo || 0, 0, 255)); at += 1;
+    view.setUint8(at, clamp(round((actor.reloadTimer || 0) * 20), 0, 255)); at += 1;
+    view.setUint8(at, Number.isFinite(actor.respawnTimer) ? clamp(round(actor.respawnTimer * 10), 0, 254) : 255); at += 1;
+    view.setUint8(at, clamp(round((actor.chargeTimer || 0) * 100), 0, 255)); at += 1;
+  }
+  view.setUint16(at, bullets.length); at += 2;
+  for (const bullet of bullets) {
+    view.setUint16(at, clamp(round(bullet.x * 8), 0, 65535)); at += 2;
+    view.setUint16(at, clamp(round(bullet.y * 8), 0, 65535)); at += 2;
+    view.setInt16(at, clamp(round(bullet.vx), -32767, 32767)); at += 2;
+    view.setInt16(at, clamp(round(bullet.vy), -32767, 32767)); at += 2;
+    view.setUint8(at, clamp(round(bullet.radius * 10), 0, 255)); at += 1;
+    view.setUint8(at, (Math.max(0, PALETTE.indexOf(bullet.palette)) & 127) | (bullet.boosted ? 128 : 0)); at += 1;
+  }
+  return new Uint8Array(buffer);
+}
+
+function buildCold() {
+  const boss = game.boss && game.boss.alive && game.boss.bossState ? game.boss : null;
+  const guardian = game.guardian;
+  return {
+    flags: game.flags.map((flag) => [
+      flag.team, round(flag.x), round(flag.y), flag.state, flag.carrier ? flag.carrier.netId : 0, round(flag.home.x), round(flag.home.y)
+    ]),
+    points: game.points.map((point) => [
+      point.id, point.x, point.y, point.radius, point.owner, round2(point.progress), point.capturingTeam, point.contested ? 1 : 0
+    ]),
+    pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0]),
+    zones: game.zones,
+    markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label })),
+    scores: game.scores,
+    time: Number.isFinite(game.timeLeft) ? Math.ceil(game.timeLeft) : null,
+    chips: game.modeDef && game.modeDef.hudChips ? game.modeDef.hudChips() : null,
+    covers: game.obstacles.filter((obstacle) => obstacle.destructible).map((obstacle) => [obstacle.id, obstacle.health]),
+    boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX), round2(boss.bossState.chargeY)] : null,
+    guardian: guardian ? [round(guardian.x), round(guardian.y), guardian.alive ? 1 : 0, round2(guardian.health),
+      guardian.radius, round2(guardian.aimX), round2(guardian.aimY), guardian.hitFlash > 0 ? 1 : 0] : null,
+    diamond: game.diamond ? [round(game.diamond.x), round(game.diamond.y), game.diamond.radius] : null,
+    companion: game.companion ? [round(game.companion.x), round(game.companion.y), round2(game.companion.aimX), round2(game.companion.aimY)] : null,
+    kd: game.actors.filter((actor) => actor.kind === "tank").map((actor) => [actor.netId, actor.kills, actor.deaths])
+  };
+}
+
+// Вызывается каждый кадр после шага симуляции.
+export function hostTick(dt) {
+  if (session.role !== "host") return;
+  // Перезарядка — разовая кнопка: хост её уже применил.
+  for (const actor of game.actors) if (actor.remote) actor.controls.reload = false;
+  host.sendTimer += dt;
+  host.coldTimer += dt;
+  if (host.sendTimer < SEND_EVERY) return;
+  host.sendTimer = 0;
+  assignNetIds();
+
+  const message = {};
+  const roster = JSON.stringify(game.actors.map(rosterEntry));
+  if (roster !== host.lastRoster) {
+    host.lastRoster = roster;
+    message.r = JSON.parse(roster);
+  }
+  if (host.coldTimer >= COLD_EVERY || message.r) {
+    const cold = JSON.stringify(buildCold());
+    if (cold !== host.lastCold) {
+      host.lastCold = cold;
+      host.coldTimer = 0;
+      message.s = JSON.parse(cold);
+    }
+  }
+  if (host.events.length) {
+    message.e = host.events;
+    host.events = [];
+  }
+  if (message.r || message.s || message.e) net.sendData(message);
+  if (game.phase === "running") net.sendBinary(encodeHot());
+}
+
+// ===================== ГОСТЬ =====================
+const guest = {
+  byId: new Map(),
+  myId: 0, // номер игрока в комнате
+  lastHotAt: 0,
+  hotTime: 0,
+  controlsTimer: 0,
+  stalled: false,
+  cold: null
+};
+
+export function guestBegin(mode) {
+  session.role = "guest";
+  session.mode = mode;
+  setEventRecorder(null);
+  setSoundRecorder(null);
+  guest.byId = new Map();
+  guest.myId = net.net.you;
+  guest.lastHotAt = performance.now();
+  guest.controlsTimer = 0;
+  guest.stalled = false;
+  guest.cold = null;
+  // Карта и препятствия уже построены так же, как у хоста; танки придут из снимков.
+  game.actors = [];
+  game.player = null;
+  game.bullets = [];
+  game.boss = null;
+  game.guardian = null;
+  game.diamond = null;
+  game.companion = null;
+  // Строка миссии — с хоста. modeDef кампании свой на каждую миссию, общий объект режима не трогаем.
+  if (game.modeDef && game.modeDef.hudChips) game.modeDef.hudChips = () => (guest.cold && guest.cold.chips) || [];
+  game.phase = "running";
+  setStatus("Ждём хоста…");
+  net.sendData({ sync: 1 });
+}
+
+export function stopSession() {
+  session.role = null;
+  session.mode = null;
+  setEventRecorder(null);
+  setSoundRecorder(null);
+  host.events = [];
+}
+
+function guestActor(entry) {
+  const [netId, name, team, paletteIndex, kind, hullId, weaponId, radius, maxHealth, width, height, owner, scale] = entry;
+  let actor = guest.byId.get(netId);
+  if (!actor) {
+    actor = createActor({ id: "n" + netId, name, isBot: false, team, paletteIndex, hullId, weaponId, difficulty: "normal", botIndex: 0 });
+    actor.netId = netId;
+    actor.samples = [];
+    actor.health = maxHealth;
+    actor.renderHealth = maxHealth;
+    guest.byId.set(netId, actor);
+  }
+  Object.assign(actor, {
+    name, team, kind, hullId, weaponId, radius, scale, maxHealth, width, height, owner,
+    palette: PALETTE[paletteIndex % PALETTE.length]
+  });
+  return actor;
+}
+
+function applyRoster(roster) {
+  const seen = new Set();
+  for (const entry of roster) {
+    const actor = guestActor(entry);
+    seen.add(actor.netId);
+    if (actor.owner === guest.myId && actor.kind === "tank") game.player = actor;
+  }
+  for (const id of [...guest.byId.keys()]) if (!seen.has(id)) guest.byId.delete(id);
+  game.actors = roster.map((entry) => guest.byId.get(entry[0]));
+  if (game.modeDef && !game.modeDef.teamBased) {
+    for (const actor of game.actors) if (game.teams[actor.team]) game.teams[actor.team].name = actor.name;
+  }
+  renderScoreboard();
+}
+
+function decodeHot(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let at = 0;
+  if (view.getUint8(at) !== HOT_KIND) return;
+  at += 1;
+  const hostTime = view.getFloat32(at); at += 4;
+  const now = performance.now();
+  guest.lastHotAt = now;
+  guest.hotTime = hostTime;
+  const count = view.getUint16(at); at += 2;
+  for (let index = 0; index < count; index += 1) {
+    const netId = view.getUint16(at); at += 2;
+    const x = view.getUint16(at) / 8; at += 2;
+    const y = view.getUint16(at) / 8; at += 2;
+    const aim = view.getInt16(at) / 10000; at += 2;
+    const health = view.getUint16(at) / 100; at += 2;
+    const flags = view.getUint8(at); at += 1;
+    const recoil = view.getUint8(at) / 255; at += 1;
+    const ammo = view.getUint8(at); at += 1;
+    const reload = view.getUint8(at) / 20; at += 1;
+    const respawnByte = view.getUint8(at); at += 1;
+    const charge = view.getUint8(at) / 100; at += 1;
+    const actor = guest.byId.get(netId);
+    if (!actor) continue;
+    const mine = actor === game.player;
+    const alive = Boolean(flags & 1);
+    if (mine) personalFeedback(actor, health, alive, reload);
+    if (!alive || !actor.alive) actor.samples = [];
+    actor.samples.push({ t: now, x, y, aim });
+    if (actor.samples.length > 4) actor.samples.shift();
+    if (mine && alive) {
+      // Предсказание: свой танк уже уехал вперёд; тянем к хосту мягко, а при большом расхождении — сразу.
+      const error = Math.hypot(x - actor.x, y - actor.y);
+      const moving = Math.hypot(actor.controls.moveX, actor.controls.moveY) > 0.05;
+      if (!actor.alive || error > SNAP_DISTANCE) {
+        actor.x = x;
+        actor.y = y;
+        actor.renderX = x;
+        actor.renderY = y;
+      } else {
+        const pull = moving ? 0.04 : 0.25;
+        actor.x += (x - actor.x) * pull;
+        actor.y += (y - actor.y) * pull;
+      }
+    } else if (!mine && (!actor.alive || actor.samples.length === 1)) {
+      actor.x = x;
+      actor.y = y;
+      actor.renderX = x;
+      actor.renderY = y;
+    }
+    if (!mine) {
+      actor.aimX = Math.cos(aim);
+      actor.aimY = Math.sin(aim);
+    }
+    actor.health = health;
+    actor.alive = alive;
+    actor.invulnerable = flags & 2 ? 0.5 : 0;
+    if (flags & 4) actor.hitFlash = 0.12;
+    actor.buffs.speed = flags & 8 ? 1 : 0;
+    actor.buffs.damage = flags & 16 ? 1 : 0;
+    actor.recoil = Math.max(actor.recoil || 0, recoil);
+    actor.ammo = ammo;
+    actor.reloadTimer = reload;
+    actor.respawnTimer = respawnByte === 255 ? Infinity : respawnByte / 10;
+    actor.chargeTimer = charge;
+  }
+  const bulletCount = view.getUint16(at); at += 2;
+  const bullets = [];
+  for (let index = 0; index < bulletCount; index += 1) {
+    const x = view.getUint16(at) / 8; at += 2;
+    const y = view.getUint16(at) / 8; at += 2;
+    const vx = view.getInt16(at); at += 2;
+    const vy = view.getInt16(at); at += 2;
+    const radius = view.getUint8(at) / 10; at += 1;
+    const tag = view.getUint8(at); at += 1;
+    const palette = PALETTE[(tag & 127) % PALETTE.length];
+    bullets.push({ x, y, vx, vy, radius, palette, boosted: Boolean(tag & 128) });
+  }
+  game.bullets = bullets;
+  if (guest.stalled) {
+    guest.stalled = false;
+    setStatus(DEFAULT_STATUS);
+  }
+}
+
+// Личные звуки и тряска своего танка — хост их не шлёт.
+function personalFeedback(actor, health, alive, reload) {
+  if (actor.alive && alive && health < actor.health - 0.01) {
+    playSound("hurt");
+    shakeScreen(5);
+  }
+  if (actor.alive && !alive) shakeScreen(12);
+  if (!actor.alive && alive && actor.samples.length) playSound("respawn");
+  if (actor.reloadTimer === 0 && reload > 0) playSound("reload");
+  if (actor.reloadTimer > 0 && reload === 0 && alive) playSound("reloaded");
+}
+
+function applyCold(cold) {
+  guest.cold = cold;
+  const byId = guest.byId;
+  game.flags = cold.flags.map(([team, x, y, state, carrier, homeX, homeY]) => ({
+    team, x, y, state, carrier: byId.get(carrier) || null, home: { x: homeX, y: homeY }
+  }));
+  for (const actor of game.actors) actor.carrying = null;
+  for (const flag of game.flags) if (flag.carrier) flag.carrier.carrying = flag;
+  game.points = cold.points.map(([id, x, y, radius, owner, progress, capturingTeam, contested]) => ({
+    id, x, y, radius, owner, progress, capturingTeam, contested: Boolean(contested)
+  }));
+  game.pickups = cold.pickups.map(([x, y, type, active]) => ({ x, y, type, active: Boolean(active), radius: 18 }));
+  game.zones = cold.zones || [];
+  game.markers = cold.markers || [];
+  if (Array.isArray(cold.scores)) game.scores = cold.scores;
+  game.timeLeft = cold.time === null || cold.time === undefined ? Infinity : cold.time;
+  // Ящики: здоровье и разбитые
+  const covers = new Map(cold.covers);
+  const before = game.obstacles.length;
+  game.obstacles = game.obstacles.filter((obstacle) => !obstacle.destructible || covers.has(obstacle.id));
+  for (const obstacle of game.obstacles) if (obstacle.destructible) obstacle.health = covers.get(obstacle.id);
+  if (game.obstacles.length !== before) game.obstacleVersion += 1;
+  game.boss = null;
+  if (cold.boss) {
+    const boss = byId.get(cold.boss[0]);
+    if (boss) {
+      boss.bossState = { mode: cold.boss[1], chargeX: cold.boss[2], chargeY: cold.boss[3] };
+      game.boss = boss;
+    }
+  }
+  game.guardian = cold.guardian ? {
+    x: cold.guardian[0], y: cold.guardian[1], alive: Boolean(cold.guardian[2]), health: cold.guardian[3],
+    radius: cold.guardian[4], aimX: cold.guardian[5], aimY: cold.guardian[6], hitFlash: cold.guardian[7] ? 0.1 : 0
+  } : null;
+  game.diamond = cold.diamond ? { x: cold.diamond[0], y: cold.diamond[1], radius: cold.diamond[2] } : null;
+  game.companion = cold.companion
+    ? { x: cold.companion[0], y: cold.companion[1], aimX: cold.companion[2], aimY: cold.companion[3] }
+    : null;
+  for (const [netId, kills, deaths] of cold.kd || []) {
+    const actor = byId.get(netId);
+    if (actor) {
+      actor.kills = kills;
+      actor.deaths = deaths;
+    }
+  }
+}
+
+function applyEvent(event) {
+  const kind = event[0];
+  if (kind === "snd") {
+    playSound(event[1], event.length > 2 ? { x: event[2], y: event[3] } : undefined);
+  } else if (kind === "say") {
+    const target = event[2];
+    if (!target || (game.player && target === game.player.netId)) announce(event[1]);
+  } else if (kind === "beam") {
+    const [, startX, startY, endX, endY, palette] = event;
+    game.beams.push({ startX, startY, endX, endY, life: 0.18, maxLife: 0.18, palette: PALETTE[palette] || PALETTE[0] });
+  } else if (kind === "missionResult") {
+    game.phase = "finished";
+    const info = event[1];
+    if (info.success) saveStars(info.id, info.stars.filter(Boolean).length);
+    playSound(event[1].success ? "victory" : "defeat");
+    showMissionResult(event[1]);
+    updateHud();
+  } else if (kind === "matchResult") {
+    game.phase = "finished";
+    game.winnerTeam = event[1].winnerTeam;
+    const won = game.winnerTeam !== null && game.player && game.player.team === game.winnerTeam;
+    playSound(won ? "victory" : "defeat");
+    showResult();
+    updateHud();
+  } else {
+    replayEffect(event);
+  }
+}
+
+// Сообщение хоста гостю.
+export function guestReceive(data) {
+  if (session.role !== "guest" || !data || typeof data !== "object") return;
+  if (Array.isArray(data.r)) applyRoster(data.r);
+  if (data.s) applyCold(data.s);
+  if (Array.isArray(data.e)) for (const event of data.e) applyEvent(event);
+}
+
+export function guestReceiveBinary(bytes) {
+  if (session.role !== "guest" || bytes.length < 7) return;
+  decodeHot(bytes);
+}
+
+function interpolate(actor, renderTime) {
+  const samples = actor.samples;
+  if (!samples || !samples.length) return;
+  let from = samples[0];
+  let to = samples[samples.length - 1];
+  for (let index = 1; index < samples.length; index += 1) {
+    if (samples[index].t >= renderTime) {
+      from = samples[index - 1];
+      to = samples[index];
+      break;
+    }
+  }
+  const span = to.t - from.t;
+  const k = span > 0 ? clamp((renderTime - from.t) / span, 0, 1) : 1;
+  // Перенос (возрождение, рывок босса) — без плавного проезда через полкарты
+  if (Math.hypot(to.x - from.x, to.y - from.y) > 220) {
+    actor.x = to.x;
+    actor.y = to.y;
+    return;
+  }
+  actor.x = from.x + (to.x - from.x) * k;
+  actor.y = from.y + (to.y - from.y) * k;
+}
+
+// Свой танк едет сразу: то же движение, что считает хост (moveBody со стенами).
+function predictOwn(actor, controls, dt) {
+  if (!actor.alive || game.phase !== "running") return;
+  const weapon = weaponOf(actor);
+  let speed = actor.baseSpeed;
+  if (actor.buffs.speed > 0) speed *= 1.35;
+  if (actor.chargeTimer > 0) speed *= weapon.chargeMoveMultiplier || 1;
+  const length = Math.hypot(controls.moveX, controls.moveY);
+  if (length > 0.05) moveBody(actor, controls.moveX, controls.moveY, speed * Math.min(1, length) * dt);
+  const aimX = controls.aimX - actor.x;
+  const aimY = controls.aimY - actor.y;
+  const aimLength = Math.hypot(aimX, aimY);
+  if (aimLength > 1) {
+    actor.aimX = aimX / aimLength;
+    actor.aimY = aimY / aimLength;
+  }
+}
+
+function sendControls(controls, dt) {
+  guest.controlsTimer += dt;
+  if (guest.controlsTimer < CONTROLS_EVERY && !controls.reload) return;
+  guest.controlsTimer = 0;
+  net.sendData({
+    c: [round2(controls.moveX), round2(controls.moveY), round(controls.aimX), round(controls.aimY), controls.fire ? 1 : 0, controls.reload ? 1 : 0]
+  });
+}
+
+// Кадр гостя вместо шага симуляции.
+export function updateGuest(dt, controls) {
+  if (session.role !== "guest") return;
+  game.elapsed += dt;
+  const me = game.player;
+  if (me) {
+    me.controls = controls;
+    predictOwn(me, controls, dt);
+  }
+  if (game.phase === "running") sendControls(controls, dt);
+  const renderTime = performance.now() - INTERP_DELAY;
+  for (const actor of game.actors) {
+    if (actor !== me) interpolate(actor, renderTime);
+    if (actor.hitFlash > 0) actor.hitFlash = Math.max(0, actor.hitFlash - dt);
+    if (actor.recoil > 0) actor.recoil = Math.max(0, actor.recoil - dt * 6);
+    if (Number.isFinite(actor.respawnTimer) && actor.respawnTimer > 0 && !actor.alive) {
+      actor.respawnTimer = Math.max(0, actor.respawnTimer - dt);
+    }
+  }
+  for (const bullet of game.bullets) {
+    bullet.x += bullet.vx * dt;
+    bullet.y += bullet.vy * dt;
+  }
+  for (const beam of game.beams) beam.life -= dt;
+  game.beams = game.beams.filter((beam) => beam.life > 0);
+  if (game.guardian && game.guardian.hitFlash > 0) game.guardian.hitFlash -= dt;
+  if (Number.isFinite(game.timeLeft) && game.phase === "running") game.timeLeft = Math.max(0, game.timeLeft - dt);
+  if (game.announceTimer > 0) {
+    game.announceTimer -= dt;
+    if (game.announceTimer <= 0) setStatus(DEFAULT_STATUS);
+  }
+  updateEffects(dt);
+  if (!guest.stalled && game.phase === "running" && performance.now() - guest.lastHotAt > STALL_TIME * 1000) {
+    guest.stalled = true;
+    setStatus("Нет связи с хостом…");
+  }
+}
+
+// Гость сообщает хосту своё снаряжение.
+export function sendHello(hull, weapon) {
+  net.sendData({ hello: { hull, weapon } });
+}

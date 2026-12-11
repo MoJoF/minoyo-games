@@ -3,6 +3,8 @@
 #   без аргумента — последняя версия ветки main с GitHub;
 #   с коммитом — откат на эту версию (например, sh server/update.sh ab51399). Вернуться к main — без аргумента.
 # Снимки магазинов лежат в томе и не теряются; при остановке сервер сам сохраняет комнаты.
+# Пересобираются только изменившиеся серверы, остальные игры продолжают работать.
+# Изменённый Caddyfile применяется сам, других команд вводить не нужно.
 set -eu
 cd "$(dirname "$0")"
 git fetch --quiet origin
@@ -15,4 +17,20 @@ fi
 echo "Версия: $(git log --oneline -1)"
 docker compose up -d --build
 docker image prune -f > /dev/null
+
+# Caddyfile подключён к Caddy файлом с диска, и `up` его изменения не подхватывает.
+# Если Caddy видит старый текст — git заменил файл новым, а контейнер держит прежний: тогда перезапуск
+# (соединения игр рвутся на пару секунд, клиенты переподключаются сами). Иначе — перечитать на лету.
+if docker compose exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile; then
+  if docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile > /dev/null 2>&1; then
+    echo "Caddy: настройки перечитаны"
+  else
+    echo "Caddy: ошибка в Caddyfile, работает прежняя версия настроек:" >&2
+    docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile >&2 || true
+  fi
+else
+  echo "Caddy: Caddyfile изменился — перезапускаю Caddy"
+  docker compose restart caddy
+fi
+
 docker compose ps

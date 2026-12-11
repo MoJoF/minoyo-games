@@ -81,20 +81,22 @@
                 <button class="menu-tab" type="button" role="tab" data-tab="versus" id="tabVersus">Свободный бой</button>
               </div>
 
+              <div class="squad" id="squadPanel">
+                <div class="squad-switch" role="radiogroup" aria-label="Как играем">
+                  <button class="squad-option" type="button" role="radio" data-squad="solo">Один</button>
+                  <button class="squad-option" type="button" role="radio" data-squad="friends">С друзьями</button>
+                </div>
+                <div class="squad-lobby" id="squadLobby" hidden>
+                  <div class="net-room" id="netRoom"></div>
+                  <div class="squad-slots" id="squadSlots"></div>
+                  <p class="squad-note" id="squadNote"></p>
+                </div>
+              </div>
+
               <div class="campaign-panel" id="campaignPanel">
                 <div class="world-head">
                   <span class="world-title" id="worldTitle">Мир 1 · Лес</span>
                   <span class="world-stars" id="worldStars">★ 0</span>
-                </div>
-                <div class="squad" id="squadPanel">
-                  <div class="squad-switch" role="radiogroup" aria-label="Как играем">
-                    <button class="squad-option" type="button" role="radio" data-squad="solo">Один</button>
-                    <button class="squad-option" type="button" role="radio" data-squad="friends">С друзьями</button>
-                  </div>
-                  <div class="squad-lobby" id="squadLobby" hidden>
-                    <div class="squad-slots" id="squadSlots"></div>
-                    <p class="squad-note" id="squadNote"></p>
-                  </div>
                 </div>
                 <div class="mission-list" id="missionList"></div>
                 <div class="mission-brief" id="missionBrief" aria-live="polite"></div>

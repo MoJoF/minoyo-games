@@ -1,6 +1,6 @@
 // --- БОЙ: движение танков, стрельба, снаряды, урон, гибель, возрождение, бонусы ---
 import {
-  BUFF_DURATION, INVULNERABLE_AFTER_RESPAWN, PICKUPS, PICKUP_IDS, PICKUP_RADIUS, PICKUP_RESPAWN,
+  BUFF_DURATION, INVULNERABLE_AFTER_RESPAWN, PALETTE, PICKUPS, PICKUP_IDS, PICKUP_RADIUS, PICKUP_RESPAWN,
   REGEN_DELAY, REGEN_INTERVAL
 } from "./config.js";
 import { game } from "./state.js";
@@ -8,7 +8,7 @@ import { weaponOf } from "./weapons.js";
 import { castRay, isBlocked, isShotBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
-import { explosion, floatText, muzzleFlash, pickupBurst, shakeScreen, sparks } from "./effects.js";
+import { explosion, floatText, muzzleFlash, pickupBurst, recordEvent, shakeScreen, sparks } from "./effects.js";
 import { dropFlag } from "./modes.js";
 import { damageGuardian } from "./pve.js";
 
@@ -204,6 +204,7 @@ function fireBeam(actor) {
   });
 
   game.beams.push({ startX: originX, startY: originY, endX, endY, life: 0.18, maxLife: 0.18, palette: actor.palette });
+  recordEvent(["beam", Math.round(originX), Math.round(originY), Math.round(endX), Math.round(endY), PALETTE.indexOf(actor.palette)]);
   sparks(endX, endY, "#c8faff", 8, 200);
   muzzleFlash(originX, originY, Math.atan2(directionY, directionX), 1.4);
   afterShot(actor);
@@ -309,9 +310,9 @@ export function killActor(victim, attacker) {
     playSound("kill");
     floatText(victim.x, victim.y - 40, "+1", "#fff6c8");
   }
-  if (victim === game.player) {
+  if (victim === game.player || victim.remote) {
     if (Number.isFinite(victim.respawnTimer)) {
-      announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · возвращение через " + Math.ceil(victim.respawnTimer) + " с");
+      announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · возвращение через " + Math.ceil(victim.respawnTimer) + " с", victim);
     }
   } else if (killer && !game.modeDef.quietKills) {
     announce(killer.name + " → " + victim.name);
@@ -377,10 +378,8 @@ export function respawnActor(actor) {
   actor.path = [];
   actor.pathTarget = null;
   actor.lastAttacker = null;
-  if (actor === game.player) {
-    playSound("respawn");
-    announce("Ты снова в бою");
-  }
+  if (actor === game.player) playSound("respawn");
+  if (actor === game.player || actor.remote) announce("Ты снова в бою", actor);
 }
 
 export function updateActorTimers(actor, dt) {
@@ -437,7 +436,7 @@ export function updatePickups(dt) {
       pickup.timer = PICKUP_RESPAWN;
       pickupBurst(pickup.x, pickup.y, PICKUPS[pickup.type].color);
       playSound("pickup", pickup);
-      if (actor === game.player) announce(PICKUPS[pickup.type].label + "!");
+      if (actor === game.player || actor.remote) announce(PICKUPS[pickup.type].label + "!", actor);
       break;
     }
   }

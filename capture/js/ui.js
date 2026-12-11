@@ -1,10 +1,12 @@
 // --- ИНТЕРФЕЙС: меню, пауза, итоги, счёт, всплывающие сообщения ---
 import { DEFAULT_STATUS, HULLS, HULL_IDS } from "./config.js";
 import { game } from "./state.js";
+import { recordEvent } from "./effects.js";
 import { MODES, MODE_IDS } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MISSIONS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
+import * as net from "./net.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
@@ -28,6 +30,8 @@ export const dom = {
   worldStars: $("worldStars"),
   missionList: $("missionList"),
   missionBrief: $("missionBrief"),
+  squadPanel: $("squadPanel"),
+  netRoom: $("netRoom"),
   squadOptions: [...document.querySelectorAll(".squad-option")],
   squadLobby: $("squadLobby"),
   squadSlots: $("squadSlots"),
@@ -66,7 +70,14 @@ export function setStatus(message) {
   dom.gameStatus.textContent = message;
 }
 
-export function announce(message) {
+// forActor — сообщение лично этому танку («тебя подбили»): у других не показываем.
+// В сетевой игре хост пересылает сообщения гостям (личные — только адресату).
+export function announce(message, forActor) {
+  if (forActor && forActor !== game.player) {
+    if (forActor.remote) recordEvent(["say", message, forActor.netId]);
+    return;
+  }
+  if (!forActor) recordEvent(["say", message]);
   setStatus(message);
   game.announceTimer = 3;
   if (message && message !== DEFAULT_STATUS) showToast(message);
@@ -132,15 +143,37 @@ export function initMenu() {
   }
   for (const option of dom.squadOptions) {
     option.addEventListener("click", () => {
+      if (net.inRoom()) return; // из комнаты сначала выйти
       squad.mode = option.dataset.squad;
       renderSquad();
     });
   }
   dom.playerName.addEventListener("input", renderSquad);
-  for (const tab of dom.menuTabs) tab.addEventListener("click", () => setMenuTab(tab.dataset.tab));
-  dom.modeSelect.addEventListener("change", () => refreshMenuDetails());
-  dom.hullSelect.addEventListener("change", () => refreshMenuDetails());
-  dom.weaponSelect.addEventListener("change", () => refreshMenuDetails());
+  for (const tab of dom.menuTabs) {
+    tab.addEventListener("click", () => {
+      if (!net.isGuest()) setMenuTab(tab.dataset.tab);
+    });
+  }
+  dom.modeSelect.addEventListener("change", () => {
+    refreshMenuDetails();
+    renderSquad();
+  });
+  dom.lineupSelect.addEventListener("change", renderSquad);
+  dom.difficultySelect.addEventListener("change", renderSquad);
+  dom.hullSelect.addEventListener("change", () => {
+    refreshMenuDetails();
+    loadoutListener();
+  });
+  dom.weaponSelect.addEventListener("change", () => {
+    refreshMenuDetails();
+    loadoutListener();
+  });
+}
+
+let loadoutListener = () => {};
+// main.js: гость сообщает хосту новое снаряжение.
+export function onLoadoutChange(handler) {
+  loadoutListener = handler;
 }
 
 function cleanName(value) {
@@ -167,41 +200,251 @@ export function readMenuSettings() {
   return settings;
 }
 
-// --- Отряд ---
+// --- Отряд и сетевая комната ---
+const plural = (count, one, few, many) => {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+};
+
+function friendsInRoom() {
+  return net.inRoom() ? net.net.room.players.length - 1 : 0;
+}
+
 function squadSummary() {
-  const party = partyOf({ squad });
-  if (party.mode === "solo") return "Один";
-  return party.bots ? "Ты + " + party.bots + " " + (party.bots === 1 ? "бот" : "бота") : "Ты";
+  if (squad.mode === "solo" && !net.inRoom()) return "Один";
+  const friends = friendsInRoom();
+  const bots = Math.max(0, squad.slots.filter((slot) => slot === "bot").length);
+  const parts = ["Ты"];
+  if (friends) parts.push(friends + " " + plural(friends, "друг", "друга", "друзей"));
+  if (bots) parts.push(bots + " " + plural(bots, "бот", "бота", "ботов"));
+  return parts.join(" + ");
+}
+
+// Настройки лобби, которые хост рассылает гостям.
+function lobbySettings() {
+  return {
+    tab: menuTab,
+    mission: selectedMission,
+    mode: dom.modeSelect.value,
+    lineup: dom.lineupSelect.value,
+    difficulty: dom.difficultySelect.value,
+    slots: squad.slots.slice()
+  };
+}
+
+// Сколько мест в комнате: в кампании — ты и места «для друга», в свободном бою — все места состава.
+function lobbySeats() {
+  if (menuTab === "campaign") return 1 + squad.slots.filter((slot) => slot === "open").length;
+  const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+  return Math.min(8, mode.roster(dom.lineupSelect.value).length);
+}
+
+export function createRoomFromMenu() {
+  squad.mode = "friends";
+  net.createRoom(cleanName(dom.playerName.value), lobbySeats(), lobbySettings());
+  renderSquad();
+}
+
+export function joinRoomFromMenu(code, token) {
+  squad.mode = "friends";
+  net.joinRoom(code, cleanName(dom.playerName.value), token);
+  renderSquad();
+}
+
+let lastLobby = "";
+function syncLobby() {
+  if (!net.isHost()) {
+    lastLobby = "";
+    return;
+  }
+  const seats = lobbySeats();
+  const settings = lobbySettings();
+  const key = JSON.stringify([seats, settings]);
+  if (key === lastLobby) return;
+  lastLobby = key;
+  net.setLobby(seats, settings);
+}
+
+// Гость: меню показывает то, что выбрал хост.
+export function applyRoomSettings(room) {
+  if (!room || room.host === room.you) return;
+  const settings = room.settings || {};
+  if (settings.tab === "campaign" || settings.tab === "versus") menuTab = settings.tab;
+  if (MISSIONS.some((mission) => mission.id === settings.mission)) selectedMission = settings.mission;
+  if (MODES[settings.mode]) dom.modeSelect.value = settings.mode;
+  refreshMenuDetails(settings.lineup);
+  if (settings.difficulty) dom.difficultySelect.value = settings.difficulty;
+  if (Array.isArray(settings.slots)) {
+    squad.slots = Array.from({ length: PARTY_SIZE - 1 }, (_, index) => (settings.slots[index] === "bot" ? "bot" : "open"));
+  }
+  squad.mode = "friends";
+}
+
+function myRoomPlayer() {
+  return net.inRoom() ? net.net.room.players.find((player) => player.id === net.net.you) : null;
+}
+
+function button(text, className, onClick, disabled = false) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.className = className;
+  element.textContent = text;
+  element.disabled = disabled;
+  element.addEventListener("click", onClick);
+  return element;
+}
+
+function renderNetRoom() {
+  const room = net.net.room;
+  const status = net.net.status;
+  if (!room) {
+    const input = document.createElement("input");
+    input.className = "net-code";
+    input.maxLength = 5;
+    input.placeholder = "КОД";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", "Код комнаты");
+    input.addEventListener("input", () => {
+      input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && input.value.length === 5) joinRoomFromMenu(input.value);
+    });
+    const busy = status === "connecting";
+    const row = document.createElement("div");
+    row.className = "net-row";
+    row.append(
+      button(busy ? "Подключаюсь…" : "Создать комнату", "net-button primary", createRoomFromMenu, busy),
+      input,
+      button("Войти", "net-button", () => input.value.length === 5 && joinRoomFromMenu(input.value), busy)
+    );
+    dom.netRoom.replaceChildren(row);
+    return;
+  }
+  const code = document.createElement("span");
+  code.className = "net-room-code";
+  code.textContent = room.room;
+  const label = document.createElement("span");
+  label.className = "net-room-label";
+  label.textContent = status === "reconnecting" ? "Восстанавливаю связь…" : "Комната";
+  const copy = button("Ссылка", "net-button", async () => {
+    const url = location.origin + location.pathname + "?room=" + room.room;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Ссылка скопирована");
+    } catch (error) {
+      showToast("Код комнаты: " + room.room);
+    }
+  });
+  const leave = button("Выйти", "net-button", () => net.leaveRoom());
+  const row = document.createElement("div");
+  row.className = "net-row";
+  row.append(label, code, copy, leave);
+  dom.netRoom.replaceChildren(row);
+}
+
+function teamBadge(player, room) {
+  const mode = MODES[(room.settings || {}).mode] || MODES.ffa;
+  if ((room.settings || {}).tab !== "versus" || !mode.teamBased) return null;
+  const team = player.team === 1 ? 1 : 0;
+  const mine = player.id === room.you;
+  const canChange = (mine || room.host === room.you) && room.phase === "lobby";
+  const badge = button(team === 0 ? "Синие" : "Красные", "team-badge team-" + team, () => {
+    net.setTeam(team === 0 ? 1 : 0, player.id);
+  }, !canChange);
+  badge.title = canChange ? "Сменить команду" : "";
+  return badge;
 }
 
 function renderSquad() {
+  const room = net.net.room;
+  if (room) squad.mode = "friends";
   for (const option of dom.squadOptions) {
     const active = option.dataset.squad === squad.mode;
     option.classList.toggle("active", active);
     option.setAttribute("aria-checked", String(active));
+    option.disabled = Boolean(room) && !active;
   }
   dom.squadLobby.hidden = squad.mode !== "friends";
   if (squad.mode !== "friends") return;
-  const you = document.createElement("div");
-  you.className = "squad-slot you";
-  you.textContent = "★ " + cleanName(dom.playerName.value);
-  const slots = squad.slots.map((slot, index) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "squad-slot " + slot;
-    button.textContent = slot === "bot" ? "Бот-напарник" : "Место для друга";
-    button.title = "Нажми, чтобы поменять";
-    button.addEventListener("click", () => {
-      squad.slots[index] = slot === "bot" ? "open" : "bot";
-      renderSquad();
+  renderNetRoom();
+  const campaign = menuTab === "campaign";
+  const host = !room || room.host === room.you;
+  const tiles = [];
+  if (!room) {
+    const you = document.createElement("div");
+    you.className = "squad-slot you";
+    you.textContent = "★ " + cleanName(dom.playerName.value);
+    tiles.push(you);
+  } else {
+    for (const player of room.players) {
+      const tile = document.createElement("div");
+      tile.className = "squad-slot player" + (player.id === room.you ? " you" : "") + (player.away ? " away" : "");
+      const name = document.createElement("span");
+      name.className = "slot-name";
+      name.textContent = (player.id === room.host ? "★ " : "") + player.name;
+      tile.title = player.away ? "Нет связи — ждём" : player.ready ? "Готов" : "";
+      tile.append(name);
+      const mark = document.createElement("span");
+      mark.className = "slot-mark";
+      mark.textContent = player.away ? "…" : player.id !== room.host && player.ready ? "✓" : "";
+      tile.append(mark);
+      const badge = teamBadge(player, room);
+      if (badge) tile.append(badge);
+      if (host && player.id !== room.you) {
+        const kick = button("✕", "slot-kick", () => net.kick(player.id));
+        kick.title = "Выгнать";
+        tile.append(kick);
+      }
+      tiles.push(tile);
+    }
+  }
+  if (campaign) {
+    // Места «для друга» занимают вошедшие друзья, остальные — бот или свободно.
+    let friendsLeft = friendsInRoom();
+    squad.slots.forEach((slot, index) => {
+      if (slot === "open" && friendsLeft > 0) {
+        friendsLeft -= 1;
+        return;
+      }
+      const tile = button(slot === "bot" ? "Бот-напарник" : room ? "Ждём друга" : "Место для друга", "squad-slot " + slot, () => {
+        squad.slots[index] = slot === "bot" ? "open" : "bot";
+        renderSquad();
+      }, !host || (room && room.phase !== "lobby"));
+      tile.title = host ? "Нажми, чтобы поменять" : "";
+      tiles.push(tile);
     });
-    return button;
-  });
-  dom.squadSlots.replaceChildren(you, ...slots);
-  const party = partyOf({ squad });
+  }
+  dom.squadSlots.replaceChildren(...tiles);
+  dom.squadSlots.classList.toggle("versus", !campaign);
+  dom.squadNote.textContent = squadNote(room, campaign);
+  syncLobby();
+}
+
+function squadNote(room, campaign) {
+  const party = partyOf({ squad, netHumans: Array.from({ length: friendsInRoom() }) });
   const tougher = Math.round((party.scale - 1) * 100);
-  dom.squadNote.textContent = "Друзья подключатся, когда появится сетевая игра. Пока место можно отдать боту-напарнику. " +
-    "В отряде танков: " + party.size + (tougher ? " · враги крепче на " + tougher + "%" : "") + ".";
+  const strength = campaign ? "В отряде танков: " + party.size + (tougher ? " · враги крепче на " + tougher + "%" : "") + "." : "";
+  if (net.net.error && !room) return net.net.error;
+  if (!room) {
+    return "Создай комнату и отправь код друзьям — или введи код, который прислал друг. " +
+      (campaign ? "Свободное место можно отдать боту-напарнику. " + strength : "Места без друзей займут боты.");
+  }
+  const guests = room.players.filter((player) => player.id !== room.host);
+  const ready = guests.filter((player) => player.ready).length;
+  if (room.host === room.you) {
+    const who = guests.length ? "Готовы: " + ready + " из " + guests.length + ". " : "Отправь друзьям код или ссылку. ";
+    return who + (room.phase === "playing" ? "Бой идёт. " : "Начни, когда все готовы. ") + strength;
+  }
+  const settings = room.settings || {};
+  const what = settings.tab === "versus"
+    ? (MODES[settings.mode] || MODES.ffa).label
+    : "Кампания · " + ((MISSIONS.find((mission) => mission.id === settings.mission) || {}).title || "");
+  return "Хост выбрал: " + what + ". " + (room.phase === "playing" ? "Бой идёт — подключаемся…" : "Нажми «Я готов».");
 }
 
 // --- Кампания в меню ---
@@ -218,7 +461,7 @@ function renderCampaign() {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "mission-card" + (mission.id === selectedMission ? " selected" : "") + (mission.boss ? " boss" : "");
-    card.disabled = !unlocked;
+    card.disabled = !unlocked || net.isGuest(); // в комнате миссию выбирает хост
     card.setAttribute("aria-pressed", String(mission.id === selectedMission));
     const number = document.createElement("span");
     number.className = "mission-number";
@@ -271,14 +514,38 @@ export function setMenuTab(tab) {
   const campaign = menuTab === "campaign";
   dom.campaignPanel.hidden = !campaign;
   for (const element of dom.menuForm.querySelectorAll(".versus-only")) element.hidden = campaign;
+  const guest = net.isGuest();
+  for (const button of dom.menuTabs) button.disabled = guest && button.dataset.tab !== menuTab;
+  for (const select of [dom.modeSelect, dom.lineupSelect, dom.difficultySelect]) select.disabled = guest;
   if (overlayKind === "menu") {
     dom.title.textContent = campaign ? "Кампания" : "Новый бой";
-    dom.copy.textContent = campaign
-      ? "Проходи миссии мира «Лес» по порядку. Нажми на миссию, чтобы узнать её историю."
-      : "Выбери режим, корпус и пушку. Остальные места займут боты.";
-    dom.primaryButton.textContent = campaign ? "Начать миссию" : "В бой";
+    dom.copy.textContent = guest
+      ? "Ты в комнате друга: миссию и режим выбирает хост. Корпус и пушку выбери сам."
+      : campaign
+        ? "Проходи миссии мира «Лес» по порядку. Нажми на миссию, чтобы узнать её историю."
+        : "Выбери режим, корпус и пушку. Остальные места займут боты.";
+    dom.primaryButton.textContent = primaryLabel(campaign ? "Начать миссию" : "В бой");
+    dom.primaryButton.disabled = false;
   }
   if (campaign) renderCampaign();
+  else renderSquad();
+}
+
+// В комнате гость не начинает бой, а отмечается «готов».
+function primaryLabel(normal) {
+  if (!net.isGuest()) return normal;
+  const me = myRoomPlayer();
+  return me && me.ready ? "Не готов" : "Я готов";
+}
+
+// Меню перерисовать после изменения комнаты.
+export function refreshMenu() {
+  if (overlayKind === "menu" && !dom.overlay.hidden) setMenuTab(menuTab);
+  else renderSquad();
+}
+
+export function currentSquad() {
+  return { mode: squad.mode, slots: squad.slots.slice() };
 }
 
 export function selectMission(missionId) {
@@ -292,6 +559,8 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.copy.textContent = copy;
   dom.menuForm.hidden = kind !== "menu";
   dom.menuTabs[0].parentElement.hidden = kind !== "menu";
+  dom.squadPanel.hidden = kind !== "menu";
+  dom.primaryButton.disabled = false;
   dom.campaignPanel.hidden = kind !== "menu" || menuTab !== "campaign";
   dom.resultTable.hidden = kind !== "result";
   dom.missionStars.hidden = kind !== "mission-result";
@@ -318,7 +587,7 @@ function showMissionStory() {
   const number = world.missions.findIndex((candidate) => candidate.id === mission.id) + 1;
   const where = "Мир " + (WORLDS.indexOf(world) + 1) + " · " + world.title + " · " +
     (mission.boss ? "Босс мира" : "Миссия " + number + " из " + world.missions.length);
-  showOverlay("mission-story", mission.title, where, "Начать миссию", "Назад");
+  showOverlay("mission-story", mission.title, where, primaryLabel("Начать миссию"), "Назад");
   const story = (mission.story || []).map((text) => {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
@@ -365,8 +634,10 @@ export function showMissionResult(info) {
   const title = info.success ? "Миссия выполнена!" : "Миссия провалена";
   const copy = info.reason + " · Время " + info.time + " · Подбито врагов: " + info.kills;
   const primary = info.success ? (info.nextId ? "Следующая миссия" : "К миссиям") : "Ещё раз";
-  showOverlay("mission-result", title, copy, primary, "В меню");
-  dom.retryButton.hidden = !info.success;
+  const guest = net.isGuest();
+  showOverlay("mission-result", title, copy, guest ? "Ждём хоста…" : primary, "В меню");
+  dom.primaryButton.disabled = guest;
+  dom.retryButton.hidden = !info.success || guest;
   dom.missionStars.replaceChildren(...info.stars.map((earned, index) => {
     const item = document.createElement("li");
     item.className = earned ? "earned" : "";
@@ -382,6 +653,12 @@ export function showMissionResult(info) {
 }
 
 export function showPause() {
+  if (net.inRoom()) {
+    // Сетевой бой не останавливается: это меню поверх игры.
+    showOverlay("pause", "Меню", "Бой идёт дальше — остальные играют.", "Продолжить",
+      net.isHost() ? "Закончить бой для всех" : "Выйти из комнаты");
+    return;
+  }
   showOverlay("pause", "Пауза", "Бой стоит на месте.", "Продолжить", "Выйти в меню");
 }
 
@@ -417,7 +694,9 @@ export function showResult() {
       row.append(name, kills, deaths);
       return row;
     }));
-  showOverlay("result", title, copy, "Ещё раз", "В меню");
+  const guest = net.isGuest();
+  showOverlay("result", title, copy, guest ? "Ждём хоста…" : "Ещё раз", "В меню");
+  dom.primaryButton.disabled = guest;
 }
 
 // --- Счёт ---

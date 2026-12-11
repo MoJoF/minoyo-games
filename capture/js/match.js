@@ -7,7 +7,7 @@ import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { createBrain, updateBot } from "./ai.js";
 import { applyControls, createPickups, placeActor, updateActorTimers, updateBullets, updatePickups } from "./combat.js";
 import { createGuardian, updateCompanion, updateDiamond, updateGuardian } from "./pve.js";
-import { updateEffects } from "./effects.js";
+import { recordEvent, updateEffects } from "./effects.js";
 import { playSound } from "./sound.js";
 import { announce, setStatus, showResult, updateHud, renderScoreboard } from "./ui.js";
 
@@ -62,6 +62,40 @@ function nextTeamBotIndex(counts, team) {
   return value;
 }
 
+// Сетевая игра: хост и друзья садятся на места своих команд вместо ботов.
+// settings.netTeam — команда хоста, settings.netHumans — друзья ({ id, name, team, hull, weapon }).
+function seatHumans(roster, settings, modeDef) {
+  const humans = settings.netHumans || [];
+  if (!humans.length && settings.netTeam === undefined) return;
+  const taken = new Set();
+  const pick = (team) => {
+    let index = roster.findIndex((slot, at) => !taken.has(at) && (!modeDef.teamBased || slot.team === team));
+    if (index < 0) index = roster.findIndex((slot, at) => !taken.has(at));
+    if (index >= 0) taken.add(index);
+    return index;
+  };
+  const hostSlot = pick(settings.netTeam || 0);
+  for (const slot of roster) slot.isBot = true;
+  if (hostSlot >= 0) roster[hostSlot].isBot = false;
+  for (const human of humans) {
+    const index = pick(human.team || 0);
+    if (index < 0) break;
+    roster[index].isBot = false;
+    roster[index].human = human;
+  }
+}
+
+// Друг вошёл посреди свободного боя: занимает танк бота своей команды.
+export function claimBotForHuman(human) {
+  const teamBased = game.modeDef.teamBased;
+  const bot = game.actors.find((actor) => actor.isBot && actor.kind === "tank" && (!teamBased || actor.team === (human.team || 0)))
+    || game.actors.find((actor) => actor.isBot && actor.kind === "tank");
+  if (!bot) return null;
+  Object.assign(bot, { isBot: false, ai: null, human: true, remote: human.id, name: human.name });
+  if (!teamBased && game.teams[bot.team]) game.teams[bot.team].name = human.name;
+  return bot;
+}
+
 export function startMatch(settings) {
   resetGameState();
   const modeDef = MODES[settings.mode] || MODES.ffa;
@@ -76,29 +110,33 @@ export function startMatch(settings) {
     name: modeDef.teamBased ? TEAM_NAMES[index] : "",
     palette: PALETTE[index % PALETTE.length]
   }));
+  seatHumans(roster, settings, modeDef);
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   let botIndex = 0;
   const teamBotCounts = new Map();
   game.actors = roster.map((slot, index) => {
-    const isPlayer = !slot.isBot;
+    const isPlayer = !slot.isBot && !slot.human;
+    const human = slot.human;
     const actor = createActor({
-      id: isPlayer ? "player" : "bot-" + index,
-      name: isPlayer ? settings.name : names[botIndex % names.length],
+      id: isPlayer ? "player" : human ? "net-" + human.id : "bot-" + index,
+      name: isPlayer ? settings.name : human ? human.name : names[botIndex % names.length],
       isBot: slot.isBot,
       team: slot.team,
       paletteIndex: slot.team,
-      hullId: isPlayer ? settings.hull : randomOf(HULL_IDS),
-      weaponId: isPlayer ? settings.weapon : randomOf(WEAPON_IDS),
+      hullId: isPlayer ? settings.hull : human ? human.hull || "medium" : randomOf(HULL_IDS),
+      weaponId: isPlayer ? settings.weapon : human ? human.weapon || "smoke" : randomOf(WEAPON_IDS),
       difficulty: settings.difficulty,
       botIndex: slot.isBot ? nextTeamBotIndex(teamBotCounts, slot.team) : 0
     });
     if (slot.isBot) botIndex += 1;
+    if (isPlayer || human) actor.human = true;
+    if (human) actor.remote = human.id;
     return actor;
   });
   for (const team of game.teams) {
     if (!modeDef.teamBased) team.name = game.actors.find((actor) => actor.team === team.index).name;
   }
-  game.player = game.actors.find((actor) => !actor.isBot);
+  game.player = game.actors.find((actor) => !actor.isBot && !actor.remote);
   game.scores = game.teams.map(() => 0);
 
   const map = game.map;
@@ -177,6 +215,7 @@ function checkVictory() {
 function finishMatch(winnerTeam) {
   game.phase = "finished";
   game.winnerTeam = winnerTeam;
+  recordEvent(["matchResult", { winnerTeam }]); // гостям сетевой игры
   const won = winnerTeam !== null && game.player && game.player.team === winnerTeam;
   playSound(won ? "victory" : "defeat");
   updateHud();
