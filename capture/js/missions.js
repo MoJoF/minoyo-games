@@ -25,7 +25,8 @@ export const CAST = {
   ezh: "Ёж",       // союзный экипаж, появляется в «Трёх полянах»
   strizh: "Стриж", // союзный экипаж, появляется в «Трёх полянах»
   soyka: "Сойка",  // проводница из каньонов, мир «Пустыня»
-  buryi: "Бурый"   // старый полярник на тягаче, знает перевал; мир «Зима»
+  buryi: "Бурый",  // старый полярник на тягаче, знает перевал; мир «Зима»
+  tikhon: "Тихон"  // фонарщик городка Звонец, зажигает огни; мир «Рождество»
 };
 
 // --- Генератор лесной карты ---
@@ -1663,6 +1664,450 @@ const blizzard = {
   ]
 };
 
+// --- Мир 4: Рождество ---
+// Ночь перед Рождеством в горном городке Звонец — на дороге к заводу. «Кронверк» погасил огни и растащил
+// подарки. Всё как в «Зиме» (снег, лёд, сугробы), но ночью: видно то, что освещено — фары отряда, фонари
+// вдоль дорог, окна домов, гирлянды и ёлки. Враги тоже видят недалеко (NIGHT_SIGHT в ai.js).
+// Новое: снеговики-турели, цель «собрать подарки» (gather), босс — бронесани «Бубенец» на кольце.
+const FESTIVE_THEME = { ...WINTER_THEME, festive: true, night: true };
+
+// Праздничная карта: зимняя плюс фонари вдоль дорог (с гирляндами между ними), большие ёлки (bigTrees),
+// снеговики и подарки у домов (только картинка).
+function festiveMap(spec) {
+  const bigTrees = spec.bigTrees || [];
+  const map = winterMap({ ...spec, clear: [...(spec.clear || []), ...bigTrees.map((tree) => ({ x: tree.x, y: tree.y, r: tree.size }))] });
+  map.theme = FESTIVE_THEME;
+  for (const tree of bigTrees) {
+    map.walls.push({ x: tree.x - tree.size / 2, y: tree.y - tree.size / 2, w: tree.size, h: tree.size, kind: "xmasTree" });
+  }
+  const random = makeRandom((spec.seed || 1) * 7 + 3);
+  const solid = map.walls.filter((wall) => wall.kind !== "tree");
+  const blocked = (x, y) => solid.some((wall) => x > wall.x - 24 && x < wall.x + wall.w + 24 && y > wall.y - 24 && y < wall.y + wall.h + 24) ||
+    map.rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 10);
+  // Фонари по обе стороны дороги через одного; гирлянда — от фонаря к следующему, через дорогу
+  const lamps = [];
+  const garlands = [];
+  map.roads.forEach((road, index) => {
+    let previous = null;
+    let side = index % 2 ? 1 : -1;
+    let travelled = 120;
+    for (let k = 1; k < road.path.length; k += 1) {
+      const a = road.path[k - 1];
+      const b = road.path[k];
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      travelled += length;
+      if (travelled < 230) continue;
+      travelled = 0;
+      const nx = -(b.y - a.y) / length;
+      const ny = (b.x - a.x) / length;
+      const offset = road.width / 2 + 16;
+      const lamp = { x: b.x + nx * offset * side, y: b.y + ny * offset * side, tone: random() };
+      side = -side;
+      if (lamp.x < 20 || lamp.y < 20 || lamp.x > map.width - 20 || lamp.y > map.height - 20 || blocked(lamp.x, lamp.y)) {
+        previous = null;
+        continue;
+      }
+      lamps.push(lamp);
+      if (previous) garlands.push({ a: previous, b: lamp, seed: random() });
+      previous = lamp;
+    }
+  });
+  for (const extra of spec.garlands || []) garlands.push({ a: extra.a, b: extra.b, seed: random() });
+  map.lamps = lamps;
+  map.garlands = garlands;
+  // Подарки у дверей домов и снеговики
+  for (const house of spec.houses || []) {
+    map.decor.push({ x: house.x + house.w / 2 + (random() - 0.5) * house.w * 0.6, y: house.y + house.h + 18, size: 14, kind: "gifts", tone: random() });
+  }
+  for (const man of spec.snowmen || []) map.decor.push({ x: man.x, y: man.y, size: 18, kind: "snowman", tone: random() });
+  return map;
+}
+
+// Кольцо пути «Бубенца»: замкнутый эллипс из точек.
+function ringTrack(cx, cy, rx, ry, count = 64) {
+  const points = [];
+  for (let index = 0; index < count; index += 1) {
+    const angle = index * Math.PI * 2 / count;
+    points.push(p(Math.round(cx + Math.cos(angle) * rx), Math.round(cy + Math.sin(angle) * ry)));
+  }
+  return points;
+}
+
+// 1. Сочельник: окраина → замёрзшая речка → Нижняя улица → площадь с большой ёлкой.
+const christmasEve = {
+  id: "xmas-1",
+  title: "Сочельник",
+  brief: "Проведи отряд через ночной Звонец: окраина, речка, Нижняя улица и площадь с большой ёлкой. Снеговики на улицах — это турели. В темноте видно только то, что освещено: держись фонарей.",
+  story: [
+    "Праздничная история в стороне от главной войны. Сочельник, отряд заезжает в горный городок Звонец — а город тёмен: «Кронверк» занял улицы и погасил все огни.",
+    "У окраины отряд встречает фонарщик Тихон. «Пробьёмся к площади — зажгу ёлку, и люди выйдут из домов», — обещает он."
+  ],
+  storyAfter: "Ёлка на площади снова горит! Но к ярмарке уже стягиваются машины «Кронверка» — они хотят её свалить.",
+  lives: 4,
+  star3: { type: "time", value: 450 },
+  map: festiveMap({
+    id: "xmas-1", label: "Звонец", width: 4200, height: 2400, seed: 307, density: 0.4,
+    clear: [
+      { x: 250, y: 1250, r: 260 }, { x: 3300, y: 1200, r: 430 }, { x: 2100, y: 1200, r: 260 }, { x: 900, y: 300, r: 260 },
+      { x: 3300, y: 300, r: 220 }
+    ],
+    roads: [
+      { width: 150, path: [p(0, 1250), p(600, 1230), p(1150, 1200), p(1700, 1180), p(2300, 1200), p(2900, 1210), p(3300, 1200), p(4200, 1180)] },
+      { width: 120, path: [p(3300, 1200), p(3300, 750), p(3300, 420)] },
+      { width: 120, path: [p(3300, 1200), p(3250, 1800), p(3300, 2400)] },
+      { width: 110, path: [p(600, 1230), p(700, 700), p(900, 330)] }
+    ],
+    rivers: [{ width: 120, path: [p(1250, 0), p(1180, 600), p(1220, 1200), p(1150, 1800), p(1250, 2400)] }],
+    bigTrees: [{ x: 3300, y: 1200, size: 96 }],
+    houses: [
+      { x: 1650, y: 1010, w: 100, h: 70 }, { x: 1900, y: 1000, w: 90, h: 80 }, { x: 2200, y: 1015, w: 100, h: 70 }, { x: 2480, y: 1005, w: 90, h: 75 },
+      { x: 1700, y: 1330, w: 100, h: 70 }, { x: 1980, y: 1340, w: 90, h: 75 }, { x: 2300, y: 1330, w: 100, h: 70 }, { x: 2560, y: 1335, w: 90, h: 70 },
+      { x: 2950, y: 850, w: 110, h: 80 }, { x: 3600, y: 850, w: 110, h: 80 }, { x: 2950, y: 1480, w: 110, h: 80 }, { x: 3620, y: 1500, w: 100, h: 80 },
+      { x: 3235, y: 220, w: 130, h: 110 }, { x: 790, y: 170, w: 100, h: 70 }, { x: 1010, y: 330, w: 90, h: 70 }
+    ],
+    covers: [
+      { x: 900, y: 1120, w: 60, h: 24 }, { x: 980, y: 1320, w: 24, h: 60 }, { x: 1850, y: 1250, w: 24, h: 60 }, { x: 2150, y: 1120, w: 60, h: 24 },
+      { x: 2750, y: 1150, w: 24, h: 60 }, { x: 3050, y: 1300, w: 60, h: 24 }, { x: 3550, y: 1100, w: 60, h: 24 }
+    ],
+    drifts: [
+      { x: 700, y: 1900, rx: 360, ry: 200 }, { x: 2000, y: 2000, rx: 420, ry: 220 }, { x: 2200, y: 420, rx: 380, ry: 200 },
+      { x: 3900, y: 2000, rx: 260, ry: 220 }, { x: 3900, y: 400, rx: 260, ry: 200 }
+    ],
+    ice: [{ x: 2700, y: 1800, rx: 200, ry: 120 }],
+    snowmen: [{ x: 450, y: 1450 }, { x: 2050, y: 1470 }, { x: 3050, y: 1050 }, { x: 3550, y: 1390 }],
+    pickups: [p(1150, 1200), p(2100, 1200), p(3300, 1500), p(3300, 700)]
+  }),
+  start: p(250, 1250),
+  respawn: [p(250, 1250)],
+  allies: [{ x: 300, y: 1400, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
+  objective: { type: "eliminate" },
+  messages: [
+    { at: 0.6, text: "Миссия: очисти Звонец от машин «Кронверка»" },
+    { at: 5, from: CAST.tikhon, text: "Темно, хоть глаз выколи. Фары не гаси и держись фонарей — в темноте враг тебя тоже не видит" },
+    { at: 18, from: CAST.gaika, text: "Снеговики на улицах — переделанные турели. Не подъезжай вплотную: у них дробь" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("scout", 900, 1150, "guard", 420), e("trooper", 950, 1300, "guard", 420), e("snowman", 1000, 1020)] },
+    { zone: { x: 1000, y: 1220, r: 240 }, from: CAST.tikhon, text: "Над речкой жужжит — дроны!", enemies: [e("drone", 1100, 300), e("drone", 1300, 350)] },
+    { at: 0, enemies: [
+      e("trooper", 1800, 1180, "guard", 420), e("shotgun", 2100, 1120, "guard", 300), e("snowman", 2200, 1450), e("torcher", 2400, 1250, "guard", 360),
+      e("tesla", 2550, 1180, "guard", 420)
+    ] },
+    { zone: { x: 1550, y: 1200, r: 240 }, checkpoint: p(1300, 1220), from: CAST.bor, text: "Нижняя улица. Под окнами светло — там тебя видно", enemies: [] },
+    { at: 0, enemies: [
+      e("snowman", 3000, 1200), e("snowman", 3600, 1200), e("heavy", 3300, 950, "guard", 420), e("mortar", 3300, 520, "guard", 420),
+      e("trooper", 3500, 1320, "guard", 420), e("sniperIce", 3750, 1000, "guard", 620)
+    ] },
+    { zone: { x: 2800, y: 1200, r: 240 }, checkpoint: p(2500, 1200), from: CAST.tikhon, text: "Площадь! Ёлку не задень — после боя зажжём", enemies: [] },
+    { afterClear: true, delay: 2, from: CAST.bor, text: "С восточной дороги последние! И дроны с ними", enemies: [
+      e("heavy", 4100, 1100, "hunt"), e("scout", 4100, 1300, "hunt"), e("drone", 4100, 400), e("drone", 4100, 2000)
+    ] }
+  ]
+};
+
+// 2. Ярмарка: удержать большую ёлку на площади 3 минуты. Враги идут по четырём улицам.
+const fair = {
+  id: "xmas-2",
+  title: "Ярмарка",
+  brief: "Удержи большую ёлку на ярмарочной площади 3 минуты. Машины «Кронверка» идут по четырём улицам, чтобы её свалить. Ночью видно недалеко — слушай рацию.",
+  story: [
+    "На площади зажглась ёлка, и Звонец ожил: открылась ярмарка, захлопали двери, кто-то заиграл на гармони.",
+    "«Кронверку» это не по нраву. Гайка перехватил приказ: свалить ёлку и разогнать ярмарку. Тихон остаётся у ёлки с огнемётом — «пусть только сунутся»."
+  ],
+  storyAfter: "Ёлка устояла. Но пока мы держали площадь, машины вынесли из домов все подарки — мешки разбросаны по всему городу.",
+  lives: 4,
+  star3: { type: "health", value: 0.5, label: "Ёлка цела больше чем наполовину" },
+  map: festiveMap({
+    id: "xmas-2", label: "Ярмарочная площадь", width: 3400, height: 2800, seed: 311, density: 0.42,
+    clear: [{ x: 1700, y: 1400, r: 500 }, { x: 300, y: 300, r: 220 }, { x: 3000, y: 450, r: 240 }, { x: 3000, y: 2400, r: 220 }],
+    roads: [
+      { width: 120, path: [p(1700, 0), p(1680, 700), p(1700, 1250)] },
+      { width: 120, path: [p(1700, 2800), p(1720, 2100), p(1700, 1550)] },
+      { width: 120, path: [p(0, 1450), p(800, 1400), p(1550, 1400)] },
+      { width: 120, path: [p(3400, 1350), p(2600, 1400), p(1850, 1400)] }
+    ],
+    rivers: [{ width: 110, path: [p(600, 0), p(650, 1400), p(550, 2800)] }],
+    houses: [
+      { x: 1380, y: 1130, w: 70, h: 50 }, { x: 1960, y: 1130, w: 70, h: 50 }, { x: 1330, y: 1610, w: 70, h: 50 }, { x: 1990, y: 1620, w: 70, h: 50 },
+      { x: 1250, y: 700, w: 100, h: 70 }, { x: 2150, y: 700, w: 100, h: 70 }, { x: 1200, y: 2100, w: 100, h: 70 }, { x: 2200, y: 2100, w: 100, h: 70 },
+      { x: 2700, y: 1100, w: 90, h: 70 }, { x: 2750, y: 1650, w: 90, h: 70 }, { x: 850, y: 1150, w: 90, h: 70 }, { x: 850, y: 1700, w: 90, h: 70 }
+    ],
+    covers: [
+      { x: 1500, y: 1250, w: 60, h: 24 }, { x: 1850, y: 1250, w: 60, h: 24 }, { x: 1500, y: 1560, w: 60, h: 24 }, { x: 1850, y: 1560, w: 60, h: 24 },
+      { x: 1420, y: 1400, w: 24, h: 60 }, { x: 1960, y: 1380, w: 24, h: 60 }
+    ],
+    drifts: [
+      { x: 400, y: 2300, rx: 300, ry: 220 }, { x: 2900, y: 2200, rx: 340, ry: 220 }, { x: 2700, y: 400, rx: 300, ry: 200 }, { x: 1100, y: 400, rx: 280, ry: 180 }
+    ],
+    snowmen: [{ x: 1580, y: 1170 }, { x: 1820, y: 1650 }, { x: 2350, y: 1500 }],
+    pickups: [p(1700, 900), p(1700, 1900), p(1100, 1400), p(2300, 1400)]
+  }),
+  start: p(1700, 1650),
+  respawn: [p(1700, 1650)],
+  allies: [{ x: 1580, y: 1560, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
+  objective: {
+    type: "defend", duration: 180, victory: "Ярмарка спасена!", lost: "Ёлка уничтожена — праздник сорван",
+    depot: { x: 1700, y: 1400, w: 100, h: 100, health: 60, label: "Ёлка", style: "xmasTree" }
+  },
+  messages: [
+    { at: 0.6, text: "Миссия: удержи ёлку на площади 3 минуты" },
+    { at: 5, from: CAST.tikhon, text: "Встаём у ёлки. Пусть подъезжают на свет — тут мы их и встретим" },
+    { at: 40, from: CAST.gaika, text: "Дроны охотятся за танками, не за ёлкой. Сбивай их подальше от площади" },
+    { at: 150, from: CAST.bor, text: "Полминуты! Держитесь!" }
+  ],
+  waves: [
+    { at: 8, every: 32, limit: 6, from: CAST.tikhon, text: "С севера идут!", enemies: [e("scout", 1700, 150, "siege"), e("trooper", 1650, 260, "siege")] },
+    { at: 18, every: 32, limit: 6, enemies: [e("trooper", 3250, 1350, "siege"), e("torcher", 3150, 1420, "siege")] },
+    { at: 28, every: 34, limit: 5, enemies: [e("shotgun", 1700, 2650, "siege"), e("scout", 1760, 2550, "siege")] },
+    { at: 40, every: 34, limit: 5, enemies: [e("trooper", 150, 1450, "siege"), e("ricochet", 250, 1380, "siege")] },
+    { at: 60, every: 45, limit: 3, text: "Дроны над крышами!", enemies: [e("drone", 300, 300), e("drone", 3100, 300), e("drone", 3100, 2500)] },
+    { at: 90, every: 50, limit: 2, from: CAST.bor, text: "Громилы с севера и юга!", enemies: [e("heavy", 1700, 100, "siege"), e("heavy", 1700, 2700, "siege")] },
+    { at: 120, text: "Мортирщики на крышах!", enemies: [e("mortar", 1250, 600, "siege"), e("mortar", 2200, 2250, "siege")] }
+  ]
+};
+
+// 3. Украденные подарки: собрать 8 мешков по дворам города. Каждый мешок — тревога у «Кронверка».
+const stolenGifts = {
+  id: "xmas-3",
+  title: "Украденные подарки",
+  brief: "Собери 8 мешков с подарками по дворам Звонца — они отмечены звёздами. Мешки сторожат, а за каждым взятым мешком «Кронверк» шлёт погоню.",
+  story: [
+    "Пока отряд держал ярмарку, машины «Кронверка» обошли дома и вынесли все подарки. Мешки бросили по дворам — видно, везли на завод, да не успели.",
+    "Тихон знает каждый двор: «Соберём всё до рассвета — и у каждого дома будет Рождество»."
+  ],
+  storyAfter: "Все подарки собраны! Тихон грузит их на сани: до хутора Ольховка за лесом — по ночной дороге, а там своих ждут дети.",
+  lives: 4,
+  star3: { type: "time", value: 480 },
+  map: festiveMap({
+    id: "xmas-3", label: "Дворы Звонца", width: 4000, height: 3000, seed: 317, density: 0.36,
+    clear: [
+      { x: 2000, y: 2800, r: 240 }, { x: 2000, y: 1500, r: 320 }, { x: 3400, y: 400, r: 220 }, { x: 300, y: 300, r: 220 }, { x: 3700, y: 2750, r: 220 }
+    ],
+    roads: [
+      { width: 130, path: [p(2000, 3000), p(2050, 2200), p(2000, 1500), p(1950, 800), p(2000, 0)] },
+      { width: 130, path: [p(0, 1500), p(900, 1480), p(2000, 1500), p(3000, 1520), p(4000, 1500)] },
+      { width: 110, path: [p(2050, 2300), p(1200, 2420), p(500, 2150)] },
+      { width: 110, path: [p(1950, 700), p(3000, 620), p(3500, 1000)] }
+    ],
+    bigTrees: [{ x: 2000, y: 1500, size: 90 }],
+    houses: [
+      { x: 900, y: 800, w: 100, h: 70 }, { x: 1200, y: 1050, w: 90, h: 70 }, { x: 700, y: 1100, w: 90, h: 70 },
+      { x: 2750, y: 900, w: 100, h: 70 }, { x: 3100, y: 1150, w: 90, h: 70 }, { x: 3330, y: 1080, w: 100, h: 70 },
+      { x: 800, y: 1850, w: 100, h: 70 }, { x: 1200, y: 2000, w: 90, h: 70 },
+      { x: 2750, y: 2050, w: 100, h: 70 }, { x: 3250, y: 2150, w: 90, h: 70 }, { x: 2900, y: 2450, w: 90, h: 70 },
+      { x: 3320, y: 260, w: 120, h: 90 }
+    ],
+    covers: [
+      { x: 1100, y: 1350, w: 60, h: 24 }, { x: 2600, y: 1350, w: 60, h: 24 }, { x: 2150, y: 2000, w: 24, h: 60 }, { x: 1800, y: 1000, w: 24, h: 60 },
+      { x: 3000, y: 1750, w: 60, h: 24 }, { x: 900, y: 2200, w: 60, h: 24 }
+    ],
+    drifts: [
+      { x: 500, y: 2700, rx: 320, ry: 200 }, { x: 3500, y: 1900, rx: 280, ry: 200 }, { x: 1400, y: 400, rx: 360, ry: 200 }, { x: 2600, y: 2700, rx: 300, ry: 180 }
+    ],
+    ice: [{ x: 1300, y: 1700, rx: 160, ry: 100 }],
+    snowmen: [{ x: 1000, y: 1000 }, { x: 2900, y: 1100 }, { x: 1000, y: 2050 }, { x: 3050, y: 2300 }],
+    pickups: [p(2000, 1250), p(900, 1480), p(3000, 1520), p(2050, 2300)]
+  }),
+  start: p(2000, 2800),
+  respawn: [p(2000, 2750)],
+  allies: [{ x: 2100, y: 2850, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
+  objective: {
+    type: "gather", label: "Мешки", item: "giftSack", victory: "Все подарки собраны!",
+    items: [p(600, 700), p(1350, 1250), p(3000, 700), p(3550, 1250), p(600, 2300), p(1350, 2250), p(3100, 1900), p(3500, 2600)]
+  },
+  messages: [
+    { at: 0.6, text: "Миссия: собери 8 мешков с подарками" },
+    { at: 5, from: CAST.tikhon, text: "Звёзды у края экрана — это мешки. Начни с ближних дворов" },
+    { at: 20, from: CAST.gaika, text: "Как возьмёшь мешок — «Кронверк» поднимет тревогу. Не стой на месте" }
+  ],
+  waves: [
+    { at: 0, enemies: [
+      e("trooper", 700, 800, "guard", 400), e("snowman", 1450, 1150), e("trooper", 3100, 700, "guard", 400), e("shotgun", 3450, 1300, "guard", 320),
+      e("scout", 700, 2250, "guard", 400), e("snowman", 1250, 2150), e("tesla", 3050, 1950, "guard", 420), e("heavy", 3450, 2550, "guard", 420),
+      e("snowman", 2900, 1650), e("trooper", 1250, 1500, "guard", 420)
+    ] },
+    { on: "gift:2", from: CAST.gaika, text: "Тревога! Погоня с севера", enemies: [e("scout", 2000, 150, "hunt"), e("torcher", 1950, 250, "hunt")] },
+    { on: "gift:4", text: "Дроны ищут вора!", enemies: [e("drone", 300, 300), e("drone", 3700, 300), e("drone", 3700, 2700)] },
+    { on: "gift:5", from: CAST.bor, text: "Громила вышел на главную улицу!", enemies: [e("heavy", 3900, 1500, "hunt"), e("trooper", 3850, 1400, "hunt")] },
+    { on: "gift:7", from: CAST.tikhon, text: "Последний мешок! Они бросили на нас всё", enemies: [
+      e("heavy", 100, 1500, "hunt"), e("ricochet", 150, 1400, "hunt"), e("mortar", 2000, 300, "guard", 600), e("drone", 2000, 100)
+    ] },
+    { at: 50, every: 50, limit: 4, text: "Патруль дронов!", enemies: [e("drone", 2000, 100), e("drone", 3900, 1500)] }
+  ]
+};
+
+// 4. Санный путь: сани с подарками через ночной лес к хутору Ольховка. Фонари — по всей дороге.
+const sleighRoute = [p(200, 1300), p(800, 1250), p(1300, 1000), p(1900, 950), p(2400, 1250), p(2900, 1500), p(3400, 1400), p(3900, 1250), p(4250, 1200)];
+const sleighPath = {
+  id: "xmas-4",
+  title: "Санный путь",
+  brief: "Проведи сани с подарками через ночной лес к хутору Ольховка. Сани едут, только когда ты рядом, и стоят, если рядом враги. Через речку — по льду.",
+  story: [
+    "Мешки на санях, а до Ольховки — час по лесной дороге. Тихон зажёг фонари вдоль всей дороги, но в лесу между ними темно.",
+    "Гайка: «Сани лёгкие, долго огня не выдержат. В лесу засады — на каждом повороте»."
+  ],
+  storyAfter: "Сани в Ольховке, дети уже разворачивают подарки. Старый пасечник показал Тихону: на холмах «Кронверк» погасил три сигнальные звезды — по ним путники находят дорогу через горы.",
+  lives: 4,
+  star3: { type: "health", value: 0.5, label: "Сани целы больше чем наполовину" },
+  map: festiveMap({
+    id: "xmas-4", label: "Лесная дорога", width: 4400, height: 2600, seed: 331, density: 0.5,
+    clear: [{ x: 200, y: 1300, r: 260 }, { x: 4150, y: 1250, r: 300 }, { x: 900, y: 400, r: 220 }, { x: 3400, y: 2250, r: 240 }, { x: 1500, y: 2100, r: 200 }],
+    roads: [
+      { width: 140, path: sleighRoute },
+      { width: 110, path: [p(1900, 950), p(1800, 300), p(2000, 0)] },
+      { width: 110, path: [p(2900, 1500), p(3000, 2200), p(3100, 2600)] }
+    ],
+    rivers: [{ width: 120, path: [p(2100, 0), p(2200, 1100), p(2150, 2600)] }],
+    bigTrees: [{ x: 4000, y: 1650, size: 80 }],
+    houses: [
+      { x: 4000, y: 1000, w: 100, h: 70 }, { x: 4150, y: 1380, w: 100, h: 70 }, { x: 3780, y: 1430, w: 90, h: 70 },
+      { x: 300, y: 1080, w: 90, h: 70 }, { x: 250, y: 1500, w: 90, h: 70 }
+    ],
+    covers: [
+      { x: 1250, y: 1150, w: 60, h: 24 }, { x: 1950, y: 1100, w: 24, h: 60 }, { x: 2600, y: 1250, w: 60, h: 24 }, { x: 3300, y: 1550, w: 60, h: 24 },
+      { x: 3700, y: 1150, w: 24, h: 60 }
+    ],
+    drifts: [
+      { x: 700, y: 2000, rx: 380, ry: 240 }, { x: 1600, y: 500, rx: 320, ry: 200 }, { x: 2800, y: 600, rx: 360, ry: 220 },
+      { x: 3600, y: 600, rx: 300, ry: 200 }, { x: 2600, y: 2100, rx: 260, ry: 200 }
+    ],
+    snowmen: [{ x: 450, y: 1250 }, { x: 4200, y: 950 }],
+    pickups: [p(1300, 1000), p(2400, 1250), p(3400, 1400), p(1800, 300)]
+  }),
+  start: p(330, 1350),
+  respawn: [p(330, 1350)],
+  allies: [{ x: 420, y: 1450, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
+  objective: { type: "escort", route: sleighRoute, truck: { health: 60, speed: 68, label: "Сани" }, nearDistance: 340, victory: "Сани в Ольховке!", lost: "Сани разбиты — подарки не доехали" },
+  messages: [
+    { at: 0.6, text: "Миссия: проведи сани с подарками до Ольховки" },
+    { at: 4.5, from: CAST.tikhon, text: "Трогай! Держись рядом с санями, в темноте не отставай" },
+    { at: 16, from: CAST.gaika, text: "На речке лёд: тормози заранее, сани ждать не будут" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 900, 1150, "guard", 420), e("snowman", 1050, 1400)] },
+    { on: "route:2", text: "Засада у поворота!", enemies: [e("shotgun", 1350, 800, "siege"), e("scout", 1500, 1200, "siege"), e("mortar", 1200, 600, "guard", 500)] },
+    { on: "route:3", from: CAST.tikhon, text: "Дроны над лесом!", enemies: [e("drone", 1900, 200), e("drone", 2050, 250), e("drone", 1700, 2300)] },
+    { on: "route:4", text: "С того берега бьют!", enemies: [e("sniperIce", 2600, 900, "guard", 650), e("torcher", 2500, 1700, "siege"), e("trooper", 2700, 1650, "siege")] },
+    { on: "route:5", from: CAST.bor, text: "Мортирщик в лесу и громила на дороге!", enemies: [
+      e("mortar", 3000, 2100, "guard", 500), e("heavy", 3200, 1550, "siege"), e("snowman", 3150, 1250)
+    ] },
+    { on: "route:6", text: "Ещё дроны!", enemies: [e("drone", 3400, 300), e("drone", 3550, 350), e("drone", 3500, 2500)] },
+    { on: "route:7", from: CAST.tikhon, text: "У хутора заслон! Прорывайтесь!", enemies: [
+      e("heavy", 4050, 1200, "siege"), e("tesla", 4150, 1100, "siege"), e("mortar", 4250, 800, "guard", 450), e("scout", 3900, 1900, "hunt")
+    ] }
+  ]
+};
+
+// 5. Звёзды на холмах: зажечь три сигнальные звезды (захват точек A, B, C).
+const hillStars = {
+  id: "xmas-5",
+  title: "Звёзды на холмах",
+  brief: "Отбей у «Кронверка» три холма с сигнальными звёздами — A, B и C. Победа, когда все три твои одновременно. Звёзды горят — их видно издалека.",
+  story: [
+    "По трём звёздам на холмах путники находят дорогу через горы. «Кронверк» погасил их — чтобы никто не дошёл до завода незамеченным.",
+    "Тихон: «Отобьём холмы — я зажгу звёзды. И нам дорогу покажут, и тем, кто пойдёт следом». С отрядом снова Ёж."
+  ],
+  storyAfter: "Три звезды горят над Звонцом. С холма видно площадь: по кольцу вокруг ёлки гремит бронесани «Бубенец» — последняя машина «Кронверка» в городе.",
+  lives: 4,
+  star3: { type: "time", value: 450 },
+  map: festiveMap({
+    id: "xmas-5", label: "Холмы Звонца", width: 3800, height: 3000, seed: 337, density: 0.46,
+    clear: [
+      { x: 800, y: 800, r: 300 }, { x: 1900, y: 2300, r: 300 }, { x: 3000, y: 800, r: 300 }, { x: 1900, y: 2850, r: 220 },
+      { x: 1900, y: 1300, r: 260 }, { x: 300, y: 2600, r: 220 }, { x: 3500, y: 2500, r: 240 }
+    ],
+    roads: [
+      { width: 130, path: [p(1900, 3000), p(1900, 2300), p(1900, 1300), p(1900, 0)] },
+      { width: 120, path: [p(1900, 1300), p(1300, 1000), p(800, 800)] },
+      { width: 120, path: [p(1900, 1300), p(2500, 1000), p(3000, 800)] }
+    ],
+    rivers: [{ width: 110, path: [p(0, 1700), p(900, 1800), p(1900, 1750), p(2900, 1850), p(3800, 1700)] }],
+    bigTrees: [{ x: 1900, y: 1300, size: 80 }],
+    houses: [{ x: 650, y: 600, w: 90, h: 70 }, { x: 3100, y: 600, w: 90, h: 70 }, { x: 2050, y: 2450, w: 90, h: 70 }, { x: 2150, y: 1500, w: 80, h: 60 }],
+    covers: [
+      { x: 900, y: 950, w: 60, h: 24 }, { x: 700, y: 700, w: 24, h: 60 }, { x: 2900, y: 950, w: 60, h: 24 }, { x: 3100, y: 750, w: 24, h: 60 },
+      { x: 1800, y: 2200, w: 60, h: 24 }, { x: 2000, y: 2300, w: 24, h: 60 }
+    ],
+    drifts: [
+      { x: 900, y: 2400, rx: 380, ry: 240 }, { x: 2900, y: 2400, rx: 380, ry: 240 }, { x: 1900, y: 400, rx: 300, ry: 180 },
+      { x: 400, y: 1300, rx: 260, ry: 200 }, { x: 3400, y: 1300, rx: 260, ry: 200 }
+    ],
+    snowmen: [{ x: 1500, y: 2700 }, { x: 2300, y: 2700 }],
+    pickups: [p(1900, 1500), p(1300, 1000), p(2500, 1000), p(1900, 2600)],
+    points: [{ id: "A", x: 800, y: 800 }, { id: "B", x: 1900, y: 2300 }, { id: "C", x: 3000, y: 800 }]
+  }),
+  start: p(1900, 2850),
+  respawn: [p(1900, 2850)],
+  allies: [
+    { x: 1800, y: 2900, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon },
+    { x: 2000, y: 2900, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.ezh }
+  ],
+  objective: { type: "points", owner: 1, victory: "Все три звезды горят!" },
+  messages: [
+    { at: 0.6, text: "Миссия: отбей три холма со звёздами" },
+    { at: 5, from: CAST.tikhon, text: "Холм B прямо по дороге. Потом A и C — за речкой, лёд выдержит" },
+    { at: 30, from: CAST.ezh, text: "Снеговики на холмах — разбирай их из миномёта, я помогу" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 1850, 2250, "points"), e("snowman", 2050, 2150), e("scout", 1950, 2400, "points")] },
+    { at: 0, enemies: [e("snowman", 700, 950), e("snowman", 950, 700), e("heavy", 800, 800, "points"), e("trooper", 900, 900, "points")] },
+    { at: 0, enemies: [e("snowman", 2850, 700), e("snowman", 3150, 950), e("tesla", 3000, 800, "points"), e("shotgun", 2950, 900, "points")] },
+    { at: 45, every: 40, limit: 5, enemies: [e("trooper", 1900, 100, "points"), e("scout", 1950, 200, "points")] },
+    { at: 70, every: 50, limit: 3, text: "Дроны над холмами!", enemies: [e("drone", 100, 100), e("drone", 3700, 100)] },
+    { at: 100, every: 60, limit: 2, from: CAST.bor, text: "Тяжёлые с севера!", enemies: [e("heavy", 1900, 100, "points"), e("mortar", 1800, 300, "points")] }
+  ]
+};
+
+// 6. «Бубенец»: бронесани-паровоз гремит по кольцу вокруг ёлки на площади.
+const bellTrack = ringTrack(1700, 1250, 820, 500);
+const bubenets = {
+  id: "xmas-6",
+  title: "Бубенец",
+  brief: "Бронесани «Бубенец» мчатся по кольцу вокруг ёлки. Пока целы вагоны — паровоз под бронёй: сначала разбей вагоны. Салют бьёт по красным кругам, мины-подарки ложатся на путь, а после гудка сани разгоняются — уходи с рельсов.",
+  story: [
+    "«Бубенец» — бронированный санный поезд «Кронверка». Он возил по горам руду и приказы, а теперь гремит по кольцу вокруг ёлки на главной площади Звонца.",
+    "Гайка: «Паровоз крепкий, но его броня держится на вагонах. Разбей вагоны — и он голый». Тихон: «Только под колёса не лезь — сани не тормозят»."
+  ],
+  storyAfter: "«Бубенец» остановился у ёлки, колокольчик звякнул в последний раз. Звонец празднует Рождество. Тихон дарит отряду колокольчик «Бубенца» на память — и отряд возвращается на главную дорогу войны.",
+  lives: 3,
+  boss: true,
+  star3: { type: "time", value: 420 },
+  map: festiveMap({
+    id: "xmas-6", label: "Площадь Звонца", width: 3400, height: 2800, seed: 347, density: 0.34,
+    clear: [{ x: 1700, y: 1250, r: 1000 }, { x: 1700, y: 2550, r: 260 }, { x: 300, y: 300, r: 220 }, { x: 3150, y: 2450, r: 220 }, { x: 3150, y: 400, r: 220 }],
+    roads: [
+      { width: 130, path: [...bellTrack, bellTrack[0]] },
+      { width: 140, path: [p(1700, 2800), p(1700, 2200), p(1700, 1760)] }
+    ],
+    bigTrees: [{ x: 1700, y: 1250, size: 110 }],
+    houses: [
+      { x: 450, y: 450, w: 110, h: 80 }, { x: 2850, y: 450, w: 110, h: 80 }, { x: 450, y: 1950, w: 110, h: 80 }, { x: 2850, y: 1950, w: 110, h: 80 },
+      { x: 1640, y: 380, w: 120, h: 80 }
+    ],
+    covers: [
+      { x: 1300, y: 1100, w: 60, h: 24 }, { x: 2050, y: 1100, w: 60, h: 24 }, { x: 1450, y: 1450, w: 24, h: 60 }, { x: 1950, y: 1450, w: 24, h: 60 },
+      { x: 600, y: 1250, w: 24, h: 60 }, { x: 2780, y: 1250, w: 24, h: 60 }, { x: 1200, y: 2050, w: 60, h: 24 }, { x: 2200, y: 2050, w: 60, h: 24 }
+    ],
+    drifts: [{ x: 500, y: 1250, rx: 260, ry: 380 }, { x: 2900, y: 1250, rx: 260, ry: 380 }],
+    ice: [{ x: 1700, y: 1250, rx: 330, ry: 190 }],
+    snowmen: [{ x: 1150, y: 2250 }, { x: 2250, y: 2250 }],
+    pickups: [p(600, 1600), p(2800, 1600), p(1700, 2100), p(1700, 450)]
+  }),
+  start: p(1700, 2550),
+  respawn: [p(1700, 2550)],
+  allies: [{ x: 1580, y: 2600, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
+  objective: { type: "boss", victory: "«Бубенец» остановлен! С Рождеством!" },
+  messages: [
+    { at: 0.6, text: "Миссия: останови бронесани «Бубенец»" },
+    { at: 5, from: CAST.tikhon, text: "Слышишь колокольчик? Это он. Выезжай на площадь, но не на рельсы" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 1600, 2150, "guard", 400), e("scout", 1800, 2100, "guard", 400), e("snowman", 1500, 1950)] },
+    { zone: { x: 1700, y: 2100, r: 260 }, checkpoint: p(1700, 2250), from: CAST.gaika, text: "Площадь рядом. Сначала вагоны — потом паровоз!", enemies: [] },
+    { zone: { x: 1700, y: 1950, r: 320 }, text: "«Бубенец» выехал на кольцо!", enemies: [{ type: "sleigh", x: 1700, y: 750, track: bellTrack }] }
+  ]
+};
+
 // --- Доп. задания (см. js/sidequests.js) ---
 // По два на миссию, в пустых углах карты. Подсказка (hint) приходит по рации в нужную секунду,
 // а если подъехать ближе 650 px — задание откроется само.
@@ -1822,9 +2267,235 @@ const SIDE_QUESTS = {
   ]
 };
 
+// Ещё по два задания на каждую миссию первых трёх миров и по четыре — в «Рождестве».
+// Новые виды: hold (удержать место), bounty (охота за наградой — без места на карте), sabotage (взорвать постройки).
+const MORE_SIDE_QUESTS = {
+  "forest-1": [
+    { id: "tower", type: "hold", title: "Удержать старую вышку", done: "Вышка наша", label: "Вышка", x: 420, y: 220, r: 120, time: 10, reward: "heal",
+      hint: { at: 95, from: CAST.bor, text: "На северо-западе старая пожарная вышка. Постой у неё 10 секунд — Гайка поставит туда наш ретранслятор" },
+      guards: [e("scout", 600, 260), e("trooper", 420, 420)] },
+    { id: "scouts", type: "bounty", title: "Сбить 6 разведчиков", done: "Разведка «Кронверка» ослепла", enemies: ["scout"], count: 6, itemLabel: "Разведчики", reward: "radar",
+      hint: { at: 35, from: CAST.gaika, text: "Сбей шесть разведчиков — я соберу из их антенн радар и покажу все тайники на карте" } }
+  ],
+  "forest-2": [
+    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(470, 2600), p(640, 2650)], reward: "radar",
+      hint: { at: 80, from: CAST.gaika, text: "На юго-западе две цистерны с топливом «Кронверка». Взорвёшь — и радар заработает" },
+      guards: [e("trooper", 560, 2480), e("scout", 760, 2560)] },
+    { id: "heavies", type: "bounty", title: "Сбить 3 громил", done: "Громилы сбиты", enemies: ["heavy"], count: 3, itemLabel: "Громилы", reward: "damage",
+      hint: { at: 30, from: CAST.bor, text: "Громилы ломают склад быстрее всех. Свалишь троих — дам усиленные снаряды" } }
+  ],
+  "forest-3": [
+    { id: "fork", type: "hold", title: "Удержать развилку", done: "Развилка наша", label: "Развилка", x: 2660, y: 2620, r: 120, time: 10, reward: "radar",
+      hint: { at: 90, from: CAST.gaika, text: "На юге лесная развилка — постой там 10 секунд, поставлю радар" },
+      guards: [e("trooper", 2500, 2560), e("shotgun", 2820, 2560)] },
+    { id: "troopers", type: "bounty", title: "Сбить 8 стрелков", done: "Стрелки сбиты", enemies: ["trooper"], count: 8, itemLabel: "Стрелки", reward: "heal",
+      hint: { at: 30, from: CAST.bor, text: "Восемь стрелков — и я подлатаю и грузовик, и отряд" } }
+  ],
+  "forest-4": [
+    { id: "ammo", type: "sabotage", title: "Взорвать склад снарядов", done: "Склад снарядов взорван", label: "Ящики", style: "ammo", itemLabel: "Ящики со снарядами",
+      targets: [p(1320, 1460), p(1460, 1470), p(1390, 1580)], reward: "damage",
+      hint: { at: 70, from: CAST.ezh, text: "Посреди леса штабель снарядов «Кронверка». Взорви все три — снаряды станут злее" },
+      guards: [e("trooper", 1250, 1350), e("tesla", 1550, 1600)] },
+    { id: "snipers", type: "bounty", title: "Сбить обоих снайперов", done: "Снайперы сбиты", enemies: ["sniper"], count: 2, itemLabel: "Снайперы", reward: "radar",
+      hint: { at: 30, from: CAST.strizh, text: "Тут два снайпера. Сними обоих — у них хорошие прицелы, сделаем радар" } }
+  ],
+  "forest-5": [
+    { id: "mill", type: "hold", title: "Удержать мельницу", done: "Мельница наша", label: "Мельница", x: 260, y: 1940, r: 120, time: 10, reward: "heal",
+      hint: { at: 90, from: CAST.gaika, text: "На западе старая мельница. Постой там 10 секунд — у мельника есть запчасти" },
+      guards: [e("scout", 420, 1850), e("trooper", 300, 2120)] },
+    { id: "turrets", type: "bounty", title: "Сбить 3 турели", done: "Турели сбиты", enemies: ["turret"], count: 3, itemLabel: "Турели", reward: "radar",
+      hint: { at: 30, from: CAST.ezh, text: "Сбей три турели крепости — разберём их на радар" } }
+  ],
+  "forest-6": [
+    { id: "fuel", type: "sabotage", title: "Взорвать цистерны лесорубов", done: "Цистерны взорваны", label: "Цистерна", targets: [p(2840, 1230), p(2870, 1400)], reward: "damage",
+      hint: { at: 40, from: CAST.gaika, text: "На востоке цистерны с горючим для лесорубов. Взорви — дам усиленные снаряды против Дредноута" },
+      guards: [e("trooper", 2700, 1300), e("torcher", 2750, 1480)] },
+    { id: "camp", type: "bounty", title: "Разогнать лагерь: 6 врагов", done: "Лагерь разогнан", enemies: ["torcher", "scout", "trooper"], count: 6, itemLabel: "Лагерь", reward: "heal",
+      hint: { at: 20, from: CAST.bor, text: "Сбей шестерых из лагеря и подмоги — подлатаю отряд перед боссом" } }
+  ],
+  "desert-1": [
+    { id: "well", type: "hold", title: "Удержать колодец", done: "Колодец наш", label: "Колодец", x: 260, y: 260, r: 120, time: 10, reward: "radar",
+      hint: { at: 90, from: CAST.soyka, text: "В северо-западном углу старый колодец. Постой у него — я поставлю там маяк-радар" },
+      guards: [e("scout", 450, 300), e("shotgun", 300, 460)] },
+    { id: "turrets", type: "bounty", title: "Сбить 3 турели", done: "Турели сбиты", enemies: ["turret"], count: 3, itemLabel: "Турели", reward: "damage",
+      hint: { at: 30, from: CAST.gaika, text: "Три турели — и я соберу из них усиленные снаряды" } }
+  ],
+  "desert-2": [
+    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(2980, 230), p(3150, 260)], reward: "heal",
+      hint: { at: 70, from: CAST.gaika, text: "На севере, у рельсов, цистерны для рудовозов. Взорви — топливо им станет нечем заливать" },
+      guards: [e("trooper", 3060, 400), e("scout", 2850, 350)] },
+    { id: "howitzers", type: "bounty", title: "Сбить обе гаубицы", done: "Гаубицы замолчали", enemies: ["howitzer"], count: 2, itemLabel: "Гаубицы", reward: "life",
+      hint: { at: 35, from: CAST.soyka, text: "Две гаубицы бьют по рельсам. Заткнёшь обе — получишь запасной танк" } }
+  ],
+  "desert-3": [
+    { id: "tower", type: "hold", title: "Удержать водокачку", done: "Водокачка наша", label: "Водокачка", x: 260, y: 260, r: 120, time: 10, reward: "damage",
+      hint: { at: 100, from: CAST.soyka, text: "На северо-западе водокачка. Постой там 10 секунд — Гайка зальёт воду в моторы" },
+      guards: [e("trooper", 450, 260), e("scout", 260, 450)] },
+    { id: "troopers", type: "bounty", title: "Сбить 8 стрелков", done: "Стрелки сбиты", enemies: ["trooper"], count: 8, itemLabel: "Стрелки", reward: "radar",
+      hint: { at: 30, from: CAST.gaika, text: "Сбей восемь стрелков — из их раций сделаю радар" } }
+  ],
+  "desert-4": [
+    { id: "powder", type: "sabotage", title: "Взорвать бочки с порохом", done: "Порох взорван", label: "Порох", style: "ammo", itemLabel: "Порох",
+      targets: [p(1260, 2820), p(1400, 2840), p(1330, 2930)], reward: "damage",
+      hint: { at: 80, from: CAST.ezh, text: "На юге рудника склад пороха для взрывов. Подорви его — и снаряды станут злее" },
+      guards: [e("trooper", 1200, 2700), e("shotgun", 1480, 2720)] },
+    { id: "howitzers", type: "bounty", title: "Сбить 3 гаубицы", done: "Гаубицы замолчали", enemies: ["howitzer"], count: 3, itemLabel: "Гаубицы", reward: "heal",
+      hint: { at: 30, from: CAST.gaika, text: "Три гаубицы — и я подлатаю отряд" } }
+  ],
+  "desert-5": [
+    { id: "beacon", type: "hold", title: "Удержать маяк", done: "Маяк наш", label: "Маяк", x: 4200, y: 1900, r: 120, time: 10, reward: "heal",
+      hint: { at: 90, from: CAST.soyka, text: "На юго-востоке маяк каньона. Постой у него — там ремонтный ящик" },
+      guards: [e("trooper", 4050, 1850), e("torcher", 4150, 2100)] },
+    { id: "fast", type: "bounty", title: "Сбить 5 быстрых", done: "Быстрые сбиты", enemies: ["scout", "torcher"], count: 5, itemLabel: "Быстрые", reward: "radar",
+      hint: { at: 30, from: CAST.gaika, text: "Разведчики и поджигатели гоняются за глушилкой. Сбей пятерых — сделаю радар" } }
+  ],
+  "desert-6": [
+    { id: "fuel", type: "sabotage", title: "Взорвать цистерны форта", done: "Цистерны форта взорваны", label: "Цистерна", targets: [p(3200, 560), p(3240, 720)], reward: "damage",
+      hint: { at: 25, from: CAST.gaika, text: "На северо-востоке цистерны форта. Взорвёшь — снаряды станут злее" },
+      guards: [e("trooper", 3050, 650), e("scout", 3100, 820)] },
+    { id: "support", type: "bounty", title: "Сбить 8 из подмоги", done: "Подмога разбита", enemies: ["scout", "trooper", "torcher", "heavy"], count: 8, itemLabel: "Подмога", reward: "heal",
+      hint: { at: 40, from: CAST.soyka, text: "Из ворот форта лезет подмога. Сбей восьмерых — подлатаю всех" } }
+  ],
+  "winter-1": [
+    { id: "meteo", type: "hold", title: "Удержать метеостанцию", done: "Метеостанция наша", label: "Метеостанция", x: 3950, y: 2200, r: 120, time: 10, reward: "heal",
+      hint: { at: 80, from: CAST.buryi, text: "На юго-востоке моя старая метеостанция. Постой там — в будке аптечка" },
+      guards: [e("trooper", 3800, 2150), e("drone", 4100, 2000)] },
+    { id: "drones", type: "bounty", title: "Сбить 6 дронов", done: "Дроны сбиты", enemies: ["drone"], count: 6, itemLabel: "Дроны", reward: "radar",
+      hint: { at: 25, from: CAST.gaika, text: "Сбей шесть дронов — из их камер я соберу радар" } }
+  ],
+  "winter-2": [
+    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(380, 230), p(540, 250)], reward: "damage",
+      hint: { at: 60, from: CAST.buryi, text: "На северо-западе, у дороги, цистерны «Кронверка». Взорвёшь — дам усиленные снаряды" },
+      guards: [e("trooper", 460, 420), e("scout", 650, 300)] },
+    { id: "drones", type: "bounty", title: "Сбить 5 дронов", done: "Дроны сбиты", enemies: ["drone"], count: 5, itemLabel: "Дроны", reward: "radar",
+      hint: { at: 25, from: CAST.strizh, text: "Пять дронов — и Гайка сделает радар" } }
+  ],
+  "winter-3": [
+    { id: "tower", type: "hold", title: "Удержать охотничью вышку", done: "Вышка наша", label: "Вышка", x: 980, y: 2180, r: 120, time: 10, reward: "heal",
+      hint: { at: 70, from: CAST.ezh, text: "На юго-западе охотничья вышка. Постой там 10 секунд — в ней ремкомплект" } },
+    { id: "fast", type: "bounty", title: "Сбить 7 поджигателей и рикошетчиков", done: "Сбиты", enemies: ["torcher", "ricochet"], count: 7, itemLabel: "Поджигатели и рикошетчики", reward: "damage",
+      hint: { at: 30, from: CAST.buryi, text: "Поджигатели и рикошетчики лезут ближе всех. Сбей семерых — дам злые снаряды" } }
+  ],
+  "winter-4": [
+    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(230, 1050), p(270, 1210)], reward: "damage",
+      hint: { at: 50, from: CAST.gaika, text: "На западе, у тракта, цистерны снегоходов. Взорвёшь — снаряды станут злее" },
+      guards: [e("trooper", 420, 1100), e("scout", 350, 1300)] },
+    { id: "snipers", type: "bounty", title: "Сбить обоих ледовых снайперов", done: "Снайперы сбиты", enemies: ["sniperIce"], count: 2, itemLabel: "Снайперы", reward: "radar",
+      hint: { at: 30, from: CAST.bor, text: "У «Северянина» два ледовых снайпера. Сними обоих — их прицелы станут нашим радаром" } }
+  ],
+  "winter-5": [
+    { id: "relay", type: "hold", title: "Удержать радиорелейку", done: "Релейка наша", label: "Релейка", x: 2420, y: 2780, r: 120, time: 10, reward: "radar",
+      hint: { at: 80, from: CAST.gaika, text: "На юге релейная мачта станции. Постой у неё — подключу радар" },
+      guards: [e("trooper", 2300, 2650), e("drone", 2600, 2600)] },
+    { id: "drones", type: "bounty", title: "Сбить 8 дронов", done: "Дроны сбиты", enemies: ["drone"], count: 8, itemLabel: "Дроны", reward: "heal",
+      hint: { at: 30, from: CAST.buryi, text: "Сбей восемь дронов — подлатаю отряд" } }
+  ],
+  "winter-6": [
+    { id: "fuel", type: "sabotage", title: "Взорвать цистерны станции", done: "Цистерны взорваны", label: "Цистерна", targets: [p(3180, 560), p(3220, 720)], reward: "heal",
+      hint: { at: 20, from: CAST.gaika, text: "На северо-востоке цистерны станции. Взорвёшь — в обломках найдём ремкомплект" },
+      guards: [e("trooper", 3050, 650), e("drone", 3100, 800)] },
+    { id: "swarm", type: "bounty", title: "Сбить 12 дронов роя", done: "Рой поредел", enemies: ["drone"], count: 12, itemLabel: "Дроны", every: 2, reward: "damage",
+      hint: { at: 30, from: CAST.buryi, text: "Сбей дюжину дронов роя — дам злые снаряды против матки" } }
+  ],
+  "xmas-1": [
+    { id: "snegir", type: "rescue", title: "Спасти Снегиря", done: "Снегирь с нами", x: 700, y: 2050,
+      name: "Снегирь", hull: "light", weapon: "tweens", module: "dash", reward: "ally",
+      hint: { at: 20, from: CAST.tikhon, text: "Снегирь, наш почтальон, застрял в сугробе к югу от окраины. Вытащи его!" },
+      guards: [e("scout", 850, 1950), e("trooper", 600, 1900)] },
+    { id: "lanterns", type: "collect", title: "Собрать 3 фонаря", done: "Фонари собраны", item: "lantern", itemLabel: "Фонари",
+      x: 2200, y: 420, items: [p(2200, 420), p(3900, 2050), p(1650, 2150)], reward: "heal",
+      hint: { at: 45, from: CAST.tikhon, text: "«Кронверк» поснимал мои фонари и разбросал по снегу. Найдёшь три — у меня в сумке ремкомплект" } },
+    { id: "belfry", type: "hold", title: "Удержать колокольню", done: "Колокольня наша", label: "Колокольня", x: 3300, y: 520, r: 120, time: 10, reward: "life",
+      hint: { at: 80, from: CAST.bor, text: "Колокольня на севере площади. Постой у неё — звонарь даст запасной танк" } },
+    { id: "snowmen", type: "bounty", title: "Растопить 3 снеговиков", done: "Снеговики растоплены", enemies: ["snowman"], count: 3, itemLabel: "Снеговики", reward: "damage",
+      hint: { at: 30, from: CAST.gaika, text: "Растопи трёх снеговиков-турелей — из их моторов я сделаю злые снаряды" } }
+  ],
+  "xmas-2": [
+    { id: "toys", type: "cache", title: "Ящик игрушек", done: "Игрушки найдены", item: "cache", x: 320, y: 320, reward: "life",
+      hint: { at: 25, from: CAST.tikhon, text: "В северо-западном дворе ящик ёлочных игрушек, а под ним — запасной танк ярмарки" },
+      guards: [e("trooper", 480, 380), e("scout", 340, 520)] },
+    { id: "fuel", type: "sabotage", title: "Взорвать 3 бочки с горючим", done: "Горючее взорвано", label: "Горючее", targets: [p(2950, 420), p(3100, 520), p(2930, 600)], reward: "damage",
+      hint: { at: 55, from: CAST.gaika, text: "На северо-востоке бочки с горючим для поджигателей. Взорви все три!" },
+      guards: [e("trooper", 2800, 500), e("torcher", 3100, 700)] },
+    { id: "torchers", type: "bounty", title: "Сбить 4 поджигателей", done: "Поджигатели сбиты", enemies: ["torcher"], count: 4, itemLabel: "Поджигатели", reward: "heal",
+      hint: { at: 35, from: CAST.tikhon, text: "Поджигатели метят в ёлку. Сбей четверых — подлатаю и ёлку, и вас" } },
+    { id: "shchegol", type: "rescue", title: "Спасти Щегла", done: "Щегол с нами", x: 3000, y: 2420,
+      name: "Щегол", hull: "medium", weapon: "smoke", module: "shield", reward: "ally",
+      hint: { at: 70, from: CAST.bor, text: "Щегол подбит на юго-востоке. Вытащишь — у ёлки станет на ствол больше" },
+      guards: [e("scout", 2850, 2350), e("trooper", 3100, 2300)] }
+  ],
+  "xmas-3": [
+    { id: "post", type: "hold", title: "Удержать почту", done: "Почта наша", label: "Почта", x: 3400, y: 440, r: 120, time: 12, reward: "life",
+      hint: { at: 40, from: CAST.tikhon, text: "Почта на северо-востоке — там письма Деду Морозу! Постой у неё, почтмейстер даст запасной танк" },
+      guards: [e("trooper", 3250, 520), e("snowman", 3550, 560)] },
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 330, y: 330, reward: "damage",
+      hint: { at: 25, from: CAST.gaika, text: "На северо-западе вышка: по ней «Кронверк» шлёт погоню. Взорви её!" },
+      guards: [e("trooper", 480, 420), e("sniperIce", 300, 520)] },
+    { id: "drones", type: "bounty", title: "Сбить 6 дронов", done: "Дроны сбиты", enemies: ["drone"], count: 6, itemLabel: "Дроны", reward: "radar",
+      hint: { at: 55, from: CAST.gaika, text: "Сбей шесть дронов — сделаю радар и покажу все тайники" } },
+    { id: "klest", type: "rescue", title: "Спасти Клеста", done: "Клест с нами", x: 3700, y: 2760,
+      name: "Клест", hull: "light", weapon: "scatter", module: "dash", reward: "ally",
+      hint: { at: 70, from: CAST.bor, text: "Клест подбит в юго-восточном углу. Вытащишь — поможет таскать мешки" },
+      guards: [e("scout", 3550, 2700), e("trooper", 3750, 2600)] }
+  ],
+  "xmas-4": [
+    { id: "lodge", type: "cache", title: "Лесная сторожка", done: "Сторожка найдена", x: 900, y: 420, reward: "life",
+      hint: { at: 20, from: CAST.tikhon, text: "В лесу на севере сторожка лесника. Там запасной танк — если успеешь вернуться к саням" },
+      guards: [e("trooper", 1050, 480), e("scout", 800, 560)] },
+    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(3330, 2260), p(3500, 2200)], reward: "damage",
+      hint: { at: 60, from: CAST.gaika, text: "На юге, у лесной дороги, цистерны «Кронверка». Взорвёшь — снаряды станут злее" },
+      guards: [e("trooper", 3350, 2050), e("snowman", 3550, 2350)] },
+    { id: "mortars", type: "bounty", title: "Сбить 2 мортирщиков", done: "Мортирщики сбиты", enemies: ["mortar"], count: 2, itemLabel: "Мортирщики", reward: "heal",
+      hint: { at: 30, from: CAST.bor, text: "Мортирщики бьют по саням из леса. Сбей двоих — подлатаю сани" } },
+    { id: "glade", type: "hold", title: "Удержать поляну", done: "Поляна наша", label: "Поляна", x: 1500, y: 2100, r: 120, time: 10, reward: "radar",
+      hint: { at: 90, from: CAST.tikhon, text: "На южной поляне старый маяк. Постой у него — Гайка подключит радар" },
+      guards: [e("scout", 1650, 2000)] }
+  ],
+  "xmas-5": [
+    { id: "sviristel", type: "rescue", title: "Спасти Свиристеля", done: "Свиристель с нами", x: 330, y: 2600,
+      name: "Свиристель", hull: "light", weapon: "hornet", module: "dash", reward: "ally",
+      hint: { at: 20, from: CAST.ezh, text: "Свиристель подбит на юго-западе. Вытащишь — отобьём холмы быстрее" },
+      guards: [e("scout", 500, 2500), e("trooper", 300, 2400)] },
+    { id: "ace", type: "ace", title: "Сбить аса «Хлопушка»", done: "Ас «Хлопушка» сбит", x: 3500, y: 2500,
+      base: "mortar", name: "Ас «Хлопушка»", health: 16, reward: "life",
+      hint: { at: 50, from: CAST.tikhon, text: "На юго-востоке ас «Хлопушка» с миномётом. Уходи из красных кругов!" } },
+    { id: "lanterns", type: "collect", title: "Собрать 3 фонаря-звезды", done: "Фонари собраны", item: "lantern", itemLabel: "Фонари",
+      x: 330, y: 250, items: [p(330, 250), p(1900, 250), p(3500, 250)], reward: "heal",
+      hint: { at: 35, from: CAST.tikhon, text: "Запасные фонари для звёзд разбросаны на севере. Привезёшь три — подлатаю отряд" } },
+    { id: "snowmen", type: "bounty", title: "Растопить 4 снеговиков", done: "Снеговики растоплены", enemies: ["snowman"], count: 4, itemLabel: "Снеговики", reward: "damage",
+      hint: { at: 25, from: CAST.ezh, text: "Снеговики держат холмы. Растопи четверых — дам злые снаряды" } }
+  ],
+  "xmas-6": [
+    { id: "fireworks", type: "cache", title: "Склад фейерверков", done: "Склад найден", x: 330, y: 330, reward: "life",
+      hint: { at: 12, from: CAST.tikhon, text: "В северо-западном дворе склад фейерверков. Там и запасной танк — пригодится" },
+      guards: [e("trooper", 480, 300), e("snowman", 300, 520)] },
+    { id: "zyablik", type: "rescue", title: "Спасти Зяблика", done: "Зяблик с нами", x: 3120, y: 2450,
+      name: "Зяблик", hull: "heavy", weapon: "scatter", module: "shield", reward: "ally",
+      hint: { at: 20, from: CAST.bor, text: "Зяблик подбит на юго-востоке площади. Вытащишь — вагоны падут быстрее" },
+      guards: [e("scout", 2950, 2400), e("trooper", 3150, 2250)] },
+    { id: "wagons", type: "bounty", title: "Разбить 5 вагонов", done: "Вагоны разбиты", enemies: ["wagon"], count: 5, itemLabel: "Вагоны", reward: "damage",
+      hint: { at: 40, from: CAST.gaika, text: "Разбей все пять вагонов «Бубенца» — первые три и тех, что он прицепит потом" } },
+    { id: "fuel", type: "sabotage", title: "Взорвать 2 бочки с горючим", done: "Горючее взорвано", label: "Горючее", targets: [p(3130, 380), p(3200, 520)], reward: "heal",
+      hint: { at: 30, from: CAST.tikhon, text: "На северо-востоке бочки с горючим для «Бубенца». Взорвёшь — подлатаю отряд" },
+      guards: [e("trooper", 3000, 450)] }
+  ]
+};
+
+// Находки мира: одна спрятанная вещь в каждой миссии, без подсказок и меток.
+const RELICS = {
+  "forest-1": p(2260, 2250), "forest-2": p(240, 240), "forest-3": p(260, 260), "forest-4": p(1100, 2850), "forest-5": p(1380, 3050), "forest-6": p(1540, 400),
+  "desert-1": p(3950, 250), "desert-2": p(1380, 1820), "desert-3": p(260, 2550), "desert-4": p(3600, 2800), "desert-5": p(2700, 230), "desert-6": p(260, 620),
+  "winter-1": p(1220, 230), "winter-2": p(260, 2600), "winter-3": p(340, 2800), "winter-4": p(4000, 230), "winter-5": p(240, 1380), "winter-6": p(260, 2600),
+  "xmas-1": p(2500, 2250), "xmas-2": p(450, 2450), "xmas-3": p(260, 2750), "xmas-4": p(2700, 350), "xmas-5": p(3600, 1600), "xmas-6": p(260, 2550)
+};
+
 // Вокруг мест заданий убираем деревья и кактусы, чтобы туда было удобно подъехать.
-function clearSideSites(map, side) {
-  const sites = side.flatMap((quest) => [quest, ...(quest.items || [])]);
+function clearSideSites(map, mission) {
+  const sites = [
+    ...mission.side.flatMap((quest) => [quest, ...(quest.items || []), ...(quest.targets || [])]),
+    ...(mission.relic ? [mission.relic] : []),
+    ...(mission.objective.items || [])
+  ];
   map.walls = map.walls.filter((wall) => {
     if (wall.kind !== "tree" && wall.kind !== "cactus") return true;
     const cx = wall.x + wall.w / 2;
@@ -1833,34 +2504,78 @@ function clearSideSites(map, side) {
   });
 }
 
+// Миры. relic — какая вещь спрятана в каждой миссии мира; quests — задания мира (см. js/worldquests.js).
 export const WORLDS = [
   {
     id: "forest",
     title: "Лес",
-    missions: [edgeOfForest, sawmill, convoy, glades, fortress, dreadnought]
+    relic: { name: "Резной знак лесника", kind: "sign" },
+    missions: [edgeOfForest, sawmill, convoy, glades, fortress, dreadnought],
+    quests: [
+      { id: "relics", type: "relics", title: "Тропы лесника", text: "Найти все резные знаки лесника — по одному спрятано в каждой миссии" },
+      { id: "side", type: "side", count: 18, title: "Правая рука капитана", text: "Сделать 18 доп. заданий в Лесу" },
+      { id: "aces", type: "sideType", side: "ace", title: "Гроза асов", text: "Сбить всех асов Леса" },
+      { id: "kills", type: "kills", count: 150, title: "Лес без машин", text: "Сбить 150 машин «Кронверка» в Лесу" },
+      { id: "stars", type: "stars", count: 15, title: "Звёздный лес", text: "Собрать 15 звёзд в Лесу" }
+    ]
   },
   {
     id: "desert",
     title: "Пустыня",
-    missions: [dustyRoad, oreConvoy, oasis, deepMine, windCanyon, anvil]
+    relic: { name: "Черепок древней карты", kind: "shard" },
+    missions: [dustyRoad, oreConvoy, oasis, deepMine, windCanyon, anvil],
+    quests: [
+      { id: "relics", type: "relics", title: "Древняя карта", text: "Собрать все черепки древней карты — по одному в каждой миссии" },
+      { id: "side", type: "side", count: 18, title: "Знаток каньонов", text: "Сделать 18 доп. заданий в Пустыне" },
+      { id: "rescue", type: "sideType", side: "rescue", title: "Никого не бросаем", text: "Спасти всех подбитых в Пустыне" },
+      { id: "guns", type: "kills", enemies: ["howitzer", "turret", "rocketTurret"], count: 12, title: "Тишина в каньонах", text: "Сбить 12 турелей и гаубиц в Пустыне" },
+      { id: "stars", type: "stars", count: 15, title: "Звёзды песков", text: "Собрать 15 звёзд в Пустыне" }
+    ]
   },
   {
     id: "winter",
     title: "Зима",
-    missions: [pass, iceLake, lodge, northman, poleAntennas, blizzard]
+    relic: { name: "Метеозонд", kind: "probe" },
+    missions: [pass, iceLake, lodge, northman, poleAntennas, blizzard],
+    quests: [
+      { id: "relics", type: "relics", title: "Метеозонды Бурого", text: "Найти все упавшие метеозонды — по одному в каждой миссии" },
+      { id: "side", type: "side", count: 18, title: "Полярник", text: "Сделать 18 доп. заданий в Зиме" },
+      { id: "drones", type: "kills", enemies: ["drone"], count: 60, title: "Дроноборец", text: "Сбить 60 дронов в Зиме" },
+      { id: "aces", type: "sideType", side: "ace", title: "Гроза асов", text: "Сбить всех асов Зимы" },
+      { id: "stars", type: "stars", count: 15, title: "Северное сияние", text: "Собрать 15 звёзд в Зиме" }
+    ]
+  },
+  {
+    id: "xmas",
+    title: "Рождество",
+    // DLC: отдельный раздел меню, своя цепочка миссий — открыт сразу, не ждёт основной кампании
+    dlc: true,
+    relic: { name: "Ёлочная игрушка", kind: "toy" },
+    missions: [christmasEve, fair, stolenGifts, sleighPath, hillStars, bubenets],
+    quests: [
+      { id: "relics", type: "relics", title: "Игрушки на ёлку", text: "Найти все старинные ёлочные игрушки — по одной в каждой миссии" },
+      { id: "side", type: "side", count: 18, title: "Добрые дела", text: "Сделать 18 доп. заданий в Рождестве" },
+      { id: "snowmen", type: "kills", enemies: ["snowman"], count: 20, title: "Оттепель", text: "Растопить 20 снеговиков-турелей" },
+      { id: "rescue", type: "sideType", side: "rescue", title: "Все дома к празднику", text: "Спасти всех подбитых в Рождестве" },
+      { id: "stars", type: "stars", count: 15, title: "Рождественская звезда", text: "Собрать 15 звёзд в Рождестве" }
+    ]
   }
 ];
 
 // Следующие миры — пока только названия для меню.
 export const UPCOMING_WORLDS = ["Завод"];
 
-// Доп. задания — прямо в миссии, чтобы их видели и меню миров, и бой.
+// Доп. задания и находки — прямо в миссии, чтобы их видели и меню миров, и бой.
 for (const world of WORLDS) {
   for (const mission of world.missions) {
-    mission.side = SIDE_QUESTS[mission.id] || [];
-    clearSideSites(mission.map, mission.side);
+    mission.side = [...(SIDE_QUESTS[mission.id] || []), ...(MORE_SIDE_QUESTS[mission.id] || [])];
+    if (RELICS[mission.id]) mission.relic = { ...RELICS[mission.id], ...world.relic };
+    clearSideSites(mission.map, mission);
   }
 }
 
-export const MISSIONS = WORLDS.flatMap((world) => world.missions.map((mission) => ({ ...mission, world: world.id })));
+// chain — цепочка открытия: основная кампания одна на все миры, у каждого DLC своя.
+export const MISSIONS = WORLDS.flatMap((world) => world.missions.map((mission) => ({
+  ...mission, world: world.id, dlc: Boolean(world.dlc), chain: world.dlc ? world.id : "main"
+})));
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((mission) => [mission.id, mission]));

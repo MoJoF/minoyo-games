@@ -7,7 +7,8 @@ import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS } from "./modules.js";
 import { MISSIONS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
-import { loadSideProgress, sideDoneCount } from "./sidequests.js";
+import { loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
+import { worldQuestProgress } from "./worldquests.js";
 import * as net from "./net.js";
 
 const $ = (id) => document.getElementById(id);
@@ -35,10 +36,12 @@ export const dom = {
   menuTabs: [...document.querySelectorAll(".menu-tab")],
   campaignPanel: $("campaignPanel"),
   worldTitle: $("worldTitle"),
+  campaignSections: [...document.querySelectorAll(".campaign-section")],
   worldPrev: $("worldPrev"),
   worldNext: $("worldNext"),
   worldStars: $("worldStars"),
   missionList: $("missionList"),
+  worldQuests: $("worldQuests"),
   missionBrief: $("missionBrief"),
   squadPanel: $("squadPanel"),
   netRoom: $("netRoom"),
@@ -232,8 +235,23 @@ export function initMenu() {
     });
   }
   const currentWorld = () => viewWorld ?? worldOfMission(selectedMission);
-  dom.worldPrev.addEventListener("click", () => showWorld(currentWorld() - 1));
-  dom.worldNext.addEventListener("click", () => showWorld(currentWorld() + 1));
+  // Стрелки листают миры только своего раздела (основная кампания или DLC)
+  const stepWorld = (delta) => {
+    const list = sectionWorlds(WORLDS[currentWorld()]);
+    const index = list.indexOf(WORLDS[currentWorld()]) + delta;
+    if (list[index]) showWorld(WORLDS.indexOf(list[index]));
+  };
+  dom.worldPrev.addEventListener("click", () => stepWorld(-1));
+  dom.worldNext.addEventListener("click", () => stepWorld(1));
+  for (const button of dom.campaignSections) {
+    button.hidden = button.dataset.section === "dlc" && !WORLDS.some((world) => world.dlc);
+    button.addEventListener("click", () => {
+      const dlc = button.dataset.section === "dlc";
+      if (Boolean(WORLDS[currentWorld()].dlc) === dlc) return;
+      // В разделе — мир выбранной миссии, если он оттуда, иначе первый мир раздела
+      showWorld(WORLDS.findIndex((world) => Boolean(world.dlc) === dlc));
+    });
+  }
   dom.modeSelect.addEventListener("change", () => {
     refreshMenuDetails();
     renderSquad();
@@ -686,6 +704,15 @@ function worldOfMission(missionId) {
   return Math.max(0, WORLDS.findIndex((world) => world.missions.some((mission) => mission.id === missionId)));
 }
 
+// Основная кампания и DLC — разные разделы меню; у мира DLC подпись «DLC», у основных — номер.
+function sectionWorlds(world) {
+  return WORLDS.filter((candidate) => Boolean(candidate.dlc) === Boolean(world.dlc));
+}
+
+function worldLabel(world) {
+  return world.dlc ? "DLC · " + world.title : "Мир " + (sectionWorlds(world).indexOf(world) + 1) + " · " + world.title;
+}
+
 function showWorld(index) {
   viewWorld = Math.max(0, Math.min(WORLDS.length - 1, index));
   const progress = loadProgress();
@@ -701,13 +728,23 @@ function renderCampaign() {
   const world = WORLDS[worldIndex];
   const total = world.missions.reduce((sum, mission) => sum + (progress[mission.id] || 0), 0);
   const locked = !isMissionUnlocked(world.missions[0].id, progress);
-  dom.worldTitle.textContent = "Мир " + (worldIndex + 1) + " · " + world.title + (locked ? " 🔒" : "");
-  dom.worldPrev.disabled = worldIndex === 0;
-  dom.worldNext.disabled = worldIndex === WORLDS.length - 1;
+  const section = sectionWorlds(world);
+  dom.worldTitle.textContent = worldLabel(world) + (locked ? " 🔒" : "");
+  dom.worldPrev.disabled = section.indexOf(world) === 0;
+  dom.worldNext.disabled = section.indexOf(world) === section.length - 1;
+  for (const button of dom.campaignSections) {
+    const active = (button.dataset.section === "dlc") === Boolean(world.dlc);
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  }
   const sideProgress = loadSideProgress();
   const sideTotal = world.missions.reduce((sum, mission) => sum + (mission.side || []).length, 0);
   const sideDone = world.missions.reduce((sum, mission) => sum + sideDoneCount(mission, sideProgress), 0);
-  dom.worldStars.textContent = "★ " + total + " / " + world.missions.length * 3 + (sideTotal ? "   ◆ " + sideDone + " / " + sideTotal : "");
+  const quests = worldQuestProgress(world);
+  const questsDone = quests.filter((entry) => entry.done).length;
+  dom.worldStars.textContent = "★ " + total + " / " + world.missions.length * 3 + (sideTotal ? "   ◆ " + sideDone + " / " + sideTotal : "") +
+    (quests.length ? "   🏅 " + questsDone + " / " + quests.length : "");
+  renderWorldQuests(world, quests, locked);
   dom.missionList.replaceChildren(...world.missions.map((mission, index) => {
     const unlocked = isMissionUnlocked(mission.id, progress);
     const card = document.createElement("button");
@@ -759,9 +796,11 @@ function renderCampaign() {
     head.append(storyButton);
   }
   dom.missionBrief.replaceChildren(head, brief, goals);
-  dom.worldUpcoming.textContent = locked
-    ? "Мир откроется после победы над боссом прошлого мира. Скоро: " + UPCOMING_WORLDS.join(", ") + "."
-    : "Скоро: " + UPCOMING_WORLDS.join(", ") + ".";
+  dom.worldUpcoming.textContent = world.dlc
+    ? "Дополнение: открыто сразу и проходится отдельно от основной кампании."
+    : locked
+      ? "Мир откроется после победы над боссом прошлого мира. Скоро: " + UPCOMING_WORLDS.join(", ") + "."
+      : "Скоро: " + UPCOMING_WORLDS.join(", ") + ".";
   renderSquad();
 }
 
@@ -888,7 +927,7 @@ function showMissionStory() {
   if (!mission || !isMissionUnlocked(mission.id)) return;
   const world = WORLDS.find((candidate) => candidate.id === mission.world);
   const number = world.missions.findIndex((candidate) => candidate.id === mission.id) + 1;
-  const where = "Мир " + (WORLDS.indexOf(world) + 1) + " · " + world.title + " · " +
+  const where = worldLabel(world) + " · " +
     (mission.boss ? "Босс мира" : "Миссия " + number + " из " + world.missions.length);
   showOverlay("mission-story", mission.title, where, "Начать миссию", "Назад");
   applyPrimary("Начать миссию");
@@ -918,7 +957,42 @@ function showMissionStory() {
 function sideLine(mission) {
   const count = (mission.side || []).length;
   if (!count) return "";
-  return "   ◆ Доп. задания: " + sideDoneCount(mission) + " из " + count + " (ищи на карте)";
+  const relic = mission.relic ? "   ✦ Находка: " + (loadRelics()[mission.id] ? "найдена" : "спрятана где-то на карте") : "";
+  return "   ◆ Доп. задания: " + sideDoneCount(mission) + " из " + count + " (ищи на карте)" + relic;
+}
+
+// Задания мира: список с полосками прогресса под описанием миссии.
+function renderWorldQuests(world, quests, locked) {
+  if (!quests.length || locked) {
+    dom.worldQuests.replaceChildren();
+    dom.worldQuests.hidden = true;
+    return;
+  }
+  dom.worldQuests.hidden = false;
+  const head = document.createElement("strong");
+  head.textContent = "🏅 Задания мира «" + world.title + "»";
+  const list = document.createElement("ul");
+  list.append(...quests.map(({ quest, have, need, done }) => {
+    const item = document.createElement("li");
+    item.className = done ? "done" : "";
+    const title = document.createElement("span");
+    title.className = "world-quest-title";
+    title.textContent = (done ? "🏅 " : "○ ") + quest.title;
+    const count = document.createElement("span");
+    count.className = "world-quest-count";
+    count.textContent = have + " / " + need;
+    const text = document.createElement("span");
+    text.className = "world-quest-text";
+    text.textContent = quest.text;
+    const bar = document.createElement("span");
+    bar.className = "world-quest-bar";
+    const fill = document.createElement("span");
+    fill.style.width = Math.round(have / need * 100) + "%";
+    bar.append(fill);
+    item.append(title, count, text, bar);
+    return item;
+  }));
+  dom.worldQuests.replaceChildren(head, list);
 }
 
 export function showMenu() {
@@ -967,6 +1041,24 @@ export function showMissionResult(info) {
     mark.className = "mission-star";
     mark.textContent = quest.done ? "◆" : "◇";
     item.append(mark, quest.title + (quest.done ? " · " + quest.reward : ""));
+    return item;
+  }), ...(info.relic ? [info.relic] : []).map((relic) => {
+    const item = document.createElement("li");
+    item.className = "relic" + (relic.found && !relic.lost ? " earned" : "");
+    const mark = document.createElement("span");
+    mark.className = "mission-star";
+    mark.textContent = relic.found ? "✦" : "✧";
+    item.append(mark, relic.found
+      ? (relic.lost ? relic.name + " найдена, но миссия провалена — не засчитано" : "Находка мира: " + relic.name)
+      : "Находка мира не найдена: " + relic.name);
+    return item;
+  }), ...(info.worldQuests || []).map((title) => {
+    const item = document.createElement("li");
+    item.className = "world earned";
+    const mark = document.createElement("span");
+    mark.className = "mission-star";
+    mark.textContent = "🏅";
+    item.append(mark, "Задание мира выполнено: " + title);
     return item;
   }));
   dom.missionAfter.textContent = info.storyAfter || "";

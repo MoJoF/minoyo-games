@@ -39,11 +39,14 @@ export function createBrain(difficultyId, index) {
 // overWalls — миномёт: цель не обязательно видеть, мина летит над стенами.
 // В песчаную бурю (game.storm) видно только ближних.
 export const STORM_SIGHT = 380;
+export const NIGHT_SIGHT = 600;
 
 function pickEnemy(actor, range, overWalls = false) {
   let best = null;
   let bestScore = Infinity;
   if (game.storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - game.storm) * 400);
+  // Ночью (мир «Рождество») враги не видят дальше света фар
+  if (game.map && game.map.theme.night && actor.team === 1) range = Math.min(range, NIGHT_SIGHT);
   for (const other of game.actors) {
     if (!other.alive || other.team === actor.team) continue;
     const distance = Math.hypot(other.x - actor.x, other.y - actor.y);

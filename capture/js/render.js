@@ -379,6 +379,7 @@ function buildGround() {
   drawRoads(g, map);
   drawBridges(g, map);
   drawDecor(g, map);
+  drawLampPosts(g, map);
   drawCliffs(g, map);
   const showBases = game.modeDef.teamBased || game.modeDef.id === "flags4";
   if (showBases) {
@@ -878,6 +879,10 @@ function drawFrozenRiver(g, river) {
 function drawDecor(g, map) {
   if (!map.decor) return;
   for (const item of map.decor) {
+    if (item.kind === "snowman" || item.kind === "gifts") {
+      drawFestiveDecor(g, item);
+      continue;
+    }
     if (item.kind === "snowBush") {
       // Куст под снегом: тёмные ветки торчат из белой шапки
       blob(g, item.x + 3, item.y + 5, item.size, item.size * 0.6, 0, "rgba(100,130,170,.22)");
@@ -1133,6 +1138,7 @@ function drawFir(obstacle) {
   star(r * 0.55, 7, tone * 2 + 0.3, "#e6eef7");
   star(r * 0.42, 6, tone * 2 + 0.6, "#3a7a5c");
   toonCircle(cx, cy, r * 0.16, "#ffffff", 2);
+  if (festive()) decorateFir(cx, cy, r, tone);
 }
 
 function drawTree(obstacle) {
@@ -1305,6 +1311,19 @@ function drawCabin(obstacle) {
   ctx.beginPath();
   ctx.arc(x + w * 0.7 + 5 + puff * 10, y + h * 0.18 - puff * 26, 5 + puff * 7, 0, Math.PI * 2);
   ctx.fill();
+  if (festive()) {
+    // Гирлянда по краю крыши
+    const step = 16;
+    let index = 0;
+    for (let ox = 6; ox <= w - 6; ox += step) {
+      bulb(x + ox, y + 3, index++, x * 0.001);
+      bulb(x + ox, y + h - 3, index++, x * 0.001);
+    }
+    for (let oy = 6 + step; oy <= h - 6 - step; oy += step) {
+      bulb(x + 3, y + oy, index++, x * 0.001);
+      bulb(x + w - 3, y + oy, index++, x * 0.001);
+    }
+  }
 }
 
 // Деревенский дом: стены, двускатная крыша с коньком и труба.
@@ -1438,6 +1457,10 @@ function drawWalls(camera) {
     }
     if (obstacle.kind === "house") {
       drawHouse(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "xmasTree") {
+      drawBigTree(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, obstacle.w);
       continue;
     }
     if (obstacle.kind === "tree") {
@@ -1744,6 +1767,26 @@ function drawActor(actor) {
     drawFort(actor);
     return;
   }
+  if (actor.kind === "snowman") {
+    drawSnowman(actor);
+    return;
+  }
+  if (actor.kind === "sleigh") {
+    drawSleigh(actor);
+    return;
+  }
+  if (actor.kind === "wagon") {
+    drawWagon(actor);
+    return;
+  }
+  if (actor.kind === "fuel") {
+    drawFuelTank(actor);
+    return;
+  }
+  if (actor.kind === "ammo") {
+    drawAmmoStack(actor);
+    return;
+  }
   const palette = actor.palette;
   const flashing = actor.hitFlash > 0;
   const bodyColor = flashing ? "#ffffff" : palette.color;
@@ -2016,6 +2059,10 @@ function drawPump(actor) {
 function drawDepot(actor) {
   if (depotStyle(actor) === "pump") {
     drawPump(actor);
+    return;
+  }
+  if (depotStyle(actor) === "xmasTree") {
+    drawXmasDepot(actor);
     return;
   }
   const w = actor.width;
@@ -2304,6 +2351,14 @@ function drawTruck(actor) {
 // --- Доп. задания: вещи на земле, подбитый союзник, радиовышка ---
 function drawSideItems() {
   for (const [kind, x, y] of game.sideItems) {
+    if (kind.startsWith("relic-")) {
+      drawRelic(kind, x, y);
+      continue;
+    }
+    if (kind === "giftSack") {
+      drawGiftSack(x, y);
+      continue;
+    }
     const bob = Math.sin(game.elapsed * 3 + x) * 2;
     // Мягкое оранжевое свечение, чтобы вещь было видно среди травы и песка
     const glow = 0.25 + Math.sin(game.elapsed * 4 + y) * 0.1;
@@ -2330,7 +2385,9 @@ function drawSideItems() {
     ctx.beginPath();
     ctx.ellipse(x + 3, y + 15, 17, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-    if (kind === "barrel" || kind === "canister") {
+    if (kind === "lantern") {
+      drawLanternItem(x, y, bob);
+    } else if (kind === "barrel" || kind === "canister") {
       const body = kind === "barrel" ? "#c8423a" : "#3f8fd0";
       toonRect(x - 11, y - 16 + bob, 22, 30, 6, body);
       ctx.fillStyle = "rgba(255,255,255,.35)";
@@ -2611,7 +2668,7 @@ function drawBossBar() {
   const y = viewH - 34 * cssUnit;
   const shielded = boss.domed || boss.swarmed;
   toonMeter(x, y, width, height, boss.health / boss.maxHealth, shielded ? "#7fd8ff" : "#b28cff", 10);
-  toonText(boss.name.toUpperCase() + (boss.domed ? " · КУПОЛ" : boss.swarmed ? " · РОЙ" : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
+  toonText(boss.name.toUpperCase() + (boss.domed ? " · КУПОЛ" : boss.swarmed ? (boss.kind === "sleigh" ? " · ВАГОНЫ" : " · РОЙ") : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
 }
 
 // --- Мини-карта: только если карта не помещается на экран ---
@@ -2663,7 +2720,7 @@ function minimapBase(map, width, height) {
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
     g.fillStyle = obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
-      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? "#c47a58" : obstacle.destructible ? "#a87a42"
+      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? "#c47a58" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
         : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }
@@ -2719,7 +2776,7 @@ function drawMinimap(camera) {
   for (const actor of game.actors) {
     if (!actor.alive || actor === game.player) continue;
     if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight) continue;
-    const size = actor.kind === "fort" ? 6 : actor.kind === "boss" || actor.kind === "queen" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" ? 3 : 4.5;
+    const size = actor.kind === "fort" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
     dot(actor.x, actor.y, size, actor.palette.color);
   }
   if (game.player.alive) {
@@ -3090,6 +3147,586 @@ function drawLowHealth() {
   ctx.fillRect(0, 0, viewW, viewH);
 }
 
+// --- Рождество: ночь, фонари, гирлянды, ёлки, снеговики, «Бубенец» ---
+// Огоньки (гирлянды, лампочки на ёлках, крыши изб) собираются за кадр в bulbs и рисуются после ночной тьмы,
+// поэтому горят ярко. Тьма — отдельный холст: залит тёмно-синим, а вокруг источников света вырезаны «дыры».
+const BULB_COLORS = ["#ff5d6c", "#ffd15f", "#6ee59f", "#69c5ff", "#d2a2ff"];
+let bulbs = [];
+
+function bulb(x, y, index, phase = 0) {
+  // Мигают по очереди: каждая третья лампочка гаснет на треть секунды
+  const blink = Math.floor(game.elapsed * 2.2 + phase * 7) % 3 === index % 3 ? 0.35 : 1;
+  bulbs.push({ x, y, color: BULB_COLORS[(index + Math.floor(phase * 5)) % BULB_COLORS.length], a: blink });
+}
+
+function festive() {
+  return Boolean(game.map && game.map.theme.festive);
+}
+
+// Фонарный столб на земле (в холсте земли): тень, столб, плафон. Свет — в ночном слое.
+function drawLampPosts(g, map) {
+  for (const lamp of map.lamps || []) {
+    g.fillStyle = "rgba(30,40,70,.28)";
+    g.beginPath();
+    g.ellipse(lamp.x + 6, lamp.y + 8, 10, 6, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = TOON_OUTLINE;
+    g.beginPath();
+    g.arc(lamp.x, lamp.y, 7, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#3d4450";
+    g.beginPath();
+    g.arc(lamp.x, lamp.y, 5, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+// Снеговик и горка подарков — украшения на земле.
+function drawFestiveDecor(g, item) {
+  if (item.kind === "snowman") {
+    const { x, y } = item;
+    blob(g, x + 5, y + 8, 20, 12, 0, "rgba(90,120,170,.25)");
+    for (const [oy, r] of [[8, 16], [-6, 12], [-18, 8.5]]) {
+      g.fillStyle = TOON_OUTLINE;
+      g.beginPath();
+      g.arc(x, y + oy, r + 2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#f7fbff";
+      g.beginPath();
+      g.arc(x, y + oy, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = "#ff8a3c";
+    g.beginPath();
+    g.moveTo(x + 2, y - 18);
+    g.lineTo(x + 13, y - 16);
+    g.lineTo(x + 2, y - 15);
+    g.fill();
+    g.fillStyle = "#c8423a";
+    g.fillRect(x - 10, y - 9, 20, 4);
+    return;
+  }
+  if (item.kind === "gifts") {
+    const colors = ["#c8423a", "#3f8fd0", "#4caf6a", "#e8b83c"];
+    for (let index = 0; index < 3; index += 1) {
+      const ox = (index - 1) * 13 + (item.tone - 0.5) * 6;
+      const oy = index === 1 ? -6 : 2;
+      const size = index === 1 ? 14 : 11;
+      g.fillStyle = TOON_OUTLINE;
+      g.fillRect(item.x + ox - size / 2 - 1.5, item.y + oy - size / 2 - 1.5, size + 3, size + 3);
+      g.fillStyle = colors[(index + Math.floor(item.tone * 4)) % colors.length];
+      g.fillRect(item.x + ox - size / 2, item.y + oy - size / 2, size, size);
+      g.fillStyle = "#fff3c4";
+      g.fillRect(item.x + ox - 1.5, item.y + oy - size / 2, 3, size);
+      g.fillRect(item.x + ox - size / 2, item.y + oy - 1.5, size, 3);
+    }
+  }
+}
+
+// Ёлка в огнях поверх обычной ели (каждая третья ель в праздничном мире).
+function decorateFir(cx, cy, r, tone) {
+  if (tone > 0.34) return;
+  for (let index = 0; index < 8; index += 1) {
+    const angle = tone * 9 + index * Math.PI / 4;
+    const radius = r * (index % 2 ? 0.48 : 0.72);
+    bulb(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius, index, tone);
+  }
+}
+
+// Большая ёлка на площади: ярусы хвои, шары, гирлянда спиралью и звезда на макушке.
+function drawBigTree(x, y, size, flashing = false, damage = 0) {
+  const r = size * 0.95;
+  ctx.fillStyle = "rgba(40,60,110,.3)";
+  ctx.beginPath();
+  ctx.ellipse(x + 12, y + 16, r, r * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const star = (radius, points, turn, fill, outline) => {
+    ctx.beginPath();
+    for (let index = 0; index < points * 2; index += 1) {
+      const angle = turn + index * Math.PI / points;
+      const length = index % 2 ? radius * 0.6 : radius;
+      ctx.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (outline) {
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.stroke();
+    }
+  };
+  const green = flashing ? "#ffffff" : damage > 0.5 ? "#3d5a3a" : "#2c6a48";
+  star(r, 10, 0.1, green, true);
+  star(r * 0.9, 10, 0.1, "#eef5fb");
+  star(r * 0.8, 9, 0.35, green, true);
+  star(r * 0.58, 8, 0.6, "#357d56", true);
+  star(r * 0.36, 7, 0.9, "#3f8f62", true);
+  // Шары
+  const balls = ["#c8423a", "#e8b83c", "#3f8fd0", "#d2a2ff"];
+  for (let index = 0; index < 12; index += 1) {
+    const angle = index * 2.4;
+    const radius = r * (0.3 + (index % 3) * 0.2);
+    toonCircle(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, 5, balls[index % balls.length], 2);
+  }
+  // Гирлянда спиралью
+  for (let index = 0; index < 26; index += 1) {
+    const t = index / 26;
+    const angle = t * Math.PI * 5;
+    const radius = r * (0.85 - t * 0.7);
+    bulb(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, index, 0.3);
+  }
+  // Звезда
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(game.elapsed) * 0.1);
+  ctx.beginPath();
+  for (let index = 0; index < 10; index += 1) {
+    const angle = -Math.PI / 2 + index * Math.PI / 5;
+    const length = index % 2 ? 7 : 16;
+    ctx.lineTo(Math.cos(angle) * length, Math.sin(angle) * length);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#ffd15f";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  ctx.restore();
+  bulbs.push({ x, y, color: "#ffe9a0", a: 1, big: true });
+}
+
+// Гирлянды висят над дорогами — поверх танков. Провод провисает, лампочки мигают.
+function drawGarlands(camera) {
+  const map = game.map;
+  if (!map.garlands) return;
+  const left = camera.x - 100;
+  const top = camera.y - 100;
+  const right = camera.x + camera.width + 100;
+  const bottom = camera.y + camera.height + 100;
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const garland of map.garlands) {
+    const { a, b } = garland;
+    if (Math.max(a.x, b.x) < left || Math.min(a.x, b.x) > right || Math.max(a.y, b.y) < top || Math.min(a.y, b.y) > bottom) continue;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2 + 26;
+    ctx.strokeStyle = "rgba(20,24,34,.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo(mx, my, b.x, b.y);
+    ctx.stroke();
+    const count = Math.max(4, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 34));
+    for (let index = 1; index < count; index += 1) {
+      const t = index / count;
+      const x = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * mx + t * t * b.x;
+      const y = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * my + t * t * b.y;
+      bulb(x, y, index, garland.seed);
+    }
+  }
+  // Плафоны фонарей — тоже поверх (столб высокий)
+  for (const lamp of map.lamps || []) {
+    if (lamp.x < left || lamp.x > right || lamp.y < top || lamp.y > bottom) continue;
+    bulbs.push({ x: lamp.x, y: lamp.y, color: "#ffe2a8", a: 0.92 + Math.sin(game.elapsed * 9 + lamp.tone * 20) * 0.08, lamp: true });
+  }
+  ctx.restore();
+}
+
+// Что светится ночью: [x, y, радиус, сила].
+function nightLights(camera) {
+  const lights = [];
+  const left = camera.x - 400;
+  const top = camera.y - 400;
+  const right = camera.x + camera.width + 400;
+  const bottom = camera.y + camera.height + 400;
+  const add = (x, y, r, a = 1) => {
+    if (x + r < left || x - r > right || y + r < top || y - r > bottom) return;
+    lights.push([x, y, r, a]);
+  };
+  const map = game.map;
+  for (const lamp of map.lamps || []) add(lamp.x, lamp.y, 190, 0.9);
+  for (const garland of map.garlands || []) add((garland.a.x + garland.b.x) / 2, (garland.a.y + garland.b.y) / 2 + 20, 110, 0.35);
+  for (const obstacle of game.obstacles) {
+    if (obstacle.kind === "house") add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 130, 0.6);
+    else if (obstacle.kind === "xmasTree") add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 420, 1);
+    else if (obstacle.kind === "tree" && (obstacle.tone || 0) <= 0.34) add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 55, 0.3);
+  }
+  for (const actor of game.actors) {
+    if (!actor.alive) continue;
+    if (actor.team === 0 && (actor.kind === "tank" || actor.kind === "truck")) {
+      // Фары: круг вокруг и пятно впереди по ходу
+      add(actor.x, actor.y, actor === game.player ? 300 : 230, 1);
+      const angle = actor.hullAngle || 0;
+      add(actor.x + Math.cos(angle) * 150, actor.y + Math.sin(angle) * 150, 190, 0.9);
+    } else if (actor.kind === "depot") {
+      add(actor.x, actor.y, 420, 1);
+    } else if (actor.kind === "sleigh") {
+      add(actor.x, actor.y, 260, 1);
+    } else if (actor.team === 0) {
+      add(actor.x, actor.y, 180, 0.8);
+    } else {
+      // Враги в темноте — тусклые огоньки, их выдают выстрелы и наш свет
+      add(actor.x, actor.y, actor.kind === "wagon" ? 140 : 90, 0.6);
+    }
+  }
+  let count = 0;
+  for (const bullet of game.bullets) {
+    if (count++ > 120) break;
+    add(bullet.x, bullet.y, bullet.lob ? 70 : 45, 0.75);
+  }
+  for (const effect of game.effects) {
+    if (effect.type === "blast" || effect.type === "flash" || effect.type === "flame") add(effect.x, effect.y, (effect.size || 10) * 4, 0.9);
+  }
+  for (const zone of game.zones) add(zone.x, zone.y, zone.r + 40, 0.35);
+  for (const point of game.points) add(point.x, point.y, point.radius + 80, 0.7);
+  for (const pickup of game.pickups || []) if (pickup.active !== false) add(pickup.x, pickup.y, 70, 0.6);
+  for (const [, x, y] of game.sideItems) add(x, y, 90, 0.7);
+  return lights;
+}
+
+let nightCanvas = null;
+
+function drawNight(camera) {
+  if (!game.map.theme.night) return;
+  if (!nightCanvas) nightCanvas = document.createElement("canvas");
+  if (nightCanvas.width !== canvas.width || nightCanvas.height !== canvas.height) {
+    nightCanvas.width = canvas.width;
+    nightCanvas.height = canvas.height;
+  }
+  const night = nightCanvas.getContext("2d");
+  night.setTransform(1, 0, 0, 1, 0, 0);
+  night.globalCompositeOperation = "source-over";
+  night.clearRect(0, 0, nightCanvas.width, nightCanvas.height);
+  night.fillStyle = "rgba(4,7,26,.88)";
+  night.fillRect(0, 0, nightCanvas.width, nightCanvas.height);
+  const scale = pixelRatio * camera.zoom;
+  night.setTransform(scale, 0, 0, scale, -scale * camera.x, -scale * camera.y);
+  night.globalCompositeOperation = "destination-out";
+  for (const [x, y, r, a] of nightLights(camera)) {
+    const gradient = night.createRadialGradient(x, y, 0, x, y, r);
+    gradient.addColorStop(0, "rgba(0,0,0," + a + ")");
+    gradient.addColorStop(0.5, "rgba(0,0,0," + a * 0.7 + ")");
+    gradient.addColorStop(1, "rgba(0,0,0,0)");
+    night.fillStyle = gradient;
+    night.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(nightCanvas, 0, 0);
+  ctx.restore();
+}
+
+// Огоньки поверх тьмы: яркая точка и мягкий ореол (сложение цветов).
+function drawBulbs() {
+  if (!bulbs.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const light of bulbs) {
+    const halo = light.big ? 120 : light.lamp ? 46 : 14;
+    const gradient = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, halo);
+    gradient.addColorStop(0, hexAlpha(light.color, 0.55 * light.a));
+    gradient.addColorStop(1, hexAlpha(light.color, 0));
+    ctx.fillStyle = gradient;
+    ctx.fillRect(light.x - halo, light.y - halo, halo * 2, halo * 2);
+  }
+  ctx.restore();
+  for (const light of bulbs) {
+    if (light.big) continue;
+    ctx.fillStyle = light.lamp ? "#fff4d6" : light.color;
+    ctx.globalAlpha = light.lamp ? 1 : 0.35 + light.a * 0.65;
+    ctx.beginPath();
+    ctx.arc(light.x, light.y, light.lamp ? 6 : 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  bulbs = [];
+}
+
+function hexAlpha(hex, alpha) {
+  const value = parseInt(hex.slice(1), 16);
+  return "rgba(" + (value >> 16) + "," + ((value >> 8) & 255) + "," + (value & 255) + "," + alpha + ")";
+}
+
+// Снеговик-турель: три снежных кома, ведро на голове, из «носа» торчит ствол.
+function drawSnowman(actor) {
+  const flashing = actor.hitFlash > 0;
+  const { x, y } = actor;
+  ctx.fillStyle = "rgba(40,60,110,.28)";
+  ctx.beginPath();
+  ctx.ellipse(x + 6, y + 10, 30, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonCircle(x, y, 26, flashing ? "#ffffff" : "#eef4fb", 3);
+  toonCircle(x, y, 17, flashing ? "#ffffff" : "#f8fbff", 2.5);
+  // Пуговицы-угли по кругу
+  for (let index = 0; index < 3; index += 1) {
+    const angle = actor.hullAngle + Math.PI + (index - 1) * 0.5;
+    toonCircle(x + Math.cos(angle) * 21, y + Math.sin(angle) * 21, 2.5, TOON_OUTLINE, 0);
+  }
+  const angle = Math.atan2(actor.aimY, actor.aimX);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  // Ствол-морковка
+  ctx.beginPath();
+  ctx.moveTo(8 - (actor.recoil || 0) * 4, -5);
+  ctx.lineTo(34 - (actor.recoil || 0) * 6, 0);
+  ctx.lineTo(8 - (actor.recoil || 0) * 4, 5);
+  ctx.closePath();
+  ctx.fillStyle = "#ff8a3c";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  // Голова с ведром
+  toonCircle(0, 0, 11, flashing ? "#ffffff" : "#ffffff", 2.5);
+  toonRect(-9, -7, 9, 14, 2, "#7a828c", 2);
+  toonCircle(4, -4, 1.8, TOON_OUTLINE, 0);
+  toonCircle(4, 4, 1.8, TOON_OUTLINE, 0);
+  ctx.restore();
+}
+
+// Полозья саней: две длинные полосы по бокам с загнутыми носами.
+function drawRunners(length, width) {
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(-length / 2, side * width / 2);
+    ctx.lineTo(length / 2, side * width / 2);
+    ctx.quadraticCurveTo(length / 2 + 14, side * width / 2, length / 2 + 10, side * (width / 2 - 10));
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#e8b83c";
+  ctx.lineWidth = 3;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(-length / 2, side * width / 2);
+    ctx.lineTo(length / 2, side * width / 2);
+    ctx.quadraticCurveTo(length / 2 + 14, side * width / 2, length / 2 + 10, side * (width / 2 - 10));
+    ctx.stroke();
+  }
+}
+
+// «Бубенец»: красный бронированный паровоз на полозьях, золотой колокол, труба с дымом, фара.
+function drawSleigh(actor) {
+  const flashing = actor.hitFlash > 0;
+  const angle = actor.trainAngle ?? Math.atan2(actor.aimY, actor.aimX);
+  const mode = actor.bossState ? actor.bossState.mode : "";
+  const armored = actor.swarmed;
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(angle);
+  ctx.fillStyle = "rgba(30,40,80,.35)";
+  ctx.fillRect(-46, -28, 100, 64);
+  drawRunners(84, 56);
+  // Корпус
+  toonRect(-44, -24, 82, 48, 12, flashing ? "#ffffff" : "#c8323f", 3.5);
+  toonRect(-44, -24, 82, 10, 6, "#e8b83c", 2.5);
+  toonRect(-44, 14, 82, 10, 6, "#e8b83c", 2.5);
+  // Котёл спереди
+  toonRect(10, -16, 34, 32, 14, flashing ? "#ffffff" : "#3a404c", 3);
+  toonCircle(38, 0, 9, "#fff3c4", 2.5);
+  // Броня: синие пластины, пока целы вагоны
+  if (armored) {
+    ctx.strokeStyle = "rgba(127,216,255,.85)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 58, 38, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Труба и колокол
+  toonCircle(22, 0, 7, "#20242c", 2.5);
+  const swing = Math.sin(game.elapsed * (mode === "whistle" ? 14 : 6)) * 4;
+  toonCircle(-16, swing, 13, "#ffd15f", 3);
+  toonCircle(-16, swing, 4, "#a8733c", 2);
+  ctx.restore();
+  // Дым из трубы: гуще при гудке
+  const puffs = mode === "whistleCharge" || mode === "whistle" ? 5 : 2;
+  for (let index = 0; index < puffs; index += 1) {
+    const t = (game.elapsed * 0.9 + index / puffs) % 1;
+    const sx = actor.x + Math.cos(angle) * 22 - Math.cos(angle) * t * 60 + Math.sin(game.elapsed * 3 + index) * 6;
+    const sy = actor.y + Math.sin(angle) * 22 - Math.sin(angle) * t * 60 - t * 30;
+    ctx.fillStyle = (mode === "whistleCharge" ? "rgba(255,120,120," : "rgba(230,236,245,") + (0.65 * (1 - t)) + ")";
+    ctx.beginPath();
+    ctx.arc(sx, sy, 8 + t * 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  bulbs.push({ x: actor.x + Math.cos(angle) * 38, y: actor.y + Math.sin(angle) * 38, color: "#fff3c4", a: 1, lamp: true });
+}
+
+// Вагон «Бубенца»: открытый короб с подарками и вращающейся пушкой.
+function drawWagon(actor) {
+  const flashing = actor.hitFlash > 0;
+  const angle = actor.trainAngle ?? 0;
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(angle);
+  ctx.fillStyle = "rgba(30,40,80,.3)";
+  ctx.fillRect(-34, -22, 74, 52);
+  drawRunners(62, 48);
+  toonRect(-34, -22, 68, 44, 8, flashing ? "#ffffff" : "#2f7a52", 3.5);
+  toonRect(-28, -16, 56, 32, 5, "#1f4f37", 2);
+  const colors = ["#c8423a", "#3f8fd0", "#e8b83c"];
+  for (let index = 0; index < 3; index += 1) {
+    toonRect(-24 + index * 9, -12 + (index % 2) * 14, 10, 10, 2, colors[index], 2);
+  }
+  // Сцепка с передним вагоном
+  toonRect(34, -3, 14, 6, 2, "#3a404c", 2);
+  ctx.restore();
+  // Пушка на крыше смотрит на цель
+  const aim = Math.atan2(actor.aimY, actor.aimX);
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(aim);
+  toonRect(4 - (actor.recoil || 0) * 5, -4.5, 26, 9, 3, "#5a616c", 2.5);
+  toonCircle(0, 0, 11, flashing ? "#ffffff" : "#e8b83c", 3);
+  ctx.restore();
+  bulbs.push({ x: actor.x, y: actor.y, color: "#ffd15f", a: 0.8 });
+}
+
+// Ёлка на ярмарке (цель обороны): та же большая ёлка, при попадании белеет, к концу — облетает.
+function drawXmasDepot(actor) {
+  drawBigTree(actor.x, actor.y, actor.width, actor.hitFlash > 0, 1 - actor.health / actor.maxHealth);
+}
+
+// Цистерна (диверсия): серебристый бак на опорах с красной полосой.
+function drawFuelTank(actor) {
+  const flashing = actor.hitFlash > 0;
+  const { x, y } = actor;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.beginPath();
+  ctx.ellipse(x + 6, y + 9, 26, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonCircle(x, y, 22, flashing ? "#ffffff" : "#b8c0ca", 3);
+  ctx.fillStyle = "#c8423a";
+  ctx.fillRect(x - 21, y - 4, 42, 8);
+  toonCircle(x, y, 8, "#8a929c", 2.5);
+  ctx.fillStyle = "rgba(255,255,255,.4)";
+  ctx.beginPath();
+  ctx.arc(x - 8, y - 9, 6, 0, Math.PI * 2);
+  ctx.fill();
+  toonText("◆", x, y - 30, 16, "#ffb347", 900);
+}
+
+// Штабель ящиков со снарядами (диверсия).
+function drawAmmoStack(actor) {
+  const flashing = actor.hitFlash > 0;
+  const { x, y } = actor;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x - 20, y - 14, 46, 38);
+  toonRect(x - 22, y - 18, 44, 36, 4, flashing ? "#ffffff" : "#6d7a44", 3);
+  toonRect(x - 22, y - 2, 44, 4, 1, "#4f5a30", 0);
+  ctx.fillStyle = "#e8c35a";
+  for (const [ox, oy] of [[-12, -10], [0, -10], [12, -10], [-12, 8], [0, 8], [12, 8]]) {
+    ctx.beginPath();
+    ctx.arc(x + ox, y + oy, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  toonText("◆", x, y - 28, 16, "#ffb347", 900);
+}
+
+// Находка мира: мерцает, но без кольца и без метки — её надо заметить.
+function drawRelic(kind, x, y) {
+  const twinkle = 0.5 + Math.sin(game.elapsed * 5 + x) * 0.5;
+  ctx.fillStyle = "rgba(159,232,255," + (0.18 + twinkle * 0.2) + ")";
+  ctx.beginPath();
+  ctx.arc(x, y, 26, 0, Math.PI * 2);
+  ctx.fill();
+  if (kind === "relic-sign") {
+    // Резной знак: деревянная дощечка со стрелкой
+    toonRect(x - 13, y - 9, 26, 18, 3, "#a8733c", 2.5);
+    toonText("➶", x, y + 5, 13, "#fff3c4", 900);
+  } else if (kind === "relic-shard") {
+    // Черепок: глиняный осколок с синим узором
+    ctx.beginPath();
+    ctx.moveTo(x - 13, y - 6);
+    ctx.lineTo(x + 2, y - 12);
+    ctx.lineTo(x + 13, y + 2);
+    ctx.lineTo(x - 2, y + 11);
+    ctx.closePath();
+    ctx.fillStyle = "#d08a52";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.stroke();
+    ctx.strokeStyle = "#3f6fd0";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y - 3);
+    ctx.lineTo(x + 6, y + 2);
+    ctx.stroke();
+  } else if (kind === "relic-probe") {
+    // Метеозонд: белый шар-зонд с коробкой
+    toonCircle(x, y - 4, 10, "#f4f8fc", 2.5);
+    toonRect(x - 5, y + 6, 10, 7, 2, "#e8b83c", 2);
+  } else {
+    // Ёлочная игрушка: стеклянный шар с колпачком
+    toonCircle(x, y + 2, 11, "#d2a2ff", 2.5);
+    toonRect(x - 4, y - 13, 8, 6, 2, "#e8b83c", 2);
+    ctx.fillStyle = "rgba(255,255,255,.6)";
+    ctx.beginPath();
+    ctx.arc(x - 4, y - 2, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Искорка
+  ctx.save();
+  ctx.translate(x + 12, y - 14);
+  ctx.rotate(game.elapsed * 2);
+  ctx.globalAlpha = twinkle;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(-1, -6, 2, 12);
+  ctx.fillRect(-6, -1, 12, 2);
+  ctx.restore();
+}
+
+// Мешок с подарками (цель «собрать»): золотое свечение, бант.
+function drawGiftSack(x, y) {
+  const bob = Math.sin(game.elapsed * 3 + x) * 2;
+  const glow = 0.3 + Math.sin(game.elapsed * 4 + y) * 0.1;
+  ctx.fillStyle = "rgba(255,209,95," + glow + ")";
+  ctx.beginPath();
+  ctx.arc(x, y, 44, 0, Math.PI * 2);
+  ctx.fill();
+  const ring = (game.elapsed * 0.7 + x * 0.001) % 1;
+  ctx.strokeStyle = "rgba(255,209,95," + (0.7 * (1 - ring)) + ")";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, 30 + ring * 50, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.beginPath();
+  ctx.ellipse(x + 4, y + 20, 24, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x - 20, y + 16 + bob);
+  ctx.quadraticCurveTo(x - 26, y - 8 + bob, x - 8, y - 16 + bob);
+  ctx.lineTo(x + 8, y - 16 + bob);
+  ctx.quadraticCurveTo(x + 26, y - 8 + bob, x + 20, y + 16 + bob);
+  ctx.closePath();
+  ctx.fillStyle = "#c8323f";
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  toonCircle(x - 5, y - 18 + bob, 5, "#ffd15f", 2);
+  toonCircle(x + 5, y - 18 + bob, 5, "#ffd15f", 2);
+  ctx.fillStyle = "rgba(255,255,255,.3)";
+  ctx.beginPath();
+  ctx.ellipse(x - 8, y - 2 + bob, 5, 9, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  toonText("★", x, y - 34 + bob * 2, 20, "#ffd15f", 900);
+}
+
+// Фонарь Тихона (вещь для доп. задания).
+function drawLanternItem(x, y, bob) {
+  toonRect(x - 9, y - 14 + bob, 18, 24, 4, "#3d4450", 2.5);
+  toonRect(x - 6, y - 10 + bob, 12, 16, 3, "#ffe2a8", 2);
+  toonRect(x - 4, y - 20 + bob, 8, 6, 2, "#3d4450", 2);
+  bulbs.push({ x, y: y - 2 + bob, color: "#ffe2a8", a: 1 });
+}
+
 // --- Кадр ---
 export function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -3129,6 +3766,9 @@ export function draw() {
   drawTrees(trees);
   for (const actor of game.actors) if (flying(actor)) drawActor(actor);
   drawEffects();
+  if (festive()) drawGarlands(camera);
+  drawNight(camera);
+  drawBulbs();
   drawActorLabels();
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -3150,6 +3790,8 @@ export function updateTankVisuals(dt) {
     const dx = actor.x - actor.renderX;
     const dy = actor.y - actor.renderY;
     const moved = Math.hypot(dx, dy);
+    // Сани «Бубенца» и вагоны смотрят по ходу пути
+    if ((actor.kind === "sleigh" || actor.kind === "wagon") && moved > 0.05 && moved < 80) actor.trainAngle = Math.atan2(dy, dx);
     actor.renderX = actor.x;
     actor.renderY = actor.y;
     if (actor === game.player && actor.health < actor.renderHealth && navigator.vibrate) {

@@ -12,7 +12,9 @@ import { saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { MODULES, dashMove } from "./modules.js";
-import { saveSideDone } from "./sidequests.js";
+import { saveRelic, saveSideDone } from "./sidequests.js";
+import { recordKills, worldQuestsDone } from "./worldquests.js";
+import { WORLDS } from "./missions.js";
 import { driveTank, rememberSlide } from "./terrain.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
@@ -586,13 +588,19 @@ function applyEvent(event) {
     game.beams.push({ startX, startY, endX, endY, life: 0.18, maxLife: 0.18, palette: PALETTE[palette] || PALETTE[0] });
   } else if (kind === "missionResult") {
     game.phase = "finished";
-    const info = event[1];
+    // Итог считал хост; гость сохраняет его у себя, а новые задания мира — по своему прогрессу
+    const info = { ...event[1] };
+    const world = WORLDS.find((candidate) => candidate.id === info.world);
+    const before = world ? worldQuestsDone(world) : [];
+    recordKills(info.world, info.killsByType);
     if (info.success) {
       saveStars(info.id, info.stars.filter(Boolean).length);
       saveSideDone(info.id, (info.side || []).filter((quest) => quest.done).map((quest) => quest.id));
+      if (info.relic && info.relic.found) saveRelic(info.id);
     }
-    playSound(event[1].success ? "victory" : "defeat");
-    showMissionResult(event[1]);
+    info.worldQuests = world ? (world.quests || []).filter((quest) => !before.includes(quest.id) && worldQuestsDone(world).includes(quest.id)).map((quest) => quest.title) : [];
+    playSound(info.success ? "victory" : "defeat");
+    showMissionResult(info);
     updateHud();
   } else if (kind === "matchResult") {
     game.phase = "finished";

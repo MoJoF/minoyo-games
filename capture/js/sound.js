@@ -31,6 +31,11 @@ export function initAudio() {
   if (context.state === "suspended") context.resume().catch(() => {});
 }
 
+// Для фоновой музыки (js/music.js): общий контекст, общий выход (кнопка звука глушит и её) и шум.
+export function audioOut() {
+  return context ? { context, master, noiseBuffer } : null;
+}
+
 export function isSoundEnabled() {
   return enabled;
 }

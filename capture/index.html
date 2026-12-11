@@ -105,6 +105,10 @@
               </div>
 
               <div class="campaign-panel" id="campaignPanel">
+                <div class="campaign-sections" role="tablist" aria-label="Раздел кампании">
+                  <button class="campaign-section active" type="button" role="tab" data-section="main" aria-selected="true">Кампания</button>
+                  <button class="campaign-section" type="button" role="tab" data-section="dlc" aria-selected="false">🎄 DLC</button>
+                </div>
                 <div class="world-head">
                   <button class="world-nav" id="worldPrev" type="button" aria-label="Предыдущий мир">‹</button>
                   <span class="world-title" id="worldTitle">Мир 1 · Лес</span>
@@ -113,6 +117,7 @@
                 </div>
                 <div class="mission-list" id="missionList"></div>
                 <div class="mission-brief" id="missionBrief" aria-live="polite"></div>
+                <div class="world-quests" id="worldQuests"></div>
                 <p class="world-upcoming" id="worldUpcoming"></p>
               </div>
 

@@ -1,4 +1,5 @@
 // --- ТОЧКА ВХОДА: меню, пауза, игровой цикл ---
+import { updateMusic } from "./music.js";
 import { game, resetGameState } from "./state.js";
 import { startMatch, updateMatch } from "./match.js";
 import { isMissionUnlocked, startMission } from "./campaign.js";
@@ -365,6 +366,7 @@ function frame(timestamp) {
     updateHud();
   }
   document.body.classList.toggle("in-match", game.phase === "running" || game.phase === "paused");
+  updateMusic();
   draw();
   requestAnimationFrame(frame);
 }

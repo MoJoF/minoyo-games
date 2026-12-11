@@ -265,13 +265,13 @@ function fireTesla(actor) {
 }
 
 // Мина навесом в точку: для босса кампании (у игроков — миномёт в fireProjectile).
-export function spawnShell(actor, targetX, targetY, { damage = 2, splashEdge = 0.8, splash = 70, flight = 1.2, coverDamage = 2, knockback = 12 } = {}) {
+export function spawnShell(actor, targetX, targetY, { damage = 2, splashEdge = 0.8, splash = 70, flight = 1.2, coverDamage = 2, knockback = 12, firework = false } = {}) {
   const x = actor.x;
   const y = actor.y;
   game.bullets.push({
     kind: "shell", lob: true, x, y, startX: x, startY: y, targetX, targetY, age: 0, flight,
     vx: (targetX - x) / flight, vy: (targetY - y) / flight, range: Infinity,
-    damage, splashEdge, splash, coverDamage, knockback, radius: 8,
+    damage, splashEdge, splash, coverDamage, knockback, radius: 8, firework,
     owner: actor, team: actor.team, palette: actor.palette, boosted: false
   });
 }
@@ -385,6 +385,8 @@ export function blastDamage(x, y, { splash, damage, edge, owner, team, knockback
 }
 
 // Миномётная мина упала.
+const FIREWORK_COLORS = ["#ff5d6c", "#ffd15f", "#6ee59f", "#69c5ff", "#d2a2ff"];
+
 function explodeShell(bullet) {
   const x = bullet.targetX;
   const y = bullet.targetY;
@@ -393,6 +395,8 @@ function explodeShell(bullet) {
     knockback: bullet.knockback, coverDamage: bullet.coverDamage
   });
   explosion(x, y, "#9b7b52", 0.8);
+  // Салют «Бубенца»: разноцветные искры поверх взрыва
+  if (bullet.firework) for (const color of FIREWORK_COLORS) sparks(x, y, color, 7, 300);
   playSound("explosion", { x, y });
   shakeScreen(7, { x, y });
 }

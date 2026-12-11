@@ -2,11 +2,15 @@
 // Миссия собирается в «режим» (как режимы в modes.js), поэтому бой, боты и отрисовка остаются общими.
 import { COVER_MAX_HEALTH, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
-import { MISSIONS, MISSION_BY_ID } from "./missions.js";
+import { MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor } from "./match.js";
 import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js";
 import { placeMine } from "./modules.js";
-import { createSideQuests, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, updateSideQuests } from "./sidequests.js";
+import { WEAPONS } from "./weapons.js";
+import {
+  createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
+} from "./sidequests.js";
+import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
@@ -61,7 +65,11 @@ export const ENEMY_TYPES = {
   // Зима
   drone: { name: "Дрон", hull: "light", weapon: "tweens", health: 1, radius: 13, speed: 230, drone: true },   // летит над всем и таранит
   sniperIce: { name: "Ледовый снайпер", hull: "medium", weapon: "railgun", module: "shield" },               // засел на склоне
-  queen: { name: "Метель", hull: "heavy", weapon: "smoke", health: 70, radius: 46, palette: 4, queen: true }
+  queen: { name: "Метель", hull: "heavy", weapon: "smoke", health: 70, radius: 46, palette: 4, queen: true },
+  // Рождество
+  snowman: { name: "Снеговик", hull: "heavy", weapon: "scatter", health: 5, turret: true, snowman: true, palette: 5 },      // турель-снеговик, дробь вблизи
+  sleigh: { name: "Бубенец", hull: "heavy", weapon: "smoke", health: 70, radius: 40, palette: 4, sleigh: true }, // бронесани-паровоз
+  wagon: { name: "Вагон", hull: "heavy", weapon: "smoke", health: 12, radius: 30, palette: 5, wagon: true }      // вагон «Бубенца» с пушкой
 };
 
 // --- Прогресс: лучшие звёзды за миссию ---
@@ -87,15 +95,23 @@ export function saveStars(missionId, stars) {
 // без параметра всё снова по прогрессу.
 const UNLOCK_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("unlock") === "all";
 
+// Цепочка миссии: основная кампания или своё DLC (открывается с первой миссии, не ждёт основную).
+function chainOf(missionId) {
+  const mission = MISSION_BY_ID[missionId];
+  return mission ? MISSIONS.filter((candidate) => candidate.chain === mission.chain) : [];
+}
+
 export function isMissionUnlocked(missionId, progress = loadProgress()) {
-  if (UNLOCK_ALL && MISSIONS.some((mission) => mission.id === missionId)) return true;
-  const index = MISSIONS.findIndex((mission) => mission.id === missionId);
-  return index === 0 || (index > 0 && (progress[MISSIONS[index - 1].id] || 0) > 0);
+  if (UNLOCK_ALL && MISSION_BY_ID[missionId]) return true;
+  const chain = chainOf(missionId);
+  const index = chain.findIndex((mission) => mission.id === missionId);
+  return index === 0 || (index > 0 && (progress[chain[index - 1].id] || 0) > 0);
 }
 
 export function nextMissionId(missionId) {
-  const index = MISSIONS.findIndex((mission) => mission.id === missionId);
-  return index >= 0 && index < MISSIONS.length - 1 ? MISSIONS[index + 1].id : null;
+  const chain = chainOf(missionId);
+  const index = chain.findIndex((mission) => mission.id === missionId);
+  return index >= 0 && index < chain.length - 1 ? chain[index + 1].id : null;
 }
 
 export function starLabels(def) {
@@ -151,7 +167,9 @@ export function startMission(settings, missionId) {
     stormOn: false,
     objective: null,
     objectiveActor: null,
-    side: []
+    side: [],
+    killsByType: {},
+    baseZones: []
   };
   game.mission = mission;
   game.modeDef = buildModeDef(def);
@@ -192,7 +210,8 @@ export function startMission(settings, missionId) {
 
   mission.objective = OBJECTIVES[def.objective.type](def.objective, mission);
   mission.side = createSideQuests(mission, SIDE_API);
-  game.sideItems = sideItems(mission);
+  mission.baseZones = game.zones.slice();
+  game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   createPickups();
   game.timeLeft = Infinity;
   game.phase = "running";
@@ -301,6 +320,7 @@ function spawnEnemy(spec) {
     hullId: type.hull, weaponId: type.weapon, moduleId: type.module, difficulty: game.settings.difficulty, botIndex: enemyCounter
   });
   actor.disposable = true;
+  actor.enemyType = spec.type;
   const scale = (HEALTH_SCALE[game.settings.difficulty] || 1) * game.mission.partyScale;
   if (type.health || scale !== 1) {
     actor.maxHealth = Math.max(1, Math.round((type.health || actor.maxHealth) * scale));
@@ -313,7 +333,7 @@ function spawnEnemy(spec) {
   }
   if (type.speed !== undefined) actor.baseSpeed = type.speed;
   if (type.turret) {
-    actor.kind = "turret";
+    actor.kind = type.snowman ? "snowman" : "turret";
     actor.baseSpeed = 0;
     actor.immovable = true;
   }
@@ -321,6 +341,8 @@ function spawnEnemy(spec) {
   if (type.fort) setupFort(actor, spec);
   if (type.drone) setupDrone(actor, spec);
   if (type.queen) setupQueen(actor);
+  if (type.sleigh) setupSleigh(actor, spec);
+  if (type.wagon) setupWagon(actor, spec);
   if (spec.follow) actor.order = { type: "follow", follow: spec.follow, post: { x: spec.x, y: spec.y }, radius: 420 };
   if (type.boss) {
     actor.kind = "boss";
@@ -332,9 +354,10 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.drone || type.queen) {
+  if (type.fort || type.drone || type.queen || type.sleigh || type.wagon) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
-    Object.assign(actor, { x: spec.x, y: spec.y, renderX: spec.x, renderY: spec.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
+    const at = actor.spawnAt || spec;
+    Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
   } else {
     placeAt(actor, spec.x, spec.y);
   }
@@ -415,7 +438,7 @@ const OBJECTIVES = {
       update() {
         if (mission.time >= spec.duration) {
           this.done = true;
-          completeMission("Склад удержан!");
+          completeMission(spec.victory || "Склад удержан!");
         }
       },
       chips() {
@@ -480,7 +503,7 @@ const OBJECTIVES = {
         updatePoints(dt);
         if (game.points.every((point) => point.owner === 0 && point.progress >= 1)) {
           this.done = true;
-          completeMission("Все поляны наши!");
+          completeMission(spec.victory || "Все поляны наши!");
         }
       },
       chips() {
@@ -692,6 +715,42 @@ const OBJECTIVES = {
     };
   },
 
+  // Собрать вещи по всей карте (мешки с подарками). Каждая взятая — событие "gift:N" для волн.
+  gather(spec, mission) {
+    const items = spec.items.map((spot) => ({ x: spot.x, y: spot.y, taken: false }));
+    let taken = 0;
+    return {
+      update() {
+        if (this.done || mission.ending) return;
+        for (const item of items) {
+          if (item.taken) continue;
+          const finder = game.actors.find((actor) => actor.alive && actor.team === 0 && actor.kind === "tank" &&
+            Math.hypot(actor.x - item.x, actor.y - item.y) < 75);
+          if (!finder) continue;
+          item.taken = true;
+          taken += 1;
+          mission.events.add("gift:" + taken);
+          pickupBurst(item.x, item.y, "#ffd15f");
+          playSound("score", item);
+          if (taken < items.length) announce((spec.label || "Найдено") + ": " + taken + " из " + items.length);
+        }
+        if (taken === items.length) {
+          this.done = true;
+          completeMission(spec.victory || "Всё собрано!");
+        }
+      },
+      items() {
+        return items.filter((item) => !item.taken).map((item) => [spec.item || "giftSack", Math.round(item.x), Math.round(item.y)]);
+      },
+      chips() {
+        return [{ text: (spec.label || "Собрано") + ": " + taken + "/" + items.length, color: "#ffd15f" }];
+      },
+      markers() {
+        return items.filter((item) => !item.taken).map((item) => ({ x: item.x, y: item.y, color: "#ffd15f", label: "★" }));
+      }
+    };
+  },
+
   // Победить босса.
   boss(spec, mission) {
     return {
@@ -783,7 +842,7 @@ function updateTruck(truck, dt, spec, mission) {
     truck.routeIndex += 1;
     if (truck.routeIndex >= spec.route.length && !mission.objective.done) {
       mission.objective.done = true;
-      completeMission("Грузовик у своих!");
+      completeMission(spec.victory || "Грузовик у своих!");
     }
   } else {
     // Грузовик едет по дороге и не упирается в танки и ящики.
@@ -1403,6 +1462,233 @@ function queenController(queen, dt) {
   }
 }
 
+// --- Рождество: бронесани «Бубенец» ---
+// Паровоз-сани ездит по кольцу вокруг площади (track — замкнутая линия), за ним — вагоны с пушками.
+// Пока цел хоть один вагон, «Бубенец» под бронёй (урон ×0.25, «· ВАГОНЫ» на полосе). Приёмы по очереди:
+// салют (снаряды навесом по отряду, метки падения видны), мины-подарки на путь, гудок и разгон (таранит
+// вдвое больнее). На половине прочности прицепляет два новых вагона. Кто стоит на пути — получает таран.
+const WAGON_GAP = 88;
+const WAGON_WEAPONS = ["scatter", "smoke", "hornet", "tesla", "smoke"];
+
+function trackLength(track) {
+  const lengths = [0];
+  for (let index = 1; index <= track.length; index += 1) {
+    const a = track[index - 1];
+    const b = track[index % track.length];
+    lengths.push(lengths[index - 1] + Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  return lengths;
+}
+
+function trackPoint(train, s) {
+  const { track, lengths } = train;
+  const total = lengths[lengths.length - 1];
+  const at = ((s % total) + total) % total;
+  let index = 1;
+  while (index < lengths.length - 1 && lengths[index] < at) index += 1;
+  const a = track[index - 1];
+  const b = track[index % track.length];
+  const span = lengths[index] - lengths[index - 1] || 1;
+  const t = (at - lengths[index - 1]) / span;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+
+function setupSleigh(loco, spec) {
+  Object.assign(loco, { kind: "sleigh", immovable: true, noRegen: true, baseSpeed: 0, scale: loco.radius / 20, controller: sleighController });
+  const train = { track: spec.track, lengths: trackLength(spec.track), s: 0 };
+  // Встаём на ближайшую к месту появления точку пути
+  let best = Infinity;
+  for (let index = 0; index < spec.track.length; index += 1) {
+    const distance = Math.hypot(spec.track[index].x - spec.x, spec.track[index].y - spec.y);
+    if (distance < best) {
+      best = distance;
+      train.s = train.lengths[index];
+    }
+  }
+  loco.bossState = { mode: "run", timer: 4, cycle: 0, shots: 0, shotTimer: 0, phase: 0, train, wagons: [], hits: new Map(), summonTimer: 30 };
+  game.boss = loco;
+  loco.spawnAt = trackPoint(train, train.s);
+  // Вагоны прицепляем после того, как паровоз встал в список танков (spawnEnemy делает это сам)
+  loco.pendingWagons = 3;
+}
+
+function coupleWagons(loco, count) {
+  const state = loco.bossState;
+  const start = state.wagons.length;
+  for (let index = 0; index < count; index += 1) {
+    const gap = start + index + 1;
+    const spot = trackPoint(state.train, state.train.s - gap * WAGON_GAP);
+    const wagon = spawnEnemy({ type: "wagon", x: spot.x, y: spot.y, train: loco, gap, weapon: WAGON_WEAPONS[(start + index) % WAGON_WEAPONS.length] });
+    state.wagons.push(wagon);
+  }
+}
+
+function setupWagon(wagon, spec) {
+  Object.assign(wagon, { kind: "wagon", immovable: true, noRegen: true, baseSpeed: 0, scale: wagon.radius / 20, controller: wagonController });
+  wagon.weaponId = spec.weapon || "smoke";
+  wagon.ammo = WEAPONS[wagon.weaponId].magazine;
+  wagon.wagonState = { train: spec.train, gap: spec.gap };
+}
+
+function wagonController(wagon, dt) {
+  const controls = wagon.controls;
+  controls.fire = false;
+  controls.reload = false;
+  if (!wagon.alive) return;
+  const loco = wagon.wagonState.train;
+  if (!loco.alive) return;
+  const state = loco.bossState;
+  const spot = trackPoint(state.train, state.train.s - wagon.wagonState.gap * WAGON_GAP);
+  wagon.x = spot.x;
+  wagon.y = spot.y;
+  ramTanks(loco, wagon, 1);
+  const target = nearestTarget(wagon, wagon, 640);
+  if (!target) return;
+  controls.aimX = target.x;
+  controls.aimY = target.y;
+  if (wagon.ammo === 0) controls.reload = true;
+  else controls.fire = hasLineOfFire(wagon, target);
+}
+
+// Таран: танк отряда на пути паровоза или вагона получает урон и отлетает в сторону.
+function ramTanks(loco, body, damage) {
+  const state = loco.bossState;
+  const now = game.mission.time;
+  for (const actor of game.actors) {
+    if (!actor.alive || actor.team !== 0 || actor.kind !== "tank") continue;
+    const dx = actor.x - body.x;
+    const dy = actor.y - body.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    const reach = actor.radius + body.radius - 4;
+    if (distance >= reach) continue;
+    moveBody(actor, dx, dy, reach - distance + 2);
+    if (now - (state.hits.get(actor) ?? -9) < 1) continue;
+    state.hits.set(actor, now);
+    damageActor(actor, damage, loco, { x: dx / distance, y: dy / distance }, 26);
+    shakeScreen(6, actor);
+  }
+}
+
+function sleighController(loco, dt) {
+  const controls = loco.controls;
+  controls.fire = false;
+  controls.reload = false;
+  controls.moveX = 0;
+  controls.moveY = 0;
+  if (!loco.alive) return;
+  const state = loco.bossState;
+  if (loco.pendingWagons) {
+    coupleWagons(loco, loco.pendingWagons);
+    loco.pendingWagons = 0;
+  }
+  const enraged = loco.health <= loco.maxHealth / 2;
+  const armored = state.wagons.some((wagon) => wagon.alive);
+  if (!armored && loco.swarmed) {
+    announce("Вагоны разбиты! «Бубенец» без брони — бей паровоз!");
+    playSound("shieldBreak", loco);
+    shakeScreen(10, loco);
+  }
+  loco.swarmed = armored;
+  loco.damageScale = armored ? 0.25 : 1;
+  if (enraged && state.phase === 0) {
+    state.phase = 1;
+    coupleWagons(loco, 2);
+    playSound("shieldUp", loco);
+    announce("«Бубенец» прицепил новые вагоны! Снова под бронёй");
+  }
+  // Едет по кольцу
+  const speed = state.mode === "whistle" ? 250 : state.mode === "whistleCharge" ? 45 : enraged ? 140 : 110;
+  state.train.s += speed * dt;
+  const spot = trackPoint(state.train, state.train.s);
+  loco.x = spot.x;
+  loco.y = spot.y;
+  loco.aimX = Math.cos(spot.angle);
+  loco.aimY = Math.sin(spot.angle);
+  controls.moveX = loco.aimX;
+  controls.moveY = loco.aimY;
+  ramTanks(loco, loco, state.mode === "whistle" ? 2 : 1);
+  // Подмога из вагонов
+  state.summonTimer -= dt;
+  if (state.summonTimer <= 0) {
+    state.summonTimer = enraged ? 24 : 32;
+    if (enemiesAlive() < 10) {
+      const back = trackPoint(state.train, state.train.s - WAGON_GAP * 2);
+      announce("Из вагона выпрыгнула подмога!");
+      spawnEnemy({ type: enraged ? "torcher" : "scout", x: back.x + 70, y: back.y + 70, order: "hunt" });
+      spawnEnemy({ type: enraged ? "heavy" : "trooper", x: back.x - 70, y: back.y - 70, order: "hunt" });
+    }
+  }
+  state.timer -= dt;
+  if (state.mode === "run") {
+    if (state.timer > 0) return;
+    state.cycle += 1;
+    const pick = state.cycle % 3;
+    if (pick === 1) {
+      state.mode = "fireworks";
+      state.shots = enraged ? 3 : 2;
+      state.shotTimer = 0.3;
+      announce("«Бубенец» даёт салют! Уходи из красных кругов");
+    } else if (pick === 2) {
+      state.mode = "gifts";
+      state.shots = enraged ? 4 : 3;
+      state.shotTimer = 0.4;
+    } else {
+      state.mode = "whistleCharge";
+      state.timer = 1.4;
+      playSound("railCharge", loco);
+      announce("«Бубенец» гудит — сейчас разгонится! Прочь с рельсов");
+    }
+  } else if (state.mode === "fireworks") {
+    state.shotTimer -= dt;
+    if (state.shotTimer <= 0) {
+      state.shotTimer = enraged ? 0.55 : 0.75;
+      state.shots -= 1;
+      const victims = game.actors.filter((actor) => actor.alive && actor.team === 0 && actor.kind === "tank" &&
+        Math.hypot(actor.x - loco.x, actor.y - loco.y) < 1500);
+      for (const victim of victims.slice(0, 4)) {
+        for (let k = 0; k < 2; k += 1) {
+          const angle = Math.random() * Math.PI * 2;
+          const scatter = k === 0 ? 0 : 90 + Math.random() * 60;
+          spawnShell(loco, victim.x + (victim.velX || 0) * 0.8 + Math.cos(angle) * scatter, victim.y + (victim.velY || 0) * 0.8 + Math.sin(angle) * scatter,
+            { damage: 1.5, splashEdge: 0.6, splash: 75, flight: 1.4, coverDamage: 1, firework: true });
+        }
+      }
+      playSound("mortarShot", loco);
+      if (state.shots <= 0) {
+        state.mode = "run";
+        state.timer = enraged ? 2.2 : 3.2;
+      }
+    }
+  } else if (state.mode === "gifts") {
+    state.shotTimer -= dt;
+    if (state.shotTimer <= 0) {
+      state.shotTimer = 0.5;
+      state.shots -= 1;
+      placeMine(loco, enraged ? 9 : 6);
+      if (!state.giftsWarned) {
+        state.giftsWarned = true;
+        announce("«Бубенец» сыплет мины-подарки на путь! Не наезжай");
+      }
+      if (state.shots <= 0) {
+        state.mode = "run";
+        state.timer = enraged ? 2 : 3;
+      }
+    }
+  } else if (state.mode === "whistleCharge") {
+    if (state.timer <= 0) {
+      state.mode = "whistle";
+      state.timer = 3.5;
+      shakeScreen(8, loco);
+      playSound("dash", loco);
+    }
+  } else if (state.mode === "whistle") {
+    if (state.timer <= 0) {
+      state.mode = "run";
+      state.timer = enraged ? 2.4 : 3.4;
+    }
+  }
+}
+
 // --- Охота на командира ---
 // Командир сидит в укрытии и отстреливается (обычный бот с приказом guard). Если отряд подъехал близко
 // или он потерял треть прочности — удирает по дороге к следующему укрытию. Добрался до последнего — ушёл.
@@ -1544,8 +1830,9 @@ function updateMission(dt) {
   if (!mission.ending) updateWaves(dt, mission);
   updateStorm(dt, mission);
   mission.objective.update(dt);
-  if (!mission.ending) updateSideQuests(mission, SIDE_API);
-  game.sideItems = sideItems(mission);
+  if (!mission.ending) updateSideQuests(mission, SIDE_API, dt);
+  game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
+  game.zones = [...mission.baseZones, ...sideZones(mission)];
 
   // Подбитые враги исчезают с поля (взрыв остаётся эффектом).
   if (game.actors.some((actor) => actor.disposable && !actor.alive)) {
@@ -1570,9 +1857,10 @@ function onMissionKill(killer, victim) {
   const mission = game.mission;
   if (victim.structure) removeStructureWall(victim);
   if (mission.objective.onKill) mission.objective.onKill(victim);
-  if (!mission.ending) sideOnKill(mission, victim);
+  if (!mission.ending) sideOnKill(mission, victim, killer);
   if (victim.team === 1 && killer && killer.team === 0) {
     mission.kills += 1;
+    if (victim.enemyType) mission.killsByType[victim.enemyType] = (mission.killsByType[victim.enemyType] || 0) + 1;
     game.scores[0] += 1;
   }
   if (mission.ending) return;
@@ -1585,7 +1873,7 @@ function onMissionKill(killer, victim) {
       announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · жизней осталось: " + mission.lives, victim);
     }
   } else if (victim === mission.objectiveActor) {
-    failMission(victim.name + " уничтожен");
+    failMission(mission.def.objective.lost || victim.name + " уничтожен");
   }
 }
 
@@ -1614,10 +1902,17 @@ function finishMission(success, reason) {
   const stars = [success, success && humans.every((actor) => actor.deaths === 0), success && thirdStar(def, mission)];
   const count = stars.filter(Boolean).length;
   const side = sideResults(mission);
+  const relic = relicResult(mission);
+  // Задания мира: что было выполнено до этой миссии — чтобы показать новые в итогах
+  const world = WORLDS.find((candidate) => candidate.id === def.world);
+  const before = world ? worldQuestsDone(world) : [];
+  recordKills(def.world, mission.killsByType);
   if (success) {
     saveStars(def.id, count);
     saveSideDone(def.id, side.filter((quest) => quest.done).map((quest) => quest.id));
+    if (relic && relic.found) saveRelic(def.id);
   }
+  const worldQuests = world ? (world.quests || []).filter((quest) => !before.includes(quest.id) && worldQuestsDone(world).includes(quest.id)).map((quest) => quest.title) : [];
   playSound(success ? "victory" : "defeat");
   updateHud();
   const info = {
@@ -1630,6 +1925,10 @@ function finishMission(success, reason) {
     time: formatClock(mission.time),
     kills: mission.kills,
     side,
+    relic: relic && success ? relic : relic && relic.found ? { ...relic, lost: true } : null,
+    world: def.world,
+    killsByType: mission.killsByType,
+    worldQuests,
     nextId: success ? nextMissionId(def.id) : null,
     storyAfter: success ? def.storyAfter || null : null
   };
