@@ -24,7 +24,8 @@ export const CAST = {
   gaika: "Гайка",  // механик отряда, чинит и разгадывает машины «Кронверка»
   ezh: "Ёж",       // союзный экипаж, появляется в «Трёх полянах»
   strizh: "Стриж", // союзный экипаж, появляется в «Трёх полянах»
-  soyka: "Сойка"   // проводница из каньонов, мир «Пустыня»
+  soyka: "Сойка",  // проводница из каньонов, мир «Пустыня»
+  buryi: "Бурый"   // старый полярник на тягаче, знает перевал; мир «Зима»
 };
 
 // --- Генератор лесной карты ---
@@ -298,6 +299,96 @@ function desertMap(spec) {
     rivers,
     cliffs,
     bridges: parts.flatMap((part) => part.bridges),
+    decor
+  };
+}
+
+// --- Генератор зимней карты ---
+// Снег вместо травы, ели в снегу вместо лиственных деревьев. Реки замёрзли: по льду можно ехать, но танк несёт
+// (frozen у реки, ice — озёра-эллипсы). Сугробы (drifts) — глубокий снег вне дорог, в нём танк вязнет.
+// Скалы перевала — те же гряды, что в пустыне, только серые и в снегу. Физика льда и снега — js/terrain.js.
+const WINTER_THEME = {
+  style: "winter",
+  ground: "#dfe8f0",
+  tileLight: "rgba(255,255,255,.08)",
+  tileDark: "rgba(40,70,110,.05)",
+  border: "rgba(120,150,190,.35)",
+  road: "#b9c6d4",
+  roadEdge: "#9fb0c3",
+  rock: "#7d8794",
+  edge: ["rgba(240,246,252,.95)", "rgba(214,226,240,.9)"],
+  bush: ["#4f6b58", "#5d7a63", "#44604e"],
+  flowers: ["#ffffff", "#eaf2fb", "#d6e4f2"],
+  cliff: {
+    shadow: "rgba(40,60,90,.28)", outline: "#28313d", face: "#5b6676", top: "#e9f0f7", top2: "#ffffff",
+    strata: ["rgba(150,170,195,.35)", "rgba(255,255,255,.5)"], rim: "rgba(255,255,255,.8)",
+    boulder: ["#8b96a3", "#b3bdc8"], boulderShadow: "rgba(40,60,90,.25)", scree: "rgba(120,135,155,.8)"
+  }
+};
+
+function winterMap(spec) {
+  const {
+    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
+    rocks = [], pickups = [], points = [], ice = [], drifts = [], density = 0.42, spacing = 100
+  } = spec;
+  const roads = (spec.roads || []).map((road, index) => ({ kind: "snow", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
+  const rivers = (spec.rivers || []).map((river, index) => ({ ...river, frozen: true, seed: seed * 17 + index * 5, path: smoothPath(river.path) }));
+  const cliffs = (spec.cliffs || []).map((cliff, index) => ({ ...cliff, seed: seed * 13 + index * 3, path: smoothPath(cliff.path, 18) }));
+  const random = makeRandom(seed);
+  const solids = [...walls, ...houses, ...covers, ...rocks];
+  const inEllipse = (x, y, shape, pad) => ((x - shape.x) / (shape.rx + pad)) ** 2 + ((y - shape.y) / (shape.ry + pad)) ** 2 <= 1;
+  const nearCliff = (x, y, pad) => cliffs.some((cliff) => distanceToPath(x, y, cliff.path) < cliff.width / 2 + pad);
+  const firs = [];
+  for (let y = spacing / 2; y < height; y += spacing) {
+    for (let x = spacing / 2; x < width; x += spacing) {
+      if (random() > density) continue;
+      const centerX = x + (random() - 0.5) * spacing * 0.55;
+      const centerY = y + (random() - 0.5) * spacing * 0.55;
+      const size = 28 + Math.floor(random() * 10);
+      if (centerX < 24 || centerY < 24 || centerX > width - 24 || centerY > height - 24) continue;
+      if (clear.some((zone) => Math.hypot(centerX - zone.x, centerY - zone.y) < zone.r + 24)) continue;
+      if (roads.some((road) => distanceToPath(centerX, centerY, road.path) < road.width / 2 + 26)) continue;
+      if (rivers.some((river) => distanceToPath(centerX, centerY, river.path) < river.width / 2 + 30)) continue;
+      if (ice.some((shape) => inEllipse(centerX, centerY, shape, 30))) continue;
+      if (nearCliff(centerX, centerY, 40)) continue;
+      if (solids.some((rect) => centerX > rect.x - 48 && centerX < rect.x + rect.w + 48 &&
+        centerY > rect.y - 48 && centerY < rect.y + rect.h + 48)) continue;
+      firs.push({ x: centerX - size / 2, y: centerY - size / 2, w: size, h: size, kind: "tree", tone: random() });
+    }
+  }
+  const decor = [];
+  for (let index = 0; index < width * height / 30000; index += 1) {
+    const x = random() * width;
+    const y = random() * height;
+    const roll = random();
+    if (roads.some((road) => distanceToPath(x, y, road.path) < road.width / 2)) continue;
+    if (rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 14)) continue;
+    if (ice.some((shape) => inEllipse(x, y, shape, 10))) continue;
+    decor.push({ x, y, size: 7 + random() * 11, kind: roll < 0.55 ? "snowBush" : roll < 0.85 ? "twigs" : "snowStones", tone: random() });
+  }
+  return {
+    id, label, width, height,
+    viewHeight: 780,
+    theme: WINTER_THEME,
+    guardian: null,
+    bases: [],
+    freeSpawns: [],
+    walls: [
+      ...walls.map((wall) => ({ kind: "wall", ...wall })),
+      ...houses.map((house, index) => ({ kind: "house", tone: (index * 0.37 + seed * 0.11) % 1, ...house })),
+      ...cliffs.flatMap(cliffParts),
+      ...rocks.map((rock) => ({ kind: "rock", ...rock })),
+      ...firs
+    ],
+    covers: covers.map((cover) => ({ kind: "crate", ...cover })),
+    pickups,
+    points,
+    roads,
+    rivers,
+    cliffs,
+    ice,
+    drifts,
+    bridges: [],
     decor
   };
 }
@@ -1176,6 +1267,402 @@ const anvil = {
   ]
 };
 
+// --- Мир 3: Зима ---
+// Перевал и станция связи «Полюс». Новое: лёд (замёрзшие реки и озёра — едешь, но несёт), сугробы (вязнешь,
+// дороги расчищены), метель (видно только рядом), дроны (летят над всем и таранят). Цели: зачистка, проводка
+// тягача по льду, выживание без базы, охота на командира, подрыв антенн; босс — рой «Метель».
+
+// 1. Перевал: дорога вверх между гряд, сугробы по сторонам, застава в седловине.
+const pass = {
+  id: "winter-1",
+  title: "Перевал",
+  brief: "Поднимись по дороге на перевал и выбей заставу «Кронверка» в седловине. Сойдёшь с дороги — завязнешь в сугробах. Берегись дронов: они летят над деревьями прямо на тебя.",
+  story: [
+    "Приказы для «Наковальни» шли с севера, через Белый перевал. За ним — станция связи «Полюс».",
+    "На подъезде к перевалу отряд встретил старого полярника Бурого. Он знает здесь каждый камень и предупреждает: «Кронверк» пустил в горы дронов — маленьких, злых и летучих."
+  ],
+  storyAfter: "Застава взята, перевал наш. Внизу — Ледяное озеро. Бурый готов вести по льду тягач с горючим для отряда.",
+  lives: 4,
+  star3: { type: "time", value: 450 },
+  map: winterMap({
+    id: "winter-1", label: "Перевал", width: 4400, height: 2400, seed: 211,
+    clear: [
+      { x: 250, y: 1900, r: 260 }, { x: 1300, y: 1600, r: 220 }, { x: 2600, y: 1170, r: 300 }, { x: 3700, y: 1080, r: 320 },
+      { x: 4200, y: 1050, r: 180 }, { x: 600, y: 700, r: 340 }
+    ],
+    roads: [
+      { width: 150, path: [p(0, 1900), p(700, 1850), p(1300, 1600), p(1900, 1280), p(2400, 1160), p(2900, 1190), p(3500, 1100), p(4400, 1050)] },
+      { width: 120, path: [p(1300, 1600), p(900, 1000), p(600, 700)] }
+    ],
+    cliffs: [
+      { width: 240, path: [p(1500, 0), p(1800, 450), p(2300, 780), p(2750, 820)] },
+      { width: 240, path: [p(1900, 2400), p(2150, 1850), p(2600, 1600), p(3050, 1560)] },
+      { width: 220, path: [p(3650, 0), p(3850, 420)] },
+      { width: 220, path: [p(3550, 2400), p(3800, 1800)] }
+    ],
+    drifts: [
+      { x: 800, y: 1350, rx: 320, ry: 180 }, { x: 1000, y: 2200, rx: 360, ry: 150 }, { x: 2900, y: 2000, rx: 300, ry: 200 },
+      { x: 3000, y: 450, rx: 320, ry: 220 }, { x: 4100, y: 1700, rx: 260, ry: 260 }, { x: 2200, y: 1500, rx: 200, ry: 90 }
+    ],
+    ice: [{ x: 600, y: 700, rx: 260, ry: 160 }],
+    houses: [{ x: 3800, y: 900, w: 100, h: 70 }, { x: 3820, y: 1230, w: 90, h: 80 }],
+    walls: [
+      { x: 3420, y: 940, w: 24, h: 90 }, { x: 3420, y: 1170, w: 24, h: 90 }
+    ],
+    covers: [
+      { x: 1250, y: 1480, w: 60, h: 24 }, { x: 1380, y: 1700, w: 24, h: 60 }, { x: 1900, y: 1150, w: 60, h: 24 },
+      { x: 2500, y: 1060, w: 60, h: 24 }, { x: 2700, y: 1300, w: 60, h: 24 }, { x: 2580, y: 1180, w: 24, h: 60 },
+      { x: 3250, y: 1040, w: 24, h: 60 }, { x: 3250, y: 1220, w: 24, h: 60 }, { x: 3650, y: 1100, w: 24, h: 60 }
+    ],
+    rocks: [{ x: 1700, y: 1700, w: 80, h: 70 }, { x: 3300, y: 1700, w: 90, h: 80 }, { x: 2200, y: 300, w: 80, h: 80 }],
+    pickups: [p(1300, 1600), p(600, 700), p(2600, 1170), p(4200, 1050)]
+  }),
+  start: p(250, 1900),
+  allies: [{ x: 300, y: 2050, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.buryi }],
+  objective: { type: "eliminate" },
+  messages: [
+    { at: 0.6, text: "Миссия: подними отряд на перевал и выбей заставу" },
+    { at: 5, from: CAST.buryi, text: "Держись дороги. В сугробе танк ползёт как черепаха" },
+    { at: 16, from: CAST.gaika, text: "Дроны летят прямо через лес. Мигает красным — сейчас врежется, сбивай или уходи!" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("scout", 1250, 1550, "guard", 480), e("trooper", 1350, 1680, "guard", 480), e("scout", 1200, 1700, "guard", 480)] },
+    { zone: { x: 1100, y: 1700, r: 240 }, from: CAST.buryi, text: "Слышишь жужжание? Дроны!", enemies: [
+      e("drone", 1300, 900), e("drone", 1400, 950)
+    ] },
+    { at: 0, enemies: [
+      e("trooper", 2450, 1100, "guard", 450), e("trooper", 2650, 1260, "guard", 450), e("sniperIce", 2900, 1100, "guard", 640),
+      e("shotgun", 2550, 1180, "guard", 300), e("tesla", 2750, 1150, "guard", 450)
+    ] },
+    { zone: { x: 2100, y: 1230, r: 230 }, checkpoint: p(1700, 1380), from: CAST.bor, text: "Седловина. Снайпер на той стороне — прячься за ящиками", enemies: [] },
+    { zone: { x: 2500, y: 1160, r: 220 }, delay: 4, text: "Дроны с севера!", enemies: [e("drone", 2400, 300), e("drone", 2550, 250), e("drone", 2700, 300)] },
+    { at: 0, enemies: [
+      e("turret", 3460, 870), e("turret", 3460, 1330), e("heavy", 3700, 1080, "guard", 480), e("trooper", 3650, 980, "guard", 480),
+      e("trooper", 3650, 1200, "guard", 480), e("mortar", 4000, 1000, "guard", 420)
+    ] },
+    { zone: { x: 3150, y: 1130, r: 240 }, checkpoint: p(2700, 1180), from: CAST.bor, text: "Застава! Турели держат дорогу", enemies: [] },
+    { afterClear: true, delay: 2, from: CAST.buryi, text: "Последние спускаются с гор! И дроны с ними", enemies: [
+      e("heavy", 4250, 950, "hunt"), e("scout", 4250, 1150, "hunt"), e("drone", 4300, 600), e("drone", 4300, 1500)
+    ] }
+  ]
+};
+
+// 2. Ледяное озеро: тягач Бурого везёт горючее по льду. На льду танк несёт — тормози заранее.
+const iceRoute = [p(200, 1450), p(800, 1430), p(1300, 1380), p(1800, 1400), p(2300, 1360), p(2800, 1400), p(3300, 1380), p(3800, 1300), p(4250, 1250)];
+const iceLake = {
+  id: "winter-2",
+  title: "Ледяное озеро",
+  brief: "Проведи тягач Бурого с горючим через замёрзшее озеро. Тягач едет, только когда ты рядом, и стоит, если рядом враги. На льду танк несёт — тормози заранее.",
+  story: [
+    "Без горючего отряд встанет у первого сугроба. У Бурого полный тягач, но дорога одна — напрямик по Ледяному озеру.",
+    "Лёд держит танк, но тормозить на нём — целое искусство: машину несёт, как шайбу. «Кронверк» знает, что мы пойдём здесь, и ждёт на островах."
+  ],
+  storyAfter: "Горючее у нас. Бурый говорит, что дальше, у старого зимовья, на нас точно нападут — и надо будет продержаться до утра.",
+  lives: 4,
+  star3: { type: "health", value: 0.5, label: "Тягач цел больше чем наполовину" },
+  map: winterMap({
+    id: "winter-2", label: "Ледяное озеро", width: 4400, height: 2800, seed: 223, density: 0.46,
+    clear: [{ x: 200, y: 1450, r: 260 }, { x: 4250, y: 1250, r: 240 }],
+    roads: [
+      { width: 140, path: [p(0, 1450), p(800, 1430), p(1150, 1400)] },
+      { width: 140, path: [p(3450, 1360), p(3800, 1300), p(4400, 1250)] },
+      { width: 110, path: [p(800, 1430), p(700, 600), p(600, 0)] },
+      { width: 110, path: [p(3800, 1300), p(3900, 2200), p(4000, 2800)] }
+    ],
+    ice: [{ x: 2300, y: 1400, rx: 1200, ry: 700 }],
+    drifts: [
+      { x: 500, y: 2300, rx: 360, ry: 220 }, { x: 1300, y: 400, rx: 400, ry: 200 }, { x: 3300, y: 400, rx: 400, ry: 200 },
+      { x: 3300, y: 2500, rx: 380, ry: 180 }, { x: 4100, y: 600, rx: 220, ry: 300 }
+    ],
+    // Острова на льду: камни и ящики — укрытия посреди катка
+    rocks: [
+      { x: 1700, y: 1000, w: 110, h: 90 }, { x: 2400, y: 1820, w: 120, h: 90 }, { x: 2900, y: 950, w: 100, h: 90 },
+      { x: 2050, y: 1550, w: 70, h: 60 }
+    ],
+    covers: [
+      { x: 1500, y: 1300, w: 60, h: 24 }, { x: 1950, y: 1250, w: 24, h: 60 }, { x: 2600, y: 1500, w: 60, h: 24 },
+      { x: 3100, y: 1250, w: 24, h: 60 }, { x: 3600, y: 1450, w: 60, h: 24 }
+    ],
+    houses: [{ x: 4050, y: 1050, w: 100, h: 70 }, { x: 330, y: 1250, w: 90, h: 70 }],
+    pickups: [p(2300, 1150), p(2800, 1650), p(1300, 1650), p(3900, 1500)]
+  }),
+  start: p(330, 1600),
+  respawn: [p(330, 1600)],
+  allies: [{ x: 420, y: 1700, hull: "light", weapon: "hornet", module: "dash", name: CAST.strizh }],
+  objective: { type: "escort", route: iceRoute, truck: { health: 60, speed: 66, label: "Тягач" }, nearDistance: 340 },
+  messages: [
+    { at: 0.6, text: "Миссия: проведи тягач через Ледяное озеро" },
+    { at: 4.5, from: CAST.buryi, text: "Трогаю! Держись рядом и не разгоняйся на льду" },
+    { at: 14, from: CAST.gaika, text: "На льду отпусти газ заранее — танк ещё проедет пару корпусов" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 1250, 1250, "guard", 420), e("scout", 1350, 1550, "guard", 420)] },
+    { on: "route:2", text: "С острова бьют!", enemies: [e("sniperIce", 1750, 900, "guard", 700), e("shotgun", 1850, 1150, "siege"), e("scout", 1700, 1650, "siege")] },
+    { on: "route:3", from: CAST.strizh, text: "Дроны над озером!", enemies: [e("drone", 2300, 300), e("drone", 2450, 350), e("drone", 2300, 2500)] },
+    { on: "route:4", text: "Засада с юга, по льду!", enemies: [e("torcher", 2400, 2300, "siege"), e("trooper", 2600, 2250, "siege"), e("heavy", 2500, 2150, "siege")] },
+    { on: "route:5", from: CAST.buryi, text: "Ракетная турель на острове! Не стой на месте", enemies: [
+      e("rocketTurret", 2950, 870), e("trooper", 3000, 1100, "siege"), e("ricochet", 3200, 1000, "siege")
+    ] },
+    { on: "route:6", text: "Ещё дроны!", enemies: [e("drone", 3300, 300), e("drone", 3500, 350), e("drone", 3400, 2500), e("drone", 3550, 2450)] },
+    { on: "route:7", from: CAST.bor, text: "У берега заслон! Прорывайтесь!", enemies: [
+      e("heavy", 4000, 1200, "siege"), e("tesla", 4100, 1350, "siege"), e("mortar", 4200, 1050, "guard", 400), e("scout", 3950, 2000, "hunt")
+    ] }
+  ]
+};
+
+// 3. Зимовье: продержаться 4 минуты на поляне у охотничьей избы. Базы нет — только отряд, жизни и метель.
+const lodge = {
+  id: "winter-3",
+  title: "Зимовье",
+  brief: "Продержись 4 минуты у старого зимовья. Склада и базы нет — враги идут на сам отряд со всех сторон, в метели их видно только вблизи. Береги Бурого и Ежа.",
+  story: [
+    "Ночь застала отряд у старого охотничьего зимовья. Дальше в темноте не проехать.",
+    "Гайка перехватил сигнал: «Кронверк» стягивает к зимовью всё, что есть у перевала. Уходить некуда — держим поляну до рассвета."
+  ],
+  storyAfter: "Рассвело. Среди подбитых машин — штабная: её командир, «Северянин», удрал на снегоходе. Он знает коды станции «Полюс».",
+  lives: 5,
+  star3: { type: "objective", label: "Бурый и Ёж ни разу не подбиты" },
+  storm: { first: 45, every: 70, duration: 26 },
+  map: winterMap({
+    id: "winter-3", label: "Зимовье", width: 3400, height: 3000, seed: 233, density: 0.5,
+    clear: [{ x: 1700, y: 1500, r: 520 }],
+    roads: [
+      { width: 120, path: [p(1700, 0), p(1650, 600), p(1700, 1150)] },
+      { width: 120, path: [p(0, 1550), p(700, 1500), p(1300, 1520)] },
+      { width: 120, path: [p(3400, 1450), p(2700, 1500), p(2100, 1480)] },
+      { width: 120, path: [p(1700, 3000), p(1750, 2400), p(1700, 1850)] }
+    ],
+    rivers: [{ width: 110, path: [p(0, 700), p(800, 850), p(1400, 1000), p(2200, 950), p(3400, 1100)] }],
+    drifts: [
+      { x: 700, y: 2300, rx: 420, ry: 260 }, { x: 2700, y: 2300, rx: 420, ry: 260 }, { x: 700, y: 400, rx: 380, ry: 220 },
+      { x: 2700, y: 400, rx: 380, ry: 220 }, { x: 1150, y: 1950, rx: 200, ry: 120 }, { x: 2250, y: 1100, rx: 200, ry: 100 }
+    ],
+    houses: [{ x: 1600, y: 1380, w: 110, h: 80 }, { x: 1880, y: 1580, w: 80, h: 70 }],
+    covers: [
+      { x: 1450, y: 1250, w: 60, h: 24 }, { x: 1950, y: 1300, w: 24, h: 60 }, { x: 1400, y: 1700, w: 24, h: 60 },
+      { x: 1980, y: 1760, w: 60, h: 24 }, { x: 1700, y: 1850, w: 60, h: 24 }, { x: 1300, y: 1450, w: 24, h: 60 },
+      { x: 2100, y: 1500, w: 24, h: 60 }
+    ],
+    rocks: [{ x: 1250, y: 1150, w: 70, h: 60 }, { x: 2150, y: 1850, w: 70, h: 60 }],
+    pickups: [p(1700, 1250), p(1500, 1650), p(2000, 1450), p(1750, 1750)]
+  }),
+  start: p(1700, 1560),
+  respawn: [p(1720, 1560)],
+  allies: [
+    { x: 1550, y: 1620, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.buryi },
+    { x: 1850, y: 1450, hull: "medium", weapon: "scatter", module: "repair", name: CAST.ezh }
+  ],
+  objective: { type: "survive", duration: 240, victory: "Рассвет! Зимовье устояло" },
+  messages: [
+    { at: 0.6, text: "Миссия: продержись у зимовья 4 минуты" },
+    { at: 4, from: CAST.bor, text: "Отсюда ни шагу. Держитесь у избы, прикрывайте друг друга" },
+    { at: 30, from: CAST.ezh, text: "Скоро метель. Не отъезжай далеко — потеряешься" },
+    { at: 200, from: CAST.buryi, text: "Небо светлеет! Ещё немного!" }
+  ],
+  waves: [
+    { at: 6, every: 34, limit: 7, enemies: [e("scout", 1700, 150, "hunt"), e("trooper", 1640, 250, "hunt")] },
+    { at: 16, every: 34, limit: 7, enemies: [e("trooper", 3250, 1450, "hunt"), e("shotgun", 3200, 1550, "hunt")] },
+    { at: 26, every: 34, limit: 6, enemies: [e("scout", 1700, 2850, "hunt"), e("torcher", 1760, 2750, "hunt")] },
+    { at: 36, every: 34, limit: 6, enemies: [e("trooper", 150, 1550, "hunt"), e("ricochet", 250, 1450, "hunt")] },
+    { at: 50, every: 40, limit: 5, text: "Дроны!", enemies: [e("drone", 300, 300), e("drone", 3100, 300), e("drone", 3100, 2700)] },
+    { at: 90, every: 50, limit: 3, from: CAST.bor, text: "Тяжёлые с севера и юга!", enemies: [e("heavy", 1700, 100, "hunt"), e("heavy", 1700, 2900, "hunt")] },
+    { at: 140, every: 45, limit: 2, text: "Мортирщики на опушке!", enemies: [e("mortar", 900, 900, "guard", 600), e("mortar", 2500, 2100, "guard", 600)] }
+  ]
+};
+
+// 4. Охота на «Северянина»: командир удирает от укрытия к укрытию, а в конце — к вертолёту.
+const northRoad = [p(400, 2600), p(1100, 2400), p(1700, 2000), p(2300, 1700)];
+const hunterRoute1 = [p(2300, 1700), p(2600, 1300), p(2700, 900), p(3000, 600)];
+const hunterRoute2 = [p(3000, 600), p(3500, 700), p(3800, 1200), p(3800, 1800), p(3600, 2500)];
+const hunterRoute0 = [p(1100, 2400), p(1700, 2000), p(2300, 1700)];
+const northman = {
+  id: "winter-4",
+  title: "Охота на «Северянина»",
+  brief: "Командир «Северянин» знает коды станции. Он сидит в укрытии и удирает, когда ты рядом или когда его ранят. Сбей его, пока он не добрался до вертолёта!",
+  story: [
+    "«Северянин» — штабная машина «Кронверка», тяжёлая и хитрая. Коды станции «Полюс» есть только у неё.",
+    "Он не будет драться до конца: подъедешь — удерёт к следующему укрытию и позовёт своих. Догоняй, отрезай, бей быстро. Если доберётся до вертолёта на юго-востоке — коды улетят вместе с ним."
+  ],
+  storyAfter: "Коды у нас! Гайка разобрался: станцию «Полюс» питают три антенны. Взорвём их — станция оглохнет.",
+  lives: 4,
+  star3: { type: "time", value: 360 },
+  map: winterMap({
+    id: "winter-4", label: "Тракт Северянина", width: 4200, height: 3000, seed: 241,
+    clear: [
+      { x: 400, y: 2600, r: 260 }, { x: 1100, y: 2400, r: 220 }, { x: 2300, y: 1700, r: 260 }, { x: 3000, y: 600, r: 260 },
+      { x: 3600, y: 2500, r: 260 }
+    ],
+    roads: [
+      { width: 140, path: northRoad },
+      { width: 130, path: hunterRoute1 },
+      { width: 130, path: hunterRoute2 },
+      { width: 110, path: [p(1700, 2000), p(1300, 1200), p(800, 600)] }
+    ],
+    rivers: [{ width: 120, path: [p(2000, 0), p(2200, 700), p(1900, 1300), p(2000, 2200), p(2500, 3000)] }],
+    ice: [{ x: 3200, y: 1500, rx: 300, ry: 220 }],
+    drifts: [
+      { x: 900, y: 1700, rx: 380, ry: 240 }, { x: 2900, y: 2300, rx: 360, ry: 240 }, { x: 3500, y: 300, rx: 300, ry: 160 },
+      { x: 1400, y: 500, rx: 300, ry: 200 }
+    ],
+    houses: [{ x: 2350, y: 1520, w: 90, h: 70 }, { x: 2900, y: 480, w: 100, h: 70 }, { x: 3700, y: 2620, w: 120, h: 80 }],
+    covers: [
+      { x: 2200, y: 1640, w: 24, h: 60 }, { x: 2400, y: 1780, w: 60, h: 24 }, { x: 3100, y: 700, w: 24, h: 60 },
+      { x: 2850, y: 700, w: 60, h: 24 }, { x: 3500, y: 2400, w: 60, h: 24 }, { x: 1600, y: 2150, w: 60, h: 24 }
+    ],
+    rocks: [{ x: 1250, y: 2200, w: 80, h: 70 }, { x: 2650, y: 1100, w: 80, h: 80 }, { x: 3900, y: 1500, w: 80, h: 80 }],
+    pickups: [p(800, 600), p(2300, 1700), p(3000, 600), p(3200, 1500)]
+  }),
+  start: p(400, 2600),
+  respawn: [p(400, 2600)],
+  objective: {
+    type: "hunt",
+    commander: { type: "heavy", name: "«Северянин»", health: 22 },
+    routes: [hunterRoute0, hunterRoute1, hunterRoute2],
+    spook: 420,
+    escapeLabel: "Вертолёт",
+    victory: "«Северянин» сбит! Коды у нас"
+  },
+  messages: [
+    { at: 0.6, text: "Миссия: сбей командира «Северянин», пока он не улетел" },
+    { at: 5, from: CAST.bor, text: "Он в укрытии у развилки. Подъедешь — удерёт. Бей издалека и быстро" },
+    { at: 15, from: CAST.gaika, text: "Звёздочка на краю экрана — это он. Не упускай!" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 1000, 2300, "guard", 400), e("scout", 1200, 2500, "guard", 400), e("shotgun", 1150, 2350, "guard", 300)] },
+    { on: "hideout:1", from: CAST.bor, text: "Подмога у второго укрытия!", enemies: [
+      e("trooper", 2150, 1600, "guard", 450), e("sniperIce", 2500, 1500, "guard", 650), e("drone", 2300, 1100), e("drone", 2400, 1200)
+    ] },
+    { on: "hideout:2", text: "Он у старой базы! Там турели", enemies: [
+      e("turret", 3200, 500), e("tesla", 3000, 750, "guard", 450), e("heavy", 2850, 650, "guard", 450), e("drone", 3300, 900), e("drone", 3400, 800)
+    ] },
+    { on: "hideout:2", delay: 3, from: CAST.gaika, text: "Следующая остановка — вертолёт! Отрежь ему дорогу на юг", enemies: [
+      e("trooper", 3700, 2400, "guard", 400), e("mortar", 3800, 2700, "guard", 450)
+    ] }
+  ]
+};
+
+// 5. Антенны «Полюса»: взорвать три антенны станции. Метели одна за другой.
+const poleAntennas = {
+  id: "winter-5",
+  title: "Антенны «Полюса»",
+  brief: "Станцию «Полюс» питают три антенны. Взорви их все. Вокруг станции стены, турели и дроны, а метели идут одна за другой.",
+  story: [
+    "Станция «Полюс» стоит на плато над перевалом. Через её антенны завод рассылает приказы всем машинам Долины.",
+    "Коды «Северянина» открыли ворота наружного периметра. Дальше — сами: три антенны, три взрыва. Бурый прикроет из миномёта."
+  ],
+  storyAfter: "Антенны пали, «Полюс» замолчал. Но из главного купола станции поднимается рой — «Метель», страж станции, проснулась.",
+  lives: 4,
+  star3: { type: "time", value: 480 },
+  storm: { first: 40, every: 60, duration: 22 },
+  map: winterMap({
+    id: "winter-5", label: "Плато «Полюс»", width: 4000, height: 3000, seed: 251, density: 0.36,
+    clear: [
+      { x: 300, y: 2700, r: 260 }, { x: 900, y: 900, r: 260 }, { x: 2000, y: 600, r: 300 }, { x: 3300, y: 1100, r: 280 },
+      { x: 2000, y: 1600, r: 360 }
+    ],
+    roads: [
+      { width: 140, path: [p(0, 2750), p(700, 2500), p(1300, 2100), p(2000, 1600)] },
+      { width: 120, path: [p(2000, 1600), p(1400, 1200), p(900, 900)] },
+      { width: 120, path: [p(2000, 1600), p(2000, 1000), p(2000, 600)] },
+      { width: 120, path: [p(2000, 1600), p(2700, 1350), p(3300, 1100)] }
+    ],
+    cliffs: [
+      { width: 220, path: [p(0, 1800), p(500, 1650), p(900, 1700)] },
+      { width: 220, path: [p(3000, 2200), p(3500, 2000), p(4000, 2100)] },
+      { width: 200, path: [p(2600, 0), p(2700, 400)] }
+    ],
+    ice: [{ x: 1300, y: 600, rx: 220, ry: 140 }, { x: 2800, y: 1900, rx: 260, ry: 160 }],
+    drifts: [
+      { x: 600, y: 2200, rx: 300, ry: 200 }, { x: 3400, y: 2600, rx: 420, ry: 240 }, { x: 3600, y: 500, rx: 300, ry: 260 },
+      { x: 1500, y: 1700, rx: 200, ry: 120 }, { x: 2600, y: 900, rx: 200, ry: 140 }
+    ],
+    walls: [
+      { x: 1700, y: 1350, w: 24, h: 120 }, { x: 2280, y: 1350, w: 24, h: 120 }, { x: 1700, y: 1750, w: 24, h: 120 },
+      { x: 2280, y: 1750, w: 24, h: 120 }, { x: 760, y: 760, w: 90, h: 24 }, { x: 3200, y: 950, w: 24, h: 90 }
+    ],
+    houses: [{ x: 1930, y: 1520, w: 140, h: 100 }, { x: 2150, y: 450, w: 90, h: 70 }],
+    covers: [
+      { x: 1500, y: 2000, w: 60, h: 24 }, { x: 1150, y: 1150, w: 24, h: 60 }, { x: 2050, y: 1100, w: 24, h: 60 },
+      { x: 2600, y: 1400, w: 60, h: 24 }, { x: 1000, y: 2350, w: 60, h: 24 }, { x: 3000, y: 1150, w: 24, h: 60 }
+    ],
+    rocks: [{ x: 1700, y: 2350, w: 80, h: 70 }, { x: 2500, y: 2200, w: 90, h: 80 }],
+    pickups: [p(1300, 2100), p(2000, 1100), p(2700, 1350), p(1400, 1200)]
+  }),
+  start: p(300, 2700),
+  respawn: [p(300, 2700)],
+  allies: [{ x: 420, y: 2820, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.buryi }],
+  objective: {
+    type: "destroy", style: "radio", label: "Антенна", w: 80, h: 80, health: 16,
+    targets: [p(900, 900), p(2000, 600), p(3300, 1100)], victory: "Все антенны взорваны! «Полюс» оглох"
+  },
+  messages: [
+    { at: 0.6, text: "Миссия: взорви три антенны станции «Полюс»" },
+    { at: 5, from: CAST.gaika, text: "Антенны крепкие. Миномёт и тесла их быстро не возьмут — подъезжай и бей в упор" },
+    { at: 30, from: CAST.buryi, text: "С севера тянет метель. В ней турели слепнут — подбирайся тогда" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 1300, 2050, "guard", 420), e("scout", 1450, 2150, "guard", 420)] },
+    { at: 0, enemies: [
+      e("turret", 1820, 1300), e("turret", 2180, 1900), e("heavy", 2000, 1750, "guard", 450), e("tesla", 2100, 1400, "guard", 450)
+    ] },
+    { at: 0, enemies: [e("trooper", 900, 1050, "guard", 450), e("sniperIce", 750, 650, "guard", 650), e("drone", 1000, 500)] },
+    { at: 0, enemies: [e("rocketTurret", 2150, 700), e("shotgun", 1900, 750, "guard", 320), e("ricochet", 2100, 450, "guard", 400)] },
+    { at: 0, enemies: [e("howitzer", 3450, 1000), e("heavy", 3200, 1250, "guard", 450), e("trooper", 3400, 1250, "guard", 450)] },
+    { zone: { x: 1700, y: 1900, r: 260 }, checkpoint: p(1300, 2100), from: CAST.bor, text: "Внешний периметр! Дроны поднялись", enemies: [
+      e("drone", 2000, 300), e("drone", 2200, 350), e("drone", 3000, 600)
+    ] },
+    { at: 120, every: 45, limit: 5, text: "Со станции летят дроны!", enemies: [e("drone", 2000, 200), e("drone", 2300, 250)] }
+  ]
+};
+
+// 6. Метель: арена у главного купола станции. Матка роя летает над всем.
+const blizzard = {
+  id: "winter-6",
+  title: "Метель",
+  brief: "Страж станции «Метель» — матка роя дронов. Она летает над всем, выпускает дронов (пока они кружат рядом — урон по ней вдвое меньше), стреляет ледяным веером и кольцом и поднимает метель.",
+  story: [
+    "Из купола станции «Полюс» поднялся страж — «Метель». Это матка: вокруг неё вьётся рой дронов, и он слушается только её.",
+    "Гайка: «Пока дроны кружат возле неё — она под их защитой. Сбивай рой, потом бей по матке. И держись ближе к нашим, когда она поднимет бурю»."
+  ],
+  storyAfter: "«Метель» сбита, рой осыпался в снег. В памяти станции Гайка нашёл главное: приказы никто не отдавал. Их пишет сам завод «Кронверк» — его ядро «Горн» давно не слушается людей. Наш путь — на завод.",
+  lives: 3,
+  boss: true,
+  star3: { type: "time", value: 420 },
+  map: winterMap({
+    id: "winter-6", label: "Купол «Полюса»", width: 3400, height: 2800, seed: 263, density: 0.3,
+    clear: [{ x: 1700, y: 1300, r: 900 }, { x: 1700, y: 2600, r: 240 }],
+    roads: [{ width: 140, path: [p(1700, 2800), p(1680, 2300), p(1700, 1900)] }],
+    ice: [{ x: 1700, y: 1150, rx: 420, ry: 260 }],
+    drifts: [{ x: 600, y: 700, rx: 320, ry: 220 }, { x: 2800, y: 700, rx: 320, ry: 220 }, { x: 500, y: 2100, rx: 300, ry: 200 }, { x: 2900, y: 2100, rx: 300, ry: 200 }],
+    cliffs: [
+      { width: 240, path: [p(0, 250), p(900, 300), p(1400, 200)] },
+      { width: 240, path: [p(2000, 200), p(2500, 300), p(3400, 250)] }
+    ],
+    houses: [{ x: 900, y: 1500, w: 100, h: 70 }, { x: 2400, y: 1500, w: 100, h: 70 }, { x: 1650, y: 520, w: 100, h: 80 }],
+    covers: [
+      { x: 1300, y: 1700, w: 60, h: 24 }, { x: 2050, y: 1700, w: 60, h: 24 }, { x: 1100, y: 1000, w: 24, h: 60 },
+      { x: 2280, y: 1000, w: 24, h: 60 }, { x: 1700, y: 1650, w: 60, h: 24 }, { x: 700, y: 1300, w: 24, h: 60 },
+      { x: 2700, y: 1300, w: 24, h: 60 }
+    ],
+    rocks: [{ x: 1200, y: 600, w: 90, h: 80 }, { x: 2100, y: 600, w: 90, h: 80 }, { x: 800, y: 1900, w: 80, h: 70 }, { x: 2550, y: 1900, w: 80, h: 70 }],
+    pickups: [p(700, 1600), p(2700, 1600), p(1700, 1900), p(1700, 2400)]
+  }),
+  start: p(1700, 2600),
+  respawn: [p(1700, 2600)],
+  allies: [{ x: 1550, y: 2650, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.buryi }],
+  objective: { type: "boss", victory: "«Метель» сбита!" },
+  messages: [
+    { at: 0.6, text: "Миссия: сбей стража станции — «Метель»" },
+    { at: 5, from: CAST.buryi, text: "Купол впереди. Слышишь гул? Это рой" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 1600, 2100, "guard", 400), e("scout", 1800, 2050, "guard", 400), e("drone", 1700, 1600)] },
+    { zone: { x: 1700, y: 2000, r: 260 }, checkpoint: p(1700, 2200), from: CAST.gaika, text: "Купол открывается!", enemies: [] },
+    { zone: { x: 1700, y: 1800, r: 300 }, text: "«Метель» поднялась!", enemies: [{ type: "queen", x: 1700, y: 700 }] },
+    { zone: { x: 1700, y: 1800, r: 300 }, delay: 5, from: CAST.gaika, text: "Сначала дроны вокруг неё — пока они кружат, она под защитой!", enemies: [] }
+  ]
+};
+
 // --- Доп. задания (см. js/sidequests.js) ---
 // По два на миссию, в пустых углах карты. Подсказка (hint) приходит по рации в нужную секунду,
 // а если подъехать ближе 650 px — задание откроется само.
@@ -1281,6 +1768,57 @@ const SIDE_QUESTS = {
     { id: "cache", type: "cache", title: "Склад у каньона", done: "Склад найден", x: 2950, y: 2300, reward: "life",
       hint: { at: 30, from: CAST.gaika, text: "На юго-востоке склад, там запасной танк. Пригодится против форта" },
       guards: [e("trooper", 2840, 2200), e("shotgun", 3060, 2200)] }
+  ],
+  "winter-1": [
+    { id: "pesets", type: "rescue", title: "Спасти Песца", done: "Песец выбрался из сугроба", x: 3000, y: 2050,
+      name: "Песец", hull: "light", weapon: "tweens", module: "dash", reward: "ally",
+      hint: { at: 25, from: CAST.buryi, text: "Разведчик Песец завяз в сугробе южнее седловины. Подъедешь — вытащим" },
+      guards: [e("scout", 2880, 1950), e("trooper", 3120, 1950)] },
+    { id: "cache", type: "cache", title: "Схрон полярников", done: "Схрон найден", x: 600, y: 700, reward: "life",
+      hint: { at: 50, from: CAST.buryi, text: "На озерце к северу от развилки мой старый схрон. Там запасной танк. Лёд скользкий — не промахнись" },
+      guards: [e("drone", 700, 600), e("drone", 500, 800)] }
+  ],
+  "winter-2": [
+    { id: "barrels", type: "collect", title: "Собрать 3 упавшие бочки", done: "Бочки собраны", item: "barrel", itemLabel: "Бочки",
+      x: 1700, y: 1800, items: [p(1700, 1800), p(2900, 1700), p(2300, 900)], reward: "heal",
+      hint: { at: 12, from: CAST.buryi, text: "С тягача на льду слетели три бочки. Подбери — горючее и ремонт будут" } },
+    { id: "ace", type: "ace", title: "Сбить аса «Пурга»", done: "Ас «Пурга» сбит", x: 1300, y: 2450,
+      base: "tesla", name: "Ас «Пурга»", health: 16, reward: "life",
+      hint: { at: 45, from: CAST.strizh, text: "На южном берегу ас «Пурга» с теслой. Не подходи к нему толпой" } }
+  ],
+  "winter-3": [
+    { id: "cache", type: "cache", title: "Охотничий лабаз", done: "Лабаз найден", x: 260, y: 260, reward: "life",
+      hint: { at: 20, from: CAST.buryi, text: "В северо-западном углу охотничий лабаз. Там запасной танк — если успеешь вернуться" } },
+    { id: "morzh", type: "rescue", title: "Спасти Моржа", done: "Морж с нами", x: 3100, y: 2700,
+      name: "Морж", hull: "heavy", weapon: "smoke", module: "shield", reward: "ally",
+      hint: { at: 60, from: CAST.ezh, text: "Морж застрял на юго-востоке! Вытащишь — ещё один ствол у избы" },
+      guards: [e("scout", 3000, 2600), e("trooper", 3200, 2580)] }
+  ],
+  "winter-4": [
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 1300, y: 520, reward: "damage",
+      hint: { at: 30, from: CAST.gaika, text: "На северо-западе вышка — по ней «Северянин» зовёт подмогу. Взорви — дам усиленные снаряды" },
+      guards: [e("trooper", 1200, 620), e("sniperIce", 1420, 420)] },
+    { id: "parts", type: "collect", title: "Собрать 3 детали снегохода", done: "Детали собраны", item: "parts", itemLabel: "Детали",
+      x: 900, y: 1700, items: [p(900, 1700), p(3200, 1500), p(2900, 2300)], reward: "heal",
+      hint: { at: 60, from: CAST.gaika, text: "По тракту раскиданы детали от разбитых снегоходов. Собери три — всех подлатаю" } }
+  ],
+  "winter-5": [
+    { id: "belka", type: "rescue", title: "Спасти Белку", done: "Белка с нами", x: 3500, y: 2650,
+      name: "Белка", hull: "medium", weapon: "tesla", module: "repair", reward: "ally",
+      hint: { at: 25, from: CAST.buryi, text: "Белка подбита в сугробах на юго-востоке. Вытащи её — пригодится у антенн" },
+      guards: [e("scout", 3380, 2550), e("trooper", 3620, 2550)] },
+    { id: "ace", type: "ace", title: "Сбить аса «Сугроб»", done: "Ас «Сугроб» сбит", x: 3500, y: 420,
+      base: "heavy", name: "Ас «Сугроб»", health: 18, reward: "life",
+      hint: { at: 70, from: CAST.bor, text: "На северо-востоке плато ас «Сугроб». Крепкий, со щитом — бей, когда щит погас" } }
+  ],
+  "winter-6": [
+    { id: "cache", type: "cache", title: "Склад станции", done: "Склад найден", x: 500, y: 700, reward: "life",
+      hint: { at: 12, from: CAST.gaika, text: "На северо-западе склад станции. Там запасной танк — пригодится против роя" },
+      guards: [e("drone", 600, 600), e("drone", 400, 800)] },
+    { id: "tyulen", type: "rescue", title: "Спасти Тюленя", done: "Тюлень с нами", x: 2900, y: 2150,
+      name: "Тюлень", hull: "heavy", weapon: "scatter", module: "shield", reward: "ally",
+      hint: { at: 25, from: CAST.buryi, text: "Тюлень подбит на юго-востоке, в сугробе. Вытащишь — поможет со всем роем" },
+      guards: [e("scout", 2780, 2050), e("trooper", 3020, 2050)] }
   ]
 };
 
@@ -1305,11 +1843,16 @@ export const WORLDS = [
     id: "desert",
     title: "Пустыня",
     missions: [dustyRoad, oreConvoy, oasis, deepMine, windCanyon, anvil]
+  },
+  {
+    id: "winter",
+    title: "Зима",
+    missions: [pass, iceLake, lodge, northman, poleAntennas, blizzard]
   }
 ];
 
 // Следующие миры — пока только названия для меню.
-export const UPCOMING_WORLDS = ["Зима", "Завод"];
+export const UPCOMING_WORLDS = ["Завод"];
 
 // Доп. задания — прямо в миссии, чтобы их видели и меню миров, и бой.
 for (const world of WORLDS) {

@@ -13,6 +13,7 @@ import { dropFlag } from "./modes.js";
 import { damageGuardian } from "./pve.js";
 import { rumble } from "./gamepad.js";
 import { absorbDamage, resetModule, updateModule } from "./modules.js";
+import { driveTank, rememberSlide } from "./terrain.js";
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
 export function applyControls(actor, dt) {
@@ -27,11 +28,11 @@ export function applyControls(actor, dt) {
   const beforeX = actor.x;
   const beforeY = actor.y;
   const dashing = updateModule(actor, dt);
-  if (!dashing && moveLength > 0.05) {
-    moveBody(actor, controls.moveX, controls.moveY, speed * Math.min(1, moveLength) * dt);
-  }
+  // Лёд несёт, снег тормозит (js/terrain.js); на обычной земле — как раньше.
+  if (!dashing) driveTank(actor, controls.moveX, controls.moveY, speed, dt);
   actor.velX = (actor.x - beforeX) / Math.max(dt, 0.001);
   actor.velY = (actor.y - beforeY) / Math.max(dt, 0.001);
+  rememberSlide(actor, actor.velX, actor.velY);
 
   const aimX = controls.aimX - actor.x;
   const aimY = controls.aimY - actor.y;

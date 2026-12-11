@@ -1,0 +1,114 @@
+// --- ПОВЕРХНОСТЬ ЗЕМЛИ: лёд и глубокий снег (мир «Зима») ---
+// Лёд — замёрзшие реки и озёра: по ним можно ехать, но танк несёт и он плохо тормозит.
+// Сугробы — глубокий снег вне дорог: танк вязнет и едет медленнее.
+// Один и тот же код ведёт танк у хоста (applyControls) и у гостя (предсказание своего танка),
+// поэтому свой танк у гостя не дёргается.
+import { game } from "./state.js";
+import { moveBody } from "./world.js";
+
+const CELL = 32;
+export const SNOW_SLOW = 0.6;   // скорость в сугробе
+const ICE_GRIP = 1.8;           // как быстро на льду набирается и гасится скорость (1/с)
+const SURFACE = { none: 0, ice: 1, snow: 2 };
+
+let cacheMap = null;
+let cacheGrid = null;
+let cacheColumns = 0;
+
+function distanceToSegment(x, y, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / length));
+  return Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+}
+
+function nearPath(x, y, path, distance) {
+  for (let index = 1; index < path.length; index += 1) {
+    if (distanceToSegment(x, y, path[index - 1], path[index]) < distance) return true;
+  }
+  return false;
+}
+
+function inEllipse(x, y, shape) {
+  const dx = (x - shape.x) / shape.rx;
+  const dy = (y - shape.y) / shape.ry;
+  return dx * dx + dy * dy <= 1;
+}
+
+// Сетка поверхности строится один раз на карту: проверка в бою — одно чтение из массива.
+function surfaceGrid(map) {
+  if (cacheMap === map) return cacheGrid;
+  cacheMap = map;
+  cacheColumns = Math.ceil(map.width / CELL);
+  const rows = Math.ceil(map.height / CELL);
+  cacheGrid = new Uint8Array(cacheColumns * rows);
+  const ice = map.ice || [];
+  const frozen = (map.rivers || []).filter((river) => river.frozen);
+  const drifts = map.drifts || [];
+  if (!ice.length && !frozen.length && !drifts.length) return cacheGrid;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < cacheColumns; column += 1) {
+      const x = (column + 0.5) * CELL;
+      const y = (row + 0.5) * CELL;
+      let surface = SURFACE.none;
+      if (ice.some((shape) => inEllipse(x, y, shape)) ||
+          frozen.some((river) => nearPath(x, y, river.path, river.width / 2))) {
+        surface = SURFACE.ice;
+      } else if (drifts.some((shape) => inEllipse(x, y, shape)) &&
+          !(map.roads || []).some((road) => nearPath(x, y, road.path, road.width / 2))) {
+        surface = SURFACE.snow;
+      }
+      cacheGrid[row * cacheColumns + column] = surface;
+    }
+  }
+  return cacheGrid;
+}
+
+export function surfaceAt(x, y) {
+  const map = game.map;
+  if (!map || (!map.ice && !map.drifts)) return "none";
+  const grid = surfaceGrid(map);
+  const column = Math.floor(x / CELL);
+  const row = Math.floor(y / CELL);
+  if (column < 0 || row < 0 || column >= cacheColumns) return "none";
+  const value = grid[row * cacheColumns + column];
+  return value === SURFACE.ice ? "ice" : value === SURFACE.snow ? "snow" : "none";
+}
+
+// Ехать танком: на льду — с заносом (скорость меняется плавно), в сугробе — медленнее.
+export function driveTank(actor, moveX, moveY, speed, dt) {
+  const length = Math.hypot(moveX, moveY);
+  const surface = actor.flying ? "none" : surfaceAt(actor.x, actor.y);
+  actor.surface = surface;
+  if (surface !== "ice") {
+    if (surface === "snow") speed *= SNOW_SLOW;
+    if (length > 0.05) moveBody(actor, moveX, moveY, speed * Math.min(1, length) * dt);
+    return;
+  }
+  // Лёд: хотим ехать туда, куда жмут, но скорость догоняет желание медленно — танк несёт.
+  const want = length > 0.05 ? speed * Math.min(1, length) / length : 0;
+  const grip = Math.min(1, ICE_GRIP * dt);
+  let slideX = actor.slideX || 0;
+  let slideY = actor.slideY || 0;
+  slideX += (moveX * want - slideX) * grip;
+  slideY += (moveY * want - slideY) * grip;
+  const slide = Math.hypot(slideX, slideY);
+  if (slide > 2) {
+    const beforeX = actor.x;
+    const beforeY = actor.y;
+    moveBody(actor, slideX, slideY, slide * dt);
+    // В стену — скорость гасится (иначе танк «прилипает» и снова срывается)
+    slideX = (actor.x - beforeX) / Math.max(dt, 0.001);
+    slideY = (actor.y - beforeY) / Math.max(dt, 0.001);
+  }
+  actor.slideX = slideX;
+  actor.slideY = slideY;
+}
+
+// Вне льда запоминаем настоящую скорость: въехав на лёд, танк продолжит катиться с ней.
+export function rememberSlide(actor, velX, velY) {
+  if (actor.surface === "ice") return;
+  actor.slideX = velX;
+  actor.slideY = velY;
+}

@@ -13,7 +13,7 @@ import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { MODULES, dashMove } from "./modules.js";
 import { saveSideDone } from "./sidequests.js";
-import { moveBody } from "./world.js";
+import { driveTank, rememberSlide } from "./terrain.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
@@ -242,7 +242,7 @@ function buildCold() {
     time: Number.isFinite(game.timeLeft) ? Math.ceil(game.timeLeft) : null,
     chips: game.modeDef && game.modeDef.hudChips ? game.modeDef.hudChips() : null,
     covers: game.obstacles.filter((obstacle) => obstacle.destructible).map((obstacle) => [obstacle.id, obstacle.health]),
-    boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0] : null,
+    boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0] : null,
     storm: round2(game.storm || 0),
     // Стены зданий, которые ещё стоят (взорванные буровые и генераторы гость убирает у себя)
     walls: game.obstacles.filter((obstacle) => obstacle.owner && obstacle.id)
@@ -553,6 +553,7 @@ function applyCold(cold) {
     if (boss) {
       boss.bossState = { mode: cold.boss[1], chargeX: cold.boss[2], chargeY: cold.boss[3] };
       boss.domed = Boolean(cold.boss[4]);
+      boss.swarmed = Boolean(cold.boss[5]);
       game.boss = boss;
     }
   }
@@ -652,7 +653,7 @@ function interpolate(actor, renderTime) {
   actor.y = from.y + (to.y - from.y) * k;
 }
 
-// Свой танк едет сразу: то же движение, что считает хост (moveBody со стенами).
+// Свой танк едет сразу: то же движение, что считает хост (driveTank: стены, лёд, снег).
 function predictOwn(actor, controls, dt) {
   if (!actor.alive || game.phase !== "running") return;
   const weapon = weaponOf(actor);
@@ -680,7 +681,12 @@ function predictOwn(actor, controls, dt) {
     const step = Math.min(actor.dashTimer, dt);
     actor.dashTimer -= step;
     dashMove(actor, step);
-  } else if (length > 0.05) moveBody(actor, controls.moveX, controls.moveY, speed * Math.min(1, length) * dt);
+  } else {
+    const beforeX = actor.x;
+    const beforeY = actor.y;
+    driveTank(actor, controls.moveX, controls.moveY, speed, dt);
+    rememberSlide(actor, (actor.x - beforeX) / Math.max(dt, 0.001), (actor.y - beforeY) / Math.max(dt, 0.001));
+  }
   const aimX = controls.aimX - actor.x;
   const aimY = controls.aimY - actor.y;
   const aimLength = Math.hypot(aimX, aimY);

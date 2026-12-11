@@ -244,6 +244,107 @@ function paintSand(g, map, random) {
   }
 }
 
+// Снег: голубоватые тени в низинах, блестящие крупинки и следы ветра (застругами).
+function paintSnow(g, map, random) {
+  const area = map.width * map.height;
+  const light = "rgba(255,255,255,ALPHA)";
+  const shade = "rgba(120,150,190,ALPHA)";
+  for (let index = 0; index < area / 50000; index += 1) {
+    softSpot(g, random() * map.width, random() * map.height, 160 + random() * 300, random() < 0.5 ? light : shade, 0.08 + random() * 0.08);
+  }
+  // Заструги: длинные мягкие гребни, тень снизу
+  g.lineCap = "round";
+  for (let index = 0; index < area / 120000; index += 1) {
+    const x = random() * map.width;
+    const y = random() * map.height;
+    const length = 120 + random() * 200;
+    const bend = 14 + random() * 20;
+    g.strokeStyle = "rgba(110,140,185,.13)";
+    g.lineWidth = 12;
+    g.beginPath();
+    g.moveTo(x - length / 2, y + 6);
+    g.quadraticCurveTo(x, y - bend + 6, x + length / 2, y + 6);
+    g.stroke();
+    g.strokeStyle = "rgba(255,255,255,.6)";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(x - length / 2, y);
+    g.quadraticCurveTo(x, y - bend, x + length / 2, y);
+    g.stroke();
+  }
+  // Искры на снегу
+  for (let index = 0; index < area / 1800; index += 1) {
+    g.fillStyle = random() < 0.6 ? "rgba(255,255,255,.7)" : "rgba(150,180,220,.25)";
+    g.fillRect(random() * map.width, random() * map.height, 1.5, 1.5);
+  }
+}
+
+// Лёд озёр: гладкий голубой, светлые блики, трещины; по краю — намёт снега.
+function iceSurface(g, outline, random, bounds) {
+  g.save();
+  outline();
+  g.fillStyle = "#cfe6f3";
+  g.fill();
+  g.clip();
+  for (let index = 0; index < bounds.count; index += 1) {
+    const x = bounds.x + random() * bounds.w;
+    const y = bounds.y + random() * bounds.h;
+    blob(g, x, y, 30 + random() * 70, 10 + random() * 20, -0.4, random() < 0.5 ? "rgba(150,200,230,.45)" : "rgba(255,255,255,.45)");
+  }
+  g.strokeStyle = "rgba(255,255,255,.75)";
+  g.lineWidth = 1.5;
+  for (let index = 0; index < bounds.count * 0.7; index += 1) {
+    let x = bounds.x + random() * bounds.w;
+    let y = bounds.y + random() * bounds.h;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let step = 0; step < 4; step += 1) {
+      x += (random() - 0.5) * 60;
+      y += (random() - 0.5) * 60;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  g.restore();
+}
+
+function drawIce(g, map) {
+  const random = seededRandom(map.width * 0.001 + 0.31);
+  for (const shape of map.ice || []) {
+    const outline = () => {
+      g.beginPath();
+      g.ellipse(shape.x, shape.y, shape.rx, shape.ry, 0, 0, Math.PI * 2);
+    };
+    g.fillStyle = "rgba(255,255,255,.9)";
+    g.beginPath();
+    g.ellipse(shape.x, shape.y, shape.rx + 14, shape.ry + 14, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "rgba(110,150,190,.5)";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.ellipse(shape.x, shape.y, shape.rx + 3, shape.ry + 3, 0, 0, Math.PI * 2);
+    g.stroke();
+    iceSurface(g, outline, random, { x: shape.x - shape.rx, y: shape.y - shape.ry, w: shape.rx * 2, h: shape.ry * 2, count: Math.ceil(shape.rx * shape.ry / 9000) });
+  }
+}
+
+// Сугробы: белые холмы с голубой тенью внизу.
+function drawDrifts(g, map) {
+  for (const shape of map.drifts || []) {
+    const random = seededRandom(shape.x * 0.013 + shape.y * 0.007);
+    const count = Math.max(4, Math.round(shape.rx * shape.ry / 6000));
+    const mounds = [];
+    for (let index = 0; index < count; index += 1) {
+      const angle = random() * Math.PI * 2;
+      const distance = Math.sqrt(random());
+      mounds.push({ x: shape.x + Math.cos(angle) * shape.rx * distance * 0.85, y: shape.y + Math.sin(angle) * shape.ry * distance * 0.85, r: 30 + random() * 40 });
+    }
+    for (const mound of mounds) blob(g, mound.x + 4, mound.y + 10, mound.r * 1.1, mound.r * 0.75, 0, "rgba(110,140,185,.22)");
+    for (const mound of mounds) blob(g, mound.x, mound.y, mound.r, mound.r * 0.7, 0, "#f4f8fc");
+    for (const mound of mounds) blob(g, mound.x - mound.r * 0.25, mound.y - mound.r * 0.25, mound.r * 0.45, mound.r * 0.25, -0.3, "rgba(255,255,255,.9)");
+  }
+}
+
 function buildGround() {
   const map = game.map;
   const key = map.id + ":" + game.modeDef.id;
@@ -262,6 +363,7 @@ function buildGround() {
     return seed / 2147483647;
   };
   if (map.theme.style === "desert") paintSand(g, map, random);
+  else if (map.theme.style === "winter") paintSnow(g, map, random);
   else paintGrass(g, map, random);
   for (let index = 0; index < map.width * map.height / 9000; index += 1) {
     const x = random() * map.width;
@@ -271,6 +373,8 @@ function buildGround() {
     g.ellipse(x, y, 3 + random() * 5, 2 + random() * 3, random() * Math.PI, 0, Math.PI * 2);
     g.fill();
   }
+  drawIce(g, map);
+  drawDrifts(g, map);
   drawRivers(g, map);
   drawRoads(g, map);
   drawBridges(g, map);
@@ -363,6 +467,21 @@ function fillRibbon(g, points, left, right) {
   }
 }
 
+// Контур ленты без заливки — для обрезки (лёд замёрзшей реки).
+function ribbonPath(g, points, left, right) {
+  points.forEach((point, index) => {
+    const x = point.x + point.nx * left(point);
+    const y = point.y + point.ny * left(point);
+    if (index) g.lineTo(x, y);
+    else g.moveTo(x, y);
+  });
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const point = points[index];
+    g.lineTo(point.x - point.nx * right(point), point.y - point.ny * right(point));
+  }
+  g.closePath();
+}
+
 // Линия вдоль пути со сдвигом offset(point) от середины.
 function strokeAlong(g, points, offset, from = 0, to = points.length) {
   g.beginPath();
@@ -392,7 +511,9 @@ const ROAD_KINDS = {
   cobble: { shoulder: "#56534b", base: "#6c675c", light: "rgba(170,165,150,.3)", dark: "rgba(52,50,44,.35)" },
   // Пустыня: укатанный песок и рельсы рудника на щебёночной насыпи
   sand: { shoulder: "#a5804c", base: "#b8935a", light: "rgba(236,204,150,.35)", dark: "rgba(120,88,50,.28)" },
-  rail: { shoulder: "#7a6a55", base: "#8c7c66", light: "rgba(190,176,156,.3)", dark: "rgba(70,60,48,.3)" }
+  rail: { shoulder: "#7a6a55", base: "#8c7c66", light: "rgba(190,176,156,.3)", dark: "rgba(70,60,48,.3)" },
+  // Зима: укатанный снег с колеёй
+  snow: { shoulder: "#c9d5e2", base: "#d3dde8", light: "rgba(255,255,255,.45)", dark: "rgba(140,160,190,.25)" }
 };
 
 function roadHalf(road) {
@@ -493,6 +614,19 @@ function paintRoad(g, road, points, other) {
       g.strokeStyle = "rgba(220,228,236,.7)";
       g.lineWidth = 1.6;
       strokeAlong(g, points, () => side * half * 0.42 - 1);
+    }
+  } else if (road.kind === "snow") {
+    // Укатанный снег: две колеи с тенью и рисунок протектора.
+    g.lineCap = "round";
+    for (const side of [-1, 1]) {
+      g.strokeStyle = "rgba(130,155,190,.35)";
+      g.lineWidth = 14;
+      strokeAlong(g, points, (point) => side * half * 0.42 + wave(point.s, seed + side * 4) * 5);
+      g.strokeStyle = "rgba(255,255,255,.55)";
+      g.lineWidth = 2;
+      g.setLineDash([4, 6]);
+      strokeAlong(g, points, (point) => side * half * 0.42 + wave(point.s, seed + side * 4) * 5);
+      g.setLineDash([]);
     }
   } else if (road.kind === "sand") {
     // Укатанный песок: следы шин и рябь по краям.
@@ -599,7 +733,8 @@ function drawRoads(g, map) {
     const kind = ROAD_KINDS[road.kind] || ROAD_KINDS.dirt;
     const half = roadHalf(road);
     const seed = road.seed || 1;
-    g.fillStyle = game.map.theme.style === "desert" ? "rgba(90,60,28,.16)" : "rgba(40,52,28,.22)";
+    const style = game.map.theme.style;
+    g.fillStyle = style === "desert" ? "rgba(90,60,28,.16)" : style === "winter" ? "rgba(110,140,185,.18)" : "rgba(40,52,28,.22)";
     fillRibbon(g, points, (point) => half + 13 + wave(point.s, seed + 21) * 6, (point) => half + 13 + wave(point.s, seed + 23) * 6);
     g.fillStyle = kind.shoulder;
     fillRibbon(g, points, (point) => half + 6 + wave(point.s, seed + 31) * 5, (point) => half + 6 + wave(point.s, seed + 33) * 5);
@@ -612,6 +747,10 @@ function drawRoads(g, map) {
 function drawRivers(g, map) {
   if (!map.rivers) return;
   for (const river of map.rivers) {
+    if (river.frozen) {
+      drawFrozenRiver(g, river);
+      continue;
+    }
     const points = walkPath(river.path, 8);
     const half = river.width / 2;
     const seed = river.seed || 3;
@@ -717,9 +856,65 @@ function drawBridges(g, map) {
   }
 }
 
+// Замёрзшая река: снежные берега и лента льда — по ней можно ехать.
+function drawFrozenRiver(g, river) {
+  const points = walkPath(river.path, 8);
+  const half = river.width / 2;
+  const seed = river.seed || 3;
+  const random = seededRandom(seed + 0.4);
+  g.fillStyle = "rgba(255,255,255,.95)";
+  fillRibbon(g, points, (point) => half + 14 + wave(point.s, seed + 1) * 6, (point) => half + 14 + wave(point.s, seed + 2) * 6);
+  g.fillStyle = "rgba(110,150,190,.5)";
+  fillRibbon(g, points, (point) => half + 3 + wave(point.s, seed + 3) * 3, (point) => half + 3 + wave(point.s, seed + 4) * 3);
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const bounds = { x: Math.min(...xs) - half, y: Math.min(...ys) - half, w: Math.max(...xs) - Math.min(...xs) + half * 2, h: Math.max(...ys) - Math.min(...ys) + half * 2 };
+  iceSurface(g, () => {
+    g.beginPath();
+    ribbonPath(g, points, (point) => half + wave(point.s, seed + 5) * 3, (point) => half + wave(point.s, seed + 6) * 3);
+  }, random, { ...bounds, count: Math.ceil(points.length / 3) });
+}
+
 function drawDecor(g, map) {
   if (!map.decor) return;
   for (const item of map.decor) {
+    if (item.kind === "snowBush") {
+      // Куст под снегом: тёмные ветки торчат из белой шапки
+      blob(g, item.x + 3, item.y + 5, item.size, item.size * 0.6, 0, "rgba(100,130,170,.22)");
+      g.fillStyle = map.theme.bush[Math.floor(item.tone * map.theme.bush.length)];
+      for (const [ox, oy, scale] of [[-0.45, 0.1, 0.55], [0.45, 0.1, 0.55], [0, -0.15, 0.65]]) {
+        g.beginPath();
+        g.arc(item.x + ox * item.size, item.y + oy * item.size, item.size * scale, 0, Math.PI * 2);
+        g.fill();
+      }
+      blob(g, item.x - item.size * 0.1, item.y - item.size * 0.3, item.size * 0.75, item.size * 0.38, 0, "#ffffff");
+      continue;
+    }
+    if (item.kind === "twigs") {
+      g.strokeStyle = "rgba(90,70,55,.75)";
+      g.lineWidth = 1.6;
+      g.lineCap = "round";
+      for (let index = 0; index < 4; index += 1) {
+        const angle = item.tone * 6 + index * 1.4;
+        g.beginPath();
+        g.moveTo(item.x, item.y);
+        g.lineTo(item.x + Math.cos(angle) * item.size, item.y + Math.sin(angle) * item.size);
+        g.stroke();
+      }
+      continue;
+    }
+    if (item.kind === "snowStones") {
+      for (let index = 0; index < 3; index += 1) {
+        const angle = index * 2.1 + item.tone * 6;
+        const x = item.x + Math.cos(angle) * item.size * 0.6;
+        const y = item.y + Math.sin(angle) * item.size * 0.6;
+        const size = item.size * (0.3 + 0.15 * index);
+        blob(g, x + 2, y + 3, size, size * 0.7, angle, "rgba(80,110,150,.2)");
+        blob(g, x, y, size, size * 0.7, angle, index % 2 ? "#7d8794" : "#96a0ad");
+        blob(g, x - size * 0.15, y - size * 0.3, size * 0.7, size * 0.35, angle, "#ffffff");
+      }
+      continue;
+    }
     if (item.kind === "dryBush") {
       // Перекати-поле: клубок сухих веток
       g.fillStyle = "rgba(0,0,0,.12)";
@@ -795,16 +990,24 @@ function drawDecor(g, map) {
 }
 
 // Скалы каньона: тень, обрыв с южной стороны, плоская вершина со слоями породы и валунами.
+const CANYON_COLORS = {
+  shadow: "rgba(70,36,12,.32)", outline: "#3a2214", face: "#7c4528", top: "#b86f43", top2: "#c98552",
+  strata: ["rgba(140,74,40,.35)", "rgba(232,170,110,.3)"], rim: "rgba(255,214,160,.55)",
+  boulder: ["#a8633a", "#d29462"], boulderShadow: "rgba(80,40,16,.3)", scree: "rgba(150,92,52,.8)"
+};
+
 function drawCliffs(g, map) {
   if (!map.cliffs) return;
   const entries = map.cliffs.map((cliff) => ({ cliff, points: walkPath(cliff.path, 8) }));
+  // Цвета скал из темы: рыжие каньоны пустыни по умолчанию, у зимы — серый камень в снегу.
+  const look = map.theme.cliff || CANYON_COLORS;
   for (const { cliff, points } of entries) {
     const half = cliff.width * 0.46;
     const seed = cliff.seed || 5;
     const edge = (shift, extra = 0) => (point) => half + extra + wave(point.s, seed + shift) * 9;
     g.save();
     g.translate(10, 16);
-    g.fillStyle = "rgba(70,36,12,.32)";
+    g.fillStyle = look.shadow;
     fillRibbon(g, points, edge(1, 6), edge(2, 6));
     g.restore();
   }
@@ -814,12 +1017,12 @@ function drawCliffs(g, map) {
     const edge = (shift, extra = 0) => (point) => half + extra + wave(point.s, seed + shift) * 9;
     g.save();
     g.translate(0, 14);
-    g.fillStyle = "#3a2214";
+    g.fillStyle = look.outline;
     fillRibbon(g, points, edge(1, 3), edge(2, 3));
-    g.fillStyle = "#7c4528";
+    g.fillStyle = look.face;
     fillRibbon(g, points, edge(1), edge(2));
     g.restore();
-    g.fillStyle = "#3a2214";
+    g.fillStyle = look.outline;
     fillRibbon(g, points, edge(1, 3), edge(2, 3));
   }
   for (const { cliff, points } of entries) {
@@ -827,13 +1030,13 @@ function drawCliffs(g, map) {
     const seed = cliff.seed || 5;
     const random = seededRandom(seed + 0.75);
     const edge = (shift, extra = 0) => (point) => half + extra + wave(point.s, seed + shift) * 9;
-    g.fillStyle = "#b86f43";
+    g.fillStyle = look.top;
     fillRibbon(g, points, edge(1), edge(2));
-    g.fillStyle = "#c98552";
+    g.fillStyle = look.top2;
     fillRibbon(g, points, edge(1, -14), edge(2, -14));
     // Слои породы вдоль гряды
     g.lineCap = "round";
-    for (const [offset, color] of [[0.55, "rgba(140,74,40,.35)"], [0.15, "rgba(232,170,110,.3)"], [-0.3, "rgba(140,74,40,.3)"], [-0.62, "rgba(232,170,110,.25)"]]) {
+    for (const [offset, color] of [[0.55, look.strata[0]], [0.15, look.strata[1]], [-0.3, look.strata[0]], [-0.62, look.strata[1]]]) {
       g.strokeStyle = color;
       g.lineWidth = 3;
       g.setLineDash([30 + random() * 40, 10 + random() * 20]);
@@ -841,7 +1044,7 @@ function drawCliffs(g, map) {
     }
     g.setLineDash([]);
     // Светлая кромка с северной стороны (откуда свет)
-    g.strokeStyle = "rgba(255,214,160,.55)";
+    g.strokeStyle = look.rim;
     g.lineWidth = 4;
     strokeAlong(g, points, (point) => -edge(2, -3)(point));
     // Валуны и трещины на вершине
@@ -851,8 +1054,8 @@ function drawCliffs(g, map) {
       const size = 6 + random() * 12;
       const x = point.x + point.nx * across;
       const y = point.y + point.ny * across;
-      blob(g, x + 3, y + 4, size, size * 0.7, random() * 3, "rgba(80,40,16,.3)");
-      blob(g, x, y, size, size * 0.7, random() * 3, random() < 0.5 ? "#a8633a" : "#d29462");
+      blob(g, x + 3, y + 4, size, size * 0.7, random() * 3, look.boulderShadow);
+      blob(g, x, y, size, size * 0.7, random() * 3, random() < 0.5 ? look.boulder[0] : look.boulder[1]);
       blob(g, x - size * 0.3, y - size * 0.3, size * 0.4, size * 0.22, 0, "rgba(255,230,190,.4)");
     }
     // Осыпь у подножия
@@ -860,7 +1063,7 @@ function drawCliffs(g, map) {
       if (random() > 0.18) continue;
       const side = random() < 0.65 ? -1 : 1;
       const out = side * (edge(side < 0 ? 2 : 1)(point) + 6 + random() * 14) + (side > 0 ? 14 : 0);
-      blob(g, point.x - point.nx * out, point.y - point.ny * out, 2 + random() * 4, 2 + random() * 3, random() * 3, "rgba(150,92,52,.8)");
+      blob(g, point.x - point.nx * out, point.y - point.ny * out, 2 + random() * 4, 2 + random() * 3, random() * 3, look.scree);
     }
   }
 }
@@ -897,7 +1100,46 @@ function drawGround() {
   }
 }
 
+// Ель в снегу сверху: звезда из ярусов хвои, на кончиках снег.
+function drawFir(obstacle) {
+  const cx = obstacle.x + obstacle.w / 2;
+  const cy = obstacle.y + obstacle.h / 2;
+  const r = obstacle.w * 0.85;
+  const tone = obstacle.tone || 0;
+  const base = tone < 0.5 ? "#2c5a43" : "#2f6650";
+  ctx.fillStyle = "rgba(60,90,130,.25)";
+  ctx.beginPath();
+  ctx.ellipse(cx + 7, cy + 10, r, r * 0.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const star = (radius, points, turn, fill, outline) => {
+    ctx.beginPath();
+    for (let index = 0; index < points * 2; index += 1) {
+      const angle = turn + index * Math.PI / points;
+      const length = index % 2 ? radius * 0.55 : radius;
+      ctx.lineTo(cx + Math.cos(angle) * length, cy + Math.sin(angle) * length);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (outline) {
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.stroke();
+    }
+  };
+  star(r, 8, tone * 2, base, true);
+  star(r * 0.86, 8, tone * 2, "#f2f7fc");
+  star(r * 0.72, 7, tone * 2 + 0.3, base);
+  star(r * 0.55, 7, tone * 2 + 0.3, "#e6eef7");
+  star(r * 0.42, 6, tone * 2 + 0.6, "#3a7a5c");
+  toonCircle(cx, cy, r * 0.16, "#ffffff", 2);
+}
+
 function drawTree(obstacle) {
+  if (game.map.theme.style === "winter") {
+    drawFir(obstacle);
+    return;
+  }
   const cx = obstacle.x + obstacle.w / 2;
   const cy = obstacle.y + obstacle.h / 2;
   const r = obstacle.w * 0.78;
@@ -1003,6 +1245,13 @@ function drawRock(obstacle) {
   ctx.fill();
   ctx.fillStyle = "rgba(0,0,0,.16)";
   ctx.fillRect(x, y + h * 0.72, w, h * 0.28);
+  if (game.map.theme.style === "winter") {
+    // Снеговая шапка
+    ctx.fillStyle = "#f6f9fd";
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.45, y + h * 0.3, w * 0.42, h * 0.3, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -1029,10 +1278,43 @@ function drawLog(obstacle) {
   ctx.stroke();
 }
 
+// Зимовье: бревенчатые стены, крыша под толстым снегом, дымок из трубы.
+function drawCabin(obstacle) {
+  const { x, y, w, h } = obstacle;
+  ctx.fillStyle = "rgba(50,80,120,.3)";
+  ctx.fillRect(x + 7, y + 10, w, h);
+  toonRect(x, y, w, h, 4, "#8a5a36");
+  ctx.strokeStyle = "rgba(60,36,20,.55)";
+  ctx.lineWidth = 2;
+  for (let offset = 6; offset < h; offset += 8) {
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y + offset);
+    ctx.lineTo(x + w - 2, y + offset);
+    ctx.stroke();
+  }
+  // Снег на крыше: белая подушка с волнистым краем
+  const inset = 4;
+  toonRect(x + inset, y + inset, w - inset * 2, h - inset * 2 - 4, 8, "#f4f8fc", 2.5);
+  ctx.fillStyle = "rgba(140,170,205,.45)";
+  const horizontal = w >= h;
+  if (horizontal) ctx.fillRect(x + inset + 3, y + h / 2, w - inset * 2 - 6, 3);
+  else ctx.fillRect(x + w / 2, y + inset + 3, 3, h - inset * 2 - 10);
+  toonRect(x + w * 0.7, y + h * 0.18, 10, 10, 2, "#6a6e78", 2);
+  const puff = (game.elapsed * 0.5 + x * 0.01) % 1;
+  ctx.fillStyle = "rgba(200,210,225," + (0.6 * (1 - puff)) + ")";
+  ctx.beginPath();
+  ctx.arc(x + w * 0.7 + 5 + puff * 10, y + h * 0.18 - puff * 26, 5 + puff * 7, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 // Деревенский дом: стены, двускатная крыша с коньком и труба.
 function drawHouse(obstacle) {
   if (game.map.theme.style === "desert") {
     drawAdobe(obstacle);
+    return;
+  }
+  if (game.map.theme.style === "winter") {
+    drawCabin(obstacle);
     return;
   }
   const { x, y, w, h } = obstacle;
@@ -1448,6 +1730,14 @@ function drawActor(actor) {
   }
   if (actor.kind === "radio") {
     drawRadio(actor);
+    return;
+  }
+  if (actor.kind === "drone") {
+    drawDrone(actor);
+    return;
+  }
+  if (actor.kind === "queen") {
+    drawQueen(actor);
     return;
   }
   if (actor.kind === "fort") {
@@ -2075,6 +2365,123 @@ function drawSideItems() {
   }
 }
 
+// Дрон: квадрокоптер с четырьмя винтами. Летит — тень далеко внизу. Вплотную к танку мигает красным перед ударом.
+function drawDrone(actor) {
+  const flashing = actor.hitFlash > 0;
+  let near = Infinity;
+  for (const other of game.actors) {
+    if (other.alive && other.team !== actor.team && other.kind === "tank") near = Math.min(near, Math.hypot(other.x - actor.x, other.y - actor.y));
+  }
+  const diving = near < 170;
+  const lift = diving ? 8 : 16;
+  ctx.fillStyle = "rgba(30,50,80,.22)";
+  ctx.beginPath();
+  ctx.ellipse(actor.x + lift * 0.6, actor.y + lift, 13, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-10, -10);
+  ctx.lineTo(10, 10);
+  ctx.moveTo(10, -10);
+  ctx.lineTo(-10, 10);
+  ctx.stroke();
+  for (const [rx, ry] of [[-10, -10], [10, -10], [-10, 10], [10, 10]]) {
+    ctx.fillStyle = "rgba(220,235,250,.55)";
+    ctx.beginPath();
+    ctx.arc(rx, ry, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(40,50,70,.7)";
+    ctx.lineWidth = 1.5;
+    const spin = game.elapsed * 40 + rx;
+    ctx.beginPath();
+    ctx.moveTo(rx + Math.cos(spin) * 7, ry + Math.sin(spin) * 7);
+    ctx.lineTo(rx - Math.cos(spin) * 7, ry - Math.sin(spin) * 7);
+    ctx.stroke();
+  }
+  toonCircle(0, 0, 8, flashing ? "#ffffff" : actor.palette.color, 2.5);
+  const blink = diving && Math.sin(game.elapsed * 30) > 0;
+  toonCircle(4, 0, 3, blink ? "#ff3344" : "#ffe08a", 1.5);
+  ctx.restore();
+}
+
+// «Метель»: большая шестивинтовая матка роя с ледяным ядром. Перед роем ядро светится белым, перед кольцом — красным.
+function drawQueen(actor) {
+  const flashing = actor.hitFlash > 0;
+  const mode = actor.bossState ? actor.bossState.mode : "idle";
+  const r = actor.radius;
+  ctx.fillStyle = "rgba(30,50,80,.25)";
+  ctx.beginPath();
+  ctx.ellipse(actor.x + 22, actor.y + 34, r * 0.9, r * 0.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (actor.swarmed) {
+    ctx.strokeStyle = "rgba(127,216,255," + (0.45 + Math.sin(game.elapsed * 6) * 0.2) + ")";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, r + 30, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(game.elapsed * 0.6);
+  for (let index = 0; index < 6; index += 1) {
+    const angle = index * Math.PI / 3;
+    const ax = Math.cos(angle) * r * 1.15;
+    const ay = Math.sin(angle) * r * 1.15;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ax, ay);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(220,235,250,.5)";
+    ctx.beginPath();
+    ctx.arc(ax, ay, r * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(40,50,70,.7)";
+    ctx.lineWidth = 2.5;
+    const spin = game.elapsed * 30 + index;
+    ctx.beginPath();
+    ctx.moveTo(ax + Math.cos(spin) * r * 0.4, ay + Math.sin(spin) * r * 0.4);
+    ctx.lineTo(ax - Math.cos(spin) * r * 0.4, ay - Math.sin(spin) * r * 0.4);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Корпус-шестигранник
+  ctx.beginPath();
+  for (let index = 0; index < 6; index += 1) {
+    const angle = index * Math.PI / 3 + Math.PI / 6;
+    ctx.lineTo(actor.x + Math.cos(angle) * r * 0.85, actor.y + Math.sin(angle) * r * 0.85);
+  }
+  ctx.closePath();
+  ctx.fillStyle = flashing ? "#ffffff" : "#5a6b86";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  const charging = mode === "call" || mode === "ringCharge";
+  const glow = charging ? 0.6 + Math.sin(game.elapsed * 20) * 0.4 : 0.5 + Math.sin(game.elapsed * 3) * 0.2;
+  const core = mode === "ringCharge" ? "255,90,100" : charging ? "255,255,255" : "127,216,255";
+  ctx.fillStyle = "rgba(" + core + "," + (glow * 0.35) + ")";
+  ctx.beginPath();
+  ctx.arc(actor.x, actor.y, r * (charging ? 1.1 : 0.7), 0, Math.PI * 2);
+  ctx.fill();
+  toonCircle(actor.x, actor.y, r * 0.4, flashing ? "#ffffff" : "rgb(" + core + ")", 3);
+  // Снежинка в ядре
+  ctx.strokeStyle = "rgba(255,255,255,.9)";
+  ctx.lineWidth = 2;
+  for (let index = 0; index < 3; index += 1) {
+    const angle = index * Math.PI / 3 + game.elapsed;
+    ctx.beginPath();
+    ctx.moveTo(actor.x - Math.cos(angle) * r * 0.3, actor.y - Math.sin(angle) * r * 0.3);
+    ctx.lineTo(actor.x + Math.cos(angle) * r * 0.3, actor.y + Math.sin(angle) * r * 0.3);
+    ctx.stroke();
+  }
+}
+
 // Подбитый танк союзника: стоит наискосок, дымит и просит помощи.
 function drawWreck(x, y) {
   const palette = PALETTE[0];
@@ -2113,8 +2520,8 @@ function drawRadio(actor) {
   ctx.fillStyle = "rgba(0,0,0,.3)";
   ctx.fillRect(actor.x - w / 2 + 8, actor.y - h / 2 + 10, w, h);
   toonRect(actor.x - w / 2, actor.y - h / 2, w, h, 6, flashing ? "#ffffff" : "#6a6e78", 4);
-  ctx.strokeStyle = flashing ? "#ffffff" : "#c9ccd2";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = flashing ? "#ffffff" : "#3d4450";
+  ctx.lineWidth = 3.5;
   const top = actor.y - h / 2 - 34;
   ctx.beginPath();
   ctx.moveTo(actor.x - 16, actor.y + 12);
@@ -2127,8 +2534,8 @@ function drawRadio(actor) {
     ctx.lineTo(actor.x + half, ty + 8);
   }
   ctx.stroke();
-  ctx.strokeStyle = TOON_OUTLINE;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = flashing ? "#ffffff" : "#c9ccd2";
+  ctx.lineWidth = 1.2;
   ctx.stroke();
   // Волны радиосигнала
   const wave = (game.elapsed * 0.9) % 1;
@@ -2145,10 +2552,11 @@ function drawRadio(actor) {
 // Полоски здоровья и имена рисуются поверх крон деревьев.
 function drawActorLabels() {
   for (const actor of game.actors) {
-    if (!actor.alive) continue;
+    if (!actor.alive || actor.kind === "drone") continue;
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio";
-    const big = actor.kind === "boss" || actor.kind === "fort";
-    const top = building ? actor.y - actor.height / 2 : actor.kind === "fort" ? actor.y - actor.radius * 1.2 : actor.y - actor.radius;
+    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen";
+    const top = building ? actor.y - actor.height / 2 : actor.kind === "fort" ? actor.y - actor.radius * 1.2
+      : actor.kind === "queen" ? actor.y - actor.radius - 30 : actor.y - actor.radius;
     const segments = Math.min(actor.maxHealth, 10);
     const width = big ? 0 : building || actor.kind === "truck" || actor.kind === "oreTruck" ? 70 : actor.kind === "generator" ? 56 : 46;
     if (width) {
@@ -2201,8 +2609,9 @@ function drawBossBar() {
   const height = 14 * cssUnit;
   const x = viewW / 2 - width / 2;
   const y = viewH - 34 * cssUnit;
-  toonMeter(x, y, width, height, boss.health / boss.maxHealth, boss.domed ? "#7fd8ff" : "#b28cff", 10);
-  toonText(boss.name.toUpperCase() + (boss.domed ? " · КУПОЛ" : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, boss.domed ? "#bfefff" : "#e3d4ff", 900);
+  const shielded = boss.domed || boss.swarmed;
+  toonMeter(x, y, width, height, boss.health / boss.maxHealth, shielded ? "#7fd8ff" : "#b28cff", 10);
+  toonText(boss.name.toUpperCase() + (boss.domed ? " · КУПОЛ" : boss.swarmed ? " · РОЙ" : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
 }
 
 // --- Мини-карта: только если карта не помещается на экран ---
@@ -2232,9 +2641,15 @@ function minimapBase(map, width, height) {
       g.stroke();
     }
   }
+  for (const shape of map.ice || []) {
+    g.fillStyle = "#a9d3ea";
+    g.beginPath();
+    g.ellipse(shape.x * scale, shape.y * scale, shape.rx * scale, shape.ry * scale, 0, 0, Math.PI * 2);
+    g.fill();
+  }
   if (map.rivers) {
-    g.strokeStyle = "#3f86b8";
     for (const river of map.rivers) {
+      g.strokeStyle = river.frozen ? "#a9d3ea" : "#3f86b8";
       g.lineWidth = Math.max(2, river.width * scale);
       g.beginPath();
       river.path.forEach((point, index) => (index ? g.lineTo(point.x * scale, point.y * scale) : g.moveTo(point.x * scale, point.y * scale)));
@@ -2247,8 +2662,8 @@ function minimapBase(map, width, height) {
   }
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
-    g.fillStyle = obstacle.kind === "tree" || obstacle.kind === "palm" ? "#1f4a27" : obstacle.kind === "cactus" ? "#4f7a44"
-      : obstacle.kind === "cliff" ? "#8a5030" : obstacle.kind === "house" ? "#c47a58" : obstacle.destructible ? "#a87a42"
+    g.fillStyle = obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
+      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? "#c47a58" : obstacle.destructible ? "#a87a42"
         : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }
@@ -2304,7 +2719,7 @@ function drawMinimap(camera) {
   for (const actor of game.actors) {
     if (!actor.alive || actor === game.player) continue;
     if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight) continue;
-    const size = actor.kind === "fort" ? 6 : actor.kind === "boss" ? 5 : actor.kind === "tank" || actor.kind === "turret" ? 3 : 4.5;
+    const size = actor.kind === "fort" ? 6 : actor.kind === "boss" || actor.kind === "queen" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" ? 3 : 4.5;
     dot(actor.x, actor.y, size, actor.palette.color);
   }
   if (game.player.alive) {
@@ -2631,8 +3046,10 @@ function drawStorm(camera) {
   const inner = 250 * camera.zoom;
   const outer = (560 - storm * 120) * camera.zoom;
   const gradient = ctx.createRadialGradient(px, py, inner, px, py, outer);
-  gradient.addColorStop(0, "rgba(198,140,78," + (0.12 * storm) + ")");
-  gradient.addColorStop(1, "rgba(176,118,62," + (0.92 * storm) + ")");
+  // Зимой — белая метель со снежинками, в пустыне — рыжая мгла с песком
+  const snow = game.map.theme.style === "winter";
+  gradient.addColorStop(0, (snow ? "rgba(225,235,248," : "rgba(198,140,78,") + (0.12 * storm) + ")");
+  gradient.addColorStop(1, (snow ? "rgba(214,226,242," : "rgba(176,118,62,") + (0.94 * storm) + ")");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, viewW, viewH);
   // Летящий песок: штрихи слева направо, чуть вниз
@@ -2645,6 +3062,13 @@ function drawStorm(camera) {
     const x = ((index * 211.7 + game.elapsed * speed) % span) - 150;
     const y = ((index * 97.3 + game.elapsed * speed * 0.18) % (viewH + 100)) - 50;
     const length = (30 + index % 5 * 14) * cssUnit;
+    if (snow) {
+      ctx.fillStyle = "rgba(255,255,255," + (0.5 + (index % 3) * 0.15) * storm + ")";
+      ctx.beginPath();
+      ctx.arc(x, y + Math.sin(game.elapsed * 3 + index) * 8 * cssUnit, (1.5 + index % 3) * cssUnit, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
     ctx.strokeStyle = "rgba(255,226,180," + (0.18 + (index % 3) * 0.08) * storm + ")";
     ctx.lineWidth = (1 + index % 3) * cssUnit;
     ctx.beginPath();
@@ -2698,9 +3122,12 @@ export function draw() {
   drawDiamond();
   drawBossTelegraph();
   drawDomeLinks();
-  for (const actor of game.actors) drawActor(actor);
+  // Дроны и «Метель» летают — их рисуем поверх крон
+  const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
+  for (const actor of game.actors) if (!flying(actor)) drawActor(actor);
   drawCompanion();
   drawTrees(trees);
+  for (const actor of game.actors) if (flying(actor)) drawActor(actor);
   drawEffects();
   drawActorLabels();
 

@@ -12,6 +12,7 @@ import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
 import { explosion, pickupBurst, recordEvent, shakeScreen } from "./effects.js";
+import { updateBot } from "./ai.js";
 
 const PROGRESS_KEY = "capture.campaign";
 const PLAYER_RESPAWN = 3;
@@ -56,7 +57,11 @@ export const ENEMY_TYPES = {
   boss: { name: "Дредноут", hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" },
   // Пустыня
   howitzer: { name: "Гаубица", hull: "heavy", weapon: "mortar", health: 6, turret: true, palette: 5 }, // бьёт навесом через скалы
-  fort: { name: "Наковальня", hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true }
+  fort: { name: "Наковальня", hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true },
+  // Зима
+  drone: { name: "Дрон", hull: "light", weapon: "tweens", health: 1, radius: 13, speed: 230, drone: true },   // летит над всем и таранит
+  sniperIce: { name: "Ледовый снайпер", hull: "medium", weapon: "railgun", module: "shield" },               // засел на склоне
+  queen: { name: "Метель", hull: "heavy", weapon: "smoke", health: 70, radius: 46, palette: 4, queen: true }
 };
 
 // --- Прогресс: лучшие звёзды за миссию ---
@@ -314,6 +319,8 @@ function spawnEnemy(spec) {
   }
   actor.order = { type: spec.order || (type.turret ? "guard" : "hunt"), post: { x: spec.x, y: spec.y }, radius: spec.radius || 520 };
   if (type.fort) setupFort(actor, spec);
+  if (type.drone) setupDrone(actor, spec);
+  if (type.queen) setupQueen(actor);
   if (spec.follow) actor.order = { type: "follow", follow: spec.follow, post: { x: spec.x, y: spec.y }, radius: 420 };
   if (type.boss) {
     actor.kind = "boss";
@@ -325,8 +332,8 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort) {
-    // Форт стоит ровно там, где задан: его стена уже в препятствиях.
+  if (type.fort || type.drone || type.queen) {
+    // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     Object.assign(actor, { x: spec.x, y: spec.y, renderX: spec.x, renderY: spec.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
   } else {
     placeAt(actor, spec.x, spec.y);
@@ -602,7 +609,7 @@ const OBJECTIVES = {
       update() {
         if (!this.done && targets.every((target) => !target.alive)) {
           this.done = true;
-          completeMission("Все буровые взорваны!");
+          completeMission(spec.victory || "Все буровые взорваны!");
         }
       },
       onKill(victim) {
@@ -617,6 +624,70 @@ const OBJECTIVES = {
       },
       markers() {
         return targets.filter((target) => target.alive).map((target) => ({ x: target.x, y: target.y, color: PALETTE[1].flag, label: "✖" }));
+      }
+    };
+  },
+
+  // Продержаться заданное время: базы нет, враги идут волнами со всех сторон.
+  survive(spec, mission) {
+    return {
+      update() {
+        if (!this.done && mission.time >= spec.duration) {
+          this.done = true;
+          for (const actor of game.actors) {
+            if (actor.team === 1 && actor.alive && !actor.side) {
+              actor.alive = false;
+              explosion(actor.x, actor.y, actor.palette.color, 0.8);
+            }
+          }
+          completeMission(spec.victory || "Продержались!");
+        }
+      },
+      // Третья звезда: союзники (не отряд игрока) ни разу не подбиты
+      star3() {
+        return game.actors.filter((actor) => actor.team === 0 && actor.kind === "tank" && !actor.human && !actor.party)
+          .every((actor) => actor.deaths === 0);
+      },
+      chips() {
+        return [
+          { text: "Продержись " + formatClock(spec.duration - mission.time), color: "#fff6c8" },
+          { text: "Врагов: " + enemiesAlive(), color: PALETTE[1].color }
+        ];
+      }
+    };
+  },
+
+  // Охота на командира: сбить его, пока он не удрал из последнего укрытия.
+  hunt(spec, mission) {
+    const start = spec.hideouts ? spec.hideouts[0] : spec.routes[0][0];
+    const boss = spawnEnemy({ type: spec.commander.type, x: start.x, y: start.y, order: "guard", radius: 380 });
+    boss.name = spec.commander.name;
+    boss.maxHealth = scaledHealth(spec.commander.health);
+    boss.health = boss.maxHealth;
+    boss.renderHealth = boss.health;
+    boss.commander = true;
+    boss.disposable = false;
+    boss.hunt = { spec, hideout: 0, running: false, path: null, step: 1, grace: 3, healthAtHideout: boss.health };
+    boss.controller = commanderController;
+    const end = spec.routes[spec.routes.length - 1];
+    const escape = end[end.length - 1];
+    game.zones = [{ x: escape.x, y: escape.y, r: 90, color: PALETTE[1].flag, label: spec.escapeLabel || "Вертолёт" }];
+    return {
+      update() {},
+      onKill(victim) {
+        if (victim !== boss || this.done) return;
+        this.done = true;
+        completeMission(spec.victory || boss.name + " сбит!");
+      },
+      chips() {
+        const hunt = boss.hunt;
+        return [
+          { text: boss.name + " " + Math.ceil(boss.health) + "/" + boss.maxHealth, color: PALETTE[1].color },
+          { text: hunt.running ? "Удирает!" : "Укрытие " + (hunt.hideout + 1) + " из " + spec.routes.length, color: "#fff6c8" }
+        ];
+      },
+      markers() {
+        return boss.alive ? [{ x: boss.x, y: boss.y, color: PALETTE[1].flag, label: "★" }] : [];
       }
     };
   },
@@ -963,11 +1034,14 @@ function stormActive(storm, time) {
 
 function updateStorm(dt, mission) {
   const storm = mission.def.storm;
-  if (!storm) return;
-  const active = !mission.ending && stormActive(storm, mission.time);
+  // Метель может поднять и босс «Метель» (blizzardUntil)
+  if (!storm && !mission.blizzardUntil && !game.storm) return;
+  const active = !mission.ending && (stormActive(storm, mission.time) || mission.time < (mission.blizzardUntil || 0));
   if (active !== mission.stormOn) {
     mission.stormOn = active;
-    announce(active ? "Песчаная буря! Видно только тех, кто рядом" : "Буря стихает");
+    const winter = game.map.theme.style === "winter";
+    announce(active ? (winter ? "Метель! Видно только тех, кто рядом" : "Песчаная буря! Видно только тех, кто рядом")
+      : (winter ? "Метель стихает" : "Буря стихает"));
     playSound(active ? "wind" : "pointCaptured");
   }
   const target = active ? 1 : 0;
@@ -1135,6 +1209,257 @@ function fortController(fort, dt) {
         state.timer = enraged ? 2 : 3;
       }
     }
+  }
+}
+
+// --- Зима: дроны и босс «Метель» ---
+// Дрон летит над стенами и деревьями прямо к ближайшему танку отряда и взрывается вплотную (1 урона).
+// Перед ударом мигает красным. Дроны из роя «Метели» сначала кружат вокруг неё (прикрывают), потом пикируют.
+function setupDrone(drone, spec) {
+  Object.assign(drone, { kind: "drone", flying: true, immovable: true, noRegen: true, controller: droneController });
+  drone.droneState = { wobble: Math.random() * 6, escort: spec.escort || 0, queen: spec.queen || null, angle: Math.random() * Math.PI * 2 };
+}
+
+function droneController(drone, dt) {
+  const controls = drone.controls;
+  controls.fire = false;
+  controls.moveX = 0;
+  controls.moveY = 0;
+  if (!drone.alive) return;
+  const state = drone.droneState;
+  state.wobble += dt * 5;
+  let goalX;
+  let goalY;
+  const queen = state.queen;
+  if (state.escort > 0 && queen && queen.alive) {
+    // Кружит вокруг «Метели»
+    state.escort -= dt;
+    state.angle += dt * 2.2;
+    goalX = queen.x + Math.cos(state.angle) * (queen.radius + 50);
+    goalY = queen.y + Math.sin(state.angle) * (queen.radius + 50);
+    drone.diving = false;
+  } else {
+    const target = nearestTarget(drone, drone, 2400);
+    if (!target) return;
+    goalX = target.x;
+    goalY = target.y;
+    const distance = Math.hypot(target.x - drone.x, target.y - drone.y);
+    drone.diving = distance < 170;
+    controls.aimX = target.x;
+    controls.aimY = target.y;
+    if (distance < target.radius + drone.radius + 6) {
+      const direction = { x: (target.x - drone.x) / (distance || 1), y: (target.y - drone.y) / (distance || 1) };
+      damageActor(target, 1, drone, direction, 14);
+      explosion(drone.x, drone.y, drone.palette.color, 0.6);
+      playSound("explosion", drone);
+      damageActor(drone, 999, null, null, 0, true);
+      return;
+    }
+  }
+  const dx = goalX - drone.x;
+  const dy = goalY - drone.y;
+  const length = Math.hypot(dx, dy) || 1;
+  // Виляет поперёк курса — в него сложнее попасть
+  const side = Math.sin(state.wobble) * 0.45;
+  const moveX = dx / length - dy / length * side;
+  const moveY = dy / length + dx / length * side;
+  const size = Math.hypot(moveX, moveY) || 1;
+  const speed = drone.baseSpeed * (drone.diving ? 1.25 : 1) * dt;
+  drone.x = Math.max(20, Math.min(game.map.width - 20, drone.x + moveX / size * Math.min(speed, length)));
+  drone.y = Math.max(20, Math.min(game.map.height - 20, drone.y + moveY / size * Math.min(speed, length)));
+  drone.aimX = moveX / size;
+  drone.aimY = moveY / size;
+}
+
+function dronesAlive() {
+  return game.actors.filter((actor) => actor.alive && actor.kind === "drone").length;
+}
+
+// «Метель»: матка роя, летает кругами вокруг цели. Приёмы по очереди: выпускает рой (перед этим светится),
+// веер ледяных осколков, ледяное кольцо (в ярости). Пока рядом кружат 3+ дрона — урон по ней вдвое меньше.
+// На 2/3 и 1/3 прочности поднимает метель.
+function setupQueen(queen) {
+  Object.assign(queen, { kind: "queen", flying: true, immovable: true, noRegen: true, controller: queenController });
+  queen.bossState = { mode: "idle", timer: 3, cycle: 0, shots: 0, shotTimer: 0, angle: Math.PI / 2, blizzards: [] };
+  game.boss = queen;
+}
+
+function queenController(queen, dt) {
+  const controls = queen.controls;
+  controls.fire = false;
+  controls.moveX = 0;
+  controls.moveY = 0;
+  if (!queen.alive) return;
+  const state = queen.bossState;
+  const mission = game.mission;
+  const enraged = queen.health <= queen.maxHealth / 2;
+  const escorts = game.actors.filter((actor) => actor.alive && actor.kind === "drone" && actor.droneState.escort > 0 &&
+    Math.hypot(actor.x - queen.x, actor.y - queen.y) < queen.radius + 110).length;
+  const swarmed = escorts >= 3;
+  if (swarmed !== Boolean(queen.swarmed) && swarmed) announce("Рой прикрывает «Метель»! Сбей дронов вокруг неё");
+  queen.swarmed = swarmed;
+  queen.damageScale = swarmed ? 0.5 : 1;
+  for (const threshold of [0.66, 0.33]) {
+    if (queen.health / queen.maxHealth <= threshold && !state.blizzards.includes(threshold)) {
+      state.blizzards.push(threshold);
+      mission.blizzardUntil = mission.time + 12;
+      announce("«Метель» подняла бурю! Держись ближе к своим");
+    }
+  }
+  const target = bossTarget(queen);
+  if (!target) return;
+  // Кружит вокруг цели на расстоянии ~400, медленнее в ярости не становится — наоборот, быстрее
+  state.angle += dt * (enraged ? 0.55 : 0.4);
+  const orbit = state.mode === "ringCharge" || state.mode === "ring" ? 260 : 420;
+  const goalX = target.x + Math.cos(state.angle) * orbit;
+  const goalY = target.y + Math.sin(state.angle) * orbit * 0.8;
+  const dx = goalX - queen.x;
+  const dy = goalY - queen.y;
+  const length = Math.hypot(dx, dy);
+  const step = Math.min(length, queen.baseSpeed * (enraged ? 1.15 : 0.9) * dt);
+  if (length > 1) {
+    queen.x = Math.max(60, Math.min(game.map.width - 60, queen.x + dx / length * step));
+    queen.y = Math.max(60, Math.min(game.map.height - 60, queen.y + dy / length * step));
+  }
+  const aimX = target.x - queen.x;
+  const aimY = target.y - queen.y;
+  const aimLength = Math.hypot(aimX, aimY) || 1;
+  queen.aimX = aimX / aimLength;
+  queen.aimY = aimY / aimLength;
+  controls.aimX = target.x;
+  controls.aimY = target.y;
+
+  state.timer -= dt;
+  if (state.mode === "idle") {
+    if (state.timer > 0) return;
+    state.cycle += 1;
+    const pick = state.cycle % 3;
+    if (pick === 1 && dronesAlive() < (enraged ? 10 : 7)) {
+      state.mode = "call";
+      state.timer = 1.2;
+      playSound("railCharge", queen);
+    } else if (pick === 2 || !enraged) {
+      state.mode = "shards";
+      state.shots = enraged ? 3 : 2;
+      state.shotTimer = 0.2;
+    } else {
+      state.mode = "ringCharge";
+      state.timer = 1;
+      playSound("railCharge", queen);
+    }
+  } else if (state.mode === "call") {
+    if (state.timer <= 0) {
+      const count = enraged ? 5 : 4;
+      for (let index = 0; index < count; index += 1) {
+        const angle = index * Math.PI * 2 / count;
+        spawnEnemy({ type: "drone", x: queen.x + Math.cos(angle) * 70, y: queen.y + Math.sin(angle) * 70, escort: 5 + index * 1.2, queen });
+      }
+      announce("«Метель» выпустила рой!");
+      playSound("teslaZap", queen);
+      state.mode = "idle";
+      state.timer = enraged ? 2.2 : 3;
+    }
+  } else if (state.mode === "shards") {
+    state.shotTimer -= dt;
+    if (state.shotTimer <= 0) {
+      state.shotTimer = 0.45;
+      state.shots -= 1;
+      const count = enraged ? 7 : 5;
+      const spread = 0.8;
+      const base = Math.atan2(aimY, aimX) + (state.shots % 2 ? 0.06 : -0.06);
+      for (let index = 0; index < count; index += 1) {
+        spawnBullet(queen, base - spread / 2 + spread * index / (count - 1), { speed: 470, damage: 1, range: 1000, radius: 8, coverDamage: 1, knockback: 8 });
+      }
+      queen.recoil = 1;
+      playSound("smokeShot", queen);
+      if (state.shots <= 0) {
+        state.mode = "idle";
+        state.timer = enraged ? 1.8 : 2.6;
+      }
+    }
+  } else if (state.mode === "ringCharge") {
+    if (state.timer <= 0) {
+      state.mode = "ring";
+      state.shots = 2;
+      state.shotTimer = 0;
+    }
+  } else if (state.mode === "ring") {
+    state.shotTimer -= dt;
+    if (state.shotTimer <= 0) {
+      state.shotTimer = 0.5;
+      state.shots -= 1;
+      const count = 16;
+      const offset = state.shots * Math.PI / count;
+      for (let index = 0; index < count; index += 1) {
+        spawnBullet(queen, offset + index * Math.PI * 2 / count, { speed: 280, damage: 1, range: 900, radius: 9, coverDamage: 1, knockback: 10 });
+      }
+      playSound("teslaZap", queen);
+      shakeScreen(6, queen);
+      if (state.shots <= 0) {
+        state.mode = "idle";
+        state.timer = 2.4;
+      }
+    }
+  }
+}
+
+// --- Охота на командира ---
+// Командир сидит в укрытии и отстреливается (обычный бот с приказом guard). Если отряд подъехал близко
+// или он потерял треть прочности — удирает по дороге к следующему укрытию. Добрался до последнего — ушёл.
+function commanderController(boss, dt) {
+  const hunt = boss.hunt;
+  const spec = hunt.spec;
+  const controls = boss.controls;
+  if (!boss.alive) return;
+  if (!hunt.running) {
+    updateBot(boss, dt);
+    hunt.grace = Math.max(0, hunt.grace - dt);
+    const close = game.actors.some((actor) => actor.alive && actor.team === 0 && actor.kind === "tank" &&
+      Math.hypot(actor.x - boss.x, actor.y - boss.y) < (spec.spook || 420));
+    const hurt = boss.health <= hunt.healthAtHideout - boss.maxHealth / 3;
+    if (hunt.grace === 0 && (close || hurt) && hunt.hideout < spec.routes.length) {
+      hunt.running = true;
+      hunt.path = spec.routes[hunt.hideout];
+      hunt.step = 1;
+      const last = hunt.hideout === spec.routes.length - 1;
+      announce(last ? boss.name + " удирает к вертолёту! Не дай ему уйти!" : boss.name + " удирает! Догоняй!");
+      playSound("flagTake", boss);
+    }
+    return;
+  }
+  // Удирает: едет по точкам маршрута и отстреливается от ближайшего
+  const point = hunt.path[hunt.step];
+  const dx = point.x - boss.x;
+  const dy = point.y - boss.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 40) {
+    hunt.step += 1;
+    if (hunt.step >= hunt.path.length) {
+      hunt.running = false;
+      hunt.hideout += 1;
+      hunt.grace = 4;
+      hunt.healthAtHideout = boss.health;
+      boss.order = { type: "guard", post: { x: boss.x, y: boss.y }, radius: 380 };
+      game.mission.events.add("hideout:" + hunt.hideout);
+      if (hunt.hideout >= spec.routes.length) {
+        failMission(boss.name + " ушёл");
+      } else {
+        announce(boss.name + " засел в новом укрытии и вызвал подмогу");
+      }
+    }
+  }
+  controls.moveX = dx / (distance || 1);
+  controls.moveY = dy / (distance || 1);
+  const threat = nearestTarget(boss, boss, 520);
+  controls.fire = false;
+  if (threat) {
+    controls.aimX = threat.x;
+    controls.aimY = threat.y;
+    controls.fire = hasLineOfFire(boss, threat);
+    if (boss.ammo === 0) controls.reload = true;
+  } else {
+    controls.aimX = boss.x + controls.moveX * 100;
+    controls.aimY = boss.y + controls.moveY * 100;
   }
 }
 
