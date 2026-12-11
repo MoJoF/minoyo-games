@@ -2,7 +2,7 @@
 import { COVER_MAX_HEALTH, DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { MAPS } from "./maps.js";
-import { MODES } from "./modes.js";
+import { MODES, goalWord, modeWithGoals } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { createBrain, updateBot } from "./ai.js";
 import { applyControls, createPickups, placeActor, updateActorTimers, updateBullets, updatePickups } from "./combat.js";
@@ -98,7 +98,8 @@ function netTeamRoster(settings) {
 
 export function startMatch(settings) {
   resetGameState();
-  const modeDef = MODES[settings.mode] || MODES.ffa;
+  // Условия победы (очки и время) — из меню; у гостя — те, что прислал хост.
+  const modeDef = modeWithGoals(MODES[settings.mode] || MODES.ffa, settings.goals);
   game.settings = settings;
   game.modeDef = modeDef;
   game.map = MAPS[modeDef.mapId];
@@ -159,7 +160,7 @@ export function startMatch(settings) {
   game.phase = "running";
   renderScoreboard();
   setStatus("");
-  announce(modeDef.label + " · " + map.label);
+  announce(modeDef.label + " · " + map.label + " · до " + modeDef.scoreLimit + " " + goalWord(modeDef.id, modeDef.scoreLimit));
   updateHud();
 }
 

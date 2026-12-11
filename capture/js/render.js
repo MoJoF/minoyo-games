@@ -155,6 +155,52 @@ function toonMeter(x, y, w, h, ratio, fill, segments) {
 }
 
 // --- Земля (рисуется один раз на матч) ---
+// Без сетки: большие мягкие пятна светлой и тёмной травы, островки поменьше и штрихи травинок.
+function softSpot(g, x, y, radius, color, alpha) {
+  const gradient = g.createRadialGradient(x, y, 0, x, y, radius);
+  gradient.addColorStop(0, color.replace("ALPHA", alpha));
+  gradient.addColorStop(0.6, color.replace("ALPHA", alpha * 0.6));
+  gradient.addColorStop(1, color.replace("ALPHA", 0));
+  g.fillStyle = gradient;
+  g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
+
+function paintGrass(g, map, random) {
+  const area = map.width * map.height;
+  // Светлый тон — из темы карты (у каждой карты своя трава), альфу подставляем сами.
+  const light = (map.theme.tileLight || "rgba(214,240,160,.04)").replace(/,[^,]*\)$/, ",ALPHA)");
+  const dark = "rgba(10,30,10,ALPHA)";
+  // Крупные пятна: лужайки посветлее и низины потемнее
+  for (let index = 0; index < area / 60000; index += 1) {
+    softSpot(g, random() * map.width, random() * map.height, 140 + random() * 260, random() < 0.5 ? light : dark, 0.05 + random() * 0.05);
+  }
+  // Островки поменьше, вытянутые
+  for (let index = 0; index < area / 14000; index += 1) {
+    const x = random() * map.width;
+    const y = random() * map.height;
+    g.fillStyle = random() < 0.55 ? light.replace("ALPHA", 0.045) : "rgba(0,0,0,.05)";
+    g.beginPath();
+    g.ellipse(x, y, 20 + random() * 45, 12 + random() * 25, random() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Травинки: короткие штрихи в разные стороны
+  g.lineCap = "round";
+  g.lineWidth = 1.6;
+  for (let index = 0; index < area / 2200; index += 1) {
+    const x = random() * map.width;
+    const y = random() * map.height;
+    g.strokeStyle = random() < 0.5 ? light.replace("ALPHA", 0.13) : "rgba(10,40,10,.16)";
+    const tilt = (random() - 0.5) * 1.1;
+    const length = 4 + random() * 6;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.sin(tilt) * length, y - Math.cos(tilt) * length);
+    g.moveTo(x + 2.5, y);
+    g.lineTo(x + 2.5 + Math.sin(tilt + 0.4) * length * 0.8, y - Math.cos(tilt + 0.4) * length * 0.8);
+    g.stroke();
+  }
+}
+
 function buildGround() {
   const map = game.map;
   const key = map.id + ":" + game.modeDef.id;
@@ -166,20 +212,13 @@ function buildGround() {
   const g = groundCache.getContext("2d");
   g.fillStyle = map.theme.ground;
   g.fillRect(0, 0, map.width, map.height);
-  for (let row = 0; row < Math.ceil(map.height / 40); row += 1) {
-    for (let column = 0; column < Math.ceil(map.width / 40); column += 1) {
-      const shade = (row * 17 + column * 29) % 4;
-      if (shade === 3) continue;
-      g.fillStyle = shade === 1 ? map.theme.tileDark : map.theme.tileLight;
-      g.fillRect(column * 40, row * 40, 40, 40);
-    }
-  }
   // Пучки травы и камешки — просто для живости.
   let seed = map.width * 7 + map.height;
   const random = () => {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
+  paintGrass(g, map, random);
   for (let index = 0; index < map.width * map.height / 9000; index += 1) {
     const x = random() * map.width;
     const y = random() * map.height;
@@ -207,83 +246,344 @@ function buildGround() {
   return groundCache;
 }
 
-function drawRoads(g, map) {
-  if (!map.roads) return;
-  g.lineCap = "round";
-  g.lineJoin = "round";
-  for (const pass of [{ color: map.theme.roadEdge, extra: 10 }, { color: map.theme.road, extra: 0 }]) {
-    for (const road of map.roads) {
-      g.strokeStyle = pass.color;
-      g.lineWidth = road.width - 30 + pass.extra;
-      g.beginPath();
-      road.path.forEach((point, index) => (index ? g.lineTo(point.x, point.y) : g.moveTo(point.x, point.y)));
-      g.stroke();
+// --- Дороги и реки ---
+// Путь уже плавный (сплайн в missions.js). Здесь он рисуется лентой с неровными краями, а покрытие собирается
+// из мелких деталей вдоль линии: так ни дорога, ни река не выглядят набором одинаковых кусков.
+
+// Точки вдоль пути через каждые step пикселей: координаты, нормаль (nx, ny), угол и пройденная длина s.
+function walkPath(path, step) {
+  const points = [];
+  let carry = 0;
+  let total = 0;
+  for (let index = 1; index < path.length; index += 1) {
+    const a = path[index - 1];
+    const b = path[index];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    let distance = carry;
+    while (distance <= length) {
+      const t = length ? distance / length : 0;
+      points.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, s: total + distance });
+      distance += step;
     }
+    carry = distance - length;
+    total += length;
   }
-  // Колея посреди дороги.
-  g.setLineDash([18, 22]);
-  g.strokeStyle = "rgba(60,44,24,.35)";
-  g.lineWidth = 4;
-  for (const road of map.roads) {
-    for (const side of [-14, 14]) {
-      g.beginPath();
-      road.path.forEach((point, index) => {
-        const next = road.path[Math.min(index + 1, road.path.length - 1)];
-        const previous = road.path[Math.max(index - 1, 0)];
-        const dx = next.x - previous.x;
-        const dy = next.y - previous.y;
-        const length = Math.hypot(dx, dy) || 1;
-        const x = point.x - dy / length * side;
-        const y = point.y + dx / length * side;
-        if (index) g.lineTo(x, y);
-        else g.moveTo(x, y);
-      });
-      g.stroke();
-    }
-  }
-  g.setLineDash([]);
+  const last = path[path.length - 1];
+  points.push({ x: last.x, y: last.y, s: total });
+  points.forEach((point, index) => {
+    const before = points[Math.max(0, index - 1)];
+    const after = points[Math.min(points.length - 1, index + 1)];
+    const dx = after.x - before.x;
+    const dy = after.y - before.y;
+    const length = Math.hypot(dx, dy) || 1;
+    point.nx = -dy / length;
+    point.ny = dx / length;
+    point.angle = Math.atan2(dy, dx);
+  });
+  return points;
 }
 
-// Реки: берег, вода, светлая середина и рябь. Танки по воде не ездят, снаряды перелетают.
-function strokePath(g, path) {
+// Плавная «волна» вдоль пути от -1 до 1: края и колеи гуляют, но без резких скачков.
+function wave(s, seed) {
+  return Math.sin(s * 0.011 + seed) * 0.5 + Math.sin(s * 0.027 + seed * 1.7) * 0.32 + Math.sin(s * 0.067 + seed * 3.1) * 0.18;
+}
+
+function seededRandom(seed) {
+  let value = (Math.floor(seed * 9973) >>> 0) || 1;
+  return () => {
+    value = (value * 16807) % 2147483647;
+    return value / 2147483647;
+  };
+}
+
+// Лента вдоль пути: left(point) и right(point) — расстояние до края с каждой стороны. Концы скруглены.
+function fillRibbon(g, points, left, right) {
   g.beginPath();
-  path.forEach((point, index) => (index ? g.lineTo(point.x, point.y) : g.moveTo(point.x, point.y)));
+  points.forEach((point, index) => {
+    const x = point.x + point.nx * left(point);
+    const y = point.y + point.ny * left(point);
+    if (index) g.lineTo(x, y);
+    else g.moveTo(x, y);
+  });
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const point = points[index];
+    g.lineTo(point.x - point.nx * right(point), point.y - point.ny * right(point));
+  }
+  g.closePath();
+  g.fill();
+  for (const point of [points[0], points[points.length - 1]]) {
+    g.beginPath();
+    g.arc(point.x, point.y, (left(point) + right(point)) / 2, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+// Линия вдоль пути со сдвигом offset(point) от середины.
+function strokeAlong(g, points, offset, from = 0, to = points.length) {
+  g.beginPath();
+  for (let index = from; index < to; index += 1) {
+    const point = points[index];
+    const x = point.x + point.nx * offset(point);
+    const y = point.y + point.ny * offset(point);
+    if (index === from) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
   g.stroke();
 }
 
+// Пятно, повёрнутое вдоль дороги.
+function blob(g, x, y, rx, ry, angle, color) {
+  g.fillStyle = color;
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);
+  g.fill();
+}
+
+// Покрытия дорог. Каждое — своя палитра и свои детали (см. paintRoad).
+const ROAD_KINDS = {
+  dirt: { shoulder: "#6c5b3c", base: "#8a7650", light: "rgba(176,152,104,.35)", dark: "rgba(84,66,40,.3)" },
+  gravel: { shoulder: "#66655c", base: "#8e8a7d", light: "rgba(196,192,178,.35)", dark: "rgba(70,68,60,.32)" },
+  track: { shoulder: "#5e5236", base: "#7f6c48", light: "rgba(160,138,94,.3)", dark: "rgba(74,58,36,.32)", grass: "#46753d" },
+  cobble: { shoulder: "#56534b", base: "#6c675c", light: "rgba(170,165,150,.3)", dark: "rgba(52,50,44,.35)" }
+};
+
+function roadHalf(road) {
+  return road.width / 2 - 15;
+}
+
+function paintRoad(g, road, points, other) {
+  const kind = ROAD_KINDS[road.kind] || ROAD_KINDS.dirt;
+  const half = roadHalf(road);
+  const seed = road.seed || 1;
+  const random = seededRandom(seed + 0.5);
+  const edgeLeft = (point) => half + wave(point.s, seed) * 5;
+  const edgeRight = (point) => half + wave(point.s, seed + 11) * 5;
+  // Основа и пятна: светлые и тёмные проплешины, вытянутые вдоль дороги.
+  g.fillStyle = kind.base;
+  fillRibbon(g, points, edgeLeft, edgeRight);
+  for (const point of points) {
+    if (random() > 0.55) continue;
+    const across = (random() * 2 - 1) * half * 0.8;
+    const size = 8 + random() * 20;
+    blob(g, point.x + point.nx * across, point.y + point.ny * across, size, size * (0.35 + random() * 0.35), point.angle,
+      random() < 0.5 ? kind.light : kind.dark);
+  }
+
+  if (road.kind === "gravel") {
+    // Щебёнка: светлая наезженная середина и россыпь камешков.
+    g.fillStyle = "rgba(205,200,186,.16)";
+    fillRibbon(g, points, (point) => half * 0.42 + wave(point.s, seed + 3) * 6, (point) => half * 0.42 + wave(point.s, seed + 5) * 6);
+    for (const point of points) {
+      for (let k = 0; k < half / 6; k += 1) {
+        const across = (random() * 2 - 1) * (half - 2);
+        const along = (random() - 0.5) * 22;
+        const x = point.x + point.nx * across + Math.cos(point.angle) * along;
+        const y = point.y + point.ny * across + Math.sin(point.angle) * along;
+        const shade = 100 + Math.floor(random() * 110);
+        g.fillStyle = "rgba(" + shade + "," + (shade - 4) + "," + (shade - 14) + ",.55)";
+        g.fillRect(x, y, 1.5 + random() * 2.5, 1.5 + random() * 2);
+      }
+      if (random() < 0.12) {
+        const across = (random() * 2 - 1) * half * 0.9;
+        blob(g, point.x + point.nx * across, point.y + point.ny * across, 3 + random() * 3, 2.5 + random() * 2, random() * 3,
+          "rgba(150,146,134,.9)");
+      }
+    }
+  } else if (road.kind === "cobble") {
+    // Брусчатка: ряды камней поперёк дороги, вдоль поворота ряды поворачивают вместе с ней.
+    let row = 0;
+    for (let index = 0; index < points.length; index += 1) {
+      const point = points[index];
+      if (point.s < row * 14) continue;
+      const shift = row % 2 ? 7 : 0;
+      row += 1;
+      for (let across = -half + 6 + shift; across < half - 5; across += 14) {
+        const limit = across < 0 ? edgeLeft(point) : edgeRight(point);
+        if (Math.abs(across) > limit - 6) continue;
+        const x = point.x + point.nx * across;
+        const y = point.y + point.ny * across;
+        const tone = random();
+        g.save();
+        g.translate(x, y);
+        g.rotate(point.angle + (random() - 0.5) * 0.25);
+        g.fillStyle = tone < 0.33 ? "#8f8a7d" : tone < 0.66 ? "#a29d8f" : "#7e796d";
+        g.beginPath();
+        g.roundRect(-5.5, -5.5, 11, 11, 3);
+        g.fill();
+        g.fillStyle = "rgba(255,255,255,.14)";
+        g.fillRect(-4, -4.5, 7, 2);
+        g.restore();
+      }
+    }
+    // Бордюр из камней покрупнее
+    g.strokeStyle = "rgba(60,58,52,.7)";
+    g.lineWidth = 5;
+    g.setLineDash([12, 4]);
+    strokeAlong(g, points, (point) => edgeLeft(point) - 2);
+    strokeAlong(g, points, (point) => -edgeRight(point) + 2);
+    g.setLineDash([]);
+  } else if (road.kind === "track") {
+    // Лесная колея: две полосы земли, между ними трава.
+    g.fillStyle = kind.grass;
+    fillRibbon(g, points, (point) => half * 0.2 + wave(point.s, seed + 2) * 5 + 3, (point) => half * 0.2 - wave(point.s, seed + 2) * 5 + 3);
+    g.fillStyle = kind.grass;
+    fillRibbon(g, points, (point) => -half * 0.88 + wave(point.s, seed + 6) * 6, (point) => half * 1.02);
+    fillRibbon(g, points, (point) => half * 1.02, (point) => -half * 0.88 - wave(point.s, seed + 8) * 6);
+    for (const point of points) {
+      if (random() < 0.5) {
+        const across = (random() - 0.5) * half * 0.35;
+        blob(g, point.x + point.nx * across, point.y + point.ny * across, 4 + random() * 6, 3 + random() * 3, random() * 3,
+          random() < 0.5 ? "rgba(98,150,80,.7)" : "rgba(40,82,40,.55)");
+      }
+    }
+    g.lineCap = "round";
+    g.strokeStyle = "rgba(60,44,24,.35)";
+    g.lineWidth = 5;
+    for (const side of [-1, 1]) strokeAlong(g, points, (point) => side * half * 0.55 + wave(point.s, seed + side * 4) * 4);
+  } else {
+    // Грунтовка: две колеи, бугорок между ними, лужи и камешки.
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    for (const side of [-1, 1]) {
+      const offset = (point) => side * half * 0.38 + wave(point.s, seed + side * 4) * 7;
+      g.strokeStyle = "rgba(66,50,28,.32)";
+      g.lineWidth = 9;
+      strokeAlong(g, points, offset);
+      g.strokeStyle = "rgba(190,166,118,.25)";
+      g.lineWidth = 2;
+      strokeAlong(g, points, (point) => offset(point) + side * 6);
+    }
+    for (const point of points) {
+      if (random() < 0.03) {
+        const across = side3(random) * half * 0.38;
+        const x = point.x + point.nx * across;
+        const y = point.y + point.ny * across;
+        const size = 12 + random() * 14;
+        blob(g, x, y, size, size * 0.5, point.angle, "rgba(70,62,52,.55)");
+        blob(g, x - 2, y - 1, size * 0.7, size * 0.32, point.angle, "rgba(110,150,170,.45)");
+        blob(g, x - size * 0.3, y - 2, size * 0.25, size * 0.1, point.angle, "rgba(230,245,255,.4)");
+      }
+      for (let k = 0; k < 2; k += 1) {
+        if (random() > 0.35) continue;
+        const across = (random() * 2 - 1) * half * 0.95;
+        blob(g, point.x + point.nx * across, point.y + point.ny * across, 1.5 + random() * 2.5, 1.2 + random() * 1.6, random() * 3,
+          random() < 0.5 ? "rgba(70,58,40,.6)" : "rgba(196,178,140,.6)");
+      }
+    }
+  }
+
+  // Трава наползает на край дороги — край не выглядит отрезанным по линейке.
+  for (const point of points) {
+    for (const side of [-1, 1]) {
+      if (random() > 0.45) continue;
+      const edge = side < 0 ? -edgeRight(point) : edgeLeft(point);
+      const along = (random() - 0.5) * 20;
+      const x = point.x + point.nx * (edge + side * (random() * 4 - 6)) + Math.cos(point.angle) * along;
+      const y = point.y + point.ny * (edge + side * (random() * 4 - 6)) + Math.sin(point.angle) * along;
+      if (other.some((entry) => entry.road !== road && nearPath(entry.points, x, y, roadHalf(entry.road) + 4))) continue;
+      blob(g, x, y, 4 + random() * 6, 3 + random() * 4, random() * 3, random() < 0.6 ? "rgba(58,110,52,.95)" : "rgba(78,134,64,.9)");
+    }
+  }
+}
+
+function side3(random) {
+  return random() < 0.5 ? -1 : 1;
+}
+
+function nearPath(points, x, y, distance) {
+  for (let index = 0; index < points.length; index += 2) {
+    const point = points[index];
+    if (Math.abs(point.x - x) < distance && Math.abs(point.y - y) < distance &&
+        Math.hypot(point.x - x, point.y - y) < distance) return true;
+  }
+  return false;
+}
+
+function drawRoads(g, map) {
+  if (!map.roads || !map.roads.length) return;
+  const entries = map.roads.map((road) => ({ road, points: walkPath(road.path, 8) }));
+  // Сначала обочины всех дорог, потом покрытие: на развилках обочина не ложится поперёк соседней дороги.
+  for (const { road, points } of entries) {
+    const kind = ROAD_KINDS[road.kind] || ROAD_KINDS.dirt;
+    const half = roadHalf(road);
+    const seed = road.seed || 1;
+    g.fillStyle = "rgba(40,52,28,.22)";
+    fillRibbon(g, points, (point) => half + 13 + wave(point.s, seed + 21) * 6, (point) => half + 13 + wave(point.s, seed + 23) * 6);
+    g.fillStyle = kind.shoulder;
+    fillRibbon(g, points, (point) => half + 6 + wave(point.s, seed + 31) * 5, (point) => half + 6 + wave(point.s, seed + 33) * 5);
+  }
+  for (const entry of entries) paintRoad(g, entry.road, entry.points, entries);
+}
+
+// Реки: берег, отмель, вода с глубиной посередине, рябь по течению, камыш и камни у берега.
+// Танки по воде не ездят, снаряды перелетают.
 function drawRivers(g, map) {
   if (!map.rivers) return;
-  g.lineCap = "round";
-  g.lineJoin = "round";
   for (const river of map.rivers) {
-    g.strokeStyle = "#6d5a3a";
-    g.lineWidth = river.width + 22;
-    strokePath(g, river.path);
-    g.strokeStyle = "#2c6f9a";
-    g.lineWidth = river.width;
-    strokePath(g, river.path);
-    g.strokeStyle = "rgba(120,196,236,.32)";
-    g.lineWidth = river.width * 0.45;
-    strokePath(g, river.path);
-    g.setLineDash([26, 40]);
-    g.strokeStyle = "rgba(225,245,255,.35)";
-    g.lineWidth = 3;
-    for (const side of [-0.22, 0.18]) {
-      g.beginPath();
-      river.path.forEach((point, index) => {
-        const next = river.path[Math.min(index + 1, river.path.length - 1)];
-        const previous = river.path[Math.max(index - 1, 0)];
-        const dx = next.x - previous.x;
-        const dy = next.y - previous.y;
-        const length = Math.hypot(dx, dy) || 1;
-        const x = point.x - dy / length * river.width * side;
-        const y = point.y + dx / length * river.width * side;
-        if (index) g.lineTo(x, y);
-        else g.moveTo(x, y);
-      });
-      g.stroke();
-    }
+    const points = walkPath(river.path, 8);
+    const half = river.width / 2;
+    const seed = river.seed || 3;
+    const random = seededRandom(seed + 0.25);
+    const bank = (shift) => (point) => half + 16 + wave(point.s, seed + shift) * 8;
+    const sand = (shift) => (point) => half + 7 + wave(point.s, seed + shift) * 4;
+    const water = (shift) => (point) => half + wave(point.s, seed + shift) * 3;
+    g.fillStyle = "#5f4e32";
+    fillRibbon(g, points, bank(1), bank(2));
+    g.fillStyle = "#9b8a5e";
+    fillRibbon(g, points, sand(3), sand(4));
+    g.fillStyle = "#2f7aa6";
+    fillRibbon(g, points, water(5), water(6));
+    // Глубина: середина темнее, а ближе к краям — светлая отмель.
+    g.fillStyle = "rgba(23,82,128,.55)";
+    fillRibbon(g, points, (point) => half * 0.62 + wave(point.s, seed + 7) * 10, (point) => half * 0.62 + wave(point.s, seed + 8) * 10);
+    g.fillStyle = "rgba(16,64,104,.45)";
+    fillRibbon(g, points, (point) => half * 0.28 + wave(point.s, seed + 9) * 8, (point) => half * 0.28 + wave(point.s, seed + 10) * 8);
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.strokeStyle = "rgba(150,214,240,.45)";
+    g.lineWidth = 5;
+    strokeAlong(g, points, (point) => water(5)(point) - 4);
+    strokeAlong(g, points, (point) => -water(6)(point) + 4);
+    // Пена у самой кромки
+    g.strokeStyle = "rgba(235,248,255,.5)";
+    g.lineWidth = 2;
+    g.setLineDash([10, 14, 4, 18]);
+    strokeAlong(g, points, (point) => water(5)(point) - 1);
+    strokeAlong(g, points, (point) => -water(6)(point) + 1);
     g.setLineDash([]);
+    // Рябь: короткие штрихи, которые изгибаются вместе с руслом.
+    for (let index = 0; index < points.length - 8; index += 1) {
+      if (random() > 0.16) continue;
+      const across = (random() * 2 - 1) * half * 0.72;
+      const length = 3 + Math.floor(random() * 6);
+      const bend = (random() - 0.5) * 10;
+      g.strokeStyle = random() < 0.6 ? "rgba(220,242,255,.32)" : "rgba(150,210,240,.3)";
+      g.lineWidth = 1.5 + random() * 1.5;
+      strokeAlong(g, points, (point) => across + Math.sin((point.s - points[index].s) / (length * 8) * Math.PI) * bend, index, index + length);
+    }
+    // Камни на берегу и камыш
+    for (const point of points) {
+      for (const side of [-1, 1]) {
+        const edge = side * (half + 8 + random() * 8);
+        const x = point.x + point.nx * edge;
+        const y = point.y + point.ny * edge;
+        const roll = random();
+        if (roll < 0.035) {
+          blob(g, x, y, 4 + random() * 5, 3 + random() * 3, random() * 3, "rgba(140,138,128,.95)");
+          blob(g, x - 1, y - 1.5, 2.5, 1.2, 0, "rgba(255,255,255,.3)");
+        } else if (roll < 0.09) {
+          g.strokeStyle = random() < 0.5 ? "#4f8a3e" : "#6b9b45";
+          g.lineWidth = 2;
+          for (let blade = 0; blade < 4; blade += 1) {
+            const tilt = (random() - 0.5) * 1.2;
+            g.beginPath();
+            g.moveTo(x, y);
+            g.lineTo(x + Math.sin(tilt) * 10, y - Math.cos(tilt) * (8 + random() * 8));
+            g.stroke();
+          }
+        }
+      }
+    }
   }
 }
 

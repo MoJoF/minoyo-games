@@ -269,7 +269,8 @@ export const MODES = {
     ...common,
     id: "ffa",
     label: "Каждый за себя",
-    description: "Все против всех. Побеждает тот, кто первым уничтожит 10 танков, или лидер через 5 минут.",
+    description: "Все против всех.",
+    goal: { label: "Убийств до победы", options: [5, 10, 15, 20, 30, 50] },
     mapId: "crossroads",
     teamBased: false,
     scoreLimit: 10,
@@ -288,7 +289,8 @@ export const MODES = {
     ...common,
     id: "tdm",
     label: "Команда на команду",
-    description: "Синие против красных. Огня по своим нет. Первая команда с 20 уничтожениями побеждает.",
+    description: "Синие против красных. Огня по своим нет.",
+    goal: { label: "Убийств команды до победы", options: [10, 20, 30, 40, 60, 100] },
     mapId: "valley",
     teamBased: true,
     scoreLimit: 20,
@@ -305,7 +307,8 @@ export const MODES = {
     ...common,
     id: "ctf",
     label: "Захват флага",
-    description: "Укради флаг врага и привези на свою базу, пока твой флаг дома. Упавший флаг сам вернётся через 15 с. До 3 очков.",
+    description: "Укради флаг врага и привези на свою базу, пока твой флаг дома. Упавший флаг сам вернётся через 15 с.",
+    goal: { label: "Флагов до победы", options: [1, 2, 3, 5, 7, 10] },
     mapId: "valley",
     teamBased: true,
     scoreLimit: 3,
@@ -326,7 +329,8 @@ export const MODES = {
     ...common,
     id: "koth",
     label: "Контроль точек",
-    description: "Три точки A, B и C. Стой в круге, чтобы захватить. Каждая точка приносит команде очко в секунду. До 150.",
+    description: "Три точки A, B и C. Стой в круге, чтобы захватить. Каждая точка приносит команде очко в секунду.",
+    goal: { label: "Очков до победы", options: [100, 150, 200, 300, 500] },
     mapId: "valley",
     teamBased: true,
     scoreLimit: 150,
@@ -343,7 +347,8 @@ export const MODES = {
     ...common,
     id: "flags4",
     label: "Флаги на четверых",
-    description: "Классика The Capture: у каждого своя база и флаг. Любое попадание выбивает флаг. Первый, кто доставит 5 флагов, побеждает.",
+    description: "Классика The Capture: у каждого своя база и флаг. Любое попадание выбивает флаг.",
+    goal: { label: "Флагов до победы", options: [3, 5, 7, 10, 15] },
     mapId: "crossroads",
     teamBased: false,
     scoreLimit: 5,
@@ -366,3 +371,65 @@ export const MODES = {
 };
 
 export const MODE_IDS = Object.keys(MODES);
+
+// --- Условия победы, которые выбирают в меню ---
+// Сколько очков до победы — у каждого режима свои варианты (mode.goal); время боя — общий список, 0 — без лимита.
+// По умолчанию — scoreLimit и timeLimit самого режима.
+export const TIME_OPTIONS = [3, 5, 6, 8, 10, 15, 20, 0];
+
+export function defaultGoals(mode) {
+  return { score: mode.scoreLimit, time: Number.isFinite(mode.timeLimit) ? mode.timeLimit / 60 : 0 };
+}
+
+// Проверить присланные или сохранённые значения: только варианты из списков, иначе — по умолчанию.
+export function cleanGoals(mode, goals) {
+  const base = defaultGoals(mode);
+  const score = Number(goals && goals.score);
+  const time = Number(goals && goals.time);
+  return {
+    score: mode.goal.options.includes(score) ? score : base.score,
+    time: TIME_OPTIONS.includes(time) ? time : base.time
+  };
+}
+
+// Режим с выбранными условиями: копия, сам MODES не меняется.
+export function modeWithGoals(mode, goals) {
+  const { score, time } = cleanGoals(mode, goals);
+  return { ...mode, scoreLimit: score, timeLimit: time ? time * 60 : Infinity };
+}
+
+const plural = (count, one, few, many) => {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+};
+
+const GOAL_WORDS = {
+  ffa: ["убийство", "убийства", "убийств"],
+  tdm: ["убийство", "убийства", "убийств"],
+  ctf: ["флаг", "флага", "флагов"],
+  koth: ["очко", "очка", "очков"],
+  flags4: ["флаг", "флага", "флагов"]
+};
+
+export function goalWord(modeId, count) {
+  const words = GOAL_WORDS[modeId] || GOAL_WORDS.ffa;
+  return plural(count, ...words);
+}
+
+export function timeLabel(minutes) {
+  return minutes ? minutes + " мин" : "Без лимита";
+}
+
+// Описание режима с условиями победы — для меню.
+export function describeMode(mode, goals) {
+  const { score, time } = cleanGoals(mode, goals);
+  const goal = (mode.teamBased ? "Побеждает команда, которая первой наберёт " : "Побеждает тот, кто первым наберёт ") +
+    score + " " + goalWord(mode.id, score);
+  const clock = time
+    ? ", или лидер через " + time + " " + plural(time, "минуту", "минуты", "минут") + "."
+    : ". Время не ограничено.";
+  return mode.description + " " + goal + clock;
+}

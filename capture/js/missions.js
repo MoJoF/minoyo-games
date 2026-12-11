@@ -62,6 +62,42 @@ const FOREST_THEME = {
   flowers: ["#f4d35e", "#f2f5ea", "#ee8fb5"]
 };
 
+// Плавная линия через опорные точки (центростремительный сплайн Катмулла — Рома): повороты дорог и рек
+// скруглены, а сама линия проходит через каждую точку — мосты и развилки остаются на месте.
+function smoothPath(points, step = 22) {
+  if (points.length < 3) return points;
+  // Виртуальные точки на концах продолжают крайние отрезки — линия не загибается у края карты.
+  const first = points[0];
+  const last = points[points.length - 1];
+  const list = [
+    { x: 2 * first.x - points[1].x, y: 2 * first.y - points[1].y },
+    ...points,
+    { x: 2 * last.x - points[points.length - 2].x, y: 2 * last.y - points[points.length - 2].y }
+  ];
+  const knot = (a, b) => Math.max(1e-3, Math.sqrt(Math.hypot(b.x - a.x, b.y - a.y)));
+  const mix = (a, b, ta, tb, t) => ({
+    x: ((tb - t) * a.x + (t - ta) * b.x) / (tb - ta),
+    y: ((tb - t) * a.y + (t - ta) * b.y) / (tb - ta)
+  });
+  const result = [{ x: first.x, y: first.y }];
+  for (let index = 1; index < list.length - 2; index += 1) {
+    const [p0, p1, p2, p3] = [list[index - 1], list[index], list[index + 1], list[index + 2]];
+    const t1 = knot(p0, p1);
+    const t2 = t1 + knot(p1, p2);
+    const t3 = t2 + knot(p2, p3);
+    const count = Math.max(2, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / step));
+    for (let k = 1; k <= count; k += 1) {
+      const t = t1 + (t2 - t1) * k / count;
+      const a1 = mix(p0, p1, 0, t1, t);
+      const a2 = mix(p1, p2, t1, t2, t);
+      const a3 = mix(p2, p3, t2, t3, t);
+      const c = mix(mix(a1, a2, 0, t2, t), mix(a2, a3, t1, t3, t), t1, t2, t);
+      result.push({ x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10 });
+    }
+  }
+  return result;
+}
+
 // Река: широкая лента воды. Танки её не переезжают, снаряды перелетают. Переправа — только по мостам.
 // Вода собирается из квадратов вдоль русла; у мостов квадраты пропускаются.
 const BRIDGE_SPAN = 150;
@@ -103,9 +139,12 @@ function riverParts(river) {
 // Лес: деревья растут везде, кроме полян (clear), дорог (roads), рек и места вокруг построек.
 function forestMap(spec) {
   const {
-    id, label, width, height, seed = 1, clear = [], roads = [], rivers = [], walls = [], houses = [], covers = [],
+    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
     rocks = [], logs = [], pickups = [], points = [], density = 0.62, spacing = 92
   } = spec;
+  // Дороги и реки — плавные; kind дороги — покрытие (см. ROAD_KINDS в render.js), по умолчанию грунтовка.
+  const roads = (spec.roads || []).map((road, index) => ({ kind: "dirt", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
+  const rivers = (spec.rivers || []).map((river, index) => ({ ...river, seed: seed * 17 + index * 5, path: smoothPath(river.path) }));
   const random = makeRandom(seed);
   const solids = [...walls, ...houses, ...covers, ...rocks, ...logs];
   const parts = rivers.map(riverParts);
@@ -187,7 +226,7 @@ const edgeOfForest = {
     ],
     roads: [
       { width: 140, path: [p(0, 1200), p(600, 1150), p(1000, 1180), p(1400, 1140), p(1700, 1150), p(2000, 1170), p(2600, 1200), p(3200, 1180), p(3700, 1200), p(4200, 1200)] },
-      { width: 120, path: [p(2600, 1200), p(2650, 700), p(2550, 0)] }
+      { width: 120, kind: "track", path: [p(2600, 1200), p(2650, 700), p(2550, 0)] }
     ],
     rivers: [{ width: 130, path: [p(1600, 0), p(1720, 600), p(1700, 1150), p(1780, 1750), p(1700, 2400)], bridges: [p(1700, 1150)] }],
     houses: [
@@ -268,10 +307,10 @@ const sawmill = {
       { x: 450, y: 2300, r: 130 }
     ],
     roads: [
-      { width: 140, path: [p(1600, 0), p(1600, 1400)] },
+      { width: 140, kind: "gravel", path: [p(1600, 0), p(1600, 1400)] },
       { width: 140, path: [p(0, 1450), p(820, 1440), p(1600, 1400)] },
-      { width: 140, path: [p(3200, 1250), p(2400, 1350), p(1600, 1400)] },
-      { width: 140, path: [p(1900, 2800), p(1700, 2000), p(1600, 1400)] }
+      { width: 140, kind: "gravel", path: [p(3200, 1250), p(2400, 1350), p(1600, 1400)] },
+      { width: 140, kind: "track", path: [p(1900, 2800), p(1700, 2000), p(1600, 1400)] }
     ],
     rivers: [{ width: 120, path: [p(350, 0), p(600, 700), p(820, 1440), p(700, 2100), p(900, 2800)], bridges: [p(820, 1440)] }],
     houses: [{ x: 1250, y: 1150, w: 140, h: 80 }, { x: 1800, y: 1130, w: 110, h: 80 }, { x: 1820, y: 1560, w: 120, h: 90 }],
@@ -341,8 +380,8 @@ const convoy = {
       { x: 2700, y: 2200, r: 150 }, { x: 600, y: 1300, r: 130 }
     ],
     roads: [
-      { width: 150, path: convoyRoute },
-      { width: 120, path: [p(3000, 1250), p(2900, 600), p(3050, 0)] },
+      { width: 150, kind: "gravel", path: convoyRoute },
+      { width: 120, kind: "track", path: [p(3000, 1250), p(2900, 600), p(3050, 0)] },
       { width: 120, path: [p(1500, 2050), p(1400, 2800)] }
     ],
     rivers: [{ width: 130, path: [p(1800, 0), p(2100, 800), p(2250, 1500), p(2150, 2200), p(2400, 2800)], bridges: [p(2250, 1500)] }],
@@ -411,11 +450,11 @@ const glades = {
       { x: 2200, y: 2650, r: 140 }, { x: 3200, y: 1800, r: 140 }, { x: 600, y: 1600, r: 130 }
     ],
     roads: [
-      { width: 130, path: [p(300, 2700), p(500, 1700), p(900, 700)] },
+      { width: 130, kind: "track", path: [p(300, 2700), p(500, 1700), p(900, 700)] },
       { width: 130, path: [p(300, 2700), p(1000, 2500), p(1700, 2300)] },
-      { width: 130, path: [p(900, 700), p(1200, 1500), p(1700, 2300)] },
-      { width: 130, path: [p(900, 700), p(1700, 900), p(2900, 900)] },
-      { width: 130, path: [p(1700, 2300), p(2300, 1500), p(2900, 900)] },
+      { width: 130, kind: "track", path: [p(900, 700), p(1200, 1500), p(1700, 2300)] },
+      { width: 130, kind: "gravel", path: [p(900, 700), p(1700, 900), p(2900, 900)] },
+      { width: 130, kind: "gravel", path: [p(1700, 2300), p(2300, 1500), p(2900, 900)] },
       { width: 130, path: [p(3600, 100), p(2900, 900)] },
       { width: 130, path: [p(3600, 2900), p(3100, 1900), p(2900, 900)] }
     ],
@@ -497,8 +536,8 @@ const fortress = {
       { x: 1650, y: 1900, r: 150 }
     ],
     roads: [
-      { width: 140, path: [p(300, 2900), p(900, 2500), p(1400, 1900), p(2000, 1600), p(2400, 1400), p(3050, 1300), p(3050, 1150)] },
-      { width: 120, path: [p(2000, 1600), p(2300, 900), p(2600, 700)] }
+      { width: 140, kind: "cobble", path: [p(300, 2900), p(900, 2500), p(1400, 1900), p(2000, 1600), p(2400, 1400), p(3050, 1300), p(3050, 1150)] },
+      { width: 120, kind: "track", path: [p(2000, 1600), p(2300, 900), p(2600, 700)] }
     ],
     rivers: [{ width: 130, path: [p(1200, 0), p(1500, 1000), p(1400, 1900), p(1700, 3200)], bridges: [p(1400, 1900)] }],
     walls: fortressWalls,
@@ -565,7 +604,7 @@ const dreadnought = {
       { x: 2150, y: 950, r: 650 }, { x: 300, y: 2300, r: 240 }, { x: 900, y: 1950, r: 280 }, { x: 1600, y: 1650, r: 140 },
       { x: 600, y: 1500, r: 130 }, { x: 2500, y: 2100, r: 150 }
     ],
-    roads: [{ width: 140, path: [p(300, 2300), p(1000, 1900), p(1350, 1800), p(1700, 1500), p(2000, 1200)] }],
+    roads: [{ width: 140, kind: "track", path: [p(300, 2300), p(1000, 1900), p(1350, 1800), p(1700, 1500), p(2000, 1200)] }],
     rivers: [{ width: 110, path: [p(1500, 2600), p(1350, 1800), p(1450, 1300), p(1150, 0)], bridges: [p(1350, 1800)] }],
     houses: [{ x: 780, y: 1760, w: 100, h: 70 }, { x: 1000, y: 2020, w: 90, h: 80 }],
     logs: [{ x: 680, y: 2080, w: 130, h: 30 }, { x: 1100, y: 1760, w: 30, h: 110 }],

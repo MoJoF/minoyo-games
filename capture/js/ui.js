@@ -2,7 +2,7 @@
 import { DEFAULT_STATUS, HULLS, HULL_IDS, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import { recordEvent } from "./effects.js";
-import { MODES, MODE_IDS } from "./modes.js";
+import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, timeLabel } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MISSIONS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
@@ -20,6 +20,9 @@ export const dom = {
   modeDescription: $("modeDescription"),
   lineupLabel: $("lineupLabel"),
   lineupSelect: $("lineupSelect"),
+  goalLabel: $("goalLabel"),
+  goalSelect: $("goalSelect"),
+  timeSelect: $("timeSelect"),
   difficultySelect: $("difficultySelect"),
   hullSelect: $("hullSelect"),
   hullDescription: $("hullDescription"),
@@ -60,6 +63,10 @@ let chipValues = [];
 let timerValue = null;
 let overlayKind = "menu";
 let menuTab = "campaign";
+// Условия победы свободного боя — свои для каждого режима: { ffa: { score, time }, … }.
+let goalsByMode = {};
+// Гость в комнате: условия, которые выбрал хост (только показываем и играем по ним).
+let roomGoals = null;
 let selectedMission = MISSIONS[0].id;
 let missionResult = null;
 // Отряд для кампании: один или с друзьями; места 2–4 — бот-напарник или место для друга.
@@ -80,15 +87,54 @@ export function announce(message, forActor) {
   }
   if (!forActor) recordEvent(["say", message]);
   setStatus(message);
-  game.announceTimer = 3;
+  game.announceTimer = toastDuration(message) / 1000;
   if (message && message !== DEFAULT_STATUS) showToast(message);
 }
 
-export function showToast(message) {
+// Уведомления: чем длиннее текст, тем дольше висит (≈ 14 знаков в секунду, от 4 до 9 с).
+// Новое не стирает старое сразу: прошлое висит хотя бы 70% своего времени (не меньше 3 с), остальные ждут в очереди.
+const TOAST_MIN_VISIBLE = 3000;
+const toastQueue = [];
+let toastShownAt = 0;
+let toastNextTimer = 0;
+let toastMinVisible = TOAST_MIN_VISIBLE;
+
+function toastDuration(message) {
+  return Math.min(9000, Math.max(4000, String(message || "").length * 70));
+}
+
+function displayToast(message) {
   dom.toast.textContent = message;
   dom.toast.classList.add("visible");
+  toastShownAt = performance.now();
+  toastMinVisible = Math.max(TOAST_MIN_VISIBLE, toastDuration(message) * 0.7);
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => dom.toast.classList.remove("visible"), 2600);
+  toastTimer = window.setTimeout(() => {
+    dom.toast.classList.remove("visible");
+    pumpToasts();
+  }, toastDuration(message));
+}
+
+function pumpToasts() {
+  window.clearTimeout(toastNextTimer);
+  if (!toastQueue.length) return;
+  const visible = dom.toast.classList.contains("visible");
+  const wait = visible ? toastMinVisible - (performance.now() - toastShownAt) : 0;
+  if (wait > 0) {
+    toastNextTimer = window.setTimeout(pumpToasts, wait);
+    return;
+  }
+  displayToast(toastQueue.shift());
+  if (toastQueue.length) toastNextTimer = window.setTimeout(pumpToasts, toastMinVisible);
+}
+
+export function showToast(message) {
+  if (dom.toast.classList.contains("visible") && dom.toast.textContent === message) return;
+  if (toastQueue.includes(message)) return;
+  toastQueue.push(message);
+  // Не копим старьё: если сообщений много, самые старые из очереди пропускаем.
+  while (toastQueue.length > 3) toastQueue.shift();
+  pumpToasts();
 }
 
 // --- Меню ---
@@ -111,7 +157,17 @@ function loadSettings() {
 
 function refreshMenuDetails(preferredLineup) {
   const mode = MODES[dom.modeSelect.value] || MODES.ffa;
-  dom.modeDescription.textContent = mode.description;
+  const fromRoom = net.isGuest() && roomGoals && roomGoals.mode === mode.id;
+  const goals = cleanGoals(mode, fromRoom ? roomGoals.goals : goalsByMode[mode.id]);
+  // Подпись короткая, чтобы список не сжимался; что именно считаем — видно в вариантах («10 уничтожений»).
+  dom.goalLabel.textContent = "До победы";
+  dom.goalSelect.title = mode.goal.label;
+  dom.goalSelect.setAttribute("aria-label", mode.goal.label);
+  fillSelect(dom.goalSelect, mode.goal.options.map((value) => [value, value + " " + goalWord(mode.id, value)]));
+  fillSelect(dom.timeSelect, TIME_OPTIONS.map((value) => [value, timeLabel(value)]));
+  dom.goalSelect.value = String(goals.score);
+  dom.timeSelect.value = String(goals.time);
+  dom.modeDescription.textContent = describeMode(mode, goals);
   dom.lineupLabel.textContent = mode.lineup.label;
   const current = preferredLineup || dom.lineupSelect.value;
   fillSelect(dom.lineupSelect, mode.lineup.options.map((option) => [option.value, option.label]));
@@ -125,6 +181,7 @@ export function initMenu() {
   fillSelect(dom.hullSelect, HULL_IDS.map((id) => [id, HULLS[id].label]));
   fillSelect(dom.weaponSelect, WEAPON_IDS.map((id) => [id, WEAPONS[id].label]));
   const saved = loadSettings();
+  if (saved.goalsByMode && typeof saved.goalsByMode === "object") goalsByMode = saved.goalsByMode;
   dom.playerName.value = saved.name || "";
   if (MODES[saved.mode]) dom.modeSelect.value = saved.mode;
   if (HULLS[saved.hull]) dom.hullSelect.value = saved.hull;
@@ -170,6 +227,13 @@ export function initMenu() {
     renderSquad();
   });
   dom.lineupSelect.addEventListener("change", renderSquad);
+  const goalsChanged = () => {
+    goalsByMode[dom.modeSelect.value] = { score: Number(dom.goalSelect.value), time: Number(dom.timeSelect.value) };
+    refreshMenuDetails();
+    renderSquad(); // в комнате хост сразу разошлёт новые условия
+  };
+  dom.goalSelect.addEventListener("change", goalsChanged);
+  dom.timeSelect.addEventListener("change", goalsChanged);
   dom.difficultySelect.addEventListener("change", renderSquad);
   dom.hullSelect.addEventListener("change", () => {
     refreshMenuDetails();
@@ -199,6 +263,8 @@ export function readMenuSettings() {
     difficulty: dom.difficultySelect.value,
     hull: dom.hullSelect.value,
     weapon: dom.weaponSelect.value,
+    goals: currentGoals(),
+    goalsByMode,
     tab: menuTab,
     mission: selectedMission,
     squad: { mode: squad.mode, slots: squad.slots.slice() }
@@ -212,6 +278,11 @@ export function readMenuSettings() {
     // Без хранилища просто не запомним выбор.
   }
   return settings;
+}
+
+function currentGoals() {
+  const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+  return cleanGoals(mode, { score: dom.goalSelect.value, time: dom.timeSelect.value });
 }
 
 // --- Отряд и сетевая комната ---
@@ -245,6 +316,7 @@ function lobbySettings() {
     mode: dom.modeSelect.value,
     lineup: dom.lineupSelect.value,
     difficulty: dom.difficultySelect.value,
+    goals: currentGoals(),
     slots: squad.slots.slice()
   };
 }
@@ -353,6 +425,8 @@ export function applyRoomSettings(room) {
   if (settings.tab === "campaign" || settings.tab === "versus") menuTab = settings.tab;
   if (MISSIONS.some((mission) => mission.id === settings.mission)) selectedMission = settings.mission;
   if (MODES[settings.mode]) dom.modeSelect.value = settings.mode;
+  // Условия победы хоста — отдельно от своих сохранённых.
+  roomGoals = settings.goals && MODES[settings.mode] ? { mode: settings.mode, goals: settings.goals } : null;
   refreshMenuDetails(settings.lineup);
   if (settings.difficulty) dom.difficultySelect.value = settings.difficulty;
   if (Array.isArray(settings.slots)) {
@@ -653,7 +727,7 @@ export function setMenuTab(tab) {
   if (!campaign && net.inRoom() && lobbyTeams()) dom.lineupSelect.closest(".menu-setting").hidden = true;
   const guest = net.isGuest();
   for (const button of dom.menuTabs) button.disabled = guest && button.dataset.tab !== menuTab;
-  for (const select of [dom.modeSelect, dom.lineupSelect, dom.difficultySelect]) select.disabled = guest;
+  for (const select of [dom.modeSelect, dom.lineupSelect, dom.goalSelect, dom.timeSelect, dom.difficultySelect]) select.disabled = guest;
   if (overlayKind === "menu") {
     dom.title.textContent = campaign ? "Кампания" : "Новый бой";
     dom.copy.textContent = guest
