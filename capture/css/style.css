@@ -362,6 +362,15 @@ a:focus-visible {
   font-weight: 700;
 }
 
+.name-field {
+  margin-bottom: 10px;
+  text-align: left;
+}
+
+.name-field[hidden] {
+  display: none;
+}
+
 .text-field input {
   width: 100%;
   min-height: 42px;
@@ -850,10 +859,6 @@ kbd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .menu-form .text-field {
-    grid-column: 1 / -1;
-  }
-
   .dialog-copy {
     margin-bottom: 14px;
   }
@@ -1181,8 +1186,48 @@ kbd {
   gap: 6px;
 }
 
-.team-choice {
+.team-picker > .net-room-label {
+  flex: 1 1 100%;
+}
+
+.team-column {
   flex: 1 1 0;
+  min-width: 120px;
+  display: grid;
+  gap: 4px;
+}
+
+.team-bots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #b8c6d2;
+  font-size: 12px;
+}
+
+.team-bots span {
+  flex: 1 1 auto;
+}
+
+.bot-step {
+  width: 28px;
+  height: 26px;
+  border: 1px solid rgba(193, 214, 230, 0.25);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bot-step:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.team-choice {
   min-width: 92px;
   padding: 7px 8px;
   border: 2px solid transparent;

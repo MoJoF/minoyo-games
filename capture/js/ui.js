@@ -15,6 +15,7 @@ export const dom = {
   copy: $("dialogCopy"),
   menuForm: $("menuForm"),
   playerName: $("playerName"),
+  nameField: $("nameField"),
   modeSelect: $("modeSelect"),
   modeDescription: $("modeDescription"),
   lineupLabel: $("lineupLabel"),
@@ -148,7 +149,17 @@ export function initMenu() {
       renderSquad();
     });
   }
-  dom.playerName.addEventListener("input", renderSquad);
+  let renameTimer = 0;
+  dom.playerName.addEventListener("input", () => {
+    renderSquad();
+    // В комнате новое имя видят все — отправляем, когда перестали печатать.
+    clearTimeout(renameTimer);
+    renameTimer = setTimeout(() => {
+      const me = myRoomPlayer();
+      const name = cleanName(dom.playerName.value);
+      if (me && me.name !== name) net.setName(name);
+    }, 500);
+  });
   for (const tab of dom.menuTabs) {
     tab.addEventListener("click", () => {
       if (!net.isGuest()) setMenuTab(tab.dataset.tab);
@@ -192,6 +203,9 @@ export function readMenuSettings() {
     mission: selectedMission,
     squad: { mode: squad.mode, slots: squad.slots.slice() }
   };
+  // Сетевой командный бой: состав — игроки комнаты и боты, которых хост поставил в команды.
+  const bots = roomTeamBots();
+  if (bots) settings.teamBots = bots;
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch (error) {
@@ -235,11 +249,65 @@ function lobbySettings() {
   };
 }
 
-// Сколько мест в комнате: в кампании — ты и места «для друга», в свободном бою — все места состава.
+// Сколько мест в комнате: в кампании — ты и места «для друга»; в командном бою — сколько влезет в команды
+// после ботов; в «каждый за себя» — все места состава.
 function lobbySeats() {
   if (menuTab === "campaign") return 1 + squad.slots.filter((slot) => slot === "open").length;
+  const teams = lobbyTeams();
+  if (teams) {
+    const bots = hostTeamBots().reduce((sum, count) => sum + count, 0);
+    const players = net.inRoom() ? net.net.room.players.length : 1;
+    return Math.min(8, Math.max(players, teams * TEAM_CAP - bots));
+  }
   const mode = MODES[dom.modeSelect.value] || MODES.ffa;
   return Math.min(8, mode.roster(dom.lineupSelect.value).length);
+}
+
+// --- Боты в командах (сетевой командный бой) ---
+// Хост ставит их кнопками «−/+» у каждой команды. Боты — тоже участники: выбор команды «поровну» считает и их.
+const TEAM_CAP = 4; // больше танков в команде карта не вмещает
+let teamBots = null;
+
+function playersInTeams(teams) {
+  const counts = Array.from({ length: teams }, () => 0);
+  const room = net.net.room;
+  if (!room) {
+    counts[0] = 1;
+    return counts;
+  }
+  for (const player of room.players) {
+    if (counts[player.team] !== undefined) counts[player.team] += 1;
+  }
+  return counts;
+}
+
+// Боты хоста: начальные — по выбранному составу «N на N»; друг вошёл в полную команду — уступает ему бот.
+function hostTeamBots() {
+  const teams = lobbyTeams();
+  if (!teams) return [];
+  const players = playersInTeams(teams);
+  if (!net.inRoom()) teamBots = null; // без комнаты — каждый раз заново по составу
+  if (!teamBots || teamBots.length !== teams) {
+    const size = Math.min(TEAM_CAP, Number(dom.lineupSelect.value) || 3);
+    teamBots = players.map((count) => Math.max(0, size - count));
+  }
+  teamBots = teamBots.map((count, team) => Math.max(0, Math.min(count, TEAM_CAP - players[team])));
+  return teamBots;
+}
+
+// Ботов в командах для текущей комнаты: у хоста — свои, у гостя — с сервера. null — не командный бой в комнате.
+function roomTeamBots() {
+  const room = net.net.room;
+  if (!room || menuTab === "campaign" || !lobbyTeams()) return null;
+  if (room.host === room.you) return hostTeamBots().slice();
+  return Array.from({ length: lobbyTeams() }, (_, team) => (room.bots && room.bots[team]) || 0);
+}
+
+function changeBots(team, delta) {
+  const bots = hostTeamBots();
+  const players = playersInTeams(bots.length);
+  bots[team] = Math.max(0, Math.min(TEAM_CAP - players[team], bots[team] + delta));
+  renderSquad();
 }
 
 // Сколько команд выбирают игроки: только в командных режимах свободного боя.
@@ -271,10 +339,11 @@ function syncLobby() {
   const seats = lobbySeats();
   const settings = lobbySettings();
   const teams = lobbyTeams();
-  const key = JSON.stringify([seats, settings, teams]);
+  const bots = hostTeamBots();
+  const key = JSON.stringify([seats, settings, teams, bots]);
   if (key === lastLobby) return;
   lastLobby = key;
-  net.setLobby(seats, settings, teams);
+  net.setLobby(seats, settings, teams, bots);
 }
 
 // Гость: меню показывает то, что выбрал хост.
@@ -368,6 +437,8 @@ function teamBadge(player, room) {
 // Команды поровну: нельзя в ту, где игроков больше всех (сервер проверяет так же).
 function teamCounts(room, except) {
   const counts = Array.from({ length: room.teams }, () => 0);
+  const bots = roomTeamBots() || [];
+  for (let team = 0; team < counts.length; team += 1) counts[team] += bots[team] || 0;
   for (const player of room.players) if (player.id !== except && counts[player.team] !== undefined) counts[player.team] += 1;
   return counts;
 }
@@ -378,24 +449,44 @@ function teamOpen(room, team, playerId) {
   return counts[team] < max || max === Math.min(...counts);
 }
 
-// Выбор своей команды: кнопка на каждую команду с числом игроков.
+// Команды: у каждой — кнопка «перейти» с числом участников, ниже боты (хост меняет их «−/+»).
 function renderTeamPicker(room) {
   if (!room || !room.teams) return null;
   const counts = teamCounts(room);
+  const bots = roomTeamBots() || [];
+  const players = playersInTeams(room.teams);
+  const host = room.host === room.you;
   const me = room.players.find((player) => player.id === room.you);
   const row = document.createElement("div");
   row.className = "team-picker";
   const label = document.createElement("span");
   label.className = "net-room-label";
-  label.textContent = "Твоя команда";
+  label.textContent = "Команды";
   row.append(label);
   for (let team = 0; team < room.teams; team += 1) {
+    const column = document.createElement("div");
+    column.className = "team-column";
     const mine = me && me.team === team;
     const open = mine || teamOpen(room, team, room.you);
     const choice = button((TEAM_NAMES[team] || "Команда " + (team + 1)) + " · " + counts[team],
       "team-choice team-" + team + (mine ? " active" : ""), () => net.setTeam(team), !open || mine);
-    choice.title = mine ? "Ты здесь" : open ? "Перейти" : "Здесь игроков больше, чем в других командах";
-    row.append(choice);
+    choice.title = mine ? "Ты здесь" : open ? "Перейти" : "Здесь участников больше, чем в других командах";
+    const line = document.createElement("div");
+    line.className = "team-bots";
+    const text = document.createElement("span");
+    text.textContent = players[team] + " " + plural(players[team], "игрок", "игрока", "игроков") +
+      " · " + bots[team] + " " + plural(bots[team], "бот", "бота", "ботов");
+    line.append(text);
+    if (host) {
+      // Менять можно и во время боя — состав для следующего.
+      const minus = button("−", "bot-step", () => changeBots(team, -1), bots[team] <= 0);
+      minus.title = "Убрать бота";
+      const plus = button("+", "bot-step", () => changeBots(team, 1), players[team] + bots[team] >= TEAM_CAP);
+      plus.title = players[team] + bots[team] >= TEAM_CAP ? "В команде уже " + TEAM_CAP + " танка" : "Добавить бота";
+      line.append(minus, plus);
+    }
+    column.append(choice, line);
+    row.append(column);
   }
   return row;
 }
@@ -558,6 +649,8 @@ export function setMenuTab(tab) {
   const campaign = menuTab === "campaign";
   dom.campaignPanel.hidden = !campaign;
   for (const element of dom.menuForm.querySelectorAll(".versus-only")) element.hidden = campaign;
+  // В комнате командный состав задают боты у команд, а не «N на N».
+  if (!campaign && net.inRoom() && lobbyTeams()) dom.lineupSelect.closest(".menu-setting").hidden = true;
   const guest = net.isGuest();
   for (const button of dom.menuTabs) button.disabled = guest && button.dataset.tab !== menuTab;
   for (const select of [dom.modeSelect, dom.lineupSelect, dom.difficultySelect]) select.disabled = guest;
@@ -637,6 +730,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.menuForm.hidden = kind !== "menu";
   dom.menuTabs[0].parentElement.hidden = kind !== "menu";
   dom.squadPanel.hidden = kind !== "menu";
+  dom.nameField.hidden = kind !== "menu";
   dom.primaryButton.disabled = false;
   dom.retryButton.disabled = false;
   primaryGated = false;

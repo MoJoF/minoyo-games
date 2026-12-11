@@ -84,14 +84,28 @@ function seatHumans(roster, settings, modeDef) {
   }
 }
 
+// Сетевой командный бой: в каждой команде — её игроки и боты, которых поставил хост.
+function netTeamRoster(settings) {
+  const counts = settings.teamBots.slice();
+  if (settings.netTeam !== undefined && counts[settings.netTeam] !== undefined) counts[settings.netTeam] += 1;
+  for (const human of settings.netHumans || []) if (counts[human.team] !== undefined) counts[human.team] += 1;
+  const roster = [];
+  counts.forEach((count, team) => {
+    for (let index = 0; index < count; index += 1) roster.push({ team, isBot: true });
+  });
+  return roster;
+}
+
 export function startMatch(settings) {
   resetGameState();
   const modeDef = MODES[settings.mode] || MODES.ffa;
   game.settings = settings;
   game.modeDef = modeDef;
   game.map = MAPS[modeDef.mapId];
-  const roster = modeDef.roster(settings.lineup);
-  const teamCount = Math.max(...roster.map((slot) => slot.team)) + 1;
+  const roster = settings.teamBots && modeDef.teamBased ? netTeamRoster(settings) : modeDef.roster(settings.lineup);
+  const teamCount = settings.teamBots && modeDef.teamBased
+    ? settings.teamBots.length
+    : Math.max(...roster.map((slot) => slot.team)) + 1;
 
   game.teams = Array.from({ length: teamCount }, (_, index) => ({
     index,

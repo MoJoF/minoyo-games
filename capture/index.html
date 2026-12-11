@@ -81,6 +81,10 @@
                 <button class="menu-tab" type="button" role="tab" data-tab="versus" id="tabVersus">Свободный бой</button>
               </div>
 
+              <label class="text-field name-field" id="nameField" for="playerName">Твоё имя
+                <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="Например, Алекс">
+              </label>
+
               <div class="squad" id="squadPanel">
                 <div class="squad-switch" role="radiogroup" aria-label="Как играем">
                   <button class="squad-option" type="button" role="radio" data-squad="solo">Один</button>
@@ -106,9 +110,6 @@
               <div class="mission-story" id="missionStory" hidden></div>
 
               <div class="menu-form" id="menuForm">
-                <label class="text-field" for="playerName">Твоё имя
-                  <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="Например, Алекс">
-                </label>
                 <div class="menu-setting versus-only">
                   <label for="modeSelect">Режим</label>
                   <select id="modeSelect"></select>
