@@ -4,7 +4,7 @@
 import { DIFFICULTY } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
-import { hasLineOfFire, pathWaypoint } from "./world.js";
+import { hasLineOfFire, isBlocked, pathWaypoint } from "./world.js";
 
 const PREFERRED_RANGE = { smoke: 300, tweens: 200, railgun: 480 };
 const GUARDIAN_FLEE_DISTANCE = 125;
@@ -26,7 +26,8 @@ export function createBrain(difficultyId, index) {
     strafeDirection: Math.random() < 0.5 ? -1 : 1,
     strafeTimer: 0,
     stuckTimer: 0,
-    nudge: null
+    nudge: null,
+    patrol: null
   };
 }
 
@@ -59,6 +60,45 @@ function nearestRepair(actor, maxDistance) {
     }
   }
   return best;
+}
+
+// Следующая точка патруля вокруг center; null — стоим на месте (пауза между переездами).
+function patrolSpot(actor, center, radius, dt) {
+  const ai = actor.ai;
+  let patrol = ai.patrol;
+  if (!patrol || Math.hypot(patrol.centerX - center.x, patrol.centerY - center.y) > 40) {
+    // Новый пост: сначала доехать до него самого.
+    patrol = ai.patrol = { centerX: center.x, centerY: center.y, x: center.x, y: center.y, wait: 0, travel: 0 };
+  }
+  if (patrol.wait > 0) {
+    patrol.wait -= dt;
+    if (patrol.wait > 0) return null;
+    pickPatrolSpot(actor, patrol, radius);
+  }
+  patrol.travel += dt;
+  if (Math.hypot(patrol.x - actor.x, patrol.y - actor.y) < 28 || patrol.travel > 7) {
+    patrol.wait = 1.5 + Math.random() * 1.5;
+    return null;
+  }
+  return patrol;
+}
+
+function pickPatrolSpot(actor, patrol, radius) {
+  patrol.travel = 0;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const distance = radius * (0.4 + Math.random() * 0.6);
+    const x = patrol.centerX + Math.cos(angle) * distance;
+    const y = patrol.centerY + Math.sin(angle) * distance;
+    // Не дальше, чем просто проехать: точка не в стене и не почти на месте танка.
+    if (!isBlocked(x, y, actor.radius + 8) && Math.hypot(x - actor.x, y - actor.y) > radius * 0.3) {
+      patrol.x = x;
+      patrol.y = y;
+      return;
+    }
+  }
+  patrol.x = patrol.centerX;
+  patrol.y = patrol.centerY;
 }
 
 export function updateBot(actor, dt) {
@@ -144,10 +184,17 @@ export function updateBot(actor, dt) {
     const backOff = targetDistance < preferred * 0.6 ? 0.8 : 0;
     controls.moveX = -awayY * ai.strafeDirection + awayX * backOff;
     controls.moveY = awayX * ai.strafeDirection + awayY * backOff;
-  } else if (goal.hold && targetDistance < 45) {
-    // На точке/посту немного ёрзаем, а не стоим мишенью.
-    controls.moveX = Math.cos(game.elapsed * 1.7 + ai.guardOffset) * 0.6;
-    controls.moveY = Math.sin(game.elapsed * 1.3 + ai.guardOffset) * 0.6;
+  } else if (goal.hold && target === actor) {
+    // Ждать на месте
+    ai.patrol = null;
+  } else if (goal.hold) {
+    // Пост или точка: объезжаем окрестности — едем к точке рядом, стоим, едем к следующей.
+    const spot = patrolSpot(actor, target, goal.patrol || 70, dt);
+    if (spot) {
+      const waypoint = pathWaypoint(actor, spot, dt);
+      controls.moveX = waypoint.x - actor.x;
+      controls.moveY = waypoint.y - actor.y;
+    }
   } else if (goal.escort && targetDistance < 110) {
     controls.moveX = 0;
     controls.moveY = 0;

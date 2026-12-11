@@ -383,9 +383,7 @@ impl Hub {
     pub fn set_ready(&mut self, cid: u64, ready: bool) -> Result<(), Fail> {
         let (code, id) = self.seat(cid).ok_or(("no_room", "Ты не в комнате."))?;
         let room = self.rooms.get_mut(&code).ok_or(("no_room", "Ты не в комнате."))?;
-        if room.phase != Phase::Lobby {
-            return Err(("playing", "Бой уже идёт."));
-        }
+        // И в лобби, и между миссиями (на экране итогов) — бой всё равно ждёт готовности.
         if let Some(player) = room.player_mut(id) {
             player.ready = ready;
         }
@@ -406,11 +404,19 @@ impl Hub {
     }
 
     /// Хост начинает бой (или сразу следующий: «Следующая миссия», «Ещё раз»).
+    /// Только когда все гости на связи нажали «Я готов»; с началом боя готовность сбрасывается.
     /// Всем — общее зерно случайности, чтобы карты и боты совпали.
     pub fn start(&mut self, cid: u64) -> Result<(), Fail> {
         let seed = (self.next_random() >> 32) as u32;
         let (code, room) = self.host_room(cid)?;
+        let host = room.host;
+        if room.players.iter().any(|p| p.id != host && p.conn.is_some() && !p.ready) {
+            return Err(("not_ready", "Не все игроки готовы."));
+        }
         room.phase = Phase::Playing;
+        for p in &mut room.players {
+            p.ready = false;
+        }
         for p in &room.players {
             deliver(p, text(json!({ "t": "start", "seed": seed })));
         }
@@ -559,6 +565,7 @@ mod tests {
         let (tx2, mut rx2) = conn();
         let code = hub.create(1, tx1, "Хост", None, None);
         hub.join(2, tx2, &code, "Гость", None).unwrap();
+        hub.set_ready(2, true).unwrap();
         hub.start(1).unwrap();
         hub.leave(1);
         let messages = drain(&mut rx2);
@@ -576,7 +583,12 @@ mod tests {
         let (tx2, mut rx2) = conn();
         let code = hub.create(1, tx1, "Хост", None, None);
         hub.join(2, tx2, &code, "Гость", None).unwrap();
+        assert_eq!(hub.start(1).unwrap_err().0, "not_ready", "гость ещё не готов");
+        hub.set_ready(2, true).unwrap();
         hub.start(1).unwrap();
+        assert!(!hub.rooms[&code].players[1].ready, "готовность сбрасывается со стартом");
+        assert_eq!(hub.start(1).unwrap_err().0, "not_ready", "следующая миссия тоже ждёт готовности");
+        hub.set_ready(2, true).unwrap();
         hub.start(1).unwrap();
         let starts = drain(&mut rx2).into_iter().filter(|m| m["t"] == "start").count();
         assert_eq!(starts, 2);

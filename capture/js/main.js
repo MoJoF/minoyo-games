@@ -55,7 +55,19 @@ function hostStart(missionId) {
   }
   const settings = readMenuSettings();
   if (settings.tab === "campaign" && !isMissionUnlocked(settings.mission)) return;
+  if (!everyoneReady()) return;
   net.startGame();
+}
+
+// Гость: «Я готов» / «Не готов» — в лобби и на экране итогов между миссиями.
+function toggleReady() {
+  const me = net.roomPlayers().find((player) => player.id === net.net.you);
+  net.setReady(!(me && me.ready));
+}
+
+// Хост: все гости на связи готовы (сервер всё равно проверит).
+function everyoneReady() {
+  return net.roomPlayers().every((player) => player.id === net.net.room.host || player.away || player.ready);
 }
 
 let sawPlaying = false; // гость уже был в этом бою (ушёл в меню сам — обратно не тащим)
@@ -227,15 +239,16 @@ dom.primaryButton.addEventListener("click", () => {
     const next = info.success ? info.nextId : game.mission.def.id;
     if (info.success && !info.nextId) leaveMatch();
     else if (net.isHost()) hostStart(next);
-    else if (!net.inRoom()) playMission(next);
+    else if (net.isGuest()) toggleReady();
+    else playMission(next);
   } else if (kind === "result") {
     if (net.isHost()) hostStart();
-    else if (!net.inRoom()) newMatch();
+    else if (net.isGuest()) toggleReady();
+    else newMatch();
   } else if (net.isHost()) {
     hostStart();
   } else if (net.isGuest()) {
-    const me = net.roomPlayers().find((player) => player.id === net.net.you);
-    net.setReady(!(me && me.ready));
+    toggleReady();
   } else {
     newMatch();
   }

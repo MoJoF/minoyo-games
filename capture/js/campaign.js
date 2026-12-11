@@ -750,7 +750,7 @@ function botGoal(actor) {
         game.elapsed - actor.lastDamageAt < 6) {
       return { target: attacker, engage: true };
     }
-    return { target: order.post, hold: true };
+    return { target: order.post, hold: true, patrol: Math.min(180, order.radius * 0.35) };
   }
   if (order.type === "siege" && mission.objectiveActor && mission.objectiveActor.alive) {
     const defender = nearestTarget(actor, actor, 350);
@@ -759,7 +759,7 @@ function botGoal(actor) {
   }
   if (order.type === "points" && game.points.length) return pointGoal(actor);
   const enemy = nearestEnemy(actor);
-  return enemy ? { target: enemy, engage: true } : { target: order.post, hold: true };
+  return enemy ? { target: enemy, engage: true } : { target: order.post, hold: true, patrol: 160 };
 }
 
 function allyGoal(actor) {

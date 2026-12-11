@@ -524,24 +524,57 @@ export function setMenuTab(tab) {
       : campaign
         ? "Проходи миссии мира «Лес» по порядку. Нажми на миссию, чтобы узнать её историю."
         : "Выбери режим, корпус и пушку. Остальные места займут боты.";
-    dom.primaryButton.textContent = primaryLabel(campaign ? "Начать миссию" : "В бой");
-    dom.primaryButton.disabled = false;
+    applyPrimary(campaign ? "Начать миссию" : "В бой");
   }
   if (campaign) renderCampaign();
   else renderSquad();
 }
 
-// В комнате гость не начинает бой, а отмечается «готов».
-function primaryLabel(normal) {
-  if (!net.isGuest()) return normal;
-  const me = myRoomPlayer();
-  return me && me.ready ? "Не готов" : "Я готов";
+// Гости на связи, которые ещё не нажали «Я готов».
+function guestsReady() {
+  const room = net.net.room;
+  const guests = room ? room.players.filter((player) => player.id !== room.host && !player.away) : [];
+  return { ready: guests.filter((player) => player.ready).length, total: guests.length };
 }
 
-// Меню перерисовать после изменения комнаты.
+// Главная кнопка окна. В комнате гость не начинает бой, а отмечается «готов»;
+// хост начинает бой (gated), только когда готовы все гости, — до этого кнопка ждёт.
+let primaryNormal = "";
+let primaryGated = false;
+let primaryLocked = false;
+function applyPrimary(normal, gated = true, locked = false) {
+  primaryNormal = normal;
+  primaryGated = gated;
+  primaryLocked = locked;
+  updatePrimary();
+}
+
+function updatePrimary() {
+  let text = primaryNormal;
+  let disabled = primaryLocked;
+  if (primaryGated && net.isGuest()) {
+    const me = myRoomPlayer();
+    text = me && me.ready ? "Не готов" : "Я готов";
+  } else if (primaryGated && net.isHost()) {
+    const { ready, total } = guestsReady();
+    if (ready < total) {
+      text = "Ждём готовности · " + ready + " из " + total;
+      disabled = true;
+    }
+  }
+  dom.primaryButton.textContent = text;
+  dom.primaryButton.disabled = disabled;
+  // «Повторить миссию» хоста тоже ждёт готовности
+  dom.retryButton.disabled = disabled;
+}
+
+// Меню и кнопки окна перерисовать после изменения комнаты.
 export function refreshMenu() {
   if (overlayKind === "menu" && !dom.overlay.hidden) setMenuTab(menuTab);
-  else renderSquad();
+  else {
+    renderSquad();
+    if (!dom.overlay.hidden && overlayKind !== "pause") updatePrimary();
+  }
 }
 
 export function currentSquad() {
@@ -561,6 +594,9 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.menuTabs[0].parentElement.hidden = kind !== "menu";
   dom.squadPanel.hidden = kind !== "menu";
   dom.primaryButton.disabled = false;
+  dom.retryButton.disabled = false;
+  primaryGated = false;
+  primaryLocked = false;
   dom.campaignPanel.hidden = kind !== "menu" || menuTab !== "campaign";
   dom.resultTable.hidden = kind !== "result";
   dom.missionStars.hidden = kind !== "mission-result";
@@ -587,7 +623,8 @@ function showMissionStory() {
   const number = world.missions.findIndex((candidate) => candidate.id === mission.id) + 1;
   const where = "Мир " + (WORLDS.indexOf(world) + 1) + " · " + world.title + " · " +
     (mission.boss ? "Босс мира" : "Миссия " + number + " из " + world.missions.length);
-  showOverlay("mission-story", mission.title, where, primaryLabel("Начать миссию"), "Назад");
+  showOverlay("mission-story", mission.title, where, "Начать миссию", "Назад");
+  applyPrimary("Начать миссию");
   const story = (mission.story || []).map((text) => {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
@@ -635,8 +672,11 @@ export function showMissionResult(info) {
   const copy = info.reason + " · Время " + info.time + " · Подбито врагов: " + info.kills;
   const primary = info.success ? (info.nextId ? "Следующая миссия" : "К миссиям") : "Ещё раз";
   const guest = net.isGuest();
-  showOverlay("mission-result", title, copy, guest ? "Ждём хоста…" : primary, "В меню");
-  dom.primaryButton.disabled = guest;
+  showOverlay("mission-result", title, copy, primary, "В меню");
+  // Следующий бой в комнате начнётся, когда все гости нажмут «Я готов».
+  const last = info.success && !info.nextId;
+  if (guest && last) applyPrimary("Ждём хоста…", false, true);
+  else applyPrimary(primary, !last);
   dom.retryButton.hidden = !info.success || guest;
   dom.missionStars.replaceChildren(...info.stars.map((earned, index) => {
     const item = document.createElement("li");
@@ -694,9 +734,8 @@ export function showResult() {
       row.append(name, kills, deaths);
       return row;
     }));
-  const guest = net.isGuest();
-  showOverlay("result", title, copy, guest ? "Ждём хоста…" : "Ещё раз", "В меню");
-  dom.primaryButton.disabled = guest;
+  showOverlay("result", title, copy, "Ещё раз", "В меню");
+  applyPrimary("Ещё раз");
 }
 
 // --- Счёт ---
