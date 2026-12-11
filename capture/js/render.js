@@ -1,6 +1,6 @@
 // --- ОТРИСОВКА ---
 // Мультяшный стиль: толстый тёмный контур, плоские яркие цвета, блик сверху.
-import { MOBILE_ZOOM, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, GUARDIAN_HEALTH } from "./config.js";
+import { MOBILE_ZOOM, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, GUARDIAN_HEALTH } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES } from "./modules.js";
@@ -202,6 +202,48 @@ function paintGrass(g, map, random) {
   }
 }
 
+// Песок: пятна светлее и темнее, рябь от ветра (волнистые штрихи в одну сторону) и россыпь песчинок.
+function paintSand(g, map, random) {
+  const area = map.width * map.height;
+  const light = "rgba(255,232,176,ALPHA)";
+  const dark = "rgba(110,70,30,ALPHA)";
+  for (let index = 0; index < area / 50000; index += 1) {
+    softSpot(g, random() * map.width, random() * map.height, 160 + random() * 300, random() < 0.55 ? light : dark, 0.06 + random() * 0.06);
+  }
+  // Дюны: длинные мягкие гребни с тенью с подветренной стороны
+  for (let index = 0; index < area / 180000; index += 1) {
+    const x = random() * map.width;
+    const y = random() * map.height;
+    const length = 160 + random() * 240;
+    const bend = 20 + random() * 30;
+    g.lineCap = "round";
+    g.strokeStyle = "rgba(120,78,36,.12)";
+    g.lineWidth = 16;
+    g.beginPath();
+    g.moveTo(x - length / 2, y + 8);
+    g.quadraticCurveTo(x, y - bend + 8, x + length / 2, y + 8);
+    g.stroke();
+    g.strokeStyle = "rgba(255,236,190,.16)";
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(x - length / 2, y);
+    g.quadraticCurveTo(x, y - bend, x + length / 2, y);
+    g.stroke();
+  }
+  // Рябь: короткие волнистые штрихи, все примерно поперёк ветра
+  g.lineWidth = 1.6;
+  for (let index = 0; index < area / 2600; index += 1) {
+    const x = random() * map.width;
+    const y = random() * map.height;
+    const length = 10 + random() * 18;
+    g.strokeStyle = random() < 0.5 ? "rgba(255,238,196,.18)" : "rgba(120,80,40,.16)";
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + length / 2, y - 3 - random() * 3, x + length, y + (random() - 0.5) * 3);
+    g.stroke();
+  }
+}
+
 function buildGround() {
   const map = game.map;
   const key = map.id + ":" + game.modeDef.id;
@@ -219,7 +261,8 @@ function buildGround() {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  paintGrass(g, map, random);
+  if (map.theme.style === "desert") paintSand(g, map, random);
+  else paintGrass(g, map, random);
   for (let index = 0; index < map.width * map.height / 9000; index += 1) {
     const x = random() * map.width;
     const y = random() * map.height;
@@ -232,6 +275,7 @@ function buildGround() {
   drawRoads(g, map);
   drawBridges(g, map);
   drawDecor(g, map);
+  drawCliffs(g, map);
   const showBases = game.modeDef.teamBased || game.modeDef.id === "flags4";
   if (showBases) {
     game.usedBases.forEach((base, team) => {
@@ -345,7 +389,10 @@ const ROAD_KINDS = {
   dirt: { shoulder: "#6c5b3c", base: "#8a7650", light: "rgba(176,152,104,.35)", dark: "rgba(84,66,40,.3)" },
   gravel: { shoulder: "#66655c", base: "#8e8a7d", light: "rgba(196,192,178,.35)", dark: "rgba(70,68,60,.32)" },
   track: { shoulder: "#5e5236", base: "#7f6c48", light: "rgba(160,138,94,.3)", dark: "rgba(74,58,36,.32)", grass: "#46753d" },
-  cobble: { shoulder: "#56534b", base: "#6c675c", light: "rgba(170,165,150,.3)", dark: "rgba(52,50,44,.35)" }
+  cobble: { shoulder: "#56534b", base: "#6c675c", light: "rgba(170,165,150,.3)", dark: "rgba(52,50,44,.35)" },
+  // Пустыня: укатанный песок и рельсы рудника на щебёночной насыпи
+  sand: { shoulder: "#a5804c", base: "#b8935a", light: "rgba(236,204,150,.35)", dark: "rgba(120,88,50,.28)" },
+  rail: { shoulder: "#7a6a55", base: "#8c7c66", light: "rgba(190,176,156,.3)", dark: "rgba(70,60,48,.3)" }
 };
 
 function roadHalf(road) {
@@ -423,6 +470,49 @@ function paintRoad(g, road, points, other) {
     strokeAlong(g, points, (point) => edgeLeft(point) - 2);
     strokeAlong(g, points, (point) => -edgeRight(point) + 2);
     g.setLineDash([]);
+  } else if (road.kind === "rail") {
+    // Рельсы: шпалы поперёк пути через каждые 18 пикс., два стальных рельса.
+    let sleeper = 0;
+    for (const point of points) {
+      if (point.s < sleeper * 18) continue;
+      sleeper += 1;
+      g.save();
+      g.translate(point.x, point.y);
+      g.rotate(point.angle);
+      g.fillStyle = "rgba(0,0,0,.22)";
+      g.fillRect(-4, -half * 0.72 + 2, 9, half * 1.44);
+      g.fillStyle = random() < 0.5 ? "#6e5138" : "#7d5d40";
+      g.fillRect(-5, -half * 0.72, 9, half * 1.44);
+      g.restore();
+    }
+    for (const side of [-1, 1]) {
+      g.lineCap = "round";
+      g.strokeStyle = "#4b4f57";
+      g.lineWidth = 5;
+      strokeAlong(g, points, () => side * half * 0.42);
+      g.strokeStyle = "rgba(220,228,236,.7)";
+      g.lineWidth = 1.6;
+      strokeAlong(g, points, () => side * half * 0.42 - 1);
+    }
+  } else if (road.kind === "sand") {
+    // Укатанный песок: следы шин и рябь по краям.
+    g.lineCap = "round";
+    for (const side of [-1, 1]) {
+      g.strokeStyle = "rgba(120,84,44,.22)";
+      g.lineWidth = 10;
+      strokeAlong(g, points, (point) => side * half * 0.4 + wave(point.s, seed + side * 4) * 6);
+      g.strokeStyle = "rgba(90,62,30,.2)";
+      g.lineWidth = 1.4;
+      g.setLineDash([3, 5]);
+      strokeAlong(g, points, (point) => side * half * 0.4 + wave(point.s, seed + side * 4) * 6);
+      g.setLineDash([]);
+    }
+    for (const point of points) {
+      if (random() > 0.3) continue;
+      const across = (random() * 2 - 1) * half * 0.9;
+      blob(g, point.x + point.nx * across, point.y + point.ny * across, 1.5 + random() * 2.5, 1.2 + random() * 1.5, random() * 3,
+        random() < 0.5 ? "rgba(120,90,56,.5)" : "rgba(240,214,164,.5)");
+    }
   } else if (road.kind === "track") {
     // Лесная колея: две полосы земли, между ними трава.
     g.fillStyle = kind.grass;
@@ -482,7 +572,8 @@ function paintRoad(g, road, points, other) {
       const x = point.x + point.nx * (edge + side * (random() * 4 - 6)) + Math.cos(point.angle) * along;
       const y = point.y + point.ny * (edge + side * (random() * 4 - 6)) + Math.sin(point.angle) * along;
       if (other.some((entry) => entry.road !== road && nearPath(entry.points, x, y, roadHalf(entry.road) + 4))) continue;
-      blob(g, x, y, 4 + random() * 6, 3 + random() * 4, random() * 3, random() < 0.6 ? "rgba(58,110,52,.95)" : "rgba(78,134,64,.9)");
+      const edgeColors = game.map.theme.edge || ["rgba(58,110,52,.95)", "rgba(78,134,64,.9)"];
+      blob(g, x, y, 4 + random() * 6, 3 + random() * 4, random() * 3, random() < 0.6 ? edgeColors[0] : edgeColors[1]);
     }
   }
 }
@@ -508,7 +599,7 @@ function drawRoads(g, map) {
     const kind = ROAD_KINDS[road.kind] || ROAD_KINDS.dirt;
     const half = roadHalf(road);
     const seed = road.seed || 1;
-    g.fillStyle = "rgba(40,52,28,.22)";
+    g.fillStyle = game.map.theme.style === "desert" ? "rgba(90,60,28,.16)" : "rgba(40,52,28,.22)";
     fillRibbon(g, points, (point) => half + 13 + wave(point.s, seed + 21) * 6, (point) => half + 13 + wave(point.s, seed + 23) * 6);
     g.fillStyle = kind.shoulder;
     fillRibbon(g, points, (point) => half + 6 + wave(point.s, seed + 31) * 5, (point) => half + 6 + wave(point.s, seed + 33) * 5);
@@ -629,6 +720,55 @@ function drawBridges(g, map) {
 function drawDecor(g, map) {
   if (!map.decor) return;
   for (const item of map.decor) {
+    if (item.kind === "dryBush") {
+      // Перекати-поле: клубок сухих веток
+      g.fillStyle = "rgba(0,0,0,.12)";
+      g.beginPath();
+      g.ellipse(item.x + 3, item.y + 4, item.size, item.size * 0.7, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = map.theme.bush[Math.floor(item.tone * map.theme.bush.length)];
+      g.lineWidth = 1.5;
+      for (let index = 0; index < 9; index += 1) {
+        const angle = index * 0.7 + item.tone * 5;
+        g.beginPath();
+        g.moveTo(item.x, item.y);
+        g.quadraticCurveTo(item.x + Math.cos(angle + 0.6) * item.size * 0.7, item.y + Math.sin(angle + 0.6) * item.size * 0.7,
+          item.x + Math.cos(angle) * item.size, item.y + Math.sin(angle) * item.size);
+        g.stroke();
+      }
+      continue;
+    }
+    if (item.kind === "stones") {
+      for (let index = 0; index < 3; index += 1) {
+        const angle = index * 2.1 + item.tone * 6;
+        const x = item.x + Math.cos(angle) * item.size * 0.6;
+        const y = item.y + Math.sin(angle) * item.size * 0.6;
+        const size = item.size * (0.3 + 0.15 * index);
+        blob(g, x + 2, y + 3, size, size * 0.7, angle, "rgba(0,0,0,.15)");
+        blob(g, x, y, size, size * 0.7, angle, index % 2 ? "#9a7a5a" : "#b08d66");
+        blob(g, x - size * 0.3, y - size * 0.3, size * 0.4, size * 0.2, angle, "rgba(255,240,210,.35)");
+      }
+      continue;
+    }
+    if (item.kind === "bones") {
+      // Выбеленный солнцем череп и пара костей
+      g.save();
+      g.translate(item.x, item.y);
+      g.rotate(item.tone * 6);
+      g.fillStyle = "rgba(0,0,0,.14)";
+      g.fillRect(-9, 2, 20, 5);
+      g.fillStyle = "#eee4cc";
+      g.beginPath();
+      g.ellipse(0, 0, 6, 5, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillRect(-12, -1.5, 8, 3);
+      g.fillRect(5, 3, 9, 2.5);
+      g.fillStyle = "rgba(80,60,40,.6)";
+      g.fillRect(-2.5, -1.5, 1.8, 1.8);
+      g.fillRect(1, -1.5, 1.8, 1.8);
+      g.restore();
+      continue;
+    }
     if (item.kind === "bush") {
       const color = map.theme.bush[Math.floor(item.tone * map.theme.bush.length)];
       g.fillStyle = "rgba(0,0,0,.14)";
@@ -650,6 +790,77 @@ function drawDecor(g, map) {
         g.arc(item.x + Math.cos(angle) * item.size * 0.6, item.y + Math.sin(angle) * item.size * 0.6, 2.2, 0, Math.PI * 2);
         g.fill();
       }
+    }
+  }
+}
+
+// Скалы каньона: тень, обрыв с южной стороны, плоская вершина со слоями породы и валунами.
+function drawCliffs(g, map) {
+  if (!map.cliffs) return;
+  const entries = map.cliffs.map((cliff) => ({ cliff, points: walkPath(cliff.path, 8) }));
+  for (const { cliff, points } of entries) {
+    const half = cliff.width * 0.46;
+    const seed = cliff.seed || 5;
+    const edge = (shift, extra = 0) => (point) => half + extra + wave(point.s, seed + shift) * 9;
+    g.save();
+    g.translate(10, 16);
+    g.fillStyle = "rgba(70,36,12,.32)";
+    fillRibbon(g, points, edge(1, 6), edge(2, 6));
+    g.restore();
+  }
+  for (const { cliff, points } of entries) {
+    const half = cliff.width * 0.46;
+    const seed = cliff.seed || 5;
+    const edge = (shift, extra = 0) => (point) => half + extra + wave(point.s, seed + shift) * 9;
+    g.save();
+    g.translate(0, 14);
+    g.fillStyle = "#3a2214";
+    fillRibbon(g, points, edge(1, 3), edge(2, 3));
+    g.fillStyle = "#7c4528";
+    fillRibbon(g, points, edge(1), edge(2));
+    g.restore();
+    g.fillStyle = "#3a2214";
+    fillRibbon(g, points, edge(1, 3), edge(2, 3));
+  }
+  for (const { cliff, points } of entries) {
+    const half = cliff.width * 0.46;
+    const seed = cliff.seed || 5;
+    const random = seededRandom(seed + 0.75);
+    const edge = (shift, extra = 0) => (point) => half + extra + wave(point.s, seed + shift) * 9;
+    g.fillStyle = "#b86f43";
+    fillRibbon(g, points, edge(1), edge(2));
+    g.fillStyle = "#c98552";
+    fillRibbon(g, points, edge(1, -14), edge(2, -14));
+    // Слои породы вдоль гряды
+    g.lineCap = "round";
+    for (const [offset, color] of [[0.55, "rgba(140,74,40,.35)"], [0.15, "rgba(232,170,110,.3)"], [-0.3, "rgba(140,74,40,.3)"], [-0.62, "rgba(232,170,110,.25)"]]) {
+      g.strokeStyle = color;
+      g.lineWidth = 3;
+      g.setLineDash([30 + random() * 40, 10 + random() * 20]);
+      strokeAlong(g, points, (point) => offset * half + wave(point.s, seed + offset * 10) * 8);
+    }
+    g.setLineDash([]);
+    // Светлая кромка с северной стороны (откуда свет)
+    g.strokeStyle = "rgba(255,214,160,.55)";
+    g.lineWidth = 4;
+    strokeAlong(g, points, (point) => -edge(2, -3)(point));
+    // Валуны и трещины на вершине
+    for (const point of points) {
+      if (random() > 0.07) continue;
+      const across = (random() * 2 - 1) * half * 0.7;
+      const size = 6 + random() * 12;
+      const x = point.x + point.nx * across;
+      const y = point.y + point.ny * across;
+      blob(g, x + 3, y + 4, size, size * 0.7, random() * 3, "rgba(80,40,16,.3)");
+      blob(g, x, y, size, size * 0.7, random() * 3, random() < 0.5 ? "#a8633a" : "#d29462");
+      blob(g, x - size * 0.3, y - size * 0.3, size * 0.4, size * 0.22, 0, "rgba(255,230,190,.4)");
+    }
+    // Осыпь у подножия
+    for (const point of points) {
+      if (random() > 0.18) continue;
+      const side = random() < 0.65 ? -1 : 1;
+      const out = side * (edge(side < 0 ? 2 : 1)(point) + 6 + random() * 14) + (side > 0 ? 14 : 0);
+      blob(g, point.x - point.nx * out, point.y - point.ny * out, 2 + random() * 4, 2 + random() * 3, random() * 3, "rgba(150,92,52,.8)");
     }
   }
 }
@@ -708,11 +919,81 @@ function drawTree(obstacle) {
   ctx.fill();
 }
 
+// Кактус сверху: колонна с рёбрами и две «руки», на макушке цветок.
+function drawCactus(obstacle) {
+  const cx = obstacle.x + obstacle.w / 2;
+  const cy = obstacle.y + obstacle.h / 2;
+  const r = obstacle.w * 0.5;
+  const tone = obstacle.tone || 0;
+  const base = tone < 0.5 ? "#4f8a4a" : "#5d9a52";
+  ctx.fillStyle = "rgba(0,0,0,.25)";
+  ctx.beginPath();
+  ctx.ellipse(cx + 5, cy + 8, r * 1.4, r, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const arm = tone * Math.PI * 2;
+  for (const side of [-1, 1]) {
+    const ax = cx + Math.cos(arm) * side * r * 1.05;
+    const ay = cy + Math.sin(arm) * side * r * 1.05;
+    toonCircle(ax, ay, r * 0.55, base, 2.5);
+  }
+  toonCircle(cx, cy, r, base, 3);
+  ctx.strokeStyle = "rgba(30,70,34,.55)";
+  ctx.lineWidth = 1.5;
+  for (let index = 0; index < 6; index += 1) {
+    const angle = index * Math.PI / 3 + tone;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(angle) * r * 0.25, cy + Math.sin(angle) * r * 0.25);
+    ctx.lineTo(cx + Math.cos(angle) * r * 0.85, cy + Math.sin(angle) * r * 0.85);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(255,255,255,.25)";
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.3, cy - r * 0.35, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  if (tone > 0.6) toonCircle(cx, cy, 3.5, tone > 0.8 ? "#ff8fb1" : "#ffd15f", 1.5);
+}
+
+// Пальма: веер длинных листьев над стволом (рисуется поверх танков, как крона дерева).
+function drawPalm(obstacle) {
+  const cx = obstacle.x + obstacle.w / 2;
+  const cy = obstacle.y + obstacle.h / 2;
+  const r = obstacle.w * 1.25;
+  const tone = obstacle.tone || 0;
+  ctx.fillStyle = "rgba(0,0,0,.22)";
+  ctx.beginPath();
+  ctx.ellipse(cx + 8, cy + 12, r * 0.9, r * 0.7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (let index = 0; index < 7; index += 1) {
+    const angle = index / 7 * Math.PI * 2 + tone * 3;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(r * 0.5, -r * 0.28, r, 0);
+    ctx.quadraticCurveTo(r * 0.5, r * 0.2, 0, 0);
+    ctx.fillStyle = index % 2 ? "#3f8f45" : "#4fa34f";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(200,240,150,.5)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(4, 0);
+    ctx.lineTo(r * 0.85, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  toonCircle(cx, cy, 6, "#8a6a3a", 2.5);
+  for (const [ox, oy] of [[4, -3], [-3, 4]]) toonCircle(cx + ox, cy + oy, 3, "#6b4a22", 1.5);
+}
+
 function drawRock(obstacle) {
   const { x, y, w, h } = obstacle;
   ctx.fillStyle = "rgba(0,0,0,.3)";
   ctx.fillRect(x + 5, y + 7, w, h);
-  toonRect(x, y, w, h, Math.min(w, h) * 0.38, "#8d9298");
+  toonRect(x, y, w, h, Math.min(w, h) * 0.38, game.map.theme.rock || "#8d9298");
   ctx.save();
   toonPath(x, y, w, h, Math.min(w, h) * 0.38);
   ctx.clip();
@@ -750,6 +1031,10 @@ function drawLog(obstacle) {
 
 // Деревенский дом: стены, двускатная крыша с коньком и труба.
 function drawHouse(obstacle) {
+  if (game.map.theme.style === "desert") {
+    drawAdobe(obstacle);
+    return;
+  }
   const { x, y, w, h } = obstacle;
   const tone = obstacle.tone || 0;
   const roof = tone < 0.34 ? "#b5523f" : tone < 0.67 ? "#5d7396" : "#7c6a4a";
@@ -795,6 +1080,31 @@ function drawHouse(obstacle) {
   ctx.strokeRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
 }
 
+// Глинобитный дом пустыни: плоская крыша с бортиком, люк и бочка с водой.
+function drawAdobe(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const tone = obstacle.tone || 0;
+  const wall = tone < 0.5 ? "#d9a86c" : "#cf9a62";
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 7, y + 10, w, h);
+  toonRect(x, y, w, h, 6, wall);
+  ctx.fillStyle = "rgba(120,70,30,.25)";
+  ctx.fillRect(x + 7, y + 7, w - 14, h - 14);
+  ctx.fillStyle = tone < 0.5 ? "#e8bf86" : "#e0b47c";
+  ctx.fillRect(x + 9, y + 9, w - 18, h - 18);
+  toonRect(x + w * 0.18, y + h * 0.22, 16, 14, 2, "#8a5a32", 2);
+  toonCircle(x + w * 0.75, y + h * 0.66, 7, "#6c8fa8", 2.5);
+  ctx.fillStyle = "rgba(255,255,255,.3)";
+  ctx.fillRect(x + 4, y + 3, w - 8, 3);
+  if (tone > 0.3) {
+    // Навес из ткани
+    ctx.fillStyle = tone > 0.65 ? "#c8504a" : "#4a7ea8";
+    ctx.fillRect(x + w * 0.45, y + h - 6, w * 0.4, 10);
+    ctx.fillStyle = "rgba(255,255,255,.25)";
+    for (let stripe = 0; stripe < 4; stripe += 1) ctx.fillRect(x + w * 0.45 + stripe * w * 0.1, y + h - 6, w * 0.05, 10);
+  }
+}
+
 function drawCrate(obstacle) {
   const { x, y, w, h } = obstacle;
   const ratio = obstacle.health / COVER_MAX_HEALTH;
@@ -835,7 +1145,15 @@ function drawWalls(camera) {
   const trees = [];
   for (const obstacle of game.obstacles) {
     if (obstacle.x > right || obstacle.y > bottom || obstacle.x + obstacle.w < left || obstacle.y + obstacle.h < top) continue;
-    if (obstacle.owner || obstacle.kind === "water") continue;
+    if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff") continue;
+    if (obstacle.kind === "cactus") {
+      drawCactus(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "palm") {
+      trees.push(obstacle);
+      continue;
+    }
     if (obstacle.kind === "house") {
       drawHouse(obstacle);
       continue;
@@ -908,7 +1226,10 @@ function drawWalls(camera) {
 }
 
 function drawTrees(trees) {
-  for (const tree of trees) drawTree(tree);
+  for (const tree of trees) {
+    if (tree.kind === "palm") drawPalm(tree);
+    else drawTree(tree);
+  }
 }
 
 // --- Флаги, точки, бонусы ---
@@ -1113,8 +1434,24 @@ function drawActor(actor) {
     drawDepot(actor);
     return;
   }
-  if (actor.kind === "truck") {
+  if (actor.kind === "truck" || actor.kind === "oreTruck") {
     drawTruck(actor);
+    return;
+  }
+  if (actor.kind === "drill") {
+    drawDrill(actor);
+    return;
+  }
+  if (actor.kind === "generator") {
+    drawGenerator(actor);
+    return;
+  }
+  if (actor.kind === "radio") {
+    drawRadio(actor);
+    return;
+  }
+  if (actor.kind === "fort") {
+    drawFort(actor);
     return;
   }
   const palette = actor.palette;
@@ -1338,7 +1675,59 @@ function drawBurning(actor) {
 }
 
 // Склад: деревянный амбар с крышей.
+function depotStyle(actor) {
+  if (actor.style) return actor.style;
+  const depot = game.mission && game.mission.def.objective && game.mission.def.objective.depot;
+  return depot && depot.style ? depot.style : "depot";
+}
+
+// Насос у оазиса: будка из жести, колесо с лопастями и труба к воде.
+function drawPump(actor) {
+  const w = actor.width;
+  const h = actor.height;
+  const x = actor.x - w / 2;
+  const y = actor.y - h / 2;
+  const flashing = actor.hitFlash > 0;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 6, y + 9, w, h);
+  toonRect(actor.x - 10, y - 70, 20, 74, 4, flashing ? "#ffffff" : "#7f8c96", 3);
+  toonRect(x, y, w, h, 6, flashing ? "#ffffff" : "#8fa3ad", 4);
+  ctx.save();
+  toonPath(x, y, w, h, 6);
+  ctx.clip();
+  ctx.strokeStyle = "rgba(40,60,70,.35)";
+  ctx.lineWidth = 2;
+  for (let offset = 10; offset < h; offset += 10) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + offset);
+    ctx.lineTo(x + w, y + offset);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(255,255,255,.25)";
+  ctx.fillRect(x, y, w, 5);
+  ctx.restore();
+  // Колесо крутится, пока насос цел
+  const wheelX = x + w * 0.28;
+  const wheelY = actor.y;
+  toonCircle(wheelX, wheelY, 20, flashing ? "#ffffff" : "#c8924f", 3);
+  ctx.strokeStyle = "#6b4423";
+  ctx.lineWidth = 3;
+  for (let index = 0; index < 4; index += 1) {
+    const angle = game.elapsed * 2 + index * Math.PI / 4;
+    ctx.beginPath();
+    ctx.moveTo(wheelX - Math.cos(angle) * 17, wheelY - Math.sin(angle) * 17);
+    ctx.lineTo(wheelX + Math.cos(angle) * 17, wheelY + Math.sin(angle) * 17);
+    ctx.stroke();
+  }
+  toonCircle(wheelX, wheelY, 5, "#4b4f57", 2);
+  toonRect(x + w * 0.58, y + h * 0.25, w * 0.3, h * 0.5, 4, "#6c8fa8", 2.5);
+}
+
 function drawDepot(actor) {
+  if (depotStyle(actor) === "pump") {
+    drawPump(actor);
+    return;
+  }
   const w = actor.width;
   const h = actor.height;
   const x = actor.x - w / 2;
@@ -1386,6 +1775,208 @@ function drawDepot(actor) {
   toonRect(actor.x - 14, y + h * 0.66, 28, h * 0.34 - 2, 3, "#6b4423", 2.5);
 }
 
+// Буровая вышка: квадратное основание, решётчатая башня и вращающийся бур в центре.
+function drawDrill(actor) {
+  const w = actor.width;
+  const h = actor.height;
+  const x = actor.x - w / 2;
+  const y = actor.y - h / 2;
+  const flashing = actor.hitFlash > 0;
+  const metal = flashing ? "#ffffff" : "#6f6a66";
+  ctx.fillStyle = "rgba(0,0,0,.32)";
+  ctx.fillRect(x + 8, y + 12, w, h);
+  toonRect(x, y, w, h, 5, metal, 4);
+  ctx.strokeStyle = flashing ? "#ffffff" : "#d9c38a";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x + 6, y + 6);
+  ctx.lineTo(x + w - 6, y + h - 6);
+  ctx.moveTo(x + w - 6, y + 6);
+  ctx.lineTo(x + 6, y + h - 6);
+  ctx.stroke();
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+  // Полосы «осторожно» по краю
+  ctx.save();
+  toonPath(x, y, w, h, 5);
+  ctx.clip();
+  ctx.fillStyle = "#e8b83c";
+  for (let offset = -h; offset < w; offset += 14) {
+    ctx.beginPath();
+    ctx.moveTo(x + offset, y + h);
+    ctx.lineTo(x + offset + 7, y + h);
+    ctx.lineTo(x + offset + 7 + 6, y + h - 6);
+    ctx.lineTo(x + offset + 6, y + h - 6);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(game.elapsed * 4);
+  toonCircle(0, 0, 13, flashing ? "#ffffff" : actor.palette.color, 3);
+  for (let index = 0; index < 3; index += 1) {
+    ctx.rotate(Math.PI * 2 / 3);
+    toonRect(4, -3, 12, 6, 2, "#c9ccd2", 2);
+  }
+  ctx.restore();
+  toonCircle(actor.x, actor.y, 4, TOON_OUTLINE, 0);
+}
+
+// Генератор купола: бочка с катушкой, светится и пускает луч к форту.
+function drawGenerator(actor) {
+  const flashing = actor.hitFlash > 0;
+  const pulse = 0.5 + Math.sin(game.elapsed * 6 + actor.x) * 0.5;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.beginPath();
+  ctx.ellipse(actor.x + 6, actor.y + 9, 30, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonRect(actor.x - 26, actor.y - 26, 52, 52, 10, flashing ? "#ffffff" : "#4d5562", 4);
+  toonCircle(actor.x, actor.y, 17, flashing ? "#ffffff" : "#2f3640", 3);
+  ctx.fillStyle = "rgba(120,220,255," + (0.5 + pulse * 0.5) + ")";
+  ctx.beginPath();
+  ctx.arc(actor.x, actor.y, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#ffd15f";
+  ctx.lineWidth = 2.5;
+  for (let ring = 0; ring < 3; ring += 1) {
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, 6 + ring * 4, ring + game.elapsed * 3, ring + game.elapsed * 3 + Math.PI);
+    ctx.stroke();
+  }
+  for (const [cx, cy] of [[-19, -19], [19, -19], [-19, 19], [19, 19]]) toonCircle(actor.x + cx, actor.y + cy, 3.5, actor.palette.color, 2);
+}
+
+// Лучи от генераторов к форту: пока они горят, форт под куполом.
+function drawDomeLinks() {
+  const fort = game.boss;
+  if (!fort || !fort.alive || fort.kind !== "fort") return;
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const actor of game.actors) {
+    if (!actor.alive || actor.kind !== "generator") continue;
+    const dx = fort.x - actor.x;
+    const dy = fort.y - actor.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const nx = -dy / length;
+    const ny = dx / length;
+    ctx.strokeStyle = "rgba(120,220,255,.25)";
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(actor.x, actor.y);
+    ctx.lineTo(fort.x, fort.y);
+    ctx.stroke();
+    // Ломаная «молния» вдоль луча
+    ctx.strokeStyle = "rgba(200,245,255,.85)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(actor.x, actor.y);
+    const steps = Math.max(4, Math.floor(length / 40));
+    const seed = Math.floor(game.elapsed * 14);
+    for (let step = 1; step < steps; step += 1) {
+      const t = step / steps;
+      const jitter = Math.sin(seed * 12.9898 + step * 78.233) * 9;
+      ctx.lineTo(actor.x + dx * t + nx * jitter, actor.y + dy * t + ny * jitter);
+    }
+    ctx.lineTo(fort.x, fort.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Форт «Наковальня»: восьмиугольный бастион, большая башня со спаренными стволами, люки миномётов.
+function drawFort(actor) {
+  const r = actor.radius;
+  const flashing = actor.hitFlash > 0;
+  const palette = actor.palette;
+  const state = actor.bossState || {};
+  const octagon = (radius) => {
+    ctx.beginPath();
+    for (let index = 0; index < 8; index += 1) {
+      const angle = Math.PI / 8 + index * Math.PI / 4;
+      const px = actor.x + Math.cos(angle) * radius;
+      const py = actor.y + Math.sin(angle) * radius;
+      if (index) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.translate(8, 12);
+  octagon(r * 1.12);
+  ctx.fillStyle = "rgba(0,0,0,.32)";
+  ctx.fill();
+  ctx.restore();
+  octagon(r * 1.12);
+  ctx.fillStyle = flashing ? "#ffffff" : "#8c6a4c";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  octagon(r * 0.92);
+  ctx.fillStyle = flashing ? "#ffffff" : "#a88360";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  // Люки миномётов по кругу
+  for (let index = 0; index < 4; index += 1) {
+    const angle = Math.PI / 4 + index * Math.PI / 2;
+    const hx = actor.x + Math.cos(angle) * r * 0.68;
+    const hy = actor.y + Math.sin(angle) * r * 0.68;
+    toonCircle(hx, hy, 9, "#4b4f57", 2.5);
+    toonCircle(hx, hy, 4.5, state.mode === "barrage" ? "#ff8a4f" : "#2a2e36", 0);
+  }
+  // Заряд кольца: светится перед выстрелом
+  if (state.mode === "ringCharge" || state.mode === "ring") {
+    ctx.save();
+    ctx.globalAlpha = 0.35 + Math.sin(game.elapsed * 30) * 0.2;
+    ctx.strokeStyle = "#ff3b4e";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, r * 1.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Башня
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
+  const recoil = (actor.recoil || 0) * 6;
+  for (const y of [-12, 6]) toonRect(10 - recoil, y, r * 0.95, 8, 3, flashing ? "#ffffff" : palette.dark);
+  toonRect(r * 0.85 - recoil, -15, 10, 31, 3, TOON_OUTLINE, 0);
+  toonCircle(0, 0, r * 0.45, flashing ? "#ffffff" : palette.color, 4);
+  if (!flashing) {
+    toonCircle(-r * 0.12, -r * 0.12, r * 0.18, palette.light, 0);
+    toonCircle(0, 0, r * 0.12, palette.dark, 0);
+  }
+  ctx.restore();
+  // Купол
+  if (actor.domed) {
+    const pulse = 0.5 + Math.sin(game.elapsed * 4) * 0.5;
+    ctx.save();
+    const gradient = ctx.createRadialGradient(actor.x, actor.y, r * 0.6, actor.x, actor.y, r * 1.45);
+    gradient.addColorStop(0, "rgba(120,220,255,0)");
+    gradient.addColorStop(0.8, "rgba(120,220,255," + (0.18 + pulse * 0.08) + ")");
+    gradient.addColorStop(1, "rgba(180,240,255,.45)");
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, r * 1.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(200,245,255,.8)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(200,245,255,.3)";
+    ctx.lineWidth = 1.5;
+    for (let index = 0; index < 6; index += 1) {
+      const angle = index * Math.PI / 3 + game.elapsed * 0.3;
+      ctx.beginPath();
+      ctx.ellipse(actor.x, actor.y, r * 1.45, r * 0.5, angle, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 // Грузовик: кабина и кузов с бочками, поворачивается по ходу движения.
 function drawTruck(actor) {
   const flashing = actor.hitFlash > 0;
@@ -1400,8 +1991,18 @@ function drawTruck(actor) {
     toonRect(wheelX - 7, -20, 14, 8, 3, "#2e3342", 2.5);
     toonRect(wheelX - 7, 12, 14, 8, 3, "#2e3342", 2.5);
   }
-  toonRect(-30, -15, 42, 30, 5, flashing ? "#ffffff" : "#8a6a44");
-  for (const [bx, by] of [[-20, -6], [-20, 6], [-6, -6], [-6, 6]]) toonCircle(bx, by, 5.5, flashing ? "#ffffff" : "#d0534a", 2);
+  if (actor.kind === "oreTruck") {
+    // Вагонетка с рудой: серо-рыжие глыбы горкой
+    toonRect(-30, -15, 42, 30, 5, flashing ? "#ffffff" : "#5d6168");
+    if (!flashing) {
+      for (const [bx, by, size, color] of [[-21, -6, 6, "#8a5a3a"], [-11, 5, 7, "#a46b42"], [-4, -5, 6, "#6f7680"], [-20, 7, 5, "#c48a54"], [-11, -4, 5, "#9b9fa6"]]) {
+        toonCircle(bx, by, size, color, 2);
+      }
+    }
+  } else {
+    toonRect(-30, -15, 42, 30, 5, flashing ? "#ffffff" : "#8a6a44");
+    for (const [bx, by] of [[-20, -6], [-20, 6], [-6, -6], [-6, 6]]) toonCircle(bx, by, 5.5, flashing ? "#ffffff" : "#d0534a", 2);
+  }
   toonRect(13, -14, 20, 28, 6, flashing ? "#ffffff" : palette.color);
   if (!flashing) {
     toonRect(23, -10, 7, 20, 2, "#bfeaff", 2);
@@ -1410,20 +2011,153 @@ function drawTruck(actor) {
   ctx.restore();
 }
 
+// --- Доп. задания: вещи на земле, подбитый союзник, радиовышка ---
+function drawSideItems() {
+  for (const [kind, x, y] of game.sideItems) {
+    const bob = Math.sin(game.elapsed * 3 + x) * 2;
+    // Мягкое оранжевое свечение, чтобы вещь было видно среди травы и песка
+    const glow = 0.25 + Math.sin(game.elapsed * 4 + y) * 0.1;
+    ctx.fillStyle = "rgba(255,179,71," + glow + ")";
+    ctx.beginPath();
+    ctx.arc(x, y, kind === "wreck" ? 58 : 40, 0, Math.PI * 2);
+    ctx.fill();
+    // Расходящееся кольцо — видно издалека
+    const ring = (game.elapsed * 0.7 + x * 0.001) % 1;
+    ctx.strokeStyle = "rgba(255,179,71," + (0.7 * (1 - ring)) + ")";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 30 + ring * 50, 0, Math.PI * 2);
+    ctx.stroke();
+    if (kind === "wreck") {
+      drawWreck(x, y);
+      continue;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1.4, 1.4);
+    ctx.translate(-x, -y);
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.beginPath();
+    ctx.ellipse(x + 3, y + 15, 17, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (kind === "barrel" || kind === "canister") {
+      const body = kind === "barrel" ? "#c8423a" : "#3f8fd0";
+      toonRect(x - 11, y - 16 + bob, 22, 30, 6, body);
+      ctx.fillStyle = "rgba(255,255,255,.35)";
+      ctx.fillRect(x - 7, y - 12 + bob, 4, 22);
+      toonRect(x - 11, y - 6 + bob, 22, 4, 1, "#2a2f3a", 0);
+      toonRect(x - 4, y - 21 + bob, 8, 6, 2, "#d9dde4", 2);
+      if (kind === "canister") toonText("~", x + 2, y + 10 + bob, 13, "#ffffff", 900);
+    } else if (kind === "parts") {
+      toonRect(x - 15, y - 12 + bob, 30, 24, 5, "#7a828c");
+      ctx.save();
+      ctx.translate(x, y + bob);
+      ctx.rotate(game.elapsed);
+      toonCircle(0, 0, 8, "#e8b83c", 2.5);
+      for (let index = 0; index < 6; index += 1) {
+        ctx.rotate(Math.PI / 3);
+        toonRect(6, -2.5, 6, 5, 1, "#e8b83c", 2);
+      }
+      ctx.restore();
+      toonCircle(x, y + bob, 3, TOON_OUTLINE, 0);
+    } else {
+      // Ящик тайника (cache) или патронный ящик (crate)
+      const big = kind === "cache";
+      const w = big ? 40 : 30;
+      const h = big ? 30 : 24;
+      toonRect(x - w / 2, y - h / 2 + bob, w, h, 4, big ? "#8a5a2c" : "#6d7a44");
+      toonRect(x - w / 2, y - h / 2 + bob, w, 8, 3, big ? "#a8733c" : "#86955a", 2);
+      toonRect(x - 4, y - h / 2 + 3 + bob, 8, 10, 2, "#e8c35a", 2);
+      if (!big) toonText("•••", x, y + 9 + bob, 12, "#e8c35a", 900);
+    }
+    ctx.restore();
+    toonText("◆", x, y - 36 + bob * 2, 20, "#ffb347", 900);
+  }
+}
+
+// Подбитый танк союзника: стоит наискосок, дымит и просит помощи.
+function drawWreck(x, y) {
+  const palette = PALETTE[0];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1.2, 1.2);
+  ctx.rotate(-0.5);
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  toonPath(-22, -14, 50, 34, 8);
+  ctx.fill();
+  toonRect(-26, -20, 52, 10, 4, "#2e3342", 2.5);
+  toonRect(-26, 10, 52, 10, 4, "#2e3342", 2.5);
+  toonRect(-24, -14, 48, 28, 7, "#5d6470");
+  toonRect(-18, -10, 30, 20, 5, palette.color, 2.5);
+  toonCircle(-2, 0, 10, palette.dark, 2.5);
+  toonRect(6, -3, 22, 6, 2, "#5d6470", 2.5);
+  ctx.restore();
+  // Дымок
+  for (let index = 0; index < 3; index += 1) {
+    const phase = (game.elapsed * 0.6 + index / 3) % 1;
+    ctx.fillStyle = "rgba(70,70,76," + (0.45 * (1 - phase)) + ")";
+    ctx.beginPath();
+    ctx.arc(x - 4 + Math.sin(phase * 6 + index) * 6, y - 10 - phase * 46, 7 + phase * 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const pulse = 1 + Math.sin(game.elapsed * 5) * 0.08;
+  toonRect(x - 22 * pulse, y - 58, 44 * pulse, 20, 8, "#ffb347", 3);
+  toonText("SOS", x, y - 43, 14, "#ffffff", 900);
+}
+
+// Радиовышка врага: решётчатая мачта на бетонной плите, мигает огонёк.
+function drawRadio(actor) {
+  const w = actor.width;
+  const h = actor.height;
+  const flashing = actor.hitFlash > 0;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(actor.x - w / 2 + 8, actor.y - h / 2 + 10, w, h);
+  toonRect(actor.x - w / 2, actor.y - h / 2, w, h, 6, flashing ? "#ffffff" : "#6a6e78", 4);
+  ctx.strokeStyle = flashing ? "#ffffff" : "#c9ccd2";
+  ctx.lineWidth = 3;
+  const top = actor.y - h / 2 - 34;
+  ctx.beginPath();
+  ctx.moveTo(actor.x - 16, actor.y + 12);
+  ctx.lineTo(actor.x, top);
+  ctx.lineTo(actor.x + 16, actor.y + 12);
+  for (let step = 0; step < 4; step += 1) {
+    const ty = actor.y + 12 - (step + 1) * (actor.y + 12 - top) / 5;
+    const half = 16 * (1 - (step + 1) / 5);
+    ctx.moveTo(actor.x - half, ty);
+    ctx.lineTo(actor.x + half, ty + 8);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Волны радиосигнала
+  const wave = (game.elapsed * 0.9) % 1;
+  ctx.strokeStyle = "rgba(255,120,120," + (1 - wave) + ")";
+  ctx.lineWidth = 2.5;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(actor.x, top, 10 + wave * 22, side < 0 ? Math.PI * 0.75 : -Math.PI * 0.25, side < 0 ? Math.PI * 1.25 : Math.PI * 0.25);
+    ctx.stroke();
+  }
+  toonCircle(actor.x, top, 5, Math.sin(game.elapsed * 6) > 0 ? "#ff5d6a" : "#7a2a30", 2);
+}
+
 // Полоски здоровья и имена рисуются поверх крон деревьев.
 function drawActorLabels() {
   for (const actor of game.actors) {
     if (!actor.alive) continue;
-    const top = actor.kind === "depot" ? actor.y - actor.height / 2 : actor.y - actor.radius;
+    const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio";
+    const big = actor.kind === "boss" || actor.kind === "fort";
+    const top = building ? actor.y - actor.height / 2 : actor.kind === "fort" ? actor.y - actor.radius * 1.2 : actor.y - actor.radius;
     const segments = Math.min(actor.maxHealth, 10);
-    const width = actor.kind === "boss" ? 0 : actor.kind === "depot" || actor.kind === "truck" ? 70 : 46;
+    const width = big ? 0 : building || actor.kind === "truck" || actor.kind === "oreTruck" ? 70 : actor.kind === "generator" ? 56 : 46;
     if (width) {
       toonMeter(actor.x - width / 2, top - 21, width, 8, actor.health / actor.maxHealth,
         actor.health / actor.maxHealth <= 0.25 ? "#ff5d6a" : "#6ee59f", segments);
     }
     const label = actor.name + (actor.buffs.damage > 0 ? " ×2" : "") + (actor.buffs.speed > 0 ? " »" : "");
-    toonText(label, actor.x, top - (width ? 28 : 12), actor.kind === "boss" ? 20 : 15,
-      actor === game.player ? "#fff6c8" : actor.kind === "boss" ? "#e3d4ff" : "#ffffff");
+    toonText(label, actor.x, top - (width ? 28 : 12), big ? 20 : 15,
+      actor === game.player ? "#fff6c8" : big ? "#e3d4ff" : actor.ace ? "#ffb347" : "#ffffff");
     if (actor === game.player) {
       const weapon = weaponOf(actor);
       const reloading = actor.reloadTimer > 0;
@@ -1467,8 +2201,8 @@ function drawBossBar() {
   const height = 14 * cssUnit;
   const x = viewW / 2 - width / 2;
   const y = viewH - 34 * cssUnit;
-  toonMeter(x, y, width, height, boss.health / boss.maxHealth, "#b28cff", 10);
-  toonText(boss.name.toUpperCase(), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, "#e3d4ff", 900);
+  toonMeter(x, y, width, height, boss.health / boss.maxHealth, boss.domed ? "#7fd8ff" : "#b28cff", 10);
+  toonText(boss.name.toUpperCase() + (boss.domed ? " · КУПОЛ" : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, boss.domed ? "#bfefff" : "#e3d4ff", 900);
 }
 
 // --- Мини-карта: только если карта не помещается на экран ---
@@ -1513,7 +2247,9 @@ function minimapBase(map, width, height) {
   }
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
-    g.fillStyle = obstacle.kind === "tree" ? "#1f4a27" : obstacle.kind === "house" ? "#c47a58" : obstacle.destructible ? "#a87a42" : obstacle.owner ? "#d0534a" : "#9aa3ad";
+    g.fillStyle = obstacle.kind === "tree" || obstacle.kind === "palm" ? "#1f4a27" : obstacle.kind === "cactus" ? "#4f7a44"
+      : obstacle.kind === "cliff" ? "#8a5030" : obstacle.kind === "house" ? "#c47a58" : obstacle.destructible ? "#a87a42"
+        : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }
   return minimapCache;
@@ -1540,14 +2276,36 @@ function drawMinimap(camera) {
     ctx.fill();
   };
   for (const zone of game.zones) dot(zone.x, zone.y, 5, "#fff6c8");
+  // Доп. задания — оранжевые ромбики
+  for (const marker of game.markers) {
+    if (!marker.side) continue;
+    const mx = x + marker.x * scale;
+    const my = y + marker.y * scale;
+    const r = 4.5 * cssUnit;
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r);
+    ctx.lineTo(mx + r, my);
+    ctx.lineTo(mx, my + r);
+    ctx.lineTo(mx - r, my);
+    ctx.closePath();
+    ctx.fillStyle = marker.color;
+    ctx.fill();
+    ctx.lineWidth = 1.5 * cssUnit;
+    ctx.strokeStyle = "#151722";
+    ctx.stroke();
+  }
   for (const point of game.points) dot(point.x, point.y, 5, point.owner >= 0 ? game.teams[point.owner].palette.color : "#d9e2e0");
   for (const flag of game.flags) {
     const position = flag.state === "carried" && flag.carrier ? flag.carrier : flag;
     dot(position.x, position.y, 4.5, game.teams[flag.team].palette.flag);
   }
+  // В буре враги на мини-карте видны только рядом
+  const stormSight = game.storm > 0.4 ? 420 : Infinity;
   for (const actor of game.actors) {
     if (!actor.alive || actor === game.player) continue;
-    dot(actor.x, actor.y, actor.kind === "boss" ? 5 : actor.kind === "depot" || actor.kind === "truck" ? 4.5 : 3, actor.palette.color);
+    if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight) continue;
+    const size = actor.kind === "fort" ? 6 : actor.kind === "boss" ? 5 : actor.kind === "tank" || actor.kind === "turret" ? 3 : 4.5;
+    dot(actor.x, actor.y, size, actor.palette.color);
   }
   if (game.player.alive) {
     dot(game.player.x, game.player.y, 4.5, "#151722");
@@ -1863,6 +2621,40 @@ function drawRespawnCountdown() {
   toonText("ВОЗВРАЩЕНИЕ В БОЙ", centerX, centerY + 100, 26, "#a9d8ff");
 }
 
+// Песчаная буря: рыжая мгла, чистый круг вокруг своего танка и летящий песок.
+function drawStorm(camera) {
+  const storm = game.storm || 0;
+  if (storm <= 0.01) return;
+  const player = game.player;
+  const px = (player.x - camera.x) * camera.zoom;
+  const py = (player.y - camera.y) * camera.zoom;
+  const inner = 250 * camera.zoom;
+  const outer = (560 - storm * 120) * camera.zoom;
+  const gradient = ctx.createRadialGradient(px, py, inner, px, py, outer);
+  gradient.addColorStop(0, "rgba(198,140,78," + (0.12 * storm) + ")");
+  gradient.addColorStop(1, "rgba(176,118,62," + (0.92 * storm) + ")");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, viewW, viewH);
+  // Летящий песок: штрихи слева направо, чуть вниз
+  ctx.save();
+  ctx.lineCap = "round";
+  const count = 90;
+  for (let index = 0; index < count; index += 1) {
+    const speed = 500 + (index * 37 % 100) * 6;
+    const span = viewW + 300;
+    const x = ((index * 211.7 + game.elapsed * speed) % span) - 150;
+    const y = ((index * 97.3 + game.elapsed * speed * 0.18) % (viewH + 100)) - 50;
+    const length = (30 + index % 5 * 14) * cssUnit;
+    ctx.strokeStyle = "rgba(255,226,180," + (0.18 + (index % 3) * 0.08) * storm + ")";
+    ctx.lineWidth = (1 + index % 3) * cssUnit;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + length, y + length * 0.18);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawLowHealth() {
   const player = game.player;
   if (!player || !player.alive || player.health > 1) return;
@@ -1891,6 +2683,7 @@ export function draw() {
   drawPoints();
   for (const flag of game.flags) drawFlagBase(flag);
   drawPickups();
+  drawSideItems();
   const trees = drawWalls(camera);
   for (const flag of game.flags) {
     if (flag.state !== "carried") drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
@@ -1904,6 +2697,7 @@ export function draw() {
   drawGuardian();
   drawDiamond();
   drawBossTelegraph();
+  drawDomeLinks();
   for (const actor of game.actors) drawActor(actor);
   drawCompanion();
   drawTrees(trees);
@@ -1911,6 +2705,7 @@ export function draw() {
   drawActorLabels();
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  drawStorm(camera);
   drawLowHealth();
   drawOffscreenIndicators(camera);
   drawMinimap(camera);

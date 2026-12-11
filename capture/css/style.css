@@ -1069,16 +1069,44 @@ kbd {
 
 .world-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
   margin: 0 0 8px;
 }
 
 .world-title {
+  flex: 1;
   color: #e2eaf1;
   font-size: 15px;
   font-weight: 800;
+  text-align: center;
+}
+
+/* Листать миры: ‹ Мир 2 · Пустыня › */
+.world-nav {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 2px solid rgba(193, 214, 230, 0.2);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2eaf1;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.world-nav:hover:not(:disabled) {
+  border-color: #69c5ff;
+}
+
+.world-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .world-stars {
@@ -1463,6 +1491,13 @@ kbd {
   line-height: 1.1;
 }
 
+.mission-card-side {
+  color: #ffb347;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
 .mission-brief {
   margin: 10px 0 0;
   padding: 10px 12px;
@@ -1590,6 +1625,15 @@ kbd {
   border-color: rgba(255, 209, 95, 0.4);
   background: rgba(255, 209, 95, 0.08);
   color: #fff6c8;
+}
+
+.mission-stars li.side .mission-star {
+  color: #ffb347;
+}
+
+.mission-stars li.side.earned {
+  border-color: rgba(255, 179, 71, 0.45);
+  background: rgba(255, 179, 71, 0.09);
 }
 
 .mission-star {

@@ -536,6 +536,15 @@ export function updateBullets(dt) {
 // quiet — частый мелкий урон (огонь, горение): цифру показываем, когда наберётся 0.5, без звона на каждый тик.
 export function damageActor(victim, amount, attacker, direction, knockback = 0, quiet = false) {
   if (!victim.alive || amount <= 0) return;
+  // Купол босса (его держат генераторы): урон не проходит.
+  if (victim.domed) {
+    if (!quiet) {
+      sparks(victim.x + (Math.random() - 0.5) * victim.radius, victim.y + (Math.random() - 0.5) * victim.radius, "#9fe3ff", 4, 160);
+      if (Math.random() < 0.3) playSound("shieldHit", victim);
+    }
+    if (attacker && attacker !== victim) victim.lastAttacker = attacker;
+    return;
+  }
   if (victim.damageScale) amount *= victim.damageScale;
   if (victim.invulnerable > 0) {
     if (!quiet) sparks(victim.x, victim.y, "#ffffff", 3);

@@ -37,16 +37,21 @@ export function createBrain(difficultyId, index) {
 }
 
 // overWalls — миномёт: цель не обязательно видеть, мина летит над стенами.
+// В песчаную бурю (game.storm) видно только ближних.
+export const STORM_SIGHT = 380;
+
 function pickEnemy(actor, range, overWalls = false) {
   let best = null;
   let bestScore = Infinity;
+  if (game.storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - game.storm) * 400);
   for (const other of game.actors) {
     if (!other.alive || other.team === actor.team) continue;
     const distance = Math.hypot(other.x - actor.x, other.y - actor.y);
     if (distance > range) continue;
     if (overWalls ? distance > range * 0.7 && !hasLineOfFire(actor, other) : !hasLineOfFire(actor, other)) continue;
     // Носителя флага и тех, кто стреляет в нас, бьём в первую очередь.
-    const score = distance - (other.carrying ? 250 : 0) - (actor.lastAttacker === other ? 120 : 0) + (other.invulnerable > 0 ? 300 : 0);
+    const score = distance - (other.carrying ? 250 : 0) - (actor.lastAttacker === other ? 120 : 0) + (other.invulnerable > 0 ? 300 : 0) +
+      (other.domed ? 600 : 0);
     if (score < bestScore) {
       best = other;
       bestScore = score;

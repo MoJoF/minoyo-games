@@ -197,6 +197,11 @@ const SOUNDS = {
     noise(out, { duration: 0.04, volume: 0.35, filter: "bandpass", from: 1800, q: 3, delay: 0.13 });
     tone(out, { type: "square", from: 300, duration: 0.03, volume: 0.04, delay: 0.13 });
   },
+  // Порыв ветра перед бурей: длинный шум, фильтр гуляет вверх-вниз.
+  wind(out) {
+    noise(out, { duration: 2.4, volume: 0.35, filter: "bandpass", from: 300, to: 900, q: 0.8, attack: 0.6 });
+    noise(out, { duration: 1.8, volume: 0.25, filter: "bandpass", from: 1200, to: 500, q: 1.2, delay: 0.5, attack: 0.4 });
+  },
   // --- Модули ---
   dash(out) {
     noise(out, { duration: 0.22, volume: 0.4, filter: "bandpass", from: 600, to: 2400, q: 1.5 });

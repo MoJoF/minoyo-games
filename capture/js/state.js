@@ -15,6 +15,7 @@ export const game = {
   scores: [],
   bullets: [],
   mines: [], // мины-модули на земле
+  storm: 0, // песчаная буря 0…1 (кампания, мир «Пустыня»)
   beams: [],
   effects: [],
   flags: [],
@@ -34,6 +35,7 @@ export const game = {
   mission: null, // состояние миссии кампании
   zones: [], // круги-цели на земле
   markers: [], // стрелки у края экрана
+  sideItems: [], // вещи доп. заданий на земле: [вид, x, y]
   boss: null
 };
 
@@ -50,6 +52,7 @@ export function resetGameState() {
     scores: [],
     bullets: [],
     mines: [],
+    storm: 0,
     beams: [],
     effects: [],
     flags: [],
@@ -68,6 +71,7 @@ export function resetGameState() {
   mission: null, // состояние миссии кампании
   zones: [], // круги-цели на земле
   markers: [], // стрелки у края экрана
+  sideItems: [], // вещи доп. заданий на земле: [вид, x, y]
   boss: null
   });
   game.obstacleVersion += 1;

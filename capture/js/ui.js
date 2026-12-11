@@ -7,6 +7,7 @@ import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS } from "./modules.js";
 import { MISSIONS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
+import { loadSideProgress, sideDoneCount } from "./sidequests.js";
 import * as net from "./net.js";
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +35,8 @@ export const dom = {
   menuTabs: [...document.querySelectorAll(".menu-tab")],
   campaignPanel: $("campaignPanel"),
   worldTitle: $("worldTitle"),
+  worldPrev: $("worldPrev"),
+  worldNext: $("worldNext"),
   worldStars: $("worldStars"),
   missionList: $("missionList"),
   missionBrief: $("missionBrief"),
@@ -228,6 +231,9 @@ export function initMenu() {
       if (!net.isGuest()) setMenuTab(tab.dataset.tab);
     });
   }
+  const currentWorld = () => viewWorld ?? worldOfMission(selectedMission);
+  dom.worldPrev.addEventListener("click", () => showWorld(currentWorld() - 1));
+  dom.worldNext.addEventListener("click", () => showWorld(currentWorld() + 1));
   dom.modeSelect.addEventListener("change", () => {
     refreshMenuDetails();
     renderSquad();
@@ -434,7 +440,10 @@ export function applyRoomSettings(room) {
   if (!room || room.host === room.you) return;
   const settings = room.settings || {};
   if (settings.tab === "campaign" || settings.tab === "versus") menuTab = settings.tab;
-  if (MISSIONS.some((mission) => mission.id === settings.mission)) selectedMission = settings.mission;
+  if (MISSIONS.some((mission) => mission.id === settings.mission)) {
+    selectedMission = settings.mission;
+    viewWorld = null;
+  }
   if (MODES[settings.mode]) dom.modeSelect.value = settings.mode;
   // Условия победы хоста — отдельно от своих сохранённых.
   roomGoals = settings.goals && MODES[settings.mode] ? { mode: settings.mode, goals: settings.goals } : null;
@@ -670,12 +679,35 @@ function squadNote(room, campaign) {
 // --- Кампания в меню ---
 const starText = (count) => "★".repeat(count) + "☆".repeat(3 - count);
 
+// Какой мир открыт в меню: по умолчанию тот, где выбранная миссия.
+let viewWorld = null;
+
+function worldOfMission(missionId) {
+  return Math.max(0, WORLDS.findIndex((world) => world.missions.some((mission) => mission.id === missionId)));
+}
+
+function showWorld(index) {
+  viewWorld = Math.max(0, Math.min(WORLDS.length - 1, index));
+  const progress = loadProgress();
+  // Выбираем последнюю открытую миссию этого мира, если такая есть.
+  const open = WORLDS[viewWorld].missions.filter((mission) => isMissionUnlocked(mission.id, progress));
+  if (open.length && !net.isGuest()) selectedMission = open[open.length - 1].id;
+  renderCampaign();
+}
+
 function renderCampaign() {
   const progress = loadProgress();
-  const world = WORLDS[0];
+  const worldIndex = viewWorld ?? worldOfMission(selectedMission);
+  const world = WORLDS[worldIndex];
   const total = world.missions.reduce((sum, mission) => sum + (progress[mission.id] || 0), 0);
-  dom.worldTitle.textContent = "Мир 1 · " + world.title;
-  dom.worldStars.textContent = "★ " + total + " / " + world.missions.length * 3;
+  const locked = !isMissionUnlocked(world.missions[0].id, progress);
+  dom.worldTitle.textContent = "Мир " + (worldIndex + 1) + " · " + world.title + (locked ? " 🔒" : "");
+  dom.worldPrev.disabled = worldIndex === 0;
+  dom.worldNext.disabled = worldIndex === WORLDS.length - 1;
+  const sideProgress = loadSideProgress();
+  const sideTotal = world.missions.reduce((sum, mission) => sum + (mission.side || []).length, 0);
+  const sideDone = world.missions.reduce((sum, mission) => sum + sideDoneCount(mission, sideProgress), 0);
+  dom.worldStars.textContent = "★ " + total + " / " + world.missions.length * 3 + (sideTotal ? "   ◆ " + sideDone + " / " + sideTotal : "");
   dom.missionList.replaceChildren(...world.missions.map((mission, index) => {
     const unlocked = isMissionUnlocked(mission.id, progress);
     const card = document.createElement("button");
@@ -692,6 +724,13 @@ function renderCampaign() {
     const stars = document.createElement("span");
     stars.className = "mission-card-stars";
     stars.textContent = starText(progress[mission.id] || 0);
+    if ((mission.side || []).length && unlocked) {
+      // Доп. задания — рядом со звёздами, той же строкой
+      const side = document.createElement("span");
+      side.className = "mission-card-side";
+      side.textContent = " ◆ " + sideDoneCount(mission, sideProgress) + "/" + mission.side.length;
+      stars.append(side);
+    }
     card.append(number, title, stars);
     card.addEventListener("click", () => {
       selectedMission = mission.id;
@@ -705,7 +744,7 @@ function renderCampaign() {
   brief.textContent = mission.brief;
   const goals = document.createElement("p");
   goals.className = "mission-goals";
-  goals.textContent = starLabels(mission).map((label) => "★ " + label).join("   ");
+  goals.textContent = starLabels(mission).map((label) => "★ " + label).join("   ") + sideLine(mission);
   const title = document.createElement("strong");
   title.textContent = mission.title;
   const head = document.createElement("div");
@@ -720,7 +759,9 @@ function renderCampaign() {
     head.append(storyButton);
   }
   dom.missionBrief.replaceChildren(head, brief, goals);
-  dom.worldUpcoming.textContent = "Скоро: " + UPCOMING_WORLDS.join(", ") + ".";
+  dom.worldUpcoming.textContent = locked
+    ? "Мир откроется после победы над боссом прошлого мира. Скоро: " + UPCOMING_WORLDS.join(", ") + "."
+    : "Скоро: " + UPCOMING_WORLDS.join(", ") + ".";
   renderSquad();
 }
 
@@ -744,7 +785,7 @@ export function setMenuTab(tab) {
     dom.copy.textContent = guest
       ? "Ты в комнате друга: миссию и режим выбирает хост. Корпус и пушку выбери сам."
       : campaign
-        ? "Проходи миссии мира «Лес» по порядку. Нажми на миссию, чтобы узнать её историю."
+        ? "Проходи миссии по порядку, мир за миром. Нажми на миссию, чтобы узнать её историю."
         : "Выбери режим, корпус и пушку. Остальные места займут боты.";
     applyPrimary(campaign ? "Начать миссию" : "В бой");
   }
@@ -804,7 +845,10 @@ export function currentSquad() {
 }
 
 export function selectMission(missionId) {
-  if (MISSIONS.some((mission) => mission.id === missionId)) selectedMission = missionId;
+  if (MISSIONS.some((mission) => mission.id === missionId)) {
+    selectedMission = missionId;
+    viewWorld = null;
+  }
 }
 
 // --- Окна ---
@@ -861,13 +905,20 @@ function showMissionStory() {
   brief.textContent = mission.brief;
   const goals = document.createElement("p");
   goals.className = "mission-goals";
-  goals.textContent = starLabels(mission).map((text) => "★ " + text).join("   ");
+  goals.textContent = starLabels(mission).map((text) => "★ " + text).join("   ") + sideLine(mission);
   const team = document.createElement("p");
   team.className = "mission-squad";
   team.textContent = "Отряд: " + squadSummary();
   task.append(label, brief, goals, team);
   dom.missionStory.replaceChildren(...story, task);
   dom.primaryButton.focus({ preventScroll: true });
+}
+
+// Доп. задания в брифинге: сколько их и сколько уже сделано. Какие именно — узнаешь в бою.
+function sideLine(mission) {
+  const count = (mission.side || []).length;
+  if (!count) return "";
+  return "   ◆ Доп. задания: " + sideDoneCount(mission) + " из " + count + " (ищи на карте)";
 }
 
 export function showMenu() {
@@ -909,10 +960,21 @@ export function showMissionResult(info) {
     star.textContent = earned ? "★" : "☆";
     item.append(star, info.labels[index]);
     return item;
+  }), ...(info.side || []).map((quest) => {
+    const item = document.createElement("li");
+    item.className = "side" + (quest.done ? " earned" : "");
+    const mark = document.createElement("span");
+    mark.className = "mission-star";
+    mark.textContent = quest.done ? "◆" : "◇";
+    item.append(mark, quest.title + (quest.done ? " · " + quest.reward : ""));
+    return item;
   }));
   dom.missionAfter.textContent = info.storyAfter || "";
   dom.missionAfter.hidden = !info.storyAfter;
-  if (info.nextId) selectedMission = info.nextId;
+  if (info.nextId) {
+    selectedMission = info.nextId;
+    viewWorld = null;
+  }
 }
 
 export function showPause() {

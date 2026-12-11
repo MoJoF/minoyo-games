@@ -6,6 +6,7 @@ import { MISSIONS, MISSION_BY_ID } from "./missions.js";
 import { BOT_NAMES, createActor } from "./match.js";
 import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js";
 import { placeMine } from "./modules.js";
+import { createSideQuests, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, updateSideQuests } from "./sidequests.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
@@ -52,7 +53,10 @@ export const ENEMY_TYPES = {
   tesla: { name: "Разрядник", hull: "medium", weapon: "tesla", module: "shield" },             // молния по толпе, замедляет
   ricochet: { name: "Рикошетчик", hull: "light", weapon: "bouncer", module: "dash" },        // достаёт за углом в узких местах
   rocketTurret: { name: "Ракетная турель", hull: "heavy", weapon: "hornet", health: 6, turret: true, palette: 5 }, // резкий манёвр сбивает захват
-  boss: { name: "Дредноут", hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" }
+  boss: { name: "Дредноут", hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" },
+  // Пустыня
+  howitzer: { name: "Гаубица", hull: "heavy", weapon: "mortar", health: 6, turret: true, palette: 5 }, // бьёт навесом через скалы
+  fort: { name: "Наковальня", hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true }
 };
 
 // --- Прогресс: лучшие звёзды за миссию ---
@@ -74,7 +78,12 @@ export function saveStars(missionId, stars) {
   }
 }
 
+// ?unlock=all в адресе открывает все миссии всех миров (для проверки уровней). Звёзды не меняет и не сохраняется:
+// без параметра всё снова по прогрессу.
+const UNLOCK_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("unlock") === "all";
+
 export function isMissionUnlocked(missionId, progress = loadProgress()) {
+  if (UNLOCK_ALL && MISSIONS.some((mission) => mission.id === missionId)) return true;
   const index = MISSIONS.findIndex((mission) => mission.id === missionId);
   return index === 0 || (index > 0 && (progress[MISSIONS[index - 1].id] || 0) > 0);
 }
@@ -134,8 +143,10 @@ export function startMission(settings, missionId) {
     messages: (def.messages || []).map((message) => ({ ...message, shown: false })),
     ending: null,
     finished: false,
+    stormOn: false,
     objective: null,
-    objectiveActor: null
+    objectiveActor: null,
+    side: []
   };
   game.mission = mission;
   game.modeDef = buildModeDef(def);
@@ -175,6 +186,8 @@ export function startMission(settings, missionId) {
   (settings.netHumans || []).forEach((human, index) => spawnRemoteAlly(human, index));
 
   mission.objective = OBJECTIVES[def.objective.type](def.objective, mission);
+  mission.side = createSideQuests(mission, SIDE_API);
+  game.sideItems = sideItems(mission);
   createPickups();
   game.timeLeft = Infinity;
   game.phase = "running";
@@ -197,6 +210,25 @@ export function spawnRemoteAlly(human, index = 0) {
   placeAt(actor, spot.x + Math.cos(angle) * 110, spot.y + Math.sin(angle) * 110);
   return actor;
 }
+
+// Подбитый союзник из доп. задания: после спасения едет с отрядом как обычный бот.
+function spawnSideAlly(spec) {
+  const actor = createActor({
+    id: "side-" + spec.id, name: spec.name, isBot: true, team: 0, paletteIndex: 0,
+    hullId: spec.hull || "medium", weaponId: spec.weapon || "smoke", moduleId: spec.module, difficulty: "hard", botIndex: 7
+  });
+  game.actors.push(actor);
+  placeAt(actor, spec.x, spec.y);
+  actor.invulnerable = 1.5;
+  return actor;
+}
+
+const SIDE_API = {
+  spawnEnemy: (spec) => spawnEnemy(spec),
+  createStructure: (...args) => createStructure(...args),
+  spawnAlly: spawnSideAlly,
+  scaledHealth: (health) => scaledHealth(health)
+};
 
 function buildModeDef(def) {
   return {
@@ -281,6 +313,8 @@ function spawnEnemy(spec) {
     actor.immovable = true;
   }
   actor.order = { type: spec.order || (type.turret ? "guard" : "hunt"), post: { x: spec.x, y: spec.y }, radius: spec.radius || 520 };
+  if (type.fort) setupFort(actor, spec);
+  if (spec.follow) actor.order = { type: "follow", follow: spec.follow, post: { x: spec.x, y: spec.y }, radius: 420 };
   if (type.boss) {
     actor.kind = "boss";
     actor.immovable = true;
@@ -291,13 +325,19 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  placeAt(actor, spec.x, spec.y);
+  if (type.fort) {
+    // Форт стоит ровно там, где задан: его стена уже в препятствиях.
+    Object.assign(actor, { x: spec.x, y: spec.y, renderX: spec.x, renderY: spec.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
+  } else {
+    placeAt(actor, spec.x, spec.y);
+  }
   return actor;
 }
 
 function enemiesAlive() {
   let count = 0;
-  for (const actor of game.actors) if (actor.team === 1 && actor.alive) count += 1;
+  // Охрана доп. заданий не в счёт: её можно не трогать.
+  for (const actor of game.actors) if (actor.team === 1 && actor.alive && !actor.side) count += 1;
   return count;
 }
 
@@ -505,6 +545,82 @@ const OBJECTIVES = {
     };
   },
 
+  // Перехватить колонну: рудовозы врага едут по маршруту, надо подбить need из них.
+  intercept(spec, mission) {
+    const total = spec.escorts ? spec.escorts.length : 4;
+    const state = { spawned: 0, destroyed: 0, escaped: 0, trucks: [] };
+    const end = spec.route[spec.route.length - 1];
+    game.zones = [{ x: end.x, y: end.y, r: 90, color: PALETTE[1].flag, label: "Туннель" }];
+    return {
+      state,
+      update() {
+        if (this.done || mission.ending) return;
+        if (state.spawned < total && mission.time >= spec.first + state.spawned * spec.interval) {
+          spawnOreTruck(spec, mission, state, state.spawned);
+          state.spawned += 1;
+        }
+        if (state.escaped > total - spec.need) {
+          this.done = true;
+          failMission("Рудовозы ушли в туннель");
+        } else if (state.spawned === total && state.destroyed + state.escaped === total) {
+          this.done = true;
+          completeMission(state.escaped ? "Колонна разбита!" : "Ни один рудовоз не ушёл!");
+        }
+      },
+      onKill(victim) {
+        if (victim.kind !== "oreTruck") return;
+        state.destroyed += 1;
+        announce("Рудовоз подбит: " + state.destroyed + " из " + spec.need);
+      },
+      star3() {
+        return state.escaped === 0;
+      },
+      chips() {
+        return [
+          { text: "Рудовозы: " + state.destroyed + "/" + spec.need, color: PALETTE[1].color },
+          { text: "Ушло: " + state.escaped + " · в пути: " + state.trucks.filter((truck) => truck.alive).length, color: "#fff6c8" }
+        ];
+      },
+      markers() {
+        return state.trucks.filter((truck) => truck.alive).map((truck) => ({ x: truck.x, y: truck.y, color: PALETTE[1].flag, label: "⛟" }));
+      }
+    };
+  },
+
+  // Взорвать здания врага (буровые вышки).
+  destroy(spec, mission) {
+    const targets = spec.targets.map((spot, index) => {
+      const actor = createStructure(spec.style || "drill",
+        { x: spot.x, y: spot.y, w: spec.w, h: spec.h, label: spec.label, health: scaledHealth(spec.health), style: spec.style }, 1,
+        "target-" + index);
+      actor.structure = true;
+      actor.disposable = true;
+      actor.damageScale = 1;
+      return actor;
+    });
+    return {
+      update() {
+        if (!this.done && targets.every((target) => !target.alive)) {
+          this.done = true;
+          completeMission("Все буровые взорваны!");
+        }
+      },
+      onKill(victim) {
+        if (!targets.includes(victim)) return;
+        const left = targets.filter((target) => target.alive).length;
+        if (left) announce(spec.label + " взорвана! Осталось: " + left);
+        shakeScreen(10, victim);
+      },
+      chips() {
+        const left = targets.filter((target) => target.alive).length;
+        return [{ text: spec.label + ": " + (targets.length - left) + "/" + targets.length, color: PALETTE[1].color }];
+      },
+      markers() {
+        return targets.filter((target) => target.alive).map((target) => ({ x: target.x, y: target.y, color: PALETTE[1].flag, label: "✖" }));
+      }
+    };
+  },
+
   // Победить босса.
   boss(spec, mission) {
     return {
@@ -517,7 +633,7 @@ const OBJECTIVES = {
               explosion(actor.x, actor.y, actor.palette.color, 0.8);
             }
           }
-          completeMission("Дредноут повержен!");
+          completeMission(spec.victory || "Дредноут повержен!");
         }
       },
       chips() {
@@ -544,9 +660,9 @@ function returnFlagHome(flag, message) {
 }
 
 // Здание (склад): неподвижный «танк» своей команды плюс стена, чтобы сквозь него не ездили.
-function createStructure(kind, spec) {
+function createStructure(kind, spec, team = 0, id = kind) {
   const actor = createActor({
-    id: kind, name: spec.label, isBot: false, team: 0, paletteIndex: 0,
+    id, name: spec.label, isBot: false, team, paletteIndex: team === 0 ? 0 : 5,
     hullId: "heavy", weaponId: "smoke", difficulty: "normal", botIndex: 0
   });
   Object.assign(actor, {
@@ -554,12 +670,20 @@ function createStructure(kind, spec) {
     radius: Math.hypot(spec.w, spec.h) / 2,
     width: spec.w, height: spec.h,
     maxHealth: spec.health, health: spec.health, renderHealth: spec.health,
-    baseSpeed: 0, invulnerable: 0, x: spec.x, y: spec.y, renderX: spec.x, renderY: spec.y
+    baseSpeed: 0, invulnerable: 0, x: spec.x, y: spec.y, renderX: spec.x, renderY: spec.y,
+    style: spec.style || kind
   });
   game.actors.push(actor);
-  game.obstacles.push({ x: spec.x - spec.w / 2, y: spec.y - spec.h / 2, w: spec.w, h: spec.h, kind, owner: actor });
+  game.obstacles.push({ x: spec.x - spec.w / 2, y: spec.y - spec.h / 2, w: spec.w, h: spec.h, kind, id: id + "-wall", owner: actor });
   game.obstacleVersion += 1;
   return actor;
+}
+
+// Разрушенное здание больше не мешает проезду.
+function removeStructureWall(actor) {
+  const before = game.obstacles.length;
+  game.obstacles = game.obstacles.filter((obstacle) => obstacle.owner !== actor);
+  if (game.obstacles.length !== before) game.obstacleVersion += 1;
 }
 
 // Грузовик едет по точкам маршрута, только когда рядом кто-то из отряда.
@@ -778,6 +902,242 @@ function bossMine(boss, enraged) {
   }
 }
 
+// --- Пустыня: рудовозы, буря, форт «Наковальня» ---
+function scaledHealth(health) {
+  return Math.max(1, Math.round(health * (HEALTH_SCALE[game.settings.difficulty] || 1) * game.mission.partyScale));
+}
+
+// Рудовоз врага едет по маршруту не останавливаясь; за ним — своя охрана.
+function spawnOreTruck(spec, mission, state, index) {
+  const start = spec.route[0];
+  const truck = createActor({
+    id: "ore-" + index, name: spec.truck.label, isBot: false, team: 1, paletteIndex: 1,
+    hullId: "heavy", weaponId: "smoke", difficulty: "normal", botIndex: 0
+  });
+  const health = scaledHealth(spec.truck.health);
+  Object.assign(truck, {
+    kind: "oreTruck", immovable: true, noRegen: true, radius: 26, scale: 1.3, disposable: true,
+    maxHealth: health, health, renderHealth: health, baseSpeed: spec.truck.speed, routeIndex: 1
+  });
+  truck.controller = (actor, dt) => {
+    if (!actor.alive) return;
+    const target = spec.route[actor.routeIndex];
+    const dx = target.x - actor.x;
+    const dy = target.y - actor.y;
+    const distance = Math.hypot(dx, dy);
+    const step = actor.baseSpeed * dt;
+    if (distance <= step) {
+      actor.x = target.x;
+      actor.y = target.y;
+      actor.routeIndex += 1;
+      if (actor.routeIndex >= spec.route.length) {
+        // Ушёл в туннель
+        actor.alive = false;
+        state.escaped += 1;
+        playSound("flagReturn", actor);
+        announce("Рудовоз ушёл в туннель! Ушло: " + state.escaped);
+        return;
+      }
+    } else {
+      actor.x += dx / distance * step;
+      actor.y += dy / distance * step;
+    }
+    actor.aimX = dx / (distance || 1);
+    actor.aimY = dy / (distance || 1);
+  };
+  game.actors.push(truck);
+  placeAt(truck, start.x, start.y);
+  state.trucks.push(truck);
+  const escorts = (spec.escorts && spec.escorts[index]) || [];
+  escorts.forEach((type, k) => {
+    spawnEnemy({ type, x: start.x - 60 - k * 50, y: start.y + (k % 2 ? 60 : -60), follow: truck });
+  });
+  if (index === 0) announce("Колонна вышла! Рудовоз с охраной на рельсах");
+}
+
+// Песчаная буря: видно только рядом с собой (render.js), боты не видят дальше 380 пикс. (ai.js).
+function stormActive(storm, time) {
+  if (!storm || time < storm.first) return false;
+  return (time - storm.first) % storm.every < storm.duration;
+}
+
+function updateStorm(dt, mission) {
+  const storm = mission.def.storm;
+  if (!storm) return;
+  const active = !mission.ending && stormActive(storm, mission.time);
+  if (active !== mission.stormOn) {
+    mission.stormOn = active;
+    announce(active ? "Песчаная буря! Видно только тех, кто рядом" : "Буря стихает");
+    playSound(active ? "wind" : "pointCaptured");
+  }
+  const target = active ? 1 : 0;
+  game.storm = game.storm < target ? Math.min(target, game.storm + dt / 3) : Math.max(target, game.storm - dt / 3);
+}
+
+// Форт «Наковальня»: стоит на месте, купол держат генераторы. Залп веером, снаряды навесом, кольцо снарядов.
+// На половине прочности поднимает купол снова — с новыми генераторами.
+const FORT_GENERATORS = [
+  [{ x: 600, y: 700 }, { x: 2800, y: 700 }, { x: 1700, y: 1100 }],
+  [{ x: 1100, y: 570 }, { x: 2300, y: 570 }]
+];
+
+function setupFort(fort, spec) {
+  Object.assign(fort, {
+    kind: "fort", immovable: true, noRegen: true, baseSpeed: 0, scale: fort.radius / 20,
+    controller: fortController, invulnerable: 0
+  });
+  fort.bossState = { mode: "idle", timer: 3, shots: 0, shotTimer: 0, cycle: 0, phase: 0, generators: [], summonTimer: 25, exposed: false };
+  game.boss = fort;
+  const half = fort.radius * 0.72;
+  game.obstacles.push({ x: spec.x - half, y: spec.y - half, w: half * 2, h: half * 2, kind: "fort", id: "fort-wall", owner: fort });
+  game.obstacleVersion += 1;
+  fort.x = spec.x;
+  fort.y = spec.y;
+  raiseDome(fort);
+}
+
+function raiseDome(fort) {
+  const state = fort.bossState;
+  const spots = FORT_GENERATORS[state.phase] || [];
+  state.phase += 1;
+  state.exposed = false;
+  state.generators = spots.map((spot, index) => {
+    const generator = createStructure("generator",
+      { x: spot.x, y: spot.y, w: 44, h: 44, label: "Генератор", health: scaledHealth(state.phase === 1 ? 10 : 12) }, 1,
+      "gen-" + state.phase + "-" + index);
+    generator.structure = true;
+    generator.disposable = true;
+    generator.damageScale = 1;
+    generator.radius = 30;
+    generator.link = fort;
+    return generator;
+  });
+  fort.domed = state.generators.length > 0;
+}
+
+function fortController(fort, dt) {
+  const controls = fort.controls;
+  controls.fire = false;
+  controls.reload = false;
+  controls.moveX = 0;
+  controls.moveY = 0;
+  if (!fort.alive) return;
+  const state = fort.bossState;
+  const enraged = fort.health <= fort.maxHealth / 2;
+  fort.domed = state.generators.some((generator) => generator.alive);
+  if (!fort.domed && !state.exposed) {
+    state.exposed = true;
+    shakeScreen(12, fort);
+    playSound("shieldBreak", fort);
+    announce(state.phase === 1 ? "Купол пал! Бей «Наковальню»!" : "Купол снова пал! Добивай форт!");
+  }
+  if (enraged && state.phase === 1 && state.exposed) {
+    raiseDome(fort);
+    playSound("shieldUp", fort);
+    announce("«Наковальня» снова подняла купол! Ещё два генератора — у стен форта");
+  }
+  // Подмога из ворот форта
+  state.summonTimer -= dt;
+  if (state.summonTimer <= 0) {
+    state.summonTimer = enraged ? 22 : 30;
+    if (enemiesAlive() < 9) {
+      announce("Из форта выехала подмога!");
+      spawnEnemy({ type: enraged ? "torcher" : "scout", x: fort.x - 150, y: fort.y + 130, order: "hunt" });
+      spawnEnemy({ type: enraged ? "heavy" : "trooper", x: fort.x + 150, y: fort.y + 130, order: "hunt" });
+    }
+  }
+  const target = bossTarget(fort);
+  if (!target) return;
+  const dx = target.x - fort.x;
+  const dy = target.y - fort.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  controls.aimX = target.x;
+  controls.aimY = target.y;
+  if (distance > 1500) return;
+  state.timer -= dt;
+  if (state.mode === "idle") {
+    if (state.timer > 0) return;
+    state.cycle += 1;
+    const pick = state.cycle % 3;
+    if (pick === 1) {
+      state.mode = "barrage";
+      state.shots = enraged ? 6 : 4;
+      state.shotTimer = 0.2;
+    } else if (pick === 2) {
+      state.mode = "salvo";
+      state.shots = enraged ? 4 : 3;
+      state.shotTimer = 0.3;
+    } else {
+      state.mode = "ringCharge";
+      state.timer = 0.9;
+      playSound("railCharge", fort);
+    }
+  } else if (state.mode === "barrage") {
+    // Снаряды навесом по всем танкам отряда рядом: один точно, остальные вокруг.
+    state.shotTimer -= dt;
+    if (state.shotTimer <= 0) {
+      state.shotTimer = enraged ? 0.32 : 0.45;
+      state.shots -= 1;
+      const victims = game.actors.filter((actor) => actor.alive && actor.team !== fort.team && actor.kind === "tank" &&
+        Math.hypot(actor.x - fort.x, actor.y - fort.y) < 1400);
+      for (const victim of victims.slice(0, 4)) {
+        const scatter = state.shots % 2 ? 0 : 120 * Math.random();
+        const angle = Math.random() * Math.PI * 2;
+        spawnShell(fort, victim.x + (victim.velX || 0) * 0.9 + Math.cos(angle) * scatter, victim.y + (victim.velY || 0) * 0.9 + Math.sin(angle) * scatter,
+          { damage: 2, splashEdge: 0.8, splash: 85, flight: 1.35, coverDamage: 2 });
+      }
+      fort.recoil = 1;
+      playSound("mortarShot", fort);
+      if (state.shots <= 0) {
+        state.mode = "idle";
+        state.timer = enraged ? 1.8 : 2.6;
+      }
+    }
+  } else if (state.mode === "salvo") {
+    state.shotTimer -= dt;
+    if (state.shotTimer <= 0) {
+      state.shotTimer = enraged ? 0.4 : 0.55;
+      state.shots -= 1;
+      const count = enraged ? 7 : 5;
+      const spread = 0.7;
+      const base = Math.atan2(dy, dx) + (state.shots % 2 ? 0.05 : -0.05);
+      for (let index = 0; index < count; index += 1) {
+        spawnBullet(fort, base - spread / 2 + spread * index / (count - 1), { speed: 430, damage: 1, range: 1100, radius: 8, coverDamage: 1, knockback: 8 });
+      }
+      fort.recoil = 1;
+      playSound("smokeShot", fort);
+      shakeScreen(4, fort);
+      if (state.shots <= 0) {
+        state.mode = "idle";
+        state.timer = enraged ? 1.8 : 2.6;
+      }
+    }
+  } else if (state.mode === "ringCharge") {
+    if (state.timer <= 0) {
+      state.mode = "ring";
+      state.shots = enraged ? 3 : 2;
+      state.shotTimer = 0;
+    }
+  } else if (state.mode === "ring") {
+    state.shotTimer -= dt;
+    if (state.shotTimer <= 0) {
+      state.shotTimer = 0.5;
+      state.shots -= 1;
+      const count = enraged ? 18 : 14;
+      const offset = state.shots * Math.PI / count;
+      for (let index = 0; index < count; index += 1) {
+        spawnBullet(fort, offset + index * Math.PI * 2 / count, { speed: 260, damage: 1, range: 1000, radius: 9, coverDamage: 1, knockback: 10 });
+      }
+      playSound("teslaZap", fort);
+      shakeScreen(6, fort);
+      if (state.shots <= 0) {
+        state.mode = "idle";
+        state.timer = enraged ? 2 : 3;
+      }
+    }
+  }
+}
+
 // --- Куда ехать ботам в миссии ---
 function nearestTarget(actor, center, radius) {
   let best = null;
@@ -817,6 +1177,12 @@ function botGoal(actor) {
     return { target: mission.objectiveActor, engage: true };
   }
   if (order.type === "points" && game.points.length) return pointGoal(actor);
+  if (order.type === "follow" && order.follow.alive) {
+    // Охрана рудовоза: едет рядом и бьёт тех, кто подъехал к нему.
+    const raider = nearestTarget(actor, order.follow, order.radius);
+    if (raider) return { target: raider, engage: true };
+    return { target: order.follow, escort: true };
+  }
   const enemy = nearestEnemy(actor);
   return enemy ? { target: enemy, engage: true } : { target: order.post, hold: true, patrol: 160 };
 }
@@ -851,17 +1217,20 @@ function updateMission(dt) {
     }
   }
   if (!mission.ending) updateWaves(dt, mission);
+  updateStorm(dt, mission);
   mission.objective.update(dt);
+  if (!mission.ending) updateSideQuests(mission, SIDE_API);
+  game.sideItems = sideItems(mission);
 
   // Подбитые враги исчезают с поля (взрыв остаётся эффектом).
   if (game.actors.some((actor) => actor.disposable && !actor.alive)) {
     game.actors = game.actors.filter((actor) => !actor.disposable || actor.alive);
   }
 
-  const markers = mission.objective.markers ? mission.objective.markers() : [];
+  const markers = [...(mission.objective.markers ? mission.objective.markers() : []), ...sideMarkers(mission)];
   if (mission.def.objective.type === "eliminate" && enemiesAlive() <= 3) {
     for (const actor of game.actors) {
-      if (actor.team === 1 && actor.alive) markers.push({ x: actor.x, y: actor.y, color: actor.palette.color, label: "•" });
+      if (actor.team === 1 && actor.alive && !actor.side) markers.push({ x: actor.x, y: actor.y, color: actor.palette.color, label: "•" });
     }
   }
   game.markers = markers;
@@ -874,6 +1243,9 @@ function updateMission(dt) {
 
 function onMissionKill(killer, victim) {
   const mission = game.mission;
+  if (victim.structure) removeStructureWall(victim);
+  if (mission.objective.onKill) mission.objective.onKill(victim);
+  if (!mission.ending) sideOnKill(mission, victim);
   if (victim.team === 1 && killer && killer.team === 0) {
     mission.kills += 1;
     game.scores[0] += 1;
@@ -916,7 +1288,11 @@ function finishMission(success, reason) {
   const humans = game.actors.filter((actor) => actor.human);
   const stars = [success, success && humans.every((actor) => actor.deaths === 0), success && thirdStar(def, mission)];
   const count = stars.filter(Boolean).length;
-  if (success) saveStars(def.id, count);
+  const side = sideResults(mission);
+  if (success) {
+    saveStars(def.id, count);
+    saveSideDone(def.id, side.filter((quest) => quest.done).map((quest) => quest.id));
+  }
   playSound(success ? "victory" : "defeat");
   updateHud();
   const info = {
@@ -928,6 +1304,7 @@ function finishMission(success, reason) {
     title: def.title,
     time: formatClock(mission.time),
     kills: mission.kills,
+    side,
     nextId: success ? nextMissionId(def.id) : null,
     storyAfter: success ? def.storyAfter || null : null
   };
@@ -937,6 +1314,7 @@ function finishMission(success, reason) {
 
 function thirdStar(def, mission) {
   if (def.star3.type === "time") return mission.time <= def.star3.value;
+  if (def.star3.type === "objective") return Boolean(mission.objective.star3 && mission.objective.star3());
   const actor = mission.objectiveActor;
   return Boolean(actor && actor.alive && actor.health / actor.maxHealth >= def.star3.value);
 }
@@ -946,7 +1324,7 @@ function hudChips() {
   const mission = game.mission;
   if (!mission) return [];
   const hearts = "♥".repeat(Math.max(0, mission.lives)) + "♡".repeat(Math.max(0, mission.maxLives - mission.lives));
-  const chips = [{ text: hearts, color: "#ff6b78", hearts: true }, ...mission.objective.chips()];
+  const chips = [{ text: hearts, color: "#ff6b78", hearts: true }, ...mission.objective.chips(), ...sideChips(mission)];
   const star3 = mission.def.star3;
   chips.push({
     text: formatClock(mission.time) + (star3.type === "time" ? " · ★ " + formatClock(star3.value) : ""),

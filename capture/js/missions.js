@@ -23,7 +23,8 @@ export const CAST = {
   bor: "Бор",      // капитан Ольха Бор, командир отряда, на связи; в «Лесопилке» воюет рядом
   gaika: "Гайка",  // механик отряда, чинит и разгадывает машины «Кронверка»
   ezh: "Ёж",       // союзный экипаж, появляется в «Трёх полянах»
-  strizh: "Стриж"  // союзный экипаж, появляется в «Трёх полянах»
+  strizh: "Стриж", // союзный экипаж, появляется в «Трёх полянах»
+  soyka: "Сойка"   // проводница из каньонов, мир «Пустыня»
 };
 
 // --- Генератор лесной карты ---
@@ -192,6 +193,110 @@ function forestMap(spec) {
     points,
     roads,
     rivers,
+    bridges: parts.flatMap((part) => part.bridges),
+    decor
+  };
+}
+
+// --- Генератор пустынной карты ---
+// Песок вместо травы, скалы каньонов вместо рек: скала — широкая гряда вдоль пути, через неё не проехать
+// и не прострелить (миномёт перекидывает). Вместо деревьев — редкие кактусы, у воды — пальмы.
+const DESERT_THEME = {
+  style: "desert",
+  ground: "#c69a5c",
+  tileLight: "rgba(255,232,176,.05)",
+  tileDark: "rgba(0,0,0,.04)",
+  border: "rgba(255,236,190,.2)",
+  road: "#a98552",
+  roadEdge: "#8a6a3e",
+  rock: "#b0764c",
+  edge: ["rgba(150,112,64,.9)", "rgba(214,182,124,.9)"],
+  bush: ["#8f7a45", "#a08a50", "#7d6a3c"],
+  flowers: ["#e6d7a8", "#f3eee0", "#c9b48a"]
+};
+
+// Скала: квадраты вдоль гряды для столкновений; рисуется лентой в render.js (drawCliffs).
+function cliffParts(cliff) {
+  const blocks = [];
+  const side = cliff.width * 0.8;
+  for (let index = 1; index < cliff.path.length; index += 1) {
+    const a = cliff.path[index - 1];
+    const b = cliff.path[index];
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 14);
+    for (let step = 0; step <= steps; step += 1) {
+      const x = a.x + (b.x - a.x) * step / steps;
+      const y = a.y + (b.y - a.y) * step / steps;
+      blocks.push({ x: x - side / 2, y: y - side / 2, w: side, h: side, kind: "cliff" });
+    }
+  }
+  return blocks;
+}
+
+function desertMap(spec) {
+  const {
+    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
+    rocks = [], palms = [], pickups = [], points = [], density = 0.16, spacing = 120
+  } = spec;
+  const roads = (spec.roads || []).map((road, index) => ({ kind: "sand", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
+  const rivers = (spec.rivers || []).map((river, index) => ({ ...river, oasis: true, seed: seed * 17 + index * 5, path: smoothPath(river.path, 16) }));
+  const cliffs = (spec.cliffs || []).map((cliff, index) => ({ ...cliff, seed: seed * 13 + index * 3, path: smoothPath(cliff.path, 18) }));
+  const random = makeRandom(seed);
+  const solids = [...walls, ...houses, ...covers, ...rocks];
+  const parts = rivers.map(riverParts);
+  const palmTrees = palms.map((palm, index) => {
+    const size = 30 + ((index * 7 + seed) % 6);
+    return { x: palm.x - size / 2, y: palm.y - size / 2, w: size, h: size, kind: "palm", tone: ((index * 0.37 + seed * 0.13) % 1) };
+  });
+  const nearCliff = (x, y, pad) => cliffs.some((cliff) => distanceToPath(x, y, cliff.path) < cliff.width / 2 + pad);
+  const cacti = [];
+  for (let y = spacing / 2; y < height; y += spacing) {
+    for (let x = spacing / 2; x < width; x += spacing) {
+      if (random() > density) continue;
+      const centerX = x + (random() - 0.5) * spacing * 0.6;
+      const centerY = y + (random() - 0.5) * spacing * 0.6;
+      const size = 20 + Math.floor(random() * 8);
+      if (centerX < 30 || centerY < 30 || centerX > width - 30 || centerY > height - 30) continue;
+      if (clear.some((zone) => Math.hypot(centerX - zone.x, centerY - zone.y) < zone.r + 24)) continue;
+      if (roads.some((road) => distanceToPath(centerX, centerY, road.path) < road.width / 2 + 40)) continue;
+      if (rivers.some((river) => distanceToPath(centerX, centerY, river.path) < river.width / 2 + 40)) continue;
+      if (nearCliff(centerX, centerY, 50)) continue;
+      if (solids.some((rect) => centerX > rect.x - 60 && centerX < rect.x + rect.w + 60 &&
+        centerY > rect.y - 60 && centerY < rect.y + rect.h + 60)) continue;
+      cacti.push({ x: centerX - size / 2, y: centerY - size / 2, w: size, h: size, kind: "cactus", tone: random() });
+    }
+  }
+  const decor = [];
+  for (let index = 0; index < width * height / 30000; index += 1) {
+    const x = random() * width;
+    const y = random() * height;
+    if (roads.some((road) => distanceToPath(x, y, road.path) < road.width / 2)) continue;
+    if (rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 14)) continue;
+    if (nearCliff(x, y, 0)) continue;
+    const roll = random();
+    decor.push({ x, y, size: 7 + random() * 10, kind: roll < 0.45 ? "dryBush" : roll < 0.85 ? "stones" : "bones", tone: random() });
+  }
+  return {
+    id, label, width, height,
+    viewHeight: 780,
+    theme: DESERT_THEME,
+    guardian: null,
+    bases: [],
+    freeSpawns: [],
+    walls: [
+      ...walls.map((wall) => ({ kind: "wall", ...wall })),
+      ...houses.map((house, index) => ({ kind: "house", tone: (index * 0.37 + seed * 0.11) % 1, ...house })),
+      ...parts.flatMap((part) => part.water),
+      ...cliffs.flatMap(cliffParts),
+      ...rocks.map((rock) => ({ kind: "rock", ...rock })),
+      ...palmTrees,
+      ...cacti
+    ],
+    covers: covers.map((cover) => ({ kind: "crate", ...cover })),
+    pickups,
+    points,
+    roads,
+    rivers,
+    cliffs,
     bridges: parts.flatMap((part) => part.bridges),
     decor
   };
@@ -642,16 +747,577 @@ const dreadnought = {
   ]
 };
 
+// --- Мир 2: Пустыня ---
+// Рыжие каньоны: песок, скальные гряды, кактусы. Новое: песчаная буря (storm — видно только рядом, враги не
+// бьют издалека), гаубицы за скалами, перехват колонны, подрыв буровых и босс-форт под куполом.
+// storm: { first, every, duration } — буря начинается на first-й секунде и повторяется каждые every секунд.
+
+// 1. Пыльный тракт: дюны → ворота каньона → станция Сухой Ключ → блокпост.
+const dustyRoad = {
+  id: "desert-1",
+  title: "Пыльный тракт",
+  brief: "Пройди тракт на восток: дюны, ворота каньона под турелями, станция Сухой Ключ и блокпост в конце. На станции гаубица — она бьёт навесом через скалы.",
+  story: [
+    "Карта из кабины Дредноута привела отряд на юг, к Рыжим каньонам. Здесь «Кронверк» добывает руду и возит её колоннами на завод.",
+    "На краю песков нас встретила Сойка — проводница, которая знает каждую тропу каньонов. Начнём с тракта до станции Сухой Ключ."
+  ],
+  storyAfter: "Сухой Ключ наш. С вышки станции видно: по рельсам к туннелю тянется колонна рудовозов.",
+  lives: 4,
+  star3: { type: "time", value: 420 },
+  map: desertMap({
+    id: "desert-1", label: "Пыльный тракт", width: 4200, height: 2400, seed: 113,
+    clear: [
+      { x: 250, y: 1200, r: 260 }, { x: 1050, y: 1180, r: 260 }, { x: 2600, y: 1180, r: 420 }, { x: 3750, y: 1200, r: 340 },
+      { x: 1000, y: 600, r: 120 }, { x: 2650, y: 1900, r: 140 }, { x: 3300, y: 1650, r: 130 }, { x: 1300, y: 520, r: 140 }
+    ],
+    roads: [
+      { width: 150, path: [p(0, 1200), p(700, 1150), p(1300, 1240), p(1950, 1200), p(2600, 1160), p(3300, 1240), p(4200, 1200)] },
+      { width: 120, kind: "sand", path: [p(2600, 1160), p(2680, 600), p(2600, 0)] }
+    ],
+    cliffs: [
+      { width: 240, path: [p(1450, 0), p(1700, 450), p(1950, 880)] },
+      { width: 240, path: [p(1950, 1520), p(1750, 1950), p(1550, 2400)] },
+      { width: 200, path: [p(500, 450), p(950, 330)] },
+      { width: 220, path: [p(2950, 1950), p(3400, 1850)] },
+      { width: 200, path: [p(3450, 250), p(3700, 650)] },
+      { width: 180, path: [p(900, 1900), p(1100, 2100)] }
+    ],
+    houses: [
+      { x: 2330, y: 960, w: 110, h: 80 }, { x: 2760, y: 980, w: 100, h: 80 },
+      { x: 2400, y: 1320, w: 100, h: 90 }, { x: 2700, y: 1330, w: 120, h: 80 }
+    ],
+    walls: [
+      { x: 3560, y: 1040, w: 24, h: 90 }, { x: 3560, y: 1300, w: 24, h: 90 },
+      { x: 3820, y: 1060, w: 90, h: 24 }, { x: 3820, y: 1340, w: 90, h: 24 }
+    ],
+    covers: [
+      { x: 1030, y: 1060, w: 64, h: 24 }, { x: 1170, y: 1300, w: 24, h: 64 }, { x: 880, y: 1290, w: 64, h: 24 },
+      { x: 1880, y: 1080, w: 24, h: 60 }, { x: 1880, y: 1290, w: 24, h: 60 },
+      { x: 2520, y: 1060, w: 60, h: 24 }, { x: 2560, y: 1290, w: 60, h: 24 }, { x: 2280, y: 1180, w: 24, h: 60 },
+      { x: 3300, y: 1100, w: 60, h: 24 }, { x: 3300, y: 1320, w: 60, h: 24 }, { x: 3450, y: 1210, w: 24, h: 60 }
+    ],
+    rocks: [{ x: 700, y: 800, w: 90, h: 70 }, { x: 1300, y: 1650, w: 80, h: 90 }, { x: 3150, y: 700, w: 100, h: 80 }],
+    pickups: [p(1000, 600), p(2650, 1900), p(3300, 1650), p(2000, 1200)]
+  }),
+  start: p(250, 1200),
+  objective: { type: "eliminate" },
+  messages: [
+    { at: 0.6, text: "Миссия: очисти тракт до блокпоста" },
+    { at: 5, from: CAST.soyka, text: "Скалы не прострелить и не объехать сверху. Держись тракта" },
+    { at: 14, from: CAST.gaika, text: "Песок мягкий, но гусеницы держат. Кактусы — как деревья, за ними можно прятаться" }
+  ],
+  waves: [
+    { at: 0, enemies: [
+      e("scout", 1000, 1130, "guard", 500), e("scout", 1100, 1260, "guard", 500),
+      e("scout", 1150, 1150, "guard", 500), e("trooper", 1200, 1200, "guard", 500)
+    ] },
+    // Ворота каньона
+    { at: 0, enemies: [e("turret", 2090, 1060), e("turret", 2090, 1340), e("trooper", 2000, 1200, "guard", 450)] },
+    { zone: { x: 1550, y: 1200, r: 220 }, from: CAST.soyka, text: "Ворота каньона! Турели держат проход — подходи от ящика к ящику", enemies: [
+      e("scout", 1250, 500, "hunt"), e("scout", 1320, 560, "hunt")
+    ] },
+    // Станция
+    { at: 0, enemies: [
+      e("trooper", 2450, 1120, "guard", 450), e("trooper", 2700, 1260, "guard", 450), e("scout", 2600, 1080, "guard", 450),
+      e("shotgun", 2560, 1250, "guard", 300), e("howitzer", 2640, 820)
+    ] },
+    { zone: { x: 2200, y: 1200, r: 200 }, checkpoint: p(2000, 1200), from: CAST.gaika,
+      text: "Сухой Ключ. На путях гаубица: её снаряды летят через крыши — уезжай из красных кругов", enemies: [] },
+    { zone: { x: 2600, y: 1180, r: 220 }, delay: 5, from: CAST.bor, text: "С севера идёт подмога врагу!", enemies: [
+      e("trooper", 2560, 120, "hunt"), e("trooper", 2640, 180, "hunt"), e("scout", 2600, 240, "hunt"), e("torcher", 2520, 200, "hunt")
+    ] },
+    // Блокпост
+    { at: 0, enemies: [
+      e("turret", 3620, 990), e("turret", 3620, 1440),
+      e("heavy", 3750, 1200, "guard", 500), e("trooper", 3700, 1080, "guard", 500),
+      e("trooper", 3700, 1330, "guard", 500), e("sniper", 3950, 1200, "guard", 560), e("howitzer", 4060, 1060)
+    ] },
+    { zone: { x: 3200, y: 1220, r: 220 }, checkpoint: p(2800, 1200), from: CAST.bor, text: "Блокпост! За стенами вторая гаубица", enemies: [] },
+    { afterClear: true, delay: 2, text: "Последние — с востока!", enemies: [
+      e("heavy", 4100, 1150, "hunt"), e("trooper", 4100, 1270, "hunt"), e("torcher", 4050, 1100, "hunt"), e("ricochet", 4050, 1300, "hunt")
+    ] }
+  ]
+};
+
+// 2. Рудная колонна: рудовозы идут по рельсам к туннелю; хребет отделяет отряд от путей.
+const oreRoute = [p(120, 450), p(700, 520), p(1300, 800), p(1900, 900), p(2500, 1200), p(3100, 1300), p(3700, 1650), p(4280, 2050)];
+const oreConvoy = {
+  id: "desert-2",
+  title: "Рудная колонна",
+  brief: "По рельсам к туннелю идут четыре рудовоза с охраной. Уничтожь хотя бы три, пока они не скрылись в туннеле. Хребет у старта объезжай с востока.",
+  story: [
+    "Рудовозы «Кронверка» везут руду на завод. Из каждой вагонетки там соберут новые танки.",
+    "Сойка знает, где рельсы ближе всего к дороге. Перехвати колонну до туннеля. И будь осторожен: Сойка говорит, к полудню поднимется буря."
+  ],
+  storyAfter: "Колонна разбита. Но «Кронверк» ответил быстро: его машины идут к оазису Три Пальмы — единственной воде в каньонах.",
+  lives: 4,
+  star3: { type: "objective", label: "Ни один рудовоз не ушёл" },
+  storm: { first: 52, every: 999, duration: 22 },
+  map: desertMap({
+    id: "desert-2", label: "Рудная колонна", width: 4400, height: 2600, seed: 127,
+    clear: [
+      { x: 500, y: 2200, r: 260 }, { x: 1900, y: 900, r: 260 }, { x: 2500, y: 1250, r: 300 }, { x: 4200, y: 2050, r: 220 },
+      { x: 1200, y: 1600, r: 140 }, { x: 3300, y: 2000, r: 140 }, { x: 2900, y: 700, r: 130 }, { x: 800, y: 900, r: 130 }
+    ],
+    roads: [
+      { width: 110, kind: "rail", path: oreRoute },
+      { width: 140, path: [p(0, 2200), p(900, 2100), p(1600, 1700), p(1900, 900)] },
+      { width: 120, kind: "sand", path: [p(2800, 2600), p(3100, 1300)] }
+    ],
+    cliffs: [
+      { width: 220, path: [p(0, 1300), p(500, 1350), p(1000, 1250)] },
+      { width: 240, path: [p(2050, 1650), p(2400, 1850), p(2650, 2150)] },
+      { width: 220, path: [p(1500, 200), p(2000, 350)] },
+      { width: 200, path: [p(3300, 500), p(3700, 700)] },
+      { width: 180, path: [p(3600, 2400), p(4000, 2500)] }
+    ],
+    houses: [{ x: 2380, y: 980, w: 100, h: 80 }, { x: 2620, y: 1330, w: 100, h: 80 }],
+    covers: [
+      { x: 1500, y: 1000, w: 60, h: 24 }, { x: 1750, y: 1080, w: 24, h: 60 }, { x: 2200, y: 1240, w: 60, h: 24 },
+      { x: 2850, y: 1400, w: 24, h: 60 }, { x: 3400, y: 1350, w: 60, h: 24 }, { x: 3900, y: 1750, w: 24, h: 60 },
+      { x: 1100, y: 2000, w: 60, h: 24 }, { x: 1000, y: 700, w: 24, h: 60 }
+    ],
+    rocks: [{ x: 1150, y: 1550, w: 90, h: 80 }, { x: 3300, y: 1950, w: 90, h: 80 }, { x: 600, y: 750, w: 80, h: 80 }],
+    pickups: [p(1200, 1600), p(3300, 2100), p(2900, 700), p(800, 900)]
+  }),
+  start: p(500, 2200),
+  objective: {
+    type: "intercept", route: oreRoute, first: 6, interval: 16, need: 3,
+    truck: { health: 12, speed: 70, label: "Рудовоз" },
+    escorts: [["scout", "trooper"], ["trooper", "shotgun"], ["heavy", "scout"], ["tesla", "torcher"]]
+  },
+  messages: [
+    { at: 0.6, text: "Миссия: не дай рудовозам уйти в туннель" },
+    { at: 4, from: CAST.soyka, text: "Хребет перед тобой — объезжай по дороге на восток, к развилке" },
+    { at: 40, from: CAST.soyka, text: "Ветер крепчает. Скоро буря — в ней видно только ближних" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 1850, 1000, "guard", 420), e("scout", 1980, 820, "guard", 420), e("sniper", 2200, 650, "guard", 600)] },
+    { at: 0, enemies: [e("howitzer", 2150, 560), e("rocketTurret", 3350, 1080), e("trooper", 3150, 1180, "guard", 400)] },
+    { at: 30, text: "Сзади погоня!", enemies: [e("scout", 300, 2400, "hunt"), e("torcher", 200, 2300, "hunt")] },
+    { at: 70, from: CAST.bor, text: "У туннеля враги перекрывают путь!", enemies: [
+      e("heavy", 4100, 1900, "guard", 450), e("trooper", 4000, 1800, "guard", 450), e("howitzer", 4250, 1600)
+    ] }
+  ]
+};
+
+// 3. Оазис: удержать насос у пруда 3 минуты; бури налетают одна за другой.
+const oasis = {
+  id: "desert-3",
+  title: "Оазис",
+  brief: "Удержи насос у пруда 3 минуты. Враги идут с четырёх сторон, а бури налетают одна за другой: в буре видно только тех, кто рядом.",
+  story: [
+    "В оазисе Три Пальмы живут люди каньонов. Насос качает воду на всю округу, а «Кронверку» вода нужна, чтобы остужать буры.",
+    "Удержи насос, пока Гайка ставит на него защиту. Буря будет налетать снова и снова: враг тебя в ней не видит — но и ты его тоже."
+  ],
+  storyAfter: "Оазис отбит. Жители рассказали, откуда идут буры: из рудника Глубокий в самом сердце каньонов.",
+  lives: 3,
+  star3: { type: "health", value: 0.5, label: "Насос цел больше чем наполовину" },
+  storm: { first: 38, every: 62, duration: 22 },
+  map: desertMap({
+    id: "desert-3", label: "Оазис", width: 3400, height: 2800, seed: 139,
+    clear: [
+      { x: 1700, y: 1450, r: 520 }, { x: 1700, y: 120, r: 150 }, { x: 150, y: 1700, r: 150 }, { x: 3250, y: 1500, r: 160 },
+      { x: 1500, y: 2650, r: 160 }, { x: 900, y: 1100, r: 130 }, { x: 2600, y: 1100, r: 130 }, { x: 2400, y: 2100, r: 130 },
+      { x: 900, y: 2100, r: 130 }
+    ],
+    roads: [
+      { width: 140, path: [p(1700, 0), p(1680, 600), p(1700, 1120)] },
+      { width: 140, path: [p(0, 1700), p(900, 1650), p(1640, 1600)] },
+      { width: 140, path: [p(3400, 1500), p(2500, 1600), p(1760, 1600)] },
+      { width: 140, path: [p(1500, 2800), p(1650, 2100), p(1700, 1650)] }
+    ],
+    rivers: [{ width: 180, path: [p(1450, 1250), p(1700, 1330), p(1950, 1250)] }],
+    palms: [
+      p(1380, 1150), p(1600, 1170), p(1820, 1180), p(1990, 1150), p(2030, 1370), p(1380, 1360), p(1560, 1450), p(1850, 1440)
+    ],
+    cliffs: [
+      { width: 240, path: [p(400, 500), p(800, 800)] },
+      { width: 220, path: [p(2600, 500), p(3000, 350)] },
+      { width: 200, path: [p(500, 2300), p(900, 2500)] },
+      { width: 220, path: [p(2500, 2250), p(2900, 2450)] }
+    ],
+    houses: [{ x: 1220, y: 1400, w: 100, h: 80 }, { x: 2060, y: 1440, w: 90, h: 80 }, { x: 1480, y: 1760, w: 100, h: 80 }, { x: 1830, y: 1740, w: 90, h: 80 }],
+    covers: [
+      { x: 1560, y: 1680, w: 24, h: 56 }, { x: 1820, y: 1560, w: 24, h: 56 }, { x: 1380, y: 1580, w: 56, h: 24 },
+      { x: 2000, y: 1620, w: 56, h: 24 }, { x: 1680, y: 1900, w: 56, h: 24 }, { x: 1720, y: 1020, w: 24, h: 56 },
+      { x: 1100, y: 1620, w: 24, h: 56 }, { x: 2300, y: 1560, w: 24, h: 56 }
+    ],
+    rocks: [{ x: 1000, y: 1900, w: 80, h: 80 }, { x: 2400, y: 1850, w: 90, h: 80 }],
+    pickups: [p(900, 1100), p(2600, 1100), p(2400, 2100), p(900, 2100)]
+  }),
+  start: p(1550, 1950),
+  allies: [{ x: 1850, y: 1950, hull: "light", weapon: "scatter", module: "dash", name: CAST.soyka }],
+  objective: { type: "defend", duration: 180, depot: { x: 1700, y: 1600, w: 120, h: 90, health: 60, label: "Насос", style: "pump" } },
+  messages: [
+    { at: 0.6, text: "Миссия: удержи насос 3:00" },
+    { at: 4, from: CAST.soyka, text: "Я с дробовиком — встречу тех, кто прорвётся к насосу" },
+    { at: 30, from: CAST.soyka, text: "Небо рыжеет. Буря близко — держись ближе к насосу" },
+    { at: 100, from: CAST.gaika, text: "Защита почти готова! Ещё немного" }
+  ],
+  waves: [
+    { at: 6, text: "Враги на севере!", enemies: [e("scout", 1660, 80, "siege"), e("scout", 1740, 80, "siege"), e("trooper", 1700, 170, "siege")] },
+    { at: 22, text: "С запада!", enemies: [e("trooper", 80, 1660, "siege"), e("trooper", 80, 1740, "siege"), e("scout", 170, 1700, "hunt")] },
+    { at: 40, from: CAST.soyka, text: "Под прикрытием бури идут с востока!", enemies: [
+      e("heavy", 3320, 1500, "siege"), e("torcher", 3240, 1450, "siege"), e("scout", 3240, 1550, "siege")
+    ] },
+    { at: 60, text: "С юга! Там снайпер", enemies: [e("trooper", 1480, 2720, "siege"), e("trooper", 1560, 2700, "siege"), e("sniper", 1500, 2620, "hunt")] },
+    { at: 78, from: CAST.bor, text: "Гаубица встала на северной дороге!", enemies: [
+      e("howitzer", 1700, 300), e("trooper", 1650, 150, "siege"), e("shotgun", 1750, 150, "siege")
+    ] },
+    { at: 100, text: "Буря — и враги с двух сторон!", enemies: [
+      e("torcher", 80, 1700, "siege"), e("scout", 160, 1660, "siege"), e("heavy", 3320, 1500, "siege"), e("trooper", 3240, 1550, "siege")
+    ] },
+    { at: 122, text: "Юг и запад!", enemies: [
+      e("tesla", 1500, 2700, "siege"), e("trooper", 1560, 2650, "siege"), e("ricochet", 80, 1700, "siege"), e("trooper", 160, 1740, "siege")
+    ] },
+    { at: 145, from: CAST.gaika, text: "Последний натиск! Не пускай их к насосу!", enemies: [
+      e("heavy", 1700, 90, "siege"), e("torcher", 1640, 160, "siege"), e("trooper", 80, 1700, "siege"), e("scout", 3320, 1500, "siege"),
+      e("heavy", 3240, 1550, "siege"), e("mortar", 1500, 2700, "siege"), e("trooper", 1560, 2700, "siege")
+    ] }
+  ]
+};
+
+// 4. Рудник Глубокий: ущелья между скалами, четыре буровые, гаубицы и подмога из шахты.
+const deepMine = {
+  id: "desert-4",
+  title: "Рудник Глубокий",
+  brief: "Взорви четыре буровые вышки в ущельях рудника. Из шахты на северо-востоке всё время идёт подмога — не затягивай.",
+  story: [
+    "Рудник Глубокий — сеть ущелий, где день и ночь работают буровые вышки «Кронверка».",
+    "Взорви все четыре — и руда перестанет идти на завод. «Ёж» и «Стриж» идут с тобой. Вход сторожат гаубицы: их снаряды летят через скалы."
+  ],
+  storyAfter: "Буровые горят. В конторе рудника Гайка нашёл план: всю руду увозят через Каньон Ветров, мимо форта «Наковальня».",
+  lives: 4,
+  star3: { type: "time", value: 480 },
+  map: desertMap({
+    id: "desert-4", label: "Рудник Глубокий", width: 3800, height: 3000, seed: 151, density: 0.12,
+    clear: [
+      { x: 300, y: 2700, r: 260 }, { x: 450, y: 1650, r: 200 }, { x: 1950, y: 450, r: 220 }, { x: 3300, y: 900, r: 240 },
+      { x: 2450, y: 2550, r: 220 }, { x: 1600, y: 1600, r: 200 }, { x: 3600, y: 300, r: 200 }, { x: 1000, y: 2300, r: 130 },
+      { x: 2900, y: 2000, r: 130 }, { x: 1300, y: 500, r: 130 }, { x: 3400, y: 2200, r: 130 }
+    ],
+    roads: [
+      { width: 110, kind: "rail", path: [p(450, 1650), p(1000, 1650), p(1500, 1550), p(2000, 1450), p(2600, 1300), p(3300, 900), p(3600, 300)] },
+      { width: 140, path: [p(300, 2700), p(1100, 2500), p(1550, 2100), p(1550, 1750)] },
+      { width: 120, kind: "sand", path: [p(2000, 1450), p(1950, 450)] },
+      { width: 120, kind: "sand", path: [p(2600, 1300), p(2420, 1900), p(2450, 2550)] }
+    ],
+    cliffs: [
+      { width: 240, path: [p(0, 2000), p(700, 2050), p(1300, 1800)] },
+      { width: 240, path: [p(1900, 3000), p(2000, 2300), p(1800, 1750)] },
+      { width: 240, path: [p(700, 1300), p(1200, 1100), p(1600, 700)] },
+      { width: 240, path: [p(2400, 0), p(2500, 600), p(2300, 1150)] },
+      { width: 220, path: [p(2750, 1700), p(3300, 1520), p(3800, 1700)] },
+      { width: 200, path: [p(2900, 2400), p(3300, 2600)] }
+    ],
+    covers: [
+      { x: 600, y: 1560, w: 60, h: 24 }, { x: 330, y: 1740, w: 60, h: 24 }, { x: 1880, y: 560, w: 24, h: 60 },
+      { x: 2060, y: 380, w: 24, h: 60 }, { x: 3150, y: 980, w: 60, h: 24 }, { x: 3420, y: 760, w: 24, h: 60 },
+      { x: 2330, y: 2450, w: 24, h: 60 }, { x: 2560, y: 2640, w: 60, h: 24 }, { x: 1500, y: 2000, w: 24, h: 60 },
+      { x: 1700, y: 1500, w: 60, h: 24 }
+    ],
+    rocks: [{ x: 900, y: 2600, w: 90, h: 80 }, { x: 2900, y: 1100, w: 80, h: 80 }, { x: 1250, y: 1500, w: 80, h: 80 }],
+    pickups: [p(1000, 2300), p(2900, 2000), p(1300, 500), p(3400, 2200)]
+  }),
+  start: p(300, 2700),
+  respawn: [p(300, 2700), p(420, 2760), p(260, 2580)],
+  allies: [
+    { x: 420, y: 2760, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.ezh },
+    { x: 260, y: 2580, hull: "light", weapon: "hornet", module: "dash", name: CAST.strizh }
+  ],
+  objective: {
+    type: "destroy", label: "Буровая", style: "drill", health: 16, w: 70, h: 70,
+    targets: [p(450, 1650), p(1950, 450), p(3300, 900), p(2450, 2550)]
+  },
+  messages: [
+    { at: 0.6, text: "Миссия: взорви четыре буровые" },
+    { at: 5, from: CAST.ezh, text: "Гаубицы за скалами — накрою их миномётом, а ты держись подальше от красных кругов" },
+    { at: 12, from: CAST.strizh, text: "Буровые крепкие. Бей с разных сторон, пока охрана занята нами" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 600, 1700, "guard", 420), e("scout", 350, 1560, "guard", 420), e("shotgun", 550, 1780, "guard", 300)] },
+    { at: 0, enemies: [e("howitzer", 1350, 1600), e("trooper", 1600, 1650, "guard", 400), e("heavy", 1700, 1400, "guard", 400)] },
+    { at: 0, enemies: [e("trooper", 1850, 520, "guard", 420), e("sniper", 2050, 300, "guard", 560), e("tesla", 1950, 650, "guard", 420), e("howitzer", 1300, 500)] },
+    { at: 0, enemies: [
+      e("heavy", 3250, 1000, "guard", 420), e("trooper", 3400, 850, "guard", 420), e("rocketTurret", 3100, 760),
+      e("ricochet", 3300, 1150, "guard", 400), e("howitzer", 3600, 1100)
+    ] },
+    { at: 0, enemies: [e("trooper", 2350, 2450, "guard", 420), e("torcher", 2550, 2600, "guard", 400), e("turret", 2600, 2350), e("mortar", 2400, 2700, "guard", 380)] },
+    { zone: { x: 1550, y: 1900, r: 220 }, checkpoint: p(1550, 2000), from: CAST.bor, text: "Ты в ущельях. Рельсы ведут ко всем буровым", enemies: [] },
+    { at: 40, every: 45, from: CAST.gaika, text: "Из шахты выехала подмога!", enemies: [
+      e("trooper", 3600, 300, "hunt"), e("scout", 3650, 380, "hunt"), e("torcher", 3550, 380, "hunt")
+    ] }
+  ]
+};
+
+// 5. Каньон Ветров: грузовик Гайки с глушилкой идёт по извилистому каньону, бури почти без перерыва.
+const windRoute = [
+  p(200, 1900), p(700, 1800), p(1100, 1400), p(1600, 1250), p(2100, 1500), p(2600, 1300), p(3000, 900),
+  p(3500, 700), p(4000, 800), p(4250, 600)
+];
+const windCanyon = {
+  id: "desert-5",
+  title: "Каньон Ветров",
+  brief: "Проведи грузовик Гайки с глушилкой через Каньон Ветров. Он едет, только когда рядом кто-то из отряда, и стоит, если рядом враги. Бури тут почти не стихают.",
+  story: [
+    "Каньон Ветров — единственная дорога к форту «Наковальня». Бури тут дуют почти без перерыва.",
+    "Гайка везёт к форту глушилку связи: без неё «Наковальня» увидит нас за километр. Проведи грузовик через каньон, пока ветер прячет вас от гаубиц."
+  ],
+  storyAfter: "Глушилка на месте. Гайка прослушал форт: «Наковальню» держит купол, а питают его генераторы.",
+  lives: 4,
+  star3: { type: "health", value: 0.5, label: "Грузовик цел больше чем наполовину" },
+  storm: { first: 30, every: 55, duration: 24 },
+  map: desertMap({
+    id: "desert-5", label: "Каньон Ветров", width: 4400, height: 2400, seed: 163, density: 0.1,
+    clear: [
+      { x: 250, y: 1900, r: 240 }, { x: 1850, y: 450, r: 200 }, { x: 2000, y: 2200, r: 200 }, { x: 4200, y: 600, r: 240 },
+      { x: 1350, y: 1350, r: 140 }, { x: 2400, y: 1450, r: 140 }, { x: 3300, y: 900, r: 140 }, { x: 600, y: 600, r: 150 }
+    ],
+    roads: [
+      { width: 140, path: windRoute },
+      { width: 120, kind: "sand", path: [p(1850, 1350), p(1850, 0)] },
+      { width: 120, kind: "sand", path: [p(2000, 1450), p(2000, 2400)] }
+    ],
+    cliffs: [
+      { width: 220, path: [p(300, 1450), p(800, 1350), p(1100, 1000), p(1550, 860)] },
+      { width: 220, path: [p(2150, 1100), p(2550, 900), p(2850, 500), p(3400, 300)] },
+      { width: 220, path: [p(700, 2300), p(1300, 1800), p(1700, 1720)] },
+      { width: 220, path: [p(2300, 1950), p(2700, 1750), p(3200, 1350), p(3700, 1150), p(4300, 1250)] },
+      { width: 200, path: [p(3600, 2000), p(4000, 2200)] }
+    ],
+    walls: [{ x: 3950, y: 500, w: 24, h: 70 }, { x: 4100, y: 760, w: 80, h: 24 }],
+    covers: [
+      { x: 760, y: 1700, w: 60, h: 24 }, { x: 1250, y: 1250, w: 24, h: 60 }, { x: 1700, y: 1400, w: 60, h: 24 },
+      { x: 2350, y: 1300, w: 24, h: 60 }, { x: 2900, y: 1050, w: 60, h: 24 }, { x: 3400, y: 820, w: 24, h: 60 },
+      { x: 3850, y: 900, w: 60, h: 24 }
+    ],
+    rocks: [{ x: 1500, y: 1550, w: 80, h: 80 }, { x: 2700, y: 1150, w: 90, h: 80 }, { x: 3700, y: 900, w: 80, h: 80 }],
+    pickups: [p(1350, 1350), p(2400, 1450), p(3300, 900), p(600, 600)]
+  }),
+  start: p(280, 1780),
+  respawn: [p(280, 1780)],
+  allies: [{ x: 380, y: 2000, hull: "light", weapon: "scatter", module: "dash", name: CAST.soyka }],
+  objective: { type: "escort", route: windRoute, truck: { health: 60, speed: 70, label: "Глушилка" }, nearDistance: 330 },
+  messages: [
+    { at: 0.6, text: "Миссия: доведи грузовик с глушилкой до конца каньона" },
+    { at: 4.5, from: CAST.gaika, text: "Поехали! Без тебя не тронусь" },
+    { at: 22, from: CAST.soyka, text: "Ветер поднимается. В буре держись у грузовика" }
+  ],
+  waves: [
+    { at: 0, enemies: [e("trooper", 1150, 1500, "guard", 420), e("scout", 1300, 1350, "guard", 420)] },
+    { on: "route:2", text: "Засада у поворота!", enemies: [e("shotgun", 1450, 1300, "siege"), e("scout", 1500, 1200, "siege")] },
+    { on: "route:3", from: CAST.soyka, text: "Из северного ущелья!", enemies: [
+      e("trooper", 1850, 250, "siege"), e("torcher", 1800, 350, "siege"), e("howitzer", 1850, 520)
+    ] },
+    { on: "route:4", from: CAST.soyka, text: "И из южного!", enemies: [e("heavy", 2000, 2250, "siege"), e("trooper", 2050, 2150, "siege")] },
+    { on: "route:5", text: "Ракетная турель на скале!", enemies: [e("rocketTurret", 2800, 1100), e("trooper", 2900, 1000, "siege"), e("ricochet", 3000, 1100, "siege")] },
+    { on: "route:6", text: "Погоня сзади!", enemies: [e("scout", 2100, 1400, "hunt"), e("scout", 1850, 1300, "hunt"), e("torcher", 1900, 1400, "hunt")] },
+    { on: "route:7", from: CAST.bor, text: "Впереди заслон и гаубица!", enemies: [
+      e("heavy", 3600, 750, "siege"), e("tesla", 3550, 650, "siege"), e("howitzer", 4100, 1000), e("trooper", 3700, 800, "siege")
+    ] },
+    { on: "route:8", from: CAST.gaika, text: "Последний рывок! Они идут со всех сторон!", enemies: [
+      e("trooper", 4250, 450, "siege"), e("shotgun", 4300, 700, "siege"), e("torcher", 3900, 650, "hunt"), e("scout", 4150, 900, "hunt")
+    ] }
+  ]
+};
+
+// 6. Наковальня: подход по ущелью под гаубицами → арена у выхода из каньона, форт под куполом.
+const anvil = {
+  id: "desert-6",
+  title: "Наковальня",
+  brief: "Форт «Наковальня» закрывает выход из каньона. Пока работают генераторы, он под куполом — сначала взорви их. Форт бьёт навесом (красные круги), залпом и кольцом снарядов.",
+  story: [
+    "«Наковальня» — артиллерийский форт у выхода из каньонов. Её пушки бьют навесом на полкилометра.",
+    "Пока работают генераторы, форт под куполом и снаряды его не берут. Взорви генераторы, потом бей по форту. Бор предупреждает: на половине прочности форт может поднять купол снова."
+  ],
+  storyAfter: "«Наковальня» пала, каньоны свободны! В её архиве — приказы с севера, из-за перевала, где лежит вечный снег. Наш путь — туда.",
+  lives: 3,
+  boss: true,
+  star3: { type: "time", value: 420 },
+  map: desertMap({
+    id: "desert-6", label: "Наковальня", width: 3400, height: 2800, seed: 179, density: 0.1,
+    clear: [
+      { x: 1700, y: 900, r: 900 }, { x: 1700, y: 2650, r: 220 }, { x: 600, y: 1600, r: 160 }, { x: 2800, y: 1600, r: 160 }
+    ],
+    roads: [{ width: 140, path: [p(1700, 2800), p(1680, 2200), p(1700, 1550)] }],
+    cliffs: [
+      { width: 260, path: [p(1300, 2800), p(1250, 2200), p(1000, 1800)] },
+      { width: 260, path: [p(2100, 2800), p(2150, 2200), p(2400, 1800)] },
+      { width: 260, path: [p(0, 300), p(900, 350), p(1450, 250)] },
+      { width: 260, path: [p(1950, 250), p(2500, 350), p(3400, 300)] },
+      { width: 200, path: [p(700, 1100), p(1000, 1200)] },
+      { width: 200, path: [p(2400, 1200), p(2700, 1100)] },
+      { width: 160, path: [p(1500, 1350), p(1900, 1350)] }
+    ],
+    covers: [
+      { x: 1500, y: 1900, w: 60, h: 24 }, { x: 1840, y: 1700, w: 60, h: 24 }, { x: 1200, y: 900, w: 24, h: 60 },
+      { x: 2180, y: 900, w: 24, h: 60 }, { x: 1600, y: 1100, w: 60, h: 24 }, { x: 900, y: 1500, w: 60, h: 24 },
+      { x: 2450, y: 1500, w: 60, h: 24 }
+    ],
+    rocks: [{ x: 500, y: 800, w: 90, h: 80 }, { x: 2800, y: 800, w: 90, h: 80 }, { x: 1250, y: 650, w: 80, h: 80 }, { x: 2070, y: 650, w: 80, h: 80 }],
+    pickups: [p(600, 1600), p(2800, 1600), p(1700, 1600), p(1700, 2400)]
+  }),
+  start: p(1700, 2650),
+  respawn: [p(1700, 2650)],
+  objective: { type: "boss", victory: "«Наковальня» пала!" },
+  messages: [
+    { at: 0.6, text: "Миссия: пройди ущелье и разрушь «Наковальню»" },
+    { at: 5, from: CAST.bor, text: "В ущелье гаубицы. Не стой на месте" }
+  ],
+  waves: [
+    { at: 0, enemies: [
+      e("howitzer", 1450, 2050), e("howitzer", 1950, 2050), e("trooper", 1650, 2100, "guard", 420),
+      e("scout", 1750, 2000, "guard", 420), e("shotgun", 1700, 1900, "guard", 300)
+    ] },
+    { zone: { x: 1700, y: 2000, r: 220 }, checkpoint: p(1700, 2100), from: CAST.soyka, text: "Выход из ущелья близко. Дальше — форт", enemies: [] },
+    { zone: { x: 1700, y: 1650, r: 300 }, text: "«Наковальня» проснулась!", enemies: [{ type: "fort", x: 1700, y: 520 }] },
+    { zone: { x: 1700, y: 1650, r: 300 }, delay: 4, from: CAST.gaika, text: "Купол держат генераторы — видишь лучи? Взорви их, и форт откроется!", enemies: [] }
+  ]
+};
+
+// --- Доп. задания (см. js/sidequests.js) ---
+// По два на миссию, в пустых углах карты. Подсказка (hint) приходит по рации в нужную секунду,
+// а если подъехать ближе 650 px — задание откроется само.
+const SIDE_QUESTS = {
+  "forest-1": [
+    { id: "sych", type: "rescue", title: "Спасти Сыча", done: "Сыч снова на ходу", x: 900, y: 2000,
+      name: "Сыч", hull: "light", weapon: "tweens", module: "dash", reward: "ally",
+      hint: { at: 20, from: CAST.gaika, text: "Наш разведчик Сыч подбит в лесу к югу от дороги. Доберись до него — заведём мотор" },
+      guards: [e("scout", 1060, 1900), e("trooper", 1100, 2100)] },
+    { id: "cache", type: "cache", title: "Тайник лесника", done: "Тайник лесника найден", x: 3300, y: 450, reward: "life",
+      hint: { at: 70, from: CAST.bor, text: "Лесник прятал припасы к северу от заставы. Найдёшь — будет запасной танк" },
+      guards: [e("trooper", 3180, 540), e("shotgun", 3420, 560)] }
+  ],
+  "forest-2": [
+    { id: "crates", type: "collect", title: "Собрать 3 ящика патронов", done: "Все ящики собраны", item: "crate", itemLabel: "Ящики",
+      x: 800, y: 700, items: [p(800, 700), p(2600, 650), p(2500, 2300)], reward: "heal",
+      hint: { at: 10, from: CAST.gaika, text: "Обоз растерял по лесу три ящика патронов. Соберёшь — подлатаю и склад, и тебя" } },
+    { id: "ace", type: "ace", title: "Сбить аса «Пила»", done: "Ас «Пила» сбит", x: 2650, y: 1950,
+      base: "shotgun", name: "Ас «Пила»", health: 16, reward: "life",
+      hint: { at: 40, from: CAST.bor, text: "К юго-востоку от склада бродит ас «Пила». Свалишь его — получишь запасной танк" } }
+  ],
+  "forest-3": [
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 800, y: 800, reward: "damage",
+      hint: { at: 25, from: CAST.gaika, text: "На северо-западе вышка «Кронверка», по ней они наводят засады. Взорви — дам тебе усиленные снаряды" },
+      guards: [e("trooper", 680, 920), e("sniper", 960, 700), e("trooper", 940, 930)] },
+    { id: "cache", type: "cache", title: "Брошенный склад", done: "Склад найден", x: 3700, y: 2300, reward: "life",
+      hint: { at: 70, from: CAST.bor, text: "На юго-востоке брошенный армейский склад. Там ещё стоит запасной танк" },
+      guards: [e("mortar", 3560, 2180), e("trooper", 3820, 2220)] }
+  ],
+  "forest-4": [
+    { id: "barrels", type: "collect", title: "Собрать 3 бочки топлива", done: "Топливо собрано", item: "barrel", itemLabel: "Бочки",
+      x: 500, y: 1300, items: [p(500, 1300), p(2400, 2700), p(3300, 1700)], reward: "heal",
+      hint: { at: 15, from: CAST.gaika, text: "По лесу раскиданы бочки с топливом — три штуки. Привезёшь — починю весь отряд" } },
+    { id: "ace", type: "ace", title: "Сбить аса «Шершень»", done: "Ас «Шершень» сбит", x: 2300, y: 300,
+      base: "ricochet", name: "Ас «Шершень»", health: 14, reward: "life",
+      hint: { at: 50, from: CAST.ezh, text: "На севере, за рекой, засел ас «Шершень». Его рикошеты бьют из-за деревьев — осторожно" } }
+  ],
+  "forest-5": [
+    { id: "filin", type: "rescue", title: "Спасти Филина", done: "Филин с нами", x: 600, y: 900,
+      name: "Филин", hull: "heavy", weapon: "mortar", module: "shield", reward: "ally",
+      hint: { at: 20, from: CAST.gaika, text: "Филин подбит на северо-западе, у реки. Доедешь — он поедет с тобой к крепости" },
+      guards: [e("scout", 720, 790), e("shotgun", 480, 1020)] },
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 2900, y: 2500, reward: "damage",
+      hint: { at: 60, from: CAST.bor, text: "На юго-востоке вышка связи крепости. Взорви её — Гайка зарядит тебе усиленные снаряды" },
+      guards: [e("trooper", 2780, 2400), e("heavy", 3020, 2620), e("sniper", 3100, 2400)] }
+  ],
+  "forest-6": [
+    { id: "cache", type: "cache", title: "Склад снарядов", done: "Склад снарядов найден", x: 600, y: 500, reward: "life",
+      hint: { at: 15, from: CAST.gaika, text: "На северо-западе старый склад снарядов. Там и запасной танк найдётся" },
+      guards: [e("trooper", 480, 600), e("trooper", 720, 620)] },
+    { id: "kedr", type: "rescue", title: "Спасти Кедра", done: "Кедр с нами", x: 2500, y: 2200,
+      name: "Кедр", hull: "medium", weapon: "tesla", module: "repair", reward: "ally",
+      hint: { at: 35, from: CAST.bor, text: "Кедр подбит на юго-востоке, его стерегут. Вытащишь — вдвоём с Дредноутом будет проще" },
+      guards: [e("scout", 2380, 2100), e("torcher", 2620, 2080)] }
+  ],
+  "desert-1": [
+    { id: "water", type: "collect", title: "Собрать 3 канистры воды", done: "Вода собрана", item: "canister", itemLabel: "Канистры",
+      x: 450, y: 1950, items: [p(450, 1950), p(2350, 2050), p(2250, 450)], reward: "heal",
+      hint: { at: 15, from: CAST.gaika, text: "В песках разбросаны канистры с водой — три штуки. Без воды моторы перегреются: собери, и я всех подлатаю" } },
+    { id: "ace", type: "ace", title: "Сбить аса «Скорпион»", done: "Ас «Скорпион» сбит", x: 3800, y: 2050,
+      base: "shotgun", name: "Ас «Скорпион»", health: 16, reward: "life",
+      hint: { at: 60, from: CAST.bor, text: "На юго-востоке, за скалами, ас «Скорпион». Близко не подпускай — у него дробовик" } }
+  ],
+  "desert-2": [
+    { id: "varan", type: "rescue", title: "Спасти Варана", done: "Варан с нами", x: 2350, y: 2400,
+      name: "Варан", hull: "light", weapon: "tweens", module: "dash", reward: "ally",
+      hint: { at: 20, from: CAST.gaika, text: "Варан застрял на юге, под большой скалой. Доберись до него — поможет ловить рудовозы" },
+      guards: [e("scout", 2220, 2320), e("shotgun", 2480, 2330)] },
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 4000, y: 900, reward: "damage",
+      hint: { at: 45, from: CAST.bor, text: "На северо-востоке вышка, по ней рудовозы держат связь. Взорви — получишь усиленные снаряды" },
+      guards: [e("trooper", 3880, 1000), e("sniper", 4120, 800)] }
+  ],
+  "desert-3": [
+    { id: "cache", type: "cache", title: "Тайник Сойки", done: "Тайник Сойки найден", x: 3000, y: 1000, reward: "life",
+      hint: { at: 25, from: CAST.soyka, text: "Мой тайник — на северо-востоке, у скалы. Там запасной танк, бери" },
+      guards: [e("trooper", 2880, 1080), e("trooper", 3120, 1080)] },
+    { id: "parts", type: "collect", title: "Собрать 3 детали для насоса", done: "Детали для насоса собраны", item: "parts", itemLabel: "Детали",
+      x: 450, y: 1100, items: [p(450, 1100), p(1150, 2650), p(3100, 2000)], reward: "heal",
+      hint: { at: 50, from: CAST.gaika, text: "Насосу нужны запчасти: три детали лежат по оазису. Соберёшь — подлатаю насос и вас" } }
+  ],
+  "desert-4": [
+    { id: "tushkan", type: "rescue", title: "Спасти Тушкана", done: "Тушкан с нами", x: 700, y: 500,
+      name: "Тушкан", hull: "medium", weapon: "scatter", module: "shield", reward: "ally",
+      hint: { at: 20, from: CAST.ezh, text: "Тушкан подбит на северо-западе, за скалой. Вытащи его — нам нужен каждый ствол" },
+      guards: [e("scout", 820, 420), e("sniper", 600, 380)] },
+    { id: "ace", type: "ace", title: "Сбить аса «Бархан»", done: "Ас «Бархан» сбит", x: 3500, y: 2100,
+      base: "mortar", name: "Ас «Бархан»", health: 14, reward: "life",
+      hint: { at: 55, from: CAST.strizh, text: "На юго-востоке, между скал, ас «Бархан» с миномётом. Уходи из красных кругов!" } }
+  ],
+  "desert-5": [
+    { id: "cache", type: "cache", title: "Тайник в каньоне", done: "Тайник найден", x: 800, y: 500, reward: "life",
+      hint: { at: 15, from: CAST.soyka, text: "Над первой скалой, на севере, лежит наш тайник. В нём запасной танк" },
+      guards: [e("trooper", 680, 580), e("sniper", 940, 420)] },
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 3300, y: 2150, reward: "damage",
+      hint: { at: 50, from: CAST.bor, text: "На юго-востоке, между скал, вышка «Кронверка». Взорви — получишь усиленные снаряды" },
+      guards: [e("trooper", 3180, 2060), e("heavy", 3420, 2250)] }
+  ],
+  "desert-6": [
+    { id: "fenek", type: "rescue", title: "Спасти Фенека", done: "Фенек с нами", x: 450, y: 2300,
+      name: "Фенек", hull: "heavy", weapon: "smoke", module: "shield", reward: "ally",
+      hint: { at: 15, from: CAST.soyka, text: "Фенек подбит на юго-западе, за скалой. Втроём к «Наковальне» идти веселее" },
+      guards: [e("scout", 560, 2200), e("torcher", 340, 2180)] },
+    { id: "cache", type: "cache", title: "Склад у каньона", done: "Склад найден", x: 2950, y: 2300, reward: "life",
+      hint: { at: 30, from: CAST.gaika, text: "На юго-востоке склад, там запасной танк. Пригодится против форта" },
+      guards: [e("trooper", 2840, 2200), e("shotgun", 3060, 2200)] }
+  ]
+};
+
+// Вокруг мест заданий убираем деревья и кактусы, чтобы туда было удобно подъехать.
+function clearSideSites(map, side) {
+  const sites = side.flatMap((quest) => [quest, ...(quest.items || [])]);
+  map.walls = map.walls.filter((wall) => {
+    if (wall.kind !== "tree" && wall.kind !== "cactus") return true;
+    const cx = wall.x + wall.w / 2;
+    const cy = wall.y + wall.h / 2;
+    return !sites.some((site) => Math.hypot(cx - site.x, cy - site.y) < 110);
+  });
+}
+
 export const WORLDS = [
   {
     id: "forest",
     title: "Лес",
     missions: [edgeOfForest, sawmill, convoy, glades, fortress, dreadnought]
+  },
+  {
+    id: "desert",
+    title: "Пустыня",
+    missions: [dustyRoad, oreConvoy, oasis, deepMine, windCanyon, anvil]
   }
 ];
 
 // Следующие миры — пока только названия для меню.
-export const UPCOMING_WORLDS = ["Пустыня", "Зима", "Завод"];
+export const UPCOMING_WORLDS = ["Зима", "Завод"];
+
+// Доп. задания — прямо в миссии, чтобы их видели и меню миров, и бой.
+for (const world of WORLDS) {
+  for (const mission of world.missions) {
+    mission.side = SIDE_QUESTS[mission.id] || [];
+    clearSideSites(mission.map, mission.side);
+  }
+}
 
 export const MISSIONS = WORLDS.flatMap((world) => world.missions.map((mission) => ({ ...mission, world: world.id })));
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((mission) => [mission.id, mission]));

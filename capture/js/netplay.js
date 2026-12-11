@@ -12,6 +12,7 @@ import { saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { MODULES, dashMove } from "./modules.js";
+import { saveSideDone } from "./sidequests.js";
 import { moveBody } from "./world.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
@@ -235,12 +236,17 @@ function buildCold() {
     ]),
     pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0]),
     zones: game.zones,
-    markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label })),
+    markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label, ...(marker.side ? { side: 1 } : {}) })),
+    side: game.sideItems,
     scores: game.scores,
     time: Number.isFinite(game.timeLeft) ? Math.ceil(game.timeLeft) : null,
     chips: game.modeDef && game.modeDef.hudChips ? game.modeDef.hudChips() : null,
     covers: game.obstacles.filter((obstacle) => obstacle.destructible).map((obstacle) => [obstacle.id, obstacle.health]),
-    boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX), round2(boss.bossState.chargeY)] : null,
+    boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0] : null,
+    storm: round2(game.storm || 0),
+    // Стены зданий, которые ещё стоят (взорванные буровые и генераторы гость убирает у себя)
+    walls: game.obstacles.filter((obstacle) => obstacle.owner && obstacle.id)
+      .map((obstacle) => [obstacle.id, round(obstacle.x), round(obstacle.y), round(obstacle.w), round(obstacle.h), obstacle.owner.team]),
     guardian: guardian ? [round(guardian.x), round(guardian.y), guardian.alive ? 1 : 0, round2(guardian.health),
       guardian.radius, round2(guardian.aimX), round2(guardian.aimY), guardian.hitFlash > 0 ? 1 : 0] : null,
     diamond: game.diamond ? [round(game.diamond.x), round(game.diamond.y), game.diamond.radius] : null,
@@ -516,6 +522,22 @@ function applyCold(cold) {
   game.pickups = cold.pickups.map(([x, y, type, active]) => ({ x, y, type, active: Boolean(active), radius: 18 }));
   game.zones = cold.zones || [];
   game.markers = cold.markers || [];
+  game.sideItems = cold.side || [];
+  game.storm = cold.storm || 0;
+  if (Array.isArray(cold.walls)) {
+    // Стены зданий как у хоста: форт и генераторы появляются посреди боя, взорванные — исчезают.
+    const standing = new Map(cold.walls.map((wall) => [wall[0], wall]));
+    const before = game.obstacles.length;
+    game.obstacles = game.obstacles.filter((obstacle) => !obstacle.owner || !obstacle.id || standing.has(obstacle.id));
+    let changed = game.obstacles.length !== before;
+    const have = new Set(game.obstacles.map((obstacle) => obstacle.id));
+    for (const [id, x, y, w, h, team] of standing.values()) {
+      if (have.has(id)) continue;
+      game.obstacles.push({ id, x, y, w, h, kind: "structure", owner: { team, alive: true } });
+      changed = true;
+    }
+    if (changed) game.obstacleVersion += 1;
+  }
   game.mines = (cold.mines || []).map(([x, y, team, palette, arming]) => ({ x, y, team, palette: PALETTE[palette] || PALETTE[0], arm: arming ? 1 : 0 }));
   if (Array.isArray(cold.scores)) game.scores = cold.scores;
   game.timeLeft = cold.time === null || cold.time === undefined ? Infinity : cold.time;
@@ -530,6 +552,7 @@ function applyCold(cold) {
     const boss = byId.get(cold.boss[0]);
     if (boss) {
       boss.bossState = { mode: cold.boss[1], chargeX: cold.boss[2], chargeY: cold.boss[3] };
+      boss.domed = Boolean(cold.boss[4]);
       game.boss = boss;
     }
   }
@@ -563,7 +586,10 @@ function applyEvent(event) {
   } else if (kind === "missionResult") {
     game.phase = "finished";
     const info = event[1];
-    if (info.success) saveStars(info.id, info.stars.filter(Boolean).length);
+    if (info.success) {
+      saveStars(info.id, info.stars.filter(Boolean).length);
+      saveSideDone(info.id, (info.side || []).filter((quest) => quest.done).map((quest) => quest.id));
+    }
     playSound(event[1].success ? "victory" : "defeat");
     showMissionResult(event[1]);
     updateHud();
