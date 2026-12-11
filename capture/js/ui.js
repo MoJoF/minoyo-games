@@ -1,5 +1,5 @@
 // --- ИНТЕРФЕЙС: меню, пауза, итоги, счёт, всплывающие сообщения ---
-import { DEFAULT_STATUS, HULLS, HULL_IDS } from "./config.js";
+import { DEFAULT_STATUS, HULLS, HULL_IDS, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import { recordEvent } from "./effects.js";
 import { MODES, MODE_IDS } from "./modes.js";
@@ -242,6 +242,14 @@ function lobbySeats() {
   return Math.min(8, mode.roster(dom.lineupSelect.value).length);
 }
 
+// Сколько команд выбирают игроки: только в командных режимах свободного боя.
+function lobbyTeams() {
+  if (menuTab === "campaign") return 0;
+  const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+  if (!mode.teamBased) return 0;
+  return Math.max(...mode.roster(dom.lineupSelect.value).map((slot) => slot.team)) + 1;
+}
+
 export function createRoomFromMenu() {
   squad.mode = "friends";
   net.createRoom(cleanName(dom.playerName.value), lobbySeats(), lobbySettings());
@@ -262,10 +270,11 @@ function syncLobby() {
   }
   const seats = lobbySeats();
   const settings = lobbySettings();
-  const key = JSON.stringify([seats, settings]);
+  const teams = lobbyTeams();
+  const key = JSON.stringify([seats, settings, teams]);
   if (key === lastLobby) return;
   lastLobby = key;
-  net.setLobby(seats, settings);
+  net.setLobby(seats, settings, teams);
 }
 
 // Гость: меню показывает то, что выбрал хост.
@@ -347,17 +356,48 @@ function renderNetRoom() {
   dom.netRoom.replaceChildren(row);
 }
 
+// Плашка команды у игрока в списке
 function teamBadge(player, room) {
-  const mode = MODES[(room.settings || {}).mode] || MODES.ffa;
-  if ((room.settings || {}).tab !== "versus" || !mode.teamBased) return null;
-  const team = player.team === 1 ? 1 : 0;
-  const mine = player.id === room.you;
-  const canChange = (mine || room.host === room.you) && room.phase === "lobby";
-  const badge = button(team === 0 ? "Синие" : "Красные", "team-badge team-" + team, () => {
-    net.setTeam(team === 0 ? 1 : 0, player.id);
-  }, !canChange);
-  badge.title = canChange ? "Сменить команду" : "";
+  if (!room.teams) return null;
+  const badge = document.createElement("span");
+  badge.className = "team-badge team-" + player.team;
+  badge.textContent = TEAM_NAMES[player.team] || "Команда " + (player.team + 1);
   return badge;
+}
+
+// Команды поровну: нельзя в ту, где игроков больше всех (сервер проверяет так же).
+function teamCounts(room, except) {
+  const counts = Array.from({ length: room.teams }, () => 0);
+  for (const player of room.players) if (player.id !== except && counts[player.team] !== undefined) counts[player.team] += 1;
+  return counts;
+}
+
+function teamOpen(room, team, playerId) {
+  const counts = teamCounts(room, playerId);
+  const max = Math.max(...counts);
+  return counts[team] < max || max === Math.min(...counts);
+}
+
+// Выбор своей команды: кнопка на каждую команду с числом игроков.
+function renderTeamPicker(room) {
+  if (!room || !room.teams) return null;
+  const counts = teamCounts(room);
+  const me = room.players.find((player) => player.id === room.you);
+  const row = document.createElement("div");
+  row.className = "team-picker";
+  const label = document.createElement("span");
+  label.className = "net-room-label";
+  label.textContent = "Твоя команда";
+  row.append(label);
+  for (let team = 0; team < room.teams; team += 1) {
+    const mine = me && me.team === team;
+    const open = mine || teamOpen(room, team, room.you);
+    const choice = button((TEAM_NAMES[team] || "Команда " + (team + 1)) + " · " + counts[team],
+      "team-choice team-" + team + (mine ? " active" : ""), () => net.setTeam(team), !open || mine);
+    choice.title = mine ? "Ты здесь" : open ? "Перейти" : "Здесь игроков больше, чем в других командах";
+    row.append(choice);
+  }
+  return row;
 }
 
 function renderSquad() {
@@ -419,7 +459,8 @@ function renderSquad() {
       tiles.push(tile);
     });
   }
-  dom.squadSlots.replaceChildren(...tiles);
+  const picker = renderTeamPicker(room);
+  dom.squadSlots.replaceChildren(...(picker ? [picker] : []), ...tiles);
   dom.squadSlots.classList.toggle("versus", !campaign);
   dom.squadNote.textContent = squadNote(room, campaign);
   syncLobby();
@@ -444,7 +485,10 @@ function squadNote(room, campaign) {
   const what = settings.tab === "versus"
     ? (MODES[settings.mode] || MODES.ffa).label
     : "Кампания · " + ((MISSIONS.find((mission) => mission.id === settings.mission) || {}).title || "");
-  return "Хост выбрал: " + what + ". " + (room.phase === "playing" ? "Бой идёт — подключаемся…" : "Нажми «Я готов».");
+  const ask = room.teams ? "выбери команду и нажми «Я готов»" : "нажми «Я готов»";
+  return "Хост выбрал: " + what + ". " + (room.phase === "playing"
+    ? "Бой уже идёт — " + ask + ", войдёшь со следующим боем."
+    : ask[0].toUpperCase() + ask.slice(1) + ".");
 }
 
 // --- Кампания в меню ---

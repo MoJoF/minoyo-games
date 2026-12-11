@@ -8,6 +8,8 @@ export const MOBILE_ZOOM = 1.77;
 
 export const TOON_OUTLINE = "#151722";
 export const DEFAULT_STATUS = "Вперёд!";
+// Названия команд по цветам PALETTE
+export const TEAM_NAMES = ["Синие", "Красные", "Зелёные", "Жёлтые"];
 
 export const INVULNERABLE_AFTER_RESPAWN = 1.6;
 export const REGEN_DELAY = 8;

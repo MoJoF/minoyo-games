@@ -1164,6 +1164,52 @@ kbd {
   background: #c8443f;
 }
 
+.team-badge.team-2 {
+  background: #2f9670;
+}
+
+.team-badge.team-3 {
+  background: #b98a1f;
+}
+
+/* Выбор своей команды */
+.team-picker {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.team-choice {
+  flex: 1 1 0;
+  min-width: 92px;
+  padding: 7px 8px;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.team-choice.team-0 { background: #2f7fc8; }
+.team-choice.team-1 { background: #c8443f; }
+.team-choice.team-2 { background: #2f9670; }
+.team-choice.team-3 { background: #b98a1f; }
+
+.team-choice.active {
+  border-color: #fff;
+  opacity: 1;
+  cursor: default;
+}
+
+.team-choice:disabled:not(.active) {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
 .squad-slots.versus {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

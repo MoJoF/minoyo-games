@@ -210,8 +210,8 @@ export function leaveRoom() {
   emit("left", { reason: "self" });
 }
 
-export function setLobby(seats, settings) {
-  sendRaw({ t: "lobby", seats, settings });
+export function setLobby(seats, settings, teams) {
+  sendRaw({ t: "lobby", seats, teams, settings });
 }
 
 export function setTeam(team, player) {

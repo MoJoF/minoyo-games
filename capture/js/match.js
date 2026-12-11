@@ -1,5 +1,5 @@
 // --- МАТЧ: сборка участников, игровой цикл, победа ---
-import { COVER_MAX_HEALTH, DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE } from "./config.js";
+import { COVER_MAX_HEALTH, DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { MAPS } from "./maps.js";
 import { MODES } from "./modes.js";
@@ -12,7 +12,6 @@ import { playSound } from "./sound.js";
 import { announce, setStatus, showResult, updateHud, renderScoreboard } from "./ui.js";
 
 export const BOT_NAMES = ["Гром", "Искра", "Бульдог", "Комета", "Ёжик", "Шторм", "Пиксель", "Тайфун", "Барсик", "Ракета", "Сова", "Кнопка"];
-const TEAM_NAMES = ["Синие", "Красные"];
 
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -83,17 +82,6 @@ function seatHumans(roster, settings, modeDef) {
     roster[index].isBot = false;
     roster[index].human = human;
   }
-}
-
-// Друг вошёл посреди свободного боя: занимает танк бота своей команды.
-export function claimBotForHuman(human) {
-  const teamBased = game.modeDef.teamBased;
-  const bot = game.actors.find((actor) => actor.isBot && actor.kind === "tank" && (!teamBased || actor.team === (human.team || 0)))
-    || game.actors.find((actor) => actor.isBot && actor.kind === "tank");
-  if (!bot) return null;
-  Object.assign(bot, { isBot: false, ai: null, human: true, remote: human.id, name: human.name });
-  if (!teamBased && game.teams[bot.team]) game.teams[bot.team].name = human.name;
-  return bot;
 }
 
 export function startMatch(settings) {

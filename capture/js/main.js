@@ -1,7 +1,7 @@
 // --- ТОЧКА ВХОДА: меню, пауза, игровой цикл ---
 import { game, resetGameState } from "./state.js";
-import { claimBotForHuman, startMatch, updateMatch } from "./match.js";
-import { isMissionUnlocked, spawnRemoteAlly, startMission } from "./campaign.js";
+import { startMatch, updateMatch } from "./match.js";
+import { isMissionUnlocked, startMission } from "./campaign.js";
 import { draw, resizeCanvas, updateTankVisuals } from "./render.js";
 import { bindInput, readControls, releaseAllInput } from "./input.js";
 import { bindPwa } from "./pwa.js";
@@ -70,13 +70,15 @@ function everyoneReady() {
   return net.roomPlayers().every((player) => player.id === net.net.room.host || player.away || player.ready);
 }
 
-let sawPlaying = false; // гость уже был в этом бою (ушёл в меню сам — обратно не тащим)
+// Возврат после перезагрузки страницы: место в идущем бою за нами сохранено — сразу обратно в бой.
+// Новый игрок (вошёл по коду или ссылке) всегда ждёт в лобби следующего боя.
+let resumeGame = false;
 
 function startNetGame() {
   initAudio();
   releaseAllInput();
   netplay.stopSession();
-  sawPlaying = true;
+  resumeGame = false;
   const room = net.net.room;
   const settings = readMenuSettings();
   if (net.isHost()) {
@@ -94,18 +96,6 @@ function startNetGame() {
     netplay.guestBegin(settings.tab);
   }
   beginPlay();
-}
-
-// Друг вошёл, когда бой уже идёт: в кампании — новый танк в отряде, в свободном бою — танк бота.
-function seatLateJoiners() {
-  if (!netplay.isNetHost() || game.phase !== "running") return;
-  let index = 0;
-  for (const human of netplay.netHumans()) {
-    if (!human.hull) continue; // ждём его снаряжение
-    if (game.actors.some((actor) => actor.remote === human.id)) continue;
-    if (game.mission) spawnRemoteAlly(human, index++);
-    else claimBotForHuman(human);
-  }
 }
 
 let helloKey = "";
@@ -131,31 +121,34 @@ const LEFT_TEXT = {
 
 net.on("room", (room) => {
   applyRoomSettings(room);
-  if (room.phase === "lobby") sawPlaying = false;
   sendHelloIfNeeded(false);
   if (net.isHost()) {
     netplay.hostSyncPlayers(room);
-    seatLateJoiners();
-  } else if (room.phase === "playing" && !netplay.isNetGuest() && !sawPlaying && game.phase === "menu") {
-    // Вошли в комнату посреди боя — сразу в бой.
+    // Хост перезагрузил страницу посреди боя — бой, который вёл его браузер, уже не идёт: все в лобби.
+    if (room.phase === "playing" && !netplay.isNetHost() && game.phase === "menu") net.endGame();
+  } else if (resumeGame && room.phase === "playing" && !netplay.isNetGuest() && game.phase === "menu") {
     startNetGame();
   }
+  resumeGame = false;
   // Хост ушёл, мы стали хостом — бой, который вёл его браузер, закончен (сервер пришлёт «end»).
   if (net.isHost() && netplay.isNetGuest()) netplay.stopSession();
   refreshMenu();
 });
 net.on("start", () => startNetGame());
+netplay.onGuestOut(() => {
+  backToMenu();
+  showToast("Бой уже идёт — войдёшь со следующим.");
+});
 net.on("end", (message) => {
   const wasPlaying = game.phase !== "menu";
   netplay.stopSession();
-  sawPlaying = false;
   if (wasPlaying) backToMenu();
   if (message.reason === "host_left") showToast("Хост вышел — бой окончен.");
   refreshMenu();
 });
 net.on("left", (message) => {
   netplay.stopSession();
-  sawPlaying = false;
+  resumeGame = false;
   if (game.phase !== "menu") backToMenu();
   if (LEFT_TEXT[message.reason]) showToast(LEFT_TEXT[message.reason]);
   refreshMenu();
@@ -163,7 +156,6 @@ net.on("left", (message) => {
 net.on("msg", (message) => {
   if (netplay.isNetHost() || net.isHost()) {
     netplay.hostReceive(message.from, message.d);
-    if (message.d && message.d.hello) seatLateJoiners();
   } else {
     netplay.guestReceive(message.d);
   }
@@ -356,8 +348,11 @@ requestAnimationFrame(frame);
     params.delete("room");
     const query = params.toString();
     history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + location.hash);
-    joinRoomFromMenu(code, saved && saved.room === code.toUpperCase() ? saved.token : undefined);
+    const mine = saved && saved.room === code.toUpperCase();
+    resumeGame = Boolean(mine);
+    joinRoomFromMenu(code, mine ? saved.token : undefined);
   } else if (saved && saved.room) {
+    resumeGame = true;
     joinRoomFromMenu(saved.room, saved.token);
   }
 }

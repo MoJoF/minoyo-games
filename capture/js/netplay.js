@@ -20,6 +20,7 @@ import { DEFAULT_STATUS } from "./config.js";
 const SEND_EVERY = 0.05; // снимок — 20 раз в секунду
 const COLD_EVERY = 0.1; // остальное — не чаще 10 раз в секунду
 const CONTROLS_EVERY = 0.05;
+const CONTROLS_KEEPALIVE = 1;
 const INTERP_DELAY = 110; // мс: чужие танки рисуем чуть в прошлом, между двумя снимками
 const SNAP_DISTANCE = 160; // свой танк разошёлся с хостом сильнее — переносим сразу
 const STALL_TIME = 2.5; // столько секунд без снимков — «нет связи с хостом»
@@ -89,6 +90,12 @@ export function hostBegin(mode) {
 export function hostReceive(from, data) {
   if (!data || typeof data !== "object") return;
   if (data.sync) {
+    if (session.role !== "host") return;
+    // Гостя нет в этом бою (вошёл, когда бой уже шёл) — пусть ждёт следующего в лобби.
+    if (!game.actors.some((actor) => actor.remote === from)) {
+      net.sendData({ out: 1 }, from);
+      return;
+    }
     // Гость только что начал бой (или вернулся после перезагрузки) — шлём ему всё заново.
     host.lastRoster = "";
     host.lastCold = "";
@@ -260,6 +267,7 @@ const guest = {
   lastHotAt: 0,
   hotTime: 0,
   controlsTimer: 0,
+  lastControls: "",
   stalled: false,
   cold: null
 };
@@ -273,6 +281,7 @@ export function guestBegin(mode) {
   guest.myId = net.net.you;
   guest.lastHotAt = performance.now();
   guest.controlsTimer = 0;
+  guest.lastControls = "";
   guest.stalled = false;
   guest.cold = null;
   // Карта и препятствия уже построены так же, как у хоста; танки придут из снимков.
@@ -505,8 +514,18 @@ function applyEvent(event) {
 }
 
 // Сообщение хоста гостю.
+let outHandler = () => {};
+// main.js: хост сказал, что нас нет в идущем бою.
+export function onGuestOut(handler) {
+  outHandler = handler;
+}
+
 export function guestReceive(data) {
   if (session.role !== "guest" || !data || typeof data !== "object") return;
+  if (data.out) {
+    outHandler();
+    return;
+  }
   if (Array.isArray(data.r)) applyRoster(data.r);
   if (data.s) applyCold(data.s);
   if (Array.isArray(data.e)) for (const event of data.e) applyEvent(event);
@@ -559,13 +578,16 @@ function predictOwn(actor, controls, dt) {
   }
 }
 
+// Пульт — не чаще 20 раз в секунду и только когда он изменился (раз в секунду — всё равно, на случай потери).
 function sendControls(controls, dt) {
   guest.controlsTimer += dt;
   if (guest.controlsTimer < CONTROLS_EVERY && !controls.reload) return;
+  const c = [round2(controls.moveX), round2(controls.moveY), round(controls.aimX), round(controls.aimY), controls.fire ? 1 : 0, controls.reload ? 1 : 0];
+  const key = c.join(",");
+  if (key === guest.lastControls && guest.controlsTimer < CONTROLS_KEEPALIVE) return;
+  guest.lastControls = key;
   guest.controlsTimer = 0;
-  net.sendData({
-    c: [round2(controls.moveX), round2(controls.moveY), round(controls.aimX), round(controls.aimY), controls.fire ? 1 : 0, controls.reload ? 1 : 0]
-  });
+  net.sendData({ c });
 }
 
 // Кадр гостя вместо шага симуляции.
@@ -577,7 +599,8 @@ export function updateGuest(dt, controls) {
     me.controls = controls;
     predictOwn(me, controls, dt);
   }
-  if (game.phase === "running") sendControls(controls, dt);
+  // Своего танка ещё нет (состав не пришёл) — слать нечего.
+  if (game.phase === "running" && me) sendControls(controls, dt);
   const renderTime = performance.now() - INTERP_DELAY;
   for (const actor of game.actors) {
     if (actor !== me) interpolate(actor, renderTime);

@@ -66,10 +66,41 @@ pub struct Room {
     pub phase: Phase,
     /// Настройки лобби от хоста (режим, миссия, места ботов…) — JSON, сервер его не разбирает.
     pub settings: String,
+    /// Сколько команд в выбранном режиме (0 — команд нет: кампания, «каждый за себя»).
+    pub teams: u8,
     pub players: Vec<Player>, // в порядке входа: следующий хост — первый в списке
 }
 
 impl Room {
+    /// Игроков в каждой команде; except — не считать этого игрока (он сам выбирает, куда идти).
+    fn team_counts(&self, except: Option<u8>) -> Vec<usize> {
+        let mut counts = vec![0; self.teams.max(1) as usize];
+        for p in &self.players {
+            if Some(p.id) != except {
+                if let Some(count) = counts.get_mut(p.team as usize) {
+                    *count += 1;
+                }
+            }
+        }
+        counts
+    }
+
+    /// Команда, где меньше всех игроков (при равенстве — первая).
+    fn smallest_team(&self, except: Option<u8>) -> u8 {
+        let counts = self.team_counts(except);
+        let min = counts.iter().copied().min().unwrap_or(0);
+        counts.iter().position(|c| *c == min).unwrap_or(0) as u8
+    }
+
+    /// Поровну: нельзя идти в команду, где игроков больше всех (если команды не равны).
+    fn team_open(&self, team: u8, player: u8) -> bool {
+        let counts = self.team_counts(Some(player));
+        let Some(count) = counts.get(team as usize).copied() else { return false };
+        let max = counts.iter().copied().max().unwrap_or(0);
+        let min = counts.iter().copied().min().unwrap_or(0);
+        count < max || max == min
+    }
+
     fn player(&self, id: u8) -> Option<&Player> {
         self.players.iter().find(|p| p.id == id)
     }
@@ -172,7 +203,7 @@ impl Hub {
                 p,
                 text(json!({
                     "t": "room", "room": code, "you": p.id, "token": p.token, "host": room.host,
-                    "phase": room.phase.as_str(), "seats": room.seats, "max": MAX_PLAYERS,
+                    "phase": room.phase.as_str(), "seats": room.seats, "max": MAX_PLAYERS, "teams": room.teams,
                     "settings": settings, "players": players
                 })),
             );
@@ -200,7 +231,7 @@ impl Hub {
             away_since: None,
         };
         info!(room = %code, name = %player.name, seats, "комната создана");
-        self.rooms.insert(code.clone(), Room { host: 1, seats, phase: Phase::Lobby, settings, players: vec![player] });
+        self.rooms.insert(code.clone(), Room { host: 1, seats, phase: Phase::Lobby, settings, teams: 2, players: vec![player] });
         self.seat_of.insert(cid, (code.clone(), 1));
         self.broadcast_room(&code);
         code
@@ -243,8 +274,8 @@ impl Hub {
         let token = self.new_token();
         let room = self.rooms.get_mut(code).expect("проверено выше");
         let id = (1..=MAX_PLAYERS).find(|id| room.player(*id).is_none()).expect("мест хватает");
-        // Новичок — в команду, где меньше игроков (для командных режимов; кампания команды не смотрит).
-        let team = (0..2u8).min_by_key(|t| room.players.iter().filter(|p| p.team == *t).count()).unwrap_or(0);
+        // Новичок — в команду, где меньше игроков (потом может сменить сам).
+        let team = room.smallest_team(None);
         room.players.push(Player {
             id,
             name: clean_name(name, id),
@@ -343,8 +374,23 @@ impl Hub {
     }
 
     /// Хост меняет лобби: число мест и/или настройки.
-    pub fn set_lobby(&mut self, cid: u64, seats: Option<u8>, settings: Option<&str>) -> Result<(), Fail> {
+    pub fn set_lobby(&mut self, cid: u64, seats: Option<u8>, teams: Option<u8>, settings: Option<&str>) -> Result<(), Fail> {
         let (code, room) = self.host_room(cid)?;
+        if let Some(teams) = teams {
+            let teams = teams.min(MAX_TEAMS);
+            if teams != room.teams {
+                room.teams = teams;
+                // Команды пропали (режим сменился) — игроков оттуда в самые маленькие из оставшихся.
+                let ids: Vec<u8> = room.players.iter().filter(|p| p.team >= teams.max(1)).map(|p| p.id).collect();
+                for id in ids {
+                    let team = room.smallest_team(Some(id));
+                    if let Some(player) = room.player_mut(id) {
+                        player.team = team;
+                        player.ready = false;
+                    }
+                }
+            }
+        }
         if let Some(settings) = settings {
             if settings.len() > MAX_SETTINGS_BYTES {
                 return Err(("too_big", "Слишком большие настройки."));
@@ -359,7 +405,8 @@ impl Hub {
         Ok(())
     }
 
-    /// Сменить команду: себе в лобби, хост — любому.
+    /// Сменить команду: себе, хост — любому. Можно и во время боя — для следующего боя.
+    /// Только поровну: в команду, где игроков больше всех, не пускаем.
     pub fn set_team(&mut self, cid: u64, team: u8, target: Option<u8>) -> Result<(), Fail> {
         let (code, id) = self.seat(cid).ok_or(("no_room", "Ты не в комнате."))?;
         let room = self.rooms.get_mut(&code).ok_or(("no_room", "Ты не в комнате."))?;
@@ -367,11 +414,15 @@ impl Hub {
         if target != id && room.host != id {
             return Err(("not_host", "Чужую команду меняет только хост."));
         }
-        if room.phase != Phase::Lobby {
-            return Err(("playing", "Бой уже идёт."));
-        }
-        if team >= MAX_TEAMS {
+        if room.teams == 0 || team >= room.teams {
             return Err(("bad_request", "Нет такой команды."));
+        }
+        let current = room.player(target).ok_or(("not_found", "Нет такого игрока."))?.team;
+        if current == team {
+            return Ok(());
+        }
+        if !room.team_open(team, target) {
+            return Err(("team_full", "В этой команде игроков больше, чем в других. Выбери другую."));
         }
         let player = room.player_mut(target).ok_or(("not_found", "Нет такого игрока."))?;
         player.team = team;
@@ -595,6 +646,35 @@ mod tests {
     }
 
     #[test]
+    fn teams_stay_even() {
+        let mut hub = Hub::new();
+        let (tx1, _rx1) = conn();
+        let code = hub.create(1, tx1, "Хост", Some(8), None);
+        hub.set_lobby(1, None, Some(3), None).unwrap();
+        let mut rxs = Vec::new();
+        for cid in 2..=8u64 {
+            let (tx, rx) = conn();
+            rxs.push(rx);
+            hub.join(cid, tx, &code, "Игрок", None).unwrap();
+        }
+        let counts = hub.rooms[&code].team_counts(None);
+        assert_eq!(counts, vec![3, 3, 2], "новички расходятся поровну");
+        // 5 / 3 / 0 (не считая того, кто выбирает): в самую большую нельзя, в остальные можно
+        let room = hub.rooms.get_mut(&code).unwrap();
+        for (index, p) in room.players.iter_mut().enumerate() {
+            p.team = if index < 5 { 0 } else if index < 7 { 1 } else { 2 };
+        }
+        let last = room.players[7].id;
+        assert!(!room.team_open(0, last));
+        assert!(room.team_open(1, last));
+        assert!(room.team_open(2, last));
+        // Режим на 2 команды: игроки из третьей уходят в меньшую
+        hub.set_lobby(1, None, Some(2), None).unwrap();
+        assert!(hub.rooms[&code].players.iter().all(|p| p.team < 2));
+        assert_eq!(hub.set_team(1, 2, None).unwrap_err().0, "bad_request");
+    }
+
+    #[test]
     fn last_player_gone_closes_room() {
         let mut hub = Hub::new();
         let (tx1, _rx1) = conn();
@@ -611,10 +691,10 @@ mod tests {
         let code = hub.create(1, tx1, "Хост", None, None);
         hub.join(2, tx2, &code, "Гость", None).unwrap();
         assert_eq!(hub.start(2).unwrap_err().0, "not_host");
-        assert_eq!(hub.set_lobby(2, Some(8), None).unwrap_err().0, "not_host");
+        assert_eq!(hub.set_lobby(2, Some(8), None, None).unwrap_err().0, "not_host");
         assert_eq!(hub.set_team(2, 0, Some(1)).unwrap_err().0, "not_host");
-        hub.set_team(2, 3, None).unwrap();
-        hub.set_lobby(1, Some(1), None).unwrap();
+        assert_eq!(hub.set_team(2, 0, None).unwrap_err().0, "team_full", "1 на 0 — нельзя");
+        hub.set_lobby(1, Some(1), None, None).unwrap();
         assert_eq!(hub.rooms[&code].seats, 2, "мест не меньше, чем игроков");
         hub.kick(1, 2).unwrap();
         assert_eq!(hub.rooms[&code].players.len(), 1);

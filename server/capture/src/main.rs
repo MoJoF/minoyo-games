@@ -11,8 +11,8 @@
 //!   {"t":"create","name":"Искра","seats":4,"settings":{…}}  создать комнату (seats 2–8, settings — что угодно до 4 КБ)
 //!   {"t":"join","room":"AB3CD","name":"Ёж","token":"…"}     войти по коду; с token — вернуться на своё место
 //!   {"t":"leave"}                                            выйти из комнаты
-//!   {"t":"lobby","seats":3,"settings":{…}}                   хост: места и настройки (режим, миссия, боты)
-//!   {"t":"team","team":1,"player":2}                         сменить команду (себе; хост — любому)
+//!   {"t":"lobby","seats":3,"teams":2,"settings":{…}}         хост: места, число команд (0 — нет), настройки
+//!   {"t":"team","team":1,"player":2}                         сменить команду (себе; хост — любому); только поровну
 //!   {"t":"ready","ready":true}                               готов / не готов
 //!   {"t":"kick","player":2}                                  хост: выгнать
 //!   {"t":"start"} / {"t":"end"}                              хост: начать бой / вернуть всех в лобби
@@ -20,7 +20,7 @@
 //!   двоичный кадр [кому][данные]                             то же для снимков; кому = 0 — всем
 //!   {"t":"ping"}                                             → {"t":"pong"}
 //! Сервер → клиент:
-//!   {"t":"room","room":"AB3CD","you":2,"token":"…","host":1,"phase":"lobby","seats":4,"max":8,
+//!   {"t":"room","room":"AB3CD","you":2,"token":"…","host":1,"phase":"lobby","seats":4,"max":8,"teams":2,
 //!    "settings":{…},"players":[{"id":1,"name":"Искра","team":0,"ready":false,"away":false}]}
 //!   {"t":"start","seed":123}  {"t":"end","reason":"host"|"host_left"}
 //!   {"t":"msg","from":1,"d":{…}}   двоичный кадр [от кого][данные]
@@ -102,6 +102,8 @@ struct Incoming<'a> {
     seats: Option<u8>,
     #[serde(default)]
     team: Option<u8>,
+    #[serde(default)]
+    teams: Option<u8>,
     #[serde(default)]
     player: Option<u8>,
     #[serde(default)]
@@ -236,7 +238,7 @@ fn handle_text(app: &App, cid: u64, tx: &Tx, text: &Utf8Bytes) -> bool {
             hub.leave(cid);
             return tx.try_send(Message::Text(r#"{"t":"left"}"#.into())).is_ok();
         }
-        "lobby" => hub.set_lobby(cid, msg.seats, settings),
+        "lobby" => hub.set_lobby(cid, msg.seats, msg.teams, settings),
         "team" => match msg.team {
             Some(team) => hub.set_team(cid, team, msg.player),
             None => Err(("bad_request", "Не указана команда.")),
