@@ -29,10 +29,16 @@ const CONTROLS_EVERY = 0.05;
 const CONTROLS_KEEPALIVE = 1;
 const INTERP_DELAY = 110; // мс: чужие танки рисуем чуть в прошлом, между двумя снимками
 const SNAP_DISTANCE = 160; // свой танк разошёлся с хостом сильнее — переносим сразу
+const HISTORY_MS = 3000; // столько помним, где был свой танк, — чтобы сверяться с хостом «в тот же миг»
+const CORRECT_MOVING = 0.15; // доля настоящего расхождения, которую убираем за один снимок
+const CORRECT_STILL = 0.3;
+const CORRECT_FAR = 0.35; // расхождение больше SNAP_DISTANCE
+const TELEPORT_DISTANCE = 500;
 const STALL_TIME = 2.5; // столько секунд без снимков — «нет связи с хостом»
 const ACTOR_BYTES = 18; // + модуль: флаги (щит, рывок, ремонт, запас щита) и перезарядка
 const BULLET_BYTES = 11;
 const SHELL_EXTRA_BYTES = 5; // мина: точка падения и сколько пролетела
+const ACK_BYTES = 6; // друг: номер танка, номер пульта, сколько мс хост по нему едет
 // Вид снаряда в снимке: младшие 3 бита — вид, 8 — отскочил, 16 — ракета захватила цель.
 const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer", "tracer"];
 const HOT_KIND = 1;
@@ -130,6 +136,11 @@ export function hostReceive(from, data) {
     if (reload) actor.controls.reload = true;
     if (module) actor.controls.module = true;
     actor.lastControlsAt = game.elapsed;
+    // Номер пульта и когда он пришёл: гость по ним найдёт, где был сам, когда хост его применил.
+    if (Number.isFinite(data.q)) {
+      actor.ackSeq = data.q & 0xffff;
+      actor.ackAt = performance.now();
+    }
   }
 }
 
@@ -174,7 +185,9 @@ function encodeHot() {
   const actors = game.actors;
   const bullets = game.bullets.length > 600 ? game.bullets.slice(-600) : game.bullets;
   const shells = bullets.reduce((count, bullet) => count + (bullet.lob ? 1 : 0), 0);
-  const buffer = new ArrayBuffer(1 + 4 + 2 + actors.length * ACTOR_BYTES + 2 + bullets.length * BULLET_BYTES + shells * SHELL_EXTRA_BYTES);
+  const acked = actors.filter((actor) => actor.remote && actor.ackAt);
+  const buffer = new ArrayBuffer(1 + 4 + 2 + actors.length * ACTOR_BYTES + 2 + bullets.length * BULLET_BYTES + shells * SHELL_EXTRA_BYTES
+    + 1 + acked.length * ACK_BYTES);
   const view = new DataView(buffer);
   let at = 0;
   view.setUint8(at, HOT_KIND); at += 1;
@@ -225,6 +238,14 @@ function encodeHot() {
       view.setUint16(at, clamp(round(bullet.targetY * 8), 0, 65535)); at += 2;
       view.setUint8(at, clamp(round(bullet.age / bullet.flight * 255), 0, 255)); at += 1;
     }
+  }
+  // Хвост: какой пульт каждого друга хост применяет и сколько мс уже по нему едет.
+  const now = performance.now();
+  view.setUint8(at, acked.length); at += 1;
+  for (const actor of acked) {
+    view.setUint16(at, actor.netId); at += 2;
+    view.setUint16(at, actor.ackSeq); at += 2;
+    view.setUint16(at, clamp(round(now - actor.ackAt), 0, 65535)); at += 2;
   }
   return new Uint8Array(buffer);
 }
@@ -307,6 +328,10 @@ const guest = {
   hotTime: 0,
   controlsTimer: 0,
   lastControls: "",
+  seq: 0, // номер последнего отправленного пульта
+  sentAt: new Map(), // номер пульта → когда отправлен
+  history: [], // где был свой танк: { t, x, y }
+  ownHost: null, // позиция своего танка в последнем снимке хоста
   stalled: false,
   cold: null
 };
@@ -321,6 +346,9 @@ export function guestBegin(mode) {
   guest.lastHotAt = performance.now();
   guest.controlsTimer = 0;
   guest.lastControls = "";
+  guest.sentAt = new Map();
+  guest.history = [];
+  guest.ownHost = null;
   guest.stalled = false;
   guest.cold = null;
   // Карта и препятствия уже построены так же, как у хоста; танки придут из снимков.
@@ -389,6 +417,7 @@ function decodeHot(bytes) {
   guest.lastHotAt = now;
   guest.hotTime = hostTime;
   const count = view.getUint16(at); at += 2;
+  guest.ownHost = null;
   for (let index = 0; index < count; index += 1) {
     const netId = view.getUint16(at); at += 2;
     const x = view.getUint16(at) / 8; at += 2;
@@ -412,18 +441,15 @@ function decodeHot(bytes) {
     actor.samples.push({ t: now, x, y, aim });
     if (actor.samples.length > 4) actor.samples.shift();
     if (mine && alive) {
-      // Предсказание: свой танк уже уехал вперёд; тянем к хосту мягко, а при большом расхождении — сразу.
-      const error = Math.hypot(x - actor.x, y - actor.y);
-      const moving = Math.hypot(actor.controls.moveX, actor.controls.moveY) > 0.05;
-      if (!actor.alive || error > SNAP_DISTANCE) {
+      // Свой танк едет по предсказанию; сверим его с хостом, когда прочтём хвост снимка.
+      if (!actor.alive) {
         actor.x = x;
         actor.y = y;
         actor.renderX = x;
         actor.renderY = y;
+        guest.history = [];
       } else {
-        const pull = moving ? 0.04 : 0.25;
-        actor.x += (x - actor.x) * pull;
-        actor.y += (y - actor.y) * pull;
+        guest.ownHost = { x, y };
       }
     } else if (!mine && (!actor.alive || actor.samples.length === 1)) {
       actor.x = x;
@@ -497,6 +523,17 @@ function decodeHot(bytes) {
     bullets.push(bullet);
   }
   game.bullets = bullets;
+  let ack = null;
+  if (at < view.byteLength) {
+    const ackCount = view.getUint8(at); at += 1;
+    for (let index = 0; index < ackCount; index += 1) {
+      const netId = view.getUint16(at); at += 2;
+      const seq = view.getUint16(at); at += 2;
+      const age = view.getUint16(at); at += 2;
+      if (game.player && netId === game.player.netId) ack = { seq, age };
+    }
+  }
+  if (guest.ownHost) reconcileOwn(guest.ownHost, ack, now);
   if (guest.stalled) {
     guest.stalled = false;
     setStatus(DEFAULT_STATUS);
@@ -671,6 +708,72 @@ function interpolate(actor, renderTime) {
   actor.y = from.y + (to.y - from.y) * k;
 }
 
+// Где свой танк был в миг time (мс) — по запомненным кадрам; слишком давно — не знаем.
+function ownPositionAt(time) {
+  const history = guest.history;
+  if (!history.length || time < history[0].t) return null;
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const from = history[index];
+    if (from.t > time) continue;
+    const to = history[index + 1];
+    if (!to) return { x: from.x, y: from.y };
+    const k = (time - from.t) / Math.max(1, to.t - from.t);
+    return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+  }
+  return null;
+}
+
+// Сверка своего танка с хостом. Снимок хоста всегда из прошлого: хост получил пульт с опозданием
+// и едет по нему age мс. Поэтому сравниваем не с тем, где танк сейчас, а с тем, где он был у нас
+// в тот же миг (отправка пульта + age). Так задержка сети не тянет танк назад —
+// поправляем только настоящее расхождение (толкнули, упёрся в чужой танк, пульт потерялся).
+function reconcileOwn(hostPos, ack, now) {
+  const me = game.player;
+  if (!me) return;
+  const moving = Math.hypot(me.controls.moveX, me.controls.moveY) > 0.05;
+  const sentAt = ack ? guest.sentAt.get(ack.seq) : undefined;
+  const past = sentAt !== undefined ? ownPositionAt(Math.min(now, sentAt + ack.age)) : null;
+  if (!past) {
+    // Старый хост или пульт ещё не дошёл: прежнее мягкое подтягивание.
+    const error = Math.hypot(hostPos.x - me.x, hostPos.y - me.y);
+    if (error > SNAP_DISTANCE * 2) {
+      me.x = hostPos.x;
+      me.y = hostPos.y;
+      me.renderX = hostPos.x;
+      me.renderY = hostPos.y;
+      guest.history = [];
+    } else {
+      const pull = moving ? 0.04 : 0.25;
+      me.x += (hostPos.x - me.x) * pull;
+      me.y += (hostPos.y - me.y) * pull;
+    }
+    return;
+  }
+  const errorX = hostPos.x - past.x;
+  const errorY = hostPos.y - past.y;
+  const error = Math.hypot(errorX, errorY);
+  if (error < 0.5) return;
+  // Большое расхождение (связь подвисла, а хост ещё ехал по старому пульту) убираем за несколько снимков,
+  // чтобы танк быстро доехал, а не прыгнул; совсем огромное — переносим сразу.
+  const share = error > TELEPORT_DISTANCE ? 1 : error > SNAP_DISTANCE ? CORRECT_FAR : moving ? CORRECT_MOVING : CORRECT_STILL;
+  const shiftX = errorX * share;
+  const shiftY = errorY * share;
+  me.x += shiftX;
+  me.y += shiftY;
+  // Прошлое сдвигаем вместе с танком, чтобы следующий снимок не исправлял то же самое ещё раз.
+  for (const point of guest.history) {
+    point.x += shiftX;
+    point.y += shiftY;
+  }
+}
+
+function rememberOwnPosition(actor) {
+  const now = performance.now();
+  const history = guest.history;
+  history.push({ t: now, x: actor.x, y: actor.y });
+  while (history.length && history[0].t < now - HISTORY_MS) history.shift();
+}
+
 // Свой танк едет сразу: то же движение, что считает хост (driveTank: стены, лёд, снег).
 function predictOwn(actor, controls, dt) {
   if (!actor.alive || game.phase !== "running") return;
@@ -725,7 +828,11 @@ function sendControls(controls, dt) {
   if (key === guest.lastControls && guest.controlsTimer < CONTROLS_KEEPALIVE) return;
   guest.lastControls = key;
   guest.controlsTimer = 0;
-  net.sendData({ c });
+  guest.seq = (guest.seq + 1) & 0xffff;
+  guest.sentAt.delete(guest.seq);
+  guest.sentAt.set(guest.seq, performance.now());
+  if (guest.sentAt.size > 200) guest.sentAt.delete(guest.sentAt.keys().next().value);
+  net.sendData({ c, q: guest.seq });
 }
 
 // Кадр гостя вместо шага симуляции.
@@ -736,6 +843,7 @@ export function updateGuest(dt, controls) {
   if (me) {
     me.controls = controls;
     predictOwn(me, controls, dt);
+    if (me.alive) rememberOwnPosition(me);
   }
   // Своего танка ещё нет (состав не пришёл) — слать нечего.
   if (game.phase === "running" && me) sendControls(controls, dt);
