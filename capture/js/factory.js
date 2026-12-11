@@ -6,6 +6,7 @@ import { game } from "./state.js";
 import { damageActor } from "./combat.js";
 import { shakeScreen, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
+import { announce } from "./ui.js";
 
 export const PRESS_WARN = 1.4; // столько секунд до удара пол мигает
 export const PRESS_DOWN = 0.35; // столько плита лежит внизу
@@ -95,6 +96,42 @@ export function avoidPresses(actor, controls) {
       controls.moveY = 0;
     }
   }
+}
+
+// Мешает ли пресс (мигает или лежит) кругу радиуса radius в точке — для тягача и грузовиков.
+export function pressBlocks(x, y, radius) {
+  const presses = game.map && game.map.presses;
+  if (!presses || !presses.length) return false;
+  const time = factoryClock();
+  return presses.some((press) => {
+    const { phase } = pressPhase(press, time);
+    return (phase === "warn" || phase === "down") &&
+      x > press.x - radius && x < press.x + press.w + radius && y > press.y - radius && y < press.y + press.h + radius;
+  });
+}
+
+// --- Ворота завода ---
+// В карте: gates: [{ id, x, y, w, h, on: "route:3", text }] — стена, которая исчезает, когда в миссии
+// случилось событие on (грузовик доехал, точку взяли, знамя подняли…). Открытые — в game.openGates
+// (гость получает список в холодном снимке и убирает те же стены у себя).
+export function openGates(mission) {
+  const gates = game.map && game.map.gates;
+  if (!gates || !gates.length) return;
+  for (const gate of gates) {
+    if (game.openGates.includes(gate.id) || !mission.events.has(gate.on)) continue;
+    removeGate(gate.id);
+    if (gate.text) announce(gate.text);
+    playSound("gateOpen", { x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 });
+    shakeScreen(4, { x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 });
+  }
+}
+
+export function removeGate(id) {
+  if (game.openGates.includes(id)) return;
+  game.openGates.push(id);
+  const before = game.obstacles.length;
+  game.obstacles = game.obstacles.filter((obstacle) => obstacle.gateId !== id);
+  if (game.obstacles.length !== before) game.obstacleVersion += 1;
 }
 
 // Прессы новой карты начинают отсчёт с нуля (карта общая для повторов миссии).

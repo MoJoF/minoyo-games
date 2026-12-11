@@ -400,3 +400,109 @@ export function drawPresses(g, map, camera, clock) {
     g.restore();
   }
 }
+
+// Ворота: толстая стальная створка с «зеброй» по краю и красной лампой.
+export function drawGate(g, obstacle) {
+  const { x, y, w, h } = obstacle;
+  g.fillStyle = "rgba(0,0,0,.32)";
+  g.fillRect(x + 5, y + 8, w, h);
+  toonBox(g, x, y, w, h, 3, "#5d636b");
+  const horizontal = w >= h;
+  const band = 8;
+  if (horizontal) {
+    hazardStripes(g, x + 3, y + 3, w - 6, band, 9);
+    hazardStripes(g, x + 3, y + h - band - 3, w - 6, band, 9);
+  } else {
+    hazardStripes(g, x + 3, y + 3, band, h - 6, 9);
+    hazardStripes(g, x + w - band - 3, y + 3, band, h - 6, 9);
+  }
+  // Шов посередине и лампа
+  g.strokeStyle = "rgba(0,0,0,.45)";
+  g.lineWidth = 2;
+  g.beginPath();
+  if (horizontal) {
+    g.moveTo(x + w / 2, y + 2);
+    g.lineTo(x + w / 2, y + h - 2);
+  } else {
+    g.moveTo(x + 2, y + h / 2);
+    g.lineTo(x + w - 2, y + h / 2);
+  }
+  g.stroke();
+  g.fillStyle = "#ff4a3a";
+  g.beginPath();
+  g.arc(x + w / 2, y + h / 2, 4, 0, Math.PI * 2);
+  g.fill();
+}
+
+// Ключ-перфокарта вместо знамени (кража на заводе): карточка с дырочками, светится.
+export function drawKeyCard(g, x, y, scale = 1, glow = 0) {
+  g.save();
+  g.translate(x, y);
+  g.scale(scale, scale);
+  g.rotate(-0.15);
+  g.fillStyle = "rgba(255,220,120," + (0.25 + 0.2 * Math.sin(glow * 4)) + ")";
+  g.beginPath();
+  g.arc(0, 0, 22, 0, Math.PI * 2);
+  g.fill();
+  toonBox(g, -14, -10, 28, 20, 3, "#f2e3b8", 2.5);
+  g.fillStyle = "#c8452e";
+  g.fillRect(-14, -10, 7, 20);
+  g.fillStyle = "#3a3330";
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      if ((row * 5 + col * 3) % 4 === 0) continue;
+      g.fillRect(-4 + col * 4.5, -6 + row * 5, 2.2, 3);
+    }
+  }
+  g.restore();
+}
+
+// Заводоуправление (здание, которое защищаем): кирпич, часы на фасаде, антенна на крыше.
+export function drawOffice(g, actor) {
+  const w = actor.width;
+  const h = actor.height;
+  const x = actor.x - w / 2;
+  const y = actor.y - h / 2;
+  g.fillStyle = "rgba(0,0,0,.35)";
+  g.fillRect(x + 8, y + 12, w, h);
+  toonBox(g, x, y, w, h, 4, "#9a5a44");
+  g.fillStyle = "#b5a58a";
+  g.fillRect(x + 7, y + 7, w - 14, h - 14);
+  g.strokeStyle = "rgba(0,0,0,.18)";
+  g.lineWidth = 1.5;
+  g.beginPath();
+  for (let oy = y + 16; oy < y + h - 8; oy += 10) {
+    g.moveTo(x + 8, oy);
+    g.lineTo(x + w - 8, oy);
+  }
+  g.stroke();
+  // Окна кабинетов
+  for (let ox = x + 16; ox < x + w - 22; ox += 26) {
+    toonBox(g, ox, y + 14, 14, 10, 2, "#ffd77a", 2);
+    toonBox(g, ox, y + h - 26, 14, 10, 2, "#ffd77a", 2);
+  }
+  // Часы и антенна
+  g.fillStyle = "#f4efe2";
+  g.beginPath();
+  g.arc(x + w / 2, y + h / 2, 12, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = TOON_OUTLINE;
+  g.lineWidth = 2.5;
+  g.stroke();
+  g.beginPath();
+  g.moveTo(x + w / 2, y + h / 2);
+  g.lineTo(x + w / 2, y + h / 2 - 8);
+  g.moveTo(x + w / 2, y + h / 2);
+  g.lineTo(x + w / 2 + 6, y + h / 2 + 2);
+  g.stroke();
+  g.strokeStyle = "#4b4f55";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(x + w - 18, y + 12);
+  g.lineTo(x + w - 6, y - 14);
+  g.stroke();
+  g.fillStyle = "#ff4a3a";
+  g.beginPath();
+  g.arc(x + w - 6, y - 14, 3.5, 0, Math.PI * 2);
+  g.fill();
+}

@@ -12,6 +12,7 @@ import { saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
+import { removeGate } from "./factory.js";
 import { MODULES, dashMove } from "./modules.js";
 import { saveRelic, saveSideDone } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
@@ -265,6 +266,7 @@ function buildCold() {
     markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label, ...(marker.side ? { side: 1 } : {}) })),
     side: game.sideItems,
     drones: helpDroneList(),
+    gates: game.openGates,
     scores: game.scores,
     time: Number.isFinite(game.timeLeft) ? Math.ceil(game.timeLeft) : null,
     chips: game.modeDef && game.modeDef.hudChips ? game.modeDef.hudChips() : null,
@@ -575,6 +577,7 @@ function applyCold(cold) {
   game.markers = cold.markers || [];
   game.sideItems = cold.side || [];
   applyHelpDroneList(cold.drones, guest.byId);
+  for (const id of cold.gates || []) removeGate(id);
   game.storm = cold.storm || 0;
   if (Array.isArray(cold.walls)) {
     // Стены зданий как у хоста: форт и генераторы появляются посреди боя, взорванные — исчезают.

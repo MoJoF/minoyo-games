@@ -216,6 +216,12 @@ const SOUNDS = {
     tone(out, { type: "sawtooth", from: 2400, to: 600, duration: 0.12, volume: 0.06 });
     noise(out, { duration: 0.14, volume: 0.16, filter: "bandpass", from: 1800, to: 500, q: 1.2 });
   },
+  // Ворота завода разъезжаются: гул мотора и лязг
+  gateOpen(out) {
+    tone(out, { type: "sawtooth", from: 70, to: 110, duration: 0.9, volume: 0.07, attack: 0.1 });
+    noise(out, { duration: 0.6, volume: 0.1, filter: "bandpass", from: 400, to: 900, q: 2 });
+    tone(out, { type: "square", from: 300, to: 240, duration: 0.18, volume: 0.04, delay: 0.75 });
+  },
   // Удар заводского пресса: глухой низкий бум и звон металла
   pressSlam(out) {
     tone(out, { type: "sine", from: 110, to: 38, duration: 0.45, volume: 0.32 });

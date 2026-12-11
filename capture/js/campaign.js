@@ -12,7 +12,7 @@ import {
 } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { updateHelpDrones } from "./helpdrones.js";
-import { resetPresses, updatePresses } from "./factory.js";
+import { openGates, pressBlocks, resetPresses, updatePresses } from "./factory.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
@@ -481,7 +481,7 @@ const OBJECTIVES = {
         const progress = Math.round((truck.routeIndex - 1) / (spec.route.length - 1) * 100);
         return [
           { text: spec.truck.label + " " + Math.ceil(truck.health) + "/" + truck.maxHealth, color: PALETTE[0].color },
-          { text: truck.waiting === "escort" ? "Ждёт тебя" : truck.waiting === "danger" ? "Стоит: враги" : "Путь " + progress + "%", color: "#fff6c8" }
+          { text: truck.waiting === "escort" ? "Ждёт тебя" : truck.waiting === "danger" ? "Стоит: враги" : truck.waiting === "press" ? "Ждёт пресс" : "Путь " + progress + "%", color: "#fff6c8" }
         ];
       },
       markers() {
@@ -506,6 +506,12 @@ const OBJECTIVES = {
     return {
       update(dt) {
         updatePoints(dt);
+        // Точку взяли впервые — событие для волн («point:A») и сообщение из spec.captured
+        for (const point of game.points) {
+          if (point.owner !== 0 || point.progress < 1 || mission.events.has("point:" + point.id)) continue;
+          mission.events.add("point:" + point.id);
+          if (spec.captured) announce(spec.captured.replace("{id}", point.id));
+        }
         if (game.points.every((point) => point.owner === 0 && point.progress >= 1)) {
           this.done = true;
           completeMission(spec.victory || "Все поляны наши!");
@@ -513,15 +519,17 @@ const OBJECTIVES = {
       },
       chips() {
         return game.points.map((point) => ({
-          text: "Точка " + point.id,
+          text: (spec.pointLabel || "Точка") + " " + point.id,
           color: point.owner >= 0 ? game.teams[point.owner].palette.color : "#d9e2e0"
         }));
       }
     };
   },
 
-  // Украсть знамя и привезти домой.
+  // Украсть знамя и привезти домой. spec.item — как зовётся добыча (по умолчанию знамя в крепости).
   steal(spec, mission) {
+    const item = { name: "Знамя", acc: "знамя", where: "в крепости", to: "в крепость", ...(spec.item || {}) };
+    const lower = item.name.toLowerCase();
     const flag = {
       team: 1, home: { ...spec.flag }, x: spec.flag.x, y: spec.flag.y,
       state: "home", carrier: null, droppedBy: null, pickupLock: 0, returnTimer: 0
@@ -533,13 +541,13 @@ const OBJECTIVES = {
         if (flag.pickupLock > 0) flag.pickupLock = Math.max(0, flag.pickupLock - dt);
         if (flag.state === "dropped") {
           flag.returnTimer -= dt;
-          if (flag.returnTimer <= 0) returnFlagHome(flag, "Знамя вернулось в крепость");
+          if (flag.returnTimer <= 0) returnFlagHome(flag, item.name + " снова " + item.where);
         }
       },
       onActorUpdate(actor) {
         if (flag.state !== "carried" && Math.hypot(actor.x - flag.x, actor.y - flag.y) < actor.radius + FLAG_TOUCH) {
           if (actor.team === 1 && flag.state === "dropped" && actor.kind !== "turret") {
-            returnFlagHome(flag, "Враги вернули знамя в крепость");
+            returnFlagHome(flag, "Враги вернули " + item.acc + " " + item.to);
           } else if (actor.team === 0 && actor.kind === "tank" && !actor.carrying &&
               !(flag.droppedBy === actor && flag.pickupLock > 0)) {
             flag.state = "carried";
@@ -548,7 +556,7 @@ const OBJECTIVES = {
             actor.carrying = flag;
             playSound("flagTake", actor);
             if (!mission.events.has("flagTaken")) mission.events.add("flagTaken");
-            else announce(actor === game.player ? "Знамя снова у тебя!" : actor.name + " подхватил знамя");
+            else announce(actor === game.player ? item.name + " снова у тебя!" : actor.name + " подхватил " + item.acc);
           }
         }
         if (actor.carrying === flag &&
@@ -562,13 +570,13 @@ const OBJECTIVES = {
           pickupBurst(actor.x, actor.y, PALETTE[1].flag);
           playSound("score");
           this.done = true;
-          completeMission("Знамя доставлено!");
+          completeMission(spec.victory || item.name + " доставлено!");
         }
       },
       chips() {
-        const text = flag.state === "home" && !this.done ? "Знамя в крепости"
-          : flag.state === "carried" ? "Знамя у " + (flag.carrier === game.player ? "тебя" : flag.carrier.name)
-            : flag.state === "dropped" ? "Знамя упало: " + Math.ceil(flag.returnTimer) + " с" : "Знамя доставлено";
+        const text = flag.state === "home" && !this.done ? item.name + " " + item.where
+          : flag.state === "carried" ? item.name + " у " + (flag.carrier === game.player ? "тебя" : flag.carrier.name)
+            : flag.state === "dropped" ? item.name + " на земле: " + Math.ceil(flag.returnTimer) + " с" : item.name + " у своих";
         return [{ text, color: PALETTE[1].flag }];
       },
       markers() {
@@ -832,7 +840,7 @@ function updateTruck(truck, dt, spec, mission) {
   truck.waiting = !escorted ? "escort" : danger ? "danger" : false;
   if (truck.waiting && truck.waiting !== previous && game.player.alive && mission.time - (truck.noticeAt || -99) > 6) {
     truck.noticeAt = mission.time;
-    announce(truck.waiting === "escort" ? "Грузовик ждёт тебя" : "Грузовик встал: рядом враги");
+    announce(truck.waiting === "escort" ? spec.truck.label + " ждёт тебя" : spec.truck.label + " встал: рядом враги");
   }
   if (truck.waiting) return;
   const target = spec.route[truck.routeIndex];
@@ -840,6 +848,11 @@ function updateTruck(truck, dt, spec, mission) {
   const dy = target.y - truck.y;
   const distance = Math.hypot(dx, dy);
   const step = truck.baseSpeed * dt;
+  // Завод: под пресс, который сейчас ударит, не въезжает — ждёт
+  if (pressBlocks(truck.x + dx / (distance || 1) * (truck.radius + 30), truck.y + dy / (distance || 1) * (truck.radius + 30), truck.radius)) {
+    truck.waiting = "press";
+    return;
+  }
   if (distance <= step) {
     truck.x = target.x;
     truck.y = target.y;
@@ -1838,6 +1851,7 @@ function updateMission(dt) {
   if (!mission.ending) updateSideQuests(mission, SIDE_API, dt);
   updateHelpDrones(dt, mission);
   updatePresses();
+  openGates(mission);
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   game.zones = [...mission.baseZones, ...sideZones(mission)];
 

@@ -7,7 +7,7 @@ import { MODULES } from "./modules.js";
 import { castRay } from "./world.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
-import { drawBelts, drawFactoryDecor, drawFactoryWall, drawPipe, drawPresses, drawWorkshop, paintConcrete } from "./render-factory.js";
+import { drawBelts, drawFactoryDecor, drawFactoryWall, drawGate, drawKeyCard, drawOffice, drawPipe, drawPresses, drawWorkshop, paintConcrete } from "./render-factory.js";
 import { factoryClock } from "./factory.js";
 
 const canvas = document.getElementById("battlefield");
@@ -1555,6 +1555,10 @@ function drawWalls(camera) {
       drawPipe(ctx, obstacle);
       continue;
     }
+    if (obstacle.kind === "gate") {
+      drawGate(ctx, obstacle);
+      continue;
+    }
     if (obstacle.kind === "wall" && !obstacle.destructible && game.map.theme.style === "factory") {
       drawFactoryWall(ctx, obstacle);
       continue;
@@ -1652,6 +1656,11 @@ function drawFlagBase(flag) {
 }
 
 function drawFlagShape(x, y, palette, scale = 1.5, wave = 0) {
+  // На заводе крадут не знамя, а ключ-перфокарту
+  if (game.map && game.map.theme.style === "factory") {
+    drawKeyCard(ctx, x, y, scale / 1.5, game.elapsed);
+    return;
+  }
   const groundY = y + 8;
   const poleTop = groundY - 29 * scale;
   ctx.fillStyle = "rgba(0,0,0,.3)";
@@ -2288,6 +2297,10 @@ function drawPump(actor) {
 }
 
 function drawDepot(actor) {
+  if (depotStyle(actor) === "office") {
+    drawOffice(ctx, actor);
+    return;
+  }
   if (depotStyle(actor) === "pump") {
     drawPump(actor);
     return;
@@ -2951,7 +2964,7 @@ function minimapBase(map, width, height) {
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
     g.fillStyle = obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
-      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
+      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "gate" ? "#e0b532" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
         : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }

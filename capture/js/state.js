@@ -37,6 +37,7 @@ export const game = {
   markers: [], // стрелки у края экрана
   sideItems: [], // вещи доп. заданий на земле: [вид, x, y]
   helpDrones: [], // дроны-помощники игроков (js/helpdrones.js)
+  openGates: [], // id открытых ворот завода (js/factory.js)
   netClock: null, // у гостя — время боя хоста из снимков (прессы завода идут по нему)
   boss: null
 };
@@ -58,6 +59,7 @@ export function resetGameState() {
     beams: [],
     helpDrones: [],
     netClock: null,
+    openGates: [],
     effects: [],
     flags: [],
     points: [],
