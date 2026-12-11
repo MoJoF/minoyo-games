@@ -6,7 +6,7 @@ import { weaponOf } from "./weapons.js";
 import { MODULES } from "./modules.js";
 import { castRay } from "./world.js";
 import { uiScale } from "./screen.js";
-import { HELP_DRONES } from "./helpdrones.js";
+import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
 
 const canvas = document.getElementById("battlefield");
 const ctx = canvas.getContext("2d");
@@ -1639,13 +1639,15 @@ function drawHelpDrones() {
     if (!beam.heal) continue;
     const alpha = Math.max(0, beam.life / beam.maxLife);
     ctx.globalAlpha = alpha;
-    ctx.strokeStyle = "rgba(125,255,176,.35)";
+    ctx.strokeStyle = beam.color || "#7dffb0";
+    ctx.globalAlpha = alpha * 0.35;
     ctx.lineWidth = 9;
     ctx.beginPath();
     ctx.moveTo(beam.startX, beam.startY);
     ctx.lineTo(beam.endX, beam.endY);
     ctx.stroke();
-    ctx.strokeStyle = "#d9ffe8";
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#f4fff8";
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 6]);
     ctx.lineDashOffset = -game.elapsed * 80;
@@ -1699,6 +1701,23 @@ function drawHelpDrone(drone) {
   if (drone.kind === "medic") {
     toonRect(x - 1.6, y - 5, 3.2, 10, 1, "#ffffff", 0);
     toonRect(x - 5, y - 1.6, 10, 3.2, 1, "#ffffff", 0);
+  } else if (drone.kind === "scout") {
+    // Сыч: два больших глаза
+    toonCircle(x - 3.4, y - 0.5, 3.4, "#fff6c8", 1.5);
+    toonCircle(x + 3.4, y - 0.5, 3.4, "#fff6c8", 1.5);
+    toonCircle(x - 3.4, y - 0.5, 1.4, "#151722", 0);
+    toonCircle(x + 3.4, y - 0.5, 1.4, "#151722", 0);
+  } else if (drone.kind === "interceptor") {
+    // Сбиватель: красная линза-излучатель
+    toonCircle(x, y, 4.6, "#2a2f3c", 0);
+    toonCircle(x, y, 2.8, spec.color, 0);
+  } else if (drone.kind === "shield") {
+    // Щитоносец: голубое кольцо
+    ctx.strokeStyle = spec.color;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(x, y, 4.6, 0, Math.PI * 2);
+    ctx.stroke();
   } else {
     // Пушечка смотрит туда, куда стрелял
     toonRect(x - 2, y - 2, 4, 4, 1.5, "#2a2f3c", 0);
@@ -2886,11 +2905,13 @@ function drawMinimap(camera) {
     const position = flag.state === "carried" && flag.carrier ? flag.carrier : flag;
     dot(position.x, position.y, 4.5, game.teams[flag.team].palette.flag);
   }
-  // В буре враги на мини-карте видны только рядом
+  // В буре враги на мини-карте видны только рядом — или возле «Сыча» отряда
   const stormSight = game.storm > 0.4 ? 420 : Infinity;
+  const scouted = scoutedBy(game.player.team);
   for (const actor of game.actors) {
     if (!actor.alive || actor === game.player) continue;
-    if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight) continue;
+    if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight &&
+      !(scouted && scouted(actor))) continue;
     const size = actor.kind === "fort" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
     dot(actor.x, actor.y, size, actor.palette.color);
   }
@@ -3228,6 +3249,46 @@ function drawRespawnCountdown() {
   toonText("ВОЗВРАЩЕНИЕ В БОЙ", centerX, centerY + 100, 26, "#a9d8ff");
 }
 
+// «Сыч» в буре или ночью: враги возле разведчика — красные прицельные рамки поверх мглы, сам «Сыч» — значок.
+function drawScoutMarks(camera) {
+  const murky = (game.storm || 0) > 0.2 || (game.map && game.map.theme && game.map.theme.night);
+  if (!murky || !game.player) return;
+  const scouted = scoutedBy(game.player.team);
+  if (!scouted) return;
+  const screen = (x, y) => [(x - camera.x) * camera.zoom, (y - camera.y) * camera.zoom];
+  ctx.save();
+  ctx.lineWidth = 2 * cssUnit;
+  const pulse = 1 + Math.sin(game.elapsed * 6) * 0.08;
+  for (const actor of game.actors) {
+    if (!actor.alive || actor.team === game.player.team || !scouted(actor)) continue;
+    const [x, y] = screen(actor.x, actor.y);
+    if (x < -40 || y < -40 || x > viewW + 40 || y > viewH + 40) continue;
+    const r = ((actor.radius || 18) * camera.zoom + 6 * cssUnit) * pulse;
+    const corner = r * 0.45;
+    ctx.strokeStyle = "rgba(255,90,90,.9)";
+    ctx.beginPath();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ctx.moveTo(x + sx * r, y + sy * (r - corner));
+      ctx.lineTo(x + sx * r, y + sy * r);
+      ctx.lineTo(x + sx * (r - corner), y + sy * r);
+    }
+    ctx.stroke();
+  }
+  for (const drone of game.helpDrones) {
+    if (drone.kind !== "scout" || !drone.owner.alive || drone.owner.team !== game.player.team) continue;
+    const [x, y] = screen(drone.x, drone.y);
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = HELP_DRONES.scout.color;
+    ctx.strokeStyle = "#151722";
+    ctx.beginPath();
+    ctx.arc(x, y, 5 * cssUnit, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 // Песчаная буря: рыжая мгла, чистый круг вокруг своего танка и летящий песок.
 function drawStorm(camera) {
   const storm = game.storm || 0;
@@ -3486,6 +3547,10 @@ function nightLights(camera) {
     if (obstacle.kind === "house") add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 130, 0.6);
     else if (obstacle.kind === "xmasTree") add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 420, 1);
     else if (obstacle.kind === "tree" && (obstacle.tone || 0) <= 0.34) add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 55, 0.3);
+  }
+  // «Сыч» светит вокруг себя
+  for (const drone of game.helpDrones) {
+    if (drone.kind === "scout" && drone.owner.alive) add(drone.x, drone.y, HELP_DRONES.scout.reveal, 1);
   }
   for (const actor of game.actors) {
     if (!actor.alive) continue;
@@ -3909,6 +3974,7 @@ export function draw() {
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   drawStorm(camera);
+  drawScoutMarks(camera);
   drawLowHealth();
   drawOffscreenIndicators(camera);
   drawMinimap(camera);

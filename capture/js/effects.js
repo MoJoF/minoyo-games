@@ -112,10 +112,10 @@ export function teslaArc(startX, startY, endX, endY, palette, life = 0.16) {
   game.beams.push({ points: zigzag(startX, startY, endX, endY), life, maxLife: life, palette, tesla: true });
 }
 
-// Луч лечения дрона-помощника: зелёный пунктир от дрона к танку
-export function healBeam(startX, startY, endX, endY) {
-  recordEvent(["heal", r1(startX), r1(startY), r1(endX), r1(endY)]);
-  game.beams.push({ startX, startY, endX, endY, life: 0.45, maxLife: 0.45, heal: true });
+// Луч дрона-помощника (лечение, щит, перехват): пунктир от дрона к цели, color — цвет дрона
+export function healBeam(startX, startY, endX, endY, color = "#7dffb0") {
+  recordEvent(["heal", r1(startX), r1(startY), r1(endX), r1(endY), color]);
+  game.beams.push({ startX, startY, endX, endY, life: 0.45, maxLife: 0.45, heal: true, color });
 }
 
 export function pickupBurst(x, y, color) {
@@ -134,7 +134,7 @@ export function replayEffect(event) {
   else if (kind === "boom") explosion(a, b, c, d);
   else if (kind === "burst") pickupBurst(a, b, c);
   else if (kind === "flame") flameBurst(a, b, c, d, e);
-  else if (kind === "heal") healBeam(a, b, c, d);
+  else if (kind === "heal") healBeam(a, b, c, d, e);
   else if (kind === "zap") teslaArc(a, b, c, d, PALETTE[e] || PALETTE[0], event[6]);
   else return false;
   return true;

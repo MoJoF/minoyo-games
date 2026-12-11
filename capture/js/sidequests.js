@@ -37,7 +37,10 @@ export const REWARD_TEXT = {
   damage: "двойной урон на " + DAMAGE_REWARD + " с",
   radar: "все задания и находка на карте",
   droneMedic: "ремонтный дрон «Светлячок» каждому",
-  droneGunner: "боевой дрон «Оса» каждому"
+  droneGunner: "боевой дрон «Оса» каждому",
+  droneScout: "дрон-разведчик «Сыч» каждому",
+  droneInterceptor: "дрон-перехватчик «Сбиватель» каждому",
+  droneShield: "дрон «Щитоносец» каждому"
 };
 
 // --- Прогресс: какие задания уже сделаны (по миссиям) ---
@@ -278,6 +281,12 @@ function applyReward(mission, spec) {
     grantHelpDrone(mission, "medic");
   } else if (spec.reward === "droneGunner") {
     grantHelpDrone(mission, "gunner");
+  } else if (spec.reward === "droneScout") {
+    grantHelpDrone(mission, "scout");
+  } else if (spec.reward === "droneInterceptor") {
+    grantHelpDrone(mission, "interceptor");
+  } else if (spec.reward === "droneShield") {
+    grantHelpDrone(mission, "shield");
   } else if (spec.reward === "radar") {
     // Радар: все задания открыты, находка мира — тоже с меткой
     for (const quest of mission.side) {

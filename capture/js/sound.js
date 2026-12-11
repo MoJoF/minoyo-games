@@ -212,6 +212,10 @@ const SOUNDS = {
     tone(out, { type: "square", from: jitter(1500, 0.08), to: 700, duration: 0.05, volume: 0.045 });
     noise(out, { duration: 0.03, volume: 0.09, filter: "highpass", from: 3500 });
   },
+  droneIntercept(out) {
+    tone(out, { type: "sawtooth", from: 2400, to: 600, duration: 0.12, volume: 0.06 });
+    noise(out, { duration: 0.14, volume: 0.16, filter: "bandpass", from: 1800, to: 500, q: 1.2 });
+  },
   droneHeal(out) {
     tone(out, { type: "sine", from: 880, duration: 0.18, volume: 0.09 });
     tone(out, { type: "sine", from: 1320, duration: 0.24, volume: 0.07, delay: 0.08 });

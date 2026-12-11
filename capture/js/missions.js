@@ -2150,7 +2150,7 @@ const SIDE_QUESTS = {
       name: "Филин", hull: "heavy", weapon: "mortar", module: "shield", reward: "ally",
       hint: { at: 20, from: CAST.gaika, text: "Филин подбит на северо-западе, у реки. Доедешь — он поедет с тобой к крепости" },
       guards: [e("scout", 720, 790), e("shotgun", 480, 1020)] },
-    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 2900, y: 2500, reward: "damage",
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 2900, y: 2500, reward: "droneInterceptor",
       hint: { at: 60, from: CAST.bor, text: "На юго-востоке вышка связи крепости. Взорви её — Гайка зарядит тебе усиленные снаряды" },
       guards: [e("trooper", 2780, 2400), e("heavy", 3020, 2620), e("sniper", 3100, 2400)] }
   ],
@@ -2176,7 +2176,7 @@ const SIDE_QUESTS = {
       name: "Варан", hull: "light", weapon: "tweens", module: "dash", reward: "ally",
       hint: { at: 20, from: CAST.gaika, text: "Варан застрял на юге, под большой скалой. Доберись до него — поможет ловить рудовозы" },
       guards: [e("scout", 2220, 2320), e("shotgun", 2480, 2330)] },
-    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 4000, y: 900, reward: "damage",
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 4000, y: 900, reward: "droneScout",
       hint: { at: 45, from: CAST.bor, text: "На северо-востоке вышка, по ней рудовозы держат связь. Взорви — получишь усиленные снаряды" },
       guards: [e("trooper", 3880, 1000), e("sniper", 4120, 800)] }
   ],
@@ -2201,7 +2201,7 @@ const SIDE_QUESTS = {
     { id: "cache", type: "cache", title: "Тайник в каньоне", done: "Тайник найден", x: 800, y: 500, reward: "life",
       hint: { at: 15, from: CAST.soyka, text: "Над первой скалой, на севере, лежит наш тайник. В нём запасной танк" },
       guards: [e("trooper", 680, 580), e("sniper", 940, 420)] },
-    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 3300, y: 2150, reward: "damage",
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 3300, y: 2150, reward: "droneScout",
       hint: { at: 50, from: CAST.bor, text: "На юго-востоке, между скал, вышка «Кронверка». Взорви — получишь усиленные снаряды" },
       guards: [e("trooper", 3180, 2060), e("heavy", 3420, 2250)] }
   ],
@@ -2240,7 +2240,7 @@ const SIDE_QUESTS = {
       guards: [e("scout", 3000, 2600), e("trooper", 3200, 2580)] }
   ],
   "winter-4": [
-    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 1300, y: 520, reward: "damage",
+    { id: "radio", type: "outpost", title: "Взорвать радиовышку", done: "Радиовышка взорвана", x: 1300, y: 520, reward: "droneShield",
       hint: { at: 30, from: CAST.gaika, text: "На северо-западе вышка — по ней «Северянин» зовёт подмогу. Взорви — дам усиленные снаряды" },
       guards: [e("trooper", 1200, 620), e("sniperIce", 1420, 420)] },
     { id: "parts", type: "collect", title: "Собрать 3 детали снегохода", done: "Детали собраны", item: "parts", itemLabel: "Детали",
@@ -2281,7 +2281,7 @@ const MORE_SIDE_QUESTS = {
     { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(470, 2600), p(640, 2650)], reward: "radar",
       hint: { at: 80, from: CAST.gaika, text: "На юго-западе две цистерны с топливом «Кронверка». Взорвёшь — и радар заработает" },
       guards: [e("trooper", 560, 2480), e("scout", 760, 2560)] },
-    { id: "heavies", type: "bounty", title: "Сбить 3 громил", done: "Громилы сбиты", enemies: ["heavy"], count: 3, itemLabel: "Громилы", reward: "damage",
+    { id: "heavies", type: "bounty", title: "Сбить 3 громил", done: "Громилы сбиты", enemies: ["heavy"], count: 3, itemLabel: "Громилы", reward: "droneShield",
       hint: { at: 30, from: CAST.bor, text: "Громилы ломают склад быстрее всех. Свалишь троих — дам усиленные снаряды" } }
   ],
   "forest-3": [
@@ -2310,14 +2310,14 @@ const MORE_SIDE_QUESTS = {
     { id: "fuel", type: "sabotage", title: "Взорвать цистерны лесорубов", done: "Цистерны взорваны", label: "Цистерна", targets: [p(2840, 1230), p(2870, 1400)], reward: "droneGunner",
       hint: { at: 40, from: CAST.gaika, text: "На востоке цистерны с горючим для лесорубов. Взорви — дам усиленные снаряды против Дредноута" },
       guards: [e("trooper", 2700, 1300), e("torcher", 2750, 1480)] },
-    { id: "camp", type: "bounty", title: "Разогнать лагерь: 6 врагов", done: "Лагерь разогнан", enemies: ["torcher", "scout", "trooper"], count: 6, itemLabel: "Лагерь", reward: "heal",
+    { id: "camp", type: "bounty", title: "Разогнать лагерь: 6 врагов", done: "Лагерь разогнан", enemies: ["torcher", "scout", "trooper"], count: 6, itemLabel: "Лагерь", reward: "droneInterceptor",
       hint: { at: 20, from: CAST.bor, text: "Сбей шестерых из лагеря и подмоги — подлатаю отряд перед боссом" } }
   ],
   "desert-1": [
     { id: "well", type: "hold", title: "Удержать колодец", done: "Колодец наш", label: "Колодец", x: 260, y: 260, r: 120, time: 10, reward: "radar",
       hint: { at: 90, from: CAST.soyka, text: "В северо-западном углу старый колодец. Постой у него — я поставлю там маяк-радар" },
       guards: [e("scout", 450, 300), e("shotgun", 300, 460)] },
-    { id: "turrets", type: "bounty", title: "Сбить 3 турели", done: "Турели сбиты", enemies: ["turret"], count: 3, itemLabel: "Турели", reward: "damage",
+    { id: "turrets", type: "bounty", title: "Сбить 3 турели", done: "Турели сбиты", enemies: ["turret"], count: 3, itemLabel: "Турели", reward: "droneShield",
       hint: { at: 30, from: CAST.gaika, text: "Три турели — и я соберу из них усиленные снаряды" } }
   ],
   "desert-2": [
@@ -2339,7 +2339,7 @@ const MORE_SIDE_QUESTS = {
       targets: [p(1260, 2820), p(1400, 2840), p(1330, 2930)], reward: "damage",
       hint: { at: 80, from: CAST.ezh, text: "На юге рудника склад пороха для взрывов. Подорви его — и снаряды станут злее" },
       guards: [e("trooper", 1200, 2700), e("shotgun", 1480, 2720)] },
-    { id: "howitzers", type: "bounty", title: "Сбить 3 гаубицы", done: "Гаубицы замолчали", enemies: ["howitzer"], count: 3, itemLabel: "Гаубицы", reward: "heal",
+    { id: "howitzers", type: "bounty", title: "Сбить 3 гаубицы", done: "Гаубицы замолчали", enemies: ["howitzer"], count: 3, itemLabel: "Гаубицы", reward: "droneInterceptor",
       hint: { at: 30, from: CAST.gaika, text: "Три гаубицы — и я подлатаю отряд" } }
   ],
   "desert-5": [
@@ -2350,7 +2350,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 30, from: CAST.gaika, text: "Разведчики и поджигатели гоняются за глушилкой. Сбей пятерых — сделаю радар" } }
   ],
   "desert-6": [
-    { id: "fuel", type: "sabotage", title: "Взорвать цистерны форта", done: "Цистерны форта взорваны", label: "Цистерна", targets: [p(3200, 560), p(3240, 720)], reward: "damage",
+    { id: "fuel", type: "sabotage", title: "Взорвать цистерны форта", done: "Цистерны форта взорваны", label: "Цистерна", targets: [p(3200, 560), p(3240, 720)], reward: "droneInterceptor",
       hint: { at: 25, from: CAST.gaika, text: "На северо-востоке цистерны форта. Взорвёшь — снаряды станут злее" },
       guards: [e("trooper", 3050, 650), e("scout", 3100, 820)] },
     { id: "support", type: "bounty", title: "Сбить 8 из подмоги", done: "Подмога разбита", enemies: ["scout", "trooper", "torcher", "heavy"], count: 8, itemLabel: "Подмога", reward: "droneMedic",
@@ -2364,7 +2364,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 25, from: CAST.gaika, text: "Сбей шесть дронов — из их камер я соберу радар" } }
   ],
   "winter-2": [
-    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(380, 230), p(540, 250)], reward: "damage",
+    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(380, 230), p(540, 250)], reward: "droneShield",
       hint: { at: 60, from: CAST.buryi, text: "На северо-западе, у дороги, цистерны «Кронверка». Взорвёшь — дам усиленные снаряды" },
       guards: [e("trooper", 460, 420), e("scout", 650, 300)] },
     { id: "drones", type: "bounty", title: "Сбить 5 дронов", done: "Дроны сбиты", enemies: ["drone"], count: 5, itemLabel: "Дроны", reward: "radar",
@@ -2373,7 +2373,7 @@ const MORE_SIDE_QUESTS = {
   "winter-3": [
     { id: "tower", type: "hold", title: "Удержать охотничью вышку", done: "Вышка наша", label: "Вышка", x: 980, y: 2180, r: 120, time: 10, reward: "droneMedic",
       hint: { at: 70, from: CAST.ezh, text: "На юго-западе охотничья вышка. Постой там 10 секунд — в ней ремкомплект" } },
-    { id: "fast", type: "bounty", title: "Сбить 7 поджигателей и рикошетчиков", done: "Сбиты", enemies: ["torcher", "ricochet"], count: 7, itemLabel: "Поджигатели и рикошетчики", reward: "damage",
+    { id: "fast", type: "bounty", title: "Сбить 7 поджигателей и рикошетчиков", done: "Сбиты", enemies: ["torcher", "ricochet"], count: 7, itemLabel: "Поджигатели и рикошетчики", reward: "droneScout",
       hint: { at: 30, from: CAST.buryi, text: "Поджигатели и рикошетчики лезут ближе всех. Сбей семерых — дам злые снаряды" } }
   ],
   "winter-4": [
@@ -2387,7 +2387,7 @@ const MORE_SIDE_QUESTS = {
     { id: "relay", type: "hold", title: "Удержать радиорелейку", done: "Релейка наша", label: "Релейка", x: 2420, y: 2780, r: 120, time: 10, reward: "radar",
       hint: { at: 80, from: CAST.gaika, text: "На юге релейная мачта станции. Постой у неё — подключу радар" },
       guards: [e("trooper", 2300, 2650), e("drone", 2600, 2600)] },
-    { id: "drones", type: "bounty", title: "Сбить 8 дронов", done: "Дроны сбиты", enemies: ["drone"], count: 8, itemLabel: "Дроны", reward: "heal",
+    { id: "drones", type: "bounty", title: "Сбить 8 дронов", done: "Дроны сбиты", enemies: ["drone"], count: 8, itemLabel: "Дроны", reward: "droneScout",
       hint: { at: 30, from: CAST.buryi, text: "Сбей восемь дронов — подлатаю отряд" } }
   ],
   "winter-6": [
@@ -2407,7 +2407,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 45, from: CAST.tikhon, text: "«Кронверк» поснимал мои фонари и разбросал по снегу. Найдёшь три — у меня в сумке ремкомплект" } },
     { id: "belfry", type: "hold", title: "Удержать колокольню", done: "Колокольня наша", label: "Колокольня", x: 3300, y: 520, r: 120, time: 10, reward: "droneMedic",
       hint: { at: 80, from: CAST.bor, text: "Колокольня на севере площади. Постой у неё — звонарь даст запасной танк" } },
-    { id: "snowmen", type: "bounty", title: "Растопить 3 снеговиков", done: "Снеговики растоплены", enemies: ["snowman"], count: 3, itemLabel: "Снеговики", reward: "damage",
+    { id: "snowmen", type: "bounty", title: "Растопить 3 снеговиков", done: "Снеговики растоплены", enemies: ["snowman"], count: 3, itemLabel: "Снеговики", reward: "droneScout",
       hint: { at: 30, from: CAST.gaika, text: "Растопи трёх снеговиков-турелей — из их моторов я сделаю злые снаряды" } }
   ],
   "xmas-2": [
@@ -2417,7 +2417,7 @@ const MORE_SIDE_QUESTS = {
     { id: "fuel", type: "sabotage", title: "Взорвать 3 бочки с горючим", done: "Горючее взорвано", label: "Горючее", targets: [p(2950, 420), p(3100, 520), p(2930, 600)], reward: "droneGunner",
       hint: { at: 55, from: CAST.gaika, text: "На северо-востоке бочки с горючим для поджигателей. Взорви все три!" },
       guards: [e("trooper", 2800, 500), e("torcher", 3100, 700)] },
-    { id: "torchers", type: "bounty", title: "Сбить 4 поджигателей", done: "Поджигатели сбиты", enemies: ["torcher"], count: 4, itemLabel: "Поджигатели", reward: "heal",
+    { id: "torchers", type: "bounty", title: "Сбить 4 поджигателей", done: "Поджигатели сбиты", enemies: ["torcher"], count: 4, itemLabel: "Поджигатели", reward: "droneShield",
       hint: { at: 35, from: CAST.tikhon, text: "Поджигатели метят в ёлку. Сбей четверых — подлатаю и ёлку, и вас" } },
     { id: "shchegol", type: "rescue", title: "Спасти Щегла", done: "Щегол с нами", x: 3000, y: 2420,
       name: "Щегол", hull: "medium", weapon: "smoke", module: "shield", reward: "ally",
@@ -2442,7 +2442,7 @@ const MORE_SIDE_QUESTS = {
     { id: "lodge", type: "cache", title: "Лесная сторожка", done: "Сторожка найдена", x: 900, y: 420, reward: "life",
       hint: { at: 20, from: CAST.tikhon, text: "В лесу на севере сторожка лесника. Там запасной танк — если успеешь вернуться к саням" },
       guards: [e("trooper", 1050, 480), e("scout", 800, 560)] },
-    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(3330, 2260), p(3500, 2200)], reward: "damage",
+    { id: "fuel", type: "sabotage", title: "Взорвать 2 цистерны", done: "Цистерны взорваны", label: "Цистерна", targets: [p(3330, 2260), p(3500, 2200)], reward: "droneScout",
       hint: { at: 60, from: CAST.gaika, text: "На юге, у лесной дороги, цистерны «Кронверка». Взорвёшь — снаряды станут злее" },
       guards: [e("trooper", 3350, 2050), e("snowman", 3550, 2350)] },
     { id: "mortars", type: "bounty", title: "Сбить 2 мортирщиков", done: "Мортирщики сбиты", enemies: ["mortar"], count: 2, itemLabel: "Мортирщики", reward: "droneMedic",
@@ -2462,7 +2462,7 @@ const MORE_SIDE_QUESTS = {
     { id: "lanterns", type: "collect", title: "Собрать 3 фонаря-звезды", done: "Фонари собраны", item: "lantern", itemLabel: "Фонари",
       x: 330, y: 250, items: [p(330, 250), p(1900, 250), p(3500, 250)], reward: "heal",
       hint: { at: 35, from: CAST.tikhon, text: "Запасные фонари для звёзд разбросаны на севере. Привезёшь три — подлатаю отряд" } },
-    { id: "snowmen", type: "bounty", title: "Растопить 4 снеговиков", done: "Снеговики растоплены", enemies: ["snowman"], count: 4, itemLabel: "Снеговики", reward: "damage",
+    { id: "snowmen", type: "bounty", title: "Растопить 4 снеговиков", done: "Снеговики растоплены", enemies: ["snowman"], count: 4, itemLabel: "Снеговики", reward: "droneShield",
       hint: { at: 25, from: CAST.ezh, text: "Снеговики держат холмы. Растопи четверых — дам злые снаряды" } }
   ],
   "xmas-6": [
@@ -2473,7 +2473,7 @@ const MORE_SIDE_QUESTS = {
       name: "Зяблик", hull: "heavy", weapon: "scatter", module: "shield", reward: "ally",
       hint: { at: 20, from: CAST.bor, text: "Зяблик подбит на юго-востоке площади. Вытащишь — вагоны падут быстрее" },
       guards: [e("scout", 2950, 2400), e("trooper", 3150, 2250)] },
-    { id: "wagons", type: "bounty", title: "Разбить 5 вагонов", done: "Вагоны разбиты", enemies: ["wagon"], count: 5, itemLabel: "Вагоны", reward: "damage",
+    { id: "wagons", type: "bounty", title: "Разбить 5 вагонов", done: "Вагоны разбиты", enemies: ["wagon"], count: 5, itemLabel: "Вагоны", reward: "droneInterceptor",
       hint: { at: 40, from: CAST.gaika, text: "Разбей все пять вагонов «Бубенца» — первые три и тех, что он прицепит потом" } },
     { id: "fuel", type: "sabotage", title: "Взорвать 2 бочки с горючим", done: "Горючее взорвано", label: "Горючее", targets: [p(3130, 380), p(3200, 520)], reward: "droneMedic",
       hint: { at: 30, from: CAST.tikhon, text: "На северо-востоке бочки с горючим для «Бубенца». Взорвёшь — подлатаю отряд" },
