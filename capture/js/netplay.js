@@ -10,12 +10,13 @@ import * as net from "./net.js";
 import { createActor } from "./match.js";
 import { saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
-import { weaponOf } from "./weapons.js";
+import { WEAPONS, weaponOf } from "./weapons.js";
 import { moveBody } from "./world.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
 import { DEFAULT_STATUS } from "./config.js";
+import { rumble } from "./gamepad.js";
 
 const SEND_EVERY = 0.05; // снимок — 20 раз в секунду
 const COLD_EVERY = 0.1; // остальное — не чаще 10 раз в секунду
@@ -25,7 +26,10 @@ const INTERP_DELAY = 110; // мс: чужие танки рисуем чуть �
 const SNAP_DISTANCE = 160; // свой танк разошёлся с хостом сильнее — переносим сразу
 const STALL_TIME = 2.5; // столько секунд без снимков — «нет связи с хостом»
 const ACTOR_BYTES = 16;
-const BULLET_BYTES = 10;
+const BULLET_BYTES = 11;
+const SHELL_EXTRA_BYTES = 5; // мина: точка падения и сколько пролетела
+// Вид снаряда в снимке: младшие 3 бита — вид, 8 — отскочил, 16 — ракета захватила цель.
+const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer"];
 const HOT_KIND = 1;
 
 export const session = {
@@ -163,7 +167,8 @@ function rosterEntry(actor) {
 function encodeHot() {
   const actors = game.actors;
   const bullets = game.bullets.length > 600 ? game.bullets.slice(-600) : game.bullets;
-  const buffer = new ArrayBuffer(1 + 4 + 2 + actors.length * ACTOR_BYTES + 2 + bullets.length * BULLET_BYTES);
+  const shells = bullets.reduce((count, bullet) => count + (bullet.lob ? 1 : 0), 0);
+  const buffer = new ArrayBuffer(1 + 4 + 2 + actors.length * ACTOR_BYTES + 2 + bullets.length * BULLET_BYTES + shells * SHELL_EXTRA_BYTES);
   const view = new DataView(buffer);
   let at = 0;
   view.setUint8(at, HOT_KIND); at += 1;
@@ -177,6 +182,8 @@ function encodeHot() {
     if (actor.buffs && actor.buffs.speed > 0) flags |= 8;
     if (actor.buffs && actor.buffs.damage > 0) flags |= 16;
     if (actor.carrying) flags |= 32;
+    if (actor.burnTimer > 0) flags |= 64;
+    if (actor.slowTimer > 0) flags |= 128;
     view.setUint16(at, actor.netId); at += 2;
     view.setUint16(at, clamp(round(actor.x * 8), 0, 65535)); at += 2;
     view.setUint16(at, clamp(round(actor.y * 8), 0, 65535)); at += 2;
@@ -197,6 +204,13 @@ function encodeHot() {
     view.setInt16(at, clamp(round(bullet.vy), -32767, 32767)); at += 2;
     view.setUint8(at, clamp(round(bullet.radius * 10), 0, 255)); at += 1;
     view.setUint8(at, (Math.max(0, PALETTE.indexOf(bullet.palette)) & 127) | (bullet.boosted ? 128 : 0)); at += 1;
+    const kind = Math.max(0, BULLET_KINDS.indexOf(bullet.kind || ""));
+    view.setUint8(at, kind | (bullet.bounced ? 8 : 0) | (bullet.seekTarget ? 16 : 0)); at += 1;
+    if (bullet.lob) {
+      view.setUint16(at, clamp(round(bullet.targetX * 8), 0, 65535)); at += 2;
+      view.setUint16(at, clamp(round(bullet.targetY * 8), 0, 65535)); at += 2;
+      view.setUint8(at, clamp(round(bullet.age / bullet.flight * 255), 0, 255)); at += 1;
+    }
   }
   return new Uint8Array(buffer);
 }
@@ -400,6 +414,9 @@ function decodeHot(bytes) {
     if (flags & 4) actor.hitFlash = 0.12;
     actor.buffs.speed = flags & 8 ? 1 : 0;
     actor.buffs.damage = flags & 16 ? 1 : 0;
+    actor.burnTimer = flags & 64 ? 1 : 0;
+    actor.slowTimer = flags & 128 ? 0.5 : 0;
+    actor.slowAmount = WEAPONS.tesla.slow;
     actor.recoil = Math.max(actor.recoil || 0, recoil);
     actor.ammo = ammo;
     actor.reloadTimer = reload;
@@ -416,7 +433,19 @@ function decodeHot(bytes) {
     const radius = view.getUint8(at) / 10; at += 1;
     const tag = view.getUint8(at); at += 1;
     const palette = PALETTE[(tag & 127) % PALETTE.length];
-    bullets.push({ x, y, vx, vy, radius, palette, boosted: Boolean(tag & 128) });
+    const kindByte = view.getUint8(at); at += 1;
+    const bullet = { x, y, vx, vy, radius, palette, boosted: Boolean(tag & 128), kind: BULLET_KINDS[kindByte & 7] || undefined };
+    if (kindByte & 8) bullet.bounced = true;
+    if (kindByte & 16) bullet.seekTarget = true;
+    if (bullet.kind === "shell") {
+      bullet.lob = true;
+      bullet.targetX = view.getUint16(at) / 8; at += 2;
+      bullet.targetY = view.getUint16(at) / 8; at += 2;
+      bullet.flight = 1;
+      bullet.age = view.getUint8(at) / 255; at += 1;
+      bullet.splash = WEAPONS.mortar.splash;
+    }
+    bullets.push(bullet);
   }
   game.bullets = bullets;
   if (guest.stalled) {
@@ -430,8 +459,12 @@ function personalFeedback(actor, health, alive, reload) {
   if (actor.alive && alive && health < actor.health - 0.01) {
     playSound("hurt");
     shakeScreen(5);
+    rumble(0.4);
   }
-  if (actor.alive && !alive) shakeScreen(12);
+  if (actor.alive && !alive) {
+    shakeScreen(12);
+    rumble(1, 300);
+  }
   if (!actor.alive && alive && actor.samples.length) playSound("respawn");
   if (actor.reloadTimer === 0 && reload > 0) playSound("reload");
   if (actor.reloadTimer > 0 && reload === 0 && alive) playSound("reloaded");
@@ -567,6 +600,7 @@ function predictOwn(actor, controls, dt) {
   let speed = actor.baseSpeed;
   if (actor.buffs.speed > 0) speed *= 1.35;
   if (actor.chargeTimer > 0) speed *= weapon.chargeMoveMultiplier || 1;
+  if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   const length = Math.hypot(controls.moveX, controls.moveY);
   if (length > 0.05) moveBody(actor, controls.moveX, controls.moveY, speed * Math.min(1, length) * dt);
   const aimX = controls.aimX - actor.x;
@@ -613,6 +647,7 @@ export function updateGuest(dt, controls) {
   for (const bullet of game.bullets) {
     bullet.x += bullet.vx * dt;
     bullet.y += bullet.vy * dt;
+    if (bullet.lob) bullet.age = Math.min(bullet.flight, bullet.age + dt / WEAPONS.mortar.flightTime);
   }
   for (const beam of game.beams) beam.life -= dt;
   game.beams = game.beams.filter((beam) => beam.life > 0);

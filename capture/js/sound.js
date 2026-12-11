@@ -102,6 +102,46 @@ function noise(destination, { duration, volume = 0.2, delay = 0, filter = "lowpa
 const jitter = (value, amount) => value * (1 + (Math.random() * 2 - 1) * amount);
 
 const SOUNDS = {
+  // --- прототипы новых пушек (полигон) ---
+  scatterShot(out) {
+    noise(out, { duration: 0.22, volume: 0.7, from: 3200, to: 300 });
+    noise(out, { duration: 0.09, volume: 0.3, filter: "highpass", from: 2400, q: 0.6 });
+    tone(out, { type: "sine", from: jitter(120, 0.05), to: 40, duration: 0.2, volume: 0.65 });
+  },
+  mortarShot(out) {
+    tone(out, { type: "sine", from: jitter(90, 0.05), to: 34, duration: 0.3, volume: 0.75 });
+    noise(out, { duration: 0.25, volume: 0.35, from: 900, to: 120 });
+    // свист летящей мины
+    tone(out, { type: "sine", from: 1400, to: 520, duration: 1.0, volume: 0.035, delay: 0.12, attack: 0.2 });
+  },
+  flame(out) {
+    noise(out, { duration: 0.16, volume: 0.22, filter: "bandpass", from: jitter(600, 0.15), q: 0.7, attack: 0.02 });
+    noise(out, { duration: 0.12, volume: 0.08, filter: "highpass", from: 3000, q: 0.5 });
+  },
+  bouncerShot(out) {
+    tone(out, { type: "triangle", from: jitter(520, 0.05), to: 260, duration: 0.12, volume: 0.16 });
+    noise(out, { duration: 0.08, volume: 0.25, from: 2600, to: 600 });
+  },
+  bounce(out) {
+    const pitch = jitter(1500, 0.12);
+    tone(out, { type: "sine", from: pitch, to: pitch * 1.3, duration: 0.12, volume: 0.09 });
+    tone(out, { type: "triangle", from: pitch * 2.1, duration: 0.08, volume: 0.04 });
+  },
+  rocketShot(out) {
+    noise(out, { duration: 0.45, volume: 0.3, filter: "bandpass", from: 500, to: 1800, q: 0.9, attack: 0.04 });
+    tone(out, { type: "sawtooth", from: 90, to: 160, duration: 0.3, volume: 0.05 });
+  },
+  lockOn(out) {
+    for (let index = 0; index < 3; index += 1) tone(out, { type: "square", from: 1760, duration: 0.05, volume: 0.05, delay: index * 0.08 });
+  },
+  teslaZap(out) {
+    noise(out, { duration: 0.18, volume: 0.32, filter: "highpass", from: 1800, q: 0.7 });
+    tone(out, { type: "sawtooth", from: jitter(220, 0.1), to: 90, duration: 0.18, volume: 0.09 });
+    tone(out, { type: "square", from: 3200, to: 900, duration: 0.07, volume: 0.03 });
+  },
+  teslaFizzle(out) {
+    noise(out, { duration: 0.1, volume: 0.12, filter: "highpass", from: 2400, q: 0.6 });
+  },
   smokeShot(out) {
     noise(out, { duration: 0.16, volume: 0.55, from: 2400, to: 260 });
     tone(out, { type: "sine", from: jitter(150, 0.06), to: 48, duration: 0.16, volume: 0.6 });

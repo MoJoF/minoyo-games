@@ -956,4 +956,20 @@ export function updateHud() {
   dom.pauseButton.textContent = game.phase === "paused" ? "Продолжить" : "Пауза";
   dom.menuButton.disabled = game.phase === "menu";
   dom.touchPauseButton.hidden = game.phase !== "running";
+  updateReloadButton();
+}
+
+// Кнопка перезарядки на телефоне: сколько снарядов осталось, крутится во время перезарядки.
+const touchReloadButton = $("touchReloadButton");
+const touchReloadAmmo = $("touchReloadAmmo");
+function updateReloadButton() {
+  const player = game.player;
+  const show = game.phase === "running" && player && player.alive;
+  touchReloadButton.hidden = !show;
+  if (!show) return;
+  const weapon = WEAPONS[player.weaponId] || WEAPONS.smoke;
+  const reloading = player.reloadTimer > 0;
+  touchReloadButton.classList.toggle("busy", reloading);
+  touchReloadButton.classList.toggle("empty", !reloading && player.ammo === 0);
+  touchReloadAmmo.textContent = reloading ? "…" : player.ammo + "/" + weapon.magazine;
 }

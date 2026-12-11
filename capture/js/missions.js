@@ -211,7 +211,8 @@ const edgeOfForest = {
   objective: { type: "eliminate" },
   messages: [
     { at: 0.6, text: "Миссия: очисти дорогу до самой заставы" },
-    { at: 5, from: CAST.bor, text: "Езжай по дороге на восток. Укрывайся за ящиками" }
+    { at: 5, from: CAST.bor, text: "Езжай по дороге на восток. Укрывайся за ящиками" },
+    { at: 12, from: CAST.gaika, text: "Пушку меняй перед миссией: дробовик, миномёт, тесла — на любой вкус" }
   ],
   waves: [
     // Опушка
@@ -227,9 +228,9 @@ const edgeOfForest = {
     // Деревня
     { at: 0, enemies: [
       e("trooper", 2500, 1120, "guard", 450), e("trooper", 2700, 1260, "guard", 450), e("scout", 2600, 1050, "guard", 450),
-      e("scout", 2520, 1300, "guard", 450), e("heavy", 2650, 1200, "guard", 450)
+      e("shotgun", 2560, 1260, "guard", 300), e("heavy", 2650, 1200, "guard", 450)
     ] },
-    { zone: { x: 2250, y: 1190, r: 200 }, checkpoint: p(2000, 1150), text: "Берёзовка. Выбей врагов из деревни", enemies: [] },
+    { zone: { x: 2250, y: 1190, r: 200 }, checkpoint: p(2000, 1150), text: "Берёзовка. За домами дробовик — не подпускай его вплотную", enemies: [] },
     { zone: { x: 2600, y: 1200, r: 220 }, delay: 5, from: CAST.bor, text: "С севера идёт подмога врагу!", enemies: [
       e("trooper", 2520, 120, "hunt"), e("trooper", 2600, 180, "hunt"), e("scout", 2560, 240, "hunt"), e("scout", 2480, 200, "hunt")
     ] },
@@ -237,11 +238,12 @@ const edgeOfForest = {
     { at: 0, enemies: [
       e("turret", 3600, 990), e("turret", 3600, 1410),
       e("heavy", 3750, 1200, "guard", 500), e("trooper", 3700, 1080, "guard", 500),
-      e("trooper", 3700, 1320, "guard", 500), e("sniper", 3950, 1200, "guard", 560)
+      e("trooper", 3700, 1320, "guard", 500), e("sniper", 3950, 1200, "guard", 560), e("mortar", 4020, 1090, "guard", 420)
     ] },
     { zone: { x: 3200, y: 1190, r: 220 }, checkpoint: p(2700, 1200), from: CAST.bor, text: "Застава! Турели бьют далеко — подходи от укрытия к укрытию", enemies: [] },
-    { afterClear: true, delay: 2, text: "Последние — с востока!", enemies: [
-      e("heavy", 4100, 1150, "hunt"), e("trooper", 4100, 1260, "hunt"), e("scout", 4050, 1100, "hunt"), e("scout", 4050, 1300, "hunt")
+    { zone: { x: 3350, y: 1190, r: 260 }, delay: 3, from: CAST.gaika, text: "За стенами мортирщик! Красный круг — туда упадёт мина, уезжай из него", enemies: [] },
+    { afterClear: true, delay: 2, text: "Последние — с востока! Поджигатель, держи дистанцию", enemies: [
+      e("heavy", 4100, 1150, "hunt"), e("trooper", 4100, 1260, "hunt"), e("torcher", 4050, 1100, "hunt"), e("scout", 4050, 1300, "hunt")
     ] }
   ]
 };
@@ -282,11 +284,11 @@ const sawmill = {
     pickups: [p(1100, 800), p(2300, 2000), p(2400, 700), p(450, 2300)]
   }),
   start: p(1500, 1600),
-  allies: [{ x: 1700, y: 1660, hull: "medium", weapon: "smoke", name: CAST.bor }],
+  allies: [{ x: 1700, y: 1660, hull: "medium", weapon: "tesla", name: CAST.bor }],
   objective: { type: "defend", duration: 180, depot: { x: 1600, y: 1400, w: 120, h: 90, health: 60, label: "Склад" } },
   messages: [
     { at: 0.6, text: "Миссия: удержи склад 3:00" },
-    { at: 4, from: CAST.bor, text: "Враги придут по дорогам. Встречай их на подходе" },
+    { at: 4, from: CAST.bor, text: "Враги придут по дорогам. Встречай их на подходе, у склада их встречу теслой" },
     { at: 90, from: CAST.gaika, text: "Половину погрузил! Держитесь ещё немного" }
   ],
   waves: [
@@ -294,21 +296,22 @@ const sawmill = {
     { at: 22, text: "Враги на западе, у моста!", enemies: [e("trooper", 80, 1410, "siege"), e("trooper", 80, 1490, "siege"), e("scout", 170, 1450, "hunt")] },
     { at: 40, from: CAST.bor, text: "С востока едет громила!", enemies: [e("heavy", 3120, 1250, "siege"), e("scout", 3040, 1200, "hunt"), e("scout", 3040, 1300, "hunt")] },
     { at: 58, text: "С юга! Там снайпер", enemies: [e("trooper", 1880, 2720, "siege"), e("trooper", 1960, 2700, "siege"), e("sniper", 1900, 2620, "hunt")] },
-    { at: 76, text: "Атака с севера и запада!", enemies: [
-      e("trooper", 1600, 80, "siege"), e("scout", 1650, 150, "siege"), e("trooper", 80, 1450, "siege"), e("scout", 160, 1400, "siege")
+    { at: 76, from: CAST.gaika, text: "Поджигатели! Не пускай их к складу — там бочки с топливом", enemies: [
+      e("trooper", 1600, 80, "siege"), e("torcher", 1650, 150, "siege"), e("trooper", 80, 1450, "siege"), e("torcher", 160, 1400, "siege")
     ] },
     { at: 96, text: "Восток и юг!", enemies: [
       e("heavy", 3120, 1250, "siege"), e("trooper", 3040, 1300, "siege"), e("scout", 1880, 2720, "siege"), e("scout", 1960, 2680, "hunt")
     ] },
-    { at: 116, text: "Снайпер на севере! Не стой на открытом месте", enemies: [
-      e("sniper", 1600, 100, "hunt"), e("trooper", 1560, 160, "siege"), e("trooper", 1640, 160, "siege"), e("heavy", 120, 1450, "siege")
+    { at: 116, text: "Снайпер на севере, мортирщик на юге! Мины летят через крыши", enemies: [
+      e("sniper", 1600, 100, "hunt"), e("trooper", 1560, 160, "siege"), e("trooper", 1640, 160, "siege"), e("heavy", 120, 1450, "siege"),
+      e("mortar", 1900, 2660, "siege")
     ] },
-    { at: 136, from: CAST.bor, text: "Два громилы сразу!", enemies: [
-      e("heavy", 100, 1450, "siege"), e("heavy", 3120, 1250, "siege"), e("scout", 1880, 2720, "siege"), e("scout", 1960, 2700, "siege")
+    { at: 136, from: CAST.bor, text: "Два громилы и разрядник! Не жмитесь друг к другу — молния перескакивает", enemies: [
+      e("heavy", 100, 1450, "siege"), e("heavy", 3120, 1250, "siege"), e("tesla", 1880, 2720, "siege"), e("scout", 1960, 2700, "siege")
     ] },
     { at: 156, from: CAST.gaika, text: "Последние бочки! Не пускай их к складу!", enemies: [
-      e("trooper", 1600, 90, "siege"), e("scout", 1640, 160, "siege"), e("trooper", 80, 1450, "siege"), e("scout", 160, 1410, "siege"),
-      e("heavy", 3120, 1250, "siege"), e("scout", 3040, 1300, "siege"), e("trooper", 1900, 2700, "siege")
+      e("trooper", 1600, 90, "siege"), e("torcher", 1640, 160, "siege"), e("trooper", 80, 1450, "siege"), e("scout", 160, 1410, "siege"),
+      e("heavy", 3120, 1250, "siege"), e("mortar", 3040, 1300, "siege"), e("trooper", 1900, 2700, "siege")
     ] }
   ]
 };
@@ -362,7 +365,7 @@ const convoy = {
     { at: 4.5, from: CAST.gaika, text: "Не отставай, без тебя я не поеду!" }
   ],
   waves: [
-    { on: "route:2", text: "Засада справа!", enemies: [e("scout", 1300, 2550, "siege"), e("scout", 1360, 2480, "siege"), e("scout", 900, 1700, "hunt")] },
+    { on: "route:2", text: "Засада справа! Дробовик бьёт вплотную", enemies: [e("shotgun", 1300, 2550, "siege"), e("scout", 1360, 2480, "siege"), e("scout", 900, 1700, "hunt")] },
     { on: "route:3", text: "Снайпер на поляне впереди!", enemies: [
       e("trooper", 1380, 2720, "siege"), e("trooper", 1440, 2680, "siege"), e("sniper", 1500, 1600, "guard", 700)
     ] },
@@ -371,16 +374,19 @@ const convoy = {
     { on: "route:5", text: "Погоня сзади!", enemies: [e("scout", 1500, 1600, "hunt"), e("scout", 900, 1700, "hunt")] },
     { at: 0, enemies: [
       e("trooper", 2900, 1200, "guard", 420), e("trooper", 3100, 1260, "guard", 420),
-      e("scout", 3000, 1150, "guard", 420), e("turret", 3050, 1460)
+      e("scout", 3000, 1150, "guard", 420), e("turret", 3050, 1460), e("torcher", 3230, 1200, "guard", 380),
+      e("shotgun", 2850, 1300, "guard", 300)
     ] },
-    { on: "route:6", text: "Сосновка. В деревне враги!", enemies: [] },
+    { on: "route:6", text: "Сосновка. Между домами поджигатель и дробовик!", enemies: [] },
     { on: "route:7", from: CAST.gaika, text: "С севера по дороге ещё машины!", enemies: [
       e("trooper", 3000, 120, "hunt"), e("trooper", 3100, 180, "hunt"), e("scout", 3050, 240, "hunt")
     ] },
-    { on: "route:8", text: "Снайпер на холме!", enemies: [e("sniper", 3550, 450, "guard", 700), e("trooper", 4250, 1080, "siege"), e("trooper", 4200, 1150, "siege")] },
+    { on: "route:8", from: CAST.gaika, text: "На холме снайпер и мортирщик! Мины бьют по грузовику — убери мортирщика", enemies: [
+      e("sniper", 3550, 450, "guard", 700), e("mortar", 3620, 380, "guard", 360), e("trooper", 4250, 1080, "siege"), e("trooper", 4200, 1150, "siege")
+    ] },
     { on: "route:9", text: "Два громилы из чащи!", enemies: [e("heavy", 3800, 1600, "siege"), e("heavy", 4250, 1100, "siege")] },
     { on: "route:10", from: CAST.bor, text: "Последняя засада у самого брода!", enemies: [
-      e("trooper", 4150, 250, "siege"), e("trooper", 4300, 380, "siege"), e("scout", 4100, 400, "hunt"), e("scout", 4300, 250, "hunt")
+      e("trooper", 4150, 250, "siege"), e("trooper", 4300, 380, "siege"), e("torcher", 4100, 400, "hunt"), e("scout", 4300, 250, "hunt")
     ] }
   ]
 };
@@ -427,27 +433,31 @@ const glades = {
   start: p(300, 2700),
   respawn: [p(300, 2700), p(420, 2760), p(260, 2580)],
   allies: [
-    { x: 420, y: 2760, hull: "medium", weapon: "smoke", name: CAST.ezh },
-    { x: 260, y: 2580, hull: "light", weapon: "tweens", name: CAST.strizh }
+    { x: 420, y: 2760, hull: "medium", weapon: "mortar", name: CAST.ezh },
+    { x: 260, y: 2580, hull: "light", weapon: "hornet", name: CAST.strizh }
   ],
   objective: { type: "points", owner: 1 },
   messages: [
     { at: 0.6, text: "Миссия: захвати все три поляны" },
     { at: 4.5, text: "Стой в круге, чтобы захватить. Союзники помогут" },
     { at: 9, from: CAST.strizh, text: "Беру ближнюю поляну, прикрой!" },
+    { at: 20, from: CAST.ezh, text: "Накрою поляны миномётом, а ты зачищай!" },
     { at: 40, from: CAST.bor, text: "Мосты — узкие места. Не давай врагу переправиться" }
   ],
   waves: [
     { at: 0, enemies: [e("scout", 860, 650, "guard", 400), e("trooper", 950, 760, "guard", 400), e("trooper", 820, 780, "guard", 400)] },
     { at: 0, enemies: [e("trooper", 600, 1600, "guard", 450), e("scout", 650, 1650, "guard", 450)] },
-    { at: 0, enemies: [e("trooper", 1650, 2250, "guard", 400), e("heavy", 1750, 2350, "guard", 400), e("scout", 1700, 2200, "guard", 400)] },
+    { at: 0, enemies: [e("trooper", 1650, 2250, "guard", 400), e("heavy", 1750, 2350, "guard", 400), e("tesla", 1700, 2200, "guard", 400)] },
     { at: 0, enemies: [e("trooper", 1900, 800, "guard", 450), e("trooper", 1900, 960, "guard", 450), e("sniper", 2500, 1450, "guard", 600)] },
     { at: 0, enemies: [
-      e("turret", 2760, 760), e("turret", 3040, 1040), e("trooper", 2900, 860, "guard", 450),
+      e("turret", 2760, 760), e("rocketTurret", 3040, 1040), e("trooper", 2900, 860, "guard", 450),
       e("sniper", 3000, 800, "guard", 500), e("heavy", 2850, 980, "guard", 450)
     ] },
     { at: 45, every: 30, text: "Подкрепление врага!", enemies: [
       e("trooper", 3450, 200, "points"), e("scout", 3400, 260, "points"), e("trooper", 3450, 2800, "points")
+    ] },
+    { at: 90, every: 60, from: CAST.bor, text: "С востока мортирщик и поджигатель — бьют по полянам!", enemies: [
+      e("mortar", 3450, 2800, "points"), e("torcher", 3400, 200, "points")
     ] }
   ]
 };
@@ -473,7 +483,7 @@ const fortress = {
   brief: "Знамя врага — в цитадели крепости. Прорвись через мост и лагерь, войди в южные или западные ворота, укради знамя и привези на базу.",
   story: [
     "Машинами «Кронверка» никто не правит по рации: они идут на знамя-маяк, что стоит в крепости на холме.",
-    "Укради знамя — Гайка разберёт его и узнает, откуда берутся приказы. Ворота стерегут турели. «Ёж» прикроет тебя."
+    "Укради знамя — Гайка разберёт его и узнает, откуда берутся приказы. Ворота стерегут ракетные турели. «Ёж» закидает двор минами через стену."
   ],
   storyAfter: "Гайка вскрыл маяк: все приказы в лесу шли от одной машины — Лесного Дредноута. Его логово в самой чаще.",
   lives: 4,
@@ -504,7 +514,7 @@ const fortress = {
   }),
   start: p(300, 2900),
   respawn: [p(300, 2900), p(420, 2950), p(250, 2780)],
-  allies: [{ x: 420, y: 2950, hull: "heavy", weapon: "smoke", name: CAST.ezh }],
+  allies: [{ x: 420, y: 2950, hull: "heavy", weapon: "mortar", name: CAST.ezh }],
   objective: { type: "steal", flag: p(3210, 590), deliver: { x: 300, y: 2900, r: 130 } },
   messages: [
     { at: 0.6, text: "Миссия: укради знамя из крепости" },
@@ -515,20 +525,21 @@ const fortress = {
     { at: 0, enemies: [e("turret", 1620, 1780), e("turret", 1620, 2030), e("trooper", 1650, 1900, "guard", 450)] },
     // Лагерь в чаще
     { at: 0, enemies: [
-      e("scout", 1950, 1580, "guard", 450), e("scout", 2050, 1650, "guard", 450),
+      e("scout", 1950, 1580, "guard", 450), e("torcher", 2050, 1650, "guard", 450),
       e("heavy", 2100, 1560, "guard", 450), e("trooper", 2300, 900, "guard", 420)
     ] },
     { zone: { x: 1650, y: 1850, r: 220 }, checkpoint: p(1650, 1900), from: CAST.ezh, text: "Мост наш! Дальше лагерь", enemies: [] },
     // Крепость
     { at: 0, enemies: [
-      e("turret", 2880, 1070), e("turret", 3220, 1070), e("turret", 2680, 560), e("turret", 2680, 840),
-      e("trooper", 3000, 900, "guard", 380), e("trooper", 2800, 700, "guard", 380), e("heavy", 3100, 850, "guard", 380),
-      e("heavy", 3250, 800, "guard", 380), e("sniper", 3400, 400, "guard", 450), e("scout", 2900, 400, "guard", 380),
-      e("trooper", 3300, 1000, "guard", 380), e("trooper", 2750, 1000, "guard", 380)
+      e("rocketTurret", 2880, 1070), e("turret", 3220, 1070), e("rocketTurret", 2680, 560), e("turret", 2680, 840),
+      e("trooper", 3000, 900, "guard", 380), e("tesla", 2800, 700, "guard", 380), e("heavy", 3100, 850, "guard", 380),
+      e("heavy", 3250, 800, "guard", 380), e("sniper", 3400, 400, "guard", 450), e("ricochet", 2900, 400, "guard", 380),
+      e("trooper", 3300, 1000, "guard", 380), e("shotgun", 2750, 1000, "guard", 380), e("mortar", 3210, 560, "guard", 260)
     ] },
-    { zone: { x: 2700, y: 1350, r: 250 }, checkpoint: p(2300, 1450), from: CAST.bor, text: "Ворота! Есть южные и западные", enemies: [] },
+    { zone: { x: 2700, y: 1350, r: 250 }, checkpoint: p(2300, 1450), from: CAST.bor, text: "Ворота! Ракетные турели: резко сверни — ракета потеряет захват", enemies: [] },
+    { zone: { x: 2900, y: 1000, r: 260 }, from: CAST.gaika, text: "В цитадели мортирщик, а рикошетчик бьёт из-за угла — не стой у стен", enemies: [] },
     { on: "flagTaken", from: CAST.ezh, text: "Знамя у тебя! За тобой погоня!", enemies: [
-      e("scout", 3600, 1600, "hunt"), e("trooper", 3600, 1680, "hunt"), e("trooper", 2300, 150, "hunt"), e("scout", 2380, 180, "hunt")
+      e("torcher", 3600, 1600, "hunt"), e("trooper", 3600, 1680, "hunt"), e("trooper", 2300, 150, "hunt"), e("scout", 2380, 180, "hunt")
     ] },
     { on: "flagTaken", delay: 20, text: "Ещё погоня!", enemies: [e("scout", 2400, 2400, "hunt"), e("scout", 1100, 700, "hunt"), e("trooper", 2450, 2450, "hunt")] },
     { on: "flagTaken", delay: 40, from: CAST.bor, text: "Они перекрывают мост!", enemies: [e("heavy", 1150, 1700, "hunt"), e("trooper", 1150, 2150, "hunt")] }
@@ -539,10 +550,10 @@ const fortress = {
 const dreadnought = {
   id: "forest-6",
   title: "Лесной Дредноут",
-  brief: "Пробейся через лагерь лесорубов и ручей к логову. Там проснётся босс: веерный залп и таран. Когда он целится для рывка — уходи с красной линии.",
+  brief: "Пробейся через лагерь лесорубов и ручей к логову. Там проснётся босс: веерный залп, мины навесом и таран. Красная линия — путь тарана, красный круг — место падения мины.",
   story: [
     "Лесной Дредноут — громадная машина-лесоруб. Это он валит наш лес и раздаёт приказы всем машинам вокруг.",
-    "В логове его не обойти, будет бой один на один. Бор просит беречься: залп Дредноута разносит ящики в щепки, а таран сминает всё на пути."
+    "В логове его не обойти, будет бой один на один. Бор просит беречься: залп Дредноута разносит ящики в щепки, мины его достают за камнями, а таран сминает всё на пути."
   ],
   storyAfter: "Дредноут повержен, лес свободен! В его кабине Гайка нашёл карту: «Кронверк» возит руду из пустынных каньонов. Наш путь — на юг.",
   lives: 3,
@@ -578,16 +589,16 @@ const dreadnought = {
   ],
   waves: [
     { at: 0, enemies: [
-      e("scout", 850, 1900, "guard", 450), e("scout", 950, 2000, "guard", 450), e("trooper", 1000, 1850, "guard", 450),
+      e("torcher", 850, 1900, "guard", 450), e("scout", 950, 2000, "guard", 450), e("trooper", 1000, 1850, "guard", 450),
       e("trooper", 800, 2050, "guard", 450), e("heavy", 900, 1950, "guard", 450)
     ] },
-    { at: 0, enemies: [e("trooper", 1600, 1620, "guard", 500), e("sniper", 1650, 1700, "guard", 600)] },
+    { at: 0, enemies: [e("trooper", 1600, 1620, "guard", 500), e("sniper", 1650, 1700, "guard", 600), e("shotgun", 1530, 1560, "guard", 300)] },
     { zone: { x: 900, y: 1950, r: 260 }, delay: 6, text: "Из чащи — подмога лагерю!", enemies: [
-      e("scout", 600, 1500, "hunt"), e("scout", 660, 1540, "hunt"), e("trooper", 2500, 2100, "hunt")
+      e("torcher", 600, 1500, "hunt"), e("scout", 660, 1540, "hunt"), e("trooper", 2500, 2100, "hunt")
     ] },
     { zone: { x: 1600, y: 1650, r: 200 }, checkpoint: p(1600, 1650), from: CAST.bor, text: "Дальше логово. Будь готов!", enemies: [] },
     { zone: { x: 1850, y: 1300, r: 260 }, text: "Дредноут проснулся!", enemies: [{ type: "boss", x: 2300, y: 700 }] },
-    { zone: { x: 1850, y: 1300, r: 260 }, delay: 4, from: CAST.bor, text: "Прячься за камнями от залпа. После тарана он оглушён — бей!", enemies: [] }
+    { zone: { x: 1850, y: 1300, r: 260 }, delay: 4, from: CAST.bor, text: "От веера прячься за камни, из красных кругов уезжай. После тарана он оглушён — бей!", enemies: [] }
   ]
 };
 

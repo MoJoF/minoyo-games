@@ -727,6 +727,42 @@ function drawTankBarrel(actor, bodyColor) {
       toonRect(3 - kick, y, 29, 6, 2.5, bodyColor);
       toonRect(26 - kick, y - 1.5, 8, 9, 2.5, TOON_OUTLINE, 0);
     });
+  } else if (actor.weaponId === "scatter") {
+    // Короткий толстый ствол с раструбом
+    toonRect(3 - recoil, -7, 22, 14, 3.5, bodyColor);
+    toonRect(22 - recoil, -10, 9, 20, 3, TOON_OUTLINE, 0);
+    toonRect(23 - recoil, -8, 6, 16, 2, "#4a4f5e", 0);
+  } else if (actor.weaponId === "mortar") {
+    // Мортира: широкая короткая труба на станине
+    toonRect(-2, -10, 14, 20, 4, "#3a4052");
+    toonRect(6 - recoil, -9, 20, 18, 6, bodyColor);
+    toonCircle(24 - recoil, 0, 8, TOON_OUTLINE, 0);
+    toonCircle(24 - recoil, 0, 5.5, "#2a2f3c", 0);
+  } else if (actor.weaponId === "torch") {
+    // Баллон и сопло
+    toonRect(-4, -12, 16, 8, 3.5, "#c8553d");
+    toonRect(3 - recoil, -4, 27, 8, 3, "#5a606e");
+    toonRect(27 - recoil, -6, 7, 12, 2.5, "#ffb347");
+    if (actor.controls && actor.controls.fire && actor.ammo > 0 && actor.reloadTimer === 0) {
+      toonCircle(37 - recoil, 0, 4 + Math.random() * 2, "#ffd36b", 0);
+    }
+  } else if (actor.weaponId === "bouncer") {
+    toonRect(3 - recoil, -5, 31, 10, 4, bodyColor);
+    for (const x of [12, 20, 28]) toonRect(x - recoil, -6.5, 3, 13, 1.5, "#ffd15f", 2);
+  } else if (actor.weaponId === "hornet") {
+    // Две ракетные кассеты
+    for (const y of [-11, 2]) {
+      toonRect(1 - recoil, y, 26, 9, 2.5, "#4a5162");
+      toonCircle(27 - recoil, y + 4.5, 3.5, actor.ammo > 0 ? "#ff6a4d" : "#3a3f4c", 2);
+    }
+  } else if (actor.weaponId === "tesla") {
+    toonRect(3 - recoil, -4, 26, 8, 3, "#3a4052");
+    ctx.save();
+    ctx.shadowColor = "#7fe0ff";
+    ctx.shadowBlur = 10;
+    toonCircle(14 - recoil, 0, 6, "#5fc8ff", 2);
+    toonCircle(31 - recoil, 0, 5 + Math.sin(game.elapsed * 30) * 0.8, "#d6f6ff", 2);
+    ctx.restore();
   } else if (actor.weaponId === "railgun") {
     toonRect(2 - recoil, -4.5, 40, 9, 3, "#3a4052");
     ctx.save();
@@ -803,6 +839,19 @@ function drawActor(actor) {
     ctx.arc(0, 0, 32, 0, Math.PI * 2);
     ctx.stroke();
   }
+  if (actor.slowTimer > 0) {
+    // Замедлен теслой — голубое кольцо с искрами
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, actor.slowTimer * 2) * 0.8;
+    ctx.strokeStyle = "#8fe6ff";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 5]);
+    ctx.lineDashOffset = game.elapsed * 40;
+    ctx.beginPath();
+    ctx.arc(0, 0, 33, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   if (actor.buffs.damage > 0 || actor.buffs.speed > 0) {
     ctx.save();
     ctx.globalAlpha = 0.45 + Math.sin(game.elapsed * 10) * 0.15;
@@ -870,6 +919,28 @@ function drawActor(actor) {
   if (actor.carrying) {
     drawFlagShape(actor.x - 8, actor.y - 4, game.teams[actor.carrying.team].palette, 1.1, actor.x);
   }
+  if (actor.burnTimer > 0) drawBurning(actor);
+}
+
+// Горит после огнемёта: три языка пламени над танком
+function drawBurning(actor) {
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, actor.burnTimer * 1.5);
+  for (let index = 0; index < 3; index += 1) {
+    const phase = game.elapsed * 9 + index * 2.1;
+    const x = actor.x + (index - 1) * 10 * actor.scale;
+    const y = actor.y - 6 - Math.abs(Math.sin(phase)) * 6;
+    const size = (7 + Math.sin(phase * 1.3) * 2) * actor.scale;
+    ctx.fillStyle = "#ff7a2e";
+    ctx.beginPath();
+    ctx.ellipse(x, y, size * 0.6, size, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffe08a";
+    ctx.beginPath();
+    ctx.ellipse(x, y + size * 0.3, size * 0.3, size * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 // Склад: деревянный амбар с крышей.
@@ -1161,8 +1232,66 @@ function drawCompanion() {
 }
 
 // --- Снаряды и лучи ---
+function drawShell(bullet) {
+  const t = Math.min(1, bullet.age / bullet.flight);
+  // Метка падения: круг взрыва мигает всё чаще
+  ctx.save();
+  ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(game.elapsed * (6 + t * 14)));
+  ctx.strokeStyle = "#ff6a4d";
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.arc(bullet.targetX, bullet.targetY, bullet.splash, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(255,106,77,.12)";
+  ctx.fill();
+  ctx.restore();
+  // Тень на земле и мина в воздухе (по дуге)
+  const height = Math.sin(t * Math.PI) * 120;
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.beginPath();
+  ctx.ellipse(bullet.x, bullet.y, 7 + (1 - height / 120) * 3, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonCircle(bullet.x, bullet.y - height, bullet.radius + height / 40, "#4a4f5e", 2.5);
+  toonCircle(bullet.x - 2, bullet.y - height - 2, 2, "#9aa3b2", 0);
+}
+
+function drawRocket(bullet) {
+  const angle = Math.atan2(bullet.vy, bullet.vx);
+  ctx.save();
+  ctx.translate(bullet.x, bullet.y);
+  ctx.rotate(angle);
+  ctx.fillStyle = Math.random() < 0.5 ? "#ffd36b" : "#ff7a2e";
+  ctx.beginPath();
+  ctx.moveTo(-8, -3);
+  ctx.lineTo(-17 - Math.random() * 8, 0);
+  ctx.lineTo(-8, 3);
+  ctx.fill();
+  toonRect(-9, -3.5, 16, 7, 3, "#e9edf3", 2);
+  toonRect(4, -3.5, 5, 7, 3, bullet.seekTarget ? "#ff4d4d" : bullet.palette.color, 2);
+  ctx.restore();
+  if (Math.random() < 0.5) game.effects.push({ type: "spark", x: bullet.x, y: bullet.y, vx: 0, vy: 0, life: 0.4, maxLife: 0.4, color: "rgba(200,200,200,.6)", size: 4 });
+}
+
 function drawBullets() {
   for (const bullet of game.bullets) {
+    if (bullet.kind === "shell") {
+      drawShell(bullet);
+      continue;
+    }
+    if (bullet.kind === "rocket") {
+      drawRocket(bullet);
+      continue;
+    }
+    if (bullet.kind === "bouncer") {
+      ctx.save();
+      ctx.shadowColor = "#ffd15f";
+      ctx.shadowBlur = bullet.bounced ? 14 : 6;
+      toonCircle(bullet.x, bullet.y, bullet.radius, bullet.bounced ? "#fff1b8" : "#ffd15f", 2);
+      ctx.restore();
+      continue;
+    }
     const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
     const tailX = bullet.x - bullet.vx / speed * bullet.radius * 3;
     const tailY = bullet.y - bullet.vy / speed * bullet.radius * 3;
@@ -1184,6 +1313,22 @@ function drawBeams() {
   for (const beam of game.beams) {
     const alpha = Math.max(0, beam.life / beam.maxLife);
     ctx.globalAlpha = alpha;
+    if (beam.points) {
+      // Молния теслы: ломаная, голубая
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      beam.points.forEach((point, index) => (index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y)));
+      ctx.strokeStyle = "rgba(80,200,255,.45)";
+      ctx.lineWidth = 10 * alpha + 3;
+      ctx.stroke();
+      ctx.strokeStyle = "#bff4ff";
+      ctx.lineWidth = 3.5 * alpha + 1;
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      continue;
+    }
     ctx.strokeStyle = TOON_OUTLINE;
     ctx.lineWidth = 14 * alpha + 4;
     ctx.beginPath();
@@ -1239,6 +1384,13 @@ function drawEffects() {
       ctx.ellipse(4 * effect.size, 0, 6 * effect.size, 3.5 * effect.size, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (effect.type === "flame") {
+      const age = 1 - t;
+      ctx.globalAlpha = Math.min(1, t * 1.6) * 0.85;
+      ctx.fillStyle = age < 0.3 ? "#fff1a8" : age < 0.6 ? "#ffb347" : "#e0522f";
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y, effect.size * (0.6 + age * 1.4), 0, Math.PI * 2);
+      ctx.fill();
     } else if (effect.type === "text") {
       ctx.globalAlpha = Math.min(1, t * 2);
       toonText(effect.text, effect.x, effect.y, 16, effect.color, 900);

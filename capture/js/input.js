@@ -1,8 +1,10 @@
-// --- УПРАВЛЕНИЕ: клавиатура, мышь, сенсорные стики ---
+// --- УПРАВЛЕНИЕ: клавиатура, мышь, сенсорные стики, геймпад (опрос — в gamepad.js) ---
 import { TOUCH_AIM_ASSIST_ANGLE, TOUCH_AIM_ASSIST_RANGE } from "./config.js";
 import { game } from "./state.js";
 import { hasLineOfFire } from "./world.js";
+import { weaponOf } from "./weapons.js";
 import { screenToWorld } from "./render.js";
+import { pad, releasePad as releaseGamepad } from "./gamepad.js";
 
 const canvas = document.getElementById("battlefield");
 const moveZone = document.getElementById("moveZone");
@@ -11,6 +13,7 @@ const moveStick = document.getElementById("moveStick");
 const aimZone = document.getElementById("aimZone");
 const aimPad = document.getElementById("aimPad");
 const aimStick = document.getElementById("aimStick");
+const touchReloadButton = document.getElementById("touchReloadButton");
 
 const MOVE_KEYS = {
   w: [0, -1], ц: [0, -1], arrowup: [0, -1],
@@ -56,8 +59,8 @@ function touchAimAssist(player, directionX, directionY) {
 
 export function readControls() {
   const player = game.player;
-  let moveX = input.touchMove.x;
-  let moveY = input.touchMove.y;
+  let moveX = input.touchMove.x + pad.move.x;
+  let moveY = input.touchMove.y + pad.move.y;
   for (const key of input.keys) {
     const direction = MOVE_KEYS[key];
     if (direction) {
@@ -72,18 +75,32 @@ export function readControls() {
   }
   let aimX = player ? player.x + player.aimX * 100 : 0;
   let aimY = player ? player.y + player.aimY * 100 : 0;
-  if (input.touchAimActive && player) {
-    const target = touchAimAssist(player, input.touchAim.x, input.touchAim.y);
-    aimX = target ? target.x : player.x + input.touchAim.x * 100;
-    aimY = target ? target.y : player.y + input.touchAim.y * 100;
+  // Стик (сенсорный или правый на геймпаде) задаёт направление; доводка — как на телефоне.
+  const stick = input.touchAimActive ? input.touchAim : pad.aimActive ? pad.aim : null;
+  if (stick && player) {
+    if (pad.aimActive) input.pointerClient = null; // мышь не перебивает геймпад
+    const target = touchAimAssist(player, stick.x, stick.y);
+    // Миномёт бьёт в точку: без цели дальность задаёт отклонение стика.
+    const weapon = weaponOf(player);
+    const reach = weapon.lob ? weapon.range * Math.max(0.25, Math.min(1, Math.hypot(stick.x, stick.y))) : 100;
+    aimX = target ? target.x : player.x + stick.x * reach;
+    aimY = target ? target.y : player.y + stick.y * reach;
+  } else if (pad.fire && player && !input.pointerClient) {
+    // Огонь с геймпада без правого стика — по ближайшему врагу в сторону башни.
+    const target = touchAimAssist(player, player.aimX, player.aimY);
+    if (target) {
+      aimX = target.x;
+      aimY = target.y;
+    }
   } else if (input.pointerClient && game.map) {
     const point = screenToWorld(input.pointerClient.x, input.pointerClient.y);
     aimX = point.x;
     aimY = point.y;
   }
-  const reload = input.reloadRequested;
+  const reload = input.reloadRequested || pad.reloadRequested;
   input.reloadRequested = false;
-  return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive, reload };
+  pad.reloadRequested = false;
+  return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive || pad.fire, reload };
 }
 
 export function releaseAllInput() {
@@ -91,6 +108,7 @@ export function releaseAllInput() {
   input.mouseDown = false;
   resetTouchMove();
   resetTouchAim();
+  releaseGamepad();
 }
 
 // --- Плавающие стики ---
@@ -197,6 +215,14 @@ export function bindInput(nextHandlers) {
     input.mouseDown = false;
   });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  // Кнопка перезарядки поверх правой зоны: нажатие не должно ставить стик огня.
+  touchReloadButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    handlers.onFirstGesture();
+    input.reloadRequested = true;
+  });
 
   bindStick(moveZone, movePad, moveStick, (event) => {
     const vector = stickVector(event, moveOrigin, movePad);

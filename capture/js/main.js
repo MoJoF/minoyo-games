@@ -13,6 +13,8 @@ import {
 import { updateEffects } from "./effects.js";
 import * as net from "./net.js";
 import * as netplay from "./netplay.js";
+import { isRangeActive, rangeAction, startRange, stopRange } from "./range.js";
+import { bindGamepad } from "./gamepad.js";
 
 const soundButton = document.getElementById("soundButton");
 const touchSoundButton = document.getElementById("touchSoundButton");
@@ -200,6 +202,14 @@ function leaveMatch() {
 
 function backToMenu() {
   netplay.stopSession();
+  if (isRangeActive()) {
+    stopRange();
+    // Убрать ?debug=weapons, чтобы перезагрузка открыла обычное меню
+    const params = new URLSearchParams(location.search);
+    params.delete("debug");
+    const query = params.toString();
+    history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + location.hash);
+  }
   resetGameState();
   releaseAllInput();
   renderScoreboard();
@@ -281,6 +291,32 @@ bindInput({
 });
 bindPwa();
 
+let padAnnounced = false;
+bindGamepad({
+  // Меню открыто (в том числе пауза и итоги) — стик водит фокус по кнопкам.
+  inMenu: () => Boolean(overlayState()),
+  onPause: () => {
+    if (game.phase === "running" || game.phase === "paused") togglePause();
+    else if (overlayState() === "mission-story") closeMissionStory();
+  },
+  // B в меню: из паузы — обратно в бой, из окна миссии — к списку.
+  onBack: () => {
+    const kind = overlayState();
+    if (kind === "pause") togglePause();
+    else if (kind === "mission-story") closeMissionStory();
+  },
+  onToggleSound: toggleSound,
+  onFirstGesture: initAudio,
+  onConnect: () => {
+    if (padAnnounced) return;
+    padAnnounced = true;
+    showToast("Геймпад подключён");
+  },
+  onAction: (action) => {
+    if (isRangeActive()) rangeAction(action);
+  }
+});
+
 // Свернули вкладку или приложение — ставим паузу.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && game.phase === "running" && !inNetMatch()) togglePause();
@@ -339,8 +375,12 @@ showMenu();
 updateHud();
 requestAnimationFrame(frame);
 
+// Полигон пушек: ?debug=weapons — сразу на карту с мишенями, сеть не трогаем.
 // Ссылка-приглашение ?room=КОД или возврат в комнату после перезагрузки страницы.
-{
+if (new URLSearchParams(location.search).get("debug") === "weapons") {
+  startRange(readMenuSettings());
+  beginPlay();
+} else {
   const params = new URLSearchParams(location.search);
   const code = params.get("room");
   const saved = net.savedSession();

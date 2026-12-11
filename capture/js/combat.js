@@ -5,12 +5,13 @@ import {
 } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
-import { castRay, isBlocked, isShotBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
+import { castRay, hasLineOfFire, isBlocked, isShotBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
-import { explosion, floatText, muzzleFlash, pickupBurst, recordEvent, shakeScreen, sparks } from "./effects.js";
+import { explosion, flameBurst, floatText, muzzleFlash, pickupBurst, recordEvent, shakeScreen, sparks, teslaArc } from "./effects.js";
 import { dropFlag } from "./modes.js";
 import { damageGuardian } from "./pve.js";
+import { rumble } from "./gamepad.js";
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
 export function applyControls(actor, dt) {
@@ -20,6 +21,7 @@ export function applyControls(actor, dt) {
   let speed = actor.baseSpeed;
   if (actor.buffs.speed > 0) speed *= 1.35;
   if (actor.chargeTimer > 0) speed *= weapon.chargeMoveMultiplier || 1;
+  if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   const moveLength = Math.hypot(controls.moveX, controls.moveY);
   const beforeX = actor.x;
   const beforeY = actor.y;
@@ -68,6 +70,10 @@ function updateWeapon(actor, dt) {
     if (weapon.beam) {
       actor.chargeTimer = weapon.charge;
       playSound("railCharge", actor);
+    } else if (weapon.flame) {
+      fireFlame(actor);
+    } else if (weapon.chain) {
+      fireTesla(actor);
     } else {
       fireProjectile(actor);
     }
@@ -89,9 +95,7 @@ function afterShot(actor) {
 
 function fireProjectile(actor) {
   const weapon = weaponOf(actor);
-  const angle = Math.atan2(actor.aimY, actor.aimX) + (Math.random() * 2 - 1) * weapon.spread;
-  const directionX = Math.cos(angle);
-  const directionY = Math.sin(angle);
+  const baseAngle = Math.atan2(actor.aimY, actor.aimX) + (Math.random() * 2 - 1) * weapon.spread;
   let side = 0;
   if (weapon.twin) {
     actor.barrelSide = actor.barrelSide === 1 ? -1 : 1;
@@ -100,17 +104,13 @@ function fireProjectile(actor) {
   const tip = actor.radius + 14 * actor.scale;
   const x = actor.x + actor.aimX * tip - actor.aimY * side;
   const y = actor.y + actor.aimY * tip + actor.aimX * side;
-  if (isShotBlocked(x, y, 1)) {
+  if (!weapon.lob && isShotBlocked(x, y, 1)) {
     afterShot(actor);
     sparks(x, y, "#ffe3a0", 3);
     return;
   }
   const multiplier = damageMultiplier(actor);
-  game.bullets.push({
-    x, y,
-    vx: directionX * weapon.speed,
-    vy: directionY * weapon.speed,
-    range: weapon.range,
+  const common = {
     damage: weapon.damage * multiplier,
     coverDamage: weapon.coverDamage * multiplier,
     knockback: weapon.knockback,
@@ -119,11 +119,158 @@ function fireProjectile(actor) {
     team: actor.team,
     palette: actor.palette,
     boosted: multiplier > 1
-  });
-  muzzleFlash(x, y, angle, weapon.twin ? 0.7 : 1);
+  };
+  if (weapon.lob) {
+    // Миномёт: летит навесом в точку прицела (не ближе minRange и не дальше range), стены не мешают.
+    const aimDistance = Math.hypot(actor.controls.aimX - actor.x, actor.controls.aimY - actor.y);
+    const distance = Math.max(weapon.minRange, Math.min(weapon.range, aimDistance || weapon.range));
+    const targetX = actor.x + Math.cos(baseAngle) * distance;
+    const targetY = actor.y + Math.sin(baseAngle) * distance;
+    game.bullets.push({
+      ...common, kind: "shell", lob: true, x, y, startX: x, startY: y, targetX, targetY, age: 0, flight: weapon.flightTime,
+      vx: (targetX - x) / weapon.flightTime, vy: (targetY - y) / weapon.flightTime, range: Infinity,
+      splash: weapon.splash, splashEdge: weapon.splashEdge * multiplier
+    });
+  } else {
+    const count = weapon.pellets || 1;
+    for (let index = 0; index < count; index += 1) {
+      const fan = count > 1 ? (index / (count - 1) * 2 - 1) * weapon.pelletSpread + (Math.random() * 2 - 1) * 0.03 : 0;
+      const angle = baseAngle + fan;
+      const bullet = {
+        ...common, x, y,
+        vx: Math.cos(angle) * weapon.speed,
+        vy: Math.sin(angle) * weapon.speed,
+        range: weapon.range,
+        maxRange: weapon.range
+      };
+      if (weapon.pellets) bullet.kind = "pellet";
+      if (weapon.falloff) bullet.falloff = weapon.falloff;
+      if (weapon.bounces) Object.assign(bullet, {
+        kind: "bouncer", bounces: weapon.bounces, bounceBonus: weapon.bounceBonus * multiplier, selfDamage: weapon.selfDamage
+      });
+      if (weapon.homing) Object.assign(bullet, {
+        kind: "rocket", homing: true, age: 0, seekDelay: weapon.seekDelay, seekCone: weapon.seekCone,
+        turnRate: weapon.turnRate, maxSpeed: weapon.maxSpeed, acceleration: weapon.acceleration, seekTarget: null
+      });
+      game.bullets.push(bullet);
+    }
+  }
+  muzzleFlash(x, y, baseAngle, weapon.twin ? 0.7 : weapon.pellets ? 1.4 : 1);
   afterShot(actor);
   playSound(weapon.sound, actor);
-  if (actor === game.player) shakeScreen(weapon.twin ? 1.5 : 3);
+  if (actor === game.player) shakeScreen(weapon.twin ? 1.5 : weapon.pellets || weapon.lob ? 5 : 3);
+}
+
+// --- Огнемёт: каждый тик бьёт всех врагов в конусе, кого видно, и поджигает ---
+function fireFlame(actor) {
+  const weapon = weaponOf(actor);
+  const multiplier = damageMultiplier(actor);
+  const angle = Math.atan2(actor.aimY, actor.aimX);
+  const tip = actor.radius + 14 * actor.scale;
+  const originX = actor.x + actor.aimX * tip;
+  const originY = actor.y + actor.aimY * tip;
+  // До стены огонь не дальше, чем видно по оси конуса
+  const ray = castRay(originX, originY, actor.aimX, actor.aimY, weapon.range);
+  if (ray.obstacle && ray.obstacle.destructible) {
+    damageCover(ray.obstacle, weapon.coverDamage * multiplier, originX + actor.aimX * ray.distance, originY + actor.aimY * ray.distance,
+      actor, actor.team, true);
+  }
+  for (const target of game.actors) {
+    if (!target.alive || target.team === actor.team) continue;
+    const dx = target.x - originX;
+    const dy = target.y - originY;
+    const distance = Math.hypot(dx, dy);
+    if (distance > weapon.range + target.radius) continue;
+    const width = distance > target.radius ? Math.asin(target.radius / distance) : Math.PI;
+    const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - angle), Math.cos(Math.atan2(dy, dx) - angle)));
+    if (diff > weapon.cone + width) continue;
+    if (!hasLineOfFire(actor, target)) continue;
+    damageActor(target, weapon.damage * multiplier, actor, null, 0, true);
+    target.burnTimer = weapon.burnTime;
+    target.burnDps = weapon.burnDps * multiplier;
+    target.burnSource = actor;
+  }
+  // Языки пламени — только картинка
+  const reach = Math.min(weapon.range, ray.distance + 20);
+  flameBurst(originX, originY, angle, reach, weapon.cone, actor.velX || 0, actor.velY || 0);
+  afterShot(actor);
+  actor.recoil = 0.25;
+  playSound(weapon.sound, actor);
+}
+
+// --- Тесла: мгновенный разряд в ближайшего врага и перескок ещё на двоих ---
+function teslaTarget(from, candidates, range, aimAngle) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const target of candidates) {
+    const distance = Math.hypot(target.x - from.x, target.y - from.y);
+    if (distance > range + target.radius) continue;
+    if (!hasLineOfFire(from, target)) continue;
+    // Первая цель — ближайшая к линии прицела, дальше — просто ближайшая
+    let score = distance;
+    if (aimAngle !== undefined) {
+      const angle = Math.atan2(target.y - from.y, target.x - from.x);
+      score += Math.abs(Math.atan2(Math.sin(angle - aimAngle), Math.cos(angle - aimAngle))) * 260;
+    }
+    if (score < bestScore) {
+      best = target;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function fireTesla(actor) {
+  const weapon = weaponOf(actor);
+  const multiplier = damageMultiplier(actor);
+  const tip = actor.radius + 14 * actor.scale;
+  const originX = actor.x + actor.aimX * tip;
+  const originY = actor.y + actor.aimY * tip;
+  const enemies = game.actors.filter((target) => target.alive && target.team !== actor.team);
+  const hit = [];
+  let from = actor;
+  let target = teslaTarget(actor, enemies, weapon.range, Math.atan2(actor.aimY, actor.aimX));
+  let startX = originX;
+  let startY = originY;
+  while (target && hit.length < weapon.chainDamage.length) {
+    hit.push(target);
+    const damage = weapon.chainDamage[hit.length - 1] * multiplier;
+    const direction = { x: (target.x - from.x) / (Math.hypot(target.x - from.x, target.y - from.y) || 1),
+      y: (target.y - from.y) / (Math.hypot(target.x - from.x, target.y - from.y) || 1) };
+    teslaArc(startX, startY, target.x, target.y, actor.palette);
+    damageActor(target, damage, actor, direction, weapon.knockback);
+    target.slowTimer = weapon.slowTime;
+    target.slowAmount = weapon.slow;
+    sparks(target.x, target.y, "#bff4ff", 6, 180);
+    from = target;
+    startX = target.x;
+    startY = target.y;
+    target = teslaTarget(from, enemies.filter((candidate) => !hit.includes(candidate)), weapon.jump);
+  }
+  if (!hit.length) {
+    // Никого рядом — разряд в пустоту (заряд всё равно тратится)
+    const ray = castRay(originX, originY, actor.aimX, actor.aimY, weapon.range * 0.6);
+    const endX = originX + actor.aimX * ray.distance;
+    const endY = originY + actor.aimY * ray.distance;
+    teslaArc(originX, originY, endX, endY, actor.palette, 0.12);
+    sparks(endX, endY, "#bff4ff", 4, 120);
+  }
+  muzzleFlash(originX, originY, Math.atan2(actor.aimY, actor.aimX), 0.8);
+  afterShot(actor);
+  playSound(hit.length ? weapon.sound : "teslaFizzle", actor);
+  if (actor === game.player) shakeScreen(hit.length ? 3 : 1);
+}
+
+// Мина навесом в точку: для босса кампании (у игроков — миномёт в fireProjectile).
+export function spawnShell(actor, targetX, targetY, { damage = 2, splashEdge = 0.8, splash = 70, flight = 1.2, coverDamage = 2, knockback = 12 } = {}) {
+  const x = actor.x;
+  const y = actor.y;
+  game.bullets.push({
+    kind: "shell", lob: true, x, y, startX: x, startY: y, targetX, targetY, age: 0, flight,
+    vx: (targetX - x) / flight, vy: (targetY - y) / flight, range: Infinity,
+    damage, splashEdge, splash, coverDamage, knockback, radius: 8,
+    owner: actor, team: actor.team, palette: actor.palette, boosted: false
+  });
 }
 
 // Снаряд с произвольными параметрами: для босса и особых врагов кампании.
@@ -144,24 +291,24 @@ export function spawnBullet(actor, angle, { speed = 420, damage = 1, range = 700
   muzzleFlash(x, y, angle, radius / 5);
 }
 
-function damageCover(obstacle, amount, x, y, attacker, team) {
+function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
   // Стена здания: урон идёт самому зданию, если оно чужое.
   if (obstacle.owner) {
-    if (obstacle.owner.team !== team) damageActor(obstacle.owner, amount, attacker, null, 0);
-    else sparks(x, y, "#d9e2e0", 2, 100);
+    if (obstacle.owner.team !== team) damageActor(obstacle.owner, amount, attacker, null, 0, quiet);
+    else if (!quiet) sparks(x, y, "#d9e2e0", 2, 100);
     return;
   }
   if (!obstacle.destructible) {
-    sparks(x, y, "#d9e2e0", 3, 120);
+    if (!quiet) sparks(x, y, "#d9e2e0", 3, 120);
     return;
   }
   obstacle.health = Math.max(0, obstacle.health - amount);
-  sparks(x, y, "#d9825f", 4, 140);
+  if (!quiet) sparks(x, y, "#d9825f", 4, 140);
   if (obstacle.health <= 0) {
     removeObstacle(obstacle);
     sparks(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, "#a4543d", 14, 220);
     playSound("coverBreak", { x, y });
-  } else {
+  } else if (!quiet) {
     playSound("coverHit", { x, y });
   }
 }
@@ -212,14 +359,111 @@ function fireBeam(actor) {
   shakeScreen(actor === game.player ? 7 : 4, actor);
 }
 
+// Миномётная мина упала: урон по площади (в центре больше), ящики в радиусе тоже ломаются.
+function explodeShell(bullet) {
+  const x = bullet.targetX;
+  const y = bullet.targetY;
+  for (const target of game.actors) {
+    if (!target.alive || target.team === bullet.team) continue;
+    const distance = Math.max(0, Math.hypot(target.x - x, target.y - y) - target.radius);
+    if (distance > bullet.splash) continue;
+    const t = distance / bullet.splash;
+    const damage = bullet.damage + (bullet.splashEdge - bullet.damage) * t;
+    const length = Math.hypot(target.x - x, target.y - y) || 1;
+    damageActor(target, damage, bullet.owner, { x: (target.x - x) / length, y: (target.y - y) / length }, bullet.knockback * (1 - t));
+  }
+  const guardian = game.guardian;
+  if (guardian && guardian.alive && Math.hypot(guardian.x - x, guardian.y - y) < bullet.splash + guardian.radius) {
+    damageGuardian(bullet.splashEdge, bullet.owner);
+  }
+  for (const obstacle of game.obstacles.slice()) {
+    if (!obstacle.destructible && !obstacle.owner) continue;
+    const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.w));
+    const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
+    if (Math.hypot(nearestX - x, nearestY - y) <= bullet.splash * 0.8) damageCover(obstacle, bullet.coverDamage, nearestX, nearestY, bullet.owner, bullet.team);
+  }
+  explosion(x, y, "#9b7b52", 0.8);
+  playSound("explosion", { x, y });
+  shakeScreen(7, { x, y });
+}
+
+// Ракета: после пуска ищет врага в конусе впереди и доворачивает к нему не круче turnRate.
+function steerRocket(bullet, dt) {
+  bullet.age += dt;
+  let speed = Math.hypot(bullet.vx, bullet.vy);
+  speed = Math.min(bullet.maxSpeed, speed + bullet.acceleration * dt);
+  let heading = Math.atan2(bullet.vy, bullet.vx);
+  if (bullet.age >= bullet.seekDelay) {
+    const target = bullet.seekTarget;
+    if (!target || !target.alive) {
+      bullet.seekTarget = null;
+      let bestDistance = 520;
+      for (const candidate of game.actors) {
+        if (!candidate.alive || candidate.team === bullet.team) continue;
+        const distance = Math.hypot(candidate.x - bullet.x, candidate.y - bullet.y);
+        const angle = Math.atan2(candidate.y - bullet.y, candidate.x - bullet.x);
+        const diff = Math.abs(Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading)));
+        if (diff <= bullet.seekCone && distance < bestDistance) {
+          bullet.seekTarget = candidate;
+          bestDistance = distance;
+        }
+      }
+      if (bullet.seekTarget === game.player) playSound("lockOn"); // цель слышит захват
+    } else {
+      const angle = Math.atan2(target.y - bullet.y, target.x - bullet.x);
+      const diff = Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading));
+      // Цель ушла за спину ракеты — захват сорван
+      if (Math.abs(diff) > Math.PI * 0.6) bullet.seekTarget = null;
+      else heading += Math.max(-bullet.turnRate * dt, Math.min(bullet.turnRate * dt, diff));
+    }
+  }
+  bullet.vx = Math.cos(heading) * speed;
+  bullet.vy = Math.sin(heading) * speed;
+}
+
+// Рикошет: отражаем по той оси, по которой снаряд вошёл в препятствие.
+function bounceBullet(bullet, previousX, previousY, obstacle) {
+  const wasOutsideX = previousX < obstacle.x || previousX > obstacle.x + obstacle.w;
+  const wasOutsideY = previousY < obstacle.y || previousY > obstacle.y + obstacle.h;
+  if (wasOutsideX && !wasOutsideY) bullet.vx = -bullet.vx;
+  else if (wasOutsideY && !wasOutsideX) bullet.vy = -bullet.vy;
+  else {
+    bullet.vx = -bullet.vx;
+    bullet.vy = -bullet.vy;
+  }
+  bullet.x = previousX;
+  bullet.y = previousY;
+  afterBounce(bullet);
+}
+
+function afterBounce(bullet) {
+  bullet.bounces -= 1;
+  bullet.bounced = true;
+  bullet.damage += bullet.bounceBonus;
+  sparks(bullet.x, bullet.y, "#ffe08a", 4, 120);
+  playSound("bounce", bullet);
+}
+
 export function updateBullets(dt) {
   const survivors = [];
   for (const bullet of game.bullets) {
+    if (bullet.lob) {
+      bullet.age += dt;
+      const t = Math.min(1, bullet.age / bullet.flight);
+      bullet.x = bullet.startX + (bullet.targetX - bullet.startX) * t;
+      bullet.y = bullet.startY + (bullet.targetY - bullet.startY) * t;
+      if (t >= 1) explodeShell(bullet);
+      else survivors.push(bullet);
+      continue;
+    }
+    if (bullet.homing) steerRocket(bullet, dt);
     const speed = Math.hypot(bullet.vx, bullet.vy);
     const steps = Math.max(1, Math.ceil(speed * dt / 5));
     const stepTime = dt / steps;
     let hit = false;
     for (let step = 0; step < steps && !hit; step += 1) {
+      const previousX = bullet.x;
+      const previousY = bullet.y;
       bullet.x += bullet.vx * stepTime;
       bullet.y += bullet.vy * stepTime;
       bullet.range -= speed * stepTime;
@@ -229,19 +473,37 @@ export function updateBullets(dt) {
       }
       const map = game.map;
       if (bullet.x < 0 || bullet.y < 0 || bullet.x > map.width || bullet.y > map.height) {
+        if (bullet.bounces > 0) {
+          if (bullet.x < 0 || bullet.x > map.width) bullet.vx = -bullet.vx;
+          if (bullet.y < 0 || bullet.y > map.height) bullet.vy = -bullet.vy;
+          bullet.x = previousX;
+          bullet.y = previousY;
+          afterBounce(bullet);
+          continue;
+        }
         hit = true;
         break;
       }
       const obstacle = getObstacleCollision(bullet.x, bullet.y, 2, true);
       if (obstacle) {
         damageCover(obstacle, bullet.coverDamage, bullet.x, bullet.y, bullet.owner, bullet.team);
+        if (bullet.bounces > 0 && game.obstacles.includes(obstacle)) {
+          bounceBullet(bullet, previousX, previousY, obstacle);
+          continue;
+        }
         hit = true;
         break;
       }
       for (const target of game.actors) {
-        if (!target.alive || target.team === bullet.team) continue;
+        if (!target.alive) continue;
+        // Отскочивший рикошет задевает и самого стрелка — вполсилы.
+        const self = bullet.bounced && target === bullet.owner;
+        if (target.team === bullet.team && !self) continue;
         if (Math.hypot(target.x - bullet.x, target.y - bullet.y) < target.radius + bullet.radius) {
-          damageActor(target, bullet.damage, bullet.owner, { x: bullet.vx / speed, y: bullet.vy / speed }, bullet.knockback);
+          let damage = bullet.damage;
+          if (bullet.falloff) damage *= 1 - (1 - bullet.falloff) * Math.min(1, 1 - bullet.range / bullet.maxRange);
+          if (self) damage *= bullet.selfDamage;
+          damageActor(target, damage, bullet.owner, { x: bullet.vx / speed, y: bullet.vy / speed }, bullet.knockback);
           hit = true;
           break;
         }
@@ -262,24 +524,40 @@ export function updateBullets(dt) {
 }
 
 // --- Урон и гибель ---
-export function damageActor(victim, amount, attacker, direction, knockback = 0) {
+// quiet — частый мелкий урон (огонь, горение): цифру показываем, когда наберётся 0.5, без звона на каждый тик.
+export function damageActor(victim, amount, attacker, direction, knockback = 0, quiet = false) {
   if (!victim.alive || amount <= 0) return;
   if (victim.damageScale) amount *= victim.damageScale;
   if (victim.invulnerable > 0) {
-    sparks(victim.x, victim.y, "#ffffff", 3);
+    if (!quiet) sparks(victim.x, victim.y, "#ffffff", 3);
     return;
   }
+  amount = Math.min(amount, victim.health);
   victim.health = Math.max(0, victim.health - amount);
   victim.lastDamageAt = game.elapsed;
   victim.regenTimer = 0;
   victim.hitFlash = 0.12;
   if (attacker && attacker !== victim) victim.lastAttacker = attacker;
-  floatText(victim.x, victim.y - victim.radius - 8, "-" + formatDamage(amount), attacker === game.player ? "#fff6c8" : "#ffffff");
-  sparks(victim.x, victim.y, victim.palette.light, 5);
+  if (game.modeDef.onDamage) game.modeDef.onDamage(victim, amount, attacker);
+  const textColor = attacker === game.player ? "#fff6c8" : "#ffffff";
+  if (quiet) {
+    victim.quietDamage = (victim.quietDamage || 0) + amount;
+    if (victim.quietDamage >= 0.5 || victim.health <= 0) {
+      floatText(victim.x, victim.y - victim.radius - 8, "-" + formatDamage(Math.round(victim.quietDamage * 10) / 10), textColor);
+      victim.quietDamage = 0;
+      if (victim === game.player) playSound("hurt");
+    }
+  } else {
+    floatText(victim.x, victim.y - victim.radius - 8, "-" + formatDamage(Math.round(amount * 10) / 10), textColor);
+    sparks(victim.x, victim.y, victim.palette.light, 5);
+  }
   if (direction && knockback && !victim.immovable) moveBody(victim, direction.x, direction.y, knockback);
-  if (victim === game.player) {
+  if (quiet) {
+    // без звона и тряски на каждый тик
+  } else if (victim === game.player) {
     playSound("hurt");
     shakeScreen(5);
+    rumble(0.35 + Math.min(0.5, amount * 0.15));
   } else {
     playSound("hit", victim);
   }
@@ -305,6 +583,7 @@ export function killActor(victim, attacker) {
   explosion(victim.x, victim.y, victim.palette.color);
   playSound("explosion", victim);
   shakeScreen(victim === game.player ? 12 : 8, victim);
+  if (victim === game.player) rumble(1, 300);
   game.modeDef.onKill(killer, victim);
   if (killer === game.player) {
     playSound("kill");
@@ -378,6 +657,9 @@ export function respawnActor(actor) {
   actor.path = [];
   actor.pathTarget = null;
   actor.lastAttacker = null;
+  actor.burnTimer = 0;
+  actor.slowTimer = 0;
+  actor.quietDamage = 0;
   if (actor === game.player) playSound("respawn");
   if (actor === game.player || actor.remote) announce("Ты снова в бою", actor);
 }
@@ -393,6 +675,13 @@ export function updateActorTimers(actor, dt) {
   if (actor.recoil > 0) actor.recoil = Math.max(0, actor.recoil - dt * 8);
   actor.buffs.speed = Math.max(0, actor.buffs.speed - dt);
   actor.buffs.damage = Math.max(0, actor.buffs.damage - dt);
+  if (actor.slowTimer > 0) actor.slowTimer = Math.max(0, actor.slowTimer - dt);
+  if (actor.burnTimer > 0) {
+    // Горит: урон каждую секунду понемногу, огонёк над танком рисует render.js
+    actor.burnTimer = Math.max(0, actor.burnTimer - dt);
+    damageActor(actor, actor.burnDps * dt, actor.burnSource, null, 0, true);
+    if (!actor.alive) return;
+  }
   if (!actor.noRegen && actor.health < actor.maxHealth && game.elapsed - actor.lastDamageAt >= REGEN_DELAY) {
     actor.regenTimer += dt;
     if (actor.regenTimer >= REGEN_INTERVAL) {

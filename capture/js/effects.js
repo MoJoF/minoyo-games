@@ -1,5 +1,6 @@
 // --- ВИЗУАЛЬНЫЕ ЭФФЕКТЫ: искры, взрывы, вспышки, всплывающий урон, тряска экрана ---
 // Только картинка: на правила игры не влияют.
+import { PALETTE } from "./config.js";
 import { game } from "./state.js";
 
 const MAX_EFFECTS = 400;
@@ -75,6 +76,42 @@ export function explosion(x, y, color, scale = 1) {
   }
 }
 
+// Язык пламени огнемёта: летит, растёт и гаснет.
+function flameFx(x, y, vx, vy, size) {
+  add({ type: "flame", x, y, vx, vy, life: 0.32, maxLife: 0.32, size });
+}
+
+// Один «тик» огнемёта: четыре языка пламени в конусе. Гостям уходит одной записью.
+export function flameBurst(x, y, angle, reach, cone, carryX = 0, carryY = 0) {
+  recordEvent(["flame", r1(x), r1(y), Math.round(angle * 100) / 100, r1(reach), Math.round(cone * 100) / 100]);
+  for (let index = 0; index < 4; index += 1) {
+    const spreadAngle = angle + (Math.random() * 2 - 1) * cone;
+    const speed = reach * (2.6 + Math.random() * 1.2);
+    flameFx(x, y, Math.cos(spreadAngle) * speed + carryX, Math.sin(spreadAngle) * speed + carryY, 6 + Math.random() * 5);
+  }
+}
+
+// Молния теслы: ломаная от точки до точки.
+function zigzag(startX, startY, endX, endY) {
+  const points = [{ x: startX, y: startY }];
+  const length = Math.hypot(endX - startX, endY - startY);
+  const segments = Math.max(2, Math.round(length / 26));
+  const normalX = -(endY - startY) / (length || 1);
+  const normalY = (endX - startX) / (length || 1);
+  for (let index = 1; index < segments; index += 1) {
+    const t = index / segments;
+    const offset = (Math.random() * 2 - 1) * 11;
+    points.push({ x: startX + (endX - startX) * t + normalX * offset, y: startY + (endY - startY) * t + normalY * offset });
+  }
+  points.push({ x: endX, y: endY });
+  return points;
+}
+
+export function teslaArc(startX, startY, endX, endY, palette, life = 0.16) {
+  recordEvent(["zap", r1(startX), r1(startY), r1(endX), r1(endY), Math.max(0, PALETTE.indexOf(palette)), life]);
+  game.beams.push({ points: zigzag(startX, startY, endX, endY), life, maxLife: life, palette, tesla: true });
+}
+
 export function pickupBurst(x, y, color) {
   recordEvent(["burst", r1(x), r1(y), color]);
   add({ type: "ring", x, y, life: 0.4, maxLife: 0.4, size: 40, color });
@@ -90,6 +127,8 @@ export function replayEffect(event) {
   else if (kind === "text") floatText(a, b, c, d);
   else if (kind === "boom") explosion(a, b, c, d);
   else if (kind === "burst") pickupBurst(a, b, c);
+  else if (kind === "flame") flameBurst(a, b, c, d, e);
+  else if (kind === "zap") teslaArc(a, b, c, d, PALETTE[e] || PALETTE[0], event[6]);
   else return false;
   return true;
 }

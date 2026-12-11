@@ -4,7 +4,7 @@ import { COVER_MAX_HEALTH, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { MISSIONS, MISSION_BY_ID } from "./missions.js";
 import { BOT_NAMES, createActor } from "./match.js";
-import { createPickups, damageActor, spawnBullet } from "./combat.js";
+import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
@@ -20,7 +20,7 @@ const HEALTH_SCALE = { easy: 0.8, normal: 1, hard: 1.25 };
 // Отряд: до 4 танков. Каждый лишний танк делает врагов крепче: живой друг на 30%, бот-напарник на 15%.
 export const PARTY_SIZE = 4;
 export const PARTY_HEALTH_STEP = { friend: 0.3, bot: 0.15 };
-const PARTY_LOADOUTS = [["medium", "smoke"], ["light", "tweens"], ["heavy", "smoke"]];
+const PARTY_LOADOUTS = [["medium", "tesla"], ["light", "tweens"], ["heavy", "mortar"]];
 
 // Кто едет с игроком. Места: "bot" — бот-напарник, "open" — место для друга (заработает с сервером).
 // Когда появится сеть, сюда же добавятся живые игроки: они займут места "open".
@@ -43,6 +43,13 @@ export const ENEMY_TYPES = {
   sniper: { name: "Снайпер", hull: "light", weapon: "railgun" },
   heavy: { name: "Громила", hull: "heavy", weapon: "smoke", health: 8 },
   turret: { name: "Турель", hull: "heavy", weapon: "smoke", health: 6, turret: true, palette: 5 },
+  // С новыми пушками (ROADMAP, п. 2): у каждого своя угроза, которую видно заранее.
+  shotgun: { name: "Дробовик", hull: "medium", weapon: "scatter" },          // засада вплотную, издалека слаб
+  mortar: { name: "Мортирщик", hull: "medium", weapon: "mortar" },           // бьёт навесом из-за стен, метка падения
+  torcher: { name: "Поджигатель", hull: "light", weapon: "torch", health: 4 }, // быстрый, жжёт вблизи
+  tesla: { name: "Разрядник", hull: "medium", weapon: "tesla" },             // молния по толпе, замедляет
+  ricochet: { name: "Рикошетчик", hull: "light", weapon: "bouncer" },        // достаёт за углом в узких местах
+  rocketTurret: { name: "Ракетная турель", hull: "heavy", weapon: "hornet", health: 6, turret: true, palette: 5 }, // резкий манёвр сбивает захват
   boss: { name: "Дредноут", hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true }
 };
 
@@ -621,7 +628,7 @@ function bossController(boss, dt) {
       state.summoned.push(threshold);
       announce("Дредноут зовёт подмогу!");
       spawnEnemy({ type: "scout", x: boss.x + 90, y: boss.y - 60, order: "hunt" });
-      spawnEnemy({ type: threshold < 0.5 ? "trooper" : "scout", x: boss.x - 90, y: boss.y + 60, order: "hunt" });
+      spawnEnemy({ type: threshold < 0.5 ? "torcher" : "scout", x: boss.x - 90, y: boss.y + 60, order: "hunt" });
     }
   }
   if (!target) return;
@@ -645,7 +652,16 @@ function bossController(boss, dt) {
     controls.fire = distance < 560 && hasLineOfFire(boss, target);
     if (state.timer <= 0) {
       state.cycle += 1;
-      if (state.cycle % 2 === 1) {
+      if (state.cycle % 3 === 0) {
+        // Миномётный залп: мины падают вокруг цели — камни не спасают, надо уезжать из кругов.
+        state.mode = "barrage";
+        state.shots = enraged ? 5 : 3;
+        state.shotTimer = 0.25;
+        if (!state.barrageWarned) {
+          state.barrageWarned = true;
+          announce("Дредноут бьёт навесом! Уезжай из красных кругов");
+        }
+      } else if (state.cycle % 2 === 1) {
         state.mode = "volley";
         state.shots = enraged ? 4 : 3;
         state.shotTimer = 0.35;
@@ -673,6 +689,26 @@ function bossController(boss, dt) {
       if (state.shots <= 0) {
         state.mode = "advance";
         state.timer = enraged ? 2 : 2.8;
+      }
+    }
+  } else if (state.mode === "barrage") {
+    state.shotTimer -= dt;
+    if (state.shotTimer <= 0) {
+      state.shotTimer = enraged ? 0.38 : 0.5;
+      state.shots -= 1;
+      // Первая мина — с упреждением, остальные ложатся рядом: стоять на месте нельзя.
+      const scatter = state.shots === (enraged ? 4 : 2) ? 0 : 110;
+      const angle = Math.random() * Math.PI * 2;
+      const lead = 0.8;
+      spawnShell(boss,
+        target.x + (target.velX || 0) * lead + Math.cos(angle) * scatter * Math.random(),
+        target.y + (target.velY || 0) * lead + Math.sin(angle) * scatter * Math.random(),
+        { damage: 2, splashEdge: 0.8, splash: 80, flight: 1.25 });
+      boss.recoil = 1;
+      playSound("mortarShot", boss);
+      if (state.shots <= 0) {
+        state.mode = "advance";
+        state.timer = enraged ? 2 : 2.6;
       }
     }
   } else if (state.mode === "aim") {

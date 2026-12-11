@@ -6,7 +6,11 @@ import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { hasLineOfFire, isBlocked, pathWaypoint } from "./world.js";
 
-const PREFERRED_RANGE = { smoke: 300, tweens: 200, railgun: 480 };
+// На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
+const PREFERRED_RANGE = {
+  smoke: 300, tweens: 200, railgun: 480,
+  scatter: 140, mortar: 380, torch: 110, bouncer: 300, hornet: 400, tesla: 220
+};
 const GUARDIAN_FLEE_DISTANCE = 125;
 
 export function createBrain(difficultyId, index) {
@@ -31,13 +35,15 @@ export function createBrain(difficultyId, index) {
   };
 }
 
-function pickEnemy(actor, range) {
+// overWalls — миномёт: цель не обязательно видеть, мина летит над стенами.
+function pickEnemy(actor, range, overWalls = false) {
   let best = null;
   let bestScore = Infinity;
   for (const other of game.actors) {
     if (!other.alive || other.team === actor.team) continue;
     const distance = Math.hypot(other.x - actor.x, other.y - actor.y);
-    if (distance > range || !hasLineOfFire(actor, other)) continue;
+    if (distance > range) continue;
+    if (overWalls ? distance > range * 0.7 && !hasLineOfFire(actor, other) : !hasLineOfFire(actor, other)) continue;
     // Носителя флага и тех, кто стреляет в нас, бьём в первую очередь.
     const score = distance - (other.carrying ? 250 : 0) - (actor.lastAttacker === other ? 120 : 0) + (other.invulnerable > 0 ? 300 : 0);
     if (score < bestScore) {
@@ -101,6 +107,14 @@ function pickPatrolSpot(actor, patrol, radius) {
   patrol.y = patrol.centerY;
 }
 
+// Стрелять ли сейчас: у каждой пушки своё правило.
+function wantsToFire(actor, weapon, target, distance) {
+  if (weapon.lob) return distance > weapon.minRange && distance < weapon.range * 0.95;
+  if (actor.chargeTimer > 0) return true;
+  const reach = weapon.flame ? 0.9 : weapon.pellets ? 0.8 : weapon.chain ? 1 : 0.95;
+  return distance < weapon.range * reach + (weapon.chain ? target.radius : 0) && hasLineOfFire(actor, target);
+}
+
 export function updateBot(actor, dt) {
   const ai = actor.ai;
   const controls = actor.controls;
@@ -118,7 +132,7 @@ export function updateBot(actor, dt) {
   ai.thinkTimer -= dt;
   if (ai.thinkTimer <= 0 || !ai.goal || (ai.goal.target && ai.goal.target.alive === false)) {
     ai.thinkTimer = ai.reaction * (0.7 + Math.random() * 0.6);
-    ai.enemy = pickEnemy(actor, weapon.range + 120);
+    ai.enemy = pickEnemy(actor, weapon.range + 120, Boolean(weapon.lob));
     ai.aimJitter = (Math.random() * 2 - 1) * ai.aimError;
     ai.goal = game.modeDef.botGoal(actor);
   }
@@ -134,15 +148,17 @@ export function updateBot(actor, dt) {
     let targetX = shootTarget.x;
     let targetY = shootTarget.y;
     const distance = Math.hypot(targetX - actor.x, targetY - actor.y);
-    if (ai.leadShots && weapon.speed && shootTarget.velX !== undefined) {
-      const travel = distance / weapon.speed;
+    // Упреждение: снаряд летит distance / speed, мина — всегда flightTime (без навыка — только половина).
+    const travel = weapon.lob ? weapon.flightTime * (ai.leadShots ? 1 : 0.5) : ai.leadShots && weapon.speed ? distance / weapon.speed : 0;
+    if (travel && shootTarget.velX !== undefined) {
       targetX += shootTarget.velX * travel;
       targetY += shootTarget.velY * travel;
     }
+    const aimDistance = Math.hypot(targetX - actor.x, targetY - actor.y);
     const angle = Math.atan2(targetY - actor.y, targetX - actor.x) + ai.aimJitter;
-    controls.aimX = actor.x + Math.cos(angle) * distance;
-    controls.aimY = actor.y + Math.sin(angle) * distance;
-    controls.fire = distance < weapon.range * 0.95 && (actor.chargeTimer > 0 || hasLineOfFire(actor, shootTarget));
+    controls.aimX = actor.x + Math.cos(angle) * aimDistance;
+    controls.aimY = actor.y + Math.sin(angle) * aimDistance;
+    controls.fire = wantsToFire(actor, weapon, shootTarget, distance);
   } else {
     if (actor.ammo < weapon.magazine / 2) controls.reload = true;
     const heading = Math.hypot(actor.velX || 0, actor.velY || 0) > 5
@@ -181,7 +197,7 @@ export function updateBot(actor, dt) {
     // Держим дистанцию и кружим вокруг цели, чтобы в нас было сложнее попасть.
     const awayX = (actor.x - target.x) / (targetDistance || 1);
     const awayY = (actor.y - target.y) / (targetDistance || 1);
-    const backOff = targetDistance < preferred * 0.6 ? 0.8 : 0;
+    const backOff = targetDistance < preferred * 0.6 ? (weapon.lob ? 1.6 : 0.8) : 0;
     controls.moveX = -awayY * ai.strafeDirection + awayX * backOff;
     controls.moveY = awayX * ai.strafeDirection + awayY * backOff;
   } else if (goal.hold && target === actor) {

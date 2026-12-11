@@ -131,6 +131,12 @@ a {
   background: rgba(255, 255, 255, 0.09);
 }
 
+/* Геймпад водит фокус по меню — рамку видно всегда, даже без клавиатуры. */
+body.pad-nav .overlay :focus {
+  outline: 3px solid #ffd15f;
+  outline-offset: 3px;
+}
+
 .button:focus-visible,
 a:focus-visible {
   outline: 2px solid #8ed3ff;
@@ -567,6 +573,73 @@ a:focus-visible {
   line-height: 1;
   box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
   touch-action: manipulation;
+}
+
+/* Перезарядка: над стиком огня, под большим пальцем правой руки. */
+.touch-reload {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--pad) + 26px);
+  z-index: 2;
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  padding: 0;
+  border: 3px solid #151722;
+  border-radius: 50%;
+  background: rgba(255, 200, 121, 0.88);
+  color: #151722;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-reload-icon {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.touch-reload-ammo {
+  position: absolute;
+  bottom: -6px;
+  min-width: 22px;
+  padding: 1px 5px;
+  border: 2px solid #151722;
+  border-radius: 999px;
+  background: #edf2f7;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.touch-reload[hidden] {
+  display: none;
+}
+
+.touch-reload.busy {
+  background: rgba(237, 242, 247, 0.6);
+}
+
+.touch-reload.busy .touch-reload-icon {
+  animation: reload-spin 0.8s linear infinite;
+}
+
+.touch-reload.empty {
+  animation: reload-pulse 0.6s ease-in-out infinite alternate;
+}
+
+.touch-reload:active {
+  transform: scale(0.94);
+}
+
+@keyframes reload-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes reload-pulse {
+  to { background: #ff8f6b; }
 }
 
 .touch-button[hidden] {
@@ -1545,4 +1618,93 @@ kbd {
 .mission-chip.hearts .score-chip-name {
   color: #ff6b78;
   letter-spacing: 0.06em;
+}
+
+/* Полигон пушек (?debug=weapons) */
+.range-panel {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1; /* под окном паузы */
+  width: min(330px, calc(100% - 16px));
+  padding: 9px 10px;
+  border: 1px solid rgba(193, 214, 230, 0.2);
+  border-radius: 12px;
+  background: rgba(10, 16, 24, 0.82);
+  color: #e2eaf1;
+  font-size: 12px;
+  line-height: 1.35;
+  backdrop-filter: blur(4px);
+}
+
+.range-panel[hidden] {
+  display: none;
+}
+
+.range-title {
+  margin-bottom: 6px;
+  color: #ffd15f;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.range-weapons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.range-weapon {
+  padding: 5px 6px;
+  border: 1px solid rgba(193, 214, 230, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2eaf1;
+  font: inherit;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.range-weapon.new::after {
+  content: " •";
+  color: #ff8a5c;
+}
+
+.range-weapon.active {
+  border-color: #ffd15f;
+  background: rgba(255, 209, 95, 0.18);
+  color: #fff6c8;
+}
+
+.range-about {
+  margin: 7px 0 6px;
+  color: #b8c6d2;
+}
+
+.range-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.range-hint {
+  color: #8d9aa8;
+  font-size: 11px;
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  .range-panel {
+    top: 4px;
+    width: 250px;
+    padding: 6px 7px;
+    font-size: 11px;
+  }
+
+  .range-about,
+  .range-hint {
+    display: none;
+  }
 }
