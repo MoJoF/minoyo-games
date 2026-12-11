@@ -37,6 +37,7 @@ export const game = {
   markers: [], // стрелки у края экрана
   sideItems: [], // вещи доп. заданий на земле: [вид, x, y]
   helpDrones: [], // дроны-помощники игроков (js/helpdrones.js)
+  netClock: null, // у гостя — время боя хоста из снимков (прессы завода идут по нему)
   boss: null
 };
 
@@ -56,6 +57,7 @@ export function resetGameState() {
     storm: 0,
     beams: [],
     helpDrones: [],
+    netClock: null,
     effects: [],
     flags: [],
     points: [],

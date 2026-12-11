@@ -10,6 +10,10 @@ const CELL = 32;
 export const SNOW_SLOW = 0.6;   // скорость в сугробе
 const ICE_GRIP = 1.8;           // как быстро на льду набирается и гасится скорость (1/с)
 const SURFACE = { none: 0, ice: 1, snow: 2 };
+const BELT_BASE = 10; // в сетке: 10 + номер конвейера
+// Куда везёт лента: e — на восток, w — на запад, n — на север, s — на юг.
+export const BELT_DIRECTIONS = { e: [1, 0], w: [-1, 0], n: [0, -1], s: [0, 1] };
+export const BELT_SPEED = 95;
 
 let cacheMap = null;
 let cacheGrid = null;
@@ -46,13 +50,17 @@ function surfaceGrid(map) {
   const ice = map.ice || [];
   const frozen = (map.rivers || []).filter((river) => river.frozen);
   const drifts = map.drifts || [];
-  if (!ice.length && !frozen.length && !drifts.length) return cacheGrid;
+  const belts = map.conveyors || [];
+  if (!ice.length && !frozen.length && !drifts.length && !belts.length) return cacheGrid;
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < cacheColumns; column += 1) {
       const x = (column + 0.5) * CELL;
       const y = (row + 0.5) * CELL;
       let surface = SURFACE.none;
-      if (ice.some((shape) => inEllipse(x, y, shape)) ||
+      const belt = belts.findIndex((rect) => x > rect.x && x < rect.x + rect.w && y > rect.y && y < rect.y + rect.h);
+      if (belt >= 0) {
+        surface = BELT_BASE + belt;
+      } else if (ice.some((shape) => inEllipse(x, y, shape)) ||
           frozen.some((river) => nearPath(x, y, river.path, river.width / 2))) {
         surface = SURFACE.ice;
       } else if (drifts.some((shape) => inEllipse(x, y, shape)) &&
@@ -65,18 +73,28 @@ function surfaceGrid(map) {
   return cacheGrid;
 }
 
-export function surfaceAt(x, y) {
+function surfaceValue(x, y) {
   const map = game.map;
-  if (!map || (!map.ice && !map.drifts)) return "none";
+  if (!map || (!map.ice && !map.drifts && !map.conveyors)) return SURFACE.none;
   const grid = surfaceGrid(map);
   const column = Math.floor(x / CELL);
   const row = Math.floor(y / CELL);
-  if (column < 0 || row < 0 || column >= cacheColumns) return "none";
-  const value = grid[row * cacheColumns + column];
-  return value === SURFACE.ice ? "ice" : value === SURFACE.snow ? "snow" : "none";
+  if (column < 0 || row < 0 || column >= cacheColumns) return SURFACE.none;
+  return grid[row * cacheColumns + column] || SURFACE.none;
 }
 
-// Ехать танком: на льду — с заносом (скорость меняется плавно), в сугробе — медленнее.
+export function surfaceAt(x, y) {
+  const value = surfaceValue(x, y);
+  return value >= BELT_BASE ? "belt" : value === SURFACE.ice ? "ice" : value === SURFACE.snow ? "snow" : "none";
+}
+
+// Конвейер под точкой (или null).
+export function beltAt(x, y) {
+  const value = surfaceValue(x, y);
+  return value >= BELT_BASE ? game.map.conveyors[value - BELT_BASE] || null : null;
+}
+
+// Ехать танком: на льду — с заносом (скорость меняется плавно), в сугробе — медленнее, на конвейере — лента везёт.
 export function driveTank(actor, moveX, moveY, speed, dt) {
   const length = Math.hypot(moveX, moveY);
   const surface = actor.flying ? "none" : surfaceAt(actor.x, actor.y);
@@ -84,6 +102,11 @@ export function driveTank(actor, moveX, moveY, speed, dt) {
   if (surface !== "ice") {
     if (surface === "snow") speed *= SNOW_SLOW;
     if (length > 0.05) moveBody(actor, moveX, moveY, speed * Math.min(1, length) * dt);
+    if (surface === "belt" && !actor.immovable) {
+      const belt = beltAt(actor.x, actor.y);
+      const [dx, dy] = BELT_DIRECTIONS[belt && belt.dir] || [0, 0];
+      if (dx || dy) moveBody(actor, dx, dy, (belt.speed || BELT_SPEED) * dt);
+    }
     return;
   }
   // Лёд: хотим ехать туда, куда жмут, но скорость догоняет желание медленно — танк несёт.

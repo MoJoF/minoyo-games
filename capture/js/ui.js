@@ -825,11 +825,12 @@ function renderCampaign() {
     head.append(storyButton);
   }
   dom.missionBrief.replaceChildren(head, brief, goals);
+  const soon = UPCOMING_WORLDS.length ? "Скоро: " + UPCOMING_WORLDS.join(", ") + "." : "";
   dom.worldUpcoming.textContent = world.dlc
     ? "Дополнение: открыто сразу и проходится отдельно от основной кампании."
     : locked
-      ? "Мир откроется после победы над боссом прошлого мира. Скоро: " + UPCOMING_WORLDS.join(", ") + "."
-      : "Скоро: " + UPCOMING_WORLDS.join(", ") + ".";
+      ? ("Мир откроется после победы над боссом прошлого мира. " + soon).trim()
+      : soon;
   renderSquad();
 }
 

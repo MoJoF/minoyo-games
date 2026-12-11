@@ -12,6 +12,7 @@ import {
 } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { updateHelpDrones } from "./helpdrones.js";
+import { resetPresses, updatePresses } from "./factory.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
@@ -138,6 +139,7 @@ export function startMission(settings, missionId) {
   const map = def.map;
   game.settings = settings;
   game.map = map;
+  resetPresses(map);
   game.usedBases = [];
   game.teams = [
     { index: 0, name: "Отряд", palette: PALETTE[0] },
@@ -1101,9 +1103,9 @@ function updateStorm(dt, mission) {
   const active = !mission.ending && (stormActive(storm, mission.time) || mission.time < (mission.blizzardUntil || 0));
   if (active !== mission.stormOn) {
     mission.stormOn = active;
-    const winter = game.map.theme.style === "winter";
-    announce(active ? (winter ? "Метель! Видно только тех, кто рядом" : "Песчаная буря! Видно только тех, кто рядом")
-      : (winter ? "Метель стихает" : "Буря стихает"));
+    const style = game.map.theme.style;
+    const name = style === "winter" ? "Метель" : style === "factory" ? "Дым из труб" : "Песчаная буря";
+    announce(active ? name + "! Видно только тех, кто рядом" : style === "winter" ? "Метель стихает" : style === "factory" ? "Дым рассеивается" : "Буря стихает");
     playSound(active ? "wind" : "pointCaptured");
   }
   const target = active ? 1 : 0;
@@ -1835,6 +1837,7 @@ function updateMission(dt) {
   mission.objective.update(dt);
   if (!mission.ending) updateSideQuests(mission, SIDE_API, dt);
   updateHelpDrones(dt, mission);
+  updatePresses();
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   game.zones = [...mission.baseZones, ...sideZones(mission)];
 

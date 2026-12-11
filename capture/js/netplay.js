@@ -416,6 +416,9 @@ function decodeHot(bytes) {
   const now = performance.now();
   guest.lastHotAt = now;
   guest.hotTime = hostTime;
+  // Часы хоста (по ним идут прессы завода): большой разрыв — сразу, мелкий — плавно, без рывков.
+  const clockGap = game.netClock == null ? Infinity : hostTime - game.netClock;
+  game.netClock = Math.abs(clockGap) > 0.5 ? hostTime : game.netClock + clockGap * 0.1;
   const count = view.getUint16(at); at += 2;
   guest.ownHost = null;
   for (let index = 0; index < count; index += 1) {
@@ -839,6 +842,7 @@ function sendControls(controls, dt) {
 export function updateGuest(dt, controls) {
   if (session.role !== "guest") return;
   game.elapsed += dt;
+  if (game.netClock != null) game.netClock += dt;
   const me = game.player;
   if (me) {
     me.controls = controls;

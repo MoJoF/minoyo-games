@@ -26,7 +26,8 @@ export const CAST = {
   strizh: "Стриж", // союзный экипаж, появляется в «Трёх полянах»
   soyka: "Сойка",  // проводница из каньонов, мир «Пустыня»
   buryi: "Бурый",  // старый полярник на тягаче, знает перевал; мир «Зима»
-  tikhon: "Тихон"  // фонарщик городка Звонец, зажигает огни; мир «Рождество»
+  tikhon: "Тихон",  // фонарщик городка Звонец, зажигает огни; мир «Рождество»
+  kronverk: "Кронверк" // Аркадий Кронверк, хозяин завода, заперт машинами снаружи; мир «Завод»
 };
 
 // --- Генератор лесной карты ---
@@ -390,6 +391,74 @@ function winterMap(spec) {
     ice,
     drifts,
     bridges: [],
+    decor
+  };
+}
+
+// --- Генератор заводской карты (мир 5) ---
+// Бетонный пол, цеха (houses — корпуса с крышей и фонарями), трубы (pipes — длинные низкие укрытия: танк не
+// проедет, снаряд перелетит), заводские проезды (roads, асфальт с разметкой). Шлаковые каналы (slag) — те же реки:
+// танку не переехать, только по мостам, снаряды перелетают. Конвейеры (conveyors: прямоугольники с dir и speed) —
+// лента везёт танк (js/terrain.js). Прессы (presses: прямоугольники с period и offset) — бьют по полу (js/factory.js).
+const FACTORY_THEME = {
+  style: "factory",
+  ground: "#7d7a72",
+  tileLight: "rgba(255,248,230,.05)",
+  tileDark: "rgba(0,0,0,.06)",
+  border: "rgba(255,210,80,.35)",
+  road: "#4b4d50",
+  roadEdge: "#3c3e41",
+  rock: "#6f6a62",
+  edge: ["rgba(90,88,82,.9)", "rgba(120,116,108,.9)"],
+  bush: ["#6b6a5e", "#5c5b52", "#77756a"],
+  flowers: ["#d8b84a", "#c9c2b0", "#a29d90"]
+};
+
+function factoryMap(spec) {
+  const {
+    id, label, width, height, seed = 1, walls = [], houses = [], covers = [], pipes = [], rocks = [],
+    pickups = [], points = [], conveyors = [], presses = []
+  } = spec;
+  const roads = (spec.roads || []).map((road, index) => ({ kind: "asphalt", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
+  const rivers = (spec.slag || []).map((river, index) => ({ ...river, slag: true, seed: seed * 17 + index * 5, path: smoothPath(river.path, 16) }));
+  const random = makeRandom(seed);
+  const parts = rivers.map(riverParts);
+  const inRect = (x, y, rect, pad) => x > rect.x - pad && x < rect.x + rect.w + pad && y > rect.y - pad && y < rect.y + rect.h + pad;
+  const solids = [...walls, ...houses, ...covers, ...pipes, ...rocks];
+  const decor = [];
+  for (let index = 0; index < width * height / 26000; index += 1) {
+    const x = random() * width;
+    const y = random() * height;
+    const roll = random();
+    if (rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 20)) continue;
+    if ([...conveyors, ...presses].some((rect) => inRect(x, y, rect, 16))) continue;
+    if (solids.some((rect) => inRect(x, y, rect, 6))) continue;
+    const onRoad = roads.some((road) => distanceToPath(x, y, road.path) < road.width / 2);
+    if (onRoad && roll > 0.3) continue;
+    decor.push({ x, y, size: 8 + random() * 14, kind: roll < 0.4 ? "oil" : roll < 0.62 ? "grate" : roll < 0.84 ? "bolts" : "scrap", tone: random() });
+  }
+  return {
+    id, label, width, height,
+    viewHeight: 780,
+    theme: FACTORY_THEME,
+    guardian: null,
+    bases: [],
+    freeSpawns: [],
+    walls: [
+      ...walls.map((wall) => ({ kind: "wall", ...wall })),
+      ...houses.map((house, index) => ({ kind: "house", tone: (index * 0.37 + seed * 0.11) % 1, ...house })),
+      ...pipes.map((pipe) => ({ kind: "pipe", low: true, ...pipe })),
+      ...parts.flatMap((part) => part.water),
+      ...rocks.map((rock) => ({ kind: "rock", ...rock }))
+    ],
+    covers: covers.map((cover) => ({ kind: "crate", ...cover })),
+    pickups,
+    points,
+    roads,
+    rivers,
+    conveyors: conveyors.map((belt) => ({ dir: "e", ...belt })),
+    presses: presses.map((press, index) => ({ period: 5, offset: index * 1.3, ...press })),
+    bridges: parts.flatMap((part) => part.bridges),
     decor
   };
 }
@@ -1475,7 +1544,6 @@ const lodge = {
 const northRoad = [p(400, 2600), p(1100, 2400), p(1700, 2000), p(2300, 1700)];
 const hunterRoute1 = [p(2300, 1700), p(2600, 1300), p(2700, 900), p(3000, 600)];
 const hunterRoute2 = [p(3000, 600), p(3500, 700), p(3800, 1200), p(3800, 1800), p(3600, 2500)];
-const hunterRoute0 = [p(1100, 2400), p(1700, 2000), p(2300, 1700)];
 const northman = {
   id: "winter-4",
   title: "Охота на «Северянина»",
@@ -1518,25 +1586,25 @@ const northman = {
   objective: {
     type: "hunt",
     commander: { type: "heavy", name: "«Северянин»", health: 22 },
-    routes: [hunterRoute0, hunterRoute1, hunterRoute2],
+    // Первое укрытие — у сторожки за рекой, далеко от старта: с края карты его не достать
+    routes: [hunterRoute1, hunterRoute2],
     spook: 420,
     escapeLabel: "Вертолёт",
     victory: "«Северянин» сбит! Коды у нас"
   },
   messages: [
     { at: 0.6, text: "Миссия: сбей командира «Северянин», пока он не улетел" },
-    { at: 5, from: CAST.bor, text: "Он в укрытии у развилки. Подъедешь — удерёт. Бей издалека и быстро" },
+    { at: 5, from: CAST.bor, text: "Он засел у сторожки за рекой. Подъедешь — удерёт. Бей издалека и быстро" },
     { at: 15, from: CAST.gaika, text: "Звёздочка на краю экрана — это он. Не упускай!" }
   ],
   waves: [
     { at: 0, enemies: [e("trooper", 1000, 2300, "guard", 400), e("scout", 1200, 2500, "guard", 400), e("shotgun", 1150, 2350, "guard", 300)] },
-    { on: "hideout:1", from: CAST.bor, text: "Подмога у второго укрытия!", enemies: [
-      e("trooper", 2150, 1600, "guard", 450), e("sniperIce", 2500, 1500, "guard", 650), e("drone", 2300, 1100), e("drone", 2400, 1200)
-    ] },
-    { on: "hideout:2", text: "Он у старой базы! Там турели", enemies: [
+    { at: 0, enemies: [e("trooper", 2150, 1600, "guard", 450), e("sniperIce", 2500, 1500, "guard", 650)] },
+    { zone: { x: 1700, y: 2000, r: 320 }, from: CAST.bor, text: "Дроны над трактом! Сторожка уже близко", enemies: [e("drone", 2300, 1100), e("drone", 2400, 1200)] },
+    { on: "hideout:1", text: "Он у старой базы! Там турели", enemies: [
       e("turret", 3200, 500), e("tesla", 3000, 750, "guard", 450), e("heavy", 2850, 650, "guard", 450), e("drone", 3300, 900), e("drone", 3400, 800)
     ] },
-    { on: "hideout:2", delay: 3, from: CAST.gaika, text: "Следующая остановка — вертолёт! Отрежь ему дорогу на юг", enemies: [
+    { on: "hideout:1", delay: 3, from: CAST.gaika, text: "Следующая остановка — вертолёт! Отрежь ему дорогу на юг", enemies: [
       e("trooper", 3700, 2400, "guard", 400), e("mortar", 3800, 2700, "guard", 450)
     ] }
   ]
@@ -1661,6 +1729,99 @@ const blizzard = {
     { zone: { x: 1700, y: 2000, r: 260 }, checkpoint: p(1700, 2200), from: CAST.gaika, text: "Купол открывается!", enemies: [] },
     { zone: { x: 1700, y: 1800, r: 300 }, text: "«Метель» поднялась!", enemies: [{ type: "queen", x: 1700, y: 700 }] },
     { zone: { x: 1700, y: 1800, r: 300 }, delay: 5, from: CAST.gaika, text: "Сначала дроны вокруг неё — пока они кружат, она под защитой!", enemies: [] }
+  ]
+};
+
+// --- Мир 5: Завод ---
+// Сердце «Кронверка»: цеха, трубы, шлаковые каналы, конвейеры и прессы. Ядро «Горн» охлаждают водой Семи Рек.
+// Хозяин завода Аркадий Кронверк заперт машинами снаружи и выходит на связь после первой миссии.
+
+// 1. Проходная: подъезд → ворота в заборе → двор с конвейерами → шлаковый канал → коридор прессов → проходная.
+const checkpoint = {
+  id: "factory-1",
+  title: "Проходная",
+  brief: "Прорвись в ворота завода и захвати проходную. Конвейер везёт танк по ходу ленты. Шлак не переехать — только по мостам. Пол под прессом краснеет — сейчас ударит, не стой там.",
+  story: [
+    "За перевалом — завод «Кронверк». Трубы дымят до самого неба, а под цехами шумит вода, которую забирают у Семи Рек.",
+    "Бор: «Ворота держат турели, во дворе — конвейеры и прессы. Ломаем проходную и заходим внутрь». Гайка: «Под прессы не лезь. Пол краснеет — значит, сейчас ударит»."
+  ],
+  storyAfter: "Проходная наша. Вдруг рация зашипела чужим голосом: «Я Аркадий Кронверк, хозяин завода. Машины заперли меня в заводоуправлении. Помогите — и я покажу дорогу к „Горну“». Гайка хмурится: «Это он всё это построил».",
+  lives: 4,
+  star3: { type: "time", value: 450 },
+  map: factoryMap({
+    id: "factory-1", label: "Проходная", width: 4400, height: 2600, seed: 307,
+    roads: [
+      { width: 150, path: [p(0, 1300), p(700, 1300), p(1300, 1300), p(2000, 1300), p(2760, 1300), p(3600, 1300), p(4400, 1300)] },
+      { width: 120, path: [p(1500, 1300), p(1700, 800), p(2700, 800), p(3550, 760), p(3560, 1300)] },
+      { width: 120, path: [p(1700, 1300), p(1750, 1900), p(2700, 1900)] }
+    ],
+    slag: [{ width: 120, path: [p(2760, 0), p(2700, 800), p(2760, 1300), p(2700, 1900), p(2750, 2600)], bridges: [p(2700, 800), p(2760, 1300), p(2700, 1900)] }],
+    conveyors: [
+      { x: 1520, y: 980, w: 960, h: 96, dir: "e" },
+      { x: 1520, y: 1530, w: 960, h: 96, dir: "w" },
+      { x: 2176, y: 1100, w: 96, h: 400, dir: "s" }
+    ],
+    presses: [
+      { x: 3040, y: 1200, w: 110, h: 220, period: 4.2, offset: 0 },
+      { x: 3220, y: 1200, w: 110, h: 220, period: 4.2, offset: 1.4 },
+      { x: 3400, y: 1200, w: 110, h: 220, period: 4.2, offset: 2.8 }
+    ],
+    houses: [
+      { x: 2960, y: 930, w: 580, h: 250 }, { x: 2960, y: 1440, w: 580, h: 260 },
+      { x: 1560, y: 280, w: 380, h: 200 }, { x: 2100, y: 2050, w: 420, h: 220 },
+      { x: 3920, y: 980, w: 170, h: 130 }, { x: 3920, y: 1490, w: 170, h: 130 }
+    ],
+    walls: [
+      // Забор с воротами и стена проходной
+      { x: 1290, y: 0, w: 32, h: 1180 }, { x: 1290, y: 1420, w: 32, h: 1180 },
+      { x: 3660, y: 0, w: 32, h: 1180 }, { x: 3660, y: 1420, w: 32, h: 1180 }
+    ],
+    pipes: [
+      { x: 1500, y: 600, w: 1000, h: 28 }, { x: 3020, y: 360, w: 28, h: 420 }, { x: 1440, y: 2300, w: 1100, h: 28 },
+      { x: 3100, y: 1980, w: 420, h: 28 }
+    ],
+    covers: [
+      { x: 900, y: 1170, w: 64, h: 24 }, { x: 900, y: 1410, w: 64, h: 24 }, { x: 1100, y: 1280, w: 24, h: 64 },
+      { x: 1600, y: 1250, w: 24, h: 64 }, { x: 1950, y: 1180, w: 64, h: 24 }, { x: 1950, y: 1400, w: 64, h: 24 },
+      { x: 2450, y: 1220, w: 24, h: 64 }, { x: 2550, y: 1400, w: 64, h: 24 },
+      { x: 2200, y: 740, w: 64, h: 24 }, { x: 2300, y: 1850, w: 64, h: 24 },
+      { x: 3780, y: 1180, w: 24, h: 64 }, { x: 3780, y: 1360, w: 24, h: 64 }, { x: 4150, y: 1260, w: 24, h: 80 }
+    ],
+    pickups: [p(1100, 1300), p(2000, 800), p(2000, 1900), p(3560, 900), p(4200, 1300)]
+  }),
+  start: p(250, 1300),
+  allies: [{ x: 260, y: 1450, hull: "medium", weapon: "mortar", module: "shield", name: CAST.ezh }],
+  objective: { type: "eliminate" },
+  messages: [
+    { at: 0.6, text: "Миссия: прорвись в ворота завода и захвати проходную" },
+    { at: 5, from: CAST.bor, text: "Ворота впереди. Турели стоят у забора — подходи от укрытия к укрытию" },
+    { at: 18, from: CAST.ezh, text: "Накрою турели миномётом, а ты дави!" }
+  ],
+  waves: [
+    { at: 0, enemies: [
+      e("turret", 1230, 1080), e("turret", 1230, 1520), e("trooper", 1000, 1220, "guard", 420), e("scout", 1050, 1400, "guard", 420)
+    ] },
+    { at: 0, enemies: [
+      e("trooper", 1850, 1300, "guard", 420), e("shotgun", 2050, 1280, "guard", 320), e("trooper", 2300, 1320, "guard", 420),
+      e("mortar", 2400, 800, "guard", 420), e("scout", 2000, 1900, "guard", 420)
+    ] },
+    { zone: { x: 1450, y: 1300, r: 230 }, checkpoint: p(1100, 1300), from: CAST.gaika, text: "Конвейеры! Лента везёт танк — по ходу едешь быстрее, против — еле ползёшь", enemies: [] },
+    { zone: { x: 2000, y: 1300, r: 260 }, delay: 3, from: CAST.bor, text: "Подмога из цеха на севере!", enemies: [
+      e("trooper", 1750, 520), e("scout", 1850, 520), e("heavy", 1650, 500)
+    ] },
+    { at: 0, enemies: [
+      e("heavy", 2950, 1300, "guard", 380), e("torcher", 2900, 820, "guard", 380), e("trooper", 2900, 1900, "guard", 420)
+    ] },
+    { zone: { x: 2550, y: 1300, r: 230 }, checkpoint: p(2400, 1300), from: CAST.gaika, text: "Это шлак — жидкий и горячий. Переезжай только по мостам", enemies: [] },
+    { zone: { x: 2950, y: 1300, r: 160 }, from: CAST.gaika, text: "Коридор прессов! Пол краснеет — сейчас ударит. Жди между прессами и проскакивай", enemies: [] },
+    { at: 0, enemies: [
+      e("turret", 3730, 1090), e("turret", 3730, 1510), e("heavy", 4000, 1300, "guard", 460), e("trooper", 3880, 1240, "guard", 460),
+      e("trooper", 3880, 1360, "guard", 460), e("mortar", 4250, 1100, "guard", 420), e("sniper", 4250, 1500, "guard", 640)
+    ] },
+    { zone: { x: 3600, y: 1300, r: 220 }, checkpoint: p(3560, 900), from: CAST.bor, text: "Проходная! Турели у стены — бей их первыми", enemies: [] },
+    { afterClear: true, delay: 2, from: CAST.gaika, text: "Пулемётчик! Стволы раскручиваются — не стой на линии огня, заходи сбоку", enemies: [
+      e("gunner", 4300, 1300, "hunt"), e("scout", 4300, 1000, "hunt"), e("scout", 4300, 1600, "hunt")
+    ] }
   ]
 };
 
@@ -2505,7 +2666,7 @@ function clearSideSites(map, mission) {
 }
 
 // Миры. relic — какая вещь спрятана в каждой миссии мира; quests — задания мира (см. js/worldquests.js).
-export const WORLDS = [
+const ALL_WORLDS = [
   {
     id: "forest",
     title: "Лес",
@@ -2546,6 +2707,17 @@ export const WORLDS = [
     ]
   },
   {
+    id: "factory",
+    title: "Завод",
+    // Мир ещё строится: виден только с ?unlock=all (см. ниже), задания мира и находка — позже.
+    wip: true,
+    relic: { name: "Жетон рабочего", kind: "token" },
+    missions: [checkpoint],
+    quests: [
+      { id: "stars", type: "stars", count: 15, title: "Звёзды над трубами", text: "Собрать 15 звёзд на Заводе" }
+    ]
+  },
+  {
     id: "xmas",
     title: "Рождество",
     // DLC: отдельный раздел меню, своя цепочка миссий — открыт сразу, не ждёт основной кампании
@@ -2562,8 +2734,12 @@ export const WORLDS = [
   }
 ];
 
+// Недостроенный мир (wip) виден только с ?unlock=all — для проверки; остальным он пока в «Скоро».
+const SHOW_WIP = typeof location !== "undefined" && new URLSearchParams(location.search).get("unlock") === "all";
+export const WORLDS = ALL_WORLDS.filter((world) => !world.wip || SHOW_WIP);
+
 // Следующие миры — пока только названия для меню.
-export const UPCOMING_WORLDS = ["Завод"];
+export const UPCOMING_WORLDS = ALL_WORLDS.filter((world) => world.wip && !SHOW_WIP).map((world) => world.title);
 
 // Доп. задания и находки — прямо в миссии, чтобы их видели и меню миров, и бой.
 for (const world of WORLDS) {

@@ -216,6 +216,12 @@ const SOUNDS = {
     tone(out, { type: "sawtooth", from: 2400, to: 600, duration: 0.12, volume: 0.06 });
     noise(out, { duration: 0.14, volume: 0.16, filter: "bandpass", from: 1800, to: 500, q: 1.2 });
   },
+  // Удар заводского пресса: глухой низкий бум и звон металла
+  pressSlam(out) {
+    tone(out, { type: "sine", from: 110, to: 38, duration: 0.45, volume: 0.32 });
+    noise(out, { duration: 0.22, volume: 0.28, filter: "lowpass", from: 900, to: 120 });
+    tone(out, { type: "square", from: 620, to: 560, duration: 0.3, volume: 0.035, delay: 0.02 });
+  },
   droneHeal(out) {
     tone(out, { type: "sine", from: 880, duration: 0.18, volume: 0.09 });
     tone(out, { type: "sine", from: 1320, duration: 0.24, volume: 0.07, delay: 0.08 });

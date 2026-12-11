@@ -7,6 +7,8 @@ import { MODULES } from "./modules.js";
 import { castRay } from "./world.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
+import { drawBelts, drawFactoryDecor, drawFactoryWall, drawPipe, drawPresses, drawWorkshop, paintConcrete } from "./render-factory.js";
+import { factoryClock } from "./factory.js";
 
 const canvas = document.getElementById("battlefield");
 const ctx = canvas.getContext("2d");
@@ -367,6 +369,7 @@ function buildGround() {
   };
   if (map.theme.style === "desert") paintSand(g, map, random);
   else if (map.theme.style === "winter") paintSnow(g, map, random);
+  else if (map.theme.style === "factory") paintConcrete(g, map, random);
   else paintGrass(g, map, random);
   for (let index = 0; index < map.width * map.height / 9000; index += 1) {
     const x = random() * map.width;
@@ -517,7 +520,9 @@ const ROAD_KINDS = {
   sand: { shoulder: "#a5804c", base: "#b8935a", light: "rgba(236,204,150,.35)", dark: "rgba(120,88,50,.28)" },
   rail: { shoulder: "#7a6a55", base: "#8c7c66", light: "rgba(190,176,156,.3)", dark: "rgba(70,60,48,.3)" },
   // Зима: укатанный снег с колеёй
-  snow: { shoulder: "#c9d5e2", base: "#d3dde8", light: "rgba(255,255,255,.45)", dark: "rgba(140,160,190,.25)" }
+  snow: { shoulder: "#c9d5e2", base: "#d3dde8", light: "rgba(255,255,255,.45)", dark: "rgba(140,160,190,.25)" },
+  // Завод: асфальт проездов с жёлтой разметкой
+  asphalt: { shoulder: "#5d5b56", base: "#4a4b4e", light: "rgba(120,120,124,.25)", dark: "rgba(20,20,22,.3)" }
 };
 
 function roadHalf(road) {
@@ -618,6 +623,26 @@ function paintRoad(g, road, points, other) {
       g.strokeStyle = "rgba(220,228,236,.7)";
       g.lineWidth = 1.6;
       strokeAlong(g, points, () => side * half * 0.42 - 1);
+    }
+  } else if (road.kind === "asphalt") {
+    // Асфальт: сплошные жёлтые линии по краям и пунктир посередине, заплатки.
+    g.lineCap = "butt";
+    g.strokeStyle = "rgba(232,190,50,.8)";
+    g.lineWidth = 4;
+    for (const side of [-1, 1]) strokeAlong(g, points, () => side * (half - 8));
+    g.strokeStyle = "rgba(240,236,220,.6)";
+    g.setLineDash([26, 22]);
+    strokeAlong(g, points, () => 0);
+    g.setLineDash([]);
+    for (const point of points) {
+      if (random() > 0.04) continue;
+      const across = (random() * 2 - 1) * half * 0.6;
+      g.save();
+      g.translate(point.x + point.nx * across, point.y + point.ny * across);
+      g.rotate(point.angle);
+      g.fillStyle = "rgba(30,30,33,.45)";
+      g.fillRect(-14 - random() * 10, -8 - random() * 6, 28 + random() * 16, 16 + random() * 8);
+      g.restore();
     }
   } else if (road.kind === "snow") {
     // Укатанный снег: две колеи с тенью и рисунок протектора.
@@ -738,7 +763,7 @@ function drawRoads(g, map) {
     const half = roadHalf(road);
     const seed = road.seed || 1;
     const style = game.map.theme.style;
-    g.fillStyle = style === "desert" ? "rgba(90,60,28,.16)" : style === "winter" ? "rgba(110,140,185,.18)" : "rgba(40,52,28,.22)";
+    g.fillStyle = style === "desert" ? "rgba(90,60,28,.16)" : style === "winter" ? "rgba(110,140,185,.18)" : style === "factory" ? "rgba(20,20,22,.18)" : "rgba(40,52,28,.22)";
     fillRibbon(g, points, (point) => half + 13 + wave(point.s, seed + 21) * 6, (point) => half + 13 + wave(point.s, seed + 23) * 6);
     g.fillStyle = kind.shoulder;
     fillRibbon(g, points, (point) => half + 6 + wave(point.s, seed + 31) * 5, (point) => half + 6 + wave(point.s, seed + 33) * 5);
@@ -753,6 +778,10 @@ function drawRivers(g, map) {
   for (const river of map.rivers) {
     if (river.frozen) {
       drawFrozenRiver(g, river);
+      continue;
+    }
+    if (river.slag) {
+      drawSlagRiver(g, river);
       continue;
     }
     const points = walkPath(river.path, 8);
@@ -833,6 +862,30 @@ function drawBridges(g, map) {
     g.rotate(bridge.angle);
     g.fillStyle = "rgba(0,0,0,.3)";
     g.fillRect(-half + 6, -side + 8, bridge.length, bridge.span);
+    if (map.theme.style === "factory") {
+      // Заводской мост: стальной рифлёный настил и жёлтые перила
+      g.fillStyle = "#70757c";
+      g.fillRect(-half, -side, bridge.length, bridge.span);
+      g.strokeStyle = "rgba(0,0,0,.25)";
+      g.lineWidth = 2;
+      for (let x = -half + 10; x < half; x += 10) {
+        g.beginPath();
+        g.moveTo(x, -side);
+        g.lineTo(x + 6, side);
+        g.stroke();
+      }
+      for (const y of [-side, side - 8]) {
+        g.fillStyle = "#e0b532";
+        g.fillRect(-half, y, bridge.length, 8);
+        g.fillStyle = "rgba(0,0,0,.35)";
+        for (let x = -half + 6; x < half; x += 28) g.fillRect(x, y, 6, 8);
+      }
+      g.strokeStyle = TOON_OUTLINE;
+      g.lineWidth = 3;
+      g.strokeRect(-half, -side, bridge.length, bridge.span);
+      g.restore();
+      continue;
+    }
     g.fillStyle = "#a57a48";
     g.fillRect(-half, -side, bridge.length, bridge.span);
     g.strokeStyle = "rgba(70,44,20,.55)";
@@ -860,6 +913,40 @@ function drawBridges(g, map) {
   }
 }
 
+// Шлаковый канал завода: бетонные борта, тёмная корка по краям, раскалённый оранжевый шлак с жилами.
+function drawSlagRiver(g, river) {
+  const points = walkPath(river.path, 8);
+  const half = river.width / 2;
+  const seed = river.seed || 5;
+  const random = seededRandom(seed + 0.7);
+  g.fillStyle = "#5b5953";
+  fillRibbon(g, points, () => half + 16, () => half + 16);
+  g.fillStyle = "#3a3936";
+  fillRibbon(g, points, () => half + 6, () => half + 6);
+  g.fillStyle = "#2a1a14";
+  fillRibbon(g, points, () => half, () => half);
+  g.fillStyle = "#c4421a";
+  fillRibbon(g, points, (point) => half * 0.82 + wave(point.s, seed + 1) * 6, (point) => half * 0.82 + wave(point.s, seed + 2) * 6);
+  g.fillStyle = "#f07a1e";
+  fillRibbon(g, points, (point) => half * 0.5 + wave(point.s, seed + 3) * 8, (point) => half * 0.5 + wave(point.s, seed + 4) * 8);
+  g.fillStyle = "rgba(255,214,90,.8)";
+  fillRibbon(g, points, (point) => half * 0.18 + wave(point.s, seed + 5) * 6, (point) => half * 0.18 + wave(point.s, seed + 6) * 6);
+  // Остывшие корки, плывущие по шлаку
+  for (const point of points) {
+    if (random() > 0.12) continue;
+    const across = (random() * 2 - 1) * half * 0.6;
+    const size = 6 + random() * 12;
+    blob(g, point.x + point.nx * across, point.y + point.ny * across, size, size * 0.6, point.angle + random(), "rgba(50,26,18,.75)");
+    blob(g, point.x + point.nx * across - 2, point.y + point.ny * across - 2, size * 0.5, size * 0.25, point.angle, "rgba(255,170,80,.35)");
+  }
+  // Зебра на бортах
+  g.strokeStyle = "rgba(232,190,50,.7)";
+  g.lineWidth = 4;
+  g.setLineDash([16, 16]);
+  for (const side of [-1, 1]) strokeAlong(g, points, () => side * (half + 12));
+  g.setLineDash([]);
+}
+
 // Замёрзшая река: снежные берега и лента льда — по ней можно ехать.
 function drawFrozenRiver(g, river) {
   const points = walkPath(river.path, 8);
@@ -882,6 +969,7 @@ function drawFrozenRiver(g, river) {
 function drawDecor(g, map) {
   if (!map.decor) return;
   for (const item of map.decor) {
+    if (map.theme.style === "factory" && drawFactoryDecor(g, item)) continue;
     if (item.kind === "snowman" || item.kind === "gifts") {
       drawFestiveDecor(g, item);
       continue;
@@ -1459,7 +1547,16 @@ function drawWalls(camera) {
       continue;
     }
     if (obstacle.kind === "house") {
-      drawHouse(obstacle);
+      if (game.map.theme.style === "factory") drawWorkshop(ctx, obstacle);
+      else drawHouse(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "pipe") {
+      drawPipe(ctx, obstacle);
+      continue;
+    }
+    if (obstacle.kind === "wall" && !obstacle.destructible && game.map.theme.style === "factory") {
+      drawFactoryWall(ctx, obstacle);
       continue;
     }
     if (obstacle.kind === "xmasTree") {
@@ -2840,7 +2937,7 @@ function minimapBase(map, width, height) {
   }
   if (map.rivers) {
     for (const river of map.rivers) {
-      g.strokeStyle = river.frozen ? "#a9d3ea" : "#3f86b8";
+      g.strokeStyle = river.frozen ? "#a9d3ea" : river.slag ? "#e0621e" : "#3f86b8";
       g.lineWidth = Math.max(2, river.width * scale);
       g.beginPath();
       river.path.forEach((point, index) => (index ? g.lineTo(point.x * scale, point.y * scale) : g.moveTo(point.x * scale, point.y * scale)));
@@ -2854,7 +2951,7 @@ function minimapBase(map, width, height) {
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
     g.fillStyle = obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
-      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? "#c47a58" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
+      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
         : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }
@@ -3301,8 +3398,9 @@ function drawStorm(camera) {
   const gradient = ctx.createRadialGradient(px, py, inner, px, py, outer);
   // Зимой — белая метель со снежинками, в пустыне — рыжая мгла с песком
   const snow = game.map.theme.style === "winter";
-  gradient.addColorStop(0, (snow ? "rgba(225,235,248," : "rgba(198,140,78,") + (0.12 * storm) + ")");
-  gradient.addColorStop(1, (snow ? "rgba(214,226,242," : "rgba(176,118,62,") + (0.94 * storm) + ")");
+  const smog = game.map.theme.style === "factory";
+  gradient.addColorStop(0, (snow ? "rgba(225,235,248," : smog ? "rgba(92,88,82," : "rgba(198,140,78,") + (0.12 * storm) + ")");
+  gradient.addColorStop(1, (snow ? "rgba(214,226,242," : smog ? "rgba(62,60,58," : "rgba(176,118,62,") + (0.94 * storm) + ")");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, viewW, viewH);
   // Летящий песок: штрихи слева направо, чуть вниз
@@ -3322,7 +3420,7 @@ function drawStorm(camera) {
       ctx.fill();
       continue;
     }
-    ctx.strokeStyle = "rgba(255,226,180," + (0.18 + (index % 3) * 0.08) * storm + ")";
+    ctx.strokeStyle = (smog ? "rgba(40,38,36," : "rgba(255,226,180,") + (0.18 + (index % 3) * 0.08) * storm + ")";
     ctx.lineWidth = (1 + index % 3) * cssUnit;
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -3940,6 +4038,7 @@ export function draw() {
   ctx.setTransform(scale, 0, 0, scale, -scale * camera.x + shakeX * pixelRatio, -scale * camera.y + shakeY * pixelRatio);
 
   drawGround();
+  if (game.map.conveyors) drawBelts(ctx, game.map, camera, factoryClock());
   drawZones();
   drawPoints();
   for (const flag of game.flags) drawFlagBase(flag);
@@ -3962,6 +4061,8 @@ export function draw() {
   // Дроны и «Метель» летают — их рисуем поверх крон
   const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
   for (const actor of game.actors) if (!flying(actor)) drawActor(actor);
+  // Плиты прессов опускаются на танки — поверх них
+  if (game.map.presses) drawPresses(ctx, game.map, camera, factoryClock());
   drawCompanion();
   drawTrees(trees);
   for (const actor of game.actors) if (flying(actor)) drawActor(actor);

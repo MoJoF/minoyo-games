@@ -1,0 +1,103 @@
+// --- ЗАВОД (мир 5): прессы и заводские часы ---
+// Конвейеры — поверхность (js/terrain.js), шлаковые каналы — реки с slag (js/missions.js, factoryMap).
+// Пресс — плита над полом: раз в period секунд падает. Перед ударом пол под ней мигает красным.
+// Удар считает только хост (или одиночная игра); гость рисует прессы по часам хоста (game.netClock).
+import { game } from "./state.js";
+import { damageActor } from "./combat.js";
+import { shakeScreen, sparks } from "./effects.js";
+import { playSound } from "./sound.js";
+
+export const PRESS_WARN = 1.4; // столько секунд до удара пол мигает
+export const PRESS_DOWN = 0.35; // столько плита лежит внизу
+const PRESS_DAMAGE = 1.6;
+const PRESS_KNOCKBACK = 26;
+
+// Часы завода: у хоста и в одиночной игре — время боя, у гостя — время хоста из снимков.
+export function factoryClock() {
+  return game.netClock != null ? game.netClock : game.elapsed;
+}
+
+// Где пресс в цикле: wait (поднят), warn (сейчас ударит, k 0→1), down (лежит, k 0→1), rise (поднимается).
+export function pressPhase(press, time = factoryClock()) {
+  const period = press.period || 5;
+  const t = ((time + (press.offset || 0)) % period + period) % period;
+  const slamAt = period - PRESS_DOWN;
+  if (t >= slamAt) return { phase: "down", k: (t - slamAt) / PRESS_DOWN };
+  if (t >= slamAt - PRESS_WARN) return { phase: "warn", k: (t - (slamAt - PRESS_WARN)) / PRESS_WARN };
+  if (t < 0.6) return { phase: "rise", k: t / 0.6 };
+  return { phase: "wait", k: 0 };
+}
+
+// Номер удара: меняется ровно в миг падения плиты.
+function slamIndex(press, time) {
+  const period = press.period || 5;
+  return Math.floor((time + (press.offset || 0) + PRESS_DOWN) / period);
+}
+
+function underPress(actor, press) {
+  const pad = actor.radius * 0.5;
+  return actor.x > press.x - pad && actor.x < press.x + press.w + pad && actor.y > press.y - pad && actor.y < press.y + press.h + pad;
+}
+
+// Шаг прессов у хоста: упала плита — бьём всех, кто под ней (и своих, и врагов), и выталкиваем к краю.
+export function updatePresses() {
+  const presses = game.map && game.map.presses;
+  if (!presses || !presses.length) return;
+  const time = factoryClock();
+  for (const press of presses) {
+    const index = slamIndex(press, time);
+    if (press.lastSlam === undefined) press.lastSlam = index;
+    if (index === press.lastSlam) continue;
+    press.lastSlam = index;
+    const cx = press.x + press.w / 2;
+    const cy = press.y + press.h / 2;
+    for (const actor of game.actors) {
+      if (!actor.alive || actor.kind !== "tank" || actor.flying || !underPress(actor, press)) continue;
+      const dx = actor.x - cx;
+      const dy = actor.y - cy;
+      const length = Math.hypot(dx, dy) || 1;
+      damageActor(actor, PRESS_DAMAGE, null, { x: dx / length, y: dy / length }, PRESS_KNOCKBACK);
+    }
+    sparks(cx, cy, "#ffd27a", 10, 220);
+    shakeScreen(7, { x: cx, y: cy });
+    playSound("pressSlam", { x: cx, y: cy });
+  }
+}
+
+// Боты (враги и союзники) не лезут под пресс, который вот-вот ударит, а если уже под ним — выезжают
+// к ближнему краю. Вызывается из ai.js после выбора, куда ехать.
+export function avoidPresses(actor, controls) {
+  const presses = game.map && game.map.presses;
+  if (!presses || !presses.length) return;
+  const time = factoryClock();
+  for (const press of presses) {
+    const { phase } = pressPhase(press, time);
+    if (phase !== "warn" && phase !== "down") continue;
+    const pad = actor.radius + 6;
+    const inside = actor.x > press.x - pad && actor.x < press.x + press.w + pad && actor.y > press.y - pad && actor.y < press.y + press.h + pad;
+    if (inside) {
+      // Ближний край: по короткой стороне пресса
+      const toLeft = actor.x - (press.x - pad);
+      const toRight = press.x + press.w + pad - actor.x;
+      const toTop = actor.y - (press.y - pad);
+      const toBottom = press.y + press.h + pad - actor.y;
+      const best = Math.min(toLeft, toRight, toTop, toBottom);
+      controls.moveX = best === toLeft ? -1 : best === toRight ? 1 : 0;
+      controls.moveY = best === toTop ? -1 : best === toBottom ? 1 : 0;
+      return;
+    }
+    const length = Math.hypot(controls.moveX, controls.moveY);
+    if (length < 0.1) continue;
+    const aheadX = actor.x + controls.moveX / length * (pad + 26);
+    const aheadY = actor.y + controls.moveY / length * (pad + 26);
+    if (aheadX > press.x && aheadX < press.x + press.w && aheadY > press.y && aheadY < press.y + press.h) {
+      controls.moveX = 0;
+      controls.moveY = 0;
+    }
+  }
+}
+
+// Прессы новой карты начинают отсчёт с нуля (карта общая для повторов миссии).
+export function resetPresses(map) {
+  for (const press of (map && map.presses) || []) delete press.lastSlam;
+}

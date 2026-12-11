@@ -6,6 +6,7 @@ import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { hasLineOfFire, isBlocked, pathWaypoint } from "./world.js";
 import { botModule } from "./modules.js";
+import { avoidPresses } from "./factory.js";
 
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
 const PREFERRED_RANGE = {
@@ -253,6 +254,8 @@ function steerBot(actor, dt) {
     controls.moveX = ai.nudge.x;
     controls.moveY = ai.nudge.y;
   }
+  // Завод: под пресс, который сейчас ударит, не лезем
+  avoidPresses(actor, controls);
 }
 
 // Модуль: решает modules.js (рывок, щит, мина, ремонт). Новички пользуются реже.
