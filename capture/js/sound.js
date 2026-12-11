@@ -4,13 +4,29 @@
 import { game } from "./state.js";
 
 const STORAGE_KEY = "capture.sound";
+const LEVELS_KEY = "capture.volume";
 
 let context = null;
 let master = null;
+let effectsBus = null; // выстрелы, взрывы, интерфейс
+let musicBus = null; // фоновая музыка (js/music.js)
 let noiseBuffer = null;
 let enabled = localStorage.getItem(STORAGE_KEY) !== "off";
 const lastPlayed = new Map();
 const listeners = new Set();
+// Громкость эффектов и музыки отдельно, 0…1. Кнопка «Звук» глушит всё сразу поверх них.
+const levels = loadLevels();
+const levelListeners = new Set();
+
+function loadLevels() {
+  const clamp = (value, fallback) => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback);
+  try {
+    const saved = JSON.parse(localStorage.getItem(LEVELS_KEY) || "{}") || {};
+    return { effects: clamp(saved.effects, 1), music: clamp(saved.music, 0.7) };
+  } catch (error) {
+    return { effects: 1, music: 0.7 };
+  }
+}
 
 export function initAudio() {
   const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -24,6 +40,12 @@ export function initAudio() {
     master.gain.value = enabled ? 0.9 : 0;
     master.connect(compressor);
     compressor.connect(context.destination);
+    effectsBus = context.createGain();
+    effectsBus.gain.value = levels.effects;
+    effectsBus.connect(master);
+    musicBus = context.createGain();
+    musicBus.gain.value = levels.music;
+    musicBus.connect(master);
     noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
     const data = noiseBuffer.getChannelData(0);
     for (let index = 0; index < data.length; index += 1) data[index] = Math.random() * 2 - 1;
@@ -31,9 +53,27 @@ export function initAudio() {
   if (context.state === "suspended") context.resume().catch(() => {});
 }
 
-// Для фоновой музыки (js/music.js): общий контекст, общий выход (кнопка звука глушит и её) и шум.
+// Для фоновой музыки (js/music.js): общий контекст, свой канал музыки (кнопка «Звук» глушит и его) и шум.
 export function audioOut() {
-  return context ? { context, master, noiseBuffer } : null;
+  return context ? { context, master: musicBus, noiseBuffer } : null;
+}
+
+export function getVolume(kind) {
+  return levels[kind];
+}
+
+// kind — "effects" или "music", value — 0…1. Сохраняется в localStorage.
+export function setVolume(kind, value) {
+  if (!(kind in levels)) return;
+  levels[kind] = Math.max(0, Math.min(1, Number(value) || 0));
+  localStorage.setItem(LEVELS_KEY, JSON.stringify(levels));
+  const bus = kind === "music" ? musicBus : effectsBus;
+  if (bus && context) bus.gain.setTargetAtTime(levels[kind], context.currentTime, 0.03);
+  levelListeners.forEach((listener) => listener(kind, levels[kind]));
+}
+
+export function onVolumeChange(listener) {
+  levelListeners.add(listener);
 }
 
 export function isSoundEnabled() {
@@ -58,9 +98,9 @@ function output(volume, pan) {
     const panner = context.createStereoPanner();
     panner.pan.value = pan;
     gain.connect(panner);
-    panner.connect(master);
+    panner.connect(effectsBus);
   } else {
-    gain.connect(master);
+    gain.connect(effectsBus);
   }
   return gain;
 }
@@ -156,6 +196,25 @@ const SOUNDS = {
     const pitch = jitter(980, 0.1);
     tone(out, { type: "square", from: pitch, to: pitch * 0.45, duration: 0.06, volume: 0.07 });
     noise(out, { duration: 0.035, volume: 0.18, filter: "bandpass", from: 3200, q: 1.4 });
+  },
+  // Пулемёт: сухой короткий треск (звучит часто, поэтому тихий и дешёвый) и вой раскрутки стволов
+  shredderShot(out) {
+    noise(out, { duration: 0.045, volume: 0.22, filter: "bandpass", from: jitter(2300, 0.15), q: 1.1 });
+    tone(out, { type: "square", from: jitter(210, 0.08), to: 90, duration: 0.04, volume: 0.07 });
+  },
+  shredderSpin(out) {
+    tone(out, { type: "sawtooth", from: 70, to: 260, duration: 0.85, volume: 0.05, attack: 0.15 });
+    tone(out, { type: "triangle", from: 140, to: 520, duration: 0.85, volume: 0.06, attack: 0.2 });
+    noise(out, { duration: 0.8, volume: 0.05, filter: "bandpass", from: 600, to: 2200, q: 2, attack: 0.2 });
+  },
+  // Дроны-помощники: «Оса» — тонкий щелчок, «Светлячок» — мягкий двойной перезвон
+  droneShot(out) {
+    tone(out, { type: "square", from: jitter(1500, 0.08), to: 700, duration: 0.05, volume: 0.045 });
+    noise(out, { duration: 0.03, volume: 0.09, filter: "highpass", from: 3500 });
+  },
+  droneHeal(out) {
+    tone(out, { type: "sine", from: 880, duration: 0.18, volume: 0.09 });
+    tone(out, { type: "sine", from: 1320, duration: 0.24, volume: 0.07, delay: 0.08 });
   },
   railCharge(out) {
     const oscillator = tone(out, { type: "sine", from: 180, to: 1100, duration: 0.8, volume: 0.16, attack: 0.25 });

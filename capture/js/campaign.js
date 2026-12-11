@@ -11,6 +11,7 @@ import {
   createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
 } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
+import { updateHelpDrones } from "./helpdrones.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
@@ -57,6 +58,7 @@ export const ENEMY_TYPES = {
   torcher: { name: "Поджигатель", hull: "light", weapon: "torch", health: 4, module: "dash" }, // быстрый, жжёт вблизи
   tesla: { name: "Разрядник", hull: "medium", weapon: "tesla", module: "shield" },             // молния по толпе, замедляет
   ricochet: { name: "Рикошетчик", hull: "light", weapon: "bouncer", module: "dash" },        // достаёт за углом в узких местах
+  gunner: { name: "Пулемётчик", hull: "heavy", weapon: "shredder", module: "shield" },  // раскручивает стволы — выманивай и бей, пока не раскрутил
   rocketTurret: { name: "Ракетная турель", hull: "heavy", weapon: "hornet", health: 6, turret: true, palette: 5 }, // резкий манёвр сбивает захват
   boss: { name: "Дредноут", hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" },
   // Пустыня
@@ -381,8 +383,9 @@ function waveReady(wave, mission) {
   }
   if (wave.on) return mission.events.has(wave.on);
   if (wave.zone) {
-    const player = game.player;
-    return player.alive && Math.hypot(player.x - wave.zone.x, player.y - wave.zone.y) < wave.zone.r;
+    // Участок открывает любой живой игрок отряда (в сети — и гость, уехавший вперёд)
+    const { x, y, r } = wave.zone;
+    return game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - x, actor.y - y) < r);
   }
   return true;
 }
@@ -1831,6 +1834,7 @@ function updateMission(dt) {
   updateStorm(dt, mission);
   mission.objective.update(dt);
   if (!mission.ending) updateSideQuests(mission, SIDE_API, dt);
+  updateHelpDrones(dt, mission);
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   game.zones = [...mission.baseZones, ...sideZones(mission)];
 

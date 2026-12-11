@@ -10,7 +10,7 @@ import { botModule } from "./modules.js";
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
 const PREFERRED_RANGE = {
   smoke: 300, tweens: 200, railgun: 480,
-  scatter: 140, mortar: 380, torch: 110, bouncer: 300, hornet: 400, tesla: 220
+  scatter: 140, mortar: 380, torch: 110, bouncer: 300, hornet: 400, tesla: 220, shredder: 320
 };
 const GUARDIAN_FLEE_DISTANCE = 125;
 
@@ -120,6 +120,8 @@ function pickPatrolSpot(actor, patrol, radius) {
 function wantsToFire(actor, weapon, target, distance) {
   if (weapon.lob) return distance > weapon.minRange && distance < weapon.range * 0.95;
   if (actor.chargeTimer > 0) return true;
+  // Пулемёт: раскрученные стволы не бросаем, пока цель рядом и видна, — иначе заново ждать раскрутки
+  if (weapon.spin && actor.spin > 0.5 && distance < weapon.range * 1.1) return hasLineOfFire(actor, target);
   const reach = weapon.flame ? 0.9 : weapon.pellets ? 0.8 : weapon.chain ? 1 : 0.95;
   return distance < weapon.range * reach + (weapon.chain ? target.radius : 0) && hasLineOfFire(actor, target);
 }

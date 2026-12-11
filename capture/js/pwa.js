@@ -1,5 +1,6 @@
 // --- ПРИЛОЖЕНИЕ: установка (PWA), офлайн-кэш, полный экран ---
 import { showToast } from "./ui.js";
+import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from "./screen.js";
 
 const installButton = document.getElementById("installButton");
 const fullscreenButton = document.getElementById("fullscreenButton");
@@ -32,19 +33,21 @@ export function bindPwa() {
     }
   });
 
-  fullscreenButton.hidden = !document.documentElement.requestFullscreen || standalone;
-  fullscreenButton.addEventListener("click", async () => {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else {
-        await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape").catch(() => {});
-      }
-    } catch (error) {
-      console.error("Не удалось переключить полноэкранный режим", error);
-    }
-  });
+  // Кнопка ⛶ на телефоне (в установленном приложении экран и так весь)
+  fullscreenButton.hidden = !canFullscreen() || standalone;
+  fullscreenButton.addEventListener("click", toggleFullscreen);
+  // Кнопка «На весь экран» рядом со «Звук» — для компьютера
+  const desktopButton = document.getElementById("fullscreenToggle");
+  if (desktopButton) {
+    desktopButton.hidden = !canFullscreen();
+    desktopButton.addEventListener("click", toggleFullscreen);
+    const label = () => {
+      desktopButton.textContent = isFullscreen() ? "Обычный экран" : "На весь экран";
+      desktopButton.title = (isFullscreen() ? "Выйти из полноэкранного режима" : "Развернуть игру на весь экран") + " (F)";
+    };
+    onFullscreenChange(label);
+    label();
+  }
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     window.addEventListener("load", () => {

@@ -5,6 +5,8 @@ import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES } from "./modules.js";
 import { castRay } from "./world.js";
+import { uiScale } from "./screen.js";
+import { HELP_DRONES } from "./helpdrones.js";
 
 const canvas = document.getElementById("battlefield");
 const ctx = canvas.getContext("2d");
@@ -57,7 +59,8 @@ export function resizeCanvas() {
   canvas.width = Math.round(width * deviceRatio);
   canvas.height = Math.round(height * deviceRatio);
   pixelRatio = canvas.height / viewH;
-  cssUnit = deviceRatio / pixelRatio;
+  // На большом мониторе мини-карта и полоса босса крупнее вместе с остальным интерфейсом
+  cssUnit = deviceRatio / pixelRatio * uiScale();
 }
 
 export function cameraView() {
@@ -1626,6 +1629,92 @@ function drawPickups() {
   }
 }
 
+// --- Дроны-помощники (js/helpdrones.js): летают над всем, видны и ночью ---
+function drawHelpDrones() {
+  if (!game.helpDrones.length && !game.beams.some((beam) => beam.heal)) return;
+  ctx.save();
+  // Лучи лечения: зелёный пунктир с бегущими штрихами
+  ctx.lineCap = "round";
+  for (const beam of game.beams) {
+    if (!beam.heal) continue;
+    const alpha = Math.max(0, beam.life / beam.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "rgba(125,255,176,.35)";
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(beam.startX, beam.startY);
+    ctx.lineTo(beam.endX, beam.endY);
+    ctx.stroke();
+    ctx.strokeStyle = "#d9ffe8";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -game.elapsed * 80;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.globalAlpha = 1;
+  for (const drone of game.helpDrones) drawHelpDrone(drone);
+  ctx.restore();
+}
+
+function drawHelpDrone(drone) {
+  const spec = HELP_DRONES[drone.kind];
+  const waiting = !drone.owner.alive;
+  const bob = Math.sin(game.elapsed * 4 + drone.slot * 1.7) * 2.5;
+  const x = drone.x;
+  const y = drone.y + bob;
+  ctx.save();
+  ctx.globalAlpha = waiting ? 0.45 : 1;
+  // Тень на земле
+  ctx.fillStyle = "rgba(0,0,0,.22)";
+  ctx.beginPath();
+  ctx.ellipse(x + 6, drone.y + 20, 12, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Четыре винта на лучах
+  const spin = game.elapsed * 40;
+  for (let arm = 0; arm < 4; arm += 1) {
+    const angle = Math.PI / 4 + arm * Math.PI / 2;
+    const rx = x + Math.cos(angle) * 12;
+    const ry = y + Math.sin(angle) * 12;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(rx, ry);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(230,240,250,.35)";
+    ctx.beginPath();
+    ctx.arc(rx, ry, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.85)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const blade = spin + arm;
+    ctx.moveTo(rx - Math.cos(blade) * 6, ry - Math.sin(blade) * 6);
+    ctx.lineTo(rx + Math.cos(blade) * 6, ry + Math.sin(blade) * 6);
+    ctx.stroke();
+  }
+  // Корпус цвета хозяина с полосой вида дрона
+  toonCircle(x, y, 8.5, drone.owner.palette ? drone.owner.palette.color : "#59baff", 2.5);
+  if (drone.kind === "medic") {
+    toonRect(x - 1.6, y - 5, 3.2, 10, 1, "#ffffff", 0);
+    toonRect(x - 5, y - 1.6, 10, 3.2, 1, "#ffffff", 0);
+  } else {
+    // Пушечка смотрит туда, куда стрелял
+    toonRect(x - 2, y - 2, 4, 4, 1.5, "#2a2f3c", 0);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(drone.aimY, drone.aimX));
+    toonRect(3, -1.8, 9, 3.6, 1.2, "#4a5162", 1.5);
+    ctx.restore();
+  }
+  // Огонёк: мигает при выстреле или лечении
+  ctx.shadowColor = spec.color;
+  ctx.shadowBlur = drone.blink > 0 ? 16 : 8;
+  toonCircle(x, y - 9, drone.blink > 0 ? 3.2 : 2.2, spec.color, 0);
+  ctx.restore();
+}
+
 // --- Танки ---
 function drawTankTracks(phase) {
   for (const top of [-23, 12]) {
@@ -1690,6 +1779,32 @@ function drawTankBarrel(actor, bodyColor) {
     toonCircle(14 - recoil, 0, 6, "#5fc8ff", 2);
     toonCircle(31 - recoil, 0, 5 + Math.sin(game.elapsed * 30) * 0.8, "#d6f6ff", 2);
     ctx.restore();
+  } else if (actor.weaponId === "shredder") {
+    // Пулемёт Гатлинга: шесть стволов по кругу; сверху видно, как они проворачиваются вокруг оси
+    const spin = actor.spin || 0;
+    const now = game.elapsed;
+    actor.barrelPhase = ((actor.barrelPhase || 0) + spin * Math.max(0, now - (actor.barrelTime ?? now)) * 34) % (Math.PI * 2);
+    actor.barrelTime = now;
+    const kick = recoil * 0.3;
+    toonRect(-1, -9, 15, 18, 4, "#3a4052");
+    const barrels = [];
+    for (let index = 0; index < 6; index += 1) {
+      const angle = actor.barrelPhase + index * Math.PI / 3;
+      barrels.push({ y: Math.sin(angle) * 5.5, depth: Math.cos(angle) });
+    }
+    barrels.sort((a, b) => a.depth - b.depth);
+    for (const barrel of barrels) {
+      const shade = barrel.depth > 0.3 ? "#8a93a6" : barrel.depth > -0.3 ? "#6a7286" : "#4b5263";
+      toonRect(10 - kick, barrel.y - 1.8, 26, 3.6, 1.6, shade, 1.5);
+    }
+    toonRect(12 - kick, -8, 4, 16, 1.5, "#2a2f3c", 0);
+    toonRect(29 - kick, -8, 4, 16, 1.5, "#2a2f3c", 0);
+    if (spin > 0.6) {
+      ctx.save();
+      ctx.globalAlpha = (spin - 0.6) * 1.2;
+      toonRect(14 - kick, -6.5, 20, 13, 3, "rgba(200,210,230,.35)", 0);
+      ctx.restore();
+    }
   } else if (actor.weaponId === "railgun") {
     toonRect(2 - recoil, -4.5, 40, 9, 3, "#3a4052");
     ctx.save();
@@ -2918,6 +3033,25 @@ function drawBullets() {
       continue;
     }
     const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
+    if (bullet.kind === "tracer") {
+      // Трассер пулемёта: тонкая длинная светящаяся черта
+      const tail = 22;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = bullet.boosted ? "rgba(255,138,92,.5)" : "rgba(255,214,120,.45)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(bullet.x - bullet.vx / speed * tail, bullet.y - bullet.vy / speed * tail);
+      ctx.lineTo(bullet.x, bullet.y);
+      ctx.stroke();
+      ctx.strokeStyle = bullet.boosted ? "#ffd2bd" : "#fff4cf";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bullet.x - bullet.vx / speed * tail * 0.6, bullet.y - bullet.vy / speed * tail * 0.6);
+      ctx.lineTo(bullet.x, bullet.y);
+      ctx.stroke();
+      ctx.lineCap = "butt";
+      continue;
+    }
     const tailX = bullet.x - bullet.vx / speed * bullet.radius * 3;
     const tailY = bullet.y - bullet.vy / speed * bullet.radius * 3;
     ctx.lineCap = "round";
@@ -2936,6 +3070,7 @@ function drawBeams() {
   ctx.save();
   ctx.lineCap = "round";
   for (const beam of game.beams) {
+    if (beam.heal) continue; // луч лечения рисуется вместе с дронами, поверх всего
     const alpha = Math.max(0, beam.life / beam.maxLife);
     ctx.globalAlpha = alpha;
     if (beam.points) {
@@ -3769,6 +3904,7 @@ export function draw() {
   if (festive()) drawGarlands(camera);
   drawNight(camera);
   drawBulbs();
+  drawHelpDrones();
   drawActorLabels();
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);

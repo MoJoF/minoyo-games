@@ -109,9 +109,20 @@ function stepSelect(select, step) {
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+// Ползунок (громкость): влево/вправо — на шаг.
+function stepRange(input, step) {
+  const value = Math.max(Number(input.min), Math.min(Number(input.max), Number(input.value) + step * Number(input.step || 1)));
+  if (String(value) === input.value) return;
+  input.value = String(value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 function navigate(dx, dy) {
   const current = document.activeElement;
-  if (dx && current instanceof HTMLSelectElement && focusables().includes(current)) stepSelect(current, dx);
+  const focused = focusables().includes(current);
+  if (dx && focused && current instanceof HTMLSelectElement) stepSelect(current, dx);
+  else if (dx && focused && current instanceof HTMLInputElement && current.type === "range") stepRange(current, dx);
   else moveFocus(dx, dy);
 }
 

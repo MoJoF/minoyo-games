@@ -1,6 +1,6 @@
 // --- ПОЛИГОН: проверка пушек (?debug=weapons) ---
 // Отдельная карта с мишенями: тир на 300/500/700, толпа, мишени за стеной, коридор для рикошета,
-// бегающие мишени и ящики. Пушку меняют клавишами 1–9 (Q/E — соседняя) или кнопками на панели.
+// бегающие мишени и ящики. Пушку меняют клавишами 1–0 (Q/E — соседняя) или кнопками на панели.
 // Мишени не стреляют и через 1.5 с встают на место. Счётчик показывает урон в секунду за последние 10 с.
 import { COVER_MAX_HEALTH, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
@@ -199,7 +199,7 @@ export function startRange(settings) {
   showPanel();
   renderScoreboard();
   setStatus("");
-  announce("Полигон: стреляй по мишеням, пушки — 1–9");
+  announce("Полигон: стреляй по мишеням, пушки — 1–0");
   updateHud();
 }
 
@@ -320,7 +320,7 @@ function renderPanel() {
   });
   const hint = document.createElement("span");
   hint.className = "range-hint";
-  hint.textContent = "1–9 — пушка · Q/E — соседняя · Пробел — модуль · Esc — выход";
+  hint.textContent = "1–0 — пушка · Q/E — соседняя · Пробел — модуль · Esc — выход";
   tools.append(reset, hint);
   panel.replaceChildren(title, list, modules, about, tools);
 }
@@ -337,7 +337,9 @@ function onKey(event) {
   const target = event.target;
   if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
   const key = event.key.toLowerCase();
-  if (/^[1-9]$/.test(key) && Number(key) <= ALL_WEAPON_IDS.length) selectWeapon(Number(key) - 1);
+  // 1–0 — первые девять пушек, 0 — десятая
+  const slot = key === "0" ? 10 : Number(key);
+  if (/^[0-9]$/.test(key) && slot <= ALL_WEAPON_IDS.length) selectWeapon(slot - 1);
   else if (key === "q" || key === "й") selectWeapon(range.weaponIndex - 1);
   else if (key === "e" || key === "у") selectWeapon(range.weaponIndex + 1);
   else if (key === "t" || key === "е") resetTargets();

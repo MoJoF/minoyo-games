@@ -39,8 +39,9 @@ a {
   text-decoration: none;
 }
 
+/* --ui — масштаб интерфейса (js/screen.js): 1 на обычном экране, до 2 на большом мониторе. */
 .page {
-  width: min(1120px, calc(100% - 32px));
+  width: min(calc(1120px * var(--ui, 1)), calc(100% - 32px));
   margin: 0 auto;
   padding: 18px 0 28px;
 }
@@ -231,7 +232,7 @@ a:focus-visible {
   position: relative;
   overflow: hidden;
   width: 100%;
-  height: clamp(360px, calc(100dvh - 312px), 1000px);
+  height: clamp(360px, calc(100dvh - 312px * var(--ui, 1)), calc(1000px * var(--ui, 1)));
   margin: 0 auto;
   background: transparent;
   line-height: 0;
@@ -387,6 +388,94 @@ a:focus-visible {
   color: #f0f5f8;
   font: inherit;
   font-size: 15px;
+}
+
+/* Громкость: эффекты и музыка отдельно (меню и пауза) */
+.audio-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 6px 14px;
+  margin: 12px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(193, 214, 230, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.audio-settings[hidden] {
+  display: none;
+}
+
+.audio-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: #e2eaf1;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.audio-row output {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.audio-row input[type="range"] {
+  --fill: 100%;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.audio-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--blue) var(--fill), rgba(193, 214, 230, 0.18) var(--fill));
+}
+
+.audio-row input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(193, 214, 230, 0.18);
+}
+
+.audio-row input[type="range"]::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--blue);
+}
+
+.audio-row input[type="range"]::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border: 2px solid #0b1018;
+  border-radius: 50%;
+  background: #f0f5f8;
+  -webkit-appearance: none;
+}
+
+.audio-row input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #0b1018;
+  border-radius: 50%;
+  background: #f0f5f8;
+}
+
+.audio-row input[type="range"]:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .dialog-buttons {
@@ -1908,5 +1997,91 @@ kbd {
   .range-about,
   .range-hint {
     display: none;
+  }
+}
+
+/* --- Большой монитор: всё, кроме самого холста, увеличивается вместе с --ui (холст масштабирует render.js) --- */
+.topbar,
+.game-heading,
+.scoreboard,
+.controls,
+.overlay .dialog,
+.game-toast,
+.range-panel {
+  zoom: var(--ui, 1);
+}
+
+/* Кнопка «На весь экран» нужна только с мышью; на телефоне есть ⛶ в углу поля */
+@media (pointer: coarse) {
+  .fullscreen-toggle {
+    display: none;
+  }
+}
+
+/* --- Во весь экран на компьютере: поле на весь экран, шапка и подсказки убраны, кнопки — в правом верхнем углу --- */
+.is-fullscreen body {
+  overflow: hidden;
+}
+
+.is-fullscreen .page {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  flex-direction: column;
+  padding: 0;
+}
+
+.is-fullscreen .topbar,
+.is-fullscreen .controls,
+.is-fullscreen .game-heading > div:first-child {
+  display: none;
+}
+
+.is-fullscreen main {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.is-fullscreen .game-heading {
+  position: fixed;
+  top: 12px;
+  right: 14px;
+  z-index: 5;
+  margin: 0;
+}
+
+.is-fullscreen .game-actions .button {
+  background: rgba(17, 26, 36, 0.85);
+}
+
+.is-fullscreen .game-panel {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Справа от счёта — место под кнопки (они в том же ряду, поверх) */
+.is-fullscreen .scoreboard {
+  min-height: 62px;
+  padding-right: 470px;
+}
+
+.is-fullscreen .canvas-wrap {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+@media (max-width: 1000px) {
+  .is-fullscreen .scoreboard {
+    padding-right: 18px;
+    padding-top: 58px;
   }
 }

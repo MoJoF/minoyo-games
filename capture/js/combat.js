@@ -23,6 +23,7 @@ export function applyControls(actor, dt) {
   let speed = actor.baseSpeed;
   if (actor.buffs.speed > 0) speed *= 1.35;
   if (actor.chargeTimer > 0) speed *= weapon.chargeMoveMultiplier || 1;
+  if (weapon.spin && actor.spin > 0) speed *= 1 - (1 - weapon.spinMoveMultiplier) * actor.spin;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   const moveLength = Math.hypot(controls.moveX, controls.moveY);
   const beforeX = actor.x;
@@ -69,7 +70,8 @@ function updateWeapon(actor, dt) {
     return;
   }
   if (controls.reload) startReload(actor);
-  if (controls.fire && actor.shotTimer === 0 && actor.reloadTimer === 0 && actor.ammo > 0) {
+  if (weapon.spin) updateSpin(actor, weapon, dt);
+  if (controls.fire && actor.shotTimer === 0 && actor.reloadTimer === 0 && actor.ammo > 0 && !(weapon.spin && actor.spin < weapon.spinFire)) {
     if (weapon.beam) {
       actor.chargeTimer = weapon.charge;
       playSound("railCharge", actor);
@@ -84,6 +86,21 @@ function updateWeapon(actor, dt) {
   if (actor.ammo === 0) startReload(actor);
 }
 
+// Пулемёт Гатлинга: пока держишь огонь, стволы раскручиваются; отпустил или меняешь ленту — останавливаются.
+function updateSpin(actor, weapon, dt) {
+  const want = actor.controls.fire && actor.reloadTimer === 0 && actor.ammo > 0;
+  const before = actor.spin || 0;
+  actor.spin = Math.max(0, Math.min(1, before + (want ? dt / weapon.spinUp : -dt / weapon.spinDown)));
+  if (want && before < 0.05) playSound("shredderSpin", actor);
+}
+
+// Пауза между выстрелами: у пулемёта зависит от раскрутки стволов.
+function shotInterval(weapon, actor) {
+  if (!weapon.spin) return weapon.interval;
+  const k = Math.max(0, Math.min(1, (actor.spin - weapon.spinFire) / (1 - weapon.spinFire)));
+  return weapon.interval + (weapon.fastInterval - weapon.interval) * k;
+}
+
 function damageMultiplier(actor) {
   return actor.buffs.damage > 0 ? 2 : 1;
 }
@@ -91,7 +108,9 @@ function damageMultiplier(actor) {
 function afterShot(actor) {
   const weapon = weaponOf(actor);
   actor.ammo -= 1;
-  actor.shotTimer = weapon.interval + (actor.isBot ? actor.ai.fireDelay * (0.5 + Math.random()) : 0);
+  // Задержка бота нужна, чтобы он не стрелял идеально; пулемёту хватит её малой доли, иначе он не раскрутится.
+  const botDelay = actor.isBot ? actor.ai.fireDelay * (0.5 + Math.random()) * (weapon.spin ? 0.12 : 1) : 0;
+  actor.shotTimer = shotInterval(weapon, actor) + botDelay;
   actor.recoil = 1;
   if (actor.invulnerable > 0) actor.invulnerable = 0;
 }
@@ -147,6 +166,7 @@ function fireProjectile(actor) {
         maxRange: weapon.range
       };
       if (weapon.pellets) bullet.kind = "pellet";
+      if (weapon.tracer) bullet.kind = "tracer";
       if (weapon.falloff) bullet.falloff = weapon.falloff;
       if (weapon.bounces) Object.assign(bullet, {
         kind: "bouncer", bounces: weapon.bounces, bounceBonus: weapon.bounceBonus * multiplier, selfDamage: weapon.selfDamage
@@ -158,10 +178,10 @@ function fireProjectile(actor) {
       game.bullets.push(bullet);
     }
   }
-  muzzleFlash(x, y, baseAngle, weapon.twin ? 0.7 : weapon.pellets ? 1.4 : 1);
+  muzzleFlash(x, y, baseAngle, weapon.twin ? 0.7 : weapon.tracer ? 0.55 : weapon.pellets ? 1.4 : 1);
   afterShot(actor);
   playSound(weapon.sound, actor);
-  if (actor === game.player) shakeScreen(weapon.twin ? 1.5 : weapon.pellets || weapon.lob ? 5 : 3);
+  if (actor === game.player) shakeScreen(weapon.twin ? 1.5 : weapon.tracer ? 0.8 : weapon.pellets || weapon.lob ? 5 : 3);
 }
 
 // --- Огнемёт: каждый тик бьёт всех врагов в конусе, кого видно, и поджигает ---
@@ -603,6 +623,7 @@ export function killActor(victim, attacker) {
   victim.alive = false;
   victim.health = 0;
   victim.chargeTimer = 0;
+  victim.spin = 0;
   victim.shieldTimer = 0;
   victim.shieldHp = 0;
   victim.dashTimer = 0;
@@ -682,6 +703,7 @@ export function respawnActor(actor) {
   actor.ammo = weapon.magazine;
   actor.reloadTimer = 0;
   actor.chargeTimer = 0;
+  actor.spin = 0;
   actor.shotTimer = 0.5;
   actor.invulnerable = INVULNERABLE_AFTER_RESPAWN;
   actor.lastDamageAt = game.elapsed;

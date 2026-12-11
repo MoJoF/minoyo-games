@@ -36,6 +36,7 @@ export const game = {
   zones: [], // круги-цели на земле
   markers: [], // стрелки у края экрана
   sideItems: [], // вещи доп. заданий на земле: [вид, x, y]
+  helpDrones: [], // дроны-помощники игроков (js/helpdrones.js)
   boss: null
 };
 
@@ -54,6 +55,7 @@ export function resetGameState() {
     mines: [],
     storm: 0,
     beams: [],
+    helpDrones: [],
     effects: [],
     flags: [],
     points: [],

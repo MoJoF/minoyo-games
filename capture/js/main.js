@@ -6,6 +6,7 @@ import { isMissionUnlocked, startMission } from "./campaign.js";
 import { draw, resizeCanvas, updateTankVisuals } from "./render.js";
 import { bindInput, readControls, releaseAllInput } from "./input.js";
 import { bindPwa } from "./pwa.js";
+import { onFullscreenChange, toggleFullscreen, updateUiScale } from "./screen.js";
 import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled } from "./sound.js";
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
@@ -288,9 +289,16 @@ bindInput({
     else if (overlayState() === "mission-story") closeMissionStory();
   },
   onToggleSound: toggleSound,
+  onFullscreen: toggleFullscreen,
   onFirstGesture: initAudio
 });
 bindPwa();
+
+// Вышли из полноэкранного режима клавишей Esc браузера посреди боя — ставим паузу (Esc и так значит «пауза»).
+onFullscreenChange((fullscreen, byRequest) => {
+  resizeCanvas();
+  if (!fullscreen && !byRequest && game.phase === "running" && !inNetMatch()) togglePause();
+});
 
 let padAnnounced = false;
 bindGamepad({
@@ -323,8 +331,12 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && game.phase === "running" && !inNetMatch()) togglePause();
 });
 
-window.addEventListener("resize", resizeCanvas);
-window.addEventListener("orientationchange", resizeCanvas);
+function onScreenResize() {
+  updateUiScale();
+  resizeCanvas();
+}
+window.addEventListener("resize", onScreenResize);
+window.addEventListener("orientationchange", onScreenResize);
 if (window.ResizeObserver) {
   const observer = new ResizeObserver(() => resizeCanvas());
   observer.observe(canvasWrap);

@@ -11,6 +11,7 @@ import { createActor } from "./match.js";
 import { saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
+import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
 import { MODULES, dashMove } from "./modules.js";
 import { saveRelic, saveSideDone } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
@@ -33,7 +34,7 @@ const ACTOR_BYTES = 18; // + модуль: флаги (щит, рывок, ре�
 const BULLET_BYTES = 11;
 const SHELL_EXTRA_BYTES = 5; // мина: точка падения и сколько пролетела
 // Вид снаряда в снимке: младшие 3 бита — вид, 8 — отскочил, 16 — ракета захватила цель.
-const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer"];
+const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer", "tracer"];
 const HOT_KIND = 1;
 
 export const session = {
@@ -199,7 +200,9 @@ function encodeHot() {
     view.setUint8(at, clamp(actor.ammo || 0, 0, 255)); at += 1;
     view.setUint8(at, clamp(round((actor.reloadTimer || 0) * 20), 0, 255)); at += 1;
     view.setUint8(at, Number.isFinite(actor.respawnTimer) ? clamp(round(actor.respawnTimer * 10), 0, 254) : 255); at += 1;
-    view.setUint8(at, clamp(round((actor.chargeTimer || 0) * 100), 0, 255)); at += 1;
+    // Байт заряда: у рельсы — время заряда, у пулемёта — раскрутка стволов (0…1)
+    const spinning = weaponOf(actor).spin;
+    view.setUint8(at, clamp(round((spinning ? actor.spin || 0 : actor.chargeTimer || 0) * 100), 0, 255)); at += 1;
     let moduleFlags = clamp(round((actor.shieldHp || 0) * 10), 0, 31) << 3;
     if (actor.shieldTimer > 0) moduleFlags |= 1;
     if (actor.dashTimer > 0) moduleFlags |= 2;
@@ -240,6 +243,7 @@ function buildCold() {
     zones: game.zones,
     markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label, ...(marker.side ? { side: 1 } : {}) })),
     side: game.sideItems,
+    drones: helpDroneList(),
     scores: game.scores,
     time: Number.isFinite(game.timeLeft) ? Math.ceil(game.timeLeft) : null,
     chips: game.modeDef && game.modeDef.hudChips ? game.modeDef.hudChips() : null,
@@ -444,7 +448,12 @@ function decodeHot(bytes) {
     actor.ammo = ammo;
     actor.reloadTimer = reload;
     actor.respawnTimer = respawnByte === 255 ? Infinity : respawnByte / 10;
-    actor.chargeTimer = charge;
+    if (weaponOf(actor).spin) {
+      actor.spin = charge;
+      actor.chargeTimer = 0;
+    } else {
+      actor.chargeTimer = charge;
+    }
     actor.shieldTimer = moduleFlags & 1 ? 1 : 0;
     actor.shieldHp = (moduleFlags >> 3) / 10;
     actor.repairTimer = moduleFlags & 4 ? 1 : 0;
@@ -525,6 +534,7 @@ function applyCold(cold) {
   game.zones = cold.zones || [];
   game.markers = cold.markers || [];
   game.sideItems = cold.side || [];
+  applyHelpDroneList(cold.drones, guest.byId);
   game.storm = cold.storm || 0;
   if (Array.isArray(cold.walls)) {
     // Стены зданий как у хоста: форт и генераторы появляются посреди боя, взорванные — исчезают.
@@ -668,6 +678,7 @@ function predictOwn(actor, controls, dt) {
   let speed = actor.baseSpeed;
   if (actor.buffs.speed > 0) speed *= 1.35;
   if (actor.chargeTimer > 0) speed *= weapon.chargeMoveMultiplier || 1;
+  if (weapon.spin && actor.spin > 0) speed *= 1 - (1 - weapon.spinMoveMultiplier) * actor.spin;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   const length = Math.hypot(controls.moveX, controls.moveY);
   const module = MODULES[actor.moduleId];
@@ -744,6 +755,7 @@ export function updateGuest(dt, controls) {
   }
   for (const beam of game.beams) beam.life -= dt;
   game.beams = game.beams.filter((beam) => beam.life > 0);
+  moveHelpDrones(dt);
   if (game.guardian && game.guardian.hitFlash > 0) game.guardian.hitFlash -= dt;
   if (Number.isFinite(game.timeLeft) && game.phase === "running") game.timeLeft = Math.max(0, game.timeLeft - dt);
   if (game.announceTimer > 0) {

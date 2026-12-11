@@ -19,6 +19,7 @@ import { game } from "./state.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 import { pickupBurst } from "./effects.js";
+import { grantHelpDrone } from "./helpdrones.js";
 
 const SIDE_KEY = "capture.side";
 const RELIC_KEY = "capture.relics";
@@ -34,7 +35,9 @@ export const REWARD_TEXT = {
   heal: "отряд починен",
   ally: "союзник в отряде",
   damage: "двойной урон на " + DAMAGE_REWARD + " с",
-  radar: "все задания и находка на карте"
+  radar: "все задания и находка на карте",
+  droneMedic: "ремонтный дрон «Светлячок» каждому",
+  droneGunner: "боевой дрон «Оса» каждому"
 };
 
 // --- Прогресс: какие задания уже сделаны (по миссиям) ---
@@ -271,6 +274,10 @@ function applyReward(mission, spec) {
     }
   } else if (spec.reward === "damage") {
     for (const actor of game.actors) if (actor.human && actor.alive) actor.buffs.damage = DAMAGE_REWARD;
+  } else if (spec.reward === "droneMedic") {
+    grantHelpDrone(mission, "medic");
+  } else if (spec.reward === "droneGunner") {
+    grantHelpDrone(mission, "gunner");
   } else if (spec.reward === "radar") {
     // Радар: все задания открыты, находка мира — тоже с меткой
     for (const quest of mission.side) {

@@ -10,6 +10,7 @@ import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from
 import { loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
 import { worldQuestProgress } from "./worldquests.js";
 import * as net from "./net.js";
+import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
@@ -63,8 +64,35 @@ export const dom = {
   touchPauseButton: $("touchPauseButton"),
   gameStatus: $("gameStatus"),
   scoreChips: $("scoreChips"),
-  toast: $("gameToast")
+  toast: $("gameToast"),
+  audioSettings: $("audioSettings"),
+  effectsVolume: $("effectsVolume"),
+  effectsVolumeValue: $("effectsVolumeValue"),
+  musicVolume: $("musicVolume"),
+  musicVolumeValue: $("musicVolumeValue")
 };
+
+// --- Громкость эффектов и музыки (в меню и на паузе) ---
+const VOLUME_SLIDERS = [
+  ["effects", "effectsVolume", "effectsVolumeValue"],
+  ["music", "musicVolume", "musicVolumeValue"]
+];
+
+function showVolume(kind, value) {
+  const [, input, output] = VOLUME_SLIDERS.find(([name]) => name === kind);
+  const percent = Math.round(value * 100);
+  dom[input].value = String(percent);
+  dom[output].textContent = percent ? percent + "%" : "выкл";
+  dom[input].style.setProperty("--fill", percent + "%");
+}
+
+function initVolumeSliders() {
+  for (const [kind, input] of VOLUME_SLIDERS) {
+    showVolume(kind, getVolume(kind));
+    dom[input].addEventListener("input", () => setVolume(kind, Number(dom[input].value) / 100));
+  }
+  onVolumeChange(showVolume);
+}
 
 const SETTINGS_KEY = "capture.settings";
 let toastTimer = 0;
@@ -187,6 +215,7 @@ function refreshMenuDetails(preferredLineup) {
 }
 
 export function initMenu() {
+  initVolumeSliders();
   fillSelect(dom.modeSelect, MODE_IDS.map((id) => [id, MODES[id].label]));
   fillSelect(dom.hullSelect, HULL_IDS.map((id) => [id, HULLS[id].label]));
   fillSelect(dom.weaponSelect, WEAPON_IDS.map((id) => [id, WEAPONS[id].label]));
@@ -908,6 +937,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.missionStars.hidden = kind !== "mission-result";
   dom.missionStory.hidden = kind !== "mission-story";
   dom.missionAfter.hidden = true;
+  dom.audioSettings.hidden = kind !== "menu" && kind !== "pause";
   dom.retryButton.hidden = true;
   dom.primaryButton.textContent = primary;
   dom.secondaryButton.hidden = !secondary;

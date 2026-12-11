@@ -37,7 +37,7 @@ let movePointerId = null;
 let aimPointerId = null;
 let moveOrigin = null;
 let aimOrigin = null;
-let handlers = { onPause() {}, onToggleSound() {}, onFirstGesture() {} };
+let handlers = { onPause() {}, onToggleSound() {}, onFullscreen() {}, onFirstGesture() {} };
 
 const normalizeAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -183,9 +183,12 @@ export function bindInput(nextHandlers) {
 
   window.addEventListener("keydown", (event) => {
     const target = event.target;
-    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+    // На ползунке громкости стрелки двигают ползунок, но Esc и M работают как обычно.
+    const slider = target instanceof HTMLInputElement && target.type === "range";
+    if (!slider && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement)) return;
     const key = event.key.toLowerCase();
     if (MOVE_KEYS[key]) {
+      if (slider) return;
       event.preventDefault();
       input.keys.add(key);
     } else if (key === "r" || key === "к") {
@@ -196,6 +199,8 @@ export function bindInput(nextHandlers) {
       if (!event.repeat) input.moduleRequested = true;
     } else if (key === "m" || key === "ь") {
       handlers.onToggleSound();
+    } else if ((key === "f" || key === "а") && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      handlers.onFullscreen();
     } else if (key === "escape" || key === "p" || key === "з") {
       handlers.onPause();
     }
