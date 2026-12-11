@@ -1,10 +1,11 @@
-# Игровые серверы на VPS: Supermarket Paradise + Арканоид за одним Caddy (HTTPS).
+# Игровые серверы на VPS: Supermarket Paradise, Арканоид и The Capture за одним Caddy (HTTPS).
 # Запуск из этой папки:
 #   cp .env.example .env
 #   docker compose up -d --build
 #
 #   wss://market.aurora-friend.store/             → Supermarket Paradise (game:8081)
 #   wss://market.aurora-friend.store/arkanoid/ws  → Арканоид (arkanoid:8082)
+#   wss://market.aurora-friend.store/capture/ws   → The Capture (capture:8083)
 #
 # Имя проекта прежнее — supermarket-paradise: тома с сертификатами Caddy и снимками
 # магазинов (supermarket-paradise_caddy-data, supermarket-paradise_game-data) остаются.
@@ -48,12 +49,33 @@ services:
     pids_limit: 64
     logging: *logging
 
+  capture:
+    build: ./capture
+    image: capture-server
+    restart: unless-stopped
+    environment:
+      PORT: '8083'
+      RUST_LOG: info
+      # Формат свой: адреса через запятую, «*.домен» — все поддомены, «http://localhost:*» — любой порт.
+      ALLOWED_ORIGINS: ${CAPTURE_ORIGINS:-https://minoyo-games.pages.dev,*.minoyo-games.pages.dev}
+    # Без TLS: шифрование делает Caddy. Порт наружу не открыт.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    # Сервер прощается с игроками и закрывает соединения сам.
+    stop_grace_period: 10s
+    logging: *logging
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
       - game
       - arkanoid
+      - capture
     ports:
       - '80:80'
       - '443:443'

@@ -1,0 +1,19 @@
+[package]
+name = "capture-server"
+version = "1.0.0"
+edition = "2021"
+description = "Комнаты, лобби и пересылка сообщений для сетевой игры The Capture"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+lto = "thin"   # полная LTO на VPS с 1 ГБ памяти может не влезть
+strip = true

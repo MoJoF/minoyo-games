@@ -8,6 +8,7 @@
 | `caddy`    | —              | HTTPS на 80/443, сертификат Let's Encrypt сам   |
 | `game`     | `supermarket/` | `wss://market.aurora-friend.store/`             |
 | `arkanoid` | `arkanoid/`    | `wss://market.aurora-friend.store/arkanoid/ws`  |
+| `capture`  | `capture/`     | `wss://market.aurora-friend.store/capture/ws`   |
 
 Наружу открыты только порты 80 и 443 (Caddy). Серверы игр доступны только через него.
 
@@ -18,7 +19,7 @@ git clone https://github.com/MoJoF/minoyo-games.git
 cd minoyo-games/server
 cp .env.example .env        # при необходимости поправить
 docker compose up -d --build
-docker compose ps           # game и arkanoid — healthy, caddy — Up
+docker compose ps           # game, arkanoid и capture — healthy, caddy — Up
 ```
 
 ### Переход со старой выкладки Supermarket
@@ -48,10 +49,11 @@ sh ~/minoyo-games/server/update.sh ab51399    # откат на коммит
 ## Полезные команды
 
 ```sh
-docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, caddy)
+docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, caddy)
 docker compose restart game
 docker compose ps
 curl https://market.aurora-friend.store/arkanoid/   # arkanoid-server ok: rooms …, connections …
+curl https://market.aurora-friend.store/capture/    # capture-server ok: rooms …, players …, connections …
 ```
 
 ## Резервные копии магазинов
@@ -70,6 +72,7 @@ curl https://market.aurora-friend.store/arkanoid/   # arkanoid-server ok: rooms 
 | `DOMAIN`           | Caddy       | Домен сервера                                    |
 | `ALLOWED_ORIGINS`  | Supermarket | Сайты, с которых можно подключаться              |
 | `ARKANOID_ORIGINS` | Арканоид    | То же для арканоида; `*.домен` — все поддомены   |
+| `CAPTURE_ORIGINS`  | The Capture | То же для Capture; `http://localhost:*` — любой порт |
 
 ## Новый сервер игры
 

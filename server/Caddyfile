@@ -6,6 +6,11 @@
 		reverse_proxy arkanoid:8082
 	}
 
+	# The Capture: /capture/ws → capture:8083/ws
+	handle_path /capture/* {
+		reverse_proxy capture:8083
+	}
+
 	# Всё остальное — Supermarket Paradise
 	handle {
 		reverse_proxy game:8081
