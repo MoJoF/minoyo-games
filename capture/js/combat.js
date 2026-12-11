@@ -5,7 +5,7 @@ import {
 } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
-import { castRay, isBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
+import { castRay, isBlocked, isShotBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 import { explosion, floatText, muzzleFlash, pickupBurst, shakeScreen, sparks } from "./effects.js";
@@ -100,7 +100,7 @@ function fireProjectile(actor) {
   const tip = actor.radius + 14 * actor.scale;
   const x = actor.x + actor.aimX * tip - actor.aimY * side;
   const y = actor.y + actor.aimY * tip + actor.aimX * side;
-  if (isBlocked(x, y, 1)) {
+  if (isShotBlocked(x, y, 1)) {
     afterShot(actor);
     sparks(x, y, "#ffe3a0", 3);
     return;
@@ -231,7 +231,7 @@ export function updateBullets(dt) {
         hit = true;
         break;
       }
-      const obstacle = getObstacleCollision(bullet.x, bullet.y, 2);
+      const obstacle = getObstacleCollision(bullet.x, bullet.y, 2, true);
       if (obstacle) {
         damageCover(obstacle, bullet.coverDamage, bullet.x, bullet.y, bullet.owner, bullet.team);
         hit = true;

@@ -8,7 +8,7 @@ import { bindPwa } from "./pwa.js";
 import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled } from "./sound.js";
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
-  showMenu, showPause, updateHud
+  showMenu, showPause, updateHud, closeMissionStory
 } from "./ui.js";
 import { updateEffects } from "./effects.js";
 
@@ -96,7 +96,8 @@ dom.retryButton.addEventListener("click", () => {
 });
 dom.secondaryButton.addEventListener("click", () => {
   playSound("click");
-  backToMenu();
+  if (overlayState() === "mission-story") closeMissionStory();
+  else backToMenu();
 });
 dom.pauseButton.addEventListener("click", togglePause);
 dom.touchPauseButton.addEventListener("click", togglePause);
@@ -112,6 +113,7 @@ updateSoundButtons(isSoundEnabled());
 bindInput({
   onPause: () => {
     if (game.phase === "running" || game.phase === "paused") togglePause();
+    else if (overlayState() === "mission-story") closeMissionStory();
   },
   onToggleSound: toggleSound,
   onFirstGesture: initAudio

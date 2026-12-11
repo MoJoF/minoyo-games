@@ -188,7 +188,9 @@ function buildGround() {
     g.ellipse(x, y, 3 + random() * 5, 2 + random() * 3, random() * Math.PI, 0, Math.PI * 2);
     g.fill();
   }
+  drawRivers(g, map);
   drawRoads(g, map);
+  drawBridges(g, map);
   drawDecor(g, map);
   const showBases = game.modeDef.teamBased || game.modeDef.id === "flags4";
   if (showBases) {
@@ -240,6 +242,87 @@ function drawRoads(g, map) {
     }
   }
   g.setLineDash([]);
+}
+
+// Реки: берег, вода, светлая середина и рябь. Танки по воде не ездят, снаряды перелетают.
+function strokePath(g, path) {
+  g.beginPath();
+  path.forEach((point, index) => (index ? g.lineTo(point.x, point.y) : g.moveTo(point.x, point.y)));
+  g.stroke();
+}
+
+function drawRivers(g, map) {
+  if (!map.rivers) return;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  for (const river of map.rivers) {
+    g.strokeStyle = "#6d5a3a";
+    g.lineWidth = river.width + 22;
+    strokePath(g, river.path);
+    g.strokeStyle = "#2c6f9a";
+    g.lineWidth = river.width;
+    strokePath(g, river.path);
+    g.strokeStyle = "rgba(120,196,236,.32)";
+    g.lineWidth = river.width * 0.45;
+    strokePath(g, river.path);
+    g.setLineDash([26, 40]);
+    g.strokeStyle = "rgba(225,245,255,.35)";
+    g.lineWidth = 3;
+    for (const side of [-0.22, 0.18]) {
+      g.beginPath();
+      river.path.forEach((point, index) => {
+        const next = river.path[Math.min(index + 1, river.path.length - 1)];
+        const previous = river.path[Math.max(index - 1, 0)];
+        const dx = next.x - previous.x;
+        const dy = next.y - previous.y;
+        const length = Math.hypot(dx, dy) || 1;
+        const x = point.x - dy / length * river.width * side;
+        const y = point.y + dx / length * river.width * side;
+        if (index) g.lineTo(x, y);
+        else g.moveTo(x, y);
+      });
+      g.stroke();
+    }
+    g.setLineDash([]);
+  }
+}
+
+// Мост: настил из досок поперёк реки и перила по краям.
+function drawBridges(g, map) {
+  if (!map.bridges) return;
+  for (const bridge of map.bridges) {
+    const half = bridge.length / 2;
+    const side = bridge.span / 2;
+    g.save();
+    g.translate(bridge.x, bridge.y);
+    g.rotate(bridge.angle);
+    g.fillStyle = "rgba(0,0,0,.3)";
+    g.fillRect(-half + 6, -side + 8, bridge.length, bridge.span);
+    g.fillStyle = "#a57a48";
+    g.fillRect(-half, -side, bridge.length, bridge.span);
+    g.strokeStyle = "rgba(70,44,20,.55)";
+    g.lineWidth = 2;
+    for (let x = -half + 14; x < half; x += 14) {
+      g.beginPath();
+      g.moveTo(x, -side);
+      g.lineTo(x, side);
+      g.stroke();
+    }
+    for (const y of [-side, side - 10]) {
+      g.fillStyle = "#6b4a2a";
+      g.fillRect(-half, y, bridge.length, 10);
+      g.fillStyle = "rgba(255,220,170,.3)";
+      g.fillRect(-half, y, bridge.length, 3);
+      for (let x = -half; x <= half - 12; x += 36) {
+        g.fillStyle = "#4e3520";
+        g.fillRect(x, y - 3, 12, 16);
+      }
+    }
+    g.strokeStyle = TOON_OUTLINE;
+    g.lineWidth = 3;
+    g.strokeRect(-half, -side, bridge.length, bridge.span);
+    g.restore();
+  }
 }
 
 function drawDecor(g, map) {
@@ -364,6 +447,53 @@ function drawLog(obstacle) {
   ctx.stroke();
 }
 
+// Деревенский дом: стены, двускатная крыша с коньком и труба.
+function drawHouse(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const tone = obstacle.tone || 0;
+  const roof = tone < 0.34 ? "#b5523f" : tone < 0.67 ? "#5d7396" : "#7c6a4a";
+  const roofDark = tone < 0.34 ? "#8e3d30" : tone < 0.67 ? "#465a78" : "#5f5036";
+  ctx.fillStyle = "rgba(0,0,0,.32)";
+  ctx.fillRect(x + 7, y + 10, w, h);
+  toonRect(x, y, w, h, 4, "#d8c49a");
+  const inset = 5;
+  const horizontal = w >= h;
+  ctx.fillStyle = roof;
+  ctx.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
+  ctx.fillStyle = roofDark;
+  if (horizontal) ctx.fillRect(x + inset, y + h / 2, w - inset * 2, h / 2 - inset);
+  else ctx.fillRect(x + w / 2, y + inset, w / 2 - inset, h - inset * 2);
+  ctx.strokeStyle = "rgba(0,0,0,.25)";
+  ctx.lineWidth = 1.5;
+  const length = horizontal ? h : w;
+  for (let offset = inset + 9; offset < length - inset; offset += 9) {
+    ctx.beginPath();
+    if (horizontal) {
+      ctx.moveTo(x + inset, y + offset);
+      ctx.lineTo(x + w - inset, y + offset);
+    } else {
+      ctx.moveTo(x + offset, y + inset);
+      ctx.lineTo(x + offset, y + h - inset);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#f1e3c4";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  if (horizontal) {
+    ctx.moveTo(x + inset, y + h / 2);
+    ctx.lineTo(x + w - inset, y + h / 2);
+  } else {
+    ctx.moveTo(x + w / 2, y + inset);
+    ctx.lineTo(x + w / 2, y + h - inset);
+  }
+  ctx.stroke();
+  toonRect(x + w * 0.72, y + h * 0.16, 12, 12, 2, "#8b8f96", 2.5);
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
+}
+
 function drawCrate(obstacle) {
   const { x, y, w, h } = obstacle;
   const ratio = obstacle.health / COVER_MAX_HEALTH;
@@ -404,7 +534,11 @@ function drawWalls(camera) {
   const trees = [];
   for (const obstacle of game.obstacles) {
     if (obstacle.x > right || obstacle.y > bottom || obstacle.x + obstacle.w < left || obstacle.y + obstacle.h < top) continue;
-    if (obstacle.owner) continue;
+    if (obstacle.owner || obstacle.kind === "water") continue;
+    if (obstacle.kind === "house") {
+      drawHouse(obstacle);
+      continue;
+    }
     if (obstacle.kind === "tree") {
       trees.push(obstacle);
       continue;
@@ -898,8 +1032,22 @@ function minimapBase(map, width, height) {
       g.stroke();
     }
   }
+  if (map.rivers) {
+    g.strokeStyle = "#3f86b8";
+    for (const river of map.rivers) {
+      g.lineWidth = Math.max(2, river.width * scale);
+      g.beginPath();
+      river.path.forEach((point, index) => (index ? g.lineTo(point.x * scale, point.y * scale) : g.moveTo(point.x * scale, point.y * scale)));
+      g.stroke();
+    }
+  }
+  if (map.bridges) {
+    g.fillStyle = "#c9a26a";
+    for (const bridge of map.bridges) g.fillRect((bridge.x - 50) * scale, (bridge.y - 50) * scale, Math.max(3, 100 * scale), Math.max(3, 100 * scale));
+  }
   for (const obstacle of game.obstacles) {
-    g.fillStyle = obstacle.kind === "tree" ? "#1f4a27" : obstacle.destructible ? "#a87a42" : obstacle.owner ? "#d0534a" : "#9aa3ad";
+    if (obstacle.kind === "water") continue;
+    g.fillStyle = obstacle.kind === "tree" ? "#1f4a27" : obstacle.kind === "house" ? "#c47a58" : obstacle.destructible ? "#a87a42" : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }
   return minimapCache;

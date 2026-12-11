@@ -86,10 +86,22 @@
                   <span class="world-title" id="worldTitle">Мир 1 · Лес</span>
                   <span class="world-stars" id="worldStars">★ 0</span>
                 </div>
+                <div class="squad" id="squadPanel">
+                  <div class="squad-switch" role="radiogroup" aria-label="Как играем">
+                    <button class="squad-option" type="button" role="radio" data-squad="solo">Один</button>
+                    <button class="squad-option" type="button" role="radio" data-squad="friends">С друзьями</button>
+                  </div>
+                  <div class="squad-lobby" id="squadLobby" hidden>
+                    <div class="squad-slots" id="squadSlots"></div>
+                    <p class="squad-note" id="squadNote"></p>
+                  </div>
+                </div>
                 <div class="mission-list" id="missionList"></div>
                 <div class="mission-brief" id="missionBrief" aria-live="polite"></div>
                 <p class="world-upcoming" id="worldUpcoming"></p>
               </div>
+
+              <div class="mission-story" id="missionStory" hidden></div>
 
               <div class="menu-form" id="menuForm">
                 <label class="text-field" for="playerName">Твоё имя
@@ -130,6 +142,7 @@
               </table>
 
               <ul class="mission-stars" id="missionStars" hidden></ul>
+              <p class="mission-after" id="missionAfter" hidden></p>
 
               <div class="dialog-buttons" id="dialogButtons">
                 <button class="button button-primary" id="primaryButton" type="button">В бой</button>

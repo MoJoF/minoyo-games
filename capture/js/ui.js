@@ -4,7 +4,7 @@ import { game } from "./state.js";
 import { MODES, MODE_IDS } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MISSIONS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
-import { isMissionUnlocked, loadProgress, starLabels } from "./campaign.js";
+import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
@@ -28,6 +28,12 @@ export const dom = {
   worldStars: $("worldStars"),
   missionList: $("missionList"),
   missionBrief: $("missionBrief"),
+  squadOptions: [...document.querySelectorAll(".squad-option")],
+  squadLobby: $("squadLobby"),
+  squadSlots: $("squadSlots"),
+  squadNote: $("squadNote"),
+  missionStory: $("missionStory"),
+  missionAfter: $("missionAfter"),
   worldUpcoming: $("worldUpcoming"),
   missionStars: $("missionStars"),
   retryButton: $("retryButton"),
@@ -51,6 +57,8 @@ let overlayKind = "menu";
 let menuTab = "campaign";
 let selectedMission = MISSIONS[0].id;
 let missionResult = null;
+// Отряд для кампании: один или с друзьями; места 2–4 — бот-напарник или место для друга.
+let squad = { mode: "solo", slots: ["bot", "open", "open"] };
 
 // --- Сообщения ---
 export function setStatus(message) {
@@ -115,6 +123,20 @@ export function initMenu() {
   if (saved.tab === "versus" || saved.tab === "campaign") menuTab = saved.tab;
   if (MISSIONS.some((mission) => mission.id === saved.mission)) selectedMission = saved.mission;
   if (!isMissionUnlocked(selectedMission)) selectedMission = MISSIONS[0].id;
+  if (saved.squad && (saved.squad.mode === "solo" || saved.squad.mode === "friends")) {
+    const slots = Array.isArray(saved.squad.slots) ? saved.squad.slots : [];
+    squad = {
+      mode: saved.squad.mode,
+      slots: Array.from({ length: PARTY_SIZE - 1 }, (_, index) => (slots[index] === "bot" ? "bot" : "open"))
+    };
+  }
+  for (const option of dom.squadOptions) {
+    option.addEventListener("click", () => {
+      squad.mode = option.dataset.squad;
+      renderSquad();
+    });
+  }
+  dom.playerName.addEventListener("input", renderSquad);
   for (const tab of dom.menuTabs) tab.addEventListener("click", () => setMenuTab(tab.dataset.tab));
   dom.modeSelect.addEventListener("change", () => refreshMenuDetails());
   dom.hullSelect.addEventListener("change", () => refreshMenuDetails());
@@ -134,7 +156,8 @@ export function readMenuSettings() {
     hull: dom.hullSelect.value,
     weapon: dom.weaponSelect.value,
     tab: menuTab,
-    mission: selectedMission
+    mission: selectedMission,
+    squad: { mode: squad.mode, slots: squad.slots.slice() }
   };
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -142,6 +165,43 @@ export function readMenuSettings() {
     // Без хранилища просто не запомним выбор.
   }
   return settings;
+}
+
+// --- Отряд ---
+function squadSummary() {
+  const party = partyOf({ squad });
+  if (party.mode === "solo") return "Один";
+  return party.bots ? "Ты + " + party.bots + " " + (party.bots === 1 ? "бот" : "бота") : "Ты";
+}
+
+function renderSquad() {
+  for (const option of dom.squadOptions) {
+    const active = option.dataset.squad === squad.mode;
+    option.classList.toggle("active", active);
+    option.setAttribute("aria-checked", String(active));
+  }
+  dom.squadLobby.hidden = squad.mode !== "friends";
+  if (squad.mode !== "friends") return;
+  const you = document.createElement("div");
+  you.className = "squad-slot you";
+  you.textContent = "★ " + cleanName(dom.playerName.value);
+  const slots = squad.slots.map((slot, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "squad-slot " + slot;
+    button.textContent = slot === "bot" ? "Бот-напарник" : "Место для друга";
+    button.title = "Нажми, чтобы поменять";
+    button.addEventListener("click", () => {
+      squad.slots[index] = slot === "bot" ? "open" : "bot";
+      renderSquad();
+    });
+    return button;
+  });
+  dom.squadSlots.replaceChildren(you, ...slots);
+  const party = partyOf({ squad });
+  const tougher = Math.round((party.scale - 1) * 100);
+  dom.squadNote.textContent = "Друзья подключатся, когда появится сетевая игра. Пока место можно отдать боту-напарнику. " +
+    "В отряде танков: " + party.size + (tougher ? " · враги крепче на " + tougher + "%" : "") + ".";
 }
 
 // --- Кампания в меню ---
@@ -173,6 +233,7 @@ function renderCampaign() {
     card.addEventListener("click", () => {
       selectedMission = mission.id;
       renderCampaign();
+      showMissionStory();
     });
     return card;
   }));
@@ -184,8 +245,20 @@ function renderCampaign() {
   goals.textContent = starLabels(mission).map((label) => "★ " + label).join("   ");
   const title = document.createElement("strong");
   title.textContent = mission.title;
-  dom.missionBrief.replaceChildren(title, brief, goals);
-  dom.worldUpcoming.textContent = "Скоро: " + UPCOMING_WORLDS.join(", ") + ". Совместное прохождение — с сетевой игрой.";
+  const head = document.createElement("div");
+  head.className = "mission-brief-head";
+  head.append(title);
+  if (mission.story) {
+    const storyButton = document.createElement("button");
+    storyButton.type = "button";
+    storyButton.className = "story-link";
+    storyButton.textContent = "История ›";
+    storyButton.addEventListener("click", showMissionStory);
+    head.append(storyButton);
+  }
+  dom.missionBrief.replaceChildren(head, brief, goals);
+  dom.worldUpcoming.textContent = "Скоро: " + UPCOMING_WORLDS.join(", ") + ".";
+  renderSquad();
 }
 
 export function setMenuTab(tab) {
@@ -201,7 +274,7 @@ export function setMenuTab(tab) {
   if (overlayKind === "menu") {
     dom.title.textContent = campaign ? "Кампания" : "Новый бой";
     dom.copy.textContent = campaign
-      ? "Проходи миссии мира «Лес» по порядку. За каждую — до трёх звёзд."
+      ? "Проходи миссии мира «Лес» по порядку. Нажми на миссию, чтобы узнать её историю."
       : "Выбери режим, корпус и пушку. Остальные места займут боты.";
     dom.primaryButton.textContent = campaign ? "Начать миссию" : "В бой";
   }
@@ -222,6 +295,8 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.campaignPanel.hidden = kind !== "menu" || menuTab !== "campaign";
   dom.resultTable.hidden = kind !== "result";
   dom.missionStars.hidden = kind !== "mission-result";
+  dom.missionStory.hidden = kind !== "mission-story";
+  dom.missionAfter.hidden = true;
   dom.retryButton.hidden = true;
   dom.primaryButton.textContent = primary;
   dom.secondaryButton.hidden = !secondary;
@@ -235,9 +310,50 @@ export function overlayState() {
   return dom.overlay.hidden ? null : overlayKind;
 }
 
+// Окно сюжета выбранной миссии: история, задание и звёзды. Закрытые миссии сюда не попадают.
+function showMissionStory() {
+  const mission = MISSIONS.find((candidate) => candidate.id === selectedMission);
+  if (!mission || !isMissionUnlocked(mission.id)) return;
+  const world = WORLDS.find((candidate) => candidate.id === mission.world);
+  const number = world.missions.findIndex((candidate) => candidate.id === mission.id) + 1;
+  const where = "Мир " + (WORLDS.indexOf(world) + 1) + " · " + world.title + " · " +
+    (mission.boss ? "Босс мира" : "Миссия " + number + " из " + world.missions.length);
+  showOverlay("mission-story", mission.title, where, "Начать миссию", "Назад");
+  const story = (mission.story || []).map((text) => {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = text;
+    return paragraph;
+  });
+  const task = document.createElement("div");
+  task.className = "mission-task";
+  const label = document.createElement("strong");
+  label.textContent = "Задание";
+  const brief = document.createElement("p");
+  brief.textContent = mission.brief;
+  const goals = document.createElement("p");
+  goals.className = "mission-goals";
+  goals.textContent = starLabels(mission).map((text) => "★ " + text).join("   ");
+  const team = document.createElement("p");
+  team.className = "mission-squad";
+  team.textContent = "Отряд: " + squadSummary();
+  task.append(label, brief, goals, team);
+  dom.missionStory.replaceChildren(...story, task);
+  dom.primaryButton.focus({ preventScroll: true });
+}
+
 export function showMenu() {
   showOverlay("menu", "Новый бой", "", "В бой", null);
   setMenuTab(menuTab);
+}
+
+// «Назад» из окна сюжета: вернуться к списку миссий, не теряя место на маленьком экране.
+export function closeMissionStory() {
+  showMenu();
+  const card = dom.missionList.querySelector(".mission-card.selected");
+  if (card) {
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: "nearest" });
+  }
 }
 
 export function missionResultInfo() {
@@ -260,6 +376,8 @@ export function showMissionResult(info) {
     item.append(star, info.labels[index]);
     return item;
   }));
+  dom.missionAfter.textContent = info.storyAfter || "";
+  dom.missionAfter.hidden = !info.storyAfter;
   if (info.nextId) selectedMission = info.nextId;
 }
 

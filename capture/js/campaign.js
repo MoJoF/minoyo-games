@@ -17,6 +17,24 @@ const ALLY_RESPAWN = 7;
 const FLAG_TOUCH = 16;
 const END_DELAY = 1.6;
 const HEALTH_SCALE = { easy: 0.8, normal: 1, hard: 1.25 };
+// Отряд: до 4 танков. Каждый лишний танк делает врагов крепче: живой друг на 30%, бот-напарник на 15%.
+export const PARTY_SIZE = 4;
+export const PARTY_HEALTH_STEP = { friend: 0.3, bot: 0.15 };
+const PARTY_LOADOUTS = [["medium", "smoke"], ["light", "tweens"], ["heavy", "smoke"]];
+
+// Кто едет с игроком. Места: "bot" — бот-напарник, "open" — место для друга (заработает с сервером).
+// Когда появится сеть, сюда же добавятся живые игроки: они займут места "open".
+export function partyOf(settings) {
+  const squad = settings.squad || {};
+  const slots = squad.mode === "friends" && Array.isArray(squad.slots) ? squad.slots.slice(0, PARTY_SIZE - 1) : [];
+  const bots = slots.filter((slot) => slot === "bot").length;
+  const friends = 0; // живые друзья — после сервера
+  return {
+    mode: squad.mode === "friends" ? "friends" : "solo",
+    bots, friends, size: 1 + bots + friends,
+    scale: 1 + PARTY_HEALTH_STEP.bot * bots + PARTY_HEALTH_STEP.friend * friends
+  };
+}
 
 // Враги кампании: корпус и пушка как у игрока, плюс особые свойства.
 export const ENEMY_TYPES = {
@@ -91,8 +109,11 @@ export function startMission(settings, missionId) {
   ];
   game.obstacleVersion += 1;
 
+  const party = partyOf(settings);
   const mission = {
     def,
+    party,
+    partyScale: party.scale,
     time: 0,
     lives: def.lives,
     kills: 0,
@@ -115,15 +136,29 @@ export function startMission(settings, missionId) {
   game.player = player;
   game.actors.push(player);
   placeAt(player, def.start.x, def.start.y);
-  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
+  // «Искра» — позывной игрока в сюжете, ботам его не даём.
+  const names = BOT_NAMES.filter((name) => name !== "Искра").sort(() => Math.random() - 0.5);
   (def.allies || []).forEach((ally, index) => {
     const actor = createActor({
-      id: "ally-" + index, name: names[index], isBot: true, team: 0, paletteIndex: 0,
+      id: "ally-" + index, name: ally.name || names[index], isBot: true, team: 0, paletteIndex: 0,
       hullId: ally.hull, weaponId: ally.weapon, difficulty: "normal", botIndex: index + 1
     });
     game.actors.push(actor);
     placeAt(actor, ally.x, ally.y);
   });
+  // Напарники из отряда встают рядом с игроком.
+  const friendNames = names.slice((def.allies || []).length);
+  for (let index = 0; index < party.bots; index += 1) {
+    const [hullId, weaponId] = PARTY_LOADOUTS[index % PARTY_LOADOUTS.length];
+    const actor = createActor({
+      id: "party-" + index, name: friendNames[index] || "Напарник " + (index + 1), isBot: true, team: 0, paletteIndex: 0,
+      hullId, weaponId, difficulty: "hard", botIndex: (def.allies || []).length + index + 1
+    });
+    actor.party = true;
+    game.actors.push(actor);
+    const angle = Math.PI * (0.5 + index * 0.6);
+    placeAt(actor, def.start.x + Math.cos(angle) * 90, def.start.y + Math.sin(angle) * 90);
+  }
 
   mission.objective = OBJECTIVES[def.objective.type](def.objective, mission);
   createPickups();
@@ -200,7 +235,7 @@ function spawnEnemy(spec) {
     hullId: type.hull, weaponId: type.weapon, difficulty: game.settings.difficulty, botIndex: enemyCounter
   });
   actor.disposable = true;
-  const scale = HEALTH_SCALE[game.settings.difficulty] || 1;
+  const scale = (HEALTH_SCALE[game.settings.difficulty] || 1) * game.mission.partyScale;
   if (type.health || scale !== 1) {
     actor.maxHealth = Math.max(1, Math.round((type.health || actor.maxHealth) * scale));
     actor.health = actor.maxHealth;
@@ -268,7 +303,7 @@ function updateWaves(dt, mission) {
     wave.count += 1;
     if (wave.every) wave.nextAt = mission.time + wave.every;
     if (wave.checkpoint) mission.respawn = [wave.checkpoint];
-    if (wave.text) announce(wave.text);
+    if (wave.text) say(wave);
     for (const spec of wave.enemies) spawnEnemy(spec);
   }
 }
@@ -722,13 +757,18 @@ function allyGoal(actor) {
 }
 
 // --- Ход миссии ---
+// Сообщение миссии или волны; from — кто говорит по рации.
+function say(entry) {
+  announce(entry.from ? entry.from + ": " + entry.text : entry.text);
+}
+
 function updateMission(dt) {
   const mission = game.mission;
   mission.time += dt;
   for (const message of mission.messages) {
     if (!message.shown && mission.time >= message.at) {
       message.shown = true;
-      announce(message.text);
+      say(message);
     }
   }
   if (!mission.ending) updateWaves(dt, mission);
@@ -807,7 +847,8 @@ function finishMission(success, reason) {
     title: def.title,
     time: formatClock(mission.time),
     kills: mission.kills,
-    nextId: success ? nextMissionId(def.id) : null
+    nextId: success ? nextMissionId(def.id) : null,
+    storyAfter: success ? def.storyAfter || null : null
   });
 }
 

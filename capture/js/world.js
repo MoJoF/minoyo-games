@@ -26,7 +26,8 @@ function obstacleBuckets() {
   return buckets;
 }
 
-export function getObstacleCollision(x, y, radius) {
+// shots: true — проверка для снаряда или линии огня; низкие препятствия (вода) снаряды перелетают.
+export function getObstacleCollision(x, y, radius, shots = false) {
   if (!game.map) return null;
   const grid = obstacleBuckets();
   const rows = grid.length / bucketColumns;
@@ -36,15 +37,16 @@ export function getObstacleCollision(x, y, radius) {
   const bottom = Math.min(rows - 1, Math.floor((y + radius) / BUCKET));
   for (let row = top; row <= bottom; row += 1) {
     for (let column = left; column <= right; column += 1) {
-      const hit = collideList(grid[row * bucketColumns + column], x, y, radius);
+      const hit = collideList(grid[row * bucketColumns + column], x, y, radius, shots);
       if (hit) return hit;
     }
   }
   return null;
 }
 
-function collideList(list, x, y, radius) {
+function collideList(list, x, y, radius, shots) {
   for (const obstacle of list) {
+    if (shots && obstacle.low) continue;
     const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.w));
     const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
     const dx = x - nearestX;
@@ -60,6 +62,13 @@ export function isBlocked(x, y, radius) {
   return getObstacleCollision(x, y, radius) !== null;
 }
 
+// То же для снаряда: вода не мешает.
+export function isShotBlocked(x, y, radius) {
+  const map = game.map;
+  if (x - radius < 0 || x + radius > map.width || y - radius < 0 || y + radius > map.height) return true;
+  return getObstacleCollision(x, y, radius, true) !== null;
+}
+
 export function removeObstacle(obstacle) {
   game.obstacles = game.obstacles.filter((candidate) => candidate !== obstacle);
   game.obstacleVersion += 1;
@@ -73,7 +82,7 @@ export function hasLineOfFire(shooter, target) {
   const end = distance - (target.radius || 0);
   for (let travelled = start; travelled < end; travelled += 5) {
     const progress = travelled / distance;
-    if (isBlocked(shooter.x + dx * progress, shooter.y + dy * progress, 2)) return false;
+    if (isShotBlocked(shooter.x + dx * progress, shooter.y + dy * progress, 2)) return false;
   }
   return true;
 }
@@ -85,7 +94,7 @@ export function castRay(originX, originY, directionX, directionY, maxDistance) {
     const y = originY + directionY * distance;
     const map = game.map;
     if (x < 0 || y < 0 || x > map.width || y > map.height) return { distance, obstacle: null };
-    const obstacle = getObstacleCollision(x, y, 2);
+    const obstacle = getObstacleCollision(x, y, 2, true);
     if (obstacle) return { distance, obstacle };
   }
   return { distance: maxDistance, obstacle: null };
