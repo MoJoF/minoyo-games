@@ -7,6 +7,7 @@ import { weaponOf } from "./weapons.js";
 import { hasLineOfFire, isBlocked, pathWaypoint } from "./world.js";
 import { botModule, hiddenBySmoke, hittableGadgets } from "./modules.js";
 import { avoidPresses } from "./factory.js";
+import { menderPatients } from "./combat.js";
 
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
 const PREFERRED_RANGE = {
@@ -124,8 +125,22 @@ function wantsToFire(actor, weapon, target, distance) {
   if (actor.chargeTimer > 0) return true;
   // Пулемёт: раскрученные стволы не бросаем, пока цель рядом и видна, — иначе заново ждать раскрутки
   if (weapon.spin && actor.spin > 0.5 && distance < weapon.range * 1.1) return hasLineOfFire(actor, target);
-  const reach = weapon.flame ? 0.9 : weapon.pellets ? 0.8 : weapon.chain ? 1 : 0.95;
-  return distance < weapon.range * reach + (weapon.chain ? target.radius : 0) && hasLineOfFire(actor, target);
+  const instant = weapon.chain || weapon.heals;
+  const reach = weapon.flame ? 0.9 : weapon.pellets ? 0.8 : instant ? 1 : 0.95;
+  return distance < weapon.range * reach + (instant ? target.radius || 0 : 0) && hasLineOfFire(actor, target);
+}
+
+function mostHurtAlly(actor, range, needSight = true) {
+  let best = null;
+  let bestRatio = 0.9;
+  for (const other of menderPatients(actor)) {
+    const ratio = other.health / other.maxHealth;
+    if (ratio >= bestRatio || Math.hypot(other.x - actor.x, other.y - actor.y) > range + (other.radius || 20)) continue;
+    if (needSight && !hasLineOfFire(actor, other)) continue;
+    best = other;
+    bestRatio = ratio;
+  }
+  return best;
 }
 
 export function updateBot(actor, dt) {
@@ -153,6 +168,12 @@ function steerBot(actor, dt) {
     ai.enemy = pickEnemy(actor, weapon.range + 120, Boolean(weapon.lob));
     ai.aimJitter = (Math.random() * 2 - 1) * ai.aimError;
     ai.goal = game.modeDef.botGoal(actor);
+    // С ремонтным лучом: побитый свой рядом важнее — едем к нему (если враг не вплотную и ничего не несём)
+    if (weapon.heals && !actor.carrying && !(ai.goal && ai.goal.rush)) {
+      const patient = mostHurtAlly(actor, 900, false);
+      const enemyNear = ai.enemy && ai.enemy.alive && Math.hypot(ai.enemy.x - actor.x, ai.enemy.y - actor.y) < 260;
+      if (patient && !enemyNear) ai.goal = { target: patient, escort: true };
+    }
   }
 
   // --- Прицел и огонь ---
@@ -161,6 +182,12 @@ function steerBot(actor, dt) {
   if (!shootTarget && guardian && guardian.alive &&
       Math.hypot(guardian.x - actor.x, guardian.y - actor.y) < 380 && hasLineOfFire(actor, guardian)) {
     shootTarget = guardian;
+  }
+  // Ремонтный луч: самого побитого своего рядом чиним, если враг не вплотную (или свой совсем плох).
+  if (weapon.heals) {
+    const patient = mostHurtAlly(actor, weapon.range);
+    const enemyNear = shootTarget && Math.hypot(shootTarget.x - actor.x, shootTarget.y - actor.y) < 220;
+    if (patient && (!enemyNear || patient.health / patient.maxHealth < 0.45)) shootTarget = patient;
   }
   ai.shootTarget = shootTarget;
   if (shootTarget) {

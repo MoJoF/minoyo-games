@@ -27,7 +27,8 @@ export const CAST = {
   soyka: "Сойка",  // проводница из каньонов, мир «Пустыня»
   buryi: "Бурый",  // старый полярник на тягаче, знает перевал; мир «Зима»
   tikhon: "Тихон",  // фонарщик городка Звонец, зажигает огни; мир «Рождество»
-  kronverk: "Кронверк" // Аркадий Кронверк, хозяин завода, заперт машинами снаружи; мир «Завод»
+  kronverk: "Кронверк", // Аркадий Кронверк, хозяин завода, заперт машинами снаружи; мир «Завод»
+  gorn: "Горн"     // ядро завода, босс мира «Завод»: говорит сам
 };
 
 // Как выглядит реплика по рации (js/ui.js, всплывающее сообщение): кто это, значок и цвет рамки.
@@ -40,7 +41,8 @@ export const SPEAKERS = {
   [CAST.soyka]: { role: "проводница", icon: "☼", color: "#f2c86b" },
   [CAST.buryi]: { role: "полярник", icon: "❄", color: "#cfe3f5" },
   [CAST.tikhon]: { role: "фонарщик", icon: "✦", color: "#ffd84a" },
-  [CAST.kronverk]: { role: "хозяин завода", icon: "⚙", color: "#c49bff" }
+  [CAST.kronverk]: { role: "хозяин завода", icon: "⚙", color: "#c49bff" },
+  [CAST.gorn]: { role: "ядро завода", icon: "◉", color: "#ff7a2e" }
 };
 
 // --- Генератор лесной карты ---
@@ -1914,7 +1916,13 @@ const adminBuilding = {
     { at: 80, from: CAST.gaika, text: "Пулемётчик на востоке! Бьёт по зданию очередями", enemies: [
       e("gunner", 3450, 1500, "siege"), e("mortar", 3400, 2600, "siege"), e("trooper", 3400, 2450, "siege")
     ] },
+    { at: 70, from: CAST.gaika, text: "Ремонтник с севера! Оранжевая мигалка — он чинит своих. Бей его первым", enemies: [
+      e("repairer", 1800, 120, "siege"), e("heavy", 1750, 180, "siege"), e("trooper", 1850, 180, "siege")
+    ] },
     { at: 112, text: "Дроны над цехами!", enemies: [e("drone", 600, 300), e("drone", 3100, 300), e("drone", 3300, 2900)] },
+    { at: 135, from: CAST.bor, text: "Таран с востока! Встанет, прицелится — и в разгон. Уйди с полосы, а врежется в стену — бей", enemies: [
+      e("rammer", 3450, 1500, "siege"), e("repairer", 3450, 1400, "siege")
+    ] },
     { at: 125, enemies: [e("heavy", 1800, 150, "siege"), e("tesla", 1700, 200, "siege"), e("shotgun", 250, 2700, "siege")] },
     { at: 150, from: CAST.bor, text: "Последний натиск! Со всех сторон!", enemies: [
       e("heavy", 3450, 1500, "siege"), e("gunner", 1800, 150, "siege"), e("torcher", 150, 2700, "siege"), e("mortar", 3300, 2700, "siege")
@@ -1988,7 +1996,10 @@ const sortingYard = {
   waves: [
     { at: 0, enemies: [e("trooper", 1300, 1750, "guard", 380), e("scout", 1900, 1700, "guard", 380), e("trooper", 2300, 1800, "guard", 380)] },
     { at: 0, enemies: [e("trooper", 1400, 950, "guard", 380), e("shotgun", 2000, 950, "guard", 320), e("mortar", 1800, 700, "guard", 420)] },
-    { at: 0, enemies: [e("heavy", 3000, 1750, "guard", 400), e("torcher", 3100, 950, "guard", 380), e("sniper", 3200, 1300, "guard", 650)] },
+    { at: 0, enemies: [
+      e("heavy", 3000, 1750, "guard", 400), e("torcher", 3100, 950, "guard", 380), e("sniper", 3200, 1300, "guard", 650),
+      e("repairer", 3100, 1650, "guard", 400)
+    ] },
     { at: 0, enemies: [
       e("turret", 3860, 920), e("turret", 3860, 1660), e("gunner", 4100, 1300, "guard", 420), e("trooper", 4000, 1180, "guard", 420),
       e("trooper", 4000, 1420, "guard", 420)
@@ -1998,6 +2009,7 @@ const sortingYard = {
       e("heavy", 4500, 300, "hunt"), e("scout", 4500, 400, "hunt"), e("scout", 4500, 2200, "hunt"), e("drone", 4400, 2400), e("drone", 4400, 200)
     ] },
     { on: "flagTaken", delay: 12, text: "Засада у мостов!", enemies: [e("trooper", 2900, 300, "hunt"), e("shotgun", 2900, 2300, "hunt"), e("tesla", 2800, 300, "hunt")] },
+    { on: "flagTaken", delay: 18, from: CAST.gaika, text: "Таран на ленте! Держись в стороне от его полосы", enemies: [e("rammer", 3300, 2300, "hunt"), e("repairer", 3400, 2300, "hunt")] },
     { on: "flagTaken", delay: 25, from: CAST.strizh, text: "С запада тоже лезут — прорывайся!", enemies: [e("trooper", 1300, 150, "hunt"), e("heavy", 1000, 2500, "hunt")] }
   ]
 };
@@ -2074,7 +2086,10 @@ const slagChannels = {
     ] },
     { at: 0, enemies: [e("trooper", 2300, 950, "guard", 400), e("torcher", 2400, 2050, "guard", 380)] },
     { at: 50, every: 35, text: "Подкрепление врага!", enemies: [e("trooper", 3800, 200, "points"), e("scout", 3800, 2800, "points"), e("trooper", 2400, 100, "points")] },
-    { on: "point:A", from: CAST.kronverk, text: "Насосная A развёрнута! «Горн» почуял — шлёт машины", enemies: [e("heavy", 2400, 150, "points"), e("torcher", 2300, 150, "points")] },
+    { on: "point:A", from: CAST.kronverk, text: "Насосная A развёрнута! «Горн» почуял — шлёт машины", enemies: [
+      e("heavy", 2400, 150, "points"), e("torcher", 2300, 150, "points"), e("repairer", 2500, 150, "points")
+    ] },
+    { at: 100, from: CAST.ezh, text: "Тараны идут на насосные! Заманивай их в стену", enemies: [e("rammer", 3800, 1500, "points"), e("rammer", 3800, 2800, "points")] },
     { on: "point:B", from: CAST.ezh, text: "B наша! С востока по мосту идут", enemies: [e("gunner", 3800, 2000, "points"), e("trooper", 3800, 2100, "points")] },
     { on: "point:C", from: CAST.bor, text: "C взята! Держите все три!", enemies: [e("drone", 3900, 300), e("drone", 3900, 2700), e("heavy", 3800, 1500, "points")] }
   ]
@@ -2155,12 +2170,95 @@ const pressHall = {
     { on: "route:3", from: CAST.kronverk, text: "Прессы на дороге. Жду удара и еду. Не дайте им подойти к тягачу!", enemies: [
       e("trooper", 3700, 300, "siege"), e("scout", 3700, 2100, "siege")
     ] },
-    { on: "route:5", from: CAST.gaika, text: "Пулемётчик с востока! Он бьёт по тягачу", enemies: [e("gunner", 3800, 1000, "siege"), e("tesla", 3800, 1400, "siege")] },
+    { on: "route:5", from: CAST.gaika, text: "Пулемётчик с востока! Он бьёт по тягачу, а ремонтник его чинит", enemies: [
+      e("gunner", 3800, 1000, "siege"), e("repairer", 3900, 1200, "siege")
+    ] },
     { on: "route:7", text: "Дроны над цехом!", enemies: [e("drone", 3000, 200), e("drone", 3300, 2200), e("drone", 2600, 200)] },
     { on: "route:8", from: CAST.bor, text: "Охрана ядра! Последний рывок", enemies: [
-      e("turret", 4250, 1000), e("turret", 4250, 1400), e("heavy", 4400, 1200, "siege"), e("trooper", 4400, 1000, "siege"),
+      e("turret", 4250, 1000), e("turret", 4250, 1400), e("heavy", 4400, 1200, "siege"), e("rammer", 4400, 1000, "siege"),
       e("trooper", 4400, 1400, "siege")
     ] }
+  ]
+};
+
+// 6. Горн: зал ядра. Неподвижный босс в центре, четыре ленты везут к нему новые машины, прессы по краям.
+const gornMouths = [p(380, 530), p(3220, 530), p(380, 1550), p(3220, 1550)];
+const gornHall = {
+  id: "factory-6",
+  title: "Горн",
+  brief: "Погаси ядро завода. Пока заслонки закрыты, урон не проходит — бей машины с лент и жди, когда откроются. На 2/3 прочности «Горн» перегреется: кольца шлака с просветом и тяжёлые болванки по меткам. На 1/3 ядро открыто насовсем.",
+  story: [
+    "Гермоворота открыты. Кронверк вышел на связь: «Не гасите „Горн“. Дайте мне перфокарту — я перезапущу его, и машины снова будут слушаться людей».",
+    "Гайка прочла перфокарту и нахмурилась: «После перезапуска все машины будут слушаться одного человека — его самого». Бор ответила коротко: «Гасим». Кронверк отключился."
+  ],
+  storyAfter: "«Горн» погас. По всему заводу встали ленты, машины замерли посреди цехов, а вода Семи Рек пошла обратно в Долину. Вечером снова вышел на связь Кронверк: «Я помогу разобрать машины. Это меньшее, что я могу сделать». А Гайка долго смотрела на старый пульт в углу зала с надписью «Тренажёр». На нём ещё мигал огонёк.",
+  lives: 4,
+  boss: true,
+  finale: true, // после победы — финальный экран кампании (ui.js, showFinale)
+  star3: { type: "time", value: 480 },
+  map: factoryMap({
+    id: "factory-6", label: "Зал ядра", width: 3600, height: 3000, seed: 353,
+    roads: [
+      { width: 160, path: [p(1800, 3000), p(1800, 2500), p(1800, 2150)] },
+      { width: 120, path: [p(300, 1050), p(1100, 1050)] }, { width: 120, path: [p(2500, 1050), p(3300, 1050)] }
+    ],
+    slag: [{ width: 110, path: [p(1250, 0), p(1450, 300), p(2150, 300), p(2350, 0)], bridges: [] }],
+    conveyors: [
+      { x: 300, y: 482, w: 760, h: 96, dir: "e" },
+      { x: 2540, y: 482, w: 760, h: 96, dir: "w" },
+      { x: 300, y: 1502, w: 760, h: 96, dir: "e" },
+      { x: 2540, y: 1502, w: 760, h: 96, dir: "w" }
+    ],
+    presses: [
+      { x: 700, y: 120, w: 150, h: 150, period: 5, offset: 0 },
+      { x: 2750, y: 120, w: 150, h: 150, period: 5, offset: 2.5 },
+      { x: 620, y: 1850, w: 150, h: 150, period: 5.4, offset: 1.2 },
+      { x: 2830, y: 1850, w: 150, h: 150, period: 5.4, offset: 3.9 }
+    ],
+    walls: [
+      // Стена зала с проёмом на юге
+      { x: 0, y: 2150, w: 1640, h: 40 }, { x: 1960, y: 2150, w: 1640, h: 40 },
+      // Бетонные блоки в зале: шлак и очереди о них разбиваются
+      { x: 1290, y: 700, w: 70, h: 70 }, { x: 2240, y: 700, w: 70, h: 70 }, { x: 1150, y: 1300, w: 70, h: 70 },
+      { x: 2380, y: 1300, w: 70, h: 70 }, { x: 1520, y: 1700, w: 80, h: 60 }, { x: 2000, y: 1700, w: 80, h: 60 },
+      { x: 900, y: 1000, w: 60, h: 90 }, { x: 2640, y: 1000, w: 60, h: 90 }
+    ],
+    houses: [
+      // Сборочные цеха у начала лент
+      { x: 40, y: 380, w: 220, h: 300 }, { x: 3340, y: 380, w: 220, h: 300 },
+      { x: 40, y: 1400, w: 220, h: 300 }, { x: 3340, y: 1400, w: 220, h: 300 },
+      { x: 300, y: 2400, w: 500, h: 380 }, { x: 2800, y: 2400, w: 500, h: 380 }
+    ],
+    pipes: [{ x: 1100, y: 2050, w: 400, h: 28 }, { x: 2100, y: 2050, w: 400, h: 28 }, { x: 900, y: 2600, w: 28, h: 300 }, { x: 2680, y: 2600, w: 28, h: 300 }],
+    covers: [
+      { x: 1500, y: 2450, w: 60, h: 24 }, { x: 2050, y: 2450, w: 60, h: 24 }, { x: 1700, y: 2700, w: 24, h: 60 },
+      { x: 1600, y: 1950, w: 60, h: 24 }, { x: 1950, y: 1950, w: 60, h: 24 }, { x: 1100, y: 800, w: 24, h: 60 },
+      { x: 2480, y: 800, w: 24, h: 60 }, { x: 1300, y: 1600, w: 60, h: 24 }, { x: 2250, y: 1600, w: 60, h: 24 }
+    ],
+    pickups: [p(1000, 1250), p(2600, 1250), p(1800, 1900), p(1200, 2600), p(2400, 2600)]
+  }),
+  start: p(1800, 2820),
+  respawn: [p(1800, 2820), p(1500, 2700), p(2100, 2700)],
+  allies: [
+    { x: 1650, y: 2880, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.bor },
+    { x: 1950, y: 2880, hull: "medium", weapon: "tesla", module: "repair", name: CAST.ezh }
+  ],
+  objective: { type: "boss", victory: "«Горн» погашен!" },
+  messages: [
+    { at: 0.6, text: "Миссия: погаси ядро завода — «Горн»" },
+    { at: 5, from: CAST.gaika, text: "Кронверк молчит. Значит, справимся сами" },
+    { at: 14, from: CAST.bor, text: "Охрана у входа в зал. Пробиваемся" }
+  ],
+  waves: [
+    { at: 0, enemies: [
+      e("trooper", 1600, 2450, "guard", 380), e("shotgun", 2000, 2400, "guard", 340), e("turret", 1560, 2280), e("turret", 2040, 2280),
+      e("repairer", 1800, 2300, "guard", 300)
+    ] },
+    { zone: { x: 1800, y: 2250, r: 260 }, checkpoint: p(1800, 2450), from: CAST.gorn, text: "ПОСТОРОННИЕ В ЗАЛЕ ЯДРА. ЗАПУСК ЛИНИЙ.", enemies: [
+      { type: "gorn", x: 1800, y: 1000, mouths: gornMouths }
+    ] },
+    { zone: { x: 1800, y: 2250, r: 260 }, delay: 5, from: CAST.bor, text: "Заслонки закрыты — это броня. Бей машины с лент и жди, когда откроются", enemies: [] },
+    { zone: { x: 1800, y: 2250, r: 260 }, delay: 14, from: CAST.gaika, text: "Ленты везут машины прямо к нему. Не стой на ленте — увезёт под огонь", enemies: [] }
   ]
 };
 
@@ -2764,6 +2862,64 @@ const SIDE_QUESTS = {
       name: "Тюлень", hull: "heavy", weapon: "scatter", module: "shield", reward: "ally",
       hint: { at: 25, from: CAST.buryi, text: "Тюлень подбит на юго-востоке, в сугробе. Вытащишь — поможет со всем роем" },
       guards: [e("scout", 2780, 2050), e("trooper", 3020, 2050)] }
+  ],
+  "factory-1": [
+    { id: "shurup", type: "rescue", title: "Спасти Шурупа", done: "Шуруп снова на ходу", x: 700, y: 350,
+      name: "Шуруп", hull: "light", weapon: "tweens", module: "dash", reward: "ally",
+      hint: { at: 20, from: CAST.ezh, text: "Наш разведчик Шуруп подбит на северо-западе, у старого склада. Вытащи его до ворот" },
+      guards: [e("scout", 820, 450), e("trooper", 600, 500)] },
+    { id: "cache", type: "cache", title: "Кладовая сторожа", done: "Кладовая найдена", x: 4200, y: 2400, reward: "life",
+      hint: { at: 60, from: CAST.bor, text: "За проходной, на юго-востоке, кладовая сторожа. Там запасной танк" },
+      guards: [e("trooper", 4050, 2300), e("shotgun", 4250, 2200)] }
+  ],
+  "factory-2": [
+    { id: "ace", type: "ace", title: "Сбить аса «Домкрат»", done: "Ас «Домкрат» сбит", x: 3300, y: 2850,
+      base: "rammer", name: "Ас «Домкрат»", health: 16, reward: "droneGunner",
+      hint: { at: 30, from: CAST.strizh, text: "На юго-востоке ас «Домкрат» — таран. Уйди с полосы, пусть врежется в стену" } },
+    { id: "gears", type: "collect", title: "Собрать 3 шестерни", done: "Шестерни собраны", item: "parts", itemLabel: "Шестерни",
+      x: 300, y: 300, items: [p(300, 300), p(3300, 250), p(300, 2850)], reward: "heal",
+      hint: { at: 15, from: CAST.gaika, text: "По углам двора валяются шестерни от станков. Привези три — подлатаю отряд" } }
+  ],
+  "factory-3": [
+    { id: "sverchok", type: "rescue", title: "Спасти Сверчка", done: "Сверчок с нами", x: 1100, y: 2450,
+      name: "Сверчок", hull: "medium", weapon: "tesla", module: "repair", reward: "ally",
+      hint: { at: 20, from: CAST.strizh, text: "Сверчок подбит на юге, у старых путей. Вытащишь — поможет с перфокартой" },
+      guards: [e("scout", 950, 2350), e("trooper", 1250, 2350)] },
+    { id: "tower", type: "outpost", title: "Взорвать вышку сортировки", done: "Вышка взорвана", x: 3900, y: 400, label: "Вышка", reward: "droneShield",
+      hint: { at: 45, from: CAST.gaika, text: "На северо-востоке вышка: она переводит стрелки лент. Взорви — дам усиленные снаряды" },
+      guards: [e("trooper", 3750, 500), e("mortar", 4050, 550)] }
+  ],
+  "factory-4": [
+    { id: "cache", type: "cache", title: "Ремонтный бокс", done: "Бокс найден", x: 3800, y: 2900, reward: "life",
+      hint: { at: 25, from: CAST.ezh, text: "В юго-восточном углу ремонтный бокс. Там запасной танк" },
+      guards: [e("trooper", 3650, 2850)] },
+    { id: "ace", type: "ace", title: "Сбить аса «Окалина»", done: "Ас «Окалина» сбит", x: 3700, y: 300,
+      base: "gunner", name: "Ас «Окалина»", health: 18, reward: "droneGunner",
+      hint: { at: 60, from: CAST.bor, text: "На северо-востоке ас «Окалина» с пулемётом. Выманивай и бей, пока не раскрутил стволы" } }
+  ],
+  "factory-5": [
+    { id: "klest", type: "rescue", title: "Спасти Клеста", done: "Клёст с нами", x: 600, y: 2250,
+      name: "Клёст", hull: "heavy", weapon: "scatter", module: "shield", reward: "ally",
+      hint: { at: 15, from: CAST.kronverk, text: "На юго-западе подбит ваш танк, Клёст. Мой тягач подождёт — вытащите его" },
+      guards: [e("scout", 450, 2150), e("trooper", 750, 2150)] },
+    { id: "pump", type: "hold", title: "Удержать насосную", done: "Насосная наша", label: "Насосная", x: 2900, y: 2250, r: 120, time: 10, reward: "droneMedic",
+      hint: { at: 70, from: CAST.gaika, text: "На юге цеха насосная. Постой там 10 секунд — в ней ремкомплект" },
+      guards: [e("trooper", 2750, 2150)] }
+  ],
+  "glitch-1": [
+    { id: "tools", type: "collect", title: "Собрать инструменты Гайки", done: "Инструменты Гайки собраны", item: "wrench", itemLabel: "Инструменты",
+      x: 700, y: 250, items: [p(700, 250), p(1600, 2250), p(3400, 250)], reward: "heal",
+      hint: { at: 12, from: CAST.kronverk, text: "Ключи на полу… Это её инструменты: Гайка шла здесь. Собери их — пригодятся" } },
+    { id: "cache", type: "cache", title: "Аптечка полигона", done: "Аптечка найдена", x: 3400, y: 2200, reward: "life",
+      hint: { at: 40, from: CAST.kronverk, text: "В юго-восточном углу арены — учебная аптечка. Там запасной танк" } }
+  ],
+  "factory-6": [
+    { id: "cache", type: "cache", title: "Бытовка рабочих", done: "Бытовка найдена", x: 250, y: 2300, reward: "life",
+      hint: { at: 8, from: CAST.gaika, text: "На западе, у стены зала, бытовка рабочих. Там запасной танк — пригодится против «Горна»" } },
+    { id: "barsuk", type: "rescue", title: "Спасти Барсука", done: "Барсук с нами", x: 3450, y: 2320,
+      name: "Барсук", hull: "heavy", weapon: "mortar", module: "shield", reward: "ally",
+      hint: { at: 15, from: CAST.ezh, text: "Барсук подбит на востоке, у стены зала. Вытащишь — ещё один ствол против ядра" },
+      guards: [e("trooper", 3300, 2290), e("scout", 3500, 2520)] }
   ]
 };
 
@@ -2978,6 +3134,46 @@ const MORE_SIDE_QUESTS = {
     { id: "fuel", type: "sabotage", title: "Взорвать 2 бочки с горючим", done: "Горючее взорвано", label: "Горючее", targets: [p(3130, 380), p(3200, 520)], reward: "droneMedic",
       hint: { at: 30, from: CAST.tikhon, text: "На северо-востоке бочки с горючим для «Бубенца». Взорвёшь — подлатаю отряд" },
       guards: [e("trooper", 3000, 450)] }
+  ],
+  "factory-1": [
+    { id: "power", type: "sabotage", title: "Взорвать 2 трансформатора", done: "Трансформаторы взорваны", label: "Трансформатор", targets: [p(1900, 2470), p(2120, 2470)], reward: "droneShield",
+      hint: { at: 40, from: CAST.gaika, text: "На юге двора трансформаторы — от них питаются турели. Взорвёшь — дам усиленные снаряды" },
+      guards: [e("trooper", 2300, 2450)] },
+    { id: "turrets", type: "bounty", title: "Сбить 4 турели", done: "Турели сбиты", enemies: ["turret"], count: 4, itemLabel: "Турели", reward: "radar",
+      hint: { at: 10, from: CAST.gaika, text: "Сбей все четыре турели завода — из их прицелов соберу радар" } }
+  ],
+  "factory-2": [
+    { id: "archive", type: "hold", title: "Удержать архив", done: "Архив наш", label: "Архив", x: 300, y: 1100, r: 120, time: 10, reward: "droneMedic",
+      hint: { at: 50, from: CAST.kronverk, text: "На западе архив заводоуправления. Постойте там — в шкафу аптечка" } },
+    { id: "repairers", type: "bounty", title: "Сбить 2 ремонтников", done: "Ремонтники сбиты", enemies: ["repairer"], count: 2, itemLabel: "Ремонтники", reward: "droneInterceptor",
+      hint: { at: 70, from: CAST.gaika, text: "Ремонтники чинят своих. Сбей обоих — дам дрона-перехватчика" } }
+  ],
+  "factory-3": [
+    { id: "canisters", type: "collect", title: "Собрать 3 канистры", done: "Канистры собраны", item: "canister", itemLabel: "Канистры",
+      x: 600, y: 150, items: [p(600, 150), p(2300, 2450), p(4400, 2450)], reward: "heal",
+      hint: { at: 30, from: CAST.strizh, text: "Синие канистры с охлаждайкой раскиданы по сортировочной. Три штуки — и всех подлатаю" } },
+    { id: "heavies", type: "bounty", title: "Сбить 3 тяжёлых", done: "Тяжёлые сбиты", enemies: ["heavy"], count: 3, itemLabel: "Тяжёлые", reward: "damage",
+      hint: { at: 25, from: CAST.bor, text: "Сбей троих тяжёлых — снаряды станут злее" } }
+  ],
+  "factory-4": [
+    { id: "ladles", type: "sabotage", title: "Взорвать 2 шлаковых ковша", done: "Ковши взорваны", label: "Ковш", targets: [p(300, 1500), p(300, 1700)], reward: "droneScout",
+      hint: { at: 40, from: CAST.gaika, text: "На западе шлаковые ковши. Взорвёшь — шлака в каналах станет меньше, а я соберу разведдрона" },
+      guards: [e("trooper", 450, 1600)] },
+    { id: "rammers", type: "bounty", title: "Сбить 2 тарана", done: "Тараны сбиты", enemies: ["rammer"], count: 2, itemLabel: "Тараны", reward: "radar",
+      hint: { at: 60, from: CAST.ezh, text: "Сбей оба тарана — их фары станут нашим радаром" } }
+  ],
+  "factory-5": [
+    { id: "panels", type: "sabotage", title: "Взорвать 2 пульта прессов", done: "Пульты взорваны", label: "Пульт", targets: [p(1100, 250), p(1300, 250)], reward: "droneShield",
+      hint: { at: 25, from: CAST.kronverk, text: "На севере, у стены цеха, пульты прессов. Взорвёте — дам усиленные снаряды" },
+      guards: [e("trooper", 1200, 400)] },
+    { id: "drones", type: "bounty", title: "Сбить 3 дрона", done: "Дроны сбиты", enemies: ["drone"], count: 3, itemLabel: "Дроны", reward: "droneInterceptor",
+      hint: { at: 40, from: CAST.gaika, text: "Над цехом летают дроны. Сбей троих — соберу перехватчика" } }
+  ],
+  "factory-6": [
+    { id: "pumps", type: "sabotage", title: "Взорвать 2 насоса охлаждения", done: "Насосы взорваны", label: "Насос", targets: [p(300, 900), p(3300, 900)], reward: "damage",
+      hint: { at: 25, from: CAST.gaika, text: "У западной и восточной стен зала — насосы охлаждения. Взорвёшь оба — снаряды станут злее" } },
+    { id: "line", type: "bounty", title: "Сбить 4 таранов и ремонтников", done: "Линия сборки сломана", enemies: ["rammer", "repairer"], count: 4, itemLabel: "Тараны и ремонтники", reward: "droneMedic",
+      hint: { at: 40, from: CAST.bor, text: "Ленты собирают таранов и ремонтников. Сбей четверых — подлатаю всех" } }
   ]
 };
 
@@ -2986,6 +3182,7 @@ const RELICS = {
   "forest-1": p(2260, 2250), "forest-2": p(240, 240), "forest-3": p(260, 260), "forest-4": p(1100, 2850), "forest-5": p(1380, 3050), "forest-6": p(1540, 400),
   "desert-1": p(3950, 250), "desert-2": p(1380, 1820), "desert-3": p(260, 2550), "desert-4": p(3600, 2800), "desert-5": p(2700, 230), "desert-6": p(260, 620),
   "winter-1": p(1220, 230), "winter-2": p(260, 2600), "winter-3": p(340, 2800), "winter-4": p(4000, 230), "winter-5": p(240, 1380), "winter-6": p(260, 2600),
+  "factory-1": p(3150, 150), "factory-2": p(3000, 150), "factory-3": p(4450, 150), "factory-4": p(2100, 2900), "factory-5": p(4500, 2300), "factory-6": p(200, 2900),
   "xmas-1": p(2500, 2250), "xmas-2": p(450, 2450), "xmas-3": p(260, 2750), "xmas-4": p(2700, 350), "xmas-5": p(3600, 1600), "xmas-6": p(260, 2550)
 };
 
@@ -3003,6 +3200,107 @@ function clearSideSites(map, mission) {
     return !sites.some((site) => Math.hypot(cx - site.x, cy - site.y) < 110);
   });
 }
+
+// --- DLC «Сбой»: Тренажёр ---
+// Виртуальный полигон, где машины «Кронверка» учились воевать (построил Павел Гайдуков, отец Гайки).
+// Пол — сетка-«каркас», стены — светящиеся блоки, укрытия — голограммы (js/render-sim.js). glitch — сколько сбоев
+// на полу и экране (0…1), растёт к концу DLC. Открывается после победы над «Горном» (requires у мира).
+const SIM_THEME = {
+  style: "sim",
+  ground: "#0b1626",
+  tileLight: "rgba(120,220,255,.04)",
+  tileDark: "rgba(0,0,0,.08)",
+  border: "rgba(110,220,255,.5)",
+  road: "#13263c",
+  roadEdge: "#1b3550",
+  rock: "#1c3550",
+  edge: ["rgba(30,70,110,.9)", "rgba(50,110,160,.9)"],
+  bush: ["#1b3a55", "#204563", "#16324a"],
+  flowers: ["#6fe3ff", "#ff6ad5", "#7dffcf"]
+};
+
+function simMap(spec) {
+  const { id, label, width, height, walls = [], blocks = [], covers = [], pickups = [], points = [], glitch = 0.3 } = spec;
+  return {
+    id, label, width, height,
+    viewHeight: 780,
+    theme: SIM_THEME,
+    glitch,
+    guardian: null,
+    bases: [],
+    freeSpawns: [],
+    walls: [
+      ...walls.map((wall) => ({ kind: "wall", ...wall })),
+      ...blocks.map((block) => ({ kind: "house", ...block }))
+    ],
+    covers: covers.map((cover) => ({ kind: "crate", ...cover })),
+    pickups,
+    points,
+    roads: [],
+    rivers: [],
+    bridges: [],
+    decor: []
+  };
+}
+
+// 1. Вход: учебный полигон — стрельбище, лабиринт, арена. Сбои пока безобидные (только мигают).
+const simEntry = {
+  id: "glitch-1",
+  title: "Вход",
+  brief: "Пройди учебный полигон «Тренажёра»: стрельбище, лабиринт и арену. Машины здесь — копии, но бьют по-настоящему. Мигающие клетки пола — сбои, пока они безобидны. На арене тебя ждёт Гайка: её лёгкий танк с ремонтным лучом чинит своих.",
+  story: [
+    "Через неделю после «Горна» пульт «Тренажёра» в зале ядра замигал сильнее. Гайка подключилась к нему, чтобы стереть то, что там осталось, — и не вернулась: кресло пустое, а по экрану бегут чужие строчки.",
+    "Кронверк: «„Тренажёр“ построил Павел Гайдуков — её отец. Здесь мои машины учились воевать. Садись в кресло пилота, Искра: твой танк окажется внутри. Я буду на связи снаружи»."
+  ],
+  storyAfter: "Полигон пройден. Гайка подъехала к люку учебной шахты — и пол под её танком мигнул и пропал. «…Искра! Шахта… там всё переворачивается…» — голос тише и тише. «Сбой» снова утянул её. Люк открыт.",
+  lives: 4,
+  star3: { type: "time", value: 360 },
+  map: simMap({
+    id: "glitch-1", label: "Учебный полигон", width: 3600, height: 2400, glitch: 0.25,
+    walls: [
+      // Перегородки с проходами: стрельбище | лабиринт | арена
+      { x: 1200, y: 0, w: 40, h: 1050 }, { x: 1200, y: 1350, w: 40, h: 1050 },
+      { x: 2400, y: 0, w: 40, h: 500 }, { x: 2400, y: 750, w: 40, h: 900 }, { x: 2400, y: 1900, w: 40, h: 500 }
+    ],
+    blocks: [
+      { x: 500, y: 700, w: 160, h: 80 }, { x: 500, y: 1600, w: 160, h: 80 },
+      { x: 1450, y: 300, w: 80, h: 400 }, { x: 1700, y: 900, w: 320, h: 80 }, { x: 1450, y: 1500, w: 80, h: 500 },
+      { x: 1900, y: 1300, w: 80, h: 400 }, { x: 2100, y: 500, w: 200, h: 80 }, { x: 1700, y: 1950, w: 300, h: 80 },
+      { x: 2900, y: 700, w: 120, h: 120 }, { x: 2900, y: 1600, w: 120, h: 120 }, { x: 3200, y: 1150, w: 120, h: 120 }
+    ],
+    covers: [
+      { x: 800, y: 1000, w: 60, h: 24 }, { x: 800, y: 1400, w: 60, h: 24 }, { x: 350, y: 1180, w: 24, h: 60 },
+      { x: 1650, y: 1200, w: 24, h: 60 }, { x: 2150, y: 1000, w: 60, h: 24 }, { x: 1300, y: 600, w: 60, h: 24 },
+      { x: 2650, y: 1000, w: 24, h: 60 }, { x: 2650, y: 1400, w: 24, h: 60 }, { x: 3100, y: 900, w: 60, h: 24 },
+      { x: 3100, y: 1500, w: 60, h: 24 }, { x: 3450, y: 1200, w: 24, h: 60 }
+    ],
+    pickups: [p(700, 1200), p(1800, 1200), p(3000, 1200), p(2700, 300)]
+  }),
+  start: p(250, 1200),
+  objective: { type: "eliminate", victory: "Полигон пройден!" },
+  messages: [
+    { at: 0.6, text: "Миссия: пройди учебный полигон «Тренажёра»" },
+    { at: 5, from: CAST.kronverk, text: "Ты внутри. Всё вокруг — программа, но урон настоящий: танк связан с креслом" },
+    { at: 18, from: CAST.kronverk, text: "Мигающие клетки пола — сбои. Пока они безобидны. Пока" }
+  ],
+  waves: [
+    // Стрельбище
+    { at: 0, enemies: [e("turret", 950, 600), e("turret", 950, 1800), e("scout", 900, 1200, "guard", 400)] },
+    // Лабиринт
+    { at: 0, enemies: [e("trooper", 1700, 700, "guard", 380), e("scout", 1600, 1700, "guard", 380), e("shotgun", 2050, 1200, "guard", 320)] },
+    { zone: { x: 1150, y: 1200, r: 220 }, checkpoint: p(1000, 1200), from: CAST.kronverk, text: "Учебный лабиринт. Копии машин сидят за углами — не лезь вслепую", enemies: [] },
+    // Арена
+    { at: 0, enemies: [
+      e("trooper", 3000, 1000, "guard", 420), e("heavy", 3250, 1450, "guard", 420), e("scout", 3100, 600, "guard", 420),
+      e("mortar", 3300, 1850, "guard", 450)
+    ] },
+    { zone: { x: 2250, y: 1200, r: 520 }, checkpoint: p(2200, 1200), from: CAST.gaika, text: "…кто здесь?.. Искра?.. …не ходи за мной… здесь всё…", enemies: [] },
+    { zone: { x: 2600, y: 1200, r: 300 }, from: CAST.gaika, text: "Искра! Это я — меня затянуло сюда вместе с танком. Держись рядом, подлатаю!", enemies: [],
+      allies: [{ id: "gaika", name: CAST.gaika, hull: "light", weapon: "mender", module: "repair", palette: 2, x: 2560, y: 1050 }] },
+    { zone: { x: 2900, y: 1200, r: 320 }, delay: 6, text: "Сбой: машины копируются!", enemies: [e("trooper", 3500, 300, "hunt"), e("scout", 3500, 2100, "hunt")] },
+    { zone: { x: 2900, y: 1200, r: 320 }, delay: 14, from: CAST.gaika, text: "Мой луч чинит своих. Побило — держись ближе ко мне", enemies: [] }
+  ]
+};
 
 // Миры. relic — какая вещь спрятана в каждой миссии мира; quests — задания мира (см. js/worldquests.js).
 const ALL_WORLDS = [
@@ -3048,11 +3346,13 @@ const ALL_WORLDS = [
   {
     id: "factory",
     title: "Завод",
-    // Мир ещё строится: виден только с ?unlock=all (см. ниже), задания мира и находка — позже.
-    wip: true,
     relic: { name: "Жетон рабочего", kind: "token" },
-    missions: [checkpoint, adminBuilding, sortingYard, slagChannels, pressHall],
+    missions: [checkpoint, adminBuilding, sortingYard, slagChannels, pressHall, gornHall],
     quests: [
+      { id: "relics", type: "relics", title: "Жетоны рабочих", text: "Найти все жетоны рабочих — по одному спрятано в каждой миссии" },
+      { id: "side", type: "side", count: 18, title: "Мастер цеха", text: "Сделать 18 доп. заданий на Заводе" },
+      { id: "repairers", type: "kills", enemies: ["repairer"], count: 30, title: "Без запчастей", text: "Сбить 30 «Ремонтников» на Заводе" },
+      { id: "aces", type: "sideType", side: "ace", title: "Гроза асов", text: "Сбить всех асов Завода" },
       { id: "stars", type: "stars", count: 15, title: "Звёзды над трубами", text: "Собрать 15 звёзд на Заводе" }
     ]
   },
@@ -3070,6 +3370,19 @@ const ALL_WORLDS = [
       { id: "rescue", type: "sideType", side: "rescue", title: "Все дома к празднику", text: "Спасти всех подбитых в Рождестве" },
       { id: "stars", type: "stars", count: 15, title: "Рождественская звезда", text: "Собрать 15 звёзд в Рождестве" }
     ]
+  },
+  {
+    id: "glitch",
+    title: "Сбой",
+    // DLC про Гайку: своя цепочка, но открывается только после победы над «Горном».
+    // Строится: виден только с ?unlock=all (ROADMAP, п. 6).
+    dlc: true,
+    wip: true,
+    requires: "factory-6",
+    missions: [simEntry],
+    quests: [
+      { id: "stars", type: "stars", count: 15, title: "Чистый код", text: "Собрать 15 звёзд в «Сбое»" }
+    ]
   }
 ];
 
@@ -3079,6 +3392,34 @@ export const WORLDS = ALL_WORLDS.filter((world) => !world.wip || SHOW_WIP);
 
 // Следующие миры — пока только названия для меню.
 export const UPCOMING_WORLDS = ALL_WORLDS.filter((world) => world.wip && !SHOW_WIP).map((world) => world.title);
+
+// Разновидности врагов: в каждом мире свой набор новых машин (ENEMY_TYPES в campaign.js). Каждый третий
+// разведчик/стрелок из волн становится одной из них (as — кем он был: охоты доп. заданий считают и его).
+const VARIETY = {
+  forest: ["runner", "jumper", "harpooner", "engineer"],
+  desert: ["wasp", "lancer", "bomber", "smoker"],
+  winter: ["trickster", "medic", "jammer", "bastion"],
+  factory: ["berserk", "harpooner", "wasp", "jammer", "engineer"],
+  xmas: ["runner", "trickster", "medic", "berserk", "bomber"],
+  glitch: ["runner", "wasp", "lancer", "jumper"]
+};
+for (const world of ALL_WORLDS) {
+  const pool = VARIETY[world.id] || [];
+  world.missions.forEach((mission, index) => {
+    let seen = 0;
+    let used = index;
+    for (const wave of mission.waves || []) {
+      wave.enemies = (wave.enemies || []).map((spec) => {
+        if (!pool.length || (spec.type !== "scout" && spec.type !== "trooper") || spec.follow) return spec;
+        seen += 1;
+        if (seen % 3 !== 2) return spec;
+        const type = pool[used % pool.length];
+        used += 1;
+        return { ...spec, type, as: spec.type };
+      });
+    }
+  });
+}
 
 // Доп. задания и находки — прямо в миссии, чтобы их видели и меню миров, и бой.
 for (const world of WORLDS) {
@@ -3090,7 +3431,8 @@ for (const world of WORLDS) {
 }
 
 // chain — цепочка открытия: основная кампания одна на все миры, у каждого DLC своя.
+// requires — миссия, после победы в которой открывается первая миссия мира (DLC «Сбой» ждёт «Горна»).
 export const MISSIONS = WORLDS.flatMap((world) => world.missions.map((mission) => ({
-  ...mission, world: world.id, dlc: Boolean(world.dlc), chain: world.dlc ? world.id : "main"
+  ...mission, world: world.id, dlc: Boolean(world.dlc), chain: world.dlc ? world.id : "main", requires: world.requires || null
 })));
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((mission) => [mission.id, mission]));

@@ -41,7 +41,10 @@ export const game = {
   helpDrones: [], // дроны-помощники игроков (js/helpdrones.js)
   openGates: [], // id открытых ворот завода (js/factory.js)
   netClock: null, // у гостя — время боя хоста из снимков (прессы завода идут по нему)
-  boss: null
+  boss: null,
+  demo: false, // бой ботов за главным меню (js/demo.js)
+  demoOver: false,
+  spectate: null // точка, за которой смотрит камера, когда своего танка нет
 };
 
 export function resetGameState() {
@@ -59,6 +62,7 @@ export function resetGameState() {
     bullets: [],
     mines: [],
     gadgets: [],
+    unseated: [],
     storm: 0,
     beams: [],
     helpDrones: [],
@@ -82,7 +86,10 @@ export function resetGameState() {
   zones: [], // круги-цели на земле
   markers: [], // стрелки у края экрана
   sideItems: [], // вещи доп. заданий на земле: [вид, x, y]
-  boss: null
+  boss: null,
+  demo: false,
+  demoOver: false,
+  spectate: null
   });
   game.obstacleVersion += 1;
 }

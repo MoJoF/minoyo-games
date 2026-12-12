@@ -2268,3 +2268,240 @@ kbd {
 .couch-dot {
   transition: transform 80ms ease, box-shadow 80ms ease;
 }
+
+/* --- Главное меню поверх живого боя ботов (js/demo.js) --- */
+.overlay.live {
+  background: rgba(5, 10, 15, 0.5);
+  backdrop-filter: none;
+}
+
+.overlay.live .dialog {
+  background: rgba(17, 26, 36, 0.93);
+}
+
+.dialog-kicker[hidden],
+.dialog h2[hidden],
+.dialog-copy[hidden],
+.menu-home[hidden] {
+  display: none;
+}
+
+/* Заставка: название и четыре большие кнопки слева, справа — бой */
+.overlay.home {
+  place-items: center start;
+  padding-left: clamp(18px, 6%, 90px);
+  background: linear-gradient(90deg, rgba(5, 10, 15, 0.88) 0%, rgba(5, 10, 15, 0.55) 40%, rgba(5, 10, 15, 0) 72%);
+}
+
+.overlay.home .dialog {
+  width: min(380px, 100%);
+  padding: 6px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+}
+
+.home-kicker {
+  margin: 0 0 4px;
+  color: #76caff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.home-logo {
+  margin: 0;
+  color: #ffffff;
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 4px 0 #1d6fb0, 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.home-tagline {
+  margin: 8px 0 16px;
+  color: #c7d3de;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.home-buttons {
+  display: grid;
+  gap: 8px;
+}
+
+.home-button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 16px;
+  border: 1px solid rgba(193, 214, 230, 0.18);
+  border-radius: 12px;
+  background: rgba(17, 26, 36, 0.84);
+  color: #f0f5f8;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s, background-color 0.12s, border-color 0.12s;
+}
+
+.home-button:hover,
+.home-button:focus-visible {
+  transform: translateX(6px);
+  border-color: #76caff;
+  background-color: rgba(28, 44, 60, 0.94);
+  outline: none;
+}
+
+.home-button.primary {
+  border-color: transparent;
+  background: linear-gradient(90deg, #2a83c9, #1d5f96);
+}
+
+.home-button.primary:hover,
+.home-button.primary:focus-visible {
+  border-color: #bfe4ff;
+}
+
+.home-label {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.home-button small {
+  color: #a9b5c1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-button.primary small {
+  color: #d8ecfb;
+}
+
+/* «Один / С друзьями» теперь решает кнопка заставки */
+#squadPanel .squad-switch {
+  display: none;
+}
+
+/* Танк и сложность — свёрнуто одной строкой, раскрывается по нажатию */
+.loadout {
+  border: 1px solid rgba(193, 214, 230, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.loadout-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.loadout-summary::-webkit-details-marker {
+  display: none;
+}
+
+.loadout-summary::after {
+  content: "▾";
+  margin-left: auto;
+  color: #76caff;
+}
+
+.loadout[open] .loadout-summary::after {
+  content: "▴";
+}
+
+.loadout-summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  border-radius: 11px;
+}
+
+.loadout-label {
+  color: #e2eaf1;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.loadout-value {
+  overflow: hidden;
+  min-width: 0;
+  color: #a9b5c1;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loadout-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 10px 10px;
+}
+
+@media (max-width: 650px) {
+  .overlay.home {
+    place-items: center;
+    padding-left: 18px;
+    background: rgba(5, 10, 15, 0.6);
+  }
+
+  .home-logo {
+    font-size: 40px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .home-logo {
+    margin-bottom: 10px;
+    font-size: 32px;
+  }
+
+  .home-kicker,
+  .home-tagline {
+    display: none;
+  }
+
+  .overlay.home .dialog {
+    width: min(480px, 100%);
+  }
+
+  /* Низкий экран: кнопки 2 × 2 */
+  .home-buttons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .home-button {
+    padding: 7px 14px;
+  }
+
+  .home-label {
+    font-size: 16px;
+  }
+
+  .home-button small {
+    display: none;
+  }
+}
+
+.loadout {
+  grid-column: 1 / -1;
+}
+
+@container (min-width: 480px) {
+  .loadout-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* В меню полоса счёта пустая — место отдаём полю с боем */
+.scoreboard:has(.score-chips:empty) {
+  display: none;
+}

@@ -447,11 +447,13 @@ export function playSound(name, position) {
   lastPlayed.set(name, now);
   let volume = 1;
   let pan = 0;
-  const listener = game.player;
+  const listener = game.player || game.spectate;
+  // За меню идёт бой ботов — его слышно тихо, под музыкой
+  if (game.demo) volume = 0.3;
   if (position && listener) {
     const dx = position.x - listener.x;
     const dy = position.y - listener.y;
-    volume = Math.max(0.12, Math.min(1, 1 - Math.hypot(dx, dy) / 1300));
+    volume *= Math.max(0.12, Math.min(1, 1 - Math.hypot(dx, dy) / 1300));
     pan = Math.max(-1, Math.min(1, dx / 700)) * 0.6;
   }
   SOUNDS[name](output(volume, pan));

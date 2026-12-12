@@ -12,6 +12,8 @@ import { connectedPads, lastPadPress, padState, rumble, setPadOwnership } from "
 import { touchAimAssist } from "./input.js";
 
 export const COUCH_MAX = 3; // кроме первого игрока
+// Людей в одном бою (у всех экранов вместе, с игроками по сети): больше танков карты и сеть не вмещают.
+export const MAX_HUMANS = 8;
 // Цвет игрока у экрана: метка под танком и имя (первый — прежний светло-жёлтый).
 export const PLAYER_COLORS = ["#fff6c8", "#5ad1ff", "#ff8ad8", "#9dff7a"];
 

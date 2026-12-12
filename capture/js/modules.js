@@ -537,7 +537,7 @@ function updateHook(hook, dt) {
       if (target) {
         const length = Math.hypot(hook.vx, hook.vy) || 1;
         damageActor(target, module.damage, owner, { x: -hook.vx / length, y: -hook.vy / length }, 0);
-        const light = target.kind === "tank" && target.hullId === "light" && !target.immovable && !target.anchored;
+        const light = target.kind === "tank" && (target.hullId === "light" || target.hullId === "ultralight") && !target.immovable && !target.anchored;
         hook.state = light ? "drag" : "reel";
         hook.target = target;
         hook.time = 0;
@@ -927,7 +927,7 @@ export function botModule(actor, enemy, enemyDistance, weapon) {
   } else if (id === "hook") {
     if (!enemy || enemyDistance < 160 || enemyDistance > module.range - 10 || !hasLineOfFire(actor, enemy)) return;
     // Ближнему оружию — подтянуться к цели; дальнему — выдернуть лёгкий танк из-за угла
-    if (weapon.range < 300 ? enemyDistance > weapon.range * 0.8 : enemy.hullId === "light" && Math.random() < 0.3) controls.module = true;
+    if (weapon.range < 300 ? enemyDistance > weapon.range * 0.8 : (enemy.hullId === "light" || enemy.hullId === "ultralight") && Math.random() < 0.3) controls.module = true;
   } else if (id === "smoke") {
     const rocketOnMe = game.bullets.some((bullet) => bullet.seekTarget === actor);
     if (rocketOnMe || (hurtRecently && enemy && actor.health <= actor.maxHealth / 2)) controls.module = true;

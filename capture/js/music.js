@@ -22,7 +22,8 @@ function frequency(name) {
 const CHORDS = {
   C: ["C3", ["E4", "G4", "C5"]], F: ["F2", ["F4", "A4", "C5"]], G: ["G2", ["G4", "B4", "D5"]],
   D: ["D3", ["D4", "F#4", "A4"]], D7: ["D3", ["D4", "F#4", "C5"]], Am: ["A2", ["E4", "A4", "C5"]],
-  Em: ["E2", ["E4", "G4", "B4"]], E: ["E2", ["E4", "G#4", "B4"]], Dm: ["D3", ["D4", "F4", "A4"]]
+  Em: ["E2", ["E4", "G4", "B4"]], E: ["E2", ["E4", "G#4", "B4"]], Dm: ["D3", ["D4", "F4", "A4"]],
+  Bb: ["Bb2", ["F4", "Bb4", "D5"]], A: ["A2", ["E4", "A4", "C#5"]]
 };
 
 // --- Темы. Мелодия: «нота:доли», «-:доли» — пауза, «|» — граница такта (для чтения) ---
@@ -94,7 +95,45 @@ const WINTER = {
   layers: ["pad", "longBass"]
 };
 
-const THEMES = { forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE };
+// Завод: ровный механический ритм — глухой удар пресса на сильную долю, «поршень» баса синкопами, звон металла
+// на 2 и 4, шипение пара. Мелодия — удары по металлу (наковальня). Ре минор.
+const FACTORY = {
+  bpm: 112,
+  volume: 0.3,
+  parts: [
+    { lead: "anvil", text: `
+      D5:0.5 D5:0.5 F5:0.5 D5:0.5 A5:1 G5:1 | F5:0.5 E5:0.5 D5:1 A4:2 | D5:0.5 D5:0.5 F5:0.5 A5:0.5 C6:1 A5:1 | G5:3 -:1 |
+      A5:0.5 A5:0.5 C6:0.5 A5:0.5 G5:1 F5:1 | E5:0.5 F5:0.5 G5:1 C5:2 | E5:0.5 G5:0.5 A5:0.5 G5:0.5 E5:1 C#5:1 | D5:3 -:1` },
+    { lead: "anvil", soft: true, text: `
+      A4:1 D5:1 F5:1 D5:1 | C5:1 E5:1 G5:2 | Bb4:1 D5:1 F5:1 D5:1 | A4:1 C#5:1 E5:2 |
+      D5:1 F5:1 A5:1 F5:1 | G5:1 E5:1 C5:2 | C#5:1 E5:1 A5:1 G5:1 | F5:1 E5:1 D5:2` }
+  ],
+  harmony: "Dm Dm F C F C A Dm Dm C Bb A Dm C A Dm",
+  layers: ["press", "piston", "clank", "steam"]
+};
+
+// Главное меню: бодрый синт-рок. Пила с фильтром ведёт мелодию, бас восьмыми, бочка и малый, хэты восьмыми,
+// короткие аккорды на «и», тарелка в начале каждой фразы. Ля минор, 132 удара в минуту.
+const MENU = {
+  bpm: 132,
+  volume: 0.22,
+  parts: [
+    { lead: "lead", text: `
+      A4:0.5 A4:0.5 C5:0.5 E5:1 D5:0.5 C5:0.5 B4:0.5 | C5:0.5 C5:0.5 A4:0.5 C5:1 F5:1 E5:0.5 |
+      E5:0.5 E5:0.5 G5:0.5 E5:1 D5:0.5 C5:0.5 D5:0.5 | D5:2 B4:1 G4:1 |
+      A4:0.5 A4:0.5 C5:0.5 E5:1 A5:1 G5:0.5 | F5:0.5 E5:0.5 C5:0.5 A4:1 C5:0.5 F5:1 |
+      G5:0.5 F5:0.5 D5:0.5 B4:1 D5:0.5 G5:1 | G#5:2 E5:1 -:1` },
+    { lead: "lead", soft: true, text: `
+      E5:1 A5:1 C6:1 B5:0.5 A5:0.5 | C6:1.5 A5:0.5 F5:2 |
+      G5:1 C6:1 E6:1 D6:0.5 C6:0.5 | D6:1.5 B5:0.5 G5:2 |
+      A5:0.5 C6:0.5 F6:1 E6:0.5 D6:0.5 C6:1 | B5:0.5 D6:0.5 G6:1 F6:0.5 E6:0.5 D6:1 |
+      E6:1 C6:0.5 A5:0.5 E6:1 C6:0.5 A5:0.5 | A5:3 -:1` }
+  ],
+  harmony: "Am F C G Am F G E Am F C G F G Am Am",
+  layers: ["drive", "kit", "hats", "stab", "crash"]
+};
+
+const THEMES = { forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU };
 
 // --- Слои: события одного такта из его аккорда ---
 const LAYERS = {
@@ -114,11 +153,22 @@ const LAYERS = {
   ],
   longBass: (bass, triad, start) => [{ beat: start, type: "bass", freq: bass, decay: 2.2, soft: true }],
   drone: (bass, triad, start) => [{ beat: start, type: "drone", freq: bass, beats: 4 }],
+  // Завод: удар пресса раз в такт, поршень синкопами (1 и 2 и · 3 и 4 ·), звон на 2 и 4, пар в конце такта
+  press: (bass, triad, start) => [{ beat: start, type: "doum" }],
+  piston: (bass, triad, start) => [0, 0.5, 1.5, 2, 2.5, 3.5].map((offset) => ({ beat: start + offset, type: "piston", freq: bass, accent: offset % 2 === 0 })),
+  clank: (bass, triad, start) => [{ beat: start + 1, type: "clank" }, { beat: start + 3, type: "clank", accent: true }],
+  steam: (bass, triad, start) => [{ beat: start + 3.5, type: "steam" }],
   // Ритм «максум»: дум — тек — · — тек — дум — · — тек — ·
   frameDrum: (bass, triad, start) => [
     { beat: start, type: "doum" }, { beat: start + 0.5, type: "tek" }, { beat: start + 1.5, type: "tek" },
     { beat: start + 2, type: "doum" }, { beat: start + 3, type: "tek" }, { beat: start + 3.5, type: "tek", soft: true }
   ],
+  // Меню: бас восьмыми, хэты восьмыми (последний в такте — открытый), аккорды на «и» первой и третьей доли,
+  // тарелка раз в четыре такта
+  drive: (bass, triad, start) => Array.from({ length: 8 }, (_, eighth) => ({ beat: start + eighth / 2, type: "pulse", freq: bass, accent: eighth % 2 === 0 })),
+  hats: (bass, triad, start) => Array.from({ length: 8 }, (_, eighth) => ({ beat: start + eighth / 2, type: "hat", accent: eighth % 2 === 1, open: eighth === 7 })),
+  stab: (bass, triad, start) => [{ beat: start + 0.5, type: "chord", freqs: triad }, { beat: start + 2.5, type: "chord", freqs: triad }],
+  crash: (bass, triad, start) => (start % 16 === 0 ? [{ beat: start, type: "crash" }] : []),
   // Тревога на боссе: бас восьмыми, бочка на 1 и 3, хлопок на 2 и 4
   pulse: (bass, triad, start) => Array.from({ length: 8 }, (_, eighth) => ({ beat: start + eighth / 2, type: "pulse", freq: bass * 2, accent: eighth % 2 === 0 })),
   kit: (bass, triad, start) => [
@@ -150,7 +200,7 @@ function compile(theme, boss) {
     offset += melody.beats;
   }
   const harmony = theme.harmony.split(" ");
-  const layers = boss ? [...theme.layers.filter((name) => name !== "pad" && name !== "longBass"), "pulse", "kit"] : theme.layers;
+  const layers = boss ? [...theme.layers.filter((name) => name !== "pad" && name !== "longBass" && name !== "piston"), "pulse", "kit"] : theme.layers;
   harmony.forEach((chord, bar) => {
     const [bass, triad] = CHORDS[chord];
     for (const name of layers) events.push(...LAYERS[name](frequency(bass), triad.map(frequency), bar * 4));
@@ -171,8 +221,9 @@ function songFor(key) {
 
 // Какая тема нужна сейчас: null — тишина.
 function wantedSong() {
-  if (game.phase !== "running" || !game.mission || !game.map || !game.map.theme) return null;
   if (getVolume("music") <= 0) return null;
+  if (game.demo) return "menu"; // главное меню: за ним бой ботов
+  if (game.phase !== "running" || !game.mission || !game.map || !game.map.theme) return null;
   const theme = game.map.theme;
   const name = theme.festive ? "festive" : THEMES[theme.style] ? theme.style : "forest";
   const boss = game.boss && game.boss.health > 0 && game.boss.alive !== false;
@@ -295,6 +346,76 @@ function play(event, time) {
       voice("triangle", event.freq / 2, time, volume * 0.15, decay * 0.7, 0.02);
       break;
     }
+    case "anvil": {
+      // Удар по металлу: чистый тон, негармонический обертон (×2.41), быстро гаснущий «звяк» и щелчок молотка
+      const volume = event.soft ? 0.075 : 0.1;
+      const decay = Math.min(0.9, 0.25 + event.length * beat * 0.6);
+      voice("sine", event.freq, time, volume, decay);
+      voice("sine", event.freq * 2.41, time, volume * 0.3, decay * 0.35);
+      voice("square", event.freq, time, volume * 0.06, 0.1);
+      noise(time, volume * 0.3, 0.03, "highpass", 5000);
+      break;
+    }
+    case "lead": {
+      // Синт-ведущий: две расстроенные пилы и квадрат октавой ниже через фильтр, который «раскрывается» на атаке
+      const length = Math.max(0.08, event.length * beat * 0.9);
+      const volume = event.soft ? 0.045 : 0.06;
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.Q.value = 3;
+      filter.frequency.setValueAtTime(800, time);
+      filter.frequency.linearRampToValueAtTime(3400, time + 0.03);
+      filter.frequency.exponentialRampToValueAtTime(1500, time + 0.03 + length);
+      const gain = context.createGain();
+      const end = time + length;
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(volume, time + 0.012);
+      gain.gain.setValueAtTime(volume, end);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end + 0.09);
+      filter.connect(gain);
+      gain.connect(state.gain);
+      for (const [type, ratio, detune, level] of [["sawtooth", 1, -9, 1], ["sawtooth", 1, 9, 1], ["square", 0.5, 0, 0.5]]) {
+        const osc = context.createOscillator();
+        osc.type = type;
+        osc.frequency.value = event.freq * ratio;
+        osc.detune.value = detune;
+        const mix = context.createGain();
+        mix.gain.value = level;
+        osc.connect(mix);
+        mix.connect(filter);
+        osc.start(time);
+        osc.stop(end + 0.12);
+      }
+      break;
+    }
+    case "hat":
+      noise(time, event.open ? 0.03 : event.accent ? 0.032 : 0.02, event.open ? 0.2 : 0.035, "highpass", 8000);
+      break;
+    case "crash":
+      noise(time, 0.05, 1.2, "highpass", 4500);
+      break;
+    case "piston": {
+      // Поршень: глухая пила через низкий фильтр, короткая
+      const osc = context.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.value = event.freq;
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = event.accent ? 420 : 320;
+      osc.connect(filter);
+      filter.connect(envelope(context, time, event.accent ? 0.09 : 0.065, 0.004, 0.14));
+      osc.start(time);
+      osc.stop(time + 0.2);
+      break;
+    }
+    case "clank":
+      voice("sine", 1180, time, event.accent ? 0.05 : 0.035, 0.18, 0.002);
+      voice("sine", 1730, time, event.accent ? 0.03 : 0.02, 0.1, 0.002);
+      noise(time, 0.04, 0.05, "bandpass", 4200);
+      break;
+    case "steam":
+      noise(time, 0.022, 0.28, "highpass", 7000);
+      break;
     case "pad": {
       // Фон: по два слегка расстроенных треугольника на ноту, медленная атака
       const length = event.beats * beat;

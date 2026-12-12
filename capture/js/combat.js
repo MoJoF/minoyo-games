@@ -8,7 +8,7 @@ import { weaponOf } from "./weapons.js";
 import { castRay, hasLineOfFire, isBlocked, isShotBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
-import { explosion, flameBurst, floatText, muzzleFlash, pickupBurst, recordEvent, shakeScreen, sparks, teslaArc } from "./effects.js";
+import { explosion, flameBurst, floatText, healBeam, muzzleFlash, pickupBurst, recordEvent, shakeScreen, sparks, teslaArc } from "./effects.js";
 import { dropFlag } from "./modes.js";
 import { damageGuardian } from "./pve.js";
 import { buddyOf, isViewer, rumbleFor } from "./couch.js";
@@ -84,6 +84,8 @@ function updateWeapon(actor, dt) {
       playSound("railCharge", actor);
     } else if (weapon.flame) {
       fireFlame(actor);
+    } else if (weapon.heals) {
+      fireMender(actor);
     } else if (weapon.chain) {
       fireTesla(actor);
     } else {
@@ -256,6 +258,46 @@ function teslaTarget(from, candidates, range, aimAngle) {
   return best;
 }
 
+// Ремонтный луч: одна цель у линии прицела. Свой — чиним, чужой — бьём, никого — луч в пустоту.
+// Кого лечит луч: свои танки, турели, здания и грузовики. Боссов, их генераторы, дронов и цели доп. заданий — нет.
+const UNHEALABLE = new Set(["drone", "boss", "fort", "queen", "sleigh", "wagon", "forge", "generator"]);
+export function menderPatients(actor) {
+  return game.actors.filter((target) => target.alive && target !== actor && target.team === actor.team && !target.gadget &&
+    target.maxHealth > 0 && target.health < target.maxHealth && !UNHEALABLE.has(target.kind) && !target.side && target !== game.boss);
+}
+
+function fireMender(actor) {
+  const weapon = weaponOf(actor);
+  const tip = actor.radius + 14 * actor.scale;
+  const originX = actor.x + actor.aimX * tip;
+  const originY = actor.y + actor.aimY * tip;
+  const reach = weapon.range * reachBonus(actor);
+  const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team)];
+  const target = teslaTarget(actor, [...menderPatients(actor), ...enemies], reach, Math.atan2(actor.aimY, actor.aimX));
+  if (target && target.team === actor.team && !target.gadget) {
+    const amount = weapon.heal * (actor.buffs.damage > 0 ? 1.5 : 1);
+    target.health = Math.min(target.maxHealth, target.health + amount);
+    healBeam(originX, originY, target.x, target.y, "#7dffb0");
+    floatText(target.x, target.y - (target.radius || 20) - 12, "+" + amount, "#7dffb0");
+    sparks(target.x, target.y, "#b8ffd6", 5, 120);
+    playSound("droneHeal", actor);
+  } else if (target) {
+    const damage = weapon.damage * damageMultiplier(actor);
+    const length = Math.hypot(target.x - actor.x, target.y - actor.y) || 1;
+    healBeam(originX, originY, target.x, target.y, "#ff8f7a");
+    if (target.gadget) damageGadget(target, damage);
+    else damageActor(target, damage, actor, { x: (target.x - actor.x) / length, y: (target.y - actor.y) / length }, weapon.knockback);
+    sparks(target.x, target.y, "#ffc2b5", 5, 150);
+    playSound("teslaZap", actor);
+  } else {
+    const ray = castRay(originX, originY, actor.aimX, actor.aimY, reach * 0.6);
+    healBeam(originX, originY, originX + actor.aimX * ray.distance, originY + actor.aimY * ray.distance, "#9fdcb8");
+    playSound("teslaFizzle", actor);
+  }
+  muzzleFlash(originX, originY, Math.atan2(actor.aimY, actor.aimX), 0.5);
+  afterShot(actor);
+}
+
 function fireTesla(actor) {
   const weapon = weaponOf(actor);
   const multiplier = damageMultiplier(actor);
@@ -313,7 +355,8 @@ export function spawnShell(actor, targetX, targetY, { damage = 2, splashEdge = 0
 }
 
 // Снаряд с произвольными параметрами: для босса и особых врагов кампании.
-export function spawnBullet(actor, angle, { speed = 420, damage = 1, range = 700, radius = 6, coverDamage = 1, knockback = 6 } = {}) {
+// extra — дополнительные поля снаряда (kind: "tracer" | "rocket" | "slag", параметры наведения ракеты).
+export function spawnBullet(actor, angle, { speed = 420, damage = 1, range = 700, radius = 6, coverDamage = 1, knockback = 6 } = {}, extra = null) {
   const tip = actor.radius + 10;
   const x = actor.x + Math.cos(angle) * tip;
   const y = actor.y + Math.sin(angle) * tip;
@@ -325,7 +368,8 @@ export function spawnBullet(actor, angle, { speed = 420, damage = 1, range = 700
     owner: actor,
     team: actor.team,
     palette: actor.palette,
-    boosted: false
+    boosted: false,
+    ...(extra || {})
   });
   muzzleFlash(x, y, angle, radius / 5);
 }
@@ -684,16 +728,26 @@ export function killActor(victim, attacker) {
 }
 
 // --- Возрождение: точка подальше от врагов ---
+// Место занято другим живым танком (несколько игроков подбиты разом — не ставим их друг в друга).
+function occupied(actor, x, y) {
+  return game.actors.some((other) => other !== actor && other.alive && other.kind !== "drone" &&
+    Math.hypot(other.x - x, other.y - y) < actor.radius + other.radius + 4);
+}
+
+function freeSpot(actor, x, y) {
+  return x > 30 && y > 30 && x < game.map.width - 30 && y < game.map.height - 30 && !isBlocked(x, y, actor.radius + 2) && !occupied(actor, x, y);
+}
+
 function spotNear(actor, buddy) {
   for (let ring = 1; ring <= 8; ring += 1) {
     for (let step = 0; step < 8; step += 1) {
       const angle = step * Math.PI / 4 + ring;
       const x = buddy.x + Math.cos(angle) * (40 + ring * 22);
       const y = buddy.y + Math.sin(angle) * (40 + ring * 22);
-      if (x > 30 && y > 30 && x < game.map.width - 30 && y < game.map.height - 30 && !isBlocked(x, y, actor.radius + 2)) return { x, y };
+      if (freeSpot(actor, x, y)) return { x, y };
     }
   }
-  return chooseSpawn(actor);
+  return null;
 }
 
 function chooseSpawn(actor) {
@@ -725,7 +779,9 @@ function chooseSpawn(actor) {
 export function placeActor(actor) {
   // Свой у общего экрана (кампания): возвращается к живому товарищу, а не на точку за кадром.
   const buddy = buddyOf(actor);
-  const spawn = buddy ? spotNear(actor, buddy) : chooseSpawn(actor);
+  let spawn = (buddy && spotNear(actor, buddy)) || chooseSpawn(actor);
+  // Точка занята другим танком — рядом с ней
+  if (occupied(actor, spawn.x, spawn.y)) spawn = spotNear(actor, spawn) || spawn;
   actor.x = spawn.x;
   actor.y = spawn.y;
   const toCenterX = game.map.width / 2 - actor.x;

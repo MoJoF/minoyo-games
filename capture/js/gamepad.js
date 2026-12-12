@@ -128,7 +128,7 @@ function activePad() {
 function focusables() {
   const overlay = document.getElementById("overlay");
   if (!overlay || overlay.hidden) return [];
-  return [...overlay.querySelectorAll("button, select, input, [tabindex]:not([tabindex='-1'])")].filter((element) =>
+  return [...overlay.querySelectorAll("button, select, input, summary, [tabindex]:not([tabindex='-1'])")].filter((element) =>
     !element.disabled && element.getClientRects().length && getComputedStyle(element).visibility !== "hidden");
 }
 

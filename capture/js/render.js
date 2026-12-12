@@ -7,7 +7,11 @@ import { MODULES, hiddenBySmoke } from "./modules.js";
 import { castRay } from "./world.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
-import { drawBelts, drawFactoryDecor, drawFactoryWall, drawGate, drawKeyCard, drawOffice, drawPipe, drawPresses, drawWorkshop, paintConcrete } from "./render-factory.js";
+import {
+  drawBelts, drawFactoryDecor, drawFactoryWall, drawGate, drawGorn, drawKeyCard, drawOffice, drawPipe, drawPresses, drawSlagBlob, drawWorkshop,
+  paintConcrete
+} from "./render-factory.js";
+import { drawHoloCrate, drawScreenTear, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
 import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { padState } from "./gamepad.js";
@@ -129,7 +133,7 @@ export function cameraView() {
   const width = viewW / zoom;
   const height = viewH / zoom;
   const box = viewers().length > 1 ? framedBox() : null;
-  const focus = box || game.player || { x: map.width / 2, y: map.height / 2 };
+  const focus = box || game.player || game.spectate || { x: map.width / 2, y: map.height / 2 };
   const axis = (center, view, world) => view >= world
     ? (world - view) / 2
     : Math.max(0, Math.min(world - view, center - view / 2));
@@ -429,6 +433,7 @@ function buildGround() {
   if (map.theme.style === "desert") paintSand(g, map, random);
   else if (map.theme.style === "winter") paintSnow(g, map, random);
   else if (map.theme.style === "factory") paintConcrete(g, map, random);
+  else if (map.theme.style === "sim") paintSimGrid(g, map, random);
   else paintGrass(g, map, random);
   for (let index = 0; index < map.width * map.height / 9000; index += 1) {
     const x = random() * map.width;
@@ -1605,6 +1610,10 @@ function drawWalls(camera) {
       trees.push(obstacle);
       continue;
     }
+    if (game.map.theme.style === "sim" && (obstacle.kind === "house" || obstacle.kind === "wall") && !obstacle.destructible) {
+      drawSimBlock(ctx, obstacle, game.elapsed);
+      continue;
+    }
     if (obstacle.kind === "house") {
       if (game.map.theme.style === "factory") drawWorkshop(ctx, obstacle);
       else drawHouse(obstacle);
@@ -1639,7 +1648,8 @@ function drawWalls(camera) {
       continue;
     }
     if (obstacle.kind === "crate") {
-      drawCrate(obstacle);
+      if (game.map.theme.style === "sim") drawHoloCrate(ctx, obstacle, game.elapsed, (obstacle.health ?? COVER_MAX_HEALTH) / COVER_MAX_HEALTH);
+      else drawCrate(obstacle);
       continue;
     }
     ctx.fillStyle = "rgba(0,0,0,.3)";
@@ -1989,6 +1999,16 @@ function drawTankBarrel(actor, bodyColor) {
       toonRect(14 - kick, -6.5, 20, 13, 3, "rgba(200,210,230,.35)", 0);
       ctx.restore();
     }
+  } else if (actor.weaponId === "mender") {
+    // Ремонтный луч: белый ствол-излучатель с зелёным крестом и светящимся наконечником
+    toonRect(3 - recoil, -5, 27, 10, 4, "#eef3f6");
+    toonRect(12 - recoil, -1.5, 9, 3, 0, "#3fcf86", 0);
+    toonRect(15 - recoil, -4.5, 3, 9, 0, "#3fcf86", 0);
+    ctx.save();
+    ctx.shadowColor = "#7dffb0";
+    ctx.shadowBlur = 10;
+    toonCircle(31 - recoil, 0, 4.5 + Math.sin(game.elapsed * 8) * 0.6, "#b8ffd6", 2);
+    ctx.restore();
   } else if (actor.weaponId === "railgun") {
     toonRect(2 - recoil, -4.5, 40, 9, 3, "#3a4052");
     ctx.save();
@@ -2064,6 +2084,10 @@ function drawActor(actor) {
   }
   if (actor.kind === "fort") {
     drawFort(actor);
+    return;
+  }
+  if (actor.kind === "forge") {
+    drawGorn(ctx, actor, game.elapsed);
     return;
   }
   if (actor.kind === "snowman") {
@@ -2161,6 +2185,11 @@ function drawActor(actor) {
   } else {
     drawTankTracks(actor.trackPhase);
     toonRect(-19, -14, 38, 28, 7, bodyColor);
+    if (actor.hullId === "ultralight" && !flashing) {
+      // Сверхлёгкий: гоночная полоса вдоль корпуса и антикрыло сзади
+      toonRect(-17, -3, 34, 6, 2, "#fff3c4", 0);
+      toonRect(-26, -16, 6, 32, 2.5, palette.dark, 2.5);
+    }
     if (!flashing) {
       toonRect(-15, -11, 30, 6, 3, palette.light, 0);
       toonRect(-15, 6, 30, 4, 2, palette.dark, 0);
@@ -2171,6 +2200,17 @@ function drawActor(actor) {
       // Броневые листы с заклёпками.
       toonRect(-17, -15, 12, 30, 3, palette.dark, 2.5);
       for (const y of [-9, 0, 9]) toonCircle(-11, y, 1.8, "#e8e2ff", 0);
+    }
+    if (actor.badge === "ram") {
+      // Таран: вилы погрузчика впереди и жёлто-чёрная полоса
+      toonRect(18, -13, 17, 5, 1.5, "#8a93a0", 2.5);
+      toonRect(18, 8, 17, 5, 1.5, "#8a93a0", 2.5);
+      toonRect(15, -15, 5, 30, 2, "#ffd36b", 2.5);
+      for (const y of [-11, -3, 5]) toonRect(15.5, y, 4, 4, 0, "#2a2f3c", 0);
+    } else if (actor.badge === "repair") {
+      // Ремонтник: оранжевая мигалка сзади
+      const blink = Math.floor(game.elapsed * 4) % 2 === 0;
+      toonCircle(-14, 0, 5, blink ? "#ffb347" : "#8a5a1e", 2);
     }
   }
   ctx.restore();
@@ -2879,6 +2919,8 @@ function drawSideItems() {
       toonRect(x - 11, y - 6 + bob, 22, 4, 1, "#2a2f3a", 0);
       toonRect(x - 4, y - 21 + bob, 8, 6, 2, "#d9dde4", 2);
       if (kind === "canister") toonText("~", x + 2, y + 10 + bob, 13, "#ffffff", 900);
+    } else if (kind === "wrench") {
+      drawWrench(ctx, x, y + bob);
     } else if (kind === "parts") {
       toonRect(x - 15, y - 12 + bob, 30, 24, 5, "#7a828c");
       ctx.save();
@@ -3104,8 +3146,8 @@ function drawActorLabels() {
   for (const actor of game.actors) {
     if (!actor.alive || actor.kind === "drone" || hiddenFromMe(actor)) continue;
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio";
-    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen";
-    const top = building ? actor.y - actor.height / 2 : actor.kind === "fort" ? actor.y - actor.radius * 1.2
+    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge";
+    const top = building ? actor.y - actor.height / 2 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
       : actor.kind === "queen" ? actor.y - actor.radius - 30 : actor.y - actor.radius;
     const segments = Math.min(actor.maxHealth, 10);
     const width = big ? 0 : building || actor.kind === "truck" || actor.kind === "oreTruck" ? 70 : actor.kind === "generator" ? 56 : 46;
@@ -3130,7 +3172,33 @@ function drawActorLabels() {
 }
 
 // Босс целится для тарана: красная полоса на земле.
+// Таран целится: полоса разгона на земле (мигает), в разгоне — яркая
+function drawRamTelegraphs() {
+  for (const actor of game.actors) {
+    const aim = actor.ramAim;
+    if (!aim || !actor.alive) continue;
+    const length = 420;
+    ctx.save();
+    ctx.globalAlpha = aim.charging ? 0.5 : 0.25 + Math.sin(game.elapsed * 22) * 0.12;
+    ctx.strokeStyle = "#ff3b4e";
+    ctx.lineCap = "round";
+    ctx.lineWidth = actor.radius * 2;
+    ctx.beginPath();
+    ctx.moveTo(actor.x, actor.y);
+    ctx.lineTo(actor.x + aim.x * length, actor.y + aim.y * length);
+    ctx.stroke();
+    ctx.globalAlpha = 0.85;
+    ctx.setLineDash([14, 10]);
+    ctx.lineDashOffset = -game.elapsed * 140;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#ffd1d6";
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawBossTelegraph() {
+  drawRamTelegraphs();
   const boss = game.boss;
   if (!boss || !boss.alive || boss.bossState.mode !== "aim") return;
   const state = boss.bossState;
@@ -3163,7 +3231,7 @@ function drawBossBar() {
   const y = viewH - 34 * cssUnit;
   const shielded = boss.domed || boss.swarmed;
   toonMeter(x, y, width, height, boss.health / boss.maxHealth, shielded ? "#7fd8ff" : "#b28cff", 10);
-  toonText(boss.name.toUpperCase() + (boss.domed ? " · КУПОЛ" : boss.swarmed ? (boss.kind === "sleigh" ? " · ВАГОНЫ" : " · РОЙ") : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
+  toonText(boss.name.toUpperCase() + (boss.domed ? (boss.kind === "forge" ? " · ЗАСЛОНКИ" : " · КУПОЛ") : boss.swarmed ? (boss.kind === "sleigh" ? " · ВАГОНЫ" : " · РОЙ") : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
 }
 
 // --- Мини-карта: только если карта не помещается на экран ---
@@ -3215,7 +3283,7 @@ function minimapBase(map, width, height) {
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
     g.fillStyle = obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
-      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "gate" ? "#e0b532" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
+      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : map.theme.style === "sim" ? "#3f86b8" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "gate" ? "#e0b532" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
         : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }
@@ -3274,7 +3342,7 @@ function drawMinimap(camera) {
     if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight &&
       !(scouted && scouted(actor))) continue;
     if (hiddenFromMe(actor)) continue;
-    const size = actor.kind === "fort" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
+    const size = actor.kind === "fort" || actor.kind === "forge" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
     dot(actor.x, actor.y, size, actor.palette.color);
   }
   for (const decoy of game.gadgets) {
@@ -3409,6 +3477,10 @@ function drawBullets() {
     }
     if (bullet.kind === "rocket") {
       drawRocket(bullet);
+      continue;
+    }
+    if (bullet.kind === "slag") {
+      drawSlagBlob(ctx, bullet, game.elapsed);
       continue;
     }
     if (bullet.kind === "bouncer") {
@@ -4229,6 +4301,12 @@ function drawRelic(kind, x, y) {
     // Метеозонд: белый шар-зонд с коробкой
     toonCircle(x, y - 4, 10, "#f4f8fc", 2.5);
     toonRect(x - 5, y + 6, 10, 7, 2, "#e8b83c", 2);
+  } else if (kind === "relic-token") {
+    // Жетон рабочего: латунная бирка с дыркой и выбитым номером
+    toonCircle(x, y + 1, 12, "#d8a94a", 2.5);
+    toonCircle(x, y + 1, 8.5, "#e9c46a", 0);
+    toonCircle(x, y - 7, 2.5, TOON_OUTLINE, 0);
+    toonText("17", x, y + 6, 9, "#7a5520", 900);
   } else {
     // Ёлочная игрушка: стеклянный шар с колпачком
     toonCircle(x, y + 2, 11, "#d2a2ff", 2.5);
@@ -4300,7 +4378,7 @@ export function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#0b1018";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  if (!game.map || !game.player) return;
+  if (!game.map || !(game.player || game.spectate)) return;
   const camera = cameraView();
   const shakeX = (Math.random() * 2 - 1) * game.shake;
   const shakeY = (Math.random() * 2 - 1) * game.shake;
@@ -4309,6 +4387,7 @@ export function draw() {
 
   drawGround();
   if (game.map.conveyors) drawBelts(ctx, game.map, camera, factoryClock());
+  if (game.map.theme.style === "sim") drawSimGlitches(ctx, game.map, camera, factoryClock(), game.map.glitch ?? 0.3);
   drawZones();
   drawPoints();
   for (const flag of game.flags) drawFlagBase(flag);
@@ -4348,11 +4427,12 @@ export function draw() {
   drawActorLabels();
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  if (game.map.theme.style === "sim") drawScreenTear(ctx, viewW, viewH, factoryClock(), game.map.glitch ?? 0.3);
   drawStorm(camera);
   drawScoutMarks(camera);
   drawLowHealth();
   drawOffscreenIndicators(camera);
-  drawMinimap(camera);
+  if (game.player) drawMinimap(camera);
   drawBossBar();
   const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));
   if (game.phase === "running" && waiting.length && waiting.length === viewers().length && game.player && waiting.includes(game.player)) {

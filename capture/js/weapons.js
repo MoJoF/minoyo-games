@@ -197,6 +197,27 @@ Object.assign(WEAPONS, {
   }
 });
 
+// Ремонтный луч (пушка Гайки, DLC «Сбой»): разряд без снаряда, как у теслы, но в одну цель — ту, что ближе
+// к линии прицела. Свой танк (или своё здание, грузовик) — чинит, врага — бьёт слабее теслы. Боты с этой пушкой
+// сами лечат самых побитых своих (ai.js).
+Object.assign(WEAPONS, {
+  mender: {
+    label: "Mender",
+    description: "Ремонтный луч Гайки, 320 пикс.: целишь в своего — чинит на 0.5, во врага — 0.6 урона. 6 зарядов, смена 2 с. С усилением урона чинит в полтора раза больше.",
+    heals: true,
+    heal: 0.5,
+    damage: 0.6,
+    coverDamage: 0,
+    magazine: 6,
+    interval: 0.3,
+    reload: 2,
+    range: 320,
+    spread: 0,
+    knockback: 2,
+    sound: "droneHeal"
+  }
+});
+
 // В меню и у ботов — все, кроме прототипов; на полигоне — все.
 export const WEAPON_IDS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].experimental);
 export const ALL_WEAPON_IDS = Object.keys(WEAPONS);

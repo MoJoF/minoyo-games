@@ -506,3 +506,179 @@ export function drawOffice(g, actor) {
   g.arc(x + w - 6, y - 14, 3.5, 0, Math.PI * 2);
   g.fill();
 }
+
+// «Горн» — ядро завода: стальное кольцо с заклёпками, раскалённое ядро и шесть заслонок-лепестков (диафрагма).
+// Закрыты (actor.domed) — лепестки сходятся к центру; открыты — уходят к ободу и видно ядро.
+// Сверху — башня с четырьмя соплами, смотрит на цель. Фаза 3 — ядро добела, по кольцу трещины.
+export function drawGorn(g, actor, time) {
+  const r = actor.radius;
+  const state = actor.bossState || {};
+  const phase = state.phase || 1;
+  const flashing = actor.hitFlash > 0;
+  // Плавное движение заслонок (у каждого клиента своё)
+  const last = actor.shutterAt ?? time;
+  const target = actor.domed ? 0 : 1;
+  const step = Math.min(0.1, Math.max(0, time - last)) * 2.2;
+  actor.shutterK = actor.shutterK === undefined ? target : actor.shutterK < target
+    ? Math.min(target, actor.shutterK + step) : Math.max(target, actor.shutterK - step);
+  actor.shutterAt = time;
+  const open = actor.shutterK;
+  const pulse = 0.5 + Math.sin(time * (phase === 3 ? 9 : 5)) * 0.5;
+  const x = actor.x;
+  const y = actor.y;
+  const polygon = (radius, sides, turn = 0) => {
+    g.beginPath();
+    for (let index = 0; index < sides; index += 1) {
+      const angle = turn + index * Math.PI * 2 / sides;
+      if (index) g.lineTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+      else g.moveTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+    }
+    g.closePath();
+  };
+  // Тень и жар на полу
+  g.save();
+  const heat = g.createRadialGradient(x, y, r * 0.8, x, y, r * 2.1);
+  heat.addColorStop(0, "rgba(255,120,40," + (0.18 + open * 0.2 + (phase === 3 ? 0.15 : 0)) + ")");
+  heat.addColorStop(1, "rgba(255,120,40,0)");
+  g.fillStyle = heat;
+  g.beginPath();
+  g.arc(x, y, r * 2.1, 0, Math.PI * 2);
+  g.fill();
+  g.translate(8, 12);
+  polygon(r * 1.16, 12, Math.PI / 12);
+  g.fillStyle = "rgba(0,0,0,.34)";
+  g.fill();
+  g.restore();
+  // Стальное основание с заклёпками и «зеброй»
+  polygon(r * 1.16, 12, Math.PI / 12);
+  g.fillStyle = flashing ? "#ffffff" : "#5d6168";
+  g.fill();
+  g.lineWidth = 4;
+  g.strokeStyle = TOON_OUTLINE;
+  g.stroke();
+  g.save();
+  g.lineWidth = 7;
+  g.setLineDash([14, 12]);
+  g.strokeStyle = "rgba(240,196,40,.9)";
+  g.beginPath();
+  g.arc(x, y, r * 1.02, 0, Math.PI * 2);
+  g.stroke();
+  g.restore();
+  for (let index = 0; index < 12; index += 1) {
+    const angle = index * Math.PI / 6;
+    g.fillStyle = "#9aa0a8";
+    g.beginPath();
+    g.arc(x + Math.cos(angle) * r * 0.9, y + Math.sin(angle) * r * 0.9, 3.2, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Ядро
+  const core = g.createRadialGradient(x, y, 2, x, y, r * 0.78);
+  core.addColorStop(0, phase === 3 ? "#ffffff" : "#fff1b0");
+  core.addColorStop(0.45, phase === 3 ? "#ffd36b" : "#ffa640");
+  core.addColorStop(1, phase === 3 ? "#ff3b1f" : "#c4401a");
+  g.fillStyle = flashing ? "#ffffff" : core;
+  g.beginPath();
+  g.arc(x, y, r * 0.78, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = TOON_OUTLINE;
+  g.stroke();
+  // Заслонки: шесть лепестков от внутреннего края inner до обода
+  const inner = r * (0.05 + open * 0.62);
+  for (let index = 0; index < 6; index += 1) {
+    const from = index * Math.PI / 3 + 0.03 + open * 0.25;
+    const to = from + Math.PI / 3 - 0.06;
+    g.beginPath();
+    g.arc(x, y, r * 0.8, from, to);
+    g.arc(x, y, inner, to, from, true);
+    g.closePath();
+    g.fillStyle = flashing ? "#ffffff" : index % 2 ? "#7b8089" : "#6c7179";
+    g.fill();
+    g.lineWidth = 2.5;
+    g.strokeStyle = TOON_OUTLINE;
+    g.stroke();
+  }
+  // Щель между лепестками светится, пока закрыто (жар просачивается)
+  if (open < 0.2) {
+    g.fillStyle = "rgba(255,170,60," + (0.5 + pulse * 0.4) + ")";
+    g.beginPath();
+    g.arc(x, y, r * 0.08, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Трещины в третьей фазе
+  if (phase === 3) {
+    g.save();
+    g.strokeStyle = "rgba(255," + Math.round(140 + pulse * 80) + ",60,.95)";
+    g.lineWidth = 3;
+    g.lineCap = "round";
+    for (let index = 0; index < 5; index += 1) {
+      const angle = index * 1.37 + 0.4;
+      g.beginPath();
+      g.moveTo(x + Math.cos(angle) * r * 0.84, y + Math.sin(angle) * r * 0.84);
+      g.lineTo(x + Math.cos(angle + 0.12) * r * 1.0, y + Math.sin(angle + 0.12) * r * 1.0);
+      g.lineTo(x + Math.cos(angle + 0.04) * r * 1.12, y + Math.sin(angle + 0.04) * r * 1.12);
+      g.stroke();
+    }
+    g.restore();
+  }
+  // Заряд кольца шлака: красно-оранжевый обод мигает
+  if (state.mode === "ringCharge" || state.mode === "ring") {
+    g.save();
+    g.globalAlpha = 0.35 + Math.sin(time * 30) * 0.25;
+    g.strokeStyle = "#ff6a1f";
+    g.lineWidth = 12;
+    g.beginPath();
+    g.arc(x, y, r * 1.25, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+  }
+  // Башня с четырьмя соплами
+  g.save();
+  g.translate(x, y);
+  g.rotate(Math.atan2(actor.aimY, actor.aimX));
+  const recoil = (actor.recoil || 0) * 6;
+  for (const offset of [-17, -6, 5, 16]) {
+    toonBox(g, 14 - recoil, offset - 3.5, r * 0.62, 7, 2, flashing ? "#ffffff" : "#3c4047", 2.5);
+  }
+  toonBox(g, r * 0.62 - recoil, -21, 9, 42, 3, "#2a2d33", 2.5);
+  g.beginPath();
+  g.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+  g.fillStyle = flashing ? "#ffffff" : "#4b4f57";
+  g.fill();
+  g.lineWidth = 3.5;
+  g.strokeStyle = TOON_OUTLINE;
+  g.stroke();
+  g.beginPath();
+  g.arc(0, 0, r * 0.13, 0, Math.PI * 2);
+  g.fillStyle = phase === 3 ? "#ff5a2a" : open > 0.5 ? "#ffb347" : "#2a2d33";
+  g.fill();
+  g.restore();
+}
+
+// Капля шлака из кольца «Горна»: раскалённая, с тёмной коркой и огненным следом.
+export function drawSlagBlob(g, bullet, time) {
+  const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
+  g.save();
+  g.lineCap = "round";
+  g.strokeStyle = "rgba(255,120,40,.45)";
+  g.lineWidth = bullet.radius * 1.5;
+  g.beginPath();
+  g.moveTo(bullet.x - bullet.vx / speed * bullet.radius * 2.6, bullet.y - bullet.vy / speed * bullet.radius * 2.6);
+  g.lineTo(bullet.x, bullet.y);
+  g.stroke();
+  g.shadowColor = "#ff7a2e";
+  g.shadowBlur = 12;
+  g.beginPath();
+  g.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2);
+  g.fillStyle = "#5a2a18";
+  g.fill();
+  g.shadowBlur = 0;
+  g.lineWidth = 2.5;
+  g.strokeStyle = TOON_OUTLINE;
+  g.stroke();
+  g.beginPath();
+  g.arc(bullet.x - 2, bullet.y - 2, bullet.radius * 0.62, 0, Math.PI * 2);
+  g.fillStyle = Math.sin(time * 20 + bullet.x * 0.05) > 0 ? "#ffb347" : "#ff7a2e";
+  g.fill();
+  g.restore();
+}

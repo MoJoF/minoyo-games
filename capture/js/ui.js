@@ -8,15 +8,24 @@ import { MODULES, MODULE_IDS } from "./modules.js";
 import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
 import { loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
-import { worldQuestProgress } from "./worldquests.js";
+import { loadKillStats, worldQuestProgress } from "./worldquests.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
-import { COUCH_MAX, PLAYER_COLORS, couch, playerColor, joinFromMenu, removeCouchPlayer, stopWaiting, updateCouchPlayer } from "./couch.js";
+import { guestLocals } from "./netplay.js";
+import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, couch, playerColor, joinFromMenu, removeCouchPlayer, stopWaiting, updateCouchPlayer } from "./couch.js";
 import { connectedPads, padInfo, padLabel } from "./gamepad.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
   overlay: $("overlay"),
+  kicker: $("dialogKicker"),
+  menuHome: $("menuHome"),
+  homeButtons: [...document.querySelectorAll(".home-button")],
+  homeCampaignNote: $("homeCampaignNote"),
+  homeFriendsNote: $("homeFriendsNote"),
+  loadoutFold: $("loadoutFold"),
+  loadoutSummary: $("loadoutSummary"),
+  dialogButtons: $("dialogButtons"),
   title: $("dialogTitle"),
   copy: $("dialogCopy"),
   menuForm: $("menuForm"),
@@ -103,6 +112,8 @@ let chipValues = [];
 let timerValue = null;
 let overlayKind = "menu";
 let menuTab = "campaign";
+// Страница главного меню: home — заставка с кнопками, остальные — по одной задаче на экран.
+let menuPage = "home";
 // Условия победы свободного боя — свои для каждого режима: { ffa: { score, time }, … }.
 let goalsByMode = {};
 // Гость в комнате: условия, которые выбрал хост (только показываем и играем по ним).
@@ -122,6 +133,7 @@ export function setStatus(message) {
 // В сетевой игре хост пересылает сообщения гостям (личные — только адресату).
 // Личное сообщение своему у общего экрана — с его именем («Игрок 2: Ты снова в бою»).
 export function announce(message, forActor) {
+  if (game.demo) return; // бой за меню идёт молча
   if (forActor && forActor !== game.player) {
     if (forActor.remote) recordEvent(["say", message, forActor.netId]);
     if (!forActor.local) return;
@@ -266,6 +278,19 @@ function refreshMenuDetails(preferredLineup) {
   dom.hullDescription.textContent = (HULLS[dom.hullSelect.value] || HULLS.medium).description;
   dom.weaponDescription.textContent = (WEAPONS[dom.weaponSelect.value] || WEAPONS.smoke).description;
   dom.moduleDescription.textContent = (MODULES[dom.moduleSelect.value] || MODULES.dash).description;
+  updateLoadoutSummary();
+}
+
+// Свёрнутое «Танк»: что выбрано, одной строкой.
+function updateLoadoutSummary() {
+  const module = MODULES[dom.moduleSelect.value];
+  const difficulty = dom.difficultySelect.selectedOptions[0];
+  dom.loadoutSummary.textContent = [
+    (HULLS[dom.hullSelect.value] || HULLS.medium).label,
+    (WEAPONS[dom.weaponSelect.value] || WEAPONS.smoke).label,
+    module ? module.icon + " " + module.label : "",
+    difficulty ? difficulty.textContent : ""
+  ].filter(Boolean).join(" · ");
 }
 
 export function initMenu() {
@@ -347,7 +372,11 @@ export function initMenu() {
   };
   dom.goalSelect.addEventListener("change", goalsChanged);
   dom.timeSelect.addEventListener("change", goalsChanged);
-  dom.difficultySelect.addEventListener("change", renderSquad);
+  dom.difficultySelect.addEventListener("change", () => {
+    updateLoadoutSummary();
+    renderSquad();
+  });
+  for (const homeButton of dom.homeButtons) homeButton.addEventListener("click", () => openMenuPage(homeButton.dataset.page));
   dom.hullSelect.addEventListener("change", () => {
     refreshMenuDetails();
     loadoutListener();
@@ -435,22 +464,59 @@ function lobbySettings() {
     lineup: dom.lineupSelect.value,
     difficulty: dom.difficultySelect.value,
     goals: currentGoals(),
-    slots: squad.slots.slice()
+    slots: squad.slots.slice(),
+    teamLocals: teamLocals()
   };
+}
+
+// У гостя — как прислал хост.
+function roomTeamLocals() {
+  const room = net.net.room;
+  if (room && room.host !== room.you) return (room.settings && room.settings.teamLocals) || [];
+  return teamLocals();
+}
+
+// Игроки у экранов (не сами участники комнаты) по командам: у хоста — его свои, у друзей — их.
+function teamLocals() {
+  const teams = lobbyTeams();
+  if (!teams) return [];
+  const counts = Array.from({ length: teams }, () => 0);
+  const room = net.net.room;
+  if (!room) {
+    counts[0] = couch.players.length;
+    return counts;
+  }
+  for (const player of room.players) {
+    const locals = player.id === room.you ? couch.players.length : room.host === room.you ? guestLocals(player.id) : 0;
+    if (counts[player.team] !== undefined) counts[player.team] += locals;
+  }
+  return counts;
 }
 
 // Сколько мест в комнате: в кампании — ты и места «для друга»; в командном бою — сколько влезет в команды
 // после ботов; в «каждый за себя» — все места состава.
+// Игроки у экранов (свои у хоста и у друзей) мест в комнате не занимают, но людей в бою — не больше MAX_HUMANS.
 function lobbySeats() {
-  if (menuTab === "campaign") return 1 + squad.slots.filter((slot) => slot === "open").length;
+  const players = net.inRoom() ? net.net.room.players.length : 1;
+  const extra = couch.players.length + guestLocals();
+  const limit = MAX_HUMANS - extra;
+  // Кампания: места «для друга» плюс места ботов-напарников, которые заняли свои у экрана хоста
+  if (menuTab === "campaign") return Math.max(players, Math.min(limit, 1 + squad.slots.filter((slot) => slot === "open").length + couch.players.length));
   const teams = lobbyTeams();
   if (teams) {
     const bots = hostTeamBots().reduce((sum, count) => sum + count, 0);
-    const players = net.inRoom() ? net.net.room.players.length : 1;
-    return Math.min(8, Math.max(players, teams * TEAM_CAP - bots));
+    return Math.max(players, Math.min(limit, teams * TEAM_CAP - bots - extra));
   }
   const mode = MODES[dom.modeSelect.value] || MODES.ffa;
-  return Math.min(8, mode.roster(dom.lineupSelect.value).length);
+  const roster = mode.roster(dom.lineupSelect.value).length;
+  // «Каждый за себя» добавит места до 8; «4 флага» — только свои места состава, на всех вместе
+  if (mode.id === "ffa") return Math.max(players, Math.min(roster, limit));
+  return Math.max(players, Math.min(roster, MAX_HUMANS) - extra);
+}
+
+// Сколько людей будет в бою: ты, свои у экрана, друзья и их игроки у экрана.
+function humansInRoom() {
+  return 1 + couch.players.length + friendsInRoom() + (net.isHost() ? guestLocals() : 0);
 }
 
 // --- Боты в командах (сетевой командный бой) ---
@@ -462,13 +528,13 @@ function playersInTeams(teams) {
   const counts = Array.from({ length: teams }, () => 0);
   const room = net.net.room;
   if (!room) {
-    counts[0] = 1;
+    counts[0] = 1 + couch.players.length;
     return counts;
   }
-  for (const player of room.players) {
-    if (counts[player.team] !== undefined) counts[player.team] += 1;
-  }
-  return counts;
+  // Свои у экрана — в команде того, у чьего экрана сидят
+  const locals = roomTeamLocals();
+  for (const player of room.players) if (counts[player.team] !== undefined) counts[player.team] += 1;
+  return counts.map((count, team) => count + (locals[team] || 0));
 }
 
 // Боты хоста: начальные — по выбранному составу «N на N»; друг вошёл в полную команду — уступает ему бот.
@@ -490,7 +556,9 @@ function roomTeamBots() {
   const room = net.net.room;
   if (!room || menuTab === "campaign" || !lobbyTeams()) return null;
   if (room.host === room.you) return hostTeamBots().slice();
-  return Array.from({ length: lobbyTeams() }, (_, team) => (room.bots && room.bots[team]) || 0);
+  // Сервер считает игроков у экранов вместе с ботами (для выбора команды «поровну») — показываем только ботов
+  const locals = (room.settings && room.settings.teamLocals) || [];
+  return Array.from({ length: lobbyTeams() }, (_, team) => Math.max(0, ((room.bots && room.bots[team]) || 0) - (locals[team] || 0)));
 }
 
 function changeBots(team, delta) {
@@ -529,11 +597,50 @@ function syncLobby() {
   const seats = lobbySeats();
   const settings = lobbySettings();
   const teams = lobbyTeams();
-  const bots = hostTeamBots();
+  rebalanceTeams();
+  // Серверу: занятые места в командах кроме самих участников — боты и игроки у экранов
+  const locals = settings.teamLocals;
+  const bots = hostTeamBots().map((count, team) => count + (locals[team] || 0));
   const key = JSON.stringify([seats, settings, teams, bots]);
   if (key === lastLobby) return;
   lastLobby = key;
   net.setLobby(seats, settings, teams, bots);
+}
+
+// Хост: друг привёл своих у экрана, и команда переполнилась (больше TEAM_CAP людей) — переводим друга
+// со всеми его игроками туда, где им хватит места. По одному за раз: следующий — после ответа сервера.
+let rebalanceKey = "";
+let rebalanceAt = 0;
+function rebalanceTeams() {
+  const room = net.net.room;
+  const teams = lobbyTeams();
+  if (!teams || !room || room.host !== room.you || room.phase === "playing") return;
+  const size = (player) => 1 + (player.id === room.you ? couch.players.length : guestLocals(player.id));
+  const people = Array.from({ length: teams }, () => 0);
+  for (const player of room.players) if (people[player.team] !== undefined) people[player.team] += size(player);
+  const key = JSON.stringify([room.players.map((player) => [player.id, player.team, size(player)])]);
+  if (key === rebalanceKey && performance.now() - rebalanceAt < 1500) return;
+  for (let team = 0; team < teams; team += 1) {
+    if (people[team] <= TEAM_CAP) continue;
+    const guests = room.players.filter((player) => player.team === team && player.id !== room.you).sort((a, b) => size(b) - size(a));
+    for (const guest of guests) {
+      const target = people.map((count, index) => ({ count, index }))
+        .filter(({ count, index }) => index !== team && count + size(guest) <= TEAM_CAP)
+        .sort((a, b) => a.count - b.count)[0];
+      if (!target) continue;
+      rebalanceKey = key;
+      rebalanceAt = performance.now();
+      // Боты команды, куда идёт друг, уступают места заранее — иначе сервер сочтёт команду полной
+      const bots = hostTeamBots().slice();
+      bots[target.index] = Math.max(0, Math.min(bots[target.index], TEAM_CAP - target.count - size(guest)));
+      teamBots = bots;
+      const locals = teamLocals();
+      lastLobby = "";
+      net.setLobby(lobbySeats(), lobbySettings(), teams, bots.map((count, index) => count + (locals[index] || 0)));
+      net.setTeam(target.index, guest.id);
+      return;
+    }
+  }
 }
 
 // Гость: меню показывает то, что выбрал хост.
@@ -633,7 +740,8 @@ function teamBadge(player, room) {
 function teamCounts(room, except) {
   const counts = Array.from({ length: room.teams }, () => 0);
   const bots = roomTeamBots() || [];
-  for (let team = 0; team < counts.length; team += 1) counts[team] += bots[team] || 0;
+  const locals = roomTeamLocals();
+  for (let team = 0; team < counts.length; team += 1) counts[team] += (bots[team] || 0) + (locals[team] || 0);
   for (const player of room.players) if (player.id !== except && counts[player.team] !== undefined) counts[player.team] += 1;
   return counts;
 }
@@ -704,7 +812,10 @@ function renderCouch() {
   if (!panel) return;
   const pads = connectedPads();
   // Телефон без геймпадов — панель не нужна.
-  panel.hidden = overlayKind !== "menu" || !navigator.getGamepads || (coarsePointer.matches && !pads.length && !couch.players.length);
+  // На странице «С друзьями» — всегда; в кампании и свободном бою — только если у экрана уже есть игроки.
+  const pageWants = menuPage === "friends" || ((menuPage === "campaign" || menuPage === "versus") && (couch.players.length || couch.waiting));
+  panel.hidden = overlayKind !== "menu" || !pageWants || !navigator.getGamepads || (coarsePointer.matches && !pads.length && !couch.players.length);
+  updateHomeNotes();
   if (panel.hidden) return;
   const focusKey = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.dataset.couchKey : null;
   const head = document.createElement("div");
@@ -879,7 +990,7 @@ function renderSquad() {
 }
 
 function squadNote(room, campaign) {
-  const party = partyOf({ squad, netHumans: Array.from({ length: friendsInRoom() }) });
+  const party = partyOf({ squad, netHumans: Array.from({ length: friendsInRoom() + (net.isHost() ? guestLocals() : 0) }) });
   const tougher = Math.round((party.scale - 1) * 100);
   const strength = campaign ? "В отряде танков: " + party.size + (tougher ? " · враги крепче на " + tougher + "%" : "") + "." : "";
   if (net.net.error && !room) return net.net.error;
@@ -891,7 +1002,11 @@ function squadNote(room, campaign) {
   const ready = guests.filter((player) => player.ready).length;
   if (room.host === room.you) {
     const who = guests.length ? "Готовы: " + ready + " из " + guests.length + ". " : "Отправь друзьям код или ссылку. ";
-    return who + (room.phase === "playing" ? "Бой идёт. " : "Начни, когда все готовы. ") + strength;
+    const humans = humansInRoom();
+    const people = humans > MAX_HUMANS
+      ? "Людей у экранов: " + humans + ", а в бою мест " + MAX_HUMANS + " — " + (humans - MAX_HUMANS) + " из игроков у экрана друга будут смотреть. "
+      : humans > 1 + guests.length ? "Людей в бою: " + humans + " из " + MAX_HUMANS + ". " : "";
+    return who + people + (room.phase === "playing" ? "Бой идёт. " : "Начни, когда все готовы. ") + strength;
   }
   const settings = room.settings || {};
   const what = settings.tab === "versus"
@@ -1006,8 +1121,12 @@ function renderCampaign() {
   }
   dom.missionBrief.replaceChildren(head, brief, goals);
   const soon = UPCOMING_WORLDS.length ? "Скоро: " + UPCOMING_WORLDS.join(", ") + "." : "";
+  const needs = world.dlc && world.missions[0] && MISSIONS.find((candidate) => candidate.id === world.missions[0].id);
+  const gate = needs && needs.requires ? MISSIONS.find((candidate) => candidate.id === needs.requires) : null;
   dom.worldUpcoming.textContent = world.dlc
-    ? "Дополнение: открыто сразу и проходится отдельно от основной кампании."
+    ? gate
+      ? (locked ? "Дополнение откроется после победы над «" + gate.title + "»." : "Дополнение проходится отдельно от основной кампании.")
+      : "Дополнение: открыто сразу и проходится отдельно от основной кампании."
     : locked
       ? ("Мир откроется после победы над боссом прошлого мира. " + soon).trim()
       : soon;
@@ -1029,17 +1148,79 @@ export function setMenuTab(tab) {
   const guest = net.isGuest();
   for (const button of dom.menuTabs) button.disabled = guest && button.dataset.tab !== menuTab;
   for (const select of [dom.modeSelect, dom.lineupSelect, dom.goalSelect, dom.timeSelect, dom.difficultySelect]) select.disabled = guest;
-  if (overlayKind === "menu") {
-    dom.title.textContent = campaign ? "Кампания" : "Новый бой";
-    dom.copy.textContent = guest
-      ? "Ты в комнате друга: миссию и режим выбирает хост. Корпус и пушку выбери сам."
-      : campaign
-        ? "Проходи миссии по порядку, мир за миром. Нажми на миссию, чтобы узнать её историю."
-        : "Выбери режим, корпус и пушку. Остальные места займут боты.";
-    applyPrimary(campaign ? "Начать миссию" : "В бой");
-  }
+  if (overlayKind === "menu") applyMenuPage(guest);
   if (campaign) renderCampaign();
   else renderSquad();
+}
+
+const PAGE_TITLES = { campaign: "Кампания", versus: "Свободный бой", friends: "С друзьями", settings: "Настройки" };
+
+// Что видно на странице меню. В комнате друзей меню всегда на странице «С друзьями».
+function applyMenuPage(guest) {
+  if (net.inRoom()) menuPage = "friends";
+  const page = menuPage;
+  const home = page === "home";
+  const campaign = menuTab === "campaign";
+  const plays = page === "campaign" || page === "versus" || page === "friends";
+  dom.overlay.classList.toggle("home", home);
+  dom.menuHome.hidden = !home;
+  dom.kicker.hidden = true; // название игры и так на заставке
+  dom.title.hidden = home;
+  dom.title.textContent = PAGE_TITLES[page] || "";
+  dom.copy.textContent = guest ? "Ты в комнате друга: миссию и режим выбирает хост. Танк выбери сам." : "";
+  dom.copy.hidden = !dom.copy.textContent;
+  dom.menuTabs[0].parentElement.hidden = page !== "friends";
+  dom.nameField.hidden = page !== "settings" && page !== "friends"; // имя видят друзья
+  dom.audioSettings.hidden = page !== "settings";
+  dom.squadPanel.hidden = page !== "friends";
+  dom.campaignPanel.hidden = !plays || !campaign;
+  dom.menuForm.hidden = !plays;
+  dom.dialogButtons.hidden = home;
+  const back = !home && page !== "settings" && !net.inRoom(); // в настройках назад ведёт «Готово»
+  dom.secondaryButton.hidden = !back;
+  dom.secondaryButton.textContent = back ? "‹ Назад" : "";
+  if (page === "settings") applyPrimary("Готово", false);
+  else applyPrimary(campaign ? "Начать миссию" : "В бой");
+  if (home) updateHomeNotes();
+}
+
+// Подписи под кнопками заставки: какая миссия дальше, кто у экрана, комната.
+function updateHomeNotes() {
+  if (!dom.homeCampaignNote) return;
+  const mission = MISSIONS.find((candidate) => candidate.id === selectedMission) || MISSIONS[0];
+  const world = WORLDS.find((candidate) => candidate.id === mission.world);
+  dom.homeCampaignNote.textContent = (world ? worldLabel(world) + " · " : "") + "«" + mission.title + "»";
+  dom.homeFriendsNote.textContent = couch.players.length
+    ? "У экрана: " + (couch.players.length + 1) + " " + plural(couch.players.length + 1, "игрок", "игрока", "игроков") + " · и по сети"
+    : "На одном экране и по сети";
+}
+
+// Открыть страницу меню (кнопки заставки). Кампания и свободный бой — в одиночку (с игроками у экрана).
+export function openMenuPage(page) {
+  if (net.inRoom()) page = "friends";
+  menuPage = PAGE_TITLES[page] ? page : "home";
+  if (menuPage === "campaign" || menuPage === "versus") {
+    menuTab = menuPage;
+    squad.mode = "solo";
+  } else if (menuPage === "friends") {
+    squad.mode = "friends";
+  }
+  showMenu();
+  if (menuPage === "home") {
+    const first = dom.homeButtons[0];
+    if (first && document.body.classList.contains("pad-nav")) first.focus({ preventScroll: true });
+  }
+}
+
+export function menuPageName() {
+  return overlayKind === "menu" && !dom.overlay.hidden ? menuPage : null;
+}
+
+// «Назад» в меню: со страницы — на заставку. false — назад некуда.
+export function menuBack() {
+  if (overlayKind !== "menu" || dom.overlay.hidden || menuPage === "home" || net.inRoom()) return false;
+  openMenuPage("home");
+  return true;
 }
 
 // Гости на связи, которые ещё не нажали «Я готов».
@@ -1105,6 +1286,14 @@ function showOverlay(kind, title, copy, primary, secondary) {
   overlayKind = kind;
   dom.title.textContent = title;
   dom.copy.textContent = copy;
+  dom.title.hidden = false;
+  dom.copy.hidden = false;
+  dom.kicker.hidden = false;
+  dom.menuHome.hidden = true;
+  dom.dialogButtons.hidden = false;
+  dom.overlay.classList.remove("home");
+  // За меню идёт живой бой ботов — фон прозрачнее и без размытия
+  dom.overlay.classList.toggle("live", game.phase === "menu");
   dom.menuForm.hidden = kind !== "menu";
   dom.menuTabs[0].parentElement.hidden = kind !== "menu";
   dom.squadPanel.hidden = kind !== "menu";
@@ -1117,7 +1306,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.campaignPanel.hidden = kind !== "menu" || menuTab !== "campaign";
   dom.resultTable.hidden = kind !== "result";
   dom.missionStars.hidden = kind !== "mission-result";
-  dom.missionStory.hidden = kind !== "mission-story";
+  dom.missionStory.hidden = kind !== "mission-story" && kind !== "finale";
   dom.missionAfter.hidden = true;
   dom.audioSettings.hidden = kind !== "menu" && kind !== "pause";
   dom.retryButton.hidden = true;
@@ -1210,6 +1399,7 @@ function renderWorldQuests(world, quests, locked) {
 export function showMenu() {
   showOverlay("menu", "Новый бой", "", "В бой", null);
   setMenuTab(menuTab);
+  if (dom.loadoutFold) dom.loadoutFold.open = false;
 }
 
 // «Назад» из окна сюжета: вернуться к списку миссий, не теряя место на маленьком экране.
@@ -1230,12 +1420,13 @@ export function showMissionResult(info) {
   missionResult = info;
   const title = info.success ? "Миссия выполнена!" : "Миссия провалена";
   const copy = info.reason + " · Время " + info.time + " · Подбито врагов: " + info.kills;
-  const primary = info.success ? (info.nextId ? "Следующая миссия" : "К миссиям") : "Ещё раз";
+  const primary = info.success ? (info.nextId ? "Следующая миссия" : info.finale ? "Финал ›" : "К миссиям") : "Ещё раз";
   const guest = net.isGuest();
   showOverlay("mission-result", title, copy, primary, "В меню");
   // Следующий бой в комнате начнётся, когда все гости нажмут «Я готов».
   const last = info.success && !info.nextId;
-  if (guest && last) applyPrimary("Ждём хоста…", false, true);
+  if (last && info.finale) applyPrimary(primary, false);
+  else if (guest && last) applyPrimary("Ждём хоста…", false, true);
   else applyPrimary(primary, !last);
   dom.retryButton.hidden = !info.success || guest;
   dom.missionStars.replaceChildren(...info.stars.map((earned, index) => {
@@ -1279,6 +1470,64 @@ export function showMissionResult(info) {
     selectedMission = info.nextId;
     viewWorld = null;
   }
+}
+
+// Финал кампании (после «Горна»): эпилог, итоги по мирам основной кампании и отряд.
+// У гостя «Назад» возвращает к итогам миссии (дальше решает хост), у остальных — «К миссиям».
+const FINALE_STORY = [
+  "«Горн» погас — и вместе с ним замер весь «Кронверк». Машины встали там, где их застала тишина: на лесных дорогах, в каньонах, на перевале, посреди цехов.",
+  "Вода Семи Рек вернулась в русла. Через месяц у Берёзовки снова зашумела лесопилка — уже своя, а Сойка повела караван через каньоны без всякого конвоя.",
+  "Кронверк сдержал слово: вместе с Гайкой он разбирает машины и собирает из них тракторы и насосы. Бор говорит, что распускать отряд пока рано, — но впервые за долгое время улыбается.",
+  "Только старый пульт «Тренажёра» в зале ядра всё ещё мигает по ночам. Гайка говорит — показалось."
+];
+const FINALE_CREDITS = [
+  ["Искра", "водитель последнего исправного танка Долины — это ты"],
+  ["Ольха Бор", "капитан отряда"],
+  ["Гайка", "механик, разгадала машины «Кронверка»"],
+  ["Ёж и Стриж", "союзные экипажи"],
+  ["Сойка", "проводница из каньонов"],
+  ["Бурый", "полярник со станции «Полюс»"],
+  ["Аркадий Кронверк", "хозяин завода, который всё понял"]
+];
+
+export function showFinale() {
+  const worlds = WORLDS.filter((world) => !world.dlc);
+  const missions = worlds.flatMap((world) => world.missions);
+  const progress = loadProgress();
+  const relics = loadRelics();
+  const stars = missions.reduce((sum, mission) => sum + (progress[mission.id] || 0), 0);
+  const withRelic = missions.filter((mission) => mission.relic);
+  const found = withRelic.filter((mission) => relics[mission.id]).length;
+  const quests = worlds.flatMap((world) => worldQuestProgress(world));
+  const kills = loadKillStats();
+  const destroyed = worlds.reduce((sum, world) => sum + Object.values(kills[world.id] || {}).reduce((a, b) => a + b, 0), 0);
+  const guest = net.isGuest();
+  showOverlay("finale", "Долина свободна", "Кампания пройдена · ★ " + stars + " из " + missions.length * 3 +
+    " · ✦ " + found + " из " + withRelic.length + " · 🏅 " + quests.filter((entry) => entry.done).length + " из " + quests.length,
+  guest ? "Назад" : "К миссиям", guest ? "" : "В меню");
+  applyPrimary(guest ? "Назад" : "К миссиям", false);
+  const story = FINALE_STORY.map((text) => {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = text;
+    return paragraph;
+  });
+  const credits = document.createElement("div");
+  credits.className = "mission-task finale-credits";
+  const label = document.createElement("strong");
+  label.textContent = "Отряд";
+  credits.append(label, ...FINALE_CREDITS.map(([who, role]) => {
+    const line = document.createElement("p");
+    const name = document.createElement("b");
+    name.textContent = who;
+    line.append(name, " — " + role);
+    return line;
+  }));
+  const totals = document.createElement("p");
+  totals.className = "mission-goals";
+  totals.textContent = "Миров пройдено: " + worlds.length + " · Миссий: " + missions.length + " · Машин «Кронверка» сбито: " + destroyed;
+  credits.append(totals);
+  dom.missionStory.replaceChildren(...story, credits);
+  dom.primaryButton.focus({ preventScroll: true });
 }
 
 export function showPause() {
@@ -1333,7 +1582,7 @@ export function renderScoreboard() {
   missionChips = [];
   chipValues = [];
   timerValue = null;
-  if (!game.modeDef) return;
+  if (!game.modeDef || game.demo) return;
   if (game.modeDef.hudChips) return;
   game.teams.forEach((team, index) => {
     const chip = document.createElement("div");

@@ -80,7 +80,18 @@
           <div class="game-toast" id="gameToast" aria-hidden="true"></div>
           <div class="overlay" id="overlay">
             <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogCopy">
-              <p class="dialog-kicker">The Capture</p>
+              <div class="menu-home" id="menuHome" hidden>
+                <p class="home-kicker">Minoyo Games</p>
+                <p class="home-logo">The Capture</p>
+                <p class="home-tagline">Танковые бои</p>
+                <div class="home-buttons">
+                  <button class="home-button primary" type="button" data-page="campaign"><span class="home-label">Кампания</span><small id="homeCampaignNote"></small></button>
+                  <button class="home-button" type="button" data-page="versus"><span class="home-label">Свободный бой</span><small>Против ботов: флаги, точки, перестрелка</small></button>
+                  <button class="home-button" type="button" data-page="friends"><span class="home-label">С друзьями</span><small id="homeFriendsNote">На одном экране и по сети</small></button>
+                  <button class="home-button" type="button" data-page="settings"><span class="home-label">Настройки</span><small>Имя и громкость</small></button>
+                </div>
+              </div>
+              <p class="dialog-kicker" id="dialogKicker">The Capture</p>
               <h2 id="dialogTitle">Новый бой</h2>
               <p class="dialog-copy" id="dialogCopy">Выбери режим, корпус и пушку. Остальные места займут боты.</p>
 
@@ -144,6 +155,9 @@
                   <label for="timeSelect">Время боя</label>
                   <select id="timeSelect"></select>
                 </div>
+                <details class="loadout" id="loadoutFold">
+                  <summary class="loadout-summary"><span class="loadout-label">Танк</span><span class="loadout-value" id="loadoutSummary"></span></summary>
+                  <div class="loadout-body">
                 <div class="menu-setting">
                   <label for="difficultySelect">Сложность</label>
                   <select id="difficultySelect">
@@ -167,6 +181,8 @@
                   <select id="moduleSelect"></select>
                   <small id="moduleDescription"></small>
                 </div>
+                  </div>
+                </details>
               </div>
 
               <table class="result-table" id="resultTable" hidden>

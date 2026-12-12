@@ -86,16 +86,21 @@ function seatHumans(roster, settings, modeDef) {
     if (index >= 0) taken.add(index);
     return index;
   };
+  const unseated = [];
   const hostSlot = pick(settings.netTeam || 0);
   for (const slot of roster) slot.isBot = true;
   if (hostSlot >= 0) roster[hostSlot].isBot = false;
   for (const human of humans) {
     // Без команд в «каждый за себя» каждый сам по себе; в командах свои у экрана — где выбрали.
     const index = pick(human.team || 0);
-    if (index < 0) break;
+    if (index < 0) {
+      unseated.push(human); // мест в составе нет (например, «4 флага») — хост скажет другу
+      continue;
+    }
     roster[index].isBot = false;
     roster[index].human = human;
   }
+  return unseated;
 }
 
 // Танк — свой у этого экрана или друга по сети: управление, номер геймпада.
@@ -114,7 +119,7 @@ export function markHuman(actor, human) {
 function netTeamRoster(settings) {
   const counts = settings.teamBots.slice();
   if (settings.netTeam !== undefined && counts[settings.netTeam] !== undefined) counts[settings.netTeam] += 1;
-  for (const human of settings.netHumans || []) if (counts[human.team] !== undefined) counts[human.team] += 1;
+  for (const human of [...(settings.locals || []), ...(settings.netHumans || [])]) if (counts[human.team] !== undefined) counts[human.team] += 1;
   const roster = [];
   counts.forEach((count, team) => {
     for (let index = 0; index < count; index += 1) roster.push({ team, isBot: true });
@@ -124,6 +129,7 @@ function netTeamRoster(settings) {
 
 export function startMatch(settings) {
   resetGameState();
+  game.demo = Boolean(settings.demo);
   // Условия победы (очки и время) — из меню; у гостя — те, что прислал хост.
   const modeDef = modeWithGoals(MODES[settings.mode] || MODES.ffa, settings.goals);
   game.settings = settings;
@@ -146,7 +152,8 @@ export function startMatch(settings) {
     name: modeDef.teamBased ? TEAM_NAMES[index] : "",
     palette: PALETTE[index % PALETTE.length]
   }));
-  seatHumans(roster, settings, modeDef);
+  game.unseated = seatHumans(roster, settings, modeDef) || [];
+  if (game.demo) for (const slot of roster) slot.isBot = true; // заставка меню: воюют одни боты
   const teamCountNow = Math.max(teamCount, ...roster.map((slot) => slot.team + 1));
   while (game.teams.length < teamCountNow) {
     const index = game.teams.length;
@@ -178,7 +185,7 @@ export function startMatch(settings) {
   for (const team of game.teams) {
     if (!modeDef.teamBased) team.name = game.actors.find((actor) => actor.team === team.index).name;
   }
-  game.player = game.actors.find((actor) => !actor.isBot && !actor.remote && !actor.local);
+  game.player = game.actors.find((actor) => !actor.isBot && !actor.remote && !actor.local) || null;
   game.locals = game.actors.filter((actor) => actor.local);
   game.scores = game.teams.map(() => 0);
 
@@ -207,12 +214,12 @@ export function startMatch(settings) {
 let lastTickSecond = -1;
 
 export function updateMatch(dt, playerControls) {
-  if (game.phase !== "running") return;
+  if (game.phase !== "running" && !game.demo) return;
   game.elapsed += dt;
   if (Number.isFinite(game.timeLeft)) {
     game.timeLeft = Math.max(0, game.timeLeft - dt);
     const second = Math.ceil(game.timeLeft);
-    if (second <= 10 && second !== lastTickSecond && second > 0) playSound("tick");
+    if (second <= 10 && second !== lastTickSecond && second > 0 && !game.demo) playSound("tick");
     lastTickSecond = second;
   }
   if (game.announceTimer > 0) {
@@ -270,6 +277,12 @@ function checkVictory() {
 }
 
 function finishMatch(winnerTeam) {
+  if (game.demo) {
+    // Заставка меню: без итогов, demo.js начнёт следующий бой
+    game.demoOver = true;
+    game.winnerTeam = winnerTeam;
+    return;
+  }
   game.phase = "finished";
   game.winnerTeam = winnerTeam;
   recordEvent(["matchResult", { winnerTeam }]); // гостям сетевой игры

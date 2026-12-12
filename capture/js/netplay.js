@@ -13,6 +13,7 @@ import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
 import { removeGate } from "./factory.js";
+import { applyRamList, ramList } from "./factory-foes.js";
 import { MODULES, applyGadgetList, dashMove, gadgetList, moveGadgetsGuest, speedBonus, startJump, updateJump } from "./modules.js";
 import { saveRelic, saveSideDone } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
@@ -23,7 +24,7 @@ import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
 import { DEFAULT_STATUS } from "./config.js";
 import { rumble } from "./gamepad.js";
-import { couch, localControls } from "./couch.js";
+import { MAX_HUMANS, couch, localControls } from "./couch.js";
 
 const SEND_EVERY = 0.05; // снимок — 20 раз в секунду
 const COLD_EVERY = 0.1; // остальное — не чаще 10 раз в секунду
@@ -42,7 +43,7 @@ const BULLET_BYTES = 11;
 const SHELL_EXTRA_BYTES = 5; // мина: точка падения и сколько пролетела
 const ACK_BYTES = 6; // друг: номер танка, номер пульта, сколько мс хост по нему едет
 // Вид снаряда в снимке: младшие 3 бита — вид, 8 — отскочил, 16 — ракета захватила цель.
-const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer", "tracer"];
+const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer", "tracer", "slag"];
 const HOT_KIND = 1;
 
 export const session = {
@@ -70,8 +71,24 @@ const host = {
   coldTimer: 0,
   lastCold: "",
   lastRoster: "",
-  nextNetId: 1
+  nextNetId: 1,
+  benched: [], // игроки у экрана друга, кому не хватило места (людей больше MAX_HUMANS)
+  benchNotice: []
 };
+
+let guestLoadoutListener = () => {};
+// Хост: друг прислал снаряжение или привёл/убрал своих у экрана — меню пересчитает места в комнате.
+export function onGuestLoadout(listener) {
+  guestLoadoutListener = listener;
+}
+
+// Сколько своих у экрана привёл друг (или все друзья вместе).
+export function guestLocals(playerId) {
+  if (playerId !== undefined) return ((host.loadouts.get(playerId) || {}).locals || []).length;
+  const room = net.net.room;
+  if (!room) return 0;
+  return room.players.filter((player) => player.id !== net.net.you).reduce((sum, player) => sum + guestLocals(player.id), 0);
+}
 
 function recordHostEvent(event) {
   if (host.events.length < 400) host.events.push(event);
@@ -79,23 +96,36 @@ function recordHostEvent(event) {
 
 export function rememberLoadout(playerId, loadout) {
   host.loadouts.set(playerId, loadout);
+  guestLoadoutListener();
 }
 
 // Живые друзья для старта боя: всё, что о них знает хост.
 export function netHumans() {
   const room = net.net.room;
   if (!room) return [];
-  return room.players
-    .filter((player) => player.id !== net.net.you)
-    .flatMap((player) => {
-      const { locals = [], ...loadout } = host.loadouts.get(player.id) || {};
-      const main = { id: player.id, name: player.name, team: player.team, ...loadout };
-      // Игроки у экрана друга: хост ведёт их танки, пульты приходят от друга (поле l).
-      const extra = locals.map((local, index) => ({
-        id: player.id, sub: index + 1, name: player.name + " " + (index + 2), team: player.team, ...local
-      }));
-      return [main, ...extra];
+  const guests = room.players.filter((player) => player.id !== net.net.you);
+  const mains = guests.map((player) => {
+    const { locals, ...loadout } = host.loadouts.get(player.id) || {};
+    return { id: player.id, name: player.name, team: player.team, ...loadout };
+  });
+  // Игроки у экрана друга: хост ведёт их танки, пульты приходят от друга (поле l).
+  // Людей не больше MAX_HUMANS: сами друзья — всегда, их игроки у экрана — пока есть места.
+  let free = MAX_HUMANS - 1 - couch.players.length - mains.length;
+  host.benched = [];
+  const extras = [];
+  for (const player of guests) {
+    const { locals = [] } = host.loadouts.get(player.id) || {};
+    locals.forEach((local, index) => {
+      const human = { id: player.id, sub: index + 1, name: player.name + " " + (index + 2), team: player.team, ...local };
+      if (free > 0) {
+        extras.push(human);
+        free -= 1;
+      } else {
+        host.benched.push(human);
+      }
     });
+  }
+  return [...mains, ...extras];
 }
 
 const cleanLoadout = (value) => ({ hull: String(value.hull || ""), weapon: String(value.weapon || ""), module: String(value.module || "") });
@@ -109,6 +139,7 @@ export function hostBegin(mode) {
   host.lastCold = "";
   host.lastRoster = "";
   host.online = "";
+  host.benchNotice = [...host.benched, ...(game.unseated || []).filter((human) => human.sub)];
   setEventRecorder(recordHostEvent);
   setSoundRecorder(recordHostEvent);
 }
@@ -202,7 +233,7 @@ function rosterEntry(actor) {
   return [
     actor.netId, actor.name, actor.team, Math.max(0, PALETTE.indexOf(actor.palette)), actor.kind, actor.hullId, actor.weaponId,
     round2(actor.radius), round2(actor.maxHealth), actor.width || 0, actor.height || 0, actor.remote || (actor === game.player || actor.local ? net.net.you : 0),
-    round2(actor.scale), actor.moduleId || "", actor.local ? actor.local - 1 : actor.remoteSub || 0
+    round2(actor.scale), actor.moduleId || "", actor.local ? actor.local - 1 : actor.remoteSub || 0, actor.badge || ""
   ];
 }
 
@@ -299,7 +330,7 @@ function buildCold() {
     time: Number.isFinite(game.timeLeft) ? Math.ceil(game.timeLeft) : null,
     chips: game.modeDef && game.modeDef.hudChips ? game.modeDef.hudChips() : null,
     covers: game.obstacles.filter((obstacle) => obstacle.destructible).map((obstacle) => [obstacle.id, obstacle.health]),
-    boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0] : null,
+    boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0, boss.bossState.phase || 0] : null,
     storm: round2(game.storm || 0),
     // Стены зданий, которые ещё стоят (взорванные буровые и генераторы гость убирает у себя)
     walls: game.obstacles.filter((obstacle) => obstacle.owner && obstacle.id)
@@ -310,7 +341,8 @@ function buildCold() {
     companion: game.companion ? [round(game.companion.x), round(game.companion.y), round2(game.companion.aimX), round2(game.companion.aimY)] : null,
     kd: game.actors.filter((actor) => actor.kind === "tank").map((actor) => [actor.netId, actor.kills, actor.deaths]),
     mines: game.mines.map((mine) => [round(mine.x), round(mine.y), mine.team, Math.max(0, PALETTE.indexOf(mine.palette)), mine.arm > 0 ? 1 : 0]),
-    gadgets: gadgetList()
+    gadgets: gadgetList(),
+    rams: ramList()
   };
 }
 
@@ -328,6 +360,11 @@ export function hostTick(dt) {
   if (host.sendTimer < SEND_EVERY) return;
   host.sendTimer = 0;
   assignNetIds();
+  // Кому из игроков у экрана друга не хватило места — скажем другу (номера танков уже есть)
+  for (const human of host.benchNotice.splice(0)) {
+    const friend = game.actors.find((actor) => actor.remote === human.id && !actor.remoteSub);
+    if (friend) announce("Мест не хватило: " + human.name + " смотрит этот бой (в бою не больше " + MAX_HUMANS + " человек)", friend);
+  }
 
   const message = {};
   const roster = JSON.stringify(game.actors.map(rosterEntry));
@@ -409,7 +446,7 @@ export function stopSession() {
 }
 
 function guestActor(entry) {
-  const [netId, name, team, paletteIndex, kind, hullId, weaponId, radius, maxHealth, width, height, owner, scale, moduleId, sub] = entry;
+  const [netId, name, team, paletteIndex, kind, hullId, weaponId, radius, maxHealth, width, height, owner, scale, moduleId, sub, badge] = entry;
   let actor = guest.byId.get(netId);
   if (!actor) {
     actor = createActor({ id: "n" + netId, name, isBot: false, team, paletteIndex, hullId, weaponId, difficulty: "normal", botIndex: 0 });
@@ -421,7 +458,7 @@ function guestActor(entry) {
   }
   Object.assign(actor, {
     name, team, kind, hullId, weaponId, moduleId: moduleId || null, radius, scale, maxHealth, width, height, owner,
-    palette: PALETTE[paletteIndex % PALETTE.length], sub: sub || 0
+    palette: PALETTE[paletteIndex % PALETTE.length], sub: sub || 0, badge: badge || ""
   });
   // Свой игрок у экрана: номер (2…4) и его геймпад.
   if (owner === guest.myId && sub) {
@@ -655,6 +692,7 @@ function applyCold(cold) {
   }
   game.mines = (cold.mines || []).map(([x, y, team, palette, arming]) => ({ x, y, team, palette: PALETTE[palette] || PALETTE[0], arm: arming ? 1 : 0 }));
   applyGadgetList(cold.gadgets, byId);
+  applyRamList(cold.rams, byId);
   if (Array.isArray(cold.scores)) game.scores = cold.scores;
   game.timeLeft = cold.time === null || cold.time === undefined ? Infinity : cold.time;
   // Ящики: здоровье и разбитые
@@ -670,6 +708,7 @@ function applyCold(cold) {
       boss.bossState = { mode: cold.boss[1], chargeX: cold.boss[2], chargeY: cold.boss[3] };
       boss.domed = Boolean(cold.boss[4]);
       boss.swarmed = Boolean(cold.boss[5]);
+      boss.bossState.phase = cold.boss[6] || 0;
       game.boss = boss;
     }
   }

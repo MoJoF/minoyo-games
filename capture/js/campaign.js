@@ -4,7 +4,7 @@ import { COVER_MAX_HEALTH, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
-import { couchHumans } from "./couch.js";
+import { MAX_HUMANS, couchHumans } from "./couch.js";
 import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js";
 import { placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
@@ -20,6 +20,8 @@ import { playSound } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
 import { explosion, pickupBurst, recordEvent, shakeScreen } from "./effects.js";
 import { updateBot } from "./ai.js";
+import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
+import { setupGorn } from "./gorn.js";
 
 const PROGRESS_KEY = "capture.campaign";
 const PLAYER_RESPAWN = 3;
@@ -39,7 +41,7 @@ export function partyOf(settings) {
   const slots = squad.mode === "friends" && Array.isArray(squad.slots) ? squad.slots.slice(0, PARTY_SIZE - 1) : [];
   // Живые друзья из сетевой комнаты и игроки у этого экрана (js/couch.js) — для врагов это одно и то же.
   const locals = settings.locals === undefined ? couchHumans() : settings.locals;
-  const friends = (settings.netHumans || []).length + locals.length;
+  const friends = Math.min(MAX_HUMANS - 1, (settings.netHumans || []).length + locals.length);
   // Свои у экрана и друзья занимают места отряда раньше ботов.
   const bots = Math.max(0, Math.min(slots.filter((slot) => slot === "bot").length, PARTY_SIZE - 1 - friends));
   return {
@@ -76,7 +78,26 @@ export const ENEMY_TYPES = {
   // Рождество
   snowman: { name: "Снеговик", hull: "heavy", weapon: "scatter", health: 5, turret: true, snowman: true, palette: 5 },      // турель-снеговик, дробь вблизи
   sleigh: { name: "Бубенец", hull: "heavy", weapon: "smoke", health: 70, radius: 40, palette: 4, sleigh: true }, // бронесани-паровоз
-  wagon: { name: "Вагон", hull: "heavy", weapon: "smoke", health: 12, radius: 30, palette: 5, wagon: true }      // вагон «Бубенца» с пушкой
+  wagon: { name: "Вагон", hull: "heavy", weapon: "smoke", health: 12, radius: 30, palette: 5, wagon: true },     // вагон «Бубенца» с пушкой
+  // Завод (js/factory-foes.js)
+  repairer: { name: "Ремонтник", hull: "light", weapon: "tweens", health: 3, repairer: true },  // чинит своих — цель №1
+  // Разновидности для всех миров (12.12.2026): новые корпус «Сверхлёгкий», ремонтный луч и модули.
+  // В миссиях они заменяют каждого третьего разведчика/стрелка (missions.js, VARIETY), по миру — свой набор.
+  runner: { name: "Шустрик", hull: "ultralight", weapon: "tweens", module: "dash" },        // налетает, кусает и удирает
+  wasp: { name: "Овод", hull: "ultralight", weapon: "hornet", module: "dash" },               // ракеты с налёта
+  bomber: { name: "Подрывник", hull: "ultralight", weapon: "scatter", module: "mine" },     // рвётся вплотную, сеет мины
+  medic: { name: "Санитар", hull: "ultralight", weapon: "mender", module: "dash" },         // чинит своих лучом — бей первым
+  lancer: { name: "Копейщик", hull: "light", weapon: "railgun", module: "dash" },           // рельса и рывок на новую позицию
+  jumper: { name: "Прыгун", hull: "light", weapon: "smoke", module: "jump" },               // перепрыгивает укрытия и воду
+  trickster: { name: "Фокусник", hull: "light", weapon: "tesla", module: "decoy" },         // пускает приманку
+  harpooner: { name: "Гарпунщик", hull: "medium", weapon: "scatter", module: "hook" },      // подтягивает к себе под дробь
+  smoker: { name: "Дымовик", hull: "medium", weapon: "bouncer", module: "smoke" },          // прячется в завесе
+  jammer: { name: "Глушитель", hull: "medium", weapon: "tesla", module: "emp" },            // глушит модули и дронов
+  engineer: { name: "Инженер", hull: "medium", weapon: "smoke", module: "turret" },         // ставит турель
+  bastion: { name: "Бастион", hull: "heavy", weapon: "railgun", module: "anchor" },         // встаёт на якорь и бьёт издалека
+  berserk: { name: "Форсажник", hull: "heavy", weapon: "tweens", module: "overdrive" },     // форсаж: двойной темп огня
+  gorn: { name: "Горн", hull: "heavy", weapon: "smoke", health: 120, radius: 72, palette: 4, gorn: true },
+  rammer: { name: "Таран", hull: "heavy", weapon: "scatter", health: 7, speed: 95, rammer: true } // целится и разгоняется
 };
 
 // --- Прогресс: лучшие звёзды за миссию ---
@@ -112,7 +133,9 @@ export function isMissionUnlocked(missionId, progress = loadProgress()) {
   if (UNLOCK_ALL && MISSION_BY_ID[missionId]) return true;
   const chain = chainOf(missionId);
   const index = chain.findIndex((mission) => mission.id === missionId);
-  return index === 0 || (index > 0 && (progress[chain[index - 1].id] || 0) > 0);
+  // Первая миссия цепочки открыта сразу, если миру не нужна чужая победа (requires: DLC «Сбой» ждёт «Горна»).
+  if (index === 0) return !chain[0].requires || (progress[chain[0].requires] || 0) > 0;
+  return index > 0 && (progress[chain[index - 1].id] || 0) > 0;
 }
 
 export function nextMissionId(missionId) {
@@ -247,7 +270,7 @@ export function spawnRemoteAlly(human, index = 0) {
 // Подбитый союзник из доп. задания: после спасения едет с отрядом как обычный бот.
 function spawnSideAlly(spec) {
   const actor = createActor({
-    id: "side-" + spec.id, name: spec.name, isBot: true, team: 0, paletteIndex: 0,
+    id: "side-" + spec.id, name: spec.name, isBot: true, team: 0, paletteIndex: spec.palette ?? 0,
     hullId: spec.hull || "medium", weaponId: spec.weapon || "smoke", moduleId: spec.module, difficulty: "hard", botIndex: 7
   });
   game.actors.push(actor);
@@ -330,6 +353,7 @@ function spawnEnemy(spec) {
   });
   actor.disposable = true;
   actor.enemyType = spec.type;
+  if (spec.as) actor.enemyAlias = spec.as; // заменил разведчика/стрелка — для охот засчитывается и за него
   const scale = (HEALTH_SCALE[game.settings.difficulty] || 1) * game.mission.partyScale;
   if (type.health || scale !== 1) {
     actor.maxHealth = Math.max(1, Math.round((type.health || actor.maxHealth) * scale));
@@ -348,11 +372,14 @@ function spawnEnemy(spec) {
   }
   actor.order = { type: spec.order || (type.turret ? "guard" : "hunt"), post: { x: spec.x, y: spec.y }, radius: spec.radius || 520 };
   if (type.fort) setupFort(actor, spec);
+  if (type.gorn) setupGorn(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive });
   if (type.drone) setupDrone(actor, spec);
   if (type.queen) setupQueen(actor);
   if (type.sleigh) setupSleigh(actor, spec);
   if (type.wagon) setupWagon(actor, spec);
   if (spec.follow) actor.order = { type: "follow", follow: spec.follow, post: { x: spec.x, y: spec.y }, radius: 420 };
+  if (type.repairer) setupRepairer(actor);
+  if (type.rammer) setupRammer(actor);
   if (type.boss) {
     actor.kind = "boss";
     actor.immovable = true;
@@ -363,7 +390,7 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.drone || type.queen || type.sleigh || type.wagon) {
+  if (type.fort || type.gorn || type.drone || type.queen || type.sleigh || type.wagon) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
@@ -414,6 +441,8 @@ function updateWaves(dt, mission) {
     if (wave.checkpoint) mission.respawn = [wave.checkpoint];
     if (wave.text) say(wave);
     for (const spec of wave.enemies) spawnEnemy(spec);
+    // Союзник посреди миссии (Гайка в DLC «Сбой»): появляется вместе с волной
+    for (const spec of wave.allies || []) spawnSideAlly(spec);
   }
 }
 
@@ -1811,6 +1840,10 @@ function botGoal(actor) {
     return { target: mission.objectiveActor, engage: true };
   }
   if (order.type === "points" && game.points.length) return pointGoal(actor);
+  if (order.type === "mend") {
+    const goal = mendGoal(actor);
+    if (goal) return goal;
+  }
   if (order.type === "follow" && order.follow.alive) {
     // Охрана рудовоза: едет рядом и бьёт тех, кто подъехал к нему.
     const raider = nearestTarget(actor, order.follow, order.radius);
@@ -1956,6 +1989,7 @@ function finishMission(success, reason) {
     killsByType: mission.killsByType,
     worldQuests,
     nextId: success ? nextMissionId(def.id) : null,
+    finale: Boolean(success && def.finale),
     storyAfter: success ? def.storyAfter || null : null
   };
   recordEvent(["missionResult", info]); // гостям сетевой игры

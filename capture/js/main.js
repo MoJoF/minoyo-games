@@ -4,15 +4,17 @@ import { game, resetGameState } from "./state.js";
 import { startMatch, updateMatch } from "./match.js";
 import { isMissionUnlocked, startMission } from "./campaign.js";
 import { draw, resizeCanvas, updateCamera, updateTankVisuals } from "./render.js";
-import { claimPad, onCouchChange } from "./couch.js";
+import { claimPad, couchHumans, onCouchChange } from "./couch.js";
 import { bindInput, readControls, releaseAllInput } from "./input.js";
 import { bindPwa } from "./pwa.js";
 import { onFullscreenChange, toggleFullscreen, updateUiScale } from "./screen.js";
 import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled } from "./sound.js";
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
-  showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast
+  showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
+  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName
 } from "./ui.js";
+import { startDemo, updateDemo } from "./demo.js";
 import { updateEffects } from "./effects.js";
 import * as net from "./net.js";
 import * as netplay from "./netplay.js";
@@ -90,6 +92,8 @@ function startNetGame() {
     const me = room.players.find((player) => player.id === net.net.you);
     settings.netHumans = netplay.netHumans();
     settings.netTeam = me ? me.team : 0;
+    // Свои у экрана хоста в комнате — в его команде
+    settings.locals = couchHumans().map((human) => ({ ...human, team: settings.netTeam }));
     if (settings.tab === "campaign") startMission(settings, settings.mission);
     else startMatch(settings);
     netplay.hostBegin(settings.tab);
@@ -240,13 +244,19 @@ dom.primaryButton.addEventListener("click", () => {
   const kind = overlayState();
   if (kind === "pause") {
     togglePause();
+  } else if (kind === "menu" && menuPageName() === "settings") {
+    openMenuPage("home");
   } else if (kind === "mission-result") {
     const info = missionResultInfo();
     const next = info.success ? info.nextId : game.mission.def.id;
-    if (info.success && !info.nextId) leaveMatch();
+    if (info.success && !info.nextId && info.finale) showFinale();
+    else if (info.success && !info.nextId) leaveMatch();
     else if (net.isHost()) hostStart(next);
     else if (net.isGuest()) toggleReady();
     else playMission(next);
+  } else if (kind === "finale") {
+    if (net.isGuest()) showMissionResult(missionResultInfo());
+    else leaveMatch();
   } else if (kind === "result") {
     if (net.isHost()) hostStart();
     else if (net.isGuest()) toggleReady();
@@ -269,6 +279,7 @@ dom.secondaryButton.addEventListener("click", () => {
   playSound("click");
   const kind = overlayState();
   if (kind === "mission-story") closeMissionStory();
+  else if (kind === "menu") menuBack();
   else if (kind === "pause" && inNetMatch()) {
     if (net.isHost()) net.endGame();
     else net.leaveRoom();
@@ -289,6 +300,7 @@ bindInput({
   onPause: () => {
     if (game.phase === "running" || game.phase === "paused") togglePause();
     else if (overlayState() === "mission-story") closeMissionStory();
+    else if (overlayState() === "menu") menuBack();
   },
   onToggleSound: toggleSound,
   onFullscreen: toggleFullscreen,
@@ -315,6 +327,7 @@ bindGamepad({
     const kind = overlayState();
     if (kind === "pause") togglePause();
     else if (kind === "mission-story") closeMissionStory();
+    else if (kind === "menu") menuBack();
   },
   onToggleSound: toggleSound,
   onFirstGesture: initAudio,
@@ -332,6 +345,7 @@ bindGamepad({
 });
 
 // Игроки у экрана изменились: меню перерисовать, хосту комнаты — новое снаряжение.
+netplay.onGuestLoadout(() => refreshMenu());
 onCouchChange(() => {
   refreshMenu();
   sendHelloIfNeeded(true);
@@ -374,12 +388,16 @@ function frame(timestamp) {
   if (!previousFrame) previousFrame = timestamp;
   const dt = Math.min((timestamp - previousFrame) / 1000, 0.05);
   previousFrame = timestamp;
+  // Главное меню — за ним бой ботов (в комнате друга, пока ждём боя, тоже)
+  if (game.phase === "menu" && !game.demo && !isRangeActive()) startDemo();
   if (netplay.isNetGuest()) {
     netplay.updateGuest(dt, matchControls());
   } else if (game.phase === "running") {
     updateMatch(dt, matchControls());
   } else if (game.phase === "finished") {
     updateEffects(dt);
+  } else if (game.demo) {
+    updateDemo(dt);
   }
   if (netplay.isNetHost()) netplay.hostTick(dt);
   updateTankVisuals(dt);

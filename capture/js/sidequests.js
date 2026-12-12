@@ -247,7 +247,7 @@ export function sideOnKill(mission, victim, killer) {
       if (left) announce((spec.itemLabel || spec.label || "Цель") + ": " + (quest.actors.length - left) + " из " + quest.actors.length);
       else completeSide(mission, quest);
     }
-    if (spec.type === "bounty" && killer && killer.team === 0 && spec.enemies.includes(victim.enemyType)) {
+    if (spec.type === "bounty" && killer && killer.team === 0 && (spec.enemies.includes(victim.enemyType) || spec.enemies.includes(victim.enemyAlias))) {
       quest.count += 1;
       if (quest.count >= spec.count) completeSide(mission, quest);
       else if (quest.revealed && (quest.count % (spec.every || 1) === 0)) announce((spec.itemLabel || "Сбито") + ": " + quest.count + " из " + spec.count);
