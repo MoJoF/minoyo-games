@@ -9,6 +9,7 @@ import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { MODULE_REWARDS, PARTY_SIZE, isMissionUnlocked, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
 import { loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
 import { loadKillStats, worldQuestProgress } from "./worldquests.js";
+import { closeArt, galleryCount, renderGallery } from "./gallery.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { guestLocals } from "./netplay.js";
@@ -23,6 +24,8 @@ export const dom = {
   homeButtons: [...document.querySelectorAll(".home-button")],
   homeCampaignNote: $("homeCampaignNote"),
   homeFriendsNote: $("homeFriendsNote"),
+  homeGalleryNote: $("homeGalleryNote"),
+  galleryPanel: $("galleryPanel"),
   loadoutFold: $("loadoutFold"),
   loadoutSummary: $("loadoutSummary"),
   dialogButtons: $("dialogButtons"),
@@ -168,6 +171,24 @@ function splitSpeaker(message) {
   return player ? { who, text, player } : null;
 }
 
+// Круглая аватарка говорящего в элемент face; нет картинки или не загрузилась — значок.
+function fillFace(face, speaker) {
+  face.classList.toggle("has-avatar", Boolean(speaker.avatar));
+  if (!speaker.avatar) {
+    face.textContent = speaker.icon || "";
+    return;
+  }
+  const image = document.createElement("img");
+  image.alt = "";
+  image.decoding = "async";
+  image.addEventListener("error", () => {
+    face.classList.remove("has-avatar");
+    face.textContent = speaker.icon || "";
+  }, { once: true });
+  image.src = speaker.avatar;
+  face.replaceChildren(image);
+}
+
 function fillToast(message) {
   const parsed = splitSpeaker(message);
   dom.toast.classList.remove("radio", "player-line");
@@ -192,7 +213,7 @@ function fillToast(message) {
   dom.toast.style.setProperty("--speaker", parsed.speaker.color);
   const face = document.createElement("span");
   face.className = "toast-face";
-  face.textContent = parsed.speaker.icon;
+  fillFace(face, parsed.speaker);
   const who = document.createElement("span");
   who.className = "toast-who";
   who.textContent = parsed.who;
@@ -394,7 +415,9 @@ export function initMenu() {
     updateLoadoutSummary();
     renderSquad();
   });
-  for (const homeButton of dom.homeButtons) homeButton.addEventListener("click", () => openMenuPage(homeButton.dataset.page));
+  for (const homeButton of dom.homeButtons) {
+    homeButton.addEventListener("click", () => (homeButton.dataset.page === "gallery" ? showGallery() : openMenuPage(homeButton.dataset.page)));
+  }
   dom.hullSelect.addEventListener("change", () => {
     refreshMenuDetails();
     loadoutListener();
@@ -1212,6 +1235,10 @@ function updateHomeNotes() {
   dom.homeFriendsNote.textContent = couch.players.length
     ? "У экрана: " + (couch.players.length + 1) + " " + plural(couch.players.length + 1, "игрок", "игрока", "игроков") + " · и по сети"
     : "На одном экране и по сети";
+  if (dom.homeGalleryNote) {
+    const { open, total } = galleryCount();
+    dom.homeGalleryNote.textContent = "Арты за победы · " + open + "/" + total;
+  }
 }
 
 // Открыть страницу меню (кнопки заставки). Кампания и свободный бой — в одиночку (с игроками у экрана).
@@ -1326,6 +1353,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.resultTable.hidden = kind !== "result";
   dom.missionStars.hidden = kind !== "mission-result";
   dom.missionStory.hidden = kind !== "mission-story" && kind !== "finale";
+  dom.galleryPanel.hidden = kind !== "gallery";
   dom.missionAfter.hidden = true;
   dom.audioSettings.hidden = kind !== "menu" && kind !== "pause";
   dom.retryButton.hidden = true;
@@ -1335,6 +1363,20 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.overlay.hidden = false;
   dom.overlay.scrollTop = 0;
   dom.overlay.querySelector(".dialog").scrollTop = 0;
+}
+
+// Галерея артов (заставка → «Галерея»): плитки по мирам, js/gallery.js. Главная кнопка — назад на заставку.
+export function showGallery() {
+  showOverlay("gallery", "Галерея", "Арт открывается первой победой в миссии. Нажми на арт, чтобы посмотреть его целиком.", "‹ Назад", null);
+  applyPrimary("‹ Назад", false);
+  renderGallery(dom.galleryPanel);
+  const first = dom.galleryPanel.querySelector("button");
+  if (document.body.classList.contains("pad-nav")) (first || dom.primaryButton).focus({ preventScroll: true });
+}
+
+// «Назад» из галереи: сначала закрыть открытый арт, потом — на заставку.
+export function galleryBack() {
+  if (!closeArt()) openMenuPage("home");
 }
 
 export function overlayState() {
@@ -1508,7 +1550,7 @@ function showLine(index) {
   scene.root.classList.toggle("narration", !speakerName);
   const speaker = !speakerName ? { icon: "", role: "", color: "#8d9aa8" } : SPEAKERS[speakerName] || { icon: "•", role: "", color: "#e8d3a0" };
   scene.root.style.setProperty("--speaker", speaker.color);
-  scene.face.textContent = speaker.icon;
+  fillFace(scene.face, speaker);
   const role = document.createElement("small");
   role.textContent = speaker.role;
   scene.who.replaceChildren(speakerName, " ", role);

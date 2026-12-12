@@ -88,7 +88,10 @@
                   <button class="home-button primary" type="button" data-page="campaign"><span class="home-label">Кампания</span><small id="homeCampaignNote"></small></button>
                   <button class="home-button" type="button" data-page="versus"><span class="home-label">Свободный бой</span><small>Против ботов: флаги, точки, перестрелка</small></button>
                   <button class="home-button" type="button" data-page="friends"><span class="home-label">С друзьями</span><small id="homeFriendsNote">На одном экране и по сети</small></button>
-                  <button class="home-button" type="button" data-page="settings"><span class="home-label">Настройки</span><small>Имя и громкость</small></button>
+                  <div class="home-row">
+                    <button class="home-button" type="button" data-page="gallery"><span class="home-label">Галерея</span><small id="homeGalleryNote">Арты за победы</small></button>
+                    <button class="home-button" type="button" data-page="settings"><span class="home-label">Настройки</span><small>Имя и громкость</small></button>
+                  </div>
                 </div>
               </div>
               <p class="dialog-kicker" id="dialogKicker">The Capture</p>
@@ -136,6 +139,8 @@
               </div>
 
               <div class="mission-story" id="missionStory" hidden></div>
+
+              <div class="gallery" id="galleryPanel" hidden></div>
 
               <div class="menu-form" id="menuForm">
                 <div class="menu-setting versus-only">

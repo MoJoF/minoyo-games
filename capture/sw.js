@@ -1,7 +1,7 @@
 // --- SERVICE WORKER: The Capture работает офлайн и ставится как приложение ---
 // «Сначала сеть»: онлайн берётся свежая версия и кладётся в кэш, без сети — из кэша.
 // VERSION меняем, только если меняется список файлов ниже.
-const VERSION = 'capture-v23';
+const VERSION = 'capture-v24';
 
 const PRECACHE = [
   '/capture/',
@@ -22,6 +22,7 @@ const PRECACHE = [
   '/capture/js/teleports.js',
   '/capture/js/sboy.js',
   '/capture/js/dialogs.js',
+  '/capture/js/gallery.js',
   '/capture/js/modules.js',
   '/capture/js/sidequests.js',
   '/capture/js/worldquests.js',
@@ -49,6 +50,18 @@ const PRECACHE = [
   '/capture/js/input.js',
   '/capture/js/ui.js',
   '/capture/js/pwa.js',
+  '/capture/images/persons/avatars/iskra.jpg',
+  '/capture/images/persons/avatars/bor.jpg',
+  '/capture/images/persons/avatars/gaika.jpg',
+  '/capture/images/persons/avatars/ezh.jpg',
+  '/capture/images/persons/avatars/strizh.jpg',
+  '/capture/images/persons/avatars/soyka.jpg',
+  '/capture/images/persons/avatars/buryi.jpg',
+  '/capture/images/persons/avatars/tikhon.jpg',
+  '/capture/images/persons/avatars/kronverk.jpg',
+  '/capture/images/persons/avatars/gorn.jpg',
+  '/capture/images/persons/avatars/sboy.jpg',
+  '/capture/images/persons/avatars/pavel-gaydukov.jpg',
   '/capture/icons/icon.svg',
   '/capture/icons/icon-192.png',
   '/capture/icons/icon-512.png',

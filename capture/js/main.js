@@ -12,7 +12,7 @@ import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled } 
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
-  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog
+  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog, galleryBack
 } from "./ui.js";
 import { startDemo, updateDemo } from "./demo.js";
 import { updateEffects } from "./effects.js";
@@ -254,6 +254,8 @@ dom.primaryButton.addEventListener("click", () => {
   const kind = overlayState();
   if (kind === "pause") {
     togglePause();
+  } else if (kind === "gallery") {
+    galleryBack();
   } else if (kind === "menu" && menuPageName() === "settings") {
     openMenuPage("home");
   } else if (kind === "mission-result") {
@@ -310,6 +312,7 @@ bindInput({
   onPause: () => {
     if (game.phase === "running" || game.phase === "paused") togglePause();
     else if (overlayState() === "mission-story") closeMissionStory();
+    else if (overlayState() === "gallery") galleryBack();
     else if (overlayState() === "menu") menuBack();
   },
   onToggleSound: toggleSound,
@@ -337,6 +340,7 @@ bindGamepad({
     const kind = overlayState();
     if (kind === "pause") togglePause();
     else if (kind === "mission-story") closeMissionStory();
+    else if (kind === "gallery") galleryBack();
     else if (kind === "menu") menuBack();
   },
   onToggleSound: toggleSound,
