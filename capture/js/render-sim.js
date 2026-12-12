@@ -55,8 +55,12 @@ function glowRect(g, x, y, w, h, fill, line, blur) {
 }
 
 // Стена / блок полигона: тёмное тело, светящийся обод, внутренняя сетка и диагональ «каркаса».
-export function drawSimBlock(g, obstacle, time) {
+export function drawSimBlock(g, obstacle, time, pixel = false) {
   const { x, y, w, h } = obstacle;
+  if (pixel) {
+    drawPixelBricks(g, x, y, w, h);
+    return;
+  }
   g.fillStyle = "rgba(0,0,0,.35)";
   g.fillRect(x + 6, y + 9, w, h);
   const pulse = 0.6 + Math.sin(time * 2 + x * 0.01 + y * 0.013) * 0.15;
@@ -80,6 +84,26 @@ export function drawSimBlock(g, obstacle, time) {
   g.lineTo(x + w, y + h);
   g.stroke();
   g.restore();
+}
+
+// «8 бит»: блок — кирпичная кладка из трёх цветов палитры, светлый верх
+function drawPixelBricks(g, x, y, w, h) {
+  g.fillStyle = "#2a5fa8";
+  g.fillRect(x, y, w, h);
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  g.fillStyle = "#1d2b53";
+  for (let row = 0, by = y; by < y + h; row += 1, by += 20) {
+    g.fillRect(x, by + 17, w, 3);
+    for (let bx = x + (row % 2 ? 20 : 0); bx < x + w; bx += 40) g.fillRect(bx, by, 3, 17);
+  }
+  g.restore();
+  g.fillStyle = "#7de8ff";
+  g.fillRect(x, y, w, 4);
+  g.fillStyle = "#0b0c1a";
+  g.fillRect(x, y + h - 3, w, 3);
 }
 
 // Укрытие-голограмма: полупрозрачный ящик, чем меньше прочности — тем сильнее мерцает.
@@ -226,4 +250,297 @@ export function drawSideLedges(g, map, time, view) {
     g.fillRect(lift.x + 6, top + 5, 6, 6);
     g.fillRect(lift.x + lift.w - 12, top + 5, 6, 6);
   }
+}
+
+// --- «Конвейер»: полосы вида сбоку и порталы между ними ---
+// Полоса «сбоку» — тёмное «небо» с горизонтальными линиями и стрелками гравитации; на её границах — порталы:
+// мерцающие столбы, где правила меняются.
+export function drawSideSpans(g, map, view, time) {
+  for (const span of map.sideSpans || []) {
+    if (span.x2 < view.x - 60 || span.x1 > view.x + view.width + 60) continue;
+    const top = Math.max(0, view.y - 20);
+    const bottom = Math.min(map.height, view.y + view.height + 20);
+    g.save();
+    const sky = g.createLinearGradient(0, top, 0, bottom);
+    sky.addColorStop(0, "rgba(40,10,60,.55)");
+    sky.addColorStop(1, "rgba(10,30,60,.35)");
+    g.fillStyle = sky;
+    g.fillRect(span.x1, top, span.x2 - span.x1, bottom - top);
+    // Горизонтальные линии «горизонта»
+    g.strokeStyle = "rgba(255,106,213,.08)";
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let y = Math.floor(top / 80) * 80; y < bottom; y += 80) {
+      g.moveTo(span.x1, y);
+      g.lineTo(span.x2, y);
+    }
+    g.stroke();
+    // Стрелки вниз — здесь тянет к полу
+    g.fillStyle = "rgba(255,106,213,.13)";
+    const drift = (time * 40) % 160;
+    for (let x = span.x1 + 120; x < span.x2 - 60; x += 320) {
+      for (let y = Math.floor(top / 160) * 160 + drift; y < bottom; y += 160) {
+        g.beginPath();
+        g.moveTo(x - 14, y);
+        g.lineTo(x + 14, y);
+        g.lineTo(x, y + 18);
+        g.closePath();
+        g.fill();
+      }
+    }
+    // Порталы на границах
+    for (const x of [span.x1, span.x2]) {
+      if (x <= 0 || x >= map.width) continue;
+      const glow = g.createLinearGradient(x - 40, 0, x + 40, 0);
+      glow.addColorStop(0, "rgba(255,106,213,0)");
+      glow.addColorStop(0.5, "rgba(255,106,213," + (0.35 + 0.15 * Math.sin(time * 6)) + ")");
+      glow.addColorStop(1, "rgba(255,106,213,0)");
+      g.fillStyle = glow;
+      g.fillRect(x - 40, top, 80, bottom - top);
+      g.fillStyle = "rgba(255,230,250,.7)";
+      for (let index = 0; index < 14; index += 1) {
+        const seed = hash(Math.floor(time * 10) * 7 + index + x);
+        g.fillRect(x - 3 + (seed - 0.5) * 30, top + seed * (bottom - top), 3, 14 + seed * 30);
+      }
+    }
+    g.restore();
+  }
+}
+
+// Бегущий экран: всё левее линии стирается «сбоем». Розово-чёрная завеса с рваным краем.
+export function drawScrollCurtain(g, line, view, time) {
+  if (line < view.x - 10) return;
+  const top = view.y - 20;
+  const height = view.height + 40;
+  const left = view.x - 20;
+  g.save();
+  g.fillStyle = "rgba(20,4,30,.78)";
+  g.fillRect(left, top, line - left, height);
+  // Рваный край: полосы разной длины
+  const frame = Math.floor(time * 14);
+  for (let y = Math.floor(top / 18) * 18; y < top + height; y += 18) {
+    const reach = hash(frame * 13 + y) * 46;
+    g.fillStyle = hash(y + frame) > 0.5 ? "rgba(255,70,200,.55)" : "rgba(70,255,220,.35)";
+    g.fillRect(line - 6, y, 6 + reach, 14);
+  }
+  const glow = g.createLinearGradient(line - 90, 0, line + 10, 0);
+  glow.addColorStop(0, "rgba(255,70,200,0)");
+  glow.addColorStop(1, "rgba(255,70,200,.45)");
+  g.fillStyle = glow;
+  g.fillRect(line - 90, top, 100, height);
+  g.restore();
+}
+
+// --- «Память»: острова над пустотой, площадки-телепорты, машины памяти ---
+// Пустота — почти чёрная, с медленными искрами; края островов светятся (цвет острова — island.tint).
+export function drawIslands(g, map, view, time) {
+  const inView = (x, y, w, h) => x + w > view.x - 40 && x < view.x + view.width + 40 && y + h > view.y - 40 && y < view.y + view.height + 40;
+  g.save();
+  g.fillStyle = "#03060d";
+  for (const rect of map.voids || []) {
+    if (inView(rect.x, rect.y, rect.w, rect.h)) g.fillRect(rect.x - 0.5, rect.y - 0.5, rect.w + 1, rect.h + 1);
+  }
+  // Искры в пустоте: детерминированные, медленно плывут вверх
+  const left = Math.floor(view.x / 140) - 1;
+  const top = Math.floor(view.y / 140) - 1;
+  for (let column = left; column < left + view.width / 140 + 3; column += 1) {
+    for (let row = top; row < top + view.height / 140 + 3; row += 1) {
+      const seed = hash(column * 92821 + row * 6151);
+      if (seed > 0.45) continue;
+      const x = column * 140 + seed * 120;
+      const y = row * 140 + ((hash(seed * 999) * 140 - time * 12 * (0.5 + seed)) % 140 + 140) % 140;
+      if ((map.islands || []).some((island) => x > island.x - 6 && x < island.x + island.w + 6 && y > island.y - 6 && y < island.y + island.h + 6)) continue;
+      g.fillStyle = seed < 0.15 ? "rgba(255,106,213,.55)" : "rgba(125,220,255,.45)";
+      g.fillRect(x, y, 2 + seed * 3, 2 + seed * 3);
+    }
+  }
+  for (const island of map.islands || []) {
+    if (!inView(island.x, island.y, island.w, island.h)) continue;
+    const tint = island.tint || "rgba(110,220,255,.8)";
+    g.shadowColor = tint;
+    g.shadowBlur = 18;
+    g.strokeStyle = tint;
+    g.lineWidth = 3;
+    g.strokeRect(island.x, island.y, island.w, island.h);
+    g.shadowBlur = 0;
+    // «Обрыв»: тёмная полоса под южным краем — остров висит над пустотой
+    const drop = g.createLinearGradient(0, island.y + island.h, 0, island.y + island.h + 70);
+    drop.addColorStop(0, "rgba(40,70,110,.75)");
+    drop.addColorStop(1, "rgba(40,70,110,0)");
+    g.fillStyle = drop;
+    g.fillRect(island.x + 8, island.y + island.h + 2, island.w - 16, 70);
+    if (island.label) {
+      g.font = "700 22px system-ui, sans-serif";
+      g.textAlign = "left";
+      g.fillStyle = "rgba(220,240,255,.35)";
+      g.fillText(island.label, island.x + 16, island.y + 30);
+    }
+  }
+  g.restore();
+}
+
+// Площадка: кольцо с вращающимися засечками. Открытая — бирюзовая и пульсирует, запертая — тусклая красная с замком.
+export function drawTeleports(g, pads, time, radius) {
+  for (const pad of pads || []) {
+    const open = pad.open;
+    const sending = Boolean(pad.to);
+    const color = !sending ? "rgba(125,220,255,.55)" : open ? "#7dffcf" : "#ff5a7a";
+    g.save();
+    g.translate(pad.x, pad.y);
+    g.fillStyle = open && sending ? "rgba(125,255,207,.14)" : "rgba(255,255,255,.04)";
+    g.beginPath();
+    g.arc(0, 0, radius, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = color;
+    g.lineWidth = 3;
+    if (open && sending) {
+      g.shadowColor = color;
+      g.shadowBlur = 14 + 6 * Math.sin(time * 5);
+    }
+    g.beginPath();
+    g.arc(0, 0, radius, 0, Math.PI * 2);
+    g.stroke();
+    g.shadowBlur = 0;
+    g.rotate(time * (open ? 1.6 : 0.2));
+    for (let index = 0; index < 6; index += 1) {
+      g.rotate(Math.PI / 3);
+      g.fillStyle = color;
+      g.fillRect(radius * 0.55, -2, radius * 0.25, 4);
+    }
+    g.rotate(-time * (open ? 1.6 : 0.2));
+    if (sending && !open) {
+      // Замок
+      g.fillStyle = "#ff5a7a";
+      g.fillRect(-7, -2, 14, 11);
+      g.strokeStyle = "#ff5a7a";
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.arc(0, -3, 5, Math.PI, 0);
+      g.stroke();
+    } else if (sending) {
+      g.fillStyle = "rgba(200,255,240," + (0.5 + 0.4 * Math.sin(time * 6)) + ")";
+      g.beginPath();
+      g.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+}
+
+// Машина памяти (станок отца, маяк, пульт): сломана — серая, искрит красным; чинится — зелёная полоса растёт;
+// починена — светится бирюзой.
+export function drawMemoryMachine(g, actor, time) {
+  const w = actor.width;
+  const h = actor.height;
+  const x = actor.x - w / 2;
+  const y = actor.y - h / 2;
+  const share = Math.max(0, Math.min(1, actor.health / actor.maxHealth));
+  const fixed = actor.fixed || share >= 0.999; // у гостя флага нет — хватает полной полосы
+  g.save();
+  glowRect(g, x, y, w, h, fixed ? "#123c3a" : "#1e2633", fixed ? "rgba(125,255,207,.95)" : "rgba(160,170,190,.6)", fixed ? 16 : 4);
+  // Корпус: панель с «экраном»
+  g.fillStyle = fixed ? "rgba(125,255,207,.25)" : "rgba(255,90,122," + (0.15 + 0.15 * (Math.floor(time * 4) % 2)) + ")";
+  g.fillRect(x + w * 0.15, y + h * 0.15, w * 0.7, h * 0.35);
+  // Полоса ремонта
+  g.fillStyle = "rgba(0,0,0,.5)";
+  g.fillRect(x + 6, y + h - 14, w - 12, 8);
+  g.fillStyle = fixed ? "#7dffcf" : "#7dffb0";
+  g.fillRect(x + 6, y + h - 14, (w - 12) * share, 8);
+  if (!fixed && Math.floor(time * 7 + actor.x) % 5 === 0) {
+    g.fillStyle = "#ffcf6a";
+    g.fillRect(x + w * hash(Math.floor(time * 7) + actor.x), y + h * 0.2, 3, 3);
+  }
+  // Ключ над сломанной — сюда лучом
+  if (!fixed) {
+    g.font = "700 18px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.fillStyle = "rgba(255,207,106," + (0.6 + 0.4 * Math.sin(time * 4)) + ")";
+    g.fillText("🔧", actor.x, y - 10);
+  }
+  g.restore();
+}
+
+// --- «Сбой»: глитч-плитки и ядро босса ---
+// Плитка-метка мигает розовой рамкой (чем ближе провал, тем чаще); провалившаяся — чёрная дыра с рваными
+// пиксельными краями и бегущими полосами.
+export function drawGlitchTiles(g, tiles, time) {
+  for (const tile of tiles || []) {
+    const half = tile.size / 2;
+    const x = tile.x - half;
+    const y = tile.y - half;
+    g.save();
+    if (tile.warn > 0) {
+      const rate = tile.warn < 0.5 ? 16 : 8;
+      if (Math.floor(time * rate) % 2 === 0) {
+        g.fillStyle = "rgba(255,70,200,.18)";
+        g.fillRect(x, y, tile.size, tile.size);
+      }
+      g.strokeStyle = "#ff6ad5";
+      g.lineWidth = 3;
+      g.setLineDash([10, 6]);
+      g.strokeRect(x + 3, y + 3, tile.size - 6, tile.size - 6);
+    } else {
+      g.fillStyle = "#02030a";
+      g.fillRect(x, y, tile.size, tile.size);
+      // Рваный край
+      const seed = Math.floor(time * 10);
+      for (let index = 0; index < 10; index += 1) {
+        const along = hash(seed + index * 7 + tile.x) * tile.size;
+        const depth = 6 + hash(index + tile.y + seed) * 10;
+        g.fillStyle = index % 2 ? "#ff6ad5" : "#29adff";
+        if (index % 4 === 0) g.fillRect(x + along, y, 6, depth);
+        else if (index % 4 === 1) g.fillRect(x + along, y + tile.size - depth, 6, depth);
+        else if (index % 4 === 2) g.fillRect(x, y + along, depth, 6);
+        else g.fillRect(x + tile.size - depth, y + along, depth, 6);
+      }
+      g.fillStyle = "rgba(125,232,255,.25)";
+      g.fillRect(x, y + ((time * 120) % tile.size), tile.size, 3);
+    }
+    g.restore();
+  }
+}
+
+// Ядро «Сбоя»: квадратное «ядро» из пиксельных блоков, которые дрожат и меняют цвет, глаз смотрит на цель.
+// В третьей фазе (damageScale) — трещины и чаще мигает.
+export function drawSboyCore(g, actor, time, flashing) {
+  const size = actor.radius * 1.5;
+  const block = size / 6;
+  const phase = actor.bossState ? actor.bossState.phase : 1;
+  g.save();
+  g.translate(actor.x, actor.y);
+  // Ореол
+  g.fillStyle = "rgba(255,70,200," + (0.12 + 0.06 * Math.sin(time * 4)) + ")";
+  g.beginPath();
+  g.arc(0, 0, actor.radius * 1.4, 0, Math.PI * 2);
+  g.fill();
+  for (let row = 0; row < 6; row += 1) {
+    for (let column = 0; column < 6; column += 1) {
+      const edge = row === 0 || row === 5 || column === 0 || column === 5;
+      const corner = (row === 0 || row === 5) && (column === 0 || column === 5);
+      if (corner) continue;
+      const seed = hash(row * 13 + column * 7 + Math.floor(time * (phase === 3 ? 9 : 4)));
+      const jitter = seed > 0.85 ? (seed - 0.85) * 40 : 0;
+      g.fillStyle = flashing ? "#ffffff" : edge ? (seed > 0.5 ? "#7e4fd0" : "#9b1d3a") : seed > 0.7 ? "#ff6ad5" : seed > 0.35 ? "#e2502e" : "#ffb347";
+      g.fillRect(-size / 2 + column * block + jitter, -size / 2 + row * block, block - 1, block - 1);
+    }
+  }
+  // Глаз
+  const aimX = actor.aimX || 0;
+  const aimY = actor.aimY || 1;
+  g.fillStyle = "#0b0c1a";
+  g.fillRect(-block, -block, block * 2, block * 2);
+  g.fillStyle = "#7de8ff";
+  g.fillRect(-block * 0.5 + aimX * block * 0.5, -block * 0.5 + aimY * block * 0.5, block, block);
+  if (phase === 3) {
+    g.strokeStyle = "#0b0c1a";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(-size / 2, -size / 4);
+    g.lineTo(-block, 0);
+    g.lineTo(-block * 2, size / 2);
+    g.moveTo(size / 2, size / 5);
+    g.lineTo(block, -block);
+    g.stroke();
+  }
+  g.restore();
 }

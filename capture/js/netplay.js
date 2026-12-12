@@ -8,7 +8,7 @@ import { PALETTE } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
 import { createActor } from "./match.js";
-import { saveStars } from "./campaign.js";
+import { MODULE_REWARDS, moduleLocked, saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
@@ -19,7 +19,8 @@ import { saveRelic, saveSideDone } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { WORLDS } from "./missions.js";
 import { driveTank, rememberSlide } from "./terrain.js";
-import { feelsGravity, isSideMap, sideDrive } from "./side.js";
+import { inSideView, leaveSide, moduleJump, sideDrive } from "./side.js";
+import { applyTeleportState, teleportState } from "./teleports.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
@@ -333,6 +334,11 @@ function buildCold() {
     covers: game.obstacles.filter((obstacle) => obstacle.destructible).map((obstacle) => [obstacle.id, obstacle.health]),
     boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0, boss.bossState.phase || 0] : null,
     storm: round2(game.storm || 0),
+    scroll: game.scrollX == null ? null : round(game.scrollX),
+    tp: teleportState(),
+    gt: game.glitchTiles.map((tile) => [round(tile.x), round(tile.y), tile.size, round2(tile.warn), round2(tile.life)]),
+    flip: game.map && game.map.flippable ? (game.map.side ? 1 : 0) : null,
+    inv: [round2(game.inverted || 0), round2(game.invertWarn || 0)],
     // Стены зданий, которые ещё стоят (взорванные буровые и генераторы гость убирает у себя)
     walls: game.obstacles.filter((obstacle) => obstacle.owner && obstacle.id)
       .map((obstacle) => [obstacle.id, round(obstacle.x), round(obstacle.y), round(obstacle.w), round(obstacle.h), obstacle.owner.team]),
@@ -677,6 +683,11 @@ function applyCold(cold) {
   applyHelpDroneList(cold.drones, guest.byId);
   for (const id of cold.gates || []) removeGate(id);
   game.storm = cold.storm || 0;
+  game.scrollX = cold.scroll ?? null;
+  applyTeleportState(game.map, cold.tp);
+  game.glitchTiles = (cold.gt || []).map(([x, y, size, warn, life]) => ({ x, y, size, warn, life }));
+  if (cold.flip != null && game.map) game.map.side = Boolean(cold.flip);
+  [game.inverted, game.invertWarn] = cold.inv || [0, 0];
   if (Array.isArray(cold.walls)) {
     // Стены зданий как у хоста: форт и генераторы появляются посреди боя, взорванные — исчезают.
     const standing = new Map(cold.walls.map((wall) => [wall[0], wall]));
@@ -751,6 +762,8 @@ function applyEvent(event) {
     const world = WORLDS.find((candidate) => candidate.id === info.world);
     const before = world ? worldQuestsDone(world) : [];
     recordKills(info.world, info.killsByType);
+    // Новые модули — по своему прогрессу гостя
+    info.newModules = info.success ? Object.keys(MODULE_REWARDS).filter((id) => MODULE_REWARDS[id].mission === info.id && moduleLocked(id)) : [];
     if (info.success) {
       saveStars(info.id, info.stars.filter(Boolean).length);
       saveSideDone(info.id, (info.side || []).filter((quest) => quest.done).map((quest) => quest.id));
@@ -888,6 +901,8 @@ function rememberOwnPosition(actor) {
 // Свой танк едет сразу: то же движение, что считает хост (driveTank: стены, лёд, снег).
 function predictOwn(actor, controls, dt) {
   if (!actor.alive || game.phase !== "running") return;
+  // Босс «Сбой» поменял оси — как у хоста (combat.js, applyControls)
+  if (game.inverted > 0) controls = { ...controls, moveX: -controls.moveX, moveY: -controls.moveY };
   const weapon = weaponOf(actor);
   let speed = actor.baseSpeed;
   if (actor.buffs.speed > 0) speed *= 1.35;
@@ -895,9 +910,31 @@ function predictOwn(actor, controls, dt) {
   if (weapon.spin && actor.spin > 0) speed *= 1 - (1 - weapon.spinMoveMultiplier) * actor.spin;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   speed *= speedBonus(actor);
-  if (isSideMap() && feelsGravity(actor)) {
-    // Вид сбоку: тот же прыжок и гравитация, что у хоста; модулей нет
-    sideDrive(actor, { ...controls }, speed, dt);
+  if (!inSideView(actor)) leaveSide(actor);
+  else {
+    // Вид сбоку: тот же прыжок и гравитация, что у хоста; модуль — предсказываем рывок и прыжок
+    const module = MODULES[actor.moduleId];
+    if (actor.moduleCooldown > 0) actor.moduleCooldown = Math.max(0, actor.moduleCooldown - dt);
+    if (controls.module && module && actor.moduleCooldown === 0) {
+      actor.moduleCooldown = module.cooldown;
+      actor.localModuleAt = performance.now();
+      if (actor.moduleId === "dash") {
+        actor.dashX = Math.abs(controls.moveX) > 0.15 ? Math.sign(controls.moveX) : Math.sign(actor.aimX) || 1;
+        actor.dashY = 0;
+        actor.dashTimer = module.time;
+      } else if (actor.moduleId === "jump") moduleJump(actor);
+      else if (actor.moduleId === "anchor") {
+        actor.anchored = !actor.anchored;
+        if (actor.anchored) actor.moduleCooldown = 0.5;
+      }
+    }
+    if (actor.dashTimer > 0) {
+      const step = Math.min(actor.dashTimer, dt);
+      actor.dashTimer -= step;
+      dashMove(actor, step);
+      actor.fallVel = 0;
+    } else if (actor.hookPull) actor.fallVel = 0;
+    else sideDrive(actor, actor.anchored ? { ...controls, moveX: 0 } : { ...controls }, speed, dt);
     const aimX = controls.aimX - actor.x;
     const aimY = controls.aimY - actor.y;
     const aimLength = Math.hypot(aimX, aimY);

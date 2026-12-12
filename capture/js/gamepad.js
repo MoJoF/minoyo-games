@@ -234,6 +234,7 @@ function readBattle(gamepad, now, justPressed, target) {
   target.fire = now[B.RT] || now[B.RB];
   if (justPressed(B.X) || justPressed(B.LB)) target.reloadRequested = true;
   if (justPressed(B.A) || justPressed(B.LT)) target.moduleRequested = true;
+  target.jump = Boolean(now[B.B]); // прыжок в виде сбоку (DLC «Сбой»): B / ○ — как «вверх»
 }
 
 function poll(time) {

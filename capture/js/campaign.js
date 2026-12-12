@@ -22,7 +22,9 @@ import { explosion, pickupBurst, recordEvent, shakeScreen } from "./effects.js";
 import { updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
-import { settleOnGround } from "./side.js";
+import { settleOnGround, sideAt } from "./side.js";
+import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js";
+import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
 
 const PROGRESS_KEY = "capture.campaign";
 const PLAYER_RESPAWN = 3;
@@ -98,6 +100,7 @@ export const ENEMY_TYPES = {
   bastion: { name: "Бастион", hull: "heavy", weapon: "railgun", module: "anchor" },         // встаёт на якорь и бьёт издалека
   berserk: { name: "Форсажник", hull: "heavy", weapon: "tweens", module: "overdrive" },     // форсаж: двойной темп огня
   gorn: { name: "Горн", hull: "heavy", weapon: "smoke", health: 120, radius: 72, palette: 4, gorn: true },
+  sboy: { name: "Сбой", hull: "heavy", weapon: "smoke", health: 220, radius: 60, palette: 4, sboy: true }, // босс DLC «Сбой» (js/sboy.js)
   rammer: { name: "Таран", hull: "heavy", weapon: "scatter", health: 7, speed: 95, rammer: true } // целится и разгоняется
 };
 
@@ -123,6 +126,16 @@ export function saveStars(missionId, stars) {
 // ?unlock=all в адресе открывает все миссии всех миров (для проверки уровней). Звёзды не меняет и не сохраняется:
 // без параметра всё снова по прогрессу.
 const UNLOCK_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("unlock") === "all";
+
+// Модули-награды: открываются первой победой в миссии. Пока не открыт — в меню с замком (бот может носить любой).
+// На полигоне (range.js) пробовать можно всё.
+export const MODULE_REWARDS = { jump: { mission: "glitch-7", text: "награда DLC «Сбой»" } };
+
+export function moduleLocked(id, progress = loadProgress()) {
+  const reward = MODULE_REWARDS[id];
+  if (!reward || UNLOCK_ALL) return false;
+  return !(progress[reward.mission] > 0);
+}
 
 // Цепочка миссии: основная кампания или своё DLC (открывается с первой миссии, не ждёт основную).
 function chainOf(missionId) {
@@ -168,6 +181,9 @@ export function startMission(settings, missionId) {
   game.settings = settings;
   game.map = map;
   resetPresses(map);
+  resetTeleports(map);
+  resetGlitchTiles();
+  if (map.flippable) map.side = false; // арена босса «Сбой» начинает сверху
   game.usedBases = [];
   game.teams = [
     { index: 0, name: "Отряд", palette: PALETTE[0] },
@@ -205,10 +221,14 @@ export function startMission(settings, missionId) {
   };
   game.mission = mission;
   game.modeDef = buildModeDef(def);
+  game.scrollX = null;
 
+  // pilot — миссия за другого героя (Гайка в «Памяти»): свой танк, имя и цвет вместо выбранных в меню
+  const pilot = def.pilot;
   const player = createActor({
-    id: "player", name: settings.name, isBot: false, team: 0, paletteIndex: 0,
-    hullId: settings.hull, weaponId: settings.weapon, moduleId: settings.module, difficulty: settings.difficulty, botIndex: 0
+    id: "player", name: pilot ? pilot.name : settings.name, isBot: false, team: 0, paletteIndex: pilot ? pilot.palette ?? 0 : 0,
+    hullId: pilot ? pilot.hull : settings.hull, weaponId: pilot ? pilot.weapon : settings.weapon,
+    moduleId: pilot ? pilot.module : settings.module, difficulty: settings.difficulty, botIndex: 0
   });
   player.human = true;
   game.player = player;
@@ -326,7 +346,8 @@ function placeAt(actor, x, y) {
   let spotX = x;
   let spotY = y;
   // Вид сбоку: точка чуть в полу — поднимаем, а не уводим в сторону
-  if (game.map.side) for (let step = 0; step < 12 && isBlocked(spotX, spotY, actor.radius + 2); step += 1) spotY -= 6;
+  const side = sideAt(x);
+  if (side) for (let step = 0; step < 12 && isBlocked(spotX, spotY, actor.radius + 2); step += 1) spotY -= 6;
   for (let ring = 0; ring < 8 && isBlocked(spotX, spotY, actor.radius + 2); ring += 1) {
     const angle = ring * 2.4;
     spotX = x + Math.cos(angle) * (ring + 1) * 30;
@@ -344,17 +365,22 @@ function placeAt(actor, x, y) {
   actor.hullTarget = actor.hullAngle;
   actor.renderX = actor.x;
   actor.renderY = actor.y;
-  if (game.map.side) settleOnGround(actor); // встать на полку или пол под точкой
+  if (side) settleOnGround(actor); // встать на полку или пол под точкой
 }
 
 // --- Враги ---
 function spawnEnemy(spec) {
   const type = ENEMY_TYPES[spec.type] || ENEMY_TYPES.trooper;
   enemyCounter += 1;
+  // disguise — ложная копия (босс «Сбой»): имя, цвет и танк как у игрока
+  const disguise = spec.disguise;
   const actor = createActor({
-    id: "enemy-" + enemyCounter, name: type.name, isBot: true, team: 1, paletteIndex: type.palette ?? 1,
-    hullId: type.hull, weaponId: type.weapon, moduleId: type.module, difficulty: game.settings.difficulty, botIndex: enemyCounter
+    id: "enemy-" + enemyCounter, name: disguise ? disguise.name : type.name, isBot: true, team: 1,
+    paletteIndex: disguise ? disguise.palette : type.palette ?? 1,
+    hullId: disguise ? disguise.hull : type.hull, weaponId: disguise ? disguise.weapon : type.weapon,
+    moduleId: type.module, difficulty: game.settings.difficulty, botIndex: enemyCounter
   });
+  if (disguise) actor.maxHealth = actor.health = actor.renderHealth = 1.5;
   actor.disposable = true;
   actor.enemyType = spec.type;
   if (spec.as) actor.enemyAlias = spec.as; // заменил разведчика/стрелка — для охот засчитывается и за него
@@ -377,6 +403,7 @@ function spawnEnemy(spec) {
   actor.order = { type: spec.order || (type.turret ? "guard" : "hunt"), post: { x: spec.x, y: spec.y }, radius: spec.radius || 520 };
   if (type.fort) setupFort(actor, spec);
   if (type.gorn) setupGorn(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive });
+  if (type.sboy) setupSboy(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive, ally: spawnSideAlly });
   if (type.drone) setupDrone(actor, spec);
   if (type.queen) setupQueen(actor);
   if (type.sleigh) setupSleigh(actor, spec);
@@ -394,7 +421,7 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.gorn || type.drone || type.queen || type.sleigh || type.wagon) {
+  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
@@ -402,7 +429,7 @@ function spawnEnemy(spec) {
     placeAt(actor, spec.x, spec.y);
   }
   // Вид сбоку: игрок прыгает, а не кружит — враги целятся чуть хуже и стреляют реже, без упреждения
-  if (game.map.side && actor.ai) {
+  if (sideAt(actor.x) && actor.ai) {
     actor.ai.aimError += 0.07;
     actor.ai.fireDelay *= 1.35;
     actor.ai.leadShots = false;
@@ -435,6 +462,12 @@ function waveReady(wave, mission) {
 }
 
 function updateWaves(dt, mission) {
+  // Волна с unlock: все её машины сбиты — открываются площадки с этим ключом («8 бит»: дверь комнаты)
+  for (const wave of mission.waves) {
+    if (!wave.unlock || !wave.started || wave.unlocked || (wave.actors || []).some((actor) => actor.alive)) continue;
+    wave.unlocked = true;
+    if (unlockTeleports(wave.unlock)) announce(wave.unlockText || "Комната чиста — дверь открыта!");
+  }
   for (const wave of mission.waves) {
     if (wave.started && !wave.every) continue;
     if (wave.every && wave.limit && wave.count >= wave.limit) continue;
@@ -466,6 +499,166 @@ function pendingEnemies(mission) {
 
 // --- Цели миссий ---
 const OBJECTIVES = {
+  // Пройти комнаты («8 бит»): комнаты — острова карты (map.islands, по порядку), двери между ними — площадки-телепорты,
+  // запертые до зачистки комнаты (волны с unlock). Выход в последней комнате открыт, когда сбиты волны gate.
+  rooms(spec, mission) {
+    const exit = spec.exit;
+    const rooms = game.map.islands || [];
+    const gates = () => mission.waves.filter((wave) => wave.gate);
+    const open = () => gates().every((wave) => wave.started && (wave.actors || []).every((actor) => !actor.alive));
+    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: "Выход" }];
+    let announced = false;
+    return {
+      update() {
+        if (this.done) return;
+        const ready = open();
+        if (ready && !announced && gates().length) {
+          announced = true;
+          announce(spec.opened || "Выход открыт!");
+        }
+        const arrived = game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - exit.x, actor.y - exit.y) < exit.r);
+        if (ready && arrived) {
+          this.done = true;
+          completeMission(spec.victory || "Выход найден!");
+        }
+      },
+      chips() {
+        const player = game.player;
+        const room = player ? rooms.findIndex((rect) => player.x >= rect.x && player.x <= rect.x + rect.w && player.y >= rect.y && player.y <= rect.y + rect.h) : -1;
+        return [
+          { text: "Комната " + Math.max(1, room + 1) + "/" + rooms.length, color: "#7dffcf" },
+          ...(gates().length && !open() && room === rooms.length - 1 ? [{ text: "Выход закрыт", color: "#ff6ad5" }] : [])
+        ];
+      },
+      markers() {
+        return [{ x: exit.x, y: exit.y, color: "#7dffcf", label: "★" }];
+      }
+    };
+  },
+
+  // Починить машины («Память», играем за Гайку): у каждой машины полоса ремонта — чинят ремонтным лучом (свой танк
+  // с пушкой mender). Враги машины не ломают. Починил — открываются площадки-телепорты с lock = id машины и
+  // случается событие "mend:id" (для волн с on). Все починены и сбиты волны gate — открыт выход, доехать до него.
+  mend(spec, mission) {
+    const machines = spec.machines.map((machine) => {
+      const actor = createStructure("memory", { ...machine, health: machine.health || 8 }, 0, "memory-" + machine.id);
+      Object.assign(actor, { health: 0.5, renderHealth: 0.5, invulnerable: Infinity, machineId: machine.id, fixedText: machine.fixed });
+      return actor;
+    });
+    const exit = spec.exit;
+    const gates = () => mission.waves.filter((wave) => wave.gate);
+    const open = () => machines.every((machine) => machine.fixed) &&
+      gates().every((wave) => wave.started && (wave.actors || []).every((actor) => !actor.alive));
+    let announced = false;
+    return {
+      update() {
+        if (this.done) return;
+        for (const machine of machines) {
+          if (machine.fixed || machine.health < machine.maxHealth - 0.01) continue;
+          machine.fixed = true;
+          pickupBurst(machine.x, machine.y, "#7dffcf");
+          playSound("pickup", machine);
+          const opened = unlockTeleports(machine.machineId);
+          announce(machine.fixedText || machine.name + " починен" + (opened ? " — площадка открыта!" : "!"));
+          mission.events.add("mend:" + machine.machineId);
+        }
+        const ready = open();
+        if (ready && !announced) {
+          announced = true;
+          announce(spec.opened || "Выход открыт!");
+        }
+        const arrived = game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - exit.x, actor.y - exit.y) < exit.r);
+        if (ready && arrived) {
+          this.done = true;
+          completeMission(spec.victory || "Готово!");
+        }
+      },
+      chips() {
+        const fixed = machines.filter((machine) => machine.fixed).length;
+        return [
+          { text: "Починено " + fixed + "/" + machines.length, color: "#7dffcf" },
+          ...(fixed === machines.length && !open() ? [{ text: "Выход закрыт", color: "#ff6ad5" }] : [])
+        ];
+      },
+      markers() {
+        const list = machines.filter((machine) => !machine.fixed).map((machine) => ({ x: machine.x, y: machine.y, color: "#ffcf6a", label: "🔧" }));
+        if (machines.every((machine) => machine.fixed)) list.push({ x: exit.x, y: exit.y, color: "#7dffcf", label: "★" });
+        return list;
+      }
+    };
+  },
+
+  // Бегущий экран («Конвейер»): завеса сбоя ползёт слева направо со скоростью scroll.speed. Кто из отряда отстал —
+  // получает урон и его толкает вперёд; враги за завесой стираются; напарники-боты перескакивают к игрокам.
+  // Добраться до выхода (если есть волны gate — после того, как их сбили). Погиб — завеса откатывается к точке возрождения.
+  run(spec, mission) {
+    const exit = spec.exit;
+    const scroll = { speed: 60, delay: 6, damage: 1.2, stop: exit.x - 700, ...spec.scroll };
+    const start = mission.def.start.x;
+    const gates = () => mission.waves.filter((wave) => wave.gate);
+    const open = () => gates().every((wave) => wave.started && (wave.actors || []).every((actor) => !actor.alive));
+    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: "Выход" }];
+    game.scrollX = start - 600;
+    let announced = false;
+    const humans = () => game.actors.filter((actor) => actor.human);
+    return {
+      update(dt) {
+        if (this.done) return;
+        const people = humans();
+        // Возродился — завеса отступает, чтобы не стереть его сразу
+        for (const actor of people) {
+          if (!actor.alive) actor.runDown = true;
+          else if (actor.runDown) {
+            actor.runDown = false;
+            game.scrollX = Math.min(game.scrollX, actor.x - 520);
+          }
+        }
+        if (mission.time > scroll.delay && people.some((actor) => actor.alive)) {
+          game.scrollX = Math.min(scroll.stop, game.scrollX + scroll.speed * dt);
+        }
+        const line = game.scrollX;
+        const lead = people.filter((actor) => actor.alive).sort((a, b) => b.x - a.x)[0];
+        for (const actor of game.actors) {
+          if (!actor.alive || actor.x > line + (actor.radius || 0) * 0.5) continue;
+          if (actor.human) {
+            damageActor(actor, scroll.damage * dt, null, null, 0, true);
+            if (actor.alive) moveBody(actor, 1, 0, 140 * dt);
+          } else if (actor.team === 0 && actor.kind === "tank" && lead) {
+            placeAt(actor, lead.x - 60, lead.y - 20);
+            actor.fallVel = 0;
+          } else if (actor.team === 1 && actor.x < line - 40 && actor !== game.boss) {
+            damageActor(actor, 999, null, null, 0, true);
+          }
+        }
+        const opened = open();
+        if (opened && !announced && gates().length) {
+          announced = true;
+          announce(spec.opened || "Выход открыт!");
+        }
+        // Выход — портал во всю высоту: хватит доехать до него по x (хоть по полу, хоть по полке)
+        const arrived = people.some((actor) => actor.alive && actor.x > exit.x - exit.r);
+        if (arrived && opened) {
+          this.done = true;
+          completeMission(spec.victory || "Выход найден!");
+        }
+      },
+      chips() {
+        const front = Math.max(...humans().map((actor) => actor.x), start);
+        const progress = Math.round(Math.max(0, Math.min(1, (front - start) / Math.max(1, exit.x - start))) * 100);
+        const player = game.player;
+        const close = player && player.alive && game.scrollX != null && player.x - game.scrollX < 260;
+        return [
+          { text: "Путь " + progress + "%", color: "#7dffcf" },
+          ...(close ? [{ text: "Не отставай!", color: "#ff6ad5" }] : []),
+          ...(gates().length && !open() ? [{ text: "Выход закрыт", color: "#ff6ad5" }] : [])
+        ];
+      },
+      markers() {
+        return [{ x: exit.x, y: exit.y, color: "#7dffcf", label: "★" }];
+      }
+    };
+  },
+
   // Подняться к выходу (вид сбоку, «Шахта»). Выход открыт, когда сбиты враги волн с gate: true.
   climb(spec, mission) {
     const exit = spec.exit;
@@ -1935,6 +2128,9 @@ function updateMission(dt) {
   if (!mission.ending) updateSideQuests(mission, SIDE_API, dt);
   updateHelpDrones(dt, mission);
   updatePresses();
+  updateTeleports(dt);
+  updateGlitchFloor(dt, mission.def.glitchFloor, mission);
+  updateGlitchTiles(dt);
   openGates(mission);
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   game.zones = [...mission.baseZones, ...sideZones(mission)];
@@ -2011,6 +2207,8 @@ function finishMission(success, reason) {
   // Задания мира: что было выполнено до этой миссии — чтобы показать новые в итогах
   const world = WORLDS.find((candidate) => candidate.id === def.world);
   const before = world ? worldQuestsDone(world) : [];
+  // Новые модули: награда за первую победу в этой миссии
+  const newModules = success ? Object.keys(MODULE_REWARDS).filter((id) => MODULE_REWARDS[id].mission === def.id && moduleLocked(id)) : [];
   recordKills(def.world, mission.killsByType);
   if (success) {
     saveStars(def.id, count);
@@ -2036,6 +2234,8 @@ function finishMission(success, reason) {
     worldQuests,
     nextId: success ? nextMissionId(def.id) : null,
     finale: Boolean(success && def.finale),
+    outro: success ? def.outro || null : null,
+    newModules, // катсцена перед итогами (ui.js, playCutscene)
     storyAfter: success ? def.storyAfter || null : null
   };
   recordEvent(["missionResult", info]); // гостям сетевой игры

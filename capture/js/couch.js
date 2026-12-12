@@ -10,6 +10,7 @@ import { WEAPONS, weaponOf } from "./weapons.js";
 import { MODULES } from "./modules.js";
 import { connectedPads, lastPadPress, padState, rumble, setPadOwnership } from "./gamepad.js";
 import { touchAimAssist } from "./input.js";
+import { inSideView } from "./side.js";
 
 export const COUCH_MAX = 3; // кроме первого игрока
 // Людей в одном бою (у всех экранов вместе, с игроками по сети): больше танков карты и сеть не вмещают.
@@ -157,7 +158,7 @@ export function localControls(actor) {
   const controls = { moveX: 0, moveY: 0, aimX: actor.x + actor.aimX * 100, aimY: actor.y + actor.aimY * 100, fire: false, reload: false, module: false };
   if (!state) return controls;
   controls.moveX = state.move.x;
-  controls.moveY = state.move.y;
+  controls.moveY = state.jump && inSideView(actor) ? -1 : state.move.y; // B — прыжок в виде сбоку
   if (state.aimActive) {
     const target = touchAimAssist(actor, state.aim.x, state.aim.y);
     const weapon = weaponOf(actor);

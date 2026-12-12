@@ -2505,3 +2505,128 @@ kbd {
 .scoreboard:has(.score-chips:empty) {
   display: none;
 }
+
+/* Катсцена (финал DLC «Сбой»): тёмный экран, окно диалога внизу, говорящий — значком его цвета */
+.cutscene {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  padding: 0 16px max(48px, 9vh);
+  background: radial-gradient(ellipse at 50% 40%, rgba(14, 17, 26, 0.985), #020306 70%);
+  opacity: 0;
+  transition: opacity 1.1s ease;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cutscene.visible {
+  opacity: 1;
+}
+
+.cutscene-box {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  width: min(760px, 100%);
+  min-height: 132px;
+  padding: 18px 22px 14px 18px;
+  border: 2px solid var(--speaker, #ffb347);
+  border-radius: 18px;
+  background: rgba(10, 13, 20, 0.96);
+  box-shadow: 0 0 0 3px #05060a, 0 0 40px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+.cutscene.talking .cutscene-box {
+  opacity: 1;
+  transform: none;
+}
+
+.cutscene-face {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 3px solid #151722;
+  border-radius: 50%;
+  background: var(--speaker, #ffb347);
+  color: #151722;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.cutscene-body {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cutscene-who {
+  color: var(--speaker, #ffb347);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cutscene-who small {
+  color: #8d9aa8;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.cutscene-text {
+  min-height: 3.2em;
+  margin: 0;
+  color: #eef3f8;
+  font-size: clamp(16px, 2.2vw, 19px);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.cutscene-foot {
+  display: flex;
+  justify-content: space-between;
+  color: #6f7c8a;
+  font-size: 12px;
+}
+
+.cutscene-hint {
+  animation: cutscene-blink 1.4s ease-in-out infinite;
+}
+
+.cutscene-hint[hidden] {
+  display: none;
+}
+
+@keyframes cutscene-blink {
+  50% { opacity: 0.35; }
+}
+
+.cutscene-skip {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: 16px;
+  padding: 8px 14px;
+  border: 1px solid rgba(195, 213, 227, 0.2);
+  border-radius: 10px;
+  background: rgba(15, 19, 28, 0.8);
+  color: #9ba8b5;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cutscene-skip:hover {
+  color: #edf2f7;
+}

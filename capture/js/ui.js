@@ -6,7 +6,7 @@ import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, time
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS } from "./modules.js";
 import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
-import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
+import { MODULE_REWARDS, PARTY_SIZE, isMissionUnlocked, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
 import { loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
 import { loadKillStats, worldQuestProgress } from "./worldquests.js";
 import * as net from "./net.js";
@@ -242,12 +242,30 @@ export function showToast(message) {
 
 // --- Меню ---
 function fillSelect(select, entries) {
-  select.replaceChildren(...entries.map(([value, label]) => {
+  select.replaceChildren(...entries.map(([value, label, disabled]) => {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = label;
+    option.disabled = Boolean(disabled);
     return option;
   }));
+}
+
+// Модули для выбора: закрытые награды — с замком и недоступны (campaign.js, MODULE_REWARDS).
+function moduleEntries() {
+  const progress = loadProgress();
+  return MODULE_IDS.map((id) => {
+    const locked = moduleLocked(id, progress);
+    return [id, (locked ? "🔒 " : MODULES[id].icon + " ") + MODULES[id].label + (locked ? " — " + MODULE_REWARDS[id].text : ""), locked];
+  });
+}
+
+// Перестроить список модулей (после победы, открывшей новый); закрытый выбранный — меняем на рывок.
+export function refreshModuleOptions() {
+  const value = dom.moduleSelect.value;
+  fillSelect(dom.moduleSelect, moduleEntries());
+  dom.moduleSelect.value = MODULES[value] && !moduleLocked(value) ? value : "dash";
+  refreshMenuDetails();
 }
 
 function loadSettings() {
@@ -298,7 +316,7 @@ export function initMenu() {
   fillSelect(dom.modeSelect, MODE_IDS.map((id) => [id, MODES[id].label]));
   fillSelect(dom.hullSelect, HULL_IDS.map((id) => [id, HULLS[id].label]));
   fillSelect(dom.weaponSelect, WEAPON_IDS.map((id) => [id, WEAPONS[id].label]));
-  fillSelect(dom.moduleSelect, MODULE_IDS.map((id) => [id, MODULES[id].icon + " " + MODULES[id].label]));
+  fillSelect(dom.moduleSelect, moduleEntries());
   const saved = loadSettings();
   if (saved.goalsByMode && typeof saved.goalsByMode === "object") goalsByMode = saved.goalsByMode;
   dom.playerName.value = saved.name || "";
@@ -306,7 +324,7 @@ export function initMenu() {
   if (HULLS[saved.hull]) dom.hullSelect.value = saved.hull;
   else dom.hullSelect.value = "medium";
   if (WEAPONS[saved.weapon]) dom.weaponSelect.value = saved.weapon;
-  if (MODULES[saved.module]) dom.moduleSelect.value = saved.module;
+  if (MODULES[saved.module] && !moduleLocked(saved.module)) dom.moduleSelect.value = saved.module;
   if (saved.difficulty) dom.difficultySelect.value = saved.difficulty;
   refreshMenuDetails(saved.lineup);
   if (saved.tab === "versus" || saved.tab === "campaign") menuTab = saved.tab;
@@ -857,7 +875,8 @@ function renderCouch() {
       (value) => updateCouchPlayer(player, { hull: value }), "Корпус игрока " + player.number);
     const weapon = couchSelect(key + "-weapon", WEAPON_IDS.map((id) => [id, WEAPONS[id].label]), player.weapon,
       (value) => updateCouchPlayer(player, { weapon: value }), "Пушка игрока " + player.number);
-    const module = couchSelect(key + "-module", MODULE_IDS.map((id) => [id, MODULES[id].icon + " " + MODULES[id].label]), player.module,
+    if (moduleLocked(player.module)) updateCouchPlayer(player, { module: "dash" });
+    const module = couchSelect(key + "-module", moduleEntries(), player.module,
       (value) => updateCouchPlayer(player, { module: value }), "Модуль игрока " + player.number);
     const remove = button("✕", "slot-kick", () => removeCouchPlayer(player));
     remove.dataset.couchKey = key + "-remove";
@@ -1416,8 +1435,153 @@ export function missionResultInfo() {
   return missionResult;
 }
 
+// --- Катсцена: тёмный экран и окно диалога (финал DLC «Сбой» — монолог Гайки под грустную музыку) ---
+// lines: [[кто, текст], …] — кто из SPEAKERS. Дальше — клик, пробел, Enter или A; «Пропустить» — Esc, B или кнопка.
+// Пока идёт, game.cutsceneMusic говорит music.js, какую тему играть.
+let cutscene = null;
+const TYPE_SPEED = 38; // букв в секунду
+
+export function cutscenePlaying() {
+  return Boolean(cutscene);
+}
+
+export function playCutscene(lines, onDone, music = "sad") {
+  if (cutscene) endCutscene(false);
+  const root = document.createElement("div");
+  root.className = "cutscene";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-live", "polite");
+  const box = document.createElement("div");
+  box.className = "cutscene-box";
+  const face = document.createElement("span");
+  face.className = "cutscene-face";
+  const body = document.createElement("div");
+  body.className = "cutscene-body";
+  const who = document.createElement("span");
+  who.className = "cutscene-who";
+  const text = document.createElement("p");
+  text.className = "cutscene-text";
+  const foot = document.createElement("div");
+  foot.className = "cutscene-foot";
+  const count = document.createElement("small");
+  const hint = document.createElement("small");
+  hint.className = "cutscene-hint";
+  hint.textContent = "▼ дальше — клик, пробел или " + padLabel("A");
+  foot.append(count, hint);
+  body.append(who, text, foot);
+  box.append(face, body);
+  const skip = document.createElement("button");
+  skip.type = "button";
+  skip.className = "cutscene-skip";
+  skip.textContent = "Пропустить ›";
+  root.append(box, skip);
+  document.body.append(root);
+
+  cutscene = { root, face, who, text, count, hint, lines, index: -1, shown: 0, full: "", onDone, frame: 0, last: 0, pads: [] };
+  game.cutsceneMusic = music;
+  skip.addEventListener("click", (event) => {
+    event.stopPropagation();
+    endCutscene(true);
+  });
+  root.addEventListener("click", () => advanceCutscene());
+  window.addEventListener("keydown", cutsceneKey, true);
+  requestAnimationFrame(() => root.classList.add("visible"));
+  // Первая реплика — когда экран уже потемнел
+  cutscene.startAt = performance.now() + 1200;
+  cutscene.frame = requestAnimationFrame(tickCutscene);
+}
+
+function showLine(index) {
+  const scene = cutscene;
+  scene.index = index;
+  const [speakerName, line] = scene.lines[index];
+  const speaker = SPEAKERS[speakerName] || { icon: "•", role: "", color: "#e8d3a0" };
+  scene.root.style.setProperty("--speaker", speaker.color);
+  scene.face.textContent = speaker.icon;
+  const role = document.createElement("small");
+  role.textContent = speaker.role;
+  scene.who.replaceChildren(speakerName, " ", role);
+  scene.full = line;
+  scene.shown = 0;
+  scene.text.textContent = "";
+  scene.count.textContent = index + 1 + " / " + scene.lines.length;
+  scene.hint.hidden = true;
+  scene.root.classList.add("talking");
+}
+
+function advanceCutscene() {
+  const scene = cutscene;
+  if (!scene || performance.now() < scene.startAt) return;
+  if (scene.index >= 0 && scene.shown < scene.full.length) {
+    // Реплика ещё печатается — показать целиком
+    scene.shown = scene.full.length;
+    scene.text.textContent = scene.full;
+    scene.hint.hidden = false;
+    return;
+  }
+  if (scene.index + 1 >= scene.lines.length) endCutscene(true);
+  else showLine(scene.index + 1);
+}
+
+function cutsceneKey(event) {
+  if (!cutscene) return;
+  const key = event.key.toLowerCase();
+  if (key === " " || key === "enter") {
+    if (!event.repeat) advanceCutscene();
+  } else if (key === "escape") {
+    endCutscene(true);
+  } else if (key !== "f" && key !== "а" && key !== "m" && key !== "ь") {
+    return; // остальное (звук, полный экран) — как обычно
+  }
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
+
+function tickCutscene(time) {
+  const scene = cutscene;
+  if (!scene) return;
+  const dt = scene.last ? Math.min(0.1, (time - scene.last) / 1000) : 0;
+  scene.last = time;
+  if (scene.index < 0 && performance.now() >= scene.startAt) showLine(0);
+  if (scene.index >= 0 && scene.shown < scene.full.length) {
+    scene.shown = Math.min(scene.full.length, scene.shown + TYPE_SPEED * dt);
+    scene.text.textContent = scene.full.slice(0, Math.floor(scene.shown));
+    if (scene.shown >= scene.full.length) scene.hint.hidden = false;
+  }
+  // Геймпад: A — дальше, B — пропустить
+  const list = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  list.forEach((pad, number) => {
+    const before = scene.pads[number] || [];
+    const now = [0, 1].map((index) => Boolean(pad.buttons[index] && pad.buttons[index].pressed));
+    if (now[0] && !before[0]) advanceCutscene();
+    else if (now[1] && !before[1]) endCutscene(true);
+    scene.pads[number] = now;
+  });
+  if (cutscene === scene) scene.frame = requestAnimationFrame(tickCutscene);
+}
+
+function endCutscene(callDone) {
+  const scene = cutscene;
+  if (!scene) return;
+  cutscene = null;
+  game.cutsceneMusic = null;
+  cancelAnimationFrame(scene.frame);
+  window.removeEventListener("keydown", cutsceneKey, true);
+  scene.root.classList.remove("visible");
+  setTimeout(() => scene.root.remove(), 600);
+  if (callDone && scene.onDone) scene.onDone();
+}
+
 export function showMissionResult(info) {
   missionResult = info;
+  // Финал DLC: сперва катсцена (один раз на этот итог), потом итоги миссии
+  if (info.success && info.outro && info.outro.length && !info.outroSeen) {
+    info.outroSeen = true;
+    playCutscene(info.outro, () => {
+      if (missionResult === info) showMissionResult(info);
+    });
+    return;
+  }
   const title = info.success ? "Миссия выполнена!" : "Миссия провалена";
   const copy = info.reason + " · Время " + info.time + " · Подбито врагов: " + info.kills;
   const primary = info.success ? (info.nextId ? "Следующая миссия" : info.finale ? "Финал ›" : "К миссиям") : "Ещё раз";
@@ -1455,6 +1619,14 @@ export function showMissionResult(info) {
       ? (relic.lost ? relic.name + " найдена, но миссия провалена — не засчитано" : "Находка мира: " + relic.name)
       : "Находка мира не найдена: " + relic.name);
     return item;
+  }), ...(info.newModules || []).map((id) => {
+    const item = document.createElement("li");
+    item.className = "world earned";
+    const mark = document.createElement("span");
+    mark.className = "mission-star";
+    mark.textContent = MODULES[id].icon;
+    item.append(mark, "Новый модуль: " + MODULES[id].label + " — выбирай в снаряжении");
+    return item;
   }), ...(info.worldQuests || []).map((title) => {
     const item = document.createElement("li");
     item.className = "world earned";
@@ -1464,6 +1636,7 @@ export function showMissionResult(info) {
     item.append(mark, "Задание мира выполнено: " + title);
     return item;
   }));
+  if (info.newModules && info.newModules.length) refreshModuleOptions();
   dom.missionAfter.textContent = info.storyAfter || "";
   dom.missionAfter.hidden = !info.storyAfter;
   if (info.nextId) {

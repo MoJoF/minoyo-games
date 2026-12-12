@@ -17,7 +17,7 @@ import {
   speedBonus, updateModule
 } from "./modules.js";
 import { driveTank, rememberSlide } from "./terrain.js";
-import { feelsGravity, isSideMap, sideDrive } from "./side.js";
+import { inSideView, leaveSide, sideDrive } from "./side.js";
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
 export function applyControls(actor, dt) {
@@ -33,13 +33,22 @@ export function applyControls(actor, dt) {
   const moveLength = Math.hypot(controls.moveX, controls.moveY);
   const beforeX = actor.x;
   const beforeY = actor.y;
-  if (isSideMap() && feelsGravity(actor)) {
-    // Вид сбоку (DLC «Сбой»): гравитация и прыжок вместо модуля (js/side.js)
-    sideDrive(actor, controls, speed, dt);
+  // Босс «Сбой» поменял оси: у игроков движение наоборот (копия — пульт по сети приходит не каждый кадр)
+  const drive = game.inverted > 0 && actor.human ? { ...controls, moveX: -controls.moveX, moveY: -controls.moveY } : controls;
+  if (inSideView(actor)) {
+    // Вид сбоку (DLC «Сбой»): гравитация и прыжок (js/side.js); модули — те же, только по горизонтали
+    updateModule(actor, dt);
+    if (actor.dashTimer > 0 || actor.hookPull) {
+      // Рывок и гарпун несут танк, гравитация на это время отпускает
+      actor.fallVel = 0;
+      actor.grounded = false;
+      actor.onLift = null;
+    } else sideDrive(actor, actor.anchored ? { ...drive, moveX: 0 } : drive, speed, dt);
   } else {
+    leaveSide(actor);
     const dashing = updateModule(actor, dt);
     // Лёд несёт, снег тормозит (js/terrain.js); на обычной земле — как раньше.
-    if (!dashing) driveTank(actor, controls.moveX, controls.moveY, speed, dt);
+    if (!dashing) driveTank(actor, drive.moveX, drive.moveY, speed, dt);
   }
   actor.velX = (actor.x - beforeX) / Math.max(dt, 0.001);
   actor.velY = (actor.y - beforeY) / Math.max(dt, 0.001);

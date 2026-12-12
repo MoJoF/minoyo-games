@@ -2,6 +2,7 @@
 import { TOUCH_AIM_ASSIST_ANGLE, TOUCH_AIM_ASSIST_RANGE } from "./config.js";
 import { game } from "./state.js";
 import { hasLineOfFire } from "./world.js";
+import { inSideView } from "./side.js";
 import { weaponOf } from "./weapons.js";
 import { screenToWorld } from "./render.js";
 import { pad, releasePad as releaseGamepad } from "./gamepad.js";
@@ -75,6 +76,7 @@ export function readControls() {
     moveX /= length;
     moveY /= length;
   }
+  if (pad.jump && player && inSideView(player)) moveY = -1; // B на геймпаде — прыжок в виде сбоку (вверх)
   let aimX = player ? player.x + player.aimX * 100 : 0;
   let aimY = player ? player.y + player.aimY * 100 : 0;
   // Стик (сенсорный или правый на геймпаде) задаёт направление; доводка — как на телефоне.

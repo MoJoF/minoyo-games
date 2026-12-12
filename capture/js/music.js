@@ -133,7 +133,45 @@ const MENU = {
   layers: ["drive", "kit", "hats", "stab", "crash"]
 };
 
-const THEMES = { forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU };
+// «Тренажёр» (DLC «Сбой»): восьмибитная тема — квадратная мелодия, арпеджио шестнадцатыми, треугольный бас восьмыми,
+// шумовые хэты и бочка. Ля минор, 138 ударов. На боссе — та же тема быстрее, с пульсом и ударными.
+const SIM = {
+  bpm: 138,
+  volume: 0.24,
+  parts: [
+    { lead: "chip", text: `
+      A4:0.5 C5:0.5 E5:0.5 A5:0.5 G5:1 E5:1 | F5:0.5 E5:0.5 D5:0.5 C5:0.5 D5:2 |
+      E5:0.5 G5:0.5 C6:1 B5:0.5 G5:0.5 E5:1 | D5:1 B4:1 G#4:2 |
+      A4:0.5 C5:0.5 E5:0.5 A5:0.5 C6:1 B5:1 | A5:0.5 G5:0.5 F5:0.5 A5:0.5 C6:2 |
+      B5:0.5 A5:0.5 G5:0.5 E5:0.5 D5:1 G5:1 | E5:3 -:1` },
+    { lead: "chip", soft: true, text: `
+      E6:0.5 -:0.5 E6:0.5 D6:0.5 C6:1 A5:1 | F5:0.5 A5:0.5 C6:0.5 F6:0.5 E6:2 |
+      D6:0.5 -:0.5 D6:0.5 C6:0.5 B5:1 G5:1 | E5:0.5 G#5:0.5 B5:0.5 E6:0.5 D6:2 |
+      C6:1 B5:0.5 A5:0.5 E5:1 A5:1 | F5:1 A5:0.5 C6:0.5 F6:1 E6:1 |
+      D6:0.5 C6:0.5 B5:0.5 G5:0.5 E5:1 G#5:1 | A5:3 -:1` }
+  ],
+  harmony: "Am Dm C E Am F G Am Am F G E Am F E Am",
+  layers: ["arp", "triBass", "hats", "kit"]
+};
+
+// Грустная (катсцена после «Сбоя»): медленная челеста над долгим фоном и тихим басом — мотив «Тренажёра»,
+// только втрое медленнее и без ритма. Ля минор, 58 ударов.
+const SAD = {
+  bpm: 58,
+  volume: 0.4,
+  parts: [
+    { lead: "glass", text: `
+      A5:1 C6:1 E6:1 D6:1 | C6:2 A5:2 | F5:1 A5:1 C6:1 B5:1 | A5:3 -:1 |
+      G5:1 B5:1 D6:1 C6:1 | B5:2 G5:2 | E5:1 G#5:1 B5:1 D6:1 | C6:2 B5:2` },
+    { lead: "glass", soft: true, text: `
+      A5:1 C6:1 E6:2 | D6:1 C6:1 A5:2 | F5:1 A5:1 D6:1.5 C6:0.5 | B5:4 |
+      C6:1 A5:1 F5:2 | E5:1 G#5:1 B5:2 | A5:4 | -:4` }
+  ],
+  harmony: "Am F F Am G Em E Am Am Dm Dm E F E Am Am",
+  layers: ["pad", "longBass"]
+};
+
+const THEMES = { forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
 
 // --- Слои: события одного такта из его аккорда ---
 const LAYERS = {
@@ -169,6 +207,12 @@ const LAYERS = {
   hats: (bass, triad, start) => Array.from({ length: 8 }, (_, eighth) => ({ beat: start + eighth / 2, type: "hat", accent: eighth % 2 === 1, open: eighth === 7 })),
   stab: (bass, triad, start) => [{ beat: start + 0.5, type: "chord", freqs: triad }, { beat: start + 2.5, type: "chord", freqs: triad }],
   crash: (bass, triad, start) => (start % 16 === 0 ? [{ beat: start, type: "crash" }] : []),
+  // «Тренажёр»: арпеджио аккорда шестнадцатыми (вверх-вниз) и треугольный бас восьмыми с октавой
+  arp: (bass, triad, start) => Array.from({ length: 16 }, (_, step) => {
+    const order = [0, 1, 2, 1];
+    return { beat: start + step / 4, type: "arp", freq: triad[order[step % 4]] * 2, accent: step % 4 === 0 };
+  }),
+  triBass: (bass, triad, start) => Array.from({ length: 8 }, (_, eighth) => ({ beat: start + eighth / 2, type: "triBass", freq: eighth % 2 ? bass * 2 : bass })),
   // Тревога на боссе: бас восьмыми, бочка на 1 и 3, хлопок на 2 и 4
   pulse: (bass, triad, start) => Array.from({ length: 8 }, (_, eighth) => ({ beat: start + eighth / 2, type: "pulse", freq: bass * 2, accent: eighth % 2 === 0 })),
   kit: (bass, triad, start) => [
@@ -200,7 +244,7 @@ function compile(theme, boss) {
     offset += melody.beats;
   }
   const harmony = theme.harmony.split(" ");
-  const layers = boss ? [...theme.layers.filter((name) => name !== "pad" && name !== "longBass" && name !== "piston"), "pulse", "kit"] : theme.layers;
+  const layers = boss ? [...theme.layers.filter((name) => name !== "pad" && name !== "longBass" && name !== "piston" && name !== "kit"), "pulse", "kit"] : theme.layers;
   harmony.forEach((chord, bar) => {
     const [bass, triad] = CHORDS[chord];
     for (const name of layers) events.push(...LAYERS[name](frequency(bass), triad.map(frequency), bar * 4));
@@ -222,6 +266,7 @@ function songFor(key) {
 // Какая тема нужна сейчас: null — тишина.
 function wantedSong() {
   if (getVolume("music") <= 0) return null;
+  if (game.cutsceneMusic) return game.cutsceneMusic; // катсцена (ui.js, playCutscene)
   if (game.demo) return "menu"; // главное меню: за ним бой ботов
   if (game.phase !== "running" || !game.mission || !game.map || !game.map.theme) return null;
   const theme = game.map.theme;
@@ -447,6 +492,30 @@ function play(event, time) {
     }
     case "tek":
       noise(time, event.soft ? 0.03 : 0.05, 0.05, "bandpass", 3200);
+      break;
+    case "chip": {
+      // Квадрат с коротким «щелчком» атаки и лёгким вибрато на длинных нотах
+      const length = Math.max(0.06, event.length * beat * 0.85);
+      const volume = event.soft ? 0.03 : 0.04;
+      const osc = held("square", event.freq, time, volume, length, 0.005, 0.04);
+      if (length > 0.3) {
+        const lfo = context.createOscillator();
+        const depth = context.createGain();
+        lfo.frequency.value = 6;
+        depth.gain.setValueAtTime(0, time);
+        depth.gain.linearRampToValueAtTime(event.freq * 0.01, time + 0.25);
+        lfo.connect(depth);
+        depth.connect(osc.frequency);
+        lfo.start(time);
+        lfo.stop(time + length + 0.1);
+      }
+      break;
+    }
+    case "arp":
+      voice("square", event.freq, time, event.accent ? 0.018 : 0.012, 0.06, 0.002);
+      break;
+    case "triBass":
+      voice("triangle", event.freq, time, 0.11, 0.16, 0.003);
       break;
     case "pulse": {
       const osc = context.createOscillator();

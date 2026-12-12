@@ -11,13 +11,17 @@ import {
   drawBelts, drawFactoryDecor, drawFactoryWall, drawGate, drawGorn, drawKeyCard, drawOffice, drawPipe, drawPresses, drawSlagBlob, drawWorkshop,
   paintConcrete
 } from "./render-factory.js";
-import { drawHoloCrate, drawScreenTear, drawSideLedges, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
+import { PAD_RADIUS } from "./teleports.js";
+import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
+import { drawHoloCrate, drawIslands, drawMemoryMachine, drawScreenTear, drawScrollCurtain, drawSideLedges, drawSideSpans, drawTeleports, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
+import { sideAt } from "./side.js";
 import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { padState } from "./gamepad.js";
 
 const canvas = document.getElementById("battlefield");
-const ctx = canvas.getContext("2d");
+const screenCtx = canvas.getContext("2d");
+let ctx = screenCtx; // в «8 бит» мир рисуется в маленький холст (pixelPass), потом растягивается на экран
 const phoneLandscape = window.matchMedia("(pointer: coarse) and (orientation: landscape) and (max-height: 600px)");
 
 let viewW = VIEW_WIDTH;
@@ -69,6 +73,115 @@ export function resizeCanvas() {
   pixelRatio = canvas.height / viewH;
   // На большом мониторе мини-карта и полоса босса крупнее вместе с остальным интерфейсом
   cssUnit = deviceRatio / pixelRatio * uiScale();
+}
+
+// --- «8 бит» (DLC «Сбой», миссия 5): первая версия «Тренажёра» ---
+// Мир рисуется в холст в map.pixel раз меньше экрана, цвета сводятся к 16-цветной палитре (таблица 16×16×16 →
+// индекс, считается один раз), и картинка растягивается без сглаживания. Надписи и интерфейс — поверх, чёткими.
+const PIXEL_PALETTE = [
+  "#0b0c1a", "#1d2b53", "#2a5fa8", "#29adff", "#7de8ff", "#00874f", "#3ccb5a", "#b6f07a",
+  "#fff1a8", "#ffb347", "#e2502e", "#9b1d3a", "#ff6ad5", "#7e4fd0", "#8a8fa8", "#f4f4f8"
+].map((hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]);
+let pixelTable = null;
+let pixelCanvas = null;
+let pixelCtx = null;
+let savedRatio = 1;
+
+function pixelLookup() {
+  if (pixelTable) return pixelTable;
+  pixelTable = new Uint8Array(4096 * 3);
+  for (let index = 0; index < 4096; index += 1) {
+    const r = ((index >> 8) & 15) * 17;
+    const g = ((index >> 4) & 15) * 17;
+    const b = (index & 15) * 17;
+    let best = 0;
+    let bestDistance = Infinity;
+    PIXEL_PALETTE.forEach(([pr, pg, pb], colorIndex) => {
+      // Зелёный глаз различает лучше — вес побольше
+      const distance = (r - pr) ** 2 * 3 + (g - pg) ** 2 * 4 + (b - pb) ** 2 * 2;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = colorIndex;
+      }
+    });
+    pixelTable.set(PIXEL_PALETTE[best], index * 3);
+  }
+  return pixelTable;
+}
+
+function beginPixelPass(share) {
+  // Крупность пикселя — от размера на экране (CSS), а не от плотности экрана: на телефоне те же «кубики»
+  const cssWidth = canvas.clientWidth || canvas.width;
+  const cssHeight = canvas.clientHeight || canvas.height;
+  const width = Math.max(64, Math.round(cssWidth * share));
+  const height = Math.max(48, Math.round(cssHeight * share));
+  if (!pixelCanvas) {
+    pixelCanvas = document.createElement("canvas");
+    pixelCtx = pixelCanvas.getContext("2d", { willReadFrequently: true });
+    // Свечение (shadowBlur) после сведения к 16 цветам расплывается кляксами — в «8 бит» его нет
+    Object.defineProperty(pixelCtx, "shadowBlur", { get: () => 0, set: () => {} });
+  }
+  if (pixelCanvas.width !== width || pixelCanvas.height !== height) {
+    pixelCanvas.width = width;
+    pixelCanvas.height = height;
+  }
+  ctx = pixelCtx;
+  savedRatio = pixelRatio;
+  pixelRatio *= width / canvas.width;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#0b0c1a";
+  ctx.fillRect(0, 0, width, height);
+  return share;
+}
+
+let paletteCost = 0; // среднее время сведения к палитре, мс; слабое устройство — остаются только крупные пиксели
+function endPixelPass() {
+  if (paletteCost < 6) {
+    const started = performance.now();
+    const table = pixelLookup();
+    const image = pixelCtx.getImageData(0, 0, pixelCanvas.width, pixelCanvas.height);
+    const data = image.data;
+    for (let at = 0; at < data.length; at += 4) {
+      const index = ((data[at] >> 4) << 8 | (data[at + 1] >> 4) << 4 | data[at + 2] >> 4) * 3;
+      data[at] = table[index];
+      data[at + 1] = table[index + 1];
+      data[at + 2] = table[index + 2];
+    }
+    pixelCtx.putImageData(image, 0, 0);
+    paletteCost = paletteCost * 0.95 + (performance.now() - started) * 0.05;
+  }
+  ctx = screenCtx;
+  pixelRatio = savedRatio;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(pixelCanvas, 0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = true;
+}
+
+// «Сбой»: перестановка осей — предупреждение и сама перестановка крупной надписью вверху
+function drawInvertWarning() {
+  if (game.invertWarn > 0) {
+    if (Math.floor(game.elapsed * 6) % 2 === 0) toonText("⚠ ОСИ ПОМЕНЯЮТСЯ ЧЕРЕЗ " + Math.ceil(game.invertWarn) + " ⚠", viewW / 2, 90 * cssUnit, 26 * cssUnit, "#ff6ad5", 900);
+  } else if (game.inverted > 0) {
+    toonText("↔ УПРАВЛЕНИЕ НАОБОРОТ · " + Math.ceil(game.inverted) + " ↕", viewW / 2, 90 * cssUnit, 26 * cssUnit, "#ffcf6a", 900);
+  }
+}
+
+// Строки старого кинескопа поверх «8 бит»
+function drawScanlines() {
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.16)";
+  for (let y = 0; y < viewH; y += 3) ctx.fillRect(0, y, viewW, 1);
+  ctx.restore();
+}
+
+// Бегущий экран («Конвейер»): линия завесы. У гостя она приходит из снимков раз в несколько кадров — сглаживаем.
+let shownScroll = null;
+function scrollLine() {
+  const target = game.scrollX;
+  if (shownScroll == null || Math.abs(target - shownScroll) > 400) shownScroll = target;
+  else shownScroll += (target - shownScroll) * 0.2;
+  return shownScroll;
 }
 
 // Общий экран: несколько своих танков (игроки у экрана) — камера держит в кадре всех и отдаляется,
@@ -1601,7 +1714,7 @@ function drawWalls(camera) {
   const trees = [];
   for (const obstacle of game.obstacles) {
     if (obstacle.x > right || obstacle.y > bottom || obstacle.x + obstacle.w < left || obstacle.y + obstacle.h < top) continue;
-    if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff") continue;
+    if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff" || obstacle.kind === "void") continue;
     if (obstacle.kind === "cactus") {
       drawCactus(obstacle);
       continue;
@@ -1611,7 +1724,7 @@ function drawWalls(camera) {
       continue;
     }
     if (game.map.theme.style === "sim" && (obstacle.kind === "house" || obstacle.kind === "wall") && !obstacle.destructible) {
-      drawSimBlock(ctx, obstacle, game.elapsed);
+      drawSimBlock(ctx, obstacle, game.elapsed, Boolean(game.map.pixel));
       continue;
     }
     if (obstacle.kind === "house") {
@@ -2070,6 +2183,14 @@ function drawActor(actor) {
     drawGenerator(actor);
     return;
   }
+  if (actor.kind === "sboy") {
+    drawSboyCore(ctx, actor, game.elapsed, actor.hitFlash > 0);
+    return;
+  }
+  if (actor.kind === "memory") {
+    drawMemoryMachine(ctx, actor, game.elapsed);
+    return;
+  }
   if (actor.kind === "radio") {
     drawRadio(actor);
     return;
@@ -2110,7 +2231,7 @@ function drawActor(actor) {
     drawAmmoStack(actor);
     return;
   }
-  if (game.map.side && (actor.kind === "tank" || actor.kind === "turret")) {
+  if ((actor.kind === "tank" || actor.kind === "turret") && sideAt(actor.x)) {
     drawSideTank(actor);
     if (actor.burnTimer > 0) drawBurning(actor);
     drawModuleState(actor);
@@ -2664,6 +2785,12 @@ function drawPump(actor) {
 }
 
 function drawDepot(actor) {
+  if (depotStyle(actor) === "terminal") {
+    // Пульт отладчика («Отладка», DLC «Сбой»): машина памяти, всегда «на связи», полоса — прочность
+    actor.fixed = true;
+    drawMemoryMachine(ctx, actor, game.elapsed);
+    return;
+  }
   if (depotStyle(actor) === "office") {
     drawOffice(ctx, actor);
     return;
@@ -3008,6 +3135,12 @@ function drawSideItems() {
       if (kind === "canister") toonText("~", x + 2, y + 10 + bob, 13, "#ffffff", 900);
     } else if (kind === "wrench") {
       drawWrench(ctx, x, y + bob);
+    } else if (kind === "floppy") {
+      // Дискета: синий корпус, металлическая шторка, белая наклейка
+      toonRect(x - 13, y - 13 + bob, 26, 26, 3, "#3b5ca8");
+      toonRect(x - 7, y - 13 + bob, 14, 9, 1, "#cfd8e6", 2);
+      toonRect(x - 2, y - 11 + bob, 4, 5, 0, "#3b5ca8", 0);
+      toonRect(x - 9, y + 1 + bob, 18, 10, 2, "#f4f1e6", 2);
     } else if (kind === "parts") {
       toonRect(x - 15, y - 12 + bob, 30, 24, 5, "#7a828c");
       ctx.save();
@@ -3369,7 +3502,7 @@ function minimapBase(map, width, height) {
   }
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
-    g.fillStyle = obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
+    g.fillStyle = obstacle.kind === "void" ? "#02040a" : obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
       : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : map.theme.style === "sim" ? "#3f86b8" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "gate" ? "#e0b532" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
         : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
@@ -4388,6 +4521,31 @@ function drawRelic(kind, x, y) {
     // Метеозонд: белый шар-зонд с коробкой
     toonCircle(x, y - 4, 10, "#f4f8fc", 2.5);
     toonRect(x - 5, y + 6, 10, 7, 2, "#e8b83c", 2);
+  } else if (kind === "relic-photo") {
+    // Обрывок фотографии: белая рамка, выцветший снимок (двое на фоне танка), рваный край
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.18);
+    toonRect(-13, -11, 26, 22, 1, "#f4efe2", 2.5);
+    ctx.fillStyle = "#b98d5c";
+    ctx.fillRect(-10, -8, 20, 15);
+    ctx.fillStyle = "#6b4a2c";
+    ctx.fillRect(-7, -1, 6, 8);
+    ctx.fillRect(2, 1, 4, 6);
+    ctx.beginPath();
+    ctx.arc(-4, -3, 2.5, 0, Math.PI * 2);
+    ctx.arc(4, -1, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f4efe2";
+    ctx.beginPath();
+    ctx.moveTo(13, -11);
+    ctx.lineTo(7, -4);
+    ctx.lineTo(11, 2);
+    ctx.lineTo(6, 11);
+    ctx.lineTo(14, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   } else if (kind === "relic-token") {
     // Жетон рабочего: латунная бирка с дыркой и выбитым номером
     toonCircle(x, y + 1, 12, "#d8a94a", 2.5);
@@ -4462,6 +4620,11 @@ function drawLanternItem(x, y, bob) {
 
 // --- Кадр ---
 export function draw() {
+  // Прошлый кадр «8 бит» оборвался ошибкой — вернуть экранный холст
+  if (ctx !== screenCtx) {
+    ctx = screenCtx;
+    pixelRatio = savedRatio;
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#0b1018";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -4469,19 +4632,26 @@ export function draw() {
   const camera = cameraView();
   const shakeX = (Math.random() * 2 - 1) * game.shake;
   const shakeY = (Math.random() * 2 - 1) * game.shake;
+  // «8 бит» (map.pixel — доля разрешения): мир — в маленький холст, потом палитра и растяжка без сглаживания
+  const pixel = game.map.pixel ? beginPixelPass(game.map.pixel) : null;
   const scale = pixelRatio * camera.zoom;
   ctx.setTransform(scale, 0, 0, scale, -scale * camera.x + shakeX * pixelRatio, -scale * camera.y + shakeY * pixelRatio);
 
   drawGround();
+  if (game.map.sideSpans) drawSideSpans(ctx, game.map, camera, factoryClock());
   if (game.map.conveyors) drawBelts(ctx, game.map, camera, factoryClock());
   if (game.map.theme.style === "sim") drawSimGlitches(ctx, game.map, camera, factoryClock(), game.map.glitch ?? 0.3);
+  // Острова «Памяти»: пустота поверх пола и сбоев
+  if (game.map.islands) drawIslands(ctx, game.map, camera, factoryClock());
   drawZones();
+  if (game.teleports.length) drawTeleports(ctx, game.teleports, factoryClock(), PAD_RADIUS);
+  if (game.glitchTiles.length) drawGlitchTiles(ctx, game.glitchTiles, factoryClock());
   drawPoints();
   for (const flag of game.flags) drawFlagBase(flag);
   drawPickups();
   drawSideItems();
   const trees = drawWalls(camera);
-  if (game.map.side) drawSideLedges(ctx, game.map, factoryClock(), camera);
+  if ((game.map.ledges || game.map.lifts) && (game.map.side || game.map.sideSpans)) drawSideLedges(ctx, game.map, factoryClock(), camera);
   for (const flag of game.flags) {
     if (flag.state !== "carried") drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
   }
@@ -4504,17 +4674,33 @@ export function draw() {
   // Плиты прессов опускаются на танки — поверх них
   if (game.map.presses) drawPresses(ctx, game.map, camera, factoryClock());
   drawCompanion();
-  drawTrees(trees);
+  if (game.map.islands) {
+    // Лес из воспоминаний — выцветший
+    ctx.save();
+    ctx.filter = "saturate(0.3) brightness(1.1)";
+    ctx.globalAlpha = 0.8;
+    drawTrees(trees);
+    ctx.restore();
+  } else drawTrees(trees);
   drawSmoke();
   for (const actor of game.actors) if (flying(actor)) drawActor(actor);
   drawEffects();
+  if (game.scrollX != null) drawScrollCurtain(ctx, scrollLine(), camera, factoryClock());
   if (festive()) drawGarlands(camera);
   drawNight(camera);
   drawBulbs();
   drawHelpDrones();
+  if (pixel) {
+    endPixelPass(pixel);
+    // Имена и полоски брони — уже в полном разрешении, иначе не прочесть
+    const fullScale = pixelRatio * camera.zoom;
+    ctx.setTransform(fullScale, 0, 0, fullScale, -fullScale * camera.x + shakeX * pixelRatio, -fullScale * camera.y + shakeY * pixelRatio);
+  }
   drawActorLabels();
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  if (pixel) drawScanlines();
+  drawInvertWarning();
   if (game.map.theme.style === "sim") drawScreenTear(ctx, viewW, viewH, factoryClock(), game.map.glitch ?? 0.3);
   drawStorm(camera);
   drawScoutMarks(camera);

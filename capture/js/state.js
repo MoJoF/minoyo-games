@@ -18,6 +18,11 @@ export const game = {
   mines: [], // мины-модули на земле
   gadgets: [], // устройства модулей: дым, турель, приманка, гарпун (js/modules.js)
   storm: 0, // песчаная буря 0…1 (кампания, мир «Пустыня»)
+  scrollX: null, // бегущий экран («Конвейер», DLC «Сбой»): левее этой линии — завеса сбоя
+  teleports: [], // площадки-телепорты с флагом open («Память», js/teleports.js)
+  glitchTiles: [], // глитч-плитки пола («Сбой», js/sboy.js)
+  inverted: 0, // сколько ещё секунд управление наоборот (босс «Сбой»)
+  invertWarn: 0, // через сколько секунд поменяются оси
   beams: [],
   effects: [],
   flags: [],
@@ -64,6 +69,11 @@ export function resetGameState() {
     gadgets: [],
     unseated: [],
     storm: 0,
+    scrollX: null,
+    teleports: [],
+    glitchTiles: [],
+    inverted: 0,
+    invertWarn: 0,
     beams: [],
     helpDrones: [],
     netClock: null,

@@ -1,7 +1,8 @@
 // --- ВИД СБОКУ (DLC «Сбой», «Шахта»): гравитация, прыжок, полки и лифты ---
 // Карта с `side: true` — та же карта, только ось y смотрит вниз как «вниз» в мире: танки падают, стоят на стенах-блоках
-// (обычные препятствия), прыгают. Прыжок — «вверх» (W, ↑, стик вверх) или кнопка модуля (пробел, A): модули в виде
-// сбоку не работают. Поверх обычных препятствий есть ещё:
+// (обычные препятствия), прыгают. Прыжок — «вверх» (W, ↑, стик или крестовина вверх, B на геймпаде). Модули работают
+// (js/modules.js): рывок — по горизонтали и в воздухе, «Прыжок» — высокий прыжок (и в воздухе — второй), гарпун тянет
+// без гравитации, мина/турель/приманка — по горизонтали. Поверх обычных препятствий есть ещё:
 // - `map.ledges` — тонкие полки: на них встают сверху, снизу пролетают насквозь (и снаряды тоже); «вниз» — спрыгнуть.
 //   `blink: { period, on, offset }` — полка-сбой: есть только часть цикла (по часам хоста — у всех одинаково).
 // - `map.lifts` — лифты: площадка ездит между y1 и y2 (верх) за period секунд: стоит внизу, едет, стоит наверху, едет
@@ -9,6 +10,7 @@
 // Движение одно и то же у хоста (combat.js, applyControls) и у гостя для своего танка (netplay.js, predictOwn).
 import { game } from "./state.js";
 import { isBlocked } from "./world.js";
+import { beltAt } from "./terrain.js";
 
 // Часы хоста (у гостя — из снимков): полки-сбои и лифты у всех в одной фазе. Как factoryClock в factory.js.
 const factoryClock = () => (game.netClock != null ? game.netClock : game.elapsed);
@@ -23,6 +25,32 @@ export const LEDGE_THICKNESS = 14;
 
 export function isSideMap() {
   return Boolean(game.map && game.map.side);
+}
+
+// Вид сбоку в этой точке? Вся карта (`side: true`) или полосы `map.sideSpans: [{ x1, x2 }]` («Конвейер»: сверху ↔
+// сбоку через порталы — граница полосы и есть портал, правила меняются, как только танк её пересёк).
+export function sideAt(x) {
+  const map = game.map;
+  if (!map) return false;
+  if (map.side) return true;
+  const spans = map.sideSpans;
+  if (!spans) return false;
+  for (const span of spans) if (x >= span.x1 && x < span.x2) return true;
+  return false;
+}
+
+// Этот танк сейчас живёт по правилам вида сбоку.
+export function inSideView(actor) {
+  return feelsGravity(actor) && sideAt(actor.x);
+}
+
+// Выехал из полосы «сбоку» — гравитация больше не тянет.
+export function leaveSide(actor) {
+  if (actor.fallVel || actor.onLift) {
+    actor.fallVel = 0;
+    actor.onLift = null;
+    actor.grounded = false;
+  }
 }
 
 // Кого тянет вниз: танки (не летающие и не вкопанные).
@@ -79,17 +107,39 @@ function stepX(actor, dx) {
   }
 }
 
-// Ехать в виде сбоку. controls: moveX — влево/вправо, moveY < −0.5 — прыжок, > 0.5 — спрыгнуть с полки;
-// controls.module — тоже прыжок (кнопка модуля).
+// Модуль «Прыжок» в виде сбоку: высокий прыжок, в воздухе — второй.
+export const MODULE_JUMP_SPEED = JUMP_SPEED * 1.3;
+export function moduleJump(actor) {
+  actor.fallVel = -MODULE_JUMP_SPEED;
+  actor.grounded = false;
+  actor.onLift = null;
+  actor.coyote = 0;
+  actor.jumpBuffer = 0;
+  actor.jumpedAt = factoryClock();
+}
+
+// Направление модуля в виде сбоку: только влево/вправо — куда едем, а стоим — куда смотрит пушка.
+export function sideHeading(actor) {
+  const moveX = actor.controls ? actor.controls.moveX : 0;
+  const x = Math.abs(moveX) > 0.15 ? Math.sign(moveX) : Math.sign(actor.aimX) || 1;
+  return { x, y: 0 };
+}
+
+// Ехать в виде сбоку. controls: moveX — влево/вправо, moveY < −0.5 — прыжок, > 0.5 — спрыгнуть с полки.
 export function sideDrive(actor, controls, speed, dt) {
   const time = factoryClock();
-  const wantJump = controls.moveY < -0.5 || Boolean(controls.module);
-  controls.module = false;
+  const wantJump = controls.moveY < -0.5;
   actor.dropping = controls.moveY > 0.5;
 
   // Влево-вправо (в воздухе так же)
   const moveX = Math.abs(controls.moveX) > 0.15 ? Math.max(-1, Math.min(1, controls.moveX * 1.4)) : 0;
   stepX(actor, moveX * speed * dt);
+  // Лента под гусеницами (conveyors карты, только «на восток»/«на запад») везёт
+  if (actor.grounded && game.map.conveyors) {
+    const belt = beltAt(actor.x, actor.y + actor.radius + 6);
+    const dir = belt ? (belt.dir === "e" ? 1 : belt.dir === "w" ? -1 : 0) : 0;
+    if (dir) stepX(actor, dir * (belt.speed || 90) * dt);
+  }
 
   // Лифт везёт того, кто на нём стоит
   if (actor.onLift) {

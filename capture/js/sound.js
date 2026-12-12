@@ -394,6 +394,12 @@ const SOUNDS = {
     tone(out, { type: "sine", from: 587, duration: 0.25, volume: 0.18 });
     tone(out, { type: "sine", from: 392, duration: 0.4, volume: 0.18, delay: 0.14 });
   },
+  // Телепорт («Память»): вжух вверх и звон
+  teleport(out) {
+    tone(out, { type: "sine", from: 220, to: 1760, duration: 0.32, volume: 0.14, attack: 0.04 });
+    noise(out, { duration: 0.25, volume: 0.08, filter: "highpass", from: 1200, to: 5000 });
+    tone(out, { type: "triangle", from: 1568, duration: 0.25, volume: 0.09, delay: 0.22 });
+  },
   pickup(out) {
     [1046, 1318, 1568, 2093].forEach((frequency, index) =>
       tone(out, { type: "sine", from: frequency, duration: 0.14, volume: 0.13, delay: index * 0.045 }));

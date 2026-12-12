@@ -82,7 +82,12 @@ export function hasLineOfFire(shooter, target) {
   const end = distance - (target.radius || 0);
   for (let travelled = start; travelled < end; travelled += 5) {
     const progress = travelled / distance;
-    if (isShotBlocked(shooter.x + dx * progress, shooter.y + dy * progress, 2)) return false;
+    const x = shooter.x + dx * progress;
+    const y = shooter.y + dy * progress;
+    if (x < 2 || y < 2 || x > game.map.width - 2 || y > game.map.height - 2) return false;
+    // Стена самого здания-цели не загораживает его (иначе по диагонали в угол не попасть)
+    const hit = getObstacleCollision(x, y, 2, true);
+    if (hit && hit.owner !== target) return false;
   }
   return true;
 }

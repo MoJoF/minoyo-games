@@ -7,6 +7,7 @@ import { PALETTE } from "./config.js";
 import { game } from "./state.js";
 import { hasLineOfFire, isBlocked, isShotBlocked, moveBody } from "./world.js";
 import { blastDamage, damageActor } from "./combat.js";
+import { inSideView, moduleJump, settleOnGround, sideHeading } from "./side.js";
 import { playSound } from "./sound.js";
 import { explosion, floatText, muzzleFlash, pulseRing, shakeScreen, sparks } from "./effects.js";
 
@@ -172,8 +173,9 @@ function heading(actor) {
 function activate(actor, module) {
   actor.moduleCooldown = module.cooldown;
   const id = actor.moduleId;
+  const side = inSideView(actor); // вид сбоку (DLC «Сбой»): всё по горизонтали
   if (id === "dash") {
-    const direction = heading(actor);
+    const direction = side ? sideHeading(actor) : heading(actor);
     actor.dashX = direction.x;
     actor.dashY = direction.y;
     actor.dashTimer = module.time;
@@ -194,7 +196,10 @@ function activate(actor, module) {
   } else if (id === "mine") {
     placeMine(actor);
   } else if (id === "jump") {
-    startJump(actor, module);
+    if (side) {
+      moduleJump(actor);
+      playSound("jump", actor);
+    } else startJump(actor, module);
   } else if (id === "hook") {
     fireHook(actor, module);
   } else if (id === "smoke") {
@@ -233,6 +238,10 @@ export function placeMine(actor, limit = MODULES.mine.max) {
   if (Math.hypot(bx, by) < 0.1) {
     bx = actor.aimX;
     by = actor.aimY;
+  }
+  if (inSideView(actor)) {
+    bx = sideHeading(actor).x;
+    by = 0;
   }
   const back = (actor.radius + 16) / (Math.hypot(bx, by) || 1);
   const mine = {
@@ -596,7 +605,7 @@ function updateHook(hook, dt) {
 
 // --- Приманка ---
 function launchDecoy(actor, module) {
-  const direction = heading(actor);
+  const direction = inSideView(actor) ? sideHeading(actor) : heading(actor);
   const speed = actor.baseSpeed;
   const decoy = addGadget({
     type: "decoy", kind: "tank", x: actor.x, y: actor.y, vx: direction.x * speed, vy: direction.y * speed,
@@ -669,12 +678,21 @@ function nearestEnemy(from, range, needSight = false) {
 function deployTurret(actor, module) {
   for (const old of game.gadgets) if (old.type === "turret" && old.owner === actor && old.alive) destroyGadget(old);
   const ahead = actor.radius + 30;
+  const side = inSideView(actor);
+  const ax = side ? sideHeading(actor).x : actor.aimX;
+  const ay = side ? 0 : actor.aimY;
   const spots = [
-    { x: actor.x + actor.aimX * ahead, y: actor.y + actor.aimY * ahead },
-    { x: actor.x - actor.aimX * ahead, y: actor.y - actor.aimY * ahead },
+    { x: actor.x + ax * ahead, y: actor.y + ay * ahead },
+    { x: actor.x - ax * ahead, y: actor.y - ay * ahead },
     { x: actor.x, y: actor.y }
   ];
   const spot = spots.find((candidate) => !isBlocked(candidate.x, candidate.y, 16)) || spots[2];
+  // Сбоку турель встаёт на пол или полку под собой
+  if (side) {
+    const body = { x: spot.x, y: spot.y, radius: 16 };
+    settleOnGround(body, 600);
+    spot.y = body.y;
+  }
   addGadget({
     type: "turret", x: spot.x, y: spot.y, radius: 16, health: module.health, maxHealth: module.health,
     life: module.life, maxLife: module.life, fireTimer: 0.5, angle: Math.atan2(actor.aimY, actor.aimX), hitFlash: 0
