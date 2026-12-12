@@ -8,6 +8,7 @@ import { hasLineOfFire, isBlocked, pathWaypoint } from "./world.js";
 import { botModule, hiddenBySmoke, hittableGadgets } from "./modules.js";
 import { avoidPresses } from "./factory.js";
 import { menderPatients } from "./combat.js";
+import { feelsGravity, isSideMap, sideSteer } from "./side.js";
 
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
 const PREFERRED_RANGE = {
@@ -145,6 +146,11 @@ function mostHurtAlly(actor, range, needSight = true) {
 
 export function updateBot(actor, dt) {
   steerBot(actor, dt);
+  // Вид сбоку: свой разбор, куда ехать и когда прыгать; модулей нет (js/side.js)
+  if (isSideMap() && feelsGravity(actor)) {
+    sideSteer(actor, dt);
+    return;
+  }
   if (actor.alive) useModule(actor, actor.ai.shootTarget, weaponOf(actor));
 }
 

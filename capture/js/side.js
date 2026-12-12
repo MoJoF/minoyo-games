@@ -1,0 +1,251 @@
+// --- ВИД СБОКУ (DLC «Сбой», «Шахта»): гравитация, прыжок, полки и лифты ---
+// Карта с `side: true` — та же карта, только ось y смотрит вниз как «вниз» в мире: танки падают, стоят на стенах-блоках
+// (обычные препятствия), прыгают. Прыжок — «вверх» (W, ↑, стик вверх) или кнопка модуля (пробел, A): модули в виде
+// сбоку не работают. Поверх обычных препятствий есть ещё:
+// - `map.ledges` — тонкие полки: на них встают сверху, снизу пролетают насквозь (и снаряды тоже); «вниз» — спрыгнуть.
+//   `blink: { period, on, offset }` — полка-сбой: есть только часть цикла (по часам хоста — у всех одинаково).
+// - `map.lifts` — лифты: площадка ездит между y1 и y2 (верх) за period секунд: стоит внизу, едет, стоит наверху, едет
+//   обратно (по четверти цикла). Везёт тех, кто на ней; если y1 — уровень пола, на неё просто заезжают.
+// Движение одно и то же у хоста (combat.js, applyControls) и у гостя для своего танка (netplay.js, predictOwn).
+import { game } from "./state.js";
+import { isBlocked } from "./world.js";
+
+// Часы хоста (у гостя — из снимков): полки-сбои и лифты у всех в одной фазе. Как factoryClock в factory.js.
+const factoryClock = () => (game.netClock != null ? game.netClock : game.elapsed);
+
+export const GRAVITY = 2000;
+export const JUMP_SPEED = 920; // высота прыжка ≈ JUMP_SPEED² / (2 · GRAVITY) ≈ 210 пикс.
+const MAX_FALL = 1150;
+const COYOTE = 0.12; // ещё можно прыгнуть, только что съехав с края
+const BUFFER = 0.15; // прыжок, нажатый чуть до приземления, срабатывает при касании
+const STEP_UP = 9; // мелкие уступы танк переезжает сам
+export const LEDGE_THICKNESS = 14;
+
+export function isSideMap() {
+  return Boolean(game.map && game.map.side);
+}
+
+// Кого тянет вниз: танки (не летающие и не вкопанные).
+export function feelsGravity(actor) {
+  return actor.kind === "tank" && !actor.flying && !actor.immovable && !actor.drone;
+}
+
+// Полка-сбой сейчас есть?
+export function ledgeSolid(ledge, time = factoryClock()) {
+  if (!ledge.blink) return true;
+  const { period, on, offset = 0 } = ledge.blink;
+  const t = ((time + offset) % period + period) % period;
+  return t < on;
+}
+
+// Сколько осталось до исчезновения (0…1, 1 — только появилась) — для мигания перед пропаданием.
+export function ledgeLife(ledge, time = factoryClock()) {
+  if (!ledge.blink) return 1;
+  const { period, on, offset = 0 } = ledge.blink;
+  const t = ((time + offset) % period + period) % period;
+  return t < on ? 1 - t / on : 0;
+}
+
+// Верх лифта сейчас.
+export function liftTop(lift, time = factoryClock()) {
+  const t = (((time + (lift.offset || 0)) / lift.period) % 1 + 1) % 1;
+  const smooth = (x) => x * x * (3 - 2 * x);
+  const k = t < 0.25 ? 0 : t < 0.5 ? smooth((t - 0.25) * 4) : t < 0.75 ? 1 : 1 - smooth((t - 0.75) * 4);
+  return lift.y1 + (lift.y2 - lift.y1) * k;
+}
+
+// Полки и лифты — то, на что встают сверху.
+function platforms(time) {
+  const map = game.map;
+  // Лифты первыми: стоишь на краю полки и на площадке сразу — повезёт лифт
+  const list = [];
+  for (const lift of map.lifts || []) list.push({ x: lift.x, w: lift.w, top: liftTop(lift, time), lift });
+  for (const ledge of map.ledges || []) {
+    if (ledgeSolid(ledge, time)) list.push({ x: ledge.x, w: ledge.w, top: ledge.y, lift: null });
+  }
+  return list;
+}
+
+function stepX(actor, dx) {
+  if (!dx) return;
+  if (!isBlocked(actor.x + dx, actor.y, actor.radius)) {
+    actor.x += dx;
+    return;
+  }
+  // Невысокий уступ — заезжаем
+  if (actor.grounded && !isBlocked(actor.x + dx, actor.y - STEP_UP, actor.radius)) {
+    actor.x += dx;
+    actor.y -= STEP_UP;
+  }
+}
+
+// Ехать в виде сбоку. controls: moveX — влево/вправо, moveY < −0.5 — прыжок, > 0.5 — спрыгнуть с полки;
+// controls.module — тоже прыжок (кнопка модуля).
+export function sideDrive(actor, controls, speed, dt) {
+  const time = factoryClock();
+  const wantJump = controls.moveY < -0.5 || Boolean(controls.module);
+  controls.module = false;
+  actor.dropping = controls.moveY > 0.5;
+
+  // Влево-вправо (в воздухе так же)
+  const moveX = Math.abs(controls.moveX) > 0.15 ? Math.max(-1, Math.min(1, controls.moveX * 1.4)) : 0;
+  stepX(actor, moveX * speed * dt);
+
+  // Лифт везёт того, кто на нём стоит
+  if (actor.onLift) {
+    const top = liftTop(actor.onLift, time);
+    const wanted = top - actor.radius;
+    if (wanted < actor.y && !isBlocked(actor.x, wanted, actor.radius)) actor.y = wanted;
+  }
+
+  actor.coyote = actor.grounded ? COYOTE : Math.max(0, (actor.coyote || 0) - dt);
+  actor.jumpBuffer = wantJump ? BUFFER : Math.max(0, (actor.jumpBuffer || 0) - dt);
+  if (actor.jumpBuffer > 0 && actor.coyote > 0 && !(actor.fallVel < 0)) {
+    actor.fallVel = -JUMP_SPEED;
+    actor.grounded = false;
+    actor.onLift = null;
+    actor.coyote = 0;
+    actor.jumpBuffer = 0;
+    actor.jumpedAt = time;
+  }
+
+  actor.fallVel = Math.min(MAX_FALL, (actor.fallVel || 0) + GRAVITY * dt);
+  const total = actor.fallVel * dt;
+  const steps = Math.max(1, Math.ceil(Math.abs(total) / (actor.radius * 0.5)));
+  const step = total / steps;
+  let landed = false;
+  let lift = null;
+  const list = actor.fallVel > 0 && !actor.dropping ? platforms(time) : null;
+  for (let index = 0; index < steps; index += 1) {
+    const nextY = actor.y + step;
+    if (isBlocked(actor.x, nextY, actor.radius)) {
+      // Подойти вплотную, не залезая в стену
+      let low = 0;
+      let high = Math.abs(step);
+      for (let iteration = 0; iteration < 5; iteration += 1) {
+        const middle = (low + high) / 2;
+        if (isBlocked(actor.x, actor.y + Math.sign(step) * middle, actor.radius)) high = middle;
+        else low = middle;
+      }
+      actor.y += Math.sign(step) * low;
+      if (step > 0) landed = true;
+      actor.fallVel = 0;
+      break;
+    }
+    if (list) {
+      const bottom = actor.y + actor.radius;
+      const nextBottom = nextY + actor.radius;
+      const hit = list.find((platform) => actor.x > platform.x - actor.radius * 0.5 && actor.x < platform.x + platform.w + actor.radius * 0.5 &&
+        bottom <= platform.top + (platform.lift ? 12 : 2) && nextBottom >= platform.top);
+      if (hit) {
+        actor.y = hit.top - actor.radius;
+        actor.fallVel = 0;
+        landed = true;
+        lift = hit.lift;
+        break;
+      }
+    }
+    actor.y = nextY;
+  }
+  // Стоим на полу, а под нами площадка лифта вровень с полом — она нас и повезёт
+  if (landed && !lift) {
+    const bottom = actor.y + actor.radius;
+    lift = (game.map.lifts || []).find((candidate) => actor.x > candidate.x - actor.radius * 0.3 && actor.x < candidate.x + candidate.w + actor.radius * 0.3 &&
+      Math.abs(liftTop(candidate, time) - bottom) <= 3) || null;
+  }
+  actor.grounded = landed;
+  actor.onLift = lift;
+}
+
+// Поставить на землю: опустить до стены, полки или лифта под точкой (турели и только что появившиеся танки в виде сбоку).
+export function settleOnGround(actor, depth = 500) {
+  const time = factoryClock();
+  const list = platforms(time);
+  for (let drop = 0; drop <= depth; drop += 2) {
+    const y = actor.y + drop;
+    const bottom = y + actor.radius;
+    const onPlatform = list.some((platform) => actor.x > platform.x && actor.x < platform.x + platform.w && Math.abs(platform.top - bottom) <= 1);
+    if (onPlatform || isBlocked(actor.x, y + 2, actor.radius)) {
+      actor.y = y;
+      actor.renderY = y;
+      return;
+    }
+  }
+}
+
+// Стоит ли под точкой что-нибудь (стена, полка, лифт) в пределах depth пикселей — боты не шагают в пропасть.
+export function groundBelow(x, y, radius, depth = 60) {
+  for (let drop = 4; drop <= depth; drop += 8) {
+    if (isBlocked(x, y + drop, radius)) return true;
+  }
+  const bottom = y + radius;
+  return platforms(factoryClock()).some((platform) => x > platform.x && x < platform.x + platform.w &&
+    platform.top >= bottom - 4 && platform.top <= bottom + depth);
+}
+
+// --- Боты в виде сбоку: куда ехать и когда прыгать (прицел и огонь — как обычно, ai.js) ---
+export function sideSteer(actor, dt) {
+  const ai = actor.ai;
+  const controls = actor.controls;
+  controls.moveY = 0;
+  if (!actor.alive) return;
+  const goal = ai.goal || {};
+  let target = goal.target || ai.shootTarget;
+  let moveX = 0;
+  const guard = actor.order && actor.order.type === "guard";
+  if (goal.hold && target) {
+    // Пост: ходим туда-сюда по своей полке
+    const post = target;
+    const span = Math.max(40, goal.patrol || 70);
+    ai.sideDir = ai.sideDir || 1;
+    if (actor.x > post.x + span) ai.sideDir = -1;
+    else if (actor.x < post.x - span) ai.sideDir = 1;
+    moveX = ai.sideDir * 0.55;
+  } else if (target && target !== actor) {
+    const dx = target.x - actor.x;
+    const dy = target.y - actor.y;
+    const fighting = goal.engage && ai.shootTarget === target;
+    const keep = fighting ? 170 : goal.escort ? 90 : 30;
+    if (Math.abs(dx) > keep) moveX = Math.sign(dx);
+    else if (fighting) {
+      // В бою — шаг туда-сюда, чтобы в нас было труднее попасть
+      ai.strafeTimer -= dt;
+      if (ai.strafeTimer <= 0) {
+        ai.strafeTimer = 0.7 + Math.random();
+        ai.strafeDirection *= -1;
+      }
+      moveX = ai.strafeDirection * 0.6;
+    }
+    // Цель выше — прыгаем, когда под ней или рядом; дошли до края полки по пути к ней — прыгаем с края
+    if (dy < -110 && actor.grounded && Math.abs(dx) < 260 && Math.random() < dt * 2.5) controls.moveY = -1;
+    if (dy < -40 && actor.grounded && moveX && !guard &&
+        !groundBelow(actor.x + Math.sign(moveX) * (actor.radius + 10), actor.y, actor.radius * 0.6)) controls.moveY = -1;
+    // Цель ниже, стоим на полке — спрыгиваем
+    if (dy > 120 && Math.abs(dx) < 140 && !guard) controls.moveY = 1;
+    // Свои (напарники, Гайка) сильно отстали — догоняют рывком сквозь «сбой»: переносим к цели
+    if (actor.team === 0 && goal.escort && Math.hypot(dx, dy) > 1100) {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const x = target.x + (Math.random() * 2 - 1) * 120;
+        const y = target.y - 30;
+        if (!isBlocked(x, y, actor.radius)) {
+          Object.assign(actor, { x, y, renderX: x, renderY: y, fallVel: 0 });
+          break;
+        }
+      }
+    }
+  }
+  // На посту и у края полки — не шагаем в пропасть
+  if (moveX && actor.grounded && (guard || goal.hold) &&
+      !groundBelow(actor.x + Math.sign(moveX) * (actor.radius + 14), actor.y, actor.radius * 0.6)) {
+    moveX = 0;
+    ai.sideDir = -(ai.sideDir || 1);
+  }
+  // Упёрлись в стену — прыгаем
+  const pushing = Math.abs(moveX) > 0.3 && Math.abs(actor.velX || 0) < 15;
+  ai.sideStuck = pushing ? (ai.sideStuck || 0) + dt : 0;
+  if (ai.sideStuck > 0.3 && actor.grounded) {
+    controls.moveY = -1;
+    ai.sideStuck = 0;
+  }
+  controls.moveX = moveX;
+}

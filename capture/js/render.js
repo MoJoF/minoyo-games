@@ -11,7 +11,7 @@ import {
   drawBelts, drawFactoryDecor, drawFactoryWall, drawGate, drawGorn, drawKeyCard, drawOffice, drawPipe, drawPresses, drawSlagBlob, drawWorkshop,
   paintConcrete
 } from "./render-factory.js";
-import { drawHoloCrate, drawScreenTear, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
+import { drawHoloCrate, drawScreenTear, drawSideLedges, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
 import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { padState } from "./gamepad.js";
@@ -2110,6 +2110,12 @@ function drawActor(actor) {
     drawAmmoStack(actor);
     return;
   }
+  if (game.map.side && (actor.kind === "tank" || actor.kind === "turret")) {
+    drawSideTank(actor);
+    if (actor.burnTimer > 0) drawBurning(actor);
+    drawModuleState(actor);
+    return;
+  }
   const palette = actor.palette;
   const flashing = actor.hitFlash > 0;
   const bodyColor = flashing ? "#ffffff" : palette.color;
@@ -2237,6 +2243,87 @@ function drawActor(actor) {
   }
   if (actor.burnTimer > 0) drawBurning(actor);
   drawModuleState(actor);
+}
+
+// --- Танк в виде сбоку («Шахта», DLC «Сбой»): гусеница с катками, корпус-трапеция, башня-купол, ствол — по прицелу.
+// Корпус смотрит туда, куда целится танк.
+function drawSideTank(actor) {
+  const palette = actor.palette;
+  const flashing = actor.hitFlash > 0;
+  const bodyColor = flashing ? "#ffffff" : palette.color;
+  const facing = actor.aimX < 0 ? -1 : 1;
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.scale(actor.scale, actor.scale);
+  if (actor.invulnerable > 0 && Math.floor(game.elapsed * 10) % 2 === 0) {
+    ctx.strokeStyle = "rgba(245,248,255,.85)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 32, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (actor.buffs.damage > 0 || actor.buffs.speed > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.45 + Math.sin(game.elapsed * 10) * 0.15;
+    ctx.strokeStyle = actor.buffs.damage > 0 ? PICKUPS.damage.color : PICKUPS.speed.color;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 30, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.scale(facing, 1);
+  if (actor.kind === "turret") {
+    // Турель: бетонный постамент на полке
+    toonRect(-24, 2, 48, 18, 5, "#7c858f");
+    toonRect(-17, -6, 34, 11, 4, bodyColor);
+  } else {
+    toonRect(-25, 5, 50, 15, 7, "#2e3342");
+    const roll = (actor.trackPhase || 0) / 4.6 * facing;
+    for (const x of [-16, -5.5, 5, 15.5]) {
+      toonCircle(x, 12.5, 4.6, "#5d667c", 2);
+      ctx.strokeStyle = "#2e3342";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x - Math.cos(roll) * 3.4, 12.5 - Math.sin(roll) * 3.4);
+      ctx.lineTo(x + Math.cos(roll) * 3.4, 12.5 + Math.sin(roll) * 3.4);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(-22, 6);
+    ctx.lineTo(-19, -7);
+    ctx.lineTo(15, -7);
+    ctx.lineTo(23, 0);
+    ctx.lineTo(22, 6);
+    ctx.closePath();
+    ctx.fillStyle = bodyColor;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.stroke();
+    if (!flashing) {
+      toonRect(-17, -5, 29, 4, 2, palette.light, 0);
+      toonRect(-20, 2, 40, 3, 1.5, palette.dark, 0);
+      toonRect(18.5, -3, 4, 4, 1.5, "#fff3c4", 0);
+      if (actor.hullId === "ultralight") {
+        toonRect(-27, -14, 5, 9, 2, palette.dark, 2.5);
+        toonRect(-15, -2, 28, 3, 1.5, "#fff3c4", 0);
+      }
+    }
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.translate(0, -9);
+  ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
+  drawTankBarrel(actor, bodyColor);
+  ctx.restore();
+  toonCircle(0, -9, 11, bodyColor);
+  if (!flashing) {
+    toonCircle(-3 * facing, -12, 4, palette.light, 0);
+    toonCircle(0, -9, 3, palette.dark, 0);
+  }
+  ctx.restore();
 }
 
 // --- Модули на танке: купол щита, след рывка, ремонт ---
@@ -4394,6 +4481,7 @@ export function draw() {
   drawPickups();
   drawSideItems();
   const trees = drawWalls(camera);
+  if (game.map.side) drawSideLedges(ctx, game.map, factoryClock(), camera);
   for (const flag of game.flags) {
     if (flag.state !== "carried") drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
   }
@@ -4432,7 +4520,8 @@ export function draw() {
   drawScoutMarks(camera);
   drawLowHealth();
   drawOffscreenIndicators(camera);
-  if (game.player) drawMinimap(camera);
+  // Вид сбоку: высокая шахта на мини-карте только мешает — хватает «Подъём N%» и стрелки к выходу
+  if (game.player && !game.map.side) drawMinimap(camera);
   drawBossBar();
   const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));
   if (game.phase === "running" && waiting.length && waiting.length === viewers().length && game.player && waiting.includes(game.player)) {

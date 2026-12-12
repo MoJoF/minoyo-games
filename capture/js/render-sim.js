@@ -2,6 +2,7 @@
 // Пол — тёмно-синяя сетка-«каркас», стены — светящиеся голубые блоки, укрытия — голограммы ящиков.
 // Сбои: плитки пола мигают и сдвигаются, по экрану пробегают полосы «разрыва». Подключается из render.js.
 import { TOON_OUTLINE } from "./config.js";
+import { LEDGE_THICKNESS, ledgeLife, ledgeSolid, liftTop } from "./side.js";
 
 export const SIM_TILE = 80;
 
@@ -165,4 +166,64 @@ export function drawWrench(g, x, y) {
   g.fillStyle = "#0d1a2b";
   g.fillRect(-2.5, -16, 5, 8);
   g.restore();
+}
+
+// --- Вид сбоку («Шахта»): полки, полки-сбои и лифты ---
+// Полка — тонкая светящаяся плита; полка-сбой — розовая, мигает перед тем, как пропасть, а пропав — пунктир-призрак.
+// Лифт — плита на двух тросах с огоньками.
+export function drawSideLedges(g, map, time, view) {
+  const visible = (x, y, w, h) => !view || (x + w > view.x - 40 && x < view.x + view.width + 40 && y + h > view.y - 40 && y < view.y + view.height + 40);
+  for (const ledge of map.ledges || []) {
+    if (!visible(ledge.x, ledge.y, ledge.w, LEDGE_THICKNESS)) continue;
+    const blink = Boolean(ledge.blink);
+    const solid = ledgeSolid(ledge, time);
+    if (!solid) {
+      // Пропавшая полка: пунктир, где она появится
+      g.save();
+      g.globalAlpha = 0.45;
+      g.setLineDash([8, 8]);
+      g.lineDashOffset = -time * 30;
+      g.strokeStyle = "#ff6ad5";
+      g.lineWidth = 2;
+      g.strokeRect(ledge.x + 1, ledge.y + 1, ledge.w - 2, LEDGE_THICKNESS - 2);
+      g.restore();
+      continue;
+    }
+    const life = ledgeLife(ledge, time);
+    const flicker = blink && life < 0.3 && Math.floor(time * 14) % 2 === 0;
+    g.save();
+    if (flicker) g.globalAlpha = 0.35;
+    const line = blink ? "rgba(255,106,213,.95)" : "rgba(110,220,255,.9)";
+    glowRect(g, ledge.x, ledge.y, ledge.w, LEDGE_THICKNESS, blink ? "#3a1240" : "#12304a", line, 10);
+    // Риски по полке
+    g.strokeStyle = blink ? "rgba(255,150,230,.35)" : "rgba(110,220,255,.3)";
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let x = ledge.x + 16; x < ledge.x + ledge.w - 4; x += 16) {
+      g.moveTo(x, ledge.y + 3);
+      g.lineTo(x - 6, ledge.y + LEDGE_THICKNESS - 3);
+    }
+    g.stroke();
+    g.restore();
+  }
+  for (const lift of map.lifts || []) {
+    const top = liftTop(lift, time);
+    const high = Math.min(lift.y1, lift.y2) - 60;
+    if (!visible(lift.x, high, lift.w, Math.max(lift.y1, lift.y2) - high + 30)) continue;
+    // Тросы до верхней балки
+    g.strokeStyle = "rgba(110,220,255,.35)";
+    g.lineWidth = 2;
+    g.beginPath();
+    for (const x of [lift.x + 10, lift.x + lift.w - 10]) {
+      g.moveTo(x, high);
+      g.lineTo(x, top);
+    }
+    g.stroke();
+    glowRect(g, lift.x - 6, high - 10, lift.w + 12, 10, "#12304a", "rgba(110,220,255,.6)", 6);
+    glowRect(g, lift.x, top, lift.w, LEDGE_THICKNESS + 4, "#1d4466", "rgba(125,255,207,.95)", 12);
+    const blinkOn = Math.floor(time * 3) % 2 === 0;
+    g.fillStyle = blinkOn ? "#7dffcf" : "#2f7d64";
+    g.fillRect(lift.x + 6, top + 5, 6, 6);
+    g.fillRect(lift.x + lift.w - 12, top + 5, 6, 6);
+  }
 }

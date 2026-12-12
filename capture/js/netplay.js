@@ -19,6 +19,7 @@ import { saveRelic, saveSideDone } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { WORLDS } from "./missions.js";
 import { driveTank, rememberSlide } from "./terrain.js";
+import { feelsGravity, isSideMap, sideDrive } from "./side.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
@@ -894,6 +895,18 @@ function predictOwn(actor, controls, dt) {
   if (weapon.spin && actor.spin > 0) speed *= 1 - (1 - weapon.spinMoveMultiplier) * actor.spin;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   speed *= speedBonus(actor);
+  if (isSideMap() && feelsGravity(actor)) {
+    // Вид сбоку: тот же прыжок и гравитация, что у хоста; модулей нет
+    sideDrive(actor, { ...controls }, speed, dt);
+    const aimX = controls.aimX - actor.x;
+    const aimY = controls.aimY - actor.y;
+    const aimLength = Math.hypot(aimX, aimY);
+    if (aimLength > 1) {
+      actor.aimX = aimX / aimLength;
+      actor.aimY = aimY / aimLength;
+    }
+    return;
+  }
   const length = Math.hypot(controls.moveX, controls.moveY);
   const module = MODULES[actor.moduleId];
   if (actor.moduleCooldown > 0) actor.moduleCooldown = Math.max(0, actor.moduleCooldown - dt);

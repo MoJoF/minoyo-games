@@ -22,6 +22,7 @@ import { explosion, pickupBurst, recordEvent, shakeScreen } from "./effects.js";
 import { updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
+import { settleOnGround } from "./side.js";
 
 const PROGRESS_KEY = "capture.campaign";
 const PLAYER_RESPAWN = 3;
@@ -324,6 +325,8 @@ function buildModeDef(def) {
 function placeAt(actor, x, y) {
   let spotX = x;
   let spotY = y;
+  // Вид сбоку: точка чуть в полу — поднимаем, а не уводим в сторону
+  if (game.map.side) for (let step = 0; step < 12 && isBlocked(spotX, spotY, actor.radius + 2); step += 1) spotY -= 6;
   for (let ring = 0; ring < 8 && isBlocked(spotX, spotY, actor.radius + 2); ring += 1) {
     const angle = ring * 2.4;
     spotX = x + Math.cos(angle) * (ring + 1) * 30;
@@ -341,6 +344,7 @@ function placeAt(actor, x, y) {
   actor.hullTarget = actor.hullAngle;
   actor.renderX = actor.x;
   actor.renderY = actor.y;
+  if (game.map.side) settleOnGround(actor); // встать на полку или пол под точкой
 }
 
 // --- Враги ---
@@ -397,6 +401,12 @@ function spawnEnemy(spec) {
   } else {
     placeAt(actor, spec.x, spec.y);
   }
+  // Вид сбоку: игрок прыгает, а не кружит — враги целятся чуть хуже и стреляют реже, без упреждения
+  if (game.map.side && actor.ai) {
+    actor.ai.aimError += 0.07;
+    actor.ai.fireDelay *= 1.35;
+    actor.ai.leadShots = false;
+  }
   return actor;
 }
 
@@ -440,7 +450,7 @@ function updateWaves(dt, mission) {
     if (wave.every) wave.nextAt = mission.time + wave.every;
     if (wave.checkpoint) mission.respawn = [wave.checkpoint];
     if (wave.text) say(wave);
-    for (const spec of wave.enemies) spawnEnemy(spec);
+    wave.actors = wave.enemies.map((spec) => spawnEnemy(spec));
     // Союзник посреди миссии (Гайка в DLC «Сбой»): появляется вместе с волной
     for (const spec of wave.allies || []) spawnSideAlly(spec);
   }
@@ -456,6 +466,42 @@ function pendingEnemies(mission) {
 
 // --- Цели миссий ---
 const OBJECTIVES = {
+  // Подняться к выходу (вид сбоку, «Шахта»). Выход открыт, когда сбиты враги волн с gate: true.
+  climb(spec, mission) {
+    const exit = spec.exit;
+    const start = mission.def.start.y;
+    const gates = () => mission.waves.filter((wave) => wave.gate);
+    const open = () => gates().every((wave) => wave.started && (wave.actors || []).every((actor) => !actor.alive));
+    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: "Выход" }];
+    let announced = false;
+    return {
+      update() {
+        if (this.done) return;
+        const opened = open();
+        if (opened && !announced && gates().length) {
+          announced = true;
+          announce(spec.opened || "Выход открыт!");
+        }
+        const arrived = game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - exit.x, actor.y - exit.y) < exit.r);
+        if (arrived && opened) {
+          this.done = true;
+          completeMission(spec.victory || "Выход найден!");
+        }
+      },
+      chips() {
+        const player = game.player;
+        const height = player ? Math.round(Math.max(0, Math.min(1, (start - player.y) / Math.max(1, start - exit.y))) * 100) : 0;
+        return [
+          { text: "Подъём " + height + "%", color: "#7dffcf" },
+          ...(gates().length && !open() ? [{ text: "Выход закрыт", color: "#ff6ad5" }] : [])
+        ];
+      },
+      markers() {
+        return [{ x: exit.x, y: exit.y, color: "#7dffcf", label: "★" }];
+      }
+    };
+  },
+
   // Уничтожить всех врагов всех волн.
   eliminate(spec, mission) {
     return {
