@@ -48,7 +48,7 @@ export const ART_TITLES = {
 const UNLOCK_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("unlock") === "all";
 
 export function artPath(missionId) {
-  return "images/arts/" + missionId + ".jpg";
+  return "images/arts/" + missionId + ".jpeg";
 }
 
 function artUnlocked(missionId, progress) {
