@@ -5,7 +5,7 @@ import { DIFFICULTY } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { hasLineOfFire, isBlocked, pathWaypoint } from "./world.js";
-import { botModule } from "./modules.js";
+import { botModule, hiddenBySmoke, hittableGadgets } from "./modules.js";
 import { avoidPresses } from "./factory.js";
 
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
@@ -48,14 +48,15 @@ function pickEnemy(actor, range, overWalls = false) {
   if (game.storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - game.storm) * 400);
   // Ночью (мир «Рождество») враги не видят дальше света фар
   if (game.map && game.map.theme.night && actor.team === 1) range = Math.min(range, NIGHT_SIGHT);
-  for (const other of game.actors) {
+  // Турели и приманки врага — тоже цели; приманка нарочно заметнее настоящего танка
+  for (const other of [...game.actors, ...hittableGadgets(actor.team)]) {
     if (!other.alive || other.team === actor.team) continue;
     const distance = Math.hypot(other.x - actor.x, other.y - actor.y);
-    if (distance > range) continue;
+    if (distance > range || hiddenBySmoke(other, actor)) continue;
     if (overWalls ? distance > range * 0.7 && !hasLineOfFire(actor, other) : !hasLineOfFire(actor, other)) continue;
     // Носителя флага и тех, кто стреляет в нас, бьём в первую очередь.
     const score = distance - (other.carrying ? 250 : 0) - (actor.lastAttacker === other ? 120 : 0) + (other.invulnerable > 0 ? 300 : 0) +
-      (other.domed ? 600 : 0);
+      (other.domed ? 600 : 0) - (other.type === "decoy" ? 180 : 0) + (other.type === "turret" ? 60 : 0);
     if (score < bestScore) {
       best = other;
       bestScore = score;

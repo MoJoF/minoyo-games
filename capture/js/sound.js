@@ -310,6 +310,55 @@ const SOUNDS = {
     [520, 660, 880].forEach((frequency, index) =>
       tone(out, { type: "triangle", from: frequency, duration: 0.1, volume: 0.12, delay: index * 0.06 }));
   },
+  jump(out) {
+    tone(out, { type: "square", from: 180, to: 620, duration: 0.2, volume: 0.07 });
+    noise(out, { duration: 0.12, volume: 0.25, filter: "lowpass", from: 600 });
+  },
+  land(out) {
+    noise(out, { duration: 0.25, volume: 0.45, filter: "lowpass", from: 500, to: 120 });
+    tone(out, { type: "sine", from: 120, to: 50, duration: 0.2, volume: 0.25 });
+  },
+  hookFire(out) {
+    noise(out, { duration: 0.18, volume: 0.3, filter: "bandpass", from: 2400, to: 900, q: 2 });
+    tone(out, { type: "sawtooth", from: 900, to: 300, duration: 0.15, volume: 0.05 });
+  },
+  hookHit(out) {
+    tone(out, { type: "square", from: 700, to: 500, duration: 0.06, volume: 0.08 });
+    noise(out, { duration: 0.08, volume: 0.3, filter: "highpass", from: 2000 });
+  },
+  smokePuff(out) {
+    noise(out, { duration: 0.6, volume: 0.4, filter: "lowpass", from: 1200, to: 300, attack: 0.02 });
+  },
+  decoy(out) {
+    [880, 660, 990].forEach((frequency, index) =>
+      tone(out, { type: "triangle", from: frequency, duration: 0.07, volume: 0.07, delay: index * 0.05 }));
+  },
+  decoyPop(out) {
+    tone(out, { type: "square", from: 1200, to: 200, duration: 0.18, volume: 0.07 });
+    noise(out, { duration: 0.1, volume: 0.2, filter: "highpass", from: 3000 });
+  },
+  turretDeploy(out) {
+    noise(out, { duration: 0.08, volume: 0.35, filter: "bandpass", from: 800, q: 3 });
+    tone(out, { type: "square", from: 300, to: 600, duration: 0.12, volume: 0.06, delay: 0.08 });
+  },
+  emp(out) {
+    tone(out, { type: "sawtooth", from: 60, to: 900, duration: 0.35, volume: 0.1 });
+    noise(out, { duration: 0.4, volume: 0.35, filter: "bandpass", from: 400, to: 3000, q: 1.5 });
+  },
+  anchorDown(out) {
+    noise(out, { duration: 0.12, volume: 0.4, filter: "lowpass", from: 700 });
+    tone(out, { type: "square", from: 160, to: 90, duration: 0.15, volume: 0.08 });
+  },
+  anchorUp(out) {
+    tone(out, { type: "square", from: 90, to: 200, duration: 0.15, volume: 0.07 });
+  },
+  overdrive(out) {
+    tone(out, { type: "sawtooth", from: 200, to: 900, duration: 0.45, volume: 0.08 });
+    noise(out, { duration: 0.3, volume: 0.2, filter: "bandpass", from: 1500, q: 1 });
+  },
+  overheat(out) {
+    noise(out, { duration: 0.7, volume: 0.3, filter: "highpass", from: 3000, to: 1500, attack: 0.02 });
+  },
   reloaded(out) {
     noise(out, { duration: 0.05, volume: 0.35, filter: "bandpass", from: 3400, q: 4 });
     tone(out, { type: "triangle", from: 1400, duration: 0.06, volume: 0.08, delay: 0.02 });

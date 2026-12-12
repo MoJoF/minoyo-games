@@ -12,7 +12,10 @@ import { explosion, flameBurst, floatText, muzzleFlash, pickupBurst, recordEvent
 import { dropFlag } from "./modes.js";
 import { damageGuardian } from "./pve.js";
 import { buddyOf, isViewer, rumbleFor } from "./couch.js";
-import { absorbDamage, resetModule, updateModule } from "./modules.js";
+import {
+  absorbDamage, airborne, clearModuleState, damageGadget, fireRate, hiddenBySmoke, hittableGadgets, reachBonus, resetModule,
+  speedBonus, updateModule
+} from "./modules.js";
 import { driveTank, rememberSlide } from "./terrain.js";
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
@@ -25,6 +28,7 @@ export function applyControls(actor, dt) {
   if (actor.chargeTimer > 0) speed *= weapon.chargeMoveMultiplier || 1;
   if (weapon.spin && actor.spin > 0) speed *= 1 - (1 - weapon.spinMoveMultiplier) * actor.spin;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
+  speed *= speedBonus(actor);
   const moveLength = Math.hypot(controls.moveX, controls.moveY);
   const beforeX = actor.x;
   const beforeY = actor.y;
@@ -56,9 +60,11 @@ function startReload(actor) {
 function updateWeapon(actor, dt) {
   const weapon = weaponOf(actor);
   const controls = actor.controls;
-  if (actor.shotTimer > 0) actor.shotTimer = Math.max(0, actor.shotTimer - dt);
+  // Форсаж: время пушки идёт вдвое быстрее; после него пушка остывает
+  const gunDt = dt * fireRate(actor);
+  if (actor.shotTimer > 0) actor.shotTimer = Math.max(0, actor.shotTimer - gunDt);
   if (actor.reloadTimer > 0) {
-    actor.reloadTimer = Math.max(0, actor.reloadTimer - dt);
+    actor.reloadTimer = Math.max(0, actor.reloadTimer - gunDt);
     if (actor.reloadTimer === 0) {
       actor.ammo = weapon.magazine;
       if (isViewer(actor)) playSound("reloaded");
@@ -71,7 +77,8 @@ function updateWeapon(actor, dt) {
   }
   if (controls.reload) startReload(actor);
   if (weapon.spin) updateSpin(actor, weapon, dt);
-  if (controls.fire && actor.shotTimer === 0 && actor.reloadTimer === 0 && actor.ammo > 0 && !(weapon.spin && actor.spin < weapon.spinFire)) {
+  if (controls.fire && actor.shotTimer === 0 && actor.reloadTimer === 0 && actor.ammo > 0 && !(actor.overheatTimer > 0) &&
+      !(weapon.spin && actor.spin < weapon.spinFire)) {
     if (weapon.beam) {
       actor.chargeTimer = weapon.charge;
       playSound("railCharge", actor);
@@ -145,7 +152,8 @@ function fireProjectile(actor) {
   if (weapon.lob) {
     // Миномёт: летит навесом в точку прицела (не ближе minRange и не дальше range), стены не мешают.
     const aimDistance = Math.hypot(actor.controls.aimX - actor.x, actor.controls.aimY - actor.y);
-    const distance = Math.max(weapon.minRange, Math.min(weapon.range, aimDistance || weapon.range));
+    const reach = weapon.range * reachBonus(actor);
+    const distance = Math.max(weapon.minRange, Math.min(reach, aimDistance || reach));
     const targetX = actor.x + Math.cos(baseAngle) * distance;
     const targetY = actor.y + Math.sin(baseAngle) * distance;
     game.bullets.push({
@@ -162,8 +170,8 @@ function fireProjectile(actor) {
         ...common, x, y,
         vx: Math.cos(angle) * weapon.speed,
         vy: Math.sin(angle) * weapon.speed,
-        range: weapon.range,
-        maxRange: weapon.range
+        range: weapon.range * reachBonus(actor),
+        maxRange: weapon.range * reachBonus(actor)
       };
       if (weapon.pellets) bullet.kind = "pellet";
       if (weapon.tracer) bullet.kind = "tracer";
@@ -193,28 +201,33 @@ function fireFlame(actor) {
   const originX = actor.x + actor.aimX * tip;
   const originY = actor.y + actor.aimY * tip;
   // До стены огонь не дальше, чем видно по оси конуса
-  const ray = castRay(originX, originY, actor.aimX, actor.aimY, weapon.range);
+  const range = weapon.range * reachBonus(actor);
+  const ray = castRay(originX, originY, actor.aimX, actor.aimY, range);
   if (ray.obstacle && ray.obstacle.destructible) {
     damageCover(ray.obstacle, weapon.coverDamage * multiplier, originX + actor.aimX * ray.distance, originY + actor.aimY * ray.distance,
       actor, actor.team, true);
   }
-  for (const target of game.actors) {
-    if (!target.alive || target.team === actor.team) continue;
+  for (const target of [...game.actors, ...hittableGadgets(actor.team)]) {
+    if (!target.alive || target.team === actor.team || airborne(target)) continue;
     const dx = target.x - originX;
     const dy = target.y - originY;
     const distance = Math.hypot(dx, dy);
-    if (distance > weapon.range + target.radius) continue;
+    if (distance > range + target.radius) continue;
     const width = distance > target.radius ? Math.asin(target.radius / distance) : Math.PI;
     const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - angle), Math.cos(Math.atan2(dy, dx) - angle)));
     if (diff > weapon.cone + width) continue;
     if (!hasLineOfFire(actor, target)) continue;
+    if (target.gadget) {
+      damageGadget(target, weapon.damage * multiplier);
+      continue;
+    }
     damageActor(target, weapon.damage * multiplier, actor, null, 0, true);
     target.burnTimer = weapon.burnTime;
     target.burnDps = weapon.burnDps * multiplier;
     target.burnSource = actor;
   }
   // Языки пламени — только картинка
-  const reach = Math.min(weapon.range, ray.distance + 20);
+  const reach = Math.min(range, ray.distance + 20);
   flameBurst(originX, originY, angle, reach, weapon.cone, actor.velX || 0, actor.velY || 0);
   afterShot(actor);
   actor.recoil = 0.25;
@@ -249,10 +262,10 @@ function fireTesla(actor) {
   const tip = actor.radius + 14 * actor.scale;
   const originX = actor.x + actor.aimX * tip;
   const originY = actor.y + actor.aimY * tip;
-  const enemies = game.actors.filter((target) => target.alive && target.team !== actor.team);
+  const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team)];
   const hit = [];
   let from = actor;
-  let target = teslaTarget(actor, enemies, weapon.range, Math.atan2(actor.aimY, actor.aimX));
+  let target = teslaTarget(actor, enemies, weapon.range * reachBonus(actor), Math.atan2(actor.aimY, actor.aimX));
   let startX = originX;
   let startY = originY;
   while (target && hit.length < weapon.chainDamage.length) {
@@ -261,9 +274,12 @@ function fireTesla(actor) {
     const direction = { x: (target.x - from.x) / (Math.hypot(target.x - from.x, target.y - from.y) || 1),
       y: (target.y - from.y) / (Math.hypot(target.x - from.x, target.y - from.y) || 1) };
     teslaArc(startX, startY, target.x, target.y, actor.palette);
-    damageActor(target, damage, actor, direction, weapon.knockback);
-    target.slowTimer = weapon.slowTime;
-    target.slowAmount = weapon.slow;
+    if (target.gadget) damageGadget(target, damage);
+    else {
+      damageActor(target, damage, actor, direction, weapon.knockback);
+      target.slowTimer = weapon.slowTime;
+      target.slowAmount = weapon.slow;
+    }
     sparks(target.x, target.y, "#bff4ff", 6, 180);
     from = target;
     startX = target.x;
@@ -344,7 +360,7 @@ function fireBeam(actor) {
   const tip = actor.radius + 14 * actor.scale;
   const originX = actor.x + directionX * tip;
   const originY = actor.y + directionY * tip;
-  const ray = castRay(originX, originY, directionX, directionY, weapon.range);
+  const ray = castRay(originX, originY, directionX, directionY, weapon.range * reachBonus(actor));
   const multiplier = damageMultiplier(actor);
   const endX = originX + directionX * ray.distance;
   const endY = originY + directionY * ray.distance;
@@ -365,11 +381,13 @@ function fireBeam(actor) {
     if (target !== actor && target.alive && target.team !== actor.team) consider(target, "actor");
   }
   if (game.guardian && game.guardian.alive) consider(game.guardian, "guardian");
+  for (const gadget of hittableGadgets(actor.team)) consider(gadget, "gadget");
   hits.sort((left, right) => left.distance - right.distance);
   hits.slice(0, weapon.pierce).forEach((hit, index) => {
     const damage = weapon.damage * multiplier * (index === 0 ? 1 : 0.5);
     const direction = { x: directionX, y: directionY };
     if (hit.kind === "actor") damageActor(hit.target, damage, actor, direction, weapon.knockback);
+    else if (hit.kind === "gadget") damageGadget(hit.target, damage);
     else damageGuardian(damage, actor);
   });
 
@@ -384,8 +402,11 @@ function fireBeam(actor) {
 
 // Взрыв по площади (мина миномёта, мина-модуль): в центре damage, на краю edge, ящики в радиусе ломаются.
 export function blastDamage(x, y, { splash, damage, edge, owner, team, knockback = 0, coverDamage = 1 }) {
+  for (const gadget of hittableGadgets(team)) {
+    if (Math.hypot(gadget.x - x, gadget.y - y) - gadget.radius <= splash) damageGadget(gadget, damage);
+  }
   for (const target of game.actors) {
-    if (!target.alive || target.team === team) continue;
+    if (!target.alive || target.team === team || airborne(target)) continue;
     const distance = Math.max(0, Math.hypot(target.x - x, target.y - y) - target.radius);
     if (distance > splash) continue;
     const t = distance / splash;
@@ -428,13 +449,16 @@ function steerRocket(bullet, dt) {
   speed = Math.min(bullet.maxSpeed, speed + bullet.acceleration * dt);
   let heading = Math.atan2(bullet.vy, bullet.vx);
   if (bullet.age >= bullet.seekDelay) {
-    const target = bullet.seekTarget;
+    let target = bullet.seekTarget;
+    // Танк ушёл в дым — ракета его теряет
+    if (target && target.alive && !target.gadget && hiddenBySmoke(target, bullet)) target = null;
     if (!target || !target.alive) {
       bullet.seekTarget = null;
       let bestDistance = 520;
-      for (const candidate of game.actors) {
-        if (!candidate.alive || candidate.team === bullet.team) continue;
-        const distance = Math.hypot(candidate.x - bullet.x, candidate.y - bullet.y);
+      for (const candidate of [...game.actors, ...hittableGadgets(bullet.team)]) {
+        if (!candidate.alive || candidate.team === bullet.team || hiddenBySmoke(candidate, bullet)) continue;
+        // Приманка для ракеты заметнее настоящего танка
+        const distance = Math.hypot(candidate.x - bullet.x, candidate.y - bullet.y) - (candidate.type === "decoy" ? 200 : 0);
         const angle = Math.atan2(candidate.y - bullet.y, candidate.x - bullet.x);
         const diff = Math.abs(Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading)));
         if (diff <= bullet.seekCone && distance < bestDistance) {
@@ -529,7 +553,7 @@ export function updateBullets(dt) {
         break;
       }
       for (const target of game.actors) {
-        if (!target.alive) continue;
+        if (!target.alive || airborne(target)) continue;
         // Отскочивший рикошет задевает и самого стрелка — вполсилы.
         const self = bullet.bounced && target === bullet.owner;
         if (target.team === bullet.team && !self) continue;
@@ -540,6 +564,15 @@ export function updateBullets(dt) {
           damageActor(target, damage, bullet.owner, { x: bullet.vx / speed, y: bullet.vy / speed }, bullet.knockback);
           hit = true;
           break;
+        }
+      }
+      if (!hit && game.gadgets.length) {
+        for (const gadget of hittableGadgets(bullet.team)) {
+          if (Math.hypot(gadget.x - bullet.x, gadget.y - bullet.y) < gadget.radius + bullet.radius) {
+            damageGadget(gadget, bullet.damage);
+            hit = true;
+            break;
+          }
         }
       }
       const guardian = game.guardian;
@@ -601,7 +634,7 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
     floatText(victim.x, victim.y - victim.radius - 8, "-" + formatDamage(Math.round(amount * 10) / 10), textColor);
     sparks(victim.x, victim.y, victim.palette.light, 5);
   }
-  if (direction && knockback && !victim.immovable) moveBody(victim, direction.x, direction.y, knockback);
+  if (direction && knockback && !victim.immovable && !victim.anchored) moveBody(victim, direction.x, direction.y, knockback);
   if (quiet) {
     // без звона и тряски на каждый тик
   } else if (isViewer(victim)) {
@@ -624,10 +657,7 @@ export function killActor(victim, attacker) {
   victim.health = 0;
   victim.chargeTimer = 0;
   victim.spin = 0;
-  victim.shieldTimer = 0;
-  victim.shieldHp = 0;
-  victim.dashTimer = 0;
-  victim.repairTimer = 0;
+  clearModuleState(victim);
   victim.deaths += 1;
   if (victim.carrying) dropFlag(victim);
   const killer = attacker && game.actors.includes(attacker) && attacker !== victim && attacker.team !== victim.team

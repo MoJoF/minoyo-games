@@ -4,7 +4,7 @@ import { game, resetGameState } from "./state.js";
 import { MAPS } from "./maps.js";
 import { MODES, goalWord, modeWithGoals } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
-import { MODULES, MODULE_IDS, updateMines } from "./modules.js";
+import { MODULES, MODULE_IDS, updateGadgets, updateMines } from "./modules.js";
 import { createBrain, updateBot } from "./ai.js";
 import { applyControls, createPickups, placeActor, updateActorTimers, updateBullets, updatePickups } from "./combat.js";
 import { createGuardian, updateCompanion, updateDiamond, updateGuardian } from "./pve.js";
@@ -225,6 +225,12 @@ export function updateMatch(dt, playerControls) {
   for (const actor of game.locals) Object.assign(actor.controls, localControls(actor));
   for (const actor of actors) updateActorTimers(actor, dt);
   for (const actor of actors) {
+    // Дрон под глушилкой: висит и не стреляет
+    if (actor.stunTimer > 0) {
+      actor.stunTimer = Math.max(0, actor.stunTimer - dt);
+      Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false });
+      continue;
+    }
     if (actor.controller) actor.controller(actor, dt);
     else if (actor.isBot) updateBot(actor, dt);
   }
@@ -243,6 +249,7 @@ export function updateMatch(dt, playerControls) {
   updateCompanion(dt);
   updateBullets(dt);
   updateMines(dt);
+  updateGadgets(dt);
   updatePickups(dt);
   modeDef.update(dt);
   updateEffects(dt);

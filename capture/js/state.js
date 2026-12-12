@@ -16,6 +16,7 @@ export const game = {
   scores: [],
   bullets: [],
   mines: [], // мины-модули на земле
+  gadgets: [], // устройства модулей: дым, турель, приманка, гарпун (js/modules.js)
   storm: 0, // песчаная буря 0…1 (кампания, мир «Пустыня»)
   beams: [],
   effects: [],
@@ -57,6 +58,7 @@ export function resetGameState() {
     scores: [],
     bullets: [],
     mines: [],
+    gadgets: [],
     storm: 0,
     beams: [],
     helpDrones: [],

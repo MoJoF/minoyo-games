@@ -118,6 +118,13 @@ export function healBeam(startX, startY, endX, endY, color = "#7dffb0") {
   game.beams.push({ startX, startY, endX, endY, life: 0.45, maxLife: 0.45, heal: true, color });
 }
 
+// Импульс глушилки: кольцо расходится на radius
+export function pulseRing(x, y, radius, color) {
+  recordEvent(["pulse", r1(x), r1(y), radius, color]);
+  add({ type: "ring", x, y, life: 0.45, maxLife: 0.45, size: radius, color });
+  add({ type: "ring", x, y, life: 0.3, maxLife: 0.3, size: radius * 0.7, color: "#ffffff" });
+}
+
 export function pickupBurst(x, y, color) {
   recordEvent(["burst", r1(x), r1(y), color]);
   add({ type: "ring", x, y, life: 0.4, maxLife: 0.4, size: 40, color });
@@ -133,6 +140,7 @@ export function replayEffect(event) {
   else if (kind === "text") floatText(a, b, c, d);
   else if (kind === "boom") explosion(a, b, c, d);
   else if (kind === "burst") pickupBurst(a, b, c);
+  else if (kind === "pulse") pulseRing(a, b, c, d);
   else if (kind === "flame") flameBurst(a, b, c, d, e);
   else if (kind === "heal") healBeam(a, b, c, d, e);
   else if (kind === "zap") teslaArc(a, b, c, d, PALETTE[e] || PALETTE[0], event[6]);

@@ -13,7 +13,7 @@ import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
 import { removeGate } from "./factory.js";
-import { MODULES, dashMove } from "./modules.js";
+import { MODULES, applyGadgetList, dashMove, gadgetList, moveGadgetsGuest, speedBonus, startJump, updateJump } from "./modules.js";
 import { saveRelic, saveSideDone } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { WORLDS } from "./missions.js";
@@ -37,7 +37,7 @@ const CORRECT_STILL = 0.3;
 const CORRECT_FAR = 0.35; // расхождение больше SNAP_DISTANCE
 const TELEPORT_DISTANCE = 500;
 const STALL_TIME = 2.5; // столько секунд без снимков — «нет связи с хостом»
-const ACTOR_BYTES = 18; // + модуль: флаги (щит, рывок, ремонт, запас щита) и перезарядка
+const ACTOR_BYTES = 19; // + модуль: флаги (щит, рывок, ремонт, запас щита) и перезарядка
 const BULLET_BYTES = 11;
 const SHELL_EXTRA_BYTES = 5; // мина: точка падения и сколько пролетела
 const ACK_BYTES = 6; // друг: номер танка, номер пульта, сколько мс хост по нему едет
@@ -247,6 +247,10 @@ function encodeHot() {
     if (actor.repairTimer > 0) moduleFlags |= 4;
     view.setUint8(at, moduleFlags); at += 1;
     view.setUint8(at, clamp(round((actor.moduleCooldown || 0) * 10), 0, 255)); at += 1;
+    // Новые модули: якорь, форсаж, перегрев, тянет гарпун; старшие 4 бита — высота прыжка (0 — на земле)
+    let moduleState = (actor.anchored ? 1 : 0) | (actor.overdriveTimer > 0 ? 2 : 0) | (actor.overheatTimer > 0 ? 4 : 0) | (actor.hookPull ? 8 : 0);
+    if (actor.jumpTimer > 0) moduleState |= (1 + clamp(round((actor.jumpLift || 0) * 14), 0, 14)) << 4;
+    view.setUint8(at, moduleState); at += 1;
   }
   view.setUint16(at, bullets.length); at += 2;
   for (const bullet of bullets) {
@@ -305,7 +309,8 @@ function buildCold() {
     diamond: game.diamond ? [round(game.diamond.x), round(game.diamond.y), game.diamond.radius] : null,
     companion: game.companion ? [round(game.companion.x), round(game.companion.y), round2(game.companion.aimX), round2(game.companion.aimY)] : null,
     kd: game.actors.filter((actor) => actor.kind === "tank").map((actor) => [actor.netId, actor.kills, actor.deaths]),
-    mines: game.mines.map((mine) => [round(mine.x), round(mine.y), mine.team, Math.max(0, PALETTE.indexOf(mine.palette)), mine.arm > 0 ? 1 : 0])
+    mines: game.mines.map((mine) => [round(mine.x), round(mine.y), mine.team, Math.max(0, PALETTE.indexOf(mine.palette)), mine.arm > 0 ? 1 : 0]),
+    gadgets: gadgetList()
   };
 }
 
@@ -383,6 +388,7 @@ export function guestBegin(mode) {
   game.player = null;
   game.locals = [];
   game.bullets = [];
+  game.gadgets = [];
   game.boss = null;
   game.guardian = null;
   game.diamond = null;
@@ -472,6 +478,7 @@ function decodeHot(bytes) {
     const charge = view.getUint8(at) / 100; at += 1;
     const moduleFlags = view.getUint8(at); at += 1;
     const moduleCooldown = view.getUint8(at) / 10; at += 1;
+    const moduleState = view.getUint8(at); at += 1;
     const actor = guest.byId.get(netId);
     if (!actor) continue;
     const mine = actor === game.player;
@@ -487,6 +494,11 @@ function decodeHot(bytes) {
         actor.y = y;
         actor.renderX = x;
         actor.renderY = y;
+        guest.history = [];
+      } else if (moduleState & 8) {
+        // Гарпун тянет — ведёт хост, предсказывать нечего
+        actor.x = x;
+        actor.y = y;
         guest.history = [];
       } else {
         guest.ownHost = { x, y };
@@ -536,7 +548,20 @@ function decodeHot(bytes) {
       }
     }
     // Своя перезарядка модуля: хост знает точно; пока он не узнал о нажатии, держим свою.
-    if (!mine || !(actor.localModuleAt > performance.now() - 400)) actor.moduleCooldown = moduleCooldown;
+    const pressedLately = mine && actor.localModuleAt > performance.now() - 400;
+    if (!pressedLately) {
+      actor.moduleCooldown = moduleCooldown;
+      actor.anchored = Boolean(moduleState & 1);
+    }
+    actor.overdriveTimer = moduleState & 2 ? 1 : 0;
+    actor.overheatTimer = moduleState & 4 ? 1 : 0;
+    actor.hookPull = Boolean(moduleState & 8);
+    // Свой прыжок гость ведёт сам (предсказание), чужой — по снимку
+    if (!(mine && actor.localJumpUntil > performance.now())) {
+      const jump = moduleState >> 4;
+      actor.jumpTimer = jump ? 0.1 : 0;
+      actor.jumpLift = jump ? (jump - 1) / 14 : 0;
+    }
   }
   const bulletCount = view.getUint16(at); at += 2;
   const bullets = [];
@@ -629,6 +654,7 @@ function applyCold(cold) {
     if (changed) game.obstacleVersion += 1;
   }
   game.mines = (cold.mines || []).map(([x, y, team, palette, arming]) => ({ x, y, team, palette: PALETTE[palette] || PALETTE[0], arm: arming ? 1 : 0 }));
+  applyGadgetList(cold.gadgets, byId);
   if (Array.isArray(cold.scores)) game.scores = cold.scores;
   game.timeLeft = cold.time === null || cold.time === undefined ? Infinity : cold.time;
   // Ящики: здоровье и разбитые
@@ -828,6 +854,7 @@ function predictOwn(actor, controls, dt) {
   if (actor.chargeTimer > 0) speed *= weapon.chargeMoveMultiplier || 1;
   if (weapon.spin && actor.spin > 0) speed *= 1 - (1 - weapon.spinMoveMultiplier) * actor.spin;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
+  speed *= speedBonus(actor);
   const length = Math.hypot(controls.moveX, controls.moveY);
   const module = MODULES[actor.moduleId];
   if (actor.moduleCooldown > 0) actor.moduleCooldown = Math.max(0, actor.moduleCooldown - dt);
@@ -842,12 +869,22 @@ function predictOwn(actor, controls, dt) {
       actor.dashX = dx / size;
       actor.dashY = dy / size;
       actor.dashTimer = module.time;
+    } else if (actor.moduleId === "jump") {
+      startJump(actor, module, true);
+      actor.localJumpUntil = performance.now() + module.time * 1000 + 300;
+    } else if (actor.moduleId === "anchor") {
+      actor.anchored = !actor.anchored;
+      if (actor.anchored) actor.moduleCooldown = 0.5;
     }
   }
   if (actor.dashTimer > 0) {
     const step = Math.min(actor.dashTimer, dt);
     actor.dashTimer -= step;
     dashMove(actor, step);
+  } else if (actor.jumpTimer > 0 && actor.localJumpUntil > performance.now()) {
+    updateJump(actor, dt, true);
+  } else if (actor.anchored || actor.hookPull || actor.jumpTimer > 0) {
+    // На якоре стоим; гарпун и чужой по снимку прыжок ведёт хост
   } else {
     const beforeX = actor.x;
     const beforeY = actor.y;
@@ -924,6 +961,7 @@ export function updateGuest(dt, controls) {
   for (const beam of game.beams) beam.life -= dt;
   game.beams = game.beams.filter((beam) => beam.life > 0);
   moveHelpDrones(dt);
+  moveGadgetsGuest(dt);
   if (game.guardian && game.guardian.hitFlash > 0) game.guardian.hitFlash -= dt;
   if (Number.isFinite(game.timeLeft) && game.phase === "running") game.timeLeft = Math.max(0, game.timeLeft - dt);
   if (game.announceTimer > 0) {

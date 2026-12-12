@@ -3,7 +3,7 @@
 import { MOBILE_ZOOM, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, GUARDIAN_HEALTH } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
-import { MODULES } from "./modules.js";
+import { MODULES, hiddenBySmoke } from "./modules.js";
 import { castRay } from "./world.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
@@ -2101,6 +2101,12 @@ function drawActor(actor) {
   ctx.fillStyle = "rgba(0,0,0,.3)";
   ctx.fill();
   ctx.restore();
+  // Прыжок: танк поднимается над своей тенью и чуть растёт
+  const lift = actor.jumpLift || 0;
+  if (lift > 0) {
+    ctx.translate(0, -lift * 26);
+    ctx.scale(1 + lift * 0.22, 1 + lift * 0.22);
+  }
 
   if (actor.invulnerable > 0 && Math.floor(game.elapsed * 10) % 2 === 0) {
     ctx.strokeStyle = "rgba(245,248,255,.85)";
@@ -2227,6 +2233,58 @@ function drawModuleState(actor) {
     }
     ctx.restore();
   }
+  if (actor.anchored) {
+    // Якорь: упоры в землю по диагоналям и пунктирный круг
+    ctx.save();
+    ctx.strokeStyle = "rgba(201,180,138,.75)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, actor.radius + 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let index = 0; index < 4; index += 1) {
+      const angle = Math.PI / 4 + index * Math.PI / 2;
+      ctx.save();
+      ctx.translate(actor.x + Math.cos(angle) * (actor.radius + 9), actor.y + Math.sin(angle) * (actor.radius + 9));
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-4, -6);
+      ctx.lineTo(-4, 6);
+      ctx.closePath();
+      ctx.fillStyle = "#5b6170";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  if (actor.overdriveTimer > 0) {
+    // Форсаж: горячее пульсирующее кольцо
+    ctx.save();
+    ctx.globalAlpha = 0.45 + Math.sin(game.elapsed * 18) * 0.2;
+    ctx.strokeStyle = "#ff8a3d";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, actor.radius + 13, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (actor.overheatTimer > 0) {
+    // Остывает: серый дымок над стволом
+    ctx.save();
+    for (let index = 0; index < 3; index += 1) {
+      const t = (game.elapsed * 1.2 + index / 3) % 1;
+      ctx.globalAlpha = (1 - t) * 0.6;
+      ctx.fillStyle = "#9aa2ab";
+      ctx.beginPath();
+      ctx.arc(actor.x + actor.aimX * 22 + Math.sin(t * 6 + index) * 4, actor.y + actor.aimY * 22 - t * 30, 5 + t * 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   if (actor.repairTimer > 0) {
     ctx.save();
     for (let index = 0; index < 3; index += 1) {
@@ -2236,6 +2294,129 @@ function drawModuleState(actor) {
     }
     ctx.restore();
   }
+}
+
+// --- Устройства модулей: турель, приманка, трос гарпуна (под танками) и дым (поверх) ---
+function drawGadgets() {
+  for (const gadget of game.gadgets) {
+    if (gadget.type === "turret") drawTurretGadget(gadget);
+    else if (gadget.type === "hook") drawHook(gadget);
+  }
+}
+
+function drawDecoys() {
+  for (const decoy of game.gadgets) {
+    if (decoy.type !== "decoy") continue;
+    const moved = Math.hypot(decoy.x - (decoy.lastX ?? decoy.x), decoy.y - (decoy.lastY ?? decoy.y));
+    decoy.lastX = decoy.x;
+    decoy.lastY = decoy.y;
+    if (moved < 40) decoy.trackPhase = (decoy.trackPhase || 0) + moved;
+    if (Math.hypot(decoy.vx, decoy.vy) > 1) decoy.hullAngle = Math.atan2(decoy.vy, decoy.vx);
+    // Голограмма иногда мерцает — внимательный игрок её распознает
+    const glitch = (game.elapsed * 1.3 + decoy.id * 0.37) % 1 < 0.1;
+    ctx.save();
+    ctx.globalAlpha = (glitch ? 0.35 : 0.9) * Math.min(1, decoy.life / 0.4);
+    if (glitch) ctx.translate(4, 0);
+    drawActor(decoy);
+    ctx.restore();
+  }
+}
+
+function drawTurretGadget(turret) {
+  const flash = turret.hitFlash > 0;
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.beginPath();
+  ctx.ellipse(turret.x + 3, turret.y + 5, 19, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  for (let index = 0; index < 6; index += 1) {
+    const angle = index * Math.PI / 3;
+    const x = turret.x + Math.cos(angle) * 17;
+    const y = turret.y + Math.sin(angle) * 17;
+    if (index) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#6f7782";
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  ctx.translate(turret.x, turret.y);
+  ctx.rotate(turret.angle);
+  toonRect(0, -3.5, 22, 7, 2.5, flash ? "#ffffff" : turret.palette.color);
+  ctx.restore();
+  toonCircle(turret.x, turret.y, 9, flash ? "#ffffff" : turret.palette.color);
+  // Сколько ещё простоит — дуга вокруг
+  ctx.save();
+  ctx.strokeStyle = turret.palette.light;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(turret.x, turret.y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, turret.life / turret.maxLife));
+  ctx.stroke();
+  ctx.restore();
+  toonMeter(turret.x - 16, turret.y - 33, 32, 6, Math.max(0, turret.health / turret.maxHealth), "#6ee59f", turret.maxHealth);
+}
+
+function drawHook(hook) {
+  const owner = hook.owner;
+  if (!owner || !owner.alive) return;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(owner.x, owner.y);
+  ctx.lineTo(hook.x, hook.y);
+  ctx.stroke();
+  ctx.strokeStyle = "#d9e2e0";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.lineDashOffset = -game.elapsed * 60;
+  ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.translate(hook.x, hook.y);
+  ctx.rotate(Math.atan2(hook.y - owner.y, hook.x - owner.x));
+  ctx.beginPath();
+  ctx.moveTo(8, 0);
+  ctx.lineTo(-4, -7);
+  ctx.lineTo(-1, 0);
+  ctx.lineTo(-4, 7);
+  ctx.closePath();
+  ctx.fillStyle = "#e6edf5";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSmoke() {
+  for (const cloud of game.gadgets) {
+    if (cloud.type !== "smoke") continue;
+    const age = Math.max(0, cloud.maxLife - cloud.life);
+    const fade = Math.max(0, Math.min(1, cloud.life / 0.8, 0.3 + age / 0.25));
+    ctx.save();
+    for (let index = 0; index < 11; index += 1) {
+      const angle = index * 2.4 + cloud.id + game.elapsed * 0.25 * (index % 2 ? 1 : -1);
+      const spread = index === 0 ? 0 : cloud.radius * (0.35 + (index * 37 % 10) / 22);
+      const size = cloud.radius * (index === 0 ? 0.75 : 0.42 + (index % 3) * 0.06) * (0.85 + Math.min(1, age / 0.4) * 0.15);
+      ctx.globalAlpha = fade * (index === 0 ? 0.95 : 0.8);
+      ctx.fillStyle = index % 2 ? "#a9b0b8" : "#c4c9cf";
+      ctx.beginPath();
+      ctx.arc(cloud.x + Math.cos(angle) * spread, cloud.y + Math.sin(angle) * spread, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+// Танк врага в чужом дыму: метки, полоски и точки на мини-карте не показываем.
+function hiddenFromMe(actor) {
+  const me = game.player;
+  return Boolean(me && actor.team !== me.team && !isViewer(actor) && hiddenBySmoke(actor, me));
 }
 
 // Мины на земле: свои видно чётко, чужие — бледнее, но заметно (опасное видно заранее).
@@ -2911,8 +3092,17 @@ function drawRadio(actor) {
 
 // Полоски здоровья и имена рисуются поверх крон деревьев.
 function drawActorLabels() {
+  // Приманка подписана как её хозяин — иначе её сразу видно
+  for (const decoy of game.gadgets) {
+    if (decoy.type !== "decoy" || hiddenFromMe(decoy)) continue;
+    const owner = decoy.owner;
+    const top = decoy.y - decoy.radius;
+    toonMeter(decoy.x - 23, top - 21, 46, 8, owner.health / owner.maxHealth,
+      owner.health / owner.maxHealth <= 0.25 ? "#ff5d6a" : "#6ee59f", Math.min(owner.maxHealth, 10));
+    toonText(owner.name, decoy.x, top - 28, 15, isViewer(owner) ? playerColor(owner) : "#ffffff");
+  }
   for (const actor of game.actors) {
-    if (!actor.alive || actor.kind === "drone") continue;
+    if (!actor.alive || actor.kind === "drone" || hiddenFromMe(actor)) continue;
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio";
     const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen";
     const top = building ? actor.y - actor.height / 2 : actor.kind === "fort" ? actor.y - actor.radius * 1.2
@@ -3083,8 +3273,12 @@ function drawMinimap(camera) {
     if (!actor.alive || isViewer(actor)) continue;
     if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight &&
       !(scouted && scouted(actor))) continue;
+    if (hiddenFromMe(actor)) continue;
     const size = actor.kind === "fort" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
     dot(actor.x, actor.y, size, actor.palette.color);
+  }
+  for (const decoy of game.gadgets) {
+    if (decoy.type === "decoy" && decoy.team !== game.player.team && !hiddenFromMe(decoy)) dot(decoy.x, decoy.y, 3, decoy.palette.color);
   }
   for (const actor of viewers()) {
     if (!actor.alive) continue;
@@ -4129,6 +4323,7 @@ export function draw() {
     if (actor.alive) drawLaserSight(actor);
   }
   drawMines();
+  drawGadgets();
   drawBullets();
   drawGuardian();
   drawDiamond();
@@ -4138,10 +4333,12 @@ export function draw() {
   const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
   drawCouchRings();
   for (const actor of game.actors) if (!flying(actor)) drawActor(actor);
+  drawDecoys();
   // Плиты прессов опускаются на танки — поверх них
   if (game.map.presses) drawPresses(ctx, game.map, camera, factoryClock());
   drawCompanion();
   drawTrees(trees);
+  drawSmoke();
   for (const actor of game.actors) if (flying(actor)) drawActor(actor);
   drawEffects();
   if (festive()) drawGarlands(camera);
