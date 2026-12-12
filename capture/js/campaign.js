@@ -2208,6 +2208,7 @@ function finishMission(success, reason) {
   const world = WORLDS.find((candidate) => candidate.id === def.world);
   const before = world ? worldQuestsDone(world) : [];
   // Новые модули: награда за первую победу в этой миссии
+  const firstWin = success && !(loadProgress()[def.id] > 0);
   const newModules = success ? Object.keys(MODULE_REWARDS).filter((id) => MODULE_REWARDS[id].mission === def.id && moduleLocked(id)) : [];
   recordKills(def.world, mission.killsByType);
   if (success) {
@@ -2234,7 +2235,9 @@ function finishMission(success, reason) {
     worldQuests,
     nextId: success ? nextMissionId(def.id) : null,
     finale: Boolean(success && def.finale),
-    outro: success ? def.outro || null : null,
+    // Катсцена перед итогами (ui.js, playCutscene): финал DLC — всегда, сцена-диалог миссии — после первой победы
+    outro: success ? def.outro || (firstWin && def.dialogAfter) || null : null,
+    outroMusic: def.outro ? "sad" : null,
     newModules, // катсцена перед итогами (ui.js, playCutscene)
     storyAfter: success ? def.storyAfter || null : null
   };

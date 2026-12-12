@@ -442,12 +442,19 @@ export function setSoundRecorder(fn) {
 }
 
 // position — где прозвучало (в координатах карты). Без позиции — звук интерфейса.
+// Выстрелы (пушки, турели, дроны, боссы). В бою ботов за главным меню их не слышно — только музыка и взрывы.
+const SHOT_SOUNDS = new Set([
+  "smokeShot", "tweensShot", "railFire", "railCharge", "scatterShot", "mortarShot", "flame", "bouncerShot", "rocketShot",
+  "teslaZap", "teslaFizzle", "shredderShot", "shredderSpin", "droneHeal", "droneShot"
+]);
+
 export function playSound(name, position) {
   if (soundRecorder) {
     if (position) soundRecorder(["snd", name, Math.round(position.x), Math.round(position.y)]);
     else if (GLOBAL_SOUNDS.has(name)) soundRecorder(["snd", name]);
   }
   if (!context || !enabled || !SOUNDS[name]) return;
+  if (game.demo && SHOT_SOUNDS.has(name)) return;
   const now = context.currentTime;
   if (now - (lastPlayed.get(name) || 0) < 0.03) return;
   lastPlayed.set(name, now);

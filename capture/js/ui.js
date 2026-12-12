@@ -1356,6 +1356,15 @@ function showMissionStory() {
     paragraph.textContent = text;
     return paragraph;
   });
+  if (mission.dialog) {
+    // Пересмотреть сцену-диалог перед миссией
+    const scene = document.createElement("button");
+    scene.type = "button";
+    scene.className = "story-link scene-link";
+    scene.textContent = "▶ Сцена: разговор перед миссией";
+    scene.addEventListener("click", () => playMissionDialog(mission.id, () => dom.primaryButton.focus({ preventScroll: true }), true));
+    story.push(scene);
+  }
   const task = document.createElement("div");
   task.className = "mission-task";
   const label = document.createElement("strong");
@@ -1495,7 +1504,9 @@ function showLine(index) {
   const scene = cutscene;
   scene.index = index;
   const [speakerName, line] = scene.lines[index];
-  const speaker = SPEAKERS[speakerName] || { icon: "•", role: "", color: "#e8d3a0" };
+  // "" — рассказчик: без значка и имени, курсивом
+  scene.root.classList.toggle("narration", !speakerName);
+  const speaker = !speakerName ? { icon: "", role: "", color: "#8d9aa8" } : SPEAKERS[speakerName] || { icon: "•", role: "", color: "#e8d3a0" };
   scene.root.style.setProperty("--speaker", speaker.color);
   scene.face.textContent = speaker.icon;
   const role = document.createElement("small");
@@ -1572,6 +1583,38 @@ function endCutscene(callDone) {
   if (callDone && scene.onDone) scene.onDone();
 }
 
+// Музыка сцены — тема мира миссии (спокойная, без боссовой вариации).
+const WORLD_SONGS = { forest: "forest", desert: "desert", winter: "winter", factory: "factory", xmas: "festive", glitch: "sim" };
+function worldSong(worldId) {
+  return WORLD_SONGS[worldId] || "menu";
+}
+
+// Сцена перед миссией: один раз (запоминаем), потом — только кнопкой «▶ Сцена» в окне истории.
+const DIALOG_KEY = "capture.dialogs";
+function seenDialogs() {
+  try {
+    return JSON.parse(localStorage.getItem(DIALOG_KEY)) || {};
+  } catch (error) {
+    return {};
+  }
+}
+
+export function playMissionDialog(missionId, done, force = false) {
+  const mission = MISSIONS.find((candidate) => candidate.id === missionId);
+  const seen = seenDialogs();
+  if (!mission || !mission.dialog || (!force && seen[missionId]) || cutscene) {
+    done();
+    return;
+  }
+  seen[missionId] = true;
+  try {
+    localStorage.setItem(DIALOG_KEY, JSON.stringify(seen));
+  } catch (error) {
+    // без хранилища сцена просто покажется ещё раз
+  }
+  playCutscene(mission.dialog, done, worldSong(mission.world));
+}
+
 export function showMissionResult(info) {
   missionResult = info;
   // Финал DLC: сперва катсцена (один раз на этот итог), потом итоги миссии
@@ -1579,7 +1622,7 @@ export function showMissionResult(info) {
     info.outroSeen = true;
     playCutscene(info.outro, () => {
       if (missionResult === info) showMissionResult(info);
-    });
+    }, info.outroMusic || worldSong(info.world));
     return;
   }
   const title = info.success ? "Миссия выполнена!" : "Миссия провалена";

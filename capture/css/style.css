@@ -2630,3 +2630,20 @@ kbd {
 .cutscene-skip:hover {
   color: #edf2f7;
 }
+
+/* Голос рассказчика в сцене: без значка и имени, курсив */
+.cutscene.narration .cutscene-face,
+.cutscene.narration .cutscene-who {
+  display: none;
+}
+
+.cutscene.narration .cutscene-text {
+  color: #c9d2db;
+  font-style: italic;
+}
+
+/* «▶ Сцена» в окне истории миссии */
+.scene-link {
+  display: block;
+  margin: 0 0 12px;
+}

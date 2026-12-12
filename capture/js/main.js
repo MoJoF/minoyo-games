@@ -12,7 +12,7 @@ import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled } 
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
-  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName
+  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog
 } from "./ui.js";
 import { startDemo, updateDemo } from "./demo.js";
 import { updateEffects } from "./effects.js";
@@ -37,10 +37,10 @@ function newMatch() {
   const settings = readMenuSettings();
   if (settings.tab === "campaign") {
     if (!isMissionUnlocked(settings.mission)) return;
-    startMission(settings, settings.mission);
-  } else {
-    startMatch(settings);
+    withMissionDialog(settings.mission, () => startMission(readMenuSettings(), settings.mission));
+    return;
   }
+  startMatch(settings);
   beginPlay();
 }
 
@@ -48,8 +48,18 @@ function playMission(missionId) {
   initAudio();
   releaseAllInput();
   selectMission(missionId);
-  startMission(readMenuSettings(), missionId);
-  beginPlay();
+  withMissionDialog(missionId, () => startMission(readMenuSettings(), missionId));
+}
+
+// Перед миссией — сцена-диалог (один раз; js/dialogs.js). В сетевой комнате бой начинается у всех сразу — без сцены.
+function withMissionDialog(missionId, start) {
+  const go = () => {
+    releaseAllInput();
+    start();
+    beginPlay();
+  };
+  if (net.inRoom()) go();
+  else playMissionDialog(missionId, go);
 }
 
 // --- Сетевая комната ---
@@ -317,7 +327,7 @@ onFullscreenChange((fullscreen, byRequest) => {
 let padAnnounced = false;
 bindGamepad({
   // Меню открыто (в том числе пауза и итоги) — стик водит фокус по кнопкам.
-  inMenu: () => Boolean(overlayState()),
+  inMenu: () => Boolean(overlayState()) && !cutscenePlaying(),
   onPause: () => {
     if (game.phase === "running" || game.phase === "paused") togglePause();
     else if (overlayState() === "mission-story") closeMissionStory();
