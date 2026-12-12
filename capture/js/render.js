@@ -4249,6 +4249,8 @@ let nightCanvas = null;
 
 function drawNight(camera) {
   if (!game.map.theme.night) return;
+  const dawn = game.dawn || 0;
+  if (dawn >= 1) return;
   if (!nightCanvas) nightCanvas = document.createElement("canvas");
   if (nightCanvas.width !== canvas.width || nightCanvas.height !== canvas.height) {
     nightCanvas.width = canvas.width;
@@ -4258,7 +4260,8 @@ function drawNight(camera) {
   night.setTransform(1, 0, 0, 1, 0, 0);
   night.globalCompositeOperation = "source-over";
   night.clearRect(0, 0, nightCanvas.width, nightCanvas.height);
-  night.fillStyle = "rgba(4,7,26,.88)";
+  // На рассвете тьма редеет и светлеет к сиреневому
+  night.fillStyle = "rgba(" + Math.round(4 + dawn * 50) + "," + Math.round(7 + dawn * 30) + "," + Math.round(26 + dawn * 44) + "," + (0.88 * (1 - dawn)) + ")";
   night.fillRect(0, 0, nightCanvas.width, nightCanvas.height);
   const scale = pixelRatio * camera.zoom;
   night.setTransform(scale, 0, 0, scale, -scale * camera.x, -scale * camera.y);

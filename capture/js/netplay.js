@@ -334,6 +334,7 @@ function buildCold() {
     covers: game.obstacles.filter((obstacle) => obstacle.destructible).map((obstacle) => [obstacle.id, obstacle.health]),
     boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0, boss.bossState.phase || 0] : null,
     storm: round2(game.storm || 0),
+    dawn: round2(game.dawn || 0),
     scroll: game.scrollX == null ? null : round(game.scrollX),
     tp: teleportState(),
     gt: game.glitchTiles.map((tile) => [round(tile.x), round(tile.y), tile.size, round2(tile.warn), round2(tile.life)]),
@@ -683,6 +684,7 @@ function applyCold(cold) {
   applyHelpDroneList(cold.drones, guest.byId);
   for (const id of cold.gates || []) removeGate(id);
   game.storm = cold.storm || 0;
+  game.dawn = cold.dawn || 0;
   game.scrollX = cold.scroll ?? null;
   applyTeleportState(game.map, cold.tp);
   game.glitchTiles = (cold.gt || []).map(([x, y, size, warn, life]) => ({ x, y, size, warn, life }));

@@ -351,7 +351,8 @@ const WINTER_THEME = {
   }
 };
 
-function winterMap(spec) {
+// themeExtra — добавки к теме, например { night: true } («Зимовье»).
+function winterMap(spec, themeExtra = null) {
   const {
     id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
     rocks = [], pickups = [], points = [], ice = [], drifts = [], density = 0.42, spacing = 100
@@ -394,7 +395,7 @@ function winterMap(spec) {
   return {
     id, label, width, height,
     viewHeight: 780,
-    theme: WINTER_THEME,
+    theme: themeExtra ? { ...WINTER_THEME, ...themeExtra } : WINTER_THEME,
     guardian: null,
     bases: [],
     freeSpawns: [],
@@ -1510,7 +1511,7 @@ const iceLake = {
 const lodge = {
   id: "winter-3",
   title: "Зимовье",
-  brief: "Продержись 4 минуты у старого зимовья. Склада и базы нет — враги идут на сам отряд со всех сторон, в метели их видно только вблизи. Береги Бурого и Ежа.",
+  brief: "Продержись 4 минуты у старого зимовья. Склада и базы нет — враги идут на сам отряд со всех сторон. Ночь — видно только то, что в свете фар, а в метели и того меньше. Береги Бурого и Ежа.",
   story: [
     "Ночь застала отряд у старого охотничьего зимовья. Дальше в темноте не проехать.",
     "Гайка перехватила сигнал: «Кронверк» стягивает к зимовью всё, что есть у перевала. Уходить некуда — держим поляну до рассвета."
@@ -1541,7 +1542,9 @@ const lodge = {
     ],
     rocks: [{ x: 1250, y: 1150, w: 70, h: 60 }, { x: 2150, y: 1850, w: 70, h: 60 }],
     pickups: [p(1700, 1250), p(1500, 1650), p(2000, 1450), p(1750, 1750)]
-  }),
+  }, { night: true }),
+  // Ночь светлеет к концу: с 190-й секунды небо сереет, к 240-й — рассвет (game.dawn)
+  dawn: { from: 190, to: 240 },
   start: p(1700, 1560),
   respawn: [p(1720, 1560)],
   allies: [

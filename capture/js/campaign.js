@@ -1382,6 +1382,15 @@ function stormActive(storm, time) {
   return (time - storm.first) % storm.every < storm.duration;
 }
 
+// Рассвет ночной миссии: dawn { from, to } — тьма тает с from до to секунд; после победы светлеет до конца.
+function updateDawn(dt, mission) {
+  const dawn = mission.def.dawn;
+  if (!dawn) return;
+  const byTime = Math.max(0, Math.min(1, (mission.time - dawn.from) / (dawn.to - dawn.from)));
+  const target = mission.ending && mission.ending.success ? 1 : byTime;
+  game.dawn = Math.max(byTime, Math.min(target, (game.dawn || 0) + dt / 2));
+}
+
 function updateStorm(dt, mission) {
   const storm = mission.def.storm;
   // Метель может поднять и босс «Метель» (blizzardUntil)
@@ -2124,6 +2133,7 @@ function updateMission(dt) {
   }
   if (!mission.ending) updateWaves(dt, mission);
   updateStorm(dt, mission);
+  updateDawn(dt, mission);
   mission.objective.update(dt);
   if (!mission.ending) updateSideQuests(mission, SIDE_API, dt);
   updateHelpDrones(dt, mission);

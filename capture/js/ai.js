@@ -48,8 +48,9 @@ function pickEnemy(actor, range, overWalls = false) {
   let best = null;
   let bestScore = Infinity;
   if (game.storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - game.storm) * 400);
-  // Ночью (мир «Рождество») враги не видят дальше света фар
-  if (game.map && game.map.theme.night && actor.team === 1) range = Math.min(range, NIGHT_SIGHT);
+  // Ночью (мир «Рождество», «Зимовье») враги не видят дальше света фар
+  // На рассвете (game.dawn) видно всё дальше
+  if (game.map && game.map.theme.night && actor.team === 1) range = Math.min(range, NIGHT_SIGHT + (game.dawn || 0) * 1400);
   // Турели и приманки врага — тоже цели; приманка нарочно заметнее настоящего танка
   for (const other of [...game.actors, ...hittableGadgets(actor.team)]) {
     if (!other.alive || other.team === actor.team) continue;

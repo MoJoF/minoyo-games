@@ -18,6 +18,7 @@ export const game = {
   mines: [], // мины-модули на земле
   gadgets: [], // устройства модулей: дым, турель, приманка, гарпун (js/modules.js)
   storm: 0, // песчаная буря 0…1 (кампания, мир «Пустыня»)
+  dawn: 0, // рассвет 0…1: ночная тьма тает («Зимовье», mission.dawn)
   scrollX: null, // бегущий экран («Конвейер», DLC «Сбой»): левее этой линии — завеса сбоя
   teleports: [], // площадки-телепорты с флагом open («Память», js/teleports.js)
   glitchTiles: [], // глитч-плитки пола («Сбой», js/sboy.js)
@@ -69,6 +70,7 @@ export function resetGameState() {
     gadgets: [],
     unseated: [],
     storm: 0,
+    dawn: 0,
     scrollX: null,
     teleports: [],
     glitchTiles: [],
