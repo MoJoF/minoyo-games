@@ -804,6 +804,73 @@ a:focus-visible {
   transform: translate(-50%, 0);
 }
 
+/* Реплика по рации: значок говорящего, имя и роль его цветом, текст ниже */
+.game-toast.radio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: min(340px, calc(100% - 140px));
+  padding: 7px 16px 8px 8px;
+  border-color: var(--speaker, #69c5ff);
+  border-radius: 16px;
+  background: rgba(17, 22, 34, 0.94);
+  box-shadow: 0 0 0 2px #151722, 0 6px 18px rgba(0, 0, 0, 0.35);
+  color: #eef3f8;
+  text-align: left;
+}
+
+.toast-face {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 3px solid #151722;
+  border-radius: 50%;
+  background: var(--speaker, #69c5ff);
+  color: #151722;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.toast-body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.game-toast.radio .toast-who {
+  color: var(--speaker, #69c5ff);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.game-toast.radio .toast-who small {
+  color: #8d9aa8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.game-toast.radio .toast-text {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Личное сообщение игроку у общего экрана: имя его цветом */
+.game-toast.player-line {
+  border-color: var(--speaker, #fff6c8);
+  background: rgba(17, 22, 34, 0.92);
+  color: #eef3f8;
+}
+
+.game-toast.player-line .toast-who {
+  color: var(--speaker, #fff6c8);
+}
+
 .orientation-hint {
   position: fixed;
   inset: 0;
@@ -2084,4 +2151,120 @@ kbd {
     padding-right: 18px;
     padding-top: 58px;
   }
+}
+
+/* Игроки у одного экрана (js/couch.js) */
+.couch-panel {
+  margin: 0 0 9px;
+  padding: 7px;
+  border: 1px solid rgba(193, 214, 230, 0.14);
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.couch-panel[hidden] {
+  display: none;
+}
+
+.couch-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.couch-title {
+  flex: 1 1 auto;
+  color: #c9d6e2;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.couch-list {
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.couch-list:empty {
+  display: none;
+}
+
+.couch-player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(var(--couch-cols, 3), minmax(0, 1.3fr)) auto;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 5px;
+  border: 2px solid var(--couch-color, #5ad1ff);
+  border-radius: 9px;
+  background: rgba(34, 125, 185, 0.12);
+}
+
+.couch-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--couch-color, #5ad1ff);
+  box-shadow: 0 0 8px var(--couch-color, #5ad1ff);
+}
+
+.couch-name {
+  overflow: hidden;
+  color: var(--couch-color, #5ad1ff);
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.couch-name small {
+  display: block;
+  color: #8d9aa8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.couch-name small.wait {
+  color: #ffc879;
+}
+
+.couch-player select {
+  min-width: 0;
+  padding: 4px 5px;
+  font-size: 12px;
+}
+
+.couch-note {
+  margin: 5px 0 0;
+  color: #7f8c99;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.couch-note.wait {
+  color: #ffc879;
+}
+
+@media (max-width: 640px) {
+  .couch-player {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .couch-player select {
+    grid-column: 1 / -1;
+  }
+}
+
+.couch-head .net-button,
+.couch-head .net-button.primary {
+  flex: 0 0 auto;
+}
+
+/* Этот геймпад сейчас трогают — огонёк у игрока */
+.couch-player.live .couch-dot {
+  transform: scale(1.5);
+  box-shadow: 0 0 14px 3px var(--couch-color, #5ad1ff);
+}
+
+.couch-dot {
+  transition: transform 80ms ease, box-shadow 80ms ease;
 }

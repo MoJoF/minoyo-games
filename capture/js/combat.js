@@ -11,7 +11,7 @@ import { announce } from "./ui.js";
 import { explosion, flameBurst, floatText, muzzleFlash, pickupBurst, recordEvent, shakeScreen, sparks, teslaArc } from "./effects.js";
 import { dropFlag } from "./modes.js";
 import { damageGuardian } from "./pve.js";
-import { rumble } from "./gamepad.js";
+import { buddyOf, isViewer, rumbleFor } from "./couch.js";
 import { absorbDamage, resetModule, updateModule } from "./modules.js";
 import { driveTank, rememberSlide } from "./terrain.js";
 
@@ -50,7 +50,7 @@ function startReload(actor) {
   const weapon = weaponOf(actor);
   if (actor.reloadTimer > 0 || actor.chargeTimer > 0 || actor.ammo >= weapon.magazine) return;
   actor.reloadTimer = weapon.reload;
-  if (actor === game.player) playSound("reload");
+  if (isViewer(actor)) playSound("reload");
 }
 
 function updateWeapon(actor, dt) {
@@ -61,7 +61,7 @@ function updateWeapon(actor, dt) {
     actor.reloadTimer = Math.max(0, actor.reloadTimer - dt);
     if (actor.reloadTimer === 0) {
       actor.ammo = weapon.magazine;
-      if (actor === game.player) playSound("reloaded");
+      if (isViewer(actor)) playSound("reloaded");
     }
   }
   if (actor.chargeTimer > 0) {
@@ -181,7 +181,7 @@ function fireProjectile(actor) {
   muzzleFlash(x, y, baseAngle, weapon.twin ? 0.7 : weapon.tracer ? 0.55 : weapon.pellets ? 1.4 : 1);
   afterShot(actor);
   playSound(weapon.sound, actor);
-  if (actor === game.player) shakeScreen(weapon.twin ? 1.5 : weapon.tracer ? 0.8 : weapon.pellets || weapon.lob ? 5 : 3);
+  if (isViewer(actor)) shakeScreen(weapon.twin ? 1.5 : weapon.tracer ? 0.8 : weapon.pellets || weapon.lob ? 5 : 3);
 }
 
 // --- Огнемёт: каждый тик бьёт всех врагов в конусе, кого видно, и поджигает ---
@@ -281,7 +281,7 @@ function fireTesla(actor) {
   muzzleFlash(originX, originY, Math.atan2(actor.aimY, actor.aimX), 0.8);
   afterShot(actor);
   playSound(hit.length ? weapon.sound : "teslaFizzle", actor);
-  if (actor === game.player) shakeScreen(hit.length ? 3 : 1);
+  if (isViewer(actor)) shakeScreen(hit.length ? 3 : 1);
 }
 
 // Мина навесом в точку: для босса кампании (у игроков — миномёт в fireProjectile).
@@ -379,7 +379,7 @@ function fireBeam(actor) {
   muzzleFlash(originX, originY, Math.atan2(directionY, directionX), 1.4);
   afterShot(actor);
   playSound("railFire", actor);
-  shakeScreen(actor === game.player ? 7 : 4, actor);
+  shakeScreen(isViewer(actor) ? 7 : 4, actor);
 }
 
 // Взрыв по площади (мина миномёта, мина-модуль): в центре damage, на краю edge, ящики в радиусе ломаются.
@@ -442,7 +442,7 @@ function steerRocket(bullet, dt) {
           bestDistance = distance;
         }
       }
-      if (bullet.seekTarget === game.player) playSound("lockOn"); // цель слышит захват
+      if (isViewer(bullet.seekTarget)) playSound("lockOn"); // цель слышит захват
     } else {
       const angle = Math.atan2(target.y - bullet.y, target.x - bullet.x);
       const diff = Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading));
@@ -589,13 +589,13 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
   victim.hitFlash = 0.12;
   if (attacker && attacker !== victim) victim.lastAttacker = attacker;
   if (game.modeDef.onDamage) game.modeDef.onDamage(victim, amount, attacker);
-  const textColor = attacker === game.player ? "#fff6c8" : "#ffffff";
+  const textColor = isViewer(attacker) ? "#fff6c8" : "#ffffff";
   if (quiet) {
     victim.quietDamage = (victim.quietDamage || 0) + amount;
     if (victim.quietDamage >= 0.5 || victim.health <= 0) {
       floatText(victim.x, victim.y - victim.radius - 8, "-" + formatDamage(Math.round(victim.quietDamage * 10) / 10), textColor);
       victim.quietDamage = 0;
-      if (victim === game.player) playSound("hurt");
+      if (isViewer(victim)) playSound("hurt");
     }
   } else {
     floatText(victim.x, victim.y - victim.radius - 8, "-" + formatDamage(Math.round(amount * 10) / 10), textColor);
@@ -604,10 +604,10 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
   if (direction && knockback && !victim.immovable) moveBody(victim, direction.x, direction.y, knockback);
   if (quiet) {
     // без звона и тряски на каждый тик
-  } else if (victim === game.player) {
+  } else if (isViewer(victim)) {
     playSound("hurt");
     shakeScreen(5);
-    rumble(0.35 + Math.min(0.5, amount * 0.15));
+    rumbleFor(victim, 0.35 + Math.min(0.5, amount * 0.15));
   } else {
     playSound("hit", victim);
   }
@@ -637,14 +637,14 @@ export function killActor(victim, attacker) {
   victim.respawnTimer = game.modeDef.respawnTime(victim);
   explosion(victim.x, victim.y, victim.palette.color);
   playSound("explosion", victim);
-  shakeScreen(victim === game.player ? 12 : 8, victim);
-  if (victim === game.player) rumble(1, 300);
+  shakeScreen(isViewer(victim) ? 12 : 8, victim);
+  if (isViewer(victim)) rumbleFor(victim, 1, 300);
   game.modeDef.onKill(killer, victim);
-  if (killer === game.player) {
+  if (isViewer(killer)) {
     playSound("kill");
     floatText(victim.x, victim.y - 40, "+1", "#fff6c8");
   }
-  if (victim === game.player || victim.remote) {
+  if (isViewer(victim) || victim.remote) {
     if (Number.isFinite(victim.respawnTimer)) {
       announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · возвращение через " + Math.ceil(victim.respawnTimer) + " с", victim);
     }
@@ -654,6 +654,18 @@ export function killActor(victim, attacker) {
 }
 
 // --- Возрождение: точка подальше от врагов ---
+function spotNear(actor, buddy) {
+  for (let ring = 1; ring <= 8; ring += 1) {
+    for (let step = 0; step < 8; step += 1) {
+      const angle = step * Math.PI / 4 + ring;
+      const x = buddy.x + Math.cos(angle) * (40 + ring * 22);
+      const y = buddy.y + Math.sin(angle) * (40 + ring * 22);
+      if (x > 30 && y > 30 && x < game.map.width - 30 && y < game.map.height - 30 && !isBlocked(x, y, actor.radius + 2)) return { x, y };
+    }
+  }
+  return chooseSpawn(actor);
+}
+
 function chooseSpawn(actor) {
   const map = game.map;
   const candidates = game.modeDef.spawnPoints
@@ -681,7 +693,9 @@ function chooseSpawn(actor) {
 }
 
 export function placeActor(actor) {
-  const spawn = chooseSpawn(actor);
+  // Свой у общего экрана (кампания): возвращается к живому товарищу, а не на точку за кадром.
+  const buddy = buddyOf(actor);
+  const spawn = buddy ? spotNear(actor, buddy) : chooseSpawn(actor);
   actor.x = spawn.x;
   actor.y = spawn.y;
   const toCenterX = game.map.width / 2 - actor.x;
@@ -717,8 +731,8 @@ export function respawnActor(actor) {
   actor.slowTimer = 0;
   actor.quietDamage = 0;
   resetModule(actor);
-  if (actor === game.player) playSound("respawn");
-  if (actor === game.player || actor.remote) announce("Ты снова в бою", actor);
+  if (isViewer(actor)) playSound("respawn");
+  if (isViewer(actor) || actor.remote) announce("Ты снова в бою", actor);
 }
 
 export function updateActorTimers(actor, dt) {
@@ -782,7 +796,7 @@ export function updatePickups(dt) {
       pickup.timer = PICKUP_RESPAWN;
       pickupBurst(pickup.x, pickup.y, PICKUPS[pickup.type].color);
       playSound("pickup", pickup);
-      if (actor === game.player || actor.remote) announce(PICKUPS[pickup.type].label + "!", actor);
+      if (isViewer(actor) || actor.remote) announce(PICKUPS[pickup.type].label + "!", actor);
       break;
     }
   }

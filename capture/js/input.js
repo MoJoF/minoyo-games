@@ -42,7 +42,7 @@ let handlers = { onPause() {}, onToggleSound() {}, onFullscreen() {}, onFirstGes
 const normalizeAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 // Пальцем сложно целиться точно: если враг почти на линии стика и его видно — доворачиваем.
-function touchAimAssist(player, directionX, directionY) {
+export function touchAimAssist(player, directionX, directionY) {
   const aimAngle = Math.atan2(directionY, directionX);
   let best = null;
   let bestDiff = TOUCH_AIM_ASSIST_ANGLE;

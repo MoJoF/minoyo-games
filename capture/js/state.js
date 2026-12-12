@@ -11,6 +11,7 @@ export const game = {
   timeLeft: Infinity,
   actors: [],
   player: null,
+  locals: [], // танки других игроков у этого же экрана (js/couch.js)
   teams: [], // [{ index, name, palette }]
   scores: [],
   bullets: [],
@@ -51,6 +52,7 @@ export function resetGameState() {
     timeLeft: Infinity,
     actors: [],
     player: null,
+    locals: [],
     teams: [],
     scores: [],
     bullets: [],

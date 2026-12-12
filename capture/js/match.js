@@ -11,6 +11,8 @@ import { createGuardian, updateCompanion, updateDiamond, updateGuardian } from "
 import { recordEvent, updateEffects } from "./effects.js";
 import { playSound } from "./sound.js";
 import { announce, setStatus, showResult, updateHud, renderScoreboard } from "./ui.js";
+import { couchHumans, keepTogether, localControls, screenGroups } from "./couch.js";
+import { leashSpan } from "./render.js";
 
 export const BOT_NAMES = ["Гром", "Искра", "Бульдог", "Комета", "Ёжик", "Шторм", "Пиксель", "Тайфун", "Барсик", "Ракета", "Сова", "Кнопка"];
 
@@ -66,12 +68,20 @@ function nextTeamBotIndex(counts, team) {
 
 // Сетевая игра: хост и друзья садятся на места своих команд вместо ботов.
 // settings.netTeam — команда хоста, settings.netHumans — друзья ({ id, name, team, hull, weapon }).
+// settings.locals — игроки у этого экрана ({ local, name, pad, team, hull, weapon, module }).
+const MAX_TANKS = 8;
 function seatHumans(roster, settings, modeDef) {
-  const humans = settings.netHumans || [];
+  const humans = [...(settings.locals || []), ...(settings.netHumans || [])];
   if (!humans.length && settings.netTeam === undefined) return;
   const taken = new Set();
   const pick = (team) => {
     let index = roster.findIndex((slot, at) => !taken.has(at) && (!modeDef.teamBased || slot.team === team));
+    // В составе не хватает мест (боты кончились) — добавляем место: в командах — в ту же команду,
+    // «каждый за себя» — новый участник (только где карта знает, где его поставить).
+    if (index < 0 && roster.length < MAX_TANKS && (modeDef.teamBased || modeDef.id === "ffa")) {
+      roster.push({ team: modeDef.teamBased ? team : roster.length, isBot: true });
+      index = roster.length - 1;
+    }
     if (index < 0) index = roster.findIndex((slot, at) => !taken.has(at));
     if (index >= 0) taken.add(index);
     return index;
@@ -80,10 +90,23 @@ function seatHumans(roster, settings, modeDef) {
   for (const slot of roster) slot.isBot = true;
   if (hostSlot >= 0) roster[hostSlot].isBot = false;
   for (const human of humans) {
+    // Без команд в «каждый за себя» каждый сам по себе; в командах свои у экрана — где выбрали.
     const index = pick(human.team || 0);
     if (index < 0) break;
     roster[index].isBot = false;
     roster[index].human = human;
+  }
+}
+
+// Танк — свой у этого экрана или друга по сети: управление, номер геймпада.
+export function markHuman(actor, human) {
+  actor.human = true;
+  if (human.local) {
+    actor.local = human.local;
+    actor.padIndex = human.pad === undefined ? null : human.pad;
+  } else {
+    actor.remote = human.id;
+    if (human.sub) actor.remoteSub = human.sub;
   }
 }
 
@@ -106,7 +129,14 @@ export function startMatch(settings) {
   game.settings = settings;
   game.modeDef = modeDef;
   game.map = MAPS[modeDef.mapId];
+  if (settings.locals === undefined) settings.locals = couchHumans();
+  if (settings.locals.length && settings.netTeam === undefined) settings.netTeam = 0;
   const roster = settings.teamBots && modeDef.teamBased ? netTeamRoster(settings) : modeDef.roster(settings.lineup);
+  // «Каждый за себя»: свои у экрана — сверх выбранных ботов (в командах «N на N» они занимают места ботов).
+  if (!modeDef.teamBased && !settings.netHumans) {
+    const cap = modeDef.id === "ffa" ? MAX_TANKS : roster.length;
+    for (let index = 0; index < settings.locals.length && roster.length < cap; index += 1) roster.push({ team: roster.length, isBot: true });
+  }
   const teamCount = settings.teamBots && modeDef.teamBased
     ? settings.teamBots.length
     : Math.max(...roster.map((slot) => slot.team)) + 1;
@@ -117,6 +147,11 @@ export function startMatch(settings) {
     palette: PALETTE[index % PALETTE.length]
   }));
   seatHumans(roster, settings, modeDef);
+  const teamCountNow = Math.max(teamCount, ...roster.map((slot) => slot.team + 1));
+  while (game.teams.length < teamCountNow) {
+    const index = game.teams.length;
+    game.teams.push({ index, name: modeDef.teamBased ? TEAM_NAMES[index] : "", palette: PALETTE[index % PALETTE.length] });
+  }
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   let botIndex = 0;
   const teamBotCounts = new Map();
@@ -124,7 +159,7 @@ export function startMatch(settings) {
     const isPlayer = !slot.isBot && !slot.human;
     const human = slot.human;
     const actor = createActor({
-      id: isPlayer ? "player" : human ? "net-" + human.id : "bot-" + index,
+      id: isPlayer ? "player" : human ? (human.local ? "local-" + human.local : "net-" + human.id + (human.sub ? "-" + human.sub : "")) : "bot-" + index,
       name: isPlayer ? settings.name : human ? human.name : names[botIndex % names.length],
       isBot: slot.isBot,
       team: slot.team,
@@ -136,18 +171,19 @@ export function startMatch(settings) {
       botIndex: slot.isBot ? nextTeamBotIndex(teamBotCounts, slot.team) : 0
     });
     if (slot.isBot) botIndex += 1;
-    if (isPlayer || human) actor.human = true;
-    if (human) actor.remote = human.id;
+    if (isPlayer) actor.human = true;
+    if (human) markHuman(actor, human);
     return actor;
   });
   for (const team of game.teams) {
     if (!modeDef.teamBased) team.name = game.actors.find((actor) => actor.team === team.index).name;
   }
-  game.player = game.actors.find((actor) => !actor.isBot && !actor.remote);
+  game.player = game.actors.find((actor) => !actor.isBot && !actor.remote && !actor.local);
+  game.locals = game.actors.filter((actor) => actor.local);
   game.scores = game.teams.map(() => 0);
 
   const map = game.map;
-  const usedBases = modeDef.teamBased || modeDef.id === "flags4" ? map.bases.slice(0, teamCount) : map.bases;
+  const usedBases = modeDef.teamBased || modeDef.id === "flags4" ? map.bases.slice(0, game.teams.length) : map.bases;
   game.obstacles = [
     ...map.walls.map((wall) => ({ ...wall })),
     ...usedBases.flatMap((base) => base.walls.map((wall) => ({ ...wall }))),
@@ -186,16 +222,22 @@ export function updateMatch(dt, playerControls) {
 
   const { actors, modeDef } = game;
   if (game.player) Object.assign(game.player.controls, playerControls);
+  for (const actor of game.locals) Object.assign(actor.controls, localControls(actor));
   for (const actor of actors) updateActorTimers(actor, dt);
   for (const actor of actors) {
     if (actor.controller) actor.controller(actor, dt);
     else if (actor.isBot) updateBot(actor, dt);
   }
+  // Несколько танков на одном экране — запоминаем, где были, чтобы не дать им разъехаться за кадр.
+  const groups = screenGroups().filter((group) => group.length > 1);
+  const before = new Map();
+  for (const group of groups) for (const actor of group) before.set(actor, { x: actor.x, y: actor.y });
   for (const actor of actors) {
     if (!actor.alive) continue;
     applyControls(actor, dt);
     modeDef.onActorUpdate(actor);
   }
+  if (groups.length) keepTogether(groups, leashSpan(), before);
   updateGuardian(dt);
   updateDiamond();
   updateCompanion(dt);

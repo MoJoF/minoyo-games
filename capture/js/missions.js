@@ -30,6 +30,19 @@ export const CAST = {
   kronverk: "Кронверк" // Аркадий Кронверк, хозяин завода, заперт машинами снаружи; мир «Завод»
 };
 
+// Как выглядит реплика по рации (js/ui.js, всплывающее сообщение): кто это, значок и цвет рамки.
+// Сообщение «Имя: текст» с именем из этой таблицы показывается карточкой говорящего, без имени — подсказкой.
+export const SPEAKERS = {
+  [CAST.bor]: { role: "капитан", icon: "★", color: "#6fb7ff" },
+  [CAST.gaika]: { role: "механик", icon: "🔧", color: "#ffb347" },
+  [CAST.ezh]: { role: "экипаж «Ёж»", icon: "◆", color: "#9be16b" },
+  [CAST.strizh]: { role: "экипаж «Стриж»", icon: "➶", color: "#6fe3dc" },
+  [CAST.soyka]: { role: "проводница", icon: "☼", color: "#f2c86b" },
+  [CAST.buryi]: { role: "полярник", icon: "❄", color: "#cfe3f5" },
+  [CAST.tikhon]: { role: "фонарщик", icon: "✦", color: "#ffd84a" },
+  [CAST.kronverk]: { role: "хозяин завода", icon: "⚙", color: "#c49bff" }
+};
+
 // --- Генератор лесной карты ---
 function makeRandom(seed) {
   let value = seed >>> 0;

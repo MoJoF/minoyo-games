@@ -3,14 +3,15 @@ import { updateMusic } from "./music.js";
 import { game, resetGameState } from "./state.js";
 import { startMatch, updateMatch } from "./match.js";
 import { isMissionUnlocked, startMission } from "./campaign.js";
-import { draw, resizeCanvas, updateTankVisuals } from "./render.js";
+import { draw, resizeCanvas, updateCamera, updateTankVisuals } from "./render.js";
+import { claimPad, onCouchChange } from "./couch.js";
 import { bindInput, readControls, releaseAllInput } from "./input.js";
 import { bindPwa } from "./pwa.js";
 import { onFullscreenChange, toggleFullscreen, updateUiScale } from "./screen.js";
 import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled } from "./sound.js";
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
-  showMenu, showPause, updateHud, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast
+  showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast
 } from "./ui.js";
 import { updateEffects } from "./effects.js";
 import * as net from "./net.js";
@@ -95,6 +96,7 @@ function startNetGame() {
   } else {
     // Гость строит ту же карту (настройки пришли от хоста), танки придут снимками.
     settings.netHumans = [];
+    settings.locals = []; // своих у экрана гость приводит через hello
     if (settings.tab === "campaign") startMission(settings, settings.mission);
     else startMatch(settings);
     netplay.guestBegin(settings.tab);
@@ -323,7 +325,16 @@ bindGamepad({
   },
   onAction: (action) => {
     if (isRangeActive()) rangeAction(action);
-  }
+  },
+  onPadKind: () => renderPadHints(),
+  // Меню ждёт геймпад нового игрока у экрана — A на свободном геймпаде отдаёт его.
+  onPadA: (index) => overlayState() === "menu" && claimPad(index)
+});
+
+// Игроки у экрана изменились: меню перерисовать, хосту комнаты — новое снаряжение.
+onCouchChange(() => {
+  refreshMenu();
+  sendHelloIfNeeded(true);
 });
 
 // Свернули вкладку или приложение — ставим паузу.
@@ -372,6 +383,7 @@ function frame(timestamp) {
   }
   if (netplay.isNetHost()) netplay.hostTick(dt);
   updateTankVisuals(dt);
+  updateCamera(dt);
   hudTimer += dt;
   if (hudTimer > 0.15) {
     hudTimer = 0;

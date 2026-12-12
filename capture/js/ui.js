@@ -5,12 +5,14 @@ import { recordEvent } from "./effects.js";
 import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, timeLabel } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS } from "./modules.js";
-import { MISSIONS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
+import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { PARTY_SIZE, isMissionUnlocked, loadProgress, partyOf, starLabels } from "./campaign.js";
 import { loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
 import { worldQuestProgress } from "./worldquests.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
+import { COUCH_MAX, PLAYER_COLORS, couch, playerColor, joinFromMenu, removeCouchPlayer, stopWaiting, updateCouchPlayer } from "./couch.js";
+import { connectedPads, padInfo, padLabel } from "./gamepad.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
@@ -45,6 +47,7 @@ export const dom = {
   worldQuests: $("worldQuests"),
   missionBrief: $("missionBrief"),
   squadPanel: $("squadPanel"),
+  couchPanel: $("couchPanel"),
   netRoom: $("netRoom"),
   squadOptions: [...document.querySelectorAll(".squad-option")],
   squadLobby: $("squadLobby"),
@@ -117,11 +120,13 @@ export function setStatus(message) {
 
 // forActor — сообщение лично этому танку («тебя подбили»): у других не показываем.
 // В сетевой игре хост пересылает сообщения гостям (личные — только адресату).
+// Личное сообщение своему у общего экрана — с его именем («Игрок 2: Ты снова в бою»).
 export function announce(message, forActor) {
   if (forActor && forActor !== game.player) {
     if (forActor.remote) recordEvent(["say", message, forActor.netId]);
-    return;
+    if (!forActor.local) return;
   }
+  if (forActor && game.locals.length) message = forActor.name + ": " + message;
   if (!forActor) recordEvent(["say", message]);
   setStatus(message);
   game.announceTimer = toastDuration(message) / 1000;
@@ -140,8 +145,57 @@ function toastDuration(message) {
   return Math.min(9000, Math.max(4000, String(message || "").length * 70));
 }
 
+// «Бор: Вперёд» — карточка говорящего (значок, имя, кто он, текст); «Игрок 2: …» — подсказка с именем игрока
+// его цветом; остальное — простая подсказка.
+function splitSpeaker(message) {
+  const match = /^([^:]{1,24}): ([\s\S]+)$/.exec(message);
+  if (!match) return null;
+  const [, who, text] = match;
+  if (SPEAKERS[who]) return { who, text, speaker: SPEAKERS[who] };
+  const player = game.actors.find((actor) => actor.name === who && (actor === game.player || actor.local));
+  return player ? { who, text, player } : null;
+}
+
+function fillToast(message) {
+  const parsed = splitSpeaker(message);
+  dom.toast.classList.remove("radio", "player-line");
+  dom.toast.style.removeProperty("--speaker");
+  if (!parsed) {
+    dom.toast.textContent = message;
+    return;
+  }
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  text.textContent = parsed.text;
+  if (parsed.player) {
+    dom.toast.classList.add("player-line");
+    dom.toast.style.setProperty("--speaker", playerColor(parsed.player));
+    const who = document.createElement("b");
+    who.className = "toast-who";
+    who.textContent = parsed.who + ":";
+    dom.toast.replaceChildren(who, " ", text);
+    return;
+  }
+  dom.toast.classList.add("radio");
+  dom.toast.style.setProperty("--speaker", parsed.speaker.color);
+  const face = document.createElement("span");
+  face.className = "toast-face";
+  face.textContent = parsed.speaker.icon;
+  const who = document.createElement("span");
+  who.className = "toast-who";
+  who.textContent = parsed.who;
+  const role = document.createElement("small");
+  role.textContent = parsed.speaker.role;
+  who.append(" ", role);
+  const body = document.createElement("span");
+  body.className = "toast-body";
+  body.append(who, text);
+  dom.toast.replaceChildren(face, body);
+}
+
 function displayToast(message) {
-  dom.toast.textContent = message;
+  fillToast(message);
+  dom.toast.dataset.message = message;
   dom.toast.classList.add("visible");
   toastShownAt = performance.now();
   toastMinVisible = Math.max(TOAST_MIN_VISIBLE, toastDuration(message) * 0.7);
@@ -166,7 +220,7 @@ function pumpToasts() {
 }
 
 export function showToast(message) {
-  if (dom.toast.classList.contains("visible") && dom.toast.textContent === message) return;
+  if (dom.toast.classList.contains("visible") && dom.toast.dataset.message === message) return;
   if (toastQueue.includes(message)) return;
   toastQueue.push(message);
   // Не копим старьё: если сообщений много, самые старые из очереди пропускаем.
@@ -632,7 +686,133 @@ function renderTeamPicker(room) {
   return row;
 }
 
+// --- Игроки у этого экрана: первый — клавиатура и мышь, остальные — по геймпаду ---
+const coarsePointer = window.matchMedia("(pointer: coarse)");
+
+function couchSelect(key, list, value, onChange, label) {
+  const select = document.createElement("select");
+  select.dataset.couchKey = key;
+  select.setAttribute("aria-label", label);
+  fillSelect(select, list);
+  select.value = value;
+  select.addEventListener("change", () => onChange(select.value));
+  return select;
+}
+
+function renderCouch() {
+  const panel = dom.couchPanel;
+  if (!panel) return;
+  const pads = connectedPads();
+  // Телефон без геймпадов — панель не нужна.
+  panel.hidden = overlayKind !== "menu" || !navigator.getGamepads || (coarsePointer.matches && !pads.length && !couch.players.length);
+  if (panel.hidden) return;
+  const focusKey = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.dataset.couchKey : null;
+  const head = document.createElement("div");
+  head.className = "couch-head";
+  const title = document.createElement("span");
+  title.className = "couch-title";
+  title.textContent = couch.players.length ? "У экрана: " + (couch.players.length + 1) + " " + plural(couch.players.length + 1, "игрок", "игрока", "игроков") : "Играть вдвоём–вчетвером на одном экране";
+  const add = button("+ Игрок с геймпадом", "net-button primary", () => joinFromMenu(document.body.classList.contains("pad-nav")),
+    couch.players.length >= COUCH_MAX || game.phase !== "menu");
+  add.dataset.couchKey = "add";
+  add.title = "Нажми на этой кнопке " + padLabel("A") + " на геймпаде нового игрока";
+  head.append(title, add);
+  const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+  // Команду своим у экрана выбираем только в командном свободном бою без комнаты (в комнате — команда хозяина).
+  const teams = menuTab === "versus" && mode.teamBased && !net.inRoom();
+  const list = document.createElement("div");
+  list.className = "couch-list";
+  for (const player of couch.players) {
+    const row = document.createElement("div");
+    row.className = "couch-player";
+    const color = PLAYER_COLORS[(player.number - 1) % PLAYER_COLORS.length];
+    row.style.setProperty("--couch-color", color);
+    row.style.setProperty("--couch-cols", teams ? 4 : 3);
+    const dot = document.createElement("span");
+    dot.className = "couch-dot";
+    const name = document.createElement("span");
+    name.className = "couch-name";
+    name.textContent = "Игрок " + player.number;
+    const padText = document.createElement("small");
+    const hasPad = player.pad !== null && pads.includes(player.pad);
+    const info = hasPad ? padInfo(player.pad) : null;
+    padText.textContent = info ? "🎮 " + info.kind + " · " + (player.pad + 1) + (info.standard ? "" : " · нестандартный") : "нажми " + padLabel("A") + " на своём геймпаде";
+    padText.className = hasPad ? "" : "wait";
+    // Огонёк: горит, пока трогаешь этот геймпад, — видно, что игроку достался именно он.
+    if (hasPad) row.dataset.pad = String(player.pad);
+    name.append(padText);
+    const key = "p" + player.number;
+    const hull = couchSelect(key + "-hull", HULL_IDS.map((id) => [id, HULLS[id].label]), player.hull,
+      (value) => updateCouchPlayer(player, { hull: value }), "Корпус игрока " + player.number);
+    const weapon = couchSelect(key + "-weapon", WEAPON_IDS.map((id) => [id, WEAPONS[id].label]), player.weapon,
+      (value) => updateCouchPlayer(player, { weapon: value }), "Пушка игрока " + player.number);
+    const module = couchSelect(key + "-module", MODULE_IDS.map((id) => [id, MODULES[id].icon + " " + MODULES[id].label]), player.module,
+      (value) => updateCouchPlayer(player, { module: value }), "Модуль игрока " + player.number);
+    const remove = button("✕", "slot-kick", () => removeCouchPlayer(player));
+    remove.dataset.couchKey = key + "-remove";
+    remove.title = "Убрать игрока";
+    row.append(dot, name, hull, weapon, module);
+    if (teams) {
+      row.append(couchSelect(key + "-team", TEAM_NAMES.slice(0, 2).map((label, index) => [String(index), label]), String(player.team),
+        (value) => updateCouchPlayer(player, { team: Number(value) }), "Команда игрока " + player.number));
+    }
+    row.append(remove);
+    list.append(row);
+  }
+  // Кто на каком геймпаде: свободные ведут первого игрока.
+  const free = pads.filter((index) => !couch.players.some((player) => player.pad === index));
+  const padsLine = document.createElement("p");
+  padsLine.className = "couch-note";
+  padsLine.textContent = pads.length
+    ? "Геймпады: " + pads.map((index) => {
+      const owner = couch.players.find((player) => player.pad === index);
+      return (index + 1) + " — " + padInfo(index).kind + " → " + (owner ? "Игрок " + owner.number : "Игрок 1");
+    }).join(", ") + "." + (couch.players.length && !free.length ? " У первого игрока геймпада нет — он на клавиатуре и мыши." : "")
+    : "Геймпад не виден: подключи и нажми на нём любую кнопку.";
+  const note = document.createElement("p");
+  note.className = "couch-note" + (couch.waiting ? " wait" : "");
+  note.textContent = couch.waiting
+    ? "Ждём: нажми " + padLabel("A") + " на свободном геймпаде."
+    : couch.players.length
+      ? "Экран общий: камера держит всех, далеко не разъехаться. Первый игрок — клавиатура и мышь." +
+        (menuTab === "campaign" ? " Каждый игрок — ещё две жизни отряду, враги крепче." : "")
+      : "Первый игрок — клавиатура и мышь, остальные — каждый на своём геймпаде. Можно и вместе с друзьями по сети.";
+  panel.replaceChildren(head, list, padsLine, note);
+  if (focusKey) {
+    const target = panel.querySelector('[data-couch-key="' + focusKey + '"]');
+    if (target) target.focus();
+  }
+}
+
+// Огоньки «этот геймпад трогают» у игроков в меню.
+setInterval(() => {
+  const panel = dom.couchPanel;
+  if (!panel || panel.hidden) return;
+  for (const row of panel.querySelectorAll(".couch-player[data-pad]")) {
+    const info = padInfo(Number(row.dataset.pad));
+    row.classList.toggle("live", Boolean(info && performance.now() - info.lastInput < 200));
+  }
+}, 80);
+
+// Подсказка внизу: кнопки по виду геймпада (Xbox или PlayStation).
+export function renderPadHints() {
+  const hints = document.getElementById("padHints");
+  if (!hints) return;
+  const key = (name) => "<kbd>" + padLabel(name) + "</kbd>";
+  hints.innerHTML = "🎮 геймпад: стики — ехать и целиться, " + key("RT") + " огонь, " + key("X") + " перезарядка, " +
+    key("A") + " модуль, " + key("START") + " пауза";
+  renderCouch();
+}
+
+// Геймпад подключили или отключили — подписи «геймпад N» в меню.
+window.addEventListener("gamepadconnected", () => renderCouch());
+window.addEventListener("gamepaddisconnected", () => {
+  stopWaiting();
+  renderCouch();
+});
+
 function renderSquad() {
+  renderCouch();
   const room = net.net.room;
   if (room) squad.mode = "friends";
   for (const option of dom.squadOptions) {
@@ -928,6 +1108,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.menuForm.hidden = kind !== "menu";
   dom.menuTabs[0].parentElement.hidden = kind !== "menu";
   dom.squadPanel.hidden = kind !== "menu";
+  if (kind !== "menu") dom.couchPanel.hidden = true;
   dom.nameField.hidden = kind !== "menu";
   dom.primaryButton.disabled = false;
   dom.retryButton.disabled = false;

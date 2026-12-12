@@ -9,6 +9,8 @@ import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
 import { drawBelts, drawFactoryDecor, drawFactoryWall, drawGate, drawKeyCard, drawOffice, drawPipe, drawPresses, drawWorkshop, paintConcrete } from "./render-factory.js";
 import { factoryClock } from "./factory.js";
+import { isViewer, playerColor, viewers } from "./couch.js";
+import { padState } from "./gamepad.js";
 
 const canvas = document.getElementById("battlefield");
 const ctx = canvas.getContext("2d");
@@ -65,12 +67,69 @@ export function resizeCanvas() {
   cssUnit = deviceRatio / pixelRatio * uiScale();
 }
 
+// Общий экран: несколько своих танков (игроки у экрана) — камера держит в кадре всех и отдаляется,
+// но не мельче COUCH_MIN_ZOOM; дальше разъехаться не даёт поводок (keepTogether в js/couch.js).
+const COUCH_MIN_ZOOM = 0.6; // доля обычного масштаба
+const COUCH_MARGIN = 170; // запас от края кадра, единиц карты
+const COUCH_EDGE = 70; // на самом мелком масштабе танк не ближе этого к краю
+const couchCamera = { zoom: 1 };
+
+function baseZoom() {
+  return phoneLandscape.matches ? MOBILE_ZOOM : 1;
+}
+
+// Кого держать в кадре: живых своих (все погибли — всех).
+function framed() {
+  const list = viewers();
+  const alive = list.filter((actor) => actor.alive);
+  return alive.length ? alive : list;
+}
+
+function framedBox() {
+  const list = framed();
+  if (!list.length) return null;
+  const xs = list.map((actor) => actor.x);
+  const ys = list.map((actor) => actor.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return { x: (left + Math.max(...xs)) / 2, y: (top + Math.max(...ys)) / 2, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+}
+
+// Мельче этого не отдаляем: COUCH_MIN_ZOOM, но не дальше, чем видна вся карта (на малых картах свободного боя).
+function couchMinZoom() {
+  const map = game.map;
+  if (!map) return COUCH_MIN_ZOOM;
+  const wholeMap = Math.min(viewW / map.width, viewH / map.height) / baseZoom();
+  return Math.min(1, Math.max(COUCH_MIN_ZOOM, wholeMap));
+}
+
+// Плавный масштаб: зовётся раз в кадр (main.js).
+export function updateCamera(dt) {
+  const box = viewers().length > 1 ? framedBox() : null;
+  let target = 1;
+  if (box) {
+    const zoom = baseZoom();
+    target = Math.min(1, viewW / zoom / (box.width + COUCH_MARGIN * 2), viewH / zoom / (box.height + COUCH_MARGIN * 2));
+    target = Math.max(couchMinZoom(), target);
+  }
+  const k = Math.min(1, dt * (target < couchCamera.zoom ? 6 : 2.5));
+  couchCamera.zoom += (target - couchCamera.zoom) * k;
+  if (Math.abs(target - couchCamera.zoom) < 0.002) couchCamera.zoom = target;
+}
+
+// Насколько далеко друг от друга могут быть свои танки (по осям), чтобы все были в кадре.
+export function leashSpan() {
+  const zoom = baseZoom() * couchMinZoom();
+  return { width: Math.max(300, viewW / zoom - COUCH_EDGE * 2), height: Math.max(300, viewH / zoom - COUCH_EDGE * 2) };
+}
+
 export function cameraView() {
   const map = game.map || { width: VIEW_WIDTH, height: VIEW_HEIGHT };
-  const zoom = phoneLandscape.matches ? MOBILE_ZOOM : 1;
+  const zoom = baseZoom() * couchCamera.zoom;
   const width = viewW / zoom;
   const height = viewH / zoom;
-  const focus = game.player || { x: map.width / 2, y: map.height / 2 };
+  const box = viewers().length > 1 ? framedBox() : null;
+  const focus = box || game.player || { x: map.width / 2, y: map.height / 2 };
   const axis = (center, view, world) => view >= world
     ? (world - view) / 2
     : Math.max(0, Math.min(world - view, center - view / 2));
@@ -1172,7 +1231,7 @@ function drawZones() {
     ctx.fill();
     ctx.setLineDash([14, 10]);
     ctx.lineDashOffset = -game.elapsed * 20;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.strokeStyle = zone.color;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -2067,7 +2126,7 @@ function drawActor(actor) {
     ctx.save();
     ctx.globalAlpha = 0.45 + Math.sin(game.elapsed * 10) * 0.15;
     ctx.strokeStyle = actor.buffs.damage > 0 ? PICKUPS.damage.color : PICKUPS.speed.color;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(0, 0, 30, 0, Math.PI * 2);
     ctx.stroke();
@@ -2720,7 +2779,7 @@ function drawQueen(actor) {
   ctx.fill();
   if (actor.swarmed) {
     ctx.strokeStyle = "rgba(127,216,255," + (0.45 + Math.sin(game.elapsed * 6) * 0.2) + ")";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(actor.x, actor.y, r + 30, 0, Math.PI * 2);
     ctx.stroke();
@@ -2864,10 +2923,12 @@ function drawActorLabels() {
       toonMeter(actor.x - width / 2, top - 21, width, 8, actor.health / actor.maxHealth,
         actor.health / actor.maxHealth <= 0.25 ? "#ff5d6a" : "#6ee59f", segments);
     }
-    const label = actor.name + (actor.buffs.damage > 0 ? " ×2" : "") + (actor.buffs.speed > 0 ? " »" : "");
+    // Игрок у экрана без геймпада (отключили или не тот номер) — так и пишем, чтобы было понятно, почему стоит.
+    const noPad = actor.local && !padState(actor.padIndex) ? " · нет геймпада" : "";
+    const label = actor.name + noPad + (actor.buffs.damage > 0 ? " ×2" : "") + (actor.buffs.speed > 0 ? " »" : "");
     toonText(label, actor.x, top - (width ? 28 : 12), big ? 20 : 15,
-      actor === game.player ? "#fff6c8" : big ? "#e3d4ff" : actor.ace ? "#ffb347" : "#ffffff");
-    if (actor === game.player) {
+      isViewer(actor) ? playerColor(actor) : big ? "#e3d4ff" : actor.ace ? "#ffb347" : "#ffffff");
+    if (isViewer(actor)) {
       const weapon = weaponOf(actor);
       const reloading = actor.reloadTimer > 0;
       const progress = reloading ? 1 - actor.reloadTimer / weapon.reload : actor.ammo / weapon.magazine;
@@ -3019,15 +3080,16 @@ function drawMinimap(camera) {
   const stormSight = game.storm > 0.4 ? 420 : Infinity;
   const scouted = scoutedBy(game.player.team);
   for (const actor of game.actors) {
-    if (!actor.alive || actor === game.player) continue;
+    if (!actor.alive || isViewer(actor)) continue;
     if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight &&
       !(scouted && scouted(actor))) continue;
     const size = actor.kind === "fort" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
     dot(actor.x, actor.y, size, actor.palette.color);
   }
-  if (game.player.alive) {
-    dot(game.player.x, game.player.y, 4.5, "#151722");
-    dot(game.player.x, game.player.y, 3, "#fff6c8");
+  for (const actor of viewers()) {
+    if (!actor.alive) continue;
+    dot(actor.x, actor.y, 4.5, "#151722");
+    dot(actor.x, actor.y, 3, playerColor(actor));
   }
   ctx.strokeStyle = "rgba(255,255,255,.7)";
   ctx.lineWidth = 1.5 * cssUnit;
@@ -3169,7 +3231,7 @@ function drawBullets() {
       const tail = 22;
       ctx.lineCap = "round";
       ctx.strokeStyle = bullet.boosted ? "rgba(255,138,92,.5)" : "rgba(255,214,120,.45)";
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(bullet.x - bullet.vx / speed * tail, bullet.y - bullet.vy / speed * tail);
       ctx.lineTo(bullet.x, bullet.y);
@@ -3403,11 +3465,13 @@ function drawScoutMarks(camera) {
 function drawStorm(camera) {
   const storm = game.storm || 0;
   if (storm <= 0.01) return;
-  const player = game.player;
-  const px = (player.x - camera.x) * camera.zoom;
-  const py = (player.y - camera.y) * camera.zoom;
-  const inner = 250 * camera.zoom;
-  const outer = (560 - storm * 120) * camera.zoom;
+  // Несколько своих у экрана — круг вокруг середины, шире на их разброс.
+  const box = framedBox() || { x: camera.x + camera.width / 2, y: camera.y + camera.height / 2, width: 0, height: 0 };
+  const spread = Math.hypot(box.width, box.height) / 2;
+  const px = (box.x - camera.x) * camera.zoom;
+  const py = (box.y - camera.y) * camera.zoom;
+  const inner = (250 + spread) * camera.zoom;
+  const outer = (560 - storm * 120 + spread) * camera.zoom;
   const gradient = ctx.createRadialGradient(px, py, inner, px, py, outer);
   // Зимой — белая метель со снежинками, в пустыне — рыжая мгла с песком
   const snow = game.map.theme.style === "winter";
@@ -3444,8 +3508,7 @@ function drawStorm(camera) {
 }
 
 function drawLowHealth() {
-  const player = game.player;
-  if (!player || !player.alive || player.health > 1) return;
+  if (!viewers().some((actor) => actor.alive && actor.health <= 1)) return;
   const pulse = 0.35 + Math.sin(game.elapsed * 6) * 0.12;
   const gradient = ctx.createRadialGradient(viewW / 2, viewH / 2, viewH * 0.35, viewW / 2, viewH / 2, viewH * 0.8);
   gradient.addColorStop(0, "rgba(255,40,60,0)");
@@ -3667,7 +3730,7 @@ function nightLights(camera) {
     if (!actor.alive) continue;
     if (actor.team === 0 && (actor.kind === "tank" || actor.kind === "truck")) {
       // Фары: круг вокруг и пятно впереди по ходу
-      add(actor.x, actor.y, actor === game.player ? 300 : 230, 1);
+      add(actor.x, actor.y, isViewer(actor) ? 300 : 230, 1);
       const angle = actor.hullAngle || 0;
       add(actor.x + Math.cos(angle) * 150, actor.y + Math.sin(angle) * 150, 190, 0.9);
     } else if (actor.kind === "depot") {
@@ -3842,7 +3905,7 @@ function drawSleigh(actor) {
   // Броня: синие пластины, пока целы вагоны
   if (armored) {
     ctx.strokeStyle = "rgba(127,216,255,.85)";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.ellipse(0, 0, 58, 38, 0, 0, Math.PI * 2);
     ctx.stroke();
@@ -4073,6 +4136,7 @@ export function draw() {
   drawDomeLinks();
   // Дроны и «Метель» летают — их рисуем поверх крон
   const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
+  drawCouchRings();
   for (const actor of game.actors) if (!flying(actor)) drawActor(actor);
   // Плиты прессов опускаются на танки — поверх них
   if (game.map.presses) drawPresses(ctx, game.map, camera, factoryClock());
@@ -4093,7 +4157,45 @@ export function draw() {
   drawOffscreenIndicators(camera);
   drawMinimap(camera);
   drawBossBar();
-  if (!game.player.alive && game.phase === "running" && Number.isFinite(game.player.respawnTimer)) drawRespawnCountdown();
+  const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));
+  if (game.phase === "running" && waiting.length && waiting.length === viewers().length && game.player && waiting.includes(game.player)) {
+    drawRespawnCountdown();
+  } else if (game.phase === "running" && waiting.length) {
+    drawCouchRespawns(waiting);
+  }
+}
+
+// Игроки у одного экрана: цветное кольцо под своим танком — кто где.
+function drawCouchRings() {
+  if (!game.locals.length) return;
+  for (const actor of viewers()) {
+    if (!actor.alive) continue;
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = playerColor(actor);
+    ctx.lineWidth = 5;
+    ctx.setLineDash([10, 7]);
+    ctx.lineDashOffset = -game.elapsed * 20;
+    ctx.beginPath();
+    ctx.ellipse(actor.x, actor.y + 3, actor.radius + 17, (actor.radius + 17) * 0.85, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// Кто-то из своих подбит, остальные едут: таблички «Игрок 2 · 4» сверху экрана.
+function drawCouchRespawns(list) {
+  const unit = cssUnit;
+  const width = 150 * unit;
+  const gap = 10 * unit;
+  const total = list.length * width + (list.length - 1) * gap;
+  let x = viewW / 2 - total / 2;
+  const y = 64 * unit;
+  for (const actor of list) {
+    toonRect(x, y, width, 34 * unit, 12 * unit, "rgba(17,22,34,.85)", 3 * unit);
+    toonText(actor.name + " · " + Math.max(0, Math.ceil(actor.respawnTimer)), x + width / 2, y + 23 * unit, 16 * unit, playerColor(actor), 900);
+    x += width + gap;
+  }
 }
 
 // --- Только визуал: поворот корпуса по ходу, гусеницы, вибрация телефона ---

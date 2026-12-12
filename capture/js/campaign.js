@@ -3,7 +3,8 @@
 import { COVER_MAX_HEALTH, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
-import { BOT_NAMES, createActor } from "./match.js";
+import { BOT_NAMES, createActor, markHuman } from "./match.js";
+import { couchHumans } from "./couch.js";
 import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js";
 import { placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
@@ -36,8 +37,11 @@ const PARTY_LOADOUTS = [["medium", "tesla", "repair"], ["light", "tweens", "dash
 export function partyOf(settings) {
   const squad = settings.squad || {};
   const slots = squad.mode === "friends" && Array.isArray(squad.slots) ? squad.slots.slice(0, PARTY_SIZE - 1) : [];
-  const bots = slots.filter((slot) => slot === "bot").length;
-  const friends = (settings.netHumans || []).length; // живые друзья из сетевой комнаты
+  // Живые друзья из сетевой комнаты и игроки у этого экрана (js/couch.js) — для врагов это одно и то же.
+  const locals = settings.locals === undefined ? couchHumans() : settings.locals;
+  const friends = (settings.netHumans || []).length + locals.length;
+  // Свои у экрана и друзья занимают места отряда раньше ботов.
+  const bots = Math.max(0, Math.min(slots.filter((slot) => slot === "bot").length, PARTY_SIZE - 1 - friends));
   return {
     mode: squad.mode === "friends" || friends ? "friends" : "solo",
     bots, friends, size: 1 + bots + friends,
@@ -209,8 +213,10 @@ export function startMission(settings, missionId) {
     const angle = Math.PI * (0.5 + index * 0.6);
     placeAt(actor, def.start.x + Math.cos(angle) * 90, def.start.y + Math.sin(angle) * 90);
   }
-  // Живые друзья из сетевой комнаты: их танками управляют их пульты.
-  (settings.netHumans || []).forEach((human, index) => spawnRemoteAlly(human, index));
+  // Живые друзья из сетевой комнаты и игроки у этого экрана: их танками управляют их пульты.
+  if (settings.locals === undefined) settings.locals = couchHumans();
+  [...settings.locals, ...(settings.netHumans || [])].forEach((human, index) => spawnRemoteAlly(human, index));
+  game.locals = game.actors.filter((actor) => actor.local);
 
   mission.objective = OBJECTIVES[def.objective.type](def.objective, mission);
   mission.side = createSideQuests(mission, SIDE_API);
@@ -227,11 +233,10 @@ export function startMission(settings, missionId) {
 // Танк живого друга в кампании (в начале миссии или если друг вошёл посреди боя).
 export function spawnRemoteAlly(human, index = 0) {
   const actor = createActor({
-    id: "net-" + human.id, name: human.name, isBot: false, team: 0, paletteIndex: 0,
+    id: human.local ? "local-" + human.local : "net-" + human.id + (human.sub ? "-" + human.sub : ""), name: human.name, isBot: false, team: 0, paletteIndex: 0,
     hullId: human.hull || "medium", weaponId: human.weapon || "smoke", moduleId: human.module, difficulty: game.settings.difficulty, botIndex: 0
   });
-  actor.human = true;
-  actor.remote = human.id;
+  markHuman(actor, human);
   game.actors.push(actor);
   const spot = game.mission.respawn[0] || game.mission.def.start;
   const angle = Math.PI * (1.3 + index * 0.7);

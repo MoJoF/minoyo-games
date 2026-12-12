@@ -1,6 +1,7 @@
 // --- ГЕЙМПАД (Xbox / PlayStation / любой со «стандартной» раскладкой) ---
 // В бою: левый стик и крестовина — ехать, правый стик — прицел, RT или RB — огонь, X или LB — перезарядка,
 // A или LT — модуль, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад.
+// Несколько геймпадов: свободный ведёт первого игрока, занятый (js/couch.js) — танк игрока у того же экрана.
 // Опрашиваем каждый кадр: у Gamepad API нет событий нажатий, только «подключён / отключён».
 
 const DEADZONE = 0.22;
@@ -27,9 +28,11 @@ let handlers = {
   onToggleSound() {},
   onFirstGesture() {},
   onConnect() {},
-  onAction() {}
+  onAction() {},
+  onPadA: () => false, // меню: A на геймпаде; true — нажатие забрали (новый игрок взял геймпад)
+  onPadKind() {}, // сменился вид геймпада (Xbox / PlayStation) — перерисовать подсказки
 };
-let previous = [];
+let previous = []; // кнопки прошлого кадра по номеру геймпада
 let navHeld = null;
 let navTimer = 0;
 let lastTime = 0;
@@ -48,11 +51,77 @@ function pressed(gamepad, index) {
   return index === B.RT || index === B.LT ? button.value > TRIGGER || button.pressed : button.pressed;
 }
 
-function activePad() {
+// Несколько геймпадов: каждый, который взял себе игрок у того же экрана (js/couch.js), ведёт свой танк;
+// остальные — первого игрока (pad выше). В меню фокус водит любой геймпад.
+let padOwned = () => false; // couch.js: занят ли геймпад с этим номером
+const padStates = new Map(); // номер геймпада → то же, что pad, для игрока у экрана
+let lastPressedPad = null;
+
+export function setPadOwnership(isOwned) {
+  padOwned = isOwned;
+}
+
+function emptyState() {
+  return { connected: true, move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, aimActive: false, fire: false, reloadRequested: false, moduleRequested: false };
+}
+
+// Пульт геймпада игрока у экрана (null — геймпада нет).
+export function padState(index) {
+  if (index === null || index === undefined) return null;
   const list = navigator.getGamepads ? navigator.getGamepads() : [];
-  for (const gamepad of list) if (gamepad && gamepad.connected && gamepad.mapping === "standard") return gamepad;
-  for (const gamepad of list) if (gamepad && gamepad.connected) return gamepad;
-  return null;
+  if (!list[index] || !list[index].connected) return null;
+  return padStates.get(index) || null;
+}
+
+// --- Вид геймпада: подписи кнопок как на нём (Xbox: A B X Y, RT; PlayStation: ✕ ○ □ △, R2) ---
+const LABELS = {
+  xbox: { A: "A", B: "B", X: "X", Y: "Y", LB: "LB", RB: "RB", LT: "LT", RT: "RT", START: "Start", BACK: "Back" },
+  ps: { A: "✕", B: "○", X: "□", Y: "△", LB: "L1", RB: "R1", LT: "L2", RT: "R2", START: "Options", BACK: "Share" }
+};
+let currentKind = "xbox";
+const lastInput = new Map(); // номер геймпада → когда последний раз трогали (для проверки в меню)
+
+export function padKind(gamepad) {
+  const id = String((gamepad && gamepad.id) || "").toLowerCase();
+  if (/054c|playstation|dualsense|dualshock|wireless controller|ps[345]/.test(id)) return "ps";
+  return "xbox";
+}
+
+export function padKindName(gamepad) {
+  return padKind(gamepad) === "ps" ? "PlayStation" : /xbox|xinput|045e/i.test(String((gamepad && gamepad.id) || "")) ? "Xbox" : "геймпад";
+}
+
+// Подпись кнопки для подсказок — по геймпаду, которого касались последним.
+export function padLabel(button) {
+  return (LABELS[currentKind] || LABELS.xbox)[button] || button;
+}
+
+export function padInfo(index) {
+  const list = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gamepad = list[index];
+  if (!gamepad || !gamepad.connected) return null;
+  return { index, kind: padKindName(gamepad), standard: gamepad.mapping === "standard", lastInput: lastInput.get(index) || 0 };
+}
+
+// Какой геймпад последним нажал A (кнопка «Игрок с геймпадом» берёт именно его).
+export function lastPadPress() {
+  return lastPressedPad;
+}
+
+export function connectedPads() {
+  const list = navigator.getGamepads ? navigator.getGamepads() : [];
+  return [...list].filter((gamepad) => gamepad && gamepad.connected).map((gamepad) => gamepad.index);
+}
+
+function allPads() {
+  const list = navigator.getGamepads ? navigator.getGamepads() : [];
+  const pads = [...list].filter((gamepad) => gamepad && gamepad.connected);
+  // Сначала со стандартной раскладкой — первый игрок по умолчанию на нём.
+  return pads.sort((a, b) => (b.mapping === "standard") - (a.mapping === "standard") || a.index - b.index);
+}
+
+function activePad() {
+  return allPads().find((gamepad) => !padOwned(gamepad.index)) || null;
 }
 
 // --- Меню: фокус по направлению (ближайшая кнопка в ту сторону) ---
@@ -148,34 +217,93 @@ function menuDirection(gamepad) {
 
 const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
+// Стики и кнопки боя одного геймпада → пульт (pad или состояние игрока у экрана).
+function readBattle(gamepad, now, justPressed, target) {
+  const left = deadzone(gamepad.axes[0] || 0, gamepad.axes[1] || 0);
+  let moveX = left.x + (now[B.RIGHT] ? 1 : 0) - (now[B.LEFT] ? 1 : 0);
+  let moveY = left.y + (now[B.DOWN] ? 1 : 0) - (now[B.UP] ? 1 : 0);
+  const length = Math.hypot(moveX, moveY);
+  if (length > 1) {
+    moveX /= length;
+    moveY /= length;
+  }
+  target.move = { x: moveX, y: moveY };
+  const right = deadzone(gamepad.axes[2] || 0, gamepad.axes[3] || 0);
+  target.aimActive = right.length > 0.15;
+  if (target.aimActive) target.aim = { x: right.x, y: right.y };
+  target.fire = now[B.RT] || now[B.RB];
+  if (justPressed(B.X) || justPressed(B.LB)) target.reloadRequested = true;
+  if (justPressed(B.A) || justPressed(B.LT)) target.moduleRequested = true;
+}
+
 function poll(time) {
   const dt = lastTime ? Math.min(0.1, (time - lastTime) / 1000) : 0;
   lastTime = time;
-  const gamepad = activePad();
-  if (!gamepad) {
+  const pads = allPads();
+  const main = pads.find((gamepad) => !padOwned(gamepad.index)) || null;
+  if (!pads.length) {
     if (pad.connected) releasePad();
     pad.connected = false;
     previous = [];
+    padStates.clear();
     requestAnimationFrame(poll);
     return;
   }
-  if (!pad.connected) {
-    pad.connected = true;
-    handlers.onConnect(gamepad);
+  if (!pad.connected && main) {
+    handlers.onConnect(main);
+    if (padKind(main) !== currentKind) {
+      currentKind = padKind(main);
+      handlers.onPadKind(currentKind);
+    }
   }
-  const now = gamepad.buttons.map((_, index) => pressed(gamepad, index));
-  const justPressed = (index) => now[index] && !previous[index];
-  if (now.some(Boolean)) {
-    handlers.onFirstGesture();
-    document.body.classList.add("pad-nav");
+  pad.connected = Boolean(main);
+  const inMenu = handlers.inMenu();
+  let direction = null;
+  let anyMain = false;
+  for (const gamepad of pads) {
+    const before = previous[gamepad.index] || [];
+    const now = gamepad.buttons.map((_, index) => pressed(gamepad, index));
+    const justPressed = (index) => now[index] && !before[index];
+    previous[gamepad.index] = now;
+    const sticks = (gamepad.axes || []).slice(0, 4).some((value) => Math.abs(value) > 0.4);
+    if (now.some(Boolean) || sticks) lastInput.set(gamepad.index, performance.now());
+    if (now.some(Boolean)) {
+      handlers.onFirstGesture();
+      document.body.classList.add("pad-nav");
+      const kind = padKind(gamepad);
+      if (kind !== currentKind) {
+        currentKind = kind;
+        handlers.onPadKind(kind);
+      }
+    }
+    if (justPressed(B.START)) handlers.onPause();
+    if (justPressed(B.BACK)) handlers.onToggleSound();
+    if (inMenu) {
+      direction = direction || menuDirection(gamepad);
+      if (justPressed(B.A)) {
+        lastPressedPad = gamepad.index;
+        // Ждём геймпад нового игрока: свободный геймпад, нажавший A, становится его.
+        if (!(handlers.onPadA && handlers.onPadA(gamepad.index))) activate();
+      }
+      if (justPressed(B.B)) handlers.onBack();
+      continue;
+    }
+    if (padOwned(gamepad.index)) {
+      const state = padStates.get(gamepad.index) || emptyState();
+      padStates.set(gamepad.index, state);
+      readBattle(gamepad, now, justPressed, state);
+      continue;
+    }
+    // Первый игрок: первый свободный геймпад.
+    if (anyMain) continue;
+    anyMain = true;
+    readBattle(gamepad, now, justPressed, pad);
+    if (justPressed(B.Y)) handlers.onAction("next");
+    if (justPressed(B.B)) handlers.onAction("back");
   }
-
-  if (justPressed(B.START)) handlers.onPause();
-  if (justPressed(B.BACK)) handlers.onToggleSound();
-
-  if (handlers.inMenu()) {
+  if (inMenu) {
     releasePad();
-    const direction = menuDirection(gamepad);
+    for (const state of padStates.values()) releaseState(state);
     if (direction !== navHeld) {
       navHeld = direction;
       navTimer = REPEAT_FIRST;
@@ -187,44 +315,32 @@ function poll(time) {
         navigate(...DIRECTIONS[direction]);
       }
     }
-    if (justPressed(B.A)) activate();
-    if (justPressed(B.B)) handlers.onBack();
   } else {
     navHeld = null;
-    const left = deadzone(gamepad.axes[0] || 0, gamepad.axes[1] || 0);
-    let moveX = left.x + (now[B.RIGHT] ? 1 : 0) - (now[B.LEFT] ? 1 : 0);
-    let moveY = left.y + (now[B.DOWN] ? 1 : 0) - (now[B.UP] ? 1 : 0);
-    const length = Math.hypot(moveX, moveY);
-    if (length > 1) {
-      moveX /= length;
-      moveY /= length;
-    }
-    pad.move = { x: moveX, y: moveY };
-    const right = deadzone(gamepad.axes[2] || 0, gamepad.axes[3] || 0);
-    pad.aimActive = right.length > 0.15;
-    if (pad.aimActive) pad.aim = { x: right.x, y: right.y };
-    pad.fire = now[B.RT] || now[B.RB];
-    if (justPressed(B.X) || justPressed(B.LB)) pad.reloadRequested = true;
-    if (justPressed(B.A) || justPressed(B.LT)) pad.moduleRequested = true;
-    if (justPressed(B.Y)) handlers.onAction("next");
-    if (justPressed(B.B)) handlers.onAction("back");
+    if (!anyMain) releaseState(pad); // только первого игрока: геймпады своих у экрана не трогаем
   }
-  previous = now;
   requestAnimationFrame(poll);
 }
 
+function releaseState(state) {
+  state.move = { x: 0, y: 0 };
+  state.aimActive = false;
+  state.fire = false;
+  state.reloadRequested = false;
+  state.moduleRequested = false;
+}
+
 export function releasePad() {
-  pad.move = { x: 0, y: 0 };
-  pad.aimActive = false;
-  pad.fire = false;
-  pad.reloadRequested = false;
-  pad.moduleRequested = false;
+  releaseState(pad);
+  for (const state of padStates.values()) releaseState(state);
 }
 
 // Короткая вибрация (попадание по своему танку). Не все браузеры и геймпады умеют.
-export function rumble(strength, duration = 120) {
-  if (!pad.connected) return;
-  const gamepad = activePad();
+// padIndex — геймпад игрока у экрана; без него — геймпад первого игрока.
+export function rumble(strength, duration = 120, padIndex = null) {
+  if (padIndex === null && !pad.connected) return;
+  const list = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gamepad = padIndex === null ? activePad() : list[padIndex];
   const actuator = gamepad && gamepad.vibrationActuator;
   if (!actuator || !actuator.playEffect) return;
   actuator.playEffect("dual-rumble", {

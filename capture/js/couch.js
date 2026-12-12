@@ -1,0 +1,231 @@
+// --- ИГРОКИ У ОДНОГО ЭКРАНА (локальный мультиплеер) ---
+// Первый игрок — клавиатура и мышь (или свободный геймпад), ещё до трёх — каждый на своём геймпаде.
+// Экран общий: камера держит в кадре всех своих (render.js), разъехаться дальше кадра нельзя (leash ниже).
+// В бою такие танки — обычные «люди» (actor.human), как друзья по сети, только пульт — свой геймпад:
+// actor.local = номер игрока (2…4). Гость сетевой игры тоже может привести своих: хост ведёт их танки
+// (actor.remote + actor.remoteSub), гость шлёт их пульты вместе со своим (js/netplay.js).
+import { game } from "./state.js";
+import { HULLS } from "./config.js";
+import { WEAPONS, weaponOf } from "./weapons.js";
+import { MODULES } from "./modules.js";
+import { connectedPads, lastPadPress, padState, rumble, setPadOwnership } from "./gamepad.js";
+import { touchAimAssist } from "./input.js";
+
+export const COUCH_MAX = 3; // кроме первого игрока
+// Цвет игрока у экрана: метка под танком и имя (первый — прежний светло-жёлтый).
+export const PLAYER_COLORS = ["#fff6c8", "#5ad1ff", "#ff8ad8", "#9dff7a"];
+
+const KEY = "capture.couch";
+// players: [{ number: 2…4, pad: номер геймпада | null, hull, weapon, module, team }]
+export const couch = { players: [], waiting: false };
+let changeListener = () => {};
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (!saved || !Array.isArray(saved.players)) return;
+    couch.players = saved.players.slice(0, COUCH_MAX).map((player, index) => ({
+      number: index + 2,
+      pad: Number.isInteger(player.pad) ? player.pad : null,
+      // Здесь HULLS/WEAPONS ещё могут быть не готовы (модули грузятся по кругу) — проверяем при старте боя.
+      hull: String(player.hull || "medium"),
+      weapon: String(player.weapon || "smoke"),
+      module: String(player.module || "dash"),
+      team: player.team === 1 ? 1 : 0
+    }));
+  } catch (error) {
+    couch.players = [];
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ players: couch.players }));
+  } catch (error) {
+    // без хранилища — только до перезагрузки
+  }
+}
+
+function changed() {
+  couch.players.forEach((player, index) => {
+    player.number = index + 2;
+  });
+  save();
+  changeListener();
+}
+
+export function onCouchChange(handler) {
+  changeListener = handler;
+}
+
+const LOADOUTS = [["light", "tweens", "dash"], ["heavy", "mortar", "shield"], ["medium", "tesla", "repair"]];
+
+// Новый игрок у экрана: геймпад — тот, что нажал кнопку (или null — возьмёт первый свободный, нажав A).
+export function addCouchPlayer(padIndex = null) {
+  if (couch.players.length >= COUCH_MAX) return null;
+  const [hull, weapon, module] = LOADOUTS[couch.players.length % LOADOUTS.length];
+  const player = { number: 0, pad: padIndex !== null && !padTaken(padIndex) ? padIndex : null, hull, weapon, module, team: 0 };
+  couch.players.push(player);
+  changed();
+  return player;
+}
+
+export function removeCouchPlayer(player) {
+  couch.players = couch.players.filter((candidate) => candidate !== player);
+  changed();
+}
+
+export function updateCouchPlayer(player, patch) {
+  Object.assign(player, patch);
+  changed();
+}
+
+function padTaken(index) {
+  return couch.players.some((player) => player.pad === index);
+}
+
+// Кнопка «+ Игрок» нажата геймпадом: этот геймпад и берём. Мышью — ждём A на свободном геймпаде.
+export function joinFromMenu(byPad) {
+  const index = byPad ? lastPadPress() : null;
+  if (index !== null && !padTaken(index) && connectedPads().includes(index)) {
+    addCouchPlayer(index);
+    return;
+  }
+  const free = couch.players.find((player) => player.pad === null || !connectedPads().includes(player.pad));
+  if (!free) addCouchPlayer(null);
+  couch.waiting = true;
+  changeListener();
+}
+
+// Меню: A на геймпаде. Ждём геймпад для игрока без него — свободный геймпад становится его.
+export function claimPad(index) {
+  if (!couch.waiting || padTaken(index)) return false;
+  const player = couch.players.find((candidate) => candidate.pad === null || !connectedPads().includes(candidate.pad));
+  if (!player) {
+    couch.waiting = false;
+    return false;
+  }
+  player.pad = index;
+  couch.waiting = couch.players.some((candidate) => candidate.pad === null);
+  changed();
+  return true;
+}
+
+export function stopWaiting() {
+  if (!couch.waiting) return;
+  couch.waiting = false;
+  changeListener();
+}
+
+// Свободный геймпад ведёт первого игрока; занятый — своего.
+setPadOwnership(padTaken);
+
+// Для старта боя: кто играет у этого экрана, кроме первого.
+export function couchHumans() {
+  return couch.players.map((player) => ({
+    local: player.number, name: "Игрок " + player.number, pad: player.pad,
+    hull: HULLS[player.hull] ? player.hull : "medium", weapon: WEAPONS[player.weapon] ? player.weapon : "smoke",
+    module: MODULES[player.module] ? player.module : "dash", team: player.team
+  }));
+}
+
+// --- В бою ---
+export function isViewer(actor) {
+  return Boolean(actor) && (actor === game.player || Boolean(actor.local));
+}
+
+// Свои танки у этого экрана: камера держит их в кадре.
+export function viewers() {
+  const list = game.locals.filter((actor) => actor !== game.player);
+  return game.player ? [game.player, ...list] : list;
+}
+
+export function playerColor(actor) {
+  return PLAYER_COLORS[actor && actor.local ? (actor.local - 1) % PLAYER_COLORS.length : 0];
+}
+
+// Несколько своих танков — подписываем личные сообщения именем.
+export function viewerPrefix(actor) {
+  return game.locals.length && actor ? actor.name + ": " : "";
+}
+
+// Пульт танка игрока у экрана — с его геймпада (как геймпад первого игрока в input.js).
+export function localControls(actor) {
+  const state = padState(actor.padIndex);
+  const controls = { moveX: 0, moveY: 0, aimX: actor.x + actor.aimX * 100, aimY: actor.y + actor.aimY * 100, fire: false, reload: false, module: false };
+  if (!state) return controls;
+  controls.moveX = state.move.x;
+  controls.moveY = state.move.y;
+  if (state.aimActive) {
+    const target = touchAimAssist(actor, state.aim.x, state.aim.y);
+    const weapon = weaponOf(actor);
+    const reach = weapon.lob ? weapon.range * Math.max(0.25, Math.min(1, Math.hypot(state.aim.x, state.aim.y))) : 100;
+    controls.aimX = target ? target.x : actor.x + state.aim.x * reach;
+    controls.aimY = target ? target.y : actor.y + state.aim.y * reach;
+  } else if (state.fire) {
+    const target = touchAimAssist(actor, actor.aimX, actor.aimY);
+    if (target) {
+      controls.aimX = target.x;
+      controls.aimY = target.y;
+    }
+  }
+  controls.fire = state.fire;
+  controls.reload = state.reloadRequested;
+  controls.module = state.moduleRequested;
+  state.reloadRequested = false;
+  state.moduleRequested = false;
+  return controls;
+}
+
+export function rumbleFor(actor, strength, duration) {
+  if (actor === game.player) rumble(strength, duration);
+  else if (actor && actor.local && actor.padIndex !== null && actor.padIndex !== undefined) rumble(strength, duration, actor.padIndex);
+}
+
+// --- Поводок: свои танки не разъезжаются дальше, чем влезает в кадр при самом мелком масштабе ---
+// group — танки одного экрана (у хоста: свои; у каждого гостя — его). span — сколько влезает (render.js).
+export function keepTogether(groups, span, before) {
+  for (const group of groups) {
+    const alive = group.filter((actor) => actor.alive);
+    if (alive.length < 2) continue;
+    for (const axis of ["x", "y"]) {
+      const limit = axis === "x" ? span.width : span.height;
+      const values = alive.map((actor) => actor[axis]);
+      if (Math.max(...values) - Math.min(...values) <= limit) continue;
+      // Откатываем тех, кто только что отъехал наружу (вдоль этой оси), — стены их не пускали и раньше.
+      for (const actor of alive) {
+        const previous = before.get(actor);
+        if (!previous) continue;
+        const others = alive.filter((other) => other !== actor).map((other) => other[axis]);
+        const low = Math.max(...others) - limit;
+        const high = Math.min(...others) + limit;
+        if ((actor[axis] < low && actor[axis] < previous[axis]) || (actor[axis] > high && actor[axis] > previous[axis])) {
+          actor[axis] = previous[axis];
+        }
+      }
+    }
+  }
+}
+
+// Танки по экранам: свои (первый игрок и его гости у экрана) и у каждого сетевого друга — его.
+export function screenGroups() {
+  const groups = new Map();
+  for (const actor of game.actors) {
+    if (!actor.human || actor.kind !== "tank") continue;
+    const key = actor.remote ? "net-" + actor.remote : "me";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(actor);
+  }
+  return [...groups.values()];
+}
+
+// Воскрешение рядом со своими: иначе камера разорвётся между точкой возрождения и отрядом.
+// Только в кампании: в свободном бою своя точка возрождения у команды.
+export function buddyOf(actor) {
+  if (!actor.human || !game.mission) return null;
+  const key = actor.remote || "me";
+  return game.actors.find((other) => other !== actor && other.alive && other.human && other.kind === "tank" && other.team === actor.team &&
+    (other.remote || "me") === key) || null;
+}
+
+load();

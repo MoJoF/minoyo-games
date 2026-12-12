@@ -23,6 +23,7 @@ import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
 import { DEFAULT_STATUS } from "./config.js";
 import { rumble } from "./gamepad.js";
+import { couch, localControls } from "./couch.js";
 
 const SEND_EVERY = 0.05; // снимок — 20 раз в секунду
 const COLD_EVERY = 0.1; // остальное — не чаще 10 раз в секунду
@@ -86,8 +87,18 @@ export function netHumans() {
   if (!room) return [];
   return room.players
     .filter((player) => player.id !== net.net.you)
-    .map((player) => ({ id: player.id, name: player.name, team: player.team, ...(host.loadouts.get(player.id) || {}) }));
+    .flatMap((player) => {
+      const { locals = [], ...loadout } = host.loadouts.get(player.id) || {};
+      const main = { id: player.id, name: player.name, team: player.team, ...loadout };
+      // Игроки у экрана друга: хост ведёт их танки, пульты приходят от друга (поле l).
+      const extra = locals.map((local, index) => ({
+        id: player.id, sub: index + 1, name: player.name + " " + (index + 2), team: player.team, ...local
+      }));
+      return [main, ...extra];
+    });
 }
+
+const cleanLoadout = (value) => ({ hull: String(value.hull || ""), weapon: String(value.weapon || ""), module: String(value.module || "") });
 
 export function hostBegin(mode) {
   session.role = "host";
@@ -119,30 +130,42 @@ export function hostReceive(from, data) {
   }
   if (data.hello) {
     const hello = data.hello;
-    rememberLoadout(from, { hull: String(hello.hull || ""), weapon: String(hello.weapon || ""), module: String(hello.module || "") });
+    const locals = Array.isArray(hello.locals) ? hello.locals.slice(0, 3).filter((local) => local && typeof local === "object").map(cleanLoadout) : [];
+    rememberLoadout(from, { ...cleanLoadout(hello), locals });
     return;
   }
   if (Array.isArray(data.c) && session.role === "host") {
-    const actor = game.actors.find((candidate) => candidate.remote === from);
+    const actor = game.actors.find((candidate) => candidate.remote === from && !candidate.remoteSub);
     if (!actor) return;
-    const [moveX, moveY, aimX, aimY, fire, reload, module] = data.c.map(Number);
-    const length = Math.hypot(moveX, moveY) || 1;
-    actor.controls.moveX = length > 1 ? moveX / length : moveX || 0;
-    actor.controls.moveY = length > 1 ? moveY / length : moveY || 0;
-    if (Number.isFinite(aimX) && Number.isFinite(aimY)) {
-      actor.controls.aimX = aimX;
-      actor.controls.aimY = aimY;
+    applyNetControls(actor, data.c);
+    // Пульты игроков у экрана друга
+    if (Array.isArray(data.l)) {
+      data.l.slice(0, 3).forEach((controls, index) => {
+        const local = Array.isArray(controls) && game.actors.find((candidate) => candidate.remote === from && candidate.remoteSub === index + 1);
+        if (local) applyNetControls(local, controls);
+      });
     }
-    actor.controls.fire = Boolean(fire);
-    if (reload) actor.controls.reload = true;
-    if (module) actor.controls.module = true;
-    actor.lastControlsAt = game.elapsed;
     // Номер пульта и когда он пришёл: гость по ним найдёт, где был сам, когда хост его применил.
     if (Number.isFinite(data.q)) {
       actor.ackSeq = data.q & 0xffff;
       actor.ackAt = performance.now();
     }
   }
+}
+
+function applyNetControls(actor, list) {
+  const [moveX, moveY, aimX, aimY, fire, reload, module] = list.map(Number);
+  const length = Math.hypot(moveX, moveY) || 1;
+  actor.controls.moveX = length > 1 ? moveX / length : moveX || 0;
+  actor.controls.moveY = length > 1 ? moveY / length : moveY || 0;
+  if (Number.isFinite(aimX) && Number.isFinite(aimY)) {
+    actor.controls.aimX = aimX;
+    actor.controls.aimY = aimY;
+  }
+  actor.controls.fire = Boolean(fire);
+  if (reload) actor.controls.reload = true;
+  if (module) actor.controls.module = true;
+  actor.lastControlsAt = game.elapsed;
 }
 
 // Друг пропал со связи — его танк стоит; ушёл совсем — его место занимает бот.
@@ -160,6 +183,7 @@ export function hostSyncPlayers(room) {
     const player = room.players.find((candidate) => candidate.id === actor.remote);
     if (!player) {
       actor.remote = null;
+      actor.remoteSub = 0;
       actor.human = false;
       actor.isBot = true;
       actor.ai = createBrain(game.settings.difficulty || "normal", 1);
@@ -177,8 +201,8 @@ function assignNetIds() {
 function rosterEntry(actor) {
   return [
     actor.netId, actor.name, actor.team, Math.max(0, PALETTE.indexOf(actor.palette)), actor.kind, actor.hullId, actor.weaponId,
-    round2(actor.radius), round2(actor.maxHealth), actor.width || 0, actor.height || 0, actor.remote || (actor === game.player ? net.net.you : 0),
-    round2(actor.scale), actor.moduleId || ""
+    round2(actor.radius), round2(actor.maxHealth), actor.width || 0, actor.height || 0, actor.remote || (actor === game.player || actor.local ? net.net.you : 0),
+    round2(actor.scale), actor.moduleId || "", actor.local ? actor.local - 1 : actor.remoteSub || 0
   ];
 }
 
@@ -349,6 +373,7 @@ export function guestBegin(mode) {
   guest.controlsTimer = 0;
   guest.lastControls = "";
   guest.sentAt = new Map();
+  guest.localHeld = new Map();
   guest.history = [];
   guest.ownHost = null;
   guest.stalled = false;
@@ -356,6 +381,7 @@ export function guestBegin(mode) {
   // Карта и препятствия уже построены так же, как у хоста; танки придут из снимков.
   game.actors = [];
   game.player = null;
+  game.locals = [];
   game.bullets = [];
   game.boss = null;
   game.guardian = null;
@@ -377,7 +403,7 @@ export function stopSession() {
 }
 
 function guestActor(entry) {
-  const [netId, name, team, paletteIndex, kind, hullId, weaponId, radius, maxHealth, width, height, owner, scale, moduleId] = entry;
+  const [netId, name, team, paletteIndex, kind, hullId, weaponId, radius, maxHealth, width, height, owner, scale, moduleId, sub] = entry;
   let actor = guest.byId.get(netId);
   if (!actor) {
     actor = createActor({ id: "n" + netId, name, isBot: false, team, paletteIndex, hullId, weaponId, difficulty: "normal", botIndex: 0 });
@@ -389,8 +415,16 @@ function guestActor(entry) {
   }
   Object.assign(actor, {
     name, team, kind, hullId, weaponId, moduleId: moduleId || null, radius, scale, maxHealth, width, height, owner,
-    palette: PALETTE[paletteIndex % PALETTE.length]
+    palette: PALETTE[paletteIndex % PALETTE.length], sub: sub || 0
   });
+  // Свой игрок у экрана: номер (2…4) и его геймпад.
+  if (owner === guest.myId && sub) {
+    actor.local = sub + 1;
+    const player = couch.players[sub - 1];
+    actor.padIndex = player ? player.pad : null;
+  } else {
+    actor.local = 0;
+  }
   return actor;
 }
 
@@ -399,8 +433,9 @@ function applyRoster(roster) {
   for (const entry of roster) {
     const actor = guestActor(entry);
     seen.add(actor.netId);
-    if (actor.owner === guest.myId && actor.kind === "tank") game.player = actor;
+    if (actor.owner === guest.myId && actor.kind === "tank" && !actor.sub) game.player = actor;
   }
+  game.locals = [...guest.byId.values()].filter((actor) => actor.local && actor.kind === "tank");
   for (const id of [...guest.byId.keys()]) if (!seen.has(id)) guest.byId.delete(id);
   game.actors = roster.map((entry) => guest.byId.get(entry[0]));
   if (game.modeDef && !game.modeDef.teamBased) {
@@ -636,6 +671,10 @@ function applyEvent(event) {
   } else if (kind === "say") {
     const target = event[2];
     if (!target || (game.player && target === game.player.netId)) announce(event[1]);
+    else {
+      const local = game.locals.find((actor) => actor.netId === target);
+      if (local) announce(local.name + ": " + event[1]);
+    }
   } else if (kind === "beam") {
     const [, startX, startY, endX, endY, palette] = event;
     game.beams.push({ startX, startY, endX, endY, life: 0.18, maxLife: 0.18, palette: PALETTE[palette] || PALETTE[0] });
@@ -825,12 +864,26 @@ function predictOwn(actor, controls, dt) {
 }
 
 // Пульт — не чаще 20 раз в секунду и только когда он изменился (раз в секунду — всё равно, на случай потери).
+const packControls = (controls) => [round2(controls.moveX), round2(controls.moveY), round(controls.aimX), round(controls.aimY),
+  controls.fire ? 1 : 0, controls.reload ? 1 : 0, controls.module ? 1 : 0];
+
 function sendControls(controls, dt) {
   guest.controlsTimer += dt;
-  if (guest.controlsTimer < CONTROLS_EVERY && !controls.reload && !controls.module) return;
-  const c = [round2(controls.moveX), round2(controls.moveY), round(controls.aimX), round(controls.aimY), controls.fire ? 1 : 0,
-    controls.reload ? 1 : 0, controls.module ? 1 : 0];
-  const key = c.join(",");
+  // Игроки у экрана гостя: их нажатия копятся до отправки, чтобы не потерять перезарядку и модуль.
+  const locals = game.locals.map((actor) => {
+    const next = localControls(actor);
+    const held = guest.localHeld.get(actor) || {};
+    next.reload = next.reload || held.reload;
+    next.module = next.module || held.module;
+    guest.localHeld.set(actor, next);
+    return next;
+  });
+  const urgent = controls.reload || controls.module || locals.some((local) => local.reload || local.module);
+  if (guest.controlsTimer < CONTROLS_EVERY && !urgent) return;
+  const c = packControls(controls);
+  const l = locals.map(packControls);
+  guest.localHeld.clear();
+  const key = c.join(",") + "|" + l.join(";");
   if (key === guest.lastControls && guest.controlsTimer < CONTROLS_KEEPALIVE) return;
   guest.lastControls = key;
   guest.controlsTimer = 0;
@@ -838,7 +891,7 @@ function sendControls(controls, dt) {
   guest.sentAt.delete(guest.seq);
   guest.sentAt.set(guest.seq, performance.now());
   if (guest.sentAt.size > 200) guest.sentAt.delete(guest.sentAt.keys().next().value);
-  net.sendData({ c, q: guest.seq });
+  net.sendData(l.length ? { c, q: guest.seq, l } : { c, q: guest.seq });
 }
 
 // Кадр гостя вместо шага симуляции.
@@ -886,5 +939,6 @@ export function updateGuest(dt, controls) {
 
 // Гость сообщает хосту своё снаряжение.
 export function sendHello(hull, weapon, module) {
-  net.sendData({ hello: { hull, weapon, module } });
+  const locals = couch.players.map((player) => ({ hull: player.hull, weapon: player.weapon, module: player.module }));
+  net.sendData({ hello: { hull, weapon, module, locals } });
 }
