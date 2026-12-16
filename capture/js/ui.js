@@ -1530,6 +1530,7 @@ export function missionResultInfo() {
 // --- Катсцена: тёмный экран и окно диалога (финал DLC «Сбой» — монолог Гайки под грустную музыку) ---
 // lines: [[кто, текст], …] — кто из SPEAKERS. Дальше — клик, пробел, Enter или A; «Пропустить» — Esc, B или кнопка.
 // Пока идёт, game.cutsceneMusic говорит music.js, какую тему играть.
+// background — картинка-фон сцены (images/dialogs/…, промпты — DIALOGS.md); нет файла — тёмный экран, как раньше.
 let cutscene = null;
 const TYPE_SPEED = 38; // букв в секунду
 
@@ -1537,12 +1538,23 @@ export function cutscenePlaying() {
   return Boolean(cutscene);
 }
 
-export function playCutscene(lines, onDone, music = "sad") {
+export function playCutscene(lines, onDone, music = "sad", background = null) {
   if (cutscene) endCutscene(false);
   const root = document.createElement("div");
   root.className = "cutscene";
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-live", "polite");
+  const backdrop = document.createElement("div");
+  backdrop.className = "cutscene-bg";
+  if (background) {
+    // Показываем, только когда картинка загрузилась: пока её нет — тёмный экран
+    const image = new Image();
+    image.onload = () => {
+      backdrop.style.backgroundImage = "url(\"" + background + "\")";
+      backdrop.classList.add("loaded");
+    };
+    image.src = background;
+  }
   const box = document.createElement("div");
   box.className = "cutscene-box";
   const face = document.createElement("span");
@@ -1566,7 +1578,7 @@ export function playCutscene(lines, onDone, music = "sad") {
   skip.type = "button";
   skip.className = "cutscene-skip";
   skip.textContent = TEXT.ui["playCutscene.2"];
-  root.append(box, skip);
+  root.append(backdrop, box, skip);
   document.body.append(root);
 
   cutscene = { root, face, who, text, count, hint, lines, index: -1, shown: 0, full: "", onDone, frame: 0, last: 0, pads: [] };
@@ -1672,6 +1684,11 @@ function worldSong(worldId) {
   return WORLD_SONGS[worldId] || "menu";
 }
 
+// Фоны сцен: images/dialogs/<id миссии>.jpeg — перед боем, <id>-after.jpeg — после победы (промпты — DIALOGS.md)
+function dialogBackground(missionId, after) {
+  return "images/dialogs/" + missionId + (after ? "-after" : "") + ".jpeg";
+}
+
 // Сцена перед миссией: один раз (запоминаем), потом — только кнопкой «▶ Сцена» в окне истории.
 const DIALOG_KEY = "capture.dialogs";
 function seenDialogs() {
@@ -1695,7 +1712,7 @@ export function playMissionDialog(missionId, done, force = false) {
   } catch (error) {
     // без хранилища сцена просто покажется ещё раз
   }
-  playCutscene(mission.dialog, done, worldSong(mission.world));
+  playCutscene(mission.dialog, done, worldSong(mission.world), dialogBackground(missionId, false));
 }
 
 export function showMissionResult(info) {
@@ -1705,7 +1722,7 @@ export function showMissionResult(info) {
     info.outroSeen = true;
     playCutscene(info.outro, () => {
       if (missionResult === info) showMissionResult(info);
-    }, info.outroMusic || worldSong(info.world));
+    }, info.outroMusic || worldSong(info.world), dialogBackground(info.id, true));
     return;
   }
   const title = info.success ? TEXT.ui["showMissionResult.1"] : TEXT.ui["showMissionResult.2"];

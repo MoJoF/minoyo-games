@@ -2864,9 +2864,32 @@ kbd {
   transition: opacity 1.1s ease;
   cursor: pointer;
   user-select: none;
+  isolation: isolate;
 }
 
 .cutscene.visible {
+  opacity: 1;
+}
+
+/* Фон сцены (images/dialogs): проявляется, когда загрузился; низ затемнён под окно диалога */
+.cutscene-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-position: center;
+  background-size: cover;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.cutscene-bg::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(2, 3, 6, 0.15) 0%, rgba(2, 3, 6, 0.25) 45%, rgba(2, 3, 6, 0.85) 100%);
+  content: "";
+}
+
+.cutscene-bg.loaded {
   opacity: 1;
 }
 
