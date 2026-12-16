@@ -3894,7 +3894,8 @@ function minimapBase(map, width, height) {
   return minimapCache;
 }
 
-// Мини-карта стоит слева вверху; если игрок заехал к ней под край экрана — уезжает вправо вверх
+// Мини-карта стоит слева вверху; если игрок заехал к ней под край экрана или под ней своя крепость
+// («Защита крепости») — уезжает вправо вверх, если там свободнее
 // (на телефоне — левее кнопок ♪ ⛶ II, ниже стоят кнопки модуля и перезарядки) и возвращается, когда он отъедет.
 const minimapDock = { right: false, slide: 0, at: 0, buttonsAt: 0, buttonsLeft: 0 };
 
@@ -3914,19 +3915,32 @@ function touchButtonsLeft() {
 
 function updateMinimapDock(camera, width, height) {
   const margin = 10 * cssUnit;
-  const near = (pad) => viewers().some((actor) => actor.alive &&
-    (actor.x - camera.x) * camera.zoom < margin + width + pad && (actor.y - camera.y) * camera.zoom < margin + height + pad);
-  // Петля гистерезиса: уезжаем, когда танк в 30 px от карты, возвращаемся — когда отъехал на 90
-  if (!minimapDock.right && near(30 * cssUnit)) minimapDock.right = true;
-  else if (minimapDock.right && !near(90 * cssUnit)) minimapDock.right = false;
+  const buttonsLeft = touchButtonsLeft();
+  const rightX = Math.max(margin, (buttonsLeft ? buttonsLeft - 8 * cssUnit : viewW - margin) - width);
+  // Что карте нельзя закрывать: свой танк (вес 2) и свою крепость в «Защите крепости» (вес 1)
+  const guarded = viewers().filter((actor) => actor.alive).map((actor) => ({ actor, radius: 0, weight: 2 }));
+  const keep = game.fortress && game.fortress.keeps[game.player.team];
+  if (keep && keep.alive) guarded.push({ actor: keep, radius: keep.radius, weight: 1 });
+  // Сколько «весит» закрытое картой в положении left (px) с запасом pad
+  const covered = (left, pad) => guarded.reduce((sum, { actor, radius, weight }) => {
+    const sx = (actor.x - camera.x) * camera.zoom;
+    const sy = (actor.y - camera.y) * camera.zoom;
+    const r = radius * camera.zoom;
+    const hit = sx + r > left - pad && sx - r < left + width + pad && sy - r < margin + height + pad && sy + r > 0;
+    return sum + (hit ? weight : 0);
+  }, 0);
+  // Петля гистерезиса: уезжаем, когда закрыли бы что-то в 30 px от карты, а другое место свободно с запасом 90;
+  // возвращаемся влево, когда там с запасом 90 не хуже, чем справа
+  const near = 30 * cssUnit;
+  const far = 90 * cssUnit;
+  if (!minimapDock.right && covered(margin, near) > covered(rightX, far)) minimapDock.right = true;
+  else if (minimapDock.right && covered(margin, far) <= covered(rightX, near)) minimapDock.right = false;
   const now = performance.now();
   const dt = Math.min(0.1, (now - (minimapDock.at || now)) / 1000);
   minimapDock.at = now;
   const target = minimapDock.right ? 1 : 0;
   minimapDock.slide += Math.sign(target - minimapDock.slide) * Math.min(Math.abs(target - minimapDock.slide), dt * 5);
   const t = minimapDock.slide * minimapDock.slide * (3 - 2 * minimapDock.slide);
-  const buttonsLeft = touchButtonsLeft();
-  const rightX = Math.max(margin, (buttonsLeft ? buttonsLeft - 8 * cssUnit : viewW - margin) - width);
   return { x: margin + (rightX - margin) * t, y: margin };
 }
 

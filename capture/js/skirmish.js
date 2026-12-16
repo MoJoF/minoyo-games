@@ -195,10 +195,10 @@ let zoneKey = "";
 function refreshZones(state) {
   const zones = state.camps.map((camp) => {
     const merc = camp.merc && camp.merc.alive ? camp.merc : null;
-    if (merc && merc.team === NEUTRAL_TEAM) return { x: camp.x, y: camp.y, r: 150, top: 1, color: "#b28cff", label: TEXT.skirmish.campNeutral };
-    if (merc) return { x: camp.x, y: camp.y, r: 150, top: 1, color: merc.palette.color, label: TEXT.skirmish.campOwned(teamName(merc.team)) };
+    if (merc && merc.team === NEUTRAL_TEAM) return { x: camp.x, y: camp.y, r: 150, color: "#b28cff", label: TEXT.skirmish.campNeutral };
+    if (merc) return { x: camp.x, y: camp.y, r: 150, color: merc.palette.color, label: TEXT.skirmish.campOwned(teamName(merc.team)) };
     const wait = camp.convertAt !== null ? 0 : Math.max(0, Math.ceil(camp.timer));
-    return { x: camp.x, y: camp.y, r: 150, top: 1, color: "rgba(178,140,255,.45)", label: TEXT.skirmish.campWait(wait) };
+    return { x: camp.x, y: camp.y, r: 150, color: "rgba(178,140,255,.45)", label: TEXT.skirmish.campWait(wait) };
   });
   zones.push(...minibossZones(state));
   const key = zones.map((zone) => zone.label + zone.color).join("|");

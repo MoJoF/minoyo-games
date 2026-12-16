@@ -1,5 +1,5 @@
 // --- МИНИ-БОССЫ СВОБОДНОГО БОЯ (кроме наёмников — те в js/skirmish.js) ---
-// • Ассасины: стая из пяти сверхлёгких танков в логове (map.den). Пока ничьи — сторожат логово и видны всем.
+// • Ассасины: стая из пяти сверхлёгких танков в логове (map.den), у каждого своя пушка (PACK_WEAPONS). Пока ничьи — сторожат логово и видны всем.
 //   Сбили всех пятерых — через миг стая встаёт в логове в цвете той команды, чей выстрел был последним, и едет
 //   в атаку впятером: вожак ведёт, остальные держатся рядом и бьют ту же цель. Своя стая для врага невидима:
 //   её видно, только пока ассасин стреляет и ещё PACK.reveal с после (вплотную — тоже). Своим — полупрозрачная.
@@ -17,7 +17,9 @@ import { announce } from "./ui.js";
 import { TEXT } from "./texts.js";
 import { NEUTRAL_PALETTE, NEUTRAL_TEAM, enemyTarget, freeSpot, makeUnit, playerTeam, teamName } from "./skirmish.js";
 
-const PACK = { size: 5, hull: "ultralight", weapon: "tweens", health: 3, radius: 15, leash: 380, first: 35, respawn: 90, convert: 1.5, reveal: 3, spread: 48 };
+// Пушки стаи — у каждого ассасина своя: снайпер, дробовик, самонаводящиеся, рикошет, спарка
+const PACK_WEAPONS = ["railgun", "scatter", "hornet", "bouncer", "tweens"];
+const PACK = { size: 5, hull: "ultralight", health: 3, radius: 15, leash: 380, first: 35, respawn: 90, convert: 1.5, reveal: 3, spread: 48 };
 const SIEGE = { hull: "heavy", weapon: "mortar", health: 24, radius: 30, speed: 72, leash: 300, first: 50, respawn: 100, convert: 1.5, bonus: 1.6, standoff: 540 };
 const DEEP = { hull: "heavy", weapon: "torch", health: 40, radius: 38, speed: 95, first: 40, respawn: 120, shield: 25, shieldHp: 3 };
 
@@ -88,7 +90,7 @@ function spawnPack(state, team) {
     const angle = index / PACK.size * Math.PI * 2;
     const post = freeSpot(den.x + Math.cos(angle) * PACK.spread, den.y + Math.sin(angle) * PACK.spread, PACK.radius + 4);
     const unit = makeUnit(state, {
-      name: TEXT.skirmish.assassin, team, paletteIndex: neutral ? NEUTRAL_PALETTE : team, hull: PACK.hull, weapon: PACK.weapon,
+      name: TEXT.skirmish.assassin, team, paletteIndex: neutral ? NEUTRAL_PALETTE : team, hull: PACK.hull, weapon: PACK_WEAPONS[index % PACK_WEAPONS.length],
       health: PACK.health, radius: PACK.radius, kind: "tank", role: "assassin", post, camp: den
     });
     unit.packIndex = index;
@@ -266,15 +268,15 @@ export function minibossZones(state) {
   const den = state.den;
   if (den) {
     const living = den.units.filter(alive);
-    if (living.length && living[0].team === NEUTRAL_TEAM) zones.push({ x: den.x, y: den.y, r: 130, top: 1, color: "#b28cff", label: TEXT.skirmish.denNeutral });
-    else if (living.length) zones.push({ x: den.x, y: den.y, r: 130, top: 1, color: living[0].palette.color, label: TEXT.skirmish.denOwned(teamName(living[0].team)) });
-    else zones.push({ x: den.x, y: den.y, r: 130, top: 1, color: "rgba(178,140,255,.45)", label: TEXT.skirmish.denWait(den.convertAt !== null ? 0 : Math.max(0, Math.ceil(den.timer))) });
+    if (living.length && living[0].team === NEUTRAL_TEAM) zones.push({ x: den.x, y: den.y, r: 130, color: "#b28cff", label: TEXT.skirmish.denNeutral });
+    else if (living.length) zones.push({ x: den.x, y: den.y, r: 130, color: living[0].palette.color, label: TEXT.skirmish.denOwned(teamName(living[0].team)) });
+    else zones.push({ x: den.x, y: den.y, r: 130, color: "rgba(178,140,255,.45)", label: TEXT.skirmish.denWait(den.convertAt !== null ? 0 : Math.max(0, Math.ceil(den.timer))) });
   }
   for (const siege of state.sieges || []) {
     const unit = alive(siege.unit) ? siege.unit : null;
-    if (unit && unit.team === NEUTRAL_TEAM) zones.push({ x: siege.x, y: siege.y, r: 110, top: 1, color: "#ff9b4f", label: TEXT.skirmish.siegeNeutral });
-    else if (unit) zones.push({ x: siege.x, y: siege.y, r: 110, top: 1, color: unit.palette.color, label: TEXT.skirmish.siegeOwned(teamName(unit.team)) });
-    else zones.push({ x: siege.x, y: siege.y, r: 110, top: 1, color: "rgba(255,155,79,.45)", label: TEXT.skirmish.siegeWait(siege.convertAt !== null ? 0 : Math.max(0, Math.ceil(siege.timer))) });
+    if (unit && unit.team === NEUTRAL_TEAM) zones.push({ x: siege.x, y: siege.y, r: 110, color: "#ff9b4f", label: TEXT.skirmish.siegeNeutral });
+    else if (unit) zones.push({ x: siege.x, y: siege.y, r: 110, color: unit.palette.color, label: TEXT.skirmish.siegeOwned(teamName(unit.team)) });
+    else zones.push({ x: siege.x, y: siege.y, r: 110, color: "rgba(255,155,79,.45)", label: TEXT.skirmish.siegeWait(siege.convertAt !== null ? 0 : Math.max(0, Math.ceil(siege.timer))) });
   }
   return zones;
 }

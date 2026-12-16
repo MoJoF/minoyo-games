@@ -1744,6 +1744,14 @@ export function showMissionResult(info) {
     item.append(mark, relic.found
       ? (relic.lost ? TEXT.ui["fn.7"](relic.name) : TEXT.ui["fn.8"](relic.name))
       : TEXT.ui["fn.9"](relic.name));
+    // История находки — только если нашли и победили (провал — истории нет)
+    const lore = relic.found && !relic.lost && TEXT[info.id] && TEXT[info.id]["relic.lore"];
+    if (lore) {
+      const story = document.createElement("p");
+      story.className = "relic-lore";
+      story.textContent = lore;
+      item.append(story);
+    }
     return item;
   }), ...(info.newModules || []).map((id) => {
     const item = document.createElement("li");

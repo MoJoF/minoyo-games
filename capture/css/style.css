@@ -2061,6 +2061,21 @@ kbd {
   background: rgba(159, 232, 255, 0.08);
 }
 
+/* История находки — строкой ниже названия */
+.mission-stars li.relic {
+  flex-wrap: wrap;
+}
+
+.mission-stars .relic-lore {
+  flex-basis: 100%;
+  margin: 2px 0 2px 26px;
+  color: #c9dbe6;
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
 .mission-stars li.world.earned {
   border-color: rgba(255, 209, 95, 0.55);
   background: rgba(255, 209, 95, 0.1);
