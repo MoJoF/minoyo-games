@@ -1,7 +1,7 @@
 // --- SERVICE WORKER: The Capture работает офлайн и ставится как приложение ---
 // «Сначала сеть»: онлайн берётся свежая версия и кладётся в кэш, без сети — из кэша.
 // VERSION меняем, только если меняется список файлов ниже.
-const VERSION = 'capture-v40';
+const VERSION = 'capture-v42';
 
 const PRECACHE = [
   '/capture/',
@@ -11,6 +11,7 @@ const PRECACHE = [
   '/capture/js/main.js',
   '/capture/js/net.js',
   '/capture/js/netplay.js',
+  '/capture/js/breakables.js',
   '/capture/js/range.js',
   '/capture/js/gamepad.js',
   '/capture/js/couch.js',
@@ -100,7 +101,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req)
+    // Кэш браузера пропускаем (no-cache — сверяемся с сервером, без изменений приходит короткий ответ 304):
+    // иначе часть модулей могла приходить старой, а часть — новой. Переход по странице (navigate) — как есть.
+    fetch(req.mode === 'navigate' ? req : new Request(req, { cache: 'no-cache' }))
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

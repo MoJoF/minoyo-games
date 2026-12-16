@@ -20,10 +20,13 @@ import { updatePortals, versusMap } from "./arenas.js";
 import { resetTeleports } from "./teleports.js";
 import { updateCaves } from "./caves.js";
 import { SURFACE, activeLayers, inLayer } from "./layers.js";
+import { markBreakables } from "./breakables.js";
 
 export const BOT_NAMES = [TEXT.match["BOT_NAMES[0]"], TEXT.cast.iskra, TEXT.match["BOT_NAMES[2]"], TEXT.match["BOT_NAMES[3]"], TEXT.match["BOT_NAMES[4]"], TEXT.match["BOT_NAMES[5]"], TEXT.match["BOT_NAMES[6]"], TEXT.match["BOT_NAMES[7]"], TEXT.match["BOT_NAMES[8]"], TEXT.match["BOT_NAMES[9]"], TEXT.match["BOT_NAMES[10]"], TEXT.match["BOT_NAMES[11]"]];
 
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
+// Пульт танка игрока, пока управление заблокировано (переход между сценами миссии)
+const LOCKED_CONTROLS = { moveX: 0, moveY: 0, fire: false, module: false, reload: false };
 
 export function createActor({ id, name, isBot, team, paletteIndex, hullId, weaponId, moduleId = null, difficulty, botIndex }) {
   const hull = HULLS[hullId] || HULLS.medium;
@@ -246,6 +249,7 @@ export function startMatch(settings) {
     ...usedBases.flatMap((base) => base.walls.map((wall) => ({ ...wall }))),
     ...map.covers.map((cover, index) => ({ ...cover, id: "cover-" + index, health: COVER_MAX_HEALTH, destructible: true }))
   ];
+  markBreakables(game.obstacles, map); // дома, деревья и ящики ломаются (js/breakables.js)
   game.obstacleVersion += 1;
   game.usedBases = usedBases;
 
@@ -293,6 +297,12 @@ export function updateMatch(dt, playerControls) {
   if (game.modeDef.id !== "range" && !game.demo) {
     for (const actor of [game.player, ...game.locals]) if (actor) handleOrders(actor, actor.controls);
   }
+  // Переход между сценами миссии: танки игроков стоят и не стреляют (campaign.js)
+  if (game.controlsLocked) {
+    for (const actor of actors) if (actor.human) Object.assign(actor.controls, LOCKED_CONTROLS);
+  }
+  // Режим может перехватить кнопки до того, как их прочтут танки (общий модуль «Оглушение» в кампании)
+  if (modeDef.filterControls) modeDef.filterControls(actors);
   for (const actor of actors) updateActorTimers(actor, dt);
   // Карта с подземельем (js/layers.js): каждый слой считается сам по себе — со своими стенами, танками и снарядами
   const layers = activeLayers();
@@ -309,7 +319,8 @@ export function updateMatch(dt, playerControls) {
     }
   });
   // Несколько танков на одном экране — запоминаем, где были, чтобы не дать им разъехаться за кадр.
-  const groups = screenGroups().filter((group) => group.length > 1);
+  // Разделённый экран (game.split) — у каждого своя часть экрана, поводок не нужен
+  const groups = game.split ? [] : screenGroups().filter((group) => group.length > 1);
   const before = new Map();
   for (const group of groups) for (const actor of group) before.set(actor, { x: actor.x, y: actor.y });
   for (const layer of layers) inLayer(layer, () => {

@@ -23,7 +23,7 @@ const CHORDS = {
   C: ["C3", ["E4", "G4", "C5"]], F: ["F2", ["F4", "A4", "C5"]], G: ["G2", ["G4", "B4", "D5"]],
   D: ["D3", ["D4", "F#4", "A4"]], D7: ["D3", ["D4", "F#4", "C5"]], Am: ["A2", ["E4", "A4", "C5"]],
   Em: ["E2", ["E4", "G4", "B4"]], E: ["E2", ["E4", "G#4", "B4"]], Dm: ["D3", ["D4", "F4", "A4"]],
-  Bb: ["Bb2", ["F4", "Bb4", "D5"]], A: ["A2", ["E4", "A4", "C#5"]]
+  Bb: ["Bb2", ["F4", "Bb4", "D5"]], A: ["A2", ["E4", "A4", "C#5"]], Gm: ["G2", ["G4", "Bb4", "D5"]]
 };
 
 // --- Темы. Мелодия: «нота:доли», «-:доли» — пауза, «|» — граница такта (для чтения) ---
@@ -171,7 +171,28 @@ const SAD = {
   layers: ["pad", "longBass"]
 };
 
-const THEMES = { forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
+// Финал «Завода» (со второй сцены — туннеля): напряжённая и быстрая. Рубленая пила в ре миноре, бас восьмыми,
+// бочка-малый, хэты, аккорды на «и», поршень синкопами (как в теме завода) и тарелка в начале фраз. 152 удара.
+const FINALE = {
+  bpm: 152,
+  volume: 0.24,
+  parts: [
+    { lead: "lead", text: `
+      D5:0.5 D5:0.5 F5:0.5 D5:0.5 A5:1 G5:0.5 F5:0.5 | Bb4:0.5 D5:0.5 F5:0.5 Bb5:0.5 A5:1 F5:1 |
+      C5:0.5 E5:0.5 G5:0.5 C6:0.5 Bb5:0.5 A5:0.5 G5:1 | A5:0.5 -:0.5 A5:0.5 C#6:0.5 E6:1 C#6:1 |
+      D5:0.5 D5:0.5 F5:0.5 D5:0.5 A5:1 C6:0.5 Bb5:0.5 | Bb5:0.5 A5:0.5 F5:0.5 D5:0.5 Bb4:1 D5:1 |
+      G5:0.5 Bb5:0.5 D6:0.5 Bb5:0.5 G5:1 D5:1 | E5:0.5 F5:0.5 G5:0.5 A5:0.5 C#6:2` },
+    { lead: "lead", text: `
+      A5:1 D6:1 F6:1 E6:0.5 D6:0.5 | F6:1.5 D6:0.5 Bb5:2 |
+      G5:1 C6:1 E6:1 D6:0.5 C6:0.5 | E6:1.5 C#6:0.5 A5:2 |
+      D6:0.5 F6:0.5 A6:1 G6:0.5 F6:0.5 E6:1 | D6:0.5 C6:0.5 A5:1 F5:0.5 A5:0.5 C6:1 |
+      Bb5:0.5 D6:0.5 G6:1 F6:0.5 E6:0.5 D6:1 | C#6:1 E6:1 A6:2` }
+  ],
+  harmony: "Dm Bb C A Dm Bb Gm A Dm F C A Bb Gm A A",
+  layers: ["drive", "kit", "hats", "stab", "piston", "crash"]
+};
+
+const THEMES = { finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
 
 // --- Слои: события одного такта из его аккорда ---
 const LAYERS = {
@@ -269,9 +290,14 @@ function wantedSong() {
   if (game.cutsceneMusic) return game.cutsceneMusic; // катсцена (ui.js, playCutscene)
   if (game.demo) return "menu"; // главное меню: за ним бой ботов
   if (game.phase !== "running" || !game.mission || !game.map || !game.map.theme) return null;
+  if (game.musicOff) return null; // сцена выключила музыку (финал «Завода»: подъехали к «Горну»)
   const theme = game.map.theme;
   const name = theme.festive ? "festive" : THEMES[theme.style] ? theme.style : "forest";
-  const boss = game.boss && game.boss.health > 0 && game.boss.alive !== false;
+  // Сцена с боссом (def.bossMusic) — эпичная тема с самого начала, не дожидаясь, пока босс выйдет;
+  // def.calmMusic — обычная тема, даже если босс уже на поле (спящий «Горн» в зале)
+  const def = game.mission.def;
+  if (def.music) return def.music; // своя тема сцены (финал «Завода»)
+  const boss = !def.calmMusic && ((game.boss && game.boss.health > 0 && game.boss.alive !== false) || Boolean(def.bossMusic));
   return name + (boss ? ":boss" : "");
 }
 

@@ -143,17 +143,18 @@ export function setStatus(message) {
 // forActor — сообщение лично этому танку («тебя подбили»): у других не показываем.
 // В сетевой игре хост пересылает сообщения гостям (личные — только адресату).
 // Личное сообщение своему у общего экрана — с его именем («Игрок 2: Ты снова в бою»).
-export function announce(message, forActor) {
+// urgent — сюжетная реплика, которую нельзя ждать в очереди: показывается сразу (очередь уведомлений сбрасывается)
+export function announce(message, forActor, urgent = false) {
   if (game.demo) return; // бой за меню идёт молча
   if (forActor && forActor !== game.player) {
     if (forActor.remote) recordEvent(["say", message, forActor.netId]);
     if (!forActor.local) return;
   }
   if (forActor && game.locals.length) message = forActor.name + ": " + message;
-  if (!forActor) recordEvent(["say", message]);
+  if (!forActor) recordEvent(["say", message, 0, urgent ? 1 : 0]);
   setStatus(message);
   game.announceTimer = toastDuration(message) / 1000;
-  if (message && message !== DEFAULT_STATUS) showToast(message);
+  if (message && message !== DEFAULT_STATUS) showToast(message, urgent);
 }
 
 // Уведомления: чем длиннее текст, тем дольше висит (≈ 14 знаков в секунду, от 4 до 9 с).
@@ -260,8 +261,15 @@ function pumpToasts() {
   if (toastQueue.length) toastNextTimer = window.setTimeout(pumpToasts, toastMinVisible);
 }
 
-export function showToast(message) {
+export function showToast(message, urgent = false) {
   if (dom.toast.classList.contains("visible") && dom.toast.dataset.message === message) return;
+  if (urgent) {
+    // Срочное: старые уведомления из очереди не нужны, текущее сменяется сразу
+    toastQueue.length = 0;
+    window.clearTimeout(toastNextTimer);
+    displayToast(message);
+    return;
+  }
   if (toastQueue.includes(message)) return;
   toastQueue.push(message);
   // Не копим старьё: если сообщений много, самые старые из очереди пропускаем.
@@ -1727,7 +1735,8 @@ export function showMissionResult(info) {
   }
   const title = info.success ? TEXT.ui["showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
   const copy = TEXT.ui["showMissionResult.3"](info.reason, info.time, info.kills);
-  const primary = info.success ? (info.nextId ? TEXT.ui["showMissionResult.4"] : info.finale ? TEXT.ui["showMissionResult.5"] : TEXT.ui["showMissionResult.6"]) : TEXT.ui["showMissionResult.7"];
+  const retry = info.scene != null ? TEXT.ui["showMissionResult.7#scene"] : TEXT.ui["showMissionResult.7"];
+  const primary = info.success ? (info.nextId ? TEXT.ui["showMissionResult.4"] : info.finale ? TEXT.ui["showMissionResult.5"] : TEXT.ui["showMissionResult.6"]) : retry;
   const guest = net.isGuest();
   showOverlay("mission-result", title, copy, primary, TEXT.ui["showMissionResult.8"]);
   // Следующий бой в комнате начнётся, когда все гости нажмут «Я готов».
@@ -2136,4 +2145,5 @@ function updateModuleButton(player) {
   const ready = 1 - Math.min(1, (player.moduleCooldown || 0) / module.cooldown);
   touchModuleButton.style.setProperty("--ready", ready);
   touchModuleButton.classList.toggle("ready", ready >= 1);
+  touchModuleButton.classList.toggle("group", Boolean(module.group)); // общий модуль «Оглушение» — крупнее
 }

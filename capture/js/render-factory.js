@@ -682,3 +682,355 @@ export function drawSlagBlob(g, bullet, time) {
   g.fill();
   g.restore();
 }
+
+// --- Финал «Завода»: стена с измельчителем (туннель) ---
+// Стена закрывает всё выше line; по её нижнему краю — ряд барабанов с зубьями. angle — поворот барабанов
+// (соседние крутятся навстречу), spin — крутятся ли (искры летят только от крутящихся).
+// Плиты, зебра и барабан рисуются один раз в маленькие холсты, потом только копируются: путей с обводкой
+// каждый кадр было много, и у стены игра тормозила.
+const GRINDER_STEP = 74;
+const GRINDER_PLATE = 120;
+let grinderParts = null;
+function grinderCanvas(w, h, draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w * 2;
+  canvas.height = h * 2;
+  const g = canvas.getContext("2d");
+  g.scale(2, 2);
+  draw(g);
+  return canvas;
+}
+function buildGrinderParts(g) {
+  const plate = grinderCanvas(240, GRINDER_PLATE, (p) => {
+    p.fillStyle = "#3d4149";
+    p.fillRect(0, 0, 240, GRINDER_PLATE);
+    p.fillStyle = "rgba(0,0,0,.45)";
+    p.fillRect(0, 0, 240, 3);
+    p.fillStyle = "#666b75";
+    for (let x = 26; x < 240; x += 60) p.fillRect(x, 60, 7, 7);
+  });
+  const stripes = grinderCanvas(36, 26, (p) => hazardStripes(p, 0, 0, 36, 26));
+  const drum = grinderCanvas(90, 90, (p) => {
+    p.translate(45, 45);
+    p.beginPath();
+    for (let tooth = 0; tooth < 10; tooth += 1) {
+      const a = (tooth / 10) * Math.PI * 2;
+      p.lineTo(Math.cos(a) * 40, Math.sin(a) * 40);
+      p.lineTo(Math.cos(a + 0.31) * 31, Math.sin(a + 0.31) * 31);
+    }
+    p.closePath();
+    p.fillStyle = "#8b9099";
+    p.fill();
+    p.lineWidth = 3;
+    p.strokeStyle = TOON_OUTLINE;
+    p.stroke();
+    p.beginPath();
+    p.arc(0, 0, 12, 0, Math.PI * 2);
+    p.fillStyle = "#2b2e34";
+    p.fill();
+    p.stroke();
+  });
+  return {
+    plate: g.createPattern(plate, "repeat"),
+    stripes: g.createPattern(stripes, "repeat-x"),
+    drum
+  };
+}
+
+export function drawGrinderWall(g, line, view, angle, spin) {
+  const top = view.y - 40;
+  if (line < top) return;
+  if (!grinderParts) grinderParts = buildGrinderParts(g);
+  const left = view.x - 40;
+  const right = view.x + view.width + 40;
+  g.save();
+  g.fillStyle = "rgba(0,0,0,.4)";
+  g.fillRect(left, line, right - left, 40);
+  // Плиты едут вместе со стеной; узор холстов — вдвое крупнее, поэтому масштаб 0.5
+  const scaleDown = new DOMMatrix().translateSelf(0, line - 30).scaleSelf(0.5, 0.5);
+  grinderParts.plate.setTransform(scaleDown);
+  g.fillStyle = grinderParts.plate;
+  g.fillRect(left, top, right - left, line - 30 - top);
+  grinderParts.stripes.setTransform(new DOMMatrix().translateSelf(0, line - 58).scaleSelf(0.5, 0.5));
+  g.fillStyle = grinderParts.stripes;
+  g.fillRect(left, line - 58, right - left, 26);
+  // Барабаны измельчителя
+  for (let x = Math.floor(left / GRINDER_STEP) * GRINDER_STEP; x < right + GRINDER_STEP; x += GRINDER_STEP) {
+    const turn = (Math.floor(x / GRINDER_STEP) % 2 ? -1 : 1) * angle;
+    g.save();
+    g.translate(x + GRINDER_STEP / 2, line - 12);
+    g.rotate(turn);
+    g.drawImage(grinderParts.drum, -45, -45, 90, 90);
+    g.restore();
+  }
+  // Искры из-под крутящихся барабанов
+  if (spin > 0) {
+    for (let index = 0; index < 14; index += 1) {
+      const seed = Math.sin(index * 91.7 + Math.floor(angle * 3) * 13.1) * 43758.5453;
+      const k = seed - Math.floor(seed);
+      g.fillStyle = k > 0.5 ? "#ffd15f" : "#ff8a3d";
+      g.fillRect(left + k * (right - left), line + 20 + ((k * 7) % 1) * 26, 4, 4);
+    }
+  }
+  g.restore();
+}
+
+// --- Финал «Завода»: провал пола под отрядом ---
+// Плиты под каждым танком отряда уходят вниз: растущая тёмная яма с рваным краем и падающие обломки.
+export function drawFloorDrop(g, drop) {
+  const t = drop.t;
+  const grow = Math.min(1, t / 0.35);
+  g.save();
+  for (const [x, y] of drop.holes) {
+    const r = 82 * grow;
+    if (r <= 1) continue;
+    g.beginPath();
+    for (let index = 0; index < 16; index += 1) {
+      const a = (index / 16) * Math.PI * 2;
+      const jag = r * (0.86 + 0.14 * Math.abs(Math.sin(index * 2.7 + x)));
+      g.lineTo(x + Math.cos(a) * jag, y + Math.sin(a) * jag);
+    }
+    g.closePath();
+    const pit = g.createRadialGradient(x, y, 0, x, y, r);
+    pit.addColorStop(0, "#000000");
+    pit.addColorStop(0.75, "#07080b");
+    pit.addColorStop(1, "#24272d");
+    g.fillStyle = pit;
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = TOON_OUTLINE;
+    g.stroke();
+    // Обломки плит: крутятся, мельчают и тают
+    const fall = Math.min(1, t / 1.2);
+    for (let index = 0; index < 7; index += 1) {
+      const a = index * 0.9 + x * 0.01;
+      const d = r * (0.25 + (index % 3) * 0.2) * (1 - fall * 0.5);
+      const size = 26 * (1 - fall);
+      if (size <= 1) continue;
+      g.save();
+      g.globalAlpha = 1 - fall;
+      g.translate(x + Math.cos(a) * d, y + Math.sin(a) * d);
+      g.rotate(a + t * 4);
+      g.fillStyle = "#7d828c";
+      g.fillRect(-size / 2, -size / 2, size, size);
+      g.restore();
+    }
+  }
+  g.restore();
+}
+
+// Насколько танк упал в провал (0 — стоит, 1 — исчез); null — не над ямой
+export function floorFall(drop, x, y) {
+  if (!drop) return null;
+  if (!drop.holes.some(([hx, hy]) => Math.hypot(hx - x, hy - y) < 70)) return null;
+  return Math.max(0, Math.min(1, (drop.t - 0.25) / 1.2));
+}
+
+// --- Финал «Завода»: лава по краям туннеля ---
+// Рисуем только видимую часть полосы: тёмная корка, пульсирующие светлые пятна, у края туннеля — каменный бортик.
+// obstacle.inner — x края, обращённого к туннелю.
+function lavaHash(n) {
+  const value = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return value - Math.floor(value);
+}
+export function drawLava(g, obstacle, view, time) {
+  const x0 = Math.max(obstacle.x, view.x - 20);
+  const x1 = Math.min(obstacle.x + obstacle.w, view.x + view.width + 20);
+  const y0 = Math.max(obstacle.y, view.y - 20);
+  const y1 = Math.min(obstacle.y + obstacle.h, view.y + view.height + 20);
+  if (x1 <= x0 || y1 <= y0) return;
+  g.save();
+  g.beginPath();
+  g.rect(obstacle.x, obstacle.y, obstacle.w, obstacle.h);
+  g.clip();
+  g.fillStyle = "#a82a0c";
+  g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  // Пятна: сетка 90 ед., у каждой клетки своё пятно, медленно дышит и ползёт вниз
+  const cell = 90;
+  const drift = (time * 14) % cell;
+  for (let cx = Math.floor(x0 / cell) - 1; cx * cell < x1 + cell; cx += 1) {
+    for (let cy = Math.floor((y0 - drift) / cell) - 1; cy * cell + drift < y1 + cell; cy += 1) {
+      const seed = lavaHash(cx * 7919 + cy * 104729);
+      const x = cx * cell + seed * cell;
+      const y = cy * cell + drift + lavaHash(seed * 999) * cell;
+      const pulse = 0.65 + 0.35 * Math.sin(time * 2 + seed * 20);
+      const r = (16 + seed * 24) * pulse;
+      g.fillStyle = seed > 0.55 ? "#ff7a1f" : "#e0501a";
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      if (seed > 0.7) {
+        g.fillStyle = "#ffd15f";
+        g.beginPath();
+        g.arc(x, y, r * 0.4, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  g.restore();
+  // Бортик у края туннеля и жар над ним
+  const inner = obstacle.inner ?? obstacle.x + obstacle.w;
+  const outward = inner === obstacle.x ? 1 : -1; // в какую сторону от бортика лава
+  const heat = g.createLinearGradient(inner, 0, inner - outward * 60, 0);
+  heat.addColorStop(0, "rgba(255,120,40,.35)");
+  heat.addColorStop(1, "rgba(255,120,40,0)");
+  g.fillStyle = heat;
+  g.fillRect(Math.min(inner, inner - outward * 60), y0, 60, y1 - y0);
+  g.fillStyle = "#3a3330";
+  g.fillRect(inner - (outward > 0 ? 0 : 14), y0, 14, y1 - y0);
+  g.fillStyle = TOON_OUTLINE;
+  g.fillRect(inner - (outward > 0 ? -12 : 2), y0, 3, y1 - y0);
+}
+
+// --- Финал «Завода»: консоль ядра «Горна» ---
+// Пульт на ножках: экран с красным «глазом» «Горна», мигающие кнопки; трещины на экране — по урону.
+export function drawConsole(g, actor, time) {
+  const w = actor.width;
+  const h = actor.height;
+  const x = actor.x - w / 2;
+  const y = actor.y - h / 2;
+  const damage = 1 - actor.health / actor.maxHealth;
+  g.save();
+  g.fillStyle = "rgba(0,0,0,.35)";
+  g.fillRect(x + 6, y + 10, w, h);
+  toonBox(g, x, y, w, h, 8, actor.hitFlash > 0 ? "#ffffff" : "#4a4f59", 4);
+  // Экран
+  const sx = x + 12;
+  const sy = y + 10;
+  const sw = w - 24;
+  const sh = h * 0.55;
+  toonBox(g, sx, sy, sw, sh, 5, "#120608", 3);
+  const pulse = 0.6 + 0.4 * Math.sin(time * 5);
+  const eye = g.createRadialGradient(actor.x, sy + sh / 2, 2, actor.x, sy + sh / 2, sh * 0.6);
+  eye.addColorStop(0, "rgba(255,230,200," + pulse + ")");
+  eye.addColorStop(0.35, "rgba(255,70,50," + pulse + ")");
+  eye.addColorStop(1, "rgba(255,70,50,0)");
+  g.fillStyle = eye;
+  g.fillRect(sx, sy, sw, sh);
+  // Трещины по урону
+  if (damage > 0.3) {
+    g.strokeStyle = "rgba(230,240,255,.8)";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(sx + sw * 0.2, sy + 4);
+    g.lineTo(sx + sw * 0.4, sy + sh * 0.5);
+    g.lineTo(sx + sw * 0.3, sy + sh - 3);
+    if (damage > 0.65) {
+      g.moveTo(sx + sw * 0.4, sy + sh * 0.5);
+      g.lineTo(sx + sw * 0.8, sy + sh * 0.35);
+    }
+    g.stroke();
+  }
+  // Кнопки
+  const colors = ["#ff5a4f", "#ffd15f", "#6ee59f", "#59baff"];
+  for (let index = 0; index < 4; index += 1) {
+    const on = Math.floor(time * 3 + index * 1.7) % 3 !== 0;
+    g.beginPath();
+    g.arc(x + 20 + index * ((w - 40) / 3), y + h - 14, 5, 0, Math.PI * 2);
+    g.fillStyle = on ? colors[index] : "#2b2e34";
+    g.fill();
+    g.lineWidth = 2;
+    g.strokeStyle = TOON_OUTLINE;
+    g.stroke();
+  }
+  g.restore();
+}
+
+// --- Финал «Завода»: лазеры «Горна» сверху по меткам ---
+// Метка: красный пунктирный круг, заполняется к удару; удар — яркий столб света и кольцо.
+export function drawGornLasers(g, lasers, time, warnTime = 1.1) {
+  g.save();
+  for (const laser of lasers) {
+    const { x, y, r } = laser;
+    if (laser.warn > 0) {
+      const progress = 1 - laser.warn / warnTime;
+      g.globalAlpha = 0.85;
+      g.strokeStyle = "#ff3b30";
+      g.lineWidth = 3;
+      g.setLineDash([10, 8]);
+      g.lineDashOffset = -time * 40;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+      g.globalAlpha = 0.25 + progress * 0.25;
+      g.fillStyle = "#ff3b30";
+      g.beginPath();
+      g.arc(x, y, r * progress, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 0.9;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(x - 14, y);
+      g.lineTo(x + 14, y);
+      g.moveTo(x, y - 14);
+      g.lineTo(x, y + 14);
+      g.stroke();
+    } else {
+      const fade = Math.max(0, laser.life / 0.35);
+      const beam = g.createRadialGradient(x, y, 0, x, y, r * 1.2);
+      beam.addColorStop(0, "rgba(255,255,255," + fade + ")");
+      beam.addColorStop(0.4, "rgba(255,90,70," + fade * 0.9 + ")");
+      beam.addColorStop(1, "rgba(255,90,70,0)");
+      g.globalAlpha = 1;
+      g.fillStyle = beam;
+      g.beginPath();
+      g.arc(x, y, r * 1.2, 0, Math.PI * 2);
+      g.fill();
+      // Столб света «сверху»: узкая полоса вверх от точки удара
+      g.globalAlpha = fade * 0.8;
+      g.fillStyle = "#ffd7cf";
+      g.fillRect(x - 10, y - 900, 20, 900);
+    }
+  }
+  g.restore();
+}
+
+// --- Финал «Завода»: поршни (вид сбоку) ---
+// Шток из потолка и тяжёлая головка с «зеброй»; перед ударом мигает красная лампа, под поршнем на полу — метка.
+// state(piston, index) → { extend, warn, active } (js/pistons.js), headBottom(piston, extend) — низ головки.
+export function drawPistons(g, pistons, view, state, headBottom, head) {
+  pistons.forEach((piston, index) => {
+    if (piston.x > view.x + view.width + 40 || piston.x + piston.w < view.x - 40) return;
+    const { extend, warn, active } = state(piston, index);
+    const bottom = headBottom(piston, extend);
+    const cx = piston.x + piston.w / 2;
+    g.save();
+    // Метка на полу, пока поршень бьёт
+    if (active) {
+      g.globalAlpha = 0.35;
+      g.fillStyle = "#ff3b30";
+      g.fillRect(piston.x, piston.bottom - 8, piston.w, 8);
+      g.globalAlpha = 1;
+    }
+    // Шток
+    toonBox(g, cx - 13, piston.top - 4, 26, bottom - head - piston.top + 8, 4, "#8b9099", 3);
+    // Головка
+    toonBox(g, piston.x, bottom - head, piston.w, head, 6, "#4b4f57", 4);
+    hazardStripes(g, piston.x + 6, bottom - 18, piston.w - 12, 12, 12);
+    // Лампа
+    g.beginPath();
+    g.arc(cx, bottom - head + 16, 8, 0, Math.PI * 2);
+    g.fillStyle = warn ? "#ff3b30" : "#5a1d1a";
+    g.fill();
+    g.lineWidth = 2;
+    g.strokeStyle = TOON_OUTLINE;
+    g.stroke();
+    g.restore();
+  });
+}
+
+// --- Финал «Завода»: стены комнаты сдвигаются (после второй консоли) ---
+// k — 0…1; стены едут от краёв комнаты к середине и оставляют четверть ширины.
+export function drawClosingWalls(g, room, k) {
+  const width = room.x2 - room.x1;
+  const slab = width * 0.375 * k;
+  if (slab <= 1) return;
+  const height = room.y2 - room.y1;
+  g.save();
+  for (const [x, edge] of [[room.x1, room.x1 + slab], [room.x2 - slab, room.x2 - slab]]) {
+    toonBox(g, x, room.y1, slab, height, 0, "#3d4149", 4);
+    hazardStripes(g, edge - (x === room.x1 ? 24 : 0), room.y1, 24, height, 18);
+  }
+  g.restore();
+}

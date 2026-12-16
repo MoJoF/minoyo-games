@@ -149,7 +149,8 @@ export function replayEffect(event) {
 }
 
 export function updateEffects(dt) {
-  game.shake = Math.max(0, game.shake - dt * 40);
+  // Сцена может трясти камеру всё время (game.ambientShake, финал «Завода») — тряска не стихает ниже него
+  game.shake = Math.max(game.ambientShake || 0, game.shake - dt * 40);
   for (const effect of game.effects) {
     effect.life -= dt;
     if (effect.vx !== undefined) {

@@ -53,6 +53,49 @@ export function initAudio() {
   if (context.state === "suspended") context.resume().catch(() => {});
 }
 
+// Сирена тревоги (финал «Завода»): воет, пока game.alarm, — пила, высота качается вверх-вниз раз в SIREN_CYCLE с
+// (в такт с красным светом, render.js). Идёт по каналу эффектов. Зовётся раз в кадр (main.js).
+export const SIREN_CYCLE = 1.8;
+let siren = null;
+export function updateSiren() {
+  const want = Boolean(game.alarm) && game.phase === "running" && context && context.state === "running";
+  if (want && !siren) {
+    const now = context.currentTime;
+    const osc = context.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = 640;
+    const lfo = context.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 1 / SIREN_CYCLE;
+    const depth = context.createGain();
+    depth.gain.value = 240;
+    lfo.connect(depth);
+    depth.connect(osc.frequency);
+    const filter = context.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 1700;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.5);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(effectsBus);
+    osc.start(now);
+    lfo.start(now);
+    siren = { osc, lfo, gain };
+  } else if (!want && siren) {
+    const { osc, lfo, gain } = siren;
+    siren = null;
+    if (!context) return;
+    const now = context.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+    osc.stop(now + 0.45);
+    lfo.stop(now + 0.45);
+  }
+}
+
 // Для фоновой музыки (js/music.js): общий контекст, свой канал музыки (кнопка «Звук» глушит и его) и шум.
 export function audioOut() {
   return context ? { context, master: musicBus, noiseBuffer } : null;

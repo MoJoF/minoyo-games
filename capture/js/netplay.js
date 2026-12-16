@@ -9,7 +9,7 @@ import { HULLS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
 import { applyLoadout, createActor } from "./match.js";
-import { MODULE_REWARDS, moduleLocked, saveStars } from "./campaign.js";
+import { MODULE_REWARDS, enterSceneGuest, moduleLocked, saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
@@ -29,6 +29,7 @@ import { DEFAULT_STATUS } from "./config.js";
 import { rumble } from "./gamepad.js";
 import { MAX_HUMANS, cleanCouchName, couch, localControls } from "./couch.js";
 import { TEXT } from "./texts.js";
+import { applyBreakables, breakableSnapshot } from "./breakables.js";
 import { ORDER_KINDS, cycleRecipient, issueOrder } from "./orders.js";
 import { STRIKE_ORDER, callStrike, strikeLeft } from "./support.js";
 
@@ -376,11 +377,32 @@ function buildCold() {
     // Невидимки — ассасины команды (js/minibosses.js): netId
     cl: game.actors.filter((actor) => actor.cloaked).map((actor) => actor.netId),
     sk: game.mission ? strikeLeft() : null,
-    covers: game.obstacles.filter((obstacle) => obstacle.destructible).map((obstacle) => [obstacle.id, obstacle.health]),
+    // Миссия из сцен: номер сцены (гость строит её карту сам) и затухание экрана [доля, цвет]
+    sc: game.mission ? game.mission.sceneIndex : null,
+    fd: game.fade ? [round2(game.fade.alpha), game.fade.color] : null,
+    covers: game.obstacles.filter((obstacle) => obstacle.destructible && !obstacle.breakable).map((obstacle) => [obstacle.id, obstacle.health]),
+    // Дома, деревья, ящики (js/breakables.js): br — побитые [[id, прочность]], bx — разрушенные id
+    ...breakableSnapshot(),
     boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0, boss.bossState.phase || 0] : null,
     storm: round2(game.storm || 0),
     dawn: round2(game.dawn || 0),
     scroll: game.scrollX == null ? null : round(game.scrollX),
+    // Финал «Завода»: стена с измельчителем, провал пола, разделённый экран
+    sy: game.scrollY == null ? null : round(game.scrollY),
+    gs: game.grinderSpin || 0,
+    dr: game.floorDrop ? [round2(game.floorDrop.t), game.floorDrop.holes] : null,
+    sp: game.split ? 1 : 0,
+    cf: game.cameraFocus ? [round(game.cameraFocus.x), round(game.cameraFocus.y), game.cameraFocus.r || 0] : null,
+    // Лазеры «Горна» [x, y, r, до удара, луч] и оглушённые машины (netId)
+    lz: game.lasers.map((laser) => [round(laser.x), round(laser.y), laser.r, round2(laser.warn), round2(laser.life)]),
+    sn: game.actors.filter((actor) => actor.stunned).map((actor) => actor.netId),
+    // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
+    gv: game.gravityDir === -1 || game.gravityWarn > 0 ? [game.gravityDir, round2(game.gravityWarn)] : null,
+    pst: game.pistonStarts.length ? game.pistonStarts.map((start) => (start == null ? null : round2(start))) : null,
+    cw: game.closingWalls ? round2(game.closingWalls) : 0,
+    // Тревога (сирена, красный свет) и выключенная музыка
+    al: game.alarm ? 1 : 0,
+    mo: game.musicOff ? 1 : 0,
     tp: teleportState(),
     gt: game.glitchTiles.map((tile) => [round(tile.x), round(tile.y), tile.size, round2(tile.warn), round2(tile.life)]),
     flip: game.map && game.map.flippable ? (game.map.side ? 1 : 0) : null,
@@ -759,6 +781,13 @@ function personalFeedback(actor, health, alive, reload) {
 }
 
 function applyCold(cold) {
+  // Хост перешёл на другую сцену миссии — строим её карту и начинаем приём заново (хост пришлёт всё)
+  if (game.mission && cold.sc != null && cold.sc !== game.mission.sceneIndex) {
+    enterSceneGuest(cold.sc);
+    guestBegin(session.mode);
+  }
+  game.fade = cold.fd ? { alpha: cold.fd[0], color: cold.fd[1] } : null;
+  game.controlsLocked = Boolean(cold.fd);
   guest.cold = cold;
   const byId = guest.byId;
   game.flags = cold.flags.map(([team, x, y, state, carrier, homeX, homeY]) => ({
@@ -787,6 +816,19 @@ function applyCold(cold) {
   }
   game.dawn = cold.dawn || 0;
   game.scrollX = cold.scroll ?? null;
+  game.scrollY = cold.sy ?? null;
+  game.grinderSpin = cold.gs || 0;
+  game.floorDrop = cold.dr ? { t: cold.dr[0], holes: cold.dr[1] } : null;
+  game.split = Boolean(cold.sp);
+  game.cameraFocus = cold.cf ? { x: cold.cf[0], y: cold.cf[1], r: cold.cf[2] } : null;
+  game.lasers = (cold.lz || []).map(([x, y, r, warn, life]) => ({ x, y, r, warn, life }));
+  const stunned = new Set(cold.sn || []);
+  for (const actor of game.actors) actor.stunned = stunned.has(actor.netId);
+  [game.gravityDir, game.gravityWarn] = cold.gv || [1, 0];
+  if (cold.pst) game.pistonStarts = cold.pst;
+  game.closingWalls = cold.cw || 0;
+  game.alarm = Boolean(cold.al);
+  game.musicOff = Boolean(cold.mo);
   applyTeleportState(game.map, cold.tp);
   game.glitchTiles = (cold.gt || []).map(([x, y, size, warn, life]) => ({ x, y, size, warn, life }));
   if (cold.flip != null && game.map) game.map.side = Boolean(cold.flip);
@@ -813,9 +855,10 @@ function applyCold(cold) {
   // Ящики: здоровье и разбитые
   const covers = new Map(cold.covers);
   const before = game.obstacles.length;
-  game.obstacles = game.obstacles.filter((obstacle) => !obstacle.destructible || covers.has(obstacle.id));
-  for (const obstacle of game.obstacles) if (obstacle.destructible) obstacle.health = covers.get(obstacle.id);
+  game.obstacles = game.obstacles.filter((obstacle) => !obstacle.destructible || obstacle.breakable || covers.has(obstacle.id));
+  for (const obstacle of game.obstacles) if (obstacle.destructible && !obstacle.breakable) obstacle.health = covers.get(obstacle.id);
   if (game.obstacles.length !== before) game.obstacleVersion += 1;
+  if (applyBreakables(cold.br, cold.bx)) game.obstacleVersion += 1;
   game.boss = null;
   if (cold.boss) {
     const boss = byId.get(cold.boss[0]);
@@ -850,7 +893,7 @@ function applyEvent(event) {
     playSound(event[1], event.length > 2 ? { x: event[2], y: event[3] } : undefined);
   } else if (kind === "say") {
     const target = event[2];
-    if (!target || (game.player && target === game.player.netId)) announce(event[1]);
+    if (!target || (game.player && target === game.player.netId)) announce(event[1], undefined, Boolean(event[3]));
     else {
       const local = game.locals.find((actor) => actor.netId === target);
       if (local) announce(local.name + ": " + event[1]);
@@ -1182,6 +1225,8 @@ export function updateGuest(dt, controls) {
   game.elapsed += dt;
   if (game.netClock != null) game.netClock += dt;
   const me = game.player;
+  // Переход между сценами: свой танк стоит, как у хоста
+  if (game.controlsLocked) controls = { ...controls, moveX: 0, moveY: 0, fire: false, module: false, reload: false };
   if (me) {
     me.controls = controls;
     // Под землёй — стены подземелья (js/layers.js)

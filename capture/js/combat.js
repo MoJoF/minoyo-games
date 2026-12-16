@@ -19,6 +19,12 @@ import {
 import { driveTank, rememberSlide } from "./terrain.js";
 import { inSideView, leaveSide, sideDrive } from "./side.js";
 import { TEXT } from "./texts.js";
+import { leaveDebris } from "./breakables.js";
+
+// Цвет щепок у разрушаемых (js/breakables.js): попадание и обломки
+const BREAK_COLORS = {
+  house: ["#c9b79a", "#8d6b4c"], tree: ["#7cc05a", "#5a3a22"], palm: ["#8fd06a", "#7a5a32"], crate: ["#e0b070", "#8a5a2e"]
+};
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
 export function applyControls(actor, dt) {
@@ -463,6 +469,12 @@ function fireMender(actor) {
     else damageActor(target, damage, actor, { x: (target.x - actor.x) / length, y: (target.y - actor.y) / length }, weapon.knockback);
     sparks(target.x, target.y, "#ffc2b5", 5, 150);
     playSound("teslaZap", actor);
+    // Луч тянет силу из врага: свой танк немного чинится (не от дронов и приманок; с усилением урона — в 1.5 раза)
+    if (!target.gadget && actor.alive && actor.health < actor.maxHealth) {
+      const leech = weapon.leech * (actor.buffs.damage > 0 ? 1.5 : 1);
+      actor.health = Math.min(actor.maxHealth, actor.health + leech);
+      floatText(actor.x, actor.y - (actor.radius || 20) - 12, "+" + Math.round(leech * 10) / 10, "#7dffb0");
+    }
   } else {
     const ray = castRay(originX, originY, actor.aimX, actor.aimY, reach * 0.6);
     healBeam(originX, originY, originX + actor.aimX * ray.distance, originY + actor.aimY * ray.distance, "#9fdcb8");
@@ -561,10 +573,18 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     return;
   }
   obstacle.health = Math.max(0, obstacle.health - amount);
-  if (!quiet) sparks(x, y, "#d9825f", 4, 140);
+  obstacle.hitAt = game.elapsed; // дом или дерево вздрагивает (render.js)
+  const colors = BREAK_COLORS[obstacle.kind];
+  if (!quiet) sparks(x, y, colors ? colors[0] : "#d9825f", 4, 140);
   if (obstacle.health <= 0) {
     removeObstacle(obstacle);
-    sparks(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, "#a4543d", 14, 220);
+    leaveDebris(obstacle);
+    const cx = obstacle.x + obstacle.w / 2;
+    const cy = obstacle.y + obstacle.h / 2;
+    const big = obstacle.kind === "house";
+    sparks(cx, cy, colors ? colors[1] : "#a4543d", big ? 26 : 14, big ? 280 : 220);
+    if (colors) sparks(cx, cy, colors[0], big ? 18 : 10, big ? 240 : 180);
+    if (big) shakeScreen(6, { x: cx, y: cy });
     playSound("coverBreak", { x, y });
   } else if (!quiet) {
     playSound("coverHit", { x, y });
@@ -831,7 +851,8 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
   if (victim.damageScale) amount *= victim.damageScale;
   // Осадное орудие (js/minibosses.js) бьёт турели и крепости сильнее
   if (attacker && attacker.siegeBonus && (victim.kind === "turret" || victim.kind === "keep")) amount *= attacker.siegeBonus;
-  if (victim.invulnerable > 0) {
+  // Управление заблокировано сценой (кат-сцена, переход) — танки игроков не теряют броню
+  if (victim.invulnerable > 0 || (game.controlsLocked && victim.human)) {
     if (!quiet) sparks(victim.x, victim.y, "#ffffff", 3);
     return;
   }

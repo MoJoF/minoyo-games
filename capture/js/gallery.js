@@ -1,7 +1,7 @@
 // --- ГАЛЕРЕЯ: арты за победы в миссиях (главное меню → «Галерея») ---
 // Арт открывается первой победой в миссии (звёзды в прогрессе кампании). Картинки — images/arts/<id миссии>.jpg,
 // промпты для них — PERSONS.md, раздел «Арты». Нет файла — плитка «Арт скоро», игра не ломается.
-// У боссов — большие праздничные арты (плитка шире).
+// У боссов — большие праздничные арты (плитка шире). Под артом в просмотре — история (TEXT[id миссии].artLore).
 import { MISSIONS, WORLDS } from "./missions.js";
 import { loadProgress } from "./campaign.js";
 import { TEXT } from "./texts.js";
@@ -133,6 +133,13 @@ function openArt(mission, title) {
   const where = document.createElement("small");
   where.textContent = "«" + mission.title + "»" + (mission.boss ? TEXT.gallery["openArt.1"] : "");
   caption.append(strong, where);
+  const lore = TEXT[mission.id] && TEXT[mission.id].artLore;
+  if (lore) {
+    const story = document.createElement("span");
+    story.className = "art-viewer-lore";
+    story.textContent = lore;
+    caption.append(story);
+  }
   const close = document.createElement("button");
   close.type = "button";
   close.className = "art-viewer-close";

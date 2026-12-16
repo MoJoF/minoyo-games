@@ -2,13 +2,13 @@
 import { updateMusic } from "./music.js";
 import { game, resetGameState } from "./state.js";
 import { startMatch, updateMatch } from "./match.js";
-import { isMissionUnlocked, startMission } from "./campaign.js";
+import { armCheckpoint, clearCheckpoint, isMissionUnlocked, startMission } from "./campaign.js";
 import { draw, resizeCanvas, updateCamera, updateTankVisuals } from "./render.js";
 import { claimPad, couchHumans, onCouchChange } from "./couch.js";
 import { bindInput, readControls, releaseAllInput } from "./input.js";
 import { bindPwa } from "./pwa.js";
 import { onFullscreenChange, toggleFullscreen, updateUiScale } from "./screen.js";
-import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled } from "./sound.js";
+import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled, updateSiren } from "./sound.js";
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
@@ -221,6 +221,7 @@ function leaveMatch() {
 
 function backToMenu() {
   netplay.stopSession();
+  clearCheckpoint(); // миссия из меню — с первой сцены
   if (isRangeActive()) {
     stopRange();
     // Убрать ?debug=weapons, чтобы перезагрузка открыла обычное меню
@@ -262,6 +263,8 @@ dom.primaryButton.addEventListener("click", () => {
   } else if (kind === "mission-result") {
     const info = missionResultInfo();
     const next = info.success ? info.nextId : game.mission.def.id;
+    // Миссия из сцен: «Повторить сцену» — с той сцены, где проиграли
+    if (!info.success && info.scene != null && !net.isGuest()) armCheckpoint();
     if (info.success && !info.nextId && info.finale) showFinale();
     else if (info.success && !info.nextId) leaveMatch();
     else if (net.isHost()) hostStart(next);
@@ -420,6 +423,7 @@ function frame(timestamp) {
   }
   document.body.classList.toggle("in-match", game.phase === "running" || game.phase === "paused");
   updateMusic();
+  updateSiren();
   netplay.withOwnSmoothing(draw);
   requestAnimationFrame(frame);
 }

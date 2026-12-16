@@ -242,7 +242,8 @@ a:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: crosshair;
+  /* Прицел: жёлтое кольцо с чёрной обводкой и красной точкой — видно и на светлом полу «Завода», и в темноте */
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke-linecap='round'%3E%3Cg stroke='%23000' stroke-width='4.5'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 1v7M16 24v7M1 16h7M24 16h7'/%3E%3C/g%3E%3Cg stroke='%23ffe14a' stroke-width='2'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 1v7M16 24v7M1 16h7M24 16h7'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%23ff4d3d' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 16 16, crosshair;
   touch-action: none;
 }
 
@@ -791,6 +792,17 @@ a:focus-visible {
   box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Общий модуль «Оглушение» (финал «Завода»): кнопка крупнее и мигает — его должны нажать все */
+.touch-module.group {
+  transform: scale(1.35);
+  animation: group-module 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes group-module {
+  from { box-shadow: 0 0 0 0 rgba(255, 225, 74, 0.9); }
+  to { box-shadow: 0 0 0 10px rgba(255, 225, 74, 0); }
 }
 
 .touch-module.ready {
@@ -3152,6 +3164,23 @@ kbd {
 
 .art-viewer-caption small {
   color: #9fb0c3;
+}
+
+/* История арта — под названием и миссией */
+.art-viewer-lore {
+  max-width: min(720px, 100%);
+  margin: 6px auto 0;
+  color: #d6e0ea;
+  font-size: 15px;
+  font-style: italic;
+  line-height: 1.5;
+}
+
+@media (max-width: 700px), (max-height: 520px) {
+  .art-viewer-lore {
+    font-size: 13px;
+    line-height: 1.4;
+  }
 }
 
 .art-viewer-close {

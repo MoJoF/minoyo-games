@@ -20,6 +20,19 @@ export const game = {
   storm: 0, // песчаная буря 0…1 (кампания, мир «Пустыня»)
   dawn: 0, // рассвет 0…1: ночная тьма тает («Зимовье», mission.dawn)
   scrollX: null, // бегущий экран («Конвейер», DLC «Сбой»): левее этой линии — завеса сбоя
+  scrollY: null, // погоня сверху вниз (туннель финала «Завода»): выше этой линии — стена с измельчителем
+  grinderSpin: 0, // измельчитель на стене: 1 — крутится, 0 — замер
+  floorDrop: null, // провал пола под отрядом: { t — секунды с начала, holes: [[x, y], …] }
+  split: false, // экран разделён между игроками у одного экрана (render.js)
+  cameraFocus: null, // сцена показывает точку { x, y, r }: камера переезжает к ней (render.js)
+  lasers: [], // лазеры «Горна» по меткам: { x, y, r, warn — секунд до удара, life — сколько ещё горит луч }
+  ambientShake: 0, // постоянная лёгкая тряска камеры в сцене (def.ambientShake)
+  alarm: false, // тревога: воет сирена, мигает красный свет, основной свет приглушён (финал «Завода»)
+  musicOff: false, // сцена выключила музыку
+  gravityDir: 1, // вид сбоку: 1 — гравитация вниз, −1 — вверх (js/side.js)
+  gravityWarn: 0, // сколько секунд до переворота гравитации (надпись на экране)
+  pistonStarts: [], // поршни карты (js/pistons.js): когда начали бить, по часам хоста; null — ещё нет
+  closingWalls: 0, // стены комнаты сдвигаются (0…1, финал «Завода», цель gornPress)
   teleports: [], // площадки-телепорты с флагом open («Память», js/teleports.js)
   glitchTiles: [], // глитч-плитки пола («Сбой», js/sboy.js)
   inverted: 0, // сколько ещё секунд управление наоборот (босс «Сбой»)
@@ -31,6 +44,10 @@ export const game = {
   pickups: [],
   obstacles: [],
   obstacleVersion: 0,
+  debris: [], // обломки разрушенных домов, деревьев и ящиков на земле (js/breakables.js)
+  brokenIds: [], // id разрушенных (для гостя)
+  fade: null, // затухание экрана между сценами миссии: { alpha 0…1, color "black" | "white" } (campaign.js)
+  controlsLocked: false, // переход между сценами: танки игроков стоят и не стреляют
   usedBases: [],
   guardian: null,
   diamond: null,
@@ -75,6 +92,19 @@ export function resetGameState() {
     storm: 0,
     dawn: 0,
     scrollX: null,
+    scrollY: null,
+    grinderSpin: 0,
+    floorDrop: null,
+    split: false,
+    cameraFocus: null,
+    lasers: [],
+    ambientShake: 0,
+    alarm: false,
+    musicOff: false,
+    gravityDir: 1,
+    gravityWarn: 0,
+    pistonStarts: [],
+    closingWalls: 0,
     teleports: [],
     glitchTiles: [],
     inverted: 0,
@@ -88,6 +118,10 @@ export function resetGameState() {
     points: [],
     pickups: [],
     obstacles: [],
+    debris: [],
+    brokenIds: [],
+    fade: null,
+    controlsLocked: false,
     usedBases: [],
     guardian: null,
     diamond: null,

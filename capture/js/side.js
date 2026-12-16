@@ -94,6 +94,12 @@ function platforms(time) {
   return list;
 }
 
+// Куда тянет гравитация: 1 — вниз, −1 — вверх (финал «Завода»: цель gornPress переворачивает её посреди боя;
+// танк тогда «стоит» на потолке, прыгает вниз, полки не держат).
+export function gravityDir() {
+  return game.gravityDir === -1 ? -1 : 1;
+}
+
 function stepX(actor, dx) {
   if (!dx) return;
   if (!isBlocked(actor.x + dx, actor.y, actor.radius)) {
@@ -101,16 +107,17 @@ function stepX(actor, dx) {
     return;
   }
   // Невысокий уступ — заезжаем
-  if (actor.grounded && !isBlocked(actor.x + dx, actor.y - STEP_UP, actor.radius)) {
+  const up = STEP_UP * gravityDir();
+  if (actor.grounded && !isBlocked(actor.x + dx, actor.y - up, actor.radius)) {
     actor.x += dx;
-    actor.y -= STEP_UP;
+    actor.y -= up;
   }
 }
 
 // Модуль «Прыжок» в виде сбоку: высокий прыжок, в воздухе — второй.
 export const MODULE_JUMP_SPEED = JUMP_SPEED * 1.3;
 export function moduleJump(actor) {
-  actor.fallVel = -MODULE_JUMP_SPEED;
+  actor.fallVel = -MODULE_JUMP_SPEED * gravityDir();
   actor.grounded = false;
   actor.onLift = null;
   actor.coyote = 0;
@@ -128,6 +135,7 @@ export function sideHeading(actor) {
 // Ехать в виде сбоку. controls: moveX — влево/вправо, moveY < −0.5 — прыжок, > 0.5 — спрыгнуть с полки.
 export function sideDrive(actor, controls, speed, dt) {
   const time = factoryClock();
+  const down = gravityDir();
   const wantJump = controls.moveY < -0.5;
   actor.dropping = controls.moveY > 0.5;
 
@@ -150,8 +158,8 @@ export function sideDrive(actor, controls, speed, dt) {
 
   actor.coyote = actor.grounded ? COYOTE : Math.max(0, (actor.coyote || 0) - dt);
   actor.jumpBuffer = wantJump ? BUFFER : Math.max(0, (actor.jumpBuffer || 0) - dt);
-  if (actor.jumpBuffer > 0 && actor.coyote > 0 && !(actor.fallVel < 0)) {
-    actor.fallVel = -JUMP_SPEED;
+  if (actor.jumpBuffer > 0 && actor.coyote > 0 && !(actor.fallVel * down < 0)) {
+    actor.fallVel = -JUMP_SPEED * down;
     actor.grounded = false;
     actor.onLift = null;
     actor.coyote = 0;
@@ -159,13 +167,14 @@ export function sideDrive(actor, controls, speed, dt) {
     actor.jumpedAt = time;
   }
 
-  actor.fallVel = Math.min(MAX_FALL, (actor.fallVel || 0) + GRAVITY * dt);
+  actor.fallVel = Math.max(-MAX_FALL, Math.min(MAX_FALL, (actor.fallVel || 0) + GRAVITY * down * dt));
   const total = actor.fallVel * dt;
   const steps = Math.max(1, Math.ceil(Math.abs(total) / (actor.radius * 0.5)));
   const step = total / steps;
   let landed = false;
   let lift = null;
-  const list = actor.fallVel > 0 && !actor.dropping ? platforms(time) : null;
+  // Полки держат только при обычной гравитации
+  const list = down === 1 && actor.fallVel > 0 && !actor.dropping ? platforms(time) : null;
   for (let index = 0; index < steps; index += 1) {
     const nextY = actor.y + step;
     if (isBlocked(actor.x, nextY, actor.radius)) {
@@ -178,7 +187,7 @@ export function sideDrive(actor, controls, speed, dt) {
         else low = middle;
       }
       actor.y += Math.sign(step) * low;
-      if (step > 0) landed = true;
+      if (Math.sign(step) === down) landed = true;
       actor.fallVel = 0;
       break;
     }
@@ -198,7 +207,7 @@ export function sideDrive(actor, controls, speed, dt) {
     actor.y = nextY;
   }
   // Стоим на полу, а под нами площадка лифта вровень с полом — она нас и повезёт
-  if (landed && !lift) {
+  if (landed && !lift && down === 1) {
     const bottom = actor.y + actor.radius;
     lift = (game.map.lifts || []).find((candidate) => actor.x > candidate.x - actor.radius * 0.3 && actor.x < candidate.x + candidate.w + actor.radius * 0.3 &&
       Math.abs(liftTop(candidate, time) - bottom) <= 3) || null;

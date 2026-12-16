@@ -222,6 +222,7 @@ Object.assign(WEAPONS, {
     description: TEXT.weapons["mender.description"],
     heals: true,
     heal: 0.5,
+    leech: 0.2, // попал во врага — свой танк чинится на столько (IDEAS, 16.12.2026)
     damage: 0.6,
     coverDamage: 0,
     magazine: 6,

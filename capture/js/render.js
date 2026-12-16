@@ -9,14 +9,16 @@ import { laserTarget } from "./combat.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
 import {
-  drawBelts, drawFactoryDecor, drawFactoryWall, drawGate, drawGorn, drawKeyCard, drawOffice, drawPipe, drawPresses, drawSlagBlob, drawWorkshop,
-  paintConcrete
+  drawBelts, drawClosingWalls, drawConsole, drawFactoryDecor, drawPistons, drawFactoryWall, drawFloorDrop, drawGate, drawGorn, drawGornLasers, drawGrinderWall, drawKeyCard, drawLava, drawOffice, drawPipe,
+  drawPresses, drawSlagBlob, drawWorkshop, floorFall, paintConcrete
 } from "./render-factory.js";
 import { PAD_RADIUS } from "./teleports.js";
 import { HILL_TOP } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
 import { drawHoloCrate, drawIslands, drawMemoryMachine, drawScreenTear, drawScrollCurtain, drawSideLedges, drawSideSpans, drawTeleports, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
 import { sideAt } from "./side.js";
+import { SIREN_CYCLE } from "./sound.js";
+import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
 import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { padState } from "./gamepad.js";
@@ -170,6 +172,11 @@ function endPixelPass() {
 
 // «Сбой»: перестановка осей — предупреждение и сама перестановка крупной надписью вверху
 function drawInvertWarning() {
+  // Финал «Завода»: скоро перевернётся гравитация
+  if (game.gravityWarn > 0) {
+    if (Math.floor(game.elapsed * 6) % 2 === 0) toonText(TEXT.render["gravityWarn"](Math.ceil(game.gravityWarn)), viewW / 2, 90 * cssUnit, 26 * cssUnit, "#7dffcf", 900);
+    return;
+  }
   if (game.invertWarn > 0) {
     if (Math.floor(game.elapsed * 6) % 2 === 0) toonText(TEXT.render["drawInvertWarning.1"](Math.ceil(game.invertWarn)), viewW / 2, 90 * cssUnit, 26 * cssUnit, "#ff6ad5", 900);
   } else if (game.inverted > 0) {
@@ -226,13 +233,40 @@ function couchMinZoom() {
   return Math.min(1, Math.max(COUCH_MIN_ZOOM, wholeMap));
 }
 
+// Сцена показывает точку (game.cameraFocus { x, y, r }, например спящего «Горна» в финале «Завода»): камера плавно
+// переезжает и отдаляется так, чтобы в кадре были и эта точка, и все танки отряда (игроки и напарники).
+const FOCUS_MIN_ZOOM = 0.45;
+let cameraPan = null;
+function focusBox() {
+  const focus = game.cameraFocus;
+  const r = focus.r || 0;
+  const squad = game.actors.filter((actor) => actor.alive && actor.team === 0 && actor.kind === "tank");
+  const xs = [focus.x - r, focus.x + r, ...squad.map((actor) => actor.x)];
+  const ys = [focus.y - r, focus.y + r, ...squad.map((actor) => actor.y)];
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return { x: (left + Math.max(...xs)) / 2, y: (top + Math.max(...ys)) / 2, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+}
+function panCamera(dt, box) {
+  if (!box) {
+    cameraPan = null;
+    return;
+  }
+  const couch = viewers().length > 1 ? framedBox() : null;
+  const from = cameraPan || couch || game.player || game.spectate || box;
+  const k = Math.min(1, dt * 2.2);
+  cameraPan = { x: from.x + (box.x - from.x) * k, y: from.y + (box.y - from.y) * k };
+}
+
 // Плавный масштаб: зовётся раз в кадр (main.js).
 export function updateCamera(dt) {
-  const box = viewers().length > 1 ? framedBox() : null;
+  const focus = game.cameraFocus && !game.split ? focusBox() : null;
+  panCamera(dt, focus);
+  const box = focus || (viewers().length > 1 ? framedBox() : null);
   let target = 1;
   if (box) {
     target = Math.min(1, viewW / (box.width + COUCH_MARGIN * 2), viewH / (box.height + COUCH_MARGIN * 2));
-    target = Math.max(couchMinZoom(), target);
+    target = Math.max(focus ? FOCUS_MIN_ZOOM : couchMinZoom(), target);
   }
   const k = Math.min(1, dt * (target < couchCamera.zoom ? 6 : 2.5));
   couchCamera.zoom += (target - couchCamera.zoom) * k;
@@ -245,25 +279,46 @@ export function leashSpan() {
   return { width: Math.max(300, viewW / zoom - COUCH_EDGE * 2), height: Math.max(300, viewH / zoom - COUCH_EDGE * 2) };
 }
 
+// Разделённый экран (game.split, туннель финала «Завода»): у каждого игрока у этого экрана своя часть —
+// двое: левая и правая половины, трое-четверо: четверти. Камера части смотрит на своего игрока.
+const SPLIT_ZOOM = 0.8;
+let activeView = null; // часть экрана, которую сейчас рисуем: { actor, x, y, w, h } в пикселях CSS
+function splitViews() {
+  if (!game.split) return null;
+  const list = viewers();
+  if (list.length < 2) return null;
+  const rows = list.length > 2 ? 2 : 1;
+  const w = viewW / 2;
+  const h = viewH / rows;
+  return list.map((actor, index) => ({ actor, x: (index % 2) * w, y: Math.floor(index / 2) * h, w, h }));
+}
+
 export function cameraView() {
   const map = game.map || { width: VIEW_WIDTH, height: VIEW_HEIGHT };
-  const zoom = couchCamera.zoom;
-  const width = viewW / zoom;
-  const height = viewH / zoom;
-  const box = viewers().length > 1 ? framedBox() : null;
-  const focus = box || game.player || game.spectate || { x: map.width / 2, y: map.height / 2 };
+  const zoom = activeView ? SPLIT_ZOOM : couchCamera.zoom;
+  const width = (activeView ? activeView.w : viewW) / zoom;
+  const height = (activeView ? activeView.h : viewH) / zoom;
+  const box = !activeView && viewers().length > 1 ? framedBox() : null;
+  const focus = activeView ? activeView.actor : cameraPan || box || game.player || game.spectate || { x: map.width / 2, y: map.height / 2 };
   const axis = (center, view, world) => view >= world
     ? (world - view) / 2
     : Math.max(0, Math.min(world - view, center - view / 2));
-  return { zoom, width, height, x: axis(focus.x, width, map.width), y: axis(focus.y, height, map.height) };
+  return {
+    zoom, width, height, x: axis(focus.x, width, map.width), y: axis(focus.y, height, map.height),
+    screenX: activeView ? activeView.x : 0, screenY: activeView ? activeView.y : 0
+  };
 }
 
 export function screenToWorld(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
+  // Разделённый экран: мышь целится в части экрана своего игрока
+  const views = splitViews();
+  activeView = (views && views.find((view) => view.actor === game.player)) || null;
   const camera = cameraView();
+  activeView = null;
   const map = game.map || { width: VIEW_WIDTH, height: VIEW_HEIGHT };
-  const x = camera.x + (clientX - rect.left) * viewW / rect.width / camera.zoom;
-  const y = camera.y + (clientY - rect.top) * viewH / rect.height / camera.zoom;
+  const x = camera.x + ((clientX - rect.left) * viewW / rect.width - camera.screenX) / camera.zoom;
+  const y = camera.y + ((clientY - rect.top) * viewH / rect.height - camera.screenY) / camera.zoom;
   return { x: Math.max(0, Math.min(map.width, x)), y: Math.max(0, Math.min(map.height, y)) };
 }
 
@@ -1601,6 +1656,7 @@ function drawOrderPoints() {
 
 function drawGround() {
   ctx.drawImage(buildGround(), 0, 0);
+  drawDebris();
   for (const effect of game.effects) {
     if (effect.type !== "scorch") continue;
     ctx.save();
@@ -1613,6 +1669,122 @@ function drawGround() {
     ctx.fill();
     ctx.restore();
   }
+}
+
+// --- Разрушаемые дома, деревья, ящики (js/breakables.js) ---
+// Случайное, но одно и то же для одного места: трещины и обломки не прыгают от кадра к кадру.
+function breakRandom(x, y, k) {
+  const value = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+// Обломки на земле: у дома — груда камней и доски, у дерева — пень и листва, у ящика — щепки.
+function drawDebris() {
+  if (game.activeLayer === UNDER || !game.debris.length) return; // обломки — на поверхности
+  const style = game.map.theme.style;
+  for (const piece of game.debris) {
+    const { x, y, w, h } = piece;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const rand = (k) => breakRandom(x, y, k);
+    ctx.save();
+    if (piece.kind === "house") {
+      ctx.fillStyle = "rgba(20,16,12,.35)";
+      ctx.beginPath();
+      ctx.ellipse(cx + 4, cy + 6, w * 0.52, h * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const stones = style === "desert" ? ["#c9a777", "#a98a5f"] : style === "winter" ? ["#8a6a4c", "#6e5139"] : ["#a08f7c", "#7d6e5f"];
+      const count = Math.round(Math.min(26, w * h / 700));
+      for (let index = 0; index < count; index += 1) {
+        const px = x + w * (0.1 + rand(index) * 0.8);
+        const py = y + h * (0.1 + rand(index + 50) * 0.8);
+        toonCircle(px, py, 5 + rand(index + 100) * 9, stones[index % 2], 2);
+      }
+      for (let index = 0; index < 4; index += 1) {
+        ctx.save();
+        ctx.translate(x + w * (0.2 + rand(index + 200) * 0.6), y + h * (0.2 + rand(index + 300) * 0.6));
+        ctx.rotate(rand(index + 400) * Math.PI);
+        toonRect(-w * 0.18, -3, w * 0.36, 6, 2, "#7a5432", 2);
+        ctx.restore();
+      }
+    } else if (piece.kind === "tree" || piece.kind === "palm") {
+      const leaf = style === "winter" ? "rgba(44,90,67,.7)" : style === "desert" ? "rgba(120,150,70,.7)" : "rgba(70,140,70,.7)";
+      ctx.fillStyle = leaf;
+      for (let index = 0; index < 12; index += 1) {
+        const angle = rand(index) * Math.PI * 2;
+        const distance = w * (0.15 + rand(index + 20) * 0.6);
+        ctx.beginPath();
+        ctx.ellipse(cx + Math.cos(angle) * distance, cy + Math.sin(angle) * distance, 4, 2.5, angle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      toonCircle(cx, cy, Math.max(5, w * 0.16), "#6b4a2c", 2);
+      ctx.strokeStyle = "rgba(240,210,160,.55)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(2, w * 0.08), 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      for (let index = 0; index < 5; index += 1) {
+        ctx.save();
+        ctx.translate(x + w * (0.1 + rand(index) * 0.8), y + h * (0.1 + rand(index + 10) * 0.8));
+        ctx.rotate(rand(index + 20) * Math.PI);
+        toonRect(-w * 0.2, -2.5, w * 0.4, 5, 1.5, "#b98a50", 1.5);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// Побитый разрушаемый: дом и ящик темнеют и трескаются, крона дерева обугливается.
+function drawWear(obstacle) {
+  if (!obstacle.breakable || obstacle.health >= obstacle.maxHealth) return;
+  const wear = 1 - obstacle.health / obstacle.maxHealth;
+  const { x, y, w, h } = obstacle;
+  ctx.save();
+  if (obstacle.kind === "tree" || obstacle.kind === "palm") {
+    ctx.globalAlpha = wear * 0.5;
+    ctx.fillStyle = "#1d150c";
+    for (let index = 0; index < 3; index += 1) {
+      ctx.beginPath();
+      ctx.arc(x + w * (0.25 + breakRandom(x, y, index) * 0.5), y + h * (0.25 + breakRandom(x, y, index + 9) * 0.5), w * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.fillStyle = "rgba(25,15,8," + (wear * 0.35).toFixed(3) + ")";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "rgba(20,10,6,.8)";
+    ctx.lineWidth = 2;
+    const cracks = Math.ceil(wear * 4);
+    for (let index = 0; index < cracks; index += 1) {
+      let px = x + w * breakRandom(x, y, index);
+      let py = y + h * breakRandom(x, y, index + 30);
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      for (let step = 0; step < 3; step += 1) {
+        px += (breakRandom(x, y, index * 7 + step) - 0.5) * w * 0.4;
+        py += (breakRandom(x, y, index * 7 + step + 60) - 0.5) * h * 0.4;
+        ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// Попали — вздрагивает 0.2 с; потом износ поверх
+function drawBreakable(obstacle, draw) {
+  const shaking = obstacle.hitAt !== undefined && game.elapsed - obstacle.hitAt < 0.2;
+  if (shaking) {
+    ctx.save();
+    ctx.translate(Math.sin(game.elapsed * 90) * 2, Math.cos(game.elapsed * 70) * 1.5);
+  }
+  draw(obstacle);
+  drawWear(obstacle);
+  if (shaking) ctx.restore();
 }
 
 // Ель в снегу сверху: звезда из ярусов хвои, на кончиках снег.
@@ -1920,7 +2092,7 @@ function drawAdobe(obstacle) {
 
 function drawCrate(obstacle) {
   const { x, y, w, h } = obstacle;
-  const ratio = obstacle.health / COVER_MAX_HEALTH;
+  const ratio = obstacle.health / (obstacle.breakable ? obstacle.maxHealth : COVER_MAX_HEALTH);
   const fill = ratio > 2 / 3 ? "#c8924f" : ratio > 1 / 3 ? "#a87a42" : "#86603a";
   ctx.fillStyle = "rgba(0,0,0,.3)";
   ctx.fillRect(x + 4, y + 6, w, h);
@@ -1972,12 +2144,18 @@ function drawWalls(camera) {
       continue;
     }
     if (obstacle.kind === "house") {
-      if (game.map.theme.style === "factory") drawWorkshop(ctx, obstacle);
-      else drawHouse(obstacle);
+      drawBreakable(obstacle, (house) => {
+        if (game.map.theme.style === "factory") drawWorkshop(ctx, house);
+        else drawHouse(house);
+      });
       continue;
     }
     if (obstacle.kind === "pipe") {
       drawPipe(ctx, obstacle);
+      continue;
+    }
+    if (obstacle.kind === "lava") {
+      drawLava(ctx, obstacle, camera, factoryClock());
       continue;
     }
     if (obstacle.kind === "gate") {
@@ -2006,7 +2184,7 @@ function drawWalls(camera) {
     }
     if (obstacle.kind === "crate") {
       if (game.map.theme.style === "sim") drawHoloCrate(ctx, obstacle, game.elapsed, (obstacle.health ?? COVER_MAX_HEALTH) / COVER_MAX_HEALTH);
-      else drawCrate(obstacle);
+      else drawBreakable(obstacle, drawCrate);
       continue;
     }
     ctx.fillStyle = "rgba(0,0,0,.3)";
@@ -2067,10 +2245,7 @@ function visibleSecretTrees(camera) {
 }
 
 function drawTrees(trees) {
-  for (const tree of trees) {
-    if (tree.kind === "palm") drawPalm(tree);
-    else drawTree(tree);
-  }
+  for (const tree of trees) drawBreakable(tree, tree.kind === "palm" ? drawPalm : drawTree);
 }
 
 // --- Флаги, точки, бонусы ---
@@ -2517,6 +2692,26 @@ function drawMortarRange(actor) {
 // Невидимка (ассасин команды, js/minibosses.js): врагу не рисуем, своим — полупрозрачный
 function drawActor(actor) {
   if (!actor.alive) return;
+  // Провал пола (финал «Завода»): танк отряда над ямой мельчает, темнеет и исчезает
+  const fall = actor.team === 0 && actor.kind === "tank" ? floorFall(game.floorDrop, actor.x, actor.y) : null;
+  if (fall !== null) {
+    if (fall >= 1) return;
+    const size = 1 - fall * 0.85;
+    ctx.save();
+    ctx.globalAlpha = 1 - fall * 0.6;
+    ctx.translate(actor.x, actor.y);
+    ctx.rotate(fall * 1.4);
+    ctx.scale(size, size);
+    ctx.translate(-actor.x, -actor.y);
+    drawActorBody(actor);
+    ctx.restore();
+    return;
+  }
+  if (actor.stunned) {
+    drawActorBody(actor);
+    drawStunStars(actor);
+    return;
+  }
   if (!actor.cloaked) return drawActorBody(actor);
   if (hiddenFromMe(actor)) return;
   ctx.save();
@@ -2532,6 +2727,10 @@ function drawActorBody(actor) {
   }
   if (actor.kind === "depot") {
     drawDepot(actor);
+    return;
+  }
+  if (actor.kind === "console") {
+    drawConsole(ctx, actor, game.elapsed);
     return;
   }
   if (actor.kind === "truck" || actor.kind === "oreTruck") {
@@ -2595,7 +2794,15 @@ function drawActorBody(actor) {
     return;
   }
   if ((actor.kind === "tank" || actor.kind === "turret") && sideAt(actor.x)) {
-    drawSideTank(actor);
+    // Гравитация вверх (финал «Завода»): танк стоит на потолке — рисуем вверх ногами
+    if (game.gravityDir === -1 && actor.kind === "tank" && !actor.flying) {
+      ctx.save();
+      ctx.translate(actor.x, actor.y);
+      ctx.scale(1, -1);
+      ctx.translate(-actor.x, -actor.y);
+      drawSideTank(actor);
+      ctx.restore();
+    } else drawSideTank(actor);
     if (actor.burnTimer > 0) drawBurning(actor);
     drawModuleState(actor);
     return;
@@ -3058,10 +3265,36 @@ function drawMines() {
   }
 }
 
+// Оглушённая машина (общий модуль «Оглушение», финал «Завода»): над ней кружат звёздочки
+function drawStunStars(actor) {
+  const top = actor.y - actor.radius - 14;
+  for (let index = 0; index < 3; index += 1) {
+    const angle = game.elapsed * 3 + index * (Math.PI * 2 / 3);
+    toonText("✦", actor.x + Math.cos(angle) * actor.radius * 0.8, top + Math.sin(angle) * 6, 15, "#ffe14a", 900);
+  }
+}
+
 // Значок модуля под своим танком: заполняется по кругу, пока модуль перезаряжается.
+// Общий модуль (module.group, «Оглушение») — крупный и с пульсирующим кольцом: его надо заметить.
 function drawModuleBadge(actor) {
   const module = MODULES[actor.moduleId];
   if (!module) return;
+  if (module.group) {
+    const x = actor.x + 40;
+    const y = actor.y + actor.radius + 18;
+    const pulse = 0.5 + 0.5 * Math.sin(game.elapsed * 6);
+    ctx.save();
+    ctx.globalAlpha = 0.5 + pulse * 0.5;
+    ctx.strokeStyle = "#ffe14a";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 19 + pulse * 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    toonCircle(x, y, 16, "#9fdcff", 3);
+    toonText(module.icon, x, y + 7, 21, "#151722", 900);
+    return;
+  }
   const x = actor.x + 34;
   const y = actor.y + actor.radius + 13;
   const ready = 1 - Math.min(1, (actor.moduleCooldown || 0) / module.cooldown);
@@ -3782,7 +4015,7 @@ function drawActorLabels() {
   }
   for (const actor of game.actors) {
     if (!actor.alive || actor.kind === "drone" || hiddenFromMe(actor)) continue;
-    const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio";
+    const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio" || actor.kind === "console";
     const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep";
     const top = building ? actor.y - actor.height / 2 : actor.kind === "keep" ? actor.y - actor.radius * 1.5 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
       : actor.kind === "queen" ? actor.y - actor.radius - 30 : actor.y - actor.radius;
@@ -3944,7 +4177,7 @@ function minimapBase(map, width, height) {
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
     g.fillStyle = obstacle.kind === "void" ? "#02040a" : obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
-      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : map.theme.style === "sim" ? "#3f86b8" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "gate" ? "#e0b532" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
+      : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : map.theme.style === "sim" ? "#3f86b8" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "lava" ? "#e0501a" : obstacle.kind === "gate" ? "#e0b532" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
         : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }
@@ -5174,21 +5407,98 @@ export function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#0b1018";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  if (!game.map || !(game.player || game.spectate)) return;
-  // Карта с подземельем (js/layers.js): рисуем только слой, где свой танк
-  if (hasUnder()) inLayer(layerOf(game.player), drawFrame);
-  else drawFrame();
+  if (game.map && (game.player || game.spectate)) {
+    // Карта с подземельем (js/layers.js): рисуем только слой, где свой танк
+    if (hasUnder()) inLayer(layerOf(game.player), drawFrame);
+    else drawFrame();
+  }
+  drawSceneFade();
+}
+
+// Стена с измельчителем: барабаны крутятся, пока game.grinderSpin > 0 (поворот копим здесь, раз в кадр)
+let grinderAngle = 0;
+let grinderClock = null;
+function turnGrinder() {
+  const now = factoryClock();
+  if (grinderClock !== null && game.grinderSpin > 0) grinderAngle += Math.min(0.1, Math.max(0, now - grinderClock)) * 7 * game.grinderSpin;
+  grinderClock = now;
+}
+
+// Нижний край стены: у гостя приходит из снимков раз в несколько кадров — сглаживаем
+let shownGrinder = null;
+function grinderLine() {
+  const target = game.scrollY;
+  if (shownGrinder == null || Math.abs(target - shownGrinder) > 400) shownGrinder = target;
+  else shownGrinder += (target - shownGrinder) * 0.2;
+  return shownGrinder;
+}
+
+// Переход между сценами миссии: экран затухает в чёрный или белый (campaign.js, game.fade)
+const FADE_COLORS = { black: "#000000", white: "#ffffff" };
+function drawSceneFade() {
+  if (!game.fade || game.fade.alpha <= 0) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = Math.min(1, game.fade.alpha);
+  ctx.fillStyle = FADE_COLORS[game.fade.color] || FADE_COLORS.black;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalAlpha = 1;
 }
 
 function drawFrame() {
-  const under = game.activeLayer === UNDER;
+  if (game.scrollY != null) turnGrinder();
+  const views = splitViews();
+  if (views) {
+    drawSplit(views);
+    return;
+  }
   const camera = cameraView();
   const shakeX = (Math.random() * 2 - 1) * game.shake;
   const shakeY = (Math.random() * 2 - 1) * game.shake;
+  const pixel = drawWorld(camera, shakeX, shakeY);
+  drawHud(camera, pixel);
+}
+
+// Разделённый экран: мир — в каждую часть, поверх — рамки цвета игроков, полоска босса и отсчёты возрождения
+function drawSplit(views) {
+  const shakeX = (Math.random() * 2 - 1) * game.shake;
+  const shakeY = (Math.random() * 2 - 1) * game.shake;
+  for (const view of views) {
+    activeView = view;
+    const camera = cameraView();
+    ctx.save();
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    ctx.beginPath();
+    ctx.rect(view.x, view.y, view.w, view.h);
+    ctx.clip();
+    ctx.fillStyle = "#0b1018";
+    ctx.fillRect(view.x, view.y, view.w, view.h);
+    drawWorld(camera, shakeX, shakeY);
+    ctx.restore();
+  }
+  activeView = null;
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  for (const view of views) {
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.strokeRect(view.x, view.y, view.w, view.h);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = playerColor(view.actor);
+    ctx.strokeRect(view.x + 4, view.y + 4, view.w - 8, view.h - 8);
+  }
+  drawBossBar();
+  const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));
+  if (game.phase === "running" && waiting.length) drawCouchRespawns(waiting);
+}
+
+function drawWorld(camera, shakeX, shakeY) {
+  const under = game.activeLayer === UNDER;
   // «8 бит» (map.pixel — доля разрешения): мир — в маленький холст, потом палитра и растяжка без сглаживания
   const pixel = game.map.pixel ? beginPixelPass(game.map.pixel) : null;
   const scale = pixelRatio * camera.zoom;
-  ctx.setTransform(scale, 0, 0, scale, -scale * camera.x + shakeX * pixelRatio, -scale * camera.y + shakeY * pixelRatio);
+  // Разделённый экран: часть сдвинута от левого верхнего угла (camera.screenX/Y)
+  const offsetX = camera.screenX * pixelRatio + shakeX * pixelRatio;
+  const offsetY = camera.screenY * pixelRatio + shakeY * pixelRatio;
+  ctx.setTransform(scale, 0, 0, scale, offsetX - scale * camera.x, offsetY - scale * camera.y);
 
   if (under) drawUnderGround();
   else drawGround();
@@ -5198,6 +5508,7 @@ function drawFrame() {
   // Острова «Памяти»: пустота поверх пола и сбоев
   if (game.map.islands) drawIslands(ctx, game.map, camera, factoryClock());
   if (!under) drawZones();
+  if (game.floorDrop) drawFloorDrop(ctx, game.floorDrop);
   drawOrderPoints();
   if (game.teleports.length && !under) drawTeleports(ctx, game.teleports, factoryClock(), PAD_RADIUS);
   if (game.glitchTiles.length) drawGlitchTiles(ctx, game.glitchTiles, factoryClock());
@@ -5234,6 +5545,10 @@ function drawFrame() {
   drawDecoys();
   // Плиты прессов опускаются на танки — поверх них
   if (game.map.presses) drawPresses(ctx, game.map, camera, factoryClock());
+  if (game.map.pistons) {
+    drawPistons(ctx, game.map.pistons, camera, (piston, index) => pistonState(piston, game.pistonStarts[index]), pistonHeadBottom, PISTON_HEAD);
+  }
+  if (game.closingWalls > 0 && game.map.room) drawClosingWalls(ctx, game.map.room, game.closingWalls);
   drawCompanion();
   if (game.map.islands) {
     // Лес из воспоминаний — выцветший
@@ -5246,7 +5561,9 @@ function drawFrame() {
   drawSmoke();
   for (const actor of game.actors) if (flying(actor)) drawActor(actor);
   drawEffects();
+  if (game.lasers.length) drawGornLasers(ctx, game.lasers, factoryClock());
   if (game.scrollX != null) drawScrollCurtain(ctx, scrollLine(), camera, factoryClock());
+  if (game.scrollY != null) drawGrinderWall(ctx, grinderLine(), camera, grinderAngle, game.grinderSpin);
   if ((festive() || game.map.lamps) && !under) drawGarlands(camera); // летней ночью — только плафоны фонарей
   drawNight(camera);
   drawBulbs();
@@ -5255,10 +5572,27 @@ function drawFrame() {
     endPixelPass(pixel);
     // Имена и полоски брони — уже в полном разрешении, иначе не прочесть
     const fullScale = pixelRatio * camera.zoom;
-    ctx.setTransform(fullScale, 0, 0, fullScale, -fullScale * camera.x + shakeX * pixelRatio, -fullScale * camera.y + shakeY * pixelRatio);
+    ctx.setTransform(fullScale, 0, 0, fullScale, offsetX - fullScale * camera.x, offsetY - fullScale * camera.y);
   }
   drawActorLabels();
+  if (game.alarm) drawAlarmLight(camera);
+  return pixel;
+}
 
+// Тревога (финал «Завода»): основной свет приглушён, всё заливает мигающий красный — в такт с сиреной (SIREN_CYCLE).
+// Рисуется по видимой части мира, поэтому в разделённом экране — в каждой части.
+function drawAlarmLight(camera) {
+  const pulse = 0.5 - 0.5 * Math.cos((game.elapsed / SIREN_CYCLE) * Math.PI * 2);
+  ctx.save();
+  ctx.fillStyle = "rgba(4,6,14,.42)";
+  ctx.fillRect(camera.x - 20, camera.y - 20, camera.width + 40, camera.height + 40);
+  ctx.fillStyle = "rgba(255,30,24," + (0.06 + pulse * 0.2).toFixed(3) + ")";
+  ctx.fillRect(camera.x - 20, camera.y - 20, camera.width + 40, camera.height + 40);
+  ctx.restore();
+}
+
+// Всё поверх мира: подсказки, мини-карта, полоска босса, отсчёт возрождения
+function drawHud(camera, pixel) {
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   if (pixel) drawScanlines();
   drawInvertWarning();

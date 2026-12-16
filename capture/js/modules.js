@@ -129,6 +129,17 @@ export const MODULES = {
 
 export const MODULE_IDS = Object.keys(MODULES);
 
+// «Оглушение» — общий модуль финала «Завода» (campaign.js, цель gornCore). В меню его нет (добавлен после
+// MODULE_IDS): Гайка ставит его всем игрокам перед третьей волной. Нажатие ловит цель миссии — сработает,
+// когда нажали все; сам модуль ничего не делает. group — значок крупнее.
+MODULES.groupStun = {
+  label: TEXT.modules["MODULES.groupStun.label"],
+  icon: "✺",
+  description: TEXT.modules["MODULES.groupStun.description"],
+  cooldown: 12, // столько заряжается, прежде чем его можно применить (значок заполняется)
+  group: true
+};
+
 export function moduleOf(actor) {
   return MODULES[actor.moduleId] || null;
 }
@@ -364,12 +375,12 @@ export function startJump(actor, module = MODULES.jump, local = false) {
   if (!local) playSound("jump", actor);
 }
 
-// Над чем танк пролетает: вода (низкое) и ящики (разрушаемое). Стены, дома и край карты — нет.
+// Над чем танк пролетает: вода (низкое) и ящики (разрушаемое низкое). Стены, дома, деревья и край карты — нет.
 function jumpBlocked(x, y, radius) {
   const map = game.map;
   if (x - radius < 0 || x + radius > map.width || y - radius < 0 || y + radius > map.height) return true;
   for (const obstacle of game.obstacles) {
-    if (obstacle.low || obstacle.destructible) continue;
+    if (obstacle.low || (obstacle.destructible && !obstacle.tall)) continue;
     const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.w));
     const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
     const dx = x - nearestX;

@@ -48,6 +48,12 @@ export function setupGorn(gorn, spec, tools) {
   game.obstacleVersion += 1;
   gorn.x = spec.x;
   gorn.y = spec.y;
+  // Спящий «Горн» (подъезд в новом финале): стоит под закрытыми заслонками и ничего не делает
+  if (spec.dormant) gorn.controller = dormantController;
+}
+
+function dormantController(gorn) {
+  Object.assign(gorn.controls, { fire: false, reload: false, moveX: 0, moveY: 0 });
 }
 
 function summon(gorn, late) {
