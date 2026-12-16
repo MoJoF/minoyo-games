@@ -32,7 +32,11 @@ const SEND_EVERY = 0.05; // снимок — 20 раз в секунду
 const COLD_EVERY = 0.1; // остальное — не чаще 10 раз в секунду
 const CONTROLS_EVERY = 0.05;
 const CONTROLS_KEEPALIVE = 1;
-const INTERP_DELAY = 110; // мс: чужие танки рисуем чуть в прошлом, между двумя снимками
+const INTERP_DELAY = 110; // мс: чужие танки рисуем чуть в прошлом, между двумя снимками (начальная)
+const INTERP_MIN = 80; // мс: пределы, в которых задержка подстраивается под разброс сети
+const INTERP_MAX = 300;
+const SAMPLES_KEEP = 10; // снимков на танк: хватает, даже если сеть привезла их пачкой
+const SMOOTH_TIME = 0.1; // с: за столько поправка своего танка тает на экране (вместо рывка)
 const SNAP_DISTANCE = 160; // свой танк разошёлся с хостом сильнее — переносим сразу
 const HISTORY_MS = 3000; // столько помним, где был свой танк, — чтобы сверяться с хостом «в тот же миг»
 const CORRECT_MOVING = 0.15; // доля настоящего расхождения, которую убираем за один снимок
@@ -408,6 +412,15 @@ const guest = {
   sentAt: new Map(), // номер пульта → когда отправлен
   history: [], // где был свой танк: { t, x, y }
   ownHost: null, // позиция своего танка в последнем снимке хоста
+  // Поправка своего танка: в игре он переносится сразу, а на экране (и камера) — плавно.
+  // smoothX/Y — сколько ещё «не доехала» картинка; тает за SMOOTH_TIME.
+  smoothX: 0,
+  smoothY: 0,
+  // Часы хоста: снимки ставим на шкалу хоста, а не по времени прихода — сеть привозит их неровно.
+  // clockOffset — мс между нашими часами и часами хоста (по самым быстрым снимкам).
+  clockOffset: null,
+  lateness: 0, // мс: насколько снимки опаздывают против самых быстрых (разброс сети), медленно забываем
+  delay: INTERP_DELAY, // мс: на сколько в прошлом рисуем чужие танки — чтобы между снимками всегда было что вести
   stalled: false,
   cold: null
 };
@@ -426,9 +439,17 @@ export function guestBegin(mode) {
   guest.localHeld = new Map();
   guest.history = [];
   guest.ownHost = null;
+  guest.smoothX = 0;
+  guest.smoothY = 0;
+  guest.clockOffset = null;
+  guest.lateness = 0;
+  guest.delay = INTERP_DELAY;
   guest.stalled = false;
   guest.cold = null;
   // Карта и препятствия уже построены так же, как у хоста; танки придут из снимков.
+  // Пока состав не пришёл, камера смотрит на старт — иначе экран чёрный (render.draw без танка не рисует).
+  const start = game.player || { x: game.map ? game.map.width / 2 : 0, y: game.map ? game.map.height / 2 : 0 };
+  game.spectate = { x: start.x, y: start.y };
   game.actors = [];
   game.player = null;
   game.locals = [];
@@ -507,6 +528,19 @@ function decodeHot(bytes) {
   // Часы хоста (по ним идут прессы завода): большой разрыв — сразу, мелкий — плавно, без рывков.
   const clockGap = game.netClock == null ? Infinity : hostTime - game.netClock;
   game.netClock = Math.abs(clockGap) > 0.5 ? hostTime : game.netClock + clockGap * 0.1;
+  // Шкала для плавного движения чужих танков: время снимка у хоста. Смещение часов берём по самому
+  // быстрому снимку (у него задержка сети меньше всех) и медленно отпускаем вверх — если хост стал
+  // отставать (его кадры тормозят) или сеть стала медленнее.
+  const hostMs = hostTime * 1000;
+  const offset = now - hostMs;
+  if (guest.clockOffset === null || Math.abs(offset - guest.clockOffset) > 1000) {
+    // Начало боя, новая миссия у хоста (его часы пошли с нуля) или долгий обрыв — шкала заново
+    guest.clockOffset = offset;
+    for (const actor of guest.byId.values()) actor.samples = [];
+  } else if (offset < guest.clockOffset) guest.clockOffset = offset;
+  else guest.clockOffset += (offset - guest.clockOffset) * 0.01;
+  // Разброс сети: самое большое недавнее опоздание; забывается примерно за 10 с
+  guest.lateness = Math.max(offset - guest.clockOffset, guest.lateness * 0.995);
   const count = view.getUint16(at); at += 2;
   guest.ownHost = null;
   for (let index = 0; index < count; index += 1) {
@@ -530,8 +564,8 @@ function decodeHot(bytes) {
     const alive = Boolean(flags & 1);
     if (mine) personalFeedback(actor, health, alive, reload);
     if (!alive || !actor.alive) actor.samples = [];
-    actor.samples.push({ t: now, x, y, aim });
-    if (actor.samples.length > 4) actor.samples.shift();
+    actor.samples.push({ t: hostMs, x, y, aim });
+    if (actor.samples.length > SAMPLES_KEEP) actor.samples.shift();
     if (mine && alive) {
       // Свой танк едет по предсказанию; сверим его с хостом, когда прочтём хвост снимка.
       if (!actor.alive) {
@@ -540,11 +574,13 @@ function decodeHot(bytes) {
         actor.renderX = x;
         actor.renderY = y;
         guest.history = [];
+        clearSmoothing();
       } else if (moduleState & 8) {
         // Гарпун тянет — ведёт хост, предсказывать нечего
         actor.x = x;
         actor.y = y;
         guest.history = [];
+        clearSmoothing();
       } else {
         guest.ownHost = { x, y };
       }
@@ -868,10 +904,10 @@ function reconcileOwn(hostPos, ack, now) {
       me.renderX = hostPos.x;
       me.renderY = hostPos.y;
       guest.history = [];
+      clearSmoothing();
     } else {
       const pull = moving ? 0.04 : 0.25;
-      me.x += (hostPos.x - me.x) * pull;
-      me.y += (hostPos.y - me.y) * pull;
+      shiftOwn(me, (hostPos.x - me.x) * pull, (hostPos.y - me.y) * pull);
     }
     return;
   }
@@ -884,12 +920,58 @@ function reconcileOwn(hostPos, ack, now) {
   const share = error > TELEPORT_DISTANCE ? 1 : error > SNAP_DISTANCE ? CORRECT_FAR : moving ? CORRECT_MOVING : CORRECT_STILL;
   const shiftX = errorX * share;
   const shiftY = errorY * share;
-  me.x += shiftX;
-  me.y += shiftY;
+  if (share === 1) {
+    me.x += shiftX;
+    me.y += shiftY;
+    clearSmoothing();
+  } else shiftOwn(me, shiftX, shiftY);
   // Прошлое сдвигаем вместе с танком, чтобы следующий снимок не исправлял то же самое ещё раз.
   for (const point of guest.history) {
     point.x += shiftX;
     point.y += shiftY;
+  }
+}
+
+// Поправка своего танка: в игре — сразу, на экране — плавно (картинка догоняет за SMOOTH_TIME).
+// Иначе каждый снимок хоста (20 раз в секунду) дёргал бы танк, а с ним и камеру — весь экран дрожит.
+function shiftOwn(me, shiftX, shiftY) {
+  me.x += shiftX;
+  me.y += shiftY;
+  guest.smoothX -= shiftX;
+  guest.smoothY -= shiftY;
+  // Совсем большое расхождение не тянем по экрану долго
+  const left = Math.hypot(guest.smoothX, guest.smoothY);
+  if (left > SNAP_DISTANCE) {
+    guest.smoothX *= SNAP_DISTANCE / left;
+    guest.smoothY *= SNAP_DISTANCE / left;
+  }
+}
+
+function clearSmoothing() {
+  guest.smoothX = 0;
+  guest.smoothY = 0;
+}
+
+// Насколько картинка своего танка сейчас отстаёт от его позиции в игре (для замеров плавности).
+export function ownDrawOffset() {
+  return { x: guest.smoothX, y: guest.smoothY };
+}
+
+// main.js: рисуем кадр со сглаженным своим танком (и камерой при нём), потом возвращаем настоящую позицию.
+export function withOwnSmoothing(draw) {
+  const me = session.role === "guest" ? game.player : null;
+  if (!me || (!guest.smoothX && !guest.smoothY)) {
+    draw();
+    return;
+  }
+  const { smoothX, smoothY } = guest;
+  me.x += smoothX;
+  me.y += smoothY;
+  try {
+    draw();
+  } finally {
+    me.x -= smoothX;
+    me.y -= smoothY;
   }
 }
 
@@ -1035,7 +1117,16 @@ export function updateGuest(dt, controls) {
   }
   // Своего танка ещё нет (состав не пришёл) — слать нечего.
   if (game.phase === "running" && me) sendControls(controls, dt);
-  const renderTime = performance.now() - INTERP_DELAY;
+  // Поправка своего танка тает на экране
+  const fade = Math.exp(-dt / SMOOTH_TIME);
+  guest.smoothX *= fade;
+  guest.smoothY *= fade;
+  if (Math.abs(guest.smoothX) < 0.05 && Math.abs(guest.smoothY) < 0.05) clearSmoothing();
+  // Чужие танки — на шкале хоста, чуть в прошлом
+  // Задержка = шаг снимков + разброс сети: тогда следующий снимок почти всегда уже пришёл
+  const wanted = clamp(SEND_EVERY * 1000 + 15 + guest.lateness, INTERP_MIN, INTERP_MAX);
+  guest.delay += (wanted - guest.delay) * Math.min(1, dt * (wanted > guest.delay ? 4 : 0.5));
+  const renderTime = guest.clockOffset === null ? 0 : performance.now() - guest.clockOffset - guest.delay;
   for (const actor of game.actors) {
     if (actor !== me) interpolate(actor, renderTime);
     if (actor.hitFlash > 0) actor.hitFlash = Math.max(0, actor.hitFlash - dt);

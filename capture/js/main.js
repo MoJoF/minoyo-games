@@ -414,7 +414,7 @@ function frame(timestamp) {
     updateDemo(dt);
   }
   if (netplay.isNetHost()) netplay.hostTick(dt);
-  updateTankVisuals(dt);
+  netplay.withOwnSmoothing(() => updateTankVisuals(dt));
   updateCamera(dt);
   hudTimer += dt;
   if (hudTimer > 0.15) {
@@ -423,7 +423,7 @@ function frame(timestamp) {
   }
   document.body.classList.toggle("in-match", game.phase === "running" || game.phase === "paused");
   updateMusic();
-  draw();
+  netplay.withOwnSmoothing(draw);
   requestAnimationFrame(frame);
 }
 

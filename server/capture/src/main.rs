@@ -43,6 +43,7 @@ use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use axum::serve::ListenerExt;
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -355,7 +356,16 @@ async fn main() {
         .with_state(app);
 
     info!("слушаю ws://{addr}/ws");
-    let listener = tokio::net::TcpListener::bind(addr).await.expect("порт занят или недоступен");
+    // TCP_NODELAY: снимки боя — мелкие кадры 20 раз в секунду; без него система копит их
+    // (алгоритм Нейгла) и отдаёт пачками — у гостей рывки и микрофризы.
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("порт занят или недоступен")
+        .tap_io(|tcp| {
+            if let Err(err) = tcp.set_nodelay(true) {
+                warn!("не удалось включить TCP_NODELAY: {err}");
+            }
+        });
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_signal())
         .await
