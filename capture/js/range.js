@@ -10,6 +10,7 @@ import { MODULES, MODULE_IDS, resetModule } from "./modules.js";
 import { ALL_WEAPON_IDS, WEAPONS } from "./weapons.js";
 import { announce, renderScoreboard, setStatus, updateHud } from "./ui.js";
 import { playSound } from "./sound.js";
+import { TEXT } from "./texts.js";
 
 const RESPAWN = 1.5;
 const DPS_WINDOW = 10;
@@ -17,7 +18,7 @@ const PLAYER_START = { x: 300, y: 760 };
 
 const RANGE_MAP = {
   id: "range",
-  label: "Полигон",
+  label: TEXT.range["RANGE_MAP.label"],
   width: 2400,
   height: 1500,
   theme: { ground: "#26352b", tileLight: "rgba(220,235,190,.035)", tileDark: "rgba(0,0,0,.04)", border: "rgba(220,235,190,.16)" },
@@ -43,28 +44,28 @@ const RANGE_MAP = {
 
 // Мишени: где стоят и как двигаются (patrol — туда-обратно по x).
 const TARGETS = [
-  { name: "Тир 300", x: 600, y: 330 },
-  { name: "Тир 500", x: 800, y: 330 },
-  { name: "Тир 700", x: 1000, y: 330 },
-  { name: "Толпа", x: 830, y: 760 },
-  { name: "Толпа", x: 880, y: 715 },
-  { name: "Толпа", x: 880, y: 805 },
-  { name: "Толпа", x: 930, y: 760 },
-  { name: "За стеной", x: 1460, y: 290 },
-  { name: "За стеной", x: 1460, y: 470 },
-  { name: "За ящиками", x: 1695, y: 800 },
-  { name: "За углом", x: 1890, y: 1380 },
-  { name: "Бегун", x: 500, y: 1150, hull: "light", patrol: [380, 1050] },
-  { name: "Бегун", x: 900, y: 1350, hull: "medium", patrol: [300, 1100] }
+  { name: TEXT.range["TARGETS[0].name"], x: 600, y: 330 },
+  { name: TEXT.range["TARGETS[1].name"], x: 800, y: 330 },
+  { name: TEXT.range["TARGETS[2].name"], x: 1000, y: 330 },
+  { name: TEXT.range["TARGETS[3].name"], x: 830, y: 760 },
+  { name: TEXT.range["TARGETS[4].name"], x: 880, y: 715 },
+  { name: TEXT.range["TARGETS[5].name"], x: 880, y: 805 },
+  { name: TEXT.range["TARGETS[6].name"], x: 930, y: 760 },
+  { name: TEXT.range["TARGETS[7].name"], x: 1460, y: 290 },
+  { name: TEXT.range["TARGETS[8].name"], x: 1460, y: 470 },
+  { name: TEXT.range["TARGETS[9].name"], x: 1695, y: 800 },
+  { name: TEXT.range["TARGETS[10].name"], x: 1890, y: 1380 },
+  { name: TEXT.range["TARGETS[11].name"], x: 500, y: 1150, hull: "light", patrol: [380, 1050] },
+  { name: TEXT.range["TARGETS[12].name"], x: 900, y: 1350, hull: "medium", patrol: [300, 1100] }
 ];
 
 const SIGNS = [
-  { label: "ТИР", x: 300, y: 240 },
-  { label: "ТОЛПА", x: 880, y: 600 },
-  { label: "ЗА СТЕНОЙ", x: 1460, y: 160 },
-  { label: "ЯЩИКИ", x: 1695, y: 640 },
-  { label: "РИКОШЕТ ЗА УГОЛ", x: 1600, y: 1130 },
-  { label: "БЕГУНЫ", x: 700, y: 1060 }
+  { label: TEXT.range["SIGNS[0].label"], x: 300, y: 240 },
+  { label: TEXT.range["SIGNS[1].label"], x: 880, y: 600 },
+  { label: TEXT.range["SIGNS[2].label"], x: 1460, y: 160 },
+  { label: TEXT.range["SIGNS[3].label"], x: 1695, y: 640 },
+  { label: TEXT.range["SIGNS[4].label"], x: 1600, y: 1130 },
+  { label: TEXT.range["SIGNS[5].label"], x: 700, y: 1060 }
 ];
 
 const range = {
@@ -100,7 +101,7 @@ function idleController(actor) {
 
 const RANGE_MODE = {
   id: "range",
-  label: "Полигон",
+  label: TEXT.range["RANGE_MODE.label"],
   teamBased: false,
   dropFlagOnHit: false,
   usesGuardian: false,
@@ -134,9 +135,9 @@ const RANGE_MODE = {
     // Пока стреляем меньше 10 с — делим на время с первого попадания (не меньше секунды)
     const span = range.hits.length ? Math.max(1, Math.min(DPS_WINDOW, now - range.hits[0].t)) : DPS_WINDOW;
     return [
-      { text: (range.weaponIndex + 1) + " · " + weapon.label + (weapon.experimental ? " (прототип)" : ""), color: "#ffd15f" },
-      { text: "Урон/с: " + (recent / span).toFixed(2), color: "#ff8a5c" },
-      { text: "Всего: " + range.total.toFixed(1) + " · подбито " + range.kills, color: "#6ee59f" }
+      { text: (range.weaponIndex + 1) + " · " + weapon.label + (weapon.experimental ? TEXT.range["hudChips.hudChips[0].text"] : ""), color: "#ffd15f" },
+      { text: TEXT.range["hudChips.hudChips[1].text"]((recent / span).toFixed(2)), color: "#ff8a5c" },
+      { text: TEXT.range["hudChips.hudChips[2].text"](range.total.toFixed(1), range.kills), color: "#6ee59f" }
     ];
   }
 };
@@ -157,7 +158,7 @@ export function startRange(settings) {
   game.map = RANGE_MAP;
   game.teams = [
     { index: 0, name: settings.name, palette: PALETTE[0] },
-    { index: 1, name: "Мишени", palette: PALETTE[1] }
+    { index: 1, name: TEXT.range["startRange[1].name"], palette: PALETTE[1] }
   ];
   game.scores = [0, 0];
   const player = createActor({
@@ -199,7 +200,7 @@ export function startRange(settings) {
   showPanel();
   renderScoreboard();
   setStatus("");
-  announce("Полигон: стреляй по мишеням, пушки — 1–0");
+  announce(TEXT.range["startRange.1"]);
   updateHud();
 }
 
@@ -252,7 +253,7 @@ function resetTargets() {
   buildObstacles();
   game.bullets = [];
   resetStats();
-  announce("Мишени и ящики восстановлены");
+  announce(TEXT.range["resetTargets.1"]);
 }
 
 // --- Панель пушек ---
@@ -273,7 +274,7 @@ function renderPanel() {
   if (!panel) return;
   const title = document.createElement("div");
   title.className = "range-title";
-  title.textContent = "Полигон · пушки";
+  title.textContent = TEXT.range["renderPanel.1"];
   const list = document.createElement("div");
   list.className = "range-weapons";
   ALL_WEAPON_IDS.forEach((id, index) => {
@@ -297,7 +298,7 @@ function renderPanel() {
     button.type = "button";
     button.className = "range-weapon" + (id === range.moduleId ? " active" : "");
     button.textContent = module.icon + " " + module.label;
-    button.title = module.description + " Пробел — включить.";
+    button.title = TEXT.range["renderPanel.2"](module.description);
     button.addEventListener("click", (event) => {
       event.currentTarget.blur();
       selectModule(id);
@@ -313,14 +314,14 @@ function renderPanel() {
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "range-weapon";
-  reset.textContent = "↺ Мишени (T)";
+  reset.textContent = TEXT.range["renderPanel.3"];
   reset.addEventListener("click", (event) => {
     event.currentTarget.blur();
     resetTargets();
   });
   const hint = document.createElement("span");
   hint.className = "range-hint";
-  hint.textContent = "1–0 — пушка · Q/E — соседняя · Пробел — модуль · Esc — выход";
+  hint.textContent = TEXT.range["renderPanel.4"];
   tools.append(reset, hint);
   panel.replaceChildren(title, list, modules, about, tools);
 }

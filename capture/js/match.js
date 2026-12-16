@@ -13,8 +13,10 @@ import { playSound } from "./sound.js";
 import { announce, setStatus, showResult, updateHud, renderScoreboard } from "./ui.js";
 import { couchHumans, keepTogether, localControls, screenGroups } from "./couch.js";
 import { leashSpan } from "./render.js";
+import { TEXT } from "./texts.js";
+import { cycleRecipient, issueOrder } from "./orders.js";
 
-export const BOT_NAMES = ["Гром", "Искра", "Бульдог", "Комета", "Ёжик", "Шторм", "Пиксель", "Тайфун", "Барсик", "Ракета", "Сова", "Кнопка"];
+export const BOT_NAMES = [TEXT.match["BOT_NAMES[0]"], TEXT.cast.iskra, TEXT.match["BOT_NAMES[2]"], TEXT.match["BOT_NAMES[3]"], TEXT.match["BOT_NAMES[4]"], TEXT.match["BOT_NAMES[5]"], TEXT.match["BOT_NAMES[6]"], TEXT.match["BOT_NAMES[7]"], TEXT.match["BOT_NAMES[8]"], TEXT.match["BOT_NAMES[9]"], TEXT.match["BOT_NAMES[10]"], TEXT.match["BOT_NAMES[11]"]];
 
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -57,6 +59,43 @@ export function createActor({ id, name, isBot, team, paletteIndex, hullId, weapo
     path: [], pathTarget: null, pathTimer: 0,
     hullAngle: 0, hullTarget: 0, trackPhase: 0, renderX: 0, renderY: 0, renderHealth: hull.health
   };
+}
+
+// Сменить снаряжение посреди боя (пауза → «Снаряжение»; гость — через хоста). Корпус: здоровье — та же доля
+// от нового запаса. Пушка: магазин пустой и сразу перезарядка — смена не даёт полный магазин бесплатно
+// (пулемёт перезарядки не знает — нагрев остаётся прежним).
+// Модуль: ждёт отката, как будто его только что включили. Возвращает true, если что-то поменялось.
+export function applyLoadout(actor, { hull, weapon, module } = {}) {
+  if (!actor || actor.kind !== "tank") return false;
+  let changed = false;
+  if (HULLS[hull] && hull !== actor.hullId) {
+    const spec = HULLS[hull];
+    const share = actor.maxHealth > 0 ? actor.health / actor.maxHealth : 1;
+    actor.hullId = hull;
+    actor.radius = spec.radius;
+    actor.scale = spec.radius / 20;
+    actor.baseSpeed = spec.speed;
+    actor.maxHealth = spec.health;
+    actor.health = actor.alive ? Math.max(0.1, spec.health * share) : actor.health;
+    actor.renderHealth = actor.health;
+    changed = true;
+  }
+  if (WEAPONS[weapon] && weapon !== actor.weaponId) {
+    actor.weaponId = weapon;
+    // Пулемёт без ленты — сразу готов, но стволы стоят (раскрутка); остальные — с пустым магазином
+    actor.ammo = WEAPONS[weapon].heat ? WEAPONS[weapon].magazine : 0;
+    actor.reloadTimer = WEAPONS[weapon].reload;
+    actor.spin = 0;
+    actor.chargeTimer = 0;
+    actor.shotTimer = Math.max(actor.shotTimer || 0, 0.3);
+    changed = true;
+  }
+  if (MODULES[module] && module !== actor.moduleId) {
+    actor.moduleId = module;
+    actor.moduleCooldown = Math.max(actor.moduleCooldown || 0, MODULES[module].cooldown || 0);
+    changed = true;
+  }
+  return changed;
 }
 
 // Номер бота внутри команды (игрок считается первым): по нему боты делят роли и точки.
@@ -207,11 +246,19 @@ export function startMatch(settings) {
   game.phase = "running";
   renderScoreboard();
   setStatus("");
-  announce(modeDef.label + " · " + map.label + " · до " + modeDef.scoreLimit + " " + goalWord(modeDef.id, modeDef.scoreLimit));
+  announce(TEXT.match["startMatch.1"](modeDef.label, map.label, modeDef.scoreLimit, goalWord(modeDef.id, modeDef.scoreLimit)));
   updateHud();
 }
 
 let lastTickSecond = -1;
+
+// Приказ или смена адресата из пульта игрока (одноразовые поля пульта сразу гасим)
+export function handleOrders(actor, controls) {
+  if (controls.orderPick) cycleRecipient(actor);
+  if (controls.order && controls.orderPoint) issueOrder(actor, controls.order, controls.orderPoint);
+  controls.order = null;
+  controls.orderPick = false;
+}
 
 export function updateMatch(dt, playerControls) {
   if (game.phase !== "running" && !game.demo) return;
@@ -230,6 +277,10 @@ export function updateMatch(dt, playerControls) {
   const { actors, modeDef } = game;
   if (game.player) Object.assign(game.player.controls, playerControls);
   for (const actor of game.locals) Object.assign(actor.controls, localControls(actor));
+  // Приказы ботам от игроков у этого экрана (гостей — в netplay.js)
+  if (game.modeDef.id !== "range" && !game.demo) {
+    for (const actor of [game.player, ...game.locals]) if (actor) handleOrders(actor, actor.controls);
+  }
   for (const actor of actors) updateActorTimers(actor, dt);
   for (const actor of actors) {
     // Дрон под глушилкой: висит и не стреляет

@@ -2,11 +2,11 @@
 // Миссия собирается в «режим» (как режимы в modes.js), поэтому бой, боты и отрисовка остаются общими.
 import { COVER_MAX_HEALTH, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
-import { MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
+import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
 import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js";
-import { placeMine } from "./modules.js";
+import { hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
   createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
@@ -25,6 +25,7 @@ import { setupGorn } from "./gorn.js";
 import { settleOnGround, sideAt } from "./side.js";
 import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js";
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
+import { TEXT } from "./texts.js";
 
 const PROGRESS_KEY = "capture.campaign";
 const PLAYER_RESPAWN = 3;
@@ -57,51 +58,51 @@ export function partyOf(settings) {
 // Враги кампании: корпус и пушка как у игрока, плюс особые свойства.
 export const ENEMY_TYPES = {
   // module — модуль врага (см. js/modules.js): разведчики рвутся рывком, громилы прикрываются щитом…
-  scout: { name: "Разведчик", hull: "light", weapon: "tweens", module: "dash" },
-  trooper: { name: "Стрелок", hull: "medium", weapon: "smoke" },
-  sniper: { name: "Снайпер", hull: "light", weapon: "railgun", module: "mine" },
-  heavy: { name: "Громила", hull: "heavy", weapon: "smoke", health: 8, module: "shield" },
-  turret: { name: "Турель", hull: "heavy", weapon: "smoke", health: 6, turret: true, palette: 5 },
+  scout: { name: TEXT.campaign["ENEMY_TYPES.scout.name"], hull: "light", weapon: "tweens", module: "dash" },
+  trooper: { name: TEXT.campaign["ENEMY_TYPES.trooper.name"], hull: "medium", weapon: "smoke" },
+  sniper: { name: TEXT.campaign["ENEMY_TYPES.sniper.name"], hull: "light", weapon: "railgun", module: "mine" },
+  heavy: { name: TEXT.campaign["ENEMY_TYPES.heavy.name"], hull: "heavy", weapon: "smoke", health: 8, module: "shield" },
+  turret: { name: TEXT.campaign["ENEMY_TYPES.turret.name"], hull: "heavy", weapon: "smoke", health: 6, turret: true, palette: 5 },
   // С новыми пушками (ROADMAP, п. 2): у каждого своя угроза, которую видно заранее.
-  shotgun: { name: "Дробовик", hull: "medium", weapon: "scatter", module: "mine" },          // засада вплотную, издалека слаб
-  mortar: { name: "Мортирщик", hull: "medium", weapon: "mortar" },           // бьёт навесом из-за стен, метка падения
-  torcher: { name: "Поджигатель", hull: "light", weapon: "torch", health: 4, module: "dash" }, // быстрый, жжёт вблизи
-  tesla: { name: "Разрядник", hull: "medium", weapon: "tesla", module: "shield" },             // молния по толпе, замедляет
-  ricochet: { name: "Рикошетчик", hull: "light", weapon: "bouncer", module: "dash" },        // достаёт за углом в узких местах
-  gunner: { name: "Пулемётчик", hull: "heavy", weapon: "shredder", module: "shield" },  // раскручивает стволы — выманивай и бей, пока не раскрутил
-  rocketTurret: { name: "Ракетная турель", hull: "heavy", weapon: "hornet", health: 6, turret: true, palette: 5 }, // резкий манёвр сбивает захват
-  boss: { name: "Дредноут", hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" },
+  shotgun: { name: TEXT.campaign["ENEMY_TYPES.shotgun.name"], hull: "medium", weapon: "scatter", module: "mine" },          // засада вплотную, издалека слаб
+  mortar: { name: TEXT.campaign["ENEMY_TYPES.mortar.name"], hull: "medium", weapon: "mortar" },           // бьёт навесом из-за стен, метка падения
+  torcher: { name: TEXT.campaign["ENEMY_TYPES.torcher.name"], hull: "light", weapon: "torch", health: 4, module: "dash" }, // быстрый, жжёт вблизи
+  tesla: { name: TEXT.campaign["ENEMY_TYPES.tesla.name"], hull: "medium", weapon: "tesla", module: "shield" },             // молния по толпе, замедляет
+  ricochet: { name: TEXT.campaign["ENEMY_TYPES.ricochet.name"], hull: "light", weapon: "bouncer", module: "dash" },        // достаёт за углом в узких местах
+  gunner: { name: TEXT.campaign["ENEMY_TYPES.gunner.name"], hull: "heavy", weapon: "shredder", module: "shield" },  // раскручивает стволы — выманивай и бей, пока не раскрутил
+  rocketTurret: { name: TEXT.campaign["ENEMY_TYPES.rocketTurret.name"], hull: "heavy", weapon: "hornet", health: 6, turret: true, palette: 5 }, // резкий манёвр сбивает захват
+  boss: { name: TEXT.campaign["ENEMY_TYPES.boss.name"], hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" },
   // Пустыня
-  howitzer: { name: "Гаубица", hull: "heavy", weapon: "mortar", health: 6, turret: true, palette: 5 }, // бьёт навесом через скалы
-  fort: { name: "Наковальня", hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true },
+  howitzer: { name: TEXT.campaign["ENEMY_TYPES.howitzer.name"], hull: "heavy", weapon: "mortar", health: 6, turret: true, palette: 5 }, // бьёт навесом через скалы
+  fort: { name: TEXT.campaign["ENEMY_TYPES.fort.name"], hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true },
   // Зима
-  drone: { name: "Дрон", hull: "light", weapon: "tweens", health: 1, radius: 13, speed: 230, drone: true },   // летит над всем и таранит
-  sniperIce: { name: "Ледовый снайпер", hull: "medium", weapon: "railgun", module: "shield" },               // засел на склоне
-  queen: { name: "Метель", hull: "heavy", weapon: "smoke", health: 70, radius: 46, palette: 4, queen: true },
+  drone: { name: TEXT.campaign["ENEMY_TYPES.drone.name"], hull: "light", weapon: "tweens", health: 1, radius: 13, speed: 230, drone: true },   // летит над всем и таранит
+  sniperIce: { name: TEXT.campaign["ENEMY_TYPES.sniperIce.name"], hull: "medium", weapon: "railgun", module: "shield" },               // засел на склоне
+  queen: { name: TEXT.campaign["ENEMY_TYPES.queen.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 46, palette: 4, queen: true },
   // Рождество
-  snowman: { name: "Снеговик", hull: "heavy", weapon: "scatter", health: 5, turret: true, snowman: true, palette: 5 },      // турель-снеговик, дробь вблизи
-  sleigh: { name: "Бубенец", hull: "heavy", weapon: "smoke", health: 70, radius: 40, palette: 4, sleigh: true }, // бронесани-паровоз
-  wagon: { name: "Вагон", hull: "heavy", weapon: "smoke", health: 12, radius: 30, palette: 5, wagon: true },     // вагон «Бубенца» с пушкой
+  snowman: { name: TEXT.campaign["ENEMY_TYPES.snowman.name"], hull: "heavy", weapon: "scatter", health: 5, turret: true, snowman: true, palette: 5 },      // турель-снеговик, дробь вблизи
+  sleigh: { name: TEXT.campaign["ENEMY_TYPES.sleigh.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 40, palette: 4, sleigh: true }, // бронесани-паровоз
+  wagon: { name: TEXT.campaign["ENEMY_TYPES.wagon.name"], hull: "heavy", weapon: "smoke", health: 12, radius: 30, palette: 5, wagon: true },     // вагон «Бубенца» с пушкой
   // Завод (js/factory-foes.js)
-  repairer: { name: "Ремонтник", hull: "light", weapon: "tweens", health: 3, repairer: true },  // чинит своих — цель №1
+  repairer: { name: TEXT.campaign["ENEMY_TYPES.repairer.name"], hull: "light", weapon: "tweens", health: 3, repairer: true },  // чинит своих — цель №1
   // Разновидности для всех миров (12.12.2026): новые корпус «Сверхлёгкий», ремонтный луч и модули.
   // В миссиях они заменяют каждого третьего разведчика/стрелка (missions.js, VARIETY), по миру — свой набор.
-  runner: { name: "Шустрик", hull: "ultralight", weapon: "tweens", module: "dash" },        // налетает, кусает и удирает
-  wasp: { name: "Овод", hull: "ultralight", weapon: "hornet", module: "dash" },               // ракеты с налёта
-  bomber: { name: "Подрывник", hull: "ultralight", weapon: "scatter", module: "mine" },     // рвётся вплотную, сеет мины
-  medic: { name: "Санитар", hull: "ultralight", weapon: "mender", module: "dash" },         // чинит своих лучом — бей первым
-  lancer: { name: "Копейщик", hull: "light", weapon: "railgun", module: "dash" },           // рельса и рывок на новую позицию
-  jumper: { name: "Прыгун", hull: "light", weapon: "smoke", module: "jump" },               // перепрыгивает укрытия и воду
-  trickster: { name: "Фокусник", hull: "light", weapon: "tesla", module: "decoy" },         // пускает приманку
-  harpooner: { name: "Гарпунщик", hull: "medium", weapon: "scatter", module: "hook" },      // подтягивает к себе под дробь
-  smoker: { name: "Дымовик", hull: "medium", weapon: "bouncer", module: "smoke" },          // прячется в завесе
-  jammer: { name: "Глушитель", hull: "medium", weapon: "tesla", module: "emp" },            // глушит модули и дронов
-  engineer: { name: "Инженер", hull: "medium", weapon: "smoke", module: "turret" },         // ставит турель
-  bastion: { name: "Бастион", hull: "heavy", weapon: "railgun", module: "anchor" },         // встаёт на якорь и бьёт издалека
-  berserk: { name: "Форсажник", hull: "heavy", weapon: "tweens", module: "overdrive" },     // форсаж: двойной темп огня
-  gorn: { name: "Горн", hull: "heavy", weapon: "smoke", health: 120, radius: 72, palette: 4, gorn: true },
-  sboy: { name: "Сбой", hull: "heavy", weapon: "smoke", health: 220, radius: 60, palette: 4, sboy: true }, // босс DLC «Сбой» (js/sboy.js)
-  rammer: { name: "Таран", hull: "heavy", weapon: "scatter", health: 7, speed: 95, rammer: true } // целится и разгоняется
+  runner: { name: TEXT.campaign["ENEMY_TYPES.runner.name"], hull: "ultralight", weapon: "tweens", module: "dash" },        // налетает, кусает и удирает
+  wasp: { name: TEXT.campaign["ENEMY_TYPES.wasp.name"], hull: "ultralight", weapon: "hornet", module: "dash" },               // ракеты с налёта
+  bomber: { name: TEXT.campaign["ENEMY_TYPES.bomber.name"], hull: "ultralight", weapon: "scatter", module: "mine" },     // рвётся вплотную, сеет мины
+  medic: { name: TEXT.campaign["ENEMY_TYPES.medic.name"], hull: "ultralight", weapon: "mender", module: "dash" },         // чинит своих лучом — бей первым
+  lancer: { name: TEXT.campaign["ENEMY_TYPES.lancer.name"], hull: "light", weapon: "railgun", module: "dash" },           // рельса и рывок на новую позицию
+  jumper: { name: TEXT.campaign["ENEMY_TYPES.jumper.name"], hull: "light", weapon: "smoke", module: "jump" },               // перепрыгивает укрытия и воду
+  trickster: { name: TEXT.campaign["ENEMY_TYPES.trickster.name"], hull: "light", weapon: "tesla", module: "decoy" },         // пускает приманку
+  harpooner: { name: TEXT.campaign["ENEMY_TYPES.harpooner.name"], hull: "medium", weapon: "scatter", module: "hook" },      // подтягивает к себе под дробь
+  smoker: { name: TEXT.campaign["ENEMY_TYPES.smoker.name"], hull: "medium", weapon: "bouncer", module: "smoke" },          // прячется в завесе
+  jammer: { name: TEXT.campaign["ENEMY_TYPES.jammer.name"], hull: "medium", weapon: "tesla", module: "emp" },            // глушит модули и дронов
+  engineer: { name: TEXT.campaign["ENEMY_TYPES.engineer.name"], hull: "medium", weapon: "smoke", module: "turret" },         // ставит турель
+  bastion: { name: TEXT.campaign["ENEMY_TYPES.bastion.name"], hull: "heavy", weapon: "railgun", module: "anchor" },         // встаёт на якорь и бьёт издалека
+  berserk: { name: TEXT.campaign["ENEMY_TYPES.berserk.name"], hull: "heavy", weapon: "tweens", module: "overdrive" },     // форсаж: двойной темп огня
+  gorn: { name: TEXT.cast.gorn, hull: "heavy", weapon: "smoke", health: 120, radius: 72, palette: 4, gorn: true },
+  sboy: { name: TEXT.cast.sboy, hull: "heavy", weapon: "smoke", health: 220, radius: 60, palette: 4, sboy: true }, // босс DLC «Сбой» (js/sboy.js)
+  rammer: { name: TEXT.campaign["ENEMY_TYPES.rammer.name"], hull: "heavy", weapon: "scatter", health: 7, speed: 95, rammer: true } // целится и разгоняется
 };
 
 // --- Прогресс: лучшие звёзды за миссию ---
@@ -129,7 +130,7 @@ const UNLOCK_ALL = typeof location !== "undefined" && new URLSearchParams(locati
 
 // Модули-награды: открываются первой победой в миссии. Пока не открыт — в меню с замком (бот может носить любой).
 // На полигоне (range.js) пробовать можно всё.
-export const MODULE_REWARDS = { jump: { mission: "glitch-7", text: "награда DLC «Сбой»" } };
+export const MODULE_REWARDS = { jump: { mission: "glitch-7", text: TEXT.campaign["MODULE_REWARDS.jump.text"] } };
 
 export function moduleLocked(id, progress = loadProgress()) {
   const reward = MODULE_REWARDS[id];
@@ -160,9 +161,9 @@ export function nextMissionId(missionId) {
 
 export function starLabels(def) {
   const third = def.star3.type === "time"
-    ? "Быстрее " + formatClock(def.star3.value)
+    ? TEXT.campaign["starLabels.1"](formatClock(def.star3.value))
     : def.star3.label;
-  return ["Миссия пройдена", "Ни разу не подбит", third];
+  return [TEXT.campaign["starLabels[0]"], TEXT.campaign["starLabels[1]"], third];
 }
 
 function formatClock(seconds) {
@@ -186,8 +187,8 @@ export function startMission(settings, missionId) {
   if (map.flippable) map.side = false; // арена босса «Сбой» начинает сверху
   game.usedBases = [];
   game.teams = [
-    { index: 0, name: "Отряд", palette: PALETTE[0] },
-    { index: 1, name: "Враги", palette: PALETTE[1] }
+    { index: 0, name: TEXT.campaign["startMission[0].name"], palette: PALETTE[0] },
+    { index: 1, name: TEXT.campaign["startMission[1].name"], palette: PALETTE[1] }
   ];
   game.scores = [0, 0];
   game.obstacles = [
@@ -235,7 +236,7 @@ export function startMission(settings, missionId) {
   game.actors.push(player);
   placeAt(player, def.start.x, def.start.y);
   // «Искра» — позывной игрока в сюжете, ботам его не даём.
-  const names = BOT_NAMES.filter((name) => name !== "Искра").sort(() => Math.random() - 0.5);
+  const names = BOT_NAMES.filter((name) => name !== CAST.iskra).sort(() => Math.random() - 0.5);
   (def.allies || []).forEach((ally, index) => {
     const actor = createActor({
       id: "ally-" + index, name: ally.name || names[index], isBot: true, team: 0, paletteIndex: 0,
@@ -249,7 +250,7 @@ export function startMission(settings, missionId) {
   for (let index = 0; index < party.bots; index += 1) {
     const [hullId, weaponId, moduleId] = PARTY_LOADOUTS[index % PARTY_LOADOUTS.length];
     const actor = createActor({
-      id: "party-" + index, name: friendNames[index] || "Напарник " + (index + 1), isBot: true, team: 0, paletteIndex: 0,
+      id: "party-" + index, name: friendNames[index] || TEXT.campaign["startMission.name"](index), isBot: true, team: 0, paletteIndex: 0,
       hullId, weaponId, moduleId, difficulty: "hard", botIndex: (def.allies || []).length + index + 1
     });
     actor.party = true;
@@ -266,6 +267,7 @@ export function startMission(settings, missionId) {
   mission.side = createSideQuests(mission, SIDE_API);
   mission.baseZones = game.zones.slice();
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
+  stageWaves(mission);
   createPickups();
   game.timeLeft = Infinity;
   game.phase = "running";
@@ -439,9 +441,48 @@ function spawnEnemy(spec) {
 
 function enemiesAlive() {
   let count = 0;
-  // Охрана доп. заданий не в счёт: её можно не трогать.
-  for (const actor of game.actors) if (actor.team === 1 && actor.alive && !actor.side) count += 1;
+  // Охрана доп. заданий не в счёт: её можно не трогать. Ждущие своей волны — тоже (они ещё «впереди»).
+  for (const actor of game.actors) if (actor.team === 1 && actor.alive && !actor.side && !actor.dormant) count += 1;
   return count;
+}
+
+// --- Враги ждут своей волны на месте ---
+// Из ниоткуда появляются только подкрепления с края карты. Остальные машины поздних волн стоят
+// на своих местах с начала миссии: их видно, к ним можно подъехать и сбить заранее.
+// Пока волна не началась, машина только охраняет точку (dormant); с волной получает свой приказ.
+const STAGE_EDGE = 300;        // ближе к краю карты — подкрепление «из-за края», заранее не ставим
+const STAGE_RADIUS = 300;      // ждущая машина замечает чужих только в этом радиусе
+const STAGE_SKIP = ["boss", "fort", "gorn", "sboy", "queen", "sleigh", "wagon"];
+
+function stageable(spec) {
+  const type = ENEMY_TYPES[spec.type] || ENEMY_TYPES.trooper;
+  if (STAGE_SKIP.some((flag) => type[flag]) || spec.follow || spec.disguise || spec.queen) return false;
+  const { width, height } = game.map;
+  return Math.min(spec.x, spec.y, width - spec.x, height - spec.y) > STAGE_EDGE;
+}
+
+function stageWaves(mission) {
+  for (const wave of mission.waves) {
+    // Сразу начинающиеся волны и повторяющиеся подкрепления — как раньше
+    if (wave.every || wave.at === 0 || !wave.enemies.length) continue;
+    wave.staged = wave.enemies.map((spec) => {
+      if (!stageable(spec)) return null;
+      const actor = spawnEnemy(spec);
+      actor.dormant = true;
+      actor.waitOrder = actor.order;
+      actor.order = { type: "guard", post: { x: spec.x, y: spec.y }, radius: STAGE_RADIUS };
+      actor.invulnerable = 0;
+      return actor;
+    });
+  }
+}
+
+// Волна началась: ждавшая машина получает свой приказ (если её ещё не сбили — она так и остаётся сбитой)
+function wakeStaged(actor) {
+  actor.dormant = false;
+  actor.order = actor.waitOrder;
+  delete actor.waitOrder;
+  return actor;
 }
 
 // --- Волны ---
@@ -466,7 +507,7 @@ function updateWaves(dt, mission) {
   for (const wave of mission.waves) {
     if (!wave.unlock || !wave.started || wave.unlocked || (wave.actors || []).some((actor) => actor.alive)) continue;
     wave.unlocked = true;
-    if (unlockTeleports(wave.unlock)) announce(wave.unlockText || "Комната чиста — дверь открыта!");
+    if (unlockTeleports(wave.unlock)) announce(wave.unlockText || TEXT.campaign["updateWaves.1"]);
   }
   for (const wave of mission.waves) {
     if (wave.started && !wave.every) continue;
@@ -483,7 +524,8 @@ function updateWaves(dt, mission) {
     if (wave.every) wave.nextAt = mission.time + wave.every;
     if (wave.checkpoint) mission.respawn = [wave.checkpoint];
     if (wave.text) say(wave);
-    wave.actors = wave.enemies.map((spec) => spawnEnemy(spec));
+    const staged = wave.count === 1 && wave.staged;
+    wave.actors = wave.enemies.map((spec, index) => staged && staged[index] ? wakeStaged(staged[index]) : spawnEnemy(spec));
     // Союзник посреди миссии (Гайка в DLC «Сбой»): появляется вместе с волной
     for (const spec of wave.allies || []) spawnSideAlly(spec);
   }
@@ -492,7 +534,8 @@ function updateWaves(dt, mission) {
 function pendingEnemies(mission) {
   let count = 0;
   for (const wave of mission.waves) {
-    if (!wave.started && !wave.every) count += wave.enemies.length;
+    // Сбитые до начала своей волны уже не придут
+    if (!wave.started && !wave.every) count += wave.enemies.filter((spec, index) => !wave.staged || !wave.staged[index] || wave.staged[index].alive).length;
   }
   return count;
 }
@@ -506,7 +549,7 @@ const OBJECTIVES = {
     const rooms = game.map.islands || [];
     const gates = () => mission.waves.filter((wave) => wave.gate);
     const open = () => gates().every((wave) => wave.started && (wave.actors || []).every((actor) => !actor.alive));
-    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: "Выход" }];
+    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: TEXT.campaign["rooms.rooms[0].label"] }];
     let announced = false;
     return {
       update() {
@@ -514,20 +557,20 @@ const OBJECTIVES = {
         const ready = open();
         if (ready && !announced && gates().length) {
           announced = true;
-          announce(spec.opened || "Выход открыт!");
+          announce(spec.opened || TEXT.campaign["update.update"]);
         }
         const arrived = game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - exit.x, actor.y - exit.y) < exit.r);
         if (ready && arrived) {
           this.done = true;
-          completeMission(spec.victory || "Выход найден!");
+          completeMission(spec.victory || TEXT.campaign["update.update#2"]);
         }
       },
       chips() {
         const player = game.player;
         const room = player ? rooms.findIndex((rect) => player.x >= rect.x && player.x <= rect.x + rect.w && player.y >= rect.y && player.y <= rect.y + rect.h) : -1;
         return [
-          { text: "Комната " + Math.max(1, room + 1) + "/" + rooms.length, color: "#7dffcf" },
-          ...(gates().length && !open() && room === rooms.length - 1 ? [{ text: "Выход закрыт", color: "#ff6ad5" }] : [])
+          { text: TEXT.campaign["chips.chips[0].text"](Math.max(1, room + 1), rooms.length), color: "#7dffcf" },
+          ...(gates().length && !open() && room === rooms.length - 1 ? [{ text: TEXT.campaign["chips.chips[1][0].text"], color: "#ff6ad5" }] : [])
         ];
       },
       markers() {
@@ -559,25 +602,25 @@ const OBJECTIVES = {
           pickupBurst(machine.x, machine.y, "#7dffcf");
           playSound("pickup", machine);
           const opened = unlockTeleports(machine.machineId);
-          announce(machine.fixedText || machine.name + " починен" + (opened ? " — площадка открыта!" : "!"));
+          announce(machine.fixedText || TEXT.campaign["update.update#3"](machine.name, opened ? TEXT.campaign["update.update#21"] : "!"));
           mission.events.add("mend:" + machine.machineId);
         }
         const ready = open();
         if (ready && !announced) {
           announced = true;
-          announce(spec.opened || "Выход открыт!");
+          announce(spec.opened || TEXT.campaign["update.update#4"]);
         }
         const arrived = game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - exit.x, actor.y - exit.y) < exit.r);
         if (ready && arrived) {
           this.done = true;
-          completeMission(spec.victory || "Готово!");
+          completeMission(spec.victory || TEXT.campaign["update.update#5"]);
         }
       },
       chips() {
         const fixed = machines.filter((machine) => machine.fixed).length;
         return [
-          { text: "Починено " + fixed + "/" + machines.length, color: "#7dffcf" },
-          ...(fixed === machines.length && !open() ? [{ text: "Выход закрыт", color: "#ff6ad5" }] : [])
+          { text: TEXT.campaign["chips.chips[0].text#2"](fixed, machines.length), color: "#7dffcf" },
+          ...(fixed === machines.length && !open() ? [{ text: TEXT.campaign["chips.chips[1][0].text#2"], color: "#ff6ad5" }] : [])
         ];
       },
       markers() {
@@ -597,7 +640,7 @@ const OBJECTIVES = {
     const start = mission.def.start.x;
     const gates = () => mission.waves.filter((wave) => wave.gate);
     const open = () => gates().every((wave) => wave.started && (wave.actors || []).every((actor) => !actor.alive));
-    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: "Выход" }];
+    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: TEXT.campaign["run.run[0].label"] }];
     game.scrollX = start - 600;
     let announced = false;
     const humans = () => game.actors.filter((actor) => actor.human);
@@ -633,13 +676,13 @@ const OBJECTIVES = {
         const opened = open();
         if (opened && !announced && gates().length) {
           announced = true;
-          announce(spec.opened || "Выход открыт!");
+          announce(spec.opened || TEXT.campaign["update.update#6"]);
         }
         // Выход — портал во всю высоту: хватит доехать до него по x (хоть по полу, хоть по полке)
         const arrived = people.some((actor) => actor.alive && actor.x > exit.x - exit.r);
         if (arrived && opened) {
           this.done = true;
-          completeMission(spec.victory || "Выход найден!");
+          completeMission(spec.victory || TEXT.campaign["update.update#7"]);
         }
       },
       chips() {
@@ -648,9 +691,9 @@ const OBJECTIVES = {
         const player = game.player;
         const close = player && player.alive && game.scrollX != null && player.x - game.scrollX < 260;
         return [
-          { text: "Путь " + progress + "%", color: "#7dffcf" },
-          ...(close ? [{ text: "Не отставай!", color: "#ff6ad5" }] : []),
-          ...(gates().length && !open() ? [{ text: "Выход закрыт", color: "#ff6ad5" }] : [])
+          { text: TEXT.campaign["chips.chips[0].text#3"](progress), color: "#7dffcf" },
+          ...(close ? [{ text: TEXT.campaign["chips.chips[1][0].text#3"], color: "#ff6ad5" }] : []),
+          ...(gates().length && !open() ? [{ text: TEXT.campaign["chips.chips[2][0].text"], color: "#ff6ad5" }] : [])
         ];
       },
       markers() {
@@ -665,7 +708,7 @@ const OBJECTIVES = {
     const start = mission.def.start.y;
     const gates = () => mission.waves.filter((wave) => wave.gate);
     const open = () => gates().every((wave) => wave.started && (wave.actors || []).every((actor) => !actor.alive));
-    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: "Выход" }];
+    game.zones = [{ x: exit.x, y: exit.y, r: exit.r, color: "#7dffcf", label: TEXT.campaign["climb.climb[0].label"] }];
     let announced = false;
     return {
       update() {
@@ -673,20 +716,20 @@ const OBJECTIVES = {
         const opened = open();
         if (opened && !announced && gates().length) {
           announced = true;
-          announce(spec.opened || "Выход открыт!");
+          announce(spec.opened || TEXT.campaign["update.update#8"]);
         }
         const arrived = game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - exit.x, actor.y - exit.y) < exit.r);
         if (arrived && opened) {
           this.done = true;
-          completeMission(spec.victory || "Выход найден!");
+          completeMission(spec.victory || TEXT.campaign["update.update#9"]);
         }
       },
       chips() {
         const player = game.player;
         const height = player ? Math.round(Math.max(0, Math.min(1, (start - player.y) / Math.max(1, start - exit.y))) * 100) : 0;
         return [
-          { text: "Подъём " + height + "%", color: "#7dffcf" },
-          ...(gates().length && !open() ? [{ text: "Выход закрыт", color: "#ff6ad5" }] : [])
+          { text: TEXT.campaign["chips.chips[0].text#4"](height), color: "#7dffcf" },
+          ...(gates().length && !open() ? [{ text: TEXT.campaign["chips.chips[1][0].text#4"], color: "#ff6ad5" }] : [])
         ];
       },
       markers() {
@@ -695,15 +738,15 @@ const OBJECTIVES = {
     };
   },
 
-  // Уничтожить всех врагов всех волн.
+  // Уничтожить всех врагов всех волн. Волны без врагов (только реплики) победу не держат.
   eliminate(spec, mission) {
     return {
       update() {
-        if (mission.waves.every((wave) => wave.started) && enemiesAlive() === 0) this.done = true;
+        if (mission.waves.every((wave) => wave.started || !wave.enemies.length) && enemiesAlive() === 0) this.done = true;
         if (this.done) completeMission();
       },
       chips() {
-        return [{ text: "Врагов: " + (enemiesAlive() + pendingEnemies(mission)), color: PALETTE[1].color }];
+        return [{ text: TEXT.campaign["chips.chips[0].text#5"](enemiesAlive(), pendingEnemies(mission)), color: PALETTE[1].color }];
       }
     };
   },
@@ -716,12 +759,12 @@ const OBJECTIVES = {
       update() {
         if (mission.time >= spec.duration) {
           this.done = true;
-          completeMission(spec.victory || "Склад удержан!");
+          completeMission(spec.victory || TEXT.campaign["update.update#10"]);
         }
       },
       chips() {
         return [
-          { text: "Продержись " + formatClock(spec.duration - mission.time), color: "#fff6c8" },
+          { text: TEXT.campaign["chips.chips[0].text#6"](formatClock(spec.duration - mission.time)), color: "#fff6c8" },
           { text: spec.depot.label + " " + Math.ceil(depot.health) + "/" + depot.maxHealth, color: PALETTE[0].color }
         ];
       },
@@ -746,7 +789,7 @@ const OBJECTIVES = {
     game.actors.push(truck);
     placeAt(truck, spec.route[0].x, spec.route[0].y);
     const end = spec.route[spec.route.length - 1];
-    game.zones = [{ x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: "Цель" }];
+    game.zones = [{ x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: TEXT.campaign["escort.escort[0].label"] }];
     mission.objectiveActor = truck;
     return {
       update() {},
@@ -754,7 +797,7 @@ const OBJECTIVES = {
         const progress = Math.round((truck.routeIndex - 1) / (spec.route.length - 1) * 100);
         return [
           { text: spec.truck.label + " " + Math.ceil(truck.health) + "/" + truck.maxHealth, color: PALETTE[0].color },
-          { text: truck.waiting === "escort" ? "Ждёт тебя" : truck.waiting === "danger" ? "Стоит: враги" : truck.waiting === "press" ? "Ждёт пресс" : "Путь " + progress + "%", color: "#fff6c8" }
+          { text: truck.waiting === "escort" ? TEXT.campaign["chips.chips[1].text"] : truck.waiting === "danger" ? TEXT.campaign["chips.chips[1].text#2"] : truck.waiting === "press" ? TEXT.campaign["chips.chips[1].text#3"] : TEXT.campaign["chips.chips[1].text#4"](progress), color: "#fff6c8" }
         ];
       },
       markers() {
@@ -787,12 +830,12 @@ const OBJECTIVES = {
         }
         if (game.points.every((point) => point.owner === 0 && point.progress >= 1)) {
           this.done = true;
-          completeMission(spec.victory || "Все поляны наши!");
+          completeMission(spec.victory || TEXT.campaign["update.update#11"]);
         }
       },
       chips() {
         return game.points.map((point) => ({
-          text: (spec.pointLabel || "Точка") + " " + point.id,
+          text: (spec.pointLabel || TEXT.campaign["fn.text"]) + " " + point.id,
           color: point.owner >= 0 ? game.teams[point.owner].palette.color : "#d9e2e0"
         }));
       }
@@ -801,26 +844,26 @@ const OBJECTIVES = {
 
   // Украсть знамя и привезти домой. spec.item — как зовётся добыча (по умолчанию знамя в крепости).
   steal(spec, mission) {
-    const item = { name: "Знамя", acc: "знамя", where: "в крепости", to: "в крепость", ...(spec.item || {}) };
+    const item = { name: TEXT.campaign["steal.steal.name"], acc: TEXT.campaign["steal.steal.acc"], where: TEXT.campaign["steal.steal.where"], to: TEXT.campaign["steal.steal.to"], ...(spec.item || {}) };
     const lower = item.name.toLowerCase();
     const flag = {
       team: 1, home: { ...spec.flag }, x: spec.flag.x, y: spec.flag.y,
       state: "home", carrier: null, droppedBy: null, pickupLock: 0, returnTimer: 0
     };
     game.flags = [flag];
-    game.zones = [{ x: spec.deliver.x, y: spec.deliver.y, r: spec.deliver.r, color: PALETTE[0].flag, label: "База" }];
+    game.zones = [{ x: spec.deliver.x, y: spec.deliver.y, r: spec.deliver.r, color: PALETTE[0].flag, label: TEXT.campaign["steal.steal[0].label"] }];
     return {
       update(dt) {
         if (flag.pickupLock > 0) flag.pickupLock = Math.max(0, flag.pickupLock - dt);
         if (flag.state === "dropped") {
           flag.returnTimer -= dt;
-          if (flag.returnTimer <= 0) returnFlagHome(flag, item.name + " снова " + item.where);
+          if (flag.returnTimer <= 0) returnFlagHome(flag, TEXT.campaign["update.update#12"](item.name, item.where));
         }
       },
       onActorUpdate(actor) {
         if (flag.state !== "carried" && Math.hypot(actor.x - flag.x, actor.y - flag.y) < actor.radius + FLAG_TOUCH) {
           if (actor.team === 1 && flag.state === "dropped" && actor.kind !== "turret") {
-            returnFlagHome(flag, "Враги вернули " + item.acc + " " + item.to);
+            returnFlagHome(flag, TEXT.campaign["onActorUpdate.onActorUpdate"](item.acc, item.to));
           } else if (actor.team === 0 && actor.kind === "tank" && !actor.carrying &&
               !(flag.droppedBy === actor && flag.pickupLock > 0)) {
             flag.state = "carried";
@@ -829,7 +872,7 @@ const OBJECTIVES = {
             actor.carrying = flag;
             playSound("flagTake", actor);
             if (!mission.events.has("flagTaken")) mission.events.add("flagTaken");
-            else announce(actor === game.player ? item.name + " снова у тебя!" : actor.name + " подхватил " + item.acc);
+            else announce(actor === game.player ? TEXT.campaign["onActorUpdate.onActorUpdate#2"](item.name) : TEXT.campaign["onActorUpdate.onActorUpdate#3"](actor.name, item.acc));
           }
         }
         if (actor.carrying === flag &&
@@ -843,13 +886,13 @@ const OBJECTIVES = {
           pickupBurst(actor.x, actor.y, PALETTE[1].flag);
           playSound("score");
           this.done = true;
-          completeMission(spec.victory || item.name + " доставлено!");
+          completeMission(spec.victory || TEXT.campaign["onActorUpdate.onActorUpdate#4"](item.name));
         }
       },
       chips() {
         const text = flag.state === "home" && !this.done ? item.name + " " + item.where
-          : flag.state === "carried" ? item.name + " у " + (flag.carrier === game.player ? "тебя" : flag.carrier.name)
-            : flag.state === "dropped" ? item.name + " на земле: " + Math.ceil(flag.returnTimer) + " с" : item.name + " у своих";
+          : flag.state === "carried" ? TEXT.campaign["chips.chips"](item.name, flag.carrier === game.player ? TEXT.campaign["chips.chips#4"] : flag.carrier.name)
+            : flag.state === "dropped" ? TEXT.campaign["chips.chips#2"](item.name, Math.ceil(flag.returnTimer)) : TEXT.campaign["chips.chips#3"](item.name);
         return [{ text, color: PALETTE[1].flag }];
       },
       markers() {
@@ -866,7 +909,7 @@ const OBJECTIVES = {
     const total = spec.escorts ? spec.escorts.length : 4;
     const state = { spawned: 0, destroyed: 0, escaped: 0, trucks: [] };
     const end = spec.route[spec.route.length - 1];
-    game.zones = [{ x: end.x, y: end.y, r: 90, color: PALETTE[1].flag, label: "Туннель" }];
+    game.zones = [{ x: end.x, y: end.y, r: 90, color: PALETTE[1].flag, label: TEXT.campaign["intercept.intercept[0].label"] }];
     return {
       state,
       update() {
@@ -877,24 +920,24 @@ const OBJECTIVES = {
         }
         if (state.escaped > total - spec.need) {
           this.done = true;
-          failMission("Рудовозы ушли в туннель");
+          failMission(TEXT.campaign["update.update#13"]);
         } else if (state.spawned === total && state.destroyed + state.escaped === total) {
           this.done = true;
-          completeMission(state.escaped ? "Колонна разбита!" : "Ни один рудовоз не ушёл!");
+          completeMission(state.escaped ? TEXT.campaign["update.update#14"] : TEXT.campaign["update.update#15"]);
         }
       },
       onKill(victim) {
         if (victim.kind !== "oreTruck") return;
         state.destroyed += 1;
-        announce("Рудовоз подбит: " + state.destroyed + " из " + spec.need);
+        announce(TEXT.campaign["onKill.onKill"](state.destroyed, spec.need));
       },
       star3() {
         return state.escaped === 0;
       },
       chips() {
         return [
-          { text: "Рудовозы: " + state.destroyed + "/" + spec.need, color: PALETTE[1].color },
-          { text: "Ушло: " + state.escaped + " · в пути: " + state.trucks.filter((truck) => truck.alive).length, color: "#fff6c8" }
+          { text: TEXT.campaign["chips.chips[0].text#7"](state.destroyed, spec.need), color: PALETTE[1].color },
+          { text: TEXT.campaign["chips.chips[1].text#5"](state.escaped, state.trucks.filter((truck) => truck.alive).length), color: "#fff6c8" }
         ];
       },
       markers() {
@@ -918,13 +961,13 @@ const OBJECTIVES = {
       update() {
         if (!this.done && targets.every((target) => !target.alive)) {
           this.done = true;
-          completeMission(spec.victory || "Все буровые взорваны!");
+          completeMission(spec.victory || TEXT.campaign["update.update#16"]);
         }
       },
       onKill(victim) {
         if (!targets.includes(victim)) return;
         const left = targets.filter((target) => target.alive).length;
-        if (left) announce(spec.label + " взорвана! Осталось: " + left);
+        if (left) announce(TEXT.campaign["onKill.onKill#2"](spec.label, left));
         shakeScreen(10, victim);
       },
       chips() {
@@ -949,7 +992,7 @@ const OBJECTIVES = {
               explosion(actor.x, actor.y, actor.palette.color, 0.8);
             }
           }
-          completeMission(spec.victory || "Продержались!");
+          completeMission(spec.victory || TEXT.campaign["update.update#17"]);
         }
       },
       // Третья звезда: союзники (не отряд игрока) ни разу не подбиты
@@ -959,8 +1002,8 @@ const OBJECTIVES = {
       },
       chips() {
         return [
-          { text: "Продержись " + formatClock(spec.duration - mission.time), color: "#fff6c8" },
-          { text: "Врагов: " + enemiesAlive(), color: PALETTE[1].color }
+          { text: TEXT.campaign["chips.chips[0].text#8"](formatClock(spec.duration - mission.time)), color: "#fff6c8" },
+          { text: TEXT.campaign["chips.chips[1].text#6"](enemiesAlive()), color: PALETTE[1].color }
         ];
       }
     };
@@ -980,19 +1023,19 @@ const OBJECTIVES = {
     boss.controller = commanderController;
     const end = spec.routes[spec.routes.length - 1];
     const escape = end[end.length - 1];
-    game.zones = [{ x: escape.x, y: escape.y, r: 90, color: PALETTE[1].flag, label: spec.escapeLabel || "Вертолёт" }];
+    game.zones = [{ x: escape.x, y: escape.y, r: 90, color: PALETTE[1].flag, label: spec.escapeLabel || TEXT.campaign["hunt.hunt[0].label"] }];
     return {
       update() {},
       onKill(victim) {
         if (victim !== boss || this.done) return;
         this.done = true;
-        completeMission(spec.victory || boss.name + " сбит!");
+        completeMission(spec.victory || TEXT.campaign["onKill.onKill#3"](boss.name));
       },
       chips() {
         const hunt = boss.hunt;
         return [
           { text: boss.name + " " + Math.ceil(boss.health) + "/" + boss.maxHealth, color: PALETTE[1].color },
-          { text: hunt.running ? "Удирает!" : "Укрытие " + (hunt.hideout + 1) + " из " + spec.routes.length, color: "#fff6c8" }
+          { text: hunt.running ? TEXT.campaign["chips.chips[1].text#7"] : TEXT.campaign["chips.chips[1].text#8"](hunt.hideout, spec.routes.length), color: "#fff6c8" }
         ];
       },
       markers() {
@@ -1018,18 +1061,18 @@ const OBJECTIVES = {
           mission.events.add("gift:" + taken);
           pickupBurst(item.x, item.y, "#ffd15f");
           playSound("score", item);
-          if (taken < items.length) announce((spec.label || "Найдено") + ": " + taken + " из " + items.length);
+          if (taken < items.length) announce(TEXT.campaign["update.update#18"](spec.label || TEXT.campaign["update.update#22"], taken, items.length));
         }
         if (taken === items.length) {
           this.done = true;
-          completeMission(spec.victory || "Всё собрано!");
+          completeMission(spec.victory || TEXT.campaign["update.update#19"]);
         }
       },
       items() {
         return items.filter((item) => !item.taken).map((item) => [spec.item || "giftSack", Math.round(item.x), Math.round(item.y)]);
       },
       chips() {
-        return [{ text: (spec.label || "Собрано") + ": " + taken + "/" + items.length, color: "#ffd15f" }];
+        return [{ text: (spec.label || TEXT.campaign["chips.chips[0].text#9"]) + ": " + taken + "/" + items.length, color: "#ffd15f" }];
       },
       markers() {
         return items.filter((item) => !item.taken).map((item) => ({ x: item.x, y: item.y, color: "#ffd15f", label: "★" }));
@@ -1049,7 +1092,7 @@ const OBJECTIVES = {
               explosion(actor.x, actor.y, actor.palette.color, 0.8);
             }
           }
-          completeMission(spec.victory || "Дредноут повержен!");
+          completeMission(spec.victory || TEXT.campaign["update.update#20"]);
         }
       },
       chips() {
@@ -1113,7 +1156,7 @@ function updateTruck(truck, dt, spec, mission) {
   truck.waiting = !escorted ? "escort" : danger ? "danger" : false;
   if (truck.waiting && truck.waiting !== previous && game.player.alive && mission.time - (truck.noticeAt || -99) > 6) {
     truck.noticeAt = mission.time;
-    announce(truck.waiting === "escort" ? spec.truck.label + " ждёт тебя" : spec.truck.label + " встал: рядом враги");
+    announce(truck.waiting === "escort" ? TEXT.campaign["updateTruck.1"](spec.truck.label) : TEXT.campaign["updateTruck.2"](spec.truck.label));
   }
   if (truck.waiting) return;
   const target = spec.route[truck.routeIndex];
@@ -1133,7 +1176,7 @@ function updateTruck(truck, dt, spec, mission) {
     truck.routeIndex += 1;
     if (truck.routeIndex >= spec.route.length && !mission.objective.done) {
       mission.objective.done = true;
-      completeMission(spec.victory || "Грузовик у своих!");
+      completeMission(spec.victory || TEXT.campaign["updateTruck.3"]);
     }
   } else {
     // Грузовик едет по дороге и не упирается в танки и ящики.
@@ -1173,7 +1216,7 @@ function bossController(boss, dt) {
   for (const threshold of [0.66, 0.33]) {
     if (boss.health / boss.maxHealth <= threshold && !state.summoned.includes(threshold)) {
       state.summoned.push(threshold);
-      announce("Дредноут зовёт подмогу!");
+      announce(TEXT.campaign["bossController.1"]);
       spawnEnemy({ type: "scout", x: boss.x + 90, y: boss.y - 60, order: "hunt" });
       spawnEnemy({ type: threshold < 0.5 ? "torcher" : "scout", x: boss.x - 90, y: boss.y + 60, order: "hunt" });
     }
@@ -1211,7 +1254,7 @@ function bossController(boss, dt) {
         state.shotTimer = 0.25;
         if (!state.barrageWarned) {
           state.barrageWarned = true;
-          announce("Дредноут бьёт навесом! Уезжай из красных кругов");
+          announce(TEXT.campaign["bossController.2"]);
         }
       } else if (state.cycle % 2 === 1) {
         state.mode = "volley";
@@ -1303,7 +1346,7 @@ function bossController(boss, dt) {
       if (stuck) {
         shakeScreen(12, boss);
         playSound("coverBreak", boss);
-        announce("Дредноут врезался! Бей его!");
+        announce(TEXT.campaign["bossController.3"]);
       }
     }
   } else if (state.mode === "stunned") {
@@ -1319,7 +1362,7 @@ function bossMine(boss, enraged) {
   const state = boss.bossState;
   if (!state.minesWarned) {
     state.minesWarned = true;
-    announce("Дредноут сыплет мины! Объезжай мигающие огни");
+    announce(TEXT.campaign["bossMine.1"]);
   }
 }
 
@@ -1356,7 +1399,7 @@ function spawnOreTruck(spec, mission, state, index) {
         actor.alive = false;
         state.escaped += 1;
         playSound("flagReturn", actor);
-        announce("Рудовоз ушёл в туннель! Ушло: " + state.escaped);
+        announce(TEXT.campaign["fn.1"](state.escaped));
         return;
       }
     } else {
@@ -1373,7 +1416,7 @@ function spawnOreTruck(spec, mission, state, index) {
   escorts.forEach((type, k) => {
     spawnEnemy({ type, x: start.x - 60 - k * 50, y: start.y + (k % 2 ? 60 : -60), follow: truck });
   });
-  if (index === 0) announce("Колонна вышла! Рудовоз с охраной на рельсах");
+  if (index === 0) announce(TEXT.campaign["spawnOreTruck.1"]);
 }
 
 // Песчаная буря: видно только рядом с собой (render.js), боты не видят дальше 380 пикс. (ai.js).
@@ -1399,8 +1442,8 @@ function updateStorm(dt, mission) {
   if (active !== mission.stormOn) {
     mission.stormOn = active;
     const style = game.map.theme.style;
-    const name = style === "winter" ? "Метель" : style === "factory" ? "Дым из труб" : "Песчаная буря";
-    announce(active ? name + "! Видно только тех, кто рядом" : style === "winter" ? "Метель стихает" : style === "factory" ? "Дым рассеивается" : "Буря стихает");
+    const name = style === "winter" ? TEXT.campaign["updateStorm.1"] : style === "factory" ? TEXT.campaign["updateStorm.2"] : TEXT.campaign["updateStorm.3"];
+    announce(active ? TEXT.campaign["updateStorm.4"](name) : style === "winter" ? TEXT.campaign["updateStorm.5"] : style === "factory" ? TEXT.campaign["updateStorm.6"] : TEXT.campaign["updateStorm.7"]);
     playSound(active ? "wind" : "pointCaptured");
   }
   const target = active ? 1 : 0;
@@ -1436,7 +1479,7 @@ function raiseDome(fort) {
   state.exposed = false;
   state.generators = spots.map((spot, index) => {
     const generator = createStructure("generator",
-      { x: spot.x, y: spot.y, w: 44, h: 44, label: "Генератор", health: scaledHealth(state.phase === 1 ? 10 : 12) }, 1,
+      { x: spot.x, y: spot.y, w: 44, h: 44, label: TEXT.campaign["fn.label"], health: scaledHealth(state.phase === 1 ? 10 : 12) }, 1,
       "gen-" + state.phase + "-" + index);
     generator.structure = true;
     generator.disposable = true;
@@ -1462,19 +1505,19 @@ function fortController(fort, dt) {
     state.exposed = true;
     shakeScreen(12, fort);
     playSound("shieldBreak", fort);
-    announce(state.phase === 1 ? "Купол пал! Бей «Наковальню»!" : "Купол снова пал! Добивай форт!");
+    announce(state.phase === 1 ? TEXT.campaign["fortController.1"] : TEXT.campaign["fortController.2"]);
   }
   if (enraged && state.phase === 1 && state.exposed) {
     raiseDome(fort);
     playSound("shieldUp", fort);
-    announce("«Наковальня» снова подняла купол! Ещё два генератора — у стен форта");
+    announce(TEXT.campaign["fortController.3"]);
   }
   // Подмога из ворот форта
   state.summonTimer -= dt;
   if (state.summonTimer <= 0) {
     state.summonTimer = enraged ? 22 : 30;
     if (enemiesAlive() < 9) {
-      announce("Из форта выехала подмога!");
+      announce(TEXT.campaign["fortController.4"]);
       spawnEnemy({ type: enraged ? "torcher" : "scout", x: fort.x - 150, y: fort.y + 130, order: "hunt" });
       spawnEnemy({ type: enraged ? "heavy" : "trooper", x: fort.x + 150, y: fort.y + 130, order: "hunt" });
     }
@@ -1598,7 +1641,8 @@ function droneController(drone, dt) {
     goalY = queen.y + Math.sin(state.angle) * (queen.radius + 50);
     drone.diving = false;
   } else {
-    const target = nearestTarget(drone, drone, 2400);
+    // Ждущий своей волны дрон висит на месте и бросается только на тех, кто подъехал близко
+    const target = nearestTarget(drone, drone, drone.dormant ? 420 : 2400);
     if (!target) return;
     goalX = target.x;
     goalY = target.y;
@@ -1655,14 +1699,14 @@ function queenController(queen, dt) {
   const escorts = game.actors.filter((actor) => actor.alive && actor.kind === "drone" && actor.droneState.escort > 0 &&
     Math.hypot(actor.x - queen.x, actor.y - queen.y) < queen.radius + 110).length;
   const swarmed = escorts >= 3;
-  if (swarmed !== Boolean(queen.swarmed) && swarmed) announce("Рой прикрывает «Метель»! Сбей дронов вокруг неё");
+  if (swarmed !== Boolean(queen.swarmed) && swarmed) announce(TEXT.campaign["queenController.1"]);
   queen.swarmed = swarmed;
   queen.damageScale = swarmed ? 0.5 : 1;
   for (const threshold of [0.66, 0.33]) {
     if (queen.health / queen.maxHealth <= threshold && !state.blizzards.includes(threshold)) {
       state.blizzards.push(threshold);
       mission.blizzardUntil = mission.time + 12;
-      announce("«Метель» подняла бурю! Держись ближе к своим");
+      announce(TEXT.campaign["queenController.2"]);
     }
   }
   const target = bossTarget(queen);
@@ -1713,7 +1757,7 @@ function queenController(queen, dt) {
         const angle = index * Math.PI * 2 / count;
         spawnEnemy({ type: "drone", x: queen.x + Math.cos(angle) * 70, y: queen.y + Math.sin(angle) * 70, escort: 5 + index * 1.2, queen });
       }
-      announce("«Метель» выпустила рой!");
+      announce(TEXT.campaign["queenController.3"]);
       playSound("teslaZap", queen);
       state.mode = "idle";
       state.timer = enraged ? 2.2 : 3;
@@ -1884,7 +1928,7 @@ function sleighController(loco, dt) {
   const enraged = loco.health <= loco.maxHealth / 2;
   const armored = state.wagons.some((wagon) => wagon.alive);
   if (!armored && loco.swarmed) {
-    announce("Вагоны разбиты! «Бубенец» без брони — бей паровоз!");
+    announce(TEXT.campaign["sleighController.1"]);
     playSound("shieldBreak", loco);
     shakeScreen(10, loco);
   }
@@ -1894,7 +1938,7 @@ function sleighController(loco, dt) {
     state.phase = 1;
     coupleWagons(loco, 2);
     playSound("shieldUp", loco);
-    announce("«Бубенец» прицепил новые вагоны! Снова под бронёй");
+    announce(TEXT.campaign["sleighController.2"]);
   }
   // Едет по кольцу
   const speed = state.mode === "whistle" ? 250 : state.mode === "whistleCharge" ? 45 : enraged ? 140 : 110;
@@ -1913,7 +1957,7 @@ function sleighController(loco, dt) {
     state.summonTimer = enraged ? 24 : 32;
     if (enemiesAlive() < 10) {
       const back = trackPoint(state.train, state.train.s - WAGON_GAP * 2);
-      announce("Из вагона выпрыгнула подмога!");
+      announce(TEXT.campaign["sleighController.3"]);
       spawnEnemy({ type: enraged ? "torcher" : "scout", x: back.x + 70, y: back.y + 70, order: "hunt" });
       spawnEnemy({ type: enraged ? "heavy" : "trooper", x: back.x - 70, y: back.y - 70, order: "hunt" });
     }
@@ -1927,7 +1971,7 @@ function sleighController(loco, dt) {
       state.mode = "fireworks";
       state.shots = enraged ? 3 : 2;
       state.shotTimer = 0.3;
-      announce("«Бубенец» даёт салют! Уходи из красных кругов");
+      announce(TEXT.campaign["sleighController.4"]);
     } else if (pick === 2) {
       state.mode = "gifts";
       state.shots = enraged ? 4 : 3;
@@ -1936,7 +1980,7 @@ function sleighController(loco, dt) {
       state.mode = "whistleCharge";
       state.timer = 1.4;
       playSound("railCharge", loco);
-      announce("«Бубенец» гудит — сейчас разгонится! Прочь с рельсов");
+      announce(TEXT.campaign["sleighController.5"]);
     }
   } else if (state.mode === "fireworks") {
     state.shotTimer -= dt;
@@ -1967,7 +2011,7 @@ function sleighController(loco, dt) {
       placeMine(loco, enraged ? 9 : 6);
       if (!state.giftsWarned) {
         state.giftsWarned = true;
-        announce("«Бубенец» сыплет мины-подарки на путь! Не наезжай");
+        announce(TEXT.campaign["sleighController.6"]);
       }
       if (state.shots <= 0) {
         state.mode = "run";
@@ -2008,7 +2052,7 @@ function commanderController(boss, dt) {
       hunt.path = spec.routes[hunt.hideout];
       hunt.step = 1;
       const last = hunt.hideout === spec.routes.length - 1;
-      announce(last ? boss.name + " удирает к вертолёту! Не дай ему уйти!" : boss.name + " удирает! Догоняй!");
+      announce(last ? TEXT.campaign["commanderController.1"](boss.name) : TEXT.campaign["commanderController.2"](boss.name));
       playSound("flagTake", boss);
     }
     return;
@@ -2028,9 +2072,9 @@ function commanderController(boss, dt) {
       boss.order = { type: "guard", post: { x: boss.x, y: boss.y }, radius: 380 };
       game.mission.events.add("hideout:" + hunt.hideout);
       if (hunt.hideout >= spec.routes.length) {
-        failMission(boss.name + " ушёл");
+        failMission(TEXT.campaign["commanderController.3"](boss.name));
       } else {
-        announce(boss.name + " засел в новом укрытии и вызвал подмогу");
+        announce(TEXT.campaign["commanderController.4"](boss.name));
       }
     }
   }
@@ -2054,7 +2098,7 @@ function nearestTarget(actor, center, radius) {
   let best = null;
   let bestDistance = radius;
   for (const other of game.actors) {
-    if (!other.alive || other.team === actor.team) continue;
+    if (!other.alive || other.team === actor.team || hiddenBySmoke(other, actor)) continue;
     const distance = Math.hypot(other.x - center.x, other.y - center.y);
     if (distance < bestDistance) {
       best = other;
@@ -2156,11 +2200,49 @@ function updateMission(dt) {
       if (actor.team === 1 && actor.alive && !actor.side) markers.push({ x: actor.x, y: actor.y, color: actor.palette.color, label: "•" });
     }
   }
+  markNextArea(dt, mission, markers);
+  markBossArea(mission, markers);
   game.markers = markers;
 
   if (mission.ending) {
     mission.ending.timer -= dt;
     if (mission.ending.timer <= 0 && !mission.finished) finishMission(mission.ending.success, mission.ending.reason);
+  }
+}
+
+// «Уничтожить всех»: живых врагов нет, а следующая волна ждёт, пока в её участок кто-то въедет, —
+// участок отмечен кругом «▶ Сюда», стрелкой у края экрана и на мини-карте, раз — подсказка в рации.
+// Иначе игрок перебил всех издалека и стоит, не зная, куда ехать.
+const GOAL_COLOR = "#ffd15f";
+// Уровень с боссом: участок, въезд в который вызывает босса, виден с самого начала —
+// круг «☠ Босс» на поле, стрелка у края экрана и точка на мини-карте. Пропадает, когда босс вышел.
+const BOSS_TYPES = ["boss", "fort", "gorn", "sboy", "queen", "sleigh"];
+const BOSS_COLOR = "#ff5a4f";
+function markBossArea(mission, markers) {
+  if (mission.ending) return;
+  for (const wave of mission.waves) {
+    if (wave.started || !wave.zone || !wave.enemies.some((spec) => BOSS_TYPES.includes(spec.type))) continue;
+    const { x, y, r } = wave.zone;
+    game.zones.push({ x, y, r, color: BOSS_COLOR, label: TEXT.campaign["markBossArea.label"] });
+    markers.push({ x, y, color: BOSS_COLOR, label: "☠", goal: true });
+  }
+}
+
+function markNextArea(dt, mission, markers) {
+  if (mission.def.objective.type !== "eliminate" || mission.ending || enemiesAlive() > 0) {
+    mission.clearFor = 0;
+    return;
+  }
+  mission.clearFor = (mission.clearFor || 0) + dt;
+  if (mission.clearFor < 1.5) return;
+  const wave = mission.waves.find((other) => !other.started && other.zone && other.enemies.length && other.delayLeft == null);
+  if (!wave) return;
+  const { x, y, r } = wave.zone;
+  game.zones.push({ x, y, r, color: GOAL_COLOR, label: TEXT.campaign["markNextArea.label"] });
+  markers.push({ x, y, color: GOAL_COLOR, label: "▶", goal: true });
+  if (!wave.goalHinted) {
+    wave.goalHinted = true;
+    announce(TEXT.campaign["markNextArea.1"]);
   }
 }
 
@@ -2179,16 +2261,16 @@ function onMissionKill(killer, victim) {
     mission.lives -= 1;
     if (mission.lives <= 0) {
       victim.respawnTimer = Infinity;
-      failMission("Танк уничтожен, жизни кончились");
+      failMission(TEXT.campaign["onMissionKill.1"]);
     } else {
-      announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · жизней осталось: " + mission.lives, victim);
+      announce(TEXT.campaign["onMissionKill.2"](killer ? TEXT.campaign["onMissionKill.1#2"](killer.name) : TEXT.campaign["onMissionKill.2#2"], mission.lives), victim);
     }
   } else if (victim === mission.objectiveActor) {
-    failMission(mission.def.objective.lost || victim.name + " уничтожен");
+    failMission(mission.def.objective.lost || TEXT.campaign["onMissionKill.3"](victim.name));
   }
 }
 
-function completeMission(reason = "Миссия выполнена!") {
+function completeMission(reason = TEXT.campaign["completeMission.1"]) {
   const mission = game.mission;
   if (mission.ending) return;
   mission.ending = { success: true, reason, timer: END_DELAY };

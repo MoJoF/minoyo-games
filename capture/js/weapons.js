@@ -2,10 +2,12 @@
 // magazine — снарядов в магазине, interval — пауза между выстрелами, reload — перезарядка пустого магазина.
 // Урон по укрытиям считается отдельно (coverDamage), чтобы рельса не сносила кирпич одним выстрелом.
 
+import { TEXT } from "./texts.js";
+
 export const WEAPONS = {
   smoke: {
-    label: "Smoke",
-    description: "Надёжная пушка: 3 снаряда по 1.5 урона, средняя дальность. Хороша против всего понемногу.",
+    label: TEXT.weapons["WEAPONS.smoke.label"],
+    description: TEXT.weapons["WEAPONS.smoke.description"],
     damage: 1.5,
     coverDamage: 1,
     magazine: 3,
@@ -19,8 +21,8 @@ export const WEAPONS = {
     sound: "smokeShot"
   },
   tweens: {
-    label: "Tweens",
-    description: "Два ствола стреляют по очереди: 12 мелких снарядов по 0.5 урона. Ближний бой, есть разброс.",
+    label: TEXT.weapons["WEAPONS.tweens.label"],
+    description: TEXT.weapons["WEAPONS.tweens.description"],
     damage: 0.5,
     coverDamage: 0.34,
     magazine: 12,
@@ -35,13 +37,13 @@ export const WEAPONS = {
     sound: "tweensShot"
   },
   railgun: {
-    label: "Railgun",
-    description: "Заряд 0.8 с, во время заряда танк замедляется, а враги видят луч прицела. Пробивает двоих, 4 урона, дальность 720.",
+    label: TEXT.weapons["WEAPONS.railgun.label"],
+    description: TEXT.weapons["WEAPONS.railgun.description"],
     damage: 4,
     coverDamage: 2,
     magazine: 1,
     interval: 0.4,
-    reload: 4.5,
+    reload: 3, // было 4.5 — в 1.5 раза быстрее (IDEAS, 16.12.2026)
     range: 720,
     charge: 0.8,
     chargeMoveMultiplier: 0.6,
@@ -56,11 +58,11 @@ export const WEAPONS = {
 // Пушка с experimental: true видна только на полигоне (?debug=weapons) — так обкатываются будущие прототипы.
 Object.assign(WEAPONS, {
   scatter: {
-    label: "Scatter",
-    description: "Дробовик: 5 дробин веером по 0.6 урона, вплотную — 3. Дальность 260, издалека дробь слабеет до 40%.",
-    damage: 0.6,
-    coverDamage: 0.3,
-    magazine: 2,
+    label: TEXT.weapons["scatter.label"],
+    description: TEXT.weapons["scatter.description"],
+    damage: 0.75,
+    coverDamage: 0.35,
+    magazine: 3,
     interval: 0.55,
     reload: 1.7,
     speed: 620,
@@ -74,8 +76,8 @@ Object.assign(WEAPONS, {
     sound: "scatterShot"
   },
   mortar: {
-    label: "Mortar",
-    description: "Миномёт: навесом через стены в точку прицела (140–600). Взрыв радиусом 70: в центре 2.5, на краю 1. Летит 1.1 с, место падения видно.",
+    label: TEXT.weapons["mortar.label"],
+    description: TEXT.weapons["mortar.description"],
     damage: 2.5,
     splashEdge: 1,
     splash: 70,
@@ -83,7 +85,8 @@ Object.assign(WEAPONS, {
     magazine: 1,
     interval: 0.3,
     reload: 2.2,
-    range: 600,
+    range: 800,
+    botRange: 600, // враги и боты бьют не дальше прежнего — иначе мортирщики в кампании стали бы злее
     minRange: 140,
     flightTime: 1.1,
     lob: true,
@@ -93,8 +96,8 @@ Object.assign(WEAPONS, {
     sound: "mortarShot"
   },
   torch: {
-    label: "Torch",
-    description: "Огнемёт: держи огонь — конус 180 пикс. бьёт всех в нём (1.6 в с) и поджигает (0.3 в с, 3 с). Бак на 2.5 с, жжёт ящики.",
+    label: TEXT.weapons["torch.label"],
+    description: TEXT.weapons["torch.description"],
     flame: true,
     damage: 0.16, // за тик 0.1 с
     burnDps: 0.3,
@@ -110,8 +113,8 @@ Object.assign(WEAPONS, {
     sound: "flame"
   },
   bouncer: {
-    label: "Bouncer",
-    description: "Рикошет: 4 снаряда по 1.2, отскакивают от стен до 2 раз, каждый отскок +0.3 урона. Отскочивший снаряд ранит и тебя (вполсилы).",
+    label: TEXT.weapons["bouncer.label"],
+    description: TEXT.weapons["bouncer.description"],
     damage: 1.2,
     bounceBonus: 0.3,
     bounces: 2,
@@ -128,8 +131,8 @@ Object.assign(WEAPONS, {
     sound: "bouncerShot"
   },
   hornet: {
-    label: "Hornet",
-    description: "Ракеты: 2 по 1.6. Через 0.25 с ракета сама доворачивает к врагу впереди (конус 40°). Медленная, разгоняется; резкий манёвр сбивает её.",
+    label: TEXT.weapons["hornet.label"],
+    description: TEXT.weapons["hornet.description"],
     damage: 1.6,
     coverDamage: 1,
     magazine: 2,
@@ -149,8 +152,8 @@ Object.assign(WEAPONS, {
     sound: "rocketShot"
   },
   tesla: {
-    label: "Tesla",
-    description: "Тесла: разряд без снаряда в ближайшего врага (300 пикс.), потом ещё в 2 рядом. Урон 1.2 → 0.8 → 0.5, все задетые замедлены на 30% на 1 с.",
+    label: TEXT.weapons["tesla.label"],
+    description: TEXT.weapons["tesla.description"],
     chain: true,
     damage: 1.2,
     chainDamage: [1.2, 0.8, 0.5],
@@ -170,12 +173,14 @@ Object.assign(WEAPONS, {
 
 // Пулемёт Гатлинга. Держи огонь: блок из шести стволов раскручивается (слышен вой, стволы вращаются),
 // потом стреляет всё чаще — от 4 до 15 пуль в секунду. Пока стволы крутятся, танк едет медленнее.
+// Перезарядки нет — стволы греются (heat): на полных оборотах докрасна за ~6 с, остывают за ~3 с.
+// Раскалённый пулемёт стреляет дальше, но каждый выстрел бьёт по своему танку (combat.js, afterShot).
 // Сильная сторона — давить огнём на средней дистанции; слабая — раскрутка (из засады первым не выстрелит),
-// медленный ход и долгая смена ленты.
+// медленный ход и перегрев.
 Object.assign(WEAPONS, {
   shredder: {
-    label: "Shredder",
-    description: "Пулемёт Гатлинга: держи огонь — стволы раскручиваются за 0.8 с, потом до 15 пуль в секунду по 0.18. Лента на 90, смена 3.2 с. Пока стволы крутятся, танк медленнее.",
+    label: TEXT.weapons["shredder.label"],
+    description: TEXT.weapons["shredder.description"],
     damage: 0.18,
     coverDamage: 0.1,
     magazine: 90,
@@ -186,7 +191,13 @@ Object.assign(WEAPONS, {
     spinDown: 1.1, // с до остановки
     spinFire: 0.35, // с какой раскрутки начинает стрелять
     spinMoveMultiplier: 0.7, // скорость танка на полных оборотах
-    reload: 3.2,
+    reload: 0, // перезарядки нет — вместо неё нагрев
+    heat: {
+      perShot: 1 / 90, // нагрев за выстрел (полный — за 90 пуль)
+      cool: 0.34, // остывание в секунду
+      coolDelay: 0.35, // с после выстрела до начала остывания
+      damage: 0.035 // урон своему танку за выстрел на 100% нагрева (~0.5 в секунду на полных оборотах)
+    },
     speed: 780,
     range: 500,
     radius: 3,
@@ -202,8 +213,8 @@ Object.assign(WEAPONS, {
 // сами лечат самых побитых своих (ai.js).
 Object.assign(WEAPONS, {
   mender: {
-    label: "Mender",
-    description: "Ремонтный луч Гайки, 320 пикс.: целишь в своего — чинит на 0.5, во врага — 0.6 урона. 6 зарядов, смена 2 с. С усилением урона чинит в полтора раза больше.",
+    label: TEXT.weapons["mender.label"],
+    description: TEXT.weapons["mender.description"],
     heals: true,
     heal: 0.5,
     damage: 0.6,

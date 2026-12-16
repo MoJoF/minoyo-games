@@ -2,6 +2,8 @@
 // Здесь только связь: комнаты, лобби, пересылка сообщений, возврат после обрыва.
 // Что пересылать во время боя, решает netplay.js; что показывать в меню — lobby.js.
 
+import { TEXT } from "./texts.js";
+
 const DEFAULT_SERVER = "wss://market.aurora-friend.store/capture/ws";
 const LOCAL_SERVER = "ws://localhost:8083/ws";
 const PING_EVERY = 10000;
@@ -127,7 +129,7 @@ function failConnect() {
     // Не вышло вернуться — место на сервере уже освободилось
     const hadRoom = Boolean(net.room);
     resetRoom();
-    net.error = "Нет связи с сервером. Проверь интернет и попробуй ещё раз.";
+    net.error = TEXT.net["failConnect.1"];
     emit("error", { code: "offline", text: net.error });
     if (hadRoom) emit("left", { reason: "offline" });
     setStatus("offline");

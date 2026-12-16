@@ -1,6 +1,7 @@
 // --- ПРИЛОЖЕНИЕ: установка (PWA), офлайн-кэш, полный экран ---
 import { showToast } from "./ui.js";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from "./screen.js";
+import { TEXT } from "./texts.js";
 
 const installButton = document.getElementById("installButton");
 const fullscreenButton = document.getElementById("fullscreenButton");
@@ -29,21 +30,36 @@ export function bindPwa() {
       deferredPrompt = null;
       installButton.hidden = true;
     } else if (isIos) {
-      showToast("Safari: «Поделиться» → «На экран „Домой“»");
+      showToast(TEXT.pwa["fn.1"]);
     }
   });
 
-  // Кнопка ⛶ на телефоне (в установленном приложении экран и так весь)
-  fullscreenButton.hidden = !canFullscreen() || standalone;
-  fullscreenButton.addEventListener("click", toggleFullscreen);
+  // Кнопка ⛶ в бою и «⛶ На весь экран» в верхней строке — для телефона и планшета
+  // (в установленном приложении экран и так весь). iPhone не умеет разворачивать сайт —
+  // там кнопка подсказывает установить игру: с экрана «Домой» она открывается на весь экран.
+  const iosHint = () => showToast(TEXT.pwa["iosHint.1"]);
+  const fullscreenOrHint = () => (canFullscreen() ? toggleFullscreen() : iosHint());
+  const touchFullscreen = !standalone && (canFullscreen() || isIos);
+  fullscreenButton.hidden = !touchFullscreen;
+  fullscreenButton.addEventListener("click", fullscreenOrHint);
+  const topButton = document.getElementById("topFullscreenButton");
+  if (topButton) {
+    topButton.hidden = !touchFullscreen || !canFullscreen(); // на iPhone рядом и так есть «Установить игру»
+    topButton.addEventListener("click", fullscreenOrHint);
+    const topLabel = () => {
+      topButton.textContent = isFullscreen() ? TEXT.pwa["topLabel.1"] : TEXT.pwa["topLabel.2"];
+    };
+    onFullscreenChange(topLabel);
+    topLabel();
+  }
   // Кнопка «На весь экран» рядом со «Звук» — для компьютера
   const desktopButton = document.getElementById("fullscreenToggle");
   if (desktopButton) {
     desktopButton.hidden = !canFullscreen();
     desktopButton.addEventListener("click", toggleFullscreen);
     const label = () => {
-      desktopButton.textContent = isFullscreen() ? "Обычный экран" : "На весь экран";
-      desktopButton.title = (isFullscreen() ? "Выйти из полноэкранного режима" : "Развернуть игру на весь экран") + " (F)";
+      desktopButton.textContent = isFullscreen() ? TEXT.pwa["label.1"] : TEXT.pwa["label.2"];
+      desktopButton.title = (isFullscreen() ? TEXT.pwa["label.3"] : TEXT.pwa["label.4"]) + " (F)";
     };
     onFullscreenChange(label);
     label();

@@ -4,10 +4,10 @@
 //   (состав, флаги, точки, бонусы, счёт, строка миссии) и события (эффекты, звуки, сообщения).
 // Гость: строит ту же карту у себя, но ничего не считает. Чужие танки плавно ведёт между снимками,
 //   свой танк двигает сразу по своему пульту (предсказание) и понемногу подтягивает к позиции у хоста.
-import { PALETTE } from "./config.js";
+import { HULLS, PALETTE } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
-import { createActor } from "./match.js";
+import { applyLoadout, createActor } from "./match.js";
 import { MODULE_REWARDS, moduleLocked, saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
@@ -26,7 +26,9 @@ import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
 import { DEFAULT_STATUS } from "./config.js";
 import { rumble } from "./gamepad.js";
-import { MAX_HUMANS, couch, localControls } from "./couch.js";
+import { MAX_HUMANS, cleanCouchName, couch, localControls } from "./couch.js";
+import { TEXT } from "./texts.js";
+import { ORDER_KINDS, cycleRecipient, issueOrder } from "./orders.js";
 
 const SEND_EVERY = 0.05; // снимок — 20 раз в секунду
 const COLD_EVERY = 0.1; // остальное — не чаще 10 раз в секунду
@@ -122,7 +124,8 @@ export function netHumans() {
   for (const player of guests) {
     const { locals = [] } = host.loadouts.get(player.id) || {};
     locals.forEach((local, index) => {
-      const human = { id: player.id, sub: index + 1, name: player.name + " " + (index + 2), team: player.team, ...local };
+      const { name, ...loadout } = local;
+      const human = { id: player.id, sub: index + 1, name: name || player.name + " " + (index + 2), team: player.team, ...loadout };
       if (free > 0) {
         extras.push(human);
         free -= 1;
@@ -167,8 +170,30 @@ export function hostReceive(from, data) {
   }
   if (data.hello) {
     const hello = data.hello;
-    const locals = Array.isArray(hello.locals) ? hello.locals.slice(0, 3).filter((local) => local && typeof local === "object").map(cleanLoadout) : [];
+    const locals = Array.isArray(hello.locals) ? hello.locals.slice(0, 3).filter((local) => local && typeof local === "object")
+      .map((local) => ({ ...cleanLoadout(local), name: cleanCouchName(local.name) })) : [];
     rememberLoadout(from, { ...cleanLoadout(hello), locals });
+    // Гость сменил снаряжение посреди боя (пауза → «Снаряжение») — меняем его танки сразу
+    if (session.role === "host" && (game.phase === "running" || game.phase === "paused")) {
+      const change = (actor, loadout) => {
+        const { module, ...rest } = cleanLoadout(loadout);
+        if (actor && applyLoadout(actor, { ...rest, module: moduleLocked(module) ? "" : module })) host.lastRoster = "";
+      };
+      change(game.actors.find((actor) => actor.remote === from && !actor.remoteSub), hello);
+      locals.forEach((local, index) => change(game.actors.find((actor) => actor.remote === from && actor.remoteSub === index + 1), local));
+    }
+    return;
+  }
+  // Приказы ботам от гостя и игроков у его экрана: s — номер игрока у экрана (0 — сам гость), o — приказ, p — сменить адресата
+  if (Array.isArray(data.order) && session.role === "host" && game.phase === "running") {
+    for (const entry of data.order.slice(0, 8)) {
+      if (!entry || typeof entry !== "object") continue;
+      const sub = Number(entry.s) || 0;
+      const actor = game.actors.find((candidate) => candidate.remote === from && (sub ? candidate.remoteSub === sub : !candidate.remoteSub));
+      if (!actor) continue;
+      if (entry.p) cycleRecipient(actor);
+      if (ORDER_KINDS.includes(entry.o) && Number.isFinite(entry.x) && Number.isFinite(entry.y)) issueOrder(actor, entry.o, { x: entry.x, y: entry.y });
+    }
     return;
   }
   if (Array.isArray(data.c) && session.role === "host") {
@@ -224,7 +249,7 @@ export function hostSyncPlayers(room) {
       actor.human = false;
       actor.isBot = true;
       actor.ai = createBrain(game.settings.difficulty || "normal", 1);
-      actor.name += " (бот)";
+      actor.name += TEXT.netplay["hostSyncPlayers.1"];
     } else if (player.away) {
       Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false, reload: false });
     }
@@ -273,7 +298,9 @@ function encodeHot() {
     view.setUint8(at, flags); at += 1;
     view.setUint8(at, clamp(round((actor.recoil || 0) * 255), 0, 255)); at += 1;
     view.setUint8(at, clamp(actor.ammo || 0, 0, 255)); at += 1;
-    view.setUint8(at, clamp(round((actor.reloadTimer || 0) * 20), 0, 255)); at += 1;
+    // Байт перезарядки: у пулемёта (перезарядки нет) — нагрев стволов 0…1 ×200
+    const heats = weaponOf(actor).heat;
+    view.setUint8(at, clamp(round(heats ? (actor.heat || 0) * 200 : (actor.reloadTimer || 0) * 20), 0, 255)); at += 1;
     view.setUint8(at, Number.isFinite(actor.respawnTimer) ? clamp(round(actor.respawnTimer * 10), 0, 254) : 255); at += 1;
     // Байт заряда: у рельсы — время заряда, у пулемёта — раскрутка стволов (0…1)
     const spinning = weaponOf(actor).spin;
@@ -328,7 +355,7 @@ function buildCold() {
     ]),
     pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0]),
     zones: game.zones,
-    markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label, ...(marker.side ? { side: 1 } : {}) })),
+    markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label, ...(marker.side ? { side: 1 } : {}), ...(marker.goal ? { goal: 1 } : {}) })),
     side: game.sideItems,
     drones: helpDroneList(),
     gates: game.openGates,
@@ -375,7 +402,7 @@ export function hostTick(dt) {
   // Кому из игроков у экрана друга не хватило места — скажем другу (номера танков уже есть)
   for (const human of host.benchNotice.splice(0)) {
     const friend = game.actors.find((actor) => actor.remote === human.id && !actor.remoteSub);
-    if (friend) announce("Мест не хватило: " + human.name + " смотрит этот бой (в бою не больше " + MAX_HUMANS + " человек)", friend);
+    if (friend) announce(TEXT.netplay["hostTick.1"](human.name, MAX_HUMANS), friend);
   }
 
   const message = {};
@@ -462,7 +489,7 @@ export function guestBegin(mode) {
   // Строка миссии — с хоста. modeDef кампании свой на каждую миссию, общий объект режима не трогаем.
   if (game.modeDef && game.modeDef.hudChips) game.modeDef.hudChips = () => (guest.cold && guest.cold.chips) || [];
   game.phase = "running";
-  setStatus("Ждём хоста…");
+  setStatus(TEXT.netplay["guestBegin.1"]);
   net.sendData({ sync: 1 });
 }
 
@@ -485,6 +512,8 @@ function guestActor(entry) {
     actor.renderHealth = maxHealth;
     guest.byId.set(netId, actor);
   }
+  // Корпус сменили посреди боя — своему танку (предсказание езды) нужна и новая скорость
+  if (kind === "tank" && HULLS[hullId] && actor.hullId !== hullId) actor.baseSpeed = HULLS[hullId].speed;
   Object.assign(actor, {
     name, team, kind, hullId, weaponId, moduleId: moduleId || null, radius, scale, maxHealth, width, height, owner,
     palette: PALETTE[paletteIndex % PALETTE.length], sub: sub || 0, badge: badge || ""
@@ -552,7 +581,7 @@ function decodeHot(bytes) {
     const flags = view.getUint8(at); at += 1;
     const recoil = view.getUint8(at) / 255; at += 1;
     const ammo = view.getUint8(at); at += 1;
-    const reload = view.getUint8(at) / 20; at += 1;
+    const reloadByte = view.getUint8(at); at += 1;
     const respawnByte = view.getUint8(at); at += 1;
     const charge = view.getUint8(at) / 100; at += 1;
     const moduleFlags = view.getUint8(at); at += 1;
@@ -560,6 +589,8 @@ function decodeHot(bytes) {
     const moduleState = view.getUint8(at); at += 1;
     const actor = guest.byId.get(netId);
     if (!actor) continue;
+    const heats = Boolean(weaponOf(actor).heat);
+    const reload = heats ? 0 : reloadByte / 20;
     const mine = actor === game.player;
     const alive = Boolean(flags & 1);
     if (mine) personalFeedback(actor, health, alive, reload);
@@ -606,6 +637,7 @@ function decodeHot(bytes) {
     actor.recoil = Math.max(actor.recoil || 0, recoil);
     actor.ammo = ammo;
     actor.reloadTimer = reload;
+    if (heats) actor.heat = reloadByte / 200;
     actor.respawnTimer = respawnByte === 255 ? Infinity : respawnByte / 10;
     if (weaponOf(actor).spin) {
       actor.spin = charge;
@@ -1088,6 +1120,13 @@ function sendControls(controls, dt) {
     guest.localHeld.set(actor, next);
     return next;
   });
+  // Приказы ботам решает хост — шлём сразу, отдельным сообщением
+  const orders = [controls, ...locals].map((entry, index) => entry.order || entry.orderPick
+    ? { s: index, ...(entry.orderPick ? { p: 1 } : {}), ...(entry.order && entry.orderPoint ? { o: entry.order, x: round(entry.orderPoint.x), y: round(entry.orderPoint.y) } : {}) }
+    : null).filter(Boolean);
+  if (orders.length) net.sendData({ order: orders });
+  controls.order = null;
+  controls.orderPick = false;
   const urgent = controls.reload || controls.module || locals.some((local) => local.reload || local.module);
   if (guest.controlsTimer < CONTROLS_EVERY && !urgent) return;
   const c = packControls(controls);
@@ -1153,12 +1192,12 @@ export function updateGuest(dt, controls) {
   updateEffects(dt);
   if (!guest.stalled && game.phase === "running" && performance.now() - guest.lastHotAt > STALL_TIME * 1000) {
     guest.stalled = true;
-    setStatus("Нет связи с хостом…");
+    setStatus(TEXT.netplay["updateGuest.1"]);
   }
 }
 
 // Гость сообщает хосту своё снаряжение.
 export function sendHello(hull, weapon, module) {
-  const locals = couch.players.map((player) => ({ hull: player.hull, weapon: player.weapon, module: player.module }));
+  const locals = couch.players.map((player) => ({ hull: player.hull, weapon: player.weapon, module: player.module, name: player.name }));
   net.sendData({ hello: { hull, weapon, module, locals } });
 }

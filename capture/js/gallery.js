@@ -4,45 +4,46 @@
 // У боссов — большие праздничные арты (плитка шире).
 import { MISSIONS, WORLDS } from "./missions.js";
 import { loadProgress } from "./campaign.js";
+import { TEXT } from "./texts.js";
 
 export const ART_TITLES = {
-  "forest-1": "Пирожки из Берёзовки",
-  "forest-2": "Опилки и самовар",
-  "forest-3": "Встреча у брода",
-  "forest-4": "Это был манёвр!",
-  "forest-5": "Знамя на запчасти",
-  "forest-6": "Пикник на Дредноуте",
-  "desert-1": "Перо Сойки",
-  "desert-2": "Проигранный спор",
-  "desert-3": "Вода в Трёх Пальмах",
-  "desert-4": "Костёр в каньоне",
-  "desert-5": "Ветер и шарфы",
-  "desert-6": "Сойка дома",
-  "winter-1": "Чай из термоса Бурого",
-  "winter-2": "Хоккей на танках",
-  "winter-3": "Рассвет у зимовья",
-  "winter-4": "Трофейный снегоход",
-  "winter-5": "С горки на антенне",
-  "winter-6": "Сияние над «Полюсом»",
-  "factory-1": "Папина гайка",
-  "factory-2": "Кронверк видит солнце",
-  "factory-3": "Перфокарта-ледянка",
-  "factory-4": "Спасибо под радугой",
-  "factory-5": "Шляпа под прессом",
-  "factory-6": "Блины на «Горне»",
-  "xmas-1": "Ёлка зажглась",
-  "xmas-2": "Второй петушок",
-  "xmas-3": "Упаковка подарков",
-  "xmas-4": "Рисунок для Искры",
-  "xmas-5": "Какао на холме",
-  "xmas-6": "Колокольчик к чаю",
-  "glitch-1": "Сердечко из луча",
-  "glitch-2": "Танки умеют прыгать",
-  "glitch-3": "Сёрфинг на ленте",
-  "glitch-4": "Кружка с отбитой ручкой",
-  "glitch-5": "Восьмибитное «дай пять»",
-  "glitch-6": "Бутерброды для отладчика",
-  "glitch-7": "Проснулись"
+  "forest-1": TEXT["forest-1"].artTitle,
+  "forest-2": TEXT["forest-2"].artTitle,
+  "forest-3": TEXT["forest-3"].artTitle,
+  "forest-4": TEXT["forest-4"].artTitle,
+  "forest-5": TEXT["forest-5"].artTitle,
+  "forest-6": TEXT["forest-6"].artTitle,
+  "desert-1": TEXT["desert-1"].artTitle,
+  "desert-2": TEXT["desert-2"].artTitle,
+  "desert-3": TEXT["desert-3"].artTitle,
+  "desert-4": TEXT["desert-4"].artTitle,
+  "desert-5": TEXT["desert-5"].artTitle,
+  "desert-6": TEXT["desert-6"].artTitle,
+  "winter-1": TEXT["winter-1"].artTitle,
+  "winter-2": TEXT["winter-2"].artTitle,
+  "winter-3": TEXT["winter-3"].artTitle,
+  "winter-4": TEXT["winter-4"].artTitle,
+  "winter-5": TEXT["winter-5"].artTitle,
+  "winter-6": TEXT["winter-6"].artTitle,
+  "factory-1": TEXT["factory-1"].artTitle,
+  "factory-2": TEXT["factory-2"].artTitle,
+  "factory-3": TEXT["factory-3"].artTitle,
+  "factory-4": TEXT["factory-4"].artTitle,
+  "factory-5": TEXT["factory-5"].artTitle,
+  "factory-6": TEXT["factory-6"].artTitle,
+  "xmas-1": TEXT["xmas-1"].artTitle,
+  "xmas-2": TEXT["xmas-2"].artTitle,
+  "xmas-3": TEXT["xmas-3"].artTitle,
+  "xmas-4": TEXT["xmas-4"].artTitle,
+  "xmas-5": TEXT["xmas-5"].artTitle,
+  "xmas-6": TEXT["xmas-6"].artTitle,
+  "glitch-1": TEXT["glitch-1"].artTitle,
+  "glitch-2": TEXT["glitch-2"].artTitle,
+  "glitch-3": TEXT["glitch-3"].artTitle,
+  "glitch-4": TEXT["glitch-4"].artTitle,
+  "glitch-5": TEXT["glitch-5"].artTitle,
+  "glitch-6": TEXT["glitch-6"].artTitle,
+  "glitch-7": TEXT["glitch-7"].artTitle
 };
 
 const UNLOCK_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("unlock") === "all";
@@ -88,7 +89,7 @@ function galleryTile(mission, unlocked) {
   const caption = document.createElement("span");
   caption.className = "gallery-caption";
   if (!unlocked) {
-    caption.textContent = "🔒 Пройди «" + mission.title + "»";
+    caption.textContent = TEXT.gallery["galleryTile.1"](mission.title);
     tile.append(caption);
     return tile;
   }
@@ -103,7 +104,7 @@ function galleryTile(mission, unlocked) {
     tile.classList.add("missing");
     const soon = document.createElement("span");
     soon.className = "gallery-soon";
-    soon.textContent = "Арт скоро";
+    soon.textContent = TEXT.gallery["fn.1"];
     tile.prepend(soon);
   }, { once: true });
   image.src = artPath(mission.id);
@@ -130,13 +131,13 @@ function openArt(mission, title) {
   const strong = document.createElement("strong");
   strong.textContent = title;
   const where = document.createElement("small");
-  where.textContent = "«" + mission.title + "»" + (mission.boss ? " · босс мира" : "");
+  where.textContent = "«" + mission.title + "»" + (mission.boss ? TEXT.gallery["openArt.1"] : "");
   caption.append(strong, where);
   const close = document.createElement("button");
   close.type = "button";
   close.className = "art-viewer-close";
   close.textContent = "✕";
-  close.setAttribute("aria-label", "Закрыть");
+  close.setAttribute("aria-label", TEXT.gallery["openArt.2"]);
   root.append(image, caption, close);
   root.addEventListener("click", () => closeArt());
   const key = (event) => {

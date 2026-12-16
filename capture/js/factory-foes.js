@@ -10,6 +10,7 @@ import { hasLineOfFire, moveBody } from "./world.js";
 import { damageActor } from "./combat.js";
 import { floatText, healBeam, shakeScreen, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
+import { TEXT } from "./texts.js";
 
 export const MEND = { every: 1.5, reach: 260, share: 0.1, min: 0.6, max: 2.5, color: "#ffb347" };
 export const RAM = {
@@ -156,7 +157,7 @@ function rammerController(actor, dt) {
         sparks(actor.x + aim.x * actor.radius, actor.y + aim.y * actor.radius, "#ffd36b", 14, 260);
         shakeScreen(8, actor);
         playSound("land", actor);
-        floatText(actor.x, actor.y - actor.radius - 14, "Оглушён!", "#ffd36b");
+        floatText(actor.x, actor.y - actor.radius - 14, TEXT["factory-foes"]["rammerController.1"], "#ffd36b");
       }
     }
   } else if (ram.mode === "stunned") {

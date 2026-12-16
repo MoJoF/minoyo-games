@@ -1,15 +1,19 @@
 // --- ОБЩИЕ НАСТРОЙКИ ИГРЫ ---
 
 // Логический размер экрана на компьютере. Карта может быть больше: тогда камера едет за игроком.
+import { TEXT } from "./texts.js";
+
 export const VIEW_WIDTH = 1200;
 export const VIEW_HEIGHT = 1000;
-// Телефон боком: приближение, чтобы танки были крупнее.
-export const MOBILE_ZOOM = 1.77;
+// Сколько карты видно (площадь, единиц²) — одинаково на телефоне, планшете и компьютере любого размера,
+// чтобы никто не видел дальше других. Форма кадра — как у экрана: на широком видно шире, но ниже.
+// Карта с viewHeight (кампания: камера ближе) — площадь меньше во столько же раз.
+export const VIEW_AREA = 1100000;
 
 export const TOON_OUTLINE = "#151722";
-export const DEFAULT_STATUS = "Вперёд!";
+export const DEFAULT_STATUS = TEXT.config.DEFAULT_STATUS;
 // Названия команд по цветам PALETTE
-export const TEAM_NAMES = ["Синие", "Красные", "Зелёные", "Жёлтые"];
+export const TEAM_NAMES = [TEXT.config["TEAM_NAMES[0]"], TEXT.config["TEAM_NAMES[1]"], TEXT.config["TEAM_NAMES[2]"], TEXT.config["TEAM_NAMES[3]"]];
 
 export const INVULNERABLE_AFTER_RESPAWN = 1.6;
 export const REGEN_DELAY = 8;
@@ -34,9 +38,9 @@ export const PICKUP_RADIUS = 18;
 export const PICKUP_RESPAWN = 15;
 export const BUFF_DURATION = 8;
 export const PICKUPS = {
-  repair: { label: "Ремкомплект", short: "+", color: "#6ee59f" },
-  speed: { label: "Ускорение", short: "»", color: "#62e5ed" },
-  damage: { label: "Двойной урон", short: "×2", color: "#ff8a5c" }
+  repair: { label: TEXT.config["PICKUPS.repair.label"], short: "+", color: "#6ee59f" },
+  speed: { label: TEXT.config["PICKUPS.speed.label"], short: "»", color: "#62e5ed" },
+  damage: { label: TEXT.config["PICKUPS.damage.label"], short: "×2", color: "#ff8a5c" }
 };
 export const PICKUP_IDS = Object.keys(PICKUPS);
 
@@ -47,42 +51,42 @@ export const TOUCH_AIM_ASSIST_RANGE = 520;
 
 // Цвета участников. В командных режимах: 0 — синие, 1 — красные. «Каждый за себя» берёт по цвету на танк.
 export const PALETTE = [
-  { name: "Синий", color: "#4ca9e9", light: "#9fd8ff", dark: "#2f7fb8", flag: "#55b8ff", zone: "rgba(61,158,222,.10)" },
-  { name: "Красный", color: "#e65362", light: "#ffa3ab", dark: "#b33443", flag: "#ff6874", zone: "rgba(228,87,99,.09)" },
-  { name: "Зелёный", color: "#54c79a", light: "#a6f0cf", dark: "#2f9670", flag: "#5ee1a8", zone: "rgba(75,197,143,.09)" },
-  { name: "Жёлтый", color: "#f0bf4c", light: "#ffe7a3", dark: "#c18e23", flag: "#ffd15f", zone: "rgba(232,184,79,.09)" },
-  { name: "Фиолетовый", color: "#9a72ea", light: "#d2bfff", dark: "#6c48bd", flag: "#b28cff", zone: "rgba(154,114,234,.09)" },
-  { name: "Оранжевый", color: "#f08a3c", light: "#ffc79b", dark: "#bf5e1c", flag: "#ff9b4f", zone: "rgba(240,138,60,.09)" },
-  { name: "Бирюзовый", color: "#3cc7cf", light: "#a3f1f5", dark: "#24949b", flag: "#58e0e8", zone: "rgba(60,199,207,.09)" },
-  { name: "Розовый", color: "#ec6fb4", light: "#ffbde0", dark: "#b8478a", flag: "#ff86c8", zone: "rgba(236,111,180,.09)" }
+  { name: TEXT.config["PALETTE[0].name"], color: "#4ca9e9", light: "#9fd8ff", dark: "#2f7fb8", flag: "#55b8ff", zone: "rgba(61,158,222,.10)" },
+  { name: TEXT.config["PALETTE[1].name"], color: "#e65362", light: "#ffa3ab", dark: "#b33443", flag: "#ff6874", zone: "rgba(228,87,99,.09)" },
+  { name: TEXT.config["PALETTE[2].name"], color: "#54c79a", light: "#a6f0cf", dark: "#2f9670", flag: "#5ee1a8", zone: "rgba(75,197,143,.09)" },
+  { name: TEXT.config["PALETTE[3].name"], color: "#f0bf4c", light: "#ffe7a3", dark: "#c18e23", flag: "#ffd15f", zone: "rgba(232,184,79,.09)" },
+  { name: TEXT.config["PALETTE[4].name"], color: "#9a72ea", light: "#d2bfff", dark: "#6c48bd", flag: "#b28cff", zone: "rgba(154,114,234,.09)" },
+  { name: TEXT.config["PALETTE[5].name"], color: "#f08a3c", light: "#ffc79b", dark: "#bf5e1c", flag: "#ff9b4f", zone: "rgba(240,138,60,.09)" },
+  { name: TEXT.config["PALETTE[6].name"], color: "#3cc7cf", light: "#a3f1f5", dark: "#24949b", flag: "#58e0e8", zone: "rgba(60,199,207,.09)" },
+  { name: TEXT.config["PALETTE[7].name"], color: "#ec6fb4", light: "#ffbde0", dark: "#b8478a", flag: "#ff86c8", zone: "rgba(236,111,180,.09)" }
 ];
 
 // Корпуса: здоровье, скорость, размер.
 export const HULLS = {
   ultralight: {
-    label: "Сверхлёгкий",
-    description: "Самый маленький и самый быстрый: всего 2 прочности, зато в него трудно попасть. Для налётов и разведки.",
+    label: TEXT.config["HULLS.ultralight.label"],
+    description: TEXT.config["HULLS.ultralight.description"],
     health: 2,
     speed: 285,
     radius: 15
   },
   light: {
-    label: "Лёгкий",
-    description: "Быстрый и вёрткий, но всего 3 прочности. Для захвата флагов и точек.",
+    label: TEXT.config["HULLS.light.label"],
+    description: TEXT.config["HULLS.light.description"],
     health: 3,
     speed: 240,
     radius: 18
   },
   medium: {
-    label: "Средний",
-    description: "Золотая середина: 4 прочности и обычная скорость.",
+    label: TEXT.config["HULLS.medium.label"],
+    description: TEXT.config["HULLS.medium.description"],
     health: 4,
     speed: 205,
     radius: 20
   },
   heavy: {
-    label: "Тяжёлый",
-    description: "6 прочности, но медленный и крупный — в него проще попасть.",
+    label: TEXT.config["HULLS.heavy.label"],
+    description: TEXT.config["HULLS.heavy.description"],
     health: 6,
     speed: 168,
     radius: 23
@@ -92,7 +96,7 @@ export const HULL_IDS = Object.keys(HULLS);
 
 // Сложность ботов: разброс прицела, задержка между очередями, время реакции.
 export const DIFFICULTY = {
-  easy: { label: "Новички", aimError: 0.16, fireDelay: 0.55, reaction: 0.6, leadShots: false },
-  normal: { label: "Бывалые", aimError: 0.08, fireDelay: 0.25, reaction: 0.35, leadShots: false },
-  hard: { label: "Ветераны", aimError: 0.035, fireDelay: 0.08, reaction: 0.18, leadShots: true }
+  easy: { label: TEXT.config["DIFFICULTY.easy.label"], aimError: 0.16, fireDelay: 0.55, reaction: 0.6, leadShots: false },
+  normal: { label: TEXT.config["DIFFICULTY.normal.label"], aimError: 0.08, fireDelay: 0.25, reaction: 0.35, leadShots: false },
+  hard: { label: TEXT.config["DIFFICULTY.hard.label"], aimError: 0.035, fireDelay: 0.08, reaction: 0.18, leadShots: true }
 };

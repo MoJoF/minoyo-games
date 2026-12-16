@@ -1,8 +1,10 @@
 // --- ГЕЙМПАД (Xbox / PlayStation / любой со «стандартной» раскладкой) ---
 // В бою: левый стик и крестовина — ехать, правый стик — прицел, RT или RB — огонь, X или LB — перезарядка,
-// A или LT — модуль, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад.
+// A или LT — модуль, Y + крестовина или B — приказ ботам, нажать Y — кому приказ, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад.
 // Несколько геймпадов: свободный ведёт первого игрока, занятый (js/couch.js) — танк игрока у того же экрана.
 // Опрашиваем каждый кадр: у Gamepad API нет событий нажатий, только «подключён / отключён».
+
+import { TEXT } from "./texts.js";
 
 const DEADZONE = 0.22;
 const TRIGGER = 0.35;
@@ -18,7 +20,9 @@ export const pad = {
   aimActive: false,
   fire: false,
   reloadRequested: false,
-  moduleRequested: false
+  moduleRequested: false,
+  orderRequested: null,
+  orderPickRequested: false
 };
 
 let handlers = {
@@ -88,7 +92,7 @@ export function padKind(gamepad) {
 }
 
 export function padKindName(gamepad) {
-  return padKind(gamepad) === "ps" ? "PlayStation" : /xbox|xinput|045e/i.test(String((gamepad && gamepad.id) || "")) ? "Xbox" : "геймпад";
+  return padKind(gamepad) === "ps" ? "PlayStation" : /xbox|xinput|045e/i.test(String((gamepad && gamepad.id) || "")) ? "Xbox" : TEXT.gamepad["padKindName.1"];
 }
 
 // Подпись кнопки для подсказок — по геймпаду, которого касались последним.
@@ -218,10 +222,33 @@ function menuDirection(gamepad) {
 const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 // Стики и кнопки боя одного геймпада → пульт (pad или состояние игрока у экрана).
+// Приказы ботам: держишь Y — крестовина отдаёт приказ (↑ атака, ← держать, → разведка, ↓ за мной), B — «действуй сам»;
+// отпустил Y, ничего не нажав, — следующий адресат приказов.
+const PAD_ORDERS = [[B.UP, "attack"], [B.LEFT, "hold"], [B.RIGHT, "scout"], [B.DOWN, "follow"], [B.B, "free"]];
+
+function readOrders(now, justPressed, target) {
+  if (now[B.Y]) {
+    if (justPressed(B.Y)) target.orderUsed = false;
+    target.orderHeld = true;
+    for (const [button, order] of PAD_ORDERS) {
+      if (!justPressed(button)) continue;
+      target.orderRequested = order;
+      target.orderUsed = true;
+    }
+    return true;
+  }
+  if (target.orderHeld && !target.orderUsed) target.orderPickRequested = true;
+  target.orderHeld = false;
+  return false;
+}
+
 function readBattle(gamepad, now, justPressed, target) {
   const left = deadzone(gamepad.axes[0] || 0, gamepad.axes[1] || 0);
-  let moveX = left.x + (now[B.RIGHT] ? 1 : 0) - (now[B.LEFT] ? 1 : 0);
-  let moveY = left.y + (now[B.DOWN] ? 1 : 0) - (now[B.UP] ? 1 : 0);
+  // С зажатой Y крестовина и B — приказы, а не езда и прыжок
+  const ordering = readOrders(now, justPressed, target);
+  const dpad = (button) => !ordering && now[button];
+  let moveX = left.x + (dpad(B.RIGHT) ? 1 : 0) - (dpad(B.LEFT) ? 1 : 0);
+  let moveY = left.y + (dpad(B.DOWN) ? 1 : 0) - (dpad(B.UP) ? 1 : 0);
   const length = Math.hypot(moveX, moveY);
   if (length > 1) {
     moveX /= length;
@@ -234,7 +261,7 @@ function readBattle(gamepad, now, justPressed, target) {
   target.fire = now[B.RT] || now[B.RB];
   if (justPressed(B.X) || justPressed(B.LB)) target.reloadRequested = true;
   if (justPressed(B.A) || justPressed(B.LT)) target.moduleRequested = true;
-  target.jump = Boolean(now[B.B]); // прыжок в виде сбоку (DLC «Сбой»): B / ○ — как «вверх»
+  target.jump = Boolean(now[B.B]) && !ordering; // прыжок в виде сбоку (DLC «Сбой»): B / ○ — как «вверх»
 }
 
 function poll(time) {
@@ -329,6 +356,9 @@ function releaseState(state) {
   state.fire = false;
   state.reloadRequested = false;
   state.moduleRequested = false;
+  state.orderRequested = null;
+  state.orderPickRequested = false;
+  state.orderHeld = false;
 }
 
 export function releasePad() {

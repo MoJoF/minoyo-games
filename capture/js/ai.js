@@ -9,6 +9,7 @@ import { botModule, hiddenBySmoke, hittableGadgets } from "./modules.js";
 import { avoidPresses } from "./factory.js";
 import { menderPatients } from "./combat.js";
 import { inSideView, sideSteer } from "./side.js";
+import { orderGoal } from "./orders.js";
 
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
 const PREFERRED_RANGE = {
@@ -24,7 +25,9 @@ export function createBrain(difficultyId, index) {
     aimError: difficulty.aimError,
     reaction: difficulty.reaction,
     leadShots: difficulty.leadShots,
-    role: index % 2 === 1 ? "defend" : "attack",
+    // В команде базу сторожит один бот (номер 1), остальные — в атаке. Номера ботов в команде игрока
+    // начинаются с 1, у соперников — с 0; раньше сторожил каждый второй, и у игрока в атаку шёл один из трёх.
+    role: index === 1 ? "defend" : "attack",
     guardOffset: (index % 3 - 1) * 70,
     pointPreference: index,
     thinkTimer: Math.random() * 0.3,
@@ -123,8 +126,14 @@ function pickPatrolSpot(actor, patrol, radius) {
 
 // Стрелять ли сейчас: у каждой пушки своё правило.
 function wantsToFire(actor, weapon, target, distance) {
-  if (weapon.lob) return distance > weapon.minRange && distance < weapon.range * 0.95;
+  if (weapon.lob) return distance > weapon.minRange && distance < (weapon.botRange || weapon.range) * 0.95;
   if (actor.chargeTimer > 0) return true;
+  // Пулемёт: не доводим до перегрева — с 90% нагрева ждём, пока остынет до 35%
+  if (weapon.heat) {
+    if ((actor.heat || 0) >= 0.9) actor.ai.cooling = true;
+    else if ((actor.heat || 0) <= 0.35) actor.ai.cooling = false;
+    if (actor.ai.cooling) return false;
+  }
   // Пулемёт: раскрученные стволы не бросаем, пока цель рядом и видна, — иначе заново ждать раскрутки
   if (weapon.spin && actor.spin > 0.5 && distance < weapon.range * 1.1) return hasLineOfFire(actor, target);
   const instant = weapon.chain || weapon.heals;
@@ -175,9 +184,10 @@ function steerBot(actor, dt) {
   ai.thinkTimer -= dt;
   if (ai.thinkTimer <= 0 || !ai.goal || (ai.goal.target && ai.goal.target.alive === false)) {
     ai.thinkTimer = ai.reaction * (0.7 + Math.random() * 0.6);
-    ai.enemy = pickEnemy(actor, weapon.range + 120, Boolean(weapon.lob));
+    ai.enemy = pickEnemy(actor, (weapon.botRange || weapon.range) + 120, Boolean(weapon.lob));
     ai.aimJitter = (Math.random() * 2 - 1) * ai.aimError;
-    ai.goal = game.modeDef.botGoal(actor);
+    // Приказ игрока (js/orders.js) важнее того, что подсказывает режим
+    ai.goal = orderGoal(actor) || game.modeDef.botGoal(actor);
     // С ремонтным лучом: побитый свой рядом важнее — едем к нему (если враг не вплотную и ничего не несём)
     if (weapon.heals && !actor.carrying && !(ai.goal && ai.goal.rush)) {
       const patient = mostHurtAlly(actor, 900, false);
@@ -187,6 +197,8 @@ function steerBot(actor, dt) {
   }
 
   // --- Прицел и огонь ---
+  // Цель ушла в дым — бот теряет её сразу, а не только при следующем «раздумье»
+  if (ai.enemy && hiddenBySmoke(ai.enemy, actor)) ai.enemy = null;
   let shootTarget = ai.enemy && ai.enemy.alive ? ai.enemy : null;
   const guardian = game.guardian;
   if (!shootTarget && guardian && guardian.alive &&

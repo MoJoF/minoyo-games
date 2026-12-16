@@ -1,6 +1,6 @@
 // --- ОТРИСОВКА ---
 // Мультяшный стиль: толстый тёмный контур, плоские яркие цвета, блик сверху.
-import { MOBILE_ZOOM, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, GUARDIAN_HEALTH } from "./config.js";
+import { VIEW_AREA, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, GUARDIAN_HEALTH } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES, hiddenBySmoke } from "./modules.js";
@@ -18,6 +18,7 @@ import { sideAt } from "./side.js";
 import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { padState } from "./gamepad.js";
+import { TEXT } from "./texts.js";
 
 const canvas = document.getElementById("battlefield");
 const screenCtx = canvas.getContext("2d");
@@ -32,9 +33,19 @@ let groundCache = null;
 let groundKey = "";
 
 // --- Камера ---
-// Сколько экранных пикселей на единицу карты. На компьютере поле занимает всю ширину панели,
-// но не приближает сильнее, чем в 1.6 раза от «вся высота карты в кадре».
-const MAX_DESKTOP_ZOOM = 1.6;
+// Сколько карты видно — одинаково на всех экранах: площадь VIEW_AREA (config.js), форма — как у поля.
+// Боковые уровни (DLC «Сбой») — по высоте: viewHeight на любом экране.
+function viewArea() {
+  const visibleHeight = (game.map && game.map.viewHeight) || VIEW_HEIGHT;
+  return VIEW_AREA * visibleHeight / VIEW_HEIGHT;
+}
+
+// CSS-пикселей на единицу карты для поля width × height
+function fieldScale(width, height) {
+  const map = game.map;
+  if (map && map.side) return height / (map.viewHeight || VIEW_HEIGHT);
+  return Math.sqrt(width * height / viewArea());
+}
 
 export function resizeCanvas() {
   const deviceRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -44,8 +55,9 @@ export function resizeCanvas() {
     wrap.style.width = "";
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    viewH = VIEW_HEIGHT;
-    viewW = VIEW_HEIGHT * rect.width / rect.height;
+    const scale = fieldScale(rect.width, rect.height);
+    viewH = rect.height / scale;
+    viewW = rect.width / scale;
     canvas.width = Math.round(rect.width * deviceRatio);
     canvas.height = Math.round(rect.height * deviceRatio);
     pixelRatio = canvas.height / viewH;
@@ -56,15 +68,9 @@ export function resizeCanvas() {
   const height = wrap.clientHeight;
   if (!panelWidth || !height) return;
   let width = panelWidth;
-  // Сколько единиц карты видно по высоте: на больших картах кампании — меньше, танки крупнее.
-  const visibleHeight = (game.map && game.map.viewHeight) || VIEW_HEIGHT;
-  let scale = height / visibleHeight;
-  if (game.map) {
-    // Стараемся заполнить ширину картой; если карта уже вся по ширине — поле уже панели.
-    const fit = height / visibleHeight;
-    scale = Math.min(Math.max(panelWidth / game.map.width, fit), fit * MAX_DESKTOP_ZOOM);
-    width = Math.min(panelWidth, Math.round(game.map.width * scale));
-  }
+  let scale = fieldScale(panelWidth, height);
+  // Карта уже кадра: поле сужается до ширины карты, масштаб тот же (на телефоне по бокам — край карты)
+  if (game.map && game.map.width * scale < panelWidth) width = Math.round(game.map.width * scale);
   wrap.style.width = width + "px";
   viewW = width / scale;
   viewH = height / scale;
@@ -161,9 +167,9 @@ function endPixelPass() {
 // «Сбой»: перестановка осей — предупреждение и сама перестановка крупной надписью вверху
 function drawInvertWarning() {
   if (game.invertWarn > 0) {
-    if (Math.floor(game.elapsed * 6) % 2 === 0) toonText("⚠ ОСИ ПОМЕНЯЮТСЯ ЧЕРЕЗ " + Math.ceil(game.invertWarn) + " ⚠", viewW / 2, 90 * cssUnit, 26 * cssUnit, "#ff6ad5", 900);
+    if (Math.floor(game.elapsed * 6) % 2 === 0) toonText(TEXT.render["drawInvertWarning.1"](Math.ceil(game.invertWarn)), viewW / 2, 90 * cssUnit, 26 * cssUnit, "#ff6ad5", 900);
   } else if (game.inverted > 0) {
-    toonText("↔ УПРАВЛЕНИЕ НАОБОРОТ · " + Math.ceil(game.inverted) + " ↕", viewW / 2, 90 * cssUnit, 26 * cssUnit, "#ffcf6a", 900);
+    toonText(TEXT.render["drawInvertWarning.2"](Math.ceil(game.inverted)), viewW / 2, 90 * cssUnit, 26 * cssUnit, "#ffcf6a", 900);
   }
 }
 
@@ -191,10 +197,6 @@ const COUCH_MARGIN = 170; // запас от края кадра, единиц �
 const COUCH_EDGE = 70; // на самом мелком масштабе танк не ближе этого к краю
 const couchCamera = { zoom: 1 };
 
-function baseZoom() {
-  return phoneLandscape.matches ? MOBILE_ZOOM : 1;
-}
-
 // Кого держать в кадре: живых своих (все погибли — всех).
 function framed() {
   const list = viewers();
@@ -216,7 +218,7 @@ function framedBox() {
 function couchMinZoom() {
   const map = game.map;
   if (!map) return COUCH_MIN_ZOOM;
-  const wholeMap = Math.min(viewW / map.width, viewH / map.height) / baseZoom();
+  const wholeMap = Math.min(viewW / map.width, viewH / map.height);
   return Math.min(1, Math.max(COUCH_MIN_ZOOM, wholeMap));
 }
 
@@ -225,8 +227,7 @@ export function updateCamera(dt) {
   const box = viewers().length > 1 ? framedBox() : null;
   let target = 1;
   if (box) {
-    const zoom = baseZoom();
-    target = Math.min(1, viewW / zoom / (box.width + COUCH_MARGIN * 2), viewH / zoom / (box.height + COUCH_MARGIN * 2));
+    target = Math.min(1, viewW / (box.width + COUCH_MARGIN * 2), viewH / (box.height + COUCH_MARGIN * 2));
     target = Math.max(couchMinZoom(), target);
   }
   const k = Math.min(1, dt * (target < couchCamera.zoom ? 6 : 2.5));
@@ -236,13 +237,13 @@ export function updateCamera(dt) {
 
 // Насколько далеко друг от друга могут быть свои танки (по осям), чтобы все были в кадре.
 export function leashSpan() {
-  const zoom = baseZoom() * couchMinZoom();
+  const zoom = couchMinZoom();
   return { width: Math.max(300, viewW / zoom - COUCH_EDGE * 2), height: Math.max(300, viewH / zoom - COUCH_EDGE * 2) };
 }
 
 export function cameraView() {
   const map = game.map || { width: VIEW_WIDTH, height: VIEW_HEIGHT };
-  const zoom = baseZoom() * couchCamera.zoom;
+  const zoom = couchCamera.zoom;
   const width = viewW / zoom;
   const height = viewH / zoom;
   const box = viewers().length > 1 ? framedBox() : null;
@@ -263,6 +264,14 @@ export function screenToWorld(clientX, clientY) {
 }
 
 // --- Мультяшные примитивы ---
+// Смесь двух цветов #rrggbb: amount 0 — первый, 1 — второй (раскалённые стволы пулемёта)
+function mixColor(from, to, amount) {
+  const a = parseInt(from.slice(1), 16);
+  const b = parseInt(to.slice(1), 16);
+  const channel = (shift) => Math.round(((a >> shift) & 255) + ((((b >> shift) & 255) - ((a >> shift) & 255)) * amount));
+  return "rgb(" + channel(16) + "," + channel(8) + "," + channel(0) + ")";
+}
+
 function toonPath(x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -1357,6 +1366,26 @@ function drawZones() {
   }
 }
 
+// Куда бот поехал по приказу игрока (js/orders.js): пунктирный кружок цвета бота и его имя.
+// «За мной» точки не имеет. Видит только тот, кто приказал (и все у этого экрана).
+const ORDER_ICONS = { hold: "⛨", attack: "⚔", scout: "👁" };
+function drawOrderPoints() {
+  for (const actor of game.actors) {
+    const order = actor.botOrder;
+    if (!actor.alive || !order || !ORDER_ICONS[order.kind] || !order.leader || order.leader.remote) continue;
+    const { x, y } = order.point;
+    ctx.beginPath();
+    ctx.arc(x, y, 46, 0, Math.PI * 2);
+    ctx.setLineDash([8, 7]);
+    ctx.lineDashOffset = -game.elapsed * 14;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = actor.palette.color;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    toonText(ORDER_ICONS[order.kind] + " " + actor.name, x, y + 6, 15, "#ffffff", 800);
+  }
+}
+
 function drawGround() {
   ctx.drawImage(buildGround(), 0, 0);
   for (const effect of game.effects) {
@@ -1507,8 +1536,10 @@ function drawPalm(obstacle) {
 
 function drawRock(obstacle) {
   const { x, y, w, h } = obstacle;
+  // Тень той же скруглённой формы, что и камень
   ctx.fillStyle = "rgba(0,0,0,.3)";
-  ctx.fillRect(x + 5, y + 7, w, h);
+  toonPath(x + 5, y + 7, w, h, Math.min(w, h) * 0.38);
+  ctx.fill();
   toonRect(x, y, w, h, Math.min(w, h) * 0.38, game.map.theme.rock || "#8d9298");
   ctx.save();
   toonPath(x, y, w, h, Math.min(w, h) * 0.38);
@@ -2100,9 +2131,11 @@ function drawTankBarrel(actor, bodyColor) {
       barrels.push({ y: Math.sin(angle) * 5.5, depth: Math.cos(angle) });
     }
     barrels.sort((a, b) => a.depth - b.depth);
+    // Нагрев: стволы краснеют от 40% и раскаляются к 100%
+    const glow = Math.max(0, Math.min(1, ((actor.heat || 0) - 0.4) / 0.6));
     for (const barrel of barrels) {
       const shade = barrel.depth > 0.3 ? "#8a93a6" : barrel.depth > -0.3 ? "#6a7286" : "#4b5263";
-      toonRect(10 - kick, barrel.y - 1.8, 26, 3.6, 1.6, shade, 1.5);
+      toonRect(10 - kick, barrel.y - 1.8, 26, 3.6, 1.6, glow > 0 ? mixColor(shade, "#ff5a2e", glow * 0.85) : shade, 1.5);
     }
     toonRect(12 - kick, -8, 4, 16, 1.5, "#2a2f3c", 0);
     toonRect(29 - kick, -8, 4, 16, 1.5, "#2a2f3c", 0);
@@ -2162,6 +2195,44 @@ function drawLaserSight(actor) {
   ctx.beginPath();
   ctx.arc(originX + actor.aimX * 6, originY + actor.aimY * 6, 3 + progress * 5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+}
+
+// Мортира у своего игрока: круг дальности (и мёртвая зона вблизи) и точка, куда упадёт мина.
+function drawMortarRange(actor) {
+  if (!actor.alive || !actor.controls) return;
+  const weapon = weaponOf(actor);
+  if (!weapon.lob) return;
+  const reach = weapon.range * (actor.anchored ? MODULES.anchor.reach : 1);
+  const dx = actor.controls.aimX - actor.x;
+  const dy = actor.controls.aimY - actor.y;
+  const aim = Math.hypot(dx, dy) || 1;
+  const distance = Math.max(weapon.minRange, Math.min(reach, aim));
+  const landX = actor.x + dx / aim * distance;
+  const landY = actor.y + dy / aim * distance;
+  ctx.save();
+  ctx.strokeStyle = actor.palette.light;
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.28;
+  ctx.setLineDash([12, 10]);
+  ctx.beginPath();
+  ctx.arc(actor.x, actor.y, reach, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 0.16;
+  ctx.setLineDash([5, 8]);
+  ctx.beginPath();
+  ctx.arc(actor.x, actor.y, weapon.minRange, 0, Math.PI * 2);
+  ctx.stroke();
+  // Куда упадёт: перекрестье и круг взрыва
+  ctx.setLineDash([]);
+  ctx.globalAlpha = actor.reloadTimer > 0 ? 0.25 : 0.55;
+  ctx.beginPath();
+  ctx.arc(landX, landY, weapon.splash, 0, Math.PI * 2);
+  ctx.moveTo(landX - 10, landY);
+  ctx.lineTo(landX + 10, landY);
+  ctx.moveTo(landX, landY - 10);
+  ctx.lineTo(landX, landY + 10);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -3376,16 +3447,24 @@ function drawActorLabels() {
         actor.health / actor.maxHealth <= 0.25 ? "#ff5d6a" : "#6ee59f", segments);
     }
     // Игрок у экрана без геймпада (отключили или не тот номер) — так и пишем, чтобы было понятно, почему стоит.
-    const noPad = actor.local && !padState(actor.padIndex) ? " · нет геймпада" : "";
+    const noPad = actor.local && !padState(actor.padIndex) ? TEXT.render["drawActorLabels.1"] : "";
     const label = actor.name + noPad + (actor.buffs.damage > 0 ? " ×2" : "") + (actor.buffs.speed > 0 ? " »" : "");
     toonText(label, actor.x, top - (width ? 28 : 12), big ? 20 : 15,
       isViewer(actor) ? playerColor(actor) : big ? "#e3d4ff" : actor.ace ? "#ffb347" : "#ffffff");
     if (isViewer(actor)) {
       const weapon = weaponOf(actor);
-      const reloading = actor.reloadTimer > 0;
-      const progress = reloading ? 1 - actor.reloadTimer / weapon.reload : actor.ammo / weapon.magazine;
-      toonMeter(actor.x - 22, actor.y + actor.radius + 10, 44, 7, progress,
-        reloading ? "#ffc879" : actor.palette.flag, reloading ? 1 : Math.min(weapon.magazine, 12));
+      if (weapon.heat) {
+        // Пулемёт: шкала нагрева — жёлтая, к 70% оранжевая, раскалённый — красный
+        const heat = actor.heat || 0;
+        toonMeter(actor.x - 22, actor.y + actor.radius + 10, 44, 7, heat,
+          heat >= 1 ? "#ff3b4e" : heat >= 0.7 ? "#ff8a3d" : "#ffc879", 1);
+        if (heat >= 1) toonText("🔥", actor.x - 32, actor.y + actor.radius + 18, 13, "#ffffff");
+      } else {
+        const reloading = actor.reloadTimer > 0;
+        const progress = reloading ? 1 - actor.reloadTimer / weapon.reload : actor.ammo / weapon.magazine;
+        toonMeter(actor.x - 22, actor.y + actor.radius + 10, 44, 7, progress,
+          reloading ? "#ffc879" : actor.palette.flag, reloading ? 1 : Math.min(weapon.magazine, 12));
+      }
       drawModuleBadge(actor);
     }
   }
@@ -3451,7 +3530,7 @@ function drawBossBar() {
   const y = viewH - 34 * cssUnit;
   const shielded = boss.domed || boss.swarmed;
   toonMeter(x, y, width, height, boss.health / boss.maxHealth, shielded ? "#7fd8ff" : "#b28cff", 10);
-  toonText(boss.name.toUpperCase() + (boss.domed ? (boss.kind === "forge" ? " · ЗАСЛОНКИ" : " · КУПОЛ") : boss.swarmed ? (boss.kind === "sleigh" ? " · ВАГОНЫ" : " · РОЙ") : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
+  toonText(boss.name.toUpperCase() + (boss.domed ? (boss.kind === "forge" ? TEXT.render["drawBossBar.1"] : TEXT.render["drawBossBar.2"]) : boss.swarmed ? (boss.kind === "sleigh" ? TEXT.render["drawBossBar.3"] : TEXT.render["drawBossBar.4"]) : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
 }
 
 // --- Мини-карта: только если карта не помещается на экран ---
@@ -3510,6 +3589,42 @@ function minimapBase(map, width, height) {
   return minimapCache;
 }
 
+// Мини-карта стоит слева вверху; если игрок заехал к ней под край экрана — уезжает вправо вверх
+// (на телефоне — левее кнопок ♪ ⛶ II, ниже стоят кнопки модуля и перезарядки) и возвращается, когда он отъедет.
+const minimapDock = { right: false, slide: 0, at: 0, buttonsAt: 0, buttonsLeft: 0 };
+
+function touchButtonsLeft() {
+  const now = performance.now();
+  if (now - minimapDock.buttonsAt < 500) return minimapDock.buttonsLeft;
+  minimapDock.buttonsAt = now;
+  minimapDock.buttonsLeft = 0;
+  const box = document.querySelector(".touch-buttons");
+  const rect = canvas.getBoundingClientRect();
+  if (box && rect.width && box.offsetParent) {
+    const buttons = box.getBoundingClientRect();
+    if (buttons.width) minimapDock.buttonsLeft = Math.max(0, buttons.left - rect.left) * viewW / rect.width;
+  }
+  return minimapDock.buttonsLeft;
+}
+
+function updateMinimapDock(camera, width, height) {
+  const margin = 10 * cssUnit;
+  const near = (pad) => viewers().some((actor) => actor.alive &&
+    (actor.x - camera.x) * camera.zoom < margin + width + pad && (actor.y - camera.y) * camera.zoom < margin + height + pad);
+  // Петля гистерезиса: уезжаем, когда танк в 30 px от карты, возвращаемся — когда отъехал на 90
+  if (!minimapDock.right && near(30 * cssUnit)) minimapDock.right = true;
+  else if (minimapDock.right && !near(90 * cssUnit)) minimapDock.right = false;
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - (minimapDock.at || now)) / 1000);
+  minimapDock.at = now;
+  const target = minimapDock.right ? 1 : 0;
+  minimapDock.slide += Math.sign(target - minimapDock.slide) * Math.min(Math.abs(target - minimapDock.slide), dt * 5);
+  const t = minimapDock.slide * minimapDock.slide * (3 - 2 * minimapDock.slide);
+  const buttonsLeft = touchButtonsLeft();
+  const rightX = Math.max(margin, (buttonsLeft ? buttonsLeft - 8 * cssUnit : viewW - margin) - width);
+  return { x: margin + (rightX - margin) * t, y: margin };
+}
+
 function drawMinimap(camera) {
   const map = game.map;
   if (map.width <= camera.width + 1 && map.height <= camera.height + 1) return;
@@ -3517,11 +3632,12 @@ function drawMinimap(camera) {
   const scale = maxWidth / map.width;
   const width = maxWidth;
   const height = map.height * scale;
-  const x = 10 * cssUnit;
-  const y = 10 * cssUnit;
+  const { x, y } = updateMinimapDock(camera, width, height);
   ctx.save();
-  ctx.globalAlpha = 0.9;
+  // Подложка и сама карта полупрозрачные — сквозь них видно поле; точки танков и флагов чёткие
+  ctx.globalAlpha = 0.55;
   toonRect(x - 3 * cssUnit, y - 3 * cssUnit, width + 6 * cssUnit, height + 6 * cssUnit, 8 * cssUnit, "#151722", 0);
+  ctx.globalAlpha = 0.62;
   ctx.drawImage(minimapBase(map, width, height), x, y, width, height);
   ctx.globalAlpha = 1;
   const dot = (worldX, worldY, radius, color) => {
@@ -3531,9 +3647,9 @@ function drawMinimap(camera) {
     ctx.fill();
   };
   for (const zone of game.zones) dot(zone.x, zone.y, 5, "#fff6c8");
-  // Доп. задания — оранжевые ромбики
+  // Доп. задания — оранжевые ромбики; «▶ Сюда» (следующий участок миссии) — жёлтый
   for (const marker of game.markers) {
-    if (!marker.side) continue;
+    if (!marker.side && !marker.goal) continue;
     const mx = x + marker.x * scale;
     const my = y + marker.y * scale;
     const r = 4.5 * cssUnit;
@@ -3606,7 +3722,7 @@ function drawGuardian() {
   toonCircle(0, 0, 3, TOON_OUTLINE, 0);
   ctx.restore();
   toonMeter(guardian.x - 36, guardian.y - r - 22, 72, 9, guardian.health / GUARDIAN_HEALTH, "#c17cff", 4);
-  toonText("СТРАЖ", guardian.x, guardian.y - r - 29, 15, "#edddff");
+  toonText(TEXT.render["drawGuardian.1"], guardian.x, guardian.y - r - 29, 15, "#edddff");
 }
 
 function drawDiamond() {
@@ -3904,7 +4020,7 @@ function drawRespawnCountdown() {
   ctx.strokeText(seconds, centerX, centerY + 40);
   ctx.fillStyle = "#fff6c8";
   ctx.fillText(seconds, centerX, centerY + 40);
-  toonText("ВОЗВРАЩЕНИЕ В БОЙ", centerX, centerY + 100, 26, "#a9d8ff");
+  toonText(TEXT.render["drawRespawnCountdown.1"], centerX, centerY + 100, 26, "#a9d8ff");
 }
 
 // «Сыч» в буре или ночью: враги возле разведчика — красные прицельные рамки поверх мглы, сам «Сыч» — значок.
@@ -4647,6 +4763,7 @@ export function draw() {
   // Острова «Памяти»: пустота поверх пола и сбоев
   if (game.map.islands) drawIslands(ctx, game.map, camera, factoryClock());
   drawZones();
+  drawOrderPoints();
   if (game.teleports.length) drawTeleports(ctx, game.teleports, factoryClock(), PAD_RADIUS);
   if (game.glitchTiles.length) drawGlitchTiles(ctx, game.glitchTiles, factoryClock());
   drawPoints();
@@ -4662,6 +4779,7 @@ export function draw() {
   for (const actor of game.actors) {
     if (actor.alive) drawLaserSight(actor);
   }
+  for (const actor of viewers()) drawMortarRange(actor);
   drawMines();
   drawGadgets();
   drawBullets();

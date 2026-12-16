@@ -455,6 +455,8 @@ export function playSound(name, position) {
   }
   if (!context || !enabled || !SOUNDS[name]) return;
   if (game.demo && SHOT_SOUNDS.has(name)) return;
+  // Сцена-диалог перед миссией идёт поверх боя ботов из меню — его звуки там лишние
+  if (game.demo && game.cutsceneMusic) return;
   const now = context.currentTime;
   if (now - (lastPlayed.get(name) || 0) < 0.03) return;
   lastPlayed.set(name, now);

@@ -4,7 +4,10 @@
 import { game } from "./state.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
-import { pickupBurst } from "./effects.js";
+import { floatText, pickupBurst, pulseRing } from "./effects.js";
+import { isViewer } from "./couch.js";
+import { hiddenBySmoke } from "./modules.js";
+import { TEXT } from "./texts.js";
 
 const FLAG_TOUCH = 14;
 const CAPTURE_RADIUS = 34;
@@ -27,17 +30,17 @@ function teamRoster(size) {
 }
 
 const botLineups = (min, max, fallback) => ({
-  label: "Соперники",
+  label: TEXT.modes["botLineups.label"],
   options: Array.from({ length: max - min + 1 }, (_, index) => {
     const count = min + index;
-    return { value: String(count), label: count + (count === 1 ? " бот" : count < 5 ? " бота" : " ботов") };
+    return { value: String(count), label: count + (count === 1 ? TEXT.modes["fn.label"] : count < 5 ? TEXT.modes["fn.label#2"] : TEXT.modes["fn.label#3"]) };
   }),
   fallback: String(fallback)
 });
 
 const teamLineups = {
-  label: "Команды",
-  options: [1, 2, 3, 4].map((size) => ({ value: String(size), label: size + " на " + size })),
+  label: TEXT.modes["teamLineups.label"],
+  options: [1, 2, 3, 4].map((size) => ({ value: String(size), label: TEXT.modes["fn.label#4"](size) })),
   fallback: "3"
 };
 
@@ -70,7 +73,7 @@ export function dropFlag(actor) {
   flag.returnTimer = CTF_AUTO_RETURN;
   actor.carrying = null;
   playSound("flagDrop", actor);
-  announce(actor === game.player ? "Флаг упал — подбери его снова" : actor.name + " выронил флаг");
+  announce(actor === game.player ? TEXT.modes["dropFlag.1"] : TEXT.modes["dropFlag.2"](actor.name));
 }
 
 function touchFlags(actor) {
@@ -82,7 +85,7 @@ function touchFlags(actor) {
       if (flag.state === "dropped") {
         returnFlag(flag);
         playSound("flagReturn", actor);
-        announce(actor === game.player ? "Свой флаг возвращён" : actor.name + " вернул флаг");
+        announce(actor === game.player ? TEXT.modes["touchFlags.1"] : TEXT.modes["touchFlags.2"](actor.name));
       }
       continue;
     }
@@ -93,31 +96,45 @@ function touchFlags(actor) {
     actor.carrying = flag;
     playSound("flagTake", actor);
     announce(actor === game.player
-      ? "Флаг у тебя! Вези на базу"
-      : isPlayerTeam(actor.team) ? actor.name + " взял флаг!"
-        : isPlayerTeam(flag.team) ? actor.name + (game.modeDef.teamBased ? " утащил ваш флаг!" : " утащил твой флаг!")
-          : actor.name + " взял флаг");
+      ? TEXT.modes["touchFlags.3"]
+      : isPlayerTeam(actor.team) ? TEXT.modes["touchFlags.4"](actor.name)
+        : isPlayerTeam(flag.team) ? actor.name + (game.modeDef.teamBased ? TEXT.modes["touchFlags.5"] : TEXT.modes["touchFlags.6"])
+          : TEXT.modes["touchFlags.7"](actor.name));
   }
 }
 
-function tryCapture(actor, resetAll) {
+// needOwnHome — доставка засчитывается, только если свой флаг дома (классика «Захвата флага» 2 команды).
+// На четверых свой флаг почти всегда у кого-то (любое попадание выбивает) — там это правило не действует.
+// Домой уезжает только доставленный флаг: чужие флаги, которые везут другие, остаются у них.
+function tryCapture(actor, needOwnHome) {
   if (!actor.carrying) return;
   const ownFlag = game.flags[actor.team];
-  if (!ownFlag || ownFlag.state !== "home") return;
+  if (!ownFlag) return;
   if (Math.hypot(actor.x - ownFlag.home.x, actor.y - ownFlag.home.y) > CAPTURE_RADIUS) return;
-  game.scores[actor.team] += 1;
-  if (resetAll) {
-    for (const flag of game.flags) {
-      if (flag.carrier) flag.carrier.carrying = null;
-      returnFlag(flag);
+  if (needOwnHome && ownFlag.state !== "home") {
+    // Приехал, а засчитать нельзя — скажем почему (не чаще раза в 4 с)
+    if ((isViewer(actor) || actor.remote) && !(actor.flagHintAt > game.elapsed - 4)) {
+      actor.flagHintAt = game.elapsed;
+      announce(TEXT.modes["tryCapture.1"], actor);
     }
-  } else {
-    returnFlag(actor.carrying);
-    actor.carrying = null;
+    return;
   }
-  pickupBurst(actor.x, actor.y, game.teams[actor.team].palette.flag);
+  game.scores[actor.team] += 1;
+  returnFlag(actor.carrying);
+  actor.carrying = null;
+  // Доставку должно быть хорошо видно: флаг уезжает на базу врага, а очко — вот оно
+  const color = game.teams[actor.team].palette.flag;
+  pickupBurst(actor.x, actor.y, color);
+  pulseRing(ownFlag.home.x, ownFlag.home.y, 90, color);
+  floatText(actor.x, actor.y - actor.radius - 24, "+1", color);
   playSound(isPlayerTeam(actor.team) ? "score" : "enemyScore");
-  announce(actor === game.player ? "Флаг доставлен!" : actor.name + " доставил флаг");
+  const mine = actor === game.player;
+  let text = mine ? TEXT.modes["tryCapture.2"] : TEXT.modes["tryCapture.3"](actor.name);
+  if (game.modeDef.teamBased && game.player && game.scores.length === 2) {
+    const own = game.player.team;
+    text += TEXT.modes["tryCapture.4"](game.scores[own], game.scores[1 - own]);
+  }
+  announce(text);
 }
 
 function updateFlagTimers(dt, autoReturn) {
@@ -128,7 +145,7 @@ function updateFlagTimers(dt, autoReturn) {
       if (flag.returnTimer <= 0) {
         returnFlag(flag);
         playSound("flagReturn", flag);
-        announce(isPlayerTeam(flag.team) ? "Ваш флаг вернулся на базу" : "Флаг врага вернулся на базу");
+        announce(isPlayerTeam(flag.team) ? TEXT.modes["updateFlagTimers.1"] : TEXT.modes["updateFlagTimers.2"]);
       }
     }
   }
@@ -162,12 +179,12 @@ export function updatePoints(dt) {
       if (point.progress >= 1) {
         point.owner = team;
         playSound(isPlayerTeam(team) ? "pointCaptured" : "pointLost", point);
-        announce((isPlayerTeam(team) ? "Точка " : "Враги взяли точку ") + point.id + (isPlayerTeam(team) ? " наша!" : ""));
+        announce((isPlayerTeam(team) ? TEXT.modes["updatePoints.1"] : TEXT.modes["updatePoints.2"]) + point.id + (isPlayerTeam(team) ? TEXT.modes["updatePoints.3"] : ""));
       }
     } else {
       point.progress = Math.max(0, point.progress - rate);
       if (point.progress === 0) {
-        if (point.owner !== -1) announce("Точка " + point.id + " нейтральна");
+        if (point.owner !== -1) announce(TEXT.modes["updatePoints.4"](point.id));
         point.owner = -1;
         point.capturingTeam = team;
       }
@@ -183,11 +200,12 @@ export function updatePoints(dt) {
 }
 
 // --- Цели ботов ---
+// Танк в дыму (модуль «Дым») бот не видит — и не едет к нему, если он не вплотную.
 export function nearestEnemy(actor) {
   let best = null;
   let bestDistance = Infinity;
   for (const other of game.actors) {
-    if (!other.alive || other.team === actor.team) continue;
+    if (!other.alive || other.team === actor.team || hiddenBySmoke(other, actor)) continue;
     const distance = Math.hypot(other.x - actor.x, other.y - actor.y);
     if (distance < bestDistance) {
       best = other;
@@ -268,14 +286,14 @@ export const MODES = {
   ffa: {
     ...common,
     id: "ffa",
-    label: "Каждый за себя",
-    description: "Все против всех.",
-    goal: { label: "Убийств до победы", options: [5, 10, 15, 20, 30, 50] },
+    label: TEXT.modes["MODES.ffa.label"],
+    description: TEXT.modes["MODES.ffa.description"],
+    goal: { label: TEXT.modes["MODES.ffa.goal.label"], options: [5, 10, 15, 20, 30, 50] },
     mapId: "crossroads",
     teamBased: false,
     scoreLimit: 10,
     timeLimit: 300,
-    scoreUnit: "уничтожений",
+    scoreUnit: TEXT.modes["MODES.ffa.scoreUnit"],
     usesGuardian: true,
     lineup: botLineups(1, 7, 5),
     roster: (value) => soloRoster(Number(value)),
@@ -288,14 +306,14 @@ export const MODES = {
   tdm: {
     ...common,
     id: "tdm",
-    label: "Команда на команду",
-    description: "Синие против красных. Огня по своим нет.",
-    goal: { label: "Убийств команды до победы", options: [10, 20, 30, 40, 60, 100] },
+    label: TEXT.modes["MODES.tdm.label"],
+    description: TEXT.modes["MODES.tdm.description"],
+    goal: { label: TEXT.modes["MODES.tdm.goal.label"], options: [10, 20, 30, 40, 60, 100] },
     mapId: "valley",
     teamBased: true,
     scoreLimit: 20,
     timeLimit: 360,
-    scoreUnit: "уничтожений",
+    scoreUnit: TEXT.modes["MODES.tdm.scoreUnit"],
     lineup: teamLineups,
     roster: (value) => teamRoster(Number(value)),
     onKill(killer) {
@@ -306,14 +324,14 @@ export const MODES = {
   ctf: {
     ...common,
     id: "ctf",
-    label: "Захват флага",
-    description: "Укради флаг врага и привези на свою базу, пока твой флаг дома. Упавший флаг сам вернётся через 15 с.",
-    goal: { label: "Флагов до победы", options: [1, 2, 3, 5, 7, 10] },
+    label: TEXT.modes["MODES.ctf.label"],
+    description: TEXT.modes["MODES.ctf.description"],
+    goal: { label: TEXT.modes["MODES.ctf.goal.label"], options: [1, 2, 3, 5, 7, 10] },
     mapId: "valley",
     teamBased: true,
     scoreLimit: 3,
     timeLimit: 480,
-    scoreUnit: "флагов",
+    scoreUnit: TEXT.modes["MODES.ctf.scoreUnit"],
     lineup: teamLineups,
     roster: (value) => teamRoster(Number(value)),
     respawnTime: () => 5,
@@ -321,21 +339,21 @@ export const MODES = {
     update(dt) { updateFlagTimers(dt, true); },
     onActorUpdate(actor) {
       touchFlags(actor);
-      tryCapture(actor, false);
+      tryCapture(actor, true);
     },
     botGoal: (actor) => flagGoal(actor, true)
   },
   koth: {
     ...common,
     id: "koth",
-    label: "Контроль точек",
-    description: "Три точки A, B и C. Стой в круге, чтобы захватить. Каждая точка приносит команде очко в секунду.",
-    goal: { label: "Очков до победы", options: [100, 150, 200, 300, 500] },
+    label: TEXT.modes["MODES.koth.label"],
+    description: TEXT.modes["MODES.koth.description"],
+    goal: { label: TEXT.modes["MODES.koth.goal.label"], options: [100, 150, 200, 300, 500] },
     mapId: "valley",
     teamBased: true,
     scoreLimit: 150,
     timeLimit: 480,
-    scoreUnit: "очков",
+    scoreUnit: TEXT.modes["MODES.koth.scoreUnit"],
     lineup: teamLineups,
     roster: (value) => teamRoster(Number(value)),
     respawnTime: () => 5,
@@ -346,14 +364,14 @@ export const MODES = {
   flags4: {
     ...common,
     id: "flags4",
-    label: "Флаги на четверых",
-    description: "Классика The Capture: у каждого своя база и флаг. Любое попадание выбивает флаг.",
-    goal: { label: "Флагов до победы", options: [3, 5, 7, 10, 15] },
+    label: TEXT.modes["MODES.flags4.label"],
+    description: TEXT.modes["MODES.flags4.description"],
+    goal: { label: TEXT.modes["MODES.flags4.goal.label"], options: [3, 5, 7, 10, 15] },
     mapId: "crossroads",
     teamBased: false,
     scoreLimit: 5,
     timeLimit: Infinity,
-    scoreUnit: "флагов",
+    scoreUnit: TEXT.modes["MODES.flags4.scoreUnit"],
     dropFlagOnHit: true,
     usesGuardian: true,
     usesPickups: false,
@@ -364,7 +382,7 @@ export const MODES = {
     update(dt) { updateFlagTimers(dt, false); },
     onActorUpdate(actor) {
       touchFlags(actor);
-      tryCapture(actor, true);
+      tryCapture(actor, false);
     },
     botGoal: (actor) => flagGoal(actor, false)
   }
@@ -407,11 +425,11 @@ const plural = (count, one, few, many) => {
 };
 
 const GOAL_WORDS = {
-  ffa: ["убийство", "убийства", "убийств"],
-  tdm: ["убийство", "убийства", "убийств"],
-  ctf: ["флаг", "флага", "флагов"],
-  koth: ["очко", "очка", "очков"],
-  flags4: ["флаг", "флага", "флагов"]
+  ffa: [TEXT.modes["GOAL_WORDS.ffa[0]"], TEXT.modes["GOAL_WORDS.ffa[1]"], TEXT.modes["GOAL_WORDS.ffa[2]"]],
+  tdm: [TEXT.modes["GOAL_WORDS.tdm[0]"], TEXT.modes["GOAL_WORDS.tdm[1]"], TEXT.modes["GOAL_WORDS.tdm[2]"]],
+  ctf: [TEXT.modes["GOAL_WORDS.ctf[0]"], TEXT.modes["GOAL_WORDS.ctf[1]"], TEXT.modes["GOAL_WORDS.ctf[2]"]],
+  koth: [TEXT.modes["GOAL_WORDS.koth[0]"], TEXT.modes["GOAL_WORDS.koth[1]"], TEXT.modes["GOAL_WORDS.koth[2]"]],
+  flags4: [TEXT.modes["GOAL_WORDS.flags4[0]"], TEXT.modes["GOAL_WORDS.flags4[1]"], TEXT.modes["GOAL_WORDS.flags4[2]"]]
 };
 
 export function goalWord(modeId, count) {
@@ -420,16 +438,16 @@ export function goalWord(modeId, count) {
 }
 
 export function timeLabel(minutes) {
-  return minutes ? minutes + " мин" : "Без лимита";
+  return minutes ? TEXT.modes["timeLabel.1"](minutes) : TEXT.modes["timeLabel.2"];
 }
 
 // Описание режима с условиями победы — для меню.
 export function describeMode(mode, goals) {
   const { score, time } = cleanGoals(mode, goals);
-  const goal = (mode.teamBased ? "Побеждает команда, которая первой наберёт " : "Побеждает тот, кто первым наберёт ") +
+  const goal = (mode.teamBased ? TEXT.modes["describeMode.1"] : TEXT.modes["describeMode.2"]) +
     score + " " + goalWord(mode.id, score);
   const clock = time
-    ? ", или лидер через " + time + " " + plural(time, "минуту", "минуты", "минут") + "."
-    : ". Время не ограничено.";
+    ? TEXT.modes["describeMode.3"](time, plural(time, TEXT.modes["describeMode.1#2"], TEXT.modes["describeMode.2#2"], TEXT.modes["describeMode.3#2"]))
+    : TEXT.modes["describeMode.4"];
   return mode.description + " " + goal + clock;
 }

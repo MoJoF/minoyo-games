@@ -21,6 +21,7 @@
     <header class="topbar">
       <a class="back-link" href="/">← Все игры</a>
       <button class="button install-button" id="installButton" type="button" hidden>Установить игру</button>
+      <button class="button install-button touch-fullscreen" id="topFullscreenButton" type="button" hidden>⛶ На весь экран</button>
       <a class="brand" href="/" aria-label="Minoyo Games — на главную">
         <span class="brand-mark" aria-hidden="true">✦</span>
         <span>MINOYO GAMES</span>
@@ -37,7 +38,6 @@
           <button class="button fullscreen-toggle" id="fullscreenToggle" type="button" hidden>На весь экран</button>
           <button class="button" id="soundButton" type="button">Звук: вкл</button>
           <button class="button" id="pauseButton" type="button" disabled>Пауза</button>
-          <button class="button" id="menuButton" type="button" disabled>В меню</button>
         </div>
       </div>
 
@@ -67,6 +67,9 @@
             <button class="touch-module" id="touchModuleButton" type="button" aria-label="Модуль" hidden>
               <span class="touch-module-icon" id="touchModuleIcon" aria-hidden="true">»</span>
             </button>
+            <!-- Приказы ботам: кнопки меню и подписи — из js/texts.js (TEXT.orders), заполняет js/ui.js -->
+            <button class="touch-order" id="touchOrderButton" type="button" hidden>📣</button>
+            <div class="touch-order-menu" id="touchOrderMenu" hidden></div>
             <button class="touch-reload" id="touchReloadButton" type="button" aria-label="Перезарядка">
               <span class="touch-reload-icon" aria-hidden="true">⟳</span>
               <span class="touch-reload-ammo" id="touchReloadAmmo"></span>
@@ -78,6 +81,8 @@
             </div>
           </div>
           <div class="game-toast" id="gameToast" aria-hidden="true"></div>
+          <!-- Панель приказов ботам (компьютер): заполняет js/ui.js из TEXT.orders -->
+          <div class="order-bar" id="orderBar" hidden></div>
           <div class="overlay" id="overlay">
             <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogCopy">
               <div class="menu-home" id="menuHome" hidden>
@@ -198,6 +203,8 @@
               <ul class="mission-stars" id="missionStars" hidden></ul>
               <p class="mission-after" id="missionAfter" hidden></p>
 
+              <div class="pause-loadout" id="pauseLoadout" aria-label="Снаряжение" hidden></div>
+
               <div class="audio-settings" id="audioSettings" aria-label="Громкость">
                 <label class="audio-row" for="effectsVolume">
                   <span>Эффекты</span>
@@ -224,8 +231,9 @@
       <div class="controls" aria-label="Управление">
         <span class="control-item"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> движение</span>
         <span class="control-item"><span class="mouse-icon" aria-hidden="true">●</span> мышь — прицел, левая кнопка — огонь</span>
-        <span class="control-item"><kbd>R</kbd> перезарядка</span>
-        <span class="control-item"><kbd>Пробел</kbd> модуль</span>
+        <span class="control-item"><kbd>R</kbd> или колёсико перезарядка</span>
+        <span class="control-item"><kbd>Пробел</kbd> или <kbd>ПКМ</kbd> модуль</span>
+        <span class="control-item"><kbd>1</kbd>–<kbd>5</kbd> приказ ботам в точку курсора, <kbd>Q</kbd> кому</span>
         <span class="control-item"><kbd>M</kbd> звук</span>
         <span class="control-item"><kbd>Esc</kbd> пауза</span>
         <span class="control-item"><kbd>F</kbd> весь экран</span>

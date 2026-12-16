@@ -21,7 +21,12 @@ export function updateUiScale() {
     scale = next;
     document.documentElement.style.setProperty("--ui", String(scale));
   }
-  document.documentElement.classList.toggle("is-fullscreen", isFullscreen() && finePointer.matches);
+  // Во весь экран: компьютер и планшет — раскладка «поле на весь экран» (.is-fullscreen),
+  // телефон — своя раскладка боком, только убираем верхнюю строку (.is-touch-fullscreen)
+  const full = isFullscreen();
+  const roomy = finePointer.matches || window.innerHeight > 600;
+  document.documentElement.classList.toggle("is-fullscreen", full && roomy);
+  document.documentElement.classList.toggle("is-touch-fullscreen", full && !roomy);
   return scale;
 }
 
@@ -68,6 +73,7 @@ function changed() {
   listeners.forEach((listener) => listener(fullscreen, byRequest || fullscreen));
 }
 
+window.addEventListener("resize", () => updateUiScale());
 document.addEventListener("fullscreenchange", changed);
 document.addEventListener("webkitfullscreenchange", changed);
 updateUiScale();

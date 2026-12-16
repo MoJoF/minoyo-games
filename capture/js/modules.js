@@ -1,5 +1,5 @@
 // --- МОДУЛИ: одна дополнительная способность у танка на отдельной кнопке ---
-// Пробел или Shift на клавиатуре, A или LT на геймпаде, круглая кнопка над стиком огня на телефоне.
+// Пробел или Shift на клавиатуре, правая кнопка мыши, A или LT на геймпаде, круглая кнопка над стиком огня на телефоне.
 // Модуль срабатывает по «пульту» (controls.module), поэтому одинаково работает у игрока, ботов и гостей по сети.
 // Устройства, которые модули оставляют на поле (дым, турель, приманка, гарпун), живут в game.gadgets:
 // их считает хост, гостям уходит список в холодном снимке (gadgetList / applyGadgetList).
@@ -10,28 +10,29 @@ import { blastDamage, damageActor } from "./combat.js";
 import { inSideView, moduleJump, settleOnGround, sideHeading } from "./side.js";
 import { playSound } from "./sound.js";
 import { explosion, floatText, muzzleFlash, pulseRing, shakeScreen, sparks } from "./effects.js";
+import { TEXT } from "./texts.js";
 
 export const MODULES = {
   dash: {
-    label: "Рывок",
+    label: TEXT.modules["MODULES.dash.label"],
     icon: "»",
-    description: "Резкий рывок на 170 пикс. туда, куда едешь. Сбивает захват ракет. Перезарядка 5 с.",
+    description: TEXT.modules["MODULES.dash.description"],
     cooldown: 5,
     distance: 170,
     time: 0.18
   },
   shield: {
-    label: "Щит",
+    label: TEXT.modules["MODULES.shield.label"],
     icon: "◈",
-    description: "Купол на 3 с: забирает на себя до 3 урона. Перезарядка 12 с.",
+    description: TEXT.modules["MODULES.shield.description"],
     cooldown: 12,
     duration: 3,
     absorb: 3
   },
   mine: {
-    label: "Мина",
+    label: TEXT.modules["MODULES.mine.label"],
     icon: "✷",
-    description: "Ставит мину позади танка. Через 1 с она взводится и взрывается рядом с врагом: 3 урона в центре. До 3 мин, перезарядка 6 с.",
+    description: TEXT.modules["MODULES.mine.description"],
     cooldown: 6,
     max: 3,
     arm: 1,
@@ -42,18 +43,17 @@ export const MODULES = {
     edge: 1
   },
   repair: {
-    label: "Ремонт",
+    label: TEXT.modules["MODULES.repair.label"],
     icon: "✚",
-    description: "Чинит 2 прочности за 2 с. Попадание прерывает ремонт. Перезарядка 14 с.",
+    description: TEXT.modules["MODULES.repair.description"],
     cooldown: 14,
     heal: 2,
     duration: 2
   },
   jump: {
-    label: "Прыжок",
+    label: TEXT.modules["MODULES.jump.label"],
     icon: "⤴",
-    description: "Подскок на 0.6 с: пули пролетают под танком, мины не срабатывают, ящики и воду можно перепрыгнуть. " +
-      "При приземлении — удар: 1 урон рядом. Перезарядка 7 с.",
+    description: TEXT.modules["MODULES.jump.description"],
     cooldown: 7,
     time: 0.6,
     speed: 330,
@@ -61,10 +61,9 @@ export const MODULES = {
     damage: 1
   },
   hook: {
-    label: "Гарпун",
+    label: TEXT.modules["MODULES.hook.label"],
     icon: "⚓",
-    description: "Трос на 320 пикс. Попал в стену — тянет танк к ней. Попал в лёгкий танк — тянет его к тебе, " +
-      "в тяжёлый — тебя к нему. Перезарядка 8 с.",
+    description: TEXT.modules["MODULES.hook.description"],
     cooldown: 8,
     range: 320,
     speed: 950,
@@ -73,26 +72,24 @@ export const MODULES = {
     damage: 0.5
   },
   smoke: {
-    label: "Завеса",
+    label: TEXT.modules["MODULES.smoke.label"],
     icon: "☁",
-    description: "Облако дыма на 140 пикс. на 4 с: внутри тебя не видят боты, ракеты теряют цель, на мини-карте не видно. " +
-      "Перезарядка 12 с.",
+    description: TEXT.modules["MODULES.smoke.description"],
     cooldown: 12,
     radius: 140,
     duration: 4
   },
   decoy: {
-    label: "Приманка",
+    label: TEXT.modules["MODULES.decoy.label"],
     icon: "◐",
-    description: "Голограмма танка едет вперёд 3 с. Боты, турели и ракеты наводятся на неё; гаснет от первого попадания. " +
-      "Перезарядка 10 с.",
+    description: TEXT.modules["MODULES.decoy.description"],
     cooldown: 10,
     duration: 3
   },
   turret: {
-    label: "Турель",
+    label: TEXT.modules["MODULES.turret.label"],
     icon: "⊕",
-    description: "Ставит пушку: 3 прочности, 0.5 урона каждые 0.6 с, дальность 300, стоит 12 с. Одна на танк. Перезарядка 16 с.",
+    description: TEXT.modules["MODULES.turret.description"],
     cooldown: 16,
     health: 3,
     life: 12,
@@ -102,29 +99,26 @@ export const MODULES = {
     speed: 560
   },
   emp: {
-    label: "Глушилка",
+    label: TEXT.modules["MODULES.emp.label"],
     icon: "ϟ",
-    description: "Импульс на 180 пикс.: у врагов модули +3 с перезарядки, щиты гаснут, ракеты падают, турели и приманки ломаются, " +
-      "дроны глохнут на 2 с. Перезарядка 14 с.",
+    description: TEXT.modules["MODULES.emp.description"],
     cooldown: 14,
     radius: 180,
     delay: 3,
     stun: 2
   },
   anchor: {
-    label: "Якорь",
+    label: TEXT.modules["MODULES.anchor.label"],
     icon: "▼",
-    description: "Вкл./выкл.: танк стоит на месте, урон по нему −40%, отбросить нельзя, дальность пушки +25%. " +
-      "После снятия — 3 с до следующего раза.",
+    description: TEXT.modules["MODULES.anchor.description"],
     cooldown: 3,
     armour: 0.6,
     reach: 1.25
   },
   overdrive: {
-    label: "Форсаж",
+    label: TEXT.modules["MODULES.overdrive.label"],
     icon: "≫",
-    description: "4 с: перезарядка и выстрелы вдвое быстрее, ход на 20% быстрее. Потом 2 с пушка остывает и не стреляет. " +
-      "Перезарядка 15 с.",
+    description: TEXT.modules["MODULES.overdrive.description"],
     cooldown: 15,
     duration: 4,
     rate: 2,

@@ -1,7 +1,7 @@
 // --- SERVICE WORKER: The Capture работает офлайн и ставится как приложение ---
 // «Сначала сеть»: онлайн берётся свежая версия и кладётся в кэш, без сети — из кэша.
 // VERSION меняем, только если меняется список файлов ниже.
-const VERSION = 'capture-v25';
+const VERSION = 'capture-v33';
 
 const PRECACHE = [
   '/capture/',
@@ -22,6 +22,8 @@ const PRECACHE = [
   '/capture/js/teleports.js',
   '/capture/js/sboy.js',
   '/capture/js/dialogs.js',
+  '/capture/js/texts.js',
+  '/capture/js/orders.js',
   '/capture/js/gallery.js',
   '/capture/js/modules.js',
   '/capture/js/sidequests.js',

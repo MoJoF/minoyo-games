@@ -11,8 +11,10 @@
 import { game } from "./state.js";
 import { damageActor, spawnBullet } from "./combat.js";
 import { pulseRing, shakeScreen, sparks } from "./effects.js";
+import { CAST } from "./missions.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
+import { TEXT } from "./texts.js";
 
 // --- Глитч-плитки ---
 export const TILE_SIZE = 120;
@@ -111,11 +113,11 @@ export function setupSboy(boss, spec, tools) {
 }
 
 function spawnGaika(boss) {
-  if (game.actors.some((actor) => actor.team === 0 && actor.name === "Гайка")) return;
-  const gaika = helpers.ally({ id: "gaika", name: "Гайка", hull: "light", weapon: "mender", module: "repair", palette: 2, x: boss.home.x - 300, y: boss.floor - 200 });
+  if (game.actors.some((actor) => actor.team === 0 && actor.name === CAST.gaika)) return;
+  const gaika = helpers.ally({ id: "gaika", name: TEXT.cast.gaika, hull: "light", weapon: "mender", module: "repair", palette: 2, x: boss.home.x - 300, y: boss.floor - 200 });
   // Она в «Тренажёре» своя — код её бережёт: урон по ней втрое меньше
   if (gaika) gaika.damageScale = 0.35;
-  say("Гайка: Я с тобой, Искра! Чиню броню и латаю пол, где стою, — держись ближе ко мне!", 2);
+  say(TEXT.sboy["spawnGaika.1"], 2);
 }
 
 function say(text, delay = 0) {
@@ -163,7 +165,7 @@ function falseCopies(boss) {
     });
   }
   pulseRing(boss.x, boss.y, 300, "#ff6ad5");
-  announce("Сбой: КОПИЯ… КОПИЯ… КТО ИЗ НИХ ТЫ?");
+  announce(TEXT.sboy["falseCopies.1"]);
 }
 
 function enterPhase(boss, phase) {
@@ -178,15 +180,15 @@ function enterPhase(boss, phase) {
   game.glitchTiles = [];
   if (phase === 2) {
     game.map.side = true;
-    announce("Сбой: ПЕРЕВОРОТ. ПРАВИЛА — МОИ.");
-    say("Гайка: Искра, он перевернул арену! Волны идут по полу — прыгай через них!", 2);
-    say("Кронверк: Полки над полом держатся. С них удобно бить по ядру", 8);
+    announce(TEXT.sboy["enterPhase.1"]);
+    say(TEXT.sboy["enterPhase.2"], 2);
+    say(TEXT.sboy["enterPhase.3"], 8);
   } else {
     game.map.side = false;
     boss.damageScale = 1.3;
     for (const actor of game.actors) if (actor.alive && actor.fallVel) actor.fallVel = 0;
-    announce("Сбой: ОШИБКА. ОШИБКА. ВСЁ — ОШИБКА.");
-    say("Гайка: Он ломает всё подряд! Я держу пол шире — не отходи от меня!", 2);
+    announce(TEXT.sboy["enterPhase.4"]);
+    say(TEXT.sboy["enterPhase.5"], 2);
     state.invertTimer = 10;
     state.copyTimer = 5;
   }
@@ -238,12 +240,12 @@ function sboyController(boss, dt) {
     }
   } else if (game.inverted > 0) {
     game.inverted = Math.max(0, game.inverted - dt);
-    if (game.inverted === 0) announce("Оси на месте");
+    if (game.inverted === 0) announce(TEXT.sboy["sboyController.1"]);
   }
 
   // Гайка латает пол вокруг себя (весь бой; в 3-й фазе — шире)
   state.patchTimer -= dt;
-  const gaika = game.actors.find((actor) => actor.alive && actor.team === 0 && actor.name === "Гайка");
+  const gaika = game.actors.find((actor) => actor.alive && actor.team === 0 && actor.name === CAST.gaika);
   if (gaika && state.patchTimer <= 0) {
     state.patchTimer = 0.5;
     const reach = state.phase === 3 ? 230 : 170;
@@ -262,7 +264,7 @@ function sboyController(boss, dt) {
     if (state.invertTimer <= 0) {
       state.invertTimer = 26;
       game.invertWarn = 2;
-      announce("Сбой: ПЕРЕСТАНОВКА ОСЕЙ ЧЕРЕЗ 2… 1…");
+      announce(TEXT.sboy["sboyController.2"]);
     }
     state.copyTimer -= dt;
     if (state.copyTimer <= 0) {

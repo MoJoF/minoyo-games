@@ -14,13 +14,14 @@ import { game } from "./state.js";
 import { playSound } from "./sound.js";
 import { explosion, floatText, healBeam, sparks } from "./effects.js";
 import { hasLineOfFire } from "./world.js";
+import { TEXT } from "./texts.js";
 
 export const HELP_DRONES = {
-  medic: { name: "Светлячок", color: "#7dffb0", every: 2.5, heal: 0.5, reach: 230 },
-  gunner: { name: "Оса", color: "#ffb347", every: 0.6, damage: 0.5, range: 360, speed: 700 },
-  scout: { name: "Сыч", color: "#c9a2ff", ahead: 320, reveal: 380 },
-  interceptor: { name: "Сбиватель", color: "#ff7a6b", every: 2.5, guard: 150 },
-  shield: { name: "Щитоносец", color: "#9fe3ff", every: 8, absorb: 1.5 }
+  medic: { name: TEXT.helpdrones["HELP_DRONES.medic.name"], color: "#7dffb0", every: 2.5, heal: 0.5, reach: 230 },
+  gunner: { name: TEXT.helpdrones["HELP_DRONES.gunner.name"], color: "#ffb347", every: 0.6, damage: 0.5, range: 360, speed: 700 },
+  scout: { name: TEXT.helpdrones["HELP_DRONES.scout.name"], color: "#c9a2ff", ahead: 320, reveal: 380 },
+  interceptor: { name: TEXT.helpdrones["HELP_DRONES.interceptor.name"], color: "#ff7a6b", every: 2.5, guard: 150 },
+  shield: { name: TEXT.helpdrones["HELP_DRONES.shield.name"], color: "#9fe3ff", every: 8, absorb: 1.5 }
 };
 
 const ORBIT = 48; // радиус круга вокруг хозяина

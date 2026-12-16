@@ -109,7 +109,8 @@ function drawPixelBricks(g, x, y, w, h) {
 // Укрытие-голограмма: полупрозрачный ящик, чем меньше прочности — тем сильнее мерцает.
 export function drawHoloCrate(g, obstacle, time, ratio) {
   const { x, y, w, h } = obstacle;
-  const flicker = ratio < 0.5 && Math.sin(time * 40 + x) > 0.6 ? 0.35 : 1;
+  // Без частого мерцания (светочувствительность): плавно «дышит», меньше 1 раза в секунду
+  const flicker = ratio < 0.5 ? 0.6 + 0.25 * Math.sin(time * 4 + x) : 1;
   g.save();
   g.globalAlpha = flicker;
   glowRect(g, x, y, w, h, "rgba(80,255,200,.18)", "rgba(120,255,210,.85)", 8);
@@ -124,17 +125,23 @@ export function drawHoloCrate(g, obstacle, time, ratio) {
   g.restore();
 }
 
-// Сбои полигона в мире (поверх пола, под танками): клетки вспыхивают розовым/зелёным и съезжают в сторону.
+// Светочувствительность (эпилепсия): всё, что мигает в «Сбое», — не чаще 3 раз в секунду и плавно
+// (проявляется и гаснет), без резких вкл/выкл; крупные полосы через экран — бледные и редкие.
+const GLITCH_RATE = 1.5; // смен сбоев в секунду
+
+// Сбои полигона в мире (поверх пола, под танками): клетки проявляются розовым/зелёным, съезжают в сторону и гаснут.
 // strength 0…1 — сколько сбоев (растёт по миссиям DLC). Детерминированно по времени — у всех одинаково.
 export function drawSimGlitches(g, map, camera, time, strength = 0.3) {
   if (strength <= 0) return;
-  const frame = Math.floor(time * 8);
+  const frame = Math.floor(time * GLITCH_RATE);
+  const fade = Math.sin(Math.PI * (time * GLITCH_RATE - frame)); // 0 → 1 → 0 за время одного сбоя
   const cols = Math.ceil(camera.width / SIM_TILE) + 2;
   const rows = Math.ceil(camera.height / SIM_TILE) + 2;
   const startX = Math.floor(camera.x / SIM_TILE);
   const startY = Math.floor(camera.y / SIM_TILE);
-  const count = Math.round(3 + strength * 10);
+  const count = Math.round(2 + strength * 6);
   g.save();
+  g.globalAlpha = fade;
   for (let index = 0; index < count; index += 1) {
     const seed = hash(frame * 31 + index * 7);
     const cx = (startX + Math.floor(seed * cols)) * SIM_TILE;
@@ -150,13 +157,14 @@ export function drawSimGlitches(g, map, camera, time, strength = 0.3) {
   g.restore();
 }
 
-// Полосы «разрыва» по экрану (в экранных координатах): редкие, короткие, сдвиг цвета.
+// Полосы «разрыва» по экрану (в экранных координатах): редкие, бледные, плавно проявляются и гаснут.
 export function drawScreenTear(g, viewW, viewH, time, strength = 0.3) {
   if (strength <= 0) return;
-  const frame = Math.floor(time * 12);
-  if (hash(frame * 13) > strength * 0.5) return;
-  const bands = 1 + Math.floor(hash(frame * 3) * 3);
+  const frame = Math.floor(time * GLITCH_RATE);
+  if (hash(frame * 13) > strength * 0.4) return;
+  const bands = 1 + Math.floor(hash(frame * 3) * 2);
   g.save();
+  g.globalAlpha = 0.5 * Math.sin(Math.PI * (time * GLITCH_RATE - frame));
   for (let index = 0; index < bands; index += 1) {
     const y = hash(frame * 17 + index) * viewH;
     const height = 3 + hash(frame * 5 + index) * 14;
@@ -214,9 +222,9 @@ export function drawSideLedges(g, map, time, view) {
       continue;
     }
     const life = ledgeLife(ledge, time);
-    const flicker = blink && life < 0.3 && Math.floor(time * 14) % 2 === 0;
     g.save();
-    if (flicker) g.globalAlpha = 0.35;
+    // Перед исчезновением полка плавно бледнеет (без мигания)
+    if (blink && life < 0.3) g.globalAlpha = 0.3 + 0.7 * life / 0.3;
     const line = blink ? "rgba(255,106,213,.95)" : "rgba(110,220,255,.9)";
     glowRect(g, ledge.x, ledge.y, ledge.w, LEDGE_THICKNESS, blink ? "#3a1240" : "#12304a", line, 10);
     // Риски по полке
@@ -299,7 +307,7 @@ export function drawSideSpans(g, map, view, time) {
       g.fillRect(x - 40, top, 80, bottom - top);
       g.fillStyle = "rgba(255,230,250,.7)";
       for (let index = 0; index < 14; index += 1) {
-        const seed = hash(Math.floor(time * 10) * 7 + index + x);
+        const seed = hash(Math.floor(time * 3) * 7 + index + x);
         g.fillRect(x - 3 + (seed - 0.5) * 30, top + seed * (bottom - top), 3, 14 + seed * 30);
       }
     }
@@ -317,7 +325,7 @@ export function drawScrollCurtain(g, line, view, time) {
   g.fillStyle = "rgba(20,4,30,.78)";
   g.fillRect(left, top, line - left, height);
   // Рваный край: полосы разной длины
-  const frame = Math.floor(time * 14);
+  const frame = Math.floor(time * 3);
   for (let y = Math.floor(top / 18) * 18; y < top + height; y += 18) {
     const reach = hash(frame * 13 + y) * 46;
     g.fillStyle = hash(y + frame) > 0.5 ? "rgba(255,70,200,.55)" : "rgba(70,255,220,.35)";
@@ -439,16 +447,16 @@ export function drawMemoryMachine(g, actor, time) {
   g.save();
   glowRect(g, x, y, w, h, fixed ? "#123c3a" : "#1e2633", fixed ? "rgba(125,255,207,.95)" : "rgba(160,170,190,.6)", fixed ? 16 : 4);
   // Корпус: панель с «экраном»
-  g.fillStyle = fixed ? "rgba(125,255,207,.25)" : "rgba(255,90,122," + (0.15 + 0.15 * (Math.floor(time * 4) % 2)) + ")";
+  g.fillStyle = fixed ? "rgba(125,255,207,.25)" : "rgba(255,90,122," + (0.15 + 0.08 * (1 + Math.sin(time * 4))) + ")";
   g.fillRect(x + w * 0.15, y + h * 0.15, w * 0.7, h * 0.35);
   // Полоса ремонта
   g.fillStyle = "rgba(0,0,0,.5)";
   g.fillRect(x + 6, y + h - 14, w - 12, 8);
   g.fillStyle = fixed ? "#7dffcf" : "#7dffb0";
   g.fillRect(x + 6, y + h - 14, (w - 12) * share, 8);
-  if (!fixed && Math.floor(time * 7 + actor.x) % 5 === 0) {
+  if (!fixed && Math.floor(time * 3 + actor.x) % 5 === 0) {
     g.fillStyle = "#ffcf6a";
-    g.fillRect(x + w * hash(Math.floor(time * 7) + actor.x), y + h * 0.2, 3, 3);
+    g.fillRect(x + w * hash(Math.floor(time * 3) + actor.x), y + h * 0.2, 3, 3);
   }
   // Ключ над сломанной — сюда лучом
   if (!fixed) {
@@ -470,11 +478,11 @@ export function drawGlitchTiles(g, tiles, time) {
     const y = tile.y - half;
     g.save();
     if (tile.warn > 0) {
-      const rate = tile.warn < 0.5 ? 16 : 8;
-      if (Math.floor(time * rate) % 2 === 0) {
-        g.fillStyle = "rgba(255,70,200,.18)";
-        g.fillRect(x, y, tile.size, tile.size);
-      }
+      // Предупреждение: заливка плавно пульсирует (2–3 раза в секунду) и густеет к провалу
+      const rate = tile.warn < 0.5 ? 3 : 2;
+      const pulse = 0.5 + 0.5 * Math.sin(time * rate * Math.PI * 2);
+      g.fillStyle = "rgba(255,70,200," + (0.08 + 0.12 * pulse + (tile.warn < 0.5 ? 0.08 : 0)).toFixed(3) + ")";
+      g.fillRect(x, y, tile.size, tile.size);
       g.strokeStyle = "#ff6ad5";
       g.lineWidth = 3;
       g.setLineDash([10, 6]);
@@ -483,7 +491,7 @@ export function drawGlitchTiles(g, tiles, time) {
       g.fillStyle = "#02030a";
       g.fillRect(x, y, tile.size, tile.size);
       // Рваный край
-      const seed = Math.floor(time * 10);
+      const seed = Math.floor(time * 3);
       for (let index = 0; index < 10; index += 1) {
         const along = hash(seed + index * 7 + tile.x) * tile.size;
         const depth = 6 + hash(index + tile.y + seed) * 10;
@@ -501,7 +509,7 @@ export function drawGlitchTiles(g, tiles, time) {
 }
 
 // Ядро «Сбоя»: квадратное «ядро» из пиксельных блоков, которые дрожат и меняют цвет, глаз смотрит на цель.
-// В третьей фазе (damageScale) — трещины и чаще мигает.
+// В третьей фазе (damageScale) — трещины и чаще меняет цвета (но не чаще 3 раз в секунду).
 export function drawSboyCore(g, actor, time, flashing) {
   const size = actor.radius * 1.5;
   const block = size / 6;
@@ -518,7 +526,7 @@ export function drawSboyCore(g, actor, time, flashing) {
       const edge = row === 0 || row === 5 || column === 0 || column === 5;
       const corner = (row === 0 || row === 5) && (column === 0 || column === 5);
       if (corner) continue;
-      const seed = hash(row * 13 + column * 7 + Math.floor(time * (phase === 3 ? 9 : 4)));
+      const seed = hash(row * 13 + column * 7 + Math.floor(time * (phase === 3 ? 3 : 2)));
       const jitter = seed > 0.85 ? (seed - 0.85) * 40 : 0;
       g.fillStyle = flashing ? "#ffffff" : edge ? (seed > 0.5 ? "#7e4fd0" : "#9b1d3a") : seed > 0.7 ? "#ff6ad5" : seed > 0.35 ? "#e2502e" : "#ffb347";
       g.fillRect(-size / 2 + column * block + jitter, -size / 2 + row * block, block - 1, block - 1);

@@ -2,9 +2,11 @@
 // Карта — это только данные: размер, базы, стены, укрытия, точки появления, бонусы, контрольные точки.
 // walls — неразрушаемые стены, covers — кирпич (ломается), bases[i] — база команды/участника i.
 
+import { TEXT } from "./texts.js";
+
 const crossroads = {
   id: "crossroads",
-  label: "Перекрёсток",
+  label: TEXT.maps["crossroads.label"],
   width: 1200,
   height: 1000,
   theme: { ground: "#1b3026", tileLight: "rgba(193,222,160,.03)", tileDark: "rgba(0,0,0,.03)", border: "rgba(199,226,194,.12)" },
@@ -105,7 +107,7 @@ const valleyCoversLeft = [
 
 const valley = {
   id: "valley",
-  label: "Долина",
+  label: TEXT.maps["valley.label"],
   width: VALLEY_WIDTH,
   height: 1000,
   theme: { ground: "#3a4a2a", tileLight: "rgba(240,226,170,.035)", tileDark: "rgba(0,0,0,.035)", border: "rgba(240,226,170,.14)" },

@@ -12,6 +12,7 @@ import { spawnBullet, spawnShell } from "./combat.js";
 import { shakeScreen, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
+import { TEXT } from "./texts.js";
 
 const PHASES = [0.66, 0.4]; // доля прочности, ниже которой начинается фаза 2 и 3 (третья длиннее: урон по ядру в ней ×1.5)
 const SHUT = [7, 5.5]; // сколько заслонки закрыты в фазе 1 и 2
@@ -59,7 +60,7 @@ function summon(gorn, late) {
     helpers.spawn({ type, x: mouth.x, y: mouth.y, order: "hunt" });
     sparks(mouth.x, mouth.y, "#ffb347", 8, 200);
   });
-  announce(state.summonIndex === 1 ? "С конвейеров выезжают новые машины!" : "Конвейеры собрали ещё машины!");
+  announce(state.summonIndex === 1 ? TEXT.gorn["summon.1"] : TEXT.gorn["summon.2"]);
 }
 
 function setShutters(gorn, open) {
@@ -70,7 +71,7 @@ function setShutters(gorn, open) {
     state.shutTimer = OPEN[state.phase - 1] || 5;
     playSound("shieldBreak", gorn);
     shakeScreen(6, gorn);
-    if (state.opened <= 2 || state.phase === 2 && state.opened % 3 === 0) announce("Заслонки открыты — бей по ядру!");
+    if (state.opened <= 2 || state.phase === 2 && state.opened % 3 === 0) announce(TEXT.gorn["setShutters.1"]);
   } else {
     state.shutTimer = SHUT[state.phase - 1] || 6;
     playSound("shieldUp", gorn);
@@ -89,18 +90,18 @@ function enterPhase(gorn, phase) {
   sparks(gorn.x, gorn.y, "#ff7a2e", 24, 320);
   if (phase === 2) {
     setShutters(gorn, false);
-    announce("Горн: ПЕРЕГРЕВ. ЛЮДИ МЕШАЮТ РАБОТЕ. УДАЛИТЬ ЛЮДЕЙ.");
-    queueSay(mission, 1.5, "«Горн» перегрелся! По полу пошли кольца шлака — уезжай в просвет");
-    queueSay(mission, 4, "Гайка: Вода рек больше не охлаждает его. Прячься за бетонные блоки — шлак о них разбивается");
-    queueSay(mission, 11, "Гайка: Красные метки — туда падают прессовые болванки. Не стой на метке!");
+    announce(TEXT.gorn["enterPhase.1"]);
+    queueSay(mission, 1.5, TEXT.gorn["enterPhase.2"]);
+    queueSay(mission, 4, TEXT.gorn["enterPhase.3"]);
+    queueSay(mission, 11, TEXT.gorn["enterPhase.4"]);
   } else {
     gorn.domed = false;
     gorn.damageScale = 1.5;
     if (mission) mission.blizzardUntil = mission.time + SMOKE_TIME;
     state.smokeTimer = SMOKE_EVERY;
-    announce("Кронверк: Это я, Кронверк. Я был неправ. Открыл заслонки насовсем — бейте по ядру!");
-    queueSay(mission, 6, "Бор: Кронверк с нами. Огонь по ядру, пока открыто!");
-    queueSay(mission, 12, "Гайка: Трубы дымят — держись ближе к своим");
+    announce(TEXT.gorn["enterPhase.5"]);
+    queueSay(mission, 6, TEXT.gorn["enterPhase.6"]);
+    queueSay(mission, 12, TEXT.gorn["enterPhase.7"]);
   }
 }
 

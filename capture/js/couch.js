@@ -9,8 +9,9 @@ import { HULLS } from "./config.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { MODULES } from "./modules.js";
 import { connectedPads, lastPadPress, padState, rumble, setPadOwnership } from "./gamepad.js";
-import { touchAimAssist } from "./input.js";
+import { orderPointAhead, touchAimAssist } from "./input.js";
 import { inSideView } from "./side.js";
+import { TEXT } from "./texts.js";
 
 export const COUCH_MAX = 3; // кроме первого игрока
 // Людей в одном бою (у всех экранов вместе, с игроками по сети): больше танков карты и сеть не вмещают.
@@ -19,7 +20,24 @@ export const MAX_HUMANS = 8;
 export const PLAYER_COLORS = ["#fff6c8", "#5ad1ff", "#ff8ad8", "#9dff7a"];
 
 const KEY = "capture.couch";
-// players: [{ number: 2…4, pad: номер геймпада | null, hull, weapon, module, team }]
+// Имена по умолчанию для игроков у экрана (не «Игрок 2»); 🎲 в меню берёт следующее, можно вписать своё.
+export const COUCH_NAMES = [TEXT.couch["COUCH_NAMES[0]"], TEXT.couch["COUCH_NAMES[1]"], TEXT.couch["COUCH_NAMES[2]"], TEXT.couch["COUCH_NAMES[3]"], TEXT.couch["COUCH_NAMES[4]"], TEXT.couch["COUCH_NAMES[5]"], TEXT.couch["COUCH_NAMES[6]"], TEXT.couch["COUCH_NAMES[7]"], TEXT.couch["COUCH_NAMES[8]"], TEXT.couch["COUCH_NAMES[9]"], TEXT.couch["COUCH_NAMES[10]"], TEXT.couch["COUCH_NAMES[11]"]];
+
+export function cleanCouchName(value) {
+  return String(value || "").replace(/[\u0000-\u001f\u007f<>:]/g, "").trim().slice(0, 16);
+}
+
+// Свободное имя из списка: не занятое другими у экрана; after — от какого имени идти дальше (🎲)
+export function nextCouchName(after = null) {
+  const taken = new Set(couch.players.map((player) => player.name));
+  const start = after ? COUCH_NAMES.indexOf(after) + 1 : 0;
+  for (let step = 0; step < COUCH_NAMES.length; step += 1) {
+    const name = COUCH_NAMES[(start + step) % COUCH_NAMES.length];
+    if (!taken.has(name)) return name;
+  }
+  return COUCH_NAMES[start % COUCH_NAMES.length];
+}
+// players: [{ number: 2…4, name, pad: номер геймпада | null, hull, weapon, module, team }]
 export const couch = { players: [], waiting: false };
 let changeListener = () => {};
 
@@ -29,6 +47,7 @@ function load() {
     if (!saved || !Array.isArray(saved.players)) return;
     couch.players = saved.players.slice(0, COUCH_MAX).map((player, index) => ({
       number: index + 2,
+      name: cleanCouchName(player.name) || COUCH_NAMES[index],
       pad: Number.isInteger(player.pad) ? player.pad : null,
       // Здесь HULLS/WEAPONS ещё могут быть не готовы (модули грузятся по кругу) — проверяем при старте боя.
       hull: String(player.hull || "medium"),
@@ -67,7 +86,7 @@ const LOADOUTS = [["light", "tweens", "dash"], ["heavy", "mortar", "shield"], ["
 export function addCouchPlayer(padIndex = null) {
   if (couch.players.length >= COUCH_MAX) return null;
   const [hull, weapon, module] = LOADOUTS[couch.players.length % LOADOUTS.length];
-  const player = { number: 0, pad: padIndex !== null && !padTaken(padIndex) ? padIndex : null, hull, weapon, module, team: 0 };
+  const player = { number: 0, name: nextCouchName(), pad: padIndex !== null && !padTaken(padIndex) ? padIndex : null, hull, weapon, module, team: 0 };
   couch.players.push(player);
   changed();
   return player;
@@ -126,7 +145,7 @@ setPadOwnership(padTaken);
 // Для старта боя: кто играет у этого экрана, кроме первого.
 export function couchHumans() {
   return couch.players.map((player) => ({
-    local: player.number, name: "Игрок " + player.number, pad: player.pad,
+    local: player.number, name: player.name || TEXT.couch["fn.name"](player.number), pad: player.pad,
     hull: HULLS[player.hull] ? player.hull : "medium", weapon: WEAPONS[player.weapon] ? player.weapon : "smoke",
     module: MODULES[player.module] ? player.module : "dash", team: player.team
   }));
@@ -175,8 +194,14 @@ export function localControls(actor) {
   controls.fire = state.fire;
   controls.reload = state.reloadRequested;
   controls.module = state.moduleRequested;
+  // Приказ ботам (Y + крестовина): без мыши — точка у танка или впереди по башне
+  controls.order = state.orderRequested || null;
+  controls.orderPoint = controls.order ? orderPointAhead(actor, controls.order) : null;
+  controls.orderPick = Boolean(state.orderPickRequested);
   state.reloadRequested = false;
   state.moduleRequested = false;
+  state.orderRequested = null;
+  state.orderPickRequested = false;
   return controls;
 }
 

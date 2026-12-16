@@ -18,6 +18,7 @@ import {
 } from "./modules.js";
 import { driveTank, rememberSlide } from "./terrain.js";
 import { inSideView, leaveSide, sideDrive } from "./side.js";
+import { TEXT } from "./texts.js";
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
 export function applyControls(actor, dt) {
@@ -67,6 +68,7 @@ export function applyControls(actor, dt) {
 // --- Оружие ---
 function startReload(actor) {
   const weapon = weaponOf(actor);
+  if (weapon.heat) return; // пулемёт не перезаряжается — он остывает
   if (actor.reloadTimer > 0 || actor.chargeTimer > 0 || actor.ammo >= weapon.magazine) return;
   actor.reloadTimer = weapon.reload;
   if (isViewer(actor)) playSound("reload");
@@ -78,6 +80,11 @@ function updateWeapon(actor, dt) {
   // Форсаж: время пушки идёт вдвое быстрее; после него пушка остывает
   const gunDt = dt * fireRate(actor);
   if (actor.shotTimer > 0) actor.shotTimer = Math.max(0, actor.shotTimer - gunDt);
+  // Форсаж: перезарядка мгновенная — магазин полон, как только опустел (или нажата перезарядка)
+  if (actor.overdriveTimer > 0 && (actor.reloadTimer > 0 || actor.ammo <= 0)) {
+    actor.reloadTimer = 0;
+    actor.ammo = weapon.magazine;
+  }
   if (actor.reloadTimer > 0) {
     actor.reloadTimer = Math.max(0, actor.reloadTimer - gunDt);
     if (actor.reloadTimer === 0) {
@@ -92,6 +99,7 @@ function updateWeapon(actor, dt) {
   }
   if (controls.reload) startReload(actor);
   if (weapon.spin) updateSpin(actor, weapon, dt);
+  if (weapon.heat) coolBarrels(actor, weapon.heat, dt);
   if (controls.fire && actor.shotTimer === 0 && actor.reloadTimer === 0 && actor.ammo > 0 && !(actor.overheatTimer > 0) &&
       !(weapon.spin && actor.spin < weapon.spinFire)) {
     if (weapon.beam) {
@@ -118,6 +126,31 @@ function updateSpin(actor, weapon, dt) {
   if (want && before < 0.05) playSound("shredderSpin", actor);
 }
 
+// Пулемёт остывает, когда не стреляет (после короткой паузы).
+function coolBarrels(actor, heat, dt) {
+  if (actor.heatDelay > 0) {
+    actor.heatDelay = Math.max(0, actor.heatDelay - dt);
+    return;
+  }
+  actor.heat = Math.max(0, (actor.heat || 0) - heat.cool * dt);
+  if (actor.heat < 0.7) actor.overheatWarned = false;
+}
+
+// Выстрел греет пулемёт; раскалённый (100%) — каждый выстрел бьёт по своему танку.
+function heatBarrels(actor, heat) {
+  const before = actor.heat || 0;
+  actor.heat = Math.min(1, before + heat.perShot);
+  actor.heatDelay = heat.coolDelay;
+  if (actor.heat < 1) return;
+  if (!actor.overheatWarned) {
+    actor.overheatWarned = true;
+    playSound("overheat", actor);
+    if (isViewer(actor)) announce(TEXT.combat["heatBarrels.1"], actor);
+  }
+  damageActor(actor, heat.damage, null, null, 0, true);
+  actor.hitFlash = 0; // без белой вспышки на каждый выстрел
+}
+
 // Пауза между выстрелами: у пулемёта зависит от раскрутки стволов.
 function shotInterval(weapon, actor) {
   if (!weapon.spin) return weapon.interval;
@@ -131,7 +164,8 @@ function damageMultiplier(actor) {
 
 function afterShot(actor) {
   const weapon = weaponOf(actor);
-  actor.ammo -= 1;
+  if (weapon.heat) heatBarrels(actor, weapon.heat);
+  else actor.ammo -= 1;
   // Задержка бота нужна, чтобы он не стрелял идеально; пулемёту хватит её малой доли, иначе он не раскрутится.
   const botDelay = actor.isBot ? actor.ai.fireDelay * (0.5 + Math.random()) * (weapon.spin ? 0.12 : 1) : 0;
   actor.shotTimer = shotInterval(weapon, actor) + botDelay;
@@ -183,12 +217,16 @@ function fireProjectile(actor) {
     for (let index = 0; index < count; index += 1) {
       const fan = count > 1 ? (index / (count - 1) * 2 - 1) * weapon.pelletSpread + (Math.random() * 2 - 1) * 0.03 : 0;
       const angle = baseAngle + fan;
+      // Танк едет вперёд за снарядом — снаряд летит на столько же дальше: от танка дальность та же, что стоя
+      const forward = Math.max(0, (actor.velX || 0) * Math.cos(angle) + (actor.velY || 0) * Math.sin(angle));
+      // за время полёта танк проезжает forward / speed доли пути снаряда: R' − R'·v/s = R
+      const reach = weapon.range * reachBonus(actor) / (1 - Math.min(0.5, forward / weapon.speed));
       const bullet = {
         ...common, x, y,
         vx: Math.cos(angle) * weapon.speed,
         vy: Math.sin(angle) * weapon.speed,
-        range: weapon.range * reachBonus(actor),
-        maxRange: weapon.range * reachBonus(actor)
+        range: reach,
+        maxRange: reach
       };
       if (weapon.pellets) bullet.kind = "pellet";
       if (weapon.tracer) bullet.kind = "tracer";
@@ -224,7 +262,7 @@ function fireFlame(actor) {
     damageCover(ray.obstacle, weapon.coverDamage * multiplier, originX + actor.aimX * ray.distance, originY + actor.aimY * ray.distance,
       actor, actor.team, true);
   }
-  for (const target of [...game.actors, ...hittableGadgets(actor.team)]) {
+  for (const target of [...game.actors, ...hittableGadgets(actor.team), ...liveGuardian()]) {
     if (!target.alive || target.team === actor.team || airborne(target)) continue;
     const dx = target.x - originX;
     const dy = target.y - originY;
@@ -236,6 +274,10 @@ function fireFlame(actor) {
     if (!hasLineOfFire(actor, target)) continue;
     if (target.gadget) {
       damageGadget(target, weapon.damage * multiplier);
+      continue;
+    }
+    if (target === game.guardian) {
+      damageGuardian(weapon.damage * multiplier, actor);
       continue;
     }
     damageActor(target, weapon.damage * multiplier, actor, null, 0, true);
@@ -250,6 +292,9 @@ function fireFlame(actor) {
   actor.recoil = 0.25;
   playSound(weapon.sound, actor);
 }
+
+// Страж свободного боя — не танк (game.guardian), его надо добавлять в цели отдельно.
+const liveGuardian = () => (game.guardian && game.guardian.alive ? [game.guardian] : []);
 
 // --- Тесла: мгновенный разряд в ближайшего врага и перескок ещё на двоих ---
 function teslaTarget(from, candidates, range, aimAngle) {
@@ -287,7 +332,7 @@ function fireMender(actor) {
   const originX = actor.x + actor.aimX * tip;
   const originY = actor.y + actor.aimY * tip;
   const reach = weapon.range * reachBonus(actor);
-  const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team)];
+  const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team), ...liveGuardian()];
   const target = teslaTarget(actor, [...menderPatients(actor), ...enemies], reach, Math.atan2(actor.aimY, actor.aimX));
   if (target && target.team === actor.team && !target.gadget) {
     const amount = weapon.heal * (actor.buffs.damage > 0 ? 1.5 : 1);
@@ -301,6 +346,7 @@ function fireMender(actor) {
     const length = Math.hypot(target.x - actor.x, target.y - actor.y) || 1;
     healBeam(originX, originY, target.x, target.y, "#ff8f7a");
     if (target.gadget) damageGadget(target, damage);
+    else if (target === game.guardian) damageGuardian(damage, actor);
     else damageActor(target, damage, actor, { x: (target.x - actor.x) / length, y: (target.y - actor.y) / length }, weapon.knockback);
     sparks(target.x, target.y, "#ffc2b5", 5, 150);
     playSound("teslaZap", actor);
@@ -319,7 +365,7 @@ function fireTesla(actor) {
   const tip = actor.radius + 14 * actor.scale;
   const originX = actor.x + actor.aimX * tip;
   const originY = actor.y + actor.aimY * tip;
-  const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team)];
+  const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team), ...liveGuardian()];
   const hit = [];
   let from = actor;
   let target = teslaTarget(actor, enemies, weapon.range * reachBonus(actor), Math.atan2(actor.aimY, actor.aimX));
@@ -332,6 +378,7 @@ function fireTesla(actor) {
       y: (target.y - from.y) / (Math.hypot(target.x - from.x, target.y - from.y) || 1) };
     teslaArc(startX, startY, target.x, target.y, actor.palette);
     if (target.gadget) damageGadget(target, damage);
+    else if (target === game.guardian) damageGuardian(damage, actor);
     else {
       damageActor(target, damage, actor, direction, weapon.knockback);
       target.slowTimer = weapon.slowTime;
@@ -495,6 +542,12 @@ function explodeShell(bullet) {
     knockback: bullet.knockback, coverDamage: bullet.coverDamage
   });
   explosion(x, y, "#9b7b52", 0.8);
+  // Чужие мины в радиусе взрыва — взрываются (без урона: мина просто уничтожена)
+  for (const mine of game.mines) {
+    if (mine.team === bullet.team || mine.life <= 0 || Math.hypot(mine.x - x, mine.y - y) > bullet.splash + 10) continue;
+    mine.life = 0;
+    explosion(mine.x, mine.y, "#d9822b", 0.5);
+  }
   // Салют «Бубенца»: разноцветные искры поверх взрыва
   if (bullet.firework) for (const color of FIREWORK_COLORS) sparks(x, y, color, 7, 300);
   playSound("explosion", { x, y });
@@ -735,7 +788,7 @@ export function killActor(victim, attacker) {
   }
   if (isViewer(victim) || victim.remote) {
     if (Number.isFinite(victim.respawnTimer)) {
-      announce((killer ? killer.name + " подбил тебя" : "Танк подбит") + " · возвращение через " + Math.ceil(victim.respawnTimer) + " с", victim);
+      announce(TEXT.combat["killActor.1"](killer ? TEXT.combat["killActor.1#2"](killer.name) : TEXT.combat["killActor.2"], Math.ceil(victim.respawnTimer)), victim);
     }
   } else if (killer && !game.modeDef.quietKills) {
     announce(killer.name + " → " + victim.name);
@@ -819,6 +872,7 @@ export function respawnActor(actor) {
   actor.reloadTimer = 0;
   actor.chargeTimer = 0;
   actor.spin = 0;
+  actor.heat = 0;
   actor.shotTimer = 0.5;
   actor.invulnerable = INVULNERABLE_AFTER_RESPAWN;
   actor.lastDamageAt = game.elapsed;
@@ -833,7 +887,7 @@ export function respawnActor(actor) {
   actor.quietDamage = 0;
   resetModule(actor);
   if (isViewer(actor)) playSound("respawn");
-  if (isViewer(actor) || actor.remote) announce("Ты снова в бою", actor);
+  if (isViewer(actor) || actor.remote) announce(TEXT.combat["respawnActor.1"], actor);
 }
 
 export function updateActorTimers(actor, dt) {

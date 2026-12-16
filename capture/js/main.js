@@ -20,6 +20,7 @@ import * as net from "./net.js";
 import * as netplay from "./netplay.js";
 import { isRangeActive, rangeAction, startRange, stopRange } from "./range.js";
 import { bindGamepad } from "./gamepad.js";
+import { TEXT } from "./texts.js";
 
 const soundButton = document.getElementById("soundButton");
 const touchSoundButton = document.getElementById("touchSoundButton");
@@ -133,10 +134,10 @@ function sendHelloIfNeeded(force) {
 }
 
 const LEFT_TEXT = {
-  kicked: "Хост убрал тебя из комнаты.",
-  lost: "Комната закрылась.",
-  offline: "Нет связи с сервером.",
-  closed: "Комната закрылась."
+  kicked: TEXT.main["LEFT_TEXT.kicked"],
+  lost: TEXT.main["LEFT_TEXT.lost"],
+  offline: TEXT.main["LEFT_TEXT.offline"],
+  closed: TEXT.main["LEFT_TEXT.closed"]
 };
 
 net.on("room", (room) => {
@@ -157,13 +158,13 @@ net.on("room", (room) => {
 net.on("start", () => startNetGame());
 netplay.onGuestOut(() => {
   backToMenu();
-  showToast("Бой уже идёт — войдёшь со следующим.");
+  showToast(TEXT.main["fn.1"]);
 });
 net.on("end", (message) => {
   const wasPlaying = game.phase !== "menu";
   netplay.stopSession();
   if (wasPlaying) backToMenu();
-  if (message.reason === "host_left") showToast("Хост вышел — бой окончен.");
+  if (message.reason === "host_left") showToast(TEXT.main["fn.2"]);
   refreshMenu();
 });
 net.on("left", (message) => {
@@ -238,9 +239,9 @@ function backToMenu() {
 }
 
 function updateSoundButtons(enabled) {
-  soundButton.textContent = enabled ? "Звук: вкл" : "Звук: выкл";
+  soundButton.textContent = enabled ? TEXT.main["updateSoundButtons.1"] : TEXT.main["updateSoundButtons.2"];
   touchSoundButton.textContent = enabled ? "♪" : "×";
-  touchSoundButton.setAttribute("aria-label", enabled ? "Выключить звук" : "Включить звук");
+  touchSoundButton.setAttribute("aria-label", enabled ? TEXT.main["updateSoundButtons.3"] : TEXT.main["updateSoundButtons.4"]);
 }
 
 function toggleSound() {
@@ -299,10 +300,6 @@ dom.secondaryButton.addEventListener("click", () => {
 });
 dom.pauseButton.addEventListener("click", togglePause);
 dom.touchPauseButton.addEventListener("click", togglePause);
-dom.menuButton.addEventListener("click", () => {
-  if (game.phase === "running") togglePause();
-  else if (game.phase !== "menu") leaveMatch();
-});
 soundButton.addEventListener("click", toggleSound);
 touchSoundButton.addEventListener("click", toggleSound);
 onSoundChange(updateSoundButtons);
@@ -348,7 +345,7 @@ bindGamepad({
   onConnect: () => {
     if (padAnnounced) return;
     padAnnounced = true;
-    showToast("Геймпад подключён");
+    showToast(TEXT.main["onConnect.onConnect"]);
   },
   onAction: (action) => {
     if (isRangeActive()) rangeAction(action);

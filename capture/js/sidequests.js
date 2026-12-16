@@ -20,6 +20,7 @@ import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 import { pickupBurst } from "./effects.js";
 import { grantHelpDrone } from "./helpdrones.js";
+import { TEXT } from "./texts.js";
 
 const SIDE_KEY = "capture.side";
 const RELIC_KEY = "capture.relics";
@@ -31,16 +32,16 @@ const RESCUE_TOUCH = 120;    // подъехать к подбитому тан�
 const DAMAGE_REWARD = 20;    // секунд двойного урона
 
 export const REWARD_TEXT = {
-  life: "+1 жизнь",
-  heal: "отряд починен",
-  ally: "союзник в отряде",
-  damage: "двойной урон на " + DAMAGE_REWARD + " с",
-  radar: "все задания и находка на карте",
-  droneMedic: "ремонтный дрон «Светлячок» каждому",
-  droneGunner: "боевой дрон «Оса» каждому",
-  droneScout: "дрон-разведчик «Сыч» каждому",
-  droneInterceptor: "дрон-перехватчик «Сбиватель» каждому",
-  droneShield: "дрон «Щитоносец» каждому"
+  life: TEXT.sidequests["REWARD_TEXT.life"],
+  heal: TEXT.sidequests["REWARD_TEXT.heal"],
+  ally: TEXT.sidequests["REWARD_TEXT.ally"],
+  damage: TEXT.sidequests["REWARD_TEXT.damage"](DAMAGE_REWARD),
+  radar: TEXT.sidequests["REWARD_TEXT.radar"],
+  droneMedic: TEXT.sidequests["REWARD_TEXT.droneMedic"],
+  droneGunner: TEXT.sidequests["REWARD_TEXT.droneGunner"],
+  droneScout: TEXT.sidequests["REWARD_TEXT.droneScout"],
+  droneInterceptor: TEXT.sidequests["REWARD_TEXT.droneInterceptor"],
+  droneShield: TEXT.sidequests["REWARD_TEXT.droneShield"]
 };
 
 // --- Прогресс: какие задания уже сделаны (по миссиям) ---
@@ -103,7 +104,7 @@ export function createSideQuests(mission, api) {
     if (spec.type === "collect") quest.items = spec.items.map((item) => ({ kind: spec.item || "crate", x: item.x, y: item.y, taken: false }));
     if (spec.type === "rescue") quest.items = [{ kind: "wreck", x: spec.x, y: spec.y, taken: false }];
     if (spec.type === "outpost") {
-      const actor = api.createStructure("radio", { x: spec.x, y: spec.y, w: 64, h: 64, health: api.scaledHealth(spec.health || 14), label: spec.label || "Радиовышка" }, 1, "side-" + spec.id);
+      const actor = api.createStructure("radio", { x: spec.x, y: spec.y, w: 64, h: 64, health: api.scaledHealth(spec.health || 14), label: spec.label || TEXT.sidequests["fn.label"] }, 1, "side-" + spec.id);
       actor.structure = true;
       actor.side = true;
       quest.actor = actor;
@@ -111,7 +112,7 @@ export function createSideQuests(mission, api) {
     if (spec.type === "sabotage") {
       quest.actors = spec.targets.map((spot, k) => {
         const actor = api.createStructure(spec.style || "fuel",
-          { x: spot.x, y: spot.y, w: 46, h: 46, health: api.scaledHealth(spec.health || 7), label: spec.label || "Цистерна" }, 1, "side-" + spec.id + "-" + k);
+          { x: spot.x, y: spot.y, w: 46, h: 46, health: api.scaledHealth(spec.health || 7), label: spec.label || TEXT.sidequests["fn.label#2"] }, 1, "side-" + spec.id + "-" + k);
         actor.structure = true;
         actor.side = true;
         actor.damageScale = 1;
@@ -174,7 +175,7 @@ export function updateSideQuests(mission, api, dt = 0) {
     }
     if (!quest.revealed && spec.type !== "bounty") {
       const spot = where(quest);
-      if (humansNear(spot.x, spot.y, REVEAL_DISTANCE)) reveal(quest, "Доп. задание: " + spec.title);
+      if (humansNear(spot.x, spot.y, REVEAL_DISTANCE)) reveal(quest, TEXT.sidequests["updateSideQuests.1"](spec.title));
     }
     if (spec.type === "cache" || spec.type === "collect") {
       for (const item of quest.items) {
@@ -186,7 +187,7 @@ export function updateSideQuests(mission, api, dt = 0) {
         pickupBurst(item.x, item.y, SIDE_COLOR);
         playSound("pickup", item);
         const left = quest.items.filter((other) => !other.taken).length;
-        if (left > 0) announce((spec.itemLabel || "Найдено") + ": " + (quest.items.length - left) + " из " + quest.items.length, finder);
+        if (left > 0) announce(TEXT.sidequests["updateSideQuests.2"](spec.itemLabel || TEXT.sidequests["updateSideQuests.1#2"], quest.items.length - left, quest.items.length), finder);
       }
       if (quest.items.every((item) => item.taken)) completeSide(mission, quest);
     }
@@ -213,7 +214,7 @@ function updateHold(mission, quest, dt) {
   if (ours && !theirs) {
     reveal(quest);
     quest.progress += dt;
-    if (before === 0) announce((spec.label || "Точка") + ": держись в круге " + spec.time + " с");
+    if (before === 0) announce(TEXT.sidequests["updateHold.1"](spec.label || TEXT.sidequests["updateHold.1#2"], spec.time));
   } else if (!ours) {
     quest.progress = Math.max(0, quest.progress - dt * 0.5);
   }
@@ -231,7 +232,7 @@ function updateRelic(mission, quest) {
   pickupBurst(item.x, item.y, RELIC_COLOR);
   playSound("pointCaptured");
   const relic = mission.def.relic;
-  announce("✦ Находка мира: " + relic.name + " — засчитается после победы");
+  announce(TEXT.sidequests["updateRelic.1"](relic.name));
 }
 
 // Ас, радиовышка, цистерна или враг для охоты подбиты — кем угодно из отряда.
@@ -244,13 +245,13 @@ export function sideOnKill(mission, victim, killer) {
     if (spec.type === "sabotage" && quest.actors.includes(victim)) {
       const left = quest.actors.filter((actor) => actor.alive).length;
       reveal(quest);
-      if (left) announce((spec.itemLabel || spec.label || "Цель") + ": " + (quest.actors.length - left) + " из " + quest.actors.length);
+      if (left) announce(TEXT.sidequests["sideOnKill.1"](spec.itemLabel || spec.label || TEXT.sidequests["sideOnKill.1#2"], quest.actors.length - left, quest.actors.length));
       else completeSide(mission, quest);
     }
     if (spec.type === "bounty" && killer && killer.team === 0 && (spec.enemies.includes(victim.enemyType) || spec.enemies.includes(victim.enemyAlias))) {
       quest.count += 1;
       if (quest.count >= spec.count) completeSide(mission, quest);
-      else if (quest.revealed && (quest.count % (spec.every || 1) === 0)) announce((spec.itemLabel || "Сбито") + ": " + quest.count + " из " + spec.count);
+      else if (quest.revealed && (quest.count % (spec.every || 1) === 0)) announce(TEXT.sidequests["sideOnKill.2"](spec.itemLabel || TEXT.sidequests["sideOnKill.2#2"], quest.count, spec.count));
     }
   }
 }
@@ -261,7 +262,7 @@ function completeSide(mission, quest) {
   const { spec } = quest;
   applyReward(mission, spec);
   playSound("pointCaptured");
-  announce("◆ " + (spec.done || spec.title + " — готово") + " · " + REWARD_TEXT[spec.reward]);
+  announce("◆ " + (spec.done || TEXT.sidequests["completeSide.1"](spec.title)) + " · " + REWARD_TEXT[spec.reward]);
 }
 
 function applyReward(mission, spec) {
@@ -332,7 +333,7 @@ export function sideZones(mission) {
     const left = Math.max(0, Math.ceil(spec.time - quest.progress));
     zones.push({
       x: spec.x, y: spec.y, r: spec.r || 120, color: SIDE_COLOR,
-      label: "◆ " + (spec.label || "Точка") + (quest.contested ? " · враги!" : " · " + left + " с")
+      label: "◆ " + (spec.label || TEXT.sidequests["sideZones.label"]) + (quest.contested ? TEXT.sidequests["sideZones.label#2"] : TEXT.sidequests["sideZones.label#3"](left))
     });
   }
   return zones;
@@ -346,7 +347,7 @@ export function sideChips(mission) {
   // Охота за наградой — счёт виден, когда задание открыто
   for (const quest of list) {
     if (quest.spec.type === "bounty" && quest.revealed && !quest.done) {
-      chips.push({ text: "◆ " + (quest.spec.itemLabel || "Сбито") + " " + quest.count + "/" + quest.spec.count, color: SIDE_COLOR });
+      chips.push({ text: "◆ " + (quest.spec.itemLabel || TEXT.sidequests["sideChips.text"]) + " " + quest.count + "/" + quest.spec.count, color: SIDE_COLOR });
     }
   }
   return chips;

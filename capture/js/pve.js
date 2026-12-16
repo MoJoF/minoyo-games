@@ -12,6 +12,8 @@ import { damageActor } from "./combat.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 import { explosion, floatText, pickupBurst, shakeScreen } from "./effects.js";
+import { hiddenBySmoke } from "./modules.js";
+import { TEXT } from "./texts.js";
 
 export function createGuardian() {
   const home = game.map.guardian;
@@ -56,7 +58,7 @@ export function damageGuardian(amount, attacker) {
   explosion(guardian.x, guardian.y, "#9c55d8", 1.5);
   shakeScreen(10, guardian);
   playSound("explosion", guardian);
-  announce("Страж повержен! Забери кристалл");
+  announce(TEXT.pve["damageGuardian.1"]);
 }
 
 export function updateGuardian(dt) {
@@ -73,7 +75,7 @@ export function updateGuardian(dt) {
   let target = null;
   let targetDistance = GUARDIAN_WAKE_RANGE;
   for (const actor of game.actors) {
-    if (!actor.alive) continue;
+    if (!actor.alive || hiddenBySmoke(actor, guardian)) continue;
     const distance = Math.hypot(actor.x - guardian.x, actor.y - guardian.y);
     if (distance < targetDistance) {
       target = actor;
@@ -120,7 +122,7 @@ export function updateDiamond() {
     game.diamond = null;
     pickupBurst(diamond.x, diamond.y, "#c38aff");
     playSound("pickup", diamond);
-    announce(actor === game.player ? "У тебя помощник на 30 секунд" : actor.name + " получил помощника");
+    announce(actor === game.player ? TEXT.pve["updateDiamond.1"] : TEXT.pve["updateDiamond.2"](actor.name));
     return;
   }
 }
@@ -132,7 +134,7 @@ export function updateCompanion(dt) {
   companion.lifetime -= dt;
   if (companion.lifetime <= 0 || !game.actors.includes(owner)) {
     game.companion = null;
-    if (owner === game.player) announce("Помощник улетел");
+    if (owner === game.player) announce(TEXT.pve["updateCompanion.1"]);
     return;
   }
   const orbit = game.elapsed * 2.8 + companion.phase;

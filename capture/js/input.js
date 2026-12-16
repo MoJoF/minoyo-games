@@ -16,6 +16,13 @@ const aimPad = document.getElementById("aimPad");
 const aimStick = document.getElementById("aimStick");
 const touchReloadButton = document.getElementById("touchReloadButton");
 const touchModuleButton = document.getElementById("touchModuleButton");
+const touchOrderButton = document.getElementById("touchOrderButton");
+const touchOrderMenu = document.getElementById("touchOrderMenu");
+
+// Приказы ботам (js/orders.js): клавиши 1–5 → приказ, Q/Й → кому
+const ORDER_KEYS = { 1: "follow", 2: "hold", 3: "attack", 4: "scout", 5: "free" };
+const PICK_KEYS = new Set(["q", "й"]);
+const ORDER_REACH = 600; // без мыши «В атаку» и «Разведка» — на столько вперёд по башне
 
 const MOVE_KEYS = {
   w: [0, -1], ц: [0, -1], arrowup: [0, -1],
@@ -32,7 +39,9 @@ const input = {
   pointerClient: null,
   touchMove: { x: 0, y: 0 },
   touchAim: { x: 0, y: 0 },
-  touchAimActive: false
+  touchAimActive: false,
+  orderRequested: null,
+  orderPickRequested: false
 };
 let movePointerId = null;
 let aimPointerId = null;
@@ -107,7 +116,22 @@ export function readControls() {
   input.moduleRequested = false;
   pad.reloadRequested = false;
   pad.moduleRequested = false;
-  return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive || pad.fire, reload, module };
+  const order = input.orderRequested || pad.orderRequested || null;
+  const orderPick = input.orderPickRequested || pad.orderPickRequested;
+  // Точка приказа: курсор мыши; без мыши — «Держать» тут, остальное — вперёд по башне
+  const orderPoint = !order || !player ? null
+    : input.pointerClient && game.map && !stick && !pad.fire ? { x: aimX, y: aimY }
+    : orderPointAhead(player, order);
+  input.orderRequested = null;
+  input.orderPickRequested = false;
+  pad.orderRequested = null;
+  pad.orderPickRequested = false;
+  return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive || pad.fire, reload, module, order, orderPoint, orderPick };
+}
+
+export function orderPointAhead(actor, order) {
+  if (order === "hold" || order === "follow" || order === "free") return { x: actor.x, y: actor.y };
+  return { x: actor.x + actor.aimX * ORDER_REACH, y: actor.y + actor.aimY * ORDER_REACH };
 }
 
 export function releaseAllInput() {
@@ -199,6 +223,10 @@ export function bindInput(nextHandlers) {
       // Модуль. В меню пробел по-прежнему нажимает кнопки.
       event.preventDefault();
       if (!event.repeat) input.moduleRequested = true;
+    } else if (ORDER_KEYS[key] && game.phase === "running" && !(game.modeDef && game.modeDef.id === "range")) {
+      if (!event.repeat) input.orderRequested = ORDER_KEYS[key];
+    } else if (PICK_KEYS.has(key) && game.phase === "running" && !(game.modeDef && game.modeDef.id === "range")) {
+      if (!event.repeat) input.orderPickRequested = true;
     } else if (key === "m" || key === "ь") {
       handlers.onToggleSound();
     } else if ((key === "f" || key === "а") && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -231,6 +259,14 @@ export function bindInput(nextHandlers) {
     input.mouseDown = false;
   });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  // Правая кнопка мыши — модуль, колёсико — перезарядка. mousedown приходит на каждую кнопку, даже если левая уже зажата
+  // (у pointerdown второе нажатие при зажатой первой превращается в pointermove).
+  canvas.addEventListener("mousedown", (event) => {
+    if ((event.button !== 1 && event.button !== 2) || game.phase !== "running") return;
+    event.preventDefault(); // колёсико не включает автопрокрутку страницы
+    if (event.button === 2) input.moduleRequested = true;
+    else input.reloadRequested = true; // колёсико — перезарядка (R тоже работает)
+  });
 
   // Кнопка перезарядки поверх правой зоны: нажатие не должно ставить стик огня.
   touchReloadButton.addEventListener("pointerdown", (event) => {
@@ -239,6 +275,30 @@ export function bindInput(nextHandlers) {
     handlers.onFirstGesture();
     input.reloadRequested = true;
   });
+
+  // 📣 — меню приказов: открыть/закрыть; в меню кнопка приказа отдаёт его и закрывает меню
+  touchOrderButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    handlers.onFirstGesture();
+    touchOrderMenu.hidden = !touchOrderMenu.hidden;
+  });
+  touchOrderMenu.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const button = event.target.closest("[data-order]");
+    if (!button) return;
+    if (button.dataset.order === "pick") {
+      input.orderPickRequested = true;
+      return; // адресата можно листать, меню не закрываем
+    }
+    input.orderRequested = button.dataset.order;
+    touchOrderMenu.hidden = true;
+  });
+  // Касание мимо меню приказов закрывает его (меню закрывает собой и саму 📣)
+  document.addEventListener("pointerdown", (event) => {
+    if (!touchOrderMenu.hidden && !touchOrderMenu.contains(event.target) && event.target !== touchOrderButton) touchOrderMenu.hidden = true;
+  }, true);
 
   touchModuleButton.addEventListener("pointerdown", (event) => {
     event.preventDefault();

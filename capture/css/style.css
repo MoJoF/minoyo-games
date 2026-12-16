@@ -402,6 +402,66 @@ a:focus-visible {
   background: rgba(255, 255, 255, 0.035);
 }
 
+/* Пауза → «Снаряжение»: сменить корпус, пушку и модуль посреди боя */
+.pause-loadout {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(193, 214, 230, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  text-align: left;
+}
+
+.pause-loadout[hidden] {
+  display: none;
+}
+
+.pause-loadout-title {
+  margin: 0;
+  color: #9fb0c3;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pause-loadout-title small {
+  margin-left: 6px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pause-loadout-row {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+}
+
+.pause-loadout-row b {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pause-loadout-row select {
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .pause-loadout-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pause-loadout-row b {
+    grid-column: 1 / -1;
+  }
+}
+
 .audio-settings[hidden] {
   display: none;
 }
@@ -555,6 +615,13 @@ a:focus-visible {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   --pad: min(132px, 28vw);
+}
+
+/* Планшет (крупный сенсорный экран): стики побольше — палец не соскальзывает */
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 601px) {
+  .touch-controls {
+    --pad: min(164px, 22vw);
+  }
 }
 
 /* Зоны на всю половину экрана: стик появляется там, где коснулся палец. */
@@ -750,6 +817,65 @@ a:focus-visible {
   display: none;
 }
 
+/* Приказы ботам: 📣 левее модуля, меню приказов — две колонки посередине справа */
+.touch-order {
+  position: absolute;
+  right: calc(max(18px, env(safe-area-inset-right)) + 144px);
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--pad) + 18px);
+  z-index: 2;
+  width: 50px;
+  height: 50px;
+  padding: 0;
+  border: 3px solid #151722;
+  border-radius: 50%;
+  background: rgba(237, 242, 247, 0.88);
+  font-size: 22px;
+  line-height: 1;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-order:active {
+  transform: scale(0.94);
+}
+
+.touch-order-menu {
+  position: absolute;
+  top: 50%;
+  right: calc(max(18px, env(safe-area-inset-right)) + 80px);
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  transform: translateY(-50%);
+}
+
+.touch-order-menu button {
+  min-width: 120px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 3px solid #151722;
+  border-radius: 12px;
+  background: rgba(237, 242, 247, 0.94);
+  color: #151722;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  text-align: left;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-order-menu button[data-order="pick"] {
+  background: #ffd15f;
+}
+
+.touch-order[hidden],
+.touch-order-menu[hidden] {
+  display: none;
+}
+
 .touch-reload.busy {
   background: rgba(237, 242, 247, 0.6);
 }
@@ -802,6 +928,68 @@ a:focus-visible {
 .game-toast.visible {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* Приказы ботам внизу поля (компьютер): клавиша — что делает бот. На сенсорных экранах вместо неё кнопка 📣. */
+.order-bar {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  left: 12px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.order-bar[hidden] {
+  display: none;
+}
+
+.order-bar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 4px;
+  border-radius: 999px;
+  background: rgba(21, 23, 34, 0.72);
+  color: #edf2f7;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.order-bar kbd {
+  min-width: 20px;
+  padding: 0 5px;
+  border: 0;
+  line-height: 1.35;
+  border-radius: 6px;
+  background: #edf2f7;
+  color: #151722;
+  font: inherit;
+  font-weight: 900;
+  text-align: center;
+}
+
+.order-bar .order-pick {
+  background: rgba(255, 209, 95, 0.9);
+  color: #151722;
+}
+
+.order-bar .order-pick kbd {
+  background: #151722;
+  color: #ffd15f;
+}
+
+@media (pointer: coarse) {
+  .order-bar {
+    display: none;
+  }
 }
 
 /* Реплика по рации: значок говорящего, имя и роль его цветом, текст ниже */
@@ -2105,11 +2293,80 @@ kbd {
   zoom: var(--ui, 1);
 }
 
-/* Кнопка «На весь экран» нужна только с мышью; на телефоне есть ⛶ в углу поля */
+/* --- Подсказки и рация на телефоне и планшете: компактнее, не больше трёх строк, не закрывают поле --- */
+@media (pointer: coarse) {
+  .game-toast {
+    top: 6px;
+    width: max-content;
+    max-width: min(560px, max(300px, calc(100% - 380px))); /* между мини-картой и кнопками справа */
+    padding: 4px 10px;
+    border-width: 2px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .game-toast.radio {
+    gap: 7px;
+    min-width: 0;
+    padding: 4px 10px 4px 5px;
+    border-radius: 12px;
+  }
+
+  .toast-face,
+  .toast-face.has-avatar {
+    width: 28px;
+    height: 28px;
+    border-width: 2px;
+    font-size: 14px;
+  }
+
+  .game-toast.radio .toast-who {
+    font-size: 10px;
+  }
+
+  .game-toast.radio .toast-who small {
+    display: none; /* роль говорящего — только на компьютере */
+  }
+
+  .game-toast.radio .toast-text,
+  .game-toast .toast-text {
+    font-size: 12px;
+  }
+
+  /* Совсем длинный текст — не больше трёх строк */
+  .game-toast .toast-text,
+  .game-toast:not(.radio):not(.player-line) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+}
+
+/* Узкий телефон стоя */
+@media (pointer: coarse) and (max-width: 650px) {
+  .game-toast {
+    max-width: calc(100% - 24px);
+    font-size: 11px;
+  }
+}
+
+/* Кнопка «На весь экран» рядом со «Звук» — для мыши; на телефоне и планшете — «⛶» в верхней строке и в углу поля */
 @media (pointer: coarse) {
   .fullscreen-toggle {
     display: none;
   }
+}
+
+@media (pointer: fine) {
+  .touch-fullscreen {
+    display: none;
+  }
+}
+
+/* Телефон во весь экран: верхняя строка («Все игры», «Minoyo») не нужна — место полю */
+.is-touch-fullscreen .topbar {
+  display: none;
 }
 
 /* --- Во весь экран на компьютере: поле на весь экран, шапка и подсказки убраны, кнопки — в правом верхнем углу --- */
@@ -2164,7 +2421,7 @@ kbd {
 /* Справа от счёта — место под кнопки (они в том же ряду, поверх) */
 .is-fullscreen .scoreboard {
   min-height: 62px;
-  padding-right: 470px;
+  padding-right: 380px;
 }
 
 .is-fullscreen .canvas-wrap {
@@ -2242,6 +2499,35 @@ kbd {
   font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.couch-name-line {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.couch-name-line input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 5px;
+  border: 1px solid rgba(193, 214, 230, 0.25);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--couch-color, #5ad1ff);
+  font: inherit;
+}
+
+.couch-dice {
+  flex: 0 0 auto;
+  padding: 1px 4px;
+  border: 1px solid rgba(193, 214, 230, 0.25);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+  line-height: 1.2;
+  cursor: pointer;
 }
 
 .couch-name small {

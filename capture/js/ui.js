@@ -13,8 +13,11 @@ import { closeArt, galleryCount, renderGallery } from "./gallery.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { guestLocals } from "./netplay.js";
-import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, couch, playerColor, joinFromMenu, removeCouchPlayer, stopWaiting, updateCouchPlayer } from "./couch.js";
+import { applyLoadout } from "./match.js";
+import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, cleanCouchName, couch, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, stopWaiting, updateCouchPlayer } from "./couch.js";
 import { connectedPads, padInfo, padLabel } from "./gamepad.js";
+import { TEXT } from "./texts.js";
+import { commandable } from "./orders.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
@@ -75,12 +78,12 @@ export const dom = {
   primaryButton: $("primaryButton"),
   secondaryButton: $("secondaryButton"),
   pauseButton: $("pauseButton"),
-  menuButton: $("menuButton"),
   touchPauseButton: $("touchPauseButton"),
   gameStatus: $("gameStatus"),
   scoreChips: $("scoreChips"),
   toast: $("gameToast"),
   audioSettings: $("audioSettings"),
+  pauseLoadout: $("pauseLoadout"),
   effectsVolume: $("effectsVolume"),
   effectsVolumeValue: $("effectsVolumeValue"),
   musicVolume: $("musicVolume"),
@@ -97,7 +100,7 @@ function showVolume(kind, value) {
   const [, input, output] = VOLUME_SLIDERS.find(([name]) => name === kind);
   const percent = Math.round(value * 100);
   dom[input].value = String(percent);
-  dom[output].textContent = percent ? percent + "%" : "выкл";
+  dom[output].textContent = percent ? percent + "%" : TEXT.ui["showVolume.1"];
   dom[input].style.setProperty("--fill", percent + "%");
 }
 
@@ -302,7 +305,7 @@ function refreshMenuDetails(preferredLineup) {
   const fromRoom = net.isGuest() && roomGoals && roomGoals.mode === mode.id;
   const goals = cleanGoals(mode, fromRoom ? roomGoals.goals : goalsByMode[mode.id]);
   // Подпись короткая, чтобы список не сжимался; что именно считаем — видно в вариантах («10 уничтожений»).
-  dom.goalLabel.textContent = "До победы";
+  dom.goalLabel.textContent = TEXT.ui["refreshMenuDetails.1"];
   dom.goalSelect.title = mode.goal.label;
   dom.goalSelect.setAttribute("aria-label", mode.goal.label);
   fillSelect(dom.goalSelect, mode.goal.options.map((value) => [value, value + " " + goalWord(mode.id, value)]));
@@ -439,7 +442,7 @@ export function onLoadoutChange(handler) {
 }
 
 function cleanName(value) {
-  return String(value || "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 16) || "Игрок";
+  return String(value || "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 16) || TEXT.ui["cleanName.1"];
 }
 
 export function readMenuSettings() {
@@ -487,12 +490,12 @@ function friendsInRoom() {
 }
 
 function squadSummary() {
-  if (squad.mode === "solo" && !net.inRoom()) return "Один";
+  if (squad.mode === "solo" && !net.inRoom()) return TEXT.ui["squadSummary.1"];
   const friends = friendsInRoom();
   const bots = Math.max(0, squad.slots.filter((slot) => slot === "bot").length);
-  const parts = ["Ты"];
-  if (friends) parts.push(friends + " " + plural(friends, "друг", "друга", "друзей"));
-  if (bots) parts.push(bots + " " + plural(bots, "бот", "бота", "ботов"));
+  const parts = [TEXT.ui["squadSummary[0]"]];
+  if (friends) parts.push(friends + " " + plural(friends, TEXT.ui["squadSummary.2"], TEXT.ui["squadSummary.3"], TEXT.ui["squadSummary.4"]));
+  if (bots) parts.push(bots + " " + plural(bots, TEXT.ui["squadSummary.5"], TEXT.ui["squadSummary.6"], TEXT.ui["squadSummary.7"]));
   return parts.join(" + ");
 }
 
@@ -725,10 +728,10 @@ function renderNetRoom() {
     const input = document.createElement("input");
     input.className = "net-code";
     input.maxLength = 5;
-    input.placeholder = "КОД";
+    input.placeholder = TEXT.ui["renderNetRoom.1"];
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.setAttribute("aria-label", "Код комнаты");
+    input.setAttribute("aria-label", TEXT.ui["renderNetRoom.2"]);
     input.addEventListener("input", () => {
       input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     });
@@ -739,9 +742,9 @@ function renderNetRoom() {
     const row = document.createElement("div");
     row.className = "net-row";
     row.append(
-      button(busy ? "Подключаюсь…" : "Создать комнату", "net-button primary", createRoomFromMenu, busy),
+      button(busy ? TEXT.ui["renderNetRoom.3"] : TEXT.ui["renderNetRoom.4"], "net-button primary", createRoomFromMenu, busy),
       input,
-      button("Войти", "net-button", () => input.value.length === 5 && joinRoomFromMenu(input.value), busy)
+      button(TEXT.ui["renderNetRoom.5"], "net-button", () => input.value.length === 5 && joinRoomFromMenu(input.value), busy)
     );
     dom.netRoom.replaceChildren(row);
     return;
@@ -751,17 +754,17 @@ function renderNetRoom() {
   code.textContent = room.room;
   const label = document.createElement("span");
   label.className = "net-room-label";
-  label.textContent = status === "reconnecting" ? "Восстанавливаю связь…" : "Комната";
-  const copy = button("Ссылка", "net-button", async () => {
+  label.textContent = status === "reconnecting" ? TEXT.ui["renderNetRoom.6"] : TEXT.ui["renderNetRoom.7"];
+  const copy = button(TEXT.ui["renderNetRoom.8"], "net-button", async () => {
     const url = location.origin + location.pathname + "?room=" + room.room;
     try {
       await navigator.clipboard.writeText(url);
-      showToast("Ссылка скопирована");
+      showToast(TEXT.ui["fn.1"]);
     } catch (error) {
-      showToast("Код комнаты: " + room.room);
+      showToast(TEXT.ui["fn.2"](room.room));
     }
   });
-  const leave = button("Выйти", "net-button", () => net.leaveRoom());
+  const leave = button(TEXT.ui["renderNetRoom.9"], "net-button", () => net.leaveRoom());
   const row = document.createElement("div");
   row.className = "net-row";
   row.append(label, code, copy, leave);
@@ -773,7 +776,7 @@ function teamBadge(player, room) {
   if (!room.teams) return null;
   const badge = document.createElement("span");
   badge.className = "team-badge team-" + player.team;
-  badge.textContent = TEAM_NAMES[player.team] || "Команда " + (player.team + 1);
+  badge.textContent = TEAM_NAMES[player.team] || TEXT.ui["teamBadge.1"](player.team);
   return badge;
 }
 
@@ -805,28 +808,28 @@ function renderTeamPicker(room) {
   row.className = "team-picker";
   const label = document.createElement("span");
   label.className = "net-room-label";
-  label.textContent = "Команды";
+  label.textContent = TEXT.ui["renderTeamPicker.1"];
   row.append(label);
   for (let team = 0; team < room.teams; team += 1) {
     const column = document.createElement("div");
     column.className = "team-column";
     const mine = me && me.team === team;
     const open = mine || teamOpen(room, team, room.you);
-    const choice = button((TEAM_NAMES[team] || "Команда " + (team + 1)) + " · " + counts[team],
+    const choice = button((TEAM_NAMES[team] || TEXT.ui["renderTeamPicker.2"](team)) + " · " + counts[team],
       "team-choice team-" + team + (mine ? " active" : ""), () => net.setTeam(team), !open || mine);
-    choice.title = mine ? "Ты здесь" : open ? "Перейти" : "Здесь участников больше, чем в других командах";
+    choice.title = mine ? TEXT.ui["renderTeamPicker.3"] : open ? TEXT.ui["renderTeamPicker.4"] : TEXT.ui["renderTeamPicker.5"];
     const line = document.createElement("div");
     line.className = "team-bots";
     const text = document.createElement("span");
-    text.textContent = players[team] + " " + plural(players[team], "игрок", "игрока", "игроков") +
-      " · " + bots[team] + " " + plural(bots[team], "бот", "бота", "ботов");
+    text.textContent = players[team] + " " + plural(players[team], TEXT.ui["renderTeamPicker.6"], TEXT.ui["renderTeamPicker.7"], TEXT.ui["renderTeamPicker.8"]) +
+      " · " + bots[team] + " " + plural(bots[team], TEXT.ui["renderTeamPicker.9"], TEXT.ui["renderTeamPicker.10"], TEXT.ui["renderTeamPicker.11"]);
     line.append(text);
     if (host) {
       // Менять можно и во время боя — состав для следующего.
       const minus = button("−", "bot-step", () => changeBots(team, -1), bots[team] <= 0);
-      minus.title = "Убрать бота";
+      minus.title = TEXT.ui["renderTeamPicker.12"];
       const plus = button("+", "bot-step", () => changeBots(team, 1), players[team] + bots[team] >= TEAM_CAP);
-      plus.title = players[team] + bots[team] >= TEAM_CAP ? "В команде уже " + TEAM_CAP + " танка" : "Добавить бота";
+      plus.title = players[team] + bots[team] >= TEAM_CAP ? TEXT.ui["renderTeamPicker.13"](TEAM_CAP) : TEXT.ui["renderTeamPicker.14"];
       line.append(minus, plus);
     }
     column.append(choice, line);
@@ -863,11 +866,11 @@ function renderCouch() {
   head.className = "couch-head";
   const title = document.createElement("span");
   title.className = "couch-title";
-  title.textContent = couch.players.length ? "У экрана: " + (couch.players.length + 1) + " " + plural(couch.players.length + 1, "игрок", "игрока", "игроков") : "Играть вдвоём–вчетвером на одном экране";
-  const add = button("+ Игрок с геймпадом", "net-button primary", () => joinFromMenu(document.body.classList.contains("pad-nav")),
+  title.textContent = couch.players.length ? TEXT.ui["renderCouch.1"](couch.players.length, plural(couch.players.length + 1, TEXT.ui["renderCouch.1#2"], TEXT.ui["renderCouch.2#2"], TEXT.ui["renderCouch.3#2"])) : TEXT.ui["renderCouch.2"];
+  const add = button(TEXT.ui["renderCouch.3"], "net-button primary", () => joinFromMenu(document.body.classList.contains("pad-nav")),
     couch.players.length >= COUCH_MAX || game.phase !== "menu");
   add.dataset.couchKey = "add";
-  add.title = "Нажми на этой кнопке " + padLabel("A") + " на геймпаде нового игрока";
+  add.title = TEXT.ui["renderCouch.4"](padLabel("A"));
   head.append(title, add);
   const mode = MODES[dom.modeSelect.value] || MODES.ffa;
   // Команду своим у экрана выбираем только в командном свободном бою без комнаты (в комнате — команда хозяина).
@@ -884,30 +887,46 @@ function renderCouch() {
     dot.className = "couch-dot";
     const name = document.createElement("span");
     name.className = "couch-name";
-    name.textContent = "Игрок " + player.number;
+    // Имя: вписать с клавиатуры или 🎲 — следующее из списка (удобно с геймпада)
+    const nameLine = document.createElement("span");
+    nameLine.className = "couch-name-line";
+    const nameInput = document.createElement("input");
+    nameInput.maxLength = 16;
+    nameInput.value = player.name || "";
+    nameInput.placeholder = TEXT.ui["renderCouch.5"];
+    nameInput.setAttribute("aria-label", TEXT.ui["renderCouch.6"](player.number));
+    nameInput.dataset.couchKey = "p" + player.number + "-name";
+    nameInput.addEventListener("change", () => {
+      updateCouchPlayer(player, { name: cleanCouchName(nameInput.value) || nextCouchName() });
+    });
+    const dice = button("🎲", "couch-dice", () => updateCouchPlayer(player, { name: nextCouchName(player.name) }));
+    dice.dataset.couchKey = "p" + player.number + "-dice";
+    dice.title = TEXT.ui["renderCouch.7"];
+    nameLine.append(nameInput, dice);
+    name.append(nameLine);
     const padText = document.createElement("small");
     const hasPad = player.pad !== null && pads.includes(player.pad);
     const info = hasPad ? padInfo(player.pad) : null;
-    padText.textContent = info ? "🎮 " + info.kind + " · " + (player.pad + 1) + (info.standard ? "" : " · нестандартный") : "нажми " + padLabel("A") + " на своём геймпаде";
+    padText.textContent = info ? "🎮 " + info.kind + " · " + (player.pad + 1) + (info.standard ? "" : TEXT.ui["renderCouch.8"]) : "A/✕";
     padText.className = hasPad ? "" : "wait";
     // Огонёк: горит, пока трогаешь этот геймпад, — видно, что игроку достался именно он.
     if (hasPad) row.dataset.pad = String(player.pad);
     name.append(padText);
     const key = "p" + player.number;
     const hull = couchSelect(key + "-hull", HULL_IDS.map((id) => [id, HULLS[id].label]), player.hull,
-      (value) => updateCouchPlayer(player, { hull: value }), "Корпус игрока " + player.number);
+      (value) => updateCouchPlayer(player, { hull: value }), TEXT.ui["renderCouch.9"](player.number));
     const weapon = couchSelect(key + "-weapon", WEAPON_IDS.map((id) => [id, WEAPONS[id].label]), player.weapon,
-      (value) => updateCouchPlayer(player, { weapon: value }), "Пушка игрока " + player.number);
+      (value) => updateCouchPlayer(player, { weapon: value }), TEXT.ui["renderCouch.10"](player.number));
     if (moduleLocked(player.module)) updateCouchPlayer(player, { module: "dash" });
     const module = couchSelect(key + "-module", moduleEntries(), player.module,
-      (value) => updateCouchPlayer(player, { module: value }), "Модуль игрока " + player.number);
+      (value) => updateCouchPlayer(player, { module: value }), TEXT.ui["renderCouch.11"](player.number));
     const remove = button("✕", "slot-kick", () => removeCouchPlayer(player));
     remove.dataset.couchKey = key + "-remove";
-    remove.title = "Убрать игрока";
+    remove.title = TEXT.ui["renderCouch.12"];
     row.append(dot, name, hull, weapon, module);
     if (teams) {
       row.append(couchSelect(key + "-team", TEAM_NAMES.slice(0, 2).map((label, index) => [String(index), label]), String(player.team),
-        (value) => updateCouchPlayer(player, { team: Number(value) }), "Команда игрока " + player.number));
+        (value) => updateCouchPlayer(player, { team: Number(value) }), TEXT.ui["renderCouch.13"](player.number)));
     }
     row.append(remove);
     list.append(row);
@@ -917,19 +936,18 @@ function renderCouch() {
   const padsLine = document.createElement("p");
   padsLine.className = "couch-note";
   padsLine.textContent = pads.length
-    ? "Геймпады: " + pads.map((index) => {
+    ? TEXT.ui["renderCouch.14"](pads.map((index) => {
       const owner = couch.players.find((player) => player.pad === index);
-      return (index + 1) + " — " + padInfo(index).kind + " → " + (owner ? "Игрок " + owner.number : "Игрок 1");
-    }).join(", ") + "." + (couch.players.length && !free.length ? " У первого игрока геймпада нет — он на клавиатуре и мыши." : "")
-    : "Геймпад не виден: подключи и нажми на нём любую кнопку.";
+      return (index + 1) + " — " + padInfo(index).kind + " → " + (owner ? owner.name || TEXT.ui["fn.1#2"](owner.number) : cleanName(dom.playerName.value));
+    }).join(", "), couch.players.length && !free.length ? TEXT.ui["renderCouch.4#2"] : "")
+    : TEXT.ui["renderCouch.15"];
   const note = document.createElement("p");
   note.className = "couch-note" + (couch.waiting ? " wait" : "");
   note.textContent = couch.waiting
-    ? "Ждём: нажми " + padLabel("A") + " на свободном геймпаде."
+    ? TEXT.ui["renderCouch.16"]
     : couch.players.length
-      ? "Экран общий: камера держит всех, далеко не разъехаться. Первый игрок — клавиатура и мышь." +
-        (menuTab === "campaign" ? " Каждый игрок — ещё две жизни отряду, враги крепче." : "")
-      : "Первый игрок — клавиатура и мышь, остальные — каждый на своём геймпаде. Можно и вместе с друзьями по сети.";
+      ? TEXT.ui["renderCouch.17"](menuTab === "campaign" ? TEXT.ui["renderCouch.5#2"] : "")
+      : TEXT.ui["renderCouch.18"];
   panel.replaceChildren(head, list, padsLine, note);
   if (focusKey) {
     const target = panel.querySelector('[data-couch-key="' + focusKey + '"]');
@@ -952,8 +970,7 @@ export function renderPadHints() {
   const hints = document.getElementById("padHints");
   if (!hints) return;
   const key = (name) => "<kbd>" + padLabel(name) + "</kbd>";
-  hints.innerHTML = "🎮 геймпад: стики — ехать и целиться, " + key("RT") + " огонь, " + key("X") + " перезарядка, " +
-    key("A") + " модуль, " + key("START") + " пауза";
+  hints.innerHTML = TEXT.ui["renderPadHints.1"](key("RT"), key("X"), key("A"), key("START"), key("Y"));
   renderCouch();
 }
 
@@ -992,7 +1009,7 @@ function renderSquad() {
       const name = document.createElement("span");
       name.className = "slot-name";
       name.textContent = (player.id === room.host ? "★ " : "") + player.name;
-      tile.title = player.away ? "Нет связи — ждём" : player.ready ? "Готов" : "";
+      tile.title = player.away ? TEXT.ui["renderSquad.1"] : player.ready ? TEXT.ui["renderSquad.2"] : "";
       tile.append(name);
       const mark = document.createElement("span");
       mark.className = "slot-mark";
@@ -1002,7 +1019,7 @@ function renderSquad() {
       if (badge) tile.append(badge);
       if (host && player.id !== room.you) {
         const kick = button("✕", "slot-kick", () => net.kick(player.id));
-        kick.title = "Выгнать";
+        kick.title = TEXT.ui["renderSquad.3"];
         tile.append(kick);
       }
       tiles.push(tile);
@@ -1016,11 +1033,11 @@ function renderSquad() {
         friendsLeft -= 1;
         return;
       }
-      const tile = button(slot === "bot" ? "Бот-напарник" : room ? "Ждём друга" : "Место для друга", "squad-slot " + slot, () => {
+      const tile = button(slot === "bot" ? TEXT.ui["fn.3"] : room ? TEXT.ui["fn.4"] : TEXT.ui["fn.5"], "squad-slot " + slot, () => {
         squad.slots[index] = slot === "bot" ? "open" : "bot";
         renderSquad();
       }, !host || (room && room.phase !== "lobby"));
-      tile.title = host ? "Нажми, чтобы поменять" : "";
+      tile.title = host ? TEXT.ui["fn.6"] : "";
       tiles.push(tile);
     });
   }
@@ -1034,29 +1051,28 @@ function renderSquad() {
 function squadNote(room, campaign) {
   const party = partyOf({ squad, netHumans: Array.from({ length: friendsInRoom() + (net.isHost() ? guestLocals() : 0) }) });
   const tougher = Math.round((party.scale - 1) * 100);
-  const strength = campaign ? "В отряде танков: " + party.size + (tougher ? " · враги крепче на " + tougher + "%" : "") + "." : "";
+  const strength = campaign ? TEXT.ui["squadNote.1"](party.size, tougher ? TEXT.ui["squadNote.1#2"](tougher) : "") : "";
   if (net.net.error && !room) return net.net.error;
   if (!room) {
-    return "Создай комнату и отправь код друзьям — или введи код, который прислал друг. " +
-      (campaign ? "Свободное место можно отдать боту-напарнику. " + strength : "Места без друзей займут боты.");
+    return TEXT.ui["squadNote.2"](campaign ? TEXT.ui["squadNote.2#2"](strength) : TEXT.ui["squadNote.3#2"]);
   }
   const guests = room.players.filter((player) => player.id !== room.host);
   const ready = guests.filter((player) => player.ready).length;
   if (room.host === room.you) {
-    const who = guests.length ? "Готовы: " + ready + " из " + guests.length + ". " : "Отправь друзьям код или ссылку. ";
+    const who = guests.length ? TEXT.ui["squadNote.3"](ready, guests.length) : TEXT.ui["squadNote.4"];
     const humans = humansInRoom();
     const people = humans > MAX_HUMANS
-      ? "Людей у экранов: " + humans + ", а в бою мест " + MAX_HUMANS + " — " + (humans - MAX_HUMANS) + " из игроков у экрана друга будут смотреть. "
-      : humans > 1 + guests.length ? "Людей в бою: " + humans + " из " + MAX_HUMANS + ". " : "";
-    return who + people + (room.phase === "playing" ? "Бой идёт. " : "Начни, когда все готовы. ") + strength;
+      ? TEXT.ui["squadNote.5"](humans, MAX_HUMANS, humans - MAX_HUMANS)
+      : humans > 1 + guests.length ? TEXT.ui["squadNote.6"](humans, MAX_HUMANS) : "";
+    return who + people + (room.phase === "playing" ? TEXT.ui["squadNote.7"] : TEXT.ui["squadNote.8"]) + strength;
   }
   const settings = room.settings || {};
   const what = settings.tab === "versus"
     ? (MODES[settings.mode] || MODES.ffa).label
-    : "Кампания · " + ((MISSIONS.find((mission) => mission.id === settings.mission) || {}).title || "");
-  const ask = room.teams ? "выбери команду и нажми «Я готов»" : "нажми «Я готов»";
-  return "Хост выбрал: " + what + ". " + (room.phase === "playing"
-    ? "Бой уже идёт — " + ask + ", войдёшь со следующим боем."
+    : TEXT.ui["squadNote.9"]((MISSIONS.find((mission) => mission.id === settings.mission) || {}).title || "");
+  const ask = room.teams ? TEXT.ui["squadNote.10"] : TEXT.ui["squadNote.11"];
+  return TEXT.ui["squadNote.12"](what, room.phase === "playing"
+    ? TEXT.ui["squadNote.4#2"](ask)
     : ask[0].toUpperCase() + ask.slice(1) + ".");
 }
 
@@ -1076,7 +1092,7 @@ function sectionWorlds(world) {
 }
 
 function worldLabel(world) {
-  return world.dlc ? "DLC · " + world.title : "Мир " + (sectionWorlds(world).indexOf(world) + 1) + " · " + world.title;
+  return world.dlc ? "DLC · " + world.title : TEXT.ui["worldLabel.1"](sectionWorlds(world).indexOf(world), world.title);
 }
 
 function showWorld(index) {
@@ -1157,20 +1173,20 @@ function renderCampaign() {
     const storyButton = document.createElement("button");
     storyButton.type = "button";
     storyButton.className = "story-link";
-    storyButton.textContent = "История ›";
+    storyButton.textContent = TEXT.ui["renderCampaign.1"];
     storyButton.addEventListener("click", showMissionStory);
     head.append(storyButton);
   }
   dom.missionBrief.replaceChildren(head, brief, goals);
-  const soon = UPCOMING_WORLDS.length ? "Скоро: " + UPCOMING_WORLDS.join(", ") + "." : "";
+  const soon = UPCOMING_WORLDS.length ? TEXT.ui["renderCampaign.2"](UPCOMING_WORLDS.join(", ")) : "";
   const needs = world.dlc && world.missions[0] && MISSIONS.find((candidate) => candidate.id === world.missions[0].id);
   const gate = needs && needs.requires ? MISSIONS.find((candidate) => candidate.id === needs.requires) : null;
   dom.worldUpcoming.textContent = world.dlc
     ? gate
-      ? (locked ? "Дополнение откроется после победы над «" + gate.title + "»." : "Дополнение проходится отдельно от основной кампании.")
-      : "Дополнение: открыто сразу и проходится отдельно от основной кампании."
+      ? (locked ? TEXT.ui["renderCampaign.3"](gate.title) : TEXT.ui["renderCampaign.4"])
+      : TEXT.ui["renderCampaign.5"]
     : locked
-      ? ("Мир откроется после победы над боссом прошлого мира. " + soon).trim()
+      ? (TEXT.ui["renderCampaign.6"](soon)).trim()
       : soon;
   renderSquad();
 }
@@ -1195,7 +1211,7 @@ export function setMenuTab(tab) {
   else renderSquad();
 }
 
-const PAGE_TITLES = { campaign: "Кампания", versus: "Свободный бой", friends: "С друзьями", settings: "Настройки" };
+const PAGE_TITLES = { campaign: TEXT.ui["PAGE_TITLES.campaign"], versus: TEXT.ui["PAGE_TITLES.versus"], friends: TEXT.ui["PAGE_TITLES.friends"], settings: TEXT.ui["PAGE_TITLES.settings"] };
 
 // Что видно на странице меню. В комнате друзей меню всегда на странице «С друзьями».
 function applyMenuPage(guest) {
@@ -1209,7 +1225,7 @@ function applyMenuPage(guest) {
   dom.kicker.hidden = true; // название игры и так на заставке
   dom.title.hidden = home;
   dom.title.textContent = PAGE_TITLES[page] || "";
-  dom.copy.textContent = guest ? "Ты в комнате друга: миссию и режим выбирает хост. Танк выбери сам." : "";
+  dom.copy.textContent = guest ? TEXT.ui["applyMenuPage.1"] : "";
   dom.copy.hidden = !dom.copy.textContent;
   dom.menuTabs[0].parentElement.hidden = page !== "friends";
   dom.nameField.hidden = page !== "settings" && page !== "friends"; // имя видят друзья
@@ -1220,9 +1236,9 @@ function applyMenuPage(guest) {
   dom.dialogButtons.hidden = home;
   const back = !home && page !== "settings" && !net.inRoom(); // в настройках назад ведёт «Готово»
   dom.secondaryButton.hidden = !back;
-  dom.secondaryButton.textContent = back ? "‹ Назад" : "";
-  if (page === "settings") applyPrimary("Готово", false);
-  else applyPrimary(campaign ? "Начать миссию" : "В бой");
+  dom.secondaryButton.textContent = back ? TEXT.ui["applyMenuPage.2"] : "";
+  if (page === "settings") applyPrimary(TEXT.ui["applyMenuPage.3"], false);
+  else applyPrimary(campaign ? TEXT.ui["applyMenuPage.4"] : TEXT.ui["applyMenuPage.5"]);
   if (home) updateHomeNotes();
 }
 
@@ -1233,11 +1249,11 @@ function updateHomeNotes() {
   const world = WORLDS.find((candidate) => candidate.id === mission.world);
   dom.homeCampaignNote.textContent = (world ? worldLabel(world) + " · " : "") + "«" + mission.title + "»";
   dom.homeFriendsNote.textContent = couch.players.length
-    ? "У экрана: " + (couch.players.length + 1) + " " + plural(couch.players.length + 1, "игрок", "игрока", "игроков") + " · и по сети"
-    : "На одном экране и по сети";
+    ? TEXT.ui["updateHomeNotes.1"](couch.players.length, plural(couch.players.length + 1, TEXT.ui["updateHomeNotes.1#2"], TEXT.ui["updateHomeNotes.2#2"], TEXT.ui["updateHomeNotes.3#2"]))
+    : TEXT.ui["updateHomeNotes.2"];
   if (dom.homeGalleryNote) {
     const { open, total } = galleryCount();
-    dom.homeGalleryNote.textContent = "Арты за победы · " + open + "/" + total;
+    dom.homeGalleryNote.textContent = TEXT.ui["updateHomeNotes.3"](open, total);
   }
 }
 
@@ -1293,11 +1309,11 @@ function updatePrimary() {
   let disabled = primaryLocked;
   if (primaryGated && net.isGuest()) {
     const me = myRoomPlayer();
-    text = me && me.ready ? "Не готов" : "Я готов";
+    text = me && me.ready ? TEXT.ui["updatePrimary.1"] : TEXT.ui["updatePrimary.2"];
   } else if (primaryGated && net.isHost()) {
     const { ready, total } = guestsReady();
     if (ready < total) {
-      text = "Ждём готовности · " + ready + " из " + total;
+      text = TEXT.ui["updatePrimary.3"](ready, total);
       disabled = true;
     }
   }
@@ -1356,6 +1372,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.galleryPanel.hidden = kind !== "gallery";
   dom.missionAfter.hidden = true;
   dom.audioSettings.hidden = kind !== "menu" && kind !== "pause";
+  dom.pauseLoadout.hidden = true;
   dom.retryButton.hidden = true;
   dom.primaryButton.textContent = primary;
   dom.secondaryButton.hidden = !secondary;
@@ -1367,8 +1384,8 @@ function showOverlay(kind, title, copy, primary, secondary) {
 
 // Галерея артов (заставка → «Галерея»): плитки по мирам, js/gallery.js. Главная кнопка — назад на заставку.
 export function showGallery() {
-  showOverlay("gallery", "Галерея", "Арт открывается первой победой в миссии. Нажми на арт, чтобы посмотреть его целиком.", "‹ Назад", null);
-  applyPrimary("‹ Назад", false);
+  showOverlay("gallery", TEXT.ui["showGallery.1"], TEXT.ui["showGallery.2"], TEXT.ui["showGallery.3"], null);
+  applyPrimary(TEXT.ui["showGallery.4"], false);
   renderGallery(dom.galleryPanel);
   const first = dom.galleryPanel.querySelector("button");
   if (document.body.classList.contains("pad-nav")) (first || dom.primaryButton).focus({ preventScroll: true });
@@ -1390,9 +1407,9 @@ function showMissionStory() {
   const world = WORLDS.find((candidate) => candidate.id === mission.world);
   const number = world.missions.findIndex((candidate) => candidate.id === mission.id) + 1;
   const where = worldLabel(world) + " · " +
-    (mission.boss ? "Босс мира" : "Миссия " + number + " из " + world.missions.length);
-  showOverlay("mission-story", mission.title, where, "Начать миссию", "Назад");
-  applyPrimary("Начать миссию");
+    (mission.boss ? TEXT.ui["showMissionStory.1"] : TEXT.ui["showMissionStory.2"](number, world.missions.length));
+  showOverlay("mission-story", mission.title, where, TEXT.ui["showMissionStory.3"], TEXT.ui["showMissionStory.4"]);
+  applyPrimary(TEXT.ui["showMissionStory.5"]);
   const story = (mission.story || []).map((text) => {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
@@ -1403,14 +1420,14 @@ function showMissionStory() {
     const scene = document.createElement("button");
     scene.type = "button";
     scene.className = "story-link scene-link";
-    scene.textContent = "▶ Сцена: разговор перед миссией";
+    scene.textContent = TEXT.ui["showMissionStory.6"];
     scene.addEventListener("click", () => playMissionDialog(mission.id, () => dom.primaryButton.focus({ preventScroll: true }), true));
     story.push(scene);
   }
   const task = document.createElement("div");
   task.className = "mission-task";
   const label = document.createElement("strong");
-  label.textContent = "Задание";
+  label.textContent = TEXT.ui["showMissionStory.7"];
   const brief = document.createElement("p");
   brief.textContent = mission.brief;
   const goals = document.createElement("p");
@@ -1418,7 +1435,7 @@ function showMissionStory() {
   goals.textContent = starLabels(mission).map((text) => "★ " + text).join("   ") + sideLine(mission);
   const team = document.createElement("p");
   team.className = "mission-squad";
-  team.textContent = "Отряд: " + squadSummary();
+  team.textContent = TEXT.ui["showMissionStory.8"](squadSummary());
   task.append(label, brief, goals, team);
   dom.missionStory.replaceChildren(...story, task);
   dom.primaryButton.focus({ preventScroll: true });
@@ -1428,8 +1445,8 @@ function showMissionStory() {
 function sideLine(mission) {
   const count = (mission.side || []).length;
   if (!count) return "";
-  const relic = mission.relic ? "   ✦ Находка: " + (loadRelics()[mission.id] ? "найдена" : "спрятана где-то на карте") : "";
-  return "   ◆ Доп. задания: " + sideDoneCount(mission) + " из " + count + " (ищи на карте)" + relic;
+  const relic = mission.relic ? TEXT.ui["sideLine.1"](loadRelics()[mission.id] ? TEXT.ui["sideLine.1#2"] : TEXT.ui["sideLine.2#2"]) : "";
+  return TEXT.ui["sideLine.2"](sideDoneCount(mission), count, relic);
 }
 
 // Задания мира: список с полосками прогресса под описанием миссии.
@@ -1441,7 +1458,7 @@ function renderWorldQuests(world, quests, locked) {
   }
   dom.worldQuests.hidden = false;
   const head = document.createElement("strong");
-  head.textContent = "🏅 Задания мира «" + world.title + "»";
+  head.textContent = TEXT.ui["renderWorldQuests.1"](world.title);
   const list = document.createElement("ul");
   list.append(...quests.map(({ quest, have, need, done }) => {
     const item = document.createElement("li");
@@ -1467,7 +1484,7 @@ function renderWorldQuests(world, quests, locked) {
 }
 
 export function showMenu() {
-  showOverlay("menu", "Новый бой", "", "В бой", null);
+  showOverlay("menu", TEXT.ui["showMenu.1"], "", TEXT.ui["showMenu.2"], null);
   setMenuTab(menuTab);
   if (dom.loadoutFold) dom.loadoutFold.open = false;
 }
@@ -1517,14 +1534,14 @@ export function playCutscene(lines, onDone, music = "sad") {
   const count = document.createElement("small");
   const hint = document.createElement("small");
   hint.className = "cutscene-hint";
-  hint.textContent = "▼ дальше — клик, пробел или " + padLabel("A");
+  hint.textContent = TEXT.ui["playCutscene.1"](padLabel("A"));
   foot.append(count, hint);
   body.append(who, text, foot);
   box.append(face, body);
   const skip = document.createElement("button");
   skip.type = "button";
   skip.className = "cutscene-skip";
-  skip.textContent = "Пропустить ›";
+  skip.textContent = TEXT.ui["playCutscene.2"];
   root.append(box, skip);
   document.body.append(root);
 
@@ -1667,15 +1684,15 @@ export function showMissionResult(info) {
     }, info.outroMusic || worldSong(info.world));
     return;
   }
-  const title = info.success ? "Миссия выполнена!" : "Миссия провалена";
-  const copy = info.reason + " · Время " + info.time + " · Подбито врагов: " + info.kills;
-  const primary = info.success ? (info.nextId ? "Следующая миссия" : info.finale ? "Финал ›" : "К миссиям") : "Ещё раз";
+  const title = info.success ? TEXT.ui["showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
+  const copy = TEXT.ui["showMissionResult.3"](info.reason, info.time, info.kills);
+  const primary = info.success ? (info.nextId ? TEXT.ui["showMissionResult.4"] : info.finale ? TEXT.ui["showMissionResult.5"] : TEXT.ui["showMissionResult.6"]) : TEXT.ui["showMissionResult.7"];
   const guest = net.isGuest();
-  showOverlay("mission-result", title, copy, primary, "В меню");
+  showOverlay("mission-result", title, copy, primary, TEXT.ui["showMissionResult.8"]);
   // Следующий бой в комнате начнётся, когда все гости нажмут «Я готов».
   const last = info.success && !info.nextId;
   if (last && info.finale) applyPrimary(primary, false);
-  else if (guest && last) applyPrimary("Ждём хоста…", false, true);
+  else if (guest && last) applyPrimary(TEXT.ui["showMissionResult.9"], false, true);
   else applyPrimary(primary, !last);
   dom.retryButton.hidden = !info.success || guest;
   dom.missionStars.replaceChildren(...info.stars.map((earned, index) => {
@@ -1701,8 +1718,8 @@ export function showMissionResult(info) {
     mark.className = "mission-star";
     mark.textContent = relic.found ? "✦" : "✧";
     item.append(mark, relic.found
-      ? (relic.lost ? relic.name + " найдена, но миссия провалена — не засчитано" : "Находка мира: " + relic.name)
-      : "Находка мира не найдена: " + relic.name);
+      ? (relic.lost ? TEXT.ui["fn.7"](relic.name) : TEXT.ui["fn.8"](relic.name))
+      : TEXT.ui["fn.9"](relic.name));
     return item;
   }), ...(info.newModules || []).map((id) => {
     const item = document.createElement("li");
@@ -1710,7 +1727,7 @@ export function showMissionResult(info) {
     const mark = document.createElement("span");
     mark.className = "mission-star";
     mark.textContent = MODULES[id].icon;
-    item.append(mark, "Новый модуль: " + MODULES[id].label + " — выбирай в снаряжении");
+    item.append(mark, TEXT.ui["fn.10"](MODULES[id].label));
     return item;
   }), ...(info.worldQuests || []).map((title) => {
     const item = document.createElement("li");
@@ -1718,7 +1735,7 @@ export function showMissionResult(info) {
     const mark = document.createElement("span");
     mark.className = "mission-star";
     mark.textContent = "🏅";
-    item.append(mark, "Задание мира выполнено: " + title);
+    item.append(mark, TEXT.ui["fn.11"](title));
     return item;
   }));
   if (info.newModules && info.newModules.length) refreshModuleOptions();
@@ -1733,20 +1750,12 @@ export function showMissionResult(info) {
 // Финал кампании (после «Горна»): эпилог, итоги по мирам основной кампании и отряд.
 // У гостя «Назад» возвращает к итогам миссии (дальше решает хост), у остальных — «К миссиям».
 const FINALE_STORY = [
-  "«Горн» погас — и вместе с ним замер весь «Кронверк». Машины встали там, где их застала тишина: на лесных дорогах, в каньонах, на перевале, посреди цехов.",
-  "Вода Семи Рек вернулась в русла. Через месяц у Берёзовки снова зашумела лесопилка — уже своя, а Сойка повела караван через каньоны без всякого конвоя.",
-  "Кронверк сдержал слово: вместе с Гайкой он разбирает машины и собирает из них тракторы и насосы. Бор говорит, что распускать отряд пока рано, — но впервые за долгое время улыбается.",
-  "Только старый пульт «Тренажёра» в зале ядра всё ещё мигает по ночам. Гайка говорит — показалось."
+  TEXT.ui["FINALE_STORY[0]"],
+  TEXT.ui["FINALE_STORY[1]"],
+  TEXT.ui["FINALE_STORY[2]"],
+  TEXT.ui["FINALE_STORY[3]"]
 ];
-const FINALE_CREDITS = [
-  ["Искра", "водитель последнего исправного танка Долины — это ты"],
-  ["Ольха Бор", "капитан отряда"],
-  ["Гайка", "механик, разгадала машины «Кронверка»"],
-  ["Ёж и Стриж", "союзные экипажи"],
-  ["Сойка", "проводница из каньонов"],
-  ["Бурый", "полярник со станции «Полюс»"],
-  ["Аркадий Кронверк", "хозяин завода, который всё понял"]
-];
+const FINALE_CREDITS = TEXT.ui.FINALE_CREDITS;
 
 export function showFinale() {
   const worlds = WORLDS.filter((world) => !world.dlc);
@@ -1760,10 +1769,9 @@ export function showFinale() {
   const kills = loadKillStats();
   const destroyed = worlds.reduce((sum, world) => sum + Object.values(kills[world.id] || {}).reduce((a, b) => a + b, 0), 0);
   const guest = net.isGuest();
-  showOverlay("finale", "Долина свободна", "Кампания пройдена · ★ " + stars + " из " + missions.length * 3 +
-    " · ✦ " + found + " из " + withRelic.length + " · 🏅 " + quests.filter((entry) => entry.done).length + " из " + quests.length,
-  guest ? "Назад" : "К миссиям", guest ? "" : "В меню");
-  applyPrimary(guest ? "Назад" : "К миссиям", false);
+  showOverlay("finale", TEXT.ui["showFinale.1"], TEXT.ui["showFinale.2"](stars, missions.length * 3, found, withRelic.length, quests.filter((entry) => entry.done).length, quests.length),
+  guest ? TEXT.ui["showFinale.3"] : TEXT.ui["showFinale.4"], guest ? "" : TEXT.ui["showFinale.5"]);
+  applyPrimary(guest ? TEXT.ui["showFinale.6"] : TEXT.ui["showFinale.7"], false);
   const story = FINALE_STORY.map((text) => {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
@@ -1772,7 +1780,7 @@ export function showFinale() {
   const credits = document.createElement("div");
   credits.className = "mission-task finale-credits";
   const label = document.createElement("strong");
-  label.textContent = "Отряд";
+  label.textContent = TEXT.ui["showFinale.8"];
   credits.append(label, ...FINALE_CREDITS.map(([who, role]) => {
     const line = document.createElement("p");
     const name = document.createElement("b");
@@ -1782,7 +1790,7 @@ export function showFinale() {
   }));
   const totals = document.createElement("p");
   totals.className = "mission-goals";
-  totals.textContent = "Миров пройдено: " + worlds.length + " · Миссий: " + missions.length + " · Машин «Кронверка» сбито: " + destroyed;
+  totals.textContent = TEXT.ui["showFinale.9"](worlds.length, missions.length, destroyed);
   credits.append(totals);
   dom.missionStory.replaceChildren(...story, credits);
   dom.primaryButton.focus({ preventScroll: true });
@@ -1791,11 +1799,77 @@ export function showFinale() {
 export function showPause() {
   if (net.inRoom()) {
     // Сетевой бой не останавливается: это меню поверх игры.
-    showOverlay("pause", "Меню", "Бой идёт дальше — остальные играют.", "Продолжить",
-      net.isHost() ? "Закончить бой для всех" : "Выйти из комнаты");
+    showOverlay("pause", TEXT.ui["showPause.1"], TEXT.ui["showPause.2"], TEXT.ui["showPause.3"],
+      net.isHost() ? TEXT.ui["showPause.4"] : TEXT.ui["showPause.5"]);
+    renderPauseLoadout();
     return;
   }
-  showOverlay("pause", "Пауза", "Бой стоит на месте.", "Продолжить", "Выйти в меню");
+  showOverlay("pause", TEXT.ui["showPause.6"], TEXT.ui["showPause.7"], TEXT.ui["showPause.8"], TEXT.ui["showPause.9"]);
+  renderPauseLoadout();
+}
+
+// Пауза → «Снаряжение»: корпус, пушка и модуль своих танков посреди боя (кампания и свободный бой).
+// Списки — те же, что в меню (закрытые модули под замком). Выбор запоминается и для следующих боёв.
+// Хост и одиночная игра меняют танк сразу (match.js, applyLoadout), гость — через хоста (hello).
+function renderPauseLoadout() {
+  const box = dom.pauseLoadout;
+  const guest = net.inRoom() && !net.isHost();
+  const pilot = game.mission && game.mission.def && game.mission.def.pilot; // миссия за другого героя — танк свой
+  const rows = [];
+  const loadoutOf = (actor) => ({ hull: actor.hullId, weapon: actor.weaponId, module: actor.moduleId || "dash" });
+  if (game.player && game.player.kind === "tank" && !pilot) {
+    rows.push({
+      name: game.player.name, color: playerColor(game.player), values: loadoutOf(game.player),
+      apply(patch) {
+        if (patch.hull) dom.hullSelect.value = patch.hull;
+        if (patch.weapon) dom.weaponSelect.value = patch.weapon;
+        if (patch.module) dom.moduleSelect.value = patch.module;
+        refreshMenuDetails();
+        readMenuSettings(); // запомнить выбор
+        if (guest) loadoutListener();
+        else applyLoadout(game.player, patch);
+      }
+    });
+  }
+  for (const player of couch.players) {
+    const actor = game.locals.find((candidate) => candidate.local === player.number);
+    if (!actor) continue;
+    rows.push({
+      name: player.name || TEXT.ui["renderPauseLoadout.name"](player.number), color: playerColor(actor), values: loadoutOf(actor),
+      apply(patch) {
+        updateCouchPlayer(player, patch);
+        if (guest) loadoutListener();
+        else applyLoadout(actor, patch);
+      }
+    });
+  }
+  box.hidden = !rows.length;
+  if (!rows.length) return;
+  const title = document.createElement("p");
+  title.className = "pause-loadout-title";
+  title.textContent = TEXT.ui["renderPauseLoadout.1"];
+  const note = document.createElement("small");
+  note.textContent = TEXT.ui["renderPauseLoadout.2"];
+  title.append(note);
+  const sources = { hull: dom.hullSelect, weapon: dom.weaponSelect, module: dom.moduleSelect };
+  const labels = { hull: TEXT.ui["renderPauseLoadout.hull"], weapon: TEXT.ui["renderPauseLoadout.weapon"], module: TEXT.ui["renderPauseLoadout.module"] };
+  box.replaceChildren(title, ...rows.map((row) => {
+    const line = document.createElement("div");
+    line.className = "pause-loadout-row";
+    const name = document.createElement("b");
+    name.textContent = row.name;
+    name.style.color = row.color;
+    line.append(name);
+    for (const key of ["hull", "weapon", "module"]) {
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", labels[key] + " · " + row.name);
+      select.replaceChildren(...[...sources[key].options].map((option) => option.cloneNode(true)));
+      select.value = row.values[key];
+      select.addEventListener("change", () => row.apply({ [key]: select.value }));
+      line.append(select);
+    }
+    return line;
+  }));
 }
 
 export function hideOverlay() {
@@ -1805,13 +1879,13 @@ export function hideOverlay() {
 export function showResult() {
   const { winnerTeam, player, modeDef } = game;
   const won = winnerTeam !== null && player && player.team === winnerTeam;
-  const title = winnerTeam === null ? "Ничья" : won ? "Победа!" : "Поражение";
+  const title = winnerTeam === null ? TEXT.ui["showResult.1"] : won ? TEXT.ui["showResult.2"] : TEXT.ui["showResult.3"];
   const winnerName = winnerTeam === null ? "" : game.teams[winnerTeam].name;
   const copy = winnerTeam === null
-    ? "Время вышло, счёт равный."
+    ? TEXT.ui["showResult.4"]
     : modeDef.teamBased
-      ? "Победили " + winnerName.toLowerCase() + " · " + game.scores.join(" : ")
-      : winnerName + " набирает " + game.scores[winnerTeam] + " " + modeDef.scoreUnit + ".";
+      ? TEXT.ui["showResult.5"](winnerName.toLowerCase(), game.scores.join(" : "))
+      : TEXT.ui["showResult.6"](winnerName, game.scores[winnerTeam], modeDef.scoreUnit);
   dom.resultBody.replaceChildren(...game.actors
     .slice()
     .sort((left, right) => right.kills - left.kills || left.deaths - right.deaths)
@@ -1830,8 +1904,8 @@ export function showResult() {
       row.append(name, kills, deaths);
       return row;
     }));
-  showOverlay("result", title, copy, "Ещё раз", "В меню");
-  applyPrimary("Ещё раз");
+  showOverlay("result", title, copy, TEXT.ui["showResult.7"], TEXT.ui["showResult.8"]);
+  applyPrimary(TEXT.ui["showResult.9"]);
 }
 
 // --- Счёт ---
@@ -1911,8 +1985,7 @@ export function updateHud() {
   if (timerValue) timerValue.textContent = formatTime(game.timeLeft);
   const inMatch = game.phase === "running" || game.phase === "paused";
   dom.pauseButton.disabled = !inMatch;
-  dom.pauseButton.textContent = game.phase === "paused" ? "Продолжить" : "Пауза";
-  dom.menuButton.disabled = game.phase === "menu";
+  dom.pauseButton.textContent = game.phase === "paused" ? TEXT.ui["updateHud.1"] : TEXT.ui["updateHud.2"];
   dom.touchPauseButton.hidden = game.phase !== "running";
   updateReloadButton();
 }
@@ -1925,12 +1998,68 @@ function updateReloadButton() {
   const show = game.phase === "running" && player && player.alive;
   touchReloadButton.hidden = !show;
   updateModuleButton(player);
+  updateOrderButton(player);
   if (!show) return;
   const weapon = WEAPONS[player.weaponId] || WEAPONS.smoke;
+  if (weapon.heat) {
+    // Пулемёт: вместо патронов — нагрев стволов
+    const heat = Math.round((player.heat || 0) * 100);
+    touchReloadButton.classList.toggle("busy", false);
+    touchReloadButton.classList.toggle("empty", heat >= 100);
+    touchReloadAmmo.textContent = "🔥" + heat + "%";
+    return;
+  }
   const reloading = player.reloadTimer > 0;
   touchReloadButton.classList.toggle("busy", reloading);
   touchReloadButton.classList.toggle("empty", !reloading && player.ammo === 0);
   touchReloadAmmo.textContent = reloading ? "…" : player.ammo + "/" + weapon.magazine;
+}
+
+// 📣 на телефоне — приказы ботам (js/orders.js): видна, когда в команде есть боты. Меню собираем из TEXT.orders.
+const touchOrderButton = $("touchOrderButton");
+const touchOrderMenu = $("touchOrderMenu");
+touchOrderButton.title = TEXT.orders.buttonTitle;
+touchOrderButton.setAttribute("aria-label", TEXT.orders.buttonTitle);
+for (const kind of ["pick", "attack", "hold", "scout", "follow", "free"]) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.order = kind;
+  button.textContent = TEXT.orders.labels[kind];
+  touchOrderMenu.append(button);
+}
+function updateOrderButton(player) {
+  const show = game.phase === "running" && player && player.alive && !game.demo &&
+    game.actors.some((actor) => actor.isBot && actor.alive && actor.team === player.team && actor.kind === "tank" && !actor.remote && !actor.local);
+  touchOrderButton.hidden = !show;
+  if (!show) touchOrderMenu.hidden = true;
+  updateOrderBar(player, show);
+}
+
+// Панель внизу поля (компьютер): клавиши приказов и что делает бот, справа — кому сейчас приказ (Q)
+const orderBar = $("orderBar");
+const ORDER_BAR_KEYS = [["1", "follow"], ["2", "hold"], ["3", "attack"], ["4", "scout"], ["5", "free"]];
+let orderBarKey = "";
+function updateOrderBar(player, show) {
+  show = show && game.modeDef && game.modeDef.id !== "range";
+  orderBar.hidden = !show;
+  if (!show) return;
+  // У гостя список ботов хоста неизвестен — адресат «Все», пока хост не ответил по рации
+  const list = commandable(player);
+  const pick = player.orderPick && list[player.orderPick - 1];
+  const name = pick ? pick.name : TEXT.orders.everyone;
+  if (name === orderBarKey) return;
+  orderBarKey = name;
+  orderBar.replaceChildren();
+  const item = (key, text, className) => {
+    const span = document.createElement("span");
+    if (className) span.className = className;
+    const kbd = document.createElement("kbd");
+    kbd.textContent = key;
+    span.append(kbd, text);
+    orderBar.append(span);
+  };
+  for (const [key, kind] of ORDER_BAR_KEYS) item(key, TEXT.orders.bar[kind]);
+  item("Q", TEXT.orders.barPick(name), "order-pick");
 }
 
 // Кнопка модуля на телефоне: значок и заполнение по кругу, пока идёт перезарядка модуля.
@@ -1941,7 +2070,7 @@ function updateModuleButton(player) {
   touchModuleButton.hidden = !module || !player.alive || game.phase !== "running";
   if (touchModuleButton.hidden) return;
   touchModuleIcon.textContent = module.icon;
-  touchModuleButton.setAttribute("aria-label", "Модуль: " + module.label);
+  touchModuleButton.setAttribute("aria-label", TEXT.ui["updateModuleButton.1"](module.label));
   const ready = 1 - Math.min(1, (player.moduleCooldown || 0) / module.cooldown);
   touchModuleButton.style.setProperty("--ready", ready);
   touchModuleButton.classList.toggle("ready", ready >= 1);
