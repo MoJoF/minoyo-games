@@ -223,7 +223,7 @@ const LAYOUTS = {
 };
 
 export const ARENA_IDS = Object.keys(LAYOUTS);
-// Для меню: «Своя для режима» (прежние карты), затем большие
+// Для меню: «Песочница» (прежние маленькие карты, своя у каждого режима), затем большие
 export const MAP_CHOICES = ["auto", ...ARENA_IDS];
 
 // Живая изгородь: деревья вплотную по линии; на участке secret (доли длины) — кроны без стволов (потайной ход)
@@ -435,12 +435,10 @@ function overlaps(a, b, pad) {
 // Зимняя тема для старых маленьких карт: снег вместо травы
 const OLD_WINTER = { style: "winter", ground: "#d9e3ec", tileLight: "rgba(255,255,255,.08)", tileDark: "rgba(40,70,110,.05)", border: "rgba(120,150,190,.35)" };
 
-// Карта боя по настройкам меню: map — id из MAP_CHOICES («auto» — своя для режима), season, daytime
+// Карта боя по настройкам меню: map — id из MAP_CHOICES («auto» — песочница: прежняя маленькая карта режима), season, daytime
 const cache = new Map();
 export function versusMap(modeDef, settings) {
   let choice = MAP_CHOICES.includes(settings.map) ? settings.map : "auto";
-  // Режиму нужна большая карта («Защита крепости») — «своя для режима» берётся из больших
-  if (choice === "auto" && modeDef.arena) choice = modeDef.arena;
   const season = SEASONS.includes(settings.season) ? settings.season : "summer";
   const daytime = DAYTIMES.includes(settings.daytime) ? settings.daytime : "day";
   const key = (choice === "auto" ? modeDef.mapId : choice) + ":" + season + ":" + daytime;

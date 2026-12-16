@@ -26,6 +26,8 @@ export const NEUTRAL_PALETTE = 4;
 const TURRET = { hull: "heavy", weapon: "smoke", health: 12, radius: 24, ahead: 300, spread: 120 };
 const MERC = { hull: "heavy", weapon: "shredder", health: 28, radius: 32, speed: 105, leash: 330, first: 25, respawn: 75, convert: 1.5 };
 const RALLY = { first: 45, every: 75, duration: 20, radius: 30 };
+// Лагеря наёмников выключены: из мини-боссов в бою только ассасины (js/minibosses.js). true — вернуть
+const MERCS_ON = false;
 const HUNT_HEALTH = 0.55; // охотник идёт в лагерь, если брони у него не меньше этой доли
 
 // Скирмиш нужен в командных режимах на двоих и в «Защите крепости» (там команд 2–4)
@@ -39,7 +41,7 @@ export function setupSkirmish() {
   const state = { camps: [], rally: null };
   game.skirmish = state;
   for (const team of game.teams) createTurrets(state, team.index);
-  for (const spot of campSpots()) state.camps.push({ x: spot.x, y: spot.y, merc: null, owner: null, timer: MERC.first, convertAt: null });
+  if (MERCS_ON) for (const spot of campSpots()) state.camps.push({ x: spot.x, y: spot.y, merc: null, owner: null, timer: MERC.first, convertAt: null });
   const rally = game.map.rally || game.map.guardian || { x: game.map.width / 2, y: game.map.height / 2 + 200 };
   const spot = freeSpot(rally.x, rally.y, RALLY.radius + 6);
   state.rally = { x: spot.x, y: spot.y, timer: RALLY.first, pickup: null };

@@ -123,14 +123,74 @@ export function moveBody(body, dx, dy, distance) {
   if (!isBlocked(body.x, nextY, body.radius)) body.y = nextY;
 }
 
-// --- Поиск пути: сетка свободных клеток кэшируется, пока не сломали укрытие ---
-const navCaches = new Map(); // слой → { version, cache }
+// --- Поиск пути: сетка свободных клеток кэшируется. Сломали укрытие, дом или дерево — пересчитываем только
+// клетки вокруг него, а не всю карту (на больших картах в боях 5 на 5 препятствия ломаются постоянно) ---
+const navCaches = new Map(); // слой → { version, map, obstacles, shapes, cache }
+const MAX_DIRTY = 40; // изменилось больше препятствий — проще пересобрать сетки заново
+
+const shapeOf = (obstacle) => obstacle.x + "," + obstacle.y + "," + obstacle.w + "," + obstacle.h;
+
+function obstacleShapes() {
+  const shapes = new Map();
+  for (const obstacle of game.obstacles) shapes.set(obstacle, shapeOf(obstacle));
+  return shapes;
+}
+
+// Какие места карты поменялись с прошлой версии препятствий: прямоугольники убранных, новых и сдвинутых
+function changedRects(entry) {
+  const rects = [];
+  const seen = new Set();
+  for (const obstacle of game.obstacles) {
+    seen.add(obstacle);
+    const before = entry.shapes.get(obstacle);
+    const now = shapeOf(obstacle);
+    if (before === now) continue;
+    if (before) {
+      const [x, y, w, h] = before.split(",").map(Number);
+      rects.push({ x, y, w, h });
+    }
+    rects.push({ x: obstacle.x, y: obstacle.y, w: obstacle.w, h: obstacle.h });
+    if (rects.length > MAX_DIRTY) return null;
+  }
+  for (const [obstacle, shape] of entry.shapes) {
+    if (seen.has(obstacle)) continue;
+    const [x, y, w, h] = shape.split(",").map(Number);
+    rects.push({ x, y, w, h });
+    if (rects.length > MAX_DIRTY) return null;
+  }
+  return rects;
+}
+
+function fillGrid(grid, radius, left, top, right, bottom) {
+  for (let row = top; row <= bottom; row += 1) {
+    for (let column = left; column <= right; column += 1) {
+      const x = column * NAV_STEP + NAV_STEP / 2;
+      const y = row * NAV_STEP + NAV_STEP / 2;
+      grid.open[row * grid.columns + column] = isBlocked(x, y, radius) ? 0 : 1;
+    }
+  }
+}
 
 function navGrid(radius) {
   const layer = game.activeLayer || 0;
   let entry = navCaches.get(layer);
+  if (entry && entry.map === game.map && entry.version !== game.obstacleVersion) {
+    const rects = changedRects(entry);
+    if (rects) {
+      for (const [key, grid] of entry.cache) {
+        for (const rect of rects) {
+          const reach = key + NAV_STEP;
+          fillGrid(grid, key,
+            Math.max(0, Math.floor((rect.x - reach) / NAV_STEP)), Math.max(0, Math.floor((rect.y - reach) / NAV_STEP)),
+            Math.min(grid.columns - 1, Math.floor((rect.x + rect.w + reach) / NAV_STEP)), Math.min(grid.rows - 1, Math.floor((rect.y + rect.h + reach) / NAV_STEP)));
+        }
+      }
+      entry.version = game.obstacleVersion;
+      entry.shapes = obstacleShapes();
+    } else entry = null;
+  }
   if (!entry || entry.version !== game.obstacleVersion || entry.map !== game.map) {
-    entry = { version: game.obstacleVersion, map: game.map, cache: new Map() };
+    entry = { version: game.obstacleVersion, map: game.map, shapes: obstacleShapes(), cache: new Map() };
     navCaches.set(layer, entry);
   }
   const navCache = entry.cache;
@@ -139,15 +199,8 @@ function navGrid(radius) {
   if (!grid) {
     const columns = Math.ceil(game.map.width / NAV_STEP);
     const rows = Math.ceil(game.map.height / NAV_STEP);
-    const open = new Uint8Array(columns * rows);
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < columns; column += 1) {
-        const x = column * NAV_STEP + NAV_STEP / 2;
-        const y = row * NAV_STEP + NAV_STEP / 2;
-        open[row * columns + column] = isBlocked(x, y, key) ? 0 : 1;
-      }
-    }
-    grid = { columns, rows, open };
+    grid = { columns, rows, open: new Uint8Array(columns * rows) };
+    fillGrid(grid, key, 0, 0, columns - 1, rows - 1);
     navCache.set(key, grid);
   }
   return grid;
@@ -179,6 +232,9 @@ function nearestOpenCell(grid, x, y) {
 
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
+let searchPrevious = null;
+let searchQueue = null;
+
 export function findPath(startX, startY, targetX, targetY, radius) {
   const grid = navGrid(radius);
   const { columns, rows, open } = grid;
@@ -187,9 +243,15 @@ export function findPath(startX, startY, targetX, targetY, radius) {
   if (start < 0 || goal < 0 || start === goal) return [];
   const isOpen = (c, r) => c >= 0 && r >= 0 && c < columns && r < rows && open[r * columns + c] === 1;
 
-  const previous = new Int32Array(columns * rows).fill(-2);
+  // Рабочие массивы поиска — общие на все вызовы (ботов много, путь ищут часто — без лишнего мусора в памяти)
+  if (!searchPrevious || searchPrevious.length < columns * rows) {
+    searchPrevious = new Int32Array(columns * rows);
+    searchQueue = new Int32Array(columns * rows);
+  }
+  const previous = searchPrevious;
+  previous.fill(-2, 0, columns * rows);
   previous[start] = -1;
-  const queue = new Int32Array(columns * rows);
+  const queue = searchQueue;
   let head = 0;
   let tail = 0;
   queue[tail++] = start;

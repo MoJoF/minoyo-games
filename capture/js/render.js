@@ -1658,7 +1658,7 @@ function drawGround() {
   ctx.drawImage(buildGround(), 0, 0);
   drawDebris();
   for (const effect of game.effects) {
-    if (effect.type !== "scorch") continue;
+    if (effect.type !== "scorch" || !onView(effect.x, effect.y, effect.size * 2)) continue;
     ctx.save();
     ctx.globalAlpha = Math.min(1, effect.life / 4) * 0.55;
     ctx.translate(effect.x, effect.y);
@@ -4014,7 +4014,7 @@ function drawActorLabels() {
     toonText(owner.name, decoy.x, top - 28, 15, isViewer(owner) ? playerColor(owner) : "#ffffff");
   }
   for (const actor of game.actors) {
-    if (!actor.alive || actor.kind === "drone" || hiddenFromMe(actor)) continue;
+    if (!actor.alive || actor.kind === "drone" || hiddenFromMe(actor) || !actorOnView(actor)) continue;
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio" || actor.kind === "console";
     const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep";
     const top = building ? actor.y - actor.height / 2 : actor.kind === "keep" ? actor.y - actor.radius * 1.5 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
@@ -4421,6 +4421,7 @@ function drawRocket(bullet) {
 
 function drawBullets() {
   for (const bullet of game.bullets) {
+    if (!onView(bullet.x, bullet.y, 120)) continue;
     if (bullet.kind === "shell") {
       drawShell(bullet);
       continue;
@@ -4517,6 +4518,7 @@ function drawBeams() {
 // --- Эффекты ---
 function drawEffects() {
   for (const effect of game.effects) {
+    if (!onView(effect.x, effect.y, 300 + (effect.radius || effect.size || 0) * 2)) continue;
     const t = effect.life / effect.maxLife;
     if (effect.type === "spark") {
       ctx.globalAlpha = t;
@@ -5490,7 +5492,17 @@ function drawSplit(views) {
   if (game.phase === "running" && waiting.length) drawCouchRespawns(waiting);
 }
 
+// Видимая часть мира текущего кадра: танки, подписи, пули и эффекты за экраном не рисуем —
+// на больших картах в боях 5 на 5 почти все они вне камеры, а рисовать их дорого (особенно слабой видеокарте)
+let view = null;
+function onView(x, y, reach) {
+  if (!view || !Number.isFinite(x) || !Number.isFinite(y)) return true;
+  return x + reach > view.left && x - reach < view.right && y + reach > view.top && y - reach < view.bottom;
+}
+const actorOnView = (actor) => onView(actor.x, actor.y, Math.max(160, (actor.radius || 0) * 3, actor.width || 0, actor.height || 0));
+
 function drawWorld(camera, shakeX, shakeY) {
+  view = { left: camera.x, top: camera.y, right: camera.x + camera.width, bottom: camera.y + camera.height };
   const under = game.activeLayer === UNDER;
   // «8 бит» (map.pixel — доля разрешения): мир — в маленький холст, потом палитра и растяжка без сглаживания
   const pixel = game.map.pixel ? beginPixelPass(game.map.pixel) : null;
@@ -5541,7 +5553,7 @@ function drawWorld(camera, shakeX, shakeY) {
   // Дроны и «Метель» летают — их рисуем поверх крон
   const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
   drawCouchRings();
-  for (const actor of game.actors) if (!flying(actor)) drawActor(actor);
+  for (const actor of game.actors) if (!flying(actor) && actorOnView(actor)) drawActor(actor);
   drawDecoys();
   // Плиты прессов опускаются на танки — поверх них
   if (game.map.presses) drawPresses(ctx, game.map, camera, factoryClock());
@@ -5559,7 +5571,7 @@ function drawWorld(camera, shakeX, shakeY) {
     ctx.restore();
   } else drawTrees(game.map.secretTrees && !under ? [...trees, ...visibleSecretTrees(camera)] : trees);
   drawSmoke();
-  for (const actor of game.actors) if (flying(actor)) drawActor(actor);
+  for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
   drawEffects();
   if (game.lasers.length) drawGornLasers(ctx, game.lasers, factoryClock());
   if (game.scrollX != null) drawScrollCurtain(ctx, scrollLine(), camera, factoryClock());

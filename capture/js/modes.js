@@ -464,7 +464,6 @@ export const MODES = {
     goal: { label: TEXT.modes["MODES.fortress.goal.label"], options: [60, 100, 150, 200, 300] },
     goalText: TEXT.modes["MODES.fortress.goalText"],
     mapId: "crossroads",
-    arena: "town", // «своя для режима» — большая карта: крепостям нужно место (js/arenas.js)
     teamBased: true,
     scoreLimit: 150,
     timeLimit: 600,

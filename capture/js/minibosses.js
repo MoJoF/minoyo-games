@@ -23,6 +23,10 @@ const PACK = { size: 5, hull: "ultralight", health: 3, radius: 15, leash: 380, f
 const SIEGE = { hull: "heavy", weapon: "mortar", health: 24, radius: 30, speed: 72, leash: 300, first: 50, respawn: 100, convert: 1.5, bonus: 1.6, standoff: 540 };
 const DEEP = { hull: "heavy", weapon: "torch", health: 40, radius: 38, speed: 95, first: 40, respawn: 120, shield: 25, shieldHp: 3 };
 
+// Сейчас в бою только ассасины: осадные орудия и Хозяин глубин выключены. true — вернуть
+const SIEGES_ON = false;
+const DEEP_ON = false;
+
 const alive = (unit) => Boolean(unit && unit.alive);
 const ours = (team) => team === playerTeam();
 
@@ -32,13 +36,13 @@ export function setupMinibosses(state) {
   const den = game.map.den || { x: width / 2, y: height * 0.38 };
   const denSpot = freeSpot(den.x, den.y, PACK.radius + 30);
   state.den = { x: denSpot.x, y: denSpot.y, units: [], owner: null, timer: PACK.first, convertAt: null, convertTeam: null, lastTeam: null };
-  state.sieges = (game.map.sieges || []).map((spot) => {
+  state.sieges = (SIEGES_ON && game.map.sieges || []).map((spot) => {
     const free = freeSpot(spot.x, spot.y, SIEGE.radius + 6);
     return { x: free.x, y: free.y, unit: null, timer: SIEGE.first, convertAt: null, convertTeam: null };
   });
   state.deep = null;
   const under = game.map.under;
-  if (under && under.halls.length) {
+  if (DEEP_ON && under && under.halls.length) {
     const hall = under.bossHall || under.halls.reduce((best, item) => (item.r > best.r ? item : best));
     state.deep = { x: hall.x, y: hall.y, r: hall.r, unit: null, timer: DEEP.first };
   }
