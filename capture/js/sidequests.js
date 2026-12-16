@@ -32,7 +32,6 @@ const TOUCH = 70;            // взять ящик или вещь
 const RESCUE_TOUCH = 120;    // подъехать к подбитому танку
 // Ослабление врагов наградой: доля брони, что останется
 export const WEAKEN_SCALE = 0.75;      // «weaken» — у всего гарнизона
-export const BOSS_WEAKEN_SCALE = 0.7;  // «bossWeak» — у босса
 
 export const REWARD_TEXT = {
   life: TEXT.sidequests["REWARD_TEXT.life"],
@@ -40,7 +39,7 @@ export const REWARD_TEXT = {
   ally: TEXT.sidequests["REWARD_TEXT.ally"],
   intel: TEXT.sidequests["REWARD_TEXT.intel"],
   weaken: TEXT.sidequests["REWARD_TEXT.weaken"](Math.round((1 - WEAKEN_SCALE) * 100)),
-  bossWeak: TEXT.sidequests["REWARD_TEXT.bossWeak"](Math.round((1 - BOSS_WEAKEN_SCALE) * 100)),
+  bossDisarm: TEXT.sidequests["REWARD_TEXT.bossDisarm"],
   sabotage: TEXT.sidequests["REWARD_TEXT.sabotage"],
   strike: TEXT.sidequests["REWARD_TEXT.strike"],
   droneMedic: TEXT.sidequests["REWARD_TEXT.droneMedic"],
@@ -283,8 +282,10 @@ function applyReward(mission, spec) {
     mission.fastRegen = true;
   } else if (spec.reward === "weaken") {
     mission.sideApi.weakenGarrison();
-  } else if (spec.reward === "bossWeak") {
-    mission.sideApi.weakenBoss();
+  } else if (spec.reward === "bossDisarm") {
+    // У босса пропадает одна атака (какая — spec.disarm); в итогах — какая именно
+    mission.sideApi.disarmBoss(spec.disarm);
+    return TEXT.sidequests["disarm." + spec.disarm] || REWARD_TEXT.bossDisarm;
   } else if (spec.reward === "sabotage") {
     // Сорвать волну врага; если срывать нечего — ослабить гарнизон
     const count = mission.sideApi.sabotageWave();

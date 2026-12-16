@@ -9,7 +9,7 @@ import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js
 import { hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
-  BOSS_WEAKEN_SCALE, WEAKEN_SCALE, createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
+  WEAKEN_SCALE, createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
 } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { updateHelpDrones } from "./helpdrones.js";
@@ -311,7 +311,7 @@ const SIDE_API = {
   spawnAlly: spawnSideAlly,
   scaledHealth: (health) => scaledHealth(health),
   weakenGarrison: () => weakenGarrison(game.mission),
-  weakenBoss: () => weakenBoss(game.mission),
+  disarmBoss: (attack) => disarmBoss(game.mission, attack),
   sabotageWave: () => sabotageWave(game.mission),
   grantStrike: () => grantStrike(game.mission)
 };
@@ -336,11 +336,16 @@ function weakenGarrison(mission) {
   }
 }
 
-// «bossWeak»: босс уровня (уже вышел или ещё выйдет) — минус 30 % брони
-function weakenBoss(mission) {
-  if (mission.bossWeak) return;
-  mission.bossWeak = BOSS_WEAKEN_SCALE;
-  for (const actor of game.actors) if (actor.alive && isBossActor(actor)) shrinkArmor(actor, BOSS_WEAKEN_SCALE);
+// «bossDisarm»: у босса уровня (уже вышел или ещё выйдет) пропадает одна атака до конца миссии.
+// attack — какая (spec.disarm задания): ram — таран Дредноута, ring — кольцо «Наковальни», drones — вызов роя
+// «Метели», whistle — гудок и разгон «Бубенца», slag — кольца шлака «Горна» (js/gorn.js). Вместо неё босс берёт
+// одну из оставшихся атак.
+function disarmBoss(mission, attack) {
+  mission.bossDisarm = attack;
+}
+
+export function bossDisarmed(attack) {
+  return Boolean(game.mission && game.mission.bossDisarm === attack);
 }
 
 // «sabotage»: одна волна врага не придёт. Сначала — повторяющиеся подкрепления (больше не приходят),
@@ -456,9 +461,8 @@ function spawnEnemy(spec) {
     actor.radius = type.radius;
     actor.scale = type.radius / 20;
   }
-  // Награды доп. заданий: гарнизон или босс ослаблены (появившиеся позже — тоже)
-  const weaken = BOSS_TYPES_ALL.includes(spec.type) ? game.mission.bossWeak : game.mission.weaken;
-  if (weaken) shrinkArmor(actor, weaken);
+  // Награда доп. задания «weaken»: гарнизон ослаблен (появившиеся позже — тоже; боссы — нет)
+  if (game.mission.weaken && !BOSS_TYPES_ALL.includes(spec.type)) shrinkArmor(actor, game.mission.weaken);
   if (type.speed !== undefined) actor.baseSpeed = type.speed;
   if (type.turret) {
     actor.kind = type.snowman ? "snowman" : "turret";
@@ -1321,7 +1325,8 @@ function bossController(boss, dt) {
           state.barrageWarned = true;
           announce(TEXT.campaign["bossController.2"]);
         }
-      } else if (state.cycle % 2 === 1) {
+      } else if (state.cycle % 2 === 1 || bossDisarmed("ram")) {
+        // Без горючего (доп. задание) тарана нет — вместо него залп
         state.mode = "volley";
         state.shots = enraged ? 4 : 3;
         state.shotTimer = 0.35;
@@ -1604,7 +1609,8 @@ function fortController(fort, dt) {
       state.mode = "barrage";
       state.shots = enraged ? 6 : 4;
       state.shotTimer = 0.2;
-    } else if (pick === 2) {
+    } else if (pick === 2 || bossDisarmed("ring")) {
+      // Цистерны форта взорваны (доп. задание) — кольцо заряжать нечем, вместо него залп
       state.mode = "salvo";
       state.shots = enraged ? 4 : 3;
       state.shotTimer = 0.3;
@@ -1802,7 +1808,8 @@ function queenController(queen, dt) {
     if (state.timer > 0) return;
     state.cycle += 1;
     const pick = state.cycle % 3;
-    if (pick === 1 && dronesAlive() < (enraged ? 10 : 7)) {
+    // Цистерны станции взорваны (доп. задание) — рою нечем заправиться, новых дронов «Метель» не зовёт
+    if (pick === 1 && !bossDisarmed("drones") && dronesAlive() < (enraged ? 10 : 7)) {
       state.mode = "call";
       state.timer = 1.2;
       playSound("railCharge", queen);
@@ -2037,7 +2044,8 @@ function sleighController(loco, dt) {
       state.shots = enraged ? 3 : 2;
       state.shotTimer = 0.3;
       announce(TEXT.campaign["sleighController.4"]);
-    } else if (pick === 2) {
+    } else if (pick === 2 || bossDisarmed("whistle")) {
+      // Горючее взорвано (доп. задание) — гудка и разгона нет, вместо них мины-подарки
       state.mode = "gifts";
       state.shots = enraged ? 4 : 3;
       state.shotTimer = 0.4;

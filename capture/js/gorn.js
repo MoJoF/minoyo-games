@@ -14,6 +14,9 @@ import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 import { TEXT } from "./texts.js";
 
+// Доп. задание «Насосы шлака» (награда bossDisarm, spec.disarm = "slag"): колец шлака больше нет
+const noSlag = () => Boolean(game.mission && game.mission.bossDisarm === "slag");
+
 const PHASES = [0.66, 0.4]; // доля прочности, ниже которой начинается фаза 2 и 3 (третья длиннее: урон по ядру в ней ×1.5)
 const SHUT = [7, 5.5]; // сколько заслонки закрыты в фазе 1 и 2
 const OPEN = [5.5, 4.5]; // сколько открыты
@@ -91,8 +94,12 @@ function enterPhase(gorn, phase) {
   if (phase === 2) {
     setShutters(gorn, false);
     announce(TEXT.gorn["enterPhase.1"]);
-    queueSay(mission, 1.5, TEXT.gorn["enterPhase.2"]);
-    queueSay(mission, 4, TEXT.gorn["enterPhase.3"]);
+    // Насосы шлака взорваны — колец не будет, и реплики про них не нужны
+    if (noSlag()) queueSay(mission, 1.5, TEXT.gorn["enterPhase.2#noSlag"]);
+    else {
+      queueSay(mission, 1.5, TEXT.gorn["enterPhase.2"]);
+      queueSay(mission, 4, TEXT.gorn["enterPhase.3"]);
+    }
     queueSay(mission, 11, TEXT.gorn["enterPhase.4"]);
   } else {
     gorn.domed = false;
@@ -178,6 +185,19 @@ function pickAttack(state) {
     } else {
       state.mode = "ringCharge";
       state.timer = 0.9;
+    }
+  }
+  // Насосы шлака взорваны — вместо кольца: во второй фазе болванки, в третьей — очередь трассеров
+  if (state.mode === "ringCharge" && noSlag()) {
+    if (state.phase === 2) {
+      state.mode = "presses";
+      state.shots = 3;
+      state.shotTimer = 0.2;
+    } else {
+      state.mode = "sweep";
+      state.shots = 26;
+      state.shotTimer = 0.4;
+      state.sweep = -1;
     }
   }
   if (state.mode === "ringCharge") playSound("railCharge", game.boss);

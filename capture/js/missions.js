@@ -3070,7 +3070,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 30, from: CAST.ezh, text: TEXT["forest-5"]["side.turrets.hint.text"] } }
   ],
   "forest-6": [
-    { id: "fuel", type: "sabotage", title: TEXT["forest-6"]["side.fuel.title"], done: TEXT["forest-6"]["side.fuel.done"], label: TEXT["forest-6"]["side.fuel.label"], targets: [p(2840, 1230), p(2870, 1400)], reward: "bossWeak",
+    { id: "fuel", type: "sabotage", title: TEXT["forest-6"]["side.fuel.title"], done: TEXT["forest-6"]["side.fuel.done"], label: TEXT["forest-6"]["side.fuel.label"], targets: [p(2840, 1230), p(2870, 1400)], reward: "bossDisarm", disarm: "ram",
       hint: { at: 40, from: CAST.gaika, text: TEXT["forest-6"]["side.fuel.hint.text"] },
       guards: [e("trooper", 2700, 1300), e("torcher", 2750, 1480)] },
     { id: "camp", type: "bounty", title: TEXT["forest-6"]["side.camp.title"], done: TEXT["forest-6"]["side.camp.done"], enemies: ["torcher", "scout", "trooper"], count: 6, itemLabel: TEXT["forest-6"]["side.camp.itemLabel"], reward: "droneInterceptor",
@@ -3113,7 +3113,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 30, from: CAST.gaika, text: TEXT["desert-5"]["side.fast.hint.text"] } }
   ],
   "desert-6": [
-    { id: "fuel", type: "sabotage", title: TEXT["desert-6"]["side.fuel.title"], done: TEXT["desert-6"]["side.fuel.done"], label: TEXT["desert-6"]["side.fuel.label"], targets: [p(3200, 560), p(3240, 720)], reward: "bossWeak",
+    { id: "fuel", type: "sabotage", title: TEXT["desert-6"]["side.fuel.title"], done: TEXT["desert-6"]["side.fuel.done"], label: TEXT["desert-6"]["side.fuel.label"], targets: [p(3200, 560), p(3240, 720)], reward: "bossDisarm", disarm: "ring",
       hint: { at: 25, from: CAST.gaika, text: TEXT["desert-6"]["side.fuel.hint.text"] },
       guards: [e("trooper", 3050, 650), e("scout", 3100, 820)] },
     { id: "support", type: "bounty", title: TEXT["desert-6"]["side.support.title"], done: TEXT["desert-6"]["side.support.done"], enemies: ["scout", "trooper", "torcher", "heavy"], count: 8, itemLabel: TEXT["desert-6"]["side.support.itemLabel"], reward: "droneMedic",
@@ -3154,7 +3154,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 30, from: CAST.buryi, text: TEXT["winter-5"]["side.drones.hint.text"] } }
   ],
   "winter-6": [
-    { id: "fuel", type: "sabotage", title: TEXT["winter-6"]["side.fuel.title"], done: TEXT["winter-6"]["side.fuel.done"], label: TEXT["winter-6"]["side.fuel.label"], targets: [p(3180, 560), p(3220, 720)], reward: "bossWeak",
+    { id: "fuel", type: "sabotage", title: TEXT["winter-6"]["side.fuel.title"], done: TEXT["winter-6"]["side.fuel.done"], label: TEXT["winter-6"]["side.fuel.label"], targets: [p(3180, 560), p(3220, 720)], reward: "bossDisarm", disarm: "drones",
       hint: { at: 20, from: CAST.gaika, text: TEXT["winter-6"]["side.fuel.hint.text"] },
       guards: [e("trooper", 3050, 650), e("drone", 3100, 800)] },
     { id: "swarm", type: "bounty", title: TEXT["winter-6"]["side.swarm.title"], done: TEXT["winter-6"]["side.swarm.done"], enemies: ["drone"], count: 12, itemLabel: TEXT["winter-6"]["side.swarm.itemLabel"], every: 2, reward: "weaken",
@@ -3238,7 +3238,7 @@ const MORE_SIDE_QUESTS = {
       guards: [e("scout", 2950, 2400), e("trooper", 3150, 2250)] },
     { id: "wagons", type: "bounty", title: TEXT["xmas-6"]["side.wagons.title"], done: TEXT["xmas-6"]["side.wagons.done"], enemies: ["wagon"], count: 5, itemLabel: TEXT["xmas-6"]["side.wagons.itemLabel"], reward: "droneInterceptor",
       hint: { at: 40, from: CAST.gaika, text: TEXT["xmas-6"]["side.wagons.hint.text"] } },
-    { id: "fuel", type: "sabotage", title: TEXT["xmas-6"]["side.fuel.title"], done: TEXT["xmas-6"]["side.fuel.done"], label: TEXT["xmas-6"]["side.fuel.label"], targets: [p(3130, 380), p(3200, 520)], reward: "bossWeak",
+    { id: "fuel", type: "sabotage", title: TEXT["xmas-6"]["side.fuel.title"], done: TEXT["xmas-6"]["side.fuel.done"], label: TEXT["xmas-6"]["side.fuel.label"], targets: [p(3130, 380), p(3200, 520)], reward: "bossDisarm", disarm: "whistle",
       hint: { at: 30, from: CAST.tikhon, text: TEXT["xmas-6"]["side.fuel.hint.text"] },
       guards: [e("trooper", 3000, 450)] }
   ],
@@ -3277,7 +3277,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 40, from: CAST.gaika, text: TEXT["factory-5"]["side.drones.hint.text"] } }
   ],
   "factory-6": [
-    { id: "pumps", type: "sabotage", title: TEXT["factory-6"]["side.pumps.title"], done: TEXT["factory-6"]["side.pumps.done"], label: TEXT["factory-6"]["side.pumps.label"], targets: [p(300, 900), p(3300, 900)], reward: "bossWeak",
+    { id: "pumps", type: "sabotage", title: TEXT["factory-6"]["side.pumps.title"], done: TEXT["factory-6"]["side.pumps.done"], label: TEXT["factory-6"]["side.pumps.label"], targets: [p(300, 900), p(3300, 900)], reward: "bossDisarm", disarm: "slag",
       hint: { at: 25, from: CAST.gaika, text: TEXT["factory-6"]["side.pumps.hint.text"] } },
     { id: "line", type: "bounty", title: TEXT["factory-6"]["side.line.title"], done: TEXT["factory-6"]["side.line.done"], enemies: ["rammer", "repairer"], count: 4, itemLabel: TEXT["factory-6"]["side.line.itemLabel"], reward: "droneMedic",
       hint: { at: 40, from: CAST.bor, text: TEXT["factory-6"]["side.line.hint.text"] } }

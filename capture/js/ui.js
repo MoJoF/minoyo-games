@@ -2066,7 +2066,8 @@ function updateReloadButton() {
   touchReloadAmmo.textContent = reloading ? "…" : player.ammo + "/" + weapon.magazine;
 }
 
-// 📣 на телефоне — приказы ботам (js/orders.js): видна, когда в команде есть боты. Меню собираем из TEXT.orders.
+// 📣 на телефоне — приказы ботам (js/orders.js): видна, когда в команде есть боты — и подбитые, ждущие возрождения
+// (приказ им остаётся), чтобы панель не пропадала, пока бот мёртв. Меню собираем из TEXT.orders.
 const touchOrderButton = $("touchOrderButton");
 const touchOrderMenu = $("touchOrderMenu");
 touchOrderButton.title = TEXT.orders.buttonTitle;
@@ -2080,7 +2081,7 @@ for (const kind of ["pick", "attack", "hold", "scout", "follow", "free"]) {
 }
 function updateOrderButton(player) {
   const show = game.phase === "running" && player && player.alive && !game.demo &&
-    game.actors.some((actor) => actor.isBot && actor.alive && actor.team === player.team && actor.kind === "tank" && !actor.remote && !actor.local);
+    game.actors.some((actor) => actor.isBot && actor.team === player.team && actor.kind === "tank" && !actor.remote && !actor.local && !actor.disposable);
   touchOrderButton.hidden = !show;
   if (!show) touchOrderMenu.hidden = true;
   updateOrderBar(player, show);
