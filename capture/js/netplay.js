@@ -306,9 +306,12 @@ function encodeHot() {
     const heats = weaponOf(actor).heat;
     view.setUint8(at, clamp(round(heats ? (actor.heat || 0) * 200 : (actor.reloadTimer || 0) * 20), 0, 255)); at += 1;
     view.setUint8(at, Number.isFinite(actor.respawnTimer) ? clamp(round(actor.respawnTimer * 10), 0, 254) : 255); at += 1;
-    // Байт заряда: у рельсы — время заряда, у пулемёта — раскрутка стволов (0…1)
+    // Байт заряда: у рельсы — время заряда, у пулемёта — раскрутка стволов (0…1),
+    // у Ракетницы — лазер наведения: 0 — выключен, 1…201 — прогресс захвата
     const spinning = weaponOf(actor).spin;
-    view.setUint8(at, clamp(round((spinning ? actor.spin || 0 : actor.chargeTimer || 0) * 100), 0, 255)); at += 1;
+    const chargeByte = weaponOf(actor).lockOn ? (actor.lockActive ? 1 + round(clamp(actor.lockProgress || 0, 0, 1) * 200) : 0)
+      : round((spinning ? actor.spin || 0 : actor.chargeTimer || 0) * 100);
+    view.setUint8(at, clamp(chargeByte, 0, 255)); at += 1;
     let moduleFlags = clamp(round((actor.shieldHp || 0) * 10), 0, 31) << 3;
     if (actor.shieldTimer > 0) moduleFlags |= 1;
     if (actor.dashTimer > 0) moduleFlags |= 2;
@@ -656,6 +659,11 @@ function decodeHot(bytes) {
     actor.respawnTimer = respawnByte === 255 ? Infinity : respawnByte / 10;
     if (weaponOf(actor).spin) {
       actor.spin = charge;
+      actor.chargeTimer = 0;
+    } else if (weaponOf(actor).lockOn) {
+      const lockByte = Math.round(charge * 100);
+      actor.lockActive = lockByte > 0;
+      actor.lockProgress = lockByte > 0 ? (lockByte - 1) / 200 : 0;
       actor.chargeTimer = 0;
     } else {
       actor.chargeTimer = charge;

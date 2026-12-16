@@ -5,6 +5,7 @@ import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES, hiddenBySmoke } from "./modules.js";
 import { castRay } from "./world.js";
+import { laserTarget } from "./combat.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
 import {
@@ -2387,7 +2388,66 @@ function drawTankBarrel(actor, bodyColor) {
   }
 }
 
+// Лазер наведения Ракетницы: красный луч до цели (или стены), на цели — кольцо захвата, заполняется по мере
+// наведения; почти готово — мигает. Видят все: цель должна успеть уйти.
+function drawLockLaser(actor) {
+  const weapon = weaponOf(actor);
+  if (!weapon.lockOn || !actor.lockActive) return;
+  const lock = weapon.lockOn;
+  const progress = actor.lockProgress || 0;
+  const tip = actor.radius + 14 * actor.scale;
+  const originX = actor.x + actor.aimX * tip;
+  const originY = actor.y + actor.aimY * tip;
+  const target = laserTarget(actor, lock.range);
+  const length = target
+    ? Math.max(0, (target.x - originX) * actor.aimX + (target.y - originY) * actor.aimY)
+    : castRay(originX, originY, actor.aimX, actor.aimY, lock.range).distance;
+  ctx.save();
+  ctx.strokeStyle = "#ff4d4d";
+  ctx.shadowColor = "#ff2a2a";
+  ctx.shadowBlur = 6;
+  ctx.globalAlpha = 0.55 + progress * 0.4;
+  ctx.lineWidth = 1.5 + progress * 1.5;
+  ctx.beginPath();
+  ctx.moveTo(originX, originY);
+  ctx.lineTo(originX + actor.aimX * length, originY + actor.aimY * length);
+  ctx.stroke();
+  if (target) {
+    const ring = target.radius + 14;
+    const blink = progress > 0.75 && Math.floor(game.elapsed * 8) % 2 === 0;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, ring, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = blink ? 0.5 : 1;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, ring, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+    ctx.stroke();
+    // Уголки прицела сходятся к цели по мере наведения
+    const corner = ring + 14 - progress * 10;
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 2.5;
+    for (let index = 0; index < 4; index += 1) {
+      const angle = Math.PI / 4 + index * Math.PI / 2 + game.elapsed * 1.5;
+      const cx = target.x + Math.cos(angle) * corner;
+      const cy = target.y + Math.sin(angle) * corner;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6, angle + Math.PI - 0.7, angle + Math.PI + 0.7);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = "#ff8080";
+    ctx.beginPath();
+    ctx.arc(originX + actor.aimX * length, originY + actor.aimY * length, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawLaserSight(actor) {
+  drawLockLaser(actor);
   if (actor.chargeTimer <= 0) return;
   const weapon = weaponOf(actor);
   const progress = 1 - actor.chargeTimer / weapon.charge;

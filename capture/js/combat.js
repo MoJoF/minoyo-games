@@ -98,6 +98,12 @@ function updateWeapon(actor, dt) {
     return;
   }
   if (controls.reload) startReload(actor);
+  // Ракетница у игрока: огонь — своим порядком (короткое нажатие — ракета при отпускании, удержание — лазер)
+  if (weapon.lockOn && !actor.isBot) {
+    updateLockOn(actor, weapon, dt);
+    if (actor.ammo === 0) startReload(actor);
+    return;
+  }
   if (weapon.spin) updateSpin(actor, weapon, dt);
   if (weapon.heat) coolBarrels(actor, weapon.heat, dt);
   if (controls.fire && actor.shotTimer === 0 && actor.reloadTimer === 0 && actor.ammo > 0 && !(actor.overheatTimer > 0) &&
@@ -116,6 +122,112 @@ function updateWeapon(actor, dt) {
     }
   }
   if (actor.ammo === 0) startReload(actor);
+}
+
+// --- Ракетница у игрока: лазер наведения (weapon.lockOn) ---
+// Короткое нажатие (отпустил раньше lock.hold) — одна ракета в момент отпускания; не готова пушка — ракета
+// уйдёт, как только будет готова (нажатие помнится TAP_BUFFER с). Удержание — ракет нет, только лазер.
+const TAP_BUFFER = 0.45;
+function updateLockOn(actor, weapon, dt) {
+  const lock = weapon.lockOn;
+  const ready = actor.shotTimer === 0 && actor.reloadTimer === 0 && actor.ammo > 0 && !(actor.overheatTimer > 0);
+  if (!actor.controls.fire) {
+    // Отпустили: короткое нажатие без лазера — ракета
+    if (actor.fireHeld > 0 && actor.fireHeld < lock.hold && !actor.laserUsed) actor.tapAt = game.elapsed;
+    actor.fireHeld = 0;
+    actor.laserUsed = false;
+    clearLock(actor);
+    if (actor.tapAt !== undefined && ready && game.elapsed - actor.tapAt <= TAP_BUFFER) {
+      actor.tapAt = undefined;
+      fireProjectile(actor);
+    }
+    return;
+  }
+  actor.fireHeld = (actor.fireHeld || 0) + dt;
+  if (actor.fireHeld < lock.hold || !ready) {
+    clearLock(actor);
+    return;
+  }
+  actor.tapAt = undefined;
+  if (!actor.lockActive) {
+    actor.lockActive = true;
+    actor.laserUsed = true; // отпустишь — ракеты не будет
+    if (isViewer(actor)) playSound("railCharge", actor);
+  }
+  const target = laserTarget(actor, lock.range);
+  if (target !== actor.lockTarget) {
+    // Луч ушёл с цели — наведение заново
+    actor.lockTarget = target;
+    actor.lockProgress = 0;
+    if (target && isViewer(target) && game.elapsed - (target.lockWarnAt || -9) > 4) {
+      target.lockWarnAt = game.elapsed;
+      playSound("lockOn");
+      announce(TEXT.combat["lockOn.warn"], target);
+    }
+  } else if (target) {
+    actor.lockProgress = Math.min(1, (actor.lockProgress || 0) + dt / lock.time);
+    if (actor.lockProgress >= 1) {
+      fireSwarm(actor, weapon, target);
+      clearLock(actor);
+    }
+  }
+}
+
+function clearLock(actor) {
+  actor.lockActive = false;
+  actor.lockTarget = null;
+  actor.lockProgress = 0;
+}
+
+// Кого держит лазер: первый враг на линии прицела до стены (в дыму — не видно). Нужна и рендеру, и гостю.
+export function laserTarget(actor, range) {
+  const tip = actor.radius + 14 * actor.scale;
+  const originX = actor.x + actor.aimX * tip;
+  const originY = actor.y + actor.aimY * tip;
+  const reach = castRay(originX, originY, actor.aimX, actor.aimY, range).distance;
+  let best = null;
+  let bestAlong = Infinity;
+  for (const other of game.actors) {
+    if (!other.alive || other.team === actor.team || other === actor || other.kind === "mine" || hiddenBySmoke(other, actor)) continue;
+    const dx = other.x - originX;
+    const dy = other.y - originY;
+    const along = dx * actor.aimX + dy * actor.aimY;
+    if (along < 0 || along > reach + other.radius) continue;
+    const across = Math.abs(dx * actor.aimY - dy * actor.aimX);
+    if (across < other.radius + 6 && along < bestAlong) {
+      best = other;
+      bestAlong = along;
+    }
+  }
+  return best;
+}
+
+// Залп по захваченной цели: все оставшиеся ракеты веером, каждая уже наведена на цель.
+function fireSwarm(actor, weapon, target) {
+  const lock = weapon.lockOn;
+  const count = actor.ammo;
+  const base = Math.atan2(actor.aimY, actor.aimX);
+  const tip = actor.radius + 14 * actor.scale;
+  const x = actor.x + actor.aimX * tip;
+  const y = actor.y + actor.aimY * tip;
+  const multiplier = damageMultiplier(actor);
+  for (let index = 0; index < count; index += 1) {
+    const angle = base + (count > 1 ? (index / (count - 1) - 0.5) * lock.spread : 0);
+    game.bullets.push({
+      damage: weapon.damage * multiplier, coverDamage: weapon.coverDamage * multiplier, knockback: weapon.knockback,
+      radius: weapon.radius, owner: actor, team: actor.team, palette: actor.palette, boosted: multiplier > 1,
+      x, y, vx: Math.cos(angle) * weapon.speed, vy: Math.sin(angle) * weapon.speed,
+      range: lock.range * lock.reach, maxRange: lock.range * lock.reach,
+      kind: "rocket", homing: true, locked: true, age: 0, seekDelay: lock.seekDelay, seekCone: Math.PI,
+      turnRate: lock.turnRate, maxSpeed: lock.maxSpeed, acceleration: lock.acceleration, seekTarget: target
+    });
+  }
+  muzzleFlash(x, y, base, 1.4);
+  afterShot(actor);
+  actor.ammo = 0;
+  playSound(weapon.sound, actor);
+  if (isViewer(target)) playSound("lockOn");
+  if (isViewer(actor)) shakeScreen(5);
 }
 
 // Пулемёт Гатлинга: пока держишь огонь, стволы раскручиваются; отпустил или меняешь ленту — останавливаются.
@@ -583,8 +695,8 @@ function steerRocket(bullet, dt) {
     } else {
       const angle = Math.atan2(target.y - bullet.y, target.x - bullet.x);
       const diff = Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading));
-      // Цель ушла за спину ракеты — захват сорван
-      if (Math.abs(diff) > Math.PI * 0.6) bullet.seekTarget = null;
+      // Цель ушла за спину ракеты — захват сорван (кроме залпа по лазеру: тот разворачивается за целью)
+      if (Math.abs(diff) > Math.PI * 0.6 && !bullet.locked) bullet.seekTarget = null;
       else heading += Math.max(-bullet.turnRate * dt, Math.min(bullet.turnRate * dt, diff));
     }
   }

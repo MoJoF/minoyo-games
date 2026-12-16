@@ -135,7 +135,7 @@ Object.assign(WEAPONS, {
     description: TEXT.weapons["hornet.description"],
     damage: 1.6,
     coverDamage: 1,
-    magazine: 2,
+    magazine: 4, // было 2 (IDEAS, 16.12.2026)
     interval: 0.4,
     reload: 3,
     speed: 260,
@@ -149,6 +149,11 @@ Object.assign(WEAPONS, {
     seekCone: 0.7, // ±40°
     turnRate: 2.2,
     knockback: 8,
+    // Лазер наведения (только у игроков, js/combat.js updateLockOn): короткое нажатие — одна ракета при
+    // отпускании; держишь огонь дольше hold — ракет нет, включается лазер. Луч на враге time с — все оставшиеся ракеты уходят веером
+    // (spread) и наводятся на него сами, круто доворачивая (turnRate), за спину не теряют. Сбивают захват
+    // только дым, рывок и приманка.
+    lockOn: { hold: 0.3, time: 1.8, range: 650, spread: 1.2, seekDelay: 0.12, turnRate: 4.5, maxSpeed: 600, acceleration: 520, reach: 1.8 },
     sound: "rocketShot"
   },
   tesla: {
