@@ -4149,8 +4149,8 @@ if (NEW_FINALE) {
         type: "approach", musicOff: true, zone: { x: 1800, y: 1450, r: 200 }, look: { x: 1800, y: 1000, r: 110 }, from: CAST.gorn, lockText: TEXT["factory-6"]["hall.reset"],
         label: TEXT["factory-6"]["hall.zone"], chip: TEXT["factory-6"]["hall.chip"]
       },
-      // Тревога с самого начала; тема — обычная, пока не подъехали, у «Горна» музыка обрывается
-      fadeOut: "black", quietEnd: true, calmMusic: true, alarm: true
+      // Без тревоги (она — со второй сцены); тема — обычная, пока не подъехали, у «Горна» музыка обрывается
+      fadeOut: "black", quietEnd: true, calmMusic: true
     },
     // Туннель под заводом: убежать вниз от стены с измельчителем. У одного экрана — экран делится по игрокам
     {
