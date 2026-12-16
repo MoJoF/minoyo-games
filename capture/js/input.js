@@ -6,6 +6,7 @@ import { inSideView } from "./side.js";
 import { weaponOf } from "./weapons.js";
 import { screenToWorld } from "./render.js";
 import { pad, releasePad as releaseGamepad } from "./gamepad.js";
+import { STRIKE_ORDER } from "./support.js";
 
 const canvas = document.getElementById("battlefield");
 const moveZone = document.getElementById("moveZone");
@@ -17,12 +18,16 @@ const aimStick = document.getElementById("aimStick");
 const touchReloadButton = document.getElementById("touchReloadButton");
 const touchModuleButton = document.getElementById("touchModuleButton");
 const touchOrderButton = document.getElementById("touchOrderButton");
+const touchStrikeButton = document.getElementById("touchStrikeButton");
 const touchOrderMenu = document.getElementById("touchOrderMenu");
 
 // Приказы ботам (js/orders.js): клавиши 1–5 → приказ, Q/Й → кому
 const ORDER_KEYS = { 1: "follow", 2: "hold", 3: "attack", 4: "scout", 5: "free" };
 const PICK_KEYS = new Set(["q", "й"]);
 const ORDER_REACH = 600; // без мыши «В атаку» и «Разведка» — на столько вперёд по башне
+// Артудар (награда доп. задания, js/support.js): E/У; без мыши — на столько вперёд по башне
+const STRIKE_KEYS = new Set(["e", "у"]);
+const STRIKE_REACH = 380;
 
 const MOVE_KEYS = {
   w: [0, -1], ц: [0, -1], arrowup: [0, -1],
@@ -131,6 +136,7 @@ export function readControls() {
 
 export function orderPointAhead(actor, order) {
   if (order === "hold" || order === "follow" || order === "free") return { x: actor.x, y: actor.y };
+  if (order === STRIKE_ORDER) return { x: actor.x + actor.aimX * STRIKE_REACH, y: actor.y + actor.aimY * STRIKE_REACH };
   return { x: actor.x + actor.aimX * ORDER_REACH, y: actor.y + actor.aimY * ORDER_REACH };
 }
 
@@ -225,6 +231,8 @@ export function bindInput(nextHandlers) {
       if (!event.repeat) input.moduleRequested = true;
     } else if (ORDER_KEYS[key] && game.phase === "running" && !(game.modeDef && game.modeDef.id === "range")) {
       if (!event.repeat) input.orderRequested = ORDER_KEYS[key];
+    } else if (STRIKE_KEYS.has(key) && game.phase === "running" && game.mission && game.mission.strike) {
+      if (!event.repeat) input.orderRequested = STRIKE_ORDER;
     } else if (PICK_KEYS.has(key) && game.phase === "running" && !(game.modeDef && game.modeDef.id === "range")) {
       if (!event.repeat) input.orderPickRequested = true;
     } else if (key === "m" || key === "ь") {
@@ -299,6 +307,14 @@ export function bindInput(nextHandlers) {
   document.addEventListener("pointerdown", (event) => {
     if (!touchOrderMenu.hidden && !touchOrderMenu.contains(event.target) && event.target !== touchOrderButton) touchOrderMenu.hidden = true;
   }, true);
+
+  // 💥 — артудар впереди по башне (видна, только пока есть награда «Огневая поддержка»)
+  touchStrikeButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    handlers.onFirstGesture();
+    input.orderRequested = STRIKE_ORDER;
+  });
 
   touchModuleButton.addEventListener("pointerdown", (event) => {
     event.preventDefault();

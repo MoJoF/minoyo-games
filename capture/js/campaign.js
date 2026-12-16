@@ -9,7 +9,7 @@ import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js
 import { hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
-  createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
+  BOSS_WEAKEN_SCALE, WEAKEN_SCALE, createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
 } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { updateHelpDrones } from "./helpdrones.js";
@@ -26,6 +26,8 @@ import { settleOnGround, sideAt } from "./side.js";
 import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js";
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
 import { TEXT } from "./texts.js";
+import { makePatrol, patrolGoal } from "./patrol.js";
+import { grantStrike, resetStrike, strikeLeft, updateStrike } from "./support.js";
 
 const PROGRESS_KEY = "capture.campaign";
 const PLAYER_RESPAWN = 3;
@@ -177,6 +179,7 @@ let enemyCounter = 0;
 export function startMission(settings, missionId) {
   const def = MISSION_BY_ID[missionId] || MISSIONS[0];
   resetGameState();
+  resetStrike();
   enemyCounter = 0;
   const map = def.map;
   game.settings = settings;
@@ -306,8 +309,65 @@ const SIDE_API = {
   spawnEnemy: (spec) => spawnEnemy(spec),
   createStructure: (...args) => createStructure(...args),
   spawnAlly: spawnSideAlly,
-  scaledHealth: (health) => scaledHealth(health)
+  scaledHealth: (health) => scaledHealth(health),
+  weakenGarrison: () => weakenGarrison(game.mission),
+  weakenBoss: () => weakenBoss(game.mission),
+  sabotageWave: () => sabotageWave(game.mission),
+  grantStrike: () => grantStrike(game.mission)
 };
+
+// --- Награды доп. заданий, меняющие весь уровень ---
+const BOSS_TYPES_ALL = ["boss", "fort", "gorn", "sboy", "queen", "sleigh"];
+const isBossActor = (actor) => BOSS_TYPES_ALL.includes(actor.enemyType);
+
+// Броня меньше: и у тех, кто уже на поле, и у тех, кто появится позже (spawnEnemy)
+function shrinkArmor(actor, scale) {
+  actor.maxHealth = Math.max(1, actor.maxHealth * scale);
+  actor.health = Math.min(actor.maxHealth, actor.health * scale);
+  actor.renderHealth = actor.health;
+}
+
+// «weaken»: весь гарнизон (кроме боссов) — минус четверть брони
+function weakenGarrison(mission) {
+  if (mission.weaken) return;
+  mission.weaken = WEAKEN_SCALE;
+  for (const actor of game.actors) {
+    if (actor.team === 1 && actor.alive && actor.enemyType && !isBossActor(actor)) shrinkArmor(actor, WEAKEN_SCALE);
+  }
+}
+
+// «bossWeak»: босс уровня (уже вышел или ещё выйдет) — минус 30 % брони
+function weakenBoss(mission) {
+  if (mission.bossWeak) return;
+  mission.bossWeak = BOSS_WEAKEN_SCALE;
+  for (const actor of game.actors) if (actor.alive && isBossActor(actor)) shrinkArmor(actor, BOSS_WEAKEN_SCALE);
+}
+
+// «sabotage»: одна волна врага не придёт. Сначала — повторяющиеся подкрепления (больше не приходят),
+// иначе — самая большая из ещё не начавшихся (не ворота, не босс). Сообщения и чекпоинты волны остаются.
+// Возвращает, сколько машин не придёт (0 — срывать нечего).
+function sabotageWave(mission) {
+  const usable = (wave) => wave.enemies.length && !wave.gate && !wave.unlock && !wave.enemies.some((spec) => BOSS_TYPES_ALL.includes(spec.type));
+  const repeating = mission.waves.find((wave) => wave.every && usable(wave) && !(wave.limit && wave.count >= wave.limit));
+  if (repeating) {
+    const runs = repeating.limit ? repeating.limit - repeating.count : 1;
+    const count = Math.max(1, runs) * repeating.enemies.length;
+    if (repeating.started) repeating.limit = repeating.count; // следующие заходы не придут
+    else repeating.enemies = []; // ещё не начиналась — не придёт совсем
+    return count;
+  }
+  const pending = mission.waves.filter((wave) => !wave.started && usable(wave))
+    .sort((a, b) => b.enemies.length - a.enemies.length)[0];
+  if (!pending) return 0;
+  // Ждавшие этой волны на месте (stageWaves) уезжают с поля; сбитые заранее — не в счёт
+  const staged = pending.staged || [];
+  const count = pending.enemies.filter((spec, index) => !staged[index] || staged[index].alive).length;
+  const leaving = new Set(staged.filter(Boolean));
+  game.actors = game.actors.filter((actor) => !leaving.has(actor));
+  pending.staged = null;
+  pending.enemies = [];
+  return count;
+}
 
 function buildModeDef(def) {
   return {
@@ -396,6 +456,9 @@ function spawnEnemy(spec) {
     actor.radius = type.radius;
     actor.scale = type.radius / 20;
   }
+  // Награды доп. заданий: гарнизон или босс ослаблены (появившиеся позже — тоже)
+  const weaken = BOSS_TYPES_ALL.includes(spec.type) ? game.mission.bossWeak : game.mission.weaken;
+  if (weaken) shrinkArmor(actor, weaken);
   if (type.speed !== undefined) actor.baseSpeed = type.speed;
   if (type.turret) {
     actor.kind = type.snowman ? "snowman" : "turret";
@@ -526,6 +589,8 @@ function updateWaves(dt, mission) {
     if (wave.text) say(wave);
     const staged = wave.count === 1 && wave.staged;
     wave.actors = wave.enemies.map((spec, index) => staged && staged[index] ? wakeStaged(staged[index]) : spawnEnemy(spec));
+    // Гарнизон с начала миссии: часть охраны уходит в патруль (js/patrol.js)
+    if (wave.at === 0 && !mission.def.noPatrols) makePatrol(wave.actors);
     // Союзник посреди миссии (Гайка в DLC «Сбой»): появляется вместе с волной
     for (const spec of wave.allies || []) spawnSideAlly(spec);
   }
@@ -765,7 +830,7 @@ const OBJECTIVES = {
       chips() {
         return [
           { text: TEXT.campaign["chips.chips[0].text#6"](formatClock(spec.duration - mission.time)), color: "#fff6c8" },
-          { text: spec.depot.label + " " + Math.ceil(depot.health) + "/" + depot.maxHealth, color: PALETTE[0].color }
+          { text: spec.depot.label + " " + Math.ceil(depot.health) + "/" + Math.ceil(depot.maxHealth), color: PALETTE[0].color }
         ];
       },
       markers() {
@@ -796,7 +861,7 @@ const OBJECTIVES = {
       chips() {
         const progress = Math.round((truck.routeIndex - 1) / (spec.route.length - 1) * 100);
         return [
-          { text: spec.truck.label + " " + Math.ceil(truck.health) + "/" + truck.maxHealth, color: PALETTE[0].color },
+          { text: spec.truck.label + " " + Math.ceil(truck.health) + "/" + Math.ceil(truck.maxHealth), color: PALETTE[0].color },
           { text: truck.waiting === "escort" ? TEXT.campaign["chips.chips[1].text"] : truck.waiting === "danger" ? TEXT.campaign["chips.chips[1].text#2"] : truck.waiting === "press" ? TEXT.campaign["chips.chips[1].text#3"] : TEXT.campaign["chips.chips[1].text#4"](progress), color: "#fff6c8" }
         ];
       },
@@ -1034,7 +1099,7 @@ const OBJECTIVES = {
       chips() {
         const hunt = boss.hunt;
         return [
-          { text: boss.name + " " + Math.ceil(boss.health) + "/" + boss.maxHealth, color: PALETTE[1].color },
+          { text: boss.name + " " + Math.ceil(boss.health) + "/" + Math.ceil(boss.maxHealth), color: PALETTE[1].color },
           { text: hunt.running ? TEXT.campaign["chips.chips[1].text#7"] : TEXT.campaign["chips.chips[1].text#8"](hunt.hideout, spec.routes.length), color: "#fff6c8" }
         ];
       },
@@ -1097,7 +1162,7 @@ const OBJECTIVES = {
       },
       chips() {
         const boss = game.boss;
-        return boss ? [{ text: boss.name + " " + Math.ceil(boss.health) + "/" + boss.maxHealth, color: boss.palette.color }] : [];
+        return boss ? [{ text: boss.name + " " + Math.ceil(boss.health) + "/" + Math.ceil(boss.maxHealth), color: boss.palette.color }] : [];
       },
       markers() {
         const boss = game.boss;
@@ -2114,6 +2179,7 @@ function botGoal(actor) {
   const order = actor.order || { type: "hunt" };
   const carrier = game.flags[0] && game.flags[0].state === "carried" ? game.flags[0].carrier : null;
   if (carrier && order.type !== "guard") return { target: carrier, engage: true };
+  if (order.type === "patrol") return patrolGoal(actor);
 
   if (order.type === "guard") {
     const intruder = nearestTarget(actor, order.post, order.radius);
@@ -2176,6 +2242,7 @@ function updateMission(dt) {
     }
   }
   if (!mission.ending) updateWaves(dt, mission);
+  updateStrike();
   updateStorm(dt, mission);
   updateDawn(dt, mission);
   mission.objective.update(dt);
@@ -2350,6 +2417,9 @@ function hudChips() {
   if (!mission) return [];
   const hearts = "♥".repeat(Math.max(0, mission.lives)) + "♡".repeat(Math.max(0, mission.maxLives - mission.lives));
   const chips = [{ text: hearts, color: "#ff6b78", hearts: true }, ...mission.objective.chips(), ...sideChips(mission)];
+  // Огневая поддержка (награда доп. задания): готова или сколько ждать
+  const strike = strikeLeft();
+  if (strike !== null) chips.push({ text: strike > 0 ? TEXT.support.cooldown(Math.ceil(strike)) : TEXT.support.ready, color: strike > 0 ? "#8d9aa8" : "#ff9f43" });
   const star3 = mission.def.star3;
   chips.push({
     text: formatClock(mission.time) + (star3.type === "time" ? " · ★ " + formatClock(star3.value) : ""),

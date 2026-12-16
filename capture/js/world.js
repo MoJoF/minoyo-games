@@ -3,13 +3,21 @@ import { NAV_STEP } from "./config.js";
 import { game } from "./state.js";
 
 // Сетка-индекс препятствий: на больших лесных картах их сотни, а проверок — тысячи за кадр.
+// У карты с подземельем (js/layers.js) препятствия свои на каждом слое — и индекс у каждого слоя свой.
 const BUCKET = 100;
+const bucketsByLayer = new Map();
 let bucketVersion = -1;
 let bucketColumns = 0;
 let buckets = [];
 
 function obstacleBuckets() {
-  if (bucketVersion === game.obstacleVersion && buckets.length) return buckets;
+  const layer = game.activeLayer || 0;
+  const saved = bucketsByLayer.get(layer);
+  if (saved && saved.version === game.obstacleVersion && saved.obstacles === game.obstacles) {
+    buckets = saved.buckets;
+    bucketColumns = saved.columns;
+    return buckets;
+  }
   bucketVersion = game.obstacleVersion;
   bucketColumns = Math.ceil(game.map.width / BUCKET) + 1;
   const rows = Math.ceil(game.map.height / BUCKET) + 1;
@@ -23,6 +31,7 @@ function obstacleBuckets() {
       for (let column = left; column <= right; column += 1) buckets[row * bucketColumns + column].push(obstacle);
     }
   }
+  bucketsByLayer.set(layer, { version: bucketVersion, obstacles: game.obstacles, buckets, columns: bucketColumns });
   return buckets;
 }
 
@@ -115,14 +124,16 @@ export function moveBody(body, dx, dy, distance) {
 }
 
 // --- Поиск пути: сетка свободных клеток кэшируется, пока не сломали укрытие ---
-const navCache = new Map();
-let navVersion = -1;
+const navCaches = new Map(); // слой → { version, cache }
 
 function navGrid(radius) {
-  if (navVersion !== game.obstacleVersion) {
-    navCache.clear();
-    navVersion = game.obstacleVersion;
+  const layer = game.activeLayer || 0;
+  let entry = navCaches.get(layer);
+  if (!entry || entry.version !== game.obstacleVersion || entry.map !== game.map) {
+    entry = { version: game.obstacleVersion, map: game.map, cache: new Map() };
+    navCaches.set(layer, entry);
   }
+  const navCache = entry.cache;
   const key = Math.round(radius);
   let grid = navCache.get(key);
   if (!grid) {

@@ -168,7 +168,7 @@ function riverParts(river) {
 }
 
 // Лес: деревья растут везде, кроме полян (clear), дорог (roads), рек и места вокруг построек.
-function forestMap(spec) {
+export function forestMap(spec) {
   const {
     id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
     rocks = [], logs = [], pickups = [], points = [], density = 0.62, spacing = 92
@@ -179,6 +179,7 @@ function forestMap(spec) {
   const random = makeRandom(seed);
   const solids = [...walls, ...houses, ...covers, ...rocks, ...logs];
   const parts = rivers.map(riverParts);
+  const bridges = parts.flatMap((part) => part.bridges);
   const trees = [];
   for (let y = spacing / 2; y < height; y += spacing) {
     for (let x = spacing / 2; x < width; x += spacing) {
@@ -190,6 +191,8 @@ function forestMap(spec) {
       if (clear.some((zone) => Math.hypot(centerX - zone.x, centerY - zone.y) < zone.r + 24)) continue;
       if (roads.some((road) => distanceToPath(centerX, centerY, road.path) < road.width / 2 + 26)) continue;
       if (rivers.some((river) => distanceToPath(centerX, centerY, river.path) < river.width / 2 + 30)) continue;
+      // У моста — съезд с настила свободен
+      if (bridges.some((bridge) => Math.hypot(centerX - bridge.x, centerY - bridge.y) < bridge.length / 2 + 40)) continue;
       if (solids.some((rect) => centerX > rect.x - 48 && centerX < rect.x + rect.w + 48 &&
         centerY > rect.y - 48 && centerY < rect.y + rect.h + 48)) continue;
       trees.push({ x: centerX - size / 2, y: centerY - size / 2, w: size, h: size, kind: "tree", tone: random() });
@@ -356,7 +359,7 @@ const WINTER_THEME = {
 };
 
 // themeExtra — добавки к теме, например { night: true } («Зимовье»).
-function winterMap(spec, themeExtra = null) {
+export function winterMap(spec, themeExtra = null) {
   const {
     id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
     rocks = [], pickups = [], points = [], ice = [], drifts = [], density = 0.42, spacing = 100
@@ -531,7 +534,7 @@ const edgeOfForest = {
       { x: 2440, y: 1320, w: 80, h: 100 }, { x: 2720, y: 1320, w: 120, h: 70 }
     ],
     walls: [
-      { x: 3560, y: 1040, w: 24, h: 90 }, { x: 3560, y: 1270, w: 24, h: 90 },
+      { x: 3560, y: 1020, w: 24, h: 90 }, { x: 3574, y: 1284, w: 24, h: 90 },
       { x: 3820, y: 1060, w: 90, h: 24 }, { x: 3820, y: 1320, w: 90, h: 24 }
     ],
     covers: [
@@ -692,7 +695,7 @@ const convoy = {
       { x: 2420, y: 1530, w: 60, h: 24 }, { x: 2930, y: 1150, w: 60, h: 24 }, { x: 3050, y: 1340, w: 24, h: 60 },
       { x: 3560, y: 860, w: 60, h: 24 }, { x: 4050, y: 640, w: 24, h: 60 }
     ],
-    rocks: [{ x: 1450, y: 2250, w: 90, h: 80 }, { x: 2600, y: 1900, w: 100, h: 80 }, { x: 3600, y: 1100, w: 90, h: 80 }],
+    rocks: [{ x: 1550, y: 2250, w: 90, h: 80 }, { x: 2600, y: 1900, w: 100, h: 80 }, { x: 3600, y: 1100, w: 90, h: 80 }],
     pickups: [p(600, 1300), p(2700, 2200), p(3800, 1600), p(3000, 1250)]
   }),
   start: p(280, 2380),
@@ -763,7 +766,7 @@ const glades = {
       { x: 2820, y: 800, w: 60, h: 24 }, { x: 3000, y: 900, w: 24, h: 60 }, { x: 2780, y: 1000, w: 60, h: 24 },
       { x: 1880, y: 760, w: 24, h: 60 }, { x: 2480, y: 1360, w: 60, h: 24 }
     ],
-    rocks: [{ x: 1150, y: 1200, w: 100, h: 90 }, { x: 2050, y: 1900, w: 90, h: 90 }, { x: 3150, y: 1400, w: 90, h: 80 }],
+    rocks: [{ x: 1187, y: 1185, w: 100, h: 90 }, { x: 2090, y: 1900, w: 90, h: 90 }, { x: 3150, y: 1400, w: 90, h: 80 }],
     pickups: [p(600, 1600), p(2200, 2650), p(3200, 1800), p(1900, 850)],
     points: [{ id: "A", x: 900, y: 700 }, { id: "B", x: 1700, y: 2300 }, { id: "C", x: 2900, y: 900 }]
   }),
@@ -908,7 +911,7 @@ const dreadnought = {
     logs: [{ x: 680, y: 2080, w: 130, h: 30 }, { x: 1100, y: 1760, w: 30, h: 110 }],
     rocks: [
       { x: 1750, y: 600, w: 80, h: 80 }, { x: 2450, y: 600, w: 80, h: 80 },
-      { x: 1750, y: 1200, w: 80, h: 80 }, { x: 2450, y: 1250, w: 80, h: 80 }
+      { x: 1736, y: 1186, w: 80, h: 80 }, { x: 2450, y: 1250, w: 80, h: 80 }
     ],
     covers: [
       { x: 2110, y: 450, w: 60, h: 24 }, { x: 2110, y: 1450, w: 60, h: 24 }, { x: 1850, y: 920, w: 24, h: 60 },
@@ -979,7 +982,7 @@ const dustyRoad = {
       { x: 2400, y: 1320, w: 100, h: 90 }, { x: 2700, y: 1330, w: 120, h: 80 }
     ],
     walls: [
-      { x: 3560, y: 1040, w: 24, h: 90 }, { x: 3560, y: 1300, w: 24, h: 90 },
+      { x: 3560, y: 1040, w: 24, h: 90 }, { x: 3571, y: 1328, w: 24, h: 90 },
       { x: 3820, y: 1060, w: 90, h: 24 }, { x: 3820, y: 1340, w: 90, h: 24 }
     ],
     covers: [
@@ -1070,7 +1073,7 @@ const oreConvoy = {
       { x: 1100, y: 2000, w: 60, h: 24 }, { x: 1000, y: 700, w: 24, h: 60 }
     ],
     rocks: [{ x: 1150, y: 1550, w: 90, h: 80 }, { x: 3300, y: 1950, w: 90, h: 80 }, { x: 600, y: 750, w: 80, h: 80 }],
-    pickups: [p(1200, 1600), p(3300, 2100), p(2900, 700), p(800, 900)]
+    pickups: [p(1290, 1600), p(3300, 2100), p(2900, 700), p(800, 900)]
   }),
   start: p(500, 2200),
   objective: {
@@ -1209,7 +1212,7 @@ const deepMine = {
       { x: 2330, y: 2450, w: 24, h: 60 }, { x: 2560, y: 2640, w: 60, h: 24 }, { x: 1500, y: 2000, w: 24, h: 60 },
       { x: 1700, y: 1500, w: 60, h: 24 }
     ],
-    rocks: [{ x: 900, y: 2600, w: 90, h: 80 }, { x: 2900, y: 1100, w: 80, h: 80 }, { x: 1250, y: 1500, w: 80, h: 80 }],
+    rocks: [{ x: 927, y: 2665, w: 90, h: 80 }, { x: 2854, y: 989, w: 80, h: 80 }, { x: 1223, y: 1435, w: 80, h: 80 }],
     pickups: [p(1000, 2300), p(2900, 2000), p(1300, 500), p(3400, 2200)]
   }),
   start: p(300, 2700),
@@ -1278,13 +1281,13 @@ const windCanyon = {
       { width: 220, path: [p(2300, 1950), p(2700, 1750), p(3200, 1350), p(3700, 1150), p(4300, 1250)] },
       { width: 200, path: [p(3600, 2000), p(4000, 2200)] }
     ],
-    walls: [{ x: 3950, y: 500, w: 24, h: 70 }, { x: 4100, y: 760, w: 80, h: 24 }],
+    walls: [{ x: 3950, y: 500, w: 24, h: 70 }, { x: 4157, y: 817, w: 80, h: 24 }],
     covers: [
       { x: 760, y: 1700, w: 60, h: 24 }, { x: 1250, y: 1250, w: 24, h: 60 }, { x: 1700, y: 1400, w: 60, h: 24 },
       { x: 2350, y: 1300, w: 24, h: 60 }, { x: 2900, y: 1050, w: 60, h: 24 }, { x: 3400, y: 820, w: 24, h: 60 },
       { x: 3850, y: 900, w: 60, h: 24 }
     ],
-    rocks: [{ x: 1500, y: 1550, w: 80, h: 80 }, { x: 2700, y: 1150, w: 90, h: 80 }, { x: 3700, y: 900, w: 80, h: 80 }],
+    rocks: [{ x: 1500, y: 1550, w: 80, h: 80 }, { x: 2792, y: 1242, w: 90, h: 80 }, { x: 3700, y: 900, w: 80, h: 80 }],
     pickups: [p(1350, 1350), p(2400, 1450), p(3300, 900), p(600, 600)]
   }),
   start: p(280, 1780),
@@ -1408,7 +1411,7 @@ const pass = {
     ice: [{ x: 600, y: 700, rx: 260, ry: 160 }],
     houses: [{ x: 3800, y: 900, w: 100, h: 70 }, { x: 3820, y: 1230, w: 90, h: 80 }],
     walls: [
-      { x: 3420, y: 940, w: 24, h: 90 }, { x: 3420, y: 1170, w: 24, h: 90 }
+      { x: 3406, y: 926, w: 24, h: 90 }, { x: 3420, y: 1200, w: 24, h: 90 }
     ],
     covers: [
       { x: 1250, y: 1480, w: 60, h: 24 }, { x: 1380, y: 1700, w: 24, h: 60 }, { x: 1900, y: 1150, w: 60, h: 24 },
@@ -1416,7 +1419,7 @@ const pass = {
       { x: 3250, y: 1040, w: 24, h: 60 }, { x: 3250, y: 1220, w: 24, h: 60 }, { x: 3650, y: 1100, w: 24, h: 60 }
     ],
     rocks: [{ x: 1700, y: 1700, w: 80, h: 70 }, { x: 3300, y: 1700, w: 90, h: 80 }, { x: 2200, y: 300, w: 80, h: 80 }],
-    pickups: [p(1300, 1600), p(600, 700), p(2600, 1170), p(4200, 1050)]
+    pickups: [p(1300, 1600), p(600, 700), p(2600, 1130), p(4200, 1050)]
   }),
   start: p(250, 1900),
   allies: [{ x: 300, y: 2050, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.buryi }],
@@ -1606,12 +1609,12 @@ const northman = {
       { x: 900, y: 1700, rx: 380, ry: 240 }, { x: 2900, y: 2300, rx: 360, ry: 240 }, { x: 3500, y: 300, rx: 300, ry: 160 },
       { x: 1400, y: 500, rx: 300, ry: 200 }
     ],
-    houses: [{ x: 2350, y: 1520, w: 90, h: 70 }, { x: 2900, y: 480, w: 100, h: 70 }, { x: 3700, y: 2620, w: 120, h: 80 }],
+    houses: [{ x: 2190, y: 1430, w: 90, h: 70 }, { x: 2880, y: 400, w: 100, h: 70 }, { x: 3700, y: 2620, w: 120, h: 80 }],
     covers: [
       { x: 2200, y: 1640, w: 24, h: 60 }, { x: 2400, y: 1780, w: 60, h: 24 }, { x: 3100, y: 700, w: 24, h: 60 },
       { x: 2850, y: 700, w: 60, h: 24 }, { x: 3500, y: 2400, w: 60, h: 24 }, { x: 1600, y: 2150, w: 60, h: 24 }
     ],
-    rocks: [{ x: 1250, y: 2200, w: 80, h: 70 }, { x: 2650, y: 1100, w: 80, h: 80 }, { x: 3900, y: 1500, w: 80, h: 80 }],
+    rocks: [{ x: 1179, y: 2129, w: 80, h: 70 }, { x: 2730, y: 1100, w: 80, h: 80 }, { x: 3920, y: 1500, w: 80, h: 80 }],
     pickups: [p(800, 600), p(2300, 1700), p(3000, 600), p(3200, 1500)]
   }),
   start: p(400, 2600),
@@ -1679,10 +1682,10 @@ const poleAntennas = {
       { x: 1500, y: 1700, rx: 200, ry: 120 }, { x: 2600, y: 900, rx: 200, ry: 140 }
     ],
     walls: [
-      { x: 1700, y: 1350, w: 24, h: 120 }, { x: 2280, y: 1350, w: 24, h: 120 }, { x: 1700, y: 1750, w: 24, h: 120 },
+      { x: 1650, y: 1470, w: 24, h: 120 }, { x: 2238, y: 1308, w: 24, h: 120 }, { x: 1799, y: 1849, w: 24, h: 120 },
       { x: 2280, y: 1750, w: 24, h: 120 }, { x: 760, y: 760, w: 90, h: 24 }, { x: 3200, y: 950, w: 24, h: 90 }
     ],
-    houses: [{ x: 1930, y: 1520, w: 140, h: 100 }, { x: 2150, y: 450, w: 90, h: 70 }],
+    houses: [{ x: 2080, y: 1680, w: 140, h: 100 }, { x: 2150, y: 450, w: 90, h: 70 }],
     covers: [
       { x: 1500, y: 2000, w: 60, h: 24 }, { x: 1150, y: 1150, w: 24, h: 60 }, { x: 2050, y: 1100, w: 24, h: 60 },
       { x: 2600, y: 1400, w: 60, h: 24 }, { x: 1000, y: 2350, w: 60, h: 24 }, { x: 3000, y: 1150, w: 24, h: 60 }
@@ -1800,7 +1803,7 @@ const checkpoint = {
       { x: 3400, y: 1200, w: 110, h: 220, period: 4.2, offset: 2.8 }
     ],
     houses: [
-      { x: 2960, y: 930, w: 580, h: 250 }, { x: 2960, y: 1440, w: 580, h: 260 },
+      { x: 2960, y: 930, w: 500, h: 250 }, { x: 2960, y: 1440, w: 580, h: 260 },
       { x: 1560, y: 280, w: 380, h: 200 }, { x: 2100, y: 2050, w: 420, h: 220 },
       { x: 3920, y: 980, w: 170, h: 130 }, { x: 3920, y: 1490, w: 170, h: 130 }
     ],
@@ -1810,7 +1813,7 @@ const checkpoint = {
       { x: 3660, y: 0, w: 32, h: 1180 }, { x: 3660, y: 1420, w: 32, h: 1180 }
     ],
     pipes: [
-      { x: 1500, y: 600, w: 1000, h: 28 }, { x: 3020, y: 360, w: 28, h: 420 }, { x: 1440, y: 2300, w: 1100, h: 28 },
+      { x: 1500, y: 600, w: 1000, h: 28 }, { x: 3020, y: 360, w: 28, h: 320 }, { x: 1440, y: 2300, w: 1100, h: 28 },
       { x: 3100, y: 1980, w: 420, h: 28 }
     ],
     covers: [
@@ -1820,7 +1823,7 @@ const checkpoint = {
       { x: 2200, y: 740, w: 64, h: 24 }, { x: 2300, y: 1850, w: 64, h: 24 },
       { x: 3780, y: 1180, w: 24, h: 64 }, { x: 3780, y: 1360, w: 24, h: 64 }, { x: 4150, y: 1260, w: 24, h: 80 }
     ],
-    pickups: [p(1100, 1300), p(2000, 800), p(2000, 1900), p(3560, 900), p(4200, 1300)]
+    pickups: [p(1050, 1300), p(2000, 800), p(2000, 1900), p(3560, 900), p(4200, 1300)]
   }),
   start: p(250, 1300),
   allies: [{ x: 260, y: 1450, hull: "medium", weapon: "mortar", module: "shield", name: CAST.ezh }],
@@ -1893,9 +1896,9 @@ const adminBuilding = {
       // Двор заводоуправления: низкая стенка с проездами на север, восток и юго-запад
       { x: 1450, y: 1240, w: 250, h: 24 }, { x: 1900, y: 1240, w: 250, h: 24 },
       { x: 2126, y: 1240, w: 24, h: 170 }, { x: 2126, y: 1600, w: 24, h: 180 },
-      { x: 1650, y: 1756, w: 500, h: 24 }, { x: 1450, y: 1240, w: 24, h: 330 }
+      { x: 1720, y: 1756, w: 430, h: 24 }, { x: 1450, y: 1240, w: 24, h: 330 }
     ],
-    pipes: [{ x: 1000, y: 1000, w: 28, h: 600 }, { x: 2300, y: 2000, w: 500, h: 28 }, { x: 600, y: 2200, w: 500, h: 28 }],
+    pipes: [{ x: 1000, y: 1000, w: 28, h: 600 }, { x: 2300, y: 2000, w: 290, h: 28 }, { x: 600, y: 2200, w: 340, h: 28 }],
     covers: [
       { x: 1560, y: 1330, w: 24, h: 60 }, { x: 2010, y: 1330, w: 24, h: 60 }, { x: 1560, y: 1640, w: 60, h: 24 },
       { x: 1990, y: 1660, w: 60, h: 24 }, { x: 1750, y: 820, w: 60, h: 24 }, { x: 2400, y: 1420, w: 24, h: 60 },
@@ -1907,7 +1910,7 @@ const adminBuilding = {
   respawn: [p(1650, 1650), p(1950, 1650)],
   allies: [
     { x: 1950, y: 1650, hull: "medium", weapon: "mortar", module: "shield", name: CAST.ezh },
-    { x: 1600, y: 1350, hull: "light", weapon: "hornet", module: "dash", name: CAST.strizh }
+    { x: 1630, y: 1350, hull: "light", weapon: "hornet", module: "dash", name: CAST.strizh }
   ],
   objective: {
     type: "defend", duration: 180, victory: TEXT["factory-2"]["objective.victory"], lost: TEXT["factory-2"]["objective.lost"],
@@ -2065,7 +2068,7 @@ const slagChannels = {
       { x: 2800, y: 1900, w: 120, h: 200, period: 4.4, offset: 2.2 }
     ],
     houses: [
-      { x: 820, y: 640, w: 160, h: 90 }, { x: 1900, y: 2000, w: 140, h: 100 }, { x: 3130, y: 680, w: 160, h: 100 },
+      { x: 820, y: 640, w: 160, h: 90 }, { x: 2060, y: 1880, w: 140, h: 100 }, { x: 3130, y: 680, w: 160, h: 100 },
       { x: 300, y: 300, w: 300, h: 260 }, { x: 3400, y: 2300, w: 400, h: 400 }, { x: 2000, y: 300, w: 380, h: 260 }
     ],
     pipes: [
@@ -2151,7 +2154,7 @@ const pressHall = {
       { x: 3980, y: 0, w: 40, h: 1080 }, { x: 3980, y: 1320, w: 40, h: 1080 }
     ],
     houses: [
-      { x: 500, y: 300, w: 500, h: 300 }, { x: 500, y: 1600, w: 500, h: 400 }, { x: 1700, y: 1400, w: 220, h: 220 },
+      { x: 500, y: 300, w: 500, h: 300 }, { x: 500, y: 1600, w: 500, h: 400 }, { x: 1660, y: 1400, w: 220, h: 220 },
       { x: 2300, y: 1250, w: 800, h: 320 }, { x: 3500, y: 1450, w: 300, h: 250 }, { x: 4150, y: 400, w: 300, h: 500 },
       { x: 4150, y: 1500, w: 300, h: 500 }
     ],
@@ -2236,7 +2239,7 @@ const gornHall = {
       // Бетонные блоки в зале: шлак и очереди о них разбиваются
       { x: 1290, y: 700, w: 70, h: 70 }, { x: 2240, y: 700, w: 70, h: 70 }, { x: 1150, y: 1300, w: 70, h: 70 },
       { x: 2380, y: 1300, w: 70, h: 70 }, { x: 1520, y: 1700, w: 80, h: 60 }, { x: 2000, y: 1700, w: 80, h: 60 },
-      { x: 900, y: 1000, w: 60, h: 90 }, { x: 2640, y: 1000, w: 60, h: 90 }
+      { x: 900, y: 880, w: 60, h: 90 }, { x: 2640, y: 880, w: 60, h: 90 }
     ],
     houses: [
       // Сборочные цеха у начала лент
@@ -2704,7 +2707,7 @@ const bubenets = {
     drifts: [{ x: 500, y: 1250, rx: 260, ry: 380 }, { x: 2900, y: 1250, rx: 260, ry: 380 }],
     ice: [{ x: 1700, y: 1250, rx: 330, ry: 190 }],
     snowmen: [{ x: 1150, y: 2250 }, { x: 2250, y: 2250 }],
-    pickups: [p(600, 1600), p(2800, 1600), p(1700, 2100), p(1700, 450)]
+    pickups: [p(600, 1600), p(2800, 1600), p(1700, 2100), p(1700, 540)]
   }),
   start: p(1700, 2550),
   respawn: [p(1700, 2550)],
@@ -2736,14 +2739,14 @@ const SIDE_QUESTS = {
   ],
   "forest-2": [
     { id: "crates", type: "collect", title: TEXT["forest-2"]["side.crates.title"], done: TEXT["forest-2"]["side.crates.done"], item: "crate", itemLabel: TEXT["forest-2"]["side.crates.itemLabel"],
-      x: 800, y: 700, items: [p(800, 700), p(2600, 650), p(2500, 2300)], reward: "heal",
+      x: 800, y: 700, items: [p(800, 700), p(2600, 650), p(2500, 2300)], reward: "regen",
       hint: { at: 10, from: CAST.gaika, text: TEXT["forest-2"]["side.crates.hint.text"] } },
     { id: "ace", type: "ace", title: TEXT["forest-2"]["side.ace.title"], done: TEXT["forest-2"]["side.ace.done"], x: 2650, y: 1950,
-      base: "shotgun", name: TEXT["forest-2"]["side.ace.name"], health: 16, reward: "droneGunner",
+      base: "shotgun", name: TEXT["forest-2"]["side.ace.name"], health: 16, reward: "strike",
       hint: { at: 40, from: CAST.bor, text: TEXT["forest-2"]["side.ace.hint.text"] } }
   ],
   "forest-3": [
-    { id: "radio", type: "outpost", title: TEXT["forest-3"]["side.radio.title"], done: TEXT["forest-3"]["side.radio.done"], x: 800, y: 800, reward: "damage",
+    { id: "radio", type: "outpost", title: TEXT["forest-3"]["side.radio.title"], done: TEXT["forest-3"]["side.radio.done"], x: 800, y: 800, reward: "intel",
       hint: { at: 25, from: CAST.gaika, text: TEXT["forest-3"]["side.radio.hint.text"] },
       guards: [e("trooper", 680, 920), e("sniper", 960, 700), e("trooper", 940, 930)] },
     { id: "cache", type: "cache", title: TEXT["forest-3"]["side.cache.title"], done: TEXT["forest-3"]["side.cache.done"], x: 3700, y: 2300, reward: "life",
@@ -2752,10 +2755,10 @@ const SIDE_QUESTS = {
   ],
   "forest-4": [
     { id: "barrels", type: "collect", title: TEXT["forest-4"]["side.barrels.title"], done: TEXT["forest-4"]["side.barrels.done"], item: "barrel", itemLabel: TEXT["forest-4"]["side.barrels.itemLabel"],
-      x: 500, y: 1300, items: [p(500, 1300), p(2400, 2700), p(3300, 1700)], reward: "heal",
+      x: 500, y: 1300, items: [p(500, 1300), p(2400, 2700), p(3300, 1700)], reward: "regen",
       hint: { at: 15, from: CAST.gaika, text: TEXT["forest-4"]["side.barrels.hint.text"] } },
     { id: "ace", type: "ace", title: TEXT["forest-4"]["side.ace.title"], done: TEXT["forest-4"]["side.ace.done"], x: 2300, y: 300,
-      base: "ricochet", name: TEXT["forest-4"]["side.ace.name"], health: 14, reward: "droneGunner",
+      base: "ricochet", name: TEXT["forest-4"]["side.ace.name"], health: 14, reward: "strike",
       hint: { at: 50, from: CAST.ezh, text: TEXT["forest-4"]["side.ace.hint.text"] } }
   ],
   "forest-5": [
@@ -2763,7 +2766,7 @@ const SIDE_QUESTS = {
       name: TEXT["forest-5"]["side.filin.name"], hull: "heavy", weapon: "mortar", module: "shield", reward: "ally",
       hint: { at: 20, from: CAST.gaika, text: TEXT["forest-5"]["side.filin.hint.text"] },
       guards: [e("scout", 720, 790), e("shotgun", 480, 1020)] },
-    { id: "radio", type: "outpost", title: TEXT["forest-5"]["side.radio.title"], done: TEXT["forest-5"]["side.radio.done"], x: 2900, y: 2500, reward: "droneInterceptor",
+    { id: "radio", type: "outpost", title: TEXT["forest-5"]["side.radio.title"], done: TEXT["forest-5"]["side.radio.done"], x: 2900, y: 2500, reward: "intel",
       hint: { at: 60, from: CAST.bor, text: TEXT["forest-5"]["side.radio.hint.text"] },
       guards: [e("trooper", 2780, 2400), e("heavy", 3020, 2620), e("sniper", 3100, 2400)] }
   ],
@@ -2778,10 +2781,10 @@ const SIDE_QUESTS = {
   ],
   "desert-1": [
     { id: "water", type: "collect", title: TEXT["desert-1"]["side.water.title"], done: TEXT["desert-1"]["side.water.done"], item: "canister", itemLabel: TEXT["desert-1"]["side.water.itemLabel"],
-      x: 450, y: 1950, items: [p(450, 1950), p(2350, 2050), p(2250, 450)], reward: "heal",
+      x: 450, y: 1950, items: [p(450, 1950), p(2350, 2050), p(2250, 450)], reward: "regen",
       hint: { at: 15, from: CAST.gaika, text: TEXT["desert-1"]["side.water.hint.text"] } },
     { id: "ace", type: "ace", title: TEXT["desert-1"]["side.ace.title"], done: TEXT["desert-1"]["side.ace.done"], x: 3800, y: 2050,
-      base: "shotgun", name: TEXT["desert-1"]["side.ace.name"], health: 16, reward: "droneGunner",
+      base: "shotgun", name: TEXT["desert-1"]["side.ace.name"], health: 16, reward: "strike",
       hint: { at: 60, from: CAST.bor, text: TEXT["desert-1"]["side.ace.hint.text"] } }
   ],
   "desert-2": [
@@ -2789,7 +2792,7 @@ const SIDE_QUESTS = {
       name: TEXT["desert-2"]["side.varan.name"], hull: "light", weapon: "tweens", module: "dash", reward: "ally",
       hint: { at: 20, from: CAST.gaika, text: TEXT["desert-2"]["side.varan.hint.text"] },
       guards: [e("scout", 2220, 2320), e("shotgun", 2480, 2330)] },
-    { id: "radio", type: "outpost", title: TEXT["desert-2"]["side.radio.title"], done: TEXT["desert-2"]["side.radio.done"], x: 4000, y: 900, reward: "droneScout",
+    { id: "radio", type: "outpost", title: TEXT["desert-2"]["side.radio.title"], done: TEXT["desert-2"]["side.radio.done"], x: 4000, y: 900, reward: "intel",
       hint: { at: 45, from: CAST.bor, text: TEXT["desert-2"]["side.radio.hint.text"] },
       guards: [e("trooper", 3880, 1000), e("sniper", 4120, 800)] }
   ],
@@ -2798,7 +2801,7 @@ const SIDE_QUESTS = {
       hint: { at: 25, from: CAST.soyka, text: TEXT["desert-3"]["side.cache.hint.text"] },
       guards: [e("trooper", 2880, 1080), e("trooper", 3120, 1080)] },
     { id: "parts", type: "collect", title: TEXT["desert-3"]["side.parts.title"], done: TEXT["desert-3"]["side.parts.done"], item: "parts", itemLabel: TEXT["desert-3"]["side.parts.itemLabel"],
-      x: 450, y: 1100, items: [p(450, 1100), p(1150, 2650), p(3100, 2000)], reward: "heal",
+      x: 450, y: 1100, items: [p(450, 1100), p(1150, 2650), p(3100, 2000)], reward: "regen",
       hint: { at: 50, from: CAST.gaika, text: TEXT["desert-3"]["side.parts.hint.text"] } }
   ],
   "desert-4": [
@@ -2807,14 +2810,14 @@ const SIDE_QUESTS = {
       hint: { at: 20, from: CAST.ezh, text: TEXT["desert-4"]["side.tushkan.hint.text"] },
       guards: [e("scout", 820, 420), e("sniper", 600, 380)] },
     { id: "ace", type: "ace", title: TEXT["desert-4"]["side.ace.title"], done: TEXT["desert-4"]["side.ace.done"], x: 3500, y: 2100,
-      base: "mortar", name: TEXT["desert-4"]["side.ace.name"], health: 14, reward: "droneGunner",
+      base: "mortar", name: TEXT["desert-4"]["side.ace.name"], health: 14, reward: "strike",
       hint: { at: 55, from: CAST.strizh, text: TEXT["desert-4"]["side.ace.hint.text"] } }
   ],
   "desert-5": [
     { id: "cache", type: "cache", title: TEXT["desert-5"]["side.cache.title"], done: TEXT["desert-5"]["side.cache.done"], x: 800, y: 500, reward: "life",
       hint: { at: 15, from: CAST.soyka, text: TEXT["desert-5"]["side.cache.hint.text"] },
       guards: [e("trooper", 680, 580), e("sniper", 940, 420)] },
-    { id: "radio", type: "outpost", title: TEXT["desert-5"]["side.radio.title"], done: TEXT["desert-5"]["side.radio.done"], x: 3300, y: 2150, reward: "droneScout",
+    { id: "radio", type: "outpost", title: TEXT["desert-5"]["side.radio.title"], done: TEXT["desert-5"]["side.radio.done"], x: 3300, y: 2150, reward: "intel",
       hint: { at: 50, from: CAST.bor, text: TEXT["desert-5"]["side.radio.hint.text"] },
       guards: [e("trooper", 3180, 2060), e("heavy", 3420, 2250)] }
   ],
@@ -2838,10 +2841,10 @@ const SIDE_QUESTS = {
   ],
   "winter-2": [
     { id: "barrels", type: "collect", title: TEXT["winter-2"]["side.barrels.title"], done: TEXT["winter-2"]["side.barrels.done"], item: "barrel", itemLabel: TEXT["winter-2"]["side.barrels.itemLabel"],
-      x: 1700, y: 1800, items: [p(1700, 1800), p(2900, 1700), p(2300, 900)], reward: "heal",
+      x: 1700, y: 1800, items: [p(1700, 1800), p(2900, 1700), p(2300, 900)], reward: "regen",
       hint: { at: 12, from: CAST.buryi, text: TEXT["winter-2"]["side.barrels.hint.text"] } },
     { id: "ace", type: "ace", title: TEXT["winter-2"]["side.ace.title"], done: TEXT["winter-2"]["side.ace.done"], x: 1300, y: 2450,
-      base: "tesla", name: TEXT["winter-2"]["side.ace.name"], health: 16, reward: "droneGunner",
+      base: "tesla", name: TEXT["winter-2"]["side.ace.name"], health: 16, reward: "strike",
       hint: { at: 45, from: CAST.strizh, text: TEXT["winter-2"]["side.ace.hint.text"] } }
   ],
   "winter-3": [
@@ -2853,11 +2856,11 @@ const SIDE_QUESTS = {
       guards: [e("scout", 3000, 2600), e("trooper", 3200, 2580)] }
   ],
   "winter-4": [
-    { id: "radio", type: "outpost", title: TEXT["winter-4"]["side.radio.title"], done: TEXT["winter-4"]["side.radio.done"], x: 1300, y: 520, reward: "droneShield",
+    { id: "radio", type: "outpost", title: TEXT["winter-4"]["side.radio.title"], done: TEXT["winter-4"]["side.radio.done"], x: 1300, y: 520, reward: "intel",
       hint: { at: 30, from: CAST.gaika, text: TEXT["winter-4"]["side.radio.hint.text"] },
       guards: [e("trooper", 1200, 620), e("sniperIce", 1420, 420)] },
     { id: "parts", type: "collect", title: TEXT["winter-4"]["side.parts.title"], done: TEXT["winter-4"]["side.parts.done"], item: "parts", itemLabel: TEXT["winter-4"]["side.parts.itemLabel"],
-      x: 900, y: 1700, items: [p(900, 1700), p(3200, 1500), p(2900, 2300)], reward: "heal",
+      x: 900, y: 1700, items: [p(900, 1700), p(3200, 1500), p(2900, 2300)], reward: "regen",
       hint: { at: 60, from: CAST.gaika, text: TEXT["winter-4"]["side.parts.hint.text"] } }
   ],
   "winter-5": [
@@ -2866,7 +2869,7 @@ const SIDE_QUESTS = {
       hint: { at: 25, from: CAST.buryi, text: TEXT["winter-5"]["side.belka.hint.text"] },
       guards: [e("scout", 3380, 2550), e("trooper", 3620, 2550)] },
     { id: "ace", type: "ace", title: TEXT["winter-5"]["side.ace.title"], done: TEXT["winter-5"]["side.ace.done"], x: 3500, y: 420,
-      base: "heavy", name: TEXT["winter-5"]["side.ace.name"], health: 18, reward: "droneGunner",
+      base: "heavy", name: TEXT["winter-5"]["side.ace.name"], health: 18, reward: "strike",
       hint: { at: 70, from: CAST.bor, text: TEXT["winter-5"]["side.ace.hint.text"] } }
   ],
   "winter-6": [
@@ -2889,10 +2892,10 @@ const SIDE_QUESTS = {
   ],
   "factory-2": [
     { id: "ace", type: "ace", title: TEXT["factory-2"]["side.ace.title"], done: TEXT["factory-2"]["side.ace.done"], x: 3300, y: 2850,
-      base: "rammer", name: TEXT["factory-2"]["side.ace.name"], health: 16, reward: "droneGunner",
+      base: "rammer", name: TEXT["factory-2"]["side.ace.name"], health: 16, reward: "strike",
       hint: { at: 30, from: CAST.strizh, text: TEXT["factory-2"]["side.ace.hint.text"] } },
     { id: "gears", type: "collect", title: TEXT["factory-2"]["side.gears.title"], done: TEXT["factory-2"]["side.gears.done"], item: "parts", itemLabel: TEXT["factory-2"]["side.gears.itemLabel"],
-      x: 300, y: 300, items: [p(300, 300), p(3300, 250), p(300, 2850)], reward: "heal",
+      x: 300, y: 300, items: [p(300, 300), p(3300, 250), p(300, 2850)], reward: "regen",
       hint: { at: 15, from: CAST.gaika, text: TEXT["factory-2"]["side.gears.hint.text"] } }
   ],
   "factory-3": [
@@ -2900,7 +2903,7 @@ const SIDE_QUESTS = {
       name: TEXT["factory-3"]["side.sverchok.name"], hull: "medium", weapon: "tesla", module: "repair", reward: "ally",
       hint: { at: 20, from: CAST.strizh, text: TEXT["factory-3"]["side.sverchok.hint.text"] },
       guards: [e("scout", 950, 2350), e("trooper", 1250, 2350)] },
-    { id: "tower", type: "outpost", title: TEXT["factory-3"]["side.tower.title"], done: TEXT["factory-3"]["side.tower.done"], x: 3900, y: 400, label: TEXT["factory-3"]["side.tower.label"], reward: "droneShield",
+    { id: "tower", type: "outpost", title: TEXT["factory-3"]["side.tower.title"], done: TEXT["factory-3"]["side.tower.done"], x: 3900, y: 400, label: TEXT["factory-3"]["side.tower.label"], reward: "intel",
       hint: { at: 45, from: CAST.gaika, text: TEXT["factory-3"]["side.tower.hint.text"] },
       guards: [e("trooper", 3750, 500), e("mortar", 4050, 550)] }
   ],
@@ -2909,7 +2912,7 @@ const SIDE_QUESTS = {
       hint: { at: 25, from: CAST.ezh, text: TEXT["factory-4"]["side.cache.hint.text"] },
       guards: [e("trooper", 3650, 2850)] },
     { id: "ace", type: "ace", title: TEXT["factory-4"]["side.ace.title"], done: TEXT["factory-4"]["side.ace.done"], x: 3700, y: 300,
-      base: "gunner", name: TEXT["factory-4"]["side.ace.name"], health: 18, reward: "droneGunner",
+      base: "gunner", name: TEXT["factory-4"]["side.ace.name"], health: 18, reward: "strike",
       hint: { at: 60, from: CAST.bor, text: TEXT["factory-4"]["side.ace.hint.text"] } }
   ],
   "factory-5": [
@@ -2923,7 +2926,7 @@ const SIDE_QUESTS = {
   ],
   "glitch-1": [
     { id: "tools", type: "collect", title: TEXT["glitch-1"]["side.tools.title"], done: TEXT["glitch-1"]["side.tools.done"], item: "wrench", itemLabel: TEXT["glitch-1"]["side.tools.itemLabel"],
-      x: 700, y: 250, items: [p(700, 250), p(1600, 2250), p(3400, 250)], reward: "heal",
+      x: 700, y: 250, items: [p(700, 250), p(1600, 2250), p(3400, 250)], reward: "regen",
       hint: { at: 12, from: CAST.kronverk, text: TEXT["glitch-1"]["side.tools.hint.text"] } },
     { id: "cache", type: "cache", title: TEXT["glitch-1"]["side.cache.title"], done: TEXT["glitch-1"]["side.cache.done"], x: 3400, y: 2200, reward: "life",
       hint: { at: 40, from: CAST.kronverk, text: TEXT["glitch-1"]["side.cache.hint.text"] } }
@@ -2952,23 +2955,23 @@ const SIM_SIDE_QUESTS = {
   ],
   "glitch-2": [
     { id: "floppies", type: "collect", title: TEXT["glitch-2"]["side.floppies.title"], done: TEXT["glitch-2"]["side.floppies.done"], item: "floppy", itemLabel: TEXT["glitch-2"]["side.floppies.itemLabel"],
-      x: 2300, y: 3734, items: [p(2300, 3734), p(1500, 2534), p(1950, 2054)], reward: "heal",
+      x: 2300, y: 3734, items: [p(2300, 3734), p(1500, 2534), p(1950, 2054)], reward: "regen",
       hint: { at: 10, from: CAST.kronverk, text: TEXT["glitch-2"]["side.floppies.hint.text"] } },
     { id: "cache", type: "cache", title: TEXT["glitch-2"]["side.cache.title"], done: TEXT["glitch-2"]["side.cache.done"], x: 2300, y: 4334, reward: "life",
       hint: { at: 4, from: CAST.kronverk, text: TEXT["glitch-2"]["side.cache.hint.text"] },
       guards: [e("turret", 2050, 4334)] },
     { id: "ace", type: "ace", title: TEXT["glitch-2"]["side.ace.title"], done: TEXT["glitch-2"]["side.ace.done"], x: 1800, y: 1014,
-      base: "lancer", name: TEXT["glitch-2"]["side.ace.name"], health: 14, radius: 200, reward: "droneGunner",
+      base: "lancer", name: TEXT["glitch-2"]["side.ace.name"], health: 14, radius: 200, reward: "strike",
       hint: { at: 45, from: CAST.kronverk, text: TEXT["glitch-2"]["side.ace.hint.text"] } },
     { id: "drones", type: "bounty", title: TEXT["glitch-2"]["side.drones.title"], done: TEXT["glitch-2"]["side.drones.done"], enemies: ["drone"], count: 4, itemLabel: TEXT["glitch-2"]["side.drones.itemLabel"], reward: "droneInterceptor",
       hint: { at: 30, from: CAST.kronverk, text: TEXT["glitch-2"]["side.drones.hint.text"] } }
   ],
   "glitch-3": [
     { id: "switches", type: "sabotage", title: TEXT["glitch-3"]["side.switches.title"], done: TEXT["glitch-3"]["side.switches.done"], label: TEXT["glitch-3"]["side.switches.label"], style: "ammo",
-      targets: [p(1500, 1380), p(1850, 1380)], reward: "damage",
+      targets: [p(1500, 1380), p(1850, 1380)], reward: "sabotage",
       hint: { at: 2, from: CAST.kronverk, text: TEXT["glitch-3"]["side.switches.hint.text"] } },
     { id: "floppies", type: "collect", title: TEXT["glitch-3"]["side.floppies.title"], done: TEXT["glitch-3"]["side.floppies.done"], item: "floppy", itemLabel: TEXT["glitch-3"]["side.floppies.itemLabel"],
-      x: 1000, y: 1100, items: [p(1000, 1100), p(3400, 1034), p(5300, 650)], reward: "heal",
+      x: 1000, y: 1100, items: [p(1000, 1100), p(3400, 1034), p(5300, 650)], reward: "regen",
       hint: { at: 5, from: CAST.kronverk, text: TEXT["glitch-3"]["side.floppies.hint.text"] } },
     { id: "vintik", type: "rescue", title: TEXT["glitch-3"]["side.vintik.title"], done: TEXT["glitch-3"]["side.vintik.done"], x: 5100, y: 1380,
       name: TEXT["glitch-3"]["side.vintik.name"], hull: "light", weapon: "scatter", module: "dash", palette: 3, reward: "ally",
@@ -2978,7 +2981,7 @@ const SIM_SIDE_QUESTS = {
   ],
   "glitch-4": [
     { id: "tools", type: "collect", title: TEXT["glitch-4"]["side.tools.title"], done: TEXT["glitch-4"]["side.tools.done"], item: "wrench", itemLabel: TEXT["glitch-4"]["side.tools.itemLabel"],
-      x: 250, y: 1550, items: [p(250, 1550), p(1230, 700), p(3500, 1100)], reward: "heal",
+      x: 250, y: 1550, items: [p(250, 1550), p(1230, 700), p(3500, 1100)], reward: "regen",
       hint: { at: 10, from: CAST.gaika, text: TEXT["glitch-4"]["side.tools.hint.text"] } },
     { id: "chair", type: "hold", title: TEXT["glitch-4"]["side.chair.title"], done: TEXT["glitch-4"]["side.chair.done"], label: TEXT["glitch-4"]["side.chair.label"], x: 450, y: 450, r: 110, time: 8, reward: "life",
       hint: { at: 40, from: CAST.gaika, text: TEXT["glitch-4"]["side.chair.hint.text"] } },
@@ -2991,36 +2994,36 @@ const SIM_SIDE_QUESTS = {
   ],
   "glitch-5": [
     { id: "floppies", type: "collect", title: TEXT["glitch-5"]["side.floppies.title"], done: TEXT["glitch-5"]["side.floppies.done"], item: "floppy", itemLabel: TEXT["glitch-5"]["side.floppies.itemLabel"],
-      x: 300, y: 950, items: [p(300, 950), p(2250, 874), p(5100, 474)], reward: "heal",
+      x: 300, y: 950, items: [p(300, 950), p(2250, 874), p(5100, 474)], reward: "regen",
       hint: { at: 6, from: CAST.gaika, text: TEXT["glitch-5"]["side.floppies.hint.text"] } },
     { id: "cache", type: "cache", title: TEXT["glitch-5"]["side.cache.title"], done: TEXT["glitch-5"]["side.cache.done"], x: 3400, y: 950, reward: "life",
       hint: { at: 40, from: CAST.gaika, text: TEXT["glitch-5"]["side.cache.hint.text"] } },
     { id: "ace", type: "ace", title: TEXT["glitch-5"]["side.ace.title"], done: TEXT["glitch-5"]["side.ace.done"], x: 700, y: 250,
-      base: "trickster", name: TEXT["glitch-5"]["side.ace.name"], health: 14, radius: 300, reward: "droneGunner",
+      base: "trickster", name: TEXT["glitch-5"]["side.ace.name"], health: 14, radius: 300, reward: "strike",
       hint: { at: 3, from: CAST.gaika, text: TEXT["glitch-5"]["side.ace.hint.text"] } },
     { id: "drones", type: "bounty", title: TEXT["glitch-5"]["side.drones.title"], done: TEXT["glitch-5"]["side.drones.done"], enemies: ["drone"], count: 4, itemLabel: TEXT["glitch-5"]["side.drones.itemLabel"], reward: "droneShield",
       hint: { at: 20, from: CAST.kronverk, text: TEXT["glitch-5"]["side.drones.hint.text"] } }
   ],
   "glitch-6": [
     { id: "nodes", type: "sabotage", title: TEXT["glitch-6"]["side.nodes.title"], done: TEXT["glitch-6"]["side.nodes.done"], label: TEXT["glitch-6"]["side.nodes.label"], style: "ammo",
-      targets: [p(330, 520), p(2870, 520)], reward: "damage",
+      targets: [p(330, 520), p(2870, 520)], reward: "sabotage",
       hint: { at: 10, from: CAST.gaika, text: TEXT["glitch-6"]["side.nodes.hint.text"] } },
     { id: "heavies", type: "bounty", title: TEXT["glitch-6"]["side.heavies.title"], done: TEXT["glitch-6"]["side.heavies.done"], enemies: ["heavy"], count: 2, itemLabel: TEXT["glitch-6"]["side.heavies.itemLabel"], reward: "droneShield",
       hint: { at: 62, from: CAST.kronverk, text: TEXT["glitch-6"]["side.heavies.hint.text"] } },
     { id: "patches", type: "collect", title: TEXT["glitch-6"]["side.patches.title"], done: TEXT["glitch-6"]["side.patches.done"], item: "floppy", itemLabel: TEXT["glitch-6"]["side.patches.itemLabel"],
-      x: 1000, y: 300, items: [p(1000, 300), p(2200, 2100), p(2800, 1300)], reward: "heal",
+      x: 1000, y: 300, items: [p(1000, 300), p(2200, 2100), p(2800, 1300)], reward: "regen",
       hint: { at: 20, from: CAST.gaika, text: TEXT["glitch-6"]["side.patches.hint.text"] } },
     { id: "backup", type: "hold", title: TEXT["glitch-6"]["side.backup.title"], done: TEXT["glitch-6"]["side.backup.done"], label: TEXT["glitch-6"]["side.backup.label"], x: 600, y: 1200, r: 120, time: 8, reward: "life",
       hint: { at: 35, from: CAST.gaika, text: TEXT["glitch-6"]["side.backup.hint.text"] } }
   ],
   "glitch-7": [
     { id: "shards", type: "collect", title: TEXT["glitch-7"]["side.shards.title"], done: TEXT["glitch-7"]["side.shards.done"], item: "floppy", itemLabel: TEXT["glitch-7"]["side.shards.itemLabel"],
-      x: 400, y: 1384, items: [p(400, 1384), p(2000, 1244), p(1400, 964)], reward: "heal",
+      x: 400, y: 1384, items: [p(400, 1384), p(2000, 1244), p(1400, 964)], reward: "regen",
       hint: { at: 10, from: CAST.gaika, text: TEXT["glitch-7"]["side.shards.hint.text"] } },
     { id: "cache", type: "cache", title: TEXT["glitch-7"]["side.cache.title"], done: TEXT["glitch-7"]["side.cache.done"], x: 150, y: 1534, reward: "life",
       hint: { at: 25, from: CAST.kronverk, text: TEXT["glitch-7"]["side.cache.hint.text"] } },
     { id: "ace", type: "ace", title: TEXT["glitch-7"]["side.ace.title"], done: TEXT["glitch-7"]["side.ace.done"], x: 2600, y: 300,
-      base: "trickster", name: TEXT["glitch-7"]["side.ace.name"], health: 16, radius: 400, reward: "droneGunner",
+      base: "trickster", name: TEXT["glitch-7"]["side.ace.name"], health: 16, radius: 400, reward: "strike",
       hint: { at: 15, from: CAST.gaika, text: TEXT["glitch-7"]["side.ace.hint.text"] } },
     { id: "drones", type: "bounty", title: TEXT["glitch-7"]["side.drones.title"], done: TEXT["glitch-7"]["side.drones.done"], enemies: ["drone"], count: 4, itemLabel: TEXT["glitch-7"]["side.drones.itemLabel"], reward: "droneInterceptor",
       hint: { at: 40, from: CAST.kronverk, text: TEXT["glitch-7"]["side.drones.hint.text"] } }
@@ -3031,21 +3034,21 @@ const SIM_SIDE_QUESTS = {
 // Новые виды: hold (удержать место), bounty (охота за наградой — без места на карте), sabotage (взорвать постройки).
 const MORE_SIDE_QUESTS = {
   "forest-1": [
-    { id: "tower", type: "hold", title: TEXT["forest-1"]["side.tower.title"], done: TEXT["forest-1"]["side.tower.done"], label: TEXT["forest-1"]["side.tower.label"], x: 420, y: 220, r: 120, time: 10, reward: "heal",
+    { id: "tower", type: "hold", title: TEXT["forest-1"]["side.tower.title"], done: TEXT["forest-1"]["side.tower.done"], label: TEXT["forest-1"]["side.tower.label"], x: 420, y: 220, r: 120, time: 10, reward: "regen",
       hint: { at: 95, from: CAST.bor, text: TEXT["forest-1"]["side.tower.hint.text"] },
       guards: [e("scout", 600, 260), e("trooper", 420, 420)] },
-    { id: "scouts", type: "bounty", title: TEXT["forest-1"]["side.scouts.title"], done: TEXT["forest-1"]["side.scouts.done"], enemies: ["scout"], count: 6, itemLabel: TEXT["forest-1"]["side.scouts.itemLabel"], reward: "radar",
+    { id: "scouts", type: "bounty", title: TEXT["forest-1"]["side.scouts.title"], done: TEXT["forest-1"]["side.scouts.done"], enemies: ["scout"], count: 6, itemLabel: TEXT["forest-1"]["side.scouts.itemLabel"], reward: "weaken",
       hint: { at: 35, from: CAST.gaika, text: TEXT["forest-1"]["side.scouts.hint.text"] } }
   ],
   "forest-2": [
-    { id: "fuel", type: "sabotage", title: TEXT["forest-2"]["side.fuel.title"], done: TEXT["forest-2"]["side.fuel.done"], label: TEXT["forest-2"]["side.fuel.label"], targets: [p(470, 2600), p(640, 2650)], reward: "radar",
+    { id: "fuel", type: "sabotage", title: TEXT["forest-2"]["side.fuel.title"], done: TEXT["forest-2"]["side.fuel.done"], label: TEXT["forest-2"]["side.fuel.label"], targets: [p(470, 2600), p(640, 2650)], reward: "sabotage",
       hint: { at: 80, from: CAST.gaika, text: TEXT["forest-2"]["side.fuel.hint.text"] },
       guards: [e("trooper", 560, 2480), e("scout", 760, 2560)] },
     { id: "heavies", type: "bounty", title: TEXT["forest-2"]["side.heavies.title"], done: TEXT["forest-2"]["side.heavies.done"], enemies: ["heavy"], count: 3, itemLabel: TEXT["forest-2"]["side.heavies.itemLabel"], reward: "droneShield",
       hint: { at: 30, from: CAST.bor, text: TEXT["forest-2"]["side.heavies.hint.text"] } }
   ],
   "forest-3": [
-    { id: "fork", type: "hold", title: TEXT["forest-3"]["side.fork.title"], done: TEXT["forest-3"]["side.fork.done"], label: TEXT["forest-3"]["side.fork.label"], x: 2660, y: 2620, r: 120, time: 10, reward: "radar",
+    { id: "fork", type: "hold", title: TEXT["forest-3"]["side.fork.title"], done: TEXT["forest-3"]["side.fork.done"], label: TEXT["forest-3"]["side.fork.label"], x: 2660, y: 2620, r: 120, time: 10, reward: "intel",
       hint: { at: 90, from: CAST.gaika, text: TEXT["forest-3"]["side.fork.hint.text"] },
       guards: [e("trooper", 2500, 2560), e("shotgun", 2820, 2560)] },
     { id: "troopers", type: "bounty", title: TEXT["forest-3"]["side.troopers.title"], done: TEXT["forest-3"]["side.troopers.done"], enemies: ["trooper"], count: 8, itemLabel: TEXT["forest-3"]["side.troopers.itemLabel"], reward: "droneMedic",
@@ -3053,35 +3056,35 @@ const MORE_SIDE_QUESTS = {
   ],
   "forest-4": [
     { id: "ammo", type: "sabotage", title: TEXT["forest-4"]["side.ammo.title"], done: TEXT["forest-4"]["side.ammo.done"], label: TEXT["forest-4"]["side.ammo.label"], style: "ammo", itemLabel: TEXT["forest-4"]["side.ammo.itemLabel"],
-      targets: [p(1320, 1460), p(1460, 1470), p(1390, 1580)], reward: "damage",
+      targets: [p(1320, 1460), p(1460, 1470), p(1390, 1580)], reward: "sabotage",
       hint: { at: 70, from: CAST.ezh, text: TEXT["forest-4"]["side.ammo.hint.text"] },
       guards: [e("trooper", 1250, 1350), e("tesla", 1550, 1600)] },
-    { id: "snipers", type: "bounty", title: TEXT["forest-4"]["side.snipers.title"], done: TEXT["forest-4"]["side.snipers.done"], enemies: ["sniper"], count: 2, itemLabel: TEXT["forest-4"]["side.snipers.itemLabel"], reward: "radar",
+    { id: "snipers", type: "bounty", title: TEXT["forest-4"]["side.snipers.title"], done: TEXT["forest-4"]["side.snipers.done"], enemies: ["sniper"], count: 2, itemLabel: TEXT["forest-4"]["side.snipers.itemLabel"], reward: "weaken",
       hint: { at: 30, from: CAST.strizh, text: TEXT["forest-4"]["side.snipers.hint.text"] } }
   ],
   "forest-5": [
     { id: "mill", type: "hold", title: TEXT["forest-5"]["side.mill.title"], done: TEXT["forest-5"]["side.mill.done"], label: TEXT["forest-5"]["side.mill.label"], x: 260, y: 1940, r: 120, time: 10, reward: "droneMedic",
       hint: { at: 90, from: CAST.gaika, text: TEXT["forest-5"]["side.mill.hint.text"] },
       guards: [e("scout", 420, 1850), e("trooper", 300, 2120)] },
-    { id: "turrets", type: "bounty", title: TEXT["forest-5"]["side.turrets.title"], done: TEXT["forest-5"]["side.turrets.done"], enemies: ["turret"], count: 3, itemLabel: TEXT["forest-5"]["side.turrets.itemLabel"], reward: "radar",
+    { id: "turrets", type: "bounty", title: TEXT["forest-5"]["side.turrets.title"], done: TEXT["forest-5"]["side.turrets.done"], enemies: ["turret"], count: 3, itemLabel: TEXT["forest-5"]["side.turrets.itemLabel"], reward: "weaken",
       hint: { at: 30, from: CAST.ezh, text: TEXT["forest-5"]["side.turrets.hint.text"] } }
   ],
   "forest-6": [
-    { id: "fuel", type: "sabotage", title: TEXT["forest-6"]["side.fuel.title"], done: TEXT["forest-6"]["side.fuel.done"], label: TEXT["forest-6"]["side.fuel.label"], targets: [p(2840, 1230), p(2870, 1400)], reward: "droneGunner",
+    { id: "fuel", type: "sabotage", title: TEXT["forest-6"]["side.fuel.title"], done: TEXT["forest-6"]["side.fuel.done"], label: TEXT["forest-6"]["side.fuel.label"], targets: [p(2840, 1230), p(2870, 1400)], reward: "bossWeak",
       hint: { at: 40, from: CAST.gaika, text: TEXT["forest-6"]["side.fuel.hint.text"] },
       guards: [e("trooper", 2700, 1300), e("torcher", 2750, 1480)] },
     { id: "camp", type: "bounty", title: TEXT["forest-6"]["side.camp.title"], done: TEXT["forest-6"]["side.camp.done"], enemies: ["torcher", "scout", "trooper"], count: 6, itemLabel: TEXT["forest-6"]["side.camp.itemLabel"], reward: "droneInterceptor",
       hint: { at: 20, from: CAST.bor, text: TEXT["forest-6"]["side.camp.hint.text"] } }
   ],
   "desert-1": [
-    { id: "well", type: "hold", title: TEXT["desert-1"]["side.well.title"], done: TEXT["desert-1"]["side.well.done"], label: TEXT["desert-1"]["side.well.label"], x: 260, y: 260, r: 120, time: 10, reward: "radar",
+    { id: "well", type: "hold", title: TEXT["desert-1"]["side.well.title"], done: TEXT["desert-1"]["side.well.done"], label: TEXT["desert-1"]["side.well.label"], x: 260, y: 260, r: 120, time: 10, reward: "intel",
       hint: { at: 90, from: CAST.soyka, text: TEXT["desert-1"]["side.well.hint.text"] },
       guards: [e("scout", 450, 300), e("shotgun", 300, 460)] },
     { id: "turrets", type: "bounty", title: TEXT["desert-1"]["side.turrets.title"], done: TEXT["desert-1"]["side.turrets.done"], enemies: ["turret"], count: 3, itemLabel: TEXT["desert-1"]["side.turrets.itemLabel"], reward: "droneShield",
       hint: { at: 30, from: CAST.gaika, text: TEXT["desert-1"]["side.turrets.hint.text"] } }
   ],
   "desert-2": [
-    { id: "fuel", type: "sabotage", title: TEXT["desert-2"]["side.fuel.title"], done: TEXT["desert-2"]["side.fuel.done"], label: TEXT["desert-2"]["side.fuel.label"], targets: [p(2980, 230), p(3150, 260)], reward: "droneMedic",
+    { id: "fuel", type: "sabotage", title: TEXT["desert-2"]["side.fuel.title"], done: TEXT["desert-2"]["side.fuel.done"], label: TEXT["desert-2"]["side.fuel.label"], targets: [p(2980, 230), p(3150, 260)], reward: "sabotage",
       hint: { at: 70, from: CAST.gaika, text: TEXT["desert-2"]["side.fuel.hint.text"] },
       guards: [e("trooper", 3060, 400), e("scout", 2850, 350)] },
     { id: "howitzers", type: "bounty", title: TEXT["desert-2"]["side.howitzers.title"], done: TEXT["desert-2"]["side.howitzers.done"], enemies: ["howitzer"], count: 2, itemLabel: TEXT["desert-2"]["side.howitzers.itemLabel"], reward: "life",
@@ -3091,12 +3094,12 @@ const MORE_SIDE_QUESTS = {
     { id: "tower", type: "hold", title: TEXT["desert-3"]["side.tower.title"], done: TEXT["desert-3"]["side.tower.done"], label: TEXT["desert-3"]["side.tower.label"], x: 260, y: 260, r: 120, time: 10, reward: "droneGunner",
       hint: { at: 100, from: CAST.soyka, text: TEXT["desert-3"]["side.tower.hint.text"] },
       guards: [e("trooper", 450, 260), e("scout", 260, 450)] },
-    { id: "troopers", type: "bounty", title: TEXT["desert-3"]["side.troopers.title"], done: TEXT["desert-3"]["side.troopers.done"], enemies: ["trooper"], count: 8, itemLabel: TEXT["desert-3"]["side.troopers.itemLabel"], reward: "radar",
+    { id: "troopers", type: "bounty", title: TEXT["desert-3"]["side.troopers.title"], done: TEXT["desert-3"]["side.troopers.done"], enemies: ["trooper"], count: 8, itemLabel: TEXT["desert-3"]["side.troopers.itemLabel"], reward: "weaken",
       hint: { at: 30, from: CAST.gaika, text: TEXT["desert-3"]["side.troopers.hint.text"] } }
   ],
   "desert-4": [
     { id: "powder", type: "sabotage", title: TEXT["desert-4"]["side.powder.title"], done: TEXT["desert-4"]["side.powder.done"], label: TEXT["desert-4"]["side.powder.label"], style: "ammo", itemLabel: TEXT["desert-4"]["side.powder.itemLabel"],
-      targets: [p(1260, 2820), p(1400, 2840), p(1330, 2930)], reward: "damage",
+      targets: [p(1260, 2820), p(1400, 2840), p(1330, 2930)], reward: "sabotage",
       hint: { at: 80, from: CAST.ezh, text: TEXT["desert-4"]["side.powder.hint.text"] },
       guards: [e("trooper", 1200, 2700), e("shotgun", 1480, 2720)] },
     { id: "howitzers", type: "bounty", title: TEXT["desert-4"]["side.howitzers.title"], done: TEXT["desert-4"]["side.howitzers.done"], enemies: ["howitzer"], count: 3, itemLabel: TEXT["desert-4"]["side.howitzers.itemLabel"], reward: "droneInterceptor",
@@ -3106,11 +3109,11 @@ const MORE_SIDE_QUESTS = {
     { id: "beacon", type: "hold", title: TEXT["desert-5"]["side.beacon.title"], done: TEXT["desert-5"]["side.beacon.done"], label: TEXT["desert-5"]["side.beacon.label"], x: 4200, y: 1900, r: 120, time: 10, reward: "droneMedic",
       hint: { at: 90, from: CAST.soyka, text: TEXT["desert-5"]["side.beacon.hint.text"] },
       guards: [e("trooper", 4050, 1850), e("torcher", 4150, 2100)] },
-    { id: "fast", type: "bounty", title: TEXT["desert-5"]["side.fast.title"], done: TEXT["desert-5"]["side.fast.done"], enemies: ["scout", "torcher"], count: 5, itemLabel: TEXT["desert-5"]["side.fast.itemLabel"], reward: "radar",
+    { id: "fast", type: "bounty", title: TEXT["desert-5"]["side.fast.title"], done: TEXT["desert-5"]["side.fast.done"], enemies: ["scout", "torcher"], count: 5, itemLabel: TEXT["desert-5"]["side.fast.itemLabel"], reward: "weaken",
       hint: { at: 30, from: CAST.gaika, text: TEXT["desert-5"]["side.fast.hint.text"] } }
   ],
   "desert-6": [
-    { id: "fuel", type: "sabotage", title: TEXT["desert-6"]["side.fuel.title"], done: TEXT["desert-6"]["side.fuel.done"], label: TEXT["desert-6"]["side.fuel.label"], targets: [p(3200, 560), p(3240, 720)], reward: "droneInterceptor",
+    { id: "fuel", type: "sabotage", title: TEXT["desert-6"]["side.fuel.title"], done: TEXT["desert-6"]["side.fuel.done"], label: TEXT["desert-6"]["side.fuel.label"], targets: [p(3200, 560), p(3240, 720)], reward: "bossWeak",
       hint: { at: 25, from: CAST.gaika, text: TEXT["desert-6"]["side.fuel.hint.text"] },
       guards: [e("trooper", 3050, 650), e("scout", 3100, 820)] },
     { id: "support", type: "bounty", title: TEXT["desert-6"]["side.support.title"], done: TEXT["desert-6"]["side.support.done"], enemies: ["scout", "trooper", "torcher", "heavy"], count: 8, itemLabel: TEXT["desert-6"]["side.support.itemLabel"], reward: "droneMedic",
@@ -3120,14 +3123,14 @@ const MORE_SIDE_QUESTS = {
     { id: "meteo", type: "hold", title: TEXT["winter-1"]["side.meteo.title"], done: TEXT["winter-1"]["side.meteo.done"], label: TEXT["winter-1"]["side.meteo.label"], x: 3950, y: 2200, r: 120, time: 10, reward: "droneMedic",
       hint: { at: 80, from: CAST.buryi, text: TEXT["winter-1"]["side.meteo.hint.text"] },
       guards: [e("trooper", 3800, 2150), e("drone", 4100, 2000)] },
-    { id: "drones", type: "bounty", title: TEXT["winter-1"]["side.drones.title"], done: TEXT["winter-1"]["side.drones.done"], enemies: ["drone"], count: 6, itemLabel: TEXT["winter-1"]["side.drones.itemLabel"], reward: "radar",
+    { id: "drones", type: "bounty", title: TEXT["winter-1"]["side.drones.title"], done: TEXT["winter-1"]["side.drones.done"], enemies: ["drone"], count: 6, itemLabel: TEXT["winter-1"]["side.drones.itemLabel"], reward: "weaken",
       hint: { at: 25, from: CAST.gaika, text: TEXT["winter-1"]["side.drones.hint.text"] } }
   ],
   "winter-2": [
-    { id: "fuel", type: "sabotage", title: TEXT["winter-2"]["side.fuel.title"], done: TEXT["winter-2"]["side.fuel.done"], label: TEXT["winter-2"]["side.fuel.label"], targets: [p(380, 230), p(540, 250)], reward: "droneShield",
+    { id: "fuel", type: "sabotage", title: TEXT["winter-2"]["side.fuel.title"], done: TEXT["winter-2"]["side.fuel.done"], label: TEXT["winter-2"]["side.fuel.label"], targets: [p(380, 230), p(540, 250)], reward: "sabotage",
       hint: { at: 60, from: CAST.buryi, text: TEXT["winter-2"]["side.fuel.hint.text"] },
       guards: [e("trooper", 460, 420), e("scout", 650, 300)] },
-    { id: "drones", type: "bounty", title: TEXT["winter-2"]["side.drones.title"], done: TEXT["winter-2"]["side.drones.done"], enemies: ["drone"], count: 5, itemLabel: TEXT["winter-2"]["side.drones.itemLabel"], reward: "radar",
+    { id: "drones", type: "bounty", title: TEXT["winter-2"]["side.drones.title"], done: TEXT["winter-2"]["side.drones.done"], enemies: ["drone"], count: 5, itemLabel: TEXT["winter-2"]["side.drones.itemLabel"], reward: "weaken",
       hint: { at: 25, from: CAST.strizh, text: TEXT["winter-2"]["side.drones.hint.text"] } }
   ],
   "winter-3": [
@@ -3137,24 +3140,24 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 30, from: CAST.buryi, text: TEXT["winter-3"]["side.fast.hint.text"] } }
   ],
   "winter-4": [
-    { id: "fuel", type: "sabotage", title: TEXT["winter-4"]["side.fuel.title"], done: TEXT["winter-4"]["side.fuel.done"], label: TEXT["winter-4"]["side.fuel.label"], targets: [p(230, 1050), p(270, 1210)], reward: "droneGunner",
+    { id: "fuel", type: "sabotage", title: TEXT["winter-4"]["side.fuel.title"], done: TEXT["winter-4"]["side.fuel.done"], label: TEXT["winter-4"]["side.fuel.label"], targets: [p(230, 1050), p(270, 1210)], reward: "sabotage",
       hint: { at: 50, from: CAST.gaika, text: TEXT["winter-4"]["side.fuel.hint.text"] },
       guards: [e("trooper", 420, 1100), e("scout", 350, 1300)] },
-    { id: "snipers", type: "bounty", title: TEXT["winter-4"]["side.snipers.title"], done: TEXT["winter-4"]["side.snipers.done"], enemies: ["sniperIce"], count: 2, itemLabel: TEXT["winter-4"]["side.snipers.itemLabel"], reward: "radar",
+    { id: "snipers", type: "bounty", title: TEXT["winter-4"]["side.snipers.title"], done: TEXT["winter-4"]["side.snipers.done"], enemies: ["sniperIce"], count: 2, itemLabel: TEXT["winter-4"]["side.snipers.itemLabel"], reward: "weaken",
       hint: { at: 30, from: CAST.bor, text: TEXT["winter-4"]["side.snipers.hint.text"] } }
   ],
   "winter-5": [
-    { id: "relay", type: "hold", title: TEXT["winter-5"]["side.relay.title"], done: TEXT["winter-5"]["side.relay.done"], label: TEXT["winter-5"]["side.relay.label"], x: 2420, y: 2780, r: 120, time: 10, reward: "radar",
+    { id: "relay", type: "hold", title: TEXT["winter-5"]["side.relay.title"], done: TEXT["winter-5"]["side.relay.done"], label: TEXT["winter-5"]["side.relay.label"], x: 2420, y: 2780, r: 120, time: 10, reward: "intel",
       hint: { at: 80, from: CAST.gaika, text: TEXT["winter-5"]["side.relay.hint.text"] },
       guards: [e("trooper", 2300, 2650), e("drone", 2600, 2600)] },
     { id: "drones", type: "bounty", title: TEXT["winter-5"]["side.drones.title"], done: TEXT["winter-5"]["side.drones.done"], enemies: ["drone"], count: 8, itemLabel: TEXT["winter-5"]["side.drones.itemLabel"], reward: "droneScout",
       hint: { at: 30, from: CAST.buryi, text: TEXT["winter-5"]["side.drones.hint.text"] } }
   ],
   "winter-6": [
-    { id: "fuel", type: "sabotage", title: TEXT["winter-6"]["side.fuel.title"], done: TEXT["winter-6"]["side.fuel.done"], label: TEXT["winter-6"]["side.fuel.label"], targets: [p(3180, 560), p(3220, 720)], reward: "droneMedic",
+    { id: "fuel", type: "sabotage", title: TEXT["winter-6"]["side.fuel.title"], done: TEXT["winter-6"]["side.fuel.done"], label: TEXT["winter-6"]["side.fuel.label"], targets: [p(3180, 560), p(3220, 720)], reward: "bossWeak",
       hint: { at: 20, from: CAST.gaika, text: TEXT["winter-6"]["side.fuel.hint.text"] },
       guards: [e("trooper", 3050, 650), e("drone", 3100, 800)] },
-    { id: "swarm", type: "bounty", title: TEXT["winter-6"]["side.swarm.title"], done: TEXT["winter-6"]["side.swarm.done"], enemies: ["drone"], count: 12, itemLabel: TEXT["winter-6"]["side.swarm.itemLabel"], every: 2, reward: "damage",
+    { id: "swarm", type: "bounty", title: TEXT["winter-6"]["side.swarm.title"], done: TEXT["winter-6"]["side.swarm.done"], enemies: ["drone"], count: 12, itemLabel: TEXT["winter-6"]["side.swarm.itemLabel"], every: 2, reward: "weaken",
       hint: { at: 30, from: CAST.buryi, text: TEXT["winter-6"]["side.swarm.hint.text"] } }
   ],
   "xmas-1": [
@@ -3163,7 +3166,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 20, from: CAST.tikhon, text: TEXT["xmas-1"]["side.snegir.hint.text"] },
       guards: [e("scout", 850, 1950), e("trooper", 600, 1900)] },
     { id: "lanterns", type: "collect", title: TEXT["xmas-1"]["side.lanterns.title"], done: TEXT["xmas-1"]["side.lanterns.done"], item: "lantern", itemLabel: TEXT["xmas-1"]["side.lanterns.itemLabel"],
-      x: 2200, y: 420, items: [p(2200, 420), p(3900, 2050), p(1650, 2150)], reward: "heal",
+      x: 2200, y: 420, items: [p(2200, 420), p(3900, 2050), p(1650, 2150)], reward: "regen",
       hint: { at: 45, from: CAST.tikhon, text: TEXT["xmas-1"]["side.lanterns.hint.text"] } },
     { id: "belfry", type: "hold", title: TEXT["xmas-1"]["side.belfry.title"], done: TEXT["xmas-1"]["side.belfry.done"], label: TEXT["xmas-1"]["side.belfry.label"], x: 3300, y: 520, r: 120, time: 10, reward: "droneMedic",
       hint: { at: 80, from: CAST.bor, text: TEXT["xmas-1"]["side.belfry.hint.text"] } },
@@ -3174,7 +3177,7 @@ const MORE_SIDE_QUESTS = {
     { id: "toys", type: "cache", title: TEXT["xmas-2"]["side.toys.title"], done: TEXT["xmas-2"]["side.toys.done"], item: "cache", x: 320, y: 320, reward: "life",
       hint: { at: 25, from: CAST.tikhon, text: TEXT["xmas-2"]["side.toys.hint.text"] },
       guards: [e("trooper", 480, 380), e("scout", 340, 520)] },
-    { id: "fuel", type: "sabotage", title: TEXT["xmas-2"]["side.fuel.title"], done: TEXT["xmas-2"]["side.fuel.done"], label: TEXT["xmas-2"]["side.fuel.label"], targets: [p(2950, 420), p(3100, 520), p(2930, 600)], reward: "droneGunner",
+    { id: "fuel", type: "sabotage", title: TEXT["xmas-2"]["side.fuel.title"], done: TEXT["xmas-2"]["side.fuel.done"], label: TEXT["xmas-2"]["side.fuel.label"], targets: [p(2950, 420), p(3100, 520), p(2930, 600)], reward: "sabotage",
       hint: { at: 55, from: CAST.gaika, text: TEXT["xmas-2"]["side.fuel.hint.text"] },
       guards: [e("trooper", 2800, 500), e("torcher", 3100, 700)] },
     { id: "torchers", type: "bounty", title: TEXT["xmas-2"]["side.torchers.title"], done: TEXT["xmas-2"]["side.torchers.done"], enemies: ["torcher"], count: 4, itemLabel: TEXT["xmas-2"]["side.torchers.itemLabel"], reward: "droneShield",
@@ -3188,10 +3191,10 @@ const MORE_SIDE_QUESTS = {
     { id: "post", type: "hold", title: TEXT["xmas-3"]["side.post.title"], done: TEXT["xmas-3"]["side.post.done"], label: TEXT["xmas-3"]["side.post.label"], x: 3400, y: 440, r: 120, time: 12, reward: "life",
       hint: { at: 40, from: CAST.tikhon, text: TEXT["xmas-3"]["side.post.hint.text"] },
       guards: [e("trooper", 3250, 520), e("snowman", 3550, 560)] },
-    { id: "radio", type: "outpost", title: TEXT["xmas-3"]["side.radio.title"], done: TEXT["xmas-3"]["side.radio.done"], x: 330, y: 330, reward: "droneGunner",
+    { id: "radio", type: "outpost", title: TEXT["xmas-3"]["side.radio.title"], done: TEXT["xmas-3"]["side.radio.done"], x: 330, y: 330, reward: "intel",
       hint: { at: 25, from: CAST.gaika, text: TEXT["xmas-3"]["side.radio.hint.text"] },
       guards: [e("trooper", 480, 420), e("sniperIce", 300, 520)] },
-    { id: "drones", type: "bounty", title: TEXT["xmas-3"]["side.drones.title"], done: TEXT["xmas-3"]["side.drones.done"], enemies: ["drone"], count: 6, itemLabel: TEXT["xmas-3"]["side.drones.itemLabel"], reward: "radar",
+    { id: "drones", type: "bounty", title: TEXT["xmas-3"]["side.drones.title"], done: TEXT["xmas-3"]["side.drones.done"], enemies: ["drone"], count: 6, itemLabel: TEXT["xmas-3"]["side.drones.itemLabel"], reward: "weaken",
       hint: { at: 55, from: CAST.gaika, text: TEXT["xmas-3"]["side.drones.hint.text"] } },
     { id: "klest", type: "rescue", title: TEXT["xmas-3"]["side.klest.title"], done: TEXT["xmas-3"]["side.klest.done"], x: 3700, y: 2760,
       name: TEXT["xmas-3"]["side.klest.name"], hull: "light", weapon: "scatter", module: "dash", reward: "ally",
@@ -3202,12 +3205,12 @@ const MORE_SIDE_QUESTS = {
     { id: "lodge", type: "cache", title: TEXT["xmas-4"]["side.lodge.title"], done: TEXT["xmas-4"]["side.lodge.done"], x: 900, y: 420, reward: "life",
       hint: { at: 20, from: CAST.tikhon, text: TEXT["xmas-4"]["side.lodge.hint.text"] },
       guards: [e("trooper", 1050, 480), e("scout", 800, 560)] },
-    { id: "fuel", type: "sabotage", title: TEXT["xmas-4"]["side.fuel.title"], done: TEXT["xmas-4"]["side.fuel.done"], label: TEXT["xmas-4"]["side.fuel.label"], targets: [p(3330, 2260), p(3500, 2200)], reward: "droneScout",
+    { id: "fuel", type: "sabotage", title: TEXT["xmas-4"]["side.fuel.title"], done: TEXT["xmas-4"]["side.fuel.done"], label: TEXT["xmas-4"]["side.fuel.label"], targets: [p(3330, 2260), p(3500, 2200)], reward: "sabotage",
       hint: { at: 60, from: CAST.gaika, text: TEXT["xmas-4"]["side.fuel.hint.text"] },
       guards: [e("trooper", 3350, 2050), e("snowman", 3550, 2350)] },
     { id: "mortars", type: "bounty", title: TEXT["xmas-4"]["side.mortars.title"], done: TEXT["xmas-4"]["side.mortars.done"], enemies: ["mortar"], count: 2, itemLabel: TEXT["xmas-4"]["side.mortars.itemLabel"], reward: "droneMedic",
       hint: { at: 30, from: CAST.bor, text: TEXT["xmas-4"]["side.mortars.hint.text"] } },
-    { id: "glade", type: "hold", title: TEXT["xmas-4"]["side.glade.title"], done: TEXT["xmas-4"]["side.glade.done"], label: TEXT["xmas-4"]["side.glade.label"], x: 1500, y: 2100, r: 120, time: 10, reward: "radar",
+    { id: "glade", type: "hold", title: TEXT["xmas-4"]["side.glade.title"], done: TEXT["xmas-4"]["side.glade.done"], label: TEXT["xmas-4"]["side.glade.label"], x: 1500, y: 2100, r: 120, time: 10, reward: "intel",
       hint: { at: 90, from: CAST.tikhon, text: TEXT["xmas-4"]["side.glade.hint.text"] },
       guards: [e("scout", 1650, 2000)] }
   ],
@@ -3217,10 +3220,10 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 20, from: CAST.ezh, text: TEXT["xmas-5"]["side.sviristel.hint.text"] },
       guards: [e("scout", 500, 2500), e("trooper", 300, 2400)] },
     { id: "ace", type: "ace", title: TEXT["xmas-5"]["side.ace.title"], done: TEXT["xmas-5"]["side.ace.done"], x: 3500, y: 2500,
-      base: "mortar", name: TEXT["xmas-5"]["side.ace.name"], health: 16, reward: "droneGunner",
+      base: "mortar", name: TEXT["xmas-5"]["side.ace.name"], health: 16, reward: "strike",
       hint: { at: 50, from: CAST.tikhon, text: TEXT["xmas-5"]["side.ace.hint.text"] } },
     { id: "lanterns", type: "collect", title: TEXT["xmas-5"]["side.lanterns.title"], done: TEXT["xmas-5"]["side.lanterns.done"], item: "lantern", itemLabel: TEXT["xmas-5"]["side.lanterns.itemLabel"],
-      x: 330, y: 250, items: [p(330, 250), p(1900, 250), p(3500, 250)], reward: "heal",
+      x: 330, y: 250, items: [p(330, 250), p(1900, 250), p(3500, 250)], reward: "regen",
       hint: { at: 35, from: CAST.tikhon, text: TEXT["xmas-5"]["side.lanterns.hint.text"] } },
     { id: "snowmen", type: "bounty", title: TEXT["xmas-5"]["side.snowmen.title"], done: TEXT["xmas-5"]["side.snowmen.done"], enemies: ["snowman"], count: 4, itemLabel: TEXT["xmas-5"]["side.snowmen.itemLabel"], reward: "droneShield",
       hint: { at: 25, from: CAST.ezh, text: TEXT["xmas-5"]["side.snowmen.hint.text"] } }
@@ -3235,15 +3238,15 @@ const MORE_SIDE_QUESTS = {
       guards: [e("scout", 2950, 2400), e("trooper", 3150, 2250)] },
     { id: "wagons", type: "bounty", title: TEXT["xmas-6"]["side.wagons.title"], done: TEXT["xmas-6"]["side.wagons.done"], enemies: ["wagon"], count: 5, itemLabel: TEXT["xmas-6"]["side.wagons.itemLabel"], reward: "droneInterceptor",
       hint: { at: 40, from: CAST.gaika, text: TEXT["xmas-6"]["side.wagons.hint.text"] } },
-    { id: "fuel", type: "sabotage", title: TEXT["xmas-6"]["side.fuel.title"], done: TEXT["xmas-6"]["side.fuel.done"], label: TEXT["xmas-6"]["side.fuel.label"], targets: [p(3130, 380), p(3200, 520)], reward: "droneMedic",
+    { id: "fuel", type: "sabotage", title: TEXT["xmas-6"]["side.fuel.title"], done: TEXT["xmas-6"]["side.fuel.done"], label: TEXT["xmas-6"]["side.fuel.label"], targets: [p(3130, 380), p(3200, 520)], reward: "bossWeak",
       hint: { at: 30, from: CAST.tikhon, text: TEXT["xmas-6"]["side.fuel.hint.text"] },
       guards: [e("trooper", 3000, 450)] }
   ],
   "factory-1": [
-    { id: "power", type: "sabotage", title: TEXT["factory-1"]["side.power.title"], done: TEXT["factory-1"]["side.power.done"], label: TEXT["factory-1"]["side.power.label"], targets: [p(1900, 2470), p(2120, 2470)], reward: "droneShield",
+    { id: "power", type: "sabotage", title: TEXT["factory-1"]["side.power.title"], done: TEXT["factory-1"]["side.power.done"], label: TEXT["factory-1"]["side.power.label"], targets: [p(1900, 2470), p(2120, 2470)], reward: "sabotage",
       hint: { at: 40, from: CAST.gaika, text: TEXT["factory-1"]["side.power.hint.text"] },
       guards: [e("trooper", 2300, 2450)] },
-    { id: "turrets", type: "bounty", title: TEXT["factory-1"]["side.turrets.title"], done: TEXT["factory-1"]["side.turrets.done"], enemies: ["turret"], count: 4, itemLabel: TEXT["factory-1"]["side.turrets.itemLabel"], reward: "radar",
+    { id: "turrets", type: "bounty", title: TEXT["factory-1"]["side.turrets.title"], done: TEXT["factory-1"]["side.turrets.done"], enemies: ["turret"], count: 4, itemLabel: TEXT["factory-1"]["side.turrets.itemLabel"], reward: "weaken",
       hint: { at: 10, from: CAST.gaika, text: TEXT["factory-1"]["side.turrets.hint.text"] } }
   ],
   "factory-2": [
@@ -3254,27 +3257,27 @@ const MORE_SIDE_QUESTS = {
   ],
   "factory-3": [
     { id: "canisters", type: "collect", title: TEXT["factory-3"]["side.canisters.title"], done: TEXT["factory-3"]["side.canisters.done"], item: "canister", itemLabel: TEXT["factory-3"]["side.canisters.itemLabel"],
-      x: 600, y: 150, items: [p(600, 150), p(2300, 2450), p(4400, 2450)], reward: "heal",
+      x: 600, y: 150, items: [p(600, 150), p(2300, 2450), p(4400, 2450)], reward: "regen",
       hint: { at: 30, from: CAST.strizh, text: TEXT["factory-3"]["side.canisters.hint.text"] } },
-    { id: "heavies", type: "bounty", title: TEXT["factory-3"]["side.heavies.title"], done: TEXT["factory-3"]["side.heavies.done"], enemies: ["heavy"], count: 3, itemLabel: TEXT["factory-3"]["side.heavies.itemLabel"], reward: "damage",
+    { id: "heavies", type: "bounty", title: TEXT["factory-3"]["side.heavies.title"], done: TEXT["factory-3"]["side.heavies.done"], enemies: ["heavy"], count: 3, itemLabel: TEXT["factory-3"]["side.heavies.itemLabel"], reward: "weaken",
       hint: { at: 25, from: CAST.bor, text: TEXT["factory-3"]["side.heavies.hint.text"] } }
   ],
   "factory-4": [
-    { id: "ladles", type: "sabotage", title: TEXT["factory-4"]["side.ladles.title"], done: TEXT["factory-4"]["side.ladles.done"], label: TEXT["factory-4"]["side.ladles.label"], targets: [p(300, 1500), p(300, 1700)], reward: "droneScout",
+    { id: "ladles", type: "sabotage", title: TEXT["factory-4"]["side.ladles.title"], done: TEXT["factory-4"]["side.ladles.done"], label: TEXT["factory-4"]["side.ladles.label"], targets: [p(300, 1500), p(300, 1700)], reward: "sabotage",
       hint: { at: 40, from: CAST.gaika, text: TEXT["factory-4"]["side.ladles.hint.text"] },
       guards: [e("trooper", 450, 1600)] },
-    { id: "rammers", type: "bounty", title: TEXT["factory-4"]["side.rammers.title"], done: TEXT["factory-4"]["side.rammers.done"], enemies: ["rammer"], count: 2, itemLabel: TEXT["factory-4"]["side.rammers.itemLabel"], reward: "radar",
+    { id: "rammers", type: "bounty", title: TEXT["factory-4"]["side.rammers.title"], done: TEXT["factory-4"]["side.rammers.done"], enemies: ["rammer"], count: 2, itemLabel: TEXT["factory-4"]["side.rammers.itemLabel"], reward: "weaken",
       hint: { at: 60, from: CAST.ezh, text: TEXT["factory-4"]["side.rammers.hint.text"] } }
   ],
   "factory-5": [
-    { id: "panels", type: "sabotage", title: TEXT["factory-5"]["side.panels.title"], done: TEXT["factory-5"]["side.panels.done"], label: TEXT["factory-5"]["side.panels.label"], targets: [p(1100, 250), p(1300, 250)], reward: "droneShield",
+    { id: "panels", type: "sabotage", title: TEXT["factory-5"]["side.panels.title"], done: TEXT["factory-5"]["side.panels.done"], label: TEXT["factory-5"]["side.panels.label"], targets: [p(1100, 250), p(1300, 250)], reward: "sabotage",
       hint: { at: 25, from: CAST.kronverk, text: TEXT["factory-5"]["side.panels.hint.text"] },
       guards: [e("trooper", 1200, 400)] },
     { id: "drones", type: "bounty", title: TEXT["factory-5"]["side.drones.title"], done: TEXT["factory-5"]["side.drones.done"], enemies: ["drone"], count: 3, itemLabel: TEXT["factory-5"]["side.drones.itemLabel"], reward: "droneInterceptor",
       hint: { at: 40, from: CAST.gaika, text: TEXT["factory-5"]["side.drones.hint.text"] } }
   ],
   "factory-6": [
-    { id: "pumps", type: "sabotage", title: TEXT["factory-6"]["side.pumps.title"], done: TEXT["factory-6"]["side.pumps.done"], label: TEXT["factory-6"]["side.pumps.label"], targets: [p(300, 900), p(3300, 900)], reward: "damage",
+    { id: "pumps", type: "sabotage", title: TEXT["factory-6"]["side.pumps.title"], done: TEXT["factory-6"]["side.pumps.done"], label: TEXT["factory-6"]["side.pumps.label"], targets: [p(300, 900), p(3300, 900)], reward: "bossWeak",
       hint: { at: 25, from: CAST.gaika, text: TEXT["factory-6"]["side.pumps.hint.text"] } },
     { id: "line", type: "bounty", title: TEXT["factory-6"]["side.line.title"], done: TEXT["factory-6"]["side.line.done"], enemies: ["rammer", "repairer"], count: 4, itemLabel: TEXT["factory-6"]["side.line.itemLabel"], reward: "droneMedic",
       hint: { at: 40, from: CAST.bor, text: TEXT["factory-6"]["side.line.hint.text"] } }

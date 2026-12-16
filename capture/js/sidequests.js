@@ -16,6 +16,7 @@
 // Находка мира (relic) — одна спрятанная вещь в каждой миссии. Подсказок и меток у неё нет: заметишь
 // блеск — подбери. Находки нужны для заданий мира (worldquests.js).
 import { game } from "./state.js";
+import { FAST_REGEN_DELAY } from "./config.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 import { pickupBurst } from "./effects.js";
@@ -29,14 +30,19 @@ export const RELIC_COLOR = "#9fe8ff";
 const REVEAL_DISTANCE = 650; // задание открывается само, если подъехать ближе
 const TOUCH = 70;            // взять ящик или вещь
 const RESCUE_TOUCH = 120;    // подъехать к подбитому танку
-const DAMAGE_REWARD = 20;    // секунд двойного урона
+// Ослабление врагов наградой: доля брони, что останется
+export const WEAKEN_SCALE = 0.75;      // «weaken» — у всего гарнизона
+export const BOSS_WEAKEN_SCALE = 0.7;  // «bossWeak» — у босса
 
 export const REWARD_TEXT = {
   life: TEXT.sidequests["REWARD_TEXT.life"],
-  heal: TEXT.sidequests["REWARD_TEXT.heal"],
+  regen: TEXT.sidequests["REWARD_TEXT.regen"](FAST_REGEN_DELAY),
   ally: TEXT.sidequests["REWARD_TEXT.ally"],
-  damage: TEXT.sidequests["REWARD_TEXT.damage"](DAMAGE_REWARD),
-  radar: TEXT.sidequests["REWARD_TEXT.radar"],
+  intel: TEXT.sidequests["REWARD_TEXT.intel"],
+  weaken: TEXT.sidequests["REWARD_TEXT.weaken"](Math.round((1 - WEAKEN_SCALE) * 100)),
+  bossWeak: TEXT.sidequests["REWARD_TEXT.bossWeak"](Math.round((1 - BOSS_WEAKEN_SCALE) * 100)),
+  sabotage: TEXT.sidequests["REWARD_TEXT.sabotage"],
+  strike: TEXT.sidequests["REWARD_TEXT.strike"],
   droneMedic: TEXT.sidequests["REWARD_TEXT.droneMedic"],
   droneGunner: TEXT.sidequests["REWARD_TEXT.droneGunner"],
   droneScout: TEXT.sidequests["REWARD_TEXT.droneScout"],
@@ -91,6 +97,7 @@ export function saveRelic(missionId) {
 // --- В бою ---
 // api — то, что даёт кампания: spawnEnemy, createStructure, spawnAlly, scaledHealth.
 export function createSideQuests(mission, api) {
+  mission.sideApi = api; // награды, меняющие уровень (ослабить врагов, сорвать волну), решает кампания
   const quests = (mission.def.side || []).map((spec, index) => {
     const quest = {
       spec, done: false, revealed: false, hintAt: spec.hint ? spec.hint.at ?? 15 + index * 30 : Infinity,
@@ -260,24 +267,32 @@ function completeSide(mission, quest) {
   quest.done = true;
   quest.revealed = true;
   const { spec } = quest;
-  applyReward(mission, spec);
+  // Награда может сказать, что именно получилось (сорванная волна — сколько машин не придёт)
+  const result = applyReward(mission, spec);
+  quest.rewardText = result || REWARD_TEXT[spec.reward];
   playSound("pointCaptured");
-  announce("◆ " + (spec.done || TEXT.sidequests["completeSide.1"](spec.title)) + " · " + REWARD_TEXT[spec.reward]);
+  announce("◆ " + (spec.done || TEXT.sidequests["completeSide.1"](spec.title)) + " · " + quest.rewardText);
 }
 
 function applyReward(mission, spec) {
   if (spec.reward === "life") {
     mission.lives += 1;
     mission.maxLives += 1;
-  } else if (spec.reward === "heal") {
-    for (const actor of game.actors) {
-      if (!actor.alive || actor.team !== 0) continue;
-      // Здания (склад, насос) чиним на треть, танки — целиком.
-      const gain = actor.kind === "tank" ? actor.maxHealth : actor.maxHealth / 3;
-      actor.health = Math.min(actor.maxHealth, actor.health + gain);
-    }
-  } else if (spec.reward === "damage") {
-    for (const actor of game.actors) if (actor.human && actor.alive) actor.buffs.damage = DAMAGE_REWARD;
+  } else if (spec.reward === "regen") {
+    // До конца миссии танки отряда начинают чиниться раньше после попадания (js/combat.js)
+    mission.fastRegen = true;
+  } else if (spec.reward === "weaken") {
+    mission.sideApi.weakenGarrison();
+  } else if (spec.reward === "bossWeak") {
+    mission.sideApi.weakenBoss();
+  } else if (spec.reward === "sabotage") {
+    // Сорвать волну врага; если срывать нечего — ослабить гарнизон
+    const count = mission.sideApi.sabotageWave();
+    if (count) return TEXT.sidequests["REWARD_TEXT.sabotageDone"](count);
+    mission.sideApi.weakenGarrison();
+    return REWARD_TEXT.weaken;
+  } else if (spec.reward === "strike") {
+    mission.sideApi.grantStrike();
   } else if (spec.reward === "droneMedic") {
     grantHelpDrone(mission, "medic");
   } else if (spec.reward === "droneGunner") {
@@ -288,8 +303,9 @@ function applyReward(mission, spec) {
     grantHelpDrone(mission, "interceptor");
   } else if (spec.reward === "droneShield") {
     grantHelpDrone(mission, "shield");
-  } else if (spec.reward === "radar") {
-    // Радар: все задания открыты, находка мира — тоже с меткой
+  } else if (spec.reward === "intel") {
+    // Разведданные: все враги на мини-карте до конца миссии (js/render.js), все задания открыты, находка мира — с меткой
+    mission.intel = true;
     for (const quest of mission.side) {
       quest.revealed = true;
       if (quest.relic) quest.radar = true;
@@ -363,7 +379,7 @@ export function sideItems(mission) {
 }
 
 export function sideResults(mission) {
-  return regular(mission).map((quest) => ({ id: quest.spec.id, title: quest.spec.title, reward: REWARD_TEXT[quest.spec.reward], done: quest.done }));
+  return regular(mission).map((quest) => ({ id: quest.spec.id, title: quest.spec.title, reward: quest.rewardText || REWARD_TEXT[quest.spec.reward], done: quest.done }));
 }
 
 // Нашли ли в этой миссии находку мира (null — её тут нет или уже найдена раньше).

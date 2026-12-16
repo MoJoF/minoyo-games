@@ -15,6 +15,11 @@ import { couchHumans, keepTogether, localControls, screenGroups } from "./couch.
 import { leashSpan } from "./render.js";
 import { TEXT } from "./texts.js";
 import { cycleRecipient, issueOrder } from "./orders.js";
+import { STRIKE_ORDER, callStrike } from "./support.js";
+import { updatePortals, versusMap } from "./arenas.js";
+import { resetTeleports } from "./teleports.js";
+import { updateCaves } from "./caves.js";
+import { SURFACE, activeLayers, inLayer } from "./layers.js";
 
 export const BOT_NAMES = [TEXT.match["BOT_NAMES[0]"], TEXT.cast.iskra, TEXT.match["BOT_NAMES[2]"], TEXT.match["BOT_NAMES[3]"], TEXT.match["BOT_NAMES[4]"], TEXT.match["BOT_NAMES[5]"], TEXT.match["BOT_NAMES[6]"], TEXT.match["BOT_NAMES[7]"], TEXT.match["BOT_NAMES[8]"], TEXT.match["BOT_NAMES[9]"], TEXT.match["BOT_NAMES[10]"], TEXT.match["BOT_NAMES[11]"]];
 
@@ -25,6 +30,7 @@ export function createActor({ id, name, isBot, team, paletteIndex, hullId, weapo
   const weapon = WEAPONS[weaponId] || WEAPONS.smoke;
   return {
     id, name, isBot, team,
+    botIndex: botIndex || 0, // номер бота в команде: роли (сторож, охотник за наёмниками — js/skirmish.js)
     kind: "tank",
     palette: PALETTE[paletteIndex % PALETTE.length],
     hullId, weaponId,
@@ -108,7 +114,7 @@ function nextTeamBotIndex(counts, team) {
 // Сетевая игра: хост и друзья садятся на места своих команд вместо ботов.
 // settings.netTeam — команда хоста, settings.netHumans — друзья ({ id, name, team, hull, weapon }).
 // settings.locals — игроки у этого экрана ({ local, name, pad, team, hull, weapon, module }).
-const MAX_TANKS = 8;
+const MAX_TANKS = 12; // 6 на 6
 function seatHumans(roster, settings, modeDef) {
   const humans = [...(settings.locals || []), ...(settings.netHumans || [])];
   if (!humans.length && settings.netTeam === undefined) return;
@@ -173,7 +179,9 @@ export function startMatch(settings) {
   const modeDef = modeWithGoals(MODES[settings.mode] || MODES.ffa, settings.goals);
   game.settings = settings;
   game.modeDef = modeDef;
-  game.map = MAPS[modeDef.mapId];
+  // Карта, время года и суток — из меню (js/arenas.js); «своя для режима» — прежняя карта режима
+  game.map = settings.mapDef || versusMap(modeDef, settings);
+  resetTeleports(game.map);
   if (settings.locals === undefined) settings.locals = couchHumans();
   if (settings.locals.length && settings.netTeam === undefined) settings.netTeam = 0;
   const roster = settings.teamBots && modeDef.teamBased ? netTeamRoster(settings) : modeDef.roster(settings.lineup);
@@ -222,7 +230,10 @@ export function startMatch(settings) {
     return actor;
   });
   for (const team of game.teams) {
-    if (!modeDef.teamBased) team.name = game.actors.find((actor) => actor.team === team.index).name;
+    // Без команд команда — это танк, и зовётся по нему; в «Флагах на четверых» по 2–3 танка — по цвету
+    if (modeDef.teamBased) continue;
+    const members = game.actors.filter((actor) => actor.team === team.index);
+    team.name = members.length > 1 ? TEAM_NAMES[team.index] : members[0].name;
   }
   game.player = game.actors.find((actor) => !actor.isBot && !actor.remote && !actor.local) || null;
   game.locals = game.actors.filter((actor) => actor.local);
@@ -255,7 +266,8 @@ let lastTickSecond = -1;
 // Приказ или смена адресата из пульта игрока (одноразовые поля пульта сразу гасим)
 export function handleOrders(actor, controls) {
   if (controls.orderPick) cycleRecipient(actor);
-  if (controls.order && controls.orderPoint) issueOrder(actor, controls.order, controls.orderPoint);
+  if (controls.order === STRIKE_ORDER && controls.orderPoint) callStrike(actor, controls.orderPoint); // артудар (js/support.js)
+  else if (controls.order && controls.orderPoint) issueOrder(actor, controls.order, controls.orderPoint);
   controls.order = null;
   controls.orderPick = false;
 }
@@ -282,34 +294,48 @@ export function updateMatch(dt, playerControls) {
     for (const actor of [game.player, ...game.locals]) if (actor) handleOrders(actor, actor.controls);
   }
   for (const actor of actors) updateActorTimers(actor, dt);
-  for (const actor of actors) {
-    // Дрон под глушилкой: висит и не стреляет
-    if (actor.stunTimer > 0) {
-      actor.stunTimer = Math.max(0, actor.stunTimer - dt);
-      Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false });
-      continue;
+  // Карта с подземельем (js/layers.js): каждый слой считается сам по себе — со своими стенами, танками и снарядами
+  const layers = activeLayers();
+  for (const layer of layers) inLayer(layer, () => {
+    for (const actor of game.actors) {
+      // Дрон под глушилкой: висит и не стреляет
+      if (actor.stunTimer > 0) {
+        actor.stunTimer = Math.max(0, actor.stunTimer - dt);
+        Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false });
+        continue;
+      }
+      if (actor.controller) actor.controller(actor, dt);
+      else if (actor.isBot) updateBot(actor, dt);
     }
-    if (actor.controller) actor.controller(actor, dt);
-    else if (actor.isBot) updateBot(actor, dt);
-  }
+  });
   // Несколько танков на одном экране — запоминаем, где были, чтобы не дать им разъехаться за кадр.
   const groups = screenGroups().filter((group) => group.length > 1);
   const before = new Map();
   for (const group of groups) for (const actor of group) before.set(actor, { x: actor.x, y: actor.y });
-  for (const actor of actors) {
-    if (!actor.alive) continue;
-    applyControls(actor, dt);
-    modeDef.onActorUpdate(actor);
-  }
+  for (const layer of layers) inLayer(layer, () => {
+    for (const actor of game.actors) {
+      if (!actor.alive) continue;
+      applyControls(actor, dt);
+      // Флаги, базы — наверху
+      if (layer === SURFACE) modeDef.onActorUpdate(actor);
+    }
+  });
   if (groups.length) keepTogether(groups, leashSpan(), before);
-  updateGuardian(dt);
-  updateDiamond();
-  updateCompanion(dt);
-  updateBullets(dt);
-  updateMines(dt);
-  updateGadgets(dt);
-  updatePickups(dt);
-  modeDef.update(dt);
+  updateCaves(dt);
+  inLayer(SURFACE, () => {
+    updatePortals(dt);
+    updateGuardian(dt);
+    updateDiamond();
+    updateCompanion(dt);
+  });
+  for (const layer of layers) inLayer(layer, () => {
+    updateBullets(dt);
+    updateMines(dt);
+    updateGadgets(dt);
+    updatePickups(dt);
+    // Очки, точки, флаги, наёмники — наверху
+    if (layer === SURFACE) modeDef.update(dt);
+  });
   updateEffects(dt);
   if (modeDef.checkVictory) modeDef.checkVictory(dt);
   else checkVictory();
@@ -327,7 +353,7 @@ function checkVictory() {
   }
 }
 
-function finishMatch(winnerTeam) {
+export function finishMatch(winnerTeam) {
   if (game.demo) {
     // Заставка меню: без итогов, demo.js начнёт следующий бой
     game.demoOver = true;

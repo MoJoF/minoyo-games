@@ -12,6 +12,7 @@ import {
   paintConcrete
 } from "./render-factory.js";
 import { PAD_RADIUS } from "./teleports.js";
+import { HILL_TOP } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
 import { drawHoloCrate, drawIslands, drawMemoryMachine, drawScreenTear, drawScrollCurtain, drawSideLedges, drawSideSpans, drawTeleports, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
 import { sideAt } from "./side.js";
@@ -19,6 +20,8 @@ import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { padState } from "./gamepad.js";
 import { TEXT } from "./texts.js";
+import { CAVE_RADIUS } from "./caves.js";
+import { UNDER, hasUnder, inLayer, layerOf } from "./layers.js";
 
 const canvas = document.getElementById("battlefield");
 const screenCtx = canvas.getContext("2d");
@@ -565,6 +568,8 @@ function buildGround() {
     g.ellipse(x, y, 3 + random() * 5, 2 + random() * 3, random() * Math.PI, 0, Math.PI * 2);
     g.fill();
   }
+  drawHills(g, map);
+  paintCaves(g, map);
   drawIce(g, map);
   drawDrifts(g, map);
   drawRivers(g, map);
@@ -586,6 +591,212 @@ function buildGround() {
   g.lineWidth = 3;
   g.strokeRect(6, 6, map.width - 12, map.height - 12);
   return groundCache;
+}
+
+// Холмы (свободный бой, js/arenas.js): свет слева сверху — освещённый склон светлее, теневой темнее;
+// горизонтали как на карте; ровная вершина светлее. Сам подъём и спуск — в js/terrain.js.
+// --- Подземелье (js/layers.js): тёмная скала, в ней ходы и залы. Кэш — в половинном разрешении (там темно) ---
+let underCache = null;
+let underKey = "";
+const UNDER_SCALE = 0.5;
+
+// Пол ходов и залов: толстые линии по путям и круги залов (ширина — как у прохода в map.under)
+function paintUnderFloor(g, map, scale, color, extra = 0) {
+  g.strokeStyle = color;
+  g.fillStyle = color;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  for (const tunnel of map.under.tunnels) {
+    g.lineWidth = (tunnel.width + extra) * scale;
+    g.beginPath();
+    tunnel.path.forEach((point, index) => (index ? g.lineTo(point.x * scale, point.y * scale) : g.moveTo(point.x * scale, point.y * scale)));
+    g.stroke();
+  }
+  for (const hall of map.under.halls) {
+    g.beginPath();
+    g.arc(hall.x * scale, hall.y * scale, (hall.r + extra / 2) * scale, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+function buildUnderGround() {
+  const map = game.map;
+  if (underKey === map.id && underCache) return underCache;
+  underKey = map.id;
+  underCache = document.createElement("canvas");
+  underCache.width = Math.ceil(map.width * UNDER_SCALE);
+  underCache.height = Math.ceil(map.height * UNDER_SCALE);
+  const g = underCache.getContext("2d");
+  const winter = map.theme.style === "winter";
+  g.fillStyle = winter ? "#1c2230" : "#211c17";
+  g.fillRect(0, 0, underCache.width, underCache.height);
+  // Неровная скала: пятна потемнее и посветлее
+  let seed = map.width * 3 + map.height;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let index = 0; index < map.width * map.height / 9000; index += 1) {
+    g.fillStyle = random() < 0.5 ? "rgba(0,0,0,.22)" : "rgba(255,240,210,.05)";
+    g.beginPath();
+    g.arc(random() * underCache.width, random() * underCache.height, 6 + random() * 26, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Кромка ходов, затем сам пол
+  paintUnderFloor(g, map, UNDER_SCALE, winter ? "#3a4558" : "#3b3127", 26);
+  paintUnderFloor(g, map, UNDER_SCALE, winter ? "#5d6a80" : "#6b5d4b");
+  // Камешки на полу
+  for (let index = 0; index < map.width * map.height / 7000; index += 1) {
+    const x = random() * map.width;
+    const y = random() * map.height;
+    if (!underOpen(map, x, y, 10)) continue;
+    g.fillStyle = random() < 0.5 ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.08)";
+    g.beginPath();
+    g.ellipse(x * UNDER_SCALE, y * UNDER_SCALE, 2 + random() * 5, 1.5 + random() * 3, random() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Кристаллы в залах
+  for (const hall of map.under.halls) {
+    for (let index = 0; index < 6; index += 1) {
+      const angle = index * 1.05 + hall.x;
+      const x = (hall.x + Math.cos(angle) * hall.r * 0.92) * UNDER_SCALE;
+      const y = (hall.y + Math.sin(angle) * hall.r * 0.92) * UNDER_SCALE;
+      g.fillStyle = index % 2 ? "#7ee0ff" : "#b28cff";
+      g.beginPath();
+      g.moveTo(x, y - 9);
+      g.lineTo(x + 4, y);
+      g.lineTo(x, y + 6);
+      g.lineTo(x - 4, y);
+      g.closePath();
+      g.fill();
+    }
+  }
+  return underCache;
+}
+
+function underOpen(map, x, y, pad) {
+  return map.under.halls.some((hall) => Math.hypot(x - hall.x, y - hall.y) < hall.r - pad) ||
+    map.under.tunnels.some((tunnel) => distanceToPolyline(x, y, tunnel.path) < tunnel.width / 2 - pad);
+}
+
+function distanceToPolyline(x, y, path) {
+  let best = Infinity;
+  for (let index = 1; index < path.length; index += 1) {
+    const a = path[index - 1];
+    const b = path[index];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(x - a.x - dx * t, y - a.y - dy * t));
+  }
+  return best;
+}
+
+function drawUnderGround() {
+  const map = game.map;
+  ctx.drawImage(buildUnderGround(), 0, 0, map.width, map.height);
+}
+
+// Входы снизу: столб света сверху и лестница-съезд; подпись «Наверх»
+function drawUnderMouths() {
+  for (const mouth of game.map.caves || []) {
+    const pulse = 0.5 + Math.sin(game.elapsed * 2 + mouth.x) * 0.15;
+    ctx.fillStyle = "rgba(255,236,190," + (0.18 * pulse + 0.08) + ")";
+    ctx.beginPath();
+    ctx.arc(mouth.x, mouth.y, CAVE_RADIUS * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -game.elapsed * 16;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#ffe7a3";
+    ctx.beginPath();
+    ctx.arc(mouth.x, mouth.y, CAVE_RADIUS, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    toonText(TEXT.caves.exitLabel, mouth.x, mouth.y + 6, 15, "#fff6c8", 900);
+  }
+}
+
+// Входы в подземелье (js/caves.js): каменный холмик с тёмной аркой и стрелкой вниз
+function paintCaves(g, map) {
+  const winter = map.theme.style === "winter";
+  if (!map.under) return;
+  (map.caves || []).forEach((mouth, index) => {
+    const { x, y } = mouth;
+    const r = CAVE_RADIUS;
+    // Холмик из камня вокруг входа
+    g.fillStyle = "rgba(0,0,0,.22)";
+    g.beginPath();
+    g.ellipse(x + 6, y + 10, r * 1.75, r * 1.35, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = winter ? "#9aa6b4" : "#8b8275";
+    g.beginPath();
+    g.ellipse(x, y, r * 1.7, r * 1.3, 0, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = "#2a2620";
+    g.stroke();
+    // Камни по краю
+    for (let k = 0; k < 7; k += 1) {
+      const angle = k * 0.9 + index;
+      g.fillStyle = k % 2 ? (winter ? "#c3ccd6" : "#a69c8d") : (winter ? "#7d8a99" : "#6f675c");
+      g.beginPath();
+      g.ellipse(x + Math.cos(angle) * r * 1.3, y + Math.sin(angle) * r * 0.95, 13, 10, angle, 0, Math.PI * 2);
+      g.fill();
+    }
+    if (winter) {
+      g.fillStyle = "rgba(255,255,255,.85)";
+      g.beginPath();
+      g.ellipse(x - 6, y - r * 0.95, r * 1.1, r * 0.35, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Тёмный провал входа
+    const hole = g.createRadialGradient(x, y + 4, 4, x, y + 4, r);
+    hole.addColorStop(0, "#050506");
+    hole.addColorStop(0.75, "#16130f");
+    hole.addColorStop(1, "rgba(22,19,15,0)");
+    g.fillStyle = hole;
+    g.beginPath();
+    g.ellipse(x, y + 4, r * 0.95, r * 0.8, 0, 0, Math.PI * 2);
+    g.fill();
+    // Стрелка вниз над входом
+    g.font = "900 24px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.lineWidth = 5;
+    g.strokeStyle = "#151722";
+    g.fillStyle = "#ffe7a3";
+    g.strokeText("⬇", x, y - r * 1.02);
+    g.fillText("⬇", x, y - r * 1.02);
+  });
+}
+
+function drawHills(g, map) {
+  const winter = map.theme.style === "winter";
+  for (const hill of map.hills || []) {
+    const { x, y, r } = hill;
+    const shade = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    shade.addColorStop(0, winter ? "rgba(255,255,255,.35)" : "rgba(255,255,220,.22)");
+    shade.addColorStop(HILL_TOP, winter ? "rgba(255,255,255,.12)" : "rgba(255,255,220,.05)");
+    shade.addColorStop(0.8, winter ? "rgba(60,90,140,.1)" : "rgba(0,0,0,.1)");
+    shade.addColorStop(1, winter ? "rgba(60,90,140,.2)" : "rgba(0,0,0,.27)");
+    g.fillStyle = shade;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    // Горизонтали: тёмная линия и светлая кромка над ней
+    for (const k of [1, 0.81, 0.62, HILL_TOP]) {
+      g.lineWidth = k === HILL_TOP ? 4 : 2.5;
+      g.strokeStyle = winter ? "rgba(70,100,150,.22)" : "rgba(20,40,15,.22)";
+      g.beginPath();
+      g.arc(x, y, r * k, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = winter ? "rgba(255,255,255,.5)" : "rgba(230,245,190,.16)";
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(x - 1.5, y - 2, r * k - 2, Math.PI * 0.9, Math.PI * 1.9);
+      g.stroke();
+    }
+  }
 }
 
 // --- Дороги и реки ---
@@ -655,7 +866,7 @@ function fillRibbon(g, points, left, right) {
   g.fill();
   for (const point of [points[0], points[points.length - 1]]) {
     g.beginPath();
-    g.arc(point.x, point.y, (left(point) + right(point)) / 2, 0, Math.PI * 2);
+    g.arc(point.x, point.y, Math.max(0, (left(point) + right(point)) / 2), 0, Math.PI * 2); // у колеи полосы бывают уже нуля
     g.fill();
   }
 }
@@ -1362,7 +1573,8 @@ function drawZones() {
     ctx.strokeStyle = zone.color;
     ctx.stroke();
     ctx.setLineDash([]);
-    toonText(zone.label, zone.x, zone.y + 7, 20, "#ffffff", 900);
+    // top — подпись у верхнего края круга (лагерь наёмника: в центре стоит он сам)
+    toonText(zone.label, zone.x, zone.top ? zone.y - zone.r + 28 : zone.y + 7, 20, "#ffffff", 900);
   }
 }
 
@@ -1745,7 +1957,7 @@ function drawWalls(camera) {
   const trees = [];
   for (const obstacle of game.obstacles) {
     if (obstacle.x > right || obstacle.y > bottom || obstacle.x + obstacle.w < left || obstacle.y + obstacle.h < top) continue;
-    if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff" || obstacle.kind === "void") continue;
+    if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff" || obstacle.kind === "void" || obstacle.kind === "caveRock") continue;
     if (obstacle.kind === "cactus") {
       drawCactus(obstacle);
       continue;
@@ -1845,6 +2057,12 @@ function drawWalls(camera) {
     }
   }
   return trees;
+}
+
+// Потайной ход в изгороди (js/arenas.js): только кроны — препятствием не считаются, танк под ними скрыт
+function visibleSecretTrees(camera) {
+  return game.map.secretTrees.filter((tree) => tree.x + tree.w > camera.x - 60 && tree.x < camera.x + camera.width + 60 &&
+    tree.y + tree.h > camera.y - 60 && tree.y < camera.y + camera.height + 60);
 }
 
 function drawTrees(trees) {
@@ -2236,8 +2454,22 @@ function drawMortarRange(actor) {
   ctx.restore();
 }
 
+// Невидимка (ассасин команды, js/minibosses.js): врагу не рисуем, своим — полупрозрачный
 function drawActor(actor) {
   if (!actor.alive) return;
+  if (!actor.cloaked) return drawActorBody(actor);
+  if (hiddenFromMe(actor)) return;
+  ctx.save();
+  ctx.globalAlpha = 0.4;
+  drawActorBody(actor);
+  ctx.restore();
+}
+
+function drawActorBody(actor) {
+  if (actor.kind === "keep") {
+    drawKeep(actor);
+    return;
+  }
   if (actor.kind === "depot") {
     drawDepot(actor);
     return;
@@ -3031,6 +3263,60 @@ function drawDomeLinks() {
 }
 
 // Форт «Наковальня»: восьмиугольный бастион, большая башня со спаренными стволами, люки миномётов.
+// Крепость команды («Защита крепости», js/fortress.js): каменный квадрат с зубцами, башни по углам,
+// флаг команды и миномёт в центре
+function drawKeep(actor) {
+  const r = actor.radius;
+  const flashing = actor.hitFlash > 0;
+  const palette = actor.palette;
+  const stone = flashing ? "#ffffff" : "#9a9184";
+  const half = r * 0.95;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(actor.x - half + 9, actor.y - half + 12, half * 2, half * 2);
+  toonRect(actor.x - half, actor.y - half, half * 2, half * 2, 6, stone, 4);
+  // Двор в цвете команды
+  toonRect(actor.x - half * 0.62, actor.y - half * 0.62, half * 1.24, half * 1.24, 4, flashing ? "#ffffff" : palette.dark, 2.5);
+  // Зубцы по стене
+  for (let index = 0; index < 4; index += 1) {
+    const t = -half * 0.55 + index * half * 0.37;
+    for (const [x, y] of [[t, -half], [t, half], [-half, t], [half, t]]) {
+      toonRect(actor.x + x - 5, actor.y + y - 5, 10, 10, 2, flashing ? "#ffffff" : "#b8afa1", 2);
+    }
+  }
+  // Башни по углам
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    toonCircle(actor.x + sx * half, actor.y + sy * half, r * 0.3, flashing ? "#ffffff" : "#867d70", 3);
+    toonCircle(actor.x + sx * half, actor.y + sy * half, r * 0.15, flashing ? "#ffffff" : palette.color, 2);
+  }
+  // Миномёт в центре
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
+  const recoil = (actor.recoil || 0) * 5;
+  toonRect(6 - recoil, -7, r * 0.6, 14, 3, flashing ? "#ffffff" : "#4b4f57");
+  toonCircle(0, 0, r * 0.32, flashing ? "#ffffff" : palette.color, 3);
+  ctx.restore();
+  // Флаг на северо-западной башне
+  const fx = actor.x - half;
+  const fy = actor.y - half;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy);
+  ctx.lineTo(fx, fy - 34);
+  ctx.stroke();
+  const wave = Math.sin(game.elapsed * 5) * 3;
+  ctx.fillStyle = palette.flag;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy - 34);
+  ctx.lineTo(fx + 24, fy - 28 + wave);
+  ctx.lineTo(fx, fy - 20);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
 function drawFort(actor) {
   const r = actor.radius;
   const flashing = actor.hitFlash > 0;
@@ -3437,11 +3723,11 @@ function drawActorLabels() {
   for (const actor of game.actors) {
     if (!actor.alive || actor.kind === "drone" || hiddenFromMe(actor)) continue;
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio";
-    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge";
-    const top = building ? actor.y - actor.height / 2 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
+    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep";
+    const top = building ? actor.y - actor.height / 2 : actor.kind === "keep" ? actor.y - actor.radius * 1.5 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
       : actor.kind === "queen" ? actor.y - actor.radius - 30 : actor.y - actor.radius;
     const segments = Math.min(actor.maxHealth, 10);
-    const width = big ? 0 : building || actor.kind === "truck" || actor.kind === "oreTruck" ? 70 : actor.kind === "generator" ? 56 : 46;
+    const width = actor.kind === "keep" ? 110 : big ? 0 : building || actor.kind === "truck" || actor.kind === "oreTruck" ? 70 : actor.kind === "generator" ? 56 : 46;
     if (width) {
       toonMeter(actor.x - width / 2, top - 21, width, 8, actor.health / actor.maxHealth,
         actor.health / actor.maxHealth <= 0.25 ? "#ff5d6a" : "#6ee59f", segments);
@@ -3538,7 +3824,23 @@ let minimapCache = null;
 let minimapKey = "";
 
 function minimapBase(map, width, height) {
-  const key = map.id + ":" + Math.round(width) + ":" + game.obstacleVersion;
+  const key = map.id + ":" + Math.round(width) + ":" + game.obstacleVersion + ":" + (game.activeLayer || 0);
+  if (game.activeLayer === UNDER) {
+    if (minimapKey === key && minimapCache) return minimapCache;
+    minimapKey = key;
+    minimapCache = document.createElement("canvas");
+    const pixels = Math.min(2, window.devicePixelRatio || 1);
+    minimapCache.width = Math.round(width / cssUnit * pixels);
+    minimapCache.height = Math.round(height / cssUnit * pixels);
+    const g = minimapCache.getContext("2d");
+    const scale = minimapCache.width / map.width;
+    g.fillStyle = "#14110e";
+    g.fillRect(0, 0, minimapCache.width, minimapCache.height);
+    paintUnderFloor(g, map, scale, "#6b5d4b");
+    g.fillStyle = "#ffe7a3";
+    for (const mouth of map.caves || []) g.fillRect(mouth.x * scale - 3, mouth.y * scale - 3, 6, 6);
+    return minimapCache;
+  }
   if (minimapKey === key && minimapCache) return minimapCache;
   minimapKey = key;
   minimapCache = document.createElement("canvas");
@@ -3586,6 +3888,9 @@ function minimapBase(map, width, height) {
         : obstacle.owner ? "#d0534a" : "#9aa3ad";
     g.fillRect(obstacle.x * scale, obstacle.y * scale, Math.max(1.5, obstacle.w * scale), Math.max(1.5, obstacle.h * scale));
   }
+  // Потайные ходы на мини-карте — как обычные деревья
+  g.fillStyle = map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27";
+  for (const tree of map.secretTrees || []) g.fillRect(tree.x * scale, tree.y * scale, Math.max(1.5, tree.w * scale), Math.max(1.5, tree.h * scale));
   return minimapCache;
 }
 
@@ -3673,12 +3978,14 @@ function drawMinimap(camera) {
   // В буре враги на мини-карте видны только рядом — или возле «Сыча» отряда
   const stormSight = game.storm > 0.4 ? 420 : Infinity;
   const scouted = scoutedBy(game.player.team);
+  // Награда «Разведданные» (доп. задание кампании): все враги на мини-карте до конца миссии — и в буре, и в дыму
+  const intel = Boolean(game.mission && game.mission.intel);
   for (const actor of game.actors) {
     if (!actor.alive || isViewer(actor)) continue;
-    if (actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight &&
+    if (!intel && actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight &&
       !(scouted && scouted(actor))) continue;
-    if (hiddenFromMe(actor)) continue;
-    const size = actor.kind === "fort" || actor.kind === "forge" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
+    if (!intel && hiddenFromMe(actor)) continue;
+    const size = actor.kind === "fort" || actor.kind === "forge" || actor.kind === "keep" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
     dot(actor.x, actor.y, size, actor.palette.color);
   }
   for (const decoy of game.gadgets) {
@@ -4305,6 +4612,34 @@ function drawGarlands(camera) {
   ctx.restore();
 }
 
+// Неподвижный свет карты (фонари, гирлянды, окна домов, ёлки, светлячки в кронах) — считаем раз на карту,
+// а не перебираем сотни препятствий каждый кадр
+let staticLightCache = null;
+let staticLightKey = "";
+function staticLights() {
+  const map = game.map;
+  const key = map.id + ":" + game.obstacleVersion + ":" + (game.activeLayer || 0);
+  if (staticLightKey === key && staticLightCache) return staticLightCache;
+  staticLightKey = key;
+  const lights = [];
+  if (game.activeLayer === UNDER) {
+    // Подземелье: свет падает сверху из входов, светятся кристаллы в залах
+    for (const mouth of map.caves || []) lights.push([mouth.x, mouth.y, 210, 0.95]);
+    for (const hall of map.under.halls || []) lights.push([hall.x, hall.y, hall.r * 0.9, 0.45]);
+    staticLightCache = lights;
+    return lights;
+  }
+  for (const lamp of map.lamps || []) lights.push([lamp.x, lamp.y, 190, 0.9]);
+  for (const garland of map.garlands || []) lights.push([(garland.a.x + garland.b.x) / 2, (garland.a.y + garland.b.y) / 2 + 20, 110, 0.35]);
+  for (const obstacle of game.obstacles) {
+    if (obstacle.kind === "house") lights.push([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 130, 0.6]);
+    else if (obstacle.kind === "xmasTree") lights.push([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 420, 1]);
+    else if (obstacle.kind === "tree" && (obstacle.tone || 0) <= 0.34) lights.push([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 55, 0.3]);
+  }
+  staticLightCache = lights;
+  return lights;
+}
+
 // Что светится ночью: [x, y, радиус, сила].
 function nightLights(camera) {
   const lights = [];
@@ -4316,21 +4651,15 @@ function nightLights(camera) {
     if (x + r < left || x - r > right || y + r < top || y - r > bottom) return;
     lights.push([x, y, r, a]);
   };
-  const map = game.map;
-  for (const lamp of map.lamps || []) add(lamp.x, lamp.y, 190, 0.9);
-  for (const garland of map.garlands || []) add((garland.a.x + garland.b.x) / 2, (garland.a.y + garland.b.y) / 2 + 20, 110, 0.35);
-  for (const obstacle of game.obstacles) {
-    if (obstacle.kind === "house") add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 130, 0.6);
-    else if (obstacle.kind === "xmasTree") add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 420, 1);
-    else if (obstacle.kind === "tree" && (obstacle.tone || 0) <= 0.34) add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 55, 0.3);
-  }
+  for (const [x, y, r, a] of staticLights()) add(x, y, r, a);
   // «Сыч» светит вокруг себя
   for (const drone of game.helpDrones) {
     if (drone.kind === "scout" && drone.owner.alive) add(drone.x, drone.y, HELP_DRONES.scout.reveal, 1);
   }
   for (const actor of game.actors) {
     if (!actor.alive) continue;
-    if (actor.team === 0 && (actor.kind === "tank" || actor.kind === "truck")) {
+    // Свободный бой ночью (js/arenas.js): фары у всех танков; в кампании — только у своих
+    if ((actor.team === 0 || !game.mission) && (actor.kind === "tank" || actor.kind === "truck")) {
       // Фары: круг вокруг и пятно впереди по ходу
       add(actor.x, actor.y, isViewer(actor) ? 300 : 230, 1);
       const angle = actor.hullAngle || 0;
@@ -4362,15 +4691,43 @@ function nightLights(camera) {
 }
 
 let nightCanvas = null;
+// Тьма мягкая, без мелких деталей — считаем её в половинном разрешении и растягиваем (в 4 раза меньше работы и памяти)
+const NIGHT_SCALE = 0.5;
+
+// Заготовки мягкого пятна (радиальный градиент), рисуем через drawImage: градиент на каждый огонёк каждый кадр
+// грузил отрисовку и засорял память — отсюда были периодические подвисания ночью
+const GLOW_SIZE = 128;
+const glowSprites = new Map();
+function glowSprite(color, stops) {
+  const key = color + stops.join();
+  let sprite = glowSprites.get(key);
+  if (sprite) return sprite;
+  sprite = document.createElement("canvas");
+  sprite.width = GLOW_SIZE;
+  sprite.height = GLOW_SIZE;
+  const g = sprite.getContext("2d");
+  const half = GLOW_SIZE / 2;
+  const gradient = g.createRadialGradient(half, half, 0, half, half, half);
+  stops.forEach(([at, alpha]) => gradient.addColorStop(at, hexAlpha(color, alpha)));
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, GLOW_SIZE, GLOW_SIZE);
+  glowSprites.set(key, sprite);
+  return sprite;
+}
+const LIGHT_STOPS = [[0, 1], [0.5, 0.7], [1, 0]];
+const BULB_STOPS = [[0, 0.55], [1, 0]];
 
 function drawNight(camera) {
-  if (!game.map.theme.night) return;
-  const dawn = game.dawn || 0;
+  const under = game.activeLayer === UNDER;
+  if (!game.map.theme.night && !under) return;
+  const dawn = under ? 0 : game.dawn || 0;
   if (dawn >= 1) return;
   if (!nightCanvas) nightCanvas = document.createElement("canvas");
-  if (nightCanvas.width !== canvas.width || nightCanvas.height !== canvas.height) {
-    nightCanvas.width = canvas.width;
-    nightCanvas.height = canvas.height;
+  const width = Math.max(1, Math.ceil(canvas.width * NIGHT_SCALE));
+  const height = Math.max(1, Math.ceil(canvas.height * NIGHT_SCALE));
+  if (nightCanvas.width !== width || nightCanvas.height !== height) {
+    nightCanvas.width = width;
+    nightCanvas.height = height;
   }
   const night = nightCanvas.getContext("2d");
   night.setTransform(1, 0, 0, 1, 0, 0);
@@ -4379,20 +4736,19 @@ function drawNight(camera) {
   // На рассвете тьма редеет и светлеет к сиреневому
   night.fillStyle = "rgba(" + Math.round(4 + dawn * 50) + "," + Math.round(7 + dawn * 30) + "," + Math.round(26 + dawn * 44) + "," + (0.88 * (1 - dawn)) + ")";
   night.fillRect(0, 0, nightCanvas.width, nightCanvas.height);
-  const scale = pixelRatio * camera.zoom;
+  const scale = pixelRatio * camera.zoom * (width / canvas.width);
   night.setTransform(scale, 0, 0, scale, -scale * camera.x, -scale * camera.y);
   night.globalCompositeOperation = "destination-out";
+  const light = glowSprite("#000000", LIGHT_STOPS);
   for (const [x, y, r, a] of nightLights(camera)) {
-    const gradient = night.createRadialGradient(x, y, 0, x, y, r);
-    gradient.addColorStop(0, "rgba(0,0,0," + a + ")");
-    gradient.addColorStop(0.5, "rgba(0,0,0," + a * 0.7 + ")");
-    gradient.addColorStop(1, "rgba(0,0,0,0)");
-    night.fillStyle = gradient;
-    night.fillRect(x - r, y - r, r * 2, r * 2);
+    night.globalAlpha = a;
+    night.drawImage(light, x - r, y - r, r * 2, r * 2);
   }
+  night.globalAlpha = 1;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(nightCanvas, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(nightCanvas, 0, 0, canvas.width, canvas.height);
   ctx.restore();
 }
 
@@ -4403,11 +4759,8 @@ function drawBulbs() {
   ctx.globalCompositeOperation = "lighter";
   for (const light of bulbs) {
     const halo = light.big ? 120 : light.lamp ? 46 : 14;
-    const gradient = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, halo);
-    gradient.addColorStop(0, hexAlpha(light.color, 0.55 * light.a));
-    gradient.addColorStop(1, hexAlpha(light.color, 0));
-    ctx.fillStyle = gradient;
-    ctx.fillRect(light.x - halo, light.y - halo, halo * 2, halo * 2);
+    ctx.globalAlpha = Math.max(0, Math.min(1, light.a));
+    ctx.drawImage(glowSprite(light.color, BULB_STOPS), light.x - halo, light.y - halo, halo * 2, halo * 2);
   }
   ctx.restore();
   for (const light of bulbs) {
@@ -4748,6 +5101,13 @@ export function draw() {
   ctx.fillStyle = "#0b1018";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (!game.map || !(game.player || game.spectate)) return;
+  // Карта с подземельем (js/layers.js): рисуем только слой, где свой танк
+  if (hasUnder()) inLayer(layerOf(game.player), drawFrame);
+  else drawFrame();
+}
+
+function drawFrame() {
+  const under = game.activeLayer === UNDER;
   const camera = cameraView();
   const shakeX = (Math.random() * 2 - 1) * game.shake;
   const shakeY = (Math.random() * 2 - 1) * game.shake;
@@ -4756,24 +5116,28 @@ export function draw() {
   const scale = pixelRatio * camera.zoom;
   ctx.setTransform(scale, 0, 0, scale, -scale * camera.x + shakeX * pixelRatio, -scale * camera.y + shakeY * pixelRatio);
 
-  drawGround();
+  if (under) drawUnderGround();
+  else drawGround();
   if (game.map.sideSpans) drawSideSpans(ctx, game.map, camera, factoryClock());
   if (game.map.conveyors) drawBelts(ctx, game.map, camera, factoryClock());
   if (game.map.theme.style === "sim") drawSimGlitches(ctx, game.map, camera, factoryClock(), game.map.glitch ?? 0.3);
   // Острова «Памяти»: пустота поверх пола и сбоев
   if (game.map.islands) drawIslands(ctx, game.map, camera, factoryClock());
-  drawZones();
+  if (!under) drawZones();
   drawOrderPoints();
-  if (game.teleports.length) drawTeleports(ctx, game.teleports, factoryClock(), PAD_RADIUS);
+  if (game.teleports.length && !under) drawTeleports(ctx, game.teleports, factoryClock(), PAD_RADIUS);
   if (game.glitchTiles.length) drawGlitchTiles(ctx, game.glitchTiles, factoryClock());
-  drawPoints();
-  for (const flag of game.flags) drawFlagBase(flag);
+  if (under) drawUnderMouths();
+  else {
+    drawPoints();
+    for (const flag of game.flags) drawFlagBase(flag);
+  }
   drawPickups();
-  drawSideItems();
+  if (!under) drawSideItems();
   const trees = drawWalls(camera);
   if ((game.map.ledges || game.map.lifts) && (game.map.side || game.map.sideSpans)) drawSideLedges(ctx, game.map, factoryClock(), camera);
   for (const flag of game.flags) {
-    if (flag.state !== "carried") drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
+    if (flag.state !== "carried" && !under) drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
   }
   drawBeams();
   for (const actor of game.actors) {
@@ -4783,8 +5147,10 @@ export function draw() {
   drawMines();
   drawGadgets();
   drawBullets();
-  drawGuardian();
-  drawDiamond();
+  if (!under) {
+    drawGuardian();
+    drawDiamond();
+  }
   drawBossTelegraph();
   drawDomeLinks();
   // Дроны и «Метель» летают — их рисуем поверх крон
@@ -4802,12 +5168,12 @@ export function draw() {
     ctx.globalAlpha = 0.8;
     drawTrees(trees);
     ctx.restore();
-  } else drawTrees(trees);
+  } else drawTrees(game.map.secretTrees && !under ? [...trees, ...visibleSecretTrees(camera)] : trees);
   drawSmoke();
   for (const actor of game.actors) if (flying(actor)) drawActor(actor);
   drawEffects();
   if (game.scrollX != null) drawScrollCurtain(ctx, scrollLine(), camera, factoryClock());
-  if (festive()) drawGarlands(camera);
+  if ((festive() || game.map.lamps) && !under) drawGarlands(camera); // летней ночью — только плафоны фонарей
   drawNight(camera);
   drawBulbs();
   drawHelpDrones();

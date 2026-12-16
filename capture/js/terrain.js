@@ -1,4 +1,4 @@
-// --- ПОВЕРХНОСТЬ ЗЕМЛИ: лёд и глубокий снег (мир «Зима») ---
+// --- ПОВЕРХНОСТЬ ЗЕМЛИ: лёд и глубокий снег (мир «Зима»), склоны холмов (свободный бой) ---
 // Лёд — замёрзшие реки и озёра: по ним можно ехать, но танк несёт и он плохо тормозит.
 // Сугробы — глубокий снег вне дорог: танк вязнет и едет медленнее.
 // Один и тот же код ведёт танк у хоста (applyControls) и у гостя (предсказание своего танка),
@@ -95,8 +95,30 @@ export function beltAt(x, y) {
 }
 
 // Ехать танком: на льду — с заносом (скорость меняется плавно), в сугробе — медленнее, на конвейере — лента везёт.
+// Холмы (карты свободного боя, js/arenas.js): map.hills [{ x, y, r }]. Ровная вершина — до r × HILL_TOP,
+// дальше склон: в гору танк едет медленнее (до 60 % скорости), с горы — быстрее (до 130 %).
+export const HILL_TOP = 0.42;
+const UPHILL = 0.4;
+const DOWNHILL = 0.3;
+
+function hillFactor(x, y, moveX, moveY) {
+  const hills = game.map && game.map.hills;
+  if (!hills) return 1;
+  for (const hill of hills) {
+    const dx = x - hill.x;
+    const dy = y - hill.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance >= hill.r || distance < hill.r * HILL_TOP) continue;
+    const length = Math.hypot(moveX, moveY) || 1;
+    const outward = (dx * moveX + dy * moveY) / (distance * length); // +1 — вниз по склону, −1 — вверх
+    return outward < 0 ? 1 + outward * UPHILL : 1 + outward * DOWNHILL;
+  }
+  return 1;
+}
+
 export function driveTank(actor, moveX, moveY, speed, dt) {
   const length = Math.hypot(moveX, moveY);
+  if (!actor.flying && length > 0.05) speed *= hillFactor(actor.x, actor.y, moveX, moveY);
   const surface = actor.flying ? "none" : surfaceAt(actor.x, actor.y);
   actor.surface = surface;
   if (surface !== "ice") {

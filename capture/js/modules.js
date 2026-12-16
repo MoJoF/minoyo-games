@@ -480,7 +480,10 @@ export function inSmoke(x, y) {
   return false;
 }
 
+// Невидимка (ассасин команды, js/minibosses.js) тоже спрятан — его выдают выстрелы или если подъехать вплотную
+const CLOAK_REVEAL = 60;
 export function hiddenBySmoke(target, observer) {
+  if (target.cloaked) return !observer || Math.hypot(target.x - observer.x, target.y - observer.y) > CLOAK_REVEAL;
   if (!game.gadgets.length || !inSmoke(target.x, target.y)) return false;
   return !observer || Math.hypot(target.x - observer.x, target.y - observer.y) > 90;
 }

@@ -836,6 +836,15 @@ a:focus-visible {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* 💥 артудар — над 📣 */
+.touch-strike {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--pad) + 78px);
+}
+
+.touch-strike.busy {
+  opacity: 0.45;
+}
+
 .touch-order:active {
   transform: scale(0.94);
 }

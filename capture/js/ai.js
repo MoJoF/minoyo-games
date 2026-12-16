@@ -10,6 +10,7 @@ import { avoidPresses } from "./factory.js";
 import { menderPatients } from "./combat.js";
 import { inSideView, sideSteer } from "./side.js";
 import { orderGoal } from "./orders.js";
+import { delveGoal, travelShortcut } from "./caves.js";
 
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
 const PREFERRED_RANGE = {
@@ -53,7 +54,10 @@ function pickEnemy(actor, range, overWalls = false) {
   if (game.storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - game.storm) * 400);
   // Ночью (мир «Рождество», «Зимовье») враги не видят дальше света фар
   // На рассвете (game.dawn) видно всё дальше
-  if (game.map && game.map.theme.night && actor.team === 1) range = Math.min(range, NIGHT_SIGHT + (game.dawn || 0) * 1400);
+  // Свободный бой ночью (js/arenas.js) — не видят дальше фар все боты
+  // Под землёй (js/layers.js) темно всегда
+  if (game.activeLayer === 1) range = Math.min(range, NIGHT_SIGHT);
+  if (game.map && game.map.theme.night && (actor.team === 1 || !game.mission)) range = Math.min(range, NIGHT_SIGHT + (game.dawn || 0) * 1400);
   // Турели и приманки врага — тоже цели; приманка нарочно заметнее настоящего танка
   for (const other of [...game.actors, ...hittableGadgets(actor.team)]) {
     if (!other.alive || other.team === actor.team) continue;
@@ -62,7 +66,8 @@ function pickEnemy(actor, range, overWalls = false) {
     if (overWalls ? distance > range * 0.7 && !hasLineOfFire(actor, other) : !hasLineOfFire(actor, other)) continue;
     // Носителя флага и тех, кто стреляет в нас, бьём в первую очередь.
     const score = distance - (other.carrying ? 250 : 0) - (actor.lastAttacker === other ? 120 : 0) + (other.invulnerable > 0 ? 300 : 0) +
-      (other.domed ? 600 : 0) - (other.type === "decoy" ? 180 : 0) + (other.type === "turret" ? 60 : 0);
+      (other.domed ? 600 : 0) - (other.type === "decoy" ? 180 : 0) + (other.type === "turret" ? 60 : 0) -
+      (actor.siegeBonus && (other.kind === "turret" || other.kind === "keep") ? 400 : 0); // осадное орудие — по постройкам
     if (score < bestScore) {
       best = other;
       bestScore = score;
@@ -188,6 +193,8 @@ function steerBot(actor, dt) {
     ai.aimJitter = (Math.random() * 2 - 1) * ai.aimError;
     // Приказ игрока (js/orders.js) важнее того, что подсказывает режим
     ai.goal = orderGoal(actor) || game.modeDef.botGoal(actor);
+    // Цель в другом слое (подземелье, js/layers.js) — едем к ближнему входу; далеко — может, короче под землёй или порталом
+    ai.goal = travelShortcut(actor, delveGoal(actor, ai.goal, ai.enemy));
     // С ремонтным лучом: побитый свой рядом важнее — едем к нему (если враг не вплотную и ничего не несём)
     if (weapon.heals && !actor.carrying && !(ai.goal && ai.goal.rush)) {
       const patient = mostHurtAlly(actor, 900, false);
@@ -286,6 +293,15 @@ function steerBot(actor, dt) {
     const waypoint = pathWaypoint(actor, target, dt);
     controls.moveX = waypoint.x - actor.x;
     controls.moveY = waypoint.y - actor.y;
+  }
+
+  // Не спеша (патруль, js/patrol.js): доля полной скорости
+  if (goal.pace && !fighting) {
+    const length = Math.hypot(controls.moveX, controls.moveY);
+    if (length > 0.001) {
+      controls.moveX = controls.moveX / length * goal.pace;
+      controls.moveY = controls.moveY / length * goal.pace;
+    }
   }
 
   // Если упёрлись (например, в другого бота) — короткий рывок вбок и новый путь.

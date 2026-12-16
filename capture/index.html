@@ -69,6 +69,8 @@
             </button>
             <!-- Приказы ботам: кнопки меню и подписи — из js/texts.js (TEXT.orders), заполняет js/ui.js -->
             <button class="touch-order" id="touchOrderButton" type="button" hidden>📣</button>
+            <!-- Артудар (награда доп. задания): подпись из TEXT.support, показывает js/ui.js -->
+            <button class="touch-order touch-strike" id="touchStrikeButton" type="button" hidden>💥</button>
             <div class="touch-order-menu" id="touchOrderMenu" hidden></div>
             <button class="touch-reload" id="touchReloadButton" type="button" aria-label="Перезарядка">
               <span class="touch-reload-icon" aria-hidden="true">⟳</span>
@@ -164,6 +166,19 @@
                 <div class="menu-setting versus-only">
                   <label for="timeSelect">Время боя</label>
                   <select id="timeSelect"></select>
+                </div>
+                <!-- Карта, время года и суток (js/arenas.js); варианты — из TEXT.maps -->
+                <div class="menu-setting versus-only">
+                  <label for="mapSelect">Карта</label>
+                  <select id="mapSelect"></select>
+                </div>
+                <div class="menu-setting versus-only">
+                  <label for="seasonSelect">Время года</label>
+                  <select id="seasonSelect"></select>
+                </div>
+                <div class="menu-setting versus-only">
+                  <label for="daytimeSelect">Время суток</label>
+                  <select id="daytimeSelect"></select>
                 </div>
                 <details class="loadout" id="loadoutFold">
                   <summary class="loadout-summary"><span class="loadout-label">Танк</span><span class="loadout-value" id="loadoutSummary"></span></summary>

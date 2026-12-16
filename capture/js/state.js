@@ -50,7 +50,10 @@ export const game = {
   boss: null,
   demo: false, // бой ботов за главным меню (js/demo.js)
   demoOver: false,
-  spectate: null // точка, за которой смотрит камера, когда своего танка нет
+  spectate: null, // точка, за которой смотрит камера, когда своего танка нет
+  activeLayer: 0, // слой карты, который сейчас считается или рисуется (js/layers.js)
+  skirmish: null, // свободный бой команда на команду: турели, наёмники, знамя (js/skirmish.js)
+  fortress: null // «Защита крепости»: крепости команд и выбывшие (js/fortress.js)
 };
 
 export function resetGameState() {
@@ -101,7 +104,10 @@ export function resetGameState() {
   boss: null,
   demo: false,
   demoOver: false,
-  spectate: null
+  spectate: null,
+  activeLayer: 0,
+  skirmish: null, // свободный бой команда на команду: турели, наёмники, знамя (js/skirmish.js)
+  fortress: null // «Защита крепости»: крепости команд и выбывшие (js/fortress.js)
   });
   game.obstacleVersion += 1;
 }

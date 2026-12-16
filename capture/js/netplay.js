@@ -4,7 +4,8 @@
 //   (состав, флаги, точки, бонусы, счёт, строка миссии) и события (эффекты, звуки, сообщения).
 // Гость: строит ту же карту у себя, но ничего не считает. Чужие танки плавно ведёт между снимками,
 //   свой танк двигает сразу по своему пульту (предсказание) и понемногу подтягивает к позиции у хоста.
-import { HULLS, PALETTE } from "./config.js";
+import { inLayer, layerOf } from "./layers.js";
+import { HULLS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
 import { applyLoadout, createActor } from "./match.js";
@@ -29,6 +30,7 @@ import { rumble } from "./gamepad.js";
 import { MAX_HUMANS, cleanCouchName, couch, localControls } from "./couch.js";
 import { TEXT } from "./texts.js";
 import { ORDER_KINDS, cycleRecipient, issueOrder } from "./orders.js";
+import { STRIKE_ORDER, callStrike, strikeLeft } from "./support.js";
 
 const SEND_EVERY = 0.05; // снимок — 20 раз в секунду
 const COLD_EVERY = 0.1; // остальное — не чаще 10 раз в секунду
@@ -192,7 +194,9 @@ export function hostReceive(from, data) {
       const actor = game.actors.find((candidate) => candidate.remote === from && (sub ? candidate.remoteSub === sub : !candidate.remoteSub));
       if (!actor) continue;
       if (entry.p) cycleRecipient(actor);
-      if (ORDER_KINDS.includes(entry.o) && Number.isFinite(entry.x) && Number.isFinite(entry.y)) issueOrder(actor, entry.o, { x: entry.x, y: entry.y });
+      if (!Number.isFinite(entry.x) || !Number.isFinite(entry.y)) continue;
+      if (entry.o === STRIKE_ORDER) callStrike(actor, { x: entry.x, y: entry.y }); // артудар (награда доп. задания)
+      else if (ORDER_KINDS.includes(entry.o)) issueOrder(actor, entry.o, { x: entry.x, y: entry.y });
     }
     return;
   }
@@ -325,7 +329,7 @@ function encodeHot() {
     view.setUint8(at, clamp(round(bullet.radius * 10), 0, 255)); at += 1;
     view.setUint8(at, (Math.max(0, PALETTE.indexOf(bullet.palette)) & 127) | (bullet.boosted ? 128 : 0)); at += 1;
     const kind = Math.max(0, BULLET_KINDS.indexOf(bullet.kind || ""));
-    view.setUint8(at, kind | (bullet.bounced ? 8 : 0) | (bullet.seekTarget ? 16 : 0)); at += 1;
+    view.setUint8(at, kind | (bullet.bounced ? 8 : 0) | (bullet.seekTarget ? 16 : 0) | (bullet.layer ? 64 : 0)); at += 1; // 64 — под землёй (js/layers.js)
     if (bullet.lob) {
       view.setUint16(at, clamp(round(bullet.targetX * 8), 0, 65535)); at += 2;
       view.setUint16(at, clamp(round(bullet.targetY * 8), 0, 65535)); at += 2;
@@ -353,7 +357,7 @@ function buildCold() {
     points: game.points.map((point) => [
       point.id, point.x, point.y, point.radius, point.owner, round2(point.progress), point.capturingTeam, point.contested ? 1 : 0
     ]),
-    pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0]),
+    pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0, pickup.layer || 0]),
     zones: game.zones,
     markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label, ...(marker.side ? { side: 1 } : {}), ...(marker.goal ? { goal: 1 } : {}) })),
     side: game.sideItems,
@@ -362,6 +366,13 @@ function buildCold() {
     scores: game.scores,
     time: Number.isFinite(game.timeLeft) ? Math.ceil(game.timeLeft) : null,
     chips: game.modeDef && game.modeDef.hudChips ? game.modeDef.hudChips() : null,
+    // Награды доп. заданий: разведданные (все враги на миникарте) и артудар (сколько ждать, null — нет)
+    intel: game.mission && game.mission.intel ? 1 : 0,
+    // Кто сейчас в подземелье (js/layers.js): netId
+    ug: game.actors.filter((actor) => actor.layer === 1).map((actor) => actor.netId),
+    // Невидимки — ассасины команды (js/minibosses.js): netId
+    cl: game.actors.filter((actor) => actor.cloaked).map((actor) => actor.netId),
+    sk: game.mission ? strikeLeft() : null,
     covers: game.obstacles.filter((obstacle) => obstacle.destructible).map((obstacle) => [obstacle.id, obstacle.health]),
     boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0, boss.bossState.phase || 0] : null,
     storm: round2(game.storm || 0),
@@ -540,7 +551,11 @@ function applyRoster(roster) {
   for (const id of [...guest.byId.keys()]) if (!seen.has(id)) guest.byId.delete(id);
   game.actors = roster.map((entry) => guest.byId.get(entry[0]));
   if (game.modeDef && !game.modeDef.teamBased) {
-    for (const actor of game.actors) if (game.teams[actor.team]) game.teams[actor.team].name = actor.name;
+    // Команда из одного танка зовётся по нему; «Флаги на четверых» по 2–3 танка — по цвету, как у хоста
+    for (const team of game.teams) {
+      const members = game.actors.filter((actor) => actor.team === team.index && actor.kind === "tank");
+      team.name = members.length > 1 ? TEAM_NAMES[team.index] : members.length ? members[0].name : team.name;
+    }
   }
   renderScoreboard();
 }
@@ -690,6 +705,7 @@ function decodeHot(bytes) {
     const bullet = { x, y, vx, vy, radius, palette, boosted: Boolean(tag & 128), kind: BULLET_KINDS[kindByte & 7] || undefined };
     if (kindByte & 8) bullet.bounced = true;
     if (kindByte & 16) bullet.seekTarget = true;
+    if (kindByte & 64) bullet.layer = 1;
     if (bullet.kind === "shell") {
       bullet.lob = true;
       bullet.targetX = view.getUint16(at) / 8; at += 2;
@@ -745,13 +761,22 @@ function applyCold(cold) {
   game.points = cold.points.map(([id, x, y, radius, owner, progress, capturingTeam, contested]) => ({
     id, x, y, radius, owner, progress, capturingTeam, contested: Boolean(contested)
   }));
-  game.pickups = cold.pickups.map(([x, y, type, active]) => ({ x, y, type, active: Boolean(active), radius: 18 }));
+  game.pickups = cold.pickups.map(([x, y, type, active, layer]) => ({ x, y, type, active: Boolean(active), radius: 18, layer: layer || 0 }));
   game.zones = cold.zones || [];
   game.markers = cold.markers || [];
   game.sideItems = cold.side || [];
   applyHelpDroneList(cold.drones, guest.byId);
   for (const id of cold.gates || []) removeGate(id);
   game.storm = cold.storm || 0;
+  // Кто в подземелье: рисуем только свой слой (js/layers.js)
+  const underground = new Set(cold.ug || []);
+  for (const actor of game.actors) actor.layer = underground.has(actor.netId) ? 1 : 0;
+  const cloaked = new Set(cold.cl || []);
+  for (const actor of game.actors) actor.cloaked = cloaked.has(actor.netId);
+  if (game.mission) {
+    game.mission.intel = Boolean(cold.intel);
+    game.mission.strike = cold.sk == null ? null : { readyAt: game.mission.time + cold.sk };
+  }
   game.dawn = cold.dawn || 0;
   game.scrollX = cold.scroll ?? null;
   applyTeleportState(game.map, cold.tp);
@@ -1151,7 +1176,8 @@ export function updateGuest(dt, controls) {
   const me = game.player;
   if (me) {
     me.controls = controls;
-    predictOwn(me, controls, dt);
+    // Под землёй — стены подземелья (js/layers.js)
+    inLayer(layerOf(me), () => predictOwn(me, controls, dt));
     if (me.alive) rememberOwnPosition(me);
   }
   // Своего танка ещё нет (состав не пришёл) — слать нечего.

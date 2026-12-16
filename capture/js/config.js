@@ -18,6 +18,8 @@ export const TEAM_NAMES = [TEXT.config["TEAM_NAMES[0]"], TEXT.config["TEAM_NAMES
 export const INVULNERABLE_AFTER_RESPAWN = 1.6;
 export const REGEN_DELAY = 8;
 export const REGEN_INTERVAL = 2;
+// Награда доп. задания «regen»: ремонт отряда начинается через столько секунд после попадания (вместо REGEN_DELAY)
+export const FAST_REGEN_DELAY = 3;
 export const COVER_MAX_HEALTH = 3;
 
 // Страж в центре «Перекрёстка» и его кристалл с помощником.
@@ -40,9 +42,11 @@ export const BUFF_DURATION = 8;
 export const PICKUPS = {
   repair: { label: TEXT.config["PICKUPS.repair.label"], short: "+", color: "#6ee59f" },
   speed: { label: TEXT.config["PICKUPS.speed.label"], short: "»", color: "#62e5ed" },
-  damage: { label: TEXT.config["PICKUPS.damage.label"], short: "×2", color: "#ff8a5c" }
+  damage: { label: TEXT.config["PICKUPS.damage.label"], short: "×2", color: "#ff8a5c" },
+  // Знамя (js/skirmish.js): всей команде двойной урон и скорость; само по полю не разбрасывается
+  rally: { label: TEXT.config["PICKUPS.rally.label"], short: "⚑", color: "#ffd15f", team: true }
 };
-export const PICKUP_IDS = Object.keys(PICKUPS);
+export const PICKUP_IDS = Object.keys(PICKUPS).filter((id) => !PICKUPS[id].team);
 
 export const NAV_STEP = 25;
 

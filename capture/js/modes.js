@@ -8,6 +8,8 @@ import { floatText, pickupBurst, pulseRing } from "./effects.js";
 import { isViewer } from "./couch.js";
 import { hiddenBySmoke } from "./modules.js";
 import { TEXT } from "./texts.js";
+import { countsForScore, setupSkirmish, skirmishGoal, skirmishKill, updateSkirmish } from "./skirmish.js";
+import { checkFortressVictory, fortressDamage, fortressGoal, fortressKill, fortressRespawn, setupFortress, updateFortress } from "./fortress.js";
 
 const FLAG_TOUCH = 14;
 const CAPTURE_RADIUS = 34;
@@ -29,6 +31,37 @@ function teamRoster(size) {
   return roster;
 }
 
+// «Флаги на четверых»: value «команды x танков в команде» (старое значение — число ботов, все по одному)
+export function parseSquads(value, maxSize = 3) {
+  const match = /^(\d)x(\d)$/.exec(String(value));
+  if (match) return { teams: Math.max(2, Math.min(4, Number(match[1]))), size: Math.max(1, Math.min(maxSize, Number(match[2]))) };
+  const bots = Number(value);
+  return { teams: Number.isFinite(bots) && bots >= 1 && bots <= 3 ? bots + 1 : 4, size: 1 };
+}
+
+function squadRoster(value, maxSize = 3) {
+  const { teams, size } = parseSquads(value, maxSize);
+  const roster = [];
+  for (let team = 0; team < teams; team += 1) {
+    for (let index = 0; index < size; index += 1) roster.push({ team, isBot: team > 0 || index > 0 });
+  }
+  return roster;
+}
+
+const squadLineups = {
+  label: TEXT.modes["squadLineups.label"],
+  options: [1, 2, 3].flatMap((size) => [4, 3, 2].map((teams) => ({ value: teams + "x" + size, label: TEXT.modes.squadLabel(teams, size) }))),
+  fallback: "4x1"
+};
+
+// «Защита крепости»: 2–4 команды по 1–6 танков
+const FORTRESS_SIZE = 6;
+const fortressLineups = {
+  label: TEXT.modes["squadLineups.label"],
+  options: [2, 3, 4].flatMap((teams) => [1, 2, 3, 4, 5, 6].map((size) => ({ value: teams + "x" + size, label: TEXT.modes.squadLabel(teams, size) }))),
+  fallback: "2x4"
+};
+
 const botLineups = (min, max, fallback) => ({
   label: TEXT.modes["botLineups.label"],
   options: Array.from({ length: max - min + 1 }, (_, index) => {
@@ -40,7 +73,7 @@ const botLineups = (min, max, fallback) => ({
 
 const teamLineups = {
   label: TEXT.modes["teamLineups.label"],
-  options: [1, 2, 3, 4].map((size) => ({ value: String(size), label: TEXT.modes["fn.label#4"](size) })),
+  options: [1, 2, 3, 4, 5, 6].map((size) => ({ value: String(size), label: TEXT.modes["fn.label#4"](size) })),
   fallback: "3"
 };
 
@@ -154,7 +187,7 @@ function updateFlagTimers(dt, autoReturn) {
 // --- Контрольные точки ---
 export function createPoints() {
   game.points = game.map.points.map((point) => ({
-    ...point, radius: POINT_RADIUS, owner: -1, progress: 0, capturingTeam: -1, contested: false
+    ...point, radius: point.radius || POINT_RADIUS, owner: -1, progress: 0, capturingTeam: -1, contested: false
   }));
 }
 
@@ -162,7 +195,7 @@ export function updatePoints(dt) {
   for (const point of game.points) {
     const counts = new Map();
     for (const actor of game.actors) {
-      if (!actor.alive) continue;
+      if (!actor.alive || actor.team < 0) continue; // нейтральный наёмник точку не берёт
       if (Math.hypot(actor.x - point.x, actor.y - point.y) > point.radius) continue;
       counts.set(actor.team, (counts.get(actor.team) || 0) + 1);
     }
@@ -207,6 +240,8 @@ export function nearestEnemy(actor) {
   for (const other of game.actors) {
     if (!other.alive || other.team === actor.team || hiddenBySmoke(other, actor)) continue;
     const distance = Math.hypot(other.x - actor.x, other.y - actor.y);
+    // Наёмников и турели (js/skirmish.js) не ищем через всю карту — ими занимается skirmishGoal
+    if (other.skirmish && (other.team < 0 || distance > 520)) continue;
     if (distance < bestDistance) {
       best = other;
       bestDistance = distance;
@@ -231,7 +266,12 @@ function flagGoal(actor, defenders) {
   if (defenders && actor.ai && actor.ai.role === "defend") {
     const intruder = nearestEnemy(actor);
     if (intruder && Math.hypot(intruder.x - home.x, intruder.y - home.y) < 420) return { target: intruder, engage: true };
-    return { target: { x: home.x + (actor.team === 0 ? 140 : -140), y: home.y + actor.ai.guardOffset }, hold: true };
+    // Стоим перед своим флагом — со стороны центра карты (баз бывает и четыре)
+    const toX = game.map.width / 2 - home.x;
+    const toY = game.map.height / 2 - home.y;
+    const length = Math.hypot(toX, toY) || 1;
+    const offset = actor.ai.guardOffset;
+    return { target: { x: home.x + toX / length * 140 - toY / length * offset, y: home.y + toY / length * 140 + toX / length * offset }, hold: true };
   }
 
   let best = null;
@@ -267,6 +307,11 @@ export function pointGoal(actor) {
     if (nearest) point = nearest;
   }
   const offset = actor.ai ? actor.ai.guardOffset * 0.6 : 0;
+  // Точка вокруг ёлки (зима, js/arenas.js): стоим на кольце, а не в стволе
+  if (point.ring) {
+    const angle = (actor.botIndex || 0) * 2.4 + offset * 0.01;
+    return { target: { x: point.x + Math.cos(angle) * point.ring, y: point.y + Math.sin(angle) * point.ring }, hold: true, point };
+  }
   return { target: { x: point.x + offset, y: point.y - offset }, hold: true, point };
 }
 
@@ -281,6 +326,30 @@ const common = {
   onActorUpdate() {},
   respawnTime() { return 4; }
 };
+
+// Командные режимы на двоих: турели баз, наёмники, знамя (js/skirmish.js)
+const skirmishMode = (mode) => ({
+  ...mode,
+  setup() {
+    mode.setup();
+    setupSkirmish();
+  },
+  update(dt) {
+    mode.update(dt);
+    updateSkirmish(dt);
+  },
+  onKill(killer, victim) {
+    // Крепость («Защита крепости») решает сам режим
+    if (victim.kind === "keep") return mode.onKill(killer, victim);
+    if (skirmishKill(killer, victim)) return;
+    if (countsForScore(killer, victim)) mode.onKill(killer, victim);
+  },
+  onActorUpdate(actor) {
+    if (!actor.skirmish) mode.onActorUpdate(actor);
+  },
+  respawnTime: (actor) => (actor.skirmish ? Infinity : mode.respawnTime(actor)),
+  botGoal: skirmishGoal(mode.botGoal)
+});
 
 export const MODES = {
   ffa: {
@@ -303,7 +372,7 @@ export const MODES = {
     },
     botGoal: huntGoal
   },
-  tdm: {
+  tdm: skirmishMode({
     ...common,
     id: "tdm",
     label: TEXT.modes["MODES.tdm.label"],
@@ -320,8 +389,8 @@ export const MODES = {
       if (killer) game.scores[killer.team] += 1;
     },
     botGoal: huntGoal
-  },
-  ctf: {
+  }),
+  ctf: skirmishMode({
     ...common,
     id: "ctf",
     label: TEXT.modes["MODES.ctf.label"],
@@ -342,8 +411,8 @@ export const MODES = {
       tryCapture(actor, true);
     },
     botGoal: (actor) => flagGoal(actor, true)
-  },
-  koth: {
+  }),
+  koth: skirmishMode({
     ...common,
     id: "koth",
     label: TEXT.modes["MODES.koth.label"],
@@ -360,7 +429,7 @@ export const MODES = {
     setup() { createPoints(); },
     update(dt) { updatePoints(dt); },
     botGoal: pointGoal
-  },
+  }),
   flags4: {
     ...common,
     id: "flags4",
@@ -375,8 +444,8 @@ export const MODES = {
     dropFlagOnHit: true,
     usesGuardian: true,
     usesPickups: false,
-    lineup: botLineups(1, 3, 3),
-    roster: (value) => soloRoster(Number(value)),
+    lineup: squadLineups,
+    roster: squadRoster,
     respawnTime: (actor) => Math.min(3 + (actor.deaths - 1) * 2, 10),
     setup() { createFlags(game.teams.length); },
     update(dt) { updateFlagTimers(dt, false); },
@@ -384,8 +453,32 @@ export const MODES = {
       touchFlags(actor);
       tryCapture(actor, false);
     },
-    botGoal: (actor) => flagGoal(actor, false)
-  }
+    // В командах по 2–3 один бот сторожит свой флаг, остальные — в атаке и прикрывают своего с флагом
+    botGoal: (actor) => flagGoal(actor, game.actors.some((other) => other !== actor && other.team === actor.team && other.kind === "tank"))
+  },
+  fortress: skirmishMode({
+    ...common,
+    id: "fortress",
+    label: TEXT.modes["MODES.fortress.label"],
+    description: TEXT.modes["MODES.fortress.description"],
+    goal: { label: TEXT.modes["MODES.fortress.goal.label"], options: [60, 100, 150, 200, 300] },
+    goalText: TEXT.modes["MODES.fortress.goalText"],
+    mapId: "crossroads",
+    arena: "town", // «своя для режима» — большая карта: крепостям нужно место (js/arenas.js)
+    teamBased: true,
+    scoreLimit: 150,
+    timeLimit: 600,
+    scoreUnit: TEXT.modes["MODES.fortress.scoreUnit"],
+    lineup: fortressLineups,
+    roster: (value) => squadRoster(value, FORTRESS_SIZE),
+    respawnTime: fortressRespawn,
+    setup() { setupFortress(); },
+    update() { updateFortress(); },
+    onKill(killer, victim) { fortressKill(killer, victim); },
+    onDamage(victim) { fortressDamage(victim); },
+    checkVictory: checkFortressVictory,
+    botGoal: fortressGoal
+  })
 };
 
 export const MODE_IDS = Object.keys(MODES);
@@ -429,7 +522,8 @@ const GOAL_WORDS = {
   tdm: [TEXT.modes["GOAL_WORDS.tdm[0]"], TEXT.modes["GOAL_WORDS.tdm[1]"], TEXT.modes["GOAL_WORDS.tdm[2]"]],
   ctf: [TEXT.modes["GOAL_WORDS.ctf[0]"], TEXT.modes["GOAL_WORDS.ctf[1]"], TEXT.modes["GOAL_WORDS.ctf[2]"]],
   koth: [TEXT.modes["GOAL_WORDS.koth[0]"], TEXT.modes["GOAL_WORDS.koth[1]"], TEXT.modes["GOAL_WORDS.koth[2]"]],
-  flags4: [TEXT.modes["GOAL_WORDS.flags4[0]"], TEXT.modes["GOAL_WORDS.flags4[1]"], TEXT.modes["GOAL_WORDS.flags4[2]"]]
+  flags4: [TEXT.modes["GOAL_WORDS.flags4[0]"], TEXT.modes["GOAL_WORDS.flags4[1]"], TEXT.modes["GOAL_WORDS.flags4[2]"]],
+  fortress: [TEXT.modes["GOAL_WORDS.fortress[0]"], TEXT.modes["GOAL_WORDS.fortress[1]"], TEXT.modes["GOAL_WORDS.fortress[2]"]]
 };
 
 export function goalWord(modeId, count) {
@@ -444,6 +538,10 @@ export function timeLabel(minutes) {
 // Описание режима с условиями победы — для меню.
 export function describeMode(mode, goals) {
   const { score, time } = cleanGoals(mode, goals);
+  // Своё описание условий («Защита крепости»): прочность и что будет, когда выйдет время
+  if (mode.goalText) {
+    return mode.description + " " + mode.goalText(score, time, plural(time, TEXT.modes["describeMode.1#2"], TEXT.modes["describeMode.2#2"], TEXT.modes["describeMode.3#2"]));
+  }
   const goal = (mode.teamBased ? TEXT.modes["describeMode.1"] : TEXT.modes["describeMode.2"]) +
     score + " " + goalWord(mode.id, score);
   const clock = time

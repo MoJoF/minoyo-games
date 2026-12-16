@@ -18,6 +18,8 @@ import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, cleanCouchName, couch, nextCouchN
 import { connectedPads, padInfo, padLabel } from "./gamepad.js";
 import { TEXT } from "./texts.js";
 import { commandable } from "./orders.js";
+import { DAYTIMES, MAP_CHOICES, SEASONS, mapLabel } from "./arenas.js";
+import { strikeLeft } from "./support.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
@@ -44,6 +46,9 @@ export const dom = {
   goalLabel: $("goalLabel"),
   goalSelect: $("goalSelect"),
   timeSelect: $("timeSelect"),
+  mapSelect: $("mapSelect"),
+  seasonSelect: $("seasonSelect"),
+  daytimeSelect: $("daytimeSelect"),
   difficultySelect: $("difficultySelect"),
   hullSelect: $("hullSelect"),
   hullDescription: $("hullDescription"),
@@ -341,7 +346,13 @@ export function initMenu() {
   fillSelect(dom.hullSelect, HULL_IDS.map((id) => [id, HULLS[id].label]));
   fillSelect(dom.weaponSelect, WEAPON_IDS.map((id) => [id, WEAPONS[id].label]));
   fillSelect(dom.moduleSelect, moduleEntries());
+  fillSelect(dom.mapSelect, MAP_CHOICES.map((id) => [id, mapLabel(id)]));
+  fillSelect(dom.seasonSelect, SEASONS.map((id) => [id, TEXT.maps.seasons[id]]));
+  fillSelect(dom.daytimeSelect, DAYTIMES.map((id) => [id, TEXT.maps.daytimes[id]]));
   const saved = loadSettings();
+  if (MAP_CHOICES.includes(saved.map)) dom.mapSelect.value = saved.map;
+  if (SEASONS.includes(saved.season)) dom.seasonSelect.value = saved.season;
+  if (DAYTIMES.includes(saved.daytime)) dom.daytimeSelect.value = saved.daytime;
   if (saved.goalsByMode && typeof saved.goalsByMode === "object") goalsByMode = saved.goalsByMode;
   dom.playerName.value = saved.name || "";
   if (MODES[saved.mode]) dom.modeSelect.value = saved.mode;
@@ -407,6 +418,8 @@ export function initMenu() {
     renderSquad();
   });
   dom.lineupSelect.addEventListener("change", renderSquad);
+  // В комнате хост сразу разошлёт карту, время года и суток
+  for (const select of [dom.mapSelect, dom.seasonSelect, dom.daytimeSelect]) select.addEventListener("change", renderSquad);
   const goalsChanged = () => {
     goalsByMode[dom.modeSelect.value] = { score: Number(dom.goalSelect.value), time: Number(dom.timeSelect.value) };
     refreshMenuDetails();
@@ -456,6 +469,9 @@ export function readMenuSettings() {
     module: dom.moduleSelect.value,
     goals: currentGoals(),
     goalsByMode,
+    map: dom.mapSelect.value,
+    season: dom.seasonSelect.value,
+    daytime: dom.daytimeSelect.value,
     tab: menuTab,
     mission: selectedMission,
     squad: { mode: squad.mode, slots: squad.slots.slice() }
@@ -508,6 +524,9 @@ function lobbySettings() {
     lineup: dom.lineupSelect.value,
     difficulty: dom.difficultySelect.value,
     goals: currentGoals(),
+    map: dom.mapSelect.value,
+    season: dom.seasonSelect.value,
+    daytime: dom.daytimeSelect.value,
     slots: squad.slots.slice(),
     teamLocals: teamLocals()
   };
@@ -565,7 +584,7 @@ function humansInRoom() {
 
 // --- Боты в командах (сетевой командный бой) ---
 // Хост ставит их кнопками «−/+» у каждой команды. Боты — тоже участники: выбор команды «поровну» считает и их.
-const TEAM_CAP = 4; // больше танков в команде карта не вмещает
+const TEAM_CAP = 6; // больше танков в команде карта не вмещает (6 на 6)
 let teamBots = null;
 
 function playersInTeams(teams) {
@@ -588,7 +607,8 @@ function hostTeamBots() {
   const players = playersInTeams(teams);
   if (!net.inRoom()) teamBots = null; // без комнаты — каждый раз заново по составу
   if (!teamBots || teamBots.length !== teams) {
-    const size = Math.min(TEAM_CAP, Number(dom.lineupSelect.value) || 3);
+    const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+    const size = Math.min(TEAM_CAP, mode.roster(dom.lineupSelect.value).filter((slot) => slot.team === 0).length || 3);
     teamBots = players.map((count) => Math.max(0, size - count));
   }
   teamBots = teamBots.map((count, team) => Math.max(0, Math.min(count, TEAM_CAP - players[team])));
@@ -701,6 +721,10 @@ export function applyRoomSettings(room) {
   roomGoals = settings.goals && MODES[settings.mode] ? { mode: settings.mode, goals: settings.goals } : null;
   refreshMenuDetails(settings.lineup);
   if (settings.difficulty) dom.difficultySelect.value = settings.difficulty;
+  // Карта и время — как у хоста (гость собирает ту же карту сам, js/arenas.js)
+  dom.mapSelect.value = MAP_CHOICES.includes(settings.map) ? settings.map : "auto";
+  dom.seasonSelect.value = SEASONS.includes(settings.season) ? settings.season : "summer";
+  dom.daytimeSelect.value = DAYTIMES.includes(settings.daytime) ? settings.daytime : "day";
   if (Array.isArray(settings.slots)) {
     squad.slots = Array.from({ length: PARTY_SIZE - 1 }, (_, index) => (settings.slots[index] === "bot" ? "bot" : "open"));
   }
@@ -1205,7 +1229,7 @@ export function setMenuTab(tab) {
   if (!campaign && net.inRoom() && lobbyTeams()) dom.lineupSelect.closest(".menu-setting").hidden = true;
   const guest = net.isGuest();
   for (const button of dom.menuTabs) button.disabled = guest && button.dataset.tab !== menuTab;
-  for (const select of [dom.modeSelect, dom.lineupSelect, dom.goalSelect, dom.timeSelect, dom.difficultySelect]) select.disabled = guest;
+  for (const select of [dom.modeSelect, dom.lineupSelect, dom.goalSelect, dom.timeSelect, dom.mapSelect, dom.seasonSelect, dom.daytimeSelect, dom.difficultySelect]) select.disabled = guest;
   if (overlayKind === "menu") applyMenuPage(guest);
   if (campaign) renderCampaign();
   else renderSquad();
@@ -1886,8 +1910,9 @@ export function showResult() {
     : modeDef.teamBased
       ? TEXT.ui["showResult.5"](winnerName.toLowerCase(), game.scores.join(" : "))
       : TEXT.ui["showResult.6"](winnerName, game.scores[winnerTeam], modeDef.scoreUnit);
+  // В таблице — только танки участников (турели, крепости и мини-боссы — нет, js/skirmish.js)
   dom.resultBody.replaceChildren(...game.actors
-    .slice()
+    .filter((actor) => !actor.skirmish)
     .sort((left, right) => right.kills - left.kills || left.deaths - right.deaths)
     .map((actor) => {
       const row = document.createElement("tr");
@@ -1999,6 +2024,7 @@ function updateReloadButton() {
   touchReloadButton.hidden = !show;
   updateModuleButton(player);
   updateOrderButton(player);
+  updateStrikeButton(player);
   if (!show) return;
   const weapon = WEAPONS[player.weaponId] || WEAPONS.smoke;
   if (weapon.heat) {
@@ -2060,6 +2086,16 @@ function updateOrderBar(player, show) {
   };
   for (const [key, kind] of ORDER_BAR_KEYS) item(key, TEXT.orders.bar[kind]);
   item("Q", TEXT.orders.barPick(name), "order-pick");
+}
+
+// 💥 на телефоне — артудар (награда доп. задания «Огневая поддержка», js/support.js); тусклая, пока перезаряжается
+const touchStrikeButton = $("touchStrikeButton");
+touchStrikeButton.title = TEXT.support.buttonTitle;
+touchStrikeButton.setAttribute("aria-label", TEXT.support.buttonTitle);
+function updateStrikeButton(player) {
+  const left = game.phase === "running" && player && player.alive && !game.demo ? strikeLeft() : null;
+  touchStrikeButton.hidden = left === null;
+  touchStrikeButton.classList.toggle("busy", left > 0);
 }
 
 // Кнопка модуля на телефоне: значок и заполнение по кругу, пока идёт перезарядка модуля.

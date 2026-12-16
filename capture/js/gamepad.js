@@ -1,6 +1,6 @@
 // --- ГЕЙМПАД (Xbox / PlayStation / любой со «стандартной» раскладкой) ---
 // В бою: левый стик и крестовина — ехать, правый стик — прицел, RT или RB — огонь, X или LB — перезарядка,
-// A или LT — модуль, Y + крестовина или B — приказ ботам, нажать Y — кому приказ, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад.
+// A или LT — модуль, Y + крестовина или B — приказ ботам, Y + A — артудар (награда доп. задания), нажать Y — кому приказ, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад.
 // Несколько геймпадов: свободный ведёт первого игрока, занятый (js/couch.js) — танк игрока у того же экрана.
 // Опрашиваем каждый кадр: у Gamepad API нет событий нажатий, только «подключён / отключён».
 
@@ -224,7 +224,8 @@ const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 // Стики и кнопки боя одного геймпада → пульт (pad или состояние игрока у экрана).
 // Приказы ботам: держишь Y — крестовина отдаёт приказ (↑ атака, ← держать, → разведка, ↓ за мной), B — «действуй сам»;
 // отпустил Y, ничего не нажав, — следующий адресат приказов.
-const PAD_ORDERS = [[B.UP, "attack"], [B.LEFT, "hold"], [B.RIGHT, "scout"], [B.DOWN, "follow"], [B.B, "free"]];
+// Y + A — артудар (если есть награда «Огневая поддержка»; иначе нажатие просто тратится)
+const PAD_ORDERS = [[B.UP, "attack"], [B.LEFT, "hold"], [B.RIGHT, "scout"], [B.DOWN, "follow"], [B.B, "free"], [B.A, "strike"]];
 
 function readOrders(now, justPressed, target) {
   if (now[B.Y]) {
@@ -260,7 +261,7 @@ function readBattle(gamepad, now, justPressed, target) {
   if (target.aimActive) target.aim = { x: right.x, y: right.y };
   target.fire = now[B.RT] || now[B.RB];
   if (justPressed(B.X) || justPressed(B.LB)) target.reloadRequested = true;
-  if (justPressed(B.A) || justPressed(B.LT)) target.moduleRequested = true;
+  if ((justPressed(B.A) && !ordering) || justPressed(B.LT)) target.moduleRequested = true; // Y + A — артудар, не модуль
   target.jump = Boolean(now[B.B]) && !ordering; // прыжок в виде сбоку (DLC «Сбой»): B / ○ — как «вверх»
 }
 

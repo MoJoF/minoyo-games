@@ -1,7 +1,7 @@
 // --- БОЙ: движение танков, стрельба, снаряды, урон, гибель, возрождение, бонусы ---
 import {
   BUFF_DURATION, INVULNERABLE_AFTER_RESPAWN, PALETTE, PICKUPS, PICKUP_IDS, PICKUP_RADIUS, PICKUP_RESPAWN,
-  REGEN_DELAY, REGEN_INTERVAL
+  REGEN_DELAY, REGEN_INTERVAL, FAST_REGEN_DELAY
 } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
@@ -164,6 +164,7 @@ function damageMultiplier(actor) {
 
 function afterShot(actor) {
   const weapon = weaponOf(actor);
+  actor.lastShotAt = game.elapsed; // невидимка (ассасин, js/minibosses.js) после выстрела виден ещё 3 с
   if (weapon.heat) heatBarrels(actor, weapon.heat);
   else actor.ammo -= 1;
   // Задержка бота нужна, чтобы он не стрелял идеально; пулемёту хватит её малой доли, иначе он не раскрутится.
@@ -716,6 +717,8 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
     return;
   }
   if (victim.damageScale) amount *= victim.damageScale;
+  // Осадное орудие (js/minibosses.js) бьёт турели и крепости сильнее
+  if (attacker && attacker.siegeBonus && (victim.kind === "turret" || victim.kind === "keep")) amount *= attacker.siegeBonus;
   if (victim.invulnerable > 0) {
     if (!quiet) sparks(victim.x, victim.y, "#ffffff", 3);
     return;
@@ -865,6 +868,7 @@ export function placeActor(actor) {
 
 export function respawnActor(actor) {
   const weapon = weaponOf(actor);
+  actor.layer = 0; // возвращается наверх, на свою базу (подземелье — js/layers.js)
   placeActor(actor);
   actor.alive = true;
   actor.health = actor.maxHealth;
@@ -908,7 +912,9 @@ export function updateActorTimers(actor, dt) {
     damageActor(actor, actor.burnDps * dt, actor.burnSource, null, 0, true);
     if (!actor.alive) return;
   }
-  if (!actor.noRegen && actor.health < actor.maxHealth && game.elapsed - actor.lastDamageAt >= REGEN_DELAY) {
+  // Доп. задание с наградой «regen» (кампания): танки отряда начинают чиниться раньше
+  const regenDelay = game.mission && game.mission.fastRegen && actor.team === 0 && actor.kind === "tank" ? FAST_REGEN_DELAY : REGEN_DELAY;
+  if (!actor.noRegen && actor.health < actor.maxHealth && game.elapsed - actor.lastDamageAt >= regenDelay) {
     actor.regenTimer += dt;
     if (actor.regenTimer >= REGEN_INTERVAL) {
       actor.regenTimer = 0;
@@ -925,6 +931,10 @@ export function createPickups() {
   game.pickups = game.modeDef.usesPickups
     ? game.map.pickups.map((spot) => ({ x: spot.x, y: spot.y, type: randomPickup(), active: true, timer: 0, radius: PICKUP_RADIUS }))
     : [];
+  // Бонусы подземелья (js/layers.js) — есть в любом режиме: ради них туда и спускаются
+  for (const spot of (game.map.under && game.map.under.pickups) || []) {
+    game.pickups.push({ x: spot.x, y: spot.y, type: randomPickup(), active: true, timer: 0, radius: PICKUP_RADIUS, layer: 1 });
+  }
 }
 
 function randomPickup() {
@@ -933,6 +943,7 @@ function randomPickup() {
 
 export function updatePickups(dt) {
   for (const pickup of game.pickups) {
+    if (pickup.skirmish) continue; // знамя решает js/skirmish.js
     if (!pickup.active) {
       pickup.timer -= dt;
       if (pickup.timer <= 0) {
@@ -942,7 +953,8 @@ export function updatePickups(dt) {
       continue;
     }
     for (const actor of game.actors) {
-      if (!actor.alive || actor.kind !== "tank") continue;
+      // Мини-боссы и турели (js/skirmish.js) бонусы не берут
+      if (!actor.alive || actor.kind !== "tank" || actor.skirmish) continue;
       if (Math.hypot(actor.x - pickup.x, actor.y - pickup.y) > actor.radius + pickup.radius) continue;
       if (pickup.type === "repair" && actor.health >= actor.maxHealth) continue;
       if (pickup.type === "repair") actor.health = Math.min(actor.maxHealth, actor.health + 2);
