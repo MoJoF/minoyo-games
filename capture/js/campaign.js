@@ -18,7 +18,7 @@ import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js"
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce, closeCutscene, playCutscene, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
-import { explosion, pickupBurst, recordEvent, shakeScreen, stunWave } from "./effects.js";
+import { explosion, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } from "./effects.js";
 import { updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
@@ -989,6 +989,70 @@ const OBJECTIVES = {
       },
       chips() {
         return [{ text: spec.chip, color: GOAL_COLOR }];
+      },
+      markers() {
+        return lockedAt === null ? [{ x: zone.x, y: zone.y, color: GOAL_COLOR, label: "▶", goal: true }] : [];
+      }
+    };
+  },
+
+  // Площадь (новый финал «Рождества», сцена 1): мирный «Бубенец» катается по кольцу вокруг ёлки. Отряд подъехал к
+  // ёлке (spec.zone) — управление заблокировано, охрана замирает, «Бубенец» объявляет новый маршрут
+  // (spec.rerouteText) и уходит с кольца по съезду (spec.exit: at — вершина кольца, path — путь в горы), сносит
+  // ворота (событие spec.gateEvent — ворота карты с этим on), камера держит в кадре и его, и отряд. Ушёл за ворота —
+  // реплика spec.chaseLine, через spec.endDelay с цель сцены выполнена (затухание, следующая сцена — погоня).
+  bellDepart(spec, mission) {
+    const zone = spec.zone;
+    const sleigh = () => game.actors.find((actor) => actor.kind === "sleigh");
+    let lockedAt = null;
+    let gateAt = null;
+    let chasedAt = null;
+    game.zones = [{ x: zone.x, y: zone.y, r: zone.r, color: GOAL_COLOR, label: spec.label }];
+    return {
+      update() {
+        if (this.done) return;
+        const loco = sleigh();
+        if (lockedAt === null) {
+          const arrived = game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - zone.x, actor.y - zone.y) < zone.r);
+          if (!arrived || !loco) return;
+          lockedAt = mission.time;
+          game.controlsLocked = true;
+          game.zones = [];
+          // Охрана замирает до конца сцены; сани и вагоны едут дальше (у них свой ход)
+          for (const actor of game.actors) {
+            if (actor.team === 1 && actor.alive && actor.kind !== "sleigh" && actor.kind !== "wagon") actor.stunTimer = 60;
+          }
+          for (const actor of game.actors) if (actor.team === 0 && actor.isBot && actor.alive) actor.stunTimer = 60;
+          Object.assign(loco.bossState, { mode: "leave", exit: spec.exit, speed: CALM_SPEED });
+          say({ text: spec.rerouteText, urgent: true });
+          playSound("railCharge", loco);
+          shakeScreen(6, loco);
+          return;
+        }
+        // Камера только на санях (отряд стоит у ёлки, его в кадр не берём), после ворот — держим ворота
+        const gate = spec.gate;
+        const focus = gateAt === null && loco ? loco : gate;
+        game.cameraFocus = { x: focus.x, y: focus.y, r: 300, solo: true };
+        if (gateAt === null && loco && loco.y < gate.y + 60 && Math.abs(loco.x - gate.x) < 200) {
+          gateAt = mission.time;
+          mission.events.add(spec.gateEvent);
+          explosion(gate.x, gate.y, "#ffb347", 1.3);
+          sparks(gate.x, gate.y, "#a0683a", 18, 320);
+          sparks(gate.x, gate.y, "#ffd15f", 10, 260);
+          shakeScreen(12, gate);
+          playSound("explosion", gate);
+        }
+        if (gateAt !== null && chasedAt === null && mission.time - gateAt >= (spec.chaseDelay ?? 1.6)) {
+          chasedAt = mission.time;
+          say({ ...spec.chaseLine, urgent: true });
+        }
+        if (chasedAt !== null && mission.time - chasedAt >= (spec.endDelay ?? 2.5)) {
+          this.done = true;
+          finishObjective(spec, mission, spec.victory);
+        }
+      },
+      chips() {
+        return lockedAt === null ? [{ text: spec.chip, color: GOAL_COLOR }] : [];
       },
       markers() {
         return lockedAt === null ? [{ x: zone.x, y: zone.y, color: GOAL_COLOR, label: "▶", goal: true }] : [];
@@ -3257,9 +3321,9 @@ function queenController(queen, dt) {
 const WAGON_GAP = 88;
 const WAGON_WEAPONS = ["scatter", "smoke", "hornet", "tesla", "smoke"];
 
-function trackLength(track) {
+function trackLength(track, open = false) {
   const lengths = [0];
-  for (let index = 1; index <= track.length; index += 1) {
+  for (let index = 1; index <= track.length - (open ? 1 : 0); index += 1) {
     const a = track[index - 1];
     const b = track[index % track.length];
     lengths.push(lengths[index - 1] + Math.hypot(b.x - a.x, b.y - a.y));
@@ -3270,7 +3334,7 @@ function trackLength(track) {
 function trackPoint(train, s) {
   const { track, lengths } = train;
   const total = lengths[lengths.length - 1];
-  const at = ((s % total) + total) % total;
+  const at = train.open ? Math.max(0, Math.min(total, s)) : ((s % total) + total) % total;
   let index = 1;
   while (index < lengths.length - 1 && lengths[index] < at) index += 1;
   const a = track[index - 1];
@@ -3294,6 +3358,12 @@ function setupSleigh(loco, spec) {
   }
   loco.bossState = { mode: "run", timer: 4, cycle: 0, shots: 0, shotTimer: 0, phase: 0, train, wagons: [], hits: new Map(), summonTimer: 30 };
   game.boss = loco;
+  // Мирный «Бубенец» (новый финал «Рождества», площадь): катается по кольцу, не стреляет, не таранит больно;
+  // урона не получает, боты отряда его не трогают. Цель сцены (bellDepart) потом уводит его с кольца
+  if (spec.calm) {
+    loco.bossState.mode = "calm";
+    Object.assign(loco, { damageScale: 0, watching: true });
+  }
   loco.spawnAt = trackPoint(train, train.s);
   // Вагоны прицепляем после того, как паровоз встал в список танков (spawnEnemy делает это сам)
   loco.pendingWagons = 3;
@@ -3306,6 +3376,7 @@ function coupleWagons(loco, count) {
     const gap = start + index + 1;
     const spot = trackPoint(state.train, state.train.s - gap * WAGON_GAP);
     const wagon = spawnEnemy({ type: "wagon", x: spot.x, y: spot.y, train: loco, gap, weapon: WAGON_WEAPONS[(start + index) % WAGON_WEAPONS.length] });
+    if (CALM_MODES.has(state.mode)) Object.assign(wagon, { damageScale: 0, watching: true });
     state.wagons.push(wagon);
   }
 }
@@ -3328,11 +3399,14 @@ function wagonController(wagon, dt) {
   const spot = trackPoint(state.train, state.train.s - wagon.wagonState.gap * WAGON_GAP);
   wagon.x = spot.x;
   wagon.y = spot.y;
-  ramTanks(loco, wagon, 1);
+  const calm = CALM_MODES.has(state.mode);
+  ramTanks(loco, wagon, calm ? 0 : 1);
   const target = nearestTarget(wagon, wagon, 640);
   if (!target) return;
   controls.aimX = target.x;
   controls.aimY = target.y;
+  // Мирный поезд: пушки вагонов только следят за отрядом
+  if (calm) return;
   if (wagon.ammo === 0) controls.reload = true;
   else controls.fire = hasLineOfFire(wagon, target);
 }
@@ -3349,11 +3423,56 @@ function ramTanks(loco, body, damage) {
     const reach = actor.radius + body.radius - 4;
     if (distance >= reach) continue;
     moveBody(actor, dx, dy, reach - distance + 2);
-    if (now - (state.hits.get(actor) ?? -9) < 1) continue;
+    if (damage <= 0 || now - (state.hits.get(actor) ?? -9) < 1) continue;
     state.hits.set(actor, now);
     damageActor(actor, damage, loco, { x: dx / distance, y: dy / distance }, 26);
     shakeScreen(6, actor);
   }
+}
+
+// Мирный «Бубенец»: calm — едет по кольцу; leave — доезжает до съезда (state.exit.at — вершина кольца) и уходит
+// по пути state.exit.path, разгоняясь; gone — уехал (стоит за краем карты)
+const CALM_MODES = new Set(["calm", "leave", "gone"]);
+const CALM_SPEED = 110;
+
+function calmSleigh(loco, dt) {
+  const state = loco.bossState;
+  const armored = state.wagons.some((wagon) => wagon.alive);
+  loco.swarmed = armored;
+  if (state.mode === "gone") return;
+  const train = state.train;
+  const before = train.s;
+  if (state.mode === "leave") state.speed = Math.min(state.exit.speed ?? 300, (state.speed ?? CALM_SPEED) + (state.exit.accel ?? 70) * dt);
+  train.s += (state.speed ?? CALM_SPEED) * dt;
+  // На кольце проехали вершину съезда — переходим на открытый путь: несколько вершин кольца позади (чтобы
+  // вагоны стояли на своих местах), вершина съезда, дальше — съезд
+  if (state.mode === "leave" && !train.open) {
+    const total = train.lengths[train.lengths.length - 1];
+    const mark = train.lengths[state.exit.at];
+    const a = ((before % total) + total) % total;
+    const b = ((train.s % total) + total) % total;
+    const crossed = a <= b ? a < mark && b >= mark : a < mark || b >= mark;
+    if (crossed) {
+      const back = 10;
+      const ring = train.track;
+      const points = [];
+      for (let k = back; k >= 0; k -= 1) points.push(ring[(state.exit.at - k + ring.length) % ring.length]);
+      const track = [...points, ...state.exit.path];
+      const over = b >= mark ? b - mark : b + total - mark;
+      state.train = { track, lengths: trackLength(track, true), open: true, s: 0 };
+      state.train.s = state.train.lengths[back] + over;
+    }
+  }
+  const spot = trackPoint(state.train, state.train.s);
+  loco.x = spot.x;
+  loco.y = spot.y;
+  loco.aimX = Math.cos(spot.angle);
+  loco.aimY = Math.sin(spot.angle);
+  loco.controls.moveX = loco.aimX;
+  loco.controls.moveY = loco.aimY;
+  ramTanks(loco, loco, 0);
+  // Уехал: последний вагон за концом пути — все стоят там (за краем карты), их не видно
+  if (state.train.open && state.train.s - state.wagons.length * WAGON_GAP >= state.train.lengths[state.train.lengths.length - 1]) state.mode = "gone";
 }
 
 function sleighController(loco, dt) {
@@ -3367,6 +3486,10 @@ function sleighController(loco, dt) {
   if (loco.pendingWagons) {
     coupleWagons(loco, loco.pendingWagons);
     loco.pendingWagons = 0;
+  }
+  if (CALM_MODES.has(state.mode)) {
+    calmSleigh(loco, dt);
+    return;
   }
   const enraged = loco.health <= loco.maxHealth / 2;
   const armored = state.wagons.some((wagon) => wagon.alive);

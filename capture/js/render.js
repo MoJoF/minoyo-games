@@ -239,12 +239,13 @@ function couchMinZoom() {
 
 // Сцена показывает точку (game.cameraFocus { x, y, r }, например спящего «Горна» в финале «Завода»): камера плавно
 // переезжает и отдаляется так, чтобы в кадре были и эта точка, и все танки отряда (игроки и напарники).
+// solo: true — только точка (уезжающий «Бубенец» в «Рождестве»: отряд стоит, камера провожает сани).
 const FOCUS_MIN_ZOOM = 0.45;
 let cameraPan = null;
 function focusBox() {
   const focus = game.cameraFocus;
   const r = focus.r || 0;
-  const squad = game.actors.filter((actor) => actor.alive && actor.team === 0 && actor.kind === "tank");
+  const squad = focus.solo ? [] : game.actors.filter((actor) => actor.alive && actor.team === 0 && actor.kind === "tank");
   const xs = [focus.x - r, focus.x + r, ...squad.map((actor) => actor.x)];
   const ys = [focus.y - r, focus.y + r, ...squad.map((actor) => actor.y)];
   const left = Math.min(...xs);
@@ -2168,7 +2169,8 @@ function drawWalls(camera) {
       continue;
     }
     if (obstacle.kind === "gate") {
-      drawGate(ctx, obstacle);
+      if (game.map.theme.festive) drawFestiveGate(obstacle);
+      else drawGate(ctx, obstacle);
       continue;
     }
     if (obstacle.kind === "wall" && !obstacle.destructible && game.map.theme.style === "factory") {
@@ -4125,6 +4127,8 @@ function drawBossTelegraph() {
 function drawBossBar() {
   const boss = game.boss;
   if (!boss || !boss.alive) return;
+  // Мирный «Бубенец» на площади (calm/leave/gone, campaign.js) — ещё не бой; режим приходит и гостю
+  if (boss.bossState && ["calm", "leave", "gone"].includes(boss.bossState.mode)) return;
   const width = Math.min(viewW * 0.6, 420 * cssUnit);
   const height = 14 * cssUnit;
   const x = viewW / 2 - width / 2;
@@ -4875,6 +4879,44 @@ function decorateFir(cx, cy, r, tone) {
 }
 
 // Большая ёлка на площади: ярусы хвои, шары, гирлянда спиралью и звезда на макушке.
+// Ворота площади Звонца (новый финал «Рождества»): столбы со снежными шапками, красные доски, венок с бантом,
+// гирлянда поверху (огоньки мигают)
+function drawFestiveGate(obstacle) {
+  const { x, y, w, h } = obstacle;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 5, y + 8, w, h);
+  const post = 22;
+  toonRect(x + post - 4, y + 6, w - post * 2 + 8, h - 12, 3, "#b8383f");
+  ctx.strokeStyle = "rgba(60,10,14,.55)";
+  ctx.lineWidth = 2;
+  for (let px = x + post + 16; px < x + w - post - 4; px += 18) {
+    ctx.beginPath();
+    ctx.moveTo(px, y + 8);
+    ctx.lineTo(px, y + h - 8);
+    ctx.stroke();
+  }
+  for (const px of [x, x + w - post]) {
+    toonRect(px, y - 4, post, h + 8, 4, "#7a4a2a");
+    toonRect(px - 2, y - 8, post + 4, 9, 4, "#f4f8ff", 2);
+  }
+  // Гирлянда поверху: провисает между столбами
+  const bulbs = ["#ff5a4f", "#ffd15f", "#7dffb0", "#69c5ff"];
+  for (let index = 0; index <= 8; index += 1) {
+    const t = index / 8;
+    const bx = x + post / 2 + (w - post) * t;
+    const by = y + 2 + Math.sin(Math.PI * t) * 8;
+    const on = Math.floor(game.elapsed * 3 + index) % 3 !== 0;
+    ctx.fillStyle = on ? bulbs[index % 4] : "#3a3f49";
+    ctx.beginPath();
+    ctx.arc(bx, by, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Венок с бантом посередине
+  toonCircle(x + w / 2, y + h / 2, 12, "#2f8a4a", 3);
+  toonCircle(x + w / 2, y + h / 2, 5, "#b8383f", 0);
+  toonRect(x + w / 2 - 7, y + h / 2 + 7, 14, 6, 2, "#ff5a4f", 2);
+}
+
 function drawBigTree(x, y, size, flashing = false, damage = 0) {
   const r = size * 0.95;
   ctx.fillStyle = "rgba(40,60,110,.3)";

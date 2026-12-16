@@ -2693,6 +2693,27 @@ const hillStars = {
 
 // 6. «Бубенец»: бронесани-паровоз гремит по кольцу вокруг ёлки на площади.
 const bellTrack = ringTrack(1700, 1250, 820, 500);
+const bellSquare = {
+  id: "xmas-6", label: TEXT["xmas-6"]["map.label"], width: 3400, height: 2800, seed: 347, density: 0.34,
+  clear: [{ x: 1700, y: 1250, r: 1000 }, { x: 1700, y: 2550, r: 260 }, { x: 300, y: 300, r: 220 }, { x: 3150, y: 2450, r: 220 }, { x: 3150, y: 400, r: 220 }],
+  roads: [
+    { width: 130, path: [...bellTrack, bellTrack[0]] },
+    { width: 140, path: [p(1700, 2800), p(1700, 2200), p(1700, 1760)] }
+  ],
+  bigTrees: [{ x: 1700, y: 1250, size: 110 }],
+  houses: [
+    { x: 450, y: 450, w: 110, h: 80 }, { x: 2850, y: 450, w: 110, h: 80 }, { x: 450, y: 1950, w: 110, h: 80 }, { x: 2850, y: 1950, w: 110, h: 80 },
+    { x: 1640, y: 380, w: 120, h: 80 }
+  ],
+  covers: [
+    { x: 1300, y: 1100, w: 60, h: 24 }, { x: 2050, y: 1100, w: 60, h: 24 }, { x: 1450, y: 1450, w: 24, h: 60 }, { x: 1950, y: 1450, w: 24, h: 60 },
+    { x: 600, y: 1250, w: 24, h: 60 }, { x: 2780, y: 1250, w: 24, h: 60 }, { x: 1200, y: 2050, w: 60, h: 24 }, { x: 2200, y: 2050, w: 60, h: 24 }
+  ],
+  drifts: [{ x: 500, y: 1250, rx: 260, ry: 380 }, { x: 2900, y: 1250, rx: 260, ry: 380 }],
+  ice: [{ x: 1700, y: 1250, rx: 330, ry: 190 }],
+  snowmen: [{ x: 1150, y: 2250 }, { x: 2250, y: 2250 }],
+  pickups: [p(600, 1600), p(2800, 1600), p(1700, 2100), p(1700, 540)]
+};
 const bubenets = {
   id: "xmas-6",
   title: TEXT["xmas-6"].title,
@@ -2705,27 +2726,7 @@ const bubenets = {
   lives: 3,
   boss: true,
   star3: { type: "time", value: 420 },
-  map: festiveMap({
-    id: "xmas-6", label: TEXT["xmas-6"]["map.label"], width: 3400, height: 2800, seed: 347, density: 0.34,
-    clear: [{ x: 1700, y: 1250, r: 1000 }, { x: 1700, y: 2550, r: 260 }, { x: 300, y: 300, r: 220 }, { x: 3150, y: 2450, r: 220 }, { x: 3150, y: 400, r: 220 }],
-    roads: [
-      { width: 130, path: [...bellTrack, bellTrack[0]] },
-      { width: 140, path: [p(1700, 2800), p(1700, 2200), p(1700, 1760)] }
-    ],
-    bigTrees: [{ x: 1700, y: 1250, size: 110 }],
-    houses: [
-      { x: 450, y: 450, w: 110, h: 80 }, { x: 2850, y: 450, w: 110, h: 80 }, { x: 450, y: 1950, w: 110, h: 80 }, { x: 2850, y: 1950, w: 110, h: 80 },
-      { x: 1640, y: 380, w: 120, h: 80 }
-    ],
-    covers: [
-      { x: 1300, y: 1100, w: 60, h: 24 }, { x: 2050, y: 1100, w: 60, h: 24 }, { x: 1450, y: 1450, w: 24, h: 60 }, { x: 1950, y: 1450, w: 24, h: 60 },
-      { x: 600, y: 1250, w: 24, h: 60 }, { x: 2780, y: 1250, w: 24, h: 60 }, { x: 1200, y: 2050, w: 60, h: 24 }, { x: 2200, y: 2050, w: 60, h: 24 }
-    ],
-    drifts: [{ x: 500, y: 1250, rx: 260, ry: 380 }, { x: 2900, y: 1250, rx: 260, ry: 380 }],
-    ice: [{ x: 1700, y: 1250, rx: 330, ry: 190 }],
-    snowmen: [{ x: 1150, y: 2250 }, { x: 2250, y: 2250 }],
-    pickups: [p(600, 1600), p(2800, 1600), p(1700, 2100), p(1700, 540)]
-  }),
+  map: festiveMap(bellSquare),
   start: p(1700, 2550),
   respawn: [p(1700, 2550)],
   allies: [{ x: 1580, y: 2600, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
@@ -2740,6 +2741,45 @@ const bubenets = {
     { zone: { x: 1700, y: 1950, r: 320 }, text: TEXT["xmas-6"]["waves[2].text"], enemies: [{ type: "sleigh", x: 1700, y: 750, track: bellTrack }] }
   ]
 };
+
+// Новый финал «Рождества» (IDEAS.md, этапы R1–R8): «Бубенец» — миссия из сцен, как финал «Завода». Пока строится —
+// только по адресу ?newxmas. Сцена 1 «Площадь»: мирный «Бубенец» катается по кольцу вокруг ёлки (calm: вагоны только
+// водят пушками), охрана у въезда. Подъехал к ёлке — «Маршрут изменён», сани разгоняются, уходят с кольца на север,
+// сносят ворота площади и скрываются в горах (цель bellDepart, campaign.js). Мини-карты нет.
+const NEW_XMAS = typeof location !== "undefined" && new URLSearchParams(location.search).has("newxmas");
+const BELL_EXIT_AT = 55; // вершина кольца bellTrack, где съезд в горы (северо-восток)
+const bellExit = [p(2285, 700), p(2300, 520), p(2300, 0), p(2300, -900)];
+const bellGate = { id: "plaza-gate", x: 2210, y: 380, w: 180, h: 34, on: "plaza:gate" };
+if (NEW_XMAS) {
+  const plaza = festiveMap({
+    ...bellSquare, id: "xmas-6-plaza",
+    clear: [...bellSquare.clear, { x: 2300, y: 480, r: 230 }, { x: 2290, y: 760, r: 150 }],
+    roads: [...bellSquare.roads, { width: 130, path: [bellTrack[BELL_EXIT_AT], ...bellExit.slice(0, 3)] }],
+    walls: [{ kind: "gate", gateId: bellGate.id, x: bellGate.x, y: bellGate.y, w: bellGate.w, h: bellGate.h }]
+  });
+  plaza.gates = [bellGate];
+  bubenets.noMinimap = true;
+  const [guards] = bubenets.waves;
+  bubenets.scenes = [
+    {
+      map: plaza, start: bubenets.start, respawn: bubenets.respawn, allies: bubenets.allies,
+      messages: [
+        { at: 0.6, text: TEXT["xmas-6"]["plaza.messages[0]"] },
+        { at: 5, from: CAST.tikhon, text: TEXT["xmas-6"]["plaza.messages[1]"] },
+        { at: 14, from: CAST.gaika, text: TEXT["xmas-6"]["plaza.messages[2]"] }
+      ],
+      waves: [guards, { at: 0, enemies: [{ type: "sleigh", x: 1700, y: 750, track: bellTrack, calm: true }] }],
+      objective: {
+        type: "bellDepart", zone: { x: 1700, y: 1570, r: 150 }, label: TEXT["xmas-6"]["plaza.zone"], chip: TEXT["xmas-6"]["plaza.chip"],
+        // Разгон по кольцу до съезда — самое долгое ≈ круг на полном ходу (≈ 11 с)
+        exit: { at: BELL_EXIT_AT, path: bellExit, speed: 380, accel: 150 },
+        gate: { x: bellGate.x + bellGate.w / 2, y: bellGate.y + bellGate.h / 2 }, gateEvent: bellGate.on,
+        rerouteText: TEXT["xmas-6"]["plaza.reroute"], chaseLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["plaza.chase"] }
+      },
+      fadeOut: "black", quietEnd: true
+    }
+  ];
+}
 
 // --- Доп. задания (см. js/sidequests.js) ---
 // По два на миссию, в пустых углах карты. Подсказка (hint) приходит по рации в нужную секунду,

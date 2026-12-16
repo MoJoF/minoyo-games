@@ -397,7 +397,7 @@ function buildCold() {
     gs: game.grinderSpin || 0,
     dr: game.floorDrop ? [round2(game.floorDrop.t), game.floorDrop.holes] : null,
     sp: game.split ? 1 : 0,
-    cf: game.cameraFocus ? [round(game.cameraFocus.x), round(game.cameraFocus.y), game.cameraFocus.r || 0] : null,
+    cf: game.cameraFocus ? [round(game.cameraFocus.x), round(game.cameraFocus.y), game.cameraFocus.r || 0, game.cameraFocus.solo ? 1 : 0] : null,
     // Лазеры «Горна» [x, y, r, до удара, луч] и оглушённые машины (netId)
     lz: game.lasers.map((laser) => [round(laser.x), round(laser.y), laser.r, round2(laser.warn), round2(laser.life)]),
     sn: game.actors.filter((actor) => actor.stunned).map((actor) => actor.netId),
@@ -840,7 +840,7 @@ function applyCold(cold) {
   game.grinderSpin = cold.gs || 0;
   game.floorDrop = cold.dr ? { t: cold.dr[0], holes: cold.dr[1] } : null;
   game.split = Boolean(cold.sp);
-  game.cameraFocus = cold.cf ? { x: cold.cf[0], y: cold.cf[1], r: cold.cf[2] } : null;
+  game.cameraFocus = cold.cf ? { x: cold.cf[0], y: cold.cf[1], r: cold.cf[2], solo: Boolean(cold.cf[3]) } : null;
   game.lasers = (cold.lz || []).map(([x, y, r, warn, life]) => ({ x, y, r, warn, life }));
   const stunned = new Set(cold.sn || []);
   for (const actor of game.actors) actor.stunned = stunned.has(actor.netId);
