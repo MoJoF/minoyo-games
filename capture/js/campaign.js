@@ -12,23 +12,24 @@ import {
   WEAKEN_SCALE, createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
 } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
-import { updateHelpDrones } from "./helpdrones.js";
+import { grantHelpDrone, updateHelpDrones } from "./helpdrones.js";
 import { openGates, pressBlocks, resetPresses, updatePresses } from "./factory.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
-import { announce, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
-import { explosion, pickupBurst, recordEvent, shakeScreen } from "./effects.js";
+import { announce, closeCutscene, playCutscene, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
+import { explosion, pickupBurst, recordEvent, shakeScreen, stunWave } from "./effects.js";
 import { updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
-import { settleOnGround, sideAt } from "./side.js";
+import { pipeSway, settleOnGround, sideAt } from "./side.js";
 import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js";
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
 import { TEXT } from "./texts.js";
 import { makePatrol, patrolGoal } from "./patrol.js";
 import { markBreakables } from "./breakables.js";
 import { clearPistonSlams, resetPistons, updatePistons } from "./pistons.js";
+import { attachHook, reachableHook, resetHooks } from "./hooks.js";
 import { grantStrike, resetStrike, strikeLeft, updateStrike } from "./support.js";
 
 const PROGRESS_KEY = "capture.campaign";
@@ -85,6 +86,10 @@ export const ENEMY_TYPES = {
   fort: { name: TEXT.campaign["ENEMY_TYPES.fort.name"], hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true },
   // Зима
   drone: { name: TEXT.campaign["ENEMY_TYPES.drone.name"], hull: "light", weapon: "tweens", health: 1, radius: 13, speed: 230, drone: true },   // летит над всем и таранит
+  // «Карманный» мир финала «Завода»: кактусы раннера — едут навстречу платформе (цель gornPocket), не стреляют
+  cactus: { name: TEXT.campaign["ENEMY_TYPES.cactus.name"], hull: "light", weapon: "smoke", health: 1, radius: 18, cactus: "cactus" },
+  cactusBig: { name: TEXT.campaign["ENEMY_TYPES.cactusBig.name"], hull: "heavy", weapon: "smoke", health: 3, radius: 30, cactus: "cactusBig" },
+  cactusJump: { name: TEXT.campaign["ENEMY_TYPES.cactusJump.name"], hull: "light", weapon: "smoke", health: 2, radius: 18, cactus: "cactusJump" },
   sniperIce: { name: TEXT.campaign["ENEMY_TYPES.sniperIce.name"], hull: "medium", weapon: "railgun", module: "shield" },               // засел на склоне
   queen: { name: TEXT.campaign["ENEMY_TYPES.queen.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 46, palette: 4, queen: true },
   // Рождество
@@ -198,7 +203,32 @@ function sceneDef(base, index) {
 
 // Что переходит из сцены в сцену
 function emptyCarry() {
-  return { time: 0, kills: 0, killsByType: {}, deaths: 0, side: [], relic: null };
+  return { time: 0, kills: 0, killsByType: {}, deaths: 0, side: [], relic: null, perks: [] };
+}
+
+// Награды доп. заданий, которые остаются до конца миссии из сцен (perks): запасной танк, быстрый ремонт, дроны.
+// Остальные (ослабить гарнизон, сорвать волну, союзник, разведка) действуют только в своей сцене.
+const CARRY_REWARDS = {
+  life: true, regen: true,
+  droneMedic: "medic", droneGunner: "gunner", droneScout: "scout", droneInterceptor: "interceptor", droneShield: "shield"
+};
+
+function scenePerks(mission) {
+  const earned = mission.side.filter((quest) => !quest.relic && quest.done && CARRY_REWARDS[quest.spec.reward]);
+  return [...(mission.carry.perks || []), ...earned.map((quest) => quest.spec.reward)];
+}
+
+function applyPerks(mission, perks) {
+  for (const reward of perks) {
+    if (reward === "life") {
+      mission.lives += 1;
+      mission.maxLives += 1;
+    } else if (reward === "regen") {
+      mission.fastRegen = true;
+    } else if (CARRY_REWARDS[reward]) {
+      grantHelpDrone(mission, CARRY_REWARDS[reward]);
+    }
+  }
 }
 
 // Находка лежит в одной из сцен: найденная — остаётся найденной, ненайденная — видна в итогах, пока не нашли
@@ -215,7 +245,8 @@ function sceneCarry(mission) {
     killsByType: { ...mission.killsByType },
     deaths: mission.carry.deaths + humans.reduce((sum, actor) => sum + (actor.deaths || 0), 0),
     side: [...mission.carry.side, ...sideResults(mission)],
-    relic: mergeRelic(mission.carry.relic, relicResult(mission))
+    relic: mergeRelic(mission.carry.relic, relicResult(mission)),
+    perks: scenePerks(mission)
   };
 }
 
@@ -234,7 +265,8 @@ export function clearCheckpoint() {
 // Хост: цель сцены выполнена — затухание, потом следующая сцена (switchScene, после шага боя)
 function startSceneTransition(reason) {
   const mission = game.mission;
-  mission.transition = { timer: 0, color: mission.def.fadeOut || "black", next: mission.def.sceneIndex + 1 };
+  // talk — разговор между сценами (def.talk): окно диалога на тёмном экране, следующая сцена — когда он кончился
+  mission.transition = { timer: 0, color: mission.def.fadeOut || "black", next: mission.def.sceneIndex + 1, talk: mission.def.talk || null, talkState: null };
   game.controlsLocked = true;
   if (!mission.def.quietEnd) playSound("pointCaptured");
   if (reason) announce(reason);
@@ -258,6 +290,17 @@ function switchScene() {
   const mission = game.mission;
   const transition = mission && mission.transition;
   if (!transition || transition.timer < SCENE_FADE_OUT + SCENE_HOLD) return;
+  if (transition.talk && transition.talkState !== "done") {
+    if (!transition.talkState) {
+      // Окно диалога — у хоста и у гостей (событие sceneTalk); пропустить может каждый у себя, сцену меняет хост
+      transition.talkState = "playing";
+      recordEvent(["sceneTalk", transition.talk.lines, transition.talk.music]);
+      playCutscene(transition.talk.lines, () => {
+        transition.talkState = "done";
+      }, transition.talk.music || "sad");
+    }
+    return;
+  }
   startMission(game.settings, mission.def.id, transition.next, sceneCarry(mission));
   game.fade = { alpha: 1, color: transition.color };
   game.controlsLocked = true;
@@ -266,6 +309,7 @@ function switchScene() {
 // Гость: хост перешёл на другую сцену (номер — в снимке) — строим её карту сами, танки придут снимками
 export function enterSceneGuest(index) {
   if (!game.mission) return;
+  closeCutscene(); // разговор между сценами: хост уже пошёл дальше
   startMission(game.settings, game.mission.def.id, index, null);
 }
 
@@ -288,6 +332,7 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   resetTeleports(map);
   resetPistons(map);
   clearPistonSlams(map);
+  resetHooks(map);
   resetGlitchTiles();
   if (map.flippable) map.side = false; // арена босса «Сбой» начинает сверху
   game.usedBases = [];
@@ -336,6 +381,7 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.split = Boolean(def.split); // сцена с разделённым экраном (туннель финала «Завода»)
   game.ambientShake = def.ambientShake || 0; // камера всё время немного трясётся (цех поршней)
   game.alarm = Boolean(def.alarm); // тревога на всю сцену: сирена, красный свет, приглушённый свет
+  game.factoryHum = Boolean(def.factoryHum); // звуки цеха, пока нет тревоги (сцена с крюками)
 
   // pilot — миссия за другого героя (Гайка в «Памяти»): свой танк, имя и цвет вместо выбранных в меню
   const pilot = def.pilot;
@@ -352,7 +398,7 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   const names = BOT_NAMES.filter((name) => name !== CAST.iskra).sort(() => Math.random() - 0.5);
   (def.allies || []).forEach((ally, index) => {
     const actor = createActor({
-      id: "ally-" + index, name: ally.name || names[index], isBot: true, team: 0, paletteIndex: 0,
+      id: "ally-" + index, name: ally.name || names[index], isBot: true, team: 0, paletteIndex: ally.palette ?? 0,
       hullId: ally.hull, weaponId: ally.weapon, moduleId: ally.module, difficulty: "normal", botIndex: index + 1
     });
     game.actors.push(actor);
@@ -378,6 +424,7 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
 
   mission.objective = OBJECTIVES[def.objective.type](def.objective, mission);
   mission.side = createSideQuests(mission, SIDE_API);
+  applyPerks(mission, carry.perks || []);
   mission.baseZones = game.zones.slice();
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   stageWaves(mission);
@@ -566,8 +613,8 @@ function spawnEnemy(spec) {
   actor.enemyType = spec.type;
   if (spec.as) actor.enemyAlias = spec.as; // заменил разведчика/стрелка — для охот засчитывается и за него
   const scale = (HEALTH_SCALE[game.settings.difficulty] || 1) * game.mission.partyScale;
-  if (type.health || scale !== 1) {
-    actor.maxHealth = Math.max(1, Math.round((type.health || actor.maxHealth) * scale));
+  if (type.health || scale !== 1 || spec.healthScale) {
+    actor.maxHealth = Math.max(1, Math.round((type.health || actor.maxHealth) * scale * (spec.healthScale || 1)));
     actor.health = actor.maxHealth;
     actor.renderHealth = actor.health;
   }
@@ -588,10 +635,13 @@ function spawnEnemy(spec) {
   if (type.gorn) setupGorn(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive });
   if (type.sboy) setupSboy(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive, ally: spawnSideAlly });
   if (type.drone) setupDrone(actor, spec);
+  if (type.cactus) Object.assign(actor, { kind: type.cactus, immovable: true, noRegen: true, controller: standStill });
   if (type.queen) setupQueen(actor);
   if (type.sleigh) setupSleigh(actor, spec);
   if (type.wagon) setupWagon(actor, spec);
   if (spec.follow) actor.order = { type: "follow", follow: spec.follow, post: { x: spec.x, y: spec.y }, radius: 420 };
+  // Только смотрит (зал «Горна»): стоит, башней следит за ближним из отряда, не стреляет; боты отряда его не трогают
+  if (spec.watch) Object.assign(actor, { watching: true, controller: watchSquad });
   if (type.repairer) setupRepairer(actor);
   if (type.rammer) setupRammer(actor);
   if (type.boss) {
@@ -604,7 +654,7 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon) {
+  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
@@ -961,6 +1011,7 @@ const OBJECTIVES = {
     let stoppedAt = null;
     let quietAt = null;
     let merged = false;
+    let rush = false; // все встретились внизу, а стена далеко — она быстро доезжает до конца туннеля
     return {
       update(dt) {
         if (this.done) return;
@@ -977,7 +1028,8 @@ const OBJECTIVES = {
         const lead = alive.slice().sort((a, b) => b.y - a.y)[0];
         if (lead) mission.respawn = [{ x: lead.x, y: lead.y }];
         if (stoppedAt === null) {
-          if (mission.time > scroll.delay && alive.length) game.scrollY = Math.min(scroll.stop, game.scrollY + scroll.speed * dt);
+          const speed = rush ? Math.max(scroll.speed, 1600) : scroll.speed;
+          if (mission.time > scroll.delay && alive.length) game.scrollY = Math.min(scroll.stop, game.scrollY + speed * dt);
           if (game.scrollY >= scroll.stop) {
             stoppedAt = mission.time;
             shakeScreen(10, game.player || lead);
@@ -1003,6 +1055,8 @@ const OBJECTIVES = {
           merged = true;
           game.split = false;
           if (spec.mergeText) say({ from: spec.mergeFrom, text: spec.mergeText });
+          const nearest = Math.min(...alive.map((actor) => actor.y));
+          if (nearest - game.scrollY > (spec.rushGap ?? 450)) rush = true;
         }
         if (stoppedAt !== null && merged && quietAt === null && mission.time - stoppedAt >= (spec.spinDown ?? 3)) {
           quietAt = mission.time;
@@ -1061,7 +1115,10 @@ const OBJECTIVES = {
       const stun = state.stun;
       if (!stun.ready && mission.time >= stun.readyAt) {
         stun.ready = true;
-        stun.lockUntil = mission.time + (spec.stunLock ?? 2.5);
+        // Зарядилось — игра на паузе (game.worldHold, match.js), пока Гайка говорит; потом нажатия считаются.
+        // Блок управления на это время — чтобы у гостей их танки тоже стояли
+        game.worldHold = spec.stunLock ?? 2.5;
+        stun.lockUntil = mission.time + 0.01; // снимается в первом же кадре после паузы
         game.controlsLocked = true;
         for (const actor of game.actors) if (actor.human) actor.moduleCooldown = 0;
         playSound("pointCaptured");
@@ -1119,7 +1176,10 @@ const OBJECTIVES = {
         }
       }
       shakeScreen(12, game.player || spec.console);
-      playSound("teslaZap");
+      // Сирена глохнет, красный свет гаснет, от каждого игрока расходится синяя волна
+      game.alarm = false;
+      playSound("stunBlast");
+      for (const actor of humans()) stunWave(actor.x, actor.y);
       state.console = createStructure("console", spec.console, 1, "core-console");
       state.console.structure = true;
       say({ ...spec.consoleLine, urgent: true });
@@ -1201,8 +1261,9 @@ const OBJECTIVES = {
   // переворачивается (за 1.5 с — надпись). Все нападения отбиты — гравитация обычная, событие spec.portalEvent
   // открывает проход (ворота карты с on) в комнату
   // сверху (map.room). Игрок вошёл в комнату — появляется консоль (spec.console). Сбили — управление блокируется,
-  // стены комнаты медленно сдвигаются (game.closingWalls), Гайка кричит Искре держаться — через spec.closeTime с
-  // цель сцены выполнена.
+  // время замедляется (game.timeScale = spec.slowMo), стены комнаты трогаются с места (game.closingWalls, полностью
+  // сошлись бы за spec.closeTime с), Гайка кричит Искре держаться — через spec.endAfter с, пока стены почти не
+  // сдвинулись, цель сцены выполнена.
   gornPress(spec, mission) {
     const flipEvery = spec.flipEvery ?? 7;
     const room = game.map.room;
@@ -1251,7 +1312,8 @@ const OBJECTIVES = {
           say({ ...spec.consoleLine, urgent: true });
         }
         if (state.closingAt !== null) {
-          const k = Math.min(1, (mission.time - state.closingAt) / (spec.closeTime ?? 5));
+          // Трогаются медленно и разгоняются (квадрат): сцена кончается раньше, чем стены заметно сойдутся
+          const k = Math.min(1, ((mission.time - state.closingAt) / (spec.closeTime ?? 5)) ** 2);
           game.closingWalls = k;
           // Стены толкают танки к середине комнаты
           const gap = (room.x2 - room.x1) * (1 - 0.75 * k);
@@ -1261,7 +1323,7 @@ const OBJECTIVES = {
             if (!actor.alive || actor.kind !== "tank" || actor.x < room.x1) continue;
             actor.x = Math.max(left + actor.radius, Math.min(right - actor.radius, actor.x));
           }
-          if (mission.time - state.closingAt >= (spec.closeTime ?? 5) + 0.8) {
+          if (mission.time - state.closingAt >= (spec.endAfter ?? 1.3)) {
             this.done = true;
             finishObjective(spec, mission, spec.victory);
           }
@@ -1271,6 +1333,7 @@ const OBJECTIVES = {
         if (victim !== state.console || state.closingAt !== null) return;
         state.closingAt = mission.time;
         game.controlsLocked = true;
+        game.timeScale = spec.slowMo ?? 0.35;
         shakeScreen(10, victim);
         playSound("gateOpen", victim);
         say({ ...spec.closeLine, urgent: true });
@@ -1284,6 +1347,781 @@ const OBJECTIVES = {
       markers() {
         if (state.console && state.console.alive) return [{ x: state.console.x, y: state.console.y, color: "#ff5a4f", label: "✖", goal: true }];
         if (state.portal) return [{ x: room.x1 + 40, y: spec.portalY, color: "#7dffcf", label: "▶", goal: true }];
+        return [];
+      }
+    };
+  },
+
+  // Крюки на ленте (финал «Завода», фаза 2б «Гайка, Ёж и Стриж бегут помочь»). Карта — полосы вида сбоку и две комнаты
+  // сверху. По порядку: управление заблокировано (spec.introLock с, реплики по рации) → подъём к подвесной ленте →
+  // все игроки наверху (или прошло spec.climbWait с после первого) — линия крюков открывается (game.railsOpen), у игроков
+  // модуль «Крюк»; нажал под крюком — висит и едет над цехом сборки (js/hooks.js), манипулятор тянется к танку →
+  // площадка → барьер, комната «Гамма» сверху: тревога, нападение, потом Дредноут; сбит — ворота (spec.gamma.gateEvent)
+  // → снова подъём и крюки → второй цех сверху: нападение, панель управления; сбита — управление заблокировано,
+  // через spec.endDelay с цель сцены выполнена (затухание). Упал в пропасть под лентой — обратно на площадку.
+  gornHooks(spec, mission) {
+    const rails = game.map.rails || [];
+    const state = {
+      stage: "intro", ride: 0, arrivedAt: null, lockUntil: spec.introLock ?? 0, presses: new Map(), landed: new Set(),
+      raid: [], bosses: null, console: null, endAt: null, fellWarned: false
+    };
+    const humans = () => game.actors.filter((actor) => actor.human && actor.alive);
+    const bots = () => game.actors.filter((actor) => actor.team === 0 && actor.isBot && actor.alive && actor.kind === "tank");
+    const ride = () => spec.rides[state.ride];
+    const railOf = (entry) => rails[entry.rail];
+    if (state.lockUntil > 0) game.controlsLocked = true;
+    // Модуль «Крюк»: пока игрок не проехал линию, вместо своего модуля
+    const setHook = (actor, on) => {
+      if (on && actor.moduleId !== "railHook") {
+        actor.hookSaved = actor.moduleId;
+        actor.moduleId = "railHook";
+        actor.moduleCooldown = 0;
+      } else if (!on && actor.moduleId === "railHook") {
+        actor.moduleId = actor.hookSaved ?? null;
+        actor.moduleCooldown = 0;
+      }
+    };
+    const place = (actor, point) => {
+      const x = point.x + (Math.random() * 2 - 1) * 60;
+      Object.assign(actor, { x, y: point.y, renderX: x, renderY: point.y, fallVel: 0, grounded: false, onLift: null, rail: null });
+      actor.invulnerable = Math.max(actor.invulnerable || 0, 1);
+    };
+    const openRide = () => {
+      const entry = ride();
+      game.railsOpen[entry.rail] = true;
+      mission.respawn = entry.respawn;
+      if (entry.lock) state.lockUntil = mission.time + entry.lock;
+      playSound("pointCaptured");
+      say({ ...entry.line, urgent: true });
+      state.stage = "ride";
+      state.rideAt = mission.time;
+    };
+    // Танки, отставшие от уже пройденной линии (боты), — сразу на площадку за ней
+    const catchUp = (index) => {
+      const entry = spec.rides[index];
+      const rail = railOf(entry);
+      for (const actor of bots()) if (!actor.rail && actor.x < rail.drop && actor.x > entry.zone.x1 - 2500) place(actor, entry.land);
+    };
+    const updateRide = () => {
+      const entry = ride();
+      const rail = railOf(entry);
+      // Нажатия «Крюка» (запоминаем на 0.35 с: можно нажать чуть раньше, чем крюк подъехал)
+      for (const [actor, at] of state.presses) {
+        if (mission.time - at > 0.35 || !actor.alive || actor.rail) {
+          state.presses.delete(actor);
+          continue;
+        }
+        const hook = reachableHook(actor);
+        if (!hook) continue;
+        attachHook(actor, hook);
+        state.presses.delete(actor);
+        playSound("hookLatch", actor);
+      }
+      // Боты цепляются сами, когда стоят у площадки; застрявшие внизу через 6 с — сразу на площадку
+      for (const actor of bots()) {
+        if (actor.rail || actor.x >= rail.drop || state.landed.has(actor) || actor.landedRail === entry.rail) continue;
+        if (mission.time - state.rideAt > 6 && Math.hypot(actor.x - entry.board.x, actor.y - entry.board.y) > 240) place(actor, entry.board);
+        if (Math.abs(actor.x - entry.board.x) > 160) continue;
+        const hook = reachableHook(actor);
+        if (hook) attachHook(actor, hook);
+      }
+      // Кто проехал линию — на площадке; игрокам возвращаем их модуль
+      for (const actor of game.actors) {
+        if (!actor.alive || actor.team !== 0 || actor.kind !== "tank") continue;
+        if (!actor.rail && !state.landed.has(actor) && (actor.landedRail === entry.rail || actor.x >= rail.drop)) {
+          state.landed.add(actor);
+          if (actor.human) mission.respawn = entry.landRespawn;
+        }
+        if (actor.human) setHook(actor, !state.landed.has(actor));
+      }
+      const alive = humans();
+      if (alive.length && alive.every((actor) => state.landed.has(actor))) {
+        for (const actor of game.actors) if (actor.human) setHook(actor, false);
+        catchUp(state.ride);
+        state.landed.clear();
+        state.stage = state.ride === 0 ? "gamma" : "workshop";
+      }
+    };
+    // Упал в пропасть под линией — обратно на площадку (уже проехавшие — на площадку за линией)
+    const catchFalls = () => {
+      spec.rides.forEach((entry, index) => {
+        const rail = railOf(entry);
+        // Линия уже пройдена отрядом — упавшего ставим на площадку за ней, а не к началу
+        const finished = index < state.ride || (index === state.ride && !["intro", "climb", "ride"].includes(state.stage));
+        for (const actor of game.actors) {
+          if (!actor.alive || actor.team !== 0 || actor.kind !== "tank" || actor.rail || !sideAt(actor.x)) continue;
+          if (actor.y < entry.voidY || actor.x < rail.x1 - 200 || actor.x > entry.land.x + 400) continue;
+          place(actor, finished || state.landed.has(actor) ? entry.land : entry.board);
+          if (actor.human && !state.fellWarned) {
+            state.fellWarned = true;
+            say(spec.fallLine);
+          }
+        }
+      });
+    };
+    const raidLeft = () => state.raid.filter((actor) => actor.alive).length;
+    return {
+      update() {
+        if (this.done) return;
+        if (state.stage === "end") {
+          game.controlsLocked = true;
+          if (mission.time >= state.endAt) {
+            this.done = true;
+            finishObjective(spec, mission, spec.victory);
+          }
+          return;
+        }
+        if (state.lockUntil !== null) {
+          if (mission.time < state.lockUntil) game.controlsLocked = true;
+          else {
+            state.lockUntil = null;
+            if (!game.fade) game.controlsLocked = false;
+          }
+        }
+        if (state.stage === "intro" && state.lockUntil === null) state.stage = "climb";
+        if (state.stage === "climb") {
+          const zone = ride().zone;
+          const alive = humans();
+          const up = alive.filter((actor) => actor.x >= zone.x1 && actor.x <= zone.x2 && actor.y <= zone.y);
+          if (up.length && state.arrivedAt === null) state.arrivedAt = mission.time;
+          if (alive.length && (up.length === alive.length || (state.arrivedAt !== null && mission.time - state.arrivedAt >= (spec.climbWait ?? 20)))) {
+            state.arrivedAt = null;
+            openRide();
+          }
+        }
+        if (state.stage === "ride") updateRide();
+        catchFalls();
+        // Сектор «Гамма»: вошли — тревога и нападение; отбились — Дредноут; сбит — ворота дальше
+        const gamma = spec.gamma;
+        if (state.stage === "gamma" && humans().some((actor) => actor.x > gamma.x1)) {
+          game.alarm = true;
+          mission.respawn = gamma.respawn;
+          say({ ...gamma.alarmLine, urgent: true });
+          state.raid = gamma.raid.map((enemy) => spawnEnemy(enemy));
+          state.stage = "gammaRaid";
+        }
+        if (state.stage === "gammaRaid" && !raidLeft()) {
+          state.bosses = gamma.bosses.map((boss) => spawnEnemy(boss));
+          shakeScreen(10, state.bosses[0]);
+          playSound("gateOpen", state.bosses[0]);
+          say({ ...gamma.bossLine, urgent: true });
+          state.stage = "gammaBoss";
+        }
+        // Второй цех: вошли — нападение; отбились — панель управления
+        const shop = spec.workshop;
+        if (state.stage === "workshop" && humans().some((actor) => actor.x > shop.x1)) {
+          mission.respawn = shop.respawn;
+          say({ ...shop.raidLine, urgent: true });
+          state.raid = shop.raid.map((enemy) => spawnEnemy(enemy));
+          state.stage = "workshopRaid";
+        }
+        if (state.stage === "workshopRaid" && !raidLeft()) {
+          state.console = createStructure("console", shop.console, 1, "hooks-console");
+          state.console.structure = true;
+          say({ ...shop.consoleLine, urgent: true });
+          state.stage = "panel";
+        }
+      },
+      // «Крюк»: нажатие запоминаем здесь, сам модуль у танка не срабатывает
+      filterControls(actors) {
+        for (const actor of actors) {
+          if (!actor.human || !actor.controls.module || actor.moduleId !== "railHook") continue;
+          actor.controls.module = false;
+          if (!actor.rail) state.presses.set(actor, mission.time);
+        }
+      },
+      // Боты на линии крюков едут к площадке у ленты (там цепляются сами); проехавшие ждут на площадке за линией,
+      // а не догоняют игрока на крюке (иначе их перенесло бы к нему в воздух над пропастью)
+      allyGoal(actor) {
+        if (state.stage !== "ride" || actor.rail) return null;
+        const entry = ride();
+        if (state.landed.has(actor) || actor.x >= railOf(entry).drop) return { target: entry.land, escort: true };
+        return { target: entry.board, escort: true };
+      },
+      onKill(victim) {
+        // Два Дредноута: полоска сверху — у живого; ворота — когда сбиты оба
+        if (state.bosses && state.bosses.includes(victim) && state.stage === "gammaBoss") {
+          const left = state.bosses.find((boss) => boss.alive);
+          if (left) game.boss = left;
+        }
+        if (state.bosses && state.bosses.includes(victim) && state.stage === "gammaBoss" && state.bosses.every((boss) => !boss.alive)) {
+          mission.events.add(spec.gamma.gateEvent);
+          mission.respawn = spec.gamma.after;
+          say({ ...spec.gamma.openLine, urgent: true });
+          state.ride = 1;
+          state.stage = "climb";
+        }
+        if (victim === state.console && state.stage === "panel") {
+          state.stage = "end";
+          state.endAt = mission.time + (spec.endDelay ?? 1.8);
+          game.controlsLocked = true;
+          shakeScreen(10, victim);
+          say({ ...spec.workshop.doneLine, urgent: true });
+        }
+      },
+      chips() {
+        const stage = state.stage;
+        if (stage === "intro" || stage === "end") return [];
+        if (stage === "climb") return [{ text: TEXT.campaign["hooks.climb"], color: "#ffd15f" }];
+        if (stage === "ride") {
+          const alive = humans();
+          const done = alive.filter((actor) => actor.rail || state.landed.has(actor)).length;
+          const text = done === alive.length ? TEXT.campaign["hooks.hold"] : TEXT.campaign["hooks.ride"](done, alive.length);
+          return [{ text, color: "#9fdcff" }];
+        }
+        if (stage === "gamma") return [{ text: TEXT.campaign["hooks.gamma"], color: "#ffd15f" }];
+        if (stage === "gammaRaid" || stage === "workshopRaid") return [{ text: TEXT.campaign["hooks.raid"](raidLeft()), color: PALETTE[1].color }];
+        if (stage === "gammaBoss") return [{ text: TEXT.campaign["hooks.boss"], color: "#ff5a4f" }];
+        if (stage === "workshop") return [{ text: TEXT.campaign["hooks.workshop"], color: "#ffd15f" }];
+        if (stage === "panel") return [{ text: TEXT.campaign["hooks.panel"], color: "#ff5a4f" }];
+        return [];
+      },
+      markers() {
+        const stage = state.stage;
+        if (stage === "climb" || stage === "ride") {
+          const board = ride().board;
+          return [{ x: board.x, y: board.y - 30, color: "#9fdcff", label: "⚓", goal: true }];
+        }
+        if (stage === "gamma") return [{ x: spec.gamma.door.x, y: spec.gamma.door.y, color: "#7dffcf", label: "▶", goal: true }];
+        if (stage === "workshop") return [{ x: spec.workshop.door.x, y: spec.workshop.door.y, color: "#7dffcf", label: "▶", goal: true }];
+        if (stage === "panel" && state.console && state.console.alive) {
+          return [{ x: state.console.x, y: state.console.y, color: "#ff5a4f", label: "✖", goal: true }];
+        }
+        if (stage === "gammaBoss" && state.bosses) {
+          return state.bosses.filter((actor) => actor.alive).map((actor) => ({ x: actor.x, y: actor.y, color: "#ff5a4f", label: "☠" }));
+        }
+        if (stage === "gammaRaid" || stage === "workshopRaid") {
+          return state.raid.filter((actor) => actor.alive).map((actor) => ({ x: actor.x, y: actor.y, color: actor.palette.color, label: "•" }));
+        }
+        return [];
+      }
+    };
+  },
+
+  // Падение в трубу (финал «Завода», фаза 3). Карта — комната сверху (map.room, стены уже сдвинуты) и длинная полоса
+  // вида сбоку. По порядку: комната, управление заблокировано, лязг механизмов, «Горн» (spec.lockLine) → пол
+  // проваливается (game.floorDrop) → затухание в чёрный → отряд висит в трубе (game.hold, game.pipe): двигаться
+  // нельзя, только башня — волны дронов снизу (spec.pipe.waves) → труба уходит вверх, танки зависают в воздухе
+  // и падают на площадку → платформер: слева идёт волна (game.scrollX, бьёт и толкает), справа пропасть; полки
+  // appear появляются перед самым дальним игроком (game.reveal), горизонтальные лифты, дроны слева
+  // (spec.run.drones) → портал в конце (spec.run.exit) — цель сцены выполнена (затухание, следующая сцена).
+  // Упал в пропасть — урон и обратно на место, где стоял последним (spec.run.fall).
+  gornFall(spec, mission) {
+    const pipe = spec.pipe;
+    const run = spec.run;
+    const state = {
+      stage: "room", at: 0, grind: false, wave: 0, waveAt: null, drones: [], queue: [], pins: new Map(),
+      revealed: 0, checkpoint: -1, safe: new Map(), nextDrone: 0, fellWarned: false
+    };
+    const appearing = (game.map.ledges || []).filter((ledge) => ledge.appear).sort((a, b) => a.x - b.x);
+    const humans = () => game.actors.filter((actor) => actor.human);
+    const alive = () => humans().filter((actor) => actor.alive);
+    const squad = () => game.actors.filter((actor) => actor.team === 0 && actor.kind === "tank" && actor.alive);
+    const extra = () => Math.max(0, humans().length - 1);
+    const go = (stage) => {
+      state.stage = stage;
+      state.at = mission.time;
+    };
+    const since = () => mission.time - state.at;
+    game.closingWalls = 1;
+    game.controlsLocked = true;
+    // Места в трубе: середина, потом по очереди справа и слева; ветер мотает всех вместе (pipeSway, js/side.js)
+    const pinSpot = (slot) => ({
+      x: pipe.x + (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * pipe.gap + (game.pipe ? pipeSway(game.elapsed, game.pipe.out) : 0),
+      y: pipe.y
+    });
+    const pinAll = (teleport = false) => {
+      const used = new Set(state.pins.values());
+      for (const actor of squad()) {
+        if (!state.pins.has(actor)) {
+          let slot = 0;
+          while (used.has(slot)) slot += 1;
+          used.add(slot);
+          state.pins.set(actor, slot);
+        }
+        const spot = pinSpot(state.pins.get(actor));
+        // Далеко (только что возродился на площадке) — переносим сразу, без проезда через экран
+        const far = teleport || Math.hypot(actor.x - spot.x, actor.y - spot.y) > 150;
+        Object.assign(actor, { x: spot.x, y: spot.y, fallVel: 0, grounded: false, onLift: null });
+        if (far) Object.assign(actor, { renderX: spot.x, renderY: spot.y, aimX: 0, aimY: 1 });
+      }
+    };
+    // Волна дронов вылетает не разом, а по одному раз в pipe.trickle с (очередь state.queue)
+    const spawnDrones = (wave) => {
+      const count = wave.count + 2 * extra();
+      for (let index = 0; index < count; index += 1) state.queue.push({ at: mission.time + index * pipe.trickle, top: wave.top && index % 3 === 2 });
+      if (wave.text) say({ from: wave.from, text: wave.text, urgent: true });
+      playSound("droneIntercept", { x: pipe.x, y: pipe.y + 300 });
+    };
+    const releaseDrones = () => {
+      while (state.queue.length && state.queue[0].at <= mission.time) {
+        const { top } = state.queue.shift();
+        // Снизу (труба несётся вверх — дроны поднимаются навстречу), часть — сверху, если wave.top
+        const x = pipe.x + (Math.random() * 2 - 1) * pipe.spread;
+        const y = top ? 30 + Math.random() * 40 : pipe.y + 480 + Math.random() * 200;
+        const drone = spawnEnemy({ type: "drone", x, y });
+        drone.baseSpeed *= pipe.droneSpeed ?? 1;
+        state.drones.push(drone);
+      }
+    };
+    const revealTo = (x) => {
+      game.reveal = Math.max(game.reveal ?? -Infinity, x);
+      while (state.revealed < appearing.length && appearing[state.revealed].x < game.reveal) {
+        const ledge = appearing[state.revealed];
+        playSound("platformBuild", { x: ledge.x + ledge.w / 2, y: ledge.y });
+        state.revealed += 1;
+      }
+    };
+    const front = () => Math.max(...alive().map((actor) => actor.x), run.start.x);
+    return {
+      update(dt) {
+        if (this.done) return;
+        const stage = state.stage;
+        if (stage === "room" || stage === "fadeOut") {
+          game.controlsLocked = true;
+          const t = mission.time;
+          if (!state.grind && t >= spec.grindAt) {
+            state.grind = true;
+            playSound("mechGrind", game.player || mission.def.start);
+            shakeScreen(8, game.player || mission.def.start);
+            say({ ...spec.lockLine, urgent: true });
+          }
+          if (!game.floorDrop && t >= spec.dropAt) {
+            game.floorDrop = { t: 0, holes: squad().map((actor) => [Math.round(actor.x), Math.round(actor.y)]) };
+            shakeScreen(14, game.player || mission.def.start);
+            playSound("explosion", game.player || mission.def.start);
+          }
+          if (game.floorDrop) game.floorDrop.t = t - spec.dropAt;
+          if (stage === "room" && game.floorDrop && game.floorDrop.t >= 1.1) go("fadeOut");
+          if (state.stage !== "fadeOut") return;
+          // Затухание в чёрный — своё (сцена та же): держим долю, updateSceneFade потом проявит экран сам
+          const fade = spec.fadeTime ?? 0.8;
+          game.fade = { alpha: Math.min(1, since() / fade), color: "black" };
+          if (since() < fade + 0.3) return;
+          // В трубе: стены комнаты больше не нужны, отряд висит в воздухе
+          game.floorDrop = null;
+          game.closingWalls = 0;
+          game.hold = true;
+          game.pipe = { t: 0, out: 0, hover: false };
+          mission.respawn = [pinSpot(0)];
+          pinAll(true);
+          game.fade = { alpha: 1, color: "black" };
+          say({ ...pipe.line, urgent: true });
+          go("pipe");
+          return;
+        }
+        if (stage === "pipe" || stage === "exit" || stage === "hover") {
+          game.pipe.t += dt;
+          pinAll();
+          if (stage === "pipe") {
+            releaseDrones();
+            const left = state.drones.filter((actor) => actor.alive).length + state.queue.length;
+            if (left === 0 && state.wave < pipe.waves.length) {
+              if (state.waveAt === null) state.waveAt = mission.time + (state.wave === 0 ? pipe.firstAt : pipe.gapTime);
+              if (mission.time >= state.waveAt) {
+                spawnDrones(pipe.waves[state.wave]);
+                state.wave += 1;
+                state.waveAt = null;
+              }
+            } else if (left === 0 && state.wave >= pipe.waves.length) {
+              say(pipe.doneLine);
+              go("exit");
+            }
+            return;
+          }
+          if (stage === "exit") {
+            // Труба уходит вверх — под отрядом открывается полувиртуальный цех
+            game.pipe.out = Math.min(1, since() / pipe.outTime);
+            if (game.pipe.out >= 1) {
+              game.pipe.hover = true;
+              playSound("teleport", game.player || pinSpot(0));
+              say({ ...pipe.hoverLine, urgent: true });
+              go("hover");
+            }
+            return;
+          }
+          if (since() >= pipe.hoverTime) {
+            // Зависание кончилось — отряд падает на площадку
+            game.hold = false;
+            game.pipe = null;
+            for (const actor of squad()) actor.fallVel = 0;
+            mission.respawn = run.respawn;
+            revealTo(run.start.x + run.reveal);
+            playSound("wind");
+            go("fall");
+          }
+          return;
+        }
+        if (stage === "fall") {
+          if (alive().every((actor) => actor.grounded) || since() > 3) {
+            game.scrollX = run.start.x - run.wave.back;
+            say({ ...run.line, urgent: true });
+            playSound("gateOpen", game.player || run.start);
+            state.nextDrone = mission.time + run.drones.first;
+            go("run");
+          }
+          return;
+        }
+        // --- Платформер: волна слева, пропасть, полки появляются перед танком ---
+        const people = humans();
+        for (const actor of people) {
+          // Возродился — волна отступает, чтобы не накрыть его сразу (как у «Конвейера»)
+          if (!actor.alive) actor.runDown = true;
+          else if (actor.runDown) {
+            actor.runDown = false;
+            game.scrollX = Math.min(game.scrollX, actor.x - 520);
+          }
+        }
+        if (since() > run.wave.delay && alive().length) game.scrollX = Math.min(run.wave.stop, game.scrollX + run.wave.speed * dt);
+        const line = game.scrollX;
+        const leader = alive().sort((a, b) => b.x - a.x)[0];
+        // Напарники-боты (в сетевой игре отряд добирают ботами) не тонут в волне и не падают в пропасть — догоняют
+        // самого дальнего игрока
+        const catchUp = (actor) => {
+          if (!leader) return;
+          Object.assign(actor, { x: leader.x - 50, y: leader.y - 20, renderX: leader.x - 50, renderY: leader.y - 20, fallVel: 0, grounded: false, onLift: null });
+        };
+        for (const actor of game.actors) {
+          if (actor.alive && actor.team === 0 && actor.kind === "tank" && !actor.human && actor.y >= run.fall.voidY) catchUp(actor);
+          if (!actor.alive || actor.x > line + (actor.radius || 0) * 0.5) continue;
+          if (actor.team === 0 && actor.kind === "tank" && !actor.human) catchUp(actor);
+          else if (actor.team === 0 && actor.kind === "tank") {
+            damageActor(actor, run.wave.damage * dt, null, null, 0, true);
+            if (actor.alive) moveBody(actor, 1, 0, 160 * dt);
+          } else if (actor.team === 1 && actor.kind !== "drone" && actor.x < line - 40) {
+            damageActor(actor, 999, null, null, 0, true);
+          }
+        }
+        const lead = front();
+        revealTo(lead + run.reveal);
+        run.checkpoints.forEach((checkpoint, index) => {
+          if (index > state.checkpoint && lead > checkpoint.x) {
+            state.checkpoint = index;
+            mission.respawn = checkpoint.respawn;
+          }
+        });
+        // Где стоял последним (не на лифте) — туда вернёт, если сорвался в пропасть
+        for (const actor of alive()) {
+          if (!sideAt(actor.x)) continue;
+          if (actor.grounded && !actor.onLift) state.safe.set(actor, { x: actor.x, y: actor.y });
+          if (actor.y < run.fall.voidY) continue;
+          damageActor(actor, run.fall.damage, null, null, 0, true);
+          if (!actor.alive) continue;
+          const spot = state.safe.get(actor) || mission.respawn[0];
+          Object.assign(actor, { x: spot.x, y: spot.y - 4, renderX: spot.x, renderY: spot.y - 4, fallVel: 0, grounded: false, onLift: null });
+          actor.invulnerable = Math.max(actor.invulnerable || 0, 1);
+          game.scrollX = Math.min(game.scrollX, spot.x - 420);
+          playSound("teleport", actor);
+          if (!state.fellWarned) {
+            state.fellWarned = true;
+            say(run.fall.line);
+          }
+        }
+        // Дроны из-за волны
+        if (mission.time >= state.nextDrone) {
+          state.nextDrone = mission.time + run.drones.every;
+          const flying = game.actors.filter((actor) => actor.alive && actor.kind === "drone").length;
+          if (flying < run.drones.max + extra() && lead < run.wave.stop) {
+            const y = run.drones.y1 + Math.random() * (run.drones.y2 - run.drones.y1);
+            spawnEnemy({ type: "drone", x: Math.max(40, line - 40), y });
+            if (!state.droneWarned) {
+              state.droneWarned = true;
+              say(run.drones.line);
+            }
+          }
+        }
+        if (alive().some((actor) => actor.x > run.exit.x - run.exit.r && Math.abs(actor.y - run.exit.y) < run.exit.h)) {
+          this.done = true;
+          game.controlsLocked = true;
+          playSound("teleport", run.exit);
+          finishObjective(spec, mission, spec.victory);
+        }
+      },
+      // В воздухе — только башня: ни ехать, ни модуль
+      filterControls(actors) {
+        if (!game.hold) return;
+        for (const actor of actors) {
+          if (!actor.human) continue;
+          actor.controls.moveX = 0;
+          actor.controls.moveY = 0;
+          actor.controls.module = false;
+        }
+      },
+      chips() {
+        const stage = state.stage;
+        if (stage === "pipe") {
+          const left = state.drones.filter((actor) => actor.alive).length + state.queue.length;
+          return [{ text: left ? TEXT.campaign["fall.pipe"](left) : TEXT.campaign["fall.pipeWait"], color: "#9fdcff" }];
+        }
+        if (stage !== "run") return [];
+        const start = run.start.x;
+        const progress = Math.round(Math.max(0, Math.min(1, (front() - start) / Math.max(1, run.exit.x - start))) * 100);
+        const player = game.player;
+        const close = player && player.alive && game.scrollX != null && player.x - game.scrollX < 280;
+        return [
+          { text: TEXT.campaign["fall.run"](progress), color: "#7dffcf" },
+          ...(close ? [{ text: TEXT.campaign["fall.wave"], color: "#ff6ad5" }] : [])
+        ];
+      },
+      markers() {
+        if (state.stage !== "run") return [];
+        return [{ x: run.exit.x, y: run.exit.y, color: "#7dffcf", label: "★", goal: true }];
+      }
+    };
+  },
+
+  // «Карманный» мир (финал «Завода», фаза 3б): весь мир — 8 бит (js/render-gb.js). По порядку: платформер по
+  // искажённому миру → барьер: отряд на платформе раннера (game.runner, game.hold — только башня), платформа едет,
+  // навстречу — кактусы (обычные, большие, прыгающие); не сбил — врезался (урон всем на платформе). Сбито
+  // spec.runner.target — платформа разгоняется и встаёт у второго барьера, ворота открываются → комната сверху:
+  // четыре секции пола (game.puzzle, повороты по 90°), у каждой — круг-рычаг: въехал игрок — секция повернулась
+  // (считает хост, следующий поворот — когда съехал и въехал снова, не чаще раза в 0.5 с). Все на месте —
+  // последняя консоль (реплика Бор). Её броня не опускается ниже 1 (minHealth): тогда управление блокируется,
+  // секции крутятся сами, мир распадается (game.gbBreak), реплики «Горна», Гайки, Ежа → последний выстрел →
+  // белый экран, музыка обрывается → миссия выполнена (аутро — def.outro).
+  gornPocket(spec, mission) {
+    const run = spec.runner;
+    const pads = game.map.gb.puzzle.pads;
+    const state = {
+      stage: "walk", at: 0, pins: new Map(), killed: 0, spawned: 0, nextCactus: 0, cacti: [],
+      padInside: pads.map(() => false), padReady: pads.map(() => 0), console: null, lineIndex: 0, hitWarned: false
+    };
+    game.puzzle = [...spec.start];
+    const humans = () => game.actors.filter((actor) => actor.human);
+    const alive = () => humans().filter((actor) => actor.alive);
+    const squad = () => game.actors.filter((actor) => actor.team === 0 && actor.kind === "tank" && actor.alive);
+    const go = (stage) => {
+      state.stage = stage;
+      state.at = mission.time;
+    };
+    const since = () => mission.time - state.at;
+    const cartTop = run.floorY - run.cart;
+    // Места на платформе: по 110 ед. друг от друга
+    const pinAll = () => {
+      const used = new Set(state.pins.values());
+      for (const actor of squad()) {
+        if (!state.pins.has(actor)) {
+          let slot = 0;
+          while (used.has(slot)) slot += 1;
+          used.add(slot);
+          state.pins.set(actor, slot);
+        }
+        const x = game.runner.x + 60 + state.pins.get(actor) * 110;
+        const y = cartTop - actor.radius;
+        const far = Math.hypot(actor.x - x, actor.y - y) > 150;
+        Object.assign(actor, { x, y, fallVel: 0, grounded: true, onLift: null });
+        if (far) Object.assign(actor, { renderX: x, renderY: y });
+      }
+    };
+    const cartWidth = () => 120 + 110 * Math.max(0, squad().length - 1);
+    const spawnCactus = () => {
+      const type = run.sequence[state.spawned % run.sequence.length];
+      state.spawned += 1;
+      const x = Math.min(game.runner.x + game.runner.w + run.ahead, run.end + game.runner.w + run.ahead);
+      const cactus = spawnEnemy({ type, x, y: run.floorY - (ENEMY_TYPES[type].radius || 18) });
+      cactus.cactusHome = cactus.y;
+      state.cacti.push(cactus);
+    };
+    const moveCacti = (dt) => {
+      const front = game.runner.x + game.runner.w;
+      for (const cactus of state.cacti) {
+        if (!cactus.alive) continue;
+        cactus.x -= run.cactusSpeed * dt;
+        // Прыгающий: то подскакивает, то перескакивает вперёд-назад
+        if (cactus.kind === "cactusJump") {
+          cactus.hop = (cactus.hop ?? 0.6) - dt;
+          if (cactus.hop <= 0) {
+            cactus.hop = 0.9 + Math.random() * 0.6;
+            cactus.hopAt = mission.time;
+            cactus.x += (Math.random() < 0.5 ? -1 : 1) * 90;
+          }
+          const k = cactus.hopAt != null ? (mission.time - cactus.hopAt) / 0.55 : 1;
+          cactus.y = cactus.cactusHome - (k < 1 ? Math.sin(k * Math.PI) * 170 : 0);
+        }
+        cactus.renderX = cactus.x;
+        cactus.renderY = cactus.y;
+        if (cactus.x - cactus.radius > front) continue;
+        // Врезался в платформу: все на ней получают урон, кактус взрывается
+        cactus.rammed = true;
+        for (const actor of squad()) damageActor(actor, 1, cactus, { x: -1, y: 0 }, 0);
+        damageActor(cactus, 999, null, null, 0, true);
+        explosion(cactus.x, cactus.y, cactus.palette.color, 0.8);
+        shakeScreen(8, cactus);
+        playSound("explosion", cactus);
+        if (!state.hitWarned) {
+          state.hitWarned = true;
+          say(run.hitLine);
+        }
+      }
+    };
+    return {
+      update(dt) {
+        const stage = state.stage;
+        if (stage === "walk") {
+          if (!alive().some((actor) => actor.x > run.startX)) return;
+          // Барьер: отряд — на платформу раннера, враги платформера остаются позади
+          for (const actor of game.actors) {
+            if (actor.alive && actor.team === 1 && actor.x < run.startX + 200) damageActor(actor, 999, null, null, 0, true);
+          }
+          game.runner = { x: run.x0, speed: 0, w: cartWidth() };
+          game.hold = true;
+          pinAll();
+          mission.respawn = [{ x: run.x0 + 60, y: cartTop - 30 }];
+          state.nextCactus = mission.time + run.first;
+          playSound("gbTurn", game.player || run);
+          say({ ...run.line, urgent: true });
+          go("runner");
+          return;
+        }
+        if (stage === "runner" || stage === "boost") {
+          const runner = game.runner;
+          runner.w = cartWidth();
+          const top = stage === "boost" ? run.boost : run.speed;
+          runner.speed = Math.min(top, runner.speed + run.accel * dt);
+          runner.x += runner.speed * dt;
+          if (runner.x >= run.end) {
+            runner.x = run.end;
+            runner.speed = 0;
+          }
+          pinAll();
+          mission.respawn = [{ x: runner.x + 60, y: cartTop - 30 }];
+          if (stage === "runner") {
+            moveCacti(dt);
+            const waiting = state.cacti.filter((cactus) => cactus.alive).length;
+            if (mission.time >= state.nextCactus && waiting < 3) {
+              spawnCactus();
+              state.nextCactus = mission.time + run.every;
+            }
+            if (state.killed >= run.target) {
+              // Хватит: оставшиеся кактусы рассыпаются, платформа разгоняется к барьеру
+              for (const cactus of state.cacti) if (cactus.alive) damageActor(cactus, 999, null, null, 0, true);
+              say({ ...run.boostLine, urgent: true });
+              go("boost");
+            }
+          } else if (runner.speed === 0) {
+            game.hold = false;
+            mission.events.add(spec.gateEvent);
+            mission.respawn = spec.room.respawn;
+            playSound("gateOpen", game.player || spec.room.door);
+            say({ ...spec.stopLine, urgent: true });
+            go("stopped");
+          }
+          return;
+        }
+        if (stage === "stopped") {
+          if (alive().some((actor) => actor.x > spec.room.x1 + 60)) {
+            say({ ...spec.puzzleLine, urgent: true });
+            go("puzzle");
+          }
+          return;
+        }
+        if (stage === "puzzle") {
+          pads.forEach((pad, index) => {
+            const inside = alive().some((actor) => Math.hypot(actor.x - pad.x, actor.y - pad.y) < pad.r);
+            if (inside && !state.padInside[index] && mission.time >= state.padReady[index] && game.puzzle[index] !== 0) {
+              game.puzzle[index] = (game.puzzle[index] + 1) % 4;
+              state.padReady[index] = mission.time + 0.5;
+              playSound(game.puzzle[index] === 0 ? "gbPickup" : "gbTurn", pad);
+            }
+            state.padInside[index] = inside;
+          });
+          if (game.puzzle.every((turn) => turn === 0)) {
+            state.console = createStructure("console", spec.console, 1, "gb-console");
+            state.console.structure = true;
+            state.console.minHealth = 1;
+            for (const drone of spec.consoleDrones || []) spawnEnemy(drone);
+            shakeScreen(6, state.console);
+            playSound("gateOpen", state.console);
+            say({ ...spec.consoleLine, urgent: true });
+            go("console");
+          }
+          return;
+        }
+        if (stage === "console") {
+          if (state.console.health > 1.01) return;
+          // Последняя консоль «держится»: управление блокируется, секции крутятся, мир распадается
+          game.controlsLocked = true;
+          game.gbSpin = true;
+          for (const actor of game.actors) {
+            if (actor.alive && actor.team === 1 && actor !== state.console) damageActor(actor, 999, null, null, 0, true);
+          }
+          playSound("gbError", state.console);
+          go("collapse");
+          return;
+        }
+        if (stage === "collapse") {
+          game.controlsLocked = true;
+          const t = since();
+          game.gbBreak = Math.min(0.75, t / spec.collapse.time * 0.75);
+          const next = spec.collapse.lines[state.lineIndex];
+          if (next && t >= next.at) {
+            state.lineIndex += 1;
+            say({ ...next, urgent: true });
+            if (next.error) playSound("gbError", state.console);
+            shakeScreen(5, state.console);
+          }
+          if (t >= spec.collapse.time) {
+            game.controlsLocked = false;
+            state.console.minHealth = 0;
+            go("last");
+          }
+          return;
+        }
+        if (stage === "last") {
+          game.gbBreak = 0.75 + 0.1 * Math.sin(mission.time * 3);
+          return;
+        }
+        if (stage === "white") {
+          // Белый экран, тишина — потом миссия выполнена (аутро — катсцена def.outro)
+          game.controlsLocked = true;
+          game.fade = { alpha: Math.min(1, since() / 0.35), color: "white" };
+          if (!state.ended && since() >= spec.whiteHold) {
+            state.ended = true;
+            completeMission(spec.victory || "");
+          }
+        }
+      },
+      // На платформе — только башня
+      filterControls(actors) {
+        if (!game.hold) return;
+        for (const actor of actors) {
+          if (!actor.human) continue;
+          actor.controls.moveX = 0;
+          actor.controls.moveY = 0;
+          actor.controls.module = false;
+        }
+      },
+      onKill(victim) {
+        if (ENEMY_TYPES[victim.enemyType] && ENEMY_TYPES[victim.enemyType].cactus && !victim.rammed && state.stage === "runner") {
+          state.killed += 1;
+        }
+        if (victim === state.console && state.stage === "last") {
+          game.musicOff = "cut";
+          game.gbSpin = false;
+          game.gbBreak = 1;
+          go("white");
+        }
+      },
+      chips() {
+        const stage = state.stage;
+        if (stage === "walk") return [{ text: TEXT.campaign["pocket.walk"], color: "#9bbc0f" }];
+        if (stage === "runner") return [{ text: TEXT.campaign["pocket.runner"](state.killed, run.target), color: "#9bbc0f" }];
+        if (stage === "stopped") return [{ text: TEXT.campaign["pocket.gate"], color: "#9bbc0f" }];
+        if (stage === "puzzle") return [{ text: TEXT.campaign["pocket.puzzle"](game.puzzle.filter((turn) => turn === 0).length), color: "#9bbc0f" }];
+        if (stage === "console") return [{ text: TEXT.campaign["pocket.console"], color: "#ff5a4f" }];
+        if (stage === "last") return [{ text: TEXT.campaign["pocket.last"], color: "#ffffff" }];
+        return [];
+      },
+      markers() {
+        const stage = state.stage;
+        if (stage === "walk") return [{ x: run.startX + 60, y: run.floorY - 60, color: "#9bbc0f", label: "▶", goal: true }];
+        if (stage === "stopped") return [{ x: spec.room.door.x, y: spec.room.door.y, color: "#9bbc0f", label: "▶", goal: true }];
+        if (stage === "puzzle") {
+          return pads.filter((pad, index) => game.puzzle[index] !== 0).map((pad) => ({ x: pad.x, y: pad.y, color: "#9bbc0f", label: "↻" }));
+        }
+        if ((stage === "console" || stage === "last") && state.console && state.console.alive) {
+          return [{ x: state.console.x, y: state.console.y, color: "#ff5a4f", label: "✖", goal: true }];
+        }
         return [];
       }
     };
@@ -2263,6 +3101,21 @@ function droneController(drone, dt) {
   drone.aimY = moveY / size;
 }
 
+// Стоит и не стреляет (кактусы раннера: их двигает цель сцены)
+function standStill(actor) {
+  Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false });
+}
+
+function watchSquad(actor) {
+  standStill(actor);
+  let best = null;
+  for (const other of game.actors) {
+    if (other.team !== 0 || !other.alive || other.kind !== "tank") continue;
+    if (!best || Math.hypot(other.x - actor.x, other.y - actor.y) < Math.hypot(best.x - actor.x, best.y - actor.y)) best = other;
+  }
+  if (best) Object.assign(actor.controls, { aimX: best.x, aimY: best.y });
+}
+
 function dronesAlive() {
   return game.actors.filter((actor) => actor.alive && actor.kind === "drone").length;
 }
@@ -2689,7 +3542,7 @@ function nearestTarget(actor, center, radius) {
   let best = null;
   let bestDistance = radius;
   for (const other of game.actors) {
-    if (!other.alive || other.team === actor.team || hiddenBySmoke(other, actor)) continue;
+    if (!other.alive || other.team === actor.team || other.watching || hiddenBySmoke(other, actor)) continue;
     const distance = Math.hypot(other.x - center.x, other.y - center.y);
     if (distance < bestDistance) {
       best = other;
@@ -2739,6 +3592,9 @@ function botGoal(actor) {
 }
 
 function allyGoal(actor) {
+  // Цель миссии может сама вести своих ботов (к крюкам на ленте — цель gornHooks)
+  const steer = game.mission.objective && game.mission.objective.allyGoal ? game.mission.objective.allyGoal(actor) : null;
+  if (steer) return steer;
   if (actor.carrying && game.zones[0]) return { target: game.zones[0], rush: true };
   if (game.points.length) return pointGoal(actor);
   const player = game.player;
@@ -2873,8 +3729,9 @@ function completeMission(reason = TEXT.campaign["completeMission.1"]) {
     return;
   }
   mission.ending = { success: true, reason, timer: END_DELAY };
-  playSound("pointCaptured");
-  announce(reason);
+  // Сцена кончается тишиной (финал «Завода»: белый экран, музыка оборвалась)
+  if (!mission.def.quietEnd) playSound("pointCaptured");
+  if (reason) announce(reason);
 }
 
 function failMission(reason) {
@@ -2931,7 +3788,7 @@ function finishMission(success, reason) {
     finale: Boolean(success && def.finale),
     // Катсцена перед итогами (ui.js, playCutscene): финал DLC — всегда, сцена-диалог миссии — после первой победы
     outro: success ? def.outro || (firstWin && def.dialogAfter) || null : null,
-    outroMusic: def.outro ? "sad" : null,
+    outroMusic: def.outro ? def.outroMusic || "sad" : null,
     newModules, // катсцена перед итогами (ui.js, playCutscene)
     storyAfter: success ? def.storyAfter || null : null
   };

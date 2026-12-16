@@ -278,6 +278,13 @@ export function handleOrders(actor, controls) {
 
 export function updateMatch(dt, playerControls) {
   if (game.phase !== "running" && !game.demo) return;
+  // Пауза мира (финал «Завода»): ничего не движется, идёт только время самой паузы
+  if (game.worldHold > 0) {
+    game.worldHold = Math.max(0, game.worldHold - dt);
+    return;
+  }
+  // Замедление (финал «Завода»): весь мир идёт медленнее
+  if (game.timeScale > 0 && game.timeScale !== 1) dt *= game.timeScale;
   game.elapsed += dt;
   if (Number.isFinite(game.timeLeft)) {
     game.timeLeft = Math.max(0, game.timeLeft - dt);

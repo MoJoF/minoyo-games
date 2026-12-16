@@ -23,7 +23,8 @@ const CHORDS = {
   C: ["C3", ["E4", "G4", "C5"]], F: ["F2", ["F4", "A4", "C5"]], G: ["G2", ["G4", "B4", "D5"]],
   D: ["D3", ["D4", "F#4", "A4"]], D7: ["D3", ["D4", "F#4", "C5"]], Am: ["A2", ["E4", "A4", "C5"]],
   Em: ["E2", ["E4", "G4", "B4"]], E: ["E2", ["E4", "G#4", "B4"]], Dm: ["D3", ["D4", "F4", "A4"]],
-  Bb: ["Bb2", ["F4", "Bb4", "D5"]], A: ["A2", ["E4", "A4", "C#5"]], Gm: ["G2", ["G4", "Bb4", "D5"]]
+  Bb: ["Bb2", ["F4", "Bb4", "D5"]], A: ["A2", ["E4", "A4", "C#5"]], Gm: ["G2", ["G4", "Bb4", "D5"]],
+  B: ["B2", ["D#4", "F#4", "B4"]]
 };
 
 // --- Темы. Мелодия: «нота:доли», «-:доли» — пауза, «|» — граница такта (для чтения) ---
@@ -192,7 +193,28 @@ const FINALE = {
   layers: ["drive", "kit", "hats", "stab", "piston", "crash"]
 };
 
-const THEMES = { finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
+// «Карманный» мир финала «Завода»: 8 бит — квадратная мелодия, арпеджио, треугольный бас, шумовые ударные.
+// Ми минор, бодро и чуть тревожно. 150 ударов.
+const POCKET = {
+  bpm: 150,
+  volume: 0.22,
+  parts: [
+    { lead: "chip", text: `
+      E5:0.5 G5:0.5 B5:0.5 E6:0.5 D6:1 B5:1 | C6:0.5 B5:0.5 A5:0.5 G5:0.5 A5:2 |
+      G5:0.5 A5:0.5 B5:1 D6:0.5 B5:0.5 G5:1 | F#5:1 A5:1 D#5:2 |
+      E5:0.5 G5:0.5 B5:0.5 E6:0.5 F#6:1 E6:1 | D6:0.5 C6:0.5 B5:0.5 C6:0.5 E6:2 |
+      D6:0.5 B5:0.5 G5:0.5 B5:0.5 A5:1 F#5:1 | E5:3 -:1` },
+    { lead: "chip", soft: true, text: `
+      B5:1 -:0.5 B5:0.5 C6:1 B5:1 | A5:0.5 C6:0.5 E6:1 D6:2 |
+      G5:1 -:0.5 G5:0.5 A5:1 B5:1 | F#5:0.5 A5:0.5 B5:1 D#6:2 |
+      E6:1 D6:0.5 C6:0.5 B5:1 G5:1 | C6:1 E6:0.5 C6:0.5 A5:2 |
+      B5:0.5 A5:0.5 G5:0.5 F#5:0.5 G5:1 A5:1 | B5:3 -:1` }
+  ],
+  harmony: "Em Am G B Em C D Em Em Am G B Em C B Em",
+  layers: ["arp", "triBass", "hats", "kit"]
+};
+
+const THEMES = { pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
 
 // --- Слои: события одного такта из его аккорда ---
 const LAYERS = {
@@ -591,7 +613,9 @@ function stop() {
   state.key = "";
   const { context } = state.out;
   const gain = state.gain;
-  gain.gain.setTargetAtTime(0.0001, context.currentTime, 0.25);
+  // game.musicOff === "cut" — музыка обрывается разом (последний выстрел финала «Завода»)
+  gain.gain.cancelScheduledValues(context.currentTime);
+  gain.gain.setTargetAtTime(0.0001, context.currentTime, game.musicOff === "cut" ? 0.005 : 0.25);
   setTimeout(() => gain.disconnect(), 1500);
   state.gain = null;
 }

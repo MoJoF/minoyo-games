@@ -136,7 +136,17 @@ MODULES.groupStun = {
   label: TEXT.modules["MODULES.groupStun.label"],
   icon: "✺",
   description: TEXT.modules["MODULES.groupStun.description"],
-  cooldown: 12, // столько заряжается, прежде чем его можно применить (значок заполняется)
+  cooldown: 10, // столько заряжается, прежде чем его можно применить (значок заполняется)
+  group: true
+};
+
+// «Крюк» — гарпуны Гайки в финале «Завода» (campaign.js, цель gornHooks; js/hooks.js). В меню его нет: ставится
+// игрокам у подвесной ленты. Нажатие ловит цель миссии — танк цепляется за крюк над собой; сам модуль ничего не делает.
+MODULES.railHook = {
+  label: TEXT.modules["MODULES.railHook.label"],
+  icon: "⚓",
+  description: TEXT.modules["MODULES.railHook.description"],
+  cooldown: 0,
   group: true
 };
 
@@ -153,6 +163,7 @@ export function clearModuleState(actor) {
   actor.jumpTimer = 0;
   actor.jumpLift = 0;
   actor.hookPull = false;
+  actor.rail = null; // крюк ленты (js/hooks.js)
   actor.anchored = false;
   actor.overdriveTimer = 0;
   actor.overheatTimer = 0;

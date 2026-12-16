@@ -2,7 +2,7 @@
 // Пол — тёмно-синяя сетка-«каркас», стены — светящиеся голубые блоки, укрытия — голограммы ящиков.
 // Сбои: плитки пола мигают и сдвигаются, по экрану пробегают полосы «разрыва». Подключается из render.js.
 import { TOON_OUTLINE } from "./config.js";
-import { LEDGE_THICKNESS, ledgeLife, ledgeSolid, liftTop } from "./side.js";
+import { LEDGE_THICKNESS, isSlideLift, ledgeLife, ledgeShown, ledgeSolid, liftLeft, liftTop } from "./side.js";
 
 export const SIM_TILE = 80;
 
@@ -203,9 +203,22 @@ export function drawWrench(g, x, y) {
 // --- Вид сбоку («Шахта»): полки, полки-сбои и лифты ---
 // Полка — тонкая светящаяся плита; полка-сбой — розовая, мигает перед тем, как пропасть, а пропав — пунктир-призрак.
 // Лифт — плита на двух тросах с огоньками.
+// Полка, появившаяся перед танком (appear: true): когда её впервые увидели — для анимации сборки (по часам кадра).
+const builtAt = new Map();
 export function drawSideLedges(g, map, time, view) {
   const visible = (x, y, w, h) => !view || (x + w > view.x - 40 && x < view.x + view.width + 40 && y + h > view.y - 40 && y < view.y + view.height + 40);
   for (const ledge of map.ledges || []) {
+    if (ledge.appear) {
+      // Ещё нет — не рисуем; появилась — собирается из каркаса за BUILD_TIME с
+      if (!ledgeShown(ledge)) {
+        builtAt.delete(ledge);
+        continue;
+      }
+      if (!builtAt.has(ledge)) builtAt.set(ledge, time);
+      const k = Math.min(1, (time - builtAt.get(ledge)) / BUILD_TIME);
+      if (visible(ledge.x, ledge.y, ledge.w, LEDGE_THICKNESS)) drawBuiltLedge(g, ledge, k, time);
+      continue;
+    }
     if (!visible(ledge.x, ledge.y, ledge.w, LEDGE_THICKNESS)) continue;
     const blink = Boolean(ledge.blink);
     const solid = ledgeSolid(ledge, time);
@@ -239,6 +252,10 @@ export function drawSideLedges(g, map, time, view) {
     g.restore();
   }
   for (const lift of map.lifts || []) {
+    if (isSlideLift(lift)) {
+      if (visible(lift.x, lift.y1 - 20, lift.x2 - lift.x + lift.w, 60)) drawSlideLift(g, lift, time);
+      continue;
+    }
     const top = liftTop(lift, time);
     const high = Math.min(lift.y1, lift.y2) - 60;
     if (!visible(lift.x, high, lift.w, Math.max(lift.y1, lift.y2) - high + 30)) continue;
@@ -260,6 +277,125 @@ export function drawSideLedges(g, map, time, view) {
   }
 }
 
+// Полка «появляется перед танком» (финал «Завода», фаза 3): наполовину виртуальная, наполовину настоящая. k 0…1 —
+// сборка: сначала голубой каркас раскрывается от середины, потом проступает стальная плита с заклёпками.
+const BUILD_TIME = 0.45;
+function drawBuiltLedge(g, ledge, k, time) {
+  const { x, y, w } = ledge;
+  const h = LEDGE_THICKNESS;
+  const frame = Math.min(1, k / 0.5);
+  const half = (w / 2) * frame;
+  const middle = x + w / 2;
+  g.save();
+  // Каркас
+  g.strokeStyle = "rgba(110,220,255," + (0.9 - 0.4 * k).toFixed(3) + ")";
+  g.lineWidth = 2;
+  g.strokeRect(middle - half, y, half * 2, h);
+  if (k < 1) {
+    g.beginPath();
+    for (let gx = middle - half; gx < middle + half; gx += 14) {
+      g.moveTo(gx, y);
+      g.lineTo(gx + 7, y + h);
+    }
+    g.stroke();
+  }
+  // Плита: левая часть стальная, правая — голограмма (текстуры смешаны), граница — ступеньками
+  const solid = Math.max(0, (k - 0.35) / 0.65);
+  if (solid > 0) {
+    g.globalAlpha = solid;
+    const cut = x + w * (0.45 + 0.15 * Math.sin(x * 0.013));
+    g.fillStyle = "#5d6470";
+    g.fillRect(x, y, cut - x, h);
+    g.fillStyle = "#8a929e";
+    g.fillRect(x, y, cut - x, 3);
+    g.fillStyle = "#2b2f36";
+    for (let rx = x + 8; rx < cut - 4; rx += 22) g.fillRect(rx, y + 6, 3, 3);
+    // Ступенчатый край стали
+    for (let step = 0; step < 3; step += 1) g.fillRect(cut + step * 6, y + step * 4, 6, h - step * 4);
+    g.fillStyle = "rgba(18,48,74,.85)";
+    g.fillRect(cut + 6, y, x + w - cut - 6, h);
+    g.strokeStyle = "rgba(110,220,255,.85)";
+    g.lineWidth = 1.5;
+    g.strokeRect(cut + 6, y + 1, x + w - cut - 7, h - 2);
+    g.strokeStyle = "rgba(110,220,255,.3)";
+    g.beginPath();
+    for (let gx = cut + 16; gx < x + w - 4; gx += 12) {
+      g.moveTo(gx, y + 2);
+      g.lineTo(gx, y + h - 2);
+    }
+    g.stroke();
+    g.globalAlpha = 1;
+    g.strokeStyle = TOON_OUTLINE;
+    g.lineWidth = 2;
+    g.strokeRect(x, y, w, h);
+  }
+  // Искры сборки
+  if (k < 1) {
+    g.fillStyle = "rgba(200,250,255,.9)";
+    for (let index = 0; index < 6; index += 1) {
+      const seed = hash(index * 3.1 + x);
+      g.fillRect(middle + (seed - 0.5) * half * 2, y - 6 - seed * 18 * (1 - k), 3, 3);
+    }
+  }
+  g.restore();
+}
+
+// Горизонтальный лифт (финал «Завода», фаза 3): стальная площадка над пропастью ездит по голубой направляющей-
+// голограмме; снизу — два огонька двигателей.
+function drawSlideLift(g, lift, time) {
+  const left = liftLeft(lift, time);
+  const y = lift.y1;
+  const h = LEDGE_THICKNESS + 6;
+  g.save();
+  // Направляющая: пунктир по всему пути
+  g.setLineDash([10, 8]);
+  g.lineDashOffset = -time * 20;
+  g.strokeStyle = "rgba(110,220,255,.45)";
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(lift.x, y + h + 10);
+  g.lineTo(lift.x2 + lift.w, y + h + 10);
+  g.stroke();
+  g.setLineDash([]);
+  for (const x of [lift.x, lift.x2 + lift.w]) {
+    g.fillStyle = "rgba(110,220,255,.7)";
+    g.fillRect(x - 3, y + h + 4, 6, 12);
+  }
+  // Огни двигателей
+  for (const x of [left + 22, left + lift.w - 22]) {
+    const flame = g.createRadialGradient(x, y + h + 4, 1, x, y + h + 4, 18);
+    flame.addColorStop(0, "rgba(255,230,160,.95)");
+    flame.addColorStop(0.5, "rgba(255,140,60,.5)");
+    flame.addColorStop(1, "rgba(255,90,40,0)");
+    g.fillStyle = flame;
+    g.fillRect(x - 18, y + h - 2, 36, 26 + Math.sin(time * 20 + x) * 3);
+  }
+  // Площадка: сталь с жёлто-чёрной полосой
+  g.fillStyle = "#6b727e";
+  g.fillRect(left, y, lift.w, h);
+  g.save();
+  g.beginPath();
+  g.rect(left, y + h - 7, lift.w, 7);
+  g.clip();
+  for (let sx = left - 10; sx < left + lift.w; sx += 14) {
+    g.fillStyle = "#ffd15f";
+    g.beginPath();
+    g.moveTo(sx, y + h);
+    g.lineTo(sx + 7, y + h);
+    g.lineTo(sx + 14, y + h - 7);
+    g.lineTo(sx + 7, y + h - 7);
+    g.closePath();
+    g.fill();
+  }
+  g.restore();
+  g.fillStyle = "#a3abb6";
+  g.fillRect(left, y, lift.w, 3);
+  g.strokeStyle = TOON_OUTLINE;
+  g.lineWidth = 2.5;
+  g.strokeRect(left, y, lift.w, h);
+  g.restore();
+}
+
 // --- «Конвейер»: полосы вида сбоку и порталы между ними ---
 // Полоса «сбоку» — тёмное «небо» с горизонтальными линиями и стрелками гравитации; на её границах — порталы:
 // мерцающие столбы, где правила меняются.
@@ -269,50 +405,68 @@ export function drawSideSpans(g, map, view, time) {
     const top = Math.max(0, view.y - 20);
     const bottom = Math.min(map.height, view.y + view.height + 20);
     g.save();
-    const sky = g.createLinearGradient(0, top, 0, bottom);
-    sky.addColorStop(0, "rgba(40,10,60,.55)");
-    sky.addColorStop(1, "rgba(10,30,60,.35)");
-    g.fillStyle = sky;
-    g.fillRect(span.x1, top, span.x2 - span.x1, bottom - top);
-    // Горизонтальные линии «горизонта»
-    g.strokeStyle = "rgba(255,106,213,.08)";
-    g.lineWidth = 2;
-    g.beginPath();
-    for (let y = Math.floor(top / 80) * 80; y < bottom; y += 80) {
-      g.moveTo(span.x1, y);
-      g.lineTo(span.x2, y);
-    }
-    g.stroke();
-    // Стрелки вниз — здесь тянет к полу
-    g.fillStyle = "rgba(255,106,213,.13)";
-    const drift = (time * 40) % 160;
-    for (let x = span.x1 + 120; x < span.x2 - 60; x += 320) {
-      for (let y = Math.floor(top / 160) * 160 + drift; y < bottom; y += 160) {
-        g.beginPath();
-        g.moveTo(x - 14, y);
-        g.lineTo(x + 14, y);
-        g.lineTo(x, y + 18);
-        g.closePath();
-        g.fill();
-      }
-    }
+    // За стеклом вдали цех (map.backdrop, финал «Завода») — без «неба», только порталы
+    if (!map.backdrop) drawSpanSky(g, span, top, bottom, time);
     // Порталы на границах
     for (const x of [span.x1, span.x2]) {
-      if (x <= 0 || x >= map.width) continue;
-      const glow = g.createLinearGradient(x - 40, 0, x + 40, 0);
-      glow.addColorStop(0, "rgba(255,106,213,0)");
-      glow.addColorStop(0.5, "rgba(255,106,213," + (0.35 + 0.15 * Math.sin(time * 6)) + ")");
-      glow.addColorStop(1, "rgba(255,106,213,0)");
-      g.fillStyle = glow;
-      g.fillRect(x - 40, top, 80, bottom - top);
-      g.fillStyle = "rgba(255,230,250,.7)";
-      for (let index = 0; index < 14; index += 1) {
-        const seed = hash(Math.floor(time * 3) * 7 + index + x);
-        g.fillRect(x - 3 + (seed - 0.5) * 30, top + seed * (bottom - top), 3, 14 + seed * 30);
-      }
+      if (x <= 0 || x >= map.width || span.plain) continue;
+      drawBarrier(g, x, top, bottom, time);
     }
     g.restore();
   }
+  // Отдельные барьеры (финал «Завода»: перед лентой с крюками) — такие же, как на границах полос
+  for (const x of map.barriers || []) {
+    if (x < view.x - 60 || x > view.x + view.width + 60) continue;
+    drawBarrier(g, x, Math.max(0, view.y - 20), Math.min(map.height, view.y + view.height + 20), time);
+  }
+}
+
+// Небо полосы вида сбоку
+function drawSpanSky(g, span, top, bottom, time) {
+  const sky = g.createLinearGradient(0, top, 0, bottom);
+  sky.addColorStop(0, "rgba(40,10,60,.55)");
+  sky.addColorStop(1, "rgba(10,30,60,.35)");
+  g.fillStyle = sky;
+  g.fillRect(span.x1, top, span.x2 - span.x1, bottom - top);
+  // Горизонтальные линии «горизонта»
+  g.strokeStyle = "rgba(255,106,213,.08)";
+  g.lineWidth = 2;
+  g.beginPath();
+  for (let y = Math.floor(top / 80) * 80; y < bottom; y += 80) {
+    g.moveTo(span.x1, y);
+    g.lineTo(span.x2, y);
+  }
+  g.stroke();
+  // Стрелки вниз — здесь тянет к полу
+  g.fillStyle = "rgba(255,106,213,.13)";
+  const drift = (time * 40) % 160;
+  for (let x = span.x1 + 120; x < span.x2 - 60; x += 320) {
+    for (let y = Math.floor(top / 160) * 160 + drift; y < bottom; y += 160) {
+      g.beginPath();
+      g.moveTo(x - 14, y);
+      g.lineTo(x + 14, y);
+      g.lineTo(x, y + 18);
+      g.closePath();
+      g.fill();
+    }
+  }
+}
+
+// Барьер: мерцающий розовый столб, где правила меняются
+function drawBarrier(g, x, top, bottom, time) {
+  g.save();
+  const glow = g.createLinearGradient(x - 40, 0, x + 40, 0);
+  glow.addColorStop(0, "rgba(255,106,213,0)");
+  glow.addColorStop(0.5, "rgba(255,106,213," + (0.35 + 0.15 * Math.sin(time * 6)) + ")");
+  glow.addColorStop(1, "rgba(255,106,213,0)");
+  g.fillStyle = glow;
+  g.fillRect(x - 40, top, 80, bottom - top);
+  g.fillStyle = "rgba(255,230,250,.7)";
+  for (let index = 0; index < 14; index += 1) {
+    const seed = hash(Math.floor(time * 3) * 7 + index + x);
+    g.fillRect(x - 3 + (seed - 0.5) * 30, top + seed * (bottom - top), 3, 14 + seed * 30);
+  }
+  g.restore();
 }
 
 // Бегущий экран: всё левее линии стирается «сбоем». Розово-чёрная завеса с рваным краем.

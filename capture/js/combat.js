@@ -17,9 +17,10 @@ import {
   speedBonus, updateModule
 } from "./modules.js";
 import { driveTank, rememberSlide } from "./terrain.js";
-import { inSideView, leaveSide, sideDrive } from "./side.js";
+import { heldInAir, inSideView, leaveSide, sideDrive } from "./side.js";
 import { TEXT } from "./texts.js";
 import { leaveDebris } from "./breakables.js";
+import { rideHook } from "./hooks.js";
 
 // Цвет щепок у разрушаемых (js/breakables.js): попадание и обломки
 const BREAK_COLORS = {
@@ -42,7 +43,14 @@ export function applyControls(actor, dt) {
   const beforeY = actor.y;
   // Босс «Сбой» поменял оси: у игроков движение наоборот (копия — пульт по сети приходит не каждый кадр)
   const drive = game.inverted > 0 && actor.human ? { ...controls, moveX: -controls.moveX, moveY: -controls.moveY } : controls;
-  if (inSideView(actor)) {
+  if (heldInAir(actor)) {
+    // Отряд завис в воздухе (финал «Завода», фаза 3): стоит на месте, только целится и стреляет
+    actor.fallVel = 0;
+    actor.grounded = false;
+    actor.onLift = null;
+  } else if (actor.rail && rideHook(actor)) {
+    // Висит на крюке ленты (финал «Завода», js/hooks.js): едет с крюком, только целится и стреляет
+  } else if (inSideView(actor)) {
     // Вид сбоку (DLC «Сбой»): гравитация и прыжок (js/side.js); модули — те же, только по горизонтали
     updateModule(actor, dt);
     if (actor.dashTimer > 0 || actor.hookPull) {
@@ -864,6 +872,14 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
     return;
   }
   amount = Math.min(amount, victim.health);
+  // Ниже minHealth не опускается (последняя консоль финала «Завода» ждёт последнего выстрела)
+  if (victim.minHealth) {
+    amount = Math.min(amount, Math.max(0, victim.health - victim.minHealth));
+    if (amount <= 0) {
+      if (!quiet) sparks(victim.x, victim.y, "#ffffff", 3);
+      return;
+    }
+  }
   victim.health = Math.max(0, victim.health - amount);
   victim.lastDamageAt = game.elapsed;
   victim.regenTimer = 0;

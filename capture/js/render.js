@@ -15,10 +15,14 @@ import {
 import { PAD_RADIUS } from "./teleports.js";
 import { HILL_TOP } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
+import { drawGbWorld, GB_SHADES } from "./render-gb.js";
+import { drawBigWave, drawFallBackdrop, drawFallPortal, drawHoverRings, drawMixedWalls, drawPipeFall } from "./render-fall.js";
 import { drawHoloCrate, drawIslands, drawMemoryMachine, drawScreenTear, drawScrollCurtain, drawSideLedges, drawSideSpans, drawTeleports, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
 import { sideAt } from "./side.js";
 import { SIREN_CYCLE } from "./sound.js";
 import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
+import { drawFarProduction, drawRails } from "./render-factory.js";
+import { reachableHook } from "./hooks.js";
 import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { padState } from "./gamepad.js";
@@ -600,9 +604,12 @@ function buildGround() {
   if (groundKey === key && groundCache) return groundCache;
   groundKey = key;
   groundCache = document.createElement("canvas");
-  groundCache.width = map.width;
-  groundCache.height = map.height;
+  // Очень длинная карта (сборочные цеха финала «Завода») — земля в меньшем разрешении, чтобы не съесть память телефона
+  const groundScale = map.groundScale || 1;
+  groundCache.width = Math.ceil(map.width * groundScale);
+  groundCache.height = Math.ceil(map.height * groundScale);
   const g = groundCache.getContext("2d");
+  if (groundScale !== 1) g.scale(groundScale, groundScale);
   g.fillStyle = map.theme.ground;
   g.fillRect(0, 0, map.width, map.height);
   // Пучки травы и камешки — просто для живости.
@@ -1655,7 +1662,9 @@ function drawOrderPoints() {
 }
 
 function drawGround() {
-  ctx.drawImage(buildGround(), 0, 0);
+  const map = game.map;
+  if (map.groundScale && map.groundScale !== 1) ctx.drawImage(buildGround(), 0, 0, map.width, map.height);
+  else ctx.drawImage(buildGround(), 0, 0);
   drawDebris();
   for (const effect of game.effects) {
     if (effect.type !== "scorch" || !onView(effect.x, effect.y, effect.size * 2)) continue;
@@ -3282,6 +3291,19 @@ function drawModuleBadge(actor) {
   if (module.group) {
     const x = actor.x + 40;
     const y = actor.y + actor.radius + 18;
+    // Заряжается — значок заполняется по кругу, как у обычных модулей; заряжен — мигает жёлтое кольцо
+    const charge = 1 - Math.min(1, (actor.moduleCooldown || 0) / module.cooldown);
+    if (charge < 1) {
+      toonCircle(x, y, 16, "#2a2f3c", 3);
+      ctx.fillStyle = "rgba(89,186,255,.75)";
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+      ctx.closePath();
+      ctx.fill();
+      toonText(module.icon, x, y + 7, 21, "#e6edf5", 900);
+      return;
+    }
     const pulse = 0.5 + 0.5 * Math.sin(game.elapsed * 6);
     ctx.save();
     ctx.globalAlpha = 0.5 + pulse * 0.5;
@@ -4112,6 +4134,37 @@ function drawBossBar() {
   toonText(boss.name.toUpperCase() + (boss.domed ? (boss.kind === "forge" ? TEXT.render["drawBossBar.1"] : TEXT.render["drawBossBar.2"]) : boss.swarmed ? (boss.kind === "sleigh" ? TEXT.render["drawBossBar.3"] : TEXT.render["drawBossBar.4"]) : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
 }
 
+// «Карманный» мир финала (map.gb): последняя консоль собрана — вверху большая пиксельная полоска её здоровья
+function drawConsoleBar() {
+  if (!game.map.gb) return;
+  const target = game.actors.find((actor) => actor.alive && actor.kind === "console");
+  if (!target) return;
+  const width = Math.min(viewW * 0.78, 760 * cssUnit);
+  const height = 22 * cssUnit;
+  const x = Math.round(viewW / 2 - width / 2);
+  const y = Math.round(104 * cssUnit);
+  const unit = Math.max(2, Math.round(3 * cssUnit));
+  const ratio = Math.max(0, Math.min(1, target.health / target.maxHealth));
+  ctx.save();
+  // Рамка в два пикселя и подложка — четыре оттенка, как у мира
+  ctx.fillStyle = GB_SHADES[0];
+  ctx.fillRect(x - unit * 2, y - unit * 2, width + unit * 4, height + unit * 4);
+  ctx.fillStyle = GB_SHADES[3];
+  ctx.fillRect(x - unit, y - unit, width + unit * 2, height + unit * 2);
+  ctx.fillStyle = GB_SHADES[2];
+  ctx.fillRect(x, y, width, height);
+  // Заполнение — блоками; мигает, когда мало
+  const blocks = 40;
+  const step = width / blocks;
+  const full = Math.ceil(ratio * blocks);
+  const blink = ratio < 0.25 && Math.floor(game.elapsed * 6) % 2 === 0;
+  ctx.fillStyle = blink ? GB_SHADES[1] : GB_SHADES[0];
+  for (let index = 0; index < full; index += 1) ctx.fillRect(Math.round(x + index * step + unit / 2), y + unit, Math.max(1, Math.round(step - unit)), height - unit * 2);
+  ctx.restore();
+  // Подпись — под полоской (над ней — окно реплик)
+  toonText(target.name.toUpperCase(), viewW / 2, y + height + 22 * cssUnit, 17 * cssUnit, GB_SHADES[3], 900);
+}
+
 // --- Мини-карта: только если карта не помещается на экран ---
 let minimapCache = null;
 let minimapKey = "";
@@ -4534,7 +4587,7 @@ function drawEffects() {
     } else if (effect.type === "ring") {
       ctx.globalAlpha = t;
       ctx.strokeStyle = effect.color;
-      ctx.lineWidth = 5 * t + 1;
+      ctx.lineWidth = (effect.width || 5) * t + 1;
       ctx.beginPath();
       ctx.arc(effect.x, effect.y, effect.size * (1 - t * 0.85), 0, Math.PI * 2);
       ctx.stroke();
@@ -5488,6 +5541,7 @@ function drawSplit(views) {
     ctx.strokeRect(view.x + 4, view.y + 4, view.w - 8, view.h - 8);
   }
   drawBossBar();
+  drawConsoleBar();
   const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));
   if (game.phase === "running" && waiting.length) drawCouchRespawns(waiting);
 }
@@ -5511,10 +5565,19 @@ function drawWorld(camera, shakeX, shakeY) {
   const offsetX = camera.screenX * pixelRatio + shakeX * pixelRatio;
   const offsetY = camera.screenY * pixelRatio + shakeY * pixelRatio;
   ctx.setTransform(scale, 0, 0, scale, offsetX - scale * camera.x, offsetY - scale * camera.y);
+  // «Карманный» мир финала «Завода» (map.gb): весь мир — своим набором пиксельной графики (js/render-gb.js)
+  if (game.map.gb) {
+    drawGbWorld(ctx, camera, { offsetX, offsetY, scale }, factoryClock());
+    return pixel;
+  }
 
   if (under) drawUnderGround();
   else drawGround();
+  // Цех сборки вдали за стеклом (финал «Завода»: цех поршней, сборочные цеха) — дальний фон, порталы — поверх
+  if (game.map.backdrop) drawFarProduction(ctx, game.map.backdrop, camera, factoryClock());
   if (game.map.sideSpans) drawSideSpans(ctx, game.map, camera, factoryClock());
+  // Фаза 3 финала «Завода»: пропасть с полувиртуальным цехом вдали
+  if (game.map.fall) drawFallBackdrop(ctx, game.map, camera, factoryClock());
   if (game.map.conveyors) drawBelts(ctx, game.map, camera, factoryClock());
   if (game.map.theme.style === "sim") drawSimGlitches(ctx, game.map, camera, factoryClock(), game.map.glitch ?? 0.3);
   // Острова «Памяти»: пустота поверх пола и сбоев
@@ -5532,7 +5595,14 @@ function drawWorld(camera, shakeX, shakeY) {
   drawPickups();
   if (!under) drawSideItems();
   const trees = drawWalls(camera);
+  if (game.map.fall) drawMixedWalls(ctx, game.obstacles, camera, factoryClock());
   if ((game.map.ledges || game.map.lifts) && (game.map.side || game.map.sideSpans)) drawSideLedges(ctx, game.map, factoryClock(), camera);
+  if (game.map.fall) {
+    drawFallPortal(ctx, game.map.fall.portal, camera, factoryClock());
+    // Падение в трубе — поверх мира, под танками, дронами и снарядами; зависание — кольца под танками
+    if (game.pipe) drawPipeFall(ctx, game.map.fall.pipe, game.pipe, camera, factoryClock());
+    if (game.pipe && game.pipe.hover) drawHoverRings(ctx, game.actors, factoryClock());
+  }
   for (const flag of game.flags) {
     if (flag.state !== "carried" && !under) drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
   }
@@ -5561,6 +5631,11 @@ function drawWorld(camera, shakeX, shakeY) {
     drawPistons(ctx, game.map.pistons, camera, (piston, index) => pistonState(piston, game.pistonStarts[index]), pistonHeadBottom, PISTON_HEAD);
   }
   if (game.closingWalls > 0 && game.map.room) drawClosingWalls(ctx, game.map.room, game.closingWalls);
+  // Подвесные ленты с крюками — поверх танков (трос держит танк сверху)
+  if (game.map.rails) {
+    const hints = viewers().filter((actor) => actor.moduleId === "railHook").map((actor) => reachableHook(actor)).filter(Boolean);
+    drawRails(ctx, game.map.rails, camera, factoryClock(), game.actors, hints);
+  }
   drawCompanion();
   if (game.map.islands) {
     // Лес из воспоминаний — выцветший
@@ -5574,7 +5649,11 @@ function drawWorld(camera, shakeX, shakeY) {
   for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
   drawEffects();
   if (game.lasers.length) drawGornLasers(ctx, game.lasers, factoryClock());
-  if (game.scrollX != null) drawScrollCurtain(ctx, scrollLine(), camera, factoryClock());
+  if (game.scrollX != null) {
+    // Фаза 3 финала «Завода» — огромная волна, иначе завеса сбоя
+    if (game.map.fall && game.map.fall.wave) drawBigWave(ctx, scrollLine(), camera, factoryClock());
+    else drawScrollCurtain(ctx, scrollLine(), camera, factoryClock());
+  }
   if (game.scrollY != null) drawGrinderWall(ctx, grinderLine(), camera, grinderAngle, game.grinderSpin);
   if ((festive() || game.map.lamps) && !under) drawGarlands(camera); // летней ночью — только плафоны фонарей
   drawNight(camera);
@@ -5614,8 +5693,10 @@ function drawHud(camera, pixel) {
   drawLowHealth();
   drawOffscreenIndicators(camera);
   // Вид сбоку: высокая шахта на мини-карте только мешает — хватает «Подъём N%» и стрелки к выходу
-  if (game.player && !game.map.side) drawMinimap(camera);
+  // Финал «Завода» (noMinimap у миссии) — без мини-карты во всех сценах
+  if (game.player && !game.map.side && !(game.mission && game.mission.def.noMinimap)) drawMinimap(camera);
   drawBossBar();
+  drawConsoleBar();
   const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));
   if (game.phase === "running" && waiting.length && waiting.length === viewers().length && game.player && waiting.includes(game.player)) {
     drawRespawnCountdown();

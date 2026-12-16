@@ -452,7 +452,14 @@ function factoryMap(spec) {
     pickups = [], points = [], conveyors = [], presses = [], gates = [],
     // Финал «Завода»: полосы вида сбоку (js/side.js), полки, лифты, площадки-телепорты, поршни (js/pistons.js),
     // комната со сдвигающимися стенами (room)
-    sideSpans = null, ledges = [], lifts = [], teleports = [], pistons = [], room = null, viewHeight = 780
+    sideSpans = null, ledges = [], lifts = [], teleports = [], pistons = [], room = null, viewHeight = 780,
+    // Сцена с крюками: подвесные ленты (js/hooks.js), барьеры у лент (только картинка); земля в меньшем разрешении.
+    // backdrop — стекло в задней стене, за ним вдали цех сборки танков (render-factory.js, drawFarProduction)
+    rails = [], barriers = [], backdrop = null, groundScale = 1,
+    // Фаза 3 (падение в трубу): труба, волна, полувиртуальный фон, портал (js/render-fall.js)
+    fall = null,
+    // Фаза 3б («карманный» мир): весь мир рисуется 8-битным набором (js/render-gb.js)
+    gb = null
   } = spec;
   const roads = (spec.roads || []).map((road, index) => ({ kind: "asphalt", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
   const rivers = (spec.slag || []).map((river, index) => ({ ...river, slag: true, seed: seed * 17 + index * 5, path: smoothPath(river.path, 16) }));
@@ -479,6 +486,12 @@ function factoryMap(spec) {
     ...(teleports.length ? { teleports } : {}),
     ...(pistons.length ? { pistons } : {}),
     ...(room ? { room } : {}),
+    ...(rails.length ? { rails } : {}),
+    ...(barriers.length ? { barriers } : {}),
+    ...(backdrop ? { backdrop } : {}),
+    ...(groundScale !== 1 ? { groundScale } : {}),
+    ...(fall ? { fall } : {}),
+    ...(gb ? { gb } : {}),
     theme: FACTORY_THEME,
     guardian: null,
     bases: [],
@@ -2206,7 +2219,8 @@ const pressHall = {
   ]
 };
 
-// 6. Горн: зал ядра. Неподвижный босс в центре, четыре ленты везут к нему новые машины, прессы по краям.
+// 6. Горн: миссия из шести сцен (gornHall.scenes, ниже). Здесь — зал ядра для первой сцены: «Горн» спит в центре,
+// четыре ленты, прессы по краям, охрана у входа. Сам бой — через три консоли в следующих сценах.
 const gornMouths = [p(380, 530), p(3220, 530), p(380, 1550), p(3220, 1550)];
 const gornHall = {
   id: "factory-6",
@@ -2220,7 +2234,8 @@ const gornHall = {
   lives: 4,
   boss: true,
   finale: true, // после победы — финальный экран кампании (ui.js, showFinale)
-  star3: { type: "time", value: 480 },
+  noMinimap: true, // во всех сценах финала мини-карты нет (render.js)
+  star3: { type: "time", value: 1200 }, // все шесть сцен финала (сцены — ниже, gornHall.scenes)
   map: factoryMap({
     id: "factory-6", label: TEXT["factory-6"]["map.label"], width: 3600, height: 3000, seed: 353,
     roads: [
@@ -2268,7 +2283,7 @@ const gornHall = {
     { x: 1650, y: 2880, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.bor },
     { x: 1950, y: 2880, hull: "medium", weapon: "tesla", module: "repair", name: CAST.ezh }
   ],
-  objective: { type: "boss", victory: TEXT["factory-6"]["objective.victory"] },
+  objective: { type: "approach", victory: TEXT["factory-6"]["objective.victory"] },
   messages: [
     { at: 0.6, text: TEXT["factory-6"]["messages[0].text"] },
     { at: 5, from: CAST.gaika, text: TEXT["factory-6"]["messages[1].text"] },
@@ -2278,12 +2293,7 @@ const gornHall = {
     { at: 0, enemies: [
       e("trooper", 1600, 2450, "guard", 380), e("shotgun", 2000, 2400, "guard", 340), e("turret", 1560, 2280), e("turret", 2040, 2280),
       e("repairer", 1800, 2300, "guard", 300)
-    ] },
-    { zone: { x: 1800, y: 2250, r: 260 }, checkpoint: p(1800, 2450), from: CAST.gorn, text: TEXT["factory-6"]["waves[1].text"], enemies: [
-      { type: "gorn", x: 1800, y: 1000, mouths: gornMouths }
-    ] },
-    { zone: { x: 1800, y: 2250, r: 260 }, delay: 5, from: CAST.bor, text: TEXT["factory-6"]["waves[2].text"], enemies: [] },
-    { zone: { x: 1800, y: 2250, r: 260 }, delay: 14, from: CAST.gaika, text: TEXT["factory-6"]["waves[3].text"], enemies: [] }
+    ] }
   ]
 };
 
@@ -2937,15 +2947,8 @@ const SIDE_QUESTS = {
       hint: { at: 12, from: CAST.kronverk, text: TEXT["glitch-1"]["side.tools.hint.text"] } },
     { id: "cache", type: "cache", title: TEXT["glitch-1"]["side.cache.title"], done: TEXT["glitch-1"]["side.cache.done"], x: 3400, y: 2200, reward: "life",
       hint: { at: 40, from: CAST.kronverk, text: TEXT["glitch-1"]["side.cache.hint.text"] } }
-  ],
-  "factory-6": [
-    { id: "cache", type: "cache", title: TEXT["factory-6"]["side.cache.title"], done: TEXT["factory-6"]["side.cache.done"], x: 250, y: 2300, reward: "life",
-      hint: { at: 8, from: CAST.gaika, text: TEXT["factory-6"]["side.cache.hint.text"] } },
-    { id: "barsuk", type: "rescue", title: TEXT["factory-6"]["side.barsuk.title"], done: TEXT["factory-6"]["side.barsuk.done"], x: 3450, y: 2320,
-      name: TEXT["factory-6"]["side.barsuk.name"], hull: "heavy", weapon: "mortar", module: "shield", reward: "ally",
-      hint: { at: 15, from: CAST.ezh, text: TEXT["factory-6"]["side.barsuk.hint.text"] },
-      guards: [e("trooper", 3300, 2290), e("scout", 3500, 2520)] }
   ]
+  // factory-6 («Горн»): задания — по сценам нового финала (FINALE_SIDE ниже)
 };
 
 // DLC «Сбой»: у «Входа» ещё два, у остальных миссий — по четыре. В видах сбоку вещи стоят там, где стоит танк на полке
@@ -3282,12 +3285,6 @@ const MORE_SIDE_QUESTS = {
       guards: [e("trooper", 1200, 400)] },
     { id: "drones", type: "bounty", title: TEXT["factory-5"]["side.drones.title"], done: TEXT["factory-5"]["side.drones.done"], enemies: ["drone"], count: 3, itemLabel: TEXT["factory-5"]["side.drones.itemLabel"], reward: "droneInterceptor",
       hint: { at: 40, from: CAST.gaika, text: TEXT["factory-5"]["side.drones.hint.text"] } }
-  ],
-  "factory-6": [
-    { id: "pumps", type: "sabotage", title: TEXT["factory-6"]["side.pumps.title"], done: TEXT["factory-6"]["side.pumps.done"], label: TEXT["factory-6"]["side.pumps.label"], targets: [p(300, 900), p(3300, 900)], reward: "bossDisarm", disarm: "slag",
-      hint: { at: 25, from: CAST.gaika, text: TEXT["factory-6"]["side.pumps.hint.text"] } },
-    { id: "line", type: "bounty", title: TEXT["factory-6"]["side.line.title"], done: TEXT["factory-6"]["side.line.done"], enemies: ["rammer", "repairer"], count: 4, itemLabel: TEXT["factory-6"]["side.line.itemLabel"], reward: "droneMedic",
-      hint: { at: 40, from: CAST.bor, text: TEXT["factory-6"]["side.line.hint.text"] } }
   ]
 };
 
@@ -4084,6 +4081,8 @@ const gornPressHall = factoryMap({
   id: "factory-6-press", label: TEXT["factory-6"]["press.label"], width: 11000, height: 1400, seed: 367, viewHeight: 700,
   sideSpans: [{ x1: 0, x2: PRESS_ROOM }],
   room: { x1: PRESS_ROOM, x2: 11000, y1: 0, y2: 1400 },
+  // За стеклом в задней стене — вдали собирают танки
+  backdrop: [{ x1: 0, x2: PRESS_ROOM - 200, y1: 80, y2: PRESS_FLOOR, lines: [930, 1130], seed: 3 }],
   walls: [
     // Пол и дно трёх ям
     pressFloor(0, 1850), pressPit(1850, 2150), pressFloor(2150, 4000), pressPit(4000, 4600), pressFloor(4600, 8000),
@@ -4134,23 +4133,225 @@ const gornPressHall = factoryMap({
   pickups: [p(700, 1200), p(2550, 1200), p(4700, 1200), p(6450, 1200), p(8400, 1200), p(10300, 1100)]
 });
 
-// Новый финал «Завода» собирается по этапам (ROADMAP.md §8). Пока он не готов, сцены включаются только адресом
-// ?newfinale: подъезд к спящему «Горну» и провал пола, туннель со стеной-измельчителем, затем прежний бой
-// с «Горном». Без адреса — прежний бой в одном зале.
-const NEW_FINALE = typeof location !== "undefined" && new URLSearchParams(location.search).has("newfinale");
-if (NEW_FINALE) {
-  const [guards, ...bossWaves] = gornHall.waves;
+// Сборочные цеха (финал «Завода», фаза 2б «Гайка, Ёж и Стриж бегут помочь»): полосы вида сбоку и две комнаты сверху.
+// Слева направо: подъём по полкам и лифту к подвесной ленте → барьер → лента с крюками над пропастью (за стеклом
+// вдали — цех, где собирают танки) → площадка → барьер → сектор «Гамма» сверху (нападение, два Дредноута, ворота) →
+// подъём ко второй ленте → барьер → лента над пропастью → площадка → барьер → второй цех сверху (нападение, панель). Карта 15400×1400 — земля рисуется в половинном разрешении (groundScale).
+const HOOK_FLOOR = 1240;
+const HOOK_HANG = 72;
+const GAMMA_X1 = 6900;
+const GAMMA_X2 = 9500;
+const SHOP_X1 = 13600;
+const hookRails = [
+  // Лента 1: крюк в начале — над площадкой у x 2335, отцепляется над площадкой за пропастью (≈20 с пути)
+  { y: 300, x1: 1900, x2: 6620, drop: 6300, speed: 200, gap: 1.5, hang: HOOK_HANG },
+  // Лента 2: ниже и короче (≈10 с)
+  { y: 600, x1: 10300, x2: 13350, drop: 13050, speed: 220, gap: 1.4, hang: HOOK_HANG }
+];
+const gornHookHall = factoryMap({
+  id: "factory-6-hooks", label: TEXT["factory-6"]["hooks.label"], width: 15400, height: 1400, seed: 373, viewHeight: 700,
+  groundScale: 0.5,
+  sideSpans: [{ x1: 0, x2: GAMMA_X1 }, { x1: GAMMA_X2, x2: SHOP_X1 }],
+  rails: hookRails,
+  // Барьер перед каждой лентой с крюками — как на границе вида сверху и сбоку
+  barriers: [2150, 10620],
+  // За стеклом в задней стене — вдали собирают танки (видно и сквозь пропасть под лентами)
+  backdrop: [
+    { x1: 0, x2: GAMMA_X1, y1: 40, y2: 1400, lines: [600, 950], seed: 5 },
+    { x1: GAMMA_X2, x2: SHOP_X1, y1: 40, y2: 1400, lines: [800, 980], seed: 9 }
+  ],
+  walls: [
+    // Подъём к ленте 1: пол и колонна-площадка у начала ленты (верх — на высоте, где висит танк на крюке)
+    { x: 0, y: HOOK_FLOOR, w: 2150, h: 1400 - HOOK_FLOOR },
+    { x: 2150, y: 392, w: 370, h: 1400 - 392 },
+    // Площадка за пропастью
+    { x: 6080, y: 560, w: GAMMA_X1 - 6080, h: 1400 - 560 },
+    // Сектор «Гамма»: стены комнаты с проёмом слева (вход с площадки) и воротами справа
+    { x: GAMMA_X1, y: 0, w: 40, h: 380 }, { x: GAMMA_X1, y: 760, w: 40, h: 640 },
+    { x: GAMMA_X2 - 40, y: 0, w: 40, h: 1000 }, { x: GAMMA_X2 - 40, y: HOOK_FLOOR, w: 40, h: 1400 - HOOK_FLOOR },
+    // Укрытия «Гаммы»: бетонные блоки
+    { x: 7500, y: 300, w: 90, h: 90 }, { x: 7500, y: 1000, w: 90, h: 90 }, { x: 8250, y: 620, w: 70, h: 160 },
+    { x: 8900, y: 260, w: 90, h: 90 }, { x: 8900, y: 1060, w: 90, h: 90 },
+    // Подъём к ленте 2: пол и колонна-площадка
+    { x: GAMMA_X2, y: HOOK_FLOOR, w: 10620 - GAMMA_X2, h: 1400 - HOOK_FLOOR },
+    { x: 10620, y: 692, w: 330, h: 1400 - 692 },
+    // Площадка за второй пропастью
+    { x: 12850, y: 840, w: SHOP_X1 - 12850, h: 1400 - 840 },
+    // Второй цех: стена с проёмом слева, блоки
+    { x: SHOP_X1, y: 0, w: 40, h: 700 }, { x: SHOP_X1, y: 980, w: 40, h: 420 },
+    { x: 14200, y: 350, w: 90, h: 90 }, { x: 14200, y: 1000, w: 90, h: 90 }, { x: 14750, y: 640, w: 70, h: 140 }
+  ],
+  gates: [{ id: "gamma-gate", x: GAMMA_X2 - 40, y: 1000, w: 40, h: HOOK_FLOOR - 1000, on: "gamma:open" }],
+  ledges: [
+    // Подъём 1
+    L(550, 1100, 220), L(850, 960, 220), L(1220, 560, 220), L(1500, 520, 160, flicker(0)), L(1720, 470, 180), L(1960, 430, 160),
+    // Подъём 2
+    L(9800, 1100, 220), L(10100, 970, 200, flicker(1.2)), L(10380, 840, 200)
+  ],
+  lifts: [{ x: 1075, w: 140, y1: 960, y2: 560, period: 6 }],
+  conveyors: [{ x: 7700, y: 1180, w: 1100, h: 90, dir: "e" }, { x: 13900, y: 200, w: 900, h: 90, dir: "w" }],
+  pipes: [{ x: 7300, y: 700, w: 28, h: 260 }, { x: 8600, y: 400, w: 260, h: 28 }, { x: 14500, y: 500, w: 28, h: 300 }],
+  covers: [
+    { x: 7200, y: 420, w: 60, h: 24 }, { x: 7900, y: 860, w: 24, h: 60 }, { x: 8000, y: 260, w: 60, h: 24 },
+    { x: 8550, y: 1000, w: 60, h: 24 }, { x: 9200, y: 640, w: 24, h: 60 },
+    { x: 13900, y: 800, w: 60, h: 24 }, { x: 14450, y: 1100, w: 24, h: 60 }, { x: 15000, y: 1050, w: 60, h: 24 }
+  ],
+  pickups: [p(1300, 520), p(6500, 520), p(7300, 1200), p(9100, 500), p(10200, 1200), p(13300, 800), p(14800, 1250)]
+});
+
+// Падение в трубу (финал «Завода», фаза 3): справа — комната сверху, где кончилась фаза 2 (стены уже сдвинуты); пол
+// проваливается — отряд падает по трубе (картинка поверх левого края полосы вида сбоку), сбивает дронов, зависает
+// и падает на площадку. Дальше платформер слева направо: волна сзади, пропасть, полки появляются перед танком
+// (appear), стальные опоры-«контрольные точки» (mixed — наполовину виртуальные), горизонтальные лифты, портал.
+// Перепрыгнуть: подъём до ≈90, просвет ≈80 — прыжок берёт с запасом (высота ≈204).
+const FALL_END = 9800; // конец полосы вида сбоку; дальше стена и комната
+const FALL_ROOM = 10100;
+const FALL_W = 11500;
+const A = (x, y, w) => ({ x, y, w, appear: true });
+const pillar = (x, y, w) => ({ x, y, w, h: 1400 - y, mixed: true });
+const gornFallHall = factoryMap({
+  id: "factory-6-fall", label: TEXT["factory-6"]["fall.label"], width: FALL_W, height: 1400, seed: 379, viewHeight: 700,
+  groundScale: 0.5,
+  sideSpans: [{ x1: 0, x2: FALL_END, plain: true }],
+  room: { x1: FALL_ROOM, x2: FALL_W, y1: 350, y2: 1050 },
+  fall: { pipe: { x: 700, w: 1000 }, portal: { x: 9300, y: 1005 }, wave: true },
+  walls: [
+    // Площадка, куда падает отряд из трубы
+    { x: 0, y: 1240, w: 1400, h: 160, mixed: true },
+    // Опоры над пропастью (контрольные точки)
+    pillar(2660, 960, 360), pillar(3780, 980, 200), pillar(5180, 880, 300), pillar(7220, 880, 300),
+    // Площадка с порталом
+    { x: 8500, y: 1100, w: FALL_END - 8500, h: 300, mixed: true },
+    // Стена между полосой и комнатой; комната — коридор 700 в высоту
+    { x: FALL_END, y: 0, w: FALL_ROOM - FALL_END, h: 1400 },
+    { x: FALL_ROOM, y: 0, w: FALL_W - FALL_ROOM, h: 350 }, { x: FALL_ROOM, y: 1050, w: FALL_W - FALL_ROOM, h: 350 }
+  ],
+  ledges: [
+    A(1480, 1150, 160), A(1720, 1060, 160), A(1960, 1120, 140), A(2180, 1020, 160), A(2420, 940, 160),
+    A(4060, 900, 150), A(4290, 820, 150), A(4520, 900, 140), A(4740, 980, 150), A(4960, 900, 150),
+    A(6300, 860, 160),
+    A(7600, 960, 150), A(7830, 880, 150), A(8060, 960, 150), A(8280, 1040, 150)
+  ],
+  // Горизонтальные лифты: от опоры к опоре (последний — от полки к опоре)
+  lifts: [
+    { x: 3030, x2: 3620, w: 150, y1: 960, period: 6 },
+    { x: 5490, x2: 6080, w: 150, y1: 880, period: 6 },
+    { x: 6470, x2: 7060, w: 150, y1: 860, period: 6, offset: 1.5 }
+  ],
+  pickups: [p(2840, 920), p(5330, 840), p(7370, 840)]
+});
+
+// «Карманный» мир (финал «Завода», фаза 3б): 8 бит, 4 оттенка (js/render-gb.js). Слева направо: платформер по
+// искажённому миру (дома с крышей вверх ногами, деревья корнями вверх, вода течёт вверх, вращающиеся башни,
+// вещи меняют форму) → барьер → раннер «T-DINO-RXE» на платформе до второго барьера → ворота → комната сверху
+// с головоломкой из четырёх секций и последней консолью.
+const POCKET_FLOOR = 1240;
+const POCKET_GATE = 9780; // второй барьер: ворота
+const POCKET_ROOM = 9900;
+const POCKET_W = 11600;
+const POCKET_CX = 10750; // середина головоломки
+const POCKET_CY = 860;
+const gornPocketWorld = factoryMap({
+  id: "factory-6-pocket", label: TEXT["factory-6"]["pocket.label"], width: POCKET_W, height: 1400, seed: 383, viewHeight: 700,
+  groundScale: 0.25,
+  sideSpans: [{ x1: 0, x2: POCKET_GATE + 60, plain: true }],
+  gb: {
+    floorY: POCKET_FLOOR,
+    room: { x1: POCKET_GATE + 60, x2: POCKET_W, y1: 480, y2: POCKET_FLOOR },
+    barriers: [{ x: 3820, w: 60 }],
+    decor: [
+      { kind: "house", x: 420 }, { kind: "morph", x: 640 }, { kind: "tree", x: 1080 }, { kind: "pipe", x: 1380 },
+      { kind: "spin", x: 1900, h: 60, speed: 0.3 }, { kind: "house", x: 2200 }, { kind: "morph", x: 2560 },
+      { kind: "tree", x: 2700 }, { kind: "pipe", x: 3150 }, { kind: "spin", x: 3500, h: 44, speed: -0.45, phase: 1 },
+      { kind: "morph", x: 3680 },
+      // Раннер: мимо проносится тот же искажённый мир
+      { kind: "tree", x: 4400 }, { kind: "house", x: 5100 }, { kind: "spin", x: 5800, h: 70, speed: 0.5 }, { kind: "pipe", x: 6500 },
+      { kind: "tree", x: 7100 }, { kind: "house", x: 7800 }, { kind: "spin", x: 8400, h: 50, speed: -0.3 }, { kind: "tree", x: 9000 }
+    ],
+    puzzle: {
+      tile: 240,
+      tiles: [
+        { x: POCKET_CX - 120, y: POCKET_CY - 120, col: 0, row: 0 }, { x: POCKET_CX + 120, y: POCKET_CY - 120, col: 1, row: 0 },
+        { x: POCKET_CX - 120, y: POCKET_CY + 120, col: 0, row: 1 }, { x: POCKET_CX + 120, y: POCKET_CY + 120, col: 1, row: 1 }
+      ],
+      pads: [
+        { x: POCKET_CX - 460, y: POCKET_CY - 200, r: 60 }, { x: POCKET_CX + 460, y: POCKET_CY - 200, r: 60 },
+        { x: POCKET_CX - 460, y: POCKET_CY + 200, r: 60 }, { x: POCKET_CX + 460, y: POCKET_CY + 200, r: 60 }
+      ]
+    }
+  },
+  walls: [
+    { x: 0, y: POCKET_FLOOR, w: POCKET_W, h: 1400 - POCKET_FLOOR },
+    // Платформер: кирпичные уступы
+    { x: 700, y: 1150, w: 160, h: 90 }, { x: 1500, y: 1060, w: 120, h: 180 }, { x: 2400, y: 1120, w: 200, h: 120 },
+    { x: 3000, y: 1060, w: 140, h: 180 },
+    // Второй барьер (ворота снизу) и стена над комнатой
+    { x: POCKET_GATE, y: 0, w: POCKET_ROOM - POCKET_GATE, h: 1100 },
+    { x: POCKET_ROOM, y: 0, w: POCKET_W - POCKET_ROOM, h: 480 }
+  ],
+  gates: [{ id: "pocket-gate", x: POCKET_GATE, y: 1100, w: POCKET_ROOM - POCKET_GATE, h: POCKET_FLOOR - 1100, on: "pocket:open" }],
+  ledges: [L(1250, 1080, 160), L(1700, 960, 180), L(2000, 880, 160), L(2750, 1080, 180), L(3250, 1000, 200)],
+  pickups: [p(1780, 930), p(3330, 970), p(10100, 700)]
+});
+
+// Финал «Завода» (ROADMAP.md §8) — миссия из шести сцен: зал «Горна» и провал пола → туннель со стеной-измельчителем
+// и три волны, консоль 1 → цех поршней, консоль 2 → «Гайка, Ёж и Стриж бегут помочь» (крюки, «Гамма», панель) →
+// падение в трубе и полувиртуальный платформер → «карманный» мир 8 бит, последняя консоль → аутро.
+// Доп. задания — у каждой сцены свои (FINALE_SIDE); находка — в зале. Награды «жизнь», «быстрый ремонт» и дроны
+// остаются до конца миссии (campaign.js, perks). talk — разговор на тёмном экране перехода к следующей сцене.
+const sideText = (key) => TEXT["factory-6"]["side." + key];
+const FINALE_SIDE = {
+  // Зал «Горна»: пока не подъехал к нему — можно обшарить зал
+  hall: [
+    { id: "cache", type: "cache", title: sideText("cache.title"), done: sideText("cache.done"), x: 250, y: 2300, reward: "life",
+      hint: { at: 8, from: CAST.gaika, text: sideText("cache.hint.text") } }
+  ],
+  // Туннель и площадка с тремя волнами
+  tunnel: [
+    { id: "heavies", type: "bounty", title: sideText("heavies.title"), done: sideText("heavies.done"), enemies: ["heavy"], count: 3,
+      itemLabel: sideText("heavies.itemLabel"), reward: "droneMedic", hint: { at: 50, from: CAST.bor, text: sideText("heavies.hint.text") } }
+  ],
+  // Цех поршней: ящики на верхних полках (верх полки − 26)
+  press: [
+    { id: "parts", type: "collect", title: sideText("parts.title"), done: sideText("parts.done"), itemLabel: sideText("parts.itemLabel"),
+      items: [p(2910, 1054), p(5150, 794), p(9175, 974)], reward: "life", hint: { at: 14, from: CAST.gaika, text: sideText("parts.hint.text") } }
+  ],
+  // Сектор «Гамма»: глушилка в углу комнаты
+  hooks: [
+    { id: "jammer", type: "outpost", title: sideText("jammer.title"), done: sideText("jammer.done"), label: sideText("jammer.label"),
+      x: 9300, y: 200, reward: "droneGunner", hint: { at: 60, from: CAST.strizh, text: sideText("jammer.hint.text") } }
+  ],
+  // Труба и платформер: дроны
+  fall: [
+    { id: "swarm", type: "bounty", title: sideText("swarm.title"), done: sideText("swarm.done"), enemies: ["drone"], count: 10,
+      itemLabel: sideText("swarm.itemLabel"), reward: "life", hint: { at: 4, from: CAST.bor, text: sideText("swarm.hint.text") } }
+  ],
+  // «Карманный» мир: картриджи на уступах до барьера (за барьером не вернуться)
+  pocket: [
+    { id: "carts", type: "collect", title: sideText("carts.title"), done: sideText("carts.done"), itemLabel: sideText("carts.itemLabel"),
+      items: [p(1330, 1054), p(2080, 854), p(2840, 1054)], reward: "droneShield", hint: { at: 13, from: CAST.gaika, text: sideText("carts.hint.text") } }
+  ]
+};
+// Разговор между сценами (окно диалога, как перед миссией): реплики — TEXT["factory-6"]["talk[N]"], music — тема окна
+const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index + "]"], music });
+{
+  const [guards] = gornHall.waves;
   gornHall.scenes = [
     // Зал «Горна»: охрана у входа, «Горн» спит под заслонками. Подъехал к нему — протокол сброса, пол проваливается
     {
       map: gornHall.map, start: gornHall.start, respawn: gornHall.respawn, allies: gornHall.allies, messages: gornHall.messages,
-      waves: [guards, { at: 0, enemies: [{ type: "gorn", x: 1800, y: 1000, mouths: gornMouths, dormant: true }] }],
+      // У «Горна» — его танки: стоят и только следят башнями за отрядом (watch, campaign.js), не стреляют
+      waves: [guards, { at: 0, enemies: [
+        { type: "gorn", x: 1800, y: 1000, mouths: gornMouths, dormant: true },
+        ...[[1480, 1120], [2120, 1120], [1420, 820], [2180, 820], [1640, 1250], [1960, 1250]].map(([x, y], index) =>
+          ({ type: index < 2 ? "heavy" : index < 4 ? "gunner" : "trooper", x, y, watch: true }))
+      ] }],
       objective: {
         type: "approach", musicOff: true, zone: { x: 1800, y: 1450, r: 200 }, look: { x: 1800, y: 1000, r: 110 }, from: CAST.gorn, lockText: TEXT["factory-6"]["hall.reset"],
         label: TEXT["factory-6"]["hall.zone"], chip: TEXT["factory-6"]["hall.chip"]
       },
       // Без тревоги (она — со второй сцены); тема — обычная, пока не подъехали, у «Горна» музыка обрывается
-      fadeOut: "black", quietEnd: true, calmMusic: true
+      fadeOut: "black", quietEnd: true, calmMusic: true, side: FINALE_SIDE.hall, relic: gornHall.relic, talk: finaleTalk(0, "finale")
     },
     // Туннель под заводом: убежать вниз от стены с измельчителем. У одного экрана — экран делится по игрокам
     {
@@ -4187,7 +4388,7 @@ if (NEW_FINALE) {
           stunReady: { from: CAST.gaika, text: TEXT["factory-6"]["core.stunReady"] }
         }
       },
-      fadeOut: "white", quietEnd: true
+      fadeOut: "white", quietEnd: true, side: FINALE_SIDE.tunnel, talk: finaleTalk(1, "finale")
     },
     // Цех поршней: платформер, камера всё время немного трясётся. Поршни, площадки, два нападения с переворотом
     // гравитации, проход в комнату, консоль 2, стены сдвигаются — затухание
@@ -4233,13 +4434,150 @@ if (NEW_FINALE) {
         consoleLine: { from: CAST.gaika, text: TEXT["factory-6"]["press.consoleLine"] },
         closeLine: { from: CAST.gaika, text: TEXT["factory-6"]["press.close"] }
       },
-      fadeOut: "black", quietEnd: true
+      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.press, talk: finaleTalk(2, "sad")
     },
+    // Гайка, Ёж и Стриж бегут помочь: связь с Искрой потеряна. Подъём к подвесной ленте, крюки над цехом сборки,
+    // сектор «Гамма» (тревога, нападение, Дредноут), снова крюки, второй цех и панель управления — затухание.
+    // Игроки — на своих танках; Гайка, Ёж и Стриж — союзники. Камера не трясётся, звуки цеха — до тревоги
     {
-      map: gornHall.map, start: p(1800, 2450), respawn: [p(1800, 2450), p(1600, 2520), p(2000, 2520)], allies: gornHall.allies,
-      objective: gornHall.objective, waves: bossWaves, side: gornHall.side, relic: gornHall.relic, bossMusic: true
+      map: gornHookHall, start: p(200, 1200), respawn: [p(200, 1200), p(120, 1200)], factoryHum: true, music: "finale",
+      allies: [
+        { x: 320, y: 1200, hull: "light", weapon: "mender", module: "repair", palette: 2, name: CAST.gaika },
+        { x: 420, y: 1200, hull: "medium", weapon: "mortar", module: "shield", name: CAST.ezh },
+        { x: 520, y: 1200, hull: "light", weapon: "hornet", module: "dash", name: CAST.strizh }
+      ],
+      messages: [
+        { at: 0.8, from: CAST.gaika, text: TEXT["factory-6"]["hooks.messages[0]"] },
+        { at: 3, from: CAST.bor, text: TEXT["factory-6"]["hooks.messages[1]"] },
+        { at: 7, from: CAST.ezh, text: TEXT["factory-6"]["hooks.messages[2]"] },
+        { at: 13, from: CAST.strizh, text: TEXT["factory-6"]["hooks.messages[3]"] }
+      ],
+      waves: [],
+      objective: {
+        type: "gornHooks", introLock: 4.5, climbWait: 20, endDelay: 1.8,
+        rides: [
+          {
+            rail: 0, zone: { x1: 2150, x2: 2520, y: 400 }, board: p(2335, 372), lock: 2.5,
+            respawn: [p(2335, 360), p(2240, 360), p(2440, 360)], land: p(6450, 530), landRespawn: [p(6450, 530), p(6300, 530), p(6650, 530)],
+            voidY: 1300, line: { from: CAST.gaika, text: TEXT["factory-6"]["hooks.give"] }
+          },
+          {
+            rail: 1, zone: { x1: 10620, x2: 10950, y: 700 }, board: p(10785, 672), lock: 0,
+            respawn: [p(10785, 660), p(10700, 660), p(10870, 660)], land: p(13250, 810), landRespawn: [p(13250, 810), p(13100, 810), p(13400, 810)],
+            voidY: 1300, line: { from: CAST.gaika, text: TEXT["factory-6"]["hooks.again"] }
+          }
+        ],
+        fallLine: { from: CAST.gaika, text: TEXT["factory-6"]["hooks.fall"] },
+        gamma: {
+          x1: GAMMA_X1 + 40, door: p(GAMMA_X1 + 60, 560), respawn: [p(7100, 560), p(7100, 440), p(7100, 680)],
+          after: [p(9650, 1200), p(9750, 1200)], gateEvent: "gamma:open",
+          alarmLine: { text: TEXT["factory-6"]["gamma.alarm"] },
+          raid: [
+            e("trooper", 9000, 420), e("trooper", 9100, 950), e("heavy", 9250, 700), e("shotgun", 8800, 250),
+            e("runner", 8800, 1200), e("mortar", 9350, 250)
+          ],
+          // Два Дредноута (как в Лесу), каждый слабее одного прежнего
+          bosses: [{ type: "boss", x: 8650, y: 420, healthScale: 0.45 }, { type: "boss", x: 8650, y: 1000, healthScale: 0.45 }],
+          bossLine: { from: CAST.strizh, text: TEXT["factory-6"]["gamma.boss"] },
+          openLine: { from: CAST.gaika, text: TEXT["factory-6"]["gamma.open"] }
+        },
+        workshop: {
+          x1: SHOP_X1 + 40, door: p(SHOP_X1 + 60, 840), respawn: [p(13800, 840), p(13800, 720), p(13800, 960)],
+          raid: [
+            e("heavy", 15000, 500), e("gunner", 15150, 900), e("trooper", 14900, 250), e("trooper", 14900, 1200),
+            e("lancer", 15250, 650), e("berserk", 14700, 1150), e("shotgun", 15300, 300)
+          ],
+          raidLine: { from: CAST.gorn, text: TEXT["factory-6"]["shop.raid"] },
+          console: { x: 15100, y: 700, w: 130, h: 80, health: 14, label: TEXT["factory-6"]["shop.console"] },
+          consoleLine: { from: CAST.gaika, text: TEXT["factory-6"]["shop.consoleLine"] },
+          doneLine: { from: CAST.gaika, text: TEXT["factory-6"]["shop.done"] }
+        }
+      },
+      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.hooks, talk: finaleTalk(3, "sad")
+    },
+    // Фаза 3: комната, где кончилась фаза 2, — стены не расходятся, пол проваливается; падение в трубе (только башня,
+    // дроны), зависание и полувиртуальный платформер: волна слева, полки появляются перед танком, лифты, портал
+    {
+      map: gornFallHall, start: p(10800, 700), respawn: [p(10800, 700)], allies: [], music: "finale",
+      waves: [],
+      objective: {
+        type: "gornFall", grindAt: 0.7, dropAt: 3.4, fadeTime: 0.8,
+        lockLine: { from: CAST.gorn, text: TEXT["factory-6"]["fall.lock"] },
+        pipe: {
+          x: 700, y: 330, gap: 120, spread: 380, firstAt: 2.2, gapTime: 1.6, outTime: 1.4, hoverTime: 1.4, trickle: 0.7, droneSpeed: 0.7,
+          line: { from: CAST.gaika, text: TEXT["factory-6"]["fall.pipe"] },
+          waves: [
+            { count: 3 },
+            { count: 5, from: CAST.gorn, text: TEXT["factory-6"]["fall.drones"] },
+            { count: 6, top: true, from: CAST.gaika, text: TEXT["factory-6"]["fall.drones2"] }
+          ],
+          doneLine: { from: CAST.gaika, text: TEXT["factory-6"]["fall.pipeEnd"] },
+          hoverLine: { from: CAST.gorn, text: TEXT["factory-6"]["fall.hover"] }
+        },
+        run: {
+          start: p(700, 1200), respawn: [p(700, 1200), p(560, 1200), p(840, 1200)], reveal: 360,
+          wave: { back: 700, delay: 2.5, speed: 78, damage: 1.5, stop: 8700 },
+          line: { from: CAST.gaika, text: TEXT["factory-6"]["fall.run"] },
+          checkpoints: [
+            { x: 2700, respawn: [p(2840, 930), p(2740, 930), p(2940, 930)] },
+            { x: 5220, respawn: [p(5330, 850), p(5250, 850), p(5410, 850)] },
+            { x: 7260, respawn: [p(7370, 850), p(7290, 850), p(7450, 850)] }
+          ],
+          fall: { voidY: 1300, damage: 2, line: { from: CAST.gaika, text: TEXT["factory-6"]["fall.void"] } },
+          drones: { first: 4, every: 5, max: 2, y1: 450, y2: 950, line: { from: CAST.gaika, text: TEXT["factory-6"]["fall.chase"] } },
+          exit: { x: 9300, y: 1040, r: 50, h: 160 }
+        }
+      },
+      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.fall, talk: finaleTalk(4, "sad")
+    },
+    // Фаза 3б: «карманный» мир (8 бит): платформер по искажённому миру, раннер «T-DINO-RXE», головоломка из четырёх
+    // секций, последняя консоль; мир распадается → белый экран, музыка обрывается → аутро. Это последняя сцена
+    {
+      map: gornPocketWorld, start: p(200, 1200), respawn: [p(200, 1200), p(120, 1200)], allies: [], music: "pocket",
+      messages: [
+        { at: 1, from: CAST.gaika, text: TEXT["factory-6"]["pocket.messages[0]"] },
+        { at: 4.5, from: CAST.gorn, text: TEXT["factory-6"]["pocket.messages[1]"] },
+        { at: 9, from: CAST.bor, text: TEXT["factory-6"]["pocket.messages[2]"] }
+      ],
+      waves: [
+        { zone: { x: 900, y: 1200, r: 260 }, checkpoint: p(900, 1200), from: CAST.gorn, text: TEXT["factory-6"]["pocket.waves[0]"], enemies: [
+          e("trooper", 1700, 1214), e("scout", 2080, 850), e("drone", 1600, 700, "hunt")
+        ] },
+        { zone: { x: 2300, y: 1200, r: 260 }, checkpoint: p(2300, 1200), from: CAST.gaika, text: TEXT["factory-6"]["pocket.waves[1]"], enemies: [
+          e("trooper", 3060, 1030), e("shotgun", 3350, 1214), e("drone", 2900, 650, "hunt"), e("drone", 3100, 700, "hunt")
+        ] }
+      ],
+      objective: {
+        type: "gornPocket", gateEvent: "pocket:open", whiteHold: 2.4, start: [1, 2, 3, 1],
+        runner: {
+          startX: 3880, x0: 3960, end: 9300, floorY: POCKET_FLOOR, cart: 16, speed: 170, boost: 480, accel: 260,
+          target: 8, first: 2.5, every: 2.2, ahead: 1100, cactusSpeed: 55,
+          sequence: ["cactus", "cactus", "cactusJump", "cactus", "cactusBig", "cactusJump", "cactus", "cactusBig", "cactus", "cactusJump"],
+          line: { from: CAST.gaika, text: TEXT["factory-6"]["pocket.runner"] },
+          hitLine: { from: CAST.gaika, text: TEXT["factory-6"]["pocket.hit"] },
+          boostLine: { from: CAST.bor, text: TEXT["factory-6"]["pocket.boost"] }
+        },
+        stopLine: { from: CAST.gaika, text: TEXT["factory-6"]["pocket.stop"] },
+        room: { x1: POCKET_ROOM, door: p(POCKET_GATE + 60, 1170), respawn: [p(10050, 1170), p(10050, 1080), p(10150, 1170)] },
+        puzzleLine: { from: CAST.gaika, text: TEXT["factory-6"]["pocket.puzzle"] },
+        console: { x: POCKET_CX, y: POCKET_CY, w: 130, h: 90, health: 12, label: TEXT["factory-6"]["pocket.console"] },
+        consoleLine: { from: CAST.bor, text: TEXT["factory-6"]["pocket.consoleLine"] },
+        consoleDrones: [e("drone", POCKET_CX - 700, 600, "hunt"), e("drone", POCKET_CX + 700, 600, "hunt"), e("drone", POCKET_CX, 1180, "hunt")],
+        collapse: {
+          time: 7.2,
+          lines: [
+            { at: 0.6, from: CAST.gorn, text: TEXT["factory-6"]["pocket.error"], error: true },
+            { at: 3.2, from: CAST.gaika, text: TEXT["factory-6"]["pocket.gotHim"] },
+            { at: 5.6, from: CAST.ezh, text: TEXT["factory-6"]["pocket.finish"] }
+          ]
+        }
+      },
+      quietEnd: true, side: FINALE_SIDE.pocket,
+      outro: TEXT["factory-6"]["pocket.outro"],
+      outroMusic: "sad"
     }
   ];
+  gornHall.side = Object.values(FINALE_SIDE).flat();
 }
 
 // chain — цепочка открытия: основная кампания одна на все миры, у каждого DLC своя.

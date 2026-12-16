@@ -3,6 +3,7 @@
 import { TOON_OUTLINE } from "./config.js";
 import { BELT_DIRECTIONS, BELT_SPEED } from "./terrain.js";
 import { pressPhase } from "./factory.js";
+import { hangY, railHooks } from "./hooks.js";
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath();
@@ -1033,4 +1034,355 @@ export function drawClosingWalls(g, room, k) {
     hazardStripes(g, edge - (x === room.x1 ? 24 : 0), room.y1, 24, height, 18);
   }
   g.restore();
+}
+
+// Псевдослучайное 0…1 по числу (искры сварки — одинаковые в каждом кадре одной доли секунды)
+function hashNoise(n) {
+  const x = Math.sin(n * 127.1) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function labelText(g, text, x, y, size, color) {
+  g.save();
+  g.font = "900 " + size + "px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.lineJoin = "round";
+  g.lineWidth = 4;
+  g.strokeStyle = TOON_OUTLINE;
+  g.strokeText(text, x, y);
+  g.fillStyle = color;
+  g.fillText(text, x, y);
+  g.restore();
+}
+
+// --- Финал «Завода»: цех сборки вдали, за стеклом (только картинка) ---
+// map.backdrop: [{ x1, x2, y1, y2, lines, seed }] — стекло в задней стене (координаты мира), lines — на какой высоте
+// мира видны две линии сборки (дальняя, ближняя). За ним — большой цех: по двум
+// линиям едут корпуса вражеских танков (как у врагов в бою), манипуляторы ставят на них башни, сварка искрит.
+// Цех далеко: всё вдвое мельче (FAR_SCALE), сдвигается медленнее камеры (FAR_PARALLAX) и рисуется в маленький
+// холст, который растягивается со сглаживанием, — выходит чуть размыто. Поверх — синеватое стекло с бликами и рама.
+// Всё — по часам, у всех одинаково.
+const FAR_SCALE = 0.6;
+const FAR_PARALLAX = 0.3;
+const FAR_RES = 0.42;
+const FAR_SPACING = 230;
+const FAR_STATION = 620;
+const FAR_ENEMY = { color: "#e65362", light: "#ffa3ab", dark: "#b33443" }; // как у врагов (PALETTE[1])
+let farCanvas = null;
+
+function farTint(color, light) {
+  const value = parseInt(color.slice(1), 16);
+  const mix = (channel) => Math.round(channel * light + 70 * (1 - light));
+  return "rgb(" + mix(value >> 16) + "," + mix((value >> 8) & 255) + "," + mix(value & 255) + ")";
+}
+
+// Вражеский танк сбоку — те же очертания, что в бою (render.js, drawSideTank): гусеница с катками, корпус, башня
+function farHull(g, x, y, dir, light) {
+  g.save();
+  g.translate(x, y - 20);
+  g.scale(dir, 1);
+  toonBox(g, -25, 5, 50, 15, 7, farTint("#2e3342", light), 3);
+  for (const wheel of [-16, -5.5, 5, 15.5]) {
+    g.beginPath();
+    g.arc(wheel, 12.5, 4.6, 0, Math.PI * 2);
+    g.fillStyle = farTint("#5d667c", light);
+    g.fill();
+  }
+  g.beginPath();
+  g.moveTo(-22, 6);
+  g.lineTo(-19, -7);
+  g.lineTo(15, -7);
+  g.lineTo(23, 0);
+  g.lineTo(22, 6);
+  g.closePath();
+  g.fillStyle = farTint(FAR_ENEMY.color, light);
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = TOON_OUTLINE;
+  g.stroke();
+  g.fillStyle = farTint(FAR_ENEMY.light, light);
+  g.fillRect(-17, -5, 29, 4);
+  g.fillStyle = farTint(FAR_ENEMY.dark, light);
+  g.fillRect(-20, 2, 40, 3);
+  g.restore();
+}
+
+// Башня со стволом (её держит клешня или она уже стоит на корпусе): центр — x, y
+function farTurret(g, x, y, dir, light) {
+  g.save();
+  g.translate(x, y);
+  g.scale(dir, 1);
+  toonBox(g, 4, -3, 28, 6, 2.5, farTint(FAR_ENEMY.color, light), 2.5);
+  g.beginPath();
+  g.arc(0, 0, 11, 0, Math.PI * 2);
+  g.fillStyle = farTint(FAR_ENEMY.color, light);
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = TOON_OUTLINE;
+  g.stroke();
+  g.beginPath();
+  g.arc(-3 * dir, -3, 4, 0, Math.PI * 2);
+  g.fillStyle = farTint(FAR_ENEMY.light, light);
+  g.fill();
+  g.restore();
+}
+
+// Манипулятор: станина на полу за линией, плечо, локоть, клешня. k = 1 — клешня опущена к корпусу на линии,
+// k = 0 — поднята к стопке башен позади станции
+function farArm(g, station, lineY, k, light, holding, dir) {
+  const base = { x: station - 70 * dir, y: lineY + 34 };
+  const tip = { x: station + (1 - k) * -150 * dir, y: lineY - 50 - (1 - k) * 90 };
+  const dx = tip.x - base.x;
+  const dy = tip.y - base.y;
+  const reach = Math.min(Math.hypot(dx, dy), 238);
+  const angle = Math.atan2(dy, dx);
+  const bend = Math.acos(Math.min(1, reach / 240)) * dir;
+  const elbow = { x: base.x + Math.cos(angle - bend) * 120, y: base.y + Math.sin(angle - bend) * 120 };
+  toonBox(g, base.x - 26, base.y - 6, 52, 30, 6, farTint("#4b4f57", light), 2.5);
+  g.lineCap = "round";
+  for (const [from, to, width] of [[base, elbow, 16], [elbow, tip, 12]]) {
+    g.strokeStyle = TOON_OUTLINE;
+    g.lineWidth = width + 5;
+    g.beginPath();
+    g.moveTo(from.x, from.y);
+    g.lineTo(to.x, to.y);
+    g.stroke();
+    g.strokeStyle = farTint("#d0a830", light);
+    g.lineWidth = width;
+    g.stroke();
+  }
+  for (const joint of [base, elbow]) {
+    g.beginPath();
+    g.arc(joint.x, joint.y, 9, 0, Math.PI * 2);
+    g.fillStyle = farTint("#33373f", light);
+    g.fill();
+  }
+  // Клешня
+  toonBox(g, tip.x - 14, tip.y - 4, 28, 9, 3, farTint("#8b9099", light), 2);
+  if (holding) farTurret(g, tip.x, tip.y + 16, dir, light);
+}
+
+function farLine(g, lineY, index, from, to, seed, time) {
+  const light = index ? 0.62 : 0.85; // дальняя линия темнее
+  const dir = index % 2 ? -1 : 1;
+  const speed = 46 + index * 10;
+  const phase = index * 170 + (seed * 53) % FAR_STATION;
+  // Опоры и лента
+  g.fillStyle = farTint("#33373f", light);
+  for (let x = Math.floor(from / 260) * 260 + (seed * 37) % 260; x < to + 260; x += 260) g.fillRect(x - 6, lineY + 16, 12, 140);
+  toonBox(g, from - 40, lineY, to - from + 80, 16, 5, farTint("#3c4048", light), 2.5);
+  const roll = ((time * speed * dir) % 36 + 36) % 36;
+  g.fillStyle = farTint("#80868f", light);
+  for (let x = Math.floor(from / 36) * 36 - 36 + roll; x < to + 36; x += 36) g.fillRect(x, lineY + 4, 10, 3);
+  const shift = time * speed * dir;
+  const stationOf = (x) => Math.round((x - phase) / FAR_STATION) * FAR_STATION + phase;
+  // Станции: стол со стопкой башен и манипулятор
+  const first = Math.floor((from - 400 - phase) / FAR_STATION) * FAR_STATION + phase;
+  for (let station = first; station < to + 400; station += FAR_STATION) {
+    toonBox(g, station - 150 * dir - 30, lineY - 64, 60, 80, 4, farTint("#4b4f57", light), 2.5);
+    for (let n = 0; n < 3; n += 1) farTurret(g, station - 150 * dir, lineY - 76 - n * 20, dir, light * 0.9);
+  }
+  // Корпуса едут по кругу; проехал станцию — уже с башней (у стыка участков её скрывает колонна)
+  for (let x0 = Math.floor((from - 80 - shift) / FAR_SPACING) * FAR_SPACING; x0 + shift < to + 80; x0 += FAR_SPACING) {
+    const x = x0 + shift;
+    farHull(g, x, lineY, dir, light);
+    if ((x - stationOf(x)) * dir > 4) farTurret(g, x, lineY - 29, dir, light);
+  }
+  for (let station = first; station < to + 400; station += FAR_STATION) {
+    // Ближний к станции корпус: подъезжает — рука несёт башню вниз; проехал — рука пустая уходит за новой
+    const rel = ((station - shift) % FAR_SPACING + FAR_SPACING) % FAR_SPACING;
+    const near = Math.min(rel, FAR_SPACING - rel);
+    const k = Math.max(0, 1 - near / 90);
+    const holding = dir > 0 ? rel <= FAR_SPACING / 2 : rel >= FAR_SPACING / 2;
+    farArm(g, station, lineY, k, light, holding, dir);
+    if (k > 0.85) {
+      g.fillStyle = "rgba(255,206,110,.9)";
+      for (let spark = 0; spark < 5; spark += 1) {
+        const noise = hashNoise(Math.floor(time * 12) * 17 + spark + station);
+        g.fillRect(station - 16 + noise * 32, lineY - 30 - noise * 14, 4, 4);
+      }
+    }
+    // Колонна на стыке участков
+    toonBox(g, station + FAR_STATION / 2 - 28, lineY - 200, 56, 360, 4, farTint("#2b2f37", light), 2.5);
+  }
+}
+
+export function drawFarProduction(g, windows, view, time) {
+  for (const win of windows) {
+    const x1 = Math.max(win.x1, view.x - 20);
+    const x2 = Math.min(win.x2, view.x + view.width + 20);
+    const y1 = Math.max(win.y1, view.y - 20);
+    const y2 = Math.min(win.y2, view.y + view.height + 20);
+    if (x2 <= x1 || y2 <= y1) continue;
+    const width = Math.ceil((x2 - x1) * FAR_RES);
+    const height = Math.ceil((y2 - y1) * FAR_RES);
+    if (!farCanvas) farCanvas = document.createElement("canvas");
+    if (farCanvas.width < width || farCanvas.height < height) {
+      farCanvas.width = Math.max(farCanvas.width, width);
+      farCanvas.height = Math.max(farCanvas.height, height);
+    }
+    const f = farCanvas.getContext("2d");
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    f.clearRect(0, 0, width, height);
+    // Дальний цех в своих координатах: точка (fx, fy) видна в мире на (fx·S + view.x·(1−P), win.y1 + fy·S)
+    const scale = FAR_SCALE * FAR_RES;
+    const shiftX = view.x * (1 - FAR_PARALLAX);
+    f.setTransform(scale, 0, 0, scale, (shiftX - x1) * FAR_RES, (win.y1 - y1) * FAR_RES);
+    const from = (x1 - shiftX) / FAR_SCALE;
+    const to = (x2 - shiftX) / FAR_SCALE;
+    const tall = (win.y2 - win.y1) / FAR_SCALE;
+    const top = (y1 - win.y1) / FAR_SCALE;
+    const bottom = (y2 - win.y1) / FAR_SCALE;
+    // Задняя стена дальнего цеха: тёмная, к полу светлее от ламп
+    const wall = f.createLinearGradient(0, 0, 0, tall);
+    wall.addColorStop(0, "#151a24");
+    wall.addColorStop(0.55, "#232a36");
+    wall.addColorStop(1, "#2e2a2a");
+    f.fillStyle = wall;
+    f.fillRect(from - 10, top - 10, to - from + 20, bottom - top + 20);
+    // Колонны с раскосами и лампы с конусами света
+    f.strokeStyle = "rgba(150,160,180,.22)";
+    f.lineWidth = 8;
+    for (let x = Math.floor(from / 700) * 700 + (win.seed || 0) * 90 % 700; x < to + 700; x += 700) {
+      f.beginPath();
+      f.moveTo(x, 0);
+      f.lineTo(x, tall);
+      f.moveTo(x + 50, 0);
+      f.lineTo(x + 50, tall);
+      for (let y = 0; y < tall; y += 140) {
+        f.moveTo(x, y);
+        f.lineTo(x + 50, y + 140);
+      }
+      f.stroke();
+      const cone = f.createLinearGradient(0, 60, 0, tall * 0.9);
+      cone.addColorStop(0, "rgba(255,214,150,.22)");
+      cone.addColorStop(1, "rgba(255,214,150,0)");
+      f.fillStyle = cone;
+      f.beginPath();
+      f.moveTo(x + 330, 60);
+      f.lineTo(x + 370, 60);
+      f.lineTo(x + 560, tall * 0.9);
+      f.lineTo(x + 140, tall * 0.9);
+      f.closePath();
+      f.fill();
+      f.fillStyle = "#ffe3a8";
+      f.fillRect(x + 326, 52, 48, 10);
+    }
+    // Две линии сборки: дальняя (выше, темнее) и ближняя
+    const lines = (win.lines || [win.y1 + (win.y2 - win.y1) * 0.45, win.y1 + (win.y2 - win.y1) * 0.7]).map((y) => (y - win.y1) / FAR_SCALE);
+    for (let index = lines.length - 1; index >= 0; index -= 1) farLine(f, lines[index], index, from, to, win.seed || 0, time);
+    // Дымка: дальний цех — в синеватом воздухе
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    f.fillStyle = "rgba(70,95,130,.28)";
+    f.fillRect(0, 0, width, height);
+    // Растягиваем маленький холст — мягко, чуть размыто
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(farCanvas, 0, 0, width, height, x1, y1, x2 - x1, y2 - y1);
+    // Стекло: синеватый отлив и косые блики (движутся вместе со стеной)
+    g.fillStyle = "rgba(120,180,230,.10)";
+    g.fillRect(x1, y1, x2 - x1, y2 - y1);
+    g.beginPath();
+    g.rect(x1, y1, x2 - x1, y2 - y1);
+    g.clip();
+    g.fillStyle = "rgba(220,240,255,.07)";
+    for (let x = Math.floor(x1 / 520) * 520; x < x2 + 400; x += 520) {
+      g.beginPath();
+      g.moveTo(x, win.y1);
+      g.lineTo(x + 90, win.y1);
+      g.lineTo(x - 260, win.y2);
+      g.lineTo(x - 350, win.y2);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+    // Рама: импосты через 400 пикс. и перекладина
+    g.save();
+    g.fillStyle = "#2a2e36";
+    for (let x = Math.ceil(win.x1 / 400) * 400; x < win.x2; x += 400) {
+      if (x < x1 - 20 || x > x2 + 20) continue;
+      g.fillRect(x - 7, y1, 14, y2 - y1);
+    }
+    const middle = win.y1 + (win.y2 - win.y1) * 0.42;
+    if (middle > y1 && middle < y2) g.fillRect(x1, middle - 5, x2 - x1, 10);
+    g.fillStyle = "#3a3f49";
+    if (win.y1 >= y1) g.fillRect(x1, win.y1 - 8, x2 - x1, 16);
+    g.restore();
+  }
+}
+
+// --- Подвесные ленты с крюками (js/hooks.js) ---
+// Балка с подвесами к потолку, короба на концах, тележки с тросом и крюком. Танк на крюке — трос до крыши и скоба.
+// hints — крюки, за которые свой танк может зацепиться прямо сейчас: подсвечены, над ними «⚓».
+export function drawRails(g, rails, view, time, actors, hints) {
+  const riders = new Map();
+  for (const actor of actors) if (actor.alive && actor.rail) riders.set(actor.rail.i + ":" + actor.rail.n, actor);
+  rails.forEach((rail, index) => {
+    if (rail.x2 + 120 < view.x || rail.x1 - 120 > view.x + view.width) return;
+    if (rail.y - 60 > view.y + view.height || rail.y + rail.hang + 40 < view.y) return;
+    const from = Math.max(rail.x1 - 60, view.x - 60);
+    const to = Math.min(rail.x2 + 60, view.x + view.width + 60);
+    g.save();
+    // Подвесы к потолку
+    g.fillStyle = "#4b4f57";
+    for (let x = Math.ceil((rail.x1 - 60) / 360) * 360; x < rail.x2 + 60; x += 360) {
+      if (x < from - 20 || x > to + 20) continue;
+      g.fillRect(x - 4, 0, 8, rail.y - 14);
+    }
+    // Балка
+    toonBox(g, from, rail.y - 16, to - from, 14, 3, "#7b818c", 3);
+    g.fillStyle = "#5a5f69";
+    for (let x = Math.ceil(from / 60) * 60; x < to; x += 60) g.fillRect(x - 2, rail.y - 12, 4, 6);
+    // Крюки
+    const hint = new Set(hints.filter((hook) => hook.i === index).map((hook) => hook.n));
+    for (const hook of railHooks(rail, time)) {
+      const rider = riders.get(index + ":" + hook.n);
+      const x = rider ? rider.x : hook.x;
+      if (x < view.x - 80 || x > view.x + view.width + 80) continue;
+      // Тележка на балке
+      toonBox(g, x - 18, rail.y - 26, 36, 14, 4, "#d0a830", 2);
+      g.fillStyle = "#2b2e34";
+      g.beginPath();
+      g.arc(x - 9, rail.y - 16, 4, 0, Math.PI * 2);
+      g.arc(x + 9, rail.y - 16, 4, 0, Math.PI * 2);
+      g.fill();
+      // Трос
+      const bottom = rider ? rider.y - rider.radius - 4 : hangY(rail) - 34;
+      g.strokeStyle = "#2b2e34";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(x, rail.y - 12);
+      g.lineTo(x, bottom);
+      g.stroke();
+      if (rider) {
+        // Скоба на крыше танка
+        toonBox(g, x - 16, bottom - 6, 32, 9, 3, "#d0a830", 2);
+      } else {
+        // Крюк
+        if (hint.has(hook.n)) {
+          g.fillStyle = "rgba(125,255,207,.28)";
+          g.beginPath();
+          g.arc(x, bottom + 6, 26 + Math.sin(time * 10) * 3, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.strokeStyle = hint.has(hook.n) ? "#7dffcf" : "#c9ced6";
+        g.lineWidth = 5;
+        g.lineCap = "round";
+        g.beginPath();
+        g.moveTo(x, bottom);
+        g.lineTo(x, bottom + 10);
+        g.arc(x - 8, bottom + 10, 8, 0, Math.PI, false);
+        g.stroke();
+        if (hint.has(hook.n)) labelText(g, "⚓", x, bottom - 18, 20, "#7dffcf");
+      }
+    }
+    // Короба на концах — крюки выезжают из них и уезжают в них
+    for (const x of [rail.x1 - 95, rail.x2]) {
+      if (x + 95 < from || x > to) continue;
+      toonBox(g, x, rail.y - 52, 95, 78, 8, "#3d4149", 3);
+      hazardStripes(g, x + 6, rail.y + 14, 83, 8, 8);
+    }
+    g.restore();
+  });
 }

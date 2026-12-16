@@ -74,12 +74,46 @@ export function ledgeLife(ledge, time = factoryClock()) {
   return t < on ? 1 - t / on : 0;
 }
 
-// Верх лифта сейчас.
-export function liftTop(lift, time = factoryClock()) {
+// Где лифт в цикле: 0 — в начале (внизу / слева), 1 — в конце (наверху / справа). Стоит, едет, стоит, едет обратно.
+function liftPhase(lift, time) {
   const t = (((time + (lift.offset || 0)) / lift.period) % 1 + 1) % 1;
   const smooth = (x) => x * x * (3 - 2 * x);
-  const k = t < 0.25 ? 0 : t < 0.5 ? smooth((t - 0.25) * 4) : t < 0.75 ? 1 : 1 - smooth((t - 0.75) * 4);
-  return lift.y1 + (lift.y2 - lift.y1) * k;
+  return t < 0.25 ? 0 : t < 0.5 ? smooth((t - 0.25) * 4) : t < 0.75 ? 1 : 1 - smooth((t - 0.75) * 4);
+}
+
+// Горизонтальный лифт (x2 задан, финал «Завода», фаза 3): площадка на высоте y1 ездит от x до x2.
+export function isSlideLift(lift) {
+  return lift.x2 != null;
+}
+
+// Верх лифта сейчас.
+export function liftTop(lift, time = factoryClock()) {
+  if (isSlideLift(lift)) return lift.y1;
+  return lift.y1 + (lift.y2 - lift.y1) * liftPhase(lift, time);
+}
+
+// Левый край лифта сейчас (у обычного — всегда x).
+export function liftLeft(lift, time = factoryClock()) {
+  if (!isSlideLift(lift)) return lift.x;
+  return lift.x + (lift.x2 - lift.x) * liftPhase(lift, time);
+}
+
+// Полка «появляется перед танком» (appear: true, финал «Завода», фаза 3): есть, только когда game.reveal (хост
+// двигает его вперёд за самым дальним игроком) зашёл за её левый край.
+export function ledgeShown(ledge) {
+  return !ledge.appear || (game.reveal != null && ledge.x < game.reveal);
+}
+
+// Падение в трубе (финал «Завода», фаза 3): ветер мотает отряд из стороны в сторону — сдвиг по x от середины
+// трубы по часам хоста (у гостя — те же). out — доля, на которую труба ушла вверх: к зависанию ветер стихает
+export function pipeSway(time, out = 0) {
+  return (1 - out) * (130 * Math.sin(time * 0.8) + 50 * Math.sin(time * 2.1 + 1));
+}
+
+// Отряд завис в воздухе (финал «Завода», фаза 3: падение в трубе и зависание перед платформером): танки игроков
+// и союзников стоят где стоят, только крутят башню и стреляют.
+export function heldInAir(actor) {
+  return Boolean(game.hold) && actor.team === 0 && actor.kind === "tank";
 }
 
 // Полки и лифты — то, на что встают сверху.
@@ -87,9 +121,9 @@ function platforms(time) {
   const map = game.map;
   // Лифты первыми: стоишь на краю полки и на площадке сразу — повезёт лифт
   const list = [];
-  for (const lift of map.lifts || []) list.push({ x: lift.x, w: lift.w, top: liftTop(lift, time), lift });
+  for (const lift of map.lifts || []) list.push({ x: liftLeft(lift, time), w: lift.w, top: liftTop(lift, time), lift });
   for (const ledge of map.ledges || []) {
-    if (ledgeSolid(ledge, time)) list.push({ x: ledge.x, w: ledge.w, top: ledge.y, lift: null });
+    if (ledgeSolid(ledge, time) && ledgeShown(ledge)) list.push({ x: ledge.x, w: ledge.w, top: ledge.y, lift: null });
   }
   return list;
 }
@@ -154,6 +188,8 @@ export function sideDrive(actor, controls, speed, dt) {
     const top = liftTop(actor.onLift, time);
     const wanted = top - actor.radius;
     if (wanted < actor.y && !isBlocked(actor.x, wanted, actor.radius)) actor.y = wanted;
+    // Горизонтальный лифт везёт вбок
+    if (isSlideLift(actor.onLift)) stepX(actor, liftLeft(actor.onLift, time) - liftLeft(actor.onLift, time - dt));
   }
 
   actor.coyote = actor.grounded ? COYOTE : Math.max(0, (actor.coyote || 0) - dt);
@@ -209,7 +245,7 @@ export function sideDrive(actor, controls, speed, dt) {
   // Стоим на полу, а под нами площадка лифта вровень с полом — она нас и повезёт
   if (landed && !lift && down === 1) {
     const bottom = actor.y + actor.radius;
-    lift = (game.map.lifts || []).find((candidate) => actor.x > candidate.x - actor.radius * 0.3 && actor.x < candidate.x + candidate.w + actor.radius * 0.3 &&
+    lift = (game.map.lifts || []).find((candidate) => !isSlideLift(candidate) && actor.x > candidate.x - actor.radius * 0.3 && actor.x < candidate.x + candidate.w + actor.radius * 0.3 &&
       Math.abs(liftTop(candidate, time) - bottom) <= 3) || null;
   }
   actor.grounded = landed;

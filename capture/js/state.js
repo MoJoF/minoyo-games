@@ -33,6 +33,15 @@ export const game = {
   gravityWarn: 0, // сколько секунд до переворота гравитации (надпись на экране)
   pistonStarts: [], // поршни карты (js/pistons.js): когда начали бить, по часам хоста; null — ещё нет
   closingWalls: 0, // стены комнаты сдвигаются (0…1, финал «Завода», цель gornPress)
+  railsOpen: [], // крюки на ленте (js/hooks.js): по каждой линии map.rails — можно ли уже цепляться
+  factoryHum: false, // звуки цеха (гул, лязг) — пока нет тревоги (финал «Завода», сцена с крюками)
+  hold: false, // отряд завис в воздухе: танки стоят, только крутят башню (финал «Завода», фаза 3, js/side.js heldInAir)
+  pipe: null, // падение в трубе (фаза 3): { t — секунд падения, out — 0…1 труба уходит вверх, hover — зависание }
+  reveal: null, // x, до которого появились полки appear (фаза 3: платформы появляются перед танком)
+  runner: null, // «карманный» мир: платформа раннера { x — левый край, speed, w } (танки на ней — game.hold)
+  puzzle: null, // «карманный» мир: повороты четырёх секций головоломки (0…3, по 90°), 0 — на месте
+  gbSpin: false, // секции крутятся сами (последняя консоль разбита)
+  gbBreak: 0, // пиксельный мир распадается: 0…1
   teleports: [], // площадки-телепорты с флагом open («Память», js/teleports.js)
   glitchTiles: [], // глитч-плитки пола («Сбой», js/sboy.js)
   inverted: 0, // сколько ещё секунд управление наоборот (босс «Сбой»)
@@ -48,6 +57,8 @@ export const game = {
   brokenIds: [], // id разрушенных (для гостя)
   fade: null, // затухание экрана между сценами миссии: { alpha 0…1, color "black" | "white" } (campaign.js)
   controlsLocked: false, // переход между сценами: танки игроков стоят и не стреляют
+  worldHold: 0, // пауза мира, с (финал «Завода»: «Оглушение» зарядилось): всё стоит, match.js
+  timeScale: 1, // замедление времени (финал «Завода»: консоль 2 сбита), match.js
   usedBases: [],
   guardian: null,
   diamond: null,
@@ -105,6 +116,15 @@ export function resetGameState() {
     gravityWarn: 0,
     pistonStarts: [],
     closingWalls: 0,
+    railsOpen: [],
+    factoryHum: false,
+    hold: false,
+    pipe: null,
+    reveal: null,
+    runner: null,
+    puzzle: null,
+    gbSpin: false,
+    gbBreak: 0,
     teleports: [],
     glitchTiles: [],
     inverted: 0,
@@ -122,6 +142,8 @@ export function resetGameState() {
     brokenIds: [],
     fade: null,
     controlsLocked: false,
+    worldHold: 0,
+    timeScale: 1,
     usedBases: [],
     guardian: null,
     diamond: null,

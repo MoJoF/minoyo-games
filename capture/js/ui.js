@@ -1591,6 +1591,7 @@ export function playCutscene(lines, onDone, music = "sad", background = null) {
 
   cutscene = { root, face, who, text, count, hint, lines, index: -1, shown: 0, full: "", onDone, frame: 0, last: 0, pads: [] };
   game.cutsceneMusic = music;
+  game.inCutscene = true; // идёт диалог: сирена тревоги молчит (sound.js)
   skip.addEventListener("click", (event) => {
     event.stopPropagation();
     endCutscene(true);
@@ -1674,11 +1675,17 @@ function tickCutscene(time) {
   if (cutscene === scene) scene.frame = requestAnimationFrame(tickCutscene);
 }
 
+// Закрыть окно диалога без продолжения (гость: хост уже перешёл к следующей сцене)
+export function closeCutscene() {
+  endCutscene(false);
+}
+
 function endCutscene(callDone) {
   const scene = cutscene;
   if (!scene) return;
   cutscene = null;
   game.cutsceneMusic = null;
+  game.inCutscene = false;
   cancelAnimationFrame(scene.frame);
   window.removeEventListener("keydown", cutsceneKey, true);
   scene.root.classList.remove("visible");

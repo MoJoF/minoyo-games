@@ -54,11 +54,12 @@ export function initAudio() {
 }
 
 // Сирена тревоги (финал «Завода»): воет, пока game.alarm, — пила, высота качается вверх-вниз раз в SIREN_CYCLE с
-// (в такт с красным светом, render.js). Идёт по каналу эффектов. Зовётся раз в кадр (main.js).
+// (в такт с красным светом, render.js). Идёт по каналу эффектов. Зовётся раз в кадр (main.js). Во время диалога
+// (окно катсцены, game.inCutscene) молчит.
 export const SIREN_CYCLE = 1.8;
 let siren = null;
 export function updateSiren() {
-  const want = Boolean(game.alarm) && game.phase === "running" && context && context.state === "running";
+  const want = Boolean(game.alarm) && !game.inCutscene && game.phase === "running" && context && context.state === "running";
   if (want && !siren) {
     const now = context.currentTime;
     const osc = context.createOscillator();
@@ -94,6 +95,117 @@ export function updateSiren() {
     osc.stop(now + 0.45);
     lfo.stop(now + 0.45);
   }
+}
+
+// Звуки цеха (сборочные цеха финала «Завода»): ровный гул моторов и шипение, поверх — лязг, удары и пневматика
+// в случайном порядке. Пока game.factoryHum и нет тревоги (с тревогой цех замолкает, воет сирена). Раз в кадр (main.js).
+let hum = null;
+export function updateFactoryHum() {
+  const want = Boolean(game.factoryHum) && !game.alarm && game.phase === "running" && context && context.state === "running";
+  if (want && !hum) {
+    const now = context.currentTime;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(1, now + 0.8);
+    gain.connect(effectsBus);
+    const motor = context.createOscillator();
+    motor.type = "sawtooth";
+    motor.frequency.value = 49;
+    const motorFilter = context.createBiquadFilter();
+    motorFilter.type = "lowpass";
+    motorFilter.frequency.value = 160;
+    const motorGain = context.createGain();
+    motorGain.gain.value = 0.05;
+    motor.connect(motorFilter);
+    motorFilter.connect(motorGain);
+    motorGain.connect(gain);
+    const hiss = context.createBufferSource();
+    hiss.buffer = noiseBuffer;
+    hiss.loop = true;
+    const hissFilter = context.createBiquadFilter();
+    hissFilter.type = "bandpass";
+    hissFilter.frequency.value = 700;
+    hissFilter.Q.value = 0.6;
+    const hissGain = context.createGain();
+    hissGain.gain.value = 0.018;
+    hiss.connect(hissFilter);
+    hissFilter.connect(hissGain);
+    hissGain.connect(gain);
+    motor.start(now);
+    hiss.start(now);
+    hum = { gain, sources: [motor, hiss], next: now + 0.4 };
+  } else if (!want && hum) {
+    const { gain, sources } = hum;
+    hum = null;
+    if (!context) return;
+    const now = context.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+    for (const source of sources) source.stop(now + 0.4);
+  }
+  if (!hum || context.currentTime < hum.next) return;
+  // Следующий звук цеха: лязг, удар молота или выдох пневматики — тихо, по каналу цеха
+  const out = hum.gain;
+  const roll = Math.random();
+  if (roll < 0.45) {
+    tone(out, { type: "square", from: jitter(420, 0.25), to: jitter(330, 0.2), duration: 0.09, volume: 0.025 });
+    noise(out, { duration: 0.07, volume: 0.05, filter: "highpass", from: 2200 });
+  } else if (roll < 0.75) {
+    tone(out, { type: "sine", from: jitter(95, 0.15), to: 45, duration: 0.3, volume: 0.09 });
+    noise(out, { duration: 0.15, volume: 0.06, filter: "lowpass", from: 700, to: 150 });
+  } else {
+    noise(out, { duration: 0.45, volume: 0.05, filter: "bandpass", from: 3200, to: 1500, q: 1.2, attack: 0.02 });
+  }
+  hum.next = context.currentTime + 0.25 + Math.random() * 0.7;
+}
+
+// Фаза 3 финала «Завода»: свист ветра, пока отряд падает в трубе (game.pipe), и рокот огромной волны (линия
+// game.scrollX на карте map.fall) — тем громче, чем ближе волна к слушателю. Раз в кадр (main.js).
+let rush = null;
+export function updateFallSound() {
+  const map = game.map;
+  const running = game.phase === "running" && context && context.state === "running" && map && map.fall;
+  const listener = game.player || game.spectate;
+  const windLevel = running && game.pipe ? 0.22 * (1 - game.pipe.out * 0.7) : 0;
+  const near = running && game.scrollX != null && listener ? Math.max(0, 1 - Math.max(0, listener.x - game.scrollX) / 1200) : 0;
+  const roarLevel = 0.04 + near * 0.3;
+  const want = running && (windLevel > 0 || game.scrollX != null);
+  if (want && !rush) {
+    const now = context.currentTime;
+    const make = (type, frequency, q) => {
+      const source = context.createBufferSource();
+      source.buffer = noiseBuffer;
+      source.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = frequency;
+      filter.Q.value = q;
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(effectsBus);
+      source.start(now);
+      return { source, filter, gain };
+    };
+    rush = { wind: make("bandpass", 900, 0.7), roar: make("lowpass", 260, 0.9) };
+  } else if (!want && rush) {
+    const now = context ? context.currentTime : 0;
+    for (const part of [rush.wind, rush.roar]) {
+      if (!context) break;
+      part.gain.gain.cancelScheduledValues(now);
+      part.gain.gain.setTargetAtTime(0.0001, now, 0.15);
+      part.source.stop(now + 0.6);
+    }
+    rush = null;
+  }
+  if (!rush) return;
+  const now = context.currentTime;
+  rush.wind.gain.gain.setTargetAtTime(Math.max(0.0001, windLevel), now, 0.2);
+  // Ветер в трубе «гуляет»: фильтр плавает
+  rush.wind.filter.frequency.setTargetAtTime(700 + 500 * Math.sin(now * 1.3), now, 0.3);
+  rush.roar.gain.gain.setTargetAtTime(game.scrollX != null ? roarLevel : 0.0001, now, 0.3);
 }
 
 // Для фоновой музыки (js/music.js): общий контекст, свой канал музыки (кнопка «Звук» глушит и его) и шум.
@@ -271,6 +383,27 @@ const SOUNDS = {
     noise(out, { duration: 0.22, volume: 0.28, filter: "lowpass", from: 900, to: 120 });
     tone(out, { type: "square", from: 620, to: 560, duration: 0.3, volume: 0.035, delay: 0.02 });
   },
+  // Фаза 3 финала «Завода»: стены комнаты не расходятся — скрежет шестерён, удары и тяжёлый гул механизма
+  mechGrind(out) {
+    tone(out, { type: "sawtooth", from: 55, to: 38, duration: 1.6, volume: 0.12, attack: 0.15 });
+    noise(out, { duration: 1.4, volume: 0.18, filter: "bandpass", from: 300, to: 180, q: 3, attack: 0.1 });
+    for (let index = 0; index < 4; index += 1) {
+      tone(out, { type: "square", from: 260 - index * 30, to: 200 - index * 30, duration: 0.1, volume: 0.05, delay: 0.2 + index * 0.33 });
+      noise(out, { duration: 0.08, volume: 0.2, filter: "highpass", from: 2000, delay: 0.2 + index * 0.33 });
+    }
+  },
+  // Полка «собралась» перед танком: короткая цифровая трель и щелчок стали
+  platformBuild(out) {
+    tone(out, { type: "triangle", from: 660, to: 1320, duration: 0.12, volume: 0.06 });
+    tone(out, { type: "square", from: 1760, duration: 0.04, volume: 0.025, delay: 0.1 });
+    noise(out, { duration: 0.05, volume: 0.1, filter: "bandpass", from: 2400, q: 2, delay: 0.12 });
+  },
+  // Танк зацепился за крюк ленты
+  hookLatch(out) {
+    tone(out, { type: "square", from: 880, to: 660, duration: 0.07, volume: 0.07 });
+    noise(out, { duration: 0.1, volume: 0.22, filter: "bandpass", from: 2600, q: 2 });
+    tone(out, { type: "sine", from: 220, to: 140, duration: 0.18, volume: 0.14, delay: 0.04 });
+  },
   droneHeal(out) {
     tone(out, { type: "sine", from: 880, duration: 0.18, volume: 0.09 });
     tone(out, { type: "sine", from: 1320, duration: 0.24, volume: 0.07, delay: 0.08 });
@@ -384,6 +517,13 @@ const SOUNDS = {
     noise(out, { duration: 0.08, volume: 0.35, filter: "bandpass", from: 800, q: 3 });
     tone(out, { type: "square", from: 300, to: 600, duration: 0.12, volume: 0.06, delay: 0.08 });
   },
+  // «Оглушение» Гайки (финал «Завода»): глухой удар и звон, уходящий вверх
+  stunBlast(out) {
+    tone(out, { type: "sine", from: 150, to: 38, duration: 1.0, volume: 0.24 });
+    noise(out, { duration: 0.9, volume: 0.32, filter: "bandpass", from: 2600, to: 260, q: 1.1 });
+    tone(out, { type: "triangle", from: 520, to: 2100, duration: 0.7, volume: 0.06, delay: 0.06 });
+    tone(out, { type: "sine", from: 1320, to: 1320, duration: 1.2, volume: 0.035, delay: 0.15, attack: 0.05 });
+  },
   emp(out) {
     tone(out, { type: "sawtooth", from: 60, to: 900, duration: 0.35, volume: 0.1 });
     noise(out, { duration: 0.4, volume: 0.35, filter: "bandpass", from: 400, to: 3000, q: 1.5 });
@@ -468,6 +608,33 @@ const SOUNDS = {
   tick(out) {
     tone(out, { type: "square", from: 1200, duration: 0.03, volume: 0.05 });
   },
+  // --- «Карманный» мир финала «Завода» (map.gb): 8-битные варианты — квадрат, треугольник и грубый шум ---
+  gbShot(out) {
+    tone(out, { type: "square", from: 880, to: 220, duration: 0.09, volume: 0.06 });
+  },
+  gbBoom(out) {
+    noise(out, { duration: 0.4, volume: 0.35, filter: "lowpass", from: 1800, to: 200, q: 0.3 });
+    tone(out, { type: "square", from: 140, to: 40, duration: 0.35, volume: 0.08 });
+  },
+  gbHit(out) {
+    tone(out, { type: "square", from: 300, to: 150, duration: 0.07, volume: 0.07 });
+    noise(out, { duration: 0.05, volume: 0.12, filter: "highpass", from: 3000 });
+  },
+  gbJump(out) {
+    tone(out, { type: "square", from: 330, to: 990, duration: 0.12, volume: 0.06 });
+  },
+  gbPickup(out) {
+    tone(out, { type: "square", from: 990, duration: 0.06, volume: 0.06 });
+    tone(out, { type: "square", from: 1320, duration: 0.09, volume: 0.06, delay: 0.06 });
+  },
+  gbTurn(out) {
+    tone(out, { type: "triangle", from: 520, to: 780, duration: 0.08, volume: 0.12 });
+    tone(out, { type: "square", from: 780, duration: 0.05, volume: 0.05, delay: 0.09 });
+  },
+  gbError(out) {
+    tone(out, { type: "square", from: 220, duration: 0.18, volume: 0.07 });
+    tone(out, { type: "square", from: 180, duration: 0.3, volume: 0.07, delay: 0.22 });
+  },
   click(out) {
     tone(out, { type: "triangle", from: 700, to: 900, duration: 0.05, volume: 0.1 });
   },
@@ -478,7 +645,7 @@ const SOUNDS = {
 
 // Сетевая игра: хост пересылает гостям звуки боя — те, что звучат в точке карты, и общие (GLOBAL).
 // Звуки без позиции — личные (ранение, перезарядка, возрождение): гость выводит их сам из снимков.
-const GLOBAL_SOUNDS = new Set(["tick", "score", "enemyScore", "pointCaptured"]);
+const GLOBAL_SOUNDS = new Set(["tick", "score", "enemyScore", "pointCaptured", "stunBlast"]);
 let soundRecorder = null;
 export function setSoundRecorder(fn) {
   soundRecorder = fn;
@@ -491,7 +658,14 @@ const SHOT_SOUNDS = new Set([
   "teslaZap", "teslaFizzle", "shredderShot", "shredderSpin", "droneHeal", "droneShot"
 ]);
 
+// «Карманный» мир: звуки боя — 8-битные
+const GB_SOUNDS = { explosion: "gbBoom", kill: "gbBoom", hit: "gbHit", hurt: "gbHit", coverHit: "gbHit", jump: "gbJump", pickup: "gbPickup" };
+
 export function playSound(name, position) {
+  if (game.map && game.map.gb && !name.startsWith("gb")) {
+    if (SHOT_SOUNDS.has(name)) name = "gbShot";
+    else if (GB_SOUNDS[name]) name = GB_SOUNDS[name];
+  }
   if (soundRecorder) {
     if (position) soundRecorder(["snd", name, Math.round(position.x), Math.round(position.y)]);
     else if (GLOBAL_SOUNDS.has(name)) soundRecorder(["snd", name]);

@@ -20,11 +20,12 @@ import { saveRelic, saveSideDone } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { WORLDS } from "./missions.js";
 import { driveTank, rememberSlide } from "./terrain.js";
-import { inSideView, leaveSide, moduleJump, sideDrive } from "./side.js";
+import { heldInAir, inSideView, leaveSide, moduleJump, pipeSway, sideDrive } from "./side.js";
 import { applyTeleportState, teleportState } from "./teleports.js";
+import { applyRiders, rideHook, riderList } from "./hooks.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
-import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
+import { announce, playCutscene, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
 import { DEFAULT_STATUS } from "./config.js";
 import { rumble } from "./gamepad.js";
 import { MAX_HUMANS, cleanCouchName, couch, localControls } from "./couch.js";
@@ -273,6 +274,10 @@ function rosterEntry(actor) {
   ];
 }
 
+// Координаты в горячем снимке — Uint16 с долями: × POS_SCALE. При 4 — до 16383 ед. (карты финала «Завода» до 15400
+// в ширину; при прежних × 8 всё дальше 8191 упиралось в край) с точностью 0,25 ед.
+const POS_SCALE = 4;
+
 function encodeHot() {
   const actors = game.actors;
   const bullets = game.bullets.length > 600 ? game.bullets.slice(-600) : game.bullets;
@@ -296,8 +301,8 @@ function encodeHot() {
     if (actor.burnTimer > 0) flags |= 64;
     if (actor.slowTimer > 0) flags |= 128;
     view.setUint16(at, actor.netId); at += 2;
-    view.setUint16(at, clamp(round(actor.x * 8), 0, 65535)); at += 2;
-    view.setUint16(at, clamp(round(actor.y * 8), 0, 65535)); at += 2;
+    view.setUint16(at, clamp(round(actor.x * POS_SCALE), 0, 65535)); at += 2;
+    view.setUint16(at, clamp(round(actor.y * POS_SCALE), 0, 65535)); at += 2;
     view.setInt16(at, round(Math.atan2(actor.aimY, actor.aimX) * 10000)); at += 2;
     view.setUint16(at, clamp(round(actor.health * 100), 0, 65535)); at += 2;
     view.setUint8(at, flags); at += 1;
@@ -326,8 +331,8 @@ function encodeHot() {
   }
   view.setUint16(at, bullets.length); at += 2;
   for (const bullet of bullets) {
-    view.setUint16(at, clamp(round(bullet.x * 8), 0, 65535)); at += 2;
-    view.setUint16(at, clamp(round(bullet.y * 8), 0, 65535)); at += 2;
+    view.setUint16(at, clamp(round(bullet.x * POS_SCALE), 0, 65535)); at += 2;
+    view.setUint16(at, clamp(round(bullet.y * POS_SCALE), 0, 65535)); at += 2;
     view.setInt16(at, clamp(round(bullet.vx), -32767, 32767)); at += 2;
     view.setInt16(at, clamp(round(bullet.vy), -32767, 32767)); at += 2;
     view.setUint8(at, clamp(round(bullet.radius * 10), 0, 255)); at += 1;
@@ -335,8 +340,8 @@ function encodeHot() {
     const kind = Math.max(0, BULLET_KINDS.indexOf(bullet.kind || ""));
     view.setUint8(at, kind | (bullet.bounced ? 8 : 0) | (bullet.seekTarget ? 16 : 0) | (bullet.layer ? 64 : 0)); at += 1; // 64 — под землёй (js/layers.js)
     if (bullet.lob) {
-      view.setUint16(at, clamp(round(bullet.targetX * 8), 0, 65535)); at += 2;
-      view.setUint16(at, clamp(round(bullet.targetY * 8), 0, 65535)); at += 2;
+      view.setUint16(at, clamp(round(bullet.targetX * POS_SCALE), 0, 65535)); at += 2;
+      view.setUint16(at, clamp(round(bullet.targetY * POS_SCALE), 0, 65535)); at += 2;
       view.setUint8(at, clamp(round(bullet.age / bullet.flight * 255), 0, 255)); at += 1;
     }
   }
@@ -402,7 +407,22 @@ function buildCold() {
     cw: game.closingWalls ? round2(game.closingWalls) : 0,
     // Тревога (сирена, красный свет) и выключенная музыка
     al: game.alarm ? 1 : 0,
-    mo: game.musicOff ? 1 : 0,
+    mo: game.musicOff === "cut" ? 2 : game.musicOff ? 1 : 0,
+    // Управление заблокировано сценой (не только на затухании): свой танк гостя стоит, как у хоста
+    lk: game.controlsLocked ? 1 : 0,
+    // Крюки на ленте (js/hooks.js): какие линии открыты, кто на каком крюке, броски манипулятора; звуки цеха
+    ro: game.railsOpen.length ? game.railsOpen.map((open) => (open ? 1 : 0)) : null,
+    rl: game.map && game.map.rails ? riderList() : null,
+    fh: game.factoryHum ? 1 : 0,
+    // Фаза 3 финала «Завода»: отряд завис, падение в трубе [секунд, уход трубы, зависание], докуда появились полки
+    ho: game.hold ? 1 : 0,
+    pp: game.pipe ? [round2(game.pipe.t), round2(game.pipe.out), game.pipe.hover ? 1 : 0] : null,
+    rv: game.reveal == null ? null : round(game.reveal),
+    // «Карманный» мир: платформа раннера [x, скорость, ширина], повороты секций, секции крутятся, распад мира
+    rn: game.runner ? [round(game.runner.x), round(game.runner.speed), round(game.runner.w)] : null,
+    pz: game.puzzle ? [...game.puzzle] : null,
+    gsp: game.gbSpin ? 1 : 0,
+    gk: game.gbBreak ? round2(game.gbBreak) : 0,
     tp: teleportState(),
     gt: game.glitchTiles.map((tile) => [round(tile.x), round(tile.y), tile.size, round2(tile.warn), round2(tile.life)]),
     flip: game.map && game.map.flippable ? (game.map.side ? 1 : 0) : null,
@@ -614,8 +634,8 @@ function decodeHot(bytes) {
   guest.ownHost = null;
   for (let index = 0; index < count; index += 1) {
     const netId = view.getUint16(at); at += 2;
-    const x = view.getUint16(at) / 8; at += 2;
-    const y = view.getUint16(at) / 8; at += 2;
+    const x = view.getUint16(at) / POS_SCALE; at += 2;
+    const y = view.getUint16(at) / POS_SCALE; at += 2;
     const aim = view.getInt16(at) / 10000; at += 2;
     const health = view.getUint16(at) / 100; at += 2;
     const flags = view.getUint8(at); at += 1;
@@ -724,8 +744,8 @@ function decodeHot(bytes) {
   const bulletCount = view.getUint16(at); at += 2;
   const bullets = [];
   for (let index = 0; index < bulletCount; index += 1) {
-    const x = view.getUint16(at) / 8; at += 2;
-    const y = view.getUint16(at) / 8; at += 2;
+    const x = view.getUint16(at) / POS_SCALE; at += 2;
+    const y = view.getUint16(at) / POS_SCALE; at += 2;
     const vx = view.getInt16(at); at += 2;
     const vy = view.getInt16(at); at += 2;
     const radius = view.getUint8(at) / 10; at += 1;
@@ -738,8 +758,8 @@ function decodeHot(bytes) {
     if (kindByte & 64) bullet.layer = 1;
     if (bullet.kind === "shell") {
       bullet.lob = true;
-      bullet.targetX = view.getUint16(at) / 8; at += 2;
-      bullet.targetY = view.getUint16(at) / 8; at += 2;
+      bullet.targetX = view.getUint16(at) / POS_SCALE; at += 2;
+      bullet.targetY = view.getUint16(at) / POS_SCALE; at += 2;
       bullet.flight = 1;
       bullet.age = view.getUint8(at) / 255; at += 1;
       bullet.splash = WEAPONS.mortar.splash;
@@ -787,7 +807,7 @@ function applyCold(cold) {
     guestBegin(session.mode);
   }
   game.fade = cold.fd ? { alpha: cold.fd[0], color: cold.fd[1] } : null;
-  game.controlsLocked = Boolean(cold.fd);
+  game.controlsLocked = Boolean(cold.fd) || Boolean(cold.lk);
   guest.cold = cold;
   const byId = guest.byId;
   game.flags = cold.flags.map(([team, x, y, state, carrier, homeX, homeY]) => ({
@@ -828,7 +848,17 @@ function applyCold(cold) {
   if (cold.pst) game.pistonStarts = cold.pst;
   game.closingWalls = cold.cw || 0;
   game.alarm = Boolean(cold.al);
-  game.musicOff = Boolean(cold.mo);
+  game.musicOff = cold.mo === 2 ? "cut" : Boolean(cold.mo);
+  game.railsOpen = (cold.ro || []).map(Boolean);
+  if (game.map && game.map.rails) applyRiders(cold.rl);
+  game.factoryHum = Boolean(cold.fh);
+  game.hold = Boolean(cold.ho);
+  game.pipe = cold.pp ? { t: cold.pp[0], out: cold.pp[1], hover: Boolean(cold.pp[2]) } : null;
+  game.reveal = cold.rv ?? null;
+  game.runner = cold.rn ? { x: cold.rn[0], speed: cold.rn[1], w: cold.rn[2] } : null;
+  game.puzzle = cold.pz || null;
+  game.gbSpin = Boolean(cold.gsp);
+  game.gbBreak = cold.gk || 0;
   applyTeleportState(game.map, cold.tp);
   game.glitchTiles = (cold.gt || []).map(([x, y, size, warn, life]) => ({ x, y, size, warn, life }));
   if (cold.flip != null && game.map) game.map.side = Boolean(cold.flip);
@@ -901,6 +931,9 @@ function applyEvent(event) {
   } else if (kind === "beam") {
     const [, startX, startY, endX, endY, palette] = event;
     game.beams.push({ startX, startY, endX, endY, life: 0.18, maxLife: 0.18, palette: PALETTE[palette] || PALETTE[0] });
+  } else if (kind === "sceneTalk") {
+    // Разговор между сценами (campaign.js, switchScene): окно закроется, когда хост построит следующую сцену
+    playCutscene(event[1], null, event[2] || "sad");
   } else if (kind === "missionResult") {
     game.phase = "finished";
     // Итог считал хост; гость сохраняет его у себя, а новые задания мира — по своему прогрессу
@@ -1102,6 +1135,27 @@ function predictOwn(actor, controls, dt) {
   if (weapon.spin && actor.spin > 0) speed *= 1 - (1 - weapon.spinMoveMultiplier) * actor.spin;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   speed *= speedBonus(actor);
+  // Висит на крюке ленты (финал «Завода», js/hooks.js): едет с крюком по часам хоста, только целится.
+  // Отряд завис в воздухе (фаза 3) — так же: стоит, где поставил хост
+  if (heldInAir(actor) || (actor.rail && rideHook(actor))) {
+    if (heldInAir(actor)) {
+      actor.fallVel = 0;
+      // На платформе раннера: едем вместе с ней (хост поправит снимком)
+      if (game.runner) actor.x += game.runner.speed * dt;
+      // В трубе ветер мотает отряд — сдвигаемся так же, как у хоста (по его часам)
+      const sway = game.pipe && game.netClock != null ? pipeSway(game.netClock, game.pipe.out) : null;
+      if (sway !== null && actor.swayLast != null) actor.x += sway - actor.swayLast;
+      actor.swayLast = sway;
+    }
+    const aimX = controls.aimX - actor.x;
+    const aimY = controls.aimY - actor.y;
+    const aimLength = Math.hypot(aimX, aimY);
+    if (aimLength > 1) {
+      actor.aimX = aimX / aimLength;
+      actor.aimY = aimY / aimLength;
+    }
+    return;
+  }
   if (!inSideView(actor)) leaveSide(actor);
   else {
     // Вид сбоку: тот же прыжок и гравитация, что у хоста; модуль — предсказываем рывок и прыжок

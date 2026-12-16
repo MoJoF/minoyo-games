@@ -125,6 +125,14 @@ export function pulseRing(x, y, radius, color) {
   add({ type: "ring", x, y, life: 0.3, maxLife: 0.3, size: radius * 0.7, color: "#ffffff" });
 }
 
+// «Оглушение» (финал «Завода»): от танка медленно расходится широкая синяя волна
+export function stunWave(x, y) {
+  recordEvent(["stunwave", r1(x), r1(y)]);
+  add({ type: "ring", x, y, life: 1.4, maxLife: 1.4, size: 1400, color: "#3d9bff", width: 22 });
+  add({ type: "ring", x, y, life: 1.1, maxLife: 1.1, size: 1000, color: "#9fdcff", width: 12 });
+  add({ type: "ring", x, y, life: 0.6, maxLife: 0.6, size: 420, color: "#ffffff", width: 8 });
+}
+
 export function pickupBurst(x, y, color) {
   recordEvent(["burst", r1(x), r1(y), color]);
   add({ type: "ring", x, y, life: 0.4, maxLife: 0.4, size: 40, color });
@@ -141,6 +149,7 @@ export function replayEffect(event) {
   else if (kind === "boom") explosion(a, b, c, d);
   else if (kind === "burst") pickupBurst(a, b, c);
   else if (kind === "pulse") pulseRing(a, b, c, d);
+  else if (kind === "stunwave") stunWave(a, b);
   else if (kind === "flame") flameBurst(a, b, c, d, e);
   else if (kind === "heal") healBeam(a, b, c, d, e);
   else if (kind === "zap") teslaArc(a, b, c, d, PALETTE[e] || PALETTE[0], event[6]);

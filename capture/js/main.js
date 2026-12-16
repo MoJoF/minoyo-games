@@ -8,7 +8,7 @@ import { claimPad, couchHumans, onCouchChange } from "./couch.js";
 import { bindInput, readControls, releaseAllInput } from "./input.js";
 import { bindPwa } from "./pwa.js";
 import { onFullscreenChange, toggleFullscreen, updateUiScale } from "./screen.js";
-import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled, updateSiren } from "./sound.js";
+import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled, updateFactoryHum, updateFallSound, updateSiren } from "./sound.js";
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
@@ -424,6 +424,8 @@ function frame(timestamp) {
   document.body.classList.toggle("in-match", game.phase === "running" || game.phase === "paused");
   updateMusic();
   updateSiren();
+  updateFactoryHum();
+  updateFallSound();
   netplay.withOwnSmoothing(draw);
   requestAnimationFrame(frame);
 }
