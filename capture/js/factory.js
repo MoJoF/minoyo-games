@@ -4,7 +4,7 @@
 // Удар считает только хост (или одиночная игра); гость рисует прессы по часам хоста (game.netClock).
 import { game } from "./state.js";
 import { damageActor } from "./combat.js";
-import { shakeScreen, sparks } from "./effects.js";
+import { explosion, shakeScreen, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 
@@ -121,8 +121,23 @@ export function openGates(mission) {
     if (game.openGates.includes(gate.id) || !mission.events.has(gate.on)) continue;
     removeGate(gate.id);
     if (gate.text) announce(gate.text);
-    playSound("gateOpen", { x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 });
-    shakeScreen(4, { x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 });
+    const center = { x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 };
+    if (gate.blast) {
+      // Баррикаду взорвали (UPDATE.md, U2): взрыв по длине, щепки брёвен, без урона
+      const long = gate.w >= gate.h;
+      for (let index = 0; index < 3; index += 1) {
+        const t = (index + 0.5) / 3;
+        const x = long ? gate.x + gate.w * t : center.x;
+        const y = long ? center.y : gate.y + gate.h * t;
+        explosion(x, y, "#ff8a3d", 0.9);
+        sparks(x, y, "#8a5a2e", 12, 260);
+      }
+      playSound("barrelBlast", center);
+      shakeScreen(8, center);
+      continue;
+    }
+    playSound("gateOpen", center);
+    shakeScreen(4, center);
   }
 }
 

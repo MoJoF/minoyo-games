@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { createPickups, damageActor, spawnBullet, spawnShell } from "./combat.js";
+import { createPickups, damageActor, fuelBlast, spawnBullet, spawnShell } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -358,7 +358,8 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.scores = [0, 0];
   game.obstacles = [
     ...map.walls.map((wall) => ({ ...wall })),
-    ...map.covers.map((cover, index) => ({ ...cover, id: "cover-" + index, health: COVER_MAX_HEALTH, destructible: true }))
+    // Своя прочность — у бочек с топливом (UPDATE.md, U1); у остальных укрытий — общая
+    ...map.covers.map((cover, index) => ({ ...cover, id: "cover-" + index, health: cover.health ?? COVER_MAX_HEALTH, destructible: true }))
   ];
   markBreakables(game.obstacles, map); // дома, деревья и ящики ломаются (js/breakables.js)
   game.obstacleVersion += 1;
@@ -755,6 +756,11 @@ function waveReady(wave, mission) {
     return earlier.every((other) => other.started) && enemiesAlive() === 0;
   }
   if (wave.on) return mission.events.has(wave.on);
+  // cleared — все машины волн с этой меткой (tag) сбиты (UPDATE.md, U2: турели заставы)
+  if (wave.cleared) {
+    const group = mission.waves.filter((other) => other.tag === wave.cleared);
+    return group.length > 0 && group.every((other) => other.started && (other.actors || []).every((actor) => !actor.alive));
+  }
   if (wave.zone) {
     // Участок открывает любой живой игрок отряда (в сети — и гость, уехавший вперёд)
     const { x, y, r } = wave.zone;
@@ -774,7 +780,10 @@ function updateWaves(dt, mission) {
     if (wave.started && !wave.every) continue;
     if (wave.every && wave.limit && wave.count >= wave.limit) continue;
     if (wave.every && mission.objective.done) continue;
-    if (!waveReady(wave, mission)) continue;
+    // Начатый отсчёт задержки идёт до конца, даже если игрок уже уехал из участка (UPDATE.md, U4:
+    // проскочил Берёзовку быстрее 5 с — подмога всё равно выходит, иначе последняя волна заставы не начиналась)
+    const counting = wave.delay && !wave.started && wave.delayLeft != null;
+    if (!counting && !waveReady(wave, mission)) continue;
     if (wave.delay && !wave.started) {
       if (wave.delayLeft === null) wave.delayLeft = wave.delay;
       wave.delayLeft -= dt;
@@ -791,6 +800,51 @@ function updateWaves(dt, mission) {
     if (wave.at === 0 && !mission.def.noPatrols) makePatrol(wave.actors);
     // Союзник посреди миссии (Гайка в DLC «Сбой»): появляется вместе с волной
     for (const spec of wave.allies || []) spawnSideAlly(spec);
+    runWaveFx(wave, mission);
+  }
+}
+
+// Сценарные события волны (UPDATE.md, U2) — без урона по отряду:
+//   emit — событие миссии (открывает ворота и баррикады с gate.on, запускает волны с on);
+//   fx   — список действий: { boom: { x, y, scale } } — взрыв для красоты (hurt: true — бьёт врагов, как бочка);
+//          { fire: { x, y, r, time } } — огонь на месте (горящий дом), time — сколько горит (без него — до конца);
+//          { look: { x, y, r, time } } — камера на time секунд показывает точку вместе с отрядом (управление не
+//          отнимается: отряд остаётся в кадре);
+//          { out: { x, y, r } } — гасит огонь в круге (пожар потушили, U3: Берёзовка).
+function runWaveFx(wave, mission) {
+  if (wave.emit) mission.events.add(wave.emit);
+  for (const fx of wave.fx || []) {
+    if (fx.boom) {
+      const { x, y, scale = 1 } = fx.boom;
+      if (fx.boom.hurt) fuelBlast(x, y, null, scale);
+      else {
+        explosion(x, y, "#ff8a3d", scale);
+        shakeScreen(6 * scale, { x, y });
+        playSound("barrelBlast", { x, y });
+      }
+    }
+    if (fx.fire) {
+      const { x, y, r = 40, time } = fx.fire;
+      game.fires.push({ x, y, r, until: time ? mission.time + time : Infinity });
+    }
+    if (fx.look) {
+      const { x, y, r = 200, time = 2 } = fx.look;
+      game.cameraFocus = { x, y, r };
+      mission.lookUntil = mission.time + time;
+    }
+    if (fx.out) {
+      const { x, y, r = 80 } = fx.out;
+      game.fires = game.fires.filter((fire) => Math.hypot(fire.x - x, fire.y - y) > r);
+    }
+  }
+}
+
+// Огонь гаснет в своё время, взгляд камеры возвращается к отряду (runWaveFx)
+function updateWaveFx(mission) {
+  if (game.fires.length) game.fires = game.fires.filter((fire) => fire.until > mission.time);
+  if (mission.lookUntil && mission.time >= mission.lookUntil) {
+    mission.lookUntil = 0;
+    game.cameraFocus = null;
   }
 }
 
@@ -3872,6 +3926,7 @@ function updateMission(dt) {
     }
   }
   if (!mission.ending && !mission.transition) updateWaves(dt, mission);
+  updateWaveFx(mission);
   updateStrike();
   updateStorm(dt, mission);
   updateDawn(dt, mission);
@@ -3947,6 +4002,8 @@ function markNextArea(dt, mission, markers) {
 function onMissionKill(killer, victim) {
   const mission = game.mission;
   if (victim.structure) removeStructureWall(victim);
+  // Цистерна или склад снарядов (доп. задание «диверсия») взрывается по площади (UPDATE.md, U1)
+  if (victim.explosive) fuelBlast(victim.x, victim.y, killer, 1.3);
   if (mission.objective.onKill) mission.objective.onKill(victim);
   if (!mission.ending) sideOnKill(mission, victim, killer);
   if (victim.team === 1 && killer && killer.team === 0) {

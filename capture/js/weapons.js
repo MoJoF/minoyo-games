@@ -165,7 +165,7 @@ Object.assign(WEAPONS, {
     jump: 150,
     slow: 0.3,
     slowTime: 1,
-    coverDamage: 0,
+    coverDamage: 0.5, // разряд без цели бьёт в укрытие или объект на пути (все пушки ломают объекты, 17.12.2026)
     magazine: 5,
     interval: 0.45,
     reload: 2.4,
@@ -224,7 +224,7 @@ Object.assign(WEAPONS, {
     heal: 0.5,
     leech: 0.2, // попал во врага — свой танк чинится на столько (IDEAS, 16.12.2026)
     damage: 0.6,
-    coverDamage: 0,
+    coverDamage: 0.3, // луч без цели жжёт укрытие или объект на пути (все пушки ломают объекты, 17.12.2026)
     magazine: 6,
     interval: 0.3,
     reload: 2,

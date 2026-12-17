@@ -405,6 +405,8 @@ function buildCold() {
     sn: game.actors.filter((actor) => actor.stunned).map((actor) => actor.netId),
     // Уровень «Снежки»: замёрзшие танки [netId, сколько ещё мёрзнуть]
     fz: game.actors.filter((actor) => actor.frozen > 0).map((actor) => [actor.netId, round2(actor.frozen)]),
+    // Огонь для красоты (горящий дом, UPDATE.md, U2) [x, y, r]
+    fi: game.fires.map((fire) => [round(fire.x), round(fire.y), fire.r]),
     // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
     gv: game.gravityDir === -1 || game.gravityWarn > 0 ? [game.gravityDir, round2(game.gravityWarn)] : null,
     pst: game.pistonStarts.length ? game.pistonStarts.map((start) => (start == null ? null : round2(start))) : null,
@@ -859,6 +861,7 @@ function applyCold(cold) {
   game.lasers = (cold.lz || []).map(([x, y, r, warn, life, steam]) => ({ x, y, r, warn, life, steam: steam === 2 ? "drift" : Boolean(steam) }));
   const stunned = new Set(cold.sn || []);
   for (const actor of game.actors) actor.stunned = stunned.has(actor.netId);
+  game.fires = (cold.fi || []).map(([x, y, r]) => ({ x, y, r, until: Infinity }));
   const frozen = new Map(cold.fz || []);
   for (const actor of game.actors) actor.frozen = frozen.get(actor.netId) || 0;
   [game.gravityDir, game.gravityWarn] = cold.gv || [1, 0];

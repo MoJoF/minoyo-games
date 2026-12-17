@@ -1811,6 +1811,136 @@ function drawBreakable(obstacle, draw) {
   if (shaking) ctx.restore();
 }
 
+// Баррикада из брёвен (UPDATE.md, U2): брёвна поперёк прохода, торцы с кольцами, верёвки и колья по краям
+function drawBarricade(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const long = w >= h;
+  const span = long ? w : h;
+  const thick = long ? h : w;
+  const logs = Math.max(2, Math.round(thick / 16));
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 4, y + 6, w, h);
+  for (let index = 0; index < logs; index += 1) {
+    const offset = thick * index / logs;
+    const size = thick / logs;
+    const bx = long ? x : x + offset;
+    const by = long ? y + offset : y;
+    toonRect(bx, by, long ? span : size, long ? size : span, size / 2, index % 2 ? "#8a5a2e" : "#9c6a38", 2);
+    // Торец бревна с кольцами
+    const ex = long ? x + span - size / 2 : bx + size / 2;
+    const ey = long ? by + size / 2 : y + span - size / 2;
+    toonCircle(ex, ey, size * 0.42, "#d8b27a", 1.5);
+    ctx.strokeStyle = "rgba(120,80,40,.7)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(ex, ey, size * 0.2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Верёвки поперёк брёвен
+  ctx.strokeStyle = "#d9c28a";
+  ctx.lineWidth = 2.5;
+  for (const t of [0.22, 0.7]) {
+    ctx.beginPath();
+    if (long) {
+      ctx.moveTo(x + w * t, y - 1);
+      ctx.lineTo(x + w * t + 4, y + h + 1);
+    } else {
+      ctx.moveTo(x - 1, y + h * t);
+      ctx.lineTo(x + w + 1, y + h * t + 4);
+    }
+    ctx.stroke();
+  }
+}
+
+// Огонь для красоты (UPDATE.md, U2): языки пламени дрожат, искры и дым поднимаются (без урона)
+function drawFires() {
+  const time = game.elapsed;
+  for (const fire of game.fires) {
+    if (!onView(fire.x, fire.y, fire.r * 3)) continue;
+    const { x, y, r } = fire;
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 2.2);
+    glow.addColorStop(0, "rgba(255,160,60,.45)");
+    glow.addColorStop(1, "rgba(255,120,40,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    for (let index = 0; index < 7; index += 1) {
+      const seed = index * 1.7 + x * 0.01;
+      const fx = x + Math.sin(seed * 3.1) * r * 0.65;
+      const fy = y + Math.cos(seed * 2.3) * r * 0.45;
+      const height = r * (1 + 0.4 * Math.sin(time * 9 + seed * 5));
+      const width = r * 0.34;
+      ctx.fillStyle = index % 3 === 0 ? "#ffd15f" : index % 3 === 1 ? "#ff8a3d" : "#ff5d3c";
+      ctx.beginPath();
+      ctx.moveTo(fx - width, fy);
+      ctx.quadraticCurveTo(fx - width * 0.6, fy - height * 0.6, fx + Math.sin(time * 7 + seed) * width * 0.6, fy - height);
+      ctx.quadraticCurveTo(fx + width * 0.6, fy - height * 0.6, fx + width, fy);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Дым и искры уходят вверх по кругу времени
+    for (let index = 0; index < 5; index += 1) {
+      const phase = (time * 0.6 + index / 5) % 1;
+      const sx = x + Math.sin(index * 2.4 + time) * r * 0.5;
+      const sy = y - r * 0.6 - phase * r * 2.6;
+      ctx.fillStyle = "rgba(60,56,52," + (0.35 * (1 - phase)).toFixed(2) + ")";
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * (0.25 + phase * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,200,90," + (0.9 * (1 - phase)).toFixed(2) + ")";
+      ctx.fillRect(sx + Math.cos(index * 5 + time * 3) * r * 0.4, y - phase * r * 2, 2, 2);
+    }
+    ctx.restore();
+  }
+}
+
+// Бочка с топливом (UPDATE.md, U1): красная бочка сверху — обод, крышка с пробкой, жёлтый знак огня.
+// Побитая — с вмятиной и каплями топлива; мерцает, чтобы её замечали
+function drawFuelBarrel(obstacle) {
+  const cx = obstacle.x + obstacle.w / 2;
+  const cy = obstacle.y + obstacle.h / 2;
+  const r = obstacle.w / 2;
+  ctx.fillStyle = "rgba(0,0,0,.32)";
+  ctx.beginPath();
+  ctx.ellipse(cx + 3, cy + 5, r, r * 0.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonCircle(cx, cy, r, "#c8402f", 3);
+  ctx.strokeStyle = "#8a2a20";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
+  ctx.stroke();
+  // Знак огня — жёлтый треугольник
+  ctx.fillStyle = "#ffd15f";
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 0.42);
+  ctx.lineTo(cx + r * 0.4, cy + r * 0.3);
+  ctx.lineTo(cx - r * 0.4, cy + r * 0.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#8a2a20";
+  ctx.fillRect(cx - 1.5, cy - r * 0.18, 3, r * 0.28);
+  toonCircle(cx + r * 0.42, cy - r * 0.42, 3, "#3a3f4b", 1.5);
+  if (obstacle.health < 2) {
+    ctx.fillStyle = "rgba(40,24,10,.55)";
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.35, cy + r * 0.2, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,170,60,.8)";
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.55, cy + r * 0.85 + (game.elapsed * 30) % 6, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Мерцающий блик — бочку видно издалека
+  const glow = 0.25 + 0.2 * Math.sin(game.elapsed * 4 + cx);
+  ctx.fillStyle = "rgba(255,220,160," + glow.toFixed(2) + ")";
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.35, cy - r * 0.4, r * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 // Снежный вал (уровень «Снежки»): сугроб-стенка — бугристый белый бортик с голубой тенью и снежками сверху
 function drawSnowWall(obstacle) {
   const { x, y, w, h } = obstacle;
@@ -2255,6 +2385,14 @@ function drawWalls(camera) {
     }
     if (obstacle.kind === "snowWall") {
       drawSnowWall(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "barrel") {
+      drawBreakable(obstacle, drawFuelBarrel);
+      continue;
+    }
+    if (obstacle.kind === "barricade") {
+      drawBarricade(obstacle);
       continue;
     }
     if (obstacle.kind === "crate") {
@@ -5288,6 +5426,8 @@ function nightLights(camera) {
     lights.push([x, y, r, a]);
   };
   for (const [x, y, r, a] of staticLights()) add(x, y, r, a);
+  // Огонь (горящий дом, UPDATE.md, U2) светит в темноте
+  for (const fire of game.fires) add(fire.x, fire.y, fire.r * 4, 0.9);
   // «Сыч» светит вокруг себя
   for (const drone of game.helpDrones) {
     if (drone.kind === "scout" && drone.owner.alive) add(drone.x, drone.y, HELP_DRONES.scout.reveal, 1);
@@ -5935,6 +6075,7 @@ function drawWorld(camera, shakeX, shakeY) {
     drawTrees(trees);
     ctx.restore();
   } else drawTrees(game.map.secretTrees && !under ? [...trees, ...visibleSecretTrees(camera)] : trees);
+  if (game.fires.length) drawFires();
   drawSmoke();
   for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
   drawEffects();

@@ -168,16 +168,27 @@ function riverParts(river) {
 }
 
 // Лес: деревья растут везде, кроме полян (clear), дорог (roads), рек и места вокруг построек.
+// Бочки с топливом (UPDATE.md, U1): центр бочки → укрытие 34×34, ломается с 2 попаданий и взрывается
+export const BARREL_SIZE = 34;
+export function barrelCovers(list = []) {
+  return list.map((spot) => ({
+    kind: "barrel", explosive: true, health: 2,
+    x: spot.x - BARREL_SIZE / 2, y: spot.y - BARREL_SIZE / 2, w: BARREL_SIZE, h: BARREL_SIZE
+  }));
+}
+
 export function forestMap(spec) {
   const {
-    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
-    rocks = [], logs = [], pickups = [], points = [], density = 0.62, spacing = 92
+    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers: plainCovers = [],
+    rocks = [], logs = [], pickups = [], points = [], gates = [], density = 0.62, spacing = 92
   } = spec;
+  // Бочки с топливом (UPDATE.md, U1) — тоже укрытия, но взрываются (combat.js, fuelBlast)
+  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...barrelCovers(spec.barrels)];
   // Дороги и реки — плавные; kind дороги — покрытие (см. ROAD_KINDS в render.js), по умолчанию грунтовка.
   const roads = (spec.roads || []).map((road, index) => ({ kind: "dirt", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
   const rivers = (spec.rivers || []).map((river, index) => ({ ...river, seed: seed * 17 + index * 5, path: smoothPath(river.path) }));
   const random = makeRandom(seed);
-  const solids = [...walls, ...houses, ...covers, ...rocks, ...logs];
+  const solids = [...walls, ...houses, ...covers, ...rocks, ...logs, ...gates];
   const parts = rivers.map(riverParts);
   const bridges = parts.flatMap((part) => part.bridges);
   const trees = [];
@@ -219,9 +230,13 @@ export function forestMap(spec) {
       ...parts.flatMap((part) => part.water),
       ...rocks.map((rock) => ({ kind: "rock", ...rock })),
       ...logs.map((log) => ({ kind: "log", ...log })),
+      // Баррикада из брёвен (UPDATE.md, U2): как ворота завода — исчезает по событию миссии (gate.on, js/factory.js);
+      // blast — не открывается, а взлетает на воздух
+      ...gates.map((gate) => ({ kind: "barricade", gateId: gate.id, x: gate.x, y: gate.y, w: gate.w, h: gate.h })),
       ...trees
     ],
-    covers: covers.map((cover) => ({ kind: "crate", ...cover })),
+    ...(gates.length ? { gates } : {}),
+    covers,
     pickups,
     points,
     roads,
@@ -564,7 +579,11 @@ const edgeOfForest = {
       { x: 3300, y: 1080, w: 60, h: 24 }, { x: 3300, y: 1300, w: 60, h: 24 }, { x: 3450, y: 1190, w: 24, h: 60 }
     ],
     rocks: [{ x: 700, y: 800, w: 90, h: 70 }, { x: 1250, y: 1600, w: 80, h: 90 }, { x: 3300, y: 700, w: 100, h: 80 }],
-    pickups: [p(1100, 600), p(2600, 1900), p(3300, 1800), p(2000, 1150)]
+    // Бочки с топливом (UPDATE.md, U1): у поста за мостом, в Берёзовке у громилы и дробовика, на заставе у мортиры
+    barrels: [p(2020, 1010), p(2048, 1028), p(2680, 1100), p(2620, 1350), p(2648, 1372), p(3960, 1125), p(3988, 1146)],
+    pickups: [p(1100, 600), p(2600, 1900), p(3300, 1800), p(2000, 1150)],
+    // Баррикада на восточной дороге (UPDATE.md, U3): её взрывают перед последней волной
+    gates: [{ id: "outpost-bar", x: 4110, y: 1080, w: 28, h: 240, on: "outpost:breach", blast: true }]
   }),
   start: p(250, 1200),
   objective: { type: "eliminate" },
@@ -585,26 +604,36 @@ const edgeOfForest = {
     { zone: { x: 1400, y: 1150, r: 220 }, from: CAST.bor, text: TEXT["forest-1"]["waves[2].text"], enemies: [
       e("scout", 1450, 500, "hunt"), e("scout", 1500, 560, "hunt")
     ] },
-    // Деревня
-    { at: 0, enemies: [
+    // Мост (UPDATE.md, U3): у перил рвётся заряд — враги хотели взорвать мост, не успели. Без урона
+    { zone: { x: 1610, y: 1150, r: 150 }, from: CAST.bor, text: TEXT["forest-1"]["waves[3].text"], enemies: [],
+      fx: [{ boom: { x: 1700, y: 1080, scale: 0.9 } }, { fire: { x: 1690, y: 1076, r: 22, time: 12 } }] },
+    { zone: { x: 1800, y: 1150, r: 200 }, delay: 1, from: CAST.gaika, text: TEXT["forest-1"]["waves[4].text"], enemies: [] },
+    // Деревня: горит дом; когда гарнизон и подмога сбиты — передышка, пожар тушат
+    { at: 0, tag: "village", enemies: [
       e("trooper", 2500, 1120, "guard", 450), e("trooper", 2700, 1260, "guard", 450), e("scout", 2600, 1050, "guard", 450),
       e("shotgun", 2560, 1260, "guard", 300), e("heavy", 2650, 1200, "guard", 450)
     ] },
-    { zone: { x: 2250, y: 1190, r: 200 }, checkpoint: p(2000, 1150), text: TEXT["forest-1"]["waves[4].text"], enemies: [] },
-    { zone: { x: 2600, y: 1200, r: 220 }, delay: 5, from: CAST.bor, text: TEXT["forest-1"]["waves[5].text"], enemies: [
+    { zone: { x: 2250, y: 1190, r: 200 }, checkpoint: p(2000, 1150), text: TEXT["forest-1"]["waves[6].text"], enemies: [],
+      fx: [{ fire: { x: 2435, y: 1030, r: 40 } }, { look: { x: 2435, y: 1035, r: 220, time: 1.5 } }] },
+    { zone: { x: 2600, y: 1200, r: 220 }, delay: 5, tag: "village", from: CAST.bor, text: TEXT["forest-1"]["waves[7].text"], enemies: [
       e("trooper", 2520, 120, "hunt"), e("trooper", 2600, 180, "hunt"), e("scout", 2560, 240, "hunt"), e("scout", 2480, 200, "hunt")
     ] },
-    // Застава
+    { cleared: "village", delay: 1.5, from: CAST.bor, text: TEXT["forest-1"]["waves[8].text"], enemies: [],
+      fx: [{ out: { x: 2435, y: 1035, r: 120 } }] },
+    // Застава: турели отдельной волной — когда обе молчат, Гайка даёт знак давить
+    { at: 0, tag: "turrets", enemies: [e("turret", 3600, 990), e("turret", 3600, 1410)] },
     { at: 0, enemies: [
-      e("turret", 3600, 990), e("turret", 3600, 1410),
       e("heavy", 3750, 1200, "guard", 500), e("trooper", 3700, 1080, "guard", 500),
       e("trooper", 3700, 1320, "guard", 500), e("sniper", 3950, 1200, "guard", 560), e("mortar", 4020, 1090, "guard", 420)
     ] },
-    { zone: { x: 3200, y: 1190, r: 220 }, checkpoint: p(2700, 1200), from: CAST.bor, text: TEXT["forest-1"]["waves[7].text"], enemies: [] },
-    { zone: { x: 3350, y: 1190, r: 260 }, delay: 3, from: CAST.gaika, text: TEXT["forest-1"]["waves[8].text"], enemies: [] },
-    { afterClear: true, delay: 2, text: TEXT["forest-1"]["waves[9].text"], enemies: [
-      e("heavy", 4100, 1150, "hunt"), e("trooper", 4100, 1260, "hunt"), e("torcher", 4050, 1100, "hunt"), e("scout", 4050, 1300, "hunt")
-    ] }
+    { zone: { x: 3200, y: 1190, r: 220 }, checkpoint: p(2700, 1200), from: CAST.bor, text: TEXT["forest-1"]["waves[11].text"], enemies: [] },
+    { zone: { x: 3350, y: 1190, r: 260 }, delay: 3, from: CAST.gaika, text: TEXT["forest-1"]["waves[12].text"], enemies: [] },
+    { cleared: "turrets", from: CAST.gaika, text: TEXT["forest-1"]["waves[13].text"], enemies: [] },
+    // Последние взрывают баррикаду на восточной дороге и выходят из пролома
+    { afterClear: true, delay: 2, emit: "outpost:breach", fx: [{ look: { x: 4124, y: 1200, r: 200, time: 2.5 } }],
+      text: TEXT["forest-1"]["waves[14].text"], enemies: [
+        e("heavy", 4175, 1150, "hunt"), e("trooper", 4175, 1250, "hunt"), e("torcher", 4160, 1100, "hunt"), e("scout", 4160, 1300, "hunt")
+      ] }
   ]
 };
 

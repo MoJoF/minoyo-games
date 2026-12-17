@@ -18,6 +18,9 @@
 // Находка мира (relic) — одна спрятанная вещь в каждой миссии. Подсказок и меток у неё нет: заметишь
 // блеск — подбери. Находки нужны для заданий мира (worldquests.js).
 import { game } from "./state.js";
+
+// Цели диверсии, которые взрываются по площади (остальные — пульты, трансформаторы, узлы — просто ломаются)
+const EXPLOSIVE_STYLES = new Set(["fuel", "ammo"]);
 import { FAST_REGEN_DELAY } from "./config.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
@@ -124,6 +127,8 @@ export function createSideQuests(mission, api) {
         actor.structure = true;
         actor.side = true;
         actor.damageScale = 1;
+        // Цистерна с топливом и склад снарядов взрываются по площади (UPDATE.md, U1; campaign.js, onMissionKill)
+        actor.explosive = EXPLOSIVE_STYLES.has(spec.style || "fuel");
         return actor;
       });
     }

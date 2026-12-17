@@ -25,7 +25,8 @@ import { onSled } from "./pass.js";
 
 // Цвет щепок у разрушаемых (js/breakables.js): попадание и обломки
 const BREAK_COLORS = {
-  house: ["#c9b79a", "#8d6b4c"], tree: ["#7cc05a", "#5a3a22"], palm: ["#8fd06a", "#7a5a32"], crate: ["#e0b070", "#8a5a2e"]
+  house: ["#c9b79a", "#8d6b4c"], tree: ["#7cc05a", "#5a3a22"], palm: ["#8fd06a", "#7a5a32"], crate: ["#e0b070", "#8a5a2e"],
+  barrel: ["#d9503f", "#4a2a20"]
 };
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
@@ -493,9 +494,14 @@ function fireMender(actor) {
       floatText(actor.x, actor.y - (actor.radius || 20) - 12, "+" + Math.round(leech * 10) / 10, "#7dffb0");
     }
   } else {
-    const ray = castRay(originX, originY, actor.aimX, actor.aimY, reach * 0.6);
-    healBeam(originX, originY, originX + actor.aimX * ray.distance, originY + actor.aimY * ray.distance, "#9fdcb8");
-    playSound("teslaFizzle", actor);
+    // Никого — луч в пустоту; упёрся в укрытие или объект (бочку, дом, дерево) — жжёт его
+    const ray = castRay(originX, originY, actor.aimX, actor.aimY, reach);
+    const distance = ray.obstacle ? ray.distance : Math.min(ray.distance, reach * 0.6);
+    const endX = originX + actor.aimX * distance;
+    const endY = originY + actor.aimY * distance;
+    healBeam(originX, originY, endX, endY, ray.obstacle ? "#ff8f7a" : "#9fdcb8");
+    if (ray.obstacle) damageCover(ray.obstacle, weapon.coverDamage * damageMultiplier(actor), endX, endY, actor, actor.team);
+    else playSound("teslaFizzle", actor);
   }
   muzzleFlash(originX, originY, Math.atan2(actor.aimY, actor.aimX), 0.5);
   afterShot(actor);
@@ -533,12 +539,15 @@ function fireTesla(actor) {
     target = teslaTarget(from, enemies.filter((candidate) => !hit.includes(candidate)), weapon.jump);
   }
   if (!hit.length) {
-    // Никого рядом — разряд в пустоту (заряд всё равно тратится)
-    const ray = castRay(originX, originY, actor.aimX, actor.aimY, weapon.range * 0.6);
-    const endX = originX + actor.aimX * ray.distance;
-    const endY = originY + actor.aimY * ray.distance;
-    teslaArc(originX, originY, endX, endY, actor.palette, 0.12);
+    // Никого рядом — разряд в пустоту (заряд всё равно тратится); упёрся в укрытие или объект — бьёт в него
+    const reach = weapon.range * reachBonus(actor);
+    const ray = castRay(originX, originY, actor.aimX, actor.aimY, reach);
+    const distance = ray.obstacle ? ray.distance : Math.min(ray.distance, reach * 0.6);
+    const endX = originX + actor.aimX * distance;
+    const endY = originY + actor.aimY * distance;
+    teslaArc(originX, originY, endX, endY, actor.palette, ray.obstacle ? 0.18 : 0.12);
     sparks(endX, endY, "#bff4ff", 4, 120);
+    if (ray.obstacle) damageCover(ray.obstacle, weapon.coverDamage * multiplier, endX, endY, actor, actor.team);
   }
   muzzleFlash(originX, originY, Math.atan2(actor.aimY, actor.aimX), 0.8);
   afterShot(actor);
@@ -603,6 +612,8 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     if (colors) sparks(cx, cy, colors[0], big ? 18 : 10, big ? 240 : 180);
     if (big) shakeScreen(6, { x: cx, y: cy });
     playSound("coverBreak", { x, y });
+    // Бочка с топливом (UPDATE.md, U1) — взрывается по площади
+    if (obstacle.explosive) fuelBlast(cx, cy, attacker);
   } else if (!quiet) {
     playSound("coverHit", { x, y });
   }
@@ -679,6 +690,19 @@ export function blastDamage(x, y, { splash, damage, edge, owner, team, knockback
     const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
     if (Math.hypot(nearestX - x, nearestY - y) <= splash * 0.8) damageCover(obstacle, coverDamage, nearestX, nearestY, owner, team);
   }
+}
+
+// Взрыв бочки с топливом на карте или цистерны из доп. задания «диверсия» (UPDATE.md, U1).
+// Бьёт только врагов отряда (как будто взрыв — свой, team 0): ловушку можно обратить против врага, но не против себя,
+// кто бы ни попал в бочку. Укрытия рядом ломаются, соседние бочки взрываются цепочкой. Сбитые взрывом враги
+// засчитываются тому из отряда, кто поджёг (иначе — никому).
+export const FUEL_BLAST = { splash: 130, damage: 6, edge: 2, knockback: 40, coverDamage: 2 };
+export function fuelBlast(x, y, attacker, scale = 1) {
+  explosion(x, y, "#ff8a3d", 1.25 * scale);
+  shakeScreen(6 * scale, { x, y });
+  playSound("barrelBlast", { x, y });
+  const owner = attacker && attacker.team === 0 && game.actors.includes(attacker) ? attacker : null;
+  blastDamage(x, y, { ...FUEL_BLAST, splash: FUEL_BLAST.splash * scale, owner, team: 0 });
 }
 
 // Миномётная мина упала.

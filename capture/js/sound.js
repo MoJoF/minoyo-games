@@ -452,6 +452,15 @@ const SOUNDS = {
       noise(out, { duration: 0.04, volume: 0.2, filter: "bandpass", from: jitter(900, 0.4), q: 3, delay: 0.05 + index * 0.06 });
     }
   },
+  // Бочка с топливом или цистерна (UPDATE.md, U1): глухой удар, огненный «вух» и треск
+  barrelBlast(out) {
+    noise(out, { duration: 1, volume: 0.8, from: 1800, to: 60, attack: 0.004 });
+    tone(out, { type: "sine", from: 90, to: 24, duration: 0.9, volume: 0.8 });
+    noise(out, { duration: 0.7, volume: 0.3, filter: "bandpass", from: 300, to: 900, q: 1.2, attack: 0.06, delay: 0.05 });
+    for (let index = 0; index < 5; index += 1) {
+      noise(out, { duration: 0.05, volume: 0.15, filter: "bandpass", from: jitter(1400, 0.4), q: 3, delay: 0.25 + index * 0.09 });
+    }
+  },
   explosion(out) {
     noise(out, { duration: 0.85, volume: 0.75, from: 2600, to: 70, attack: 0.004 });
     tone(out, { type: "sine", from: 110, to: 28, duration: 0.7, volume: 0.7 });
