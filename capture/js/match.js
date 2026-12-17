@@ -355,7 +355,7 @@ export function updateMatch(dt, playerControls) {
     updatePickups(dt);
     // Очки, точки, флаги, наёмники — наверху
     if (layer === SURFACE) {
-      updateLogJams(); // штабель брёвен (UPDATE.md, L2): раскатанные брёвна убирают по времени
+      updateLogJams(); // раскатанные брёвна убирают по времени (L2), поезда едут и закрывают переезд (P1)
       modeDef.update(dt);
     }
   });

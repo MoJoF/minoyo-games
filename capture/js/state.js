@@ -40,6 +40,7 @@ export const game = {
   reveal: null, // x, до которого появились полки appear (фаза 3: платформы появляются перед танком)
   runner: null, // «карманный» мир: платформа раннера { x — левый край, speed, w } (танки на ней — game.hold)
   fires: [], // огонь для красоты (UPDATE.md, U2: горящий дом): [{ x, y, r, until }] — урона нет
+  trains: [], // поезда (UPDATE.md, P1): [{ x, front, speed, cars, carLength, at, crossing }] — едут с севера на юг
   blizzard: null, // метель в ночном лесу (js/boiler.js): { power 0…1, wx, wy — куда дует, speed — снос, ед/с }
   pass: null, // перевал «Рождества» (js/pass.js): мир едет навстречу саням { dist — сколько проехали, speed }
   puzzle: null, // «карманный» мир: повороты четырёх секций головоломки (0…3, по 90°), 0 — на месте
@@ -128,6 +129,7 @@ export function resetGameState() {
     runner: null,
     blizzard: null,
     fires: [],
+    trains: [],
     pass: null,
     puzzle: null,
     gbSpin: false,

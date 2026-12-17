@@ -1853,6 +1853,89 @@ function drawBarricade(obstacle) {
 }
 
 // Огонь для красоты (UPDATE.md, U2): языки пламени дрожат, искры и дым поднимаются (без урона)
+// Поезд (UPDATE.md, P1): тепловоз впереди (на юг), за ним цистерны, крытые вагоны и полувагоны с рудой.
+// У гостя голова поезда между снимками едет сама (front + speed · время)
+const TRAIN_CARS = ["tank", "box", "ore", "box", "tank", "ore", "box", "ore"];
+function drawTrains() {
+  for (const train of game.trains) {
+    const front = train.front + train.speed * Math.max(0, game.elapsed - train.at);
+    const width = 56;
+    const x = train.x - width / 2;
+    for (let index = 0; index < train.cars; index += 1) {
+      const top = front - (index + 1) * train.carLength + 4;
+      const length = train.carLength - 8;
+      if (top > game.map.height + 20 || top + length < -20) continue;
+      ctx.fillStyle = "rgba(0,0,0,.3)";
+      ctx.fillRect(x + 5, top + 7, width, length);
+      // Сцепка с соседним вагоном
+      ctx.fillStyle = "#3a3f4b";
+      ctx.fillRect(train.x - 3, top - 8, 6, 9);
+      if (index === 0) {
+        // Тепловоз: тёмно-зелёный, жёлтая полоса, кабина спереди, фара
+        toonRect(x, top, width, length, 10, "#3f6b4f", 3);
+        ctx.fillStyle = "#ffd15f";
+        ctx.fillRect(x + 4, top + length * 0.55, width - 8, 7);
+        toonRect(x + 8, top + length - 30, width - 16, 22, 5, "#2c4c38", 2.5);
+        ctx.fillStyle = "#a9d8ff";
+        ctx.fillRect(x + 12, top + length - 26, width - 24, 8);
+        for (const vent of [0.18, 0.32]) {
+          ctx.fillStyle = "rgba(0,0,0,.35)";
+          ctx.fillRect(x + 12, top + length * vent, width - 24, 5);
+        }
+        const glow = ctx.createRadialGradient(train.x, top + length + 10, 2, train.x, top + length + 10, 60);
+        glow.addColorStop(0, "rgba(255,240,180,.55)");
+        glow.addColorStop(1, "rgba(255,240,180,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(train.x - 60, top + length - 50, 120, 120);
+        toonCircle(train.x, top + length - 3, 5, "#fff6c8", 2);
+        continue;
+      }
+      const kind = TRAIN_CARS[(index - 1) % TRAIN_CARS.length];
+      if (kind === "tank") {
+        // Цистерна: серый цилиндр с люком и красной полосой «огнеопасно»
+        toonRect(x + 4, top, width - 8, length, (width - 8) / 2, "#9aa3ad", 3);
+        ctx.fillStyle = "rgba(255,255,255,.3)";
+        ctx.fillRect(x + 12, top + 10, 6, length - 20);
+        ctx.fillStyle = "#c8402f";
+        ctx.fillRect(x + 4, top + length / 2 - 4, width - 8, 8);
+        toonCircle(train.x, top + length * 0.3, 7, "#6c7580", 2);
+      } else if (kind === "ore") {
+        // Полувагон с рудой: борта и горка камней
+        toonRect(x, top, width, length, 5, "#7a5236", 3);
+        ctx.fillStyle = "#5b3d28";
+        ctx.fillRect(x + 6, top + 6, width - 12, length - 12);
+        for (let stone = 0; stone < 9; stone += 1) {
+          const sx = x + 12 + ((stone * 17) % (width - 24));
+          const sy = top + 12 + ((stone * 29) % (length - 24));
+          toonCircle(sx, sy, 6 + (stone % 3), stone % 2 ? "#b87a4b" : "#9a6a45", 1.5);
+        }
+      } else {
+        // Крытый вагон: коричневый, крыша с рёбрами, раздвижная дверь
+        toonRect(x, top, width, length, 6, "#9c5a3a", 3);
+        ctx.strokeStyle = "rgba(60,30,18,.5)";
+        ctx.lineWidth = 2;
+        for (let rib = 12; rib < length - 6; rib += 14) {
+          ctx.beginPath();
+          ctx.moveTo(x + 4, top + rib);
+          ctx.lineTo(x + width - 4, top + rib);
+          ctx.stroke();
+        }
+      }
+    }
+    // Пыль из-под колёс — за тепловозом по обе стороны
+    for (let puff = 0; puff < 6; puff += 1) {
+      const t = (game.elapsed * 3 + puff / 6) % 1;
+      const py = front - 30 - t * train.cars * train.carLength * 0.5;
+      ctx.fillStyle = "rgba(214,180,130," + (0.35 * (1 - t)).toFixed(2) + ")";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(train.x + side * (width / 2 + 8 + t * 20), py, 8 + t * 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+}
+
 function drawFires() {
   const time = game.elapsed;
   for (const fire of game.fires) {
@@ -2461,6 +2544,8 @@ function drawWalls(camera) {
       drawLogJam(obstacle);
       continue;
     }
+    // Переезд под поездом (P1): препятствие невидимое — сам состав рисует drawTrains
+    if (obstacle.kind === "trainBlock") continue;
     if (obstacle.kind === "crate") {
       if (game.map.theme.style === "sim") drawHoloCrate(ctx, obstacle, game.elapsed, (obstacle.health ?? COVER_MAX_HEALTH) / COVER_MAX_HEALTH);
       else drawBreakable(obstacle, drawCrate);
@@ -6141,6 +6226,7 @@ function drawWorld(camera, shakeX, shakeY) {
     drawTrees(trees);
     ctx.restore();
   } else drawTrees(game.map.secretTrees && !under ? [...trees, ...visibleSecretTrees(camera)] : trees);
+  if (game.trains.length) drawTrains();
   if (game.fires.length) drawFires();
   drawSmoke();
   for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);

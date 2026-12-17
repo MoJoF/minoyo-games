@@ -726,7 +726,7 @@ export function rollLogs(pile, attacker) {
   const jam = dx
     ? { x: Math.min(startX, endX), y: cy - half, w: span, h: LOG_ROLL.band }
     : { x: cx - half, y: Math.min(startY, endY), w: LOG_ROLL.band, h: span };
-  Object.assign(jam, { kind: "logJam", id: "jam-" + pile.id, dx, dy, rolledAt: game.elapsed, until: game.elapsed + time });
+  Object.assign(jam, { kind: "logJam", temp: true, id: "jam-" + pile.id, dx, dy, rolledAt: game.elapsed, until: game.elapsed + time });
   const owner = attacker && attacker.team === 0 && game.actors.includes(attacker) ? attacker : null;
   for (const actor of game.actors) {
     if (!actor.alive || airborne(actor)) continue;
@@ -754,6 +754,59 @@ export function updateLogJams() {
     removeObstacle(jam);
     sparks(jam.x + jam.w / 2, jam.y + jam.h / 2, "#8a5a2e", 12, 200);
   }
+  updateTrains();
+}
+
+// Всех, кто попал в прямоугольник (брёвна, поезд), — к ближнему длинному краю; врагам ещё и урон
+function clearStrip(rect, alongX, damage, owner, push) {
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  for (const actor of game.actors) {
+    if (!actor.alive || airborne(actor)) continue;
+    const r = actor.radius || 18;
+    if (actor.x < rect.x - r || actor.x > rect.x + rect.w + r || actor.y < rect.y - r || actor.y > rect.y + rect.h + r) continue;
+    if (actor.team !== 0 && damage) damageActor(actor, damage, owner, push, 0);
+    if (actor.immovable) continue;
+    if (alongX) actor.y = actor.y < cy ? rect.y - r - 2 : rect.y + rect.h + r + 2;
+    else actor.x = actor.x < cx ? rect.x - r - 2 : rect.x + rect.w + r + 2;
+  }
+}
+
+// Поезд (UPDATE.md, P1): состав из cars вагонов по carLength пикс. идёт по путям x с севера на юг со скоростью
+// speed. Пока он на переезде (crossing { y1, y2 }), там стоит препятствие trainBlock: ни проехать, ни прострелить.
+// Кто стоял на путях, когда состав подошёл, — выталкивает в сторону (врагам 4 урона). В конце — уходит за край карты.
+export const TRAIN = { width: 56, damage: 4 };
+export function startTrain({ x, speed = 200, cars = 7, carLength = 100, crossing }) {
+  const train = { id: "train-" + game.elapsed.toFixed(2), x, front: 0, speed, cars, carLength, at: game.elapsed, crossing };
+  game.trains.push(train);
+  playSound("trainHorn", { x, y: crossing ? crossing.y1 : 0 });
+  return train;
+}
+
+function updateTrains() {
+  if (!game.trains.length) return;
+  for (const train of game.trains) {
+    train.front += train.speed * (game.elapsed - train.at);
+    train.at = game.elapsed;
+    const tail = train.front - train.cars * train.carLength;
+    const crossing = train.crossing;
+    if (!crossing) continue;
+    const blockId = train.id + "-block";
+    const block = game.obstacles.find((obstacle) => obstacle.id === blockId);
+    const onCrossing = train.front >= crossing.y1 && tail <= crossing.y2;
+    if (onCrossing && !block) {
+      const rect = { x: train.x - TRAIN.width / 2, y: crossing.y1, w: TRAIN.width, h: crossing.y2 - crossing.y1 };
+      clearStrip(rect, false, TRAIN.damage, null, { x: 0, y: 1 });
+      game.obstacles.push({ ...rect, kind: "trainBlock", temp: true, until: Infinity, id: blockId });
+      game.obstacleVersion += 1;
+      playSound("trainPass", { x: train.x, y: (crossing.y1 + crossing.y2) / 2 });
+      shakeScreen(3, { x: train.x, y: crossing.y1 });
+    } else if (!onCrossing && block) {
+      removeObstacle(block);
+    }
+  }
+  const height = game.map ? game.map.height : 0;
+  game.trains = game.trains.filter((train) => train.front - train.cars * train.carLength < height + 40);
 }
 
 // Миномётная мина упала.

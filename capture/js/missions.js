@@ -292,13 +292,15 @@ function cliffParts(cliff) {
 
 function desertMap(spec) {
   const {
-    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
+    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers: plainCovers = [],
     rocks = [], palms = [], pickups = [], points = [], density = 0.16, spacing = 120
   } = spec;
   const roads = (spec.roads || []).map((road, index) => ({ kind: "sand", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
   const rivers = (spec.rivers || []).map((river, index) => ({ ...river, oasis: true, seed: seed * 17 + index * 5, path: smoothPath(river.path, 16) }));
   const cliffs = (spec.cliffs || []).map((cliff, index) => ({ ...cliff, seed: seed * 13 + index * 3, path: smoothPath(cliff.path, 18) }));
   const random = makeRandom(seed);
+  // Бочки с топливом и штабели (UPDATE.md, U1/L2) — как в лесу
+  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...barrelCovers(spec.barrels), ...logPileCovers(spec.logPiles)];
   const solids = [...walls, ...houses, ...covers, ...rocks];
   const parts = rivers.map(riverParts);
   const palmTrees = palms.map((palm, index) => {
@@ -349,7 +351,7 @@ function desertMap(spec) {
       ...palmTrees,
       ...cacti
     ],
-    covers: covers.map((cover) => ({ kind: "crate", ...cover })),
+    covers,
     pickups,
     points,
     roads,
@@ -1036,7 +1038,9 @@ const dustyRoad = {
     ],
     roads: [
       { width: 150, path: [p(0, 1200), p(700, 1150), p(1300, 1240), p(1950, 1200), p(2600, 1160), p(3300, 1240), p(4200, 1200)] },
-      { width: 120, kind: "sand", path: [p(2600, 1160), p(2680, 600), p(2600, 0)] }
+      { width: 120, kind: "sand", path: [p(2600, 1160), p(2680, 600), p(2600, 0)] },
+      // Железная дорога через Сухой Ключ (UPDATE.md, P1): с севера на юг сразу за воротами каньона
+      { width: 90, kind: "rail", path: [p(2240, 0), p(2240, 2400)] }
     ],
     cliffs: [
       { width: 240, path: [p(1450, 0), p(1700, 450), p(1950, 880)] },
@@ -1061,6 +1065,8 @@ const dustyRoad = {
       { x: 3300, y: 1100, w: 60, h: 24 }, { x: 3300, y: 1320, w: 60, h: 24 }, { x: 3450, y: 1210, w: 24, h: 60 }
     ],
     rocks: [{ x: 700, y: 800, w: 90, h: 70 }, { x: 1300, y: 1650, w: 80, h: 90 }, { x: 3150, y: 700, w: 100, h: 80 }],
+    // Склад горючего у блокпоста (UPDATE.md, P3): последняя волна пойдёт мимо этих бочек
+    barrels: [p(3985, 1135), p(4008, 1152), p(3985, 1268), p(4008, 1250)],
     pickups: [p(1000, 600), p(2650, 1900), p(3300, 1650), p(2000, 1200)]
   }),
   start: p(250, 1200),
@@ -1076,28 +1082,39 @@ const dustyRoad = {
       e("scout", 1150, 1150, "guard", 500), e("trooper", 1200, 1200, "guard", 500)
     ] },
     // Ворота каньона
-    { at: 0, enemies: [e("turret", 2090, 1060), e("turret", 2090, 1340), e("trooper", 2000, 1200, "guard", 450)] },
+    { at: 0, tag: "gate", enemies: [e("turret", 2090, 1060), e("turret", 2090, 1340), e("trooper", 2000, 1200, "guard", 450)] },
     { zone: { x: 1550, y: 1200, r: 220 }, from: CAST.soyka, text: TEXT["desert-1"]["waves[2].text"], enemies: [
       e("scout", 1250, 500, "hunt"), e("scout", 1320, 560, "hunt")
     ] },
+    // Поезд (UPDATE.md, P1): ворота каньона взяты — гудок, с севера идёт состав и ~7 с закрывает переезд
+    { cleared: "gate", delay: 1.5, from: CAST.soyka, text: TEXT["desert-1"]["waves[3].text"], enemies: [],
+      fx: [{ train: { x: 2240, speed: 200, cars: 7, crossing: { y1: 800, y2: 1600 } } }, { look: { x: 2240, y: 820, r: 240, time: 4.5 } }] },
     // Станция
     { at: 0, enemies: [
       e("trooper", 2450, 1120, "guard", 450), e("trooper", 2700, 1260, "guard", 450), e("scout", 2600, 1080, "guard", 450),
       e("shotgun", 2560, 1250, "guard", 300), e("howitzer", 2640, 820)
     ] },
     { zone: { x: 2200, y: 1200, r: 200 }, checkpoint: p(2000, 1200), from: CAST.gaika,
-      text: TEXT["desert-1"]["waves[4].text"], enemies: [] },
-    { zone: { x: 2600, y: 1180, r: 220 }, delay: 5, from: CAST.bor, text: TEXT["desert-1"]["waves[5].text"], enemies: [
+      text: TEXT["desert-1"]["waves[5].text"], enemies: [] },
+    // Подмога по северной песчаной дороге (P3): камера на 2 с показывает пыль над дорогой
+    { zone: { x: 2600, y: 1180, r: 220 }, delay: 5, from: CAST.soyka, text: TEXT["desert-1"]["waves[6].text"],
+      fx: [{ look: { x: 2620, y: 380, r: 220, time: 2 } }], enemies: [
       e("trooper", 2560, 120, "hunt"), e("trooper", 2640, 180, "hunt"), e("scout", 2600, 240, "hunt"), e("torcher", 2520, 200, "hunt")
     ] },
+    // Буря-помощник (UPDATE.md, P2): на подъезде к блокпосту — песчаная буря на 22 с: враги и турели видят только
+    // ближних, блокпост проще обойти. Через 2 с после «Песчаная буря!» — подсказка Сойки
+    { zone: { x: 2950, y: 1210, r: 230 }, enemies: [], fx: [{ storm: { time: 22 } }] },
+    { zone: { x: 2950, y: 1210, r: 230 }, delay: 2, from: CAST.soyka, text: TEXT["desert-1"]["waves[8].text"], enemies: [] },
     // Блокпост
     { at: 0, enemies: [
       e("turret", 3620, 990), e("turret", 3620, 1440),
       e("heavy", 3750, 1200, "guard", 500), e("trooper", 3700, 1080, "guard", 500),
       e("trooper", 3700, 1330, "guard", 500), e("sniper", 3950, 1200, "guard", 560), e("howitzer", 4060, 1060)
     ] },
-    { zone: { x: 3200, y: 1220, r: 220 }, checkpoint: p(2800, 1200), from: CAST.bor, text: TEXT["desert-1"]["waves[7].text"], enemies: [] },
-    { afterClear: true, delay: 2, text: TEXT["desert-1"]["waves[8].text"], enemies: [
+    { zone: { x: 3200, y: 1220, r: 220 }, checkpoint: p(2800, 1200), from: CAST.bor, text: TEXT["desert-1"]["waves[10].text"], enemies: [] },
+    // Последние — по тракту с востока, мимо склада горючего (P3)
+    { afterClear: true, delay: 2, from: CAST.soyka, text: TEXT["desert-1"]["waves[11].text"],
+      fx: [{ look: { x: 4040, y: 1200, r: 220, time: 2 } }], enemies: [
       e("heavy", 4100, 1150, "hunt"), e("trooper", 4100, 1270, "hunt"), e("torcher", 4050, 1100, "hunt"), e("ricochet", 4050, 1300, "hunt")
     ] }
   ]

@@ -407,10 +407,13 @@ function buildCold() {
     fz: game.actors.filter((actor) => actor.frozen > 0).map((actor) => [actor.netId, round2(actor.frozen)]),
     // Огонь для красоты (горящий дом, UPDATE.md, U2) [x, y, r]
     fi: game.fires.map((fire) => [round(fire.x), round(fire.y), fire.r]),
-    // Раскатанные брёвна (UPDATE.md, L2): [id, x, y, w, h, dx, dy, сколько ещё лежат]
-    lj: game.obstacles.filter((obstacle) => obstacle.kind === "logJam").map((jam) => [
-      jam.id, round(jam.x), round(jam.y), round(jam.w), round(jam.h), jam.dx, jam.dy, round2(jam.until - game.elapsed)
+    // Временные препятствия: раскатанные брёвна (L2) и поезд на переезде (P1) — [id, x, y, w, h, dx, dy, сколько ещё, вид]
+    lj: game.obstacles.filter((obstacle) => obstacle.temp).map((jam) => [
+      jam.id, round(jam.x), round(jam.y), round(jam.w), round(jam.h), jam.dx || 0, jam.dy || 0,
+      Number.isFinite(jam.until) ? round2(jam.until - game.elapsed) : -1, jam.kind
     ]),
+    // Поезда (UPDATE.md, P1): [id, x, голова, скорость, вагонов, длина вагона]
+    tr: game.trains.map((train) => [train.id, round(train.x), round(train.front), train.speed, train.cars, train.carLength]),
     // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
     gv: game.gravityDir === -1 || game.gravityWarn > 0 ? [game.gravityDir, round2(game.gravityWarn)] : null,
     pst: game.pistonStarts.length ? game.pistonStarts.map((start) => (start == null ? null : round2(start))) : null,
@@ -867,6 +870,7 @@ function applyCold(cold) {
   for (const actor of game.actors) actor.stunned = stunned.has(actor.netId);
   game.fires = (cold.fi || []).map(([x, y, r]) => ({ x, y, r, until: Infinity }));
   applyLogJams(cold.lj || []);
+  game.trains = (cold.tr || []).map(([id, x, front, speed, cars, carLength]) => ({ id, x, front, speed, cars, carLength, at: game.elapsed }));
   const frozen = new Map(cold.fz || []);
   for (const actor of game.actors) actor.frozen = frozen.get(actor.netId) || 0;
   [game.gravityDir, game.gravityWarn] = cold.gv || [1, 0];
@@ -1424,19 +1428,20 @@ export function sendHello(hull, weapon, module) {
   net.sendData({ hello: { hull, weapon, module, locals } });
 }
 
-// Раскатанные брёвна у гостя — как у хоста: новые появляются (и катятся), убранные исчезают
+// Временные препятствия у гостя — как у хоста: новые появляются (брёвна катятся), убранные исчезают
 function applyLogJams(list) {
   const ids = new Set(list.map((jam) => jam[0]));
   const before = game.obstacles.length;
-  game.obstacles = game.obstacles.filter((obstacle) => obstacle.kind !== "logJam" || ids.has(obstacle.id));
+  game.obstacles = game.obstacles.filter((obstacle) => !obstacle.temp || ids.has(obstacle.id));
   let changed = game.obstacles.length !== before;
-  for (const [id, x, y, w, h, dx, dy, left] of list) {
+  for (const [id, x, y, w, h, dx, dy, left, kind] of list) {
+    const until = left < 0 ? Infinity : game.elapsed + left;
     const jam = game.obstacles.find((obstacle) => obstacle.id === id);
     if (jam) {
-      jam.until = game.elapsed + left;
+      jam.until = until;
       continue;
     }
-    game.obstacles.push({ kind: "logJam", id, x, y, w, h, dx, dy, rolledAt: game.elapsed, until: game.elapsed + left });
+    game.obstacles.push({ kind: kind || "logJam", temp: true, id, x, y, w, h, dx, dy, rolledAt: game.elapsed, until });
     changed = true;
   }
   if (changed) game.obstacleVersion += 1;

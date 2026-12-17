@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { createPickups, damageActor, fuelBlast, spawnBullet, spawnShell } from "./combat.js";
+import { createPickups, damageActor, fuelBlast, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -812,7 +812,10 @@ function updateWaves(dt, mission) {
 //          отнимается: отряд остаётся в кадре);
 //          { out: { x, y, r } } — гасит огонь в круге (пожар потушили, U3: Берёзовка);
 //          { truck: { route: [{ x, y }, …], speed, label } } — свой грузовик проезжает по маршруту и исчезает в конце
-//          (L3: Гайка увозит груз со «Лесопилки»). Неуязвим и на бой не влияет — просто видно, что дело идёт.
+//          (L3: Гайка увозит груз со «Лесопилки»). Неуязвим и на бой не влияет — просто видно, что дело идёт;
+//          { train: { x, speed, cars, crossing: { y1, y2 } } } — поезд по путям x с севера на юг, на переезде
+//          перекрывает дорогу (P1: станция Сухой Ключ, startTrain в js/combat.js);
+//          { storm: { time } } — буря (песчаная, метель или дым — по миру) на time секунд (P2: у блокпоста).
 function runWaveFx(wave, mission) {
   if (wave.emit) mission.events.add(wave.emit);
   for (const fx of wave.fx || []) {
@@ -835,6 +838,9 @@ function runWaveFx(wave, mission) {
       mission.lookUntil = mission.time + time;
     }
     if (fx.truck) spawnCargoTruck(fx.truck, mission);
+    if (fx.train) startTrain(fx.train);
+    // Буря по событию (P2): как у босса «Метель» — mission.blizzardUntil, дальше её ведёт updateStorm
+    if (fx.storm) mission.blizzardUntil = Math.max(mission.blizzardUntil || 0, mission.time + (fx.storm.time || 20));
     if (fx.out) {
       const { x, y, r = 80 } = fx.out;
       game.fires = game.fires.filter((fire) => Math.hypot(fire.x - x, fire.y - y) > r);

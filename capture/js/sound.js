@@ -453,6 +453,21 @@ const SOUNDS = {
     }
   },
   // Бочка с топливом или цистерна (UPDATE.md, U1): глухой удар, огненный «вух» и треск
+  // Гудок поезда (UPDATE.md, P1): два долгих аккорда, как у тепловоза
+  trainHorn(out) {
+    for (const [delay, length] of [[0, 0.7], [0.9, 1.1]]) {
+      for (const freq of [311, 370, 466]) tone(out, { type: "sawtooth", from: freq, duration: length, volume: 0.05, attack: 0.04, delay });
+    }
+  },
+  // Поезд на переезде: тяжёлый гул и стук колёс на стыках
+  trainPass(out) {
+    noise(out, { duration: 2.4, volume: 0.35, from: 260, to: 140, attack: 0.3 });
+    tone(out, { type: "sine", from: 48, to: 42, duration: 2.4, volume: 0.4, attack: 0.3 });
+    for (let index = 0; index < 8; index += 1) {
+      noise(out, { duration: 0.05, volume: 0.25, filter: "bandpass", from: jitter(900, 0.2), q: 3, delay: 0.2 + index * 0.27 });
+      noise(out, { duration: 0.05, volume: 0.2, filter: "bandpass", from: jitter(800, 0.2), q: 3, delay: 0.29 + index * 0.27 });
+    }
+  },
   // Штабель брёвен раскатился (UPDATE.md, L2): треск крепления, глухой гул катящихся брёвен, стук о землю
   logRoll(out) {
     noise(out, { duration: 0.12, volume: 0.5, filter: "bandpass", from: 2200, q: 2 });
