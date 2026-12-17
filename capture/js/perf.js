@@ -8,7 +8,8 @@
 // страницы, ожидание видеокарты, чужие таймеры. Провал — кадр дольше 25 мс и в 1.8 раза дольше обычного.
 // Если браузер умеет long-animation-frame (Chrome), к провалу прикладываются чужие скрипты этого кадра.
 // Флажки «выключить» на панели убирают тяжёлые для видеокарты слои (ночь, огоньки, гирлянды, эффекты, свечение
-// shadowBlur, мини-карту, землю — картинку всей карты, стены и укрытия): пропали провалы с каким-то флажком — виноват этот слой. Время видеокарты из страницы не
+// shadowBlur, мини-карту, землю — картинку всей карты, стены и укрытия, пунктирное кольцо замедления у задетых Шокером,
+// тряску экрана, танки с лучами и снарядами): пропали провалы с каким-то флажком — виноват этот слой. Время видеокарты из страницы не
 // измерить, поэтому так. Выключенное записывается в каждый провал (off).
 import { game } from "./state.js";
 import { TEXT } from "./texts.js";
@@ -18,7 +19,7 @@ export const perf = { on: new URLSearchParams(location.search).get("debug") === 
 
 const HISTORY = 300; // кадров на графике (~5 с)
 const MAX_SPIKES = 40;
-const OFF = ["night", "bulbs", "garlands", "effects", "shadows", "minimap", "ground", "walls"];
+const OFF = ["night", "bulbs", "garlands", "effects", "shadows", "minimap", "ground", "walls", "rings", "shake", "units"];
 const off = new Set();
 const counts = {}; // за кадр: сколько источников света во тьме, огоньков (render.js, perfCount)
 const PARTS = ["update", "misc", "ground", "walls", "units", "canopy", "effects", "night", "bulbs", "labels"];
@@ -112,11 +113,7 @@ function recordSpike(frame, timestamp) {
     scripts: [],
     off: [...off],
     sound: isSoundEnabled(), // звук включён (кнопка «Звук», M) — проверить, не он ли даёт провалы
-    counts: {
-      lights: counts.lights || 0, bulbs: counts.bulbs || 0,
-      actors: game.actors.length, bullets: game.bullets.length, effects: game.effects.length, obstacles: game.obstacles.length,
-      fires: game.fires.length, debris: (game.debris || []).length
-    }
+    counts: objectCounts()
   });
   if (spikes.length > MAX_SPIKES) spikes.shift();
 }
@@ -212,6 +209,17 @@ function pairsOf(list) {
   return result;
 }
 
+// Сколько чего в бою сейчас (и сколько на экране — счётчики из render.js)
+function objectCounts() {
+  return {
+    actors: game.actors.length, actorsShown: counts.actorsShown || 0,
+    bullets: game.bullets.length, beams: (game.beams || []).length, effects: game.effects.length,
+    obstacles: game.obstacles.length, obstaclesShown: counts.obstaclesShown || 0,
+    lights: counts.lights || 0, bulbs: counts.bulbs || 0,
+    fires: game.fires.length, debris: (game.debris || []).length, pickups: (game.pickups || []).length
+  };
+}
+
 function drawPanel() {
   const g = graph.getContext("2d");
   g.clearRect(0, 0, graph.width, graph.height);
@@ -235,6 +243,7 @@ function drawPanel() {
     TEXT.perf.js(round(median(js)), round(Math.max(0, ...js))),
     // Части кадра — по две в строке, чтобы панель влезала на невысокое поле
     ...pairsOf(Object.entries(averages()).map(([part, ms]) => (TEXT.perf.parts[part] + " " + ms).padEnd(25))).map((pair) => " " + pair.join("").trimEnd()),
+    TEXT.perf.objects(objectCounts()),
     TEXT.perf.spikes(spikes.length, spikePeriod()),
     TEXT.perf.recent(spikes.filter((spike) => spike.ts >= recentFrom).length, Math.round((performance.now() - recentFrom) / 1000)),
     ...spikes.slice(-3).reverse().map((spike) => TEXT.perf.spike(spike.at, spike.gap, spike.js, spike.outside,
@@ -256,6 +265,7 @@ export function perfReport() {
     jsMedian: round(median(frames.map((frame) => frame.js))),
     parts: averages(),
     period: spikePeriod(),
+    objects: objectCounts(), // сколько объектов в момент копирования отчёта
     spikes
   };
 }

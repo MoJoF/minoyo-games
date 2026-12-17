@@ -28,7 +28,7 @@ import { isViewer, playerColor, viewers } from "./couch.js";
 import { connectedPads, padLabel, padState } from "./gamepad.js";
 import { controlsDevice } from "./input.js";
 import { TEXT } from "./texts.js";
-import { perfCount, perfMark, perfOff } from "./perf.js";
+import { perf, perfCount, perfMark, perfOff } from "./perf.js";
 import { STRIKE_RADIUS, strikeAim } from "./support.js";
 import { drawPassBackdrop, drawPassFoe, drawPassFront, drawSleds, drawSnow } from "./render-pass.js";
 import { PASS_KINDS, tunnelAt } from "./pass.js";
@@ -2564,8 +2564,10 @@ function drawWalls(camera) {
   const right = camera.x + camera.width + margin;
   const bottom = camera.y + camera.height + margin;
   const trees = [];
+  let shown = 0; // сколько препятствий на экране — для счётчика кадров (?debug=perf)
   for (const obstacle of game.obstacles) {
     if (obstacle.x > right || obstacle.y > bottom || obstacle.x + obstacle.w < left || obstacle.y + obstacle.h < top) continue;
+    shown += 1;
     if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff" || obstacle.kind === "void" || obstacle.kind === "caveRock" || obstacle.kind === "passBed") continue; // насыпь перевала рисует render-pass.js
     if (obstacle.kind === "cactus") {
       drawCactus(obstacle);
@@ -2714,6 +2716,7 @@ function drawWalls(camera) {
       ctx.restore();
     }
   }
+  perfCount("obstaclesShown", shown);
   return trees;
 }
 
@@ -3346,8 +3349,8 @@ function drawActorBody(actor) {
     ctx.arc(0, 0, 32, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (actor.slowTimer > 0) {
-    // Замедлен теслой — голубое кольцо с искрами
+  if (actor.slowTimer > 0 && !perfOff("rings")) {
+    // Замедлен теслой — голубое кольцо с искрами (perfOff — выключено флажком счётчика кадров ?debug=perf)
     ctx.save();
     ctx.globalAlpha = Math.min(1, actor.slowTimer * 2) * 0.8;
     ctx.strokeStyle = "#8fe6ff";
@@ -6212,8 +6215,10 @@ function drawFrame() {
     return;
   }
   const camera = cameraView();
-  const shakeX = (Math.random() * 2 - 1) * game.shake;
-  const shakeY = (Math.random() * 2 - 1) * game.shake;
+  // Тряску можно выключить флажком счётчика кадров (?debug=perf)
+  const shake = perfOff("shake") ? 0 : game.shake;
+  const shakeX = (Math.random() * 2 - 1) * shake;
+  const shakeY = (Math.random() * 2 - 1) * shake;
   const pixel = drawWorld(camera, shakeX, shakeY);
   drawHud(camera, pixel);
 }
@@ -6328,14 +6333,15 @@ function drawWorld(camera, shakeX, shakeY) {
   for (const flag of game.flags) {
     if (flag.state !== "carried" && !under) drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
   }
-  drawBeams();
+  const hideUnits = perfOff("units"); // танки, лучи и снаряды выключены флажком счётчика кадров (?debug=perf)
+  if (!hideUnits) drawBeams();
   for (const actor of game.actors) {
     if (actor.alive) drawLaserSight(actor);
   }
   for (const actor of viewers()) drawMortarRange(actor);
   drawMines();
   drawGadgets();
-  drawBullets();
+  if (!hideUnits) drawBullets();
   if (!under) {
     drawGuardian();
     drawDiamond();
@@ -6345,7 +6351,8 @@ function drawWorld(camera, shakeX, shakeY) {
   // Дроны и «Метель» летают — их рисуем поверх крон
   const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
   drawCouchRings();
-  for (const actor of game.actors) if (!flying(actor) && actorOnView(actor)) drawActor(actor);
+  if (!hideUnits) for (const actor of game.actors) if (!flying(actor) && actorOnView(actor)) drawActor(actor);
+  if (perf.on) perfCount("actorsShown", game.actors.filter(actorOnView).length);
   drawDecoys();
   // Плиты прессов опускаются на танки — поверх них
   if (game.map.presses) drawPresses(ctx, game.map, camera, factoryClock());
@@ -6371,7 +6378,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.trains.length) drawTrains();
   if (game.fires.length) drawFires();
   drawSmoke();
-  for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
+  if (!hideUnits) for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
   perfMark("canopy");
   if (!perfOff("effects")) drawEffects();
   if (game.map.pass) {
