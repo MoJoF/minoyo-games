@@ -42,6 +42,7 @@ export const game = {
   fires: [], // огонь для красоты (UPDATE.md, U2: горящий дом): [{ x, y, r, until }] — урона нет
   treeLitAt: null, // когда зажглась ёлка на победе «Ярмарки» (Y3; render.js — свет и гирлянда)
   trains: [], // поезда (UPDATE.md, P1): [{ x, front, speed, cars, carLength, at, crossing }] — едут с севера на юг
+  deer: [], // олени («Санный путь», C2): стада [{ id, x0, y0, x1, y1, at, time, count }] — бегут через дорогу, не мешают
   blizzard: null, // метель в ночном лесу (js/boiler.js): { power 0…1, wx, wy — куда дует, speed — снос, ед/с }
   pass: null, // перевал «Рождества» (js/pass.js): мир едет навстречу саням { dist — сколько проехали, speed }
   puzzle: null, // «карманный» мир: повороты четырёх секций головоломки (0…3, по 90°), 0 — на месте
@@ -132,6 +133,7 @@ export function resetGameState() {
     fires: [],
     treeLitAt: null,
     trains: [],
+    deer: [],
     pass: null,
     puzzle: null,
     gbSpin: false,

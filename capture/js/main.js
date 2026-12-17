@@ -12,9 +12,10 @@ import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled, u
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
-  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog, galleryBack
+  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog, galleryBack, menuShoulder
 } from "./ui.js";
 import { startDemo, updateDemo } from "./demo.js";
+import { artOpen, artStep, closeArt } from "./gallery.js";
 import { updateEffects } from "./effects.js";
 import * as net from "./net.js";
 import * as netplay from "./netplay.js";
@@ -333,6 +334,7 @@ bindGamepad({
   // Меню открыто (в том числе пауза и итоги) — стик водит фокус по кнопкам.
   inMenu: () => Boolean(overlayState()) && !cutscenePlaying(),
   onPause: () => {
+    if (cutscenePlaying()) return; // идёт диалог: A — дальше, B — пропустить; окно миссии под ним не трогаем
     if (game.phase === "running" || game.phase === "paused") togglePause();
     else if (overlayState() === "mission-story") closeMissionStory();
   },
@@ -356,7 +358,21 @@ bindGamepad({
   },
   onPadKind: () => renderPadHints(),
   // Меню ждёт геймпад нового игрока у экрана — A на свободном геймпаде отдаёт его.
-  onPadA: (index) => overlayState() === "menu" && claimPad(index)
+  onPadA: (index) => {
+    // Открыт арт галереи: A закрывает его, как Enter
+    if (artOpen()) return closeArt();
+    return overlayState() === "menu" && claimPad(index);
+  },
+  // Просмотр арта: влево/вправо — соседний арт; вверх/вниз ничего не делают (фокус под картинкой не бегает)
+  onMenuStep: (dx) => {
+    if (!artOpen()) return false;
+    if (dx) artStep(dx);
+    return true;
+  },
+  onShoulder: (step) => {
+    if (artOpen()) artStep(step);
+    else menuShoulder(step);
+  }
 });
 
 // Игроки у экрана изменились: меню перерисовать, хосту комнаты — новое снаряжение.

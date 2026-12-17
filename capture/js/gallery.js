@@ -25,6 +25,7 @@ export const ART_TITLES = {
   "winter-4": TEXT["winter-4"].artTitle,
   "winter-5": TEXT["winter-5"].artTitle,
   "winter-6": TEXT["winter-6"].artTitle,
+  "winter-7": TEXT["winter-7"].artTitle,
   "factory-1": TEXT["factory-1"].artTitle,
   "factory-2": TEXT["factory-2"].artTitle,
   "factory-3": TEXT["factory-3"].artTitle,
@@ -115,7 +116,7 @@ function galleryTile(mission, unlocked) {
   return tile;
 }
 
-// --- Просмотр арта во весь экран: клик, Esc или B на геймпаде — закрыть ---
+// --- Просмотр арта во весь экран: клик, Esc или B на геймпаде — закрыть; ← → (стрелки, крестовина, стик) — соседний арт ---
 let viewer = null;
 
 function openArt(mission, title) {
@@ -152,12 +153,34 @@ function openArt(mission, title) {
       event.preventDefault();
       event.stopPropagation();
       closeArt();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      event.stopPropagation();
+      artStep(event.key === "ArrowLeft" ? -1 : 1);
     }
   };
   window.addEventListener("keydown", key, true);
   viewer = { root, key, focus: document.activeElement };
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add("visible"));
+}
+
+export function artOpen() {
+  return Boolean(viewer);
+}
+
+// Соседний открытый арт (по кругу): закрыть этот и открыть следующую плитку — фокус встаёт на неё,
+// и после закрытия просмотра геймпад окажется на последнем просмотренном арте.
+export function artStep(step) {
+  if (!viewer) return;
+  const tiles = [...document.querySelectorAll(".gallery-tile:not(.locked):not(.missing)")];
+  if (tiles.length < 2) return;
+  const index = tiles.indexOf(viewer.focus);
+  const next = tiles[(index + step + tiles.length) % tiles.length];
+  closeArt();
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: "nearest" });
+  next.click();
 }
 
 // true — арт был открыт и закрыт (для «Назад»: сначала закрыть просмотр, потом галерею).

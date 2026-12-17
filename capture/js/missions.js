@@ -2711,7 +2711,8 @@ const sleighPath = {
   storyAfter: TEXT["xmas-4"].storyAfter,
   lives: 4,
   star3: { type: "health", value: 0.5, label: TEXT["xmas-4"]["star3.label"] },
-  map: festiveMap({
+  // sleighs: сани вместо грузовика (C1, render.js → drawSleigh) — с полозьями, следом и бубенчиком
+  map: Object.assign(festiveMap({
     id: "xmas-4", label: TEXT["xmas-4"]["map.label"], width: 4400, height: 2600, seed: 331, density: 0.5,
     clear: [{ x: 200, y: 1300, r: 260 }, { x: 4150, y: 1250, r: 300 }, { x: 900, y: 400, r: 220 }, { x: 3400, y: 2250, r: 240 }, { x: 1500, y: 2100, r: 200 }],
     roads: [
@@ -2735,11 +2736,13 @@ const sleighPath = {
     ],
     snowmen: [{ x: 450, y: 1250 }, { x: 4200, y: 950 }],
     pickups: [p(1300, 1000), p(2400, 1250), p(3400, 1400), p(1800, 300)]
-  }),
+  }), { sleighs: true }),
   start: p(330, 1350),
   respawn: [p(330, 1350)],
   allies: [{ x: 420, y: 1450, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
-  objective: { type: "escort", route: sleighRoute, truck: { health: 60, speed: 68, label: TEXT["xmas-4"]["objective.truck.label"] }, nearDistance: 340, victory: TEXT["xmas-4"]["objective.victory"], lost: TEXT["xmas-4"]["objective.lost"] },
+  objective: { type: "escort", route: sleighRoute, truck: { health: 60, speed: 72, label: TEXT["xmas-4"]["objective.truck.label"] }, nearDistance: 340, victory: TEXT["xmas-4"]["objective.victory"], lost: TEXT["xmas-4"]["objective.lost"] },
+  // Сани в Ольховке (C4): ёлка хутора зажигается, над хутором салют; итоги — через 4 с
+  victoryFx: { delay: 4, fx: [{ lightTree: true }, { fireworks: { x: 4100, y: 1350, r: 360, time: 4.5 } }] },
   messages: [
     { at: 0.6, text: TEXT["xmas-4"]["messages[0].text"] },
     { at: 4.5, from: CAST.tikhon, text: TEXT["xmas-4"]["messages[1].text"] },
@@ -2748,12 +2751,22 @@ const sleighPath = {
   waves: [
     { at: 0, enemies: [e("trooper", 900, 1150, "guard", 420), e("snowman", 1050, 1400)] },
     { on: "route:2", text: TEXT["xmas-4"]["waves[1].text"], enemies: [e("shotgun", 1350, 800, "siege"), e("scout", 1500, 1200, "siege"), e("mortar", 1200, 600, "guard", 500)] },
-    { on: "route:3", from: CAST.tikhon, text: TEXT["xmas-4"]["waves[2].text"], enemies: [e("drone", 1900, 200), e("drone", 2050, 250), e("drone", 1700, 2300)] },
-    { on: "route:4", text: TEXT["xmas-4"]["waves[3].text"], enemies: [e("sniperIce", 2600, 900, "guard", 650), e("torcher", 2500, 1700, "siege"), e("trooper", 2700, 1650, "siege")] },
+    // Олени (UPDATE.md, C2): перед речкой стадо перебегает дорогу, сани 3 с стоят — передышка вместо дронов.
+    // Чтобы путь не стал дольше (C5), сани едут чуть быстрее, чем на «Ледяном озере»: 72 вместо 68
+    { on: "route:3", from: CAST.tikhon, text: TEXT["xmas-4"]["waves[2].text"], enemies: [],
+      fx: [{ deer: { from: p(1985, 640), to: p(2075, 1420), count: 5, time: 3.6 } }, { hold: { time: 3, chip: TEXT["xmas-4"]["hold.deer"] } }] },
+    // Лёд на речке (C3): сани выехали на лёд — хруст, скользят до берега; Гайка подгоняет
+    { on: "ice", from: CAST.gaika, text: TEXT["xmas-4"]["ice.text"], enemies: [] },
+    { on: "route:4", from: CAST.gaika, text: TEXT["xmas-4"]["waves[3].text"], enemies: [e("sniperIce", 2600, 900, "guard", 650), e("torcher", 2500, 1700, "siege"), e("trooper", 2700, 1650, "siege")] },
     { on: "route:5", from: CAST.bor, text: TEXT["xmas-4"]["waves[4].text"], enemies: [
       e("mortar", 3000, 2100, "guard", 500), e("heavy", 3200, 1550, "siege"), e("snowman", 3150, 1250)
     ] },
-    { on: "route:6", text: TEXT["xmas-4"]["waves[5].text"], enemies: [e("drone", 3400, 300), e("drone", 3550, 350), e("drone", 3500, 2500)] },
+    // Снеговики-турели (C4) вместо дронов: вылезают из снега у дороги перед санями
+    { on: "route:6", from: CAST.bor, text: TEXT["xmas-4"]["waves[5].text"], enemies: [{ ...e("snowman", 3650, 1230), emerge: true }, { ...e("snowman", 3560, 1460), emerge: true }],
+      fx: [{ snowPuff: [p(3650, 1230), p(3560, 1460)] }] },
+    // Заслон у хутора, а через 4 с дети Ольховки пускают салют — враги у хутора загляделись (C4)
+    { on: "route:7", delay: 4, from: CAST.gaika, text: TEXT["xmas-4"]["salute.text"], enemies: [],
+      fx: [{ fireworks: { x: 4150, y: 1150, r: 320, time: 5, stun: true, stunRadius: 650 } }] },
     { on: "route:7", from: CAST.tikhon, text: TEXT["xmas-4"]["waves[6].text"], enemies: [
       e("heavy", 4050, 1200, "siege"), e("tesla", 4150, 1100, "siege"), e("mortar", 4250, 800, "guard", 450), e("scout", 3900, 1900, "hunt")
     ] }

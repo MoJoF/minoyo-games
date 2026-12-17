@@ -1,6 +1,6 @@
 // --- ОТРИСОВКА ---
 // Мультяшный стиль: толстый тёмный контур, плоские яркие цвета, блик сверху.
-import { VIEW_AREA, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, GUARDIAN_HEALTH } from "./config.js";
+import { VIEW_AREA, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, DEER_STAGGER, GUARDIAN_HEALTH } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES, hiddenBySmoke } from "./modules.js";
@@ -13,7 +13,7 @@ import {
   drawPresses, drawSlagBlob, drawWorkshop, floorFall, paintConcrete
 } from "./render-factory.js";
 import { PAD_RADIUS } from "./teleports.js";
-import { HILL_TOP } from "./terrain.js";
+import { HILL_TOP, surfaceAt } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
 import { drawGbWorld, GB_SHADES } from "./render-gb.js";
 import { drawBigWave, drawFallBackdrop, drawFallPortal, drawHoverRings, drawMixedWalls, drawPipeFall } from "./render-fall.js";
@@ -2646,7 +2646,8 @@ function drawWalls(camera) {
       continue;
     }
     if (obstacle.kind === "xmasTree") {
-      drawBigTree(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, obstacle.w);
+      // Ёлка карты тоже зажигается на победе (C4: хутор Ольховка)
+      drawBigTree(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, obstacle.w, false, 0, treeLit());
       continue;
     }
     if (obstacle.kind === "tree") {
@@ -4269,8 +4270,295 @@ function drawFort(actor) {
   }
 }
 
+// Олени («Санный путь», C2): стадо бежит из (x0, y0) в (x1, y1) скачками, друг за другом через DEER_STAGGER с,
+// каждый чуть в стороне от общей линии. Сверху: бурое тело, светлое брюшко и хвостик, рога веточками, ноги в беге.
+// Последний — оленёнок, поменьше и без рогов. Позиция считается по времени — у гостя бегут так же
+const DEER_SIDE = [0, -34, 30, -14, 18, -40, 40];
+function drawDeer() {
+  for (const herd of game.deer) {
+    const dx = herd.x1 - herd.x0;
+    const dy = herd.y1 - herd.y0;
+    const length = Math.hypot(dx, dy) || 1;
+    const angle = Math.atan2(dy, dx);
+    for (let index = 0; index < herd.count; index += 1) {
+      const t = (game.elapsed - herd.at - index * DEER_STAGGER) / herd.time;
+      if (t <= 0 || t >= 1) continue;
+      const side = DEER_SIDE[index % DEER_SIDE.length];
+      const x = herd.x0 + dx * t - dy / length * side;
+      const y = herd.y0 + dy * t + dx / length * side;
+      const phase = (game.elapsed - herd.at) * 9 + index * 1.7;
+      const fawn = index === herd.count - 1 && herd.count > 2;
+      drawOneDeer(x, y, angle, phase, fawn ? 0.85 : 1.2, !fawn);
+      // Снег из-под копыт
+      ctx.fillStyle = "rgba(255,255,255,.55)";
+      for (let k = 1; k <= 3; k += 1) {
+        const back = 14 + k * 9;
+        const puff = 5 - k + Math.abs(Math.sin(phase + k)) * 3;
+        ctx.beginPath();
+        ctx.arc(x - Math.cos(angle) * back, y - Math.sin(angle) * back, puff, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawOneDeer(x, y, angle, phase, size, antlers) {
+  const hop = Math.abs(Math.sin(phase)) * 3;
+  const stride = Math.sin(phase) * 6;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(size, size);
+  ctx.fillStyle = "rgba(0,0,0,.25)";
+  ctx.beginPath();
+  ctx.ellipse(2, 5, 20, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.translate(0, -hop * 0.5);
+  // Ноги: передние и задние пары шагают навстречу друг другу
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const [lx, ly, dir] of [[9, -7, 1], [9, 7, -1], [-10, -7, -1], [-10, 7, 1]]) {
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(lx + stride * dir, ly + Math.sign(ly) * 4);
+  }
+  ctx.stroke();
+  // Тело, брюшко, хвостик
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 17, 8.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#9b6a43";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = "#c99a6b";
+  ctx.beginPath();
+  ctx.ellipse(-1, 2.5, 11, 3.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonCircle(-17, 0, 3.6, "#f4ead8", 2);
+  // Шея и голова с ушами
+  ctx.fillStyle = "#9b6a43";
+  ctx.beginPath();
+  ctx.ellipse(15, 0, 6, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonCircle(21, 0, 6, "#a87449", 2.5);
+  toonCircle(26, 0, 2.2, "#3a2418", 0);
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(18, side * 6.5, 3.2, 1.8, side * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#7d5133";
+    ctx.fill();
+  }
+  if (antlers) {
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.lineWidth = 4.5;
+    const branch = () => {
+      ctx.beginPath();
+      for (const side of [-1, 1]) {
+        ctx.moveTo(19, side * 3);
+        ctx.lineTo(12, side * 13);
+        ctx.moveTo(15, side * 9);
+        ctx.lineTo(20, side * 14);
+        ctx.moveTo(13, side * 11.5);
+        ctx.lineTo(7, side * 14);
+      }
+      ctx.stroke();
+    };
+    branch();
+    ctx.strokeStyle = "#ecdcb8";
+    ctx.lineWidth = 2;
+    branch();
+  }
+  ctx.restore();
+}
+
+// Сани с подарками («Санный путь», C1; карта с map.sleighs): деревянный короб на полозьях, мешок и коробки с
+// подарками, впереди дуга с бубенчиком и фонарик, на облучке — скамейка цвета команды. Нос — по ходу (+x).
+function drawGiftSleigh(actor) {
+  const flashing = actor.hitFlash > 0;
+  const white = (color) => (flashing ? "#ffffff" : color);
+  const swing = Math.sin(game.elapsed * 9) * (actor.waiting ? 0.4 : 1.6);
+  // На льду (C3) сани виляют — скользят
+  const skid = surfaceAt(actor.x, actor.y) === "ice" ? Math.sin(game.elapsed * 7) * 0.22 : 0;
+  ctx.save();
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(actor.hullAngle + skid);
+  ctx.scale(1.2, 1.2);
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  toonPath(-30, -14, 66, 36, 10);
+  ctx.fill();
+  // Полозья: длинные планки по бокам, спереди загнуты кольцом
+  for (const side of [-1, 1]) {
+    toonRect(-34, side * 17 - 3, 60, 6, 3, white("#c9d3de"), 2.5);
+    ctx.beginPath();
+    ctx.arc(28, side * 17 - side * 4, 5, side > 0 ? -Math.PI / 2 : Math.PI / 2, side > 0 ? Math.PI : -Math.PI, side < 0);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = white("#c9d3de");
+    ctx.stroke();
+  }
+  // Короб из досок с красной каймой
+  toonRect(-30, -15, 44, 30, 6, white("#9a5b34"));
+  if (!flashing) {
+    ctx.strokeStyle = "rgba(60,30,14,.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const y of [-5, 5]) {
+      ctx.moveTo(-28, y);
+      ctx.lineTo(12, y);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "#d0443a";
+    ctx.lineWidth = 2.5;
+    toonPath(-27.5, -12.5, 39, 25, 4);
+    ctx.stroke();
+  }
+  // Мешок с подарками и коробки с лентами
+  toonCircle(-17, -2, 10.5, white("#c9a46a"), 2.5);
+  if (!flashing) {
+    toonCircle(-9, -4, 3, "#e0453a", 1.5);
+    ctx.strokeStyle = "rgba(90,60,24,.6)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-22, -8);
+    ctx.lineTo(-14, 4);
+    ctx.stroke();
+  }
+  for (const [bx, by, size, color, ribbon] of [[-4, 4, 11, "#d0534a", "#ffd15f"], [-1, -10, 9, "#3fa56b", "#fff6c8"], [-27, 6, 8, "#4f8de0", "#ffd15f"]]) {
+    toonRect(bx - size / 2, by - size / 2, size, size, 2, white(color), 2);
+    if (!flashing) {
+      ctx.fillStyle = ribbon;
+      ctx.fillRect(bx - 1, by - size / 2 + 1, 2, size - 2);
+      ctx.fillRect(bx - size / 2 + 1, by - 1, size - 2, 2);
+    }
+  }
+  // Облучок цвета команды
+  toonRect(13, -12, 9, 24, 3, white(actor.palette.color), 2.5);
+  // Дуга с бубенчиком и фонарик на углу
+  ctx.beginPath();
+  ctx.arc(19, 0, 15, -Math.PI / 2.4, Math.PI / 2.4);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = white("#d0443a");
+  ctx.stroke();
+  toonCircle(34 + swing * 0.4, swing, 4.5, white("#f2c14e"), 2);
+  toonCircle(16, -15, 3.5, white("#fff1a8"), 2);
+  ctx.restore();
+}
+
+// След полозьев за санями (C1): точки пути, по которым сани уже проехали. Ведётся здесь, по кадрам, — у гостя
+// сани приходят снимками, так след одинаковый у всех. Новая карта — новый след
+// Трещины на льду (C3): где след саней прошёл по льду — паутинка трещин, остаётся до конца боя
+let sleighTrail = [];
+let sleighTrailMap = null;
+let iceCracks = [];
+function drawSleighTrail() {
+  if (sleighTrailMap !== game.map) {
+    sleighTrailMap = game.map;
+    sleighTrail = [];
+    iceCracks = [];
+  }
+  const sleigh = game.actors.find((actor) => actor.kind === "truck" && actor.alive);
+  if (sleigh) {
+    const last = sleighTrail[sleighTrail.length - 1];
+    if (!last || Math.hypot(sleigh.x - last.x, sleigh.y - last.y) > 14) {
+      if (last && Math.hypot(sleigh.x - last.x, sleigh.y - last.y) > 200) sleighTrail.push(null); // прыжок — разрыв следа
+      sleighTrail.push({ x: sleigh.x, y: sleigh.y });
+      const lastCrack = iceCracks[iceCracks.length - 1];
+      if (surfaceAt(sleigh.x, sleigh.y) === "ice" && (!lastCrack || Math.hypot(sleigh.x - lastCrack.x, sleigh.y - lastCrack.y) > 46)) {
+        iceCracks.push(makeCrack(sleigh.x, sleigh.y));
+      }
+    }
+  }
+  if (iceCracks.length) drawIceCracks();
+  if (sleighTrail.length < 2) return;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const [offset, color, width] of [[0, "rgba(120,150,190,.14)", 34], [-19, "rgba(80,110,160,.5)", 3.5], [19, "rgba(80,110,160,.5)", 3.5]]) {
+    ctx.beginPath();
+    let pen = false;
+    for (let index = 0; index < sleighTrail.length; index += 1) {
+      const point = sleighTrail[index];
+      const next = sleighTrail[index + 1] || point;
+      const prev = sleighTrail[index - 1] || point;
+      if (!point) {
+        pen = false;
+        continue;
+      }
+      const dx = (next || point).x - (prev || point).x;
+      const dy = (next || point).y - (prev || point).y;
+      const length = Math.hypot(dx, dy) || 1;
+      const x = point.x - dy / length * offset;
+      const y = point.y + dx / length * offset;
+      if (pen) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+      pen = true;
+    }
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Трещина: 4–6 ломаных лучей из точки, с отростками; форма — от координат (у всех одинаковая)
+function makeCrack(x, y) {
+  let seed = (Math.round(x) * 73856093) ^ (Math.round(y) * 19349663);
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  const rays = [];
+  const count = 3 + Math.floor(random() * 2);
+  for (let index = 0; index < count; index += 1) {
+    let angle = (index / count) * Math.PI * 2 + random() * 0.8;
+    let px = x;
+    let py = y;
+    const points = [[px, py]];
+    const steps = 2 + Math.floor(random() * 3);
+    for (let step = 0; step < steps; step += 1) {
+      angle += (random() - 0.5) * 0.9;
+      const length = 10 + random() * 16;
+      px += Math.cos(angle) * length;
+      py += Math.sin(angle) * length;
+      points.push([px, py]);
+      if (random() < 0.3) rays.push([[px, py], [px + Math.cos(angle + 1) * 9, py + Math.sin(angle + 1) * 9]]);
+    }
+    rays.push(points);
+  }
+  return { x, y, rays };
+}
+
+function drawIceCracks() {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const [color, width] of [["rgba(60,100,140,.45)", 3.2], ["rgba(240,250,255,.95)", 1.4]]) {
+    ctx.beginPath();
+    for (const crack of iceCracks) {
+      for (const ray of crack.rays) {
+        ctx.moveTo(ray[0][0], ray[0][1]);
+        for (let index = 1; index < ray.length; index += 1) ctx.lineTo(ray[index][0], ray[index][1]);
+      }
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Грузовик: кабина и кузов с бочками, поворачивается по ходу движения.
 function drawTruck(actor) {
+  if (actor.kind === "truck" && game.map.sleighs) {
+    drawGiftSleigh(actor);
+    return;
+  }
   const flashing = actor.hitFlash > 0;
   const palette = actor.palette;
   ctx.save();
@@ -5722,6 +6010,12 @@ function nightLights(camera) {
     lights.push([x, y, r, a]);
   };
   for (const [x, y, r, a] of staticLights()) add(x, y, r, a);
+  // Зажжённая ёлка карты (C4: победа в Ольховке) светит шире
+  if (game.treeLitAt != null) {
+    for (const obstacle of game.obstacles) {
+      if (obstacle.kind === "xmasTree") add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 420 + treeLit() * 380, 1);
+    }
+  }
   // Огонь (горящий дом, UPDATE.md, U2) светит в темноте
   for (const fire of game.fires) add(fire.x, fire.y, fire.r * 4, 0.9);
   // «Сыч» светит вокруг себя
@@ -6302,6 +6596,7 @@ function drawWorld(camera, shakeX, shakeY) {
 
   if (under) drawUnderGround();
   else drawGround();
+  if (game.map.sleighs) drawSleighTrail();
   // Депо «Рождества» (js/depot.js): рельсы, поворотный круг, стрелки, рычаги, подсветка маршрута
   if (game.map.depot) drawDepotFloor(ctx, game.map.depot, game.puzzle, game.elapsed);
   // Тупик депо (сцена 4 «Рождества», js/boiler.js): пролом в крыше, рельс к разбитому упору, ворота
@@ -6395,6 +6690,7 @@ function drawWorld(camera, shakeX, shakeY) {
     ctx.restore();
   } else drawTrees(game.map.secretTrees && !under ? [...trees, ...visibleSecretTrees(camera)] : trees);
   if (game.trains.length) drawTrains();
+  if (game.deer.length) drawDeer();
   if (game.fires.length) drawFires();
   drawSmoke();
   if (!hideUnits) for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
@@ -6573,7 +6869,8 @@ export function updateTankVisuals(dt) {
     }
     if (moved > 0.05) {
       const heading = Math.atan2(dy, dx);
-      const reverse = Math.abs(normalizeAngle(heading - actor.hullAngle)) > Math.PI / 2 + 0.2;
+      // Грузовик и сани задом не ездят — всегда носом по ходу
+      const reverse = actor.kind !== "truck" && Math.abs(normalizeAngle(heading - actor.hullAngle)) > Math.PI / 2 + 0.2;
       actor.hullTarget = reverse ? heading + Math.PI : heading;
       actor.trackPhase += reverse ? -moved : moved;
     }

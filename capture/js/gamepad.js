@@ -1,6 +1,7 @@
 // --- ГЕЙМПАД (Xbox / PlayStation / любой со «стандартной» раскладкой) ---
 // В бою: левый стик и крестовина — ехать, правый стик — прицел, RT или RB — огонь, X или LB — перезарядка,
-// A или LT — модуль, Y + крестовина или B — приказ ботам, Y + A — артудар (награда доп. задания), нажать Y — кому приказ, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад.
+// A или LT — модуль, Y + крестовина или B — приказ ботам, Y + A — артудар (награда доп. задания), нажать Y — кому приказ, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад,
+// LB / RB — соседний мир кампании (или соседний арт в просмотре), правый стик — прокрутка длинного окна.
 // Несколько геймпадов: свободный ведёт первого игрока, занятый (js/couch.js) — танк игрока у того же экрана.
 // Опрашиваем каждый кадр: у Gamepad API нет событий нажатий, только «подключён / отключён».
 
@@ -34,6 +35,8 @@ let handlers = {
   onConnect() {},
   onAction() {},
   onPadA: () => false, // меню: A на геймпаде; true — нажатие забрали (новый игрок взял геймпад)
+  onMenuStep: () => false, // меню: направление (dx, dy); true — забрали (просмотр арта листает сам)
+  onShoulder() {}, // меню: LB (-1) / RB (+1)
   onPadKind() {}, // сменился вид геймпада (Xbox / PlayStation) — перерисовать подсказки
 };
 let previous = []; // кнопки прошлого кадра по номеру геймпада
@@ -148,38 +151,54 @@ function focusables() {
     !element.disabled && element.getClientRects().length && getComputedStyle(element).visibility !== "hidden");
 }
 
+// Фокуса в окне нет: выбранная миссия (или другой отмеченный элемент), иначе вверх — главная кнопка, иначе — первый сверху
+function startFocus(candidates, dy) {
+  const selected = candidates.find((element) => element.classList.contains("selected") || element.getAttribute("aria-selected") === "true");
+  if (selected) return selected;
+  const primary = document.getElementById("primaryButton");
+  if (dy < 0 && candidates.includes(primary)) return primary;
+  return candidates[0];
+}
+
+function focusOn(element) {
+  element.focus({ preventScroll: true });
+  element.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+// Ближайший элемент в сторону (dx, dy) — по краям, а не по центрам: широкая кнопка «Готово» под двумя колонками
+// ползунков ведёт вверх к ближнему ползунку, а не через них к полю имени. Сбоку, но в той же полосе — без штрафа.
 function moveFocus(dx, dy) {
   const candidates = focusables();
   if (!candidates.length) return;
   const current = document.activeElement;
   if (!candidates.includes(current)) {
-    const primary = document.getElementById("primaryButton");
-    (candidates.includes(primary) ? primary : candidates[0]).focus();
+    focusOn(startFocus(candidates, dy));
     return;
   }
   const from = current.getBoundingClientRect();
-  const fromX = from.left + from.width / 2;
-  const fromY = from.top + from.height / 2;
+  const fromCenter = dx ? from.top + from.height / 2 : from.left + from.width / 2;
   let best = null;
   let bestScore = Infinity;
   for (const element of candidates) {
-    if (element === current) continue;
+    if (element === current || current.contains(element)) continue;
     const rect = element.getBoundingClientRect();
-    const offsetX = rect.left + rect.width / 2 - fromX;
-    const offsetY = rect.top + rect.height / 2 - fromY;
-    const along = offsetX * dx + offsetY * dy;
-    if (along < 6) continue;
-    const across = Math.abs(offsetX * dy - offsetY * dx);
-    const score = along + across * 2.2;
+    // Сколько ехать в нужную сторону: от нашего края до ближнего края соседа
+    const along = dx > 0 ? rect.left - from.right : dx < 0 ? from.left - rect.right : dy > 0 ? rect.top - from.bottom : from.top - rect.bottom;
+    // Сосед должен быть дальше по направлению (небольшое перекрытие рамок прощаем)
+    const centerAlong = dx ? (rect.left + rect.width / 2 - (from.left + from.width / 2)) * dx : (rect.top + rect.height / 2 - (from.top + from.height / 2)) * dy;
+    if (along < -8 || centerAlong < 6) continue;
+    // Насколько в стороне: 0, если полосы пересекаются, иначе зазор между ними
+    const [low, high] = dx ? [rect.top, rect.bottom] : [rect.left, rect.right];
+    const [fromLow, fromHigh] = dx ? [from.top, from.bottom] : [from.left, from.right];
+    const across = Math.max(0, low - fromHigh, fromLow - high);
+    const center = Math.abs((low + high) / 2 - fromCenter);
+    const score = Math.max(0, along) + across * 3 + center * 0.05;
     if (score < bestScore) {
       best = element;
       bestScore = score;
     }
   }
-  if (best) {
-    best.focus();
-    best.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
+  if (best) focusOn(best);
 }
 
 // Список: влево/вправо — соседний вариант (как в меню консольных игр).
@@ -204,6 +223,7 @@ function stepRange(input, step) {
 }
 
 function navigate(dx, dy) {
+  if (handlers.onMenuStep(dx, dy)) return;
   const current = document.activeElement;
   const focused = focusables().includes(current);
   if (dx && focused && current instanceof HTMLSelectElement) stepSelect(current, dx);
@@ -220,6 +240,16 @@ function activate() {
   if (current instanceof HTMLSelectElement) stepSelect(current, 1);
   else if (current instanceof HTMLInputElement && current.type !== "button" && current.type !== "checkbox") current.focus();
   else current.click();
+}
+
+// Правый стик в меню — прокрутка окна (длинная история миссии, список миссий, галерея)
+function scrollMenu(gamepad, dt) {
+  const stick = deadzone(gamepad.axes[2] || 0, gamepad.axes[3] || 0);
+  if (!stick.y) return;
+  const current = document.activeElement;
+  let box = current && current.closest ? current.closest(".dialog") : null;
+  if (!box) box = document.querySelector(".overlay:not([hidden]) .dialog");
+  if (box) box.scrollTop += stick.y * 900 * dt;
 }
 
 function menuDirection(gamepad) {
@@ -327,6 +357,9 @@ function poll(time) {
         if (!(handlers.onPadA && handlers.onPadA(gamepad.index))) activate();
       }
       if (justPressed(B.B)) handlers.onBack();
+      if (justPressed(B.LB)) handlers.onShoulder(-1);
+      if (justPressed(B.RB)) handlers.onShoulder(1);
+      scrollMenu(gamepad, dt);
       continue;
     }
     if (padOwned(gamepad.index)) {

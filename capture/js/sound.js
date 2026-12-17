@@ -613,6 +613,14 @@ const SOUNDS = {
   snowHit(out) {
     noise(out, { duration: 0.16, volume: 0.32, filter: "lowpass", from: jitter(2200, 0.15), to: 500, attack: 0.005 });
   },
+  // Лёд трещит под санями («Санный путь», C3): сухой щелчок и короткий треск
+  iceCrack(out) {
+    noise(out, { duration: 0.07, volume: 0.32, filter: "highpass", from: jitter(2600, 0.2), to: 1400, attack: 0.002 });
+    for (let index = 0; index < 3; index += 1) {
+      noise(out, { duration: 0.035, volume: 0.16, filter: "bandpass", from: jitter(1800, 0.4), q: 4, delay: 0.05 + index * 0.045 });
+    }
+    tone(out, { type: "sine", from: jitter(140, 0.1), to: 80, duration: 0.25, volume: 0.06 });
+  },
   // Танк замёрз: звон льда
   freeze(out) {
     const pitch = jitter(1900, 0.06);

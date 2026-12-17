@@ -1315,9 +1315,42 @@ export function openMenuPage(page) {
     squad.mode = "friends";
   }
   showMenu();
-  if (menuPage === "home") {
-    const first = dom.homeButtons[0];
-    if (first && document.body.classList.contains("pad-nav")) first.focus({ preventScroll: true });
+  if (menuPage !== "home") cameFrom = menuPage;
+  focusPageStart();
+}
+
+// Геймпад: на какой кнопке заставки встать после «Назад» — той, с которой ушли
+let cameFrom = null;
+
+// Геймпад в меню: открыли страницу — фокус сразу на её первое дело, а не «в никуда»
+// (иначе первое нажатие вниз уводило на главную кнопку в самом низу окна)
+function focusPageStart() {
+  if (!document.body.classList.contains("pad-nav")) return;
+  let target = null;
+  if (menuPage === "home") target = dom.homeButtons.find((button) => button.dataset.page === cameFrom) || dom.homeButtons[0];
+  else if (menuPage === "campaign" && menuTab === "campaign") target = selectedCard();
+  else if (menuPage === "versus") target = dom.modeSelect;
+  else if (menuPage === "settings") target = dom.effectsVolume;
+  if (!target || target.disabled || !target.getClientRects().length) {
+    target = [...dom.overlay.querySelectorAll("button, select, input, summary")].find((element) => !element.disabled && element.getClientRects().length);
+  }
+  if (target) target.focus({ preventScroll: true });
+}
+
+function selectedCard() {
+  return dom.overlay.querySelector(".mission-card.selected") || dom.overlay.querySelector(".mission-card");
+}
+
+// Геймпад в меню: LB / RB — соседний мир кампании; фокус — на выбранную миссию нового мира
+export function menuShoulder(step) {
+  if (overlayKind !== "menu" || dom.overlay.hidden || dom.campaignPanel.hidden) return;
+  const button = step < 0 ? dom.worldPrev : dom.worldNext;
+  if (button.disabled) return;
+  button.click();
+  const card = selectedCard();
+  if (card) {
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: "nearest" });
   }
 }
 
@@ -1392,6 +1425,7 @@ export function selectMission(missionId) {
 
 // --- Окна ---
 function showOverlay(kind, title, copy, primary, secondary) {
+  const opened = dom.overlay.hidden || overlayKind !== kind; // новое окно, а не обновление открытого
   overlayKind = kind;
   dom.title.textContent = title;
   dom.copy.textContent = copy;
@@ -1428,6 +1462,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.overlay.hidden = false;
   dom.overlay.scrollTop = 0;
   dom.overlay.querySelector(".dialog").scrollTop = 0;
+  if (opened) padFocusPrimary();
 }
 
 // Галерея артов (заставка → «Галерея»): плитки по мирам, js/gallery.js. Главная кнопка — назад на заставку.
@@ -1435,6 +1470,7 @@ export function showGallery() {
   showOverlay("gallery", TEXT.ui["showGallery.1"], TEXT.ui["showGallery.2"], TEXT.ui["showGallery.3"], null);
   applyPrimary(TEXT.ui["showGallery.4"], false);
   renderGallery(dom.galleryPanel);
+  cameFrom = "gallery";
   const first = dom.galleryPanel.querySelector("button");
   if (document.body.classList.contains("pad-nav")) (first || dom.primaryButton).focus({ preventScroll: true });
 }
@@ -1910,6 +1946,11 @@ export function showPause() {
   }
   showOverlay("pause", TEXT.ui["showPause.6"], TEXT.ui["showPause.7"], TEXT.ui["showPause.8"], TEXT.ui["showPause.9"]);
   renderPauseLoadout();
+}
+
+// Окно открыто с геймпада — фокус сразу на главную кнопку, чтобы A сработало без лишнего нажатия
+function padFocusPrimary() {
+  if (document.body.classList.contains("pad-nav") && !dom.primaryButton.hidden) dom.primaryButton.focus({ preventScroll: true });
 }
 
 // Пауза → «Снаряжение»: корпус, пушка и модуль своих танков посреди боя (кампания и свободный бой).

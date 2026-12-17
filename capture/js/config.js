@@ -104,3 +104,6 @@ export const DIFFICULTY = {
   normal: { label: TEXT.config["DIFFICULTY.normal.label"], aimError: 0.08, fireDelay: 0.25, reaction: 0.35, leadShots: false },
   hard: { label: TEXT.config["DIFFICULTY.hard.label"], aimError: 0.035, fireDelay: 0.08, reaction: 0.18, leadShots: true }
 };
+
+// Олени («Санный путь», C2): в стаде выбегают друг за другом через столько секунд (campaign.js, render.js)
+export const DEER_STAGGER = 0.3;
