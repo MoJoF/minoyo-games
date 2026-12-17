@@ -2133,6 +2133,64 @@ function drawRock(obstacle) {
   ctx.restore();
 }
 
+// Штабель брёвен (UPDATE.md, L2): два ряда брёвен поперёк направления, куда они покатятся, кол-упор с той
+// стороны и красная тряпка на нём — «стреляй сюда». Побитый — кол накренился
+function drawLogPile(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const { dx = 0, dy = 0 } = obstacle.roll || {};
+  const across = dx !== 0; // катятся по x → брёвна лежат вдоль y
+  const size = (across ? w : h) / 3;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 4, y + 6, w, h);
+  const log = (offset, inset) => across
+    ? drawLog({ x: x + offset, y: y + inset, w: size, h: h - inset * 2 })
+    : drawLog({ x: x + inset, y: y + offset, w: w - inset * 2, h: size });
+  for (let index = 0; index < 3; index += 1) log(size * index, 0);
+  for (let index = 0; index < 2; index += 1) log(size * (index + 0.5), 5);
+  // Кол-упор и тряпка — на стороне, куда покатится штабель
+  const tilt = obstacle.health < 2 ? 0.35 : 0;
+  const px = x + w / 2 + dx * (w / 2 + 4);
+  const py = y + h / 2 + dy * (h / 2 + 4);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(tilt * (dx || dy || 1));
+  toonRect(-4, -4, 8, 8, 2, "#5b3a1e", 2);
+  ctx.fillStyle = "#e0453a";
+  ctx.beginPath();
+  ctx.moveTo(2, -2);
+  ctx.lineTo(13, -6 + Math.sin(game.elapsed * 6) * 2);
+  ctx.lineTo(11, 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// Раскатанные брёвна (UPDATE.md, L2): за 0.7 с выкатываются из штабеля, лежат поперёк дороги, в последнюю
+// секунду тают — их «растащили»
+function drawLogJam(jam) {
+  const across = jam.dx !== 0;
+  const span = across ? jam.w : jam.h;
+  const thick = across ? jam.h : jam.w;
+  const count = Math.max(3, Math.floor(span / 22));
+  const size = span / count;
+  const progress = Math.min(1, (game.elapsed - jam.rolledAt) / 0.7);
+  const eased = 1 - (1 - progress) ** 3;
+  const left = jam.until - game.elapsed;
+  ctx.save();
+  if (left < 1) ctx.globalAlpha = Math.max(0, left);
+  const forward = across ? jam.dx : jam.dy;
+  for (let index = 0; index < count; index += 1) {
+    // Все брёвна выкатываются из штабеля (начала полосы) и разбегаются по своим местам
+    const final = forward > 0 ? size * index : span - size * (index + 1);
+    const from = forward > 0 ? 0 : span - size;
+    const offset = from + (final - from) * eased;
+    const wobble = ((index * 37) % 7) - 3;
+    if (across) drawLog({ x: jam.x + offset, y: jam.y + 2 + wobble, w: size - 2, h: thick - 4 });
+    else drawLog({ x: jam.x + 2 + wobble, y: jam.y + offset, w: thick - 4, h: size - 2 });
+  }
+  ctx.restore();
+}
+
 function drawLog(obstacle) {
   const { x, y, w, h } = obstacle;
   const horizontal = w >= h;
@@ -2393,6 +2451,14 @@ function drawWalls(camera) {
     }
     if (obstacle.kind === "barricade") {
       drawBarricade(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "logPile") {
+      drawBreakable(obstacle, drawLogPile);
+      continue;
+    }
+    if (obstacle.kind === "logJam") {
+      drawLogJam(obstacle);
       continue;
     }
     if (obstacle.kind === "crate") {

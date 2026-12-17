@@ -26,7 +26,8 @@ import { onSled } from "./pass.js";
 // Цвет щепок у разрушаемых (js/breakables.js): попадание и обломки
 const BREAK_COLORS = {
   house: ["#c9b79a", "#8d6b4c"], tree: ["#7cc05a", "#5a3a22"], palm: ["#8fd06a", "#7a5a32"], crate: ["#e0b070", "#8a5a2e"],
-  barrel: ["#d9503f", "#4a2a20"]
+  barrel: ["#d9503f", "#4a2a20"],
+  logPile: ["#c48a52", "#6a4424"]
 };
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
@@ -614,6 +615,8 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     playSound("coverBreak", { x, y });
     // Бочка с топливом (UPDATE.md, U1) — взрывается по площади
     if (obstacle.explosive) fuelBlast(cx, cy, attacker);
+    // Штабель брёвен (UPDATE.md, L2) — брёвна раскатываются поперёк дороги
+    if (obstacle.roll) rollLogs(obstacle, attacker);
   } else if (!quiet) {
     playSound("coverHit", { x, y });
   }
@@ -703,6 +706,54 @@ export function fuelBlast(x, y, attacker, scale = 1) {
   playSound("barrelBlast", { x, y });
   const owner = attacker && attacker.team === 0 && game.actors.includes(attacker) ? attacker : null;
   blastDamage(x, y, { ...FUEL_BLAST, splash: FUEL_BLAST.splash * scale, owner, team: 0 });
+}
+
+// Штабель брёвен (UPDATE.md, L2): кто бы ни сбил крепление, брёвна катятся полосой в сторону roll { dx, dy }
+// (одно из четырёх направлений) на length пикселей. Врагов на полосе бьют и отбрасывают, своих только
+// выталкивают с полосы. Потом брёвна time секунд лежат поперёк дороги (препятствие logJam) — враги ищут объезд.
+export const LOG_ROLL = { damage: 5, knockback: 70, band: 64 };
+export function rollLogs(pile, attacker) {
+  const { dx, dy, length = 200, time = 20 } = pile.roll;
+  const cx = pile.x + pile.w / 2;
+  const cy = pile.y + pile.h / 2;
+  const half = LOG_ROLL.band / 2;
+  // Полоса начинается от задней стенки штабеля — место самого штабеля тоже закрыто, щели нет
+  const startX = cx - dx * pile.w / 2;
+  const startY = cy - dy * pile.h / 2;
+  const span = length + (dx ? pile.w : pile.h);
+  const endX = startX + dx * span;
+  const endY = startY + dy * span;
+  const jam = dx
+    ? { x: Math.min(startX, endX), y: cy - half, w: span, h: LOG_ROLL.band }
+    : { x: cx - half, y: Math.min(startY, endY), w: LOG_ROLL.band, h: span };
+  Object.assign(jam, { kind: "logJam", id: "jam-" + pile.id, dx, dy, rolledAt: game.elapsed, until: game.elapsed + time });
+  const owner = attacker && attacker.team === 0 && game.actors.includes(attacker) ? attacker : null;
+  for (const actor of game.actors) {
+    if (!actor.alive || airborne(actor)) continue;
+    const r = actor.radius || 18;
+    if (actor.x < jam.x - r || actor.x > jam.x + jam.w + r || actor.y < jam.y - r || actor.y > jam.y + jam.h + r) continue;
+    if (actor.team !== 0) damageActor(actor, LOG_ROLL.damage, owner, { x: dx, y: dy }, LOG_ROLL.knockback);
+    // С полосы — к ближнему длинному краю, чтобы никто не застрял в брёвнах (склад и турели не двигаются)
+    if (actor.immovable) continue;
+    if (dx) actor.y = actor.y < cy ? jam.y - r - 2 : jam.y + jam.h + r + 2;
+    else actor.x = actor.x < cx ? jam.x - r - 2 : jam.x + jam.w + r + 2;
+  }
+  game.obstacles.push(jam);
+  game.obstacleVersion += 1;
+  for (let index = 0; index <= 4; index += 1) {
+    sparks(startX + dx * span * index / 4, startY + dy * span * index / 4, "#8a5a2e", 8, 220);
+  }
+  shakeScreen(5, { x: cx, y: cy });
+  playSound("logRoll", { x: cx, y: cy });
+}
+
+// Раскатанные брёвна лежат своё время, потом их «растаскивают» — дорога снова открыта (только у хоста)
+export function updateLogJams() {
+  const done = game.obstacles.filter((obstacle) => obstacle.kind === "logJam" && game.elapsed >= obstacle.until);
+  for (const jam of done) {
+    removeObstacle(jam);
+    sparks(jam.x + jam.w / 2, jam.y + jam.h / 2, "#8a5a2e", 12, 200);
+  }
 }
 
 // Миномётная мина упала.

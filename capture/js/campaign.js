@@ -810,7 +810,9 @@ function updateWaves(dt, mission) {
 //          { fire: { x, y, r, time } } — огонь на месте (горящий дом), time — сколько горит (без него — до конца);
 //          { look: { x, y, r, time } } — камера на time секунд показывает точку вместе с отрядом (управление не
 //          отнимается: отряд остаётся в кадре);
-//          { out: { x, y, r } } — гасит огонь в круге (пожар потушили, U3: Берёзовка).
+//          { out: { x, y, r } } — гасит огонь в круге (пожар потушили, U3: Берёзовка);
+//          { truck: { route: [{ x, y }, …], speed, label } } — свой грузовик проезжает по маршруту и исчезает в конце
+//          (L3: Гайка увозит груз со «Лесопилки»). Неуязвим и на бой не влияет — просто видно, что дело идёт.
 function runWaveFx(wave, mission) {
   if (wave.emit) mission.events.add(wave.emit);
   for (const fx of wave.fx || []) {
@@ -832,11 +834,48 @@ function runWaveFx(wave, mission) {
       game.cameraFocus = { x, y, r };
       mission.lookUntil = mission.time + time;
     }
+    if (fx.truck) spawnCargoTruck(fx.truck, mission);
     if (fx.out) {
       const { x, y, r = 80 } = fx.out;
       game.fires = game.fires.filter((fire) => Math.hypot(fire.x - x, fire.y - y) > r);
     }
   }
+}
+
+// Грузовик из сценарного события (runWaveFx): едет по точкам маршрута, в конце исчезает
+function spawnCargoTruck(spec, mission) {
+  const truck = createActor({
+    id: "cargo-" + mission.time.toFixed(1), name: spec.label || "", isBot: false, team: 0, paletteIndex: 0,
+    hullId: "heavy", weaponId: "smoke", difficulty: "normal", botIndex: 0
+  });
+  Object.assign(truck, {
+    kind: "truck", cargo: true, immovable: true, noRegen: true, radius: 26, scale: 1.3,
+    invulnerable: Infinity, baseSpeed: spec.speed || 110, routeIndex: 1
+  });
+  truck.controller = (actor, dt) => {
+    const target = spec.route[actor.routeIndex];
+    if (!target) {
+      game.actors = game.actors.filter((other) => other !== actor);
+      return;
+    }
+    const dx = target.x - actor.x;
+    const dy = target.y - actor.y;
+    const distance = Math.hypot(dx, dy);
+    const step = actor.baseSpeed * dt;
+    if (distance <= step) {
+      actor.x = target.x;
+      actor.y = target.y;
+      actor.routeIndex += 1;
+    } else {
+      actor.x += dx / distance * step;
+      actor.y += dy / distance * step;
+    }
+    actor.aimX = dx / (distance || 1);
+    actor.aimY = dy / (distance || 1);
+    actor.hullAngle = Math.atan2(actor.aimY, actor.aimX);
+  };
+  game.actors.push(truck);
+  placeAt(truck, spec.route[0].x, spec.route[0].y);
 }
 
 // Огонь гаснет в своё время, взгляд камеры возвращается к отряду (runWaveFx)

@@ -407,6 +407,10 @@ function buildCold() {
     fz: game.actors.filter((actor) => actor.frozen > 0).map((actor) => [actor.netId, round2(actor.frozen)]),
     // Огонь для красоты (горящий дом, UPDATE.md, U2) [x, y, r]
     fi: game.fires.map((fire) => [round(fire.x), round(fire.y), fire.r]),
+    // Раскатанные брёвна (UPDATE.md, L2): [id, x, y, w, h, dx, dy, сколько ещё лежат]
+    lj: game.obstacles.filter((obstacle) => obstacle.kind === "logJam").map((jam) => [
+      jam.id, round(jam.x), round(jam.y), round(jam.w), round(jam.h), jam.dx, jam.dy, round2(jam.until - game.elapsed)
+    ]),
     // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
     gv: game.gravityDir === -1 || game.gravityWarn > 0 ? [game.gravityDir, round2(game.gravityWarn)] : null,
     pst: game.pistonStarts.length ? game.pistonStarts.map((start) => (start == null ? null : round2(start))) : null,
@@ -862,6 +866,7 @@ function applyCold(cold) {
   const stunned = new Set(cold.sn || []);
   for (const actor of game.actors) actor.stunned = stunned.has(actor.netId);
   game.fires = (cold.fi || []).map(([x, y, r]) => ({ x, y, r, until: Infinity }));
+  applyLogJams(cold.lj || []);
   const frozen = new Map(cold.fz || []);
   for (const actor of game.actors) actor.frozen = frozen.get(actor.netId) || 0;
   [game.gravityDir, game.gravityWarn] = cold.gv || [1, 0];
@@ -1417,4 +1422,22 @@ export function updateGuest(dt, controls) {
 export function sendHello(hull, weapon, module) {
   const locals = couch.players.map((player) => ({ hull: player.hull, weapon: player.weapon, module: player.module, name: player.name }));
   net.sendData({ hello: { hull, weapon, module, locals } });
+}
+
+// Раскатанные брёвна у гостя — как у хоста: новые появляются (и катятся), убранные исчезают
+function applyLogJams(list) {
+  const ids = new Set(list.map((jam) => jam[0]));
+  const before = game.obstacles.length;
+  game.obstacles = game.obstacles.filter((obstacle) => obstacle.kind !== "logJam" || ids.has(obstacle.id));
+  let changed = game.obstacles.length !== before;
+  for (const [id, x, y, w, h, dx, dy, left] of list) {
+    const jam = game.obstacles.find((obstacle) => obstacle.id === id);
+    if (jam) {
+      jam.until = game.elapsed + left;
+      continue;
+    }
+    game.obstacles.push({ kind: "logJam", id, x, y, w, h, dx, dy, rolledAt: game.elapsed, until: game.elapsed + left });
+    changed = true;
+  }
+  if (changed) game.obstacleVersion += 1;
 }

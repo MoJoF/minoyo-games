@@ -6,7 +6,7 @@ import { MODES, goalWord, modeWithGoals } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS, updateGadgets, updateMines } from "./modules.js";
 import { createBrain, updateBot } from "./ai.js";
-import { applyControls, createPickups, placeActor, updateActorTimers, updateBullets, updatePickups } from "./combat.js";
+import { applyControls, createPickups, placeActor, updateActorTimers, updateBullets, updateLogJams, updatePickups } from "./combat.js";
 import { createGuardian, updateCompanion, updateDiamond, updateGuardian } from "./pve.js";
 import { recordEvent, updateEffects } from "./effects.js";
 import { playSound } from "./sound.js";
@@ -354,7 +354,10 @@ export function updateMatch(dt, playerControls) {
     updateGadgets(dt);
     updatePickups(dt);
     // Очки, точки, флаги, наёмники — наверху
-    if (layer === SURFACE) modeDef.update(dt);
+    if (layer === SURFACE) {
+      updateLogJams(); // штабель брёвен (UPDATE.md, L2): раскатанные брёвна убирают по времени
+      modeDef.update(dt);
+    }
   });
   updateEffects(dt);
   if (modeDef.checkVictory) modeDef.checkVictory(dt);

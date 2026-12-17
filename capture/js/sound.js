@@ -453,6 +453,15 @@ const SOUNDS = {
     }
   },
   // Бочка с топливом или цистерна (UPDATE.md, U1): глухой удар, огненный «вух» и треск
+  // Штабель брёвен раскатился (UPDATE.md, L2): треск крепления, глухой гул катящихся брёвен, стук о землю
+  logRoll(out) {
+    noise(out, { duration: 0.12, volume: 0.5, filter: "bandpass", from: 2200, q: 2 });
+    noise(out, { duration: 1.1, volume: 0.45, from: 500, to: 120, attack: 0.08, delay: 0.05 });
+    tone(out, { type: "sine", from: 70, to: 45, duration: 1, volume: 0.5, delay: 0.05 });
+    for (let index = 0; index < 5; index += 1) {
+      noise(out, { duration: 0.07, volume: 0.3, filter: "bandpass", from: jitter(420, 0.3), q: 2.5, delay: 0.15 + index * 0.17 });
+    }
+  },
   barrelBlast(out) {
     noise(out, { duration: 1, volume: 0.8, from: 1800, to: 60, attack: 0.004 });
     tone(out, { type: "sine", from: 90, to: 24, duration: 0.9, volume: 0.8 });

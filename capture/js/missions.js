@@ -177,13 +177,23 @@ export function barrelCovers(list = []) {
   }));
 }
 
+// Штабель брёвен (UPDATE.md, L2): { x, y, dx, dy, length, time } — центр штабеля 56×56 у дороги, куда катятся
+// брёвна (dx, dy — одно из четырёх направлений), длина полосы и сколько секунд она лежит. Ломается с 2 попаданий
+export const LOG_PILE_SIZE = 56;
+export function logPileCovers(list = []) {
+  return list.map((spot) => ({
+    kind: "logPile", health: 2, roll: { dx: spot.dx || 0, dy: spot.dy || 0, length: spot.length || 200, time: spot.time || 20 },
+    x: spot.x - LOG_PILE_SIZE / 2, y: spot.y - LOG_PILE_SIZE / 2, w: LOG_PILE_SIZE, h: LOG_PILE_SIZE
+  }));
+}
+
 export function forestMap(spec) {
   const {
     id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers: plainCovers = [],
     rocks = [], logs = [], pickups = [], points = [], gates = [], density = 0.62, spacing = 92
   } = spec;
   // Бочки с топливом (UPDATE.md, U1) — тоже укрытия, но взрываются (combat.js, fuelBlast)
-  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...barrelCovers(spec.barrels)];
+  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...barrelCovers(spec.barrels), ...logPileCovers(spec.logPiles)];
   // Дороги и реки — плавные; kind дороги — покрытие (см. ROAD_KINDS в render.js), по умолчанию грунтовка.
   const roads = (spec.roads || []).map((road, index) => ({ kind: "dirt", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
   const rivers = (spec.rivers || []).map((river, index) => ({ ...river, seed: seed * 17 + index * 5, path: smoothPath(river.path) }));
@@ -670,6 +680,10 @@ const sawmill = {
       { x: 1760, y: 1250, w: 24, h: 56 }, { x: 1100, y: 1380, w: 24, h: 56 }, { x: 2100, y: 1300, w: 24, h: 56 },
       { x: 1580, y: 900, w: 56, h: 24 }, { x: 1680, y: 1900, w: 56, h: 24 }, { x: 1000, y: 1370, w: 24, h: 56 }
     ],
+    // Бочки-ловушки Гайки (UPDATE.md, L1): по паре у каждой дороги — север, запад у моста, восток, юг
+    barrels: [p(1672, 600), p(1690, 628), p(930, 1362), p(904, 1352), p(2700, 1236), p(2728, 1224), p(1835, 2250), p(1850, 2278)],
+    // Штабеля брёвен (UPDATE.md, L2): север — к востоку от дороги, катятся на запад; юг — к западу, катятся на восток
+    logPiles: [{ x: 1700, y: 420, dx: -1, length: 240 }, { x: 1718, y: 2450, dx: 1, length: 220 }],
     pickups: [p(1100, 800), p(2300, 2000), p(2400, 700), p(450, 2300)]
   }),
   start: p(1500, 1600),
@@ -678,27 +692,33 @@ const sawmill = {
   messages: [
     { at: 0.6, text: TEXT["forest-2"]["messages[0].text"] },
     { at: 4, from: CAST.bor, text: TEXT["forest-2"]["messages[1].text"] },
-    { at: 90, from: CAST.gaika, text: TEXT["forest-2"]["messages[2].text"] }
+    { at: 12, from: CAST.gaika, text: TEXT["forest-2"]["messages[2].text"] },
+    { at: 50, from: CAST.bor, text: TEXT["forest-2"]["messages[3].text"] },
+    // Последние 20 секунд (UPDATE.md, L3)
+    { at: 160, from: CAST.gaika, text: TEXT["forest-2"]["messages[4].text"] }
   ],
   waves: [
-    { at: 6, text: TEXT["forest-2"]["waves[0].text"], enemies: [e("scout", 1560, 80, "siege"), e("scout", 1640, 80, "siege"), e("scout", 1600, 170, "siege")] },
+    { at: 6, from: CAST.bor, text: TEXT["forest-2"]["waves[0].text"], enemies: [e("scout", 1560, 80, "siege"), e("scout", 1640, 80, "siege"), e("scout", 1600, 170, "siege")] },
     { at: 22, text: TEXT["forest-2"]["waves[1].text"], enemies: [e("trooper", 80, 1410, "siege"), e("trooper", 80, 1490, "siege"), e("scout", 170, 1450, "hunt")] },
     { at: 40, from: CAST.bor, text: TEXT["forest-2"]["waves[2].text"], enemies: [e("heavy", 3120, 1250, "siege"), e("scout", 3040, 1200, "hunt"), e("scout", 3040, 1300, "hunt")] },
     { at: 58, text: TEXT["forest-2"]["waves[3].text"], enemies: [e("trooper", 1880, 2720, "siege"), e("trooper", 1960, 2700, "siege"), e("sniper", 1900, 2620, "hunt")] },
     { at: 76, from: CAST.gaika, text: TEXT["forest-2"]["waves[4].text"], enemies: [
       e("trooper", 1600, 80, "siege"), e("torcher", 1650, 150, "siege"), e("trooper", 80, 1450, "siege"), e("torcher", 160, 1400, "siege")
     ] },
-    { at: 96, text: TEXT["forest-2"]["waves[5].text"], enemies: [
+    // Передышка (UPDATE.md, L3): первая машина Гайки уходит на юг по колее; следующая волна — на 1:42, а не 1:36
+    { at: 90, from: CAST.gaika, text: TEXT["forest-2"]["waves[5].text"], enemies: [],
+      fx: [{ truck: { label: TEXT["forest-2"]["truck.label"], speed: 120, route: [p(1600, 1470), p(1690, 1900), p(1760, 2250), p(1900, 2800), p(1910, 2900)] } }] },
+    { at: 102, text: TEXT["forest-2"]["waves[6].text"], enemies: [
       e("heavy", 3120, 1250, "siege"), e("trooper", 3040, 1300, "siege"), e("scout", 1880, 2720, "siege"), e("scout", 1960, 2680, "hunt")
     ] },
-    { at: 116, text: TEXT["forest-2"]["waves[6].text"], enemies: [
+    { at: 116, text: TEXT["forest-2"]["waves[7].text"], enemies: [
       e("sniper", 1600, 100, "hunt"), e("trooper", 1560, 160, "siege"), e("trooper", 1640, 160, "siege"), e("heavy", 120, 1450, "siege"),
       e("mortar", 1900, 2660, "siege")
     ] },
-    { at: 136, from: CAST.bor, text: TEXT["forest-2"]["waves[7].text"], enemies: [
+    { at: 136, from: CAST.bor, text: TEXT["forest-2"]["waves[8].text"], enemies: [
       e("heavy", 100, 1450, "siege"), e("heavy", 3120, 1250, "siege"), e("tesla", 1880, 2720, "siege"), e("scout", 1960, 2700, "siege")
     ] },
-    { at: 156, from: CAST.gaika, text: TEXT["forest-2"]["waves[8].text"], enemies: [
+    { at: 156, from: CAST.gaika, text: TEXT["forest-2"]["waves[9].text"], enemies: [
       e("trooper", 1600, 90, "siege"), e("torcher", 1640, 160, "siege"), e("trooper", 80, 1450, "siege"), e("scout", 160, 1410, "siege"),
       e("heavy", 3120, 1250, "siege"), e("mortar", 3040, 1300, "siege"), e("trooper", 1900, 2700, "siege")
     ] }
