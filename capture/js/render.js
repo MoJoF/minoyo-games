@@ -5,7 +5,7 @@ import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES, hiddenBySmoke } from "./modules.js";
 import { CAROUSEL, carouselSeats, castRay } from "./world.js";
-import { AVALANCHE, avalancheFront, avalancheHalf, laserTarget } from "./combat.js";
+import { ARCH, AVALANCHE, avalancheFront, avalancheHalf, laserTarget } from "./combat.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
 import {
@@ -2691,6 +2691,10 @@ function drawWalls(camera) {
       drawShutter(obstacle);
       continue;
     }
+    if (obstacle.kind === "rubble") {
+      drawRubble(obstacle);
+      continue;
+    }
     if (obstacle.kind === "cornice") {
       drawBreakable(obstacle, drawCornice);
       continue;
@@ -4305,6 +4309,155 @@ function sinkHole(actor) {
   return null;
 }
 
+// Каменная арка над ущельем (W2, «Каньон Ветров»): пролёт из песчаника от скалы до скалы, поверх танков (они
+// проезжают под ней), с тенью на земле. Ветер её валит (game.archFalls): пролёт ломается на куски, они падают
+// (тень сходится к ним), поднимается пыль, на земле остаются глыбы (drawRubble)
+const ARCH_COLORS = { stone: "#c98a52", top: "#e2aa6c", joint: "rgba(90,50,24,.55)" };
+function archPoint(arch, t, bow) {
+  const dx = arch.x2 - arch.x1;
+  const dy = arch.y2 - arch.y1;
+  const length = Math.hypot(dx, dy);
+  const lift = Math.sin(t * Math.PI) * bow;
+  return { x: arch.x1 + dx * t + dy / length * lift, y: arch.y1 + dy * t - dx / length * lift };
+}
+function drawArches(camera) {
+  for (const arch of game.map.arches) {
+    if (Math.max(arch.x1, arch.x2) + 200 < camera.x || Math.min(arch.x1, arch.x2) - 200 > camera.x + camera.width) continue;
+    if (Math.max(arch.y1, arch.y2) + 200 < camera.y || Math.min(arch.y1, arch.y2) - 200 > camera.y + camera.height) continue;
+    const fall = game.archFalls.find((candidate) => candidate.id === arch.id);
+    const age = fall ? game.elapsed - fall.at : -1;
+    if (fall && age > ARCH.fall + 1.6) continue;
+    const bow = 26;
+    const length = Math.hypot(arch.x2 - arch.x1, arch.y2 - arch.y1);
+    const angle = Math.atan2(arch.y2 - arch.y1, arch.x2 - arch.x1);
+    ctx.save();
+    if (!fall) {
+      // Тень на земле, потом сам пролёт: контур, камень, светлый верх и швы кладки
+      const path = (ox, oy) => {
+        ctx.beginPath();
+        for (let step = 0; step <= 24; step += 1) {
+          const point = archPoint(arch, step / 24, bow);
+          if (step) ctx.lineTo(point.x + ox, point.y + oy);
+          else ctx.moveTo(point.x + ox, point.y + oy);
+        }
+      };
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(0,0,0,.22)";
+      ctx.lineWidth = 58;
+      path(22, 34);
+      ctx.stroke();
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.lineWidth = 64;
+      path(0, 0);
+      ctx.stroke();
+      ctx.strokeStyle = ARCH_COLORS.stone;
+      ctx.lineWidth = 57;
+      path(0, 0);
+      ctx.stroke();
+      ctx.strokeStyle = ARCH_COLORS.top;
+      ctx.lineWidth = 20;
+      path(-4, -9);
+      ctx.stroke();
+      ctx.strokeStyle = ARCH_COLORS.joint;
+      ctx.lineWidth = 2.5;
+      const joints = Math.round(length / 46);
+      for (let index = 1; index < joints; index += 1) {
+        const point = archPoint(arch, index / joints, bow);
+        ctx.save();
+        ctx.translate(point.x, point.y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(0, -26);
+        ctx.lineTo(index % 2 ? 4 : -4, 26);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      const t = Math.min(1, age / ARCH.fall);
+      if (t < 1) {
+        // Куски пролёта падают: тень сходится к куску, кусок чуть уменьшается и поворачивается
+        const pieces = Math.max(6, Math.round(length / 55));
+        const random = seeded(arch.x1, arch.y1);
+        for (let index = 0; index < pieces; index += 1) {
+          const point = archPoint(arch, (index + 0.5) / pieces, bow * (1 - t));
+          const delay = random() * 0.25;
+          const k = Math.max(0, Math.min(1, (t - delay) / (1 - delay)));
+          const fallK = k * k;
+          const size = length / pieces * (1 - fallK * 0.22);
+          const spin = (random() - 0.5) * 0.9 * fallK;
+          ctx.fillStyle = "rgba(0,0,0," + (0.22 + fallK * 0.18) + ")";
+          ctx.beginPath();
+          ctx.ellipse(point.x + 22 * (1 - fallK), point.y + 34 * (1 - fallK), size * 0.55, 24, angle, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.save();
+          ctx.translate(point.x, point.y);
+          ctx.rotate(angle + spin);
+          toonRect(-size / 2, -27 * (1 - fallK * 0.2), size, 54 * (1 - fallK * 0.2), 9, index % 2 ? ARCH_COLORS.stone : "#bf7f48", 3);
+          ctx.restore();
+        }
+      }
+      // Пыль по всей длине: клубы растут и тают
+      const dust = Math.max(0, Math.min(1, (age - ARCH.fall * 0.6) / 1.6));
+      if (dust > 0 && dust < 1) {
+        const random = seeded(arch.x2, arch.y2);
+        ctx.fillStyle = "rgba(226,190,140," + (0.5 * (1 - dust)) + ")";
+        for (let index = 0; index < 14; index += 1) {
+          const point = archPoint(arch, random(), 0);
+          ctx.beginPath();
+          ctx.arc(point.x + (random() - 0.5) * 90, point.y + (random() - 0.5) * 90, 30 + dust * 60 * (0.6 + random() * 0.6), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// Глыбы упавшей арки (W2): 4–5 камней в своём квадрате; появляются, когда куски долетели; побитые — с трещинами
+function drawRubble(obstacle) {
+  const age = game.elapsed - (obstacle.rolledAt ?? -10);
+  const appear = Math.max(0, Math.min(1, (age - ARCH.fall * 0.7) / (ARCH.fall * 0.3)));
+  if (appear <= 0) return;
+  const { x, y, w, h } = obstacle;
+  const random = seeded(x, y);
+  const shaking = obstacle.hitAt !== undefined && game.elapsed - obstacle.hitAt < 0.2;
+  ctx.save();
+  ctx.globalAlpha = appear;
+  if (shaking) ctx.translate(Math.sin(game.elapsed * 90) * 2, Math.cos(game.elapsed * 70) * 1.5);
+  const stones = [];
+  for (let index = 0; index < 5; index += 1) {
+    stones.push({ x: x + w * (0.22 + random() * 0.56), y: y + h * (0.22 + random() * 0.56), r: 20 + random() * 16, tone: random() });
+  }
+  stones.sort((a, b) => a.y - b.y);
+  for (const stone of stones) {
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.beginPath();
+    ctx.ellipse(stone.x + 5, stone.y + 8, stone.r, stone.r * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const stone of stones) {
+    toonRect(stone.x - stone.r, stone.y - stone.r * 0.8, stone.r * 2, stone.r * 1.6, stone.r * 0.6, stone.tone < 0.5 ? ARCH_COLORS.stone : "#b3773f", 3);
+    ctx.fillStyle = "rgba(255,230,190,.35)";
+    ctx.beginPath();
+    ctx.ellipse(stone.x - stone.r * 0.25, stone.y - stone.r * 0.35, stone.r * 0.45, stone.r * 0.22, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (obstacle.maxHealth && obstacle.health < obstacle.maxHealth) {
+    ctx.strokeStyle = "rgba(60,30,12,.7)";
+    ctx.lineWidth = 2.5;
+    const cracks = Math.ceil((1 - obstacle.health / obstacle.maxHealth) * 4);
+    for (let index = 0; index < cracks; index += 1) {
+      const stone = stones[index % stones.length];
+      ctx.beginPath();
+      ctx.moveTo(stone.x - stone.r * 0.6, stone.y - stone.r * 0.2);
+      ctx.lineTo(stone.x, stone.y + stone.r * 0.1);
+      ctx.lineTo(stone.x + stone.r * 0.5, stone.y - stone.r * 0.3);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 // Стальной заслон Кронверка (K2): рифлёная штора с жёлто-чёрными полосами по краям; падает за SHUTTER.drop с
 function drawShutter(obstacle) {
   const { x, y, w, h } = obstacle;
@@ -5081,6 +5234,21 @@ function drawTruck(actor) {
         toonCircle(bx, by, size, color, 2);
       }
     }
+  } else if (actor.jamCharge !== undefined) {
+    // Глушилка Гайки (W1): серый короб, тарелка антенны и голубой огонёк заряда
+    toonRect(-30, -15, 42, 30, 5, flashing ? "#ffffff" : "#6b7480");
+    if (!flashing) {
+      toonRect(-26, -11, 10, 22, 2, "#4a525c", 2);
+      toonCircle(-6, 0, 11, "#d9e2ea", 2.5);
+      toonCircle(-6, 0, 4, actor.jamCharge >= 1 ? "#6fd3ff" : "#8a96a3", 2);
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-21, -8);
+      ctx.lineTo(-21, -22);
+      ctx.stroke();
+      toonCircle(-21, -22, 3, actor.jamCharge >= 1 ? "#bff0ff" : "#d0534a", 1.5);
+    }
   } else {
     toonRect(-30, -15, 42, 30, 5, flashing ? "#ffffff" : "#8a6a44");
     for (const [bx, by] of [[-20, -6], [-20, 6], [-6, -6], [-6, 6]]) toonCircle(bx, by, 5.5, flashing ? "#ffffff" : "#d0534a", 2);
@@ -5089,6 +5257,39 @@ function drawTruck(actor) {
   if (!flashing) {
     toonRect(23, -10, 7, 20, 2, "#bfeaff", 2);
     toonRect(15, -11, 6, 22, 2, palette.light, 0);
+  }
+  ctx.restore();
+  if (actor.jamCharge !== undefined && actor.alive) drawJamCharge(actor);
+}
+
+// Заряд глушилки (W1): кольцо вокруг грузовика заполняется; заряженное — пульсирует голубым
+function drawJamCharge(actor) {
+  const charge = actor.jamCharge;
+  const radius = 46;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "rgba(20,30,40,.35)";
+  ctx.beginPath();
+  ctx.arc(actor.x, actor.y, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  if (charge >= 1) {
+    const pulse = 0.55 + Math.sin(game.elapsed * 6) * 0.3;
+    ctx.strokeStyle = "rgba(111,211,255," + pulse + ")";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(191,240,255," + pulse * 0.5 + ")";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, radius + 7 + Math.sin(game.elapsed * 6) * 2, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (charge > 0) {
+    ctx.strokeStyle = "#6fd3ff";
+    ctx.beginPath();
+    ctx.arc(actor.x, actor.y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -7252,6 +7453,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.trains.length) drawTrains();
   if (game.deer.length) drawDeer();
   if (game.avalanches.length) drawAvalancheFront();
+  if (game.map.arches) drawArches(camera);
   if (game.oasis) drawOasisFountain();
   if (game.fires.length) drawFires();
   drawSmoke();

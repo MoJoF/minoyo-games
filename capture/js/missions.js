@@ -423,7 +423,9 @@ function desertMap(spec) {
     rivers,
     cliffs,
     bridges: parts.flatMap((part) => part.bridges),
-    decor
+    decor,
+    // Каменные арки над ущельями (W2): { id, x1, y1, x2, y2 } — концы на скалах; валит их действие волны arch
+    ...(spec.arches ? { arches: spec.arches } : {})
   };
 }
 
@@ -1448,12 +1450,15 @@ const windCanyon = {
       { x: 3850, y: 900, w: 60, h: 24 }
     ],
     rocks: [{ x: 1500, y: 1550, w: 80, h: 80 }, { x: 2792, y: 1242, w: 90, h: 80 }, { x: 3700, y: 900, w: 80, h: 80 }],
-    pickups: [p(1350, 1350), p(2400, 1450), p(3300, 900), p(600, 600)]
+    pickups: [p(1350, 1350), p(2400, 1450), p(3300, 900), p(600, 600)],
+    // W2: арка над южным ущельем — от скалы до скалы над песчаной дорогой
+    arches: [{ id: "south", x1: 1740, y1: 1700, x2: 2270, y2: 1915, cut: { x: 2000, y: 2150, r: 520 } }]
   }),
   start: p(280, 1780),
   respawn: [p(280, 1780)],
   allies: [{ x: 380, y: 2000, hull: "light", weapon: "scatter", module: "dash", name: CAST.soyka }],
-  objective: { type: "escort", route: windRoute, truck: { health: 60, speed: 70, label: TEXT["desert-5"]["objective.truck.label"] }, nearDistance: 330 },
+  // W1: глушилка заряжается 40 с и бьёт разрядом по турелям рядом с грузовиком (4 с не стреляют)
+  objective: { type: "escort", route: windRoute, truck: { health: 60, speed: 70, label: TEXT["desert-5"]["objective.truck.label"], jammer: { charge: 40, radius: 600, stun: 4 } }, nearDistance: 330 },
   messages: [
     { at: 0.6, text: TEXT["desert-5"]["messages[0].text"] },
     { at: 4.5, from: CAST.gaika, text: TEXT["desert-5"]["messages[1].text"] },
@@ -1467,13 +1472,19 @@ const windCanyon = {
     ] },
     { on: "route:4", from: CAST.soyka, text: TEXT["desert-5"]["waves[3].text"], enemies: [e("heavy", 2000, 2250, "siege"), e("trooper", 2050, 2150, "siege")] },
     { on: "route:5", text: TEXT["desert-5"]["waves[4].text"], enemies: [e("rocketTurret", 2800, 1100), e("trooper", 2900, 1000, "siege"), e("ricochet", 3000, 1100, "siege")] },
-    { on: "route:6", text: TEXT["desert-5"]["waves[5].text"], enemies: [e("scout", 2100, 1400, "hunt"), e("scout", 1850, 1300, "hunt"), e("torcher", 1900, 1400, "hunt")] },
+    { on: "route:6", from: CAST.gaika, text: TEXT["desert-5"]["waves[5].text"], enemies: [e("scout", 2100, 1400, "hunt"), e("scout", 1850, 1300, "hunt"), e("torcher", 1900, 1400, "hunt")] },
     { on: "route:7", from: CAST.bor, text: TEXT["desert-5"]["waves[6].text"], enemies: [
       e("heavy", 3600, 750, "siege"), e("tesla", 3550, 650, "siege"), e("howitzer", 4100, 1000), e("trooper", 3700, 800, "siege")
     ] },
     { on: "route:8", from: CAST.gaika, text: TEXT["desert-5"]["waves[7].text"], enemies: [
       e("trooper", 4250, 450, "siege"), e("shotgun", 4300, 700, "siege"), e("torcher", 3900, 650, "hunt"), e("scout", 4150, 900, "hunt")
-    ] }
+    ] },
+    // W2: южная засада выехала — ветер валит арку над ущельем прямо на неё; глыбы перекрывают ущелье (их можно расстрелять)
+    { on: "route:4", delay: 2.5, enemies: [], fx: [{ arch: "south" }] },
+    { on: "arch", delay: 1.4, from: CAST.soyka, text: TEXT["desert-5"]["arch.text"], enemies: [] },
+    // W1: глушилка — первый заряд и первый разряд
+    { on: "jamReady", from: CAST.gaika, text: TEXT["desert-5"]["jamReady.text"], enemies: [] },
+    { on: "jam", delay: 0.3, from: CAST.gaika, text: TEXT["desert-5"]["jam.text"], enemies: [] }
   ]
 };
 

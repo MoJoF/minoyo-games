@@ -621,6 +621,26 @@ const SOUNDS = {
     }
     tone(out, { type: "sine", from: jitter(140, 0.1), to: 80, duration: 0.25, volume: 0.06 });
   },
+  // Арка рушится (W2): треск камня, тяжёлый обвал и шорох песка
+  archFall(out) {
+    noise(out, { duration: 0.25, volume: 0.5, filter: "bandpass", from: 1400, q: 2 });
+    noise(out, { duration: 1.6, volume: 0.65, filter: "lowpass", from: 900, to: 90, attack: 0.02, delay: 0.2 });
+    tone(out, { type: "sine", from: 70, to: 32, duration: 1.4, volume: 0.55, delay: 0.25 });
+    for (let index = 0; index < 5; index += 1) {
+      noise(out, { duration: 0.12, volume: 0.25, filter: "bandpass", from: jitter(500, 0.3), q: 3, delay: 0.5 + index * 0.15 });
+    }
+  },
+  // Глушилка зарядилась (W1): восходящий писк
+  jamReady(out) {
+    tone(out, { type: "square", from: 600, to: 1500, duration: 0.35, volume: 0.06 });
+    tone(out, { type: "sine", from: 1500, to: 1500, duration: 0.15, volume: 0.1, delay: 0.38 });
+  },
+  // Разряд глушилки (W1): гул и электрический треск
+  jamPulse(out) {
+    tone(out, { type: "sawtooth", from: 180, to: 40, duration: 0.7, volume: 0.18 });
+    noise(out, { duration: 0.5, volume: 0.35, filter: "highpass", from: 3000, to: 1200, attack: 0.005 });
+    tone(out, { type: "sine", from: 1800, to: 300, duration: 0.5, volume: 0.12 });
+  },
   // Заслон Кронверка падает (K2): лязг цепи и тяжёлый удар
   shutterDrop(out) {
     for (let index = 0; index < 6; index += 1) {

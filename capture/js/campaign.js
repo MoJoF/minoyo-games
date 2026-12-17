@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { FIREWORK_COLORS, createPickups, damageActor, dropShutter, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
+import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -19,7 +19,7 @@ import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { surfaceAt } from "./terrain.js";
 import { playSound } from "./sound.js";
 import { announce, closeCutscene, playCutscene, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
-import { explosion, floatText, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } from "./effects.js";
+import { explosion, floatText, jamWave, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } from "./effects.js";
 import { updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
@@ -876,6 +876,8 @@ function runWaveFx(wave, mission) {
     // Гостю — событием treeLit (netplay.js)
     // Заслон Кронверка (K2): стальная штора падает на въезд — смять её может только таран
     if (fx.shutter) dropShutter(fx.shutter);
+    // Арка (W2): ветер валит каменную арку карты — глыбы перекрывают ущелье
+    if (fx.arch) dropArch(fx.arch);
     // Пар (O3): насос «чихает» паром и дымом — деталь встала на место
     if (fx.steam) {
       const { x, y } = fx.steam;
@@ -2598,13 +2600,16 @@ const OBJECTIVES = {
       baseSpeed: spec.truck.speed, routeIndex: 1, waiting: true
     });
     truck.controller = (actor, dt) => updateTruck(actor, dt, spec, mission);
+    if (spec.truck.jammer) Object.assign(truck, { jammer: spec.truck.jammer, jamCharge: 0 });
     game.actors.push(truck);
     placeAt(truck, spec.route[0].x, spec.route[0].y);
     const end = spec.route[spec.route.length - 1];
     game.zones = [{ x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: TEXT.campaign["escort.escort[0].label"] }];
     mission.objectiveActor = truck;
     return {
-      update() {},
+      update(dt) {
+        if (truck.jammer) updateJammer(truck, dt, mission);
+      },
       chips() {
         const progress = Math.round((truck.routeIndex - 1) / (spec.route.length - 1) * 100);
         return [
@@ -3139,6 +3144,42 @@ function removeStructureWall(actor) {
 // Сани на льду (C3): во сколько раз быстрее скользят и как часто хрустит лёд, с
 const ICE_SLIDE = 2;
 const ICE_CRACK_EVERY = 0.35;
+
+// Глушилка Гайки на грузовике (UPDATE.md, W1, «Каньон Ветров»): spec.truck.jammer { charge, radius, stun }.
+// Заряжается charge секунд; заряженная — ждёт, пока рядом с грузовиком (radius) окажется вражеская турель, и бьёт
+// разрядом: турели и дроны в круге stun секунд не стреляют (звёздочки). Первый заряд и первый разряд — события
+// миссии jamReady и jam (реплики Гайки). Заряд виден кольцом вокруг грузовика (render.js), гостю — снимок jc
+function updateJammer(truck, dt, mission) {
+  for (const actor of game.actors) if (actor.jammed && !(actor.stunTimer > 0)) {
+    actor.jammed = false;
+    actor.stunned = false;
+  }
+  if (!truck.alive) return;
+  const jammer = truck.jammer;
+  if (truck.jamCharge < 1) {
+    truck.jamCharge = Math.min(1, truck.jamCharge + dt / jammer.charge);
+    if (truck.jamCharge >= 1) {
+      mission.events.add("jamReady");
+      playSound("jamReady", truck);
+    }
+    return;
+  }
+  const near = game.actors.filter((actor) => actor.alive && actor.team === 1 && (actor.kind === "turret" || actor.kind === "drone") &&
+    Math.hypot(actor.x - truck.x, actor.y - truck.y) < jammer.radius);
+  if (!near.some((actor) => actor.kind === "turret")) return;
+  truck.jamCharge = 0;
+  for (const actor of near) {
+    actor.stunTimer = Math.max(actor.stunTimer || 0, jammer.stun);
+    actor.stunned = true;
+    actor.jammed = true;
+    sparks(actor.x, actor.y, "#6fd3ff", 12, 200);
+  }
+  jamWave(truck.x, truck.y, jammer.radius);
+  shakeScreen(5, truck);
+  playSound("jamPulse", truck);
+  floatText(truck.x, truck.y - 46, TEXT.campaign["updateJammer.pulse"], "#6fd3ff");
+  mission.events.add("jam");
+}
 
 // Грузовик едет по точкам маршрута, только когда рядом кто-то из отряда.
 function updateTruck(truck, dt, spec, mission) {

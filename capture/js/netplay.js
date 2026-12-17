@@ -424,6 +424,9 @@ function buildCold() {
     oa: game.oasis ? [round(game.oasis.x), round(game.oasis.y), game.oasis.r, game.oasis.stage, round2(game.elapsed - game.oasis.at)] : null,
     // Огни Звонца (S1): [x, y, радиус, гирлянды 0/1, сколько уже]
     tl: game.townLights.map((light) => [round(light.x), round(light.y), light.r, light.garlands ? 1 : 0, round2(game.elapsed - light.at)]),
+    af: game.archFalls.map((fall) => [fall.id, round2(game.elapsed - fall.at)]),
+    // Заряд глушилки на грузовике (W1); null — грузовика с глушилкой нет
+    jc: jammerCharge(),
     av: game.avalanches.map((avalanche) => [avalanche.id, round2(game.elapsed - avalanche.at)]),
     au: game.aurora ? [round2(game.elapsed - game.aurora.at), game.aurora.time] : null,
     de: game.deer.map((herd) => [herd.id, herd.x0, herd.y0, herd.x1, herd.y1, round2(game.elapsed - herd.at), herd.time, herd.count]),
@@ -893,6 +896,9 @@ function applyCold(cold) {
     if (!game.oasis || game.oasis.stage !== stage) game.oasis = { x, y, r, stage, at: game.elapsed - ago, from: game.oasis ? game.oasis.r : 0 };
   } else game.oasis = null;
   game.townLights = (cold.tl || []).map(([x, y, r, garlands, ago]) => ({ x, y, r, garlands: Boolean(garlands), at: game.elapsed - ago }));
+  game.archFalls = (cold.af || []).map(([id, ago]) => game.archFalls.find((fall) => fall.id === id) || { id, at: game.elapsed - ago });
+  const jamTruck = game.actors.find((actor) => actor.kind === "truck");
+  if (jamTruck) jamTruck.jamCharge = cold.jc ?? undefined;
   game.avalanches = (cold.av || []).map(([id, ago]) => {
     const known = game.avalanches.find((avalanche) => avalanche.id === id);
     if (known) return known;
@@ -1459,6 +1465,11 @@ export function updateGuest(dt, controls) {
 export function sendHello(hull, weapon, module) {
   const locals = couch.players.map((player) => ({ hull: player.hull, weapon: player.weapon, module: player.module, name: player.name }));
   net.sendData({ hello: { hull, weapon, module, locals } });
+}
+
+function jammerCharge() {
+  const truck = game.actors.find((actor) => actor.kind === "truck" && actor.jamCharge !== undefined);
+  return truck ? round2(truck.jamCharge) : null;
 }
 
 // Временные препятствия у гостя — как у хоста: новые появляются (брёвна катятся), убранные исчезают

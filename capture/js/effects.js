@@ -133,6 +133,14 @@ export function stunWave(x, y) {
   add({ type: "ring", x, y, life: 0.6, maxLife: 0.6, size: 420, color: "#ffffff", width: 8 });
 }
 
+// Разряд глушилки (W1, «Каньон Ветров»): от грузовика расходятся голубые кольца радиусом radius
+export function jamWave(x, y, radius) {
+  recordEvent(["jamwave", r1(x), r1(y), radius]);
+  add({ type: "ring", x, y, life: 0.9, maxLife: 0.9, size: radius, color: "#6fd3ff", width: 16 });
+  add({ type: "ring", x, y, life: 0.7, maxLife: 0.7, size: radius * 0.75, color: "#bff0ff", width: 9 });
+  add({ type: "ring", x, y, life: 0.4, maxLife: 0.4, size: radius * 0.35, color: "#ffffff", width: 6 });
+}
+
 // «Колокольный звон» (новый финал «Рождества», депо): от колокольни расходится широкая золотая волна. bellRungAt —
 // когда звонили (performance.now, мс): по нему качается колокол на колокольне (render-depot.js)
 export let bellRungAt = -Infinity;
@@ -171,6 +179,7 @@ export function replayEffect(event) {
   else if (kind === "burst") pickupBurst(a, b, c);
   else if (kind === "pulse") pulseRing(a, b, c, d);
   else if (kind === "stunwave") stunWave(a, b);
+  else if (kind === "jamwave") jamWave(a, b, c);
   else if (kind === "bellwave") bellWave(a, b);
   else if (kind === "beam") teleportBeam(a, b);
   else if (kind === "flame") flameBurst(a, b, c, d, e);

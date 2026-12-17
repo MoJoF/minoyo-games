@@ -47,6 +47,7 @@ export const game = {
   holdProgress: 0, // оборона: сколько удержали, 0…1 (K1: свет в окнах заводоуправления)
   oasis: null, // оазис (O1–O2): { x, y, r, stage, at } — у воды буря слабее, вокруг растёт зелень, насос бьёт фонтаном
   townLights: [], // огни Звонца (S1): [{ x, y, r, garlands, at }] — от точки волной загораются фонари, окна, гирлянды
+  archFalls: [], // упавшие арки «Каньона Ветров» (W2): [{ id арки из map.arches, at }]
   avalanches: [], // лавины «Перевала» (V1): [{ id козырька, at, cx, y0, w0, y2, w2, pile }] — полоса схода и сугроб после
   deer: [], // олени («Санный путь», C2): стада [{ id, x0, y0, x1, y1, at, time, count }] — бегут через дорогу, не мешают
   blizzard: null, // метель в ночном лесу (js/boiler.js): { power 0…1, wx, wy — куда дует, speed — снос, ед/с }
@@ -143,6 +144,7 @@ export function resetGameState() {
     iceFx: [],
     aurora: null,
     avalanches: [],
+    archFalls: [],
     townLights: [],
     oasis: null,
     holdProgress: 0,

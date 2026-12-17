@@ -28,7 +28,8 @@ const BREAK_COLORS = {
   house: ["#c9b79a", "#8d6b4c"], tree: ["#7cc05a", "#5a3a22"], palm: ["#8fd06a", "#7a5a32"], crate: ["#e0b070", "#8a5a2e"],
   barrel: ["#d9503f", "#4a2a20"],
   logPile: ["#c48a52", "#6a4424"],
-  fireworks: ["#e0453a", "#ffd15f"]
+  fireworks: ["#e0453a", "#ffd15f"],
+  rubble: ["#d9a86a", "#8a5a36"]
 };
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
@@ -810,6 +811,13 @@ export function updateLogJams() {
   }
   updateTrains();
   if (game.avalanches.length) updateAvalanches();
+  // Оглушённые аркой (W2) приходят в себя — звёздочки гаснут
+  if (game.archFalls.length) {
+    for (const actor of game.actors) if (actor.archStunned && !(actor.stunTimer > 0)) {
+      actor.archStunned = false;
+      actor.stunned = false;
+    }
+  }
 }
 
 // Стальной заслон (UPDATE.md, K2, «Заводоуправление»): Кронверк опускает его на въезд во двор. Препятствие
@@ -823,6 +831,63 @@ export function dropShutter({ id, x, y, w, h }) {
   game.obstacleVersion += 1;
   shakeScreen(5, { x: x + w / 2, y: y + h / 2 });
   playSound("shutterDrop", { x: x + w / 2, y: y + h / 2 });
+}
+
+// Каменная арка (UPDATE.md, W2, «Каньон Ветров»): ветер валит арку над ущельем (действие волны arch). Арка — из
+// карты (map.arches: { id, x1, y1, x2, y2 } — концы лежат на скалах); падая, она ложится цепочкой глыб от конца до
+// конца и перекрывает ущелье. Врагов под ней бьёт и оглушает, своих только отталкивает. Глыбы — временные препятствия
+// (у гостя — из снимка lj), их можно расстрелять (прочность ARCH.health). cut { x, y, r } — где ждёт отрезанная засада:
+// враги в этом круге за линией арки засыпаны (иначе они стояли бы за глыбами и отвлекали ботов и игрока).
+// game.archFalls — у гостя из снимка (af)
+export const ARCH = { fall: 0.8, damage: 3, stun: 2, health: 5, step: 55, size: 110 };
+export function dropArch(id) {
+  const arch = (game.map.arches || []).find((candidate) => candidate.id === id);
+  if (!arch || game.archFalls.some((fall) => fall.id === id)) return;
+  game.archFalls.push({ id, at: game.elapsed });
+  const dx = arch.x2 - arch.x1;
+  const dy = arch.y2 - arch.y1;
+  const length = Math.hypot(dx, dy);
+  const nx = -dy / length;
+  const ny = dx / length;
+  const count = Math.ceil(length / ARCH.step);
+  const half = ARCH.size / 2;
+  for (let index = 0; index <= count; index += 1) {
+    const cx = arch.x1 + dx * index / count;
+    const cy = arch.y1 + dy * index / count;
+    game.obstacles.push({ kind: "rubble", temp: true, id: "arch-" + id + "-" + index, x: cx - half, y: cy - half, w: ARCH.size, h: ARCH.size,
+      dx: 0, dy: 0, rolledAt: game.elapsed, until: Infinity, destructible: true, health: ARCH.health, maxHealth: ARCH.health });
+  }
+  // Кого накрыло — в сторону от линии арки (враги ещё и оглушены)
+  for (const actor of game.actors) {
+    if (!actor.alive || airborne(actor) || actor.immovable) continue;
+    const along = ((actor.x - arch.x1) * dx + (actor.y - arch.y1) * dy) / length;
+    const across = (actor.x - arch.x1) * nx + (actor.y - arch.y1) * ny;
+    const reach = half * 1.42 + (actor.radius || 18) + 4;
+    if (along < -half || along > length + half || Math.abs(across) > reach) continue;
+    const side = across < 0 ? -1 : 1;
+    actor.x += nx * (side * reach - across);
+    actor.y += ny * (side * reach - across);
+    if (actor.team !== 1) continue;
+    damageActor(actor, ARCH.damage, null, { x: nx * side, y: ny * side }, 60);
+    if (!actor.alive) continue;
+    actor.stunTimer = Math.max(actor.stunTimer || 0, ARCH.stun);
+    actor.stunned = true;
+    actor.archStunned = true;
+  }
+  if (arch.cut) {
+    const cutSide = Math.sign((arch.cut.x - arch.x1) * nx + (arch.cut.y - arch.y1) * ny);
+    for (const actor of game.actors) {
+      if (!actor.alive || actor.team !== 1 || Math.hypot(actor.x - arch.cut.x, actor.y - arch.cut.y) > arch.cut.r) continue;
+      if (Math.sign((actor.x - arch.x1) * nx + (actor.y - arch.y1) * ny) !== cutSide) continue;
+      sparks(actor.x, actor.y, "#d9a86a", 22, 240);
+      killActor(actor, null);
+    }
+  }
+  game.obstacleVersion += 1;
+  for (let index = 0; index <= 6; index += 1) sparks(arch.x1 + dx * index / 6, arch.y1 + dy * index / 6, "#d9a86a", 12, 260);
+  shakeScreen(12, { x: arch.x1 + dx / 2, y: arch.y1 + dy / 2 });
+  playSound("archFall", { x: arch.x1 + dx / 2, y: arch.y1 + dy / 2 });
+  if (game.mission) game.mission.events.add("arch");
 }
 
 // Таран с разгона врезался в заслон — заслон смят (обломки — искры), событие миссии shutterBroken
