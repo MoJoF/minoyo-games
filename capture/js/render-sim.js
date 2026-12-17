@@ -42,13 +42,31 @@ export function paintSimGrid(g, map, random) {
   }
 }
 
-function glowRect(g, x, y, w, h, fill, line, blur) {
+// Ореол — две широкие полупрозрачные обводки под фигурой вместо shadowBlur: размытая тень у видеокарты —
+// отдельный проход через временную текстуру на каждую фигуру в каждом кадре, а блоков «Сбоя» на экране десятки
+function haloStroke(g, color, blur, path) {
+  if (g.canvas.id !== "battlefield") return; // «8 бит» рисует в свой холст — там свечения нет, иначе после 16 цветов кляксы
   g.save();
-  g.shadowColor = line;
-  g.shadowBlur = blur;
+  g.strokeStyle = color;
+  g.lineJoin = "round";
+  const alpha = g.globalAlpha;
+  g.globalAlpha = alpha * 0.18;
+  g.lineWidth = blur * 1.6;
+  path();
+  g.stroke();
+  g.globalAlpha = alpha * 0.3;
+  g.lineWidth = blur * 0.8;
+  g.stroke();
+  g.restore();
+}
+
+function glowRect(g, x, y, w, h, fill, line, blur) {
+  haloStroke(g, line, blur, () => {
+    g.beginPath();
+    g.rect(x, y, w, h);
+  });
   g.fillStyle = fill;
   g.fillRect(x, y, w, h);
-  g.restore();
   g.strokeStyle = line;
   g.lineWidth = 2;
   g.strokeRect(x + 1, y + 1, w - 2, h - 2);
@@ -519,12 +537,13 @@ export function drawIslands(g, map, view, time) {
   for (const island of map.islands || []) {
     if (!inView(island.x, island.y, island.w, island.h)) continue;
     const tint = island.tint || "rgba(110,220,255,.8)";
-    g.shadowColor = tint;
-    g.shadowBlur = 18;
+    haloStroke(g, tint, 18, () => {
+      g.beginPath();
+      g.rect(island.x, island.y, island.w, island.h);
+    });
     g.strokeStyle = tint;
     g.lineWidth = 3;
     g.strokeRect(island.x, island.y, island.w, island.h);
-    g.shadowBlur = 0;
     // «Обрыв»: тёмная полоса под южным краем — остров висит над пустотой
     const drop = g.createLinearGradient(0, island.y + island.h, 0, island.y + island.h + 70);
     drop.addColorStop(0, "rgba(40,70,110,.75)");
@@ -553,16 +572,17 @@ export function drawTeleports(g, pads, time, radius) {
     g.beginPath();
     g.arc(0, 0, radius, 0, Math.PI * 2);
     g.fill();
+    if (open && sending) {
+      haloStroke(g, color, 14 + 6 * Math.sin(time * 5), () => {
+        g.beginPath();
+        g.arc(0, 0, radius, 0, Math.PI * 2);
+      });
+    }
     g.strokeStyle = color;
     g.lineWidth = 3;
-    if (open && sending) {
-      g.shadowColor = color;
-      g.shadowBlur = 14 + 6 * Math.sin(time * 5);
-    }
     g.beginPath();
     g.arc(0, 0, radius, 0, Math.PI * 2);
     g.stroke();
-    g.shadowBlur = 0;
     g.rotate(time * (open ? 1.6 : 0.2));
     for (let index = 0; index < 6; index += 1) {
       g.rotate(Math.PI / 3);

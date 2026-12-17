@@ -65,8 +65,36 @@ function fieldScale(width, height) {
   return Math.sqrt(width * height / viewArea());
 }
 
+// Чёткость (настройки, «Чёткость»): доля разрешения, в котором рисуется поле; браузер растягивает картинку до
+// размера поля. Слабой видеокарте каждый проход по экрану (земля, тьма ночи, вывод кадра) стоит дорого —
+// при 75% точек в 1,8 раза меньше, при 50% — в 4 раза.
+const SHARPNESS_KEY = "capture.sharpness";
+export const SHARPNESS_STEPS = [50, 75, 100];
+let renderScale = sharpness() / 100;
+
+export function sharpness() {
+  try {
+    const value = Number(localStorage.getItem(SHARPNESS_KEY));
+    return SHARPNESS_STEPS.includes(value) ? value : 100;
+  } catch (error) {
+    return 100;
+  }
+}
+
+export function setSharpness(percent) {
+  const value = SHARPNESS_STEPS.reduce((best, step) => (Math.abs(step - percent) < Math.abs(best - percent) ? step : best));
+  renderScale = value / 100;
+  try {
+    localStorage.setItem(SHARPNESS_KEY, String(value));
+  } catch (error) {
+    // Без хранилища — только до перезагрузки
+  }
+  resizeCanvas();
+  return value;
+}
+
 export function resizeCanvas() {
-  const deviceRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const deviceRatio = Math.min(window.devicePixelRatio || 1, 2) * renderScale;
   const wrap = canvas.parentElement;
   if (phoneLandscape.matches) {
     // Телефон боком: видимая область растягивается на всю ширину экрана.
@@ -2814,11 +2842,8 @@ function drawPickups() {
     ctx.beginPath();
     ctx.ellipse(pickup.x + 2, pickup.y + 14, 13, 5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.save();
-    ctx.shadowColor = info.color;
-    ctx.shadowBlur = 12;
+    softGlow(pickup.x, pickup.y + bob, 29, info.color);
     toonRect(pickup.x - 15, pickup.y - 15 + bob, 30, 30, 8, info.color);
-    ctx.restore();
     toonRect(pickup.x - 11, pickup.y - 12 + bob, 22, 6, 3, "rgba(255,255,255,.45)", 0);
     toonText(info.short, pickup.x, pickup.y + 7 + bob, 17, "#ffffff", 900);
   }
@@ -2923,8 +2948,7 @@ function drawHelpDrone(drone) {
     ctx.restore();
   }
   // Огонёк: мигает при выстреле или лечении
-  ctx.shadowColor = spec.color;
-  ctx.shadowBlur = drone.blink > 0 ? 16 : 8;
+  softGlow(x, y - 9, drone.blink > 0 ? 18 : 10, spec.color);
   toonCircle(x, y - 9, drone.blink > 0 ? 3.2 : 2.2, spec.color, 0);
   ctx.restore();
 }
@@ -2987,12 +3011,10 @@ function drawTankBarrel(actor, bodyColor) {
     }
   } else if (actor.weaponId === "tesla") {
     toonRect(3 - recoil, -4, 26, 8, 3, "#3a4052");
-    ctx.save();
-    ctx.shadowColor = "#7fe0ff";
-    ctx.shadowBlur = 10;
+    softGlow(14 - recoil, 0, 17, "#7fe0ff");
+    softGlow(31 - recoil, 0, 16, "#7fe0ff");
     toonCircle(14 - recoil, 0, 6, "#5fc8ff", 2);
     toonCircle(31 - recoil, 0, 5 + Math.sin(game.elapsed * 30) * 0.8, "#d6f6ff", 2);
-    ctx.restore();
   } else if (actor.weaponId === "shredder") {
     // Пулемёт Гатлинга: шесть стволов по кругу; сверху видно, как они проворачиваются вокруг оси
     const spin = actor.spin || 0;
@@ -3026,19 +3048,14 @@ function drawTankBarrel(actor, bodyColor) {
     toonRect(3 - recoil, -5, 27, 10, 4, "#eef3f6");
     toonRect(12 - recoil, -1.5, 9, 3, 0, "#3fcf86", 0);
     toonRect(15 - recoil, -4.5, 3, 9, 0, "#3fcf86", 0);
-    ctx.save();
-    ctx.shadowColor = "#7dffb0";
-    ctx.shadowBlur = 10;
+    softGlow(31 - recoil, 0, 15, "#7dffb0");
     toonCircle(31 - recoil, 0, 4.5 + Math.sin(game.elapsed * 8) * 0.6, "#b8ffd6", 2);
-    ctx.restore();
   } else if (actor.weaponId === "railgun") {
     toonRect(2 - recoil, -4.5, 40, 9, 3, "#3a4052");
-    ctx.save();
-    ctx.shadowColor = "#49eaff";
-    ctx.shadowBlur = 8;
+    for (const x of [15, 23, 31]) softGlow(x + 2 - recoil, 0, 14, "#49eaff");
+    softGlow(41.5 - recoil, 0, 12, "#49eaff");
     for (const x of [15, 23, 31]) toonRect(x - recoil, -6.5, 4, 13, 1.5, "#69e9ff", 2);
     toonRect(38 - recoil, -3.5, 7, 7, 2, "#c8faff", 2);
-    ctx.restore();
   } else {
     toonRect(3 - recoil, -5.5, 31, 11, 3.5, bodyColor);
     toonRect(26 - recoil, -7, 10, 14, 3, TOON_OUTLINE, 0);
@@ -3060,14 +3077,17 @@ function drawLockLaser(actor) {
     ? Math.max(0, (target.x - originX) * actor.aimX + (target.y - originY) * actor.aimY)
     : castRay(originX, originY, actor.aimX, actor.aimY, lock.range).distance;
   ctx.save();
-  ctx.strokeStyle = "#ff4d4d";
-  ctx.shadowColor = "#ff2a2a";
-  ctx.shadowBlur = 6;
-  ctx.globalAlpha = 0.55 + progress * 0.4;
-  ctx.lineWidth = 1.5 + progress * 1.5;
+  ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(originX, originY);
   ctx.lineTo(originX + actor.aimX * length, originY + actor.aimY * length);
+  ctx.strokeStyle = "#ff2a2a";
+  ctx.globalAlpha = (0.55 + progress * 0.4) * 0.3;
+  ctx.lineWidth = 7 + progress * 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = "#ff4d4d";
+  ctx.globalAlpha = 0.55 + progress * 0.4;
+  ctx.lineWidth = 1.5 + progress * 1.5;
   ctx.stroke();
   if (target) {
     const ring = target.radius + 14;
@@ -3125,8 +3145,7 @@ function drawLaserSight(actor) {
   ctx.setLineDash([]);
   ctx.globalAlpha = 0.5 + progress * 0.5;
   ctx.fillStyle = "#e8fdff";
-  ctx.shadowColor = "#4beaff";
-  ctx.shadowBlur = 8 + progress * 14;
+  softGlow(originX + actor.aimX * 6, originY + actor.aimY * 6, 11 + progress * 19, "#4beaff");
   ctx.beginPath();
   ctx.arc(originX + actor.aimX * 6, originY + actor.aimY * 6, 3 + progress * 5, 0, Math.PI * 2);
   ctx.fill();
@@ -5001,10 +5020,8 @@ function drawDiamond() {
   ctx.save();
   ctx.translate(diamond.x, diamond.y);
   ctx.rotate(Math.PI / 4);
-  ctx.shadowColor = "#c38aff";
-  ctx.shadowBlur = 16;
+  softGlow(0, 0, size * 0.9 + 16, "#c38aff");
   toonRect(-size * 0.72, -size * 0.72, size * 1.44, size * 1.44, 3, "#a85cff");
-  ctx.shadowBlur = 0;
   toonRect(-size * 0.5, -size * 0.5, size * 0.5, size * 0.5, 2, "#e4c8ff", 0);
   ctx.restore();
 }
@@ -5056,11 +5073,8 @@ function drawShell(bullet) {
   if (bullet.firework) {
     const colors = ["#ff5a4f", "#ffd15f", "#7dffb0", "#69c5ff"];
     const color = colors[Math.floor(game.elapsed * 12) % colors.length];
-    ctx.save();
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 14;
+    softGlow(bullet.x, bullet.y - height, bullet.radius + 15, color);
     toonCircle(bullet.x, bullet.y - height, bullet.radius + 1, color, 2);
-    ctx.restore();
     return;
   }
   toonCircle(bullet.x, bullet.y - height, bullet.radius + height / 40, "#4a4f5e", 2.5);
@@ -5100,11 +5114,8 @@ function drawBullets() {
       continue;
     }
     if (bullet.kind === "bouncer") {
-      ctx.save();
-      ctx.shadowColor = "#ffd15f";
-      ctx.shadowBlur = bullet.bounced ? 14 : 6;
+      softGlow(bullet.x, bullet.y, bullet.radius + (bullet.bounced ? 14 : 6), "#ffd15f");
       toonCircle(bullet.x, bullet.y, bullet.radius, bullet.bounced ? "#fff1b8" : "#ffd15f", 2);
-      ctx.restore();
       continue;
     }
     const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
@@ -5778,6 +5789,14 @@ function glowSprite(color, stops) {
   return sprite;
 }
 const LIGHT_STOPS = [[0, 1], [0.5, 0.7], [1, 0]];
+// Свечение вокруг небольшой фигуры (огонёк, бонус, ствол Шокера) — вместо shadowBlur. Размытая тень у видеокарты —
+// отдельный проход через временную текстуру на каждую фигуру в каждом кадре (на «Ярмарке» ~500 в секунду); пятно-
+// заготовка — одна картинка. Рисуется до фигуры — как тень, под ней.
+const SOFT_GLOW_STOPS = [[0, 0.9], [0.4, 0.55], [1, 0]];
+function softGlow(x, y, radius, color) {
+  if (ctx !== screenCtx) return; // «8 бит»: после сведения к 16 цветам свечение расплывается кляксами — там его нет
+  ctx.drawImage(glowSprite(color, SOFT_GLOW_STOPS), x - radius, y - radius, radius * 2, radius * 2);
+}
 const BULB_STOPS = [[0, 0.55], [1, 0]];
 
 function drawNight(camera) {

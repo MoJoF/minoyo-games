@@ -12,6 +12,7 @@ import { loadKillStats, worldQuestProgress } from "./worldquests.js";
 import { closeArt, galleryCount, renderGallery } from "./gallery.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
+import { setSharpness, sharpness } from "./render.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
 import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, cleanCouchName, couch, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, stopWaiting, updateCouchPlayer } from "./couch.js";
@@ -95,7 +96,9 @@ export const dom = {
   effectsVolume: $("effectsVolume"),
   effectsVolumeValue: $("effectsVolumeValue"),
   musicVolume: $("musicVolume"),
-  musicVolumeValue: $("musicVolumeValue")
+  musicVolumeValue: $("musicVolumeValue"),
+  sharpness: $("sharpness"),
+  sharpnessValue: $("sharpnessValue")
 };
 
 // --- Громкость эффектов и музыки (в меню и на паузе) ---
@@ -118,6 +121,14 @@ function initVolumeSliders() {
     dom[input].addEventListener("input", () => setVolume(kind, Number(dom[input].value) / 100));
   }
   onVolumeChange(showVolume);
+  // Чёткость поля (render.js): 50 / 75 / 100% разрешения
+  const showSharpness = (value) => {
+    dom.sharpness.value = String(value);
+    dom.sharpnessValue.textContent = value + "%";
+    dom.sharpness.style.setProperty("--fill", ((value - 50) * 2) + "%");
+  };
+  showSharpness(sharpness());
+  dom.sharpness.addEventListener("input", () => showSharpness(setSharpness(Number(dom.sharpness.value))));
 }
 
 const SETTINGS_KEY = "capture.settings";

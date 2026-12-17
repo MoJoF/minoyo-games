@@ -667,13 +667,19 @@ export function drawSlagBlob(g, bullet, time) {
   g.moveTo(bullet.x - bullet.vx / speed * bullet.radius * 2.6, bullet.y - bullet.vy / speed * bullet.radius * 2.6);
   g.lineTo(bullet.x, bullet.y);
   g.stroke();
-  g.shadowColor = "#ff7a2e";
-  g.shadowBlur = 12;
+  // Жар вокруг капли — два полупрозрачных круга вместо shadowBlur (тот — отдельный проход видеокарты на каждую каплю)
+  g.fillStyle = "#ff7a2e";
+  for (const [grow, alpha] of [[10, 0.16], [5, 0.28]]) {
+    g.globalAlpha = alpha;
+    g.beginPath();
+    g.arc(bullet.x, bullet.y, bullet.radius + grow, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalAlpha = 1;
   g.beginPath();
   g.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2);
   g.fillStyle = "#5a2a18";
   g.fill();
-  g.shadowBlur = 0;
   g.lineWidth = 2.5;
   g.strokeStyle = TOON_OUTLINE;
   g.stroke();

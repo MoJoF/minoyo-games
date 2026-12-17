@@ -76,10 +76,40 @@ function distanceToSegment(x, y, a, b) {
   return Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
 }
 
-function distanceToPath(x, y, path) {
-  let best = Infinity;
-  for (let index = 1; index < path.length; index += 1) best = Math.min(best, distanceToSegment(x, y, path[index - 1], path[index]));
-  return best;
+// Ближе ли точка к линии (дорога, река, обрыв), чем limit: то же, что «расстояние до линии < limit», но быстро.
+// Генератор расставляет тысячи деревьев и кустов и для каждого проверяет все дороги и реки, а сглаженная дорога —
+// это сотни отрезков; при загрузке игры так строятся все карты кампании, и это была большая часть запуска.
+// Линия разбита на куски по 16 отрезков с рамками: кусок, чья рамка дальше limit, пропускаем целиком — результат тот же.
+const PATH_CHUNK = 16;
+const pathChunks = new WeakMap();
+function chunksOf(path) {
+  let chunks = pathChunks.get(path);
+  if (chunks) return chunks;
+  chunks = [];
+  for (let start = 1; start < path.length; start += PATH_CHUNK) {
+    const end = Math.min(path.length, start + PATH_CHUNK);
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (let index = start - 1; index < end; index += 1) {
+      const point = path[index];
+      left = Math.min(left, point.x);
+      top = Math.min(top, point.y);
+      right = Math.max(right, point.x);
+      bottom = Math.max(bottom, point.y);
+    }
+    chunks.push({ start, end, left, top, right, bottom });
+  }
+  pathChunks.set(path, chunks);
+  return chunks;
+}
+
+function pathWithin(x, y, path, limit) {
+  for (const chunk of chunksOf(path)) {
+    if (x < chunk.left - limit || x > chunk.right + limit || y < chunk.top - limit || y > chunk.bottom + limit) continue;
+    for (let index = chunk.start; index < chunk.end; index += 1) {
+      if (distanceToSegment(x, y, path[index - 1], path[index]) < limit) return true;
+    }
+  }
+  return false;
 }
 
 const FOREST_THEME = {
@@ -231,8 +261,8 @@ export function forestMap(spec) {
       const size = 30 + Math.floor(random() * 9);
       if (centerX < 24 || centerY < 24 || centerX > width - 24 || centerY > height - 24) continue;
       if (clear.some((zone) => Math.hypot(centerX - zone.x, centerY - zone.y) < zone.r + 24)) continue;
-      if (roads.some((road) => distanceToPath(centerX, centerY, road.path) < road.width / 2 + 26)) continue;
-      if (rivers.some((river) => distanceToPath(centerX, centerY, river.path) < river.width / 2 + 30)) continue;
+      if (roads.some((road) => pathWithin(centerX, centerY, road.path, road.width / 2 + 26))) continue;
+      if (rivers.some((river) => pathWithin(centerX, centerY, river.path, river.width / 2 + 30))) continue;
       // У моста — съезд с настила свободен
       if (bridges.some((bridge) => Math.hypot(centerX - bridge.x, centerY - bridge.y) < bridge.length / 2 + 40)) continue;
       if (solids.some((rect) => centerX > rect.x - 48 && centerX < rect.x + rect.w + 48 &&
@@ -244,8 +274,8 @@ export function forestMap(spec) {
   for (let index = 0; index < width * height / 26000; index += 1) {
     const x = random() * width;
     const y = random() * height;
-    if (roads.some((road) => distanceToPath(x, y, road.path) < road.width / 2)) continue;
-    if (rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 14)) continue;
+    if (roads.some((road) => pathWithin(x, y, road.path, road.width / 2))) continue;
+    if (rivers.some((river) => pathWithin(x, y, river.path, river.width / 2 + 14))) continue;
     decor.push({ x, y, size: 8 + random() * 14, kind: random() < 0.78 ? "bush" : "flowers", tone: random() });
   }
   return {
@@ -328,7 +358,7 @@ function desertMap(spec) {
     const size = 30 + ((index * 7 + seed) % 6);
     return { x: palm.x - size / 2, y: palm.y - size / 2, w: size, h: size, kind: "palm", tone: ((index * 0.37 + seed * 0.13) % 1) };
   });
-  const nearCliff = (x, y, pad) => cliffs.some((cliff) => distanceToPath(x, y, cliff.path) < cliff.width / 2 + pad);
+  const nearCliff = (x, y, pad) => cliffs.some((cliff) => pathWithin(x, y, cliff.path, cliff.width / 2 + pad));
   const cacti = [];
   for (let y = spacing / 2; y < height; y += spacing) {
     for (let x = spacing / 2; x < width; x += spacing) {
@@ -338,8 +368,8 @@ function desertMap(spec) {
       const size = 20 + Math.floor(random() * 8);
       if (centerX < 30 || centerY < 30 || centerX > width - 30 || centerY > height - 30) continue;
       if (clear.some((zone) => Math.hypot(centerX - zone.x, centerY - zone.y) < zone.r + 24)) continue;
-      if (roads.some((road) => distanceToPath(centerX, centerY, road.path) < road.width / 2 + 40)) continue;
-      if (rivers.some((river) => distanceToPath(centerX, centerY, river.path) < river.width / 2 + 40)) continue;
+      if (roads.some((road) => pathWithin(centerX, centerY, road.path, road.width / 2 + 40))) continue;
+      if (rivers.some((river) => pathWithin(centerX, centerY, river.path, river.width / 2 + 40))) continue;
       if (nearCliff(centerX, centerY, 50)) continue;
       if (solids.some((rect) => centerX > rect.x - 60 && centerX < rect.x + rect.w + 60 &&
         centerY > rect.y - 60 && centerY < rect.y + rect.h + 60)) continue;
@@ -350,8 +380,8 @@ function desertMap(spec) {
   for (let index = 0; index < width * height / 30000; index += 1) {
     const x = random() * width;
     const y = random() * height;
-    if (roads.some((road) => distanceToPath(x, y, road.path) < road.width / 2)) continue;
-    if (rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 14)) continue;
+    if (roads.some((road) => pathWithin(x, y, road.path, road.width / 2))) continue;
+    if (rivers.some((river) => pathWithin(x, y, river.path, river.width / 2 + 14))) continue;
     if (nearCliff(x, y, 0)) continue;
     const roll = random();
     decor.push({ x, y, size: 7 + random() * 10, kind: roll < 0.45 ? "dryBush" : roll < 0.85 ? "stones" : "bones", tone: random() });
@@ -419,7 +449,7 @@ export function winterMap(spec, themeExtra = null) {
   const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...specialCovers(spec)];
   const solids = [...walls, ...houses, ...covers, ...rocks];
   const inEllipse = (x, y, shape, pad) => ((x - shape.x) / (shape.rx + pad)) ** 2 + ((y - shape.y) / (shape.ry + pad)) ** 2 <= 1;
-  const nearCliff = (x, y, pad) => cliffs.some((cliff) => distanceToPath(x, y, cliff.path) < cliff.width / 2 + pad);
+  const nearCliff = (x, y, pad) => cliffs.some((cliff) => pathWithin(x, y, cliff.path, cliff.width / 2 + pad));
   const firs = [];
   for (let y = spacing / 2; y < height; y += spacing) {
     for (let x = spacing / 2; x < width; x += spacing) {
@@ -429,8 +459,8 @@ export function winterMap(spec, themeExtra = null) {
       const size = 28 + Math.floor(random() * 10);
       if (centerX < 24 || centerY < 24 || centerX > width - 24 || centerY > height - 24) continue;
       if (clear.some((zone) => Math.hypot(centerX - zone.x, centerY - zone.y) < zone.r + 24)) continue;
-      if (roads.some((road) => distanceToPath(centerX, centerY, road.path) < road.width / 2 + 26)) continue;
-      if (rivers.some((river) => distanceToPath(centerX, centerY, river.path) < river.width / 2 + 30)) continue;
+      if (roads.some((road) => pathWithin(centerX, centerY, road.path, road.width / 2 + 26))) continue;
+      if (rivers.some((river) => pathWithin(centerX, centerY, river.path, river.width / 2 + 30))) continue;
       if (ice.some((shape) => inEllipse(centerX, centerY, shape, 30))) continue;
       if (nearCliff(centerX, centerY, 40)) continue;
       if (solids.some((rect) => centerX > rect.x - 48 && centerX < rect.x + rect.w + 48 &&
@@ -443,8 +473,8 @@ export function winterMap(spec, themeExtra = null) {
     const x = random() * width;
     const y = random() * height;
     const roll = random();
-    if (roads.some((road) => distanceToPath(x, y, road.path) < road.width / 2)) continue;
-    if (rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 14)) continue;
+    if (roads.some((road) => pathWithin(x, y, road.path, road.width / 2))) continue;
+    if (rivers.some((river) => pathWithin(x, y, river.path, river.width / 2 + 14))) continue;
     if (ice.some((shape) => inEllipse(x, y, shape, 10))) continue;
     decor.push({ x, y, size: 7 + random() * 11, kind: roll < 0.55 ? "snowBush" : roll < 0.85 ? "twigs" : "snowStones", tone: random() });
   }
@@ -521,10 +551,10 @@ function factoryMap(spec) {
     const x = random() * width;
     const y = random() * height;
     const roll = random();
-    if (rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 20)) continue;
+    if (rivers.some((river) => pathWithin(x, y, river.path, river.width / 2 + 20))) continue;
     if ([...conveyors, ...presses].some((rect) => inRect(x, y, rect, 16))) continue;
     if (solids.some((rect) => inRect(x, y, rect, 6))) continue;
-    const onRoad = roads.some((road) => distanceToPath(x, y, road.path) < road.width / 2);
+    const onRoad = roads.some((road) => pathWithin(x, y, road.path, road.width / 2));
     if (onRoad && roll > 0.3) continue;
     decor.push({ x, y, size: 8 + random() * 14, kind: roll < 0.4 ? "oil" : roll < 0.62 ? "grate" : roll < 0.84 ? "bolts" : "scrap", tone: random() });
   }
@@ -2404,7 +2434,7 @@ function festiveMap(spec) {
   const random = makeRandom((spec.seed || 1) * 7 + 3);
   const solid = map.walls.filter((wall) => wall.kind !== "tree");
   const blocked = (x, y) => solid.some((wall) => x > wall.x - 24 && x < wall.x + wall.w + 24 && y > wall.y - 24 && y < wall.y + wall.h + 24) ||
-    map.rivers.some((river) => distanceToPath(x, y, river.path) < river.width / 2 + 10);
+    map.rivers.some((river) => pathWithin(x, y, river.path, river.width / 2 + 10));
   // Фонари по обе стороны дороги через одного; гирлянда — от фонаря к следующему, через дорогу
   const lamps = [];
   const garlands = [];
