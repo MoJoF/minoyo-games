@@ -9,7 +9,7 @@ import { HULLS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
 import { applyLoadout, createActor } from "./match.js";
-import { MODULE_REWARDS, enterSceneGuest, moduleLocked, saveStars } from "./campaign.js";
+import { MODULE_REWARDS, enterSceneGuest, moduleLocked, placeResult, saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
@@ -57,7 +57,7 @@ const BULLET_BYTES = 11;
 const SHELL_EXTRA_BYTES = 5; // мина: точка падения и сколько пролетела
 const ACK_BYTES = 6; // друг: номер танка, номер пульта, сколько мс хост по нему едет
 // Вид снаряда в снимке: младшие 3 бита — вид, 8 — отскочил, 16 — ракета захватила цель.
-const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer", "tracer", "slag"];
+const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer", "tracer", "slag", "snow"];
 const HOT_KIND = 1;
 
 export const session = {
@@ -403,6 +403,8 @@ function buildCold() {
     // Лазеры «Горна» [x, y, r, до удара, луч] и оглушённые машины (netId)
     lz: game.lasers.map((laser) => [round(laser.x), round(laser.y), laser.r, round2(laser.warn), round2(laser.life), laser.steam === "drift" ? 2 : laser.steam ? 1 : 0]),
     sn: game.actors.filter((actor) => actor.stunned).map((actor) => actor.netId),
+    // Уровень «Снежки»: замёрзшие танки [netId, сколько ещё мёрзнуть]
+    fz: game.actors.filter((actor) => actor.frozen > 0).map((actor) => [actor.netId, round2(actor.frozen)]),
     // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
     gv: game.gravityDir === -1 || game.gravityWarn > 0 ? [game.gravityDir, round2(game.gravityWarn)] : null,
     pst: game.pistonStarts.length ? game.pistonStarts.map((start) => (start == null ? null : round2(start))) : null,
@@ -553,7 +555,9 @@ export function guestBegin(mode) {
   game.diamond = null;
   game.companion = null;
   // Строка миссии — с хоста. modeDef кампании свой на каждую миссию, общий объект режима не трогаем.
-  if (game.modeDef && game.modeDef.hudChips) game.modeDef.hudChips = () => (guest.cold && guest.cold.chips) || [];
+  // Строки табло с owner (снежки) — свою подсвечиваем сами: у хоста подсвечена его
+  if (game.modeDef && game.modeDef.hudChips) game.modeDef.hudChips = () => ((guest.cold && guest.cold.chips) || [])
+    .map((chip) => (chip.owner != null ? { ...chip, mine: ownNetIds().includes(chip.owner), color: ownNetIds().includes(chip.owner) ? "#ffd15f" : "#8fd0ff" } : chip));
   game.phase = "running";
   setStatus(TEXT.netplay["guestBegin.1"]);
   net.sendData({ sync: 1 });
@@ -855,6 +859,8 @@ function applyCold(cold) {
   game.lasers = (cold.lz || []).map(([x, y, r, warn, life, steam]) => ({ x, y, r, warn, life, steam: steam === 2 ? "drift" : Boolean(steam) }));
   const stunned = new Set(cold.sn || []);
   for (const actor of game.actors) actor.stunned = stunned.has(actor.netId);
+  const frozen = new Map(cold.fz || []);
+  for (const actor of game.actors) actor.frozen = frozen.get(actor.netId) || 0;
   [game.gravityDir, game.gravityWarn] = cold.gv || [1, 0];
   if (cold.pst) game.pistonStarts = cold.pst;
   game.closingWalls = cold.cw || 0;
@@ -962,6 +968,12 @@ function applyEvent(event) {
     // Итог считал хост; гость сохраняет его у себя, а новые задания мира — по своему прогрессу. outroSeen — отметка
     // хоста (он мог уже показать аутро до отправки снимка): у гостя аутро финала показывается своё
     const info = { ...event[1], outroSeen: false };
+    // Миссия «по местам» (снежки): свои строки таблицы — танки этого экрана; звёзды и строка итогов — по своему месту
+    if (info.standings) {
+      const own = ownNetIds();
+      info.standings = info.standings.map((row) => ({ ...row, mine: own.includes(row.owner) }));
+      placeResult(info);
+    }
     const world = WORLDS.find((candidate) => candidate.id === info.world);
     const before = world ? worldQuestsDone(world) : [];
     recordKills(info.world, info.killsByType);
@@ -1148,6 +1160,11 @@ function rememberOwnPosition(actor) {
 }
 
 // Свой танк едет сразу: то же движение, что считает хост (driveTank: стены, лёд, снег).
+// Танки этого экрана у гостя (свой и друзей у экрана) — их netId
+function ownNetIds() {
+  return [game.player, ...game.locals].filter(Boolean).map((actor) => actor.netId);
+}
+
 function predictOwn(actor, controls, dt) {
   if (!actor.alive || game.phase !== "running") return;
   // Босс «Сбой» поменял оси — как у хоста (combat.js, applyControls)
@@ -1161,6 +1178,8 @@ function predictOwn(actor, controls, dt) {
   speed *= speedBonus(actor);
   // Метель в ночном лесу сносит и свой танк — как у хоста
   blowWind(actor, dt);
+  // Замёрз (уровень «Снежки»): стоит, как у хоста
+  if (actor.frozen > 0) controls = { ...controls, moveX: 0, moveY: 0, fire: false };
   // Висит на крюке ленты (финал «Завода», js/hooks.js): едет с крюком по часам хоста, только целится.
   // Отряд завис в воздухе (фаза 3) — так же: стоит, где поставил хост
   if (heldInAir(actor) || (actor.rail && rideHook(actor))) {

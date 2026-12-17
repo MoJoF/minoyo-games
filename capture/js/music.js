@@ -265,7 +265,28 @@ const BOILER = {
   layers: ["pad", "longBass"]
 };
 
-const THEMES = { chase: CHASE, depot: DEPOT, boiler: BOILER, pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
+// «Снежки» (бонус «Зимы», winter-7): весёлая догонялка — колокольчик бежит по аккордам, бас «ум-па», аккорды
+// на слабые доли и хэты восьмыми. До мажор, 150 ударов. Часть B — мягче, на флейте-«лиде».
+const SNOWBALL = {
+  bpm: 150,
+  volume: 0.42,
+  parts: [
+    { lead: "bell", text: `
+      G4:0.5 C5:0.5 E5:0.5 G5:0.5 E5:1 C5:1 | A4:0.5 C5:0.5 F5:0.5 A5:0.5 F5:1 C5:1 |
+      B4:0.5 D5:0.5 G5:1 F5:0.5 E5:0.5 D5:1 | E5:1 C5:1 G4:2 |
+      A4:0.5 C5:0.5 E5:0.5 A5:0.5 G5:1 E5:1 | F5:0.5 E5:0.5 D5:0.5 C5:0.5 A4:1 C5:1 |
+      D5:0.5 E5:0.5 F5:0.5 G5:0.5 B5:1 D6:1 | C6:2 -:2` },
+    { lead: "lead", soft: true, text: `
+      A5:1 F5:0.5 A5:0.5 C6:1 A5:1 | G5:1 E5:0.5 G5:0.5 C6:2 |
+      F#5:1 A5:0.5 C6:0.5 D6:1 C6:1 | B5:1 G5:1 D5:2 |
+      A5:0.5 G5:0.5 F5:0.5 E5:0.5 F5:1 A5:1 | G5:0.5 F5:0.5 E5:0.5 D5:0.5 E5:1 G5:1 |
+      D5:1 G5:1 B5:1 D6:1 | C6:3 -:1` }
+  ],
+  harmony: "C F G C Am F G C F C D7 G F C G C",
+  layers: ["umpa", "offChords", "hats"]
+};
+
+const THEMES = { snowball: SNOWBALL, chase: CHASE, depot: DEPOT, boiler: BOILER, pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
 
 // --- Слои: события одного такта из его аккорда ---
 const LAYERS = {

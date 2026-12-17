@@ -365,6 +365,7 @@ function fireProjectile(actor) {
       };
       if (weapon.pellets) bullet.kind = "pellet";
       if (weapon.tracer) bullet.kind = "tracer";
+      if (weapon.snow) bullet.kind = "snow"; // снежок (уровень «Снежки»): белый комок, рассыпается при попадании
       if (weapon.falloff) bullet.falloff = weapon.falloff;
       if (weapon.bounces) Object.assign(bullet, {
         kind: "bouncer", bounces: weapon.bounces, bounceBonus: weapon.bounceBonus * multiplier, selfDamage: weapon.selfDamage
@@ -805,7 +806,8 @@ export function updateBullets(dt) {
       }
       const obstacle = getObstacleCollision(bullet.x, bullet.y, 2, true);
       if (obstacle) {
-        damageCover(obstacle, bullet.coverDamage, bullet.x, bullet.y, bullet.owner, bullet.team);
+        // Снежок укрытия не ломает и не трясёт — просто рассыпается о них
+        if (bullet.kind !== "snow") damageCover(obstacle, bullet.coverDamage, bullet.x, bullet.y, bullet.owner, bullet.team);
         if (bullet.bounces > 0 && game.obstacles.includes(obstacle)) {
           bounceBullet(bullet, previousX, previousY, obstacle);
           continue;
@@ -815,6 +817,8 @@ export function updateBullets(dt) {
       }
       for (const target of game.actors) {
         if (!target.alive || airborne(target)) continue;
+        // Замёрзший танк (уровень «Снежки») снаряды пролетают насквозь
+        if (target.frozen > 0) continue;
         // Отскочивший рикошет задевает и самого стрелка — вполсилы.
         const self = bullet.bounced && target === bullet.owner;
         if (target.team === bullet.team && !self) continue;
@@ -845,6 +849,7 @@ export function updateBullets(dt) {
       }
     }
     if (!hit) survivors.push(bullet);
+    else if (bullet.kind === "snow") snowPuff(bullet.x, bullet.y);
   }
   game.bullets = survivors;
   for (const beam of game.beams) beam.life -= dt;
@@ -855,6 +860,8 @@ export function updateBullets(dt) {
 // quiet — частый мелкий урон (огонь, горение): цифру показываем, когда наберётся 0.5, без звона на каждый тик.
 export function damageActor(victim, amount, attacker, direction, knockback = 0, quiet = false) {
   if (!victim.alive || amount <= 0) return;
+  // Замёрзший танк (уровень «Снежки») не трогают, пока не оттает
+  if (victim.frozen > 0) return;
   // Купол босса (его держат генераторы): урон не проходит.
   if (victim.domed) {
     if (!quiet) {
@@ -917,7 +924,16 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
     playSound("hit", victim);
   }
   if (victim.carrying && game.modeDef.dropFlagOnHit) dropFlag(victim);
+  // Режим может не дать танку погибнуть (снежки: вместо гибели — заморозка, js/campaign.js)
+  if (victim.health <= 0 && game.modeDef.onLethal && game.modeDef.onLethal(victim, attacker)) return;
   if (victim.health <= 0) killActor(victim, attacker);
+}
+
+// Снежок рассыпался: белые крошки и хруст
+function snowPuff(x, y) {
+  sparks(x, y, "#ffffff", 7, 130);
+  sparks(x, y, "#cfe8ff", 4, 80);
+  playSound("snowHit", { x, y });
 }
 
 function formatDamage(amount) {

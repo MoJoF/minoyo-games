@@ -79,6 +79,9 @@ export const dom = {
   missionStars: $("missionStars"),
   retryButton: $("retryButton"),
   resultTable: $("resultTable"),
+  standingsTable: $("standingsTable"),
+  standingsHead: $("standingsHead"),
+  standingsBody: $("standingsBody"),
   resultBody: $("resultBody"),
   primaryButton: $("primaryButton"),
   secondaryButton: $("secondaryButton"),
@@ -1168,7 +1171,8 @@ function renderCampaign() {
     card.setAttribute("aria-pressed", String(mission.id === selectedMission));
     const number = document.createElement("span");
     number.className = "mission-number";
-    number.textContent = unlocked ? (mission.boss ? "☠" : String(index + 1)) : "🔒";
+    // Бонусная миссия (снежки «Зимы») — снежинка вместо номера
+    number.textContent = unlocked ? (mission.boss ? "☠" : mission.bonus ? "❄" : String(index + 1)) : "🔒";
     const title = document.createElement("span");
     title.className = "mission-title";
     title.textContent = mission.title;
@@ -1399,6 +1403,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   primaryLocked = false;
   dom.campaignPanel.hidden = kind !== "menu" || menuTab !== "campaign";
   dom.resultTable.hidden = kind !== "result";
+  dom.standingsTable.hidden = true;
   dom.missionStars.hidden = kind !== "mission-result";
   dom.missionStory.hidden = kind !== "mission-story" && kind !== "finale";
   dom.galleryPanel.hidden = kind !== "gallery";
@@ -1741,7 +1746,7 @@ export function showMissionResult(info) {
     return;
   }
   const title = info.success ? TEXT.ui["showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
-  const copy = TEXT.ui["showMissionResult.3"](info.reason, info.time, info.kills);
+  const copy = info.summary || TEXT.ui["showMissionResult.3"](info.reason, info.time, info.kills);
   // Проигрыш — «Ещё раз»; в миссии из сцен (финалы «Завода» и «Рождества») она начинает с той сцены, где проиграли (main.js)
   const primary = info.success ? (info.nextId ? TEXT.ui["showMissionResult.4"] : info.finale ? TEXT.ui["showMissionResult.5"] : TEXT.ui["showMissionResult.6"]) : TEXT.ui["showMissionResult.7"];
   const guest = net.isGuest();
@@ -1752,6 +1757,7 @@ export function showMissionResult(info) {
   else if (guest && last) applyPrimary(TEXT.ui["showMissionResult.9"], false, true);
   else applyPrimary(primary, !last);
   dom.retryButton.hidden = !info.success || guest;
+  renderStandings(info.standings);
   dom.missionStars.replaceChildren(...info.stars.map((earned, index) => {
     const item = document.createElement("li");
     item.className = earned ? "earned" : "";
@@ -1810,6 +1816,28 @@ export function showMissionResult(info) {
     selectedMission = info.nextId;
     viewWorld = null;
   }
+}
+
+// Таблица мест в итогах (уровень «Снежки»): «1. Гайка · 7 · 3», своя строка подсвечена
+function renderStandings(rows) {
+  dom.standingsTable.hidden = !rows;
+  if (!rows) return;
+  const [placeHead, pointsHead, frozenHead] = TEXT["winter-7"]["result.head"];
+  dom.standingsHead.replaceChildren(...[placeHead, pointsHead, frozenHead].map((text) => {
+    const cell = document.createElement("th");
+    cell.textContent = text;
+    return cell;
+  }));
+  dom.standingsBody.replaceChildren(...rows.map((row) => {
+    const line = document.createElement("tr");
+    if (row.mine) line.className = "is-player";
+    for (const text of [row.place + ". " + row.name, row.points, row.frozen]) {
+      const cell = document.createElement("td");
+      cell.textContent = String(text);
+      line.append(cell);
+    }
+    return line;
+  }));
 }
 
 // Финал кампании (после «Горна»): эпилог, итоги по мирам основной кампании и отряд.
@@ -2038,6 +2066,7 @@ function updateMissionChips() {
     dot.style.backgroundColor = data.color;
     chip.classList.toggle("timer", Boolean(data.timer));
     chip.classList.toggle("hearts", Boolean(data.hearts));
+    chip.classList.toggle("is-player", Boolean(data.mine)); // своя строка табло (уровень «Снежки»)
   });
 }
 

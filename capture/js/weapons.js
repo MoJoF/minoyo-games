@@ -235,9 +235,32 @@ Object.assign(WEAPONS, {
   }
 });
 
-// В меню и у ботов — все, кроме прототипов; на полигоне — все.
-export const WEAPON_IDS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].experimental);
-export const ALL_WEAPON_IDS = Object.keys(WEAPONS);
+// --- Снежки (уровень «Снежки», winter-7) ---
+// mission: true — пушка только для своей миссии: её нет ни в меню, ни у ботов, ни на полигоне.
+// Снежок не ломает укрытия и не убивает: «смертельный» снежок замораживает танк (js/campaign.js, snowball).
+Object.assign(WEAPONS, {
+  snowball: {
+    label: TEXT.weapons["snowball.label"],
+    description: TEXT.weapons["snowball.description"],
+    damage: 1.5,
+    coverDamage: 0,
+    magazine: 4,
+    interval: 0.32,
+    reload: 1.4,
+    speed: 600,
+    range: 540,
+    radius: 6,
+    spread: 0.03,
+    knockback: 14,
+    snow: true,
+    mission: true,
+    sound: "snowThrow"
+  }
+});
+
+// В меню и у ботов — все, кроме прототипов и пушек миссий; на полигоне — все, кроме пушек миссий.
+export const WEAPON_IDS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].experimental && !WEAPONS[id].mission);
+export const ALL_WEAPON_IDS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].mission);
 
 export function weaponOf(actor) {
   return WEAPONS[actor.weaponId] || WEAPONS.smoke;

@@ -562,6 +562,26 @@ const SOUNDS = {
   candleOut(out) {
     noise(out, { duration: 0.3, volume: 0.2, filter: "highpass", from: 1800, to: 900, attack: 0.01 });
   },
+  // Уровень «Снежки»: бросок снежка — мягкий «пуф» без грохота
+  snowThrow(out) {
+    noise(out, { duration: 0.12, volume: 0.3, filter: "bandpass", from: 1400, to: 500, q: 1.2, attack: 0.01 });
+    tone(out, { type: "sine", from: jitter(260, 0.08), to: 120, duration: 0.09, volume: 0.12 });
+  },
+  // Снежок попал — рассыпчатый хруст
+  snowHit(out) {
+    noise(out, { duration: 0.16, volume: 0.32, filter: "lowpass", from: jitter(2200, 0.15), to: 500, attack: 0.005 });
+  },
+  // Танк замёрз: звон льда
+  freeze(out) {
+    const pitch = jitter(1900, 0.06);
+    tone(out, { type: "triangle", from: pitch, to: pitch * 1.06, duration: 0.5, volume: 0.09 });
+    tone(out, { type: "sine", from: pitch * 1.5, duration: 0.35, volume: 0.06, delay: 0.06 });
+    noise(out, { duration: 0.25, volume: 0.2, filter: "highpass", from: 3000, to: 1800, attack: 0.01 });
+  },
+  // Танк оттаял
+  thaw(out) {
+    noise(out, { duration: 0.3, volume: 0.16, filter: "bandpass", from: 900, to: 2400, q: 1.5, attack: 0.05 });
+  },
   // Начинается метель: вой ветра
   windHowl(out) {
     noise(out, { duration: 2.6, volume: 0.28, filter: "bandpass", from: 400, to: 1100, q: 4, attack: 0.6 });
@@ -713,7 +733,7 @@ export function setSoundRecorder(fn) {
 // Выстрелы (пушки, турели, дроны, боссы). В бою ботов за главным меню их не слышно — только музыка и взрывы.
 const SHOT_SOUNDS = new Set([
   "smokeShot", "tweensShot", "railFire", "railCharge", "scatterShot", "mortarShot", "flame", "bouncerShot", "rocketShot",
-  "teslaZap", "teslaFizzle", "shredderShot", "shredderSpin", "droneHeal", "droneShot"
+  "teslaZap", "teslaFizzle", "shredderShot", "shredderSpin", "droneHeal", "droneShot", "snowThrow"
 ]);
 
 // «Карманный» мир: звуки боя — 8-битные

@@ -61,7 +61,7 @@ function pickEnemy(actor, range, overWalls = false) {
   // Турели и приманки врага — тоже цели; приманка нарочно заметнее настоящего танка
   for (const other of [...game.actors, ...hittableGadgets(actor.team)]) {
     // Танки, которые только смотрят (зал «Горна», watch), — не цель
-    if (!other.alive || other.team === actor.team || other.watching) continue;
+    if (!other.alive || other.team === actor.team || other.watching || other.frozen > 0) continue;
     const distance = Math.hypot(other.x - actor.x, other.y - actor.y);
     if (distance > range || hiddenBySmoke(other, actor)) continue;
     if (overWalls ? distance > range * 0.7 && !hasLineOfFire(actor, other) : !hasLineOfFire(actor, other)) continue;

@@ -1811,6 +1811,40 @@ function drawBreakable(obstacle, draw) {
   if (shaking) ctx.restore();
 }
 
+// Снежный вал (уровень «Снежки»): сугроб-стенка — бугристый белый бортик с голубой тенью и снежками сверху
+function drawSnowWall(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const horizontal = w >= h;
+  const length = horizontal ? w : h;
+  const lumps = Math.max(2, Math.round(length / 18));
+  ctx.fillStyle = "rgba(20,30,60,.28)";
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2 + 3, y + h / 2 + 5, w / 2 + 5, h / 2 + 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  toonRect(x - 2, y - 2, w + 4, h + 4, Math.min(w, h) / 2, "#dcebf7", 3);
+  // Бугры по длине вала
+  for (let index = 0; index < lumps; index += 1) {
+    const t = (index + 0.5) / lumps;
+    const cx = horizontal ? x + w * t : x + w / 2;
+    const cy = horizontal ? y + h / 2 : y + h * t;
+    const r = Math.min(w, h) * (0.5 + ((index * 37) % 10) / 40);
+    ctx.fillStyle = "#b9d3ea";
+    ctx.beginPath();
+    ctx.arc(cx + 1.5, cy + 2, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f4faff";
+    ctx.beginPath();
+    ctx.arc(cx - 1, cy - 1.5, r * 0.88, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Голубая тень снизу и пара снежков на гребне
+  ctx.fillStyle = "rgba(120,170,220,.35)";
+  if (horizontal) ctx.fillRect(x + 4, y + h - 5, w - 8, 3);
+  else ctx.fillRect(x + w - 5, y + 4, 3, h - 8);
+  toonCircle(horizontal ? x + w * 0.3 : x + w / 2, horizontal ? y + h / 2 - 2 : y + h * 0.3, 3.5, "#ffffff", 1.5);
+  toonCircle(horizontal ? x + w * 0.38 : x + w / 2 + 3, horizontal ? y + h / 2 + 2 : y + h * 0.38, 3.5, "#ffffff", 1.5);
+}
+
 // Ель в снегу сверху: звезда из ярусов хвои, на кончиках снег.
 function drawFir(obstacle) {
   const cx = obstacle.x + obstacle.w / 2;
@@ -2217,6 +2251,10 @@ function drawWalls(camera) {
     }
     if (obstacle.kind === "log") {
       drawLog(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "snowWall") {
+      drawSnowWall(obstacle);
       continue;
     }
     if (obstacle.kind === "crate") {
@@ -2747,6 +2785,12 @@ function drawActor(actor) {
   if (actor.stunned) {
     drawActorBody(actor);
     drawStunStars(actor);
+    return;
+  }
+  // Уровень «Снежки»: замёрзший танк — во льду, пока не оттает
+  if (actor.frozen > 0) {
+    drawActorBody(actor);
+    drawIceBlock(actor);
     return;
   }
   if (!actor.cloaked) return drawActorBody(actor);
@@ -3328,6 +3372,28 @@ function drawMines() {
 }
 
 // Оглушённая машина (общий модуль «Оглушение», финал «Завода»): над ней кружат звёздочки
+// Ледяная глыба на замёрзшем танке (уровень «Снежки»): голубой полупрозрачный кубик с бликами;
+// последние полсекунды тает — бледнеет
+function drawIceBlock(actor) {
+  const size = actor.radius * 1.35;
+  const melt = Math.min(1, actor.frozen / 0.5);
+  ctx.save();
+  ctx.globalAlpha = 0.35 + 0.4 * melt;
+  ctx.translate(actor.x, actor.y);
+  ctx.rotate(0.12);
+  toonRect(-size, -size, size * 2, size * 2, 8, "rgba(170,220,255,.55)", 3);
+  ctx.fillStyle = "rgba(255,255,255,.75)";
+  ctx.beginPath();
+  ctx.moveTo(-size + 6, -size + 8);
+  ctx.lineTo(-size + 16, -size + 8);
+  ctx.lineTo(-size + 6, -size + 26);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(size - 12, size - 20, 4, 12);
+  ctx.restore();
+  toonText(Math.ceil(actor.frozen) + "", actor.x, actor.y + 6, 18, "#ffffff", 900);
+}
+
 function drawStunStars(actor) {
   const top = actor.y - actor.radius - 14;
   for (let index = 0; index < 3; index += 1) {
@@ -4635,6 +4701,20 @@ function drawBullets() {
       continue;
     }
     const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
+    if (bullet.kind === "snow") {
+      // Снежок (уровень «Снежки»): белый комок с голубой тенью и снежной пылью позади
+      const back = bullet.radius * 2.6;
+      ctx.fillStyle = "rgba(220,240,255,.35)";
+      ctx.beginPath();
+      ctx.arc(bullet.x - bullet.vx / speed * back, bullet.y - bullet.vy / speed * back, bullet.radius * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      toonCircle(bullet.x, bullet.y, bullet.radius, "#ffffff", 2);
+      ctx.fillStyle = "#cfe3f7";
+      ctx.beginPath();
+      ctx.arc(bullet.x + bullet.radius * 0.3, bullet.y + bullet.radius * 0.3, bullet.radius * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
     if (bullet.kind === "tracer") {
       // Трассер пулемёта: тонкая длинная светящаяся черта
       const tail = 22;
@@ -5215,7 +5295,8 @@ function nightLights(camera) {
   for (const actor of game.actors) {
     if (!actor.alive) continue;
     // Свободный бой ночью (js/arenas.js): фары у всех танков; в кампании — только у своих
-    if ((actor.team === 0 || !game.mission) && (actor.kind === "tank" || actor.kind === "truck")) {
+    // theme.allLights (снежки) — тоже у всех: там все свои, просто каждый за себя
+    if ((actor.team === 0 || !game.mission || game.map.theme.allLights) && (actor.kind === "tank" || actor.kind === "truck")) {
       // Фары: круг вокруг и пятно впереди по ходу
       add(actor.x, actor.y, isViewer(actor) ? 300 : 230, 1);
       const angle = actor.hullAngle || 0;

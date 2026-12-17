@@ -18,7 +18,7 @@ import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js"
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce, closeCutscene, playCutscene, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
-import { explosion, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } from "./effects.js";
+import { explosion, floatText, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } from "./effects.js";
 import { updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
@@ -186,6 +186,8 @@ export function nextMissionId(missionId) {
 }
 
 export function starLabels(def) {
+  // Свои условия всех трёх звёзд (снежки: доиграть, тройка, первое место)
+  if (def.starLabels) return def.starLabels;
   const third = def.star3.type === "time"
     ? TEXT.campaign["starLabels.1"](formatClock(def.star3.value))
     : def.star3.label;
@@ -396,12 +398,13 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.alarm = Boolean(def.alarm); // тревога на всю сцену: сирена, красный свет, приглушённый свет
   game.factoryHum = Boolean(def.factoryHum); // звуки цеха, пока нет тревоги (сцена с крюками)
 
-  // pilot — миссия за другого героя (Гайка в «Памяти»): свой танк, имя и цвет вместо выбранных в меню
+  // pilot — миссия за другого героя (Гайка в «Памяти»): свой танк, имя и цвет вместо выбранных в меню.
+  // loadout — общая пушка и модуль у всех (снежки: у всех Smoke, модулей нет), корпус — свой
   const pilot = def.pilot;
   const player = createActor({
     id: "player", name: pilot ? pilot.name : settings.name, isBot: false, team: 0, paletteIndex: pilot ? pilot.palette ?? 0 : 0,
-    hullId: pilot ? pilot.hull : settings.hull, weaponId: pilot ? pilot.weapon : settings.weapon,
-    moduleId: pilot ? pilot.module : settings.module, difficulty: settings.difficulty, botIndex: 0
+    hullId: pilot ? pilot.hull : settings.hull, weaponId: pilot ? pilot.weapon : loadoutWeapon(def, settings.weapon),
+    moduleId: pilot ? pilot.module : loadoutModule(def, settings.module), difficulty: settings.difficulty, botIndex: 0
   });
   player.human = true;
   game.player = player;
@@ -449,11 +452,17 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   updateHud();
 }
 
+// Общая пушка и модуль миссии (def.loadout) — или выбранные в меню
+const loadoutWeapon = (def, weapon) => (def.loadout && def.loadout.weapon) || weapon;
+const loadoutModule = (def, module) => (def.loadout && "module" in def.loadout ? def.loadout.module : module);
+
 // Танк живого друга в кампании (в начале миссии или если друг вошёл посреди боя).
 export function spawnRemoteAlly(human, index = 0) {
+  const def = game.mission.def;
   const actor = createActor({
     id: human.local ? "local-" + human.local : "net-" + human.id + (human.sub ? "-" + human.sub : ""), name: human.name, isBot: false, team: 0, paletteIndex: 0,
-    hullId: human.hull || "medium", weaponId: human.weapon || "smoke", moduleId: human.module, difficulty: game.settings.difficulty, botIndex: 0
+    hullId: human.hull || "medium", weaponId: loadoutWeapon(def, human.weapon || "smoke"), moduleId: loadoutModule(def, human.module),
+    difficulty: game.settings.difficulty, botIndex: 0
   });
   markHuman(actor, human);
   game.actors.push(actor);
@@ -569,6 +578,11 @@ function buildModeDef(def) {
       if (objective.onActorUpdate) objective.onActorUpdate(actor);
     },
     onKill: onMissionKill,
+    // Задание может не дать танку погибнуть (снежки — заморозка вместо гибели, combat.js, damageActor)
+    onLethal(victim, attacker) {
+      const objective = game.mission.objective;
+      return Boolean(objective.onLethal && objective.onLethal(victim, attacker));
+    },
     respawnTime(actor) {
       if (actor === game.player || actor.human) return PLAYER_RESPAWN;
       if (actor.team === 0 && actor.kind === "tank") return ALLY_RESPAWN;
@@ -2541,6 +2555,185 @@ const OBJECTIVES = {
     };
   },
 
+  // Снежки (бонус «Зимы», winter-7): каждый сам за себя. Соперники (spec.rivals: имя, корпус, место) — боты, у
+  // каждого своя команда (2, 3, …), все синие, со Smoke и без модулей. Через spec.duration с время вышло — победа.
+  // Уровень «Снежки» (winter-7): каждый сам за себя, у всех пушка «Снежки» (js/weapons.js).
+  // «Смертельный» снежок не убивает: танк замерзает на spec.freeze секунд (полная броня, стоит, снаряды сквозь него,
+  // боты его не трогают), а бросивший получает очко (kills; гостям уходит в снимке kd). Время вышло — победа.
+  snowball(spec, mission) {
+    const freezeTime = spec.freeze || 3;
+    spec.rivals.forEach((rival, index) => {
+      const team = index + 2;
+      game.teams[team] = { index: team, name: rival.name, palette: PALETTE[0] };
+      game.scores[team] = 0;
+      const actor = createActor({
+        id: "rival-" + index, name: rival.name, isBot: true, team, paletteIndex: 0,
+        hullId: rival.hull, weaponId: "snowball", moduleId: null, difficulty: "normal", botIndex: index + 1
+      });
+      actor.voice = rival.voice;
+      game.actors.push(actor);
+      placeAt(actor, rival.x, rival.y);
+    });
+    // Каждый сам за себя и среди своих: друзья (у этого экрана и по сети) и боты отряда — каждый в своей команде
+    // (после соперников). Гости по сети — на свои места (spec.spots), друзья у экрана — рядом с игроком (общий экран)
+    let nextTeam = spec.rivals.length + 2;
+    // Гости с несколькими игроками у своего экрана (remote общий) — на одном месте, рядом друг с другом
+    const guestSpots = new Map();
+    for (const actor of game.actors.filter((other) => other.kind === "tank" && other.team === 0 && other !== game.player)) {
+      const team = nextTeam++;
+      game.teams[team] = { index: team, name: actor.name, palette: PALETTE[0] };
+      game.scores[team] = 0;
+      actor.team = team;
+      // Боты отряда приходят со своими пушками и модулями — в снежках у всех одно и то же
+      actor.weaponId = "snowball";
+      actor.ammo = WEAPONS.snowball.magazine;
+      actor.moduleId = null;
+      if (actor.remote && spec.spots && spec.spots.length) {
+        if (!guestSpots.has(actor.remote)) guestSpots.set(actor.remote, { at: spec.spots[guestSpots.size % spec.spots.length], count: 0 });
+        const group = guestSpots.get(actor.remote);
+        placeAt(actor, group.at.x + group.count * 70, group.at.y);
+        group.count += 1;
+      }
+    }
+    // Участники: танки игроков (команда 0) и соперники; по очкам, при равенстве — кого реже морозили
+    const players = () => game.actors.filter((actor) => actor.kind === "tank" && actor.team !== 1);
+    const standings = () => players().slice().sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const open = (actor) => actor.alive && !(actor.frozen > 0);
+    const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    // Реплики: не чаще раза в BANTER_GAP секунд; с участием игрока — всегда, между ботами — через раз
+    const BANTER_GAP = 6;
+    let banterAt = -Infinity;
+    const banter = (victim, scorer) => {
+      if (mission.time - banterAt < BANTER_GAP) return;
+      const withPlayer = victim.human || (scorer && scorer.human);
+      if (!withPlayer && Math.random() < 0.5) return;
+      // Говорит бот: заморозил игрока — хвастается; заморозили его — жалуется; между ботами — кто-то из двух
+      const options = [];
+      if (scorer && scorer.voice) options.push([scorer, "hit"]);
+      if (victim.voice) options.push([victim, "frozen"]);
+      if (!options.length) return;
+      const [speaker, mood] = options[Math.floor(Math.random() * options.length)];
+      const lines = TEXT["winter-7"]["banter." + speaker.voice + "." + mood];
+      banterAt = mission.time;
+      say({ from: speaker.name, text: lines[Math.floor(Math.random() * lines.length)] });
+    };
+    // Куда спрятаться от угрозы: за дом или снежный вал — точка с той стороны, что дальше от неё
+    const coverSpot = (actor, threat) => {
+      let best = null;
+      let bestScore = 520;
+      for (const obstacle of game.obstacles) {
+        if (obstacle.kind !== "house" && obstacle.kind !== "snowWall") continue;
+        const cx = obstacle.x + obstacle.w / 2;
+        const cy = obstacle.y + obstacle.h / 2;
+        const away = Math.hypot(cx - threat.x, cy - threat.y) || 1;
+        const reach = Math.max(obstacle.w, obstacle.h) / 2 + actor.radius + 22;
+        const spot = { x: cx + (cx - threat.x) / away * reach, y: cy + (cy - threat.y) / away * reach };
+        if (isBlocked(spot.x, spot.y, actor.radius + 4)) continue;
+        const score = distance(actor, spot);
+        if (score < bestScore) {
+          best = spot;
+          bestScore = score;
+        }
+      }
+      return best;
+    };
+    // Кого гнать: ближнего незамёрзшего, но не всей толпой на одного (+260 за каждого, кто его уже гонит);
+    // кто только что попал — того в ответ; лидера — охотнее
+    const pickTarget = (actor) => {
+      const top = Math.max(...players().map((other) => other.kills));
+      let best = null;
+      let bestScore = Infinity;
+      for (const other of players()) {
+        if (other === actor || !open(other)) continue;
+        const hunters = players().filter((hunter) => hunter !== actor && hunter.snow && hunter.snow.target === other).length;
+        let score = distance(actor, other) + hunters * 260;
+        if (other === actor.lastAttacker && game.elapsed - actor.lastDamageAt < 4) score -= 300;
+        if (top > 0 && other.kills === top) score -= 120;
+        if (score < bestScore) {
+          best = other;
+          bestScore = score;
+        }
+      }
+      return best;
+    };
+    // Свои танки этого экрана: игрок и друзья у экрана
+    const mine = (actor) => actor === game.player || game.locals.includes(actor);
+    return {
+      bareHud: true,
+      standings,
+      // Таблица мест в итогах: место, имя, заморозил, замёрз; owner — netId (гость отметит свою строку сам);
+      // строку итогов и звёзды по лучшему своему месту считает placeResult
+      results() {
+        return standings().map((actor, index) => ({
+          place: index + 1, name: actor.name, points: actor.kills, frozen: actor.deaths, owner: actor.netId ?? null, mine: mine(actor)
+        }));
+      },
+      // Соперник: перезаряжается или побит, а угроза рядом — прячется за дом; иначе гонит свою цель
+      rivalGoal(actor) {
+        const brain = actor.snow || (actor.snow = { target: null, pickAt: 0, hideUntil: 0, hidAt: -Infinity, cover: null });
+        const now = mission.time;
+        const threat = pickTarget(actor);
+        const weak = actor.reloadTimer > 0 || actor.ammo === 0 || actor.health <= actor.maxHealth * 0.4;
+        if (weak && threat && distance(actor, threat) < 520 && now - brain.hidAt > 4) {
+          brain.cover = coverSpot(actor, threat);
+          brain.hidAt = now;
+          brain.hideUntil = now + 1.6 + Math.random();
+        }
+        if (now < brain.hideUntil && brain.cover) return { target: brain.cover, rush: true };
+        if (now >= brain.pickAt || !brain.target || !open(brain.target)) {
+          brain.target = threat;
+          brain.pickAt = now + 4 + Math.random() * 3;
+        }
+        if (brain.target) return { target: brain.target, engage: true };
+        return { target: { x: game.map.width / 2, y: game.map.height / 2 }, hold: true, patrol: 300 };
+      },
+      onLethal(victim, attacker) {
+        victim.health = victim.maxHealth;
+        victim.frozen = freezeTime;
+        victim.stunTimer = freezeTime;
+        victim.slowTimer = 0;
+        victim.deaths += 1;
+        const scorer = attacker && attacker !== victim && game.actors.includes(attacker) ? attacker : null;
+        if (scorer) {
+          scorer.kills += 1;
+          floatText(scorer.x, scorer.y - scorer.radius - 22, TEXT["winter-7"]["objective.point"], "#bfe6ff");
+        }
+        banter(victim, scorer);
+        sparks(victim.x, victim.y, "#dff3ff", 16, 220);
+        sparks(victim.x, victim.y, "#8fd0ff", 8, 160);
+        playSound("freeze", victim);
+        return true;
+      },
+      update(dt) {
+        for (const actor of players()) {
+          if (!(actor.frozen > 0)) continue;
+          actor.frozen = Math.max(0, actor.frozen - dt);
+          if (actor.frozen === 0) {
+            actor.stunTimer = 0;
+            // Секунда передышки после оттаивания: не замёрзнуть снова, не успев тронуться (баланс, S5)
+            actor.invulnerable = Math.max(actor.invulnerable || 0, spec.thawGrace ?? 1);
+            sparks(actor.x, actor.y, "#cfe8ff", 6, 90);
+            playSound("thaw", actor);
+          }
+        }
+        if (this.done || mission.time < spec.duration) return;
+        this.done = true;
+        completeMission(spec.victory);
+      },
+      // Таймер и табло: место, имя, очки; свой танк подсвечен
+      chips() {
+        const clock = formatClock(Math.max(0, spec.duration - mission.time));
+        const chips = [{ text: TEXT["winter-7"]["objective.timer"](clock), color: "#bfe6ff", timer: true }];
+        standings().forEach((actor, index) => {
+          const own = mine(actor);
+          // owner — гостю: свою строку он подсветит сам (netplay.js)
+          chips.push({ text: TEXT["winter-7"]["objective.place"](index + 1, actor.name, actor.kills), color: own ? "#ffd15f" : "#8fd0ff", mine: own, owner: actor.netId ?? null });
+        });
+        return chips;
+      }
+    };
+  },
+
   // Охота на командира: сбить его, пока он не удрал из последнего укрытия.
   hunt(spec, mission) {
     const start = spec.hideouts ? spec.hideouts[0] : spec.routes[0][0];
@@ -3592,7 +3785,7 @@ function nearestTarget(actor, center, radius) {
   let best = null;
   let bestDistance = radius;
   for (const other of game.actors) {
-    if (!other.alive || other.team === actor.team || other.watching || hiddenBySmoke(other, actor)) continue;
+    if (!other.alive || other.team === actor.team || other.watching || other.frozen > 0 || hiddenBySmoke(other, actor)) continue;
     const distance = Math.hypot(other.x - center.x, other.y - center.y);
     if (distance < bestDistance) {
       best = other;
@@ -3605,6 +3798,9 @@ function nearestTarget(actor, center, radius) {
 function botGoal(actor) {
   const mission = game.mission;
   if (actor.team === 0) return allyGoal(actor);
+  // Задание может само вести соперников (снежки — каждый сам за себя)
+  const rival = mission.objective && mission.objective.rivalGoal ? mission.objective.rivalGoal(actor) : null;
+  if (rival) return rival;
   const order = actor.order || { type: "hunt" };
   const carrier = game.flags[0] && game.flags[0].state === "carried" ? game.flags[0].carrier : null;
   if (carrier && order.type !== "guard") return { target: carrier, engage: true };
@@ -3799,7 +3995,10 @@ function finishMission(success, reason) {
   game.winnerTeam = success ? 0 : 1;
   const def = mission.def;
   const humans = game.actors.filter((actor) => actor.human);
-  const stars = [success, success && !mission.carry.deaths && humans.every((actor) => actor.deaths === 0), success && thirdStar(def, mission)];
+  // Миссия «по местам» (снежки): таблица мест, а звёзды и строка итогов — по лучшему своему месту (placeResult)
+  const standings = mission.objective.results ? mission.objective.results() : null;
+  const places = standings ? placeResult({ success, standings }) : null;
+  const stars = places ? places.stars : [success, success && !mission.carry.deaths && humans.every((actor) => actor.deaths === 0), success && thirdStar(def, mission)];
   const count = stars.filter(Boolean).length;
   // Миссия из сцен: доп. задания и находка прошлых сцен — тоже в итогах
   const side = [...mission.carry.side, ...sideResults(mission)];
@@ -3841,10 +4040,23 @@ function finishMission(success, reason) {
     outro: success ? def.outro || (firstWin && def.dialogAfter) || null : null,
     outroMusic: def.outro ? def.outroMusic || "sad" : null,
     newModules, // катсцена перед итогами (ui.js, playCutscene)
+    // Таблица мест (снежки); гость пересчитает свои строку итогов и звёзды (netplay.js)
+    standings,
+    summary: places ? places.summary : null,
     storyAfter: success ? def.storyAfter || null : null
   };
   recordEvent(["missionResult", info]); // гостям сетевой игры
   showMissionResult(info);
+}
+
+// Итог «по местам» (снежки) для этого экрана: лучшая своя строка таблицы (mine) → строка итогов и звёзды:
+// ★ доиграл, ★★ в тройке, ★★★ первое место. Гость перед этим отмечает свои строки сам (netplay.js)
+export function placeResult(info) {
+  const best = info.standings.find((row) => row.mine);
+  const place = best ? best.place : 0;
+  info.stars = [info.success, info.success && place > 0 && place <= 3, info.success && place === 1];
+  info.summary = best ? TEXT["winter-7"]["result.summary"](best.place, info.standings.length, best.points, best.frozen) : null;
+  return info;
 }
 
 function thirdStar(def, mission) {
@@ -3858,6 +4070,8 @@ function thirdStar(def, mission) {
 function hudChips() {
   const mission = game.mission;
   if (!mission) return [];
+  // Задание без жизней и общего времени (снежки): только его таблички
+  if (mission.objective.bareHud) return mission.objective.chips();
   const hearts = "♥".repeat(Math.max(0, mission.lives)) + "♡".repeat(Math.max(0, mission.maxLives - mission.lives));
   const chips = [{ text: hearts, color: "#ff6b78", hearts: true }, ...mission.objective.chips(), ...sideChips(mission)];
   // Огневая поддержка (награда доп. задания): готова или сколько ждать

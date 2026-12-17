@@ -4184,6 +4184,94 @@ const simBoss = {
   ]
 };
 
+// 7 (бонус). Снежки: после победы над «Метелью» отряд играет в снежки в ночном городке полярников. Каждый сам
+// за себя (цель snowball в js/campaign.js): игрок и пятеро героев, все синие, у всех Smoke, модулей нет. Дома и
+// укрытия по кварталам, улицы с фонарями и гирляндами, посередине — каток. Открывается после winter-6 (bonus) и
+// ничего не закрывает: «Завод» по-прежнему ждёт только победы над «Метелью».
+// Объявлена здесь, после festiveMap (фонари и гирлянды вдоль улиц), тема — обычная зимняя ночь.
+const SNOW_W = 3000;
+const SNOW_H = 2400;
+const snowTown = festiveMap({
+  id: "winter-7", label: TEXT["winter-7"]["map.label"], width: SNOW_W, height: SNOW_H, seed: 271, density: 0.14, spacing: 110,
+  clear: [{ x: 1500, y: 1200, r: 330 }],
+  roads: [
+    { width: 130, path: [p(0, 700), p(1000, 690), p(2000, 710), p(3000, 700)] },
+    { width: 130, path: [p(0, 1700), p(1000, 1710), p(2000, 1690), p(3000, 1700)] },
+    { width: 130, path: [p(900, 0), p(910, 1200), p(900, 2400)] },
+    { width: 130, path: [p(2100, 0), p(2090, 1200), p(2100, 2400)] }
+  ],
+  ice: [{ x: 1500, y: 1200, rx: 260, ry: 160 }],
+  drifts: [{ x: 450, y: 1200, rx: 160, ry: 90 }, { x: 2550, y: 1200, rx: 160, ry: 90 }, { x: 1500, y: 300, rx: 200, ry: 80 }, { x: 1500, y: 2100, rx: 200, ry: 80 }],
+  houses: [
+    { x: 250, y: 260, w: 120, h: 90 }, { x: 560, y: 380, w: 100, h: 80 },
+    { x: 1120, y: 250, w: 130, h: 90 }, { x: 1700, y: 420, w: 110, h: 80 }, { x: 1300, y: 470, w: 90, h: 70 },
+    { x: 2350, y: 260, w: 120, h: 90 }, { x: 2680, y: 420, w: 100, h: 80 },
+    { x: 280, y: 950, w: 120, h: 90 }, { x: 560, y: 1380, w: 110, h: 80 },
+    { x: 1120, y: 900, w: 100, h: 80 }, { x: 1800, y: 1420, w: 100, h: 80 },
+    { x: 2400, y: 950, w: 120, h: 90 }, { x: 2660, y: 1380, w: 110, h: 80 },
+    { x: 280, y: 1950, w: 120, h: 90 }, { x: 600, y: 2120, w: 100, h: 80 },
+    { x: 1150, y: 1950, w: 130, h: 90 }, { x: 1720, y: 1980, w: 120, h: 90 },
+    { x: 2380, y: 1950, w: 120, h: 90 }, { x: 2700, y: 2120, w: 100, h: 80 }
+  ],
+  covers: [
+    // Снежные валы у перекрёстков и во дворах
+    { x: 780, y: 560, w: 60, h: 24 }, { x: 1010, y: 820, w: 24, h: 60 }, { x: 1980, y: 560, w: 60, h: 24 }, { x: 2200, y: 820, w: 24, h: 60 },
+    { x: 780, y: 1820, w: 60, h: 24 }, { x: 1010, y: 1540, w: 24, h: 60 }, { x: 1980, y: 1820, w: 60, h: 24 }, { x: 2200, y: 1540, w: 24, h: 60 },
+    { x: 1200, y: 1150, w: 24, h: 70 }, { x: 1780, y: 1150, w: 24, h: 70 }, { x: 1460, y: 960, w: 80, h: 24 }, { x: 1460, y: 1420, w: 80, h: 24 },
+    { x: 420, y: 650, w: 60, h: 24 }, { x: 2560, y: 650, w: 60, h: 24 }, { x: 420, y: 1760, w: 60, h: 24 }, { x: 2560, y: 1760, w: 60, h: 24 },
+    { x: 700, y: 1100, w: 24, h: 60 }, { x: 2300, y: 1260, w: 24, h: 60 }, { x: 1500, y: 620, w: 60, h: 24 }, { x: 1450, y: 1760, w: 60, h: 24 },
+    { x: 160, y: 1500, w: 60, h: 24 }, { x: 2800, y: 900, w: 60, h: 24 }
+  ],
+  rocks: [],
+  snowmen: [p(1300, 1050), p(1720, 1360), p(700, 300), p(2300, 2150)],
+  pickups: []
+});
+snowTown.theme = { ...WINTER_THEME, night: true, allLights: true }; // allLights — фары у всех участников (render.js)
+// Укрытия городка — снежные валы, а не ящики (render.js, drawSnowWall)
+snowTown.covers = snowTown.covers.map((cover) => ({ ...cover, kind: "snowWall" }));
+
+const snowballs = {
+  id: "winter-7",
+  title: TEXT["winter-7"].title,
+  brief: TEXT["winter-7"].brief,
+  story: [TEXT["winter-7"]["story[0]"], TEXT["winter-7"]["story[1]"]],
+  storyAfter: TEXT["winter-7"].storyAfter,
+  bonus: "winter-6", // открывается после этой миссии, в свою цепочку (основную не задерживает)
+  lives: 3,
+  star3: { type: "objective", label: TEXT["winter-7"]["star3.label"] },
+  // Звёзды за место (js/campaign.js, snowball → stars)
+  starLabels: [TEXT["winter-7"]["stars[0]"], TEXT["winter-7"]["stars[1]"], TEXT["winter-7"]["star3.label"]],
+  // У всех участников одна пушка и нет модулей (у игрока и живых друзей — тоже, js/campaign.js startMission)
+  loadout: { weapon: "snowball", module: null },
+  map: snowTown,
+  start: p(1500, 2280),
+  respawn: [p(1500, 2280)],
+  allies: [],
+  objective: {
+    type: "snowball", duration: 180, victory: TEXT["winter-7"]["objective.victory"],
+    // Где начинают гости по сети (у каждого свой край; друзья у экрана — рядом с игроком)
+    spots: [{ x: 150, y: 1200 }, { x: 2850, y: 1200 }, { x: 1500, y: 1500 }],
+    // Соперники — по разным краям карты (игрок — внизу посередине)
+    rivals: [
+      // voice — чьи реплики говорит (TEXT["winter-7"]["banter.<voice>.hit/frozen"])
+      { name: CAST.gaika, voice: "gaika", hull: "light", x: 200, y: 200 },
+      { name: CAST.bor, voice: "bor", hull: "medium", x: 1500, y: 120 },
+      { name: CAST.strizh, voice: "strizh", hull: "ultralight", x: 2800, y: 200 },
+      { name: CAST.ezh, voice: "ezh", hull: "medium", x: 200, y: 2200 },
+      { name: CAST.buryi, voice: "buryi", hull: "heavy", x: 2800, y: 2200 }
+    ]
+  },
+  music: "snowball",
+  messages: [
+    { at: 0.6, text: TEXT["winter-7"]["messages[0].text"] },
+    { at: 3, from: CAST.gaika, text: TEXT["winter-7"]["messages[1].text"] },
+    { at: 90, from: CAST.buryi, text: TEXT["winter-7"]["messages[2].text"] },
+    { at: 150, from: CAST.bor, text: TEXT["winter-7"]["messages[3].text"] },
+    { at: 170, from: CAST.strizh, text: TEXT["winter-7"]["messages[4].text"] }
+  ],
+  waves: []
+};
+
 // Миры. relic — какая вещь спрятана в каждой миссии мира; quests — задания мира (см. js/worldquests.js).
 const ALL_WORLDS = [
   {
@@ -4216,7 +4304,7 @@ const ALL_WORLDS = [
     id: "winter",
     title: TEXT["world:winter"].title,
     relic: { name: TEXT["world:winter"]["relic.name"], kind: "probe" },
-    missions: [pass, iceLake, lodge, northman, poleAntennas, blizzard],
+    missions: [pass, iceLake, lodge, northman, poleAntennas, blizzard, snowballs],
     quests: [
       { id: "relics", type: "relics", title: TEXT["world:winter"]["quests.relics.title"], text: TEXT["world:winter"]["quests.relics.text"] },
       { id: "side", type: "side", count: 18, title: TEXT["world:winter"]["quests.side.title"], text: TEXT["world:winter"]["quests.side.text"] },
@@ -4926,7 +5014,10 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
 
 // chain — цепочка открытия: основная кампания одна на все миры, у каждого DLC своя.
 // requires — миссия, после победы в которой открывается первая миссия мира (DLC «Сбой» ждёт «Горна»).
+// Бонусная миссия (bonus — id миссии, после которой открывается) — в своей цепочке из одной миссии: основную не держит.
 export const MISSIONS = WORLDS.flatMap((world) => world.missions.map((mission) => ({
-  ...mission, world: world.id, dlc: Boolean(world.dlc), chain: world.dlc ? world.id : "main", requires: world.requires || null
+  ...mission, world: world.id, dlc: Boolean(world.dlc),
+  chain: mission.bonus ? mission.id : world.dlc ? world.id : "main",
+  requires: mission.bonus || world.requires || null
 })));
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((mission) => [mission.id, mission]));
