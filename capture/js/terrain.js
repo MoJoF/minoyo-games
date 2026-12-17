@@ -73,6 +73,15 @@ function surfaceGrid(map) {
   return cacheGrid;
 }
 
+// Сугроб после лавины (V1, game.avalanches): ложится к концу схода, лежит до конца боя — и на дороге тоже
+export const AVALANCHE_SETTLE = 0.9;
+function inAvalanchePile(x, y) {
+  for (const avalanche of game.avalanches) {
+    if (game.elapsed - avalanche.at >= AVALANCHE_SETTLE && inEllipse(x, y, avalanche.pile)) return true;
+  }
+  return false;
+}
+
 function surfaceValue(x, y) {
   const map = game.map;
   if (!map || (!map.ice && !map.drifts && !map.conveyors)) return SURFACE.none;
@@ -80,7 +89,9 @@ function surfaceValue(x, y) {
   const column = Math.floor(x / CELL);
   const row = Math.floor(y / CELL);
   if (column < 0 || row < 0 || column >= cacheColumns) return SURFACE.none;
-  return grid[row * cacheColumns + column] || SURFACE.none;
+  const value = grid[row * cacheColumns + column] || SURFACE.none;
+  if (value === SURFACE.none && game.avalanches.length && inAvalanchePile(x, y)) return SURFACE.snow;
+  return value;
 }
 
 export function surfaceAt(x, y) {

@@ -276,6 +276,8 @@ function completeSide(mission, quest) {
   const { spec } = quest;
   // Награда может сказать, что именно получилось (сорванная волна — сколько машин не придёт)
   const result = applyReward(mission, spec);
+  // emit — событие миссии: по нему начинаются волны с on (V2, «Перевал»: метеостанция даёт сводку о метели)
+  if (spec.emit) mission.events.add(spec.emit);
   quest.rewardText = result || REWARD_TEXT[spec.reward];
   playSound("pointCaptured");
   announce("◆ " + (spec.done || TEXT.sidequests["completeSide.1"](spec.title)) + " · " + quest.rewardText);

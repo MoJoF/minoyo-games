@@ -44,6 +44,8 @@ export const game = {
   trains: [], // поезда (UPDATE.md, P1): [{ x, front, speed, cars, carLength, at, crossing }] — едут с севера на юг
   iceFx: [], // «Ледяное озеро» (I1–I2): [{ kind: "crack", x, y, x2, y2, at } | { kind: "hole", x, y, r, at, sinkId }]
   aurora: null, // северное сияние (I3): { at, time }
+  townLights: [], // огни Звонца (S1): [{ x, y, r, garlands, at }] — от точки волной загораются фонари, окна, гирлянды
+  avalanches: [], // лавины «Перевала» (V1): [{ id козырька, at, cx, y0, w0, y2, w2, pile }] — полоса схода и сугроб после
   deer: [], // олени («Санный путь», C2): стада [{ id, x0, y0, x1, y1, at, time, count }] — бегут через дорогу, не мешают
   blizzard: null, // метель в ночном лесу (js/boiler.js): { power 0…1, wx, wy — куда дует, speed — снос, ед/с }
   pass: null, // перевал «Рождества» (js/pass.js): мир едет навстречу саням { dist — сколько проехали, speed }
@@ -138,6 +140,8 @@ export function resetGameState() {
     deer: [],
     iceFx: [],
     aurora: null,
+    avalanches: [],
+    townLights: [],
     pass: null,
     puzzle: null,
     gbSpin: false,

@@ -621,6 +621,13 @@ const SOUNDS = {
     }
     tone(out, { type: "sine", from: jitter(140, 0.1), to: 80, duration: 0.25, volume: 0.06 });
   },
+  // Лавина с козырька (V1, «Перевал»): хлопок, долгий нарастающий гул и шорох снега
+  avalanche(out) {
+    noise(out, { duration: 0.18, volume: 0.45, filter: "bandpass", from: 1600, q: 1.5 });
+    noise(out, { duration: 2.2, volume: 0.55, filter: "lowpass", from: 700, to: 140, attack: 0.25, delay: 0.05 });
+    tone(out, { type: "sine", from: 62, to: 38, duration: 1.9, volume: 0.5, delay: 0.1 });
+    noise(out, { duration: 1.6, volume: 0.22, filter: "highpass", from: 2600, to: 1500, attack: 0.3, delay: 0.2 });
+  },
   // Танк провалился в полынью (I2): тяжёлый всплеск и бульканье
   iceSplash(out) {
     noise(out, { duration: 0.6, volume: 0.42, filter: "lowpass", from: 1400, to: 200, attack: 0.01 });

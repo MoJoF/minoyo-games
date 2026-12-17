@@ -789,6 +789,11 @@ function updateWaves(dt, mission) {
     if (mission.calmUntil && mission.time < mission.calmUntil && wave.enemies.length && !wave.started) continue;
     const counting = wave.delay && !wave.started && wave.delayLeft != null;
     if (!counting && !waveReady(wave, mission)) continue;
+    // unless — волна не нужна, если событие уже случилось (V1: про козырёк молчим, когда лавина уже сошла)
+    if (wave.unless && mission.events.has(wave.unless)) {
+      wave.started = true;
+      continue;
+    }
     if (wave.delay && !wave.started) {
       if (wave.delayLeft === null) wave.delayLeft = wave.delay;
       wave.delayLeft -= dt;
@@ -820,7 +825,8 @@ function updateWaves(dt, mission) {
 //          (L3: Гайка увозит груз со «Лесопилки»). Неуязвим и на бой не влияет — просто видно, что дело идёт;
 //          { train: { x, speed, cars, crossing: { y1, y2 } } } — поезд по путям x с севера на юг, на переезде
 //          перекрывает дорогу (P1: станция Сухой Ключ, startTrain в js/combat.js);
-//          { storm: { time } } — буря (песчаная, метель или дым — по миру) на time секунд (P2: у блокпоста);
+//          { storm: { time, blind } } — буря (песчаная, метель или дым — по миру) на time секунд (P2: у блокпоста);
+//          blind — в ней турели врага слепнут: видят только вплотную (V2: метель на «Перевале», js/ai.js);
 //          { fireworks: { x, y, r, time, stun } } — салют над точкой time секунд (Y2: «Ярмарка»); stun — враги
 ///          стоят и «смотрят» (оглушены, со звёздочками), пока идёт салют, — и те, кто подъехал во время него;
 //          stunRadius — «смотрят» только враги в этом радиусе от x, y (C4: заслон у Ольховки);
@@ -831,7 +837,9 @@ function updateWaves(dt, mission) {
 //          { crack: { from: { x, y }, to: { x, y } } } — трещина во льду (I1: «Ледяное озеро», game.iceFx);
 //          { sink: { type, after, from, text } } — машина этой волны вида type через after с (как только окажется
 //          на льду) проваливается в полынью и тонет без взрыва (I2); from/text — реплика в этот момент;
-//          { aurora: { time, calm } } — северное сияние time секунд (I3); calm — столько секунд новые волны ждут.
+//          { aurora: { time, calm } } — северное сияние time секунд (I3); calm — столько секунд новые волны ждут;
+//          { lights: { x, y, r, garlands } } — в погашенном городе (map.darkTown) загораются фонари и окна волной от
+//          x, y в радиусе r (без r — везде); garlands — и гирлянды (S1–S2: «Сочельник»).
 function runWaveFx(wave, mission) {
   if (wave.emit) mission.events.add(wave.emit);
   for (const fx of wave.fx || []) {
@@ -861,12 +869,22 @@ function runWaveFx(wave, mission) {
     }
     // Ёлка зажигается (Y3, победа на «Ярмарке»): гирлянда горит в полную силу, свет над площадью шире (render.js).
     // Гостю — событием treeLit (netplay.js)
+    // Огни Звонца (S1–S2, «Сочельник», карта darkTown): Тихон зажигает фонари и окна волной от x, y в радиусе r
+    // (без r — весь город); garlands — и гирлянды (победа). game.townLights, рисует render.js; звон — у отряда
+    if (fx.lights) {
+      const { x, y, r = 0, garlands = false } = fx.lights;
+      game.townLights.push({ x, y, r, garlands, at: game.elapsed });
+      playSound(garlands ? "bellJingle" : "candleLight", game.player || { x, y });
+    }
     if (fx.lightTree) {
       game.treeLitAt = game.elapsed;
       recordEvent(["treeLit"]);
     }
     // Буря по событию (P2): как у босса «Метель» — mission.blizzardUntil, дальше её ведёт updateStorm
-    if (fx.storm) mission.blizzardUntil = Math.max(mission.blizzardUntil || 0, mission.time + (fx.storm.time || 20));
+    if (fx.storm) {
+      mission.blizzardUntil = Math.max(mission.blizzardUntil || 0, mission.time + (fx.storm.time || 20));
+      if (fx.storm.blind) mission.stormBlind = true;
+    }
     if (fx.deer) {
       const { from, to, count = 5, time = 4 } = fx.deer;
       game.deer.push({ id: "deer-" + mission.time.toFixed(1), x0: from.x, y0: from.y, x1: to.x, y1: to.y, at: game.elapsed, time, count });
@@ -4259,6 +4277,8 @@ function completeMission(reason = TEXT.campaign["completeMission.1"]) {
   const finale = mission.def.victoryFx;
   mission.ending = { success: true, reason, timer: finale ? finale.delay : END_DELAY };
   if (finale) runWaveFx({ fx: finale.fx }, mission);
+  // Реплика праздника (S2: Тихон зажёг ёлку)
+  if (finale && finale.text) say(finale);
   // Сцена кончается тишиной (финал «Завода»: белый экран, музыка оборвалась)
   if (!mission.def.quietEnd) playSound("pointCaptured");
   if (reason) announce(reason);

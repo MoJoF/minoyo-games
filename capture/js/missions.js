@@ -217,6 +217,19 @@ export function logPileCovers(list = []) {
   }));
 }
 
+// Снежный козырёк над обрывом (UPDATE.md, V1): { x, y, w, slide: { y2, w2 }, pile: { x, y, rx, ry } } — центр
+// козырька у кромки скалы. Ломается с 2 попаданий, и вниз сходит лавина: полоса от козырька (ширина w) до y2
+// (ширина w2), потом на её месте лежит сугроб pile (js/combat.js, startAvalanche; js/terrain.js — в нём вязнешь)
+export function corniceCovers(list = []) {
+  return list.map((spot) => {
+    const w = spot.w || 150;
+    return {
+      kind: "cornice", health: 2, x: spot.x - w / 2, y: spot.y - 20, w, h: 40,
+      avalanche: { cx: spot.x, y0: spot.y, w0: w, y2: spot.slide.y2, w2: spot.slide.w2 || w * 3, pile: spot.pile }
+    };
+  });
+}
+
 // Ларёк с фейерверками (UPDATE.md, Y1): центр ларька → укрытие 44×36, ломается с 2 попаданий и взрывается салютом
 export function fireworkCovers(list = []) {
   return list.map((spot) => ({ kind: "fireworks", explosive: true, health: 2, x: spot.x - 22, y: spot.y - 18, w: 44, h: 36 }));
@@ -233,9 +246,10 @@ export function carouselCovers(list = []) {
 }
 
 // Особые объекты карты — одинаково в лесу, пустыне и зиме: бочки (U1), штабели брёвен (L2), ларьки с фейерверками (Y1),
-// карусели (Y3)
+// карусели (Y3), снежные козырьки (V1)
 function specialCovers(spec) {
-  return [...barrelCovers(spec.barrels), ...logPileCovers(spec.logPiles), ...fireworkCovers(spec.fireworks), ...carouselCovers(spec.carousels)];
+  return [...barrelCovers(spec.barrels), ...logPileCovers(spec.logPiles), ...fireworkCovers(spec.fireworks), ...carouselCovers(spec.carousels),
+    ...corniceCovers(spec.cornices)];
 }
 
 export function forestMap(spec) {
@@ -1557,6 +1571,8 @@ const pass = {
       { x: 3250, y: 1040, w: 24, h: 60 }, { x: 3250, y: 1220, w: 24, h: 60 }, { x: 3650, y: 1100, w: 24, h: 60 }
     ],
     rocks: [{ x: 1700, y: 1700, w: 80, h: 70 }, { x: 3300, y: 1700, w: 90, h: 80 }, { x: 2200, y: 300, w: 80, h: 80 }],
+    // Козырёк над седловиной (V1): лавина сходит на гарнизон заставы и оставляет сугроб севернее дороги
+    cornices: [{ x: 2620, y: 945, w: 150, slide: { y2: 1290, w2: 460 }, pile: { x: 2640, y: 1045, rx: 230, ry: 78 } }],
     pickups: [p(1300, 1600), p(600, 700), p(2600, 1130), p(4200, 1050)]
   }),
   start: p(250, 1900),
@@ -1577,7 +1593,7 @@ const pass = {
       e("shotgun", 2550, 1180, "guard", 300), e("tesla", 2750, 1150, "guard", 450)
     ] },
     { zone: { x: 2100, y: 1230, r: 230 }, checkpoint: p(1700, 1380), from: CAST.bor, text: TEXT["winter-1"]["waves[3].text"], enemies: [] },
-    { zone: { x: 2500, y: 1160, r: 220 }, delay: 4, text: TEXT["winter-1"]["waves[4].text"], enemies: [e("drone", 2400, 300), e("drone", 2550, 250), e("drone", 2700, 300)] },
+    { zone: { x: 2500, y: 1160, r: 220 }, delay: 6, text: TEXT["winter-1"]["waves[4].text"], enemies: [e("drone", 2400, 300), e("drone", 2550, 250), e("drone", 2700, 300)] },
     { at: 0, enemies: [
       e("turret", 3460, 870), e("turret", 3460, 1330), e("heavy", 3700, 1080, "guard", 480), e("trooper", 3650, 980, "guard", 480),
       e("trooper", 3650, 1200, "guard", 480), e("mortar", 4000, 1000, "guard", 420)
@@ -1585,7 +1601,16 @@ const pass = {
     { zone: { x: 3150, y: 1130, r: 240 }, checkpoint: p(2700, 1180), from: CAST.bor, text: TEXT["winter-1"]["waves[6].text"], enemies: [] },
     { afterClear: true, delay: 2, from: CAST.buryi, text: TEXT["winter-1"]["waves[7].text"], enemies: [
       e("heavy", 4250, 950, "hunt"), e("scout", 4250, 1150, "hunt"), e("drone", 4300, 600), e("drone", 4300, 1500)
-    ] }
+    ] },
+    // Волны ниже могут и не случиться (лавину не спустили, метеостанцию не взяли) — поэтому они после afterClear:
+    // afterClear ждёт, когда начнутся все волны перед ним.
+    // V1: Бурый показывает козырёк над заставой (если лавина ещё не сошла — unless)
+    { zone: { x: 2100, y: 1230, r: 230 }, delay: 3, unless: "avalanche", from: CAST.buryi, text: TEXT["winter-1"]["cornice.text"], enemies: [],
+      fx: [{ look: { x: 2620, y: 1010, r: 240, time: 3.5 } }] },
+    { on: "avalanche", delay: 0.8, from: CAST.buryi, text: TEXT["winter-1"]["avalanche.text"], enemies: [] },
+    // V2: метеостанция взята (emit "meteo" у доп. задания) — сводка, потом метель, в которой турели слепнут
+    { on: "meteo", delay: 1.5, from: CAST.buryi, text: TEXT["winter-1"]["meteo.text"], enemies: [] },
+    { on: "meteo", delay: 15, from: CAST.gaika, text: TEXT["winter-1"]["blizzard.text"], enemies: [], fx: [{ storm: { time: 30, blind: true } }] }
   ]
 };
 
@@ -2478,6 +2503,8 @@ function festiveMap(spec) {
     map.decor.push({ x: house.x + house.w / 2 + (random() - 0.5) * house.w * 0.6, y: house.y + house.h + 18, size: 14, kind: "gifts", tone: random() });
   }
   for (const man of spec.snowmen || []) map.decor.push({ x: man.x, y: man.y, size: 18, kind: "snowman", tone: random() });
+  // darkTown — город погашен (S1, «Сочельник»): фонари, окна и гирлянды загораются по действию волны lights
+  if (spec.darkTown) map.darkTown = true;
   return map;
 }
 
@@ -2504,7 +2531,7 @@ const christmasEve = {
   lives: 4,
   star3: { type: "time", value: 450 },
   map: festiveMap({
-    id: "xmas-1", label: TEXT["xmas-1"]["map.label"], width: 4200, height: 2400, seed: 307, density: 0.4,
+    id: "xmas-1", label: TEXT["xmas-1"]["map.label"], width: 4200, height: 2400, seed: 307, density: 0.4, darkTown: true,
     clear: [
       { x: 250, y: 1250, r: 260 }, { x: 3300, y: 1200, r: 430 }, { x: 2100, y: 1200, r: 260 }, { x: 900, y: 300, r: 260 },
       { x: 3300, y: 300, r: 220 }
@@ -2539,15 +2566,17 @@ const christmasEve = {
   respawn: [p(250, 1250)],
   allies: [{ x: 300, y: 1400, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
   objective: { type: "eliminate" },
+  // S2: победа — Тихон зажигает ёлку, и огни расходятся от площади по всему Звонцу, гирлянды тоже
+  victoryFx: { delay: 6, from: CAST.tikhon, text: TEXT["xmas-1"]["victory.text"], fx: [{ lightTree: true }, { lights: { x: 3300, y: 1200, garlands: true } }] },
   messages: [
     { at: 0.6, text: TEXT["xmas-1"]["messages[0].text"] },
     { at: 5, from: CAST.tikhon, text: TEXT["xmas-1"]["messages[1].text"] },
     { at: 18, from: CAST.gaika, text: TEXT["xmas-1"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("scout", 900, 1150, "guard", 420), e("trooper", 950, 1300, "guard", 420), e("snowman", 1000, 1020)] },
+    { at: 0, tag: "outskirts", enemies: [e("scout", 900, 1150, "guard", 420), e("trooper", 950, 1300, "guard", 420), e("snowman", 1000, 1020)] },
     { zone: { x: 1000, y: 1220, r: 240 }, from: CAST.tikhon, text: TEXT["xmas-1"]["waves[1].text"], enemies: [e("drone", 1100, 300), e("drone", 1300, 350)] },
-    { at: 0, enemies: [
+    { at: 0, tag: "street", enemies: [
       e("trooper", 1800, 1180, "guard", 420), e("shotgun", 2100, 1120, "guard", 300), e("snowman", 2200, 1450), e("torcher", 2400, 1250, "guard", 360),
       e("tesla", 2550, 1180, "guard", 420)
     ] },
@@ -2559,7 +2588,11 @@ const christmasEve = {
     { zone: { x: 2800, y: 1200, r: 240 }, checkpoint: p(2500, 1200), from: CAST.tikhon, text: TEXT["xmas-1"]["waves[5].text"], enemies: [] },
     { afterClear: true, delay: 2, from: CAST.bor, text: TEXT["xmas-1"]["waves[6].text"], enemies: [
       e("heavy", 4100, 1100, "hunt"), e("scout", 4100, 1300, "hunt"), e("drone", 4100, 400), e("drone", 4100, 2000)
-    ] }
+    ] },
+    // S1: отбитый участок — Тихон зажигает на нём фонари и окна (волной от точки). Стоят после afterClear: тот ждёт
+    // начала всех волн перед собой, а эти начинаются, только когда участок зачищен
+    { cleared: "outskirts", delay: 0.6, from: CAST.tikhon, text: TEXT["xmas-1"]["outskirts.text"], enemies: [], fx: [{ lights: { x: 700, y: 1000, r: 750 } }] },
+    { cleared: "street", delay: 0.6, from: CAST.tikhon, text: TEXT["xmas-1"]["street.text"], enemies: [], fx: [{ lights: { x: 2150, y: 1200, r: 750 } }] }
   ]
 };
 
@@ -3590,7 +3623,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 40, from: CAST.soyka, text: TEXT["desert-6"]["side.support.hint.text"] } }
   ],
   "winter-1": [
-    { id: "meteo", type: "hold", title: TEXT["winter-1"]["side.meteo.title"], done: TEXT["winter-1"]["side.meteo.done"], label: TEXT["winter-1"]["side.meteo.label"], x: 3950, y: 2200, r: 120, time: 10, reward: "droneMedic",
+    { id: "meteo", type: "hold", title: TEXT["winter-1"]["side.meteo.title"], done: TEXT["winter-1"]["side.meteo.done"], label: TEXT["winter-1"]["side.meteo.label"], x: 3950, y: 2200, r: 120, time: 10, reward: "droneMedic", emit: "meteo",
       hint: { at: 80, from: CAST.buryi, text: TEXT["winter-1"]["side.meteo.hint.text"] },
       guards: [e("trooper", 3800, 2150), e("drone", 4100, 2000)] },
     { id: "drones", type: "bounty", title: TEXT["winter-1"]["side.drones.title"], done: TEXT["winter-1"]["side.drones.done"], enemies: ["drone"], count: 6, itemLabel: TEXT["winter-1"]["side.drones.itemLabel"], reward: "weaken",

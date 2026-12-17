@@ -619,6 +619,8 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     if (obstacle.explosive) (obstacle.kind === "fireworks" ? fireworkBlast : fuelBlast)(cx, cy, attacker);
     // Штабель брёвен (UPDATE.md, L2) — брёвна раскатываются поперёк дороги
     if (obstacle.roll) rollLogs(obstacle, attacker);
+    // Снежный козырёк (V1, «Перевал») — сходит лавиной
+    if (obstacle.avalanche) startAvalanche(obstacle, attacker);
   } else if (!quiet) {
     playSound("coverHit", { x, y });
   }
@@ -749,6 +751,56 @@ export function rollLogs(pile, attacker) {
   playSound("logRoll", { x: cx, y: cy });
 }
 
+// Лавина (UPDATE.md, V1): сбитый снежный козырёк (kind "cornice") сходит вниз за AVALANCHE.time с полосой — от
+// ширины w0 у козырька (y0) до w2 внизу (y2). Враги, которых накрыл фронт, получают урон, отлетают вниз и стоят
+// оглушённые; своих лавина не трогает — это помощь, а не угроза. Потом на её месте сугроб pile (js/terrain.js).
+// game.avalanches — у гостя из снимка (netplay.js, av; форма — из козырька карты)
+export const AVALANCHE = { time: 1.2, damage: 4, stun: 2.5, knockback: 90 };
+export function avalancheFront(avalanche, time) {
+  const t = Math.max(0, Math.min(1, (time - avalanche.at) / AVALANCHE.time));
+  return avalanche.y0 + (avalanche.y2 - avalanche.y0) * (1 - (1 - t) ** 2);
+}
+export function avalancheHalf(avalanche, y) {
+  const t = Math.max(0, Math.min(1, (y - avalanche.y0) / (avalanche.y2 - avalanche.y0)));
+  return (avalanche.w0 + (avalanche.w2 - avalanche.w0) * t) / 2;
+}
+export function startAvalanche(cornice, attacker) {
+  if (game.avalanches.some((avalanche) => avalanche.id === cornice.id)) return;
+  const owner = attacker && attacker.team === 0 && game.actors.includes(attacker) ? attacker : null;
+  const avalanche = { id: cornice.id, at: game.elapsed, ...cornice.avalanche, owner, hit: new Set() };
+  game.avalanches.push(avalanche);
+  shakeScreen(9, { x: avalanche.cx, y: avalanche.y0 });
+  playSound("avalanche", { x: avalanche.cx, y: (avalanche.y0 + avalanche.y2) / 2 });
+  sparks(avalanche.cx, avalanche.y0, "#ffffff", 30, 260);
+  if (game.mission) game.mission.events.add("avalanche");
+}
+
+function updateAvalanches() {
+  for (const avalanche of game.avalanches) {
+    const age = game.elapsed - avalanche.at;
+    if (!avalanche.hit || age > AVALANCHE.time + AVALANCHE.stun + 1) continue;
+    // Оглушение кончилось — звёздочки гаснут
+    for (const actor of avalanche.hit) if (actor.avalancheStunned && !(actor.stunTimer > 0)) {
+      actor.avalancheStunned = false;
+      actor.stunned = false;
+    }
+    if (age > AVALANCHE.time) continue;
+    const front = avalancheFront(avalanche, game.elapsed);
+    for (const actor of game.actors) {
+      if (!actor.alive || actor.team !== 1 || airborne(actor) || avalanche.hit.has(actor)) continue;
+      if (actor.y > front + actor.radius || actor.y < avalanche.y0 - 40) continue;
+      if (Math.abs(actor.x - avalanche.cx) > avalancheHalf(avalanche, actor.y) + actor.radius) continue;
+      avalanche.hit.add(actor);
+      sparks(actor.x, actor.y, "#ffffff", 14, 220);
+      damageActor(actor, AVALANCHE.damage, avalanche.owner, { x: 0, y: 1 }, AVALANCHE.knockback);
+      if (!actor.alive) continue;
+      actor.stunTimer = Math.max(actor.stunTimer || 0, AVALANCHE.stun);
+      actor.stunned = true;
+      actor.avalancheStunned = true;
+    }
+  }
+}
+
 // Раскатанные брёвна лежат своё время, потом их «растаскивают» — дорога снова открыта (только у хоста)
 export function updateLogJams() {
   const done = game.obstacles.filter((obstacle) => obstacle.kind === "logJam" && game.elapsed >= obstacle.until);
@@ -757,6 +809,7 @@ export function updateLogJams() {
     sparks(jam.x + jam.w / 2, jam.y + jam.h / 2, "#8a5a2e", 12, 200);
   }
   updateTrains();
+  if (game.avalanches.length) updateAvalanches();
 }
 
 // Всех, кто попал в прямоугольник (брёвна, поезд), — к ближнему длинному краю; врагам ещё и урон

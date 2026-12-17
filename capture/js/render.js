@@ -5,7 +5,7 @@ import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES, hiddenBySmoke } from "./modules.js";
 import { CAROUSEL, carouselSeats, castRay } from "./world.js";
-import { laserTarget } from "./combat.js";
+import { AVALANCHE, avalancheFront, avalancheHalf, laserTarget } from "./combat.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
 import {
@@ -13,7 +13,7 @@ import {
   drawPresses, drawSlagBlob, drawWorkshop, floorFall, paintConcrete
 } from "./render-factory.js";
 import { PAD_RADIUS } from "./teleports.js";
-import { HILL_TOP, surfaceAt } from "./terrain.js";
+import { AVALANCHE_SETTLE, HILL_TOP, surfaceAt } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
 import { drawGbWorld, GB_SHADES } from "./render-gb.js";
 import { drawBigWave, drawFallBackdrop, drawFallPortal, drawHoverRings, drawMixedWalls, drawPipeFall } from "./render-fall.js";
@@ -2460,16 +2460,17 @@ function drawCabin(obstacle) {
   ctx.arc(x + w * 0.7 + 5 + puff * 10, y + h * 0.18 - puff * 26, 5 + puff * 7, 0, Math.PI * 2);
   ctx.fill();
   if (festive()) {
-    // Гирлянда по краю крыши
+    // Гирлянда по краю крыши (в погашенном городе — загорается вместе с окнами, S1)
+    const level = townLit(x + w / 2, y + h / 2);
     const step = 16;
     let index = 0;
     for (let ox = 6; ox <= w - 6; ox += step) {
-      bulb(x + ox, y + 3, index++, x * 0.001);
-      bulb(x + ox, y + h - 3, index++, x * 0.001);
+      bulb(x + ox, y + 3, index++, x * 0.001, level);
+      bulb(x + ox, y + h - 3, index++, x * 0.001, level);
     }
     for (let oy = 6 + step; oy <= h - 6 - step; oy += step) {
-      bulb(x + 3, y + oy, index++, x * 0.001);
-      bulb(x + w - 3, y + oy, index++, x * 0.001);
+      bulb(x + 3, y + oy, index++, x * 0.001, level);
+      bulb(x + w - 3, y + oy, index++, x * 0.001, level);
     }
   }
 }
@@ -2684,6 +2685,10 @@ function drawWalls(camera) {
     }
     if (obstacle.kind === "logJam") {
       drawLogJam(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "cornice") {
+      drawBreakable(obstacle, drawCornice);
       continue;
     }
     if (obstacle.kind === "carousel") {
@@ -4296,6 +4301,176 @@ function sinkHole(actor) {
   return null;
 }
 
+// Снежный козырёк над обрывом (V1, «Перевал»): нависший пласт снега с сосульками; с него сыплется снежок.
+// Подбитый — трещина поперёк и снег сыплется гуще
+function drawCornice(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const random = seeded(x, y);
+  const hurt = obstacle.health < 2;
+  ctx.save();
+  ctx.fillStyle = "rgba(60,90,130,.28)";
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2 + 4, y + h + 6, w * 0.52, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Пласт: ровный верх у скалы, волнистый нависший край снизу
+  const edge = [];
+  for (let index = 0; index <= 8; index += 1) edge.push([x + w * index / 8, y + h - 6 + random() * 10]);
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y + 6);
+  ctx.quadraticCurveTo(x + w / 2, y - 12, x + w + 6, y + 6);
+  for (let index = edge.length - 1; index >= 0; index -= 1) ctx.lineTo(edge[index][0], edge[index][1]);
+  ctx.closePath();
+  ctx.fillStyle = "#f6fafe";
+  ctx.fill();
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  // Голубая тень под гребнем и блик сверху
+  ctx.fillStyle = "rgba(150,185,225,.45)";
+  ctx.beginPath();
+  ctx.moveTo(edge[0][0], edge[0][1] - 9);
+  for (const [px, py] of edge) ctx.lineTo(px, py - 9);
+  for (let index = edge.length - 1; index >= 0; index -= 1) ctx.lineTo(edge[index][0], edge[index][1]);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  ctx.beginPath();
+  ctx.ellipse(x + w * 0.4, y + 4, w * 0.28, 4, -0.05, 0, Math.PI * 2);
+  ctx.fill();
+  // Сосульки
+  ctx.fillStyle = "#cfe8fb";
+  ctx.strokeStyle = "rgba(40,70,110,.6)";
+  ctx.lineWidth = 1.2;
+  for (let index = 1; index < edge.length - 1; index += 1) {
+    const [px, py] = edge[index];
+    const length = 8 + random() * 12;
+    ctx.beginPath();
+    ctx.moveTo(px - 4, py - 1);
+    ctx.lineTo(px, py + length);
+    ctx.lineTo(px + 4, py - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (hurt) {
+    ctx.strokeStyle = "rgba(40,70,110,.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.12, y + 6);
+    ctx.lineTo(x + w * 0.3, y + h * 0.5);
+    ctx.lineTo(x + w * 0.46, y + h * 0.3);
+    ctx.lineTo(x + w * 0.62, y + h * 0.62);
+    ctx.lineTo(x + w * 0.8, y + h * 0.4);
+    ctx.stroke();
+  }
+  // Снежок сыплется с края
+  ctx.fillStyle = "rgba(255,255,255,.9)";
+  const flakes = hurt ? 9 : 4;
+  for (let index = 0; index < flakes; index += 1) {
+    const fall = (game.elapsed * 0.7 + index * 0.37 + random()) % 1;
+    const fx = x + w * (0.1 + 0.8 * ((index * 0.618 + random() * 0.2) % 1));
+    ctx.globalAlpha = 1 - fall;
+    ctx.beginPath();
+    ctx.arc(fx + Math.sin(fall * 6 + index) * 3, y + h + fall * 46, 2 + random() * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Лавина (V1): след схода и сугроб — на земле (под танками); сам вал снега и снежная пыль — поверх танков
+function avalancheBand(avalanche, bottom) {
+  const top = avalanche.y0;
+  const halfTop = avalancheHalf(avalanche, top);
+  const halfBottom = avalancheHalf(avalanche, bottom);
+  ctx.beginPath();
+  ctx.moveTo(avalanche.cx - halfTop, top);
+  ctx.lineTo(avalanche.cx + halfTop, top);
+  ctx.lineTo(avalanche.cx + halfBottom, bottom);
+  ctx.lineTo(avalanche.cx - halfBottom, bottom);
+  ctx.closePath();
+}
+
+function drawAvalancheGround() {
+  ctx.save();
+  for (const avalanche of game.avalanches) {
+    const age = game.elapsed - avalanche.at;
+    // След: бледная полоса и комья снега по ней — остаются до конца боя
+    const front = avalancheFront(avalanche, game.elapsed);
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = "#f7fafd";
+    avalancheBand(avalanche, front);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    const clods = seeded(avalanche.cx + 7, avalanche.y2);
+    for (let index = 0; index < 46; index += 1) {
+      const y = avalanche.y0 + 30 + clods() * (avalanche.y2 - avalanche.y0 - 30);
+      const x = avalanche.cx + (clods() * 2 - 1) * avalancheHalf(avalanche, y) * 0.9;
+      const r = 5 + clods() * 11;
+      if (y > front) continue;
+      blob(ctx, x + 2, y + 4, r * 1.1, r * 0.7, 0, "rgba(110,140,185,.25)");
+      blob(ctx, x, y, r, r * 0.72, 0, "#fbfdff");
+    }
+    // Сугроб ложится к концу схода
+    const settle = Math.max(0, Math.min(1, (age - AVALANCHE_SETTLE + 0.4) / 0.6));
+    if (!settle) continue;
+    const { pile } = avalanche;
+    const random = seeded(pile.x, pile.y);
+    const mounds = [];
+    const count = Math.max(8, Math.round(pile.rx * pile.ry / 1400));
+    for (let index = 0; index < count; index += 1) {
+      const angle = random() * Math.PI * 2;
+      const distance = Math.sqrt(random());
+      mounds.push({ x: pile.x + Math.cos(angle) * pile.rx * distance * 0.85, y: pile.y + Math.sin(angle) * pile.ry * distance * 0.8, r: (28 + random() * 34) * (0.6 + 0.4 * settle) });
+    }
+    ctx.globalAlpha = settle;
+    for (const mound of mounds) blob(ctx, mound.x + 4, mound.y + 9, mound.r * 1.1, mound.r * 0.72, 0, "rgba(110,140,185,.24)");
+    for (const mound of mounds) blob(ctx, mound.x, mound.y, mound.r, mound.r * 0.68, 0, "#f6fafd");
+    for (const mound of mounds) blob(ctx, mound.x - mound.r * 0.25, mound.y - mound.r * 0.25, mound.r * 0.45, mound.r * 0.24, -0.3, "rgba(255,255,255,.95)");
+  }
+  ctx.restore();
+}
+
+function drawAvalancheFront() {
+  ctx.save();
+  for (const avalanche of game.avalanches) {
+    const age = game.elapsed - avalanche.at;
+    const dust = AVALANCHE.time + 1.6;
+    if (age > dust) continue;
+    const front = avalancheFront(avalanche, game.elapsed);
+    const half = avalancheHalf(avalanche, front);
+    const random = seeded(avalanche.cx, avalanche.y0);
+    const moving = age < AVALANCHE.time;
+    // Вал снега: тело полосы и клубы по фронту
+    if (moving) {
+      const body = ctx.createLinearGradient(0, avalanche.y0, 0, front);
+      body.addColorStop(0, "rgba(255,255,255,.1)");
+      body.addColorStop(0.6, "rgba(255,255,255,.55)");
+      body.addColorStop(1, "rgba(255,255,255,.95)");
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = body;
+      avalancheBand(avalanche, front);
+      ctx.fill();
+    }
+    const fade = moving ? 1 : 1 - (age - AVALANCHE.time) / (dust - AVALANCHE.time);
+    const clumps = 11;
+    for (let index = 0; index < clumps; index += 1) {
+      const across = (index / (clumps - 1)) * 2 - 1;
+      const wobble = Math.sin(game.elapsed * 9 + index * 1.7) * 6;
+      const cx = avalanche.cx + across * half * 0.95;
+      const cy = front + wobble - (1 - Math.abs(across)) * 14;
+      const r = 24 + random() * 20;
+      const rise = moving ? 0 : (age - AVALANCHE.time) * 30;
+      ctx.globalAlpha = 0.85 * fade;
+      blob(ctx, cx + 4, cy + 8 - rise, r, r * 0.75, 0, "rgba(120,150,195,.35)");
+      blob(ctx, cx, cy - rise, r, r * 0.8, 0, "#ffffff");
+      // Снежная пыль — шире и прозрачнее
+      ctx.globalAlpha = 0.35 * fade;
+      blob(ctx, cx + wobble * 2, cy - r * 0.8 - rise * 1.5, r * 1.6, r * 1.1, 0, "#ffffff");
+    }
+  }
+  ctx.restore();
+}
+
 function seeded(x, y) {
   let seed = (Math.round(x) * 73856093) ^ (Math.round(y) * 19349663);
   return () => {
@@ -5898,10 +6073,29 @@ function drawLowHealth() {
 const BULB_COLORS = ["#ff5d6c", "#ffd15f", "#6ee59f", "#69c5ff", "#d2a2ff"];
 let bulbs = [];
 
-function bulb(x, y, index, phase = 0) {
+function bulb(x, y, index, phase = 0, level = 1) {
+  if (level <= 0) return;
   // Мигают по очереди: каждая третья лампочка гаснет на треть секунды
   const blink = Math.floor(game.elapsed * 2.2 + phase * 7) % 3 === index % 3 ? 0.35 : 1;
-  bulbs.push({ x, y, color: BULB_COLORS[(index + Math.floor(phase * 5)) % BULB_COLORS.length], a: blink });
+  bulbs.push({ x, y, color: BULB_COLORS[(index + Math.floor(phase * 5)) % BULB_COLORS.length], a: blink * level });
+}
+
+// Погашенный город (S1, «Сочельник», map.darkTown): насколько горит огонь в точке, 0…1. Огни (game.townLights)
+// расходятся волной TOWN_LIGHT_SPEED от точки; загораясь, мигают 0.4 с. Гирлянды — только от огней с garlands
+const TOWN_LIGHT_SPEED = 700;
+function townLit(x, y, garland = false) {
+  if (!game.map.darkTown) return 1;
+  let level = 0;
+  for (const light of game.townLights) {
+    if (garland && !light.garlands) continue;
+    const distance = Math.hypot(x - light.x, y - light.y);
+    if (light.r && distance > light.r) continue;
+    const t = game.elapsed - light.at - distance / TOWN_LIGHT_SPEED;
+    if (t <= 0) continue;
+    level = Math.max(level, t >= 0.4 ? 1 : (Math.floor(t * 25) % 2 ? 0.25 : 0.8));
+    if (level >= 1) break;
+  }
+  return level;
 }
 
 function festive() {
@@ -6116,17 +6310,27 @@ function drawGarlands(camera) {
     ctx.quadraticCurveTo(mx, my, b.x, b.y);
     ctx.stroke();
     const count = Math.max(4, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 34));
+    const level = townLit(mx, my, true);
     for (let index = 1; index < count; index += 1) {
       const t = index / count;
       const x = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * mx + t * t * b.x;
       const y = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * my + t * t * b.y;
-      bulb(x, y, index, garland.seed);
+      if (level > 0) bulb(x, y, index, garland.seed, level);
+      else {
+        // Погашенная гирлянда: тёмные лампочки на проводе
+        ctx.fillStyle = "rgba(60,66,80,.9)";
+        ctx.beginPath();
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
-  // Плафоны фонарей — тоже поверх (столб высокий)
+  // Плафоны фонарей — тоже поверх (столб высокий); погашенный фонарь — без огня
   for (const lamp of map.lamps || []) {
     if (lamp.x < left || lamp.x > right || lamp.y < top || lamp.y > bottom) continue;
-    bulbs.push({ x: lamp.x, y: lamp.y, color: "#ffe2a8", a: 0.92 + Math.sin(game.elapsed * 9 + lamp.tone * 20) * 0.08, lamp: true });
+    const level = townLit(lamp.x, lamp.y);
+    if (level <= 0) continue;
+    bulbs.push({ x: lamp.x, y: lamp.y, color: "#ffe2a8", a: (0.92 + Math.sin(game.elapsed * 9 + lamp.tone * 20) * 0.08) * level, lamp: true });
   }
   ctx.restore();
 }
@@ -6148,9 +6352,12 @@ function staticLights() {
     staticLightCache = lights;
     return lights;
   }
-  for (const lamp of map.lamps || []) lights.push([lamp.x, lamp.y, 190, 0.9]);
-  for (const garland of map.garlands || []) lights.push([(garland.a.x + garland.b.x) / 2, (garland.a.y + garland.b.y) / 2 + 20, 110, 0.35]);
+  // Погашенный город (S1): фонари, гирлянды и окна светят по townLit — их считает nightLights каждый кадр
+  const dark = Boolean(map.darkTown);
+  if (!dark) for (const lamp of map.lamps || []) lights.push([lamp.x, lamp.y, 190, 0.9]);
+  if (!dark) for (const garland of map.garlands || []) lights.push([(garland.a.x + garland.b.x) / 2, (garland.a.y + garland.b.y) / 2 + 20, 110, 0.35]);
   for (const obstacle of game.obstacles) {
+    if (obstacle.kind === "house" && dark) continue;
     if (obstacle.kind === "house") lights.push([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 130, 0.6]);
     else if (obstacle.kind === "xmasTree") lights.push([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 420, 1]);
     else if (obstacle.kind === "carousel") lights.push([obstacle.cx, obstacle.cy, 170, 0.75]);
@@ -6172,6 +6379,24 @@ function nightLights(camera) {
     lights.push([x, y, r, a]);
   };
   for (const [x, y, r, a] of staticLights()) add(x, y, r, a);
+  if (game.map.darkTown && game.townLights.length) {
+    const map = game.map;
+    for (const lamp of map.lamps || []) {
+      const level = townLit(lamp.x, lamp.y);
+      if (level > 0) add(lamp.x, lamp.y, 190, 0.9 * level);
+    }
+    for (const garland of map.garlands || []) {
+      const mx = (garland.a.x + garland.b.x) / 2;
+      const my = (garland.a.y + garland.b.y) / 2;
+      const level = townLit(mx, my + 26, true);
+      if (level > 0) add(mx, my + 20, 110, 0.35 * level);
+    }
+    for (const obstacle of game.obstacles) {
+      if (obstacle.kind !== "house") continue;
+      const level = townLit(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2);
+      if (level > 0) add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 130, 0.6 * level);
+    }
+  }
   // Зажжённая ёлка карты (C4: победа в Ольховке) светит шире
   if (game.treeLitAt != null) {
     for (const obstacle of game.obstacles) {
@@ -6760,6 +6985,7 @@ function drawWorld(camera, shakeX, shakeY) {
   else drawGround();
   if (game.map.sleighs) drawSleighTrail();
   if (game.iceFx.length) drawIceFx();
+  if (game.avalanches.length) drawAvalancheGround();
   // Депо «Рождества» (js/depot.js): рельсы, поворотный круг, стрелки, рычаги, подсветка маршрута
   if (game.map.depot) drawDepotFloor(ctx, game.map.depot, game.puzzle, game.elapsed);
   // Тупик депо (сцена 4 «Рождества», js/boiler.js): пролом в крыше, рельс к разбитому упору, ворота
@@ -6854,6 +7080,7 @@ function drawWorld(camera, shakeX, shakeY) {
   } else drawTrees(game.map.secretTrees && !under ? [...trees, ...visibleSecretTrees(camera)] : trees);
   if (game.trains.length) drawTrains();
   if (game.deer.length) drawDeer();
+  if (game.avalanches.length) drawAvalancheFront();
   if (game.fires.length) drawFires();
   drawSmoke();
   if (!hideUnits) for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);

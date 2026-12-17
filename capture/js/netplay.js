@@ -417,6 +417,10 @@ function buildCold() {
     // Олени («Санный путь», C2): [id, откуда x, y, куда x, y, сколько уже бегут, за сколько, голов]
     // «Ледяное озеро»: трещины и полыньи [вид 0/1, x, y, x2 | r, y2 | netId тонущего, сколько уже], сияние [сколько уже, всего]
     ix: game.iceFx.map((fx) => fx.kind === "hole" ? [1, round(fx.x), round(fx.y), fx.r, fx.sinkId ?? -1, round2(game.elapsed - fx.at)] : [0, round(fx.x), round(fx.y), round(fx.x2), round(fx.y2), round2(game.elapsed - fx.at)]),
+    // Лавины «Перевала» (V1): [id козырька, сколько уже] — форму гость берёт из своей карты
+    // Огни Звонца (S1): [x, y, радиус, гирлянды 0/1, сколько уже]
+    tl: game.townLights.map((light) => [round(light.x), round(light.y), light.r, light.garlands ? 1 : 0, round2(game.elapsed - light.at)]),
+    av: game.avalanches.map((avalanche) => [avalanche.id, round2(game.elapsed - avalanche.at)]),
     au: game.aurora ? [round2(game.elapsed - game.aurora.at), game.aurora.time] : null,
     de: game.deer.map((herd) => [herd.id, herd.x0, herd.y0, herd.x1, herd.y1, round2(game.elapsed - herd.at), herd.time, herd.count]),
     // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
@@ -879,6 +883,13 @@ function applyCold(cold) {
   game.iceFx = (cold.ix || []).map(([kind, x, y, a, b, ago]) => kind === 1
     ? { kind: "hole", x, y, r: a, sinkId: b < 0 ? null : b, at: game.elapsed - ago }
     : { kind: "crack", x, y, x2: a, y2: b, at: game.elapsed - ago });
+  game.townLights = (cold.tl || []).map(([x, y, r, garlands, ago]) => ({ x, y, r, garlands: Boolean(garlands), at: game.elapsed - ago }));
+  game.avalanches = (cold.av || []).map(([id, ago]) => {
+    const known = game.avalanches.find((avalanche) => avalanche.id === id);
+    if (known) return known;
+    const cover = game.map.covers[Number(String(id).replace("cover-", ""))];
+    return cover && cover.avalanche ? { id, at: game.elapsed - ago, ...cover.avalanche } : null;
+  }).filter(Boolean);
   game.aurora = cold.au ? { at: game.elapsed - cold.au[0], time: cold.au[1] } : null;
   game.deer = (cold.de || []).map(([id, x0, y0, x1, y1, ago, time, count]) => ({ id, x0, y0, x1, y1, at: game.elapsed - ago, time, count }));
   const frozen = new Map(cold.fz || []);

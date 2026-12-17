@@ -47,11 +47,14 @@ export function createBrain(difficultyId, index) {
 // В песчаную бурю (game.storm) видно только ближних.
 export const STORM_SIGHT = 380;
 export const NIGHT_SIGHT = 600;
+export const BLIND_SIGHT = 150; // турель в метели с blind (V2, «Перевал»)
 
 function pickEnemy(actor, range, overWalls = false) {
   let best = null;
   let bestScore = Infinity;
   if (game.storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - game.storm) * 400);
+  // Метель с метеостанции (V2): турели врага ослепли — видят только вплотную
+  if (game.storm > 0.4 && actor.kind === "turret" && game.mission && game.mission.stormBlind) range = Math.min(range, BLIND_SIGHT);
   // Ночью (мир «Рождество», «Зимовье») враги не видят дальше света фар
   // На рассвете (game.dawn) видно всё дальше
   // Свободный бой ночью (js/arenas.js) — не видят дальше фар все боты
