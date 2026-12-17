@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { createPickups, damageActor, fuelBlast, spawnBullet, spawnShell, startTrain } from "./combat.js";
+import { FIREWORK_COLORS, createPickups, damageActor, fuelBlast, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -359,7 +359,8 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.obstacles = [
     ...map.walls.map((wall) => ({ ...wall })),
     // Своя прочность — у бочек с топливом (UPDATE.md, U1); у остальных укрытий — общая
-    ...map.covers.map((cover, index) => ({ ...cover, id: "cover-" + index, health: cover.health ?? COVER_MAX_HEALTH, destructible: true }))
+    // unbreakable — укрытие не ломается (карусель «Ярмарки», Y3)
+    ...map.covers.map((cover, index) => ({ ...cover, id: "cover-" + index, health: cover.health ?? COVER_MAX_HEALTH, destructible: !cover.unbreakable }))
   ];
   markBreakables(game.obstacles, map); // дома, деревья и ящики ломаются (js/breakables.js)
   game.obstacleVersion += 1;
@@ -815,7 +816,9 @@ function updateWaves(dt, mission) {
 //          (L3: Гайка увозит груз со «Лесопилки»). Неуязвим и на бой не влияет — просто видно, что дело идёт;
 //          { train: { x, speed, cars, crossing: { y1, y2 } } } — поезд по путям x с севера на юг, на переезде
 //          перекрывает дорогу (P1: станция Сухой Ключ, startTrain в js/combat.js);
-//          { storm: { time } } — буря (песчаная, метель или дым — по миру) на time секунд (P2: у блокпоста).
+//          { storm: { time } } — буря (песчаная, метель или дым — по миру) на time секунд (P2: у блокпоста);
+//          { fireworks: { x, y, r, time, stun } } — салют над точкой time секунд (Y2: «Ярмарка»); stun — враги
+//          стоят и «смотрят» (оглушены, со звёздочками), пока идёт салют, — и те, кто подъехал во время него.
 function runWaveFx(wave, mission) {
   if (wave.emit) mission.events.add(wave.emit);
   for (const fx of wave.fx || []) {
@@ -839,6 +842,16 @@ function runWaveFx(wave, mission) {
     }
     if (fx.truck) spawnCargoTruck(fx.truck, mission);
     if (fx.train) startTrain(fx.train);
+    if (fx.fireworks) {
+      const { x, y, r = 240, time = 8, stun = false } = fx.fireworks;
+      mission.show = { x, y, r, stun, until: mission.time + time, next: 0, count: 0 };
+    }
+    // Ёлка зажигается (Y3, победа на «Ярмарке»): гирлянда горит в полную силу, свет над площадью шире (render.js).
+    // Гостю — событием treeLit (netplay.js)
+    if (fx.lightTree) {
+      game.treeLitAt = game.elapsed;
+      recordEvent(["treeLit"]);
+    }
     // Буря по событию (P2): как у босса «Метель» — mission.blizzardUntil, дальше её ведёт updateStorm
     if (fx.storm) mission.blizzardUntil = Math.max(mission.blizzardUntil || 0, mission.time + (fx.storm.time || 20));
     if (fx.out) {
@@ -884,8 +897,43 @@ function spawnCargoTruck(spec, mission) {
   placeAt(truck, spec.route[0].x, spec.route[0].y);
 }
 
+// Салют (runWaveFx, Y2): вспышка каждые 0.35 с в случайной точке над площадью, треск — через одну;
+// враги со stun стоят до конца салюта
+function updateShow(mission) {
+  const show = mission.show;
+  if (!show) return;
+  if (mission.time >= show.until) {
+    for (const actor of game.actors) if (actor.showStunned) {
+      actor.showStunned = false;
+      actor.stunned = false;
+    }
+    mission.show = null;
+    return;
+  }
+  if (show.stun) {
+    for (const actor of game.actors) {
+      if (!actor.alive || actor.team !== 1 || actor.side || actor === game.boss || actor.immovable) continue;
+      actor.stunTimer = Math.max(actor.stunTimer || 0, show.until - mission.time);
+      actor.stunned = true;
+      actor.showStunned = true;
+    }
+  }
+  if (mission.time < show.next) return;
+  show.next = mission.time + 0.35;
+  show.count += 1;
+  const angle = Math.random() * Math.PI * 2;
+  const distance = Math.sqrt(Math.random()) * show.r;
+  const bx = show.x + Math.cos(angle) * distance;
+  const by = show.y + Math.sin(angle) * distance;
+  const color = FIREWORK_COLORS[show.count % FIREWORK_COLORS.length];
+  sparks(bx, by, color, 22, 300);
+  sparks(bx, by, "#ffffff", 6, 120);
+  if (show.count % 2) playSound("fireworks", { x: bx, y: by });
+}
+
 // Огонь гаснет в своё время, взгляд камеры возвращается к отряду (runWaveFx)
 function updateWaveFx(mission) {
+  updateShow(mission);
   if (game.fires.length) game.fires = game.fires.filter((fire) => fire.until > mission.time);
   if (mission.lookUntil && mission.time >= mission.lookUntil) {
     mission.lookUntil = 0;
@@ -4077,7 +4125,10 @@ function completeMission(reason = TEXT.campaign["completeMission.1"]) {
     startSceneTransition(reason);
     return;
   }
-  mission.ending = { success: true, reason, timer: END_DELAY };
+  // victoryFx: { delay, fx } — праздник на победу (Y3, «Ярмарка»: ёлка зажигается, салют); итоги — через delay секунд
+  const finale = mission.def.victoryFx;
+  mission.ending = { success: true, reason, timer: finale ? finale.delay : END_DELAY };
+  if (finale) runWaveFx({ fx: finale.fx }, mission);
   // Сцена кончается тишиной (финал «Завода»: белый экран, музыка оборвалась)
   if (!mission.def.quietEnd) playSound("pointCaptured");
   if (reason) announce(reason);

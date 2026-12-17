@@ -453,6 +453,15 @@ const SOUNDS = {
     }
   },
   // Бочка с топливом или цистерна (UPDATE.md, U1): глухой удар, огненный «вух» и треск
+  // Салют (UPDATE.md, Y1–Y2): свист взлетающей ракеты, хлопок и треск рассыпающихся искр
+  fireworks(out) {
+    tone(out, { type: "sine", from: 900, to: 2200, duration: 0.35, volume: 0.05 });
+    noise(out, { duration: 0.5, volume: 0.6, from: 2400, to: 300, attack: 0.003, delay: 0.35 });
+    tone(out, { type: "sine", from: 120, to: 50, duration: 0.4, volume: 0.4, delay: 0.35 });
+    for (let index = 0; index < 10; index += 1) {
+      noise(out, { duration: 0.03, volume: 0.12, filter: "bandpass", from: jitter(3200, 0.4), q: 4, delay: 0.5 + index * 0.06 + Math.random() * 0.05 });
+    }
+  },
   // Гудок поезда (UPDATE.md, P1): два долгих аккорда, как у тепловоза
   trainHorn(out) {
     for (const [delay, length] of [[0, 0.7], [0.9, 1.1]]) {

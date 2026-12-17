@@ -4,7 +4,7 @@ import { VIEW_AREA, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COV
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES, hiddenBySmoke } from "./modules.js";
-import { castRay } from "./world.js";
+import { CAROUSEL, carouselSeats, castRay } from "./world.js";
 import { laserTarget } from "./combat.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
@@ -28,6 +28,7 @@ import { isViewer, playerColor, viewers } from "./couch.js";
 import { connectedPads, padLabel, padState } from "./gamepad.js";
 import { controlsDevice } from "./input.js";
 import { TEXT } from "./texts.js";
+import { perfCount, perfMark, perfOff } from "./perf.js";
 import { STRIKE_RADIUS, strikeAim } from "./support.js";
 import { drawPassBackdrop, drawPassFoe, drawPassFront, drawSleds, drawSnow } from "./render-pass.js";
 import { PASS_KINDS, tunnelAt } from "./pass.js";
@@ -1678,7 +1679,11 @@ function drawOrderPoints() {
 
 function drawGround() {
   const map = game.map;
-  if (map.groundScale && map.groundScale !== 1) ctx.drawImage(buildGround(), 0, 0, map.width, map.height);
+  // Счётчик кадров (?debug=perf): земля выключена — вместо картинки всей карты просто цвет
+  if (perfOff("ground")) {
+    ctx.fillStyle = map.theme.ground;
+    ctx.fillRect(view.left, view.top, view.right - view.left, view.bottom - view.top);
+  } else if (map.groundScale && map.groundScale !== 1) ctx.drawImage(buildGround(), 0, 0, map.width, map.height);
   else ctx.drawImage(buildGround(), 0, 0);
   drawDebris();
   for (const effect of game.effects) {
@@ -2216,6 +2221,108 @@ function drawRock(obstacle) {
   ctx.restore();
 }
 
+// Ларёк с фейерверками (UPDATE.md, Y1): деревянный прилавок под полосатым навесом, из ящика торчат ракеты с
+// цветными колпачками; колпачки мерцают, чтобы ларёк замечали. Побитый — навес порван, одна ракета упала
+function drawFireworkStall(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const hurt = obstacle.health < 2;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 4, y + 6, w, h);
+  toonRect(x, y + h * 0.35, w, h * 0.65, 4, "#a86a3a", 2.5);
+  // Ракеты в ящике
+  const colors = ["#ff5a4f", "#5fd3ff", "#ffd15f", "#8cff7a"];
+  for (let index = 0; index < 4; index += 1) {
+    if (hurt && index === 2) continue;
+    const rx = x + 8 + index * (w - 16) / 3;
+    ctx.fillStyle = "#e8e2d4";
+    ctx.fillRect(rx - 2, y + h * 0.25, 4, h * 0.45);
+    const blink = 0.6 + 0.4 * Math.sin(game.elapsed * 5 + index * 1.7);
+    ctx.globalAlpha = blink;
+    toonCircle(rx, y + h * 0.22, 4, colors[index], 1.5);
+    ctx.globalAlpha = 1;
+  }
+  // Полосатый навес
+  const stripes = 5;
+  for (let index = 0; index < stripes; index += 1) {
+    ctx.fillStyle = index % 2 ? "#ffffff" : "#e0453a";
+    ctx.fillRect(x + index * w / stripes, y, w / stripes, h * 0.2);
+  }
+  ctx.strokeStyle = "#5b2a20";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h * 0.2);
+  if (hurt) {
+    ctx.fillStyle = "rgba(40,24,10,.55)";
+    ctx.fillRect(x + w * 0.55, y, w * 0.2, h * 0.2);
+  }
+}
+
+// Карусель (UPDATE.md, Y3): квадратный помост, на нём круглый настил с досками, кружащиеся лошадки
+// (они и ловят снаряды — world.js, carouselHit), полосатый столб в середине и лампочки по краю настила
+const CAROUSEL_HORSES = ["#f4efe6", "#e0a85a", "#69a8e0"];
+function drawCarousel(obstacle) {
+  const { x, y, w, h, cx, cy } = obstacle;
+  const seats = carouselSeats(obstacle);
+  const turn = seats[0].angle;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 4, y + 6, w, h);
+  toonRect(x, y, w, h, 18, "#7a5232", 3);
+  const deck = w / 2 - 6;
+  toonCircle(cx, cy, deck, "#c08a52", 3);
+  // Доски настила кружатся вместе с лошадками
+  ctx.strokeStyle = "rgba(90,52,24,.45)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let index = 0; index < 12; index += 1) {
+    const angle = turn + index * Math.PI / 6;
+    ctx.moveTo(cx + Math.cos(angle) * (CAROUSEL.pole + 4), cy + Math.sin(angle) * (CAROUSEL.pole + 4));
+    ctx.lineTo(cx + Math.cos(angle) * (deck - 3), cy + Math.sin(angle) * (deck - 3));
+  }
+  ctx.stroke();
+  // Лошадки: туловище поперёк радиуса (по ходу вращения), голова впереди, золотой шест
+  seats.forEach((seat, index) => {
+    ctx.save();
+    ctx.translate(seat.x, seat.y);
+    ctx.rotate(seat.angle + Math.PI / 2);
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.beginPath();
+    ctx.ellipse(2, 3, CAROUSEL.seat, CAROUSEL.seat * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const body = CAROUSEL_HORSES[index % CAROUSEL_HORSES.length];
+    ctx.beginPath();
+    ctx.ellipse(0, 0, CAROUSEL.seat, CAROUSEL.seat * 0.55, 0, 0, Math.PI * 2);
+    ctx.fillStyle = body;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.stroke();
+    toonCircle(CAROUSEL.seat - 1, -3, 5.5, body, 2);
+    ctx.fillStyle = "#c8423a";
+    ctx.fillRect(-4, -CAROUSEL.seat * 0.55, 8, CAROUSEL.seat * 1.1);
+    toonCircle(0, 0, 2.6, "#ffd15f", 1.5);
+    ctx.restore();
+  });
+  // Столб с полосатой маковкой
+  toonCircle(cx, cy, CAROUSEL.pole, "#ffffff", 3);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, CAROUSEL.pole - 1.5, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = "#e0453a";
+  for (let index = 0; index < 4; index += 1) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, CAROUSEL.pole, turn + index * Math.PI / 2, turn + index * Math.PI / 2 + Math.PI / 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  toonCircle(cx, cy, 3.5, "#ffd15f", 1.5);
+  for (let index = 0; index < 16; index += 1) {
+    const angle = turn + index * Math.PI / 8;
+    bulb(cx + Math.cos(angle) * (deck - 2), cy + Math.sin(angle) * (deck - 2), index, 0.6);
+  }
+}
+
 // Штабель брёвен (UPDATE.md, L2): два ряда брёвен поперёк направления, куда они покатятся, кол-упор с той
 // стороны и красная тряпка на нём — «стреляй сюда». Побитый — кол накренился
 function drawLogPile(obstacle) {
@@ -2536,12 +2643,20 @@ function drawWalls(camera) {
       drawBarricade(obstacle);
       continue;
     }
+    if (obstacle.kind === "fireworks") {
+      drawBreakable(obstacle, drawFireworkStall);
+      continue;
+    }
     if (obstacle.kind === "logPile") {
       drawBreakable(obstacle, drawLogPile);
       continue;
     }
     if (obstacle.kind === "logJam") {
       drawLogJam(obstacle);
+      continue;
+    }
+    if (obstacle.kind === "carousel") {
+      drawCarousel(obstacle);
       continue;
     }
     // Переезд под поездом (P1): препятствие невидимое — сам состав рисует drawTrains
@@ -5438,8 +5553,19 @@ function drawFestiveGate(obstacle) {
   toonRect(x + w / 2 - 7, y + h / 2 + 7, 14, 6, 2, "#ff5a4f", 2);
 }
 
-function drawBigTree(x, y, size, flashing = false, damage = 0) {
+function drawBigTree(x, y, size, flashing = false, damage = 0, lit = 0) {
   const r = size * 0.95;
+  // Зажжённая ёлка: тёплое сияние вокруг (под ёлкой)
+  if (lit > 0) {
+    const pulse = 0.85 + Math.sin(game.elapsed * 3) * 0.15;
+    const glow = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.4);
+    glow.addColorStop(0, "rgba(255,220,130," + (0.55 * lit * pulse) + ")");
+    glow.addColorStop(1, "rgba(255,220,130,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = "rgba(40,60,110,.3)";
   ctx.beginPath();
   ctx.ellipse(x + 12, y + 16, r, r * 0.85, 0, 0, Math.PI * 2);
@@ -5473,12 +5599,15 @@ function drawBigTree(x, y, size, flashing = false, damage = 0) {
     const radius = r * (0.3 + (index % 3) * 0.2);
     toonCircle(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, 5, balls[index % balls.length], 2);
   }
-  // Гирлянда спиралью
-  for (let index = 0; index < 26; index += 1) {
-    const t = index / 26;
+  // Гирлянда спиралью; зажжённая ёлка — вдвое больше лампочек, и все горят, не мигая
+  const garland = lit > 0 ? 52 : 26;
+  for (let index = 0; index < garland; index += 1) {
+    const t = index / garland;
     const angle = t * Math.PI * 5;
     const radius = r * (0.85 - t * 0.7);
-    bulb(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, index, 0.3);
+    if (lit > 0 && index / garland <= lit) {
+      bulbs.push({ x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius, color: BULB_COLORS[index % BULB_COLORS.length], a: 1 });
+    } else if (index % (garland / 26) === 0) bulb(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, index, 0.3);
   }
   // Звезда
   ctx.save();
@@ -5498,6 +5627,7 @@ function drawBigTree(x, y, size, flashing = false, damage = 0) {
   ctx.stroke();
   ctx.restore();
   bulbs.push({ x, y, color: "#ffe9a0", a: 1, big: true });
+  if (lit > 0) bulbs.push({ x, y: y - 4, color: "#ffd15f", a: lit, big: true });
 }
 
 // Гирлянды висят над дорогами — поверх танков. Провод провисает, лампочки мигают.
@@ -5559,6 +5689,7 @@ function staticLights() {
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "house") lights.push([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 130, 0.6]);
     else if (obstacle.kind === "xmasTree") lights.push([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 420, 1]);
+    else if (obstacle.kind === "carousel") lights.push([obstacle.cx, obstacle.cy, 170, 0.75]);
     else if (obstacle.kind === "tree" && (obstacle.tone || 0) <= 0.34) lights.push([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 55, 0.3]);
   }
   staticLightCache = lights;
@@ -5593,7 +5724,8 @@ function nightLights(camera) {
       const angle = actor.hullAngle || 0;
       add(actor.x + Math.cos(angle) * 150, actor.y + Math.sin(angle) * 150, 190, 0.9);
     } else if (actor.kind === "depot") {
-      add(actor.x, actor.y, 420, 1);
+      // Зажжённая ёлка (Y3) освещает всю площадь
+      add(actor.x, actor.y, 420 + (depotStyle(actor) === "xmasTree" ? treeLit() * 380 : 0), 1);
     } else if (actor.kind === "sleigh") {
       add(actor.x, actor.y, 260, 1);
     } else if (actor.team === 0) {
@@ -5668,7 +5800,9 @@ function drawNight(camera) {
   night.setTransform(scale, 0, 0, scale, -scale * camera.x, -scale * camera.y);
   night.globalCompositeOperation = "destination-out";
   const light = glowSprite("#000000", LIGHT_STOPS);
-  for (const [x, y, r, a] of nightLights(camera)) {
+  const lights = nightLights(camera);
+  perfCount("lights", lights.length);
+  for (const [x, y, r, a] of lights) {
     night.globalAlpha = a;
     night.drawImage(light, x - r, y - r, r * 2, r * 2);
   }
@@ -5848,7 +5982,12 @@ function drawWagon(actor) {
 
 // Ёлка на ярмарке (цель обороны): та же большая ёлка, при попадании белеет, к концу — облетает.
 function drawXmasDepot(actor) {
-  drawBigTree(actor.x, actor.y, actor.width, actor.hitFlash > 0, 1 - actor.health / actor.maxHealth);
+  drawBigTree(actor.x, actor.y, actor.width, actor.hitFlash > 0, 1 - actor.health / actor.maxHealth, treeLit());
+}
+
+// Ёлка зажглась на победе «Ярмарки» (Y3, campaign.js → lightTree): 0 — как обычно, 1 — горит вовсю (за 1.2 с)
+function treeLit() {
+  return game.treeLitAt == null ? 0 : Math.min(1, Math.max(0, (game.elapsed - game.treeLitAt) / 1.2));
 }
 
 // Цистерна (диверсия): серебристый бак на опорах с красной полосой.
@@ -6175,7 +6314,9 @@ function drawWorld(camera, shakeX, shakeY) {
   }
   drawPickups();
   if (!under) drawSideItems();
-  const trees = drawWalls(camera);
+  perfMark("ground"); // счётчик кадров ?debug=perf: время по слоям мира (js/perf.js)
+  const trees = perfOff("walls") ? [] : drawWalls(camera);
+  perfMark("walls");
   if (game.map.fall) drawMixedWalls(ctx, game.obstacles, camera, factoryClock());
   if ((game.map.ledges || game.map.lifts) && (game.map.side || game.map.sideSpans)) drawSideLedges(ctx, game.map, factoryClock(), camera);
   if (game.map.fall) {
@@ -6218,6 +6359,7 @@ function drawWorld(camera, shakeX, shakeY) {
     drawRails(ctx, game.map.rails, camera, factoryClock(), game.actors, hints);
   }
   drawCompanion();
+  perfMark("units");
   if (game.map.islands) {
     // Лес из воспоминаний — выцветший
     ctx.save();
@@ -6230,7 +6372,8 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.fires.length) drawFires();
   drawSmoke();
   for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
-  drawEffects();
+  perfMark("canopy");
+  if (!perfOff("effects")) drawEffects();
   if (game.map.pass) {
     // Перевал: снег перед танками, потом свод туннеля, лавина, гарпуны, фасад депо и темнота туннеля
     const passView = { x: camera.x, y: camera.y, width: camera.width, height: camera.height };
@@ -6265,9 +6408,15 @@ function drawWorld(camera, shakeX, shakeY) {
     else drawScrollCurtain(ctx, scrollLine(), camera, factoryClock());
   }
   if (game.scrollY != null) drawGrinderWall(ctx, grinderLine(), camera, grinderAngle, game.grinderSpin);
-  if ((festive() || game.map.lamps) && !under) drawGarlands(camera); // летней ночью — только плафоны фонарей
-  drawNight(camera);
-  drawBulbs();
+  // perfOff — слой выключен флажком счётчика кадров (?debug=perf, js/perf.js)
+  if ((festive() || game.map.lamps) && !under && !perfOff("garlands")) drawGarlands(camera); // летней ночью — только плафоны фонарей
+  perfMark("effects");
+  if (!perfOff("night")) drawNight(camera);
+  perfMark("night");
+  perfCount("bulbs", bulbs.length);
+  if (!perfOff("bulbs")) drawBulbs();
+  else bulbs = [];
+  perfMark("bulbs");
   drawHelpDrones();
   if (pixel) {
     endPixelPass(pixel);
@@ -6329,7 +6478,7 @@ function drawHud(camera, pixel) {
   // Вид сбоку: высокая шахта на мини-карте только мешает — хватает «Подъём N%» и стрелки к выходу
   // Финал «Завода» (noMinimap у миссии) — без мини-карты во всех сценах
   // «Песочница» свободного боя (game.sandbox) — тоже без мини-карты: поле маленькое
-  if (game.player && !game.map.side && !game.sandbox && !(game.mission && game.mission.def.noMinimap)) drawMinimap(camera);
+  if (game.player && !game.map.side && !game.sandbox && !(game.mission && game.mission.def.noMinimap) && !perfOff("minimap")) drawMinimap(camera);
   drawBossBar();
   drawConsoleBar();
   const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));

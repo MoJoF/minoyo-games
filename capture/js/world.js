@@ -35,6 +35,33 @@ function obstacleBuckets() {
   return buckets;
 }
 
+// Карусель (UPDATE.md, Y3; помост — missions.js, carouselCovers): seats лошадок на кольце ring кружатся со скоростью
+// spin (рад/с), в середине столб. Лошадки и столб ловят снаряды, между лошадками — просвет. Крутится по часам хоста
+// (у гостя — game.netClock), поэтому у всех лошадки на одних местах.
+export const CAROUSEL = { ring: 44, seat: 12, pole: 10, seats: 3, spin: 0.8 };
+const worldClock = () => (game.netClock != null ? game.netClock : game.elapsed);
+
+export function carouselSeats(carousel, time = worldClock()) {
+  const turn = time * CAROUSEL.spin;
+  return Array.from({ length: CAROUSEL.seats }, (_, index) => {
+    const angle = turn + index * Math.PI * 2 / CAROUSEL.seats;
+    return { x: carousel.cx + Math.cos(angle) * CAROUSEL.ring, y: carousel.cy + Math.sin(angle) * CAROUSEL.ring, angle };
+  });
+}
+
+// Во что из карусели попал снаряд: квадратик лошадки или столба (не в game.obstacles — снаряд не отскакивает, гаснет)
+function carouselHit(carousel, x, y, radius) {
+  if (Math.hypot(x - carousel.cx, y - carousel.cy) < CAROUSEL.pole + radius) {
+    return { kind: "carouselSeat", x: carousel.cx - CAROUSEL.pole, y: carousel.cy - CAROUSEL.pole, w: CAROUSEL.pole * 2, h: CAROUSEL.pole * 2 };
+  }
+  for (const seat of carouselSeats(carousel)) {
+    if (Math.hypot(x - seat.x, y - seat.y) < CAROUSEL.seat + radius) {
+      return { kind: "carouselSeat", x: seat.x - CAROUSEL.seat, y: seat.y - CAROUSEL.seat, w: CAROUSEL.seat * 2, h: CAROUSEL.seat * 2 };
+    }
+  }
+  return null;
+}
+
 // shots: true — проверка для снаряда или линии огня; низкие препятствия (вода) снаряды перелетают.
 export function getObstacleCollision(x, y, radius, shots = false) {
   if (!game.map) return null;
@@ -55,7 +82,14 @@ export function getObstacleCollision(x, y, radius, shots = false) {
 
 function collideList(list, x, y, radius, shots) {
   for (const obstacle of list) {
-    if (shots && obstacle.low) continue;
+    if (shots && obstacle.low) {
+      // Помост карусели снаряды перелетают, а лошадки — ловят
+      if (obstacle.kind === "carousel") {
+        const seat = carouselHit(obstacle, x, y, radius);
+        if (seat) return seat;
+      }
+      continue;
+    }
     const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.w));
     const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
     const dx = x - nearestX;

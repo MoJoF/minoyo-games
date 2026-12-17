@@ -21,6 +21,7 @@ import * as netplay from "./netplay.js";
 import { isRangeActive, rangeAction, startRange, stopRange } from "./range.js";
 import { bindGamepad } from "./gamepad.js";
 import { TEXT } from "./texts.js";
+import { perfFrameEnd, perfFrameStart, perfMark } from "./perf.js";
 
 const soundButton = document.getElementById("soundButton");
 const touchSoundButton = document.getElementById("touchSoundButton");
@@ -399,6 +400,7 @@ let previousFrame = 0;
 let hudTimer = 0;
 
 function frame(timestamp) {
+  perfFrameStart(timestamp); // счётчик кадров ?debug=perf (js/perf.js); без него — ничего не делает
   if (!previousFrame) previousFrame = timestamp;
   const dt = Math.min((timestamp - previousFrame) / 1000, 0.05);
   previousFrame = timestamp;
@@ -413,6 +415,7 @@ function frame(timestamp) {
   } else if (game.demo) {
     updateDemo(dt);
   }
+  perfMark("update");
   if (netplay.isNetHost()) netplay.hostTick(dt);
   netplay.withOwnSmoothing(() => updateTankVisuals(dt));
   updateCamera(dt);
@@ -426,7 +429,10 @@ function frame(timestamp) {
   updateSiren();
   updateFactoryHum();
   updateFallSound();
+  perfMark("misc");
   netplay.withOwnSmoothing(draw);
+  perfMark("labels");
+  perfFrameEnd();
   requestAnimationFrame(frame);
 }
 

@@ -27,7 +27,8 @@ import { onSled } from "./pass.js";
 const BREAK_COLORS = {
   house: ["#c9b79a", "#8d6b4c"], tree: ["#7cc05a", "#5a3a22"], palm: ["#8fd06a", "#7a5a32"], crate: ["#e0b070", "#8a5a2e"],
   barrel: ["#d9503f", "#4a2a20"],
-  logPile: ["#c48a52", "#6a4424"]
+  logPile: ["#c48a52", "#6a4424"],
+  fireworks: ["#e0453a", "#ffd15f"]
 };
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
@@ -614,7 +615,8 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     if (big) shakeScreen(6, { x: cx, y: cy });
     playSound("coverBreak", { x, y });
     // Бочка с топливом (UPDATE.md, U1) — взрывается по площади
-    if (obstacle.explosive) fuelBlast(cx, cy, attacker);
+    // Ларёк с фейерверками (Y1) — тот же взрыв, только разноцветный салют
+    if (obstacle.explosive) (obstacle.kind === "fireworks" ? fireworkBlast : fuelBlast)(cx, cy, attacker);
     // Штабель брёвен (UPDATE.md, L2) — брёвна раскатываются поперёк дороги
     if (obstacle.roll) rollLogs(obstacle, attacker);
   } else if (!quiet) {
@@ -809,8 +811,22 @@ function updateTrains() {
   game.trains = game.trains.filter((train) => train.front - train.cars * train.carLength < height + 40);
 }
 
+// Салют из ларька (UPDATE.md, Y1): урон как у бочки (FUEL_BLAST, только врагам), но вместо огня — вспышки
+// разных цветов (палитра салютных снарядов FIREWORK_COLORS) и треск ракет
+export function fireworkBlast(x, y, attacker) {
+  explosion(x, y, "#ffd15f", 1);
+  for (let index = 0; index < FIREWORK_COLORS.length; index += 1) {
+    const angle = index / FIREWORK_COLORS.length * Math.PI * 2;
+    sparks(x + Math.cos(angle) * 40, y + Math.sin(angle) * 40, FIREWORK_COLORS[index], 14, 320);
+  }
+  shakeScreen(5, { x, y });
+  playSound("fireworks", { x, y });
+  const owner = attacker && attacker.team === 0 && game.actors.includes(attacker) ? attacker : null;
+  blastDamage(x, y, { ...FUEL_BLAST, owner, team: 0 });
+}
+
 // Миномётная мина упала.
-const FIREWORK_COLORS = ["#ff5d6c", "#ffd15f", "#6ee59f", "#69c5ff", "#d2a2ff"];
+export const FIREWORK_COLORS = ["#ff5d6c", "#ffd15f", "#6ee59f", "#69c5ff", "#d2a2ff"];
 
 function explodeShell(bullet) {
   const x = bullet.targetX;

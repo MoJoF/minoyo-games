@@ -402,7 +402,8 @@ function jumpBlocked(x, y, radius) {
   const map = game.map;
   if (x - radius < 0 || x + radius > map.width || y - radius < 0 || y + radius > map.height) return true;
   for (const obstacle of game.obstacles) {
-    if (obstacle.low || (obstacle.destructible && !obstacle.tall)) continue;
+    // Карусель (Y3) — низкая, но на кружащихся лошадок не приземлиться
+    if ((obstacle.low && obstacle.kind !== "carousel") || (obstacle.destructible && !obstacle.tall)) continue;
     const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.w));
     const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
     const dx = x - nearestX;

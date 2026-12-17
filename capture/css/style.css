@@ -2234,6 +2234,65 @@ kbd {
   letter-spacing: 0.06em;
 }
 
+/* Счётчик кадров (?debug=perf, js/perf.js): справа сверху поверх поля — график кадров (зелёный — норма,
+   жёлтый — дольше 20 мс, красный — дольше 33 мс; голубой — сколько из кадра наш код), сводка и кнопка отчёта */
+.perf-panel {
+  position: absolute;
+  top: 56px;
+  right: 8px;
+  z-index: 3;
+  width: 360px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 64px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(10, 16, 24, 0.86);
+  color: #e2eaf1;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.perf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.perf-panel canvas {
+  display: block;
+  width: 100%;
+  height: 60px;
+  margin: 4px 0;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.perf-panel pre {
+  margin: 0;
+  font: 11px/1.3 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.perf-off {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-bottom: 4px;
+}
+
+.perf-off label {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.perf-panel button {
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
 /* Полигон пушек (?debug=weapons) */
 .range-panel {
   position: absolute;

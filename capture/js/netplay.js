@@ -972,6 +972,9 @@ function applyEvent(event) {
   } else if (kind === "beam") {
     const [, startX, startY, endX, endY, palette] = event;
     game.beams.push({ startX, startY, endX, endY, life: 0.18, maxLife: 0.18, palette: PALETTE[palette] || PALETTE[0] });
+  } else if (kind === "treeLit") {
+    // Ёлка зажглась на победе (campaign.js, runWaveFx → lightTree)
+    game.treeLitAt = game.elapsed;
   } else if (kind === "sceneTalk") {
     // Разговор между сценами (campaign.js, switchScene): окно закроется, когда хост построит следующую сцену
     playCutscene(event[1], null, event[2] || "sad");

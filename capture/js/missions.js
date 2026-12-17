@@ -187,13 +187,34 @@ export function logPileCovers(list = []) {
   }));
 }
 
+// Ларёк с фейерверками (UPDATE.md, Y1): центр ларька → укрытие 44×36, ломается с 2 попаданий и взрывается салютом
+export function fireworkCovers(list = []) {
+  return list.map((spot) => ({ kind: "fireworks", explosive: true, health: 2, x: spot.x - 22, y: spot.y - 18, w: 44, h: 36 }));
+}
+
+// Карусель (UPDATE.md, Y3): центр → деревянный помост 124×124. Помост — низкое препятствие: не проехать, снаряды
+// пролетают; их ловят кружащиеся лошадки и столб в середине (world.js, carouselHit). Не ломается
+export const CAROUSEL_HALF = 62;
+export function carouselCovers(list = []) {
+  return list.map((spot) => ({
+    kind: "carousel", low: true, unbreakable: true, cx: spot.x, cy: spot.y,
+    x: spot.x - CAROUSEL_HALF, y: spot.y - CAROUSEL_HALF, w: CAROUSEL_HALF * 2, h: CAROUSEL_HALF * 2
+  }));
+}
+
+// Особые объекты карты — одинаково в лесу, пустыне и зиме: бочки (U1), штабели брёвен (L2), ларьки с фейерверками (Y1),
+// карусели (Y3)
+function specialCovers(spec) {
+  return [...barrelCovers(spec.barrels), ...logPileCovers(spec.logPiles), ...fireworkCovers(spec.fireworks), ...carouselCovers(spec.carousels)];
+}
+
 export function forestMap(spec) {
   const {
     id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers: plainCovers = [],
     rocks = [], logs = [], pickups = [], points = [], gates = [], density = 0.62, spacing = 92
   } = spec;
   // Бочки с топливом (UPDATE.md, U1) — тоже укрытия, но взрываются (combat.js, fuelBlast)
-  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...barrelCovers(spec.barrels), ...logPileCovers(spec.logPiles)];
+  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...specialCovers(spec)];
   // Дороги и реки — плавные; kind дороги — покрытие (см. ROAD_KINDS в render.js), по умолчанию грунтовка.
   const roads = (spec.roads || []).map((road, index) => ({ kind: "dirt", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
   const rivers = (spec.rivers || []).map((river, index) => ({ ...river, seed: seed * 17 + index * 5, path: smoothPath(river.path) }));
@@ -300,7 +321,7 @@ function desertMap(spec) {
   const cliffs = (spec.cliffs || []).map((cliff, index) => ({ ...cliff, seed: seed * 13 + index * 3, path: smoothPath(cliff.path, 18) }));
   const random = makeRandom(seed);
   // Бочки с топливом и штабели (UPDATE.md, U1/L2) — как в лесу
-  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...barrelCovers(spec.barrels), ...logPileCovers(spec.logPiles)];
+  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...specialCovers(spec)];
   const solids = [...walls, ...houses, ...covers, ...rocks];
   const parts = rivers.map(riverParts);
   const palmTrees = palms.map((palm, index) => {
@@ -388,13 +409,14 @@ const WINTER_THEME = {
 // themeExtra — добавки к теме, например { night: true } («Зимовье»).
 export function winterMap(spec, themeExtra = null) {
   const {
-    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers = [],
+    id, label, width, height, seed = 1, clear = [], walls = [], houses = [], covers: plainCovers = [],
     rocks = [], pickups = [], points = [], ice = [], drifts = [], density = 0.42, spacing = 100
   } = spec;
   const roads = (spec.roads || []).map((road, index) => ({ kind: "snow", ...road, seed: seed * 31 + index * 7, path: smoothPath(road.path) }));
   const rivers = (spec.rivers || []).map((river, index) => ({ ...river, frozen: true, seed: seed * 17 + index * 5, path: smoothPath(river.path) }));
   const cliffs = (spec.cliffs || []).map((cliff, index) => ({ ...cliff, seed: seed * 13 + index * 3, path: smoothPath(cliff.path, 18) }));
   const random = makeRandom(seed);
+  const covers = [...plainCovers.map((cover) => ({ kind: "crate", ...cover })), ...specialCovers(spec)];
   const solids = [...walls, ...houses, ...covers, ...rocks];
   const inEllipse = (x, y, shape, pad) => ((x - shape.x) / (shape.rx + pad)) ** 2 + ((y - shape.y) / (shape.ry + pad)) ** 2 <= 1;
   const nearCliff = (x, y, pad) => cliffs.some((cliff) => distanceToPath(x, y, cliff.path) < cliff.width / 2 + pad);
@@ -440,7 +462,7 @@ export function winterMap(spec, themeExtra = null) {
       ...rocks.map((rock) => ({ kind: "rock", ...rock })),
       ...firs
     ],
-    covers: covers.map((cover) => ({ kind: "crate", ...cover })),
+    covers,
     pickups,
     points,
     roads,
@@ -2539,6 +2561,10 @@ const fair = {
       { x: 400, y: 2300, rx: 300, ry: 220 }, { x: 2900, y: 2200, rx: 340, ry: 220 }, { x: 2700, y: 400, rx: 300, ry: 200 }, { x: 1100, y: 400, rx: 280, ry: 180 }
     ],
     snowmen: [{ x: 1580, y: 1170 }, { x: 1820, y: 1650 }, { x: 2350, y: 1500 }],
+    // Ларьки с фейерверками (UPDATE.md, Y1): по паре у каждой улицы — север, юг, запад, восток
+    fireworks: [p(1785, 760), p(1785, 812), p(1628, 2000), p(1628, 2052), p(1040, 1318), p(1094, 1318), p(2380, 1318), p(2434, 1318)],
+    // Карусель (Y3) — на площади юго-западнее ёлки, видна со старта
+    carousels: [p(1520, 1720)],
     pickups: [p(1700, 900), p(1700, 1900), p(1100, 1400), p(2300, 1400)]
   }),
   start: p(1700, 1650),
@@ -2548,20 +2574,27 @@ const fair = {
     type: "defend", duration: 180, victory: TEXT["xmas-2"]["objective.victory"], lost: TEXT["xmas-2"]["objective.lost"],
     depot: { x: 1700, y: 1400, w: 100, h: 100, health: 60, label: TEXT["xmas-2"]["objective.depot.label"], style: "xmasTree" }
   },
+  // Победа (Y3): ёлка зажигается, над площадью салют — враги стоят и смотрят; итоги — через 5 с
+  victoryFx: { delay: 5, fx: [{ lightTree: true }, { fireworks: { x: 1700, y: 1400, r: 380, time: 6, stun: true } }] },
   messages: [
     { at: 0.6, text: TEXT["xmas-2"]["messages[0].text"] },
     { at: 5, from: CAST.tikhon, text: TEXT["xmas-2"]["messages[1].text"] },
-    { at: 40, from: CAST.gaika, text: TEXT["xmas-2"]["messages[2].text"] },
-    { at: 150, from: CAST.bor, text: TEXT["xmas-2"]["messages[3].text"] }
+    { at: 16, from: CAST.tikhon, text: TEXT["xmas-2"]["messages[2].text"] },
+    { at: 30, from: CAST.gaika, text: TEXT["xmas-2"]["messages[5].text"] },
+    { at: 40, from: CAST.gaika, text: TEXT["xmas-2"]["messages[3].text"] },
+    { at: 150, from: CAST.bor, text: TEXT["xmas-2"]["messages[4].text"] }
   ],
   waves: [
     { at: 8, every: 40, limit: 6, from: CAST.tikhon, text: TEXT["xmas-2"]["waves[0].text"], enemies: [e("scout", 1700, 150, "siege"), e("trooper", 1650, 260, "siege")] },
     { at: 18, every: 32, limit: 6, enemies: [e("trooper", 3250, 1350, "siege"), e("torcher", 3150, 1420, "siege")] },
     { at: 28, every: 34, limit: 5, enemies: [e("shotgun", 1700, 2650, "siege"), e("scout", 1760, 2550, "siege")] },
     { at: 40, every: 34, limit: 5, enemies: [e("trooper", 150, 1450, "siege"), e("ricochet", 250, 1380, "siege")] },
-    { at: 60, every: 45, limit: 3, text: TEXT["xmas-2"]["waves[4].text"], enemies: [e("drone", 300, 300), e("drone", 3100, 300), e("drone", 3100, 2500)] },
+    { at: 60, every: 45, limit: 3, from: CAST.gaika, text: TEXT["xmas-2"]["waves[4].text"], enemies: [e("drone", 300, 300), e("drone", 3100, 300), e("drone", 3100, 2500)] },
     { at: 90, every: 50, limit: 2, from: CAST.bor, text: TEXT["xmas-2"]["waves[5].text"], enemies: [e("heavy", 1700, 100, "siege"), e("heavy", 1700, 2700, "siege")] },
-    { at: 120, text: TEXT["xmas-2"]["waves[6].text"], enemies: [e("mortar", 1250, 600, "siege"), e("mortar", 2200, 2250, "siege")] }
+    { at: 120, from: CAST.tikhon, text: TEXT["xmas-2"]["waves[6].text"], enemies: [e("mortar", 1250, 600, "siege"), e("mortar", 2200, 2250, "siege")] },
+    // Фейерверк-передышка (UPDATE.md, Y2): на 1:30 салют над площадью 8 с — враги стоят и смотрят
+    { at: 88, from: CAST.tikhon, text: TEXT["xmas-2"]["waves[7].text"], enemies: [],
+      fx: [{ fireworks: { x: 1700, y: 1400, r: 280, time: 8, stun: true } }] }
   ]
 };
 
