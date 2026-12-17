@@ -27,6 +27,10 @@ import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { padState } from "./gamepad.js";
 import { TEXT } from "./texts.js";
+import { STRIKE_RADIUS, strikeAim } from "./support.js";
+import { drawPassBackdrop, drawPassFoe, drawPassFront, drawSnegir, drawSnow } from "./render-pass.js";
+import { LIFT_HEIGHT, PASS_KINDS, tunnelAt } from "./pass.js";
+import { drawBelfry, drawDepotFloor } from "./render-depot.js";
 import { CAVE_RADIUS } from "./caves.js";
 import { UNDER, hasUnder, inLayer, layerOf } from "./layers.js";
 
@@ -2140,7 +2144,7 @@ function drawWalls(camera) {
   const trees = [];
   for (const obstacle of game.obstacles) {
     if (obstacle.x > right || obstacle.y > bottom || obstacle.x + obstacle.w < left || obstacle.y + obstacle.h < top) continue;
-    if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff" || obstacle.kind === "void" || obstacle.kind === "caveRock") continue;
+    if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff" || obstacle.kind === "void" || obstacle.kind === "caveRock" || obstacle.kind === "passBed") continue; // насыпь перевала рисует render-pass.js
     if (obstacle.kind === "cactus") {
       drawCactus(obstacle);
       continue;
@@ -2158,6 +2162,11 @@ function drawWalls(camera) {
         if (game.map.theme.style === "factory") drawWorkshop(ctx, house);
         else drawHouse(house);
       });
+      continue;
+    }
+    if (obstacle.kind === "belfry") {
+      const me = game.player;
+      drawBelfry(ctx, obstacle, game.elapsed, Boolean(me && me.moduleId === "groupBell" && !(me.moduleCooldown > 0)));
       continue;
     }
     if (obstacle.kind === "pipe") {
@@ -2794,6 +2803,12 @@ function drawActorBody(actor) {
   }
   if (actor.kind === "wagon") {
     drawWagon(actor);
+    return;
+  }
+  if (PASS_KINDS.has(actor.kind)) {
+    const targets = game.actors.filter((other) => other.alive && other.team === 0 && other.kind === "tank");
+    const armored = game.actors.some((other) => other.alive && other.kind === "passWagon");
+    drawPassFoe(ctx, actor, game.elapsed, { targets, speed: game.pass ? game.pass.speed : 0, armored, lights: game.pass ? game.pass.lights : true });
     return;
   }
   if (actor.kind === "fuel") {
@@ -4039,8 +4054,12 @@ function drawActorLabels() {
   }
   for (const actor of game.actors) {
     if (!actor.alive || actor.kind === "drone" || hiddenFromMe(actor) || !actorOnView(actor)) continue;
+    // Перевал: в тёмном туннеле поезд «Бубенца» не подписан — видно только по выстрелам
+    if (game.pass && PASS_KINDS.has(actor.kind) && tunnelAt(game.map.pass.route, game.pass.dist + actor.x)) continue;
+    // У депо «Бубенец» уезжает за стену — без подписи
+    if (game.pass && actor.kind === "passLoco" && game.pass.depot != null) continue;
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio" || actor.kind === "console";
-    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep";
+    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep" || actor.kind === "passLoco";
     const top = building ? actor.y - actor.height / 2 : actor.kind === "keep" ? actor.y - actor.radius * 1.5 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
       : actor.kind === "queen" ? actor.y - actor.radius - 30 : actor.y - actor.radius;
     const segments = Math.min(actor.maxHealth, 10);
@@ -4297,7 +4316,10 @@ function updateMinimapDock(camera, width, height) {
 function drawMinimap(camera) {
   const map = game.map;
   if (map.width <= camera.width + 1 && map.height <= camera.height + 1) return;
-  const maxWidth = Math.min(190 * cssUnit, viewW * 0.2);
+  // На телефоне боком экран низкий: карта меньше и не выше четверти экрана
+  const phone = phoneLandscape.matches;
+  let maxWidth = Math.min((phone ? 110 : 190) * cssUnit, viewW * (phone ? 0.14 : 0.2));
+  if (phone) maxWidth = Math.min(maxWidth, viewH * 0.26 * map.width / map.height);
   const scale = maxWidth / map.width;
   const width = maxWidth;
   const height = map.height * scale;
@@ -4455,6 +4477,17 @@ function drawShell(bullet) {
   ctx.beginPath();
   ctx.ellipse(bullet.x, bullet.y, 7 + (1 - height / 120) * 3, 4, 0, 0, Math.PI * 2);
   ctx.fill();
+  // Салют (вагоны «Бубенца»): цветной шар с искрами вместо мины
+  if (bullet.firework) {
+    const colors = ["#ff5a4f", "#ffd15f", "#7dffb0", "#69c5ff"];
+    const color = colors[Math.floor(game.elapsed * 12) % colors.length];
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 14;
+    toonCircle(bullet.x, bullet.y - height, bullet.radius + 1, color, 2);
+    ctx.restore();
+    return;
+  }
   toonCircle(bullet.x, bullet.y - height, bullet.radius + height / 40, "#4a4f5e", 2.5);
   toonCircle(bullet.x - 2, bullet.y - height - 2, 2, "#9aa3b2", 0);
 }
@@ -5615,6 +5648,14 @@ function drawWorld(camera, shakeX, shakeY) {
 
   if (under) drawUnderGround();
   else drawGround();
+  // Депо «Рождества» (js/depot.js): рельсы, поворотный круг, стрелки, рычаги, подсветка маршрута
+  if (game.map.depot) drawDepotFloor(ctx, game.map.depot, game.puzzle, game.elapsed);
+  // Перевал «Рождества» (js/pass.js): ночное небо, горы, Звонец вдали, две колеи; сани «Снегирь» — под танками
+  if (game.map.pass) {
+    const passView = { x: camera.x, y: camera.y, width: camera.width, height: camera.height };
+    drawPassBackdrop(ctx, game.map, passView, game.pass, game.elapsed);
+    drawSnegir(ctx, game.runner, game.map.pass.floorY - (game.pass ? game.pass.lift * LIFT_HEIGHT : 0), game.elapsed);
+  }
   // Цех сборки вдали за стеклом (финал «Завода»: цех поршней, сборочные цеха) — дальний фон, порталы — поверх
   if (game.map.backdrop) drawFarProduction(ctx, game.map.backdrop, camera, factoryClock());
   if (game.map.sideSpans) drawSideSpans(ctx, game.map, camera, factoryClock());
@@ -5690,6 +5731,13 @@ function drawWorld(camera, shakeX, shakeY) {
   drawSmoke();
   for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
   drawEffects();
+  if (game.map.pass) {
+    // Перевал: снег перед танками, потом свод туннеля, лавина, гарпуны, фасад депо и темнота туннеля
+    const passView = { x: camera.x, y: camera.y, width: camera.width, height: camera.height };
+    drawSnow(ctx, passView, game.elapsed, game.pass ? game.pass.dist : 0, 1, 45);
+    drawPassFront(ctx, game.map, passView, game.pass, game.elapsed);
+  }
+  drawStrikeAim();
   if (game.lasers.length) drawGornLasers(ctx, game.lasers, factoryClock());
   if (game.scrollX != null) {
     // Фаза 3 финала «Завода» — огромная волна, иначе завеса сбоя
@@ -5710,6 +5758,30 @@ function drawWorld(camera, shakeX, shakeY) {
   drawActorLabels();
   if (game.alarm) drawAlarmLight(camera);
   return pixel;
+}
+
+// Прицел артудара пальцем (support.js strikeAim): пунктирное кольцо и перекрестье — куда упадёт залп
+function drawStrikeAim() {
+  if (!strikeAim.active) return;
+  const pulse = 1 + Math.sin(game.elapsed * 8) * 0.04;
+  ctx.save();
+  ctx.translate(strikeAim.x, strikeAim.y);
+  ctx.fillStyle = "rgba(255,159,67,.14)";
+  ctx.beginPath();
+  ctx.arc(0, 0, STRIKE_RADIUS * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.setLineDash([18, 12]);
+  ctx.lineDashOffset = -game.elapsed * 40;
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#ff9f43";
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-26, 0); ctx.lineTo(26, 0);
+  ctx.moveTo(0, -26); ctx.lineTo(0, 26);
+  ctx.stroke();
+  ctx.restore();
 }
 
 // Тревога (финал «Завода»): основной свет приглушён, всё заливает мигающий красный — в такт с сиреной (SIREN_CYCLE).
@@ -5736,7 +5808,8 @@ function drawHud(camera, pixel) {
   drawOffscreenIndicators(camera);
   // Вид сбоку: высокая шахта на мини-карте только мешает — хватает «Подъём N%» и стрелки к выходу
   // Финал «Завода» (noMinimap у миссии) — без мини-карты во всех сценах
-  if (game.player && !game.map.side && !(game.mission && game.mission.def.noMinimap)) drawMinimap(camera);
+  // «Песочница» свободного боя (game.sandbox) — тоже без мини-карты: поле маленькое
+  if (game.player && !game.map.side && !game.sandbox && !(game.mission && game.mission.def.noMinimap)) drawMinimap(camera);
   drawBossBar();
   drawConsoleBar();
   const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));

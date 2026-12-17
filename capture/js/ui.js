@@ -15,7 +15,7 @@ import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
 import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, cleanCouchName, couch, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, stopWaiting, updateCouchPlayer } from "./couch.js";
-import { connectedPads, padInfo, padLabel } from "./gamepad.js";
+import { connectedPadKinds, connectedPads, padInfo, padLabel, padLabelFor } from "./gamepad.js";
 import { TEXT } from "./texts.js";
 import { commandable } from "./orders.js";
 import { DAYTIMES, MAP_CHOICES, SEASONS, mapLabel } from "./arenas.js";
@@ -2096,16 +2096,20 @@ for (const kind of ["pick", "attack", "hold", "scout", "follow", "free"]) {
   touchOrderMenu.append(button);
 }
 function updateOrderButton(player) {
-  const show = game.phase === "running" && player && player.alive && !game.demo &&
+  // На санях перевала и платформах (game.hold — только башня) приказывать некуда
+  const show = game.phase === "running" && player && player.alive && !game.demo && !game.hold &&
     game.actors.some((actor) => actor.isBot && actor.team === player.team && actor.kind === "tank" && !actor.remote && !actor.local && !actor.disposable);
   touchOrderButton.hidden = !show;
   if (!show) touchOrderMenu.hidden = true;
   updateOrderBar(player, show);
 }
 
-// Панель внизу поля (компьютер): клавиши приказов и что делает бот, справа — кому сейчас приказ (Q)
+// Панель внизу поля (компьютер): клавиши приказов и что делает бот, справа — кому сейчас приказ (Q).
+// Если подключён геймпад — рядом с клавишей его кнопки (gamepad.js: держишь Y, крестовина или B — приказ,
+// Y без кнопки — следующий адресат): «1 / Y+↓», с PlayStation — «△+↓», подключены оба — обе подписи.
 const orderBar = $("orderBar");
 const ORDER_BAR_KEYS = [["1", "follow"], ["2", "hold"], ["3", "attack"], ["4", "scout"], ["5", "free"]];
+const ORDER_PAD_KEYS = { follow: "↓", hold: "←", attack: "↑", scout: "→" };
 let orderBarKey = "";
 function updateOrderBar(player, show) {
   show = show && game.modeDef && game.modeDef.id !== "range";
@@ -2115,19 +2119,30 @@ function updateOrderBar(player, show) {
   const list = commandable(player);
   const pick = player.orderPick && list[player.orderPick - 1];
   const name = pick ? pick.name : TEXT.orders.everyone;
-  if (name === orderBarKey) return;
-  orderBarKey = name;
+  const pads = connectedPadKinds();
+  const key = name + "|" + pads.join(",");
+  if (key === orderBarKey) return;
+  orderBarKey = key;
   orderBar.replaceChildren();
-  const item = (key, text, className) => {
+  // padKey(kind) — подпись на геймпаде вида kind
+  const item = (keyLabel, padKey, text, className) => {
     const span = document.createElement("span");
     if (className) span.className = className;
-    const kbd = document.createElement("kbd");
-    kbd.textContent = key;
-    span.append(kbd, text);
+    const labels = [keyLabel, ...pads.map(padKey)];
+    labels.forEach((label, index) => {
+      if (index) span.append(document.createTextNode("/"));
+      const kbd = document.createElement("kbd");
+      if (index) kbd.className = "pad-key";
+      kbd.textContent = label;
+      span.append(kbd);
+    });
+    span.append(text);
     orderBar.append(span);
   };
-  for (const [key, kind] of ORDER_BAR_KEYS) item(key, TEXT.orders.bar[kind]);
-  item("Q", TEXT.orders.barPick(name), "order-pick");
+  for (const [keyLabel, kind] of ORDER_BAR_KEYS) {
+    item(keyLabel, (pad) => padLabelFor(pad, "Y") + "+" + (ORDER_PAD_KEYS[kind] || padLabelFor(pad, "B")), TEXT.orders.bar[kind]);
+  }
+  item("Q", (pad) => padLabelFor(pad, "Y"), TEXT.orders.barPick(name), "order-pick");
 }
 
 // 💥 на телефоне — артудар (награда доп. задания «Огневая поддержка», js/support.js); тусклая, пока перезаряжается

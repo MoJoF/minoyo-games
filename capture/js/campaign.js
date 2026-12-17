@@ -22,6 +22,8 @@ import { explosion, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } fr
 import { updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
+import { bellPass, setupPassFoe } from "./pass.js";
+import { bellDepot } from "./depot.js";
 import { pipeSway, settleOnGround, sideAt } from "./side.js";
 import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js";
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
@@ -96,6 +98,14 @@ export const ENEMY_TYPES = {
   snowman: { name: TEXT.campaign["ENEMY_TYPES.snowman.name"], hull: "heavy", weapon: "scatter", health: 5, turret: true, snowman: true, palette: 5 },      // турель-снеговик, дробь вблизи
   sleigh: { name: TEXT.campaign["ENEMY_TYPES.sleigh.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 40, palette: 4, sleigh: true }, // бронесани-паровоз
   wagon: { name: TEXT.campaign["ENEMY_TYPES.wagon.name"], hull: "heavy", weapon: "smoke", health: 12, radius: 30, palette: 5, wagon: true },     // вагон «Бубенца» с пушкой
+  // Перевал (новый финал «Рождества», сцена 2, js/pass.js): их двигает цель сцены bellPass
+  passLoco: { name: TEXT.campaign["ENEMY_TYPES.sleigh.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 44, palette: 4, pass: "passLoco" },   // «Бубенец»: под бронёй, пока целы вагоны
+  passWagon: { name: TEXT.campaign["ENEMY_TYPES.wagon.name"], hull: "heavy", weapon: "smoke", health: 6, radius: 34, palette: 5, pass: "passWagon" },  // бьёт салютом
+  rollWagon: { name: TEXT.campaign["ENEMY_TYPES.rollWagon.name"], hull: "heavy", weapon: "smoke", health: 3, radius: 32, palette: 5, pass: "rollWagon" }, // отцепился и катится на «Снегиря»
+  giftMine: { name: TEXT.campaign["ENEMY_TYPES.giftMine.name"], hull: "light", weapon: "smoke", health: 1, radius: 18, palette: 1, pass: "giftMine" },
+  // Депо (сцена 3, js/depot.js): «Бубенец» на поворотном круге — под бронёй, стоит, крутится вместе с кругом
+  depotLoco: { name: TEXT.campaign["ENEMY_TYPES.sleigh.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 40, palette: 4, depotLoco: true },
+  fallenFir: { name: TEXT.campaign["ENEMY_TYPES.fallenFir.name"], hull: "heavy", weapon: "smoke", health: 3, radius: 34, palette: 1, pass: "fallenFir" },
   // Завод (js/factory-foes.js)
   repairer: { name: TEXT.campaign["ENEMY_TYPES.repairer.name"], hull: "light", weapon: "tweens", health: 3, repairer: true },  // чинит своих — цель №1
   // Разновидности для всех миров (12.12.2026): новые корпус «Сверхлёгкий», ремонтный луч и модули.
@@ -639,6 +649,8 @@ function spawnEnemy(spec) {
   if (type.queen) setupQueen(actor);
   if (type.sleigh) setupSleigh(actor, spec);
   if (type.wagon) setupWagon(actor, spec);
+  if (type.pass) setupPassFoe(actor, spec, type.pass);
+  if (type.depotLoco) Object.assign(actor, { kind: "sleigh", immovable: true, noRegen: true, baseSpeed: 0, domed: true, watching: true, swarmed: true, controller: standStill });
   if (spec.follow) actor.order = { type: "follow", follow: spec.follow, post: { x: spec.x, y: spec.y }, radius: 420 };
   // Только смотрит (зал «Горна»): стоит, башней следит за ближним из отряда, не стреляет; боты отряда его не трогают
   if (spec.watch) Object.assign(actor, { watching: true, controller: watchSquad });
@@ -654,7 +666,7 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus) {
+  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
@@ -1058,6 +1070,24 @@ const OBJECTIVES = {
         return lockedAt === null ? [{ x: zone.x, y: zone.y, color: GOAL_COLOR, label: "▶", goal: true }] : [];
       }
     };
+  },
+
+  // Перевал (новый финал «Рождества», сцена 2): погоня на санях «Снегирь» — js/pass.js
+  bellPass(spec, mission) {
+    return bellPass(spec, mission, {
+      spawnEnemy,
+      say,
+      finish: (reason) => finishObjective(spec, mission, reason)
+    });
+  },
+
+  // Депо (новый финал «Рождества», сцена 3): поворотный круг и стрелки — js/depot.js
+  bellDepot(spec, mission) {
+    return bellDepot(spec, mission, {
+      spawnEnemy,
+      say,
+      finish: (reason) => finishObjective(spec, mission, reason)
+    });
   },
 
   // Погоня (финал «Завода», туннель): сверху вниз ползёт стена с измельчителем (game.scrollY — её нижний край).

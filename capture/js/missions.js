@@ -2750,6 +2750,63 @@ const NEW_XMAS = typeof location !== "undefined" && new URLSearchParams(location
 const BELL_EXIT_AT = 55; // вершина кольца bellTrack, где съезд в горы (северо-восток)
 const bellExit = [p(2285, 700), p(2300, 520), p(2300, 0), p(2300, -900)];
 const bellGate = { id: "plaza-gate", x: 2210, y: 380, w: 180, h: 34, on: "plaza:gate" };
+// Перевал (сцена 2): маленькая карта вида сбоку — мир едет навстречу саням (js/pass.js), фон и рельсы рисует
+// js/render-pass.js по game.pass.dist. floorY — верх нашего рельса (под ним — насыпь), farY — рельс соседней колеи.
+const PASS_FLOOR = 790;
+const bellPassMap = winterMap({
+  id: "xmas-6-pass", label: TEXT["xmas-6"]["pass.label"], width: 2600, height: 900, seed: 353, density: 0,
+  walls: [{ x: 0, y: PASS_FLOOR, w: 2600, h: 110, kind: "passBed" }]
+});
+// Маршрут (ед. пути от старта; при 300 ед./с — ≈ секунды × 300): туннель, лавина, мост над пропастью, после
+// depotAfter — депо (как только «Бубенец» без вагонов)
+Object.assign(bellPassMap, {
+  side: true, viewHeight: 700,
+  pass: {
+    floorY: PASS_FLOOR, farY: 600,
+    route: { tunnels: [{ from: 7200, to: 10200 }], avalanche: 11500, chasm: { from: 19500, to: 20300 }, depotAfter: 21500 }
+  }
+});
+// Депо (сцена 3, js/depot.js): вид сверху, бетонный пол, рельсы и поворотный круг рисует js/render-depot.js по
+// map.depot. С круга: север — в горы, юг и запад — в мастерские, восток — главный путь кольцом через 4 стрелки
+// (у каждой «в сторону» — ворота в горы), в конце — тупик с упором. Рычаги — площадки pad.
+const DEPOT_W = 3200;
+const DEPOT_H = 2500;
+const DEPOT_C = p(1600, 1250);
+const depotLayout = {
+  turntable: { center: DEPOT_C, radius: 170, pad: { x: 1370, y: 1490, r: 70 } },
+  exits: [
+    { end: "mountain", path: [p(1600, 560), p(1600, 70)] },
+    { main: true },
+    { end: "shop", path: [p(1600, 1700)] },
+    { end: "shop", path: [p(1150, 1250)] }
+  ],
+  switches: [
+    { x: 2250, y: 1250, before: [], side: [p(2700, 1250), p(3130, 1250)], pad: { x: 2110, y: 1110, r: 70 } },
+    { x: 2250, y: 1950, before: [], side: [p(2250, 2250), p(2250, 2430)], pad: { x: 2110, y: 1810, r: 70 } },
+    { x: 900, y: 1950, before: [], side: [p(500, 1950), p(70, 1950)], pad: { x: 1040, y: 1810, r: 70 } },
+    { x: 900, y: 800, before: [], side: [p(900, 400), p(900, 70)], pad: { x: 1040, y: 940, r: 70 } }
+  ],
+  deadEnd: { path: [p(1350, 800)] },
+  // Боковые ворота, откуда нападают (только картинка)
+  sideGates: [p(60, 560), p(3140, 560), p(3140, 2250)],
+  // Колокольня депо: на ней Тихон, от неё расходится золотая волна «Колокольного звона» (стена kind "belfry" ниже)
+  belfry: p(2350, 330)
+};
+const bellDepotMap = factoryMap({
+  id: "xmas-6-depot", label: TEXT["xmas-6"]["depot.label"], width: DEPOT_W, height: DEPOT_H, seed: 359,
+  walls: [
+    { x: 0, y: 0, w: DEPOT_W, h: 60 }, { x: 0, y: DEPOT_H - 60, w: DEPOT_W, h: 60 },
+    { x: 0, y: 0, w: 60, h: DEPOT_H }, { x: DEPOT_W - 60, y: 0, w: 60, h: DEPOT_H },
+    { kind: "belfry", x: 2280, y: 260, w: 140, h: 140 }
+  ],
+  covers: [
+    { x: 1880, y: 580, w: 60, h: 24 }, { x: 2560, y: 700, w: 24, h: 60 }, { x: 2600, y: 1600, w: 60, h: 24 },
+    { x: 640, y: 1380, w: 24, h: 60 }, { x: 1300, y: 2150, w: 60, h: 24 }, { x: 1950, y: 2180, w: 60, h: 24 },
+    { x: 400, y: 700, w: 60, h: 24 }, { x: 2900, y: 2000, w: 24, h: 60 }, { x: 1250, y: 560, w: 24, h: 60 }
+  ],
+  pickups: [p(400, 2200), p(2850, 300), p(1850, 1650)]
+});
+bellDepotMap.depot = depotLayout;
 if (NEW_XMAS) {
   const plaza = festiveMap({
     ...bellSquare, id: "xmas-6-plaza",
@@ -2777,6 +2834,93 @@ if (NEW_XMAS) {
         rerouteText: TEXT["xmas-6"]["plaza.reroute"], chaseLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["plaza.chase"] }
       },
       fadeOut: "black", quietEnd: true
+    },
+    // Сцена 2 «Перевал» (js/pass.js): вид сбоку, отряд на санях «Снегирь» (только башня), мир едет навстречу.
+    // По соседней колее — «Бубенец» с вагонами: бьём вагоны, отцепленные катятся на нас; на колее мины и ёлки
+    {
+      map: bellPassMap, start: p(180, PASS_FLOOR - 60), respawn: [p(180, PASS_FLOOR - 60)], allies: [],
+      messages: [
+        { at: 0.8, from: CAST.tikhon, text: TEXT["xmas-6"]["pass.messages[0]"] },
+        { at: 6, from: CAST.gaika, text: TEXT["xmas-6"]["pass.messages[1]"] },
+        { at: 14, from: CAST.tikhon, text: TEXT["xmas-6"]["pass.messages[2]"] }
+      ],
+      waves: [],
+      objective: {
+        type: "bellPass", sled: { x: 90 }, victory: TEXT["xmas-6"]["pass.victory"],
+        // Скорость «Снегиря»: обычная, разгон после сбитого препятствия, торможение после удара
+        speed: 300, boost: 380, slow: 180, accel: 140, decel: 260, boostTime: 2, slowTime: 2,
+        wagons: ["salute", "salute", "salute", "salute", "salute", "salute"],
+        // Последний целый вагон — на ahead впереди саней (± sway), поезд подтягивается к нему с ease
+        train: { ahead: 450, sway: 60, ease: 1.1, leaveAccel: 320 },
+        salvo: { first: 4, every: 4, shells: 2, spread: 60, damage: 0.5, splash: 50, flight: 1.5 },
+        hazards: ["giftMine", "fallenFir", "giftMine", "giftMine", "fallenFir"], hazardFirst: 10, hazardEvery: 7, hazardEveryAvalanche: 3.6, hazardDamage: 1,
+        roll: { accel: 150, max: 480, damage: 2 },
+        // Туннель: через darkAfter ед. маршрута после въезда «Бубенец» гасит фары
+        tunnel: { darkAfter: 900, line: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.tunnel"] }, darkLine: { from: CAST.gaika, text: TEXT["xmas-6"]["pass.dark"] } },
+        // Лавина: отрыв в начале и наибольший, её скорость, где встают сани, урон и отрыв после удара
+        avalanche: {
+          startGap: 330, maxGap: 460, speed: 312, sledX: 420, damage: 1, knock: 200,
+          line: { from: CAST.bor, text: TEXT["xmas-6"]["pass.avalanche"] }, hitLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.avalancheHit"] },
+          goneLine: { from: CAST.gaika, text: TEXT["xmas-6"]["pass.avalancheGone"] }
+        },
+        // Мост: гарпуны выдаются, когда до пропасти window
+        bridge: {
+          window: 1100, blowLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.blow"] },
+          hookLine: { from: CAST.gaika, text: TEXT["xmas-6"]["pass.hook"] }, landLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.land"] }
+        },
+        // Депо: появляется ahead за краем; «Бубенец» в locoLead перед ним едет к воротам на locoSpeed; сани встают
+        // в stopGap от здания (торможение brake)
+        depot: {
+          ahead: 900, locoLead: 900, locoSpeed: 150, stopGap: 420, brake: 260, closeTime: 1.3, hold: 2.2,
+          line: { from: CAST.bor, text: TEXT["xmas-6"]["pass.depot"] }, closedLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.closed"] }
+        },
+        rollLine: { from: CAST.gaika, text: TEXT["xmas-6"]["pass.roll"] },
+        hitLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.hit"] },
+        rollHitLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.rollHit"] },
+        leaveLine: { from: CAST.bor, text: TEXT["xmas-6"]["pass.leave"] },
+        leaveEarlyLine: { from: CAST.bor, text: TEXT["xmas-6"]["pass.leaveEarly"] }
+      },
+      fadeOut: "black", quietEnd: true
+    },
+    // Сцена 3 «Депо» (js/depot.js): тревога, «Бубенец» на поворотном круге под бронёй; повернуть круг и стрелки так,
+    // чтобы он ушёл в тупик; три нападения из боковых ворот
+    {
+      map: bellDepotMap, start: p(1600, 2300), respawn: [p(1600, 2300), p(1500, 2320), p(1700, 2320)], allies: [], alarm: true,
+      messages: [
+        { at: 0.6, from: CAST.bor, text: TEXT["xmas-6"]["depot.messages[0]"] },
+        { at: 5, from: CAST.gaika, text: TEXT["xmas-6"]["depot.messages[1]"] }
+      ],
+      waves: [],
+      objective: {
+        type: "bellDepot", start: [0, 1, 0, 1, 1], victory: TEXT["xmas-6"]["depot.victory"],
+        hintAt: 45, hintLine: { from: CAST.gaika, text: TEXT["xmas-6"]["depot.hint"] },
+        solvedLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.solved"] },
+        // «Колокольный звон»: Тихон даёт модуль на giveAt с; заряд charge с, в первый раз — пауза lock с на реплику;
+        // звенит, когда нажали все живые игроки или через wait с после первого нажатия; враги оглушены на stun с
+        bell: {
+          giveAt: 9, charge: 10, wait: 15, stun: 7, lock: 2.5,
+          giveLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.bell.give"] },
+          readyLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.bell.ready"] },
+          rungLine: { from: CAST.gaika, text: TEXT["xmas-6"]["depot.bell.rung"] }
+        },
+        // Стрелки собраны, нападения отбиты: через delay с «Бубенец» срывается с круга, разгоняется (accel до max) и
+        // врезается в упор; в миг удара время замедляется (slowMo), через hold с (игрового времени) — белый экран
+        crash: { delay: 1.2, accel: 240, max: 620, slowMo: 0.25, hold: 0.7, line: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.launch"] } },
+        // Нападения: первое на at, следующее — через delay после того, как отбили прошлое
+        waves: [
+          { at: 12, line: { from: CAST.bor, text: TEXT["xmas-6"]["depot.wave1"] }, enemies: [
+            e("trooper", 220, 560, "hunt"), e("scout", 260, 680, "hunt"), e("trooper", 300, 460, "hunt")
+          ] },
+          { delay: 9, line: { from: CAST.gaika, text: TEXT["xmas-6"]["depot.wave2"] }, enemies: [
+            e("shotgun", 2980, 560, "hunt"), e("trooper", 2940, 680, "hunt"), e("mortar", 3000, 440, "hunt"), e("medic", 2900, 560, "hunt")
+          ] },
+          { delay: 9, line: { from: CAST.bor, text: TEXT["xmas-6"]["depot.wave3"] }, enemies: [
+            e("heavy", 2980, 2250, "hunt"), e("berserk", 2900, 2150, "hunt"), e("trooper", 220, 560, "hunt"), e("bomber", 260, 680, "hunt"),
+            e("shotgun", 2960, 2350, "hunt")
+          ] }
+        ]
+      },
+      fadeOut: "white", quietEnd: true
     }
   ];
 }

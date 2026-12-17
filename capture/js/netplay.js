@@ -420,6 +420,12 @@ function buildCold() {
     rv: game.reveal == null ? null : round(game.reveal),
     // «Карманный» мир: платформа раннера [x, скорость, ширина], повороты секций, секции крутятся, распад мира
     rn: game.runner ? [round(game.runner.x), round(game.runner.speed), round(game.runner.w)] : null,
+    // Перевал «Рождества»: сколько проехали и скорость (фон и рельсы едут по ним)
+    ps: game.pass ? {
+      d: round(game.pass.dist), s: round(game.pass.speed), l: game.pass.lights ? 1 : 0, f: round2(game.pass.lift),
+      a: game.pass.aval === null ? null : round(game.pass.aval), g: round2(game.pass.gate), p: game.pass.depot,
+      h: game.pass.hook ? 1 : 0, b: game.pass.broken ? 1 : 0, k: [...game.pass.hooked].map((actor) => actor.netId)
+    } : null,
     pz: game.puzzle ? [...game.puzzle] : null,
     gsp: game.gbSpin ? 1 : 0,
     gk: game.gbBreak ? round2(game.gbBreak) : 0,
@@ -856,6 +862,17 @@ function applyCold(cold) {
   game.pipe = cold.pp ? { t: cold.pp[0], out: cold.pp[1], hover: Boolean(cold.pp[2]) } : null;
   game.reveal = cold.rv ?? null;
   game.runner = cold.rn ? { x: cold.rn[0], speed: cold.rn[1], w: cold.rn[2] } : null;
+  // Перевал: между снимками фон едет сам (guestPassTick), снимок только поправляет — без рывков
+  if (!cold.ps) game.pass = null;
+  else {
+    const ps = cold.ps;
+    if (!game.pass || Math.abs(game.pass.dist - ps.d) > 400) game.pass = { dist: ps.d, fix: 0 };
+    else game.pass.fix = ps.d - game.pass.dist;
+    Object.assign(game.pass, {
+      speed: ps.s, lights: Boolean(ps.l), lift: ps.f, aval: ps.a, gate: ps.g, depot: ps.p, hook: Boolean(ps.h), broken: Boolean(ps.b),
+      hooked: new Set((ps.k || []).map((id) => guest.byId.get(id)).filter(Boolean))
+    });
+  }
   game.puzzle = cold.pz || null;
   game.gbSpin = Boolean(cold.gsp);
   game.gbBreak = cold.gk || 0;
@@ -1278,6 +1295,12 @@ export function updateGuest(dt, controls) {
   if (session.role !== "guest") return;
   game.elapsed += dt;
   if (game.netClock != null) game.netClock += dt;
+  // Перевал: фон едет сам, поправка снимка доезжает плавно
+  if (game.pass) {
+    const fix = (game.pass.fix || 0) * Math.min(1, dt * 4);
+    game.pass.fix = (game.pass.fix || 0) - fix;
+    game.pass.dist += game.pass.speed * dt + fix;
+  }
   const me = game.player;
   // Переход между сценами: свой танк стоит, как у хоста
   if (game.controlsLocked) controls = { ...controls, moveX: 0, moveY: 0, fire: false, module: false, reload: false };

@@ -6,7 +6,7 @@ import { inSideView } from "./side.js";
 import { weaponOf } from "./weapons.js";
 import { screenToWorld } from "./render.js";
 import { pad, releasePad as releaseGamepad } from "./gamepad.js";
-import { STRIKE_ORDER } from "./support.js";
+import { STRIKE_ORDER, strikeAim, strikeLeft } from "./support.js";
 
 const canvas = document.getElementById("battlefield");
 const moveZone = document.getElementById("moveZone");
@@ -28,6 +28,8 @@ const ORDER_REACH = 600; // без мыши «В атаку» и «Развед�
 // Артудар (награда доп. задания, js/support.js): E/У; без мыши — на столько вперёд по башне
 const STRIKE_KEYS = new Set(["e", "у"]);
 const STRIKE_REACH = 380;
+const STRIKE_DRAG_START = 14;   // px: дальше от места касания 💥 — уже прицел, а не касание
+const STRIKE_FINGER_LIFT = 70;  // px: кольцо прицела выше пальца, чтобы его было видно
 
 const MOVE_KEYS = {
   w: [0, -1], ц: [0, -1], arrowup: [0, -1],
@@ -46,6 +48,7 @@ const input = {
   touchAim: { x: 0, y: 0 },
   touchAimActive: false,
   orderRequested: null,
+  strikePoint: null, // точка артудара, выбранная пальцем от 💥
   orderPickRequested: false
 };
 let movePointerId = null;
@@ -125,9 +128,11 @@ export function readControls() {
   const orderPick = input.orderPickRequested || pad.orderPickRequested;
   // Точка приказа: курсор мыши; без мыши — «Держать» тут, остальное — вперёд по башне
   const orderPoint = !order || !player ? null
+    : order === STRIKE_ORDER && input.strikePoint ? input.strikePoint // прицел пальцем от 💥
     : input.pointerClient && game.map && !stick && !pad.fire ? { x: aimX, y: aimY }
     : orderPointAhead(player, order);
   input.orderRequested = null;
+  input.strikePoint = null;
   input.orderPickRequested = false;
   pad.orderRequested = null;
   pad.orderPickRequested = false;
@@ -308,13 +313,47 @@ export function bindInput(nextHandlers) {
     if (!touchOrderMenu.hidden && !touchOrderMenu.contains(event.target) && event.target !== touchOrderButton) touchOrderMenu.hidden = true;
   }, true);
 
-  // 💥 — артудар впереди по башне (видна, только пока есть награда «Огневая поддержка»)
+  // 💥 — артудар (видна, только пока есть награда «Огневая поддержка»). Зажал и потянул палец на поле — прицел:
+  // кольцо удара в точке под пальцем (чуть выше, чтобы палец его не закрывал), отпустил — удар туда.
+  // Короткое касание без сдвига — удар впереди по башне, как раньше. Ушёл пальцем обратно на кнопку — отмена.
+  let strikeDrag = null; // { pointerId, startX, startY, moved }
+  const strikeFinger = (event) => screenToWorld(event.clientX, event.clientY - STRIKE_FINGER_LIFT);
   touchStrikeButton.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     event.stopPropagation();
     handlers.onFirstGesture();
-    input.orderRequested = STRIKE_ORDER;
+    // Удар перезаряжается — сразу просим его: игра скажет, сколько ждать
+    if (strikeLeft() > 0 || strikeDrag) {
+      input.orderRequested = STRIKE_ORDER;
+      return;
+    }
+    strikeDrag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
+    try {
+      touchStrikeButton.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // Указатель уже отпущен — захват не нужен.
+    }
   });
+  touchStrikeButton.addEventListener("pointermove", (event) => {
+    if (!strikeDrag || event.pointerId !== strikeDrag.pointerId) return;
+    if (!strikeDrag.moved && Math.hypot(event.clientX - strikeDrag.startX, event.clientY - strikeDrag.startY) < STRIKE_DRAG_START) return;
+    strikeDrag.moved = true;
+    const rect = touchStrikeButton.getBoundingClientRect();
+    const overButton = event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
+    Object.assign(strikeAim, { active: !overButton }, strikeFinger(event));
+  });
+  const endStrikeDrag = (event, fire) => {
+    if (!strikeDrag || event.pointerId !== strikeDrag.pointerId) return;
+    if (fire && !strikeDrag.moved) input.orderRequested = STRIKE_ORDER;
+    else if (fire && strikeAim.active) {
+      input.orderRequested = STRIKE_ORDER;
+      input.strikePoint = { x: strikeAim.x, y: strikeAim.y };
+    }
+    strikeDrag = null;
+    strikeAim.active = false;
+  };
+  touchStrikeButton.addEventListener("pointerup", (event) => endStrikeDrag(event, true));
+  touchStrikeButton.addEventListener("pointercancel", (event) => endStrikeDrag(event, false));
 
   touchModuleButton.addEventListener("pointerdown", (event) => {
     event.preventDefault();

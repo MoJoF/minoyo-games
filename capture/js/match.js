@@ -16,7 +16,7 @@ import { leashSpan } from "./render.js";
 import { TEXT } from "./texts.js";
 import { cycleRecipient, issueOrder } from "./orders.js";
 import { STRIKE_ORDER, callStrike } from "./support.js";
-import { updatePortals, versusMap } from "./arenas.js";
+import { ARENA_IDS, updatePortals, versusMap } from "./arenas.js";
 import { resetTeleports } from "./teleports.js";
 import { updateCaves } from "./caves.js";
 import { SURFACE, activeLayers, inLayer } from "./layers.js";
@@ -184,6 +184,8 @@ export function startMatch(settings) {
   game.modeDef = modeDef;
   // Карта, время года и суток — из меню (js/arenas.js); «своя для режима» — прежняя карта режима
   game.map = settings.mapDef || versusMap(modeDef, settings);
+  // «Песочница» (карта «auto» свободного боя): поле маленькое, мини-карта не нужна (render.js)
+  game.sandbox = !settings.mapDef && !ARENA_IDS.includes(settings.map);
   resetTeleports(game.map);
   if (settings.locals === undefined) settings.locals = couchHumans();
   if (settings.locals.length && settings.netTeam === undefined) settings.netTeam = 0;

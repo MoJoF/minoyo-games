@@ -140,6 +140,17 @@ MODULES.groupStun = {
   group: true
 };
 
+// «Колокольный звон» — общий модуль нового финала «Рождества» (js/depot.js, цель bellDepot). В меню его нет: Тихон
+// даёт его всем игрокам в депо. Как «Оглушение»: нажатие ловит цель миссии — звон, когда нажали все; сам модуль ничего
+// не делает. После звона снова заряжается.
+MODULES.groupBell = {
+  label: TEXT.modules["MODULES.groupBell.label"],
+  icon: "🔔",
+  description: TEXT.modules["MODULES.groupBell.description"],
+  cooldown: 10,
+  group: true
+};
+
 // «Крюк» — гарпуны Гайки в финале «Завода» (campaign.js, цель gornHooks; js/hooks.js). В меню его нет: ставится
 // игрокам у подвесной ленты. Нажатие ловит цель миссии — танк цепляется за крюк над собой; сам модуль ничего не делает.
 MODULES.railHook = {

@@ -100,6 +100,18 @@ export function padLabel(button) {
   return (LABELS[currentKind] || LABELS.xbox)[button] || button;
 }
 
+// Подпись кнопки на геймпаде данного вида (панель приказов показывает и Xbox, и PlayStation, если подключены оба)
+export function padLabelFor(kind, button) {
+  return (LABELS[kind] || LABELS.xbox)[button] || button;
+}
+
+// Виды подключённых геймпадов по порядку: сначала Xbox (и любой другой), потом PlayStation
+export function connectedPadKinds() {
+  const list = navigator.getGamepads ? navigator.getGamepads() : [];
+  const kinds = new Set([...list].filter((gamepad) => gamepad && gamepad.connected).map(padKind));
+  return ["xbox", "ps"].filter((kind) => kinds.has(kind));
+}
+
 export function padInfo(index) {
   const list = navigator.getGamepads ? navigator.getGamepads() : [];
   const gamepad = list[index];

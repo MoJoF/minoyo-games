@@ -133,6 +133,18 @@ export function stunWave(x, y) {
   add({ type: "ring", x, y, life: 0.6, maxLife: 0.6, size: 420, color: "#ffffff", width: 8 });
 }
 
+// «Колокольный звон» (новый финал «Рождества», депо): от колокольни расходится широкая золотая волна. bellRungAt —
+// когда звонили (performance.now, мс): по нему качается колокол на колокольне (render-depot.js)
+export let bellRungAt = -Infinity;
+export function bellWave(x, y) {
+  recordEvent(["bellwave", r1(x), r1(y)]);
+  bellRungAt = performance.now();
+  add({ type: "ring", x, y, life: 2.2, maxLife: 2.2, size: 3600, color: "#ffd15f", width: 30 });
+  add({ type: "ring", x, y, life: 1.7, maxLife: 1.7, size: 2600, color: "#fff3c4", width: 16 });
+  add({ type: "ring", x, y, life: 1.2, maxLife: 1.2, size: 1500, color: "#ffb938", width: 12 });
+  add({ type: "ring", x, y, life: 0.6, maxLife: 0.6, size: 360, color: "#ffffff", width: 8 });
+}
+
 export function pickupBurst(x, y, color) {
   recordEvent(["burst", r1(x), r1(y), color]);
   add({ type: "ring", x, y, life: 0.4, maxLife: 0.4, size: 40, color });
@@ -150,6 +162,7 @@ export function replayEffect(event) {
   else if (kind === "burst") pickupBurst(a, b, c);
   else if (kind === "pulse") pulseRing(a, b, c, d);
   else if (kind === "stunwave") stunWave(a, b);
+  else if (kind === "bellwave") bellWave(a, b);
   else if (kind === "flame") flameBurst(a, b, c, d, e);
   else if (kind === "heal") healBeam(a, b, c, d, e);
   else if (kind === "zap") teslaArc(a, b, c, d, PALETTE[e] || PALETTE[0], event[6]);

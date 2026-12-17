@@ -524,6 +524,15 @@ const SOUNDS = {
     tone(out, { type: "triangle", from: 520, to: 2100, duration: 0.7, volume: 0.06, delay: 0.06 });
     tone(out, { type: "sine", from: 1320, to: 1320, duration: 1.2, volume: 0.035, delay: 0.15, attack: 0.05 });
   },
+  // «Колокольный звон» (новый финал «Рождества», депо): удар большого колокола — низкий гул и долгие обертоны
+  bellToll(out) {
+    tone(out, { type: "sine", from: 196, to: 194, duration: 3.2, volume: 0.22, attack: 0.004 });
+    tone(out, { type: "sine", from: 392, to: 390, duration: 2.4, volume: 0.1, attack: 0.004 });
+    tone(out, { type: "sine", from: 466, to: 464, duration: 2.0, volume: 0.07, attack: 0.004 });
+    tone(out, { type: "sine", from: 587, to: 585, duration: 1.6, volume: 0.06, attack: 0.004 });
+    tone(out, { type: "sine", from: 98, to: 97, duration: 3.6, volume: 0.14, attack: 0.01 });
+    noise(out, { duration: 0.12, volume: 0.3, filter: "bandpass", from: 2400, q: 2 });
+  },
   emp(out) {
     tone(out, { type: "sawtooth", from: 60, to: 900, duration: 0.35, volume: 0.1 });
     noise(out, { duration: 0.4, volume: 0.35, filter: "bandpass", from: 400, to: 3000, q: 1.5 });
@@ -645,7 +654,7 @@ const SOUNDS = {
 
 // Сетевая игра: хост пересылает гостям звуки боя — те, что звучат в точке карты, и общие (GLOBAL).
 // Звуки без позиции — личные (ранение, перезарядка, возрождение): гость выводит их сам из снимков.
-const GLOBAL_SOUNDS = new Set(["tick", "score", "enemyScore", "pointCaptured", "stunBlast"]);
+const GLOBAL_SOUNDS = new Set(["tick", "score", "enemyScore", "pointCaptured", "stunBlast", "bellToll"]);
 let soundRecorder = null;
 export function setSoundRecorder(fn) {
   soundRecorder = fn;

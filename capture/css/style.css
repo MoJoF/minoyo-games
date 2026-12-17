@@ -997,6 +997,11 @@ a:focus-visible {
   text-align: center;
 }
 
+/* Кнопки геймпада рядом с клавишей: «1 / Y+↓» */
+.order-bar kbd.pad-key {
+  background: #c9d6e3;
+}
+
 .order-bar .order-pick {
   background: rgba(255, 209, 95, 0.9);
   color: #151722;
