@@ -214,7 +214,56 @@ const POCKET = {
   layers: ["arp", "triBass", "hats", "kit"]
 };
 
-const THEMES = { pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
+// Новый финал «Рождества», погоня по перевалу (сцена 2): быстрая, колокола ведут мелодию, бубенцы саней восьмыми,
+// пульс баса, бочка-малый, тарелка в начале фраз. Ре минор, 168 ударов.
+const CHASE = {
+  bpm: 168,
+  volume: 0.3,
+  parts: [
+    { lead: "bell", text: `
+      D5:0.5 F5:0.5 A5:0.5 D6:0.5 C6:0.5 A5:0.5 F5:1 | G5:0.5 A5:0.5 Bb5:0.5 A5:0.5 G5:1 E5:1 |
+      F5:0.5 A5:0.5 C6:0.5 F6:0.5 E6:0.5 C6:0.5 A5:1 | A5:0.5 G5:0.5 E5:0.5 C#5:0.5 A4:2 |
+      D5:0.5 F5:0.5 A5:0.5 D6:0.5 F6:1 E6:0.5 D6:0.5 | C6:0.5 Bb5:0.5 A5:0.5 G5:0.5 F5:1 D5:1 |
+      Bb4:0.5 D5:0.5 G5:0.5 Bb5:0.5 A5:1 G5:1 | E5:0.5 F5:0.5 G5:0.5 E5:0.5 D5:2` },
+    { lead: "bell", soft: true, text: `
+      A5:1 D6:1 F6:1 D6:1 | E6:1 C6:1 G5:2 | F5:1 A5:1 C6:1 F6:1 | E6:2 C#6:2 |
+      D6:1 A5:1 F5:1 A5:1 | Bb5:1 G5:1 D5:2 | G5:1 Bb5:1 E6:1 D6:1 | C#6:2 A5:2` }
+  ],
+  harmony: "Dm Gm F A Dm Gm Gm A Dm C F A Dm Bb Gm A",
+  layers: ["drive", "kit", "jingle", "crash"]
+};
+
+// Новый финал «Рождества», депо (сцена 3): тревожная — наковальня в ми миноре, гул, удары пресса, звон и хэты.
+// 126 ударов.
+const DEPOT = {
+  bpm: 126,
+  volume: 0.28,
+  parts: [
+    { lead: "anvil", text: `
+      E5:1 -:0.5 E5:0.5 G5:1 F#5:1 | E5:0.5 F#5:0.5 G5:0.5 A5:0.5 B5:2 | C6:1 -:0.5 B5:0.5 A5:1 G5:1 | F#5:1 D#5:1 B4:2 |
+      E5:1 -:0.5 E5:0.5 G5:1 B5:1 | C6:0.5 B5:0.5 A5:0.5 G5:0.5 A5:2 | G5:0.5 F#5:0.5 E5:0.5 D5:0.5 C5:1 E5:1 | D#5:2 B4:2` },
+    { lead: "anvil", soft: true, text: `
+      B5:2 G5:2 | A5:2 F#5:2 | E5:2 G5:2 | F#5:4 | B5:2 D6:2 | C6:2 A5:2 | G5:2 E5:2 | D#5:4` }
+  ],
+  harmony: "Em Em Am B Em Am C B Em Em Am B Em Am C B",
+  layers: ["drone", "press", "clank", "hats"]
+};
+
+// Новый финал «Рождества», котёл (сцена 4): тише и грустнее — челеста над долгим фоном и тихим басом. Ре минор, 64 удара.
+const BOILER = {
+  bpm: 64,
+  volume: 0.36,
+  parts: [
+    { lead: "glass", text: `
+      D5:2 F5:1 A5:1 | G5:3 F5:1 | E5:2 G5:1 Bb5:1 | A5:4 | F5:2 A5:1 D6:1 | C6:2 Bb5:2 | A5:1 G5:1 E5:1 C#5:1 | D5:4` },
+    { lead: "glass", soft: true, text: `
+      A5:2 D6:2 | Bb5:2 G5:2 | C6:2 E5:2 | F5:4 | D6:2 A5:2 | Bb5:2 G5:2 | E5:2 C#5:2 | D5:4` }
+  ],
+  harmony: "Dm Gm C F Dm Bb A Dm Dm Gm C F Dm Bb A Dm",
+  layers: ["pad", "longBass"]
+};
+
+const THEMES = { chase: CHASE, depot: DEPOT, boiler: BOILER, pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
 
 // --- Слои: события одного такта из его аккорда ---
 const LAYERS = {

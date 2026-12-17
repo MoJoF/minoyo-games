@@ -39,6 +39,7 @@ export const game = {
   pipe: null, // падение в трубе (фаза 3): { t — секунд падения, out — 0…1 труба уходит вверх, hover — зависание }
   reveal: null, // x, до которого появились полки appear (фаза 3: платформы появляются перед танком)
   runner: null, // «карманный» мир: платформа раннера { x — левый край, speed, w } (танки на ней — game.hold)
+  blizzard: null, // метель в ночном лесу (js/boiler.js): { power 0…1, wx, wy — куда дует, speed — снос, ед/с }
   pass: null, // перевал «Рождества» (js/pass.js): мир едет навстречу саням { dist — сколько проехали, speed }
   puzzle: null, // «карманный» мир: повороты четырёх секций головоломки (0…3, по 90°), 0 — на месте
   gbSpin: false, // секции крутятся сами (последняя консоль разбита)
@@ -124,6 +125,7 @@ export function resetGameState() {
     pipe: null,
     reveal: null,
     runner: null,
+    blizzard: null,
     pass: null,
     puzzle: null,
     gbSpin: false,

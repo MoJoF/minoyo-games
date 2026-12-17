@@ -1,6 +1,6 @@
 // --- РИСОВАНИЕ ДЕПО (новый финал «Рождества», сцена 3, js/depot.js) ---
 // Вид сверху, на бетонном полу: рельсы от поворотного круга, кольцо главного пути через четыре стрелки, тупик с упором,
-// ворота в горы и мастерские; площадки-рычаги; маршрут «Бубенца» при нынешних рычагах подсвечен (зелёный — в тупик,
+// ворота в горы и мастерские; площадки-рычаги; маршрут «Бубенчика» при нынешних рычагах подсвечен (зелёный — в тупик,
 // красный — не туда). Круг доворачивается плавно (у каждого своя анимация по game.puzzle[0]).
 import { TOON_OUTLINE } from "./config.js";
 import { TURN_DIRS, depotRoute } from "./depot.js";
@@ -27,6 +27,7 @@ function toonCircle(g, x, y, r, fill, outline = 3) {
 }
 
 function label(g, text, x, y, size, color) {
+  g.save(); // выравнивание — только для надписи, иначе съезжают все подписи дальше (значок модуля и др.)
   g.font = "900 " + size + "px system-ui, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -35,6 +36,7 @@ function label(g, text, x, y, size, color) {
   g.strokeText(text, x, y);
   g.fillStyle = color;
   g.fillText(text, x, y);
+  g.restore();
 }
 
 // Все отрезки путей депо (без поворотного круга)
@@ -94,7 +96,7 @@ export function drawDepotFloor(g, layout, puzzle, time, dt) {
   if (!puzzle) return;
   const { center, radius } = layout.turntable;
   for (const [a, b] of segments(layout)) drawRail(g, a, b);
-  // Подсветка маршрута «Бубенца»
+  // Подсветка маршрута «Бубенчика»
   const route = depotRoute(layout, puzzle);
   const good = route.end === "deadend";
   const color = good ? "rgba(125,255,176," : "rgba(255,90,79,";

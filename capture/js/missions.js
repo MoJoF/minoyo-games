@@ -2301,7 +2301,7 @@ const gornHall = {
 // Ночь перед Рождеством в горном городке Звонец — на дороге к заводу. «Кронверк» погасил огни и растащил
 // подарки. Всё как в «Зиме» (снег, лёд, сугробы), но ночью: видно то, что освещено — фары отряда, фонари
 // вдоль дорог, окна домов, гирлянды и ёлки. Враги тоже видят недалеко (NIGHT_SIGHT в ai.js).
-// Новое: снеговики-турели, цель «собрать подарки» (gather), босс — бронесани «Бубенец» на кольце.
+// Новое: снеговики-турели, цель «собрать подарки» (gather), босс — бронесани «Бубенчик» на кольце.
 const FESTIVE_THEME = { ...WINTER_THEME, festive: true, night: true };
 
 // Праздничная карта: зимняя плюс фонари вдоль дорог (с гирляндами между ними), большие ёлки (bigTrees),
@@ -2356,7 +2356,7 @@ function festiveMap(spec) {
   return map;
 }
 
-// Кольцо пути «Бубенца»: замкнутый эллипс из точек.
+// Кольцо пути «Бубенчика»: замкнутый эллипс из точек.
 function ringTrack(cx, cy, rx, ry, count = 64) {
   const points = [];
   for (let index = 0; index < count; index += 1) {
@@ -2691,7 +2691,7 @@ const hillStars = {
   ]
 };
 
-// 6. «Бубенец»: бронесани-паровоз гремит по кольцу вокруг ёлки на площади.
+// 6. «Бубенчик»: бронесани-паровоз гремит по кольцу вокруг ёлки на площади.
 const bellTrack = ringTrack(1700, 1250, 820, 500);
 const bellSquare = {
   id: "xmas-6", label: TEXT["xmas-6"]["map.label"], width: 3400, height: 2800, seed: 347, density: 0.34,
@@ -2725,28 +2725,22 @@ const bubenets = {
   storyAfter: TEXT["xmas-6"].storyAfter,
   lives: 3,
   boss: true,
-  star3: { type: "time", value: 420 },
+  star3: { type: "time", value: 720 }, // все четыре сцены финала: площадь, перевал, депо, котёл
   map: festiveMap(bellSquare),
   start: p(1700, 2550),
   respawn: [p(1700, 2550)],
   allies: [{ x: 1580, y: 2600, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
-  objective: { type: "boss", victory: TEXT["xmas-6"]["objective.victory"] },
-  messages: [
-    { at: 0.6, text: TEXT["xmas-6"]["messages[0].text"] },
-    { at: 5, from: CAST.tikhon, text: TEXT["xmas-6"]["messages[1].text"] }
-  ],
+  // Миссия из четырёх сцен (bubenets.scenes ниже); у самой миссии — только охрана площади, её берёт первая сцена
+  objective: { type: "bellDepart" },
   waves: [
-    { at: 0, enemies: [e("trooper", 1600, 2150, "guard", 400), e("scout", 1800, 2100, "guard", 400), e("snowman", 1500, 1950)] },
-    { zone: { x: 1700, y: 2100, r: 260 }, checkpoint: p(1700, 2250), from: CAST.gaika, text: TEXT["xmas-6"]["waves[1].text"], enemies: [] },
-    { zone: { x: 1700, y: 1950, r: 320 }, text: TEXT["xmas-6"]["waves[2].text"], enemies: [{ type: "sleigh", x: 1700, y: 750, track: bellTrack }] }
+    { at: 0, enemies: [e("trooper", 1600, 2150, "guard", 400), e("scout", 1800, 2100, "guard", 400), e("snowman", 1500, 1950)] }
   ]
 };
 
-// Новый финал «Рождества» (IDEAS.md, этапы R1–R8): «Бубенец» — миссия из сцен, как финал «Завода». Пока строится —
-// только по адресу ?newxmas. Сцена 1 «Площадь»: мирный «Бубенец» катается по кольцу вокруг ёлки (calm: вагоны только
-// водят пушками), охрана у въезда. Подъехал к ёлке — «Маршрут изменён», сани разгоняются, уходят с кольца на север,
+// Финал «Рождества» (IDEAS.md, этапы R1–R8): «Бубенчик» — миссия из четырёх сцен, как финал «Завода»; старого боя на
+// кольце больше нет. Сцена 1 «Площадь»: мирный «Бубенчик» катается по кольцу вокруг ёлки (calm: вагоны только водят
+// пушками), охрана у въезда. Подъехал к ёлке — «Маршрут изменён», сани разгоняются, уходят с кольца на север,
 // сносят ворота площади и скрываются в горах (цель bellDepart, campaign.js). Мини-карты нет.
-const NEW_XMAS = typeof location !== "undefined" && new URLSearchParams(location.search).has("newxmas");
 const BELL_EXIT_AT = 55; // вершина кольца bellTrack, где съезд в горы (северо-восток)
 const bellExit = [p(2285, 700), p(2300, 520), p(2300, 0), p(2300, -900)];
 const bellGate = { id: "plaza-gate", x: 2210, y: 380, w: 180, h: 34, on: "plaza:gate" };
@@ -2758,11 +2752,11 @@ const bellPassMap = winterMap({
   walls: [{ x: 0, y: PASS_FLOOR, w: 2600, h: 110, kind: "passBed" }]
 });
 // Маршрут (ед. пути от старта; при 300 ед./с — ≈ секунды × 300): туннель, лавина, мост над пропастью, после
-// depotAfter — депо (как только «Бубенец» без вагонов)
+// depotAfter — депо (как только «Бубенчик» без вагонов)
 Object.assign(bellPassMap, {
   side: true, viewHeight: 700,
   pass: {
-    floorY: PASS_FLOOR, farY: 600,
+    floorY: PASS_FLOOR, farY: 560,
     route: { tunnels: [{ from: 7200, to: 10200 }], avalanche: 11500, chasm: { from: 19500, to: 20300 }, depotAfter: 21500 }
   }
 });
@@ -2807,7 +2801,59 @@ const bellDepotMap = factoryMap({
   pickups: [p(400, 2200), p(2850, 300), p(1850, 1650)]
 });
 bellDepotMap.depot = depotLayout;
-if (NEW_XMAS) {
+// Тупик депо (сцена 4, js/boiler.js): рельс с запада к разбитому упору, над паровозом пролом в крыше (снег, лунный
+// свет), трое ворот, откуда по гудку выкатываются снеговики; гирлянды по стенам гаснут по одной — порядок в списке
+// перемешан, чтобы гасли вразброс (render-boiler.js)
+const BOILER_W = 2600;
+const BOILER_H = 1800;
+const boilerLayout = {
+  rail: { y: 900, x1: 60, x2: 2160 }, buffer: p(2160, 900), hole: { x: 1900, y: 880, r: 430 },
+  gates: [{ x: 900, y: 90 }, { x: 900, y: 1710 }, { x: 2510, y: 400, vertical: true }],
+  garlands: [
+    { a: p(1500, 90), b: p(1900, 90) }, { a: p(300, 1710), b: p(700, 1710), sagY: -1 }, { a: p(2510, 1000), b: p(2510, 1400), sagX: -1, sagY: 0 },
+    { a: p(1100, 90), b: p(1500, 90) }, { a: p(1900, 1710), b: p(2300, 1710), sagY: -1 }, { a: p(90, 300), b: p(90, 700), sagX: 1, sagY: 0 },
+    { a: p(1100, 1710), b: p(1500, 1710), sagY: -1 }, { a: p(1900, 90), b: p(2300, 90) }, { a: p(90, 1100), b: p(90, 1500), sagX: 1, sagY: 0 },
+    { a: p(300, 90), b: p(700, 90) }, { a: p(1500, 1710), b: p(1900, 1710), sagY: -1 }, { a: p(2510, 550), b: p(2510, 850), sagX: -1, sagY: 0 }
+  ]
+};
+const bellBoilerMap = factoryMap({
+  id: "xmas-6-boiler", label: TEXT["xmas-6"]["boiler.label"], width: BOILER_W, height: BOILER_H, seed: 367,
+  walls: [
+    { x: 0, y: 0, w: BOILER_W, h: 60 }, { x: 0, y: BOILER_H - 60, w: BOILER_W, h: 60 },
+    { x: 0, y: 0, w: 60, h: BOILER_H }, { x: BOILER_W - 60, y: 0, w: 60, h: BOILER_H }
+  ],
+  covers: [
+    { x: 700, y: 560, w: 60, h: 24 }, { x: 700, y: 1220, w: 60, h: 24 }, { x: 1200, y: 420, w: 24, h: 60 }, { x: 1200, y: 1320, w: 24, h: 60 },
+    { x: 1550, y: 640, w: 60, h: 24 }, { x: 1550, y: 1140, w: 60, h: 24 }, { x: 400, y: 900, w: 24, h: 60 }
+  ],
+  pickups: [p(300, 300), p(300, 1500), p(1400, 900)]
+});
+bellBoilerMap.boiler = boilerLayout;
+// Ночной лес (сцена 5, js/boiler.js): поляна за Звонцом, ели стеной по краям, посередине — Старшая ёлка (стена
+// kind "elderTree": ствол не пропускает; рисует js/render-forest.js), котёл лежит у её корней. Сугробы по поляне
+// (в них танк вязнет), лунный свет на поляне, ночь к краям кадра.
+const FOREST_W = 2600;
+const FOREST_H = 1800;
+const FOREST_TREE = { x: 1300, y: 600, trunk: 180, r: 270 };
+const forestLayout = {
+  tree: FOREST_TREE,
+  lights: 6, // огней, что гаснут по одной, пока котёл держится на последних силах (game.puzzle[0])
+  moon: { x: 1300, y: 950, r: 950 },
+  // Свечи вокруг ёлки (js/boiler.js candles): зажгли — светят и ослабляют броню котла
+  candles: [p(940, 470), p(1660, 470), p(860, 820), p(1740, 820), p(1040, 1130), p(1560, 1130)],
+  // Сугробы — из них лезут снеговики: кольцом вокруг котла (p(1300, 960)), чтобы прикрывать его
+  drifts: [p(1060, 990), p(1540, 990), p(1150, 1210), p(1450, 1210), p(1090, 800), p(1510, 800)]
+};
+const bellForestMap = winterMap({
+  id: "xmas-6-forest", label: TEXT["xmas-6"]["forest.label"], width: FOREST_W, height: FOREST_H, seed: 373, density: 0.85, spacing: 90,
+  clear: [{ x: 1300, y: 950, r: 720 }, { x: 760, y: 1000, r: 480 }, { x: 1840, y: 1000, r: 480 }, { x: 1300, y: 1500, r: 360 }],
+  walls: [{ kind: "elderTree", x: FOREST_TREE.x - FOREST_TREE.trunk / 2, y: FOREST_TREE.y - FOREST_TREE.trunk / 2, w: FOREST_TREE.trunk, h: FOREST_TREE.trunk }],
+  // Сугробы у котла — небольшие, чтобы не вязнуть вокруг него
+  drifts: forestLayout.drifts.map((spot) => ({ x: spot.x, y: spot.y, rx: 60, ry: 36 })),
+  pickups: [p(700, 1450), p(1900, 1450)]
+});
+bellForestMap.forest = forestLayout;
+{
   const plaza = festiveMap({
     ...bellSquare, id: "xmas-6-plaza",
     clear: [...bellSquare.clear, { x: 2300, y: 480, r: 230 }, { x: 2290, y: 760, r: 150 }],
@@ -2825,9 +2871,9 @@ if (NEW_XMAS) {
         { at: 5, from: CAST.tikhon, text: TEXT["xmas-6"]["plaza.messages[1]"] },
         { at: 14, from: CAST.gaika, text: TEXT["xmas-6"]["plaza.messages[2]"] }
       ],
-      waves: [guards, { at: 0, enemies: [{ type: "sleigh", x: 1700, y: 750, track: bellTrack, calm: true }] }],
+      waves: [guards, { at: 0, enemies: [{ type: "sleigh", x: 1700, y: 750, track: bellTrack }] }],
       objective: {
-        type: "bellDepart", zone: { x: 1700, y: 1570, r: 150 }, label: TEXT["xmas-6"]["plaza.zone"], chip: TEXT["xmas-6"]["plaza.chip"],
+        type: "bellDepart", chip: TEXT["xmas-6"]["plaza.chip"],
         // Разгон по кольцу до съезда — самое долгое ≈ круг на полном ходу (≈ 11 с)
         exit: { at: BELL_EXIT_AT, path: bellExit, speed: 380, accel: 150 },
         gate: { x: bellGate.x + bellGate.w / 2, y: bellGate.y + bellGate.h / 2 }, gateEvent: bellGate.on,
@@ -2835,8 +2881,9 @@ if (NEW_XMAS) {
       },
       fadeOut: "black", quietEnd: true
     },
-    // Сцена 2 «Перевал» (js/pass.js): вид сбоку, отряд на санях «Снегирь» (только башня), мир едет навстречу.
-    // По соседней колее — «Бубенец» с вагонами: бьём вагоны, отцепленные катятся на нас; на колее мины и ёлки
+    // Сцена 2 «Перевал» (js/pass.js): вид сбоку, у каждого танка свои санки на своей колее (вперёд-назад, модули),
+    // мир едет навстречу. По дальней колее — «Бубенчик» с вагонами: бьём вагоны, отцепленные катятся на нас; на колеях
+    // мины и ёлки
     {
       map: bellPassMap, start: p(180, PASS_FLOOR - 60), respawn: [p(180, PASS_FLOOR - 60)], allies: [],
       messages: [
@@ -2846,20 +2893,21 @@ if (NEW_XMAS) {
       ],
       waves: [],
       objective: {
-        type: "bellPass", sled: { x: 90 }, victory: TEXT["xmas-6"]["pass.victory"],
+        type: "bellPass", victory: TEXT["xmas-6"]["pass.victory"],
         // Скорость «Снегиря»: обычная, разгон после сбитого препятствия, торможение после удара
         speed: 300, boost: 380, slow: 180, accel: 140, decel: 260, boostTime: 2, slowTime: 2,
         wagons: ["salute", "salute", "salute", "salute", "salute", "salute"],
-        // Последний целый вагон — на ahead впереди саней (± sway), поезд подтягивается к нему с ease
-        train: { ahead: 450, sway: 60, ease: 1.1, leaveAccel: 320 },
-        salvo: { first: 4, every: 4, shells: 2, spread: 60, damage: 0.5, splash: 50, flight: 1.5 },
+        // Последний целый вагон — на ahead правее VIEW_FRONT (js/pass.js, ± sway), поезд подтягивается с ease
+        train: { ahead: 250, sway: 60, ease: 1.1, leaveAccel: 320 },
+        // Залп по танку: метка падения видна flight с — игрок успевает отъехать по своей колее
+        salvo: { first: 4, every: 4.5, shells: 2, spread: 60, damage: 0.4, splash: 50, flight: 1.5 },
         hazards: ["giftMine", "fallenFir", "giftMine", "giftMine", "fallenFir"], hazardFirst: 10, hazardEvery: 7, hazardEveryAvalanche: 3.6, hazardDamage: 1,
         roll: { accel: 150, max: 480, damage: 2 },
-        // Туннель: через darkAfter ед. маршрута после въезда «Бубенец» гасит фары
+        // Туннель: через darkAfter ед. маршрута после въезда «Бубенчик» гасит фары
         tunnel: { darkAfter: 900, line: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.tunnel"] }, darkLine: { from: CAST.gaika, text: TEXT["xmas-6"]["pass.dark"] } },
-        // Лавина: отрыв в начале и наибольший, её скорость, где встают сани, урон и отрыв после удара
+        // Лавина: отрыв в начале и наибольший, её скорость, урон тому, кого накрыла, и на сколько его выносит вперёд от края
         avalanche: {
-          startGap: 330, maxGap: 460, speed: 312, sledX: 420, damage: 1, knock: 200,
+          startGap: 330, maxGap: 460, speed: 312, damage: 1, knock: 200,
           line: { from: CAST.bor, text: TEXT["xmas-6"]["pass.avalanche"] }, hitLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.avalancheHit"] },
           goneLine: { from: CAST.gaika, text: TEXT["xmas-6"]["pass.avalancheGone"] }
         },
@@ -2868,7 +2916,7 @@ if (NEW_XMAS) {
           window: 1100, blowLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.blow"] },
           hookLine: { from: CAST.gaika, text: TEXT["xmas-6"]["pass.hook"] }, landLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["pass.land"] }
         },
-        // Депо: появляется ahead за краем; «Бубенец» в locoLead перед ним едет к воротам на locoSpeed; сани встают
+        // Депо: появляется ahead за краем; «Бубенчик» в locoLead перед ним едет к воротам на locoSpeed; сани встают
         // в stopGap от здания (торможение brake)
         depot: {
           ahead: 900, locoLead: 900, locoSpeed: 150, stopGap: 420, brake: 260, closeTime: 1.3, hold: 2.2,
@@ -2882,7 +2930,7 @@ if (NEW_XMAS) {
       },
       fadeOut: "black", quietEnd: true
     },
-    // Сцена 3 «Депо» (js/depot.js): тревога, «Бубенец» на поворотном круге под бронёй; повернуть круг и стрелки так,
+    // Сцена 3 «Депо» (js/depot.js): тревога, «Бубенчик» на поворотном круге под бронёй; повернуть круг и стрелки так,
     // чтобы он ушёл в тупик; три нападения из боковых ворот
     {
       map: bellDepotMap, start: p(1600, 2300), respawn: [p(1600, 2300), p(1500, 2320), p(1700, 2320)], allies: [], alarm: true,
@@ -2892,20 +2940,15 @@ if (NEW_XMAS) {
       ],
       waves: [],
       objective: {
-        type: "bellDepot", start: [0, 1, 0, 1, 1], victory: TEXT["xmas-6"]["depot.victory"],
+        type: "bellDepot", start: [0, 1, 0, 1, 1], victory: TEXT["xmas-6"]["depot.sceneEnd"],
         hintAt: 45, hintLine: { from: CAST.gaika, text: TEXT["xmas-6"]["depot.hint"] },
         solvedLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.solved"] },
         // «Колокольный звон»: Тихон даёт модуль на giveAt с; заряд charge с, в первый раз — пауза lock с на реплику;
         // звенит, когда нажали все живые игроки или через wait с после первого нажатия; враги оглушены на stun с
-        bell: {
-          giveAt: 9, charge: 10, wait: 15, stun: 7, lock: 2.5,
-          giveLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.bell.give"] },
-          readyLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.bell.ready"] },
-          rungLine: { from: CAST.gaika, text: TEXT["xmas-6"]["depot.bell.rung"] }
-        },
-        // Стрелки собраны, нападения отбиты: через delay с «Бубенец» срывается с круга, разгоняется (accel до max) и
+        // «Колокольного звона» (spec.bell, js/depot.js) в депо больше нет — убран по просьбе 17.12.2026
+        // Стрелки собраны, нападения отбиты: через delay с «Бубенчик» срывается с круга, разгоняется (accel до max) и
         // врезается в упор; в миг удара время замедляется (slowMo), через hold с (игрового времени) — белый экран
-        crash: { delay: 1.2, accel: 240, max: 620, slowMo: 0.25, hold: 0.7, line: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.launch"] } },
+        crash: { delay: 1.2, accel: 340, max: 780, slowMo: 0.25, hold: 0.7, line: { from: CAST.tikhon, text: TEXT["xmas-6"]["depot.launch"] } },
         // Нападения: первое на at, следующее — через delay после того, как отбили прошлое
         waves: [
           { at: 12, line: { from: CAST.bor, text: TEXT["xmas-6"]["depot.wave1"] }, enemies: [
@@ -2921,6 +2964,90 @@ if (NEW_XMAS) {
         ]
       },
       fadeOut: "white", quietEnd: true
+    },
+    // Сцена 4 «Котёл» (js/boiler.js): паровоз без брони в тупике, раскалённый котёл — последняя цель. Пар по меткам,
+    // гудок — снеговики-турели. На 80% брони — колокольчик звенит сам, луч телепортации по котлу и отряду, затемнение
+    {
+      map: bellBoilerMap, start: p(500, 900), respawn: [p(500, 900), p(450, 800), p(450, 1000)], allies: [],
+      messages: [
+        { at: 0.8, from: CAST.gaika, text: TEXT["xmas-6"]["boiler.messages[0]"] },
+        { at: 6, from: CAST.bor, text: TEXT["xmas-6"]["boiler.messages[1]"] }
+      ],
+      waves: [],
+      objective: {
+        type: "bellBoiler", boiler: p(2050, 900), victory: TEXT["xmas-6"]["boiler.victory"], whiteHold: 1.6,
+        // Телепорт: котёл держится на at от полной брони; колокольчик звенит charge с, потом луч и ещё beam с
+        teleport: {
+          at: 0.8, charge: 1.8, beam: 1.4,
+          line: { from: CAST.gaika, text: TEXT["xmas-6"]["boiler.teleport"] },
+          beamLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["boiler.beam"] }
+        },
+        // Пар: первая метка на first с, потом раз в every с (котёл слабее половины — раз в everyLow); удар через warn с
+        steam: { first: 4, every: 2.4, everyLow: 1.6, warn: 1.2, r: 80, life: 0.6, damage: 1 },
+        // Гудок: на first с и раз в every с; снеговиков за гудок — count[номер гудка], всего живых — не больше max
+        whistle: {
+          first: 8, every: 22, count: [2, 3, 3], max: 5,
+          spots: [p(900, 250), p(900, 1550), p(2350, 400), p(1500, 300), p(1500, 1500), p(2350, 1450)],
+          lines: [{ from: CAST.bor, text: TEXT["xmas-6"]["boiler.whistle"] }, { from: CAST.gaika, text: TEXT["xmas-6"]["boiler.whistle2"] }]
+        },
+        fade: { at: 0.12, time: 9, lines: [] }
+      },
+      fadeOut: "black", quietEnd: true
+    },
+    // Сцена 5 «Ночной лес» (js/boiler.js): поляна у Старшей ёлки, котёл у её корней — с тем же здоровьем (80%).
+    // Пар по меткам, гудок — снеговики из сугробов. Котёл держится на последних силах: колокольчик тише, огни гаснут,
+    // свечи, метель (видно только у фар и свечей, ветер сносит и задувает свечи); в конце свечи гаснут по одной,
+    // реплики Тихона и Гайки → последний выстрел → ёлка вспыхивает, белый экран, музыка обрывается → аутро
+    {
+      map: bellForestMap, start: p(1300, 1600), respawn: [p(1300, 1600), p(1150, 1620), p(1450, 1620)], allies: [],
+      messages: [
+        { at: 0.8, from: CAST.gaika, text: TEXT["xmas-6"]["forest.messages[0]"] },
+        { at: 5, from: CAST.tikhon, text: TEXT["xmas-6"]["forest.messages[1]"] }
+      ],
+      waves: [],
+      objective: {
+        // Сначала камера на look.time с показывает ёлку и котёл
+        look: { x: 1300, y: 800, r: 320, time: 4.5 },
+        type: "bellBoiler", boiler: p(1300, 960), angle: -0.25, startHealth: 0.8, lights: forestLayout.lights, victory: TEXT["xmas-6"]["boiler.victory"], whiteHold: 1.6,
+        // Последний выстрел: flare с вспыхивает ёлка, потом белый экран
+        flare: 1.8,
+        steam: { first: 5, every: 2.4, everyLow: 1.6, warn: 1.2, r: 80, life: 0.6, damage: 1 },
+        // Свечи: стоять рядом (ближе reach) light с — зажглась; урон по котлу ×(base + per × горящих)
+        candles: {
+          light: 1.4, reach: 90, base: 0.5, per: 0.2,
+          hintLine: { at: 7, from: CAST.tikhon, text: TEXT["xmas-6"]["forest.candles"] },
+          firstLine: { from: CAST.gaika, text: TEXT["xmas-6"]["forest.candleFirst"] },
+          allLine: { from: CAST.bor, text: TEXT["xmas-6"]["forest.candleAll"] }
+        },
+        // Метель: с first с, потом через every с после конца — на time с (нарастает и стихает за ramp с); ветер wind ед/с
+        // сносит отряд, каждые blowOut с задувает горящую свечу
+        blizzard: {
+          first: 24, every: 26, time: 13, ramp: 2, wind: 55, blowOut: 4,
+          startLine: { from: CAST.bor, text: TEXT["xmas-6"]["forest.blizzard"] },
+          endLine: { from: CAST.gaika, text: TEXT["xmas-6"]["forest.blizzardEnd"] },
+          blowLine: { from: CAST.tikhon, text: TEXT["xmas-6"]["forest.candleOut"] }
+        },
+        // Гудок: снеговики вылезают из сугробов (forestLayout.drifts) через emerge с — сначала сугроб шевелится;
+        // чем меньше здоровья у котла, тем чаще гудок (every × от 0,55 до 1)
+        // Пока жив хоть один снеговик (или шевелится сугроб) — котёл под ледяным щитом, урон не проходит
+        guard: { line: { from: CAST.gaika, text: TEXT["xmas-6"]["forest.guard"] } },
+        whistle: {
+          first: 12, every: 20, count: [2, 3, 3], max: 5, emerge: 1.2, faster: true,
+          spots: forestLayout.drifts,
+          lines: [{ from: CAST.bor, text: TEXT["xmas-6"]["forest.whistle"] }, { from: CAST.gaika, text: TEXT["xmas-6"]["forest.whistle2"] }]
+        },
+        // Угасание: котёл не опускается ниже at от полной брони; time с гаснут огни, реплики по at
+        fade: {
+          at: 0.12, time: 9,
+          lines: [
+            { at: 1.5, from: CAST.tikhon, text: TEXT["xmas-6"]["boiler.quiet"] },
+            { at: 6, from: CAST.gaika, text: TEXT["xmas-6"]["boiler.loud"] }
+          ]
+        }
+      },
+      quietEnd: true,
+      outro: TEXT["xmas-6"]["boiler.outro"],
+      outroMusic: "festive"
     }
   ];
 }
@@ -3430,11 +3557,6 @@ const MORE_SIDE_QUESTS = {
       name: TEXT["xmas-6"]["side.zyablik.name"], hull: "heavy", weapon: "scatter", module: "shield", reward: "ally",
       hint: { at: 20, from: CAST.bor, text: TEXT["xmas-6"]["side.zyablik.hint.text"] },
       guards: [e("scout", 2950, 2400), e("trooper", 3150, 2250)] },
-    { id: "wagons", type: "bounty", title: TEXT["xmas-6"]["side.wagons.title"], done: TEXT["xmas-6"]["side.wagons.done"], enemies: ["wagon"], count: 5, itemLabel: TEXT["xmas-6"]["side.wagons.itemLabel"], reward: "droneInterceptor",
-      hint: { at: 40, from: CAST.gaika, text: TEXT["xmas-6"]["side.wagons.hint.text"] } },
-    { id: "fuel", type: "sabotage", title: TEXT["xmas-6"]["side.fuel.title"], done: TEXT["xmas-6"]["side.fuel.done"], label: TEXT["xmas-6"]["side.fuel.label"], targets: [p(3130, 380), p(3200, 520)], reward: "bossDisarm", disarm: "whistle",
-      hint: { at: 30, from: CAST.tikhon, text: TEXT["xmas-6"]["side.fuel.hint.text"] },
-      guards: [e("trooper", 3000, 450)] }
   ],
   "factory-1": [
     { id: "power", type: "sabotage", title: TEXT["factory-1"]["side.power.title"], done: TEXT["factory-1"]["side.power.done"], label: TEXT["factory-1"]["side.power.label"], targets: [p(1900, 2470), p(2120, 2470)], reward: "sabotage",
@@ -4198,6 +4320,44 @@ for (const world of WORLDS) {
     }
     clearSideSites(mission.map, mission);
   }
+}
+
+// Финал «Рождества»: доп. задания по сценам, находка — на площади у кольца, музыка сцен и разговоры
+// между сценами (окно диалога на тёмном экране перехода). Здесь, а не в списке сцен: задания площади — те же, что у
+// старого боя (MORE_SIDE_QUESTS ниже списка сцен), находка — из мира (RELICS + world.relic).
+{
+  const [fireworks, zyablik] = MORE_SIDE_QUESTS["xmas-6"];
+  const text = (key) => TEXT["xmas-6"][key];
+  const talk = (index, music) => ({ lines: TEXT["xmas-6"]["talk[" + index + "]"], music });
+  const XMAS_SIDE = {
+    plaza: [fireworks, zyablik],
+    // Перевал: все 6 катящихся вагонов сбить (врезались в сани или упали в пропасть — не в счёт)
+    pass: [
+      { id: "rollers", type: "bounty", title: text("side.rollers.title"), done: text("side.rollers.done"), enemies: ["rollWagon"], count: 6,
+        itemLabel: text("side.rollers.itemLabel"), reward: "droneMedic", hint: { at: 8, from: CAST.gaika, text: text("side.rollers.hint.text") } }
+    ],
+    // Депо: ящики Тихона на мостках у стен
+    depot: [
+      { id: "toolbox", type: "collect", title: text("side.toolbox.title"), done: text("side.toolbox.done"), itemLabel: text("side.toolbox.itemLabel"),
+        items: [p(250, 1250), p(2950, 1700), p(1300, 300)], reward: "life", hint: { at: 20, from: CAST.tikhon, text: text("side.toolbox.hint.text") } }
+    ],
+    // Ночной лес: после гудка 20 с ни один снеговик не выстрелил (событие ставит js/boiler.js)
+    boiler: [
+      { id: "silence", type: "event", event: "boiler:silence", title: text("side.silence.title"), done: text("side.silence.done"),
+        reward: "droneShield", hint: { at: 15, from: CAST.bor, text: text("side.silence.hint.text") } }
+    ]
+  };
+  const [plaza, pass, depot, boiler, forest] = bubenets.scenes;
+  Object.assign(plaza, { side: XMAS_SIDE.plaza, relic: { ...bubenets.relic, x: 2620, y: 1250 }, talk: talk(0, "festive") });
+  Object.assign(pass, { side: XMAS_SIDE.pass, music: "chase", talk: talk(1, "depot") });
+  Object.assign(depot, { side: XMAS_SIDE.depot, music: "depot", talk: talk(2, "boiler") });
+  Object.assign(boiler, { music: "boiler" });
+  // «Снеговики молчат» — в лесу: в тупике котёл держится недолго, до телепорта
+  Object.assign(forest, { side: XMAS_SIDE.boiler, music: "boiler" });
+  forest.objective.silenceEvent = "boiler:silence";
+  forest.objective.whistle.silence = 20;
+  bubenets.side = Object.values(XMAS_SIDE).flat();
+  bubenets.relic = plaza.relic;
 }
 
 // Туннель под заводом (финал «Завода», сцена 2): узкий проход сверху вниз между полосами лавы, ряды стен

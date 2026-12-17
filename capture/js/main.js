@@ -263,7 +263,7 @@ dom.primaryButton.addEventListener("click", () => {
   } else if (kind === "mission-result") {
     const info = missionResultInfo();
     const next = info.success ? info.nextId : game.mission.def.id;
-    // Миссия из сцен: «Повторить сцену» — с той сцены, где проиграли
+    // Миссия из сцен: «Ещё раз» — с той сцены, где проиграли
     if (!info.success && info.scene != null && !net.isGuest()) armCheckpoint();
     if (info.success && !info.nextId && info.finale) showFinale();
     else if (info.success && !info.nextId) leaveMatch();

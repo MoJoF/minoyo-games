@@ -24,6 +24,7 @@ import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
 import { bellPass, setupPassFoe } from "./pass.js";
 import { bellDepot } from "./depot.js";
+import { bellBoiler } from "./boiler.js";
 import { pipeSway, settleOnGround, sideAt } from "./side.js";
 import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js";
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
@@ -97,14 +98,16 @@ export const ENEMY_TYPES = {
   // Рождество
   snowman: { name: TEXT.campaign["ENEMY_TYPES.snowman.name"], hull: "heavy", weapon: "scatter", health: 5, turret: true, snowman: true, palette: 5 },      // турель-снеговик, дробь вблизи
   sleigh: { name: TEXT.campaign["ENEMY_TYPES.sleigh.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 40, palette: 4, sleigh: true }, // бронесани-паровоз
-  wagon: { name: TEXT.campaign["ENEMY_TYPES.wagon.name"], hull: "heavy", weapon: "smoke", health: 12, radius: 30, palette: 5, wagon: true },     // вагон «Бубенца» с пушкой
+  wagon: { name: TEXT.campaign["ENEMY_TYPES.wagon.name"], hull: "heavy", weapon: "smoke", health: 12, radius: 30, palette: 5, wagon: true },     // вагон «Бубенчика» с пушкой
   // Перевал (новый финал «Рождества», сцена 2, js/pass.js): их двигает цель сцены bellPass
-  passLoco: { name: TEXT.campaign["ENEMY_TYPES.sleigh.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 44, palette: 4, pass: "passLoco" },   // «Бубенец»: под бронёй, пока целы вагоны
+  passLoco: { name: TEXT.campaign["ENEMY_TYPES.sleigh.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 44, palette: 4, pass: "passLoco" },   // «Бубенчик»: под бронёй, пока целы вагоны
   passWagon: { name: TEXT.campaign["ENEMY_TYPES.wagon.name"], hull: "heavy", weapon: "smoke", health: 6, radius: 34, palette: 5, pass: "passWagon" },  // бьёт салютом
   rollWagon: { name: TEXT.campaign["ENEMY_TYPES.rollWagon.name"], hull: "heavy", weapon: "smoke", health: 3, radius: 32, palette: 5, pass: "rollWagon" }, // отцепился и катится на «Снегиря»
   giftMine: { name: TEXT.campaign["ENEMY_TYPES.giftMine.name"], hull: "light", weapon: "smoke", health: 1, radius: 18, palette: 1, pass: "giftMine" },
-  // Депо (сцена 3, js/depot.js): «Бубенец» на поворотном круге — под бронёй, стоит, крутится вместе с кругом
+  // Депо (сцена 3, js/depot.js): «Бубенчик» на поворотном круге — под бронёй, стоит, крутится вместе с кругом
   depotLoco: { name: TEXT.campaign["ENEMY_TYPES.sleigh.name"], hull: "heavy", weapon: "smoke", health: 70, radius: 40, palette: 4, depotLoco: true },
+  // Новый финал «Рождества», сцена 4 (js/boiler.js): открытый котёл «Бубенчика» — стоит в тупике, не стреляет
+  boiler: { name: TEXT.campaign["ENEMY_TYPES.boiler.name"], hull: "heavy", weapon: "smoke", health: 90, radius: 70, palette: 4, boiler: true },
   fallenFir: { name: TEXT.campaign["ENEMY_TYPES.fallenFir.name"], hull: "heavy", weapon: "smoke", health: 3, radius: 34, palette: 1, pass: "fallenFir" },
   // Завод (js/factory-foes.js)
   repairer: { name: TEXT.campaign["ENEMY_TYPES.repairer.name"], hull: "light", weapon: "tweens", health: 3, repairer: true },  // чинит своих — цель №1
@@ -260,7 +263,7 @@ function sceneCarry(mission) {
   };
 }
 
-// Контрольная точка: сцена, на которой проиграли. «Повторить сцену» (main.js) взводит её перед новым стартом —
+// Контрольная точка: сцена, на которой проиграли. «Ещё раз» (main.js) взводит её перед новым стартом —
 // иначе миссия, выбранная в меню, начинается с первой сцены.
 let checkpoint = null;
 let resumeArmed = false;
@@ -365,7 +368,7 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
     partyScale: party.scale,
     time: 0, // с начала сцены (волны и реплики считают от него); всё время миссии — baseTime + time
     baseTime: carry.time,
-    carry, // что пришло из прошлых сцен (контрольная точка для «Повторить сцену»)
+    carry, // что пришло из прошлых сцен (контрольная точка для «Ещё раз»)
     sceneIndex: def.sceneIndex ?? null,
     transition: null,
     // Жизни общие на отряд: за каждого живого друга — ещё две.
@@ -505,7 +508,7 @@ function weakenGarrison(mission) {
 
 // «bossDisarm»: у босса уровня (уже вышел или ещё выйдет) пропадает одна атака до конца миссии.
 // attack — какая (spec.disarm задания): ram — таран Дредноута, ring — кольцо «Наковальни», drones — вызов роя
-// «Метели», whistle — гудок и разгон «Бубенца», slag — кольца шлака «Горна» (js/gorn.js). Вместо неё босс берёт
+// «Метели», whistle — гудок и разгон «Бубенчика», slag — кольца шлака «Горна» (js/gorn.js). Вместо неё босс берёт
 // одну из оставшихся атак.
 function disarmBoss(mission, attack) {
   mission.bossDisarm = attack;
@@ -651,6 +654,7 @@ function spawnEnemy(spec) {
   if (type.wagon) setupWagon(actor, spec);
   if (type.pass) setupPassFoe(actor, spec, type.pass);
   if (type.depotLoco) Object.assign(actor, { kind: "sleigh", immovable: true, noRegen: true, baseSpeed: 0, domed: true, watching: true, swarmed: true, controller: standStill });
+  if (type.boiler) Object.assign(actor, { kind: "boiler", immovable: true, noRegen: true, baseSpeed: 0, controller: standStill });
   if (spec.follow) actor.order = { type: "follow", follow: spec.follow, post: { x: spec.x, y: spec.y }, radius: 420 };
   // Только смотрит (зал «Горна»): стоит, башней следит за ближним из отряда, не стреляет; боты отряда его не трогают
   if (spec.watch) Object.assign(actor, { watching: true, controller: watchSquad });
@@ -666,7 +670,7 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco) {
+  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco || type.boiler) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
@@ -1008,28 +1012,26 @@ const OBJECTIVES = {
     };
   },
 
-  // Площадь (новый финал «Рождества», сцена 1): мирный «Бубенец» катается по кольцу вокруг ёлки. Отряд подъехал к
-  // ёлке (spec.zone) — управление заблокировано, охрана замирает, «Бубенец» объявляет новый маршрут
+  // Площадь (новый финал «Рождества», сцена 1): мирный «Бубенчик» катается по кольцу вокруг ёлки. Отряд подбил
+  // первый вагон (паровоз не пробить, вагоны — можно; боты отряда их не трогают) — управление заблокировано, охрана замирает, «Бубенчик» объявляет новый маршрут
   // (spec.rerouteText) и уходит с кольца по съезду (spec.exit: at — вершина кольца, path — путь в горы), сносит
   // ворота (событие spec.gateEvent — ворота карты с этим on), камера держит в кадре и его, и отряд. Ушёл за ворота —
   // реплика spec.chaseLine, через spec.endDelay с цель сцены выполнена (затухание, следующая сцена — погоня).
   bellDepart(spec, mission) {
-    const zone = spec.zone;
     const sleigh = () => game.actors.find((actor) => actor.kind === "sleigh");
+    const wagons = () => sleigh()?.bossState.wagons || [];
     let lockedAt = null;
     let gateAt = null;
     let chasedAt = null;
-    game.zones = [{ x: zone.x, y: zone.y, r: zone.r, color: GOAL_COLOR, label: spec.label }];
     return {
       update() {
         if (this.done) return;
         const loco = sleigh();
         if (lockedAt === null) {
-          const arrived = game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - zone.x, actor.y - zone.y) < zone.r);
-          if (!arrived || !loco) return;
+          const broken = wagons().some((wagon) => !wagon.alive);
+          if (!broken || !loco) return;
           lockedAt = mission.time;
           game.controlsLocked = true;
-          game.zones = [];
           // Охрана замирает до конца сцены; сани и вагоны едут дальше (у них свой ход)
           for (const actor of game.actors) {
             if (actor.team === 1 && actor.alive && actor.kind !== "sleigh" && actor.kind !== "wagon") actor.stunTimer = 60;
@@ -1066,8 +1068,10 @@ const OBJECTIVES = {
       chips() {
         return lockedAt === null ? [{ text: spec.chip, color: GOAL_COLOR }] : [];
       },
+      // Метки на вагонах, пока ни один не подбит
       markers() {
-        return lockedAt === null ? [{ x: zone.x, y: zone.y, color: GOAL_COLOR, label: "▶", goal: true }] : [];
+        if (lockedAt !== null) return [];
+        return wagons().filter((wagon) => wagon.alive).map((wagon) => ({ x: wagon.x, y: wagon.y - 50, color: GOAL_COLOR, label: "✖" }));
       }
     };
   },
@@ -1087,6 +1091,15 @@ const OBJECTIVES = {
       spawnEnemy,
       say,
       finish: (reason) => finishObjective(spec, mission, reason)
+    });
+  },
+
+  // Котёл (новый финал «Рождества», сцена 4): последняя цель, пар, снеговики, угасание — js/boiler.js
+  bellBoiler(spec, mission) {
+    return bellBoiler(spec, mission, {
+      spawnEnemy,
+      say,
+      complete: (reason) => completeMission(reason || "")
     });
   },
 
@@ -3343,9 +3356,9 @@ function queenController(queen, dt) {
   }
 }
 
-// --- Рождество: бронесани «Бубенец» ---
+// --- Рождество: бронесани «Бубенчик» ---
 // Паровоз-сани ездит по кольцу вокруг площади (track — замкнутая линия), за ним — вагоны с пушками.
-// Пока цел хоть один вагон, «Бубенец» под бронёй (урон ×0.25, «· ВАГОНЫ» на полосе). Приёмы по очереди:
+// Пока цел хоть один вагон, «Бубенчик» под бронёй (урон ×0.25, «· ВАГОНЫ» на полосе). Приёмы по очереди:
 // салют (снаряды навесом по отряду, метки падения видны), мины-подарки на путь, гудок и разгон (таранит
 // вдвое больнее). На половине прочности прицепляет два новых вагона. Кто стоит на пути — получает таран.
 const WAGON_GAP = 88;
@@ -3386,14 +3399,11 @@ function setupSleigh(loco, spec) {
       train.s = train.lengths[index];
     }
   }
-  loco.bossState = { mode: "run", timer: 4, cycle: 0, shots: 0, shotTimer: 0, phase: 0, train, wagons: [], hits: new Map(), summonTimer: 30 };
+  loco.bossState = { mode: "calm", train, wagons: [], hits: new Map() };
   game.boss = loco;
-  // Мирный «Бубенец» (новый финал «Рождества», площадь): катается по кольцу, не стреляет, не таранит больно;
-  // урона не получает, боты отряда его не трогают. Цель сцены (bellDepart) потом уводит его с кольца
-  if (spec.calm) {
-    loco.bossState.mode = "calm";
-    Object.assign(loco, { damageScale: 0, watching: true });
-  }
+  // Мирный «Бубенчик» (финал «Рождества», площадь): катается по кольцу, не стреляет, не таранит больно;
+  // паровоз урона не получает (вагоны — получают, см. coupleWagons), боты отряда его не трогают. Цель сцены (bellDepart) потом уводит его с кольца
+  Object.assign(loco, { damageScale: 0, watching: true });
   loco.spawnAt = trackPoint(train, train.s);
   // Вагоны прицепляем после того, как паровоз встал в список танков (spawnEnemy делает это сам)
   loco.pendingWagons = 3;
@@ -3406,7 +3416,8 @@ function coupleWagons(loco, count) {
     const gap = start + index + 1;
     const spot = trackPoint(state.train, state.train.s - gap * WAGON_GAP);
     const wagon = spawnEnemy({ type: "wagon", x: spot.x, y: spot.y, train: loco, gap, weapon: WAGON_WEAPONS[(start + index) % WAGON_WEAPONS.length] });
-    if (CALM_MODES.has(state.mode)) Object.assign(wagon, { damageScale: 0, watching: true });
+    // Вагон можно подбить (первый подбитый — сигнал цели сцены bellDepart), но боты отряда по нему не стреляют
+    Object.assign(wagon, { watching: true });
     state.wagons.push(wagon);
   }
 }
@@ -3429,16 +3440,12 @@ function wagonController(wagon, dt) {
   const spot = trackPoint(state.train, state.train.s - wagon.wagonState.gap * WAGON_GAP);
   wagon.x = spot.x;
   wagon.y = spot.y;
-  const calm = CALM_MODES.has(state.mode);
-  ramTanks(loco, wagon, calm ? 0 : 1);
+  ramTanks(loco, wagon, 0);
+  // Мирный поезд: пушки вагонов только следят за отрядом
   const target = nearestTarget(wagon, wagon, 640);
   if (!target) return;
   controls.aimX = target.x;
   controls.aimY = target.y;
-  // Мирный поезд: пушки вагонов только следят за отрядом
-  if (calm) return;
-  if (wagon.ammo === 0) controls.reload = true;
-  else controls.fire = hasLineOfFire(wagon, target);
 }
 
 // Таран: танк отряда на пути паровоза или вагона получает урон и отлетает в сторону.
@@ -3460,9 +3467,8 @@ function ramTanks(loco, body, damage) {
   }
 }
 
-// Мирный «Бубенец»: calm — едет по кольцу; leave — доезжает до съезда (state.exit.at — вершина кольца) и уходит
+// Мирный «Бубенчик»: calm — едет по кольцу; leave — доезжает до съезда (state.exit.at — вершина кольца) и уходит
 // по пути state.exit.path, разгоняясь; gone — уехал (стоит за краем карты)
-const CALM_MODES = new Set(["calm", "leave", "gone"]);
 const CALM_SPEED = 110;
 
 function calmSleigh(loco, dt) {
@@ -3505,6 +3511,8 @@ function calmSleigh(loco, dt) {
   if (state.train.open && state.train.s - state.wagons.length * WAGON_GAP >= state.train.lengths[state.train.lengths.length - 1]) state.mode = "gone";
 }
 
+// «Бубенчик» на площади (финал «Рождества», сцена 1): всегда мирный — катается по кольцу (calm), по цели сцены уходит
+// с кольца (leave) и скрывается (gone). Старого боя на кольце нет.
 function sleighController(loco, dt) {
   const controls = loco.controls;
   controls.fire = false;
@@ -3512,122 +3520,11 @@ function sleighController(loco, dt) {
   controls.moveX = 0;
   controls.moveY = 0;
   if (!loco.alive) return;
-  const state = loco.bossState;
   if (loco.pendingWagons) {
     coupleWagons(loco, loco.pendingWagons);
     loco.pendingWagons = 0;
   }
-  if (CALM_MODES.has(state.mode)) {
-    calmSleigh(loco, dt);
-    return;
-  }
-  const enraged = loco.health <= loco.maxHealth / 2;
-  const armored = state.wagons.some((wagon) => wagon.alive);
-  if (!armored && loco.swarmed) {
-    announce(TEXT.campaign["sleighController.1"]);
-    playSound("shieldBreak", loco);
-    shakeScreen(10, loco);
-  }
-  loco.swarmed = armored;
-  loco.damageScale = armored ? 0.25 : 1;
-  if (enraged && state.phase === 0) {
-    state.phase = 1;
-    coupleWagons(loco, 2);
-    playSound("shieldUp", loco);
-    announce(TEXT.campaign["sleighController.2"]);
-  }
-  // Едет по кольцу
-  const speed = state.mode === "whistle" ? 250 : state.mode === "whistleCharge" ? 45 : enraged ? 140 : 110;
-  state.train.s += speed * dt;
-  const spot = trackPoint(state.train, state.train.s);
-  loco.x = spot.x;
-  loco.y = spot.y;
-  loco.aimX = Math.cos(spot.angle);
-  loco.aimY = Math.sin(spot.angle);
-  controls.moveX = loco.aimX;
-  controls.moveY = loco.aimY;
-  ramTanks(loco, loco, state.mode === "whistle" ? 2 : 1);
-  // Подмога из вагонов
-  state.summonTimer -= dt;
-  if (state.summonTimer <= 0) {
-    state.summonTimer = enraged ? 24 : 32;
-    if (enemiesAlive() < 10) {
-      const back = trackPoint(state.train, state.train.s - WAGON_GAP * 2);
-      announce(TEXT.campaign["sleighController.3"]);
-      spawnEnemy({ type: enraged ? "torcher" : "scout", x: back.x + 70, y: back.y + 70, order: "hunt" });
-      spawnEnemy({ type: enraged ? "heavy" : "trooper", x: back.x - 70, y: back.y - 70, order: "hunt" });
-    }
-  }
-  state.timer -= dt;
-  if (state.mode === "run") {
-    if (state.timer > 0) return;
-    state.cycle += 1;
-    const pick = state.cycle % 3;
-    if (pick === 1) {
-      state.mode = "fireworks";
-      state.shots = enraged ? 3 : 2;
-      state.shotTimer = 0.3;
-      announce(TEXT.campaign["sleighController.4"]);
-    } else if (pick === 2 || bossDisarmed("whistle")) {
-      // Горючее взорвано (доп. задание) — гудка и разгона нет, вместо них мины-подарки
-      state.mode = "gifts";
-      state.shots = enraged ? 4 : 3;
-      state.shotTimer = 0.4;
-    } else {
-      state.mode = "whistleCharge";
-      state.timer = 1.4;
-      playSound("railCharge", loco);
-      announce(TEXT.campaign["sleighController.5"]);
-    }
-  } else if (state.mode === "fireworks") {
-    state.shotTimer -= dt;
-    if (state.shotTimer <= 0) {
-      state.shotTimer = enraged ? 0.55 : 0.75;
-      state.shots -= 1;
-      const victims = game.actors.filter((actor) => actor.alive && actor.team === 0 && actor.kind === "tank" &&
-        Math.hypot(actor.x - loco.x, actor.y - loco.y) < 1500);
-      for (const victim of victims.slice(0, 4)) {
-        for (let k = 0; k < 2; k += 1) {
-          const angle = Math.random() * Math.PI * 2;
-          const scatter = k === 0 ? 0 : 90 + Math.random() * 60;
-          spawnShell(loco, victim.x + (victim.velX || 0) * 0.8 + Math.cos(angle) * scatter, victim.y + (victim.velY || 0) * 0.8 + Math.sin(angle) * scatter,
-            { damage: 1.5, splashEdge: 0.6, splash: 75, flight: 1.4, coverDamage: 1, firework: true });
-        }
-      }
-      playSound("mortarShot", loco);
-      if (state.shots <= 0) {
-        state.mode = "run";
-        state.timer = enraged ? 2.2 : 3.2;
-      }
-    }
-  } else if (state.mode === "gifts") {
-    state.shotTimer -= dt;
-    if (state.shotTimer <= 0) {
-      state.shotTimer = 0.5;
-      state.shots -= 1;
-      placeMine(loco, enraged ? 9 : 6);
-      if (!state.giftsWarned) {
-        state.giftsWarned = true;
-        announce(TEXT.campaign["sleighController.6"]);
-      }
-      if (state.shots <= 0) {
-        state.mode = "run";
-        state.timer = enraged ? 2 : 3;
-      }
-    }
-  } else if (state.mode === "whistleCharge") {
-    if (state.timer <= 0) {
-      state.mode = "whistle";
-      state.timer = 3.5;
-      shakeScreen(8, loco);
-      playSound("dash", loco);
-    }
-  } else if (state.mode === "whistle") {
-    if (state.timer <= 0) {
-      state.mode = "run";
-      state.timer = enraged ? 2.4 : 3.4;
-    }
-  }
+  calmSleigh(loco, dt);
 }
 
 // --- Охота на командира ---
@@ -3771,7 +3668,8 @@ function updateMission(dt) {
   const mission = game.mission;
   updateSceneFade(dt, mission);
   mission.time += dt;
-  for (const message of mission.messages) {
+  // Сцена уже уходит в затемнение — её реплики больше не звучат (иначе всплывут в следующей сцене)
+  for (const message of mission.transition ? [] : mission.messages) {
     if (!message.shown && mission.time >= message.at) {
       message.shown = true;
       say(message);
@@ -3931,7 +3829,7 @@ function finishMission(success, reason) {
     title: def.title,
     time: formatClock(mission.baseTime + mission.time),
     kills: mission.kills,
-    scene: def.scenes && !success ? def.sceneIndex : null, // «Повторить сцену»
+    scene: def.scenes && !success ? def.sceneIndex : null, // «Ещё раз» — с этой сцены
     side,
     relic: relic && success ? relic : relic && relic.found ? { ...relic, lost: true } : null,
     world: def.world,

@@ -1,17 +1,17 @@
 // --- ДЕПО НА ПЕРЕВАЛЕ (новый финал «Рождества», сцена 3) ---
 // Вид сверху, внутри депо «Кронверка», тревога (сирена и красный свет — def.alarm; в диалогах сирена молчит).
-// «Бубенец» стоит на поворотном круге посреди депо, под бронёй. С круга четыре выезда: на север и на запад — пути
+// «Бубенчик» стоит на поворотном круге посреди депо, под бронёй. С круга четыре выезда: на север и на запад — пути
 // в горы, на юг — в мастерскую, на восток — главный путь. Главный путь обходит круг кольцом через четыре стрелки:
 // на каждой — «прямо» (дальше по кольцу) или «в сторону» (в ворота, в горы). В конце кольца — тупик с упором.
-// Надо повернуть круг на восток и поставить все стрелки «прямо» — тогда «Бубенец» уйдёт в тупик.
+// Надо повернуть круг на восток и поставить все стрелки «прямо» — тогда «Бубенчик» уйдёт в тупик.
 // Рычаги — площадки у круга и у каждой стрелки: въехал игрок — круг повернулся на 90° / стрелка перекинулась (считает
 // хост; следующий раз — когда съехал и въехал снова, не чаще раза в 0.5 с). Видно у всех одинаково: game.puzzle =
-// [поворот круга 0…3, стрелка 1…4: 0 — прямо, 1 — в сторону]. Маршрут «Бубенца» при нынешних рычагах подсвечен на полу.
+// [поворот круга 0…3, стрелка 1…4: 0 — прямо, 1 — в сторону]. Маршрут «Бубенчика» при нынешних рычагах подсвечен на полу.
 // Пока решаем, из боковых ворот — три нападения. Помогает «Колокольный звон» (общий модуль MODULES.groupBell, как
 // «Оглушение» в финале «Завода»): Тихон на колокольне депо бьёт в колокол, когда модуль нажали все живые игроки (или
 // через spec.bell.wait с после первого нажатия) — враги оглушены, сирена глохнет до конца сцены, от колокольни
 // золотая волна; потом звон снова заряжается. Зарядился в первый раз — игра на паузе, пока говорит Тихон.
-// Решено и нападения отбиты — «Бубенец» срывается с круга, несётся по маршруту и врезается в упор тупика: время
+// Решено и нападения отбиты — «Бубенчик» срывается с круга, несётся по маршруту и врезается в упор тупика: время
 // замедляется, затем белый экран (fadeOut сцены) — цель выполнена.
 import { game } from "./state.js";
 import { playSound } from "./sound.js";
@@ -62,8 +62,12 @@ export function bellDepot(spec, mission, api) {
     // Удар в тупик: null — ещё стоит; { at, s, speed, route, impactAt }
     crash: null
   };
-  // «Бубенец» на круге: под бронёй, крутится вместе с кругом
+  // «Бубенчик» на круге: под бронёй, крутится вместе с кругом
   const loco = api.spawnEnemy({ type: "depotLoco", x: layout.turntable.center.x, y: layout.turntable.center.y });
+  // В начале камера показывает «Бубенчика» на круге посреди экрана (отряд входит снизу — круг за кадром), потом
+  // возвращается к игроку
+  const LOOK_TIME = 4;
+  game.cameraFocus = { x: loco.x, y: loco.y + 60, r: 260, solo: true };
   let angle = Math.atan2(TURN_DIRS[game.puzzle[0]][1], TURN_DIRS[game.puzzle[0]][0]);
   const humans = () => game.actors.filter((actor) => actor.human && actor.alive);
   const solved = () => depotRoute(layout, game.puzzle).end === "deadend";
@@ -173,7 +177,7 @@ export function bellDepot(spec, mission, api) {
   };
   const updateCrash = (dt) => {
     const crash = state.crash;
-    game.cameraFocus = { x: loco.x, y: loco.y, r: 320, solo: true };
+    game.cameraFocus = { x: loco.x, y: loco.y, r: 240, solo: true };
     if (crash.impactAt !== null) {
       if (mission.time - crash.impactAt >= spec.crash.hold) {
         state.done = true;
@@ -203,6 +207,7 @@ export function bellDepot(spec, mission, api) {
   return {
     update(dt) {
       if (state.done) return;
+      if (game.cameraFocus && !state.crash && mission.time >= LOOK_TIME) game.cameraFocus = null;
       if (state.crash) {
         updateCrash(dt);
         return;
@@ -248,7 +253,7 @@ export function bellDepot(spec, mission, api) {
         if (!state.bell && !state.bellRung && mission.time >= bellSpec.giveAt) giveBell();
         if (state.bell) updateBell();
       }
-      // Стрелки собраны и все три нападения отбиты — «Бубенец» уходит в тупик
+      // Стрелки собраны и все три нападения отбиты — «Бубенчик» уходит в тупик
       if (solved() && state.wave >= spec.waves.length && attackersLeft() === 0) {
         if (spec.crash) startCrash();
         else {
@@ -288,8 +293,10 @@ export function bellDepot(spec, mission, api) {
     },
     markers() {
       if (state.crash) return [];
-      // Все рычаги: круг — «↻», стрелки — «⇄» (какой куда ведёт — видно по подсветке маршрута на полу)
+      // «Бубенчик» — красный «!» (за кадром — стрелка к нему); все рычаги: круг — «↻», стрелки — «⇄»
+      // (какой куда ведёт — видно по подсветке маршрута на полу)
       return [
+        { x: loco.x, y: loco.y - 90, color: "#ff5a4f", label: "!" },
         { x: layout.turntable.pad.x, y: layout.turntable.pad.y, color: "#ffd15f", label: "↻", goal: true },
         ...layout.switches.map((sw) => ({ x: sw.pad.x, y: sw.pad.y, color: "#ffd15f", label: "⇄", goal: true }))
       ];

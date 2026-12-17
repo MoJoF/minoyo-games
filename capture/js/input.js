@@ -139,6 +139,19 @@ export function readControls() {
   return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive || pad.fire, reload, module, order, orderPoint, orderPick };
 }
 
+// --- Подсказки об управлении (перевал «Рождества», render.js) ---
+// Чем играют на этом экране: "keys" (клавиатура и мышь), "pad" (геймпад) или "touch" (экран телефона)
+const coarseInput = window.matchMedia("(pointer: coarse)");
+let lastDevice = null;
+export function controlsDevice() {
+  if (input.keys.size || input.mouseDown) lastDevice = "keys";
+  else if (input.touchAimActive || Math.hypot(input.touchMove.x, input.touchMove.y) > 0.2) lastDevice = "touch";
+  else if (pad.aimActive || pad.fire || Math.hypot(pad.move.x, pad.move.y) > 0.3) lastDevice = "pad";
+  if (lastDevice) return lastDevice;
+  if (pad.connected) return "pad";
+  return coarseInput.matches ? "touch" : "keys";
+}
+
 export function orderPointAhead(actor, order) {
   if (order === "hold" || order === "follow" || order === "free") return { x: actor.x, y: actor.y };
   if (order === STRIKE_ORDER) return { x: actor.x + actor.aimX * STRIKE_REACH, y: actor.y + actor.aimY * STRIKE_REACH };

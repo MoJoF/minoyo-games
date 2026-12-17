@@ -55,11 +55,12 @@ export function initAudio() {
 
 // Сирена тревоги (финал «Завода»): воет, пока game.alarm, — пила, высота качается вверх-вниз раз в SIREN_CYCLE с
 // (в такт с красным светом, render.js). Идёт по каналу эффектов. Зовётся раз в кадр (main.js). Во время диалога
-// (окно катсцены, game.inCutscene) молчит.
+// (окно катсцены, game.inCutscene) молчит. В депо «Рождества» (map.depot) сирена молчит — остаётся только красный свет.
 export const SIREN_CYCLE = 1.8;
 let siren = null;
 export function updateSiren() {
-  const want = Boolean(game.alarm) && !game.inCutscene && game.phase === "running" && context && context.state === "running";
+  const silent = Boolean(game.map && game.map.depot);
+  const want = Boolean(game.alarm) && !silent && !game.inCutscene && game.phase === "running" && context && context.state === "running";
   if (want && !siren) {
     const now = context.currentTime;
     const osc = context.createOscillator();
@@ -276,6 +277,14 @@ function tone(destination, { type = "sine", from, to = from, duration, volume = 
   oscillator.start(start);
   oscillator.stop(start + duration + 0.02);
   return oscillator;
+}
+
+// Звон колокольчика: высокий чистый тон с обертоном, volume — общая громкость (1 — полная)
+function jingle(out, volume) {
+  for (const [delay, pitch] of [[0, 1568], [0.09, 1760], [0.18, 1568]]) {
+    tone(out, { type: "sine", from: pitch, duration: 0.5, volume: 0.05 * volume, delay, attack: 0.002 });
+    tone(out, { type: "triangle", from: pitch * 2.4, duration: 0.2, volume: 0.015 * volume, delay, attack: 0.002 });
+  }
 }
 
 function noise(destination, { duration, volume = 0.2, delay = 0, filter = "lowpass", from = 2000, to = from, q = 0.8, attack = 0.003 }) {
@@ -532,6 +541,46 @@ const SOUNDS = {
     tone(out, { type: "sine", from: 587, to: 585, duration: 1.6, volume: 0.06, attack: 0.004 });
     tone(out, { type: "sine", from: 98, to: 97, duration: 3.6, volume: 0.14, attack: 0.01 });
     noise(out, { duration: 0.12, volume: 0.3, filter: "bandpass", from: 2400, q: 2 });
+  },
+  // Колокольчик «Бубенчика» (новый финал «Рождества», котёл): звенит всё тише — три громкости
+  bellJingle(out) {
+    jingle(out, 1);
+  },
+  bellJingleSoft(out) {
+    jingle(out, 0.45);
+  },
+  bellJingleFaint(out) {
+    jingle(out, 0.16);
+  },
+  // Свеча у Старшей ёлки зажглась (ночной лес «Рождества»): шорох спички и тёплый звон
+  candleLight(out) {
+    noise(out, { duration: 0.18, volume: 0.22, filter: "bandpass", from: 3000, to: 1400, q: 1.5 });
+    [784, 1175, 1568].forEach((frequency, index) =>
+      tone(out, { type: "sine", from: frequency, duration: 0.5, volume: 0.09, delay: 0.08 + index * 0.07, attack: 0.01 }));
+  },
+  // Свеча погасла: пшик и тихий дымок
+  candleOut(out) {
+    noise(out, { duration: 0.3, volume: 0.2, filter: "highpass", from: 1800, to: 900, attack: 0.01 });
+  },
+  // Начинается метель: вой ветра
+  windHowl(out) {
+    noise(out, { duration: 2.6, volume: 0.28, filter: "bandpass", from: 400, to: 1100, q: 4, attack: 0.6 });
+    noise(out, { duration: 2.2, volume: 0.18, filter: "bandpass", from: 900, to: 500, q: 5, attack: 0.5, delay: 0.5 });
+  },
+  // Сугроб шевелится — из-под снега лезет снеговик
+  snowBurst(out) {
+    noise(out, { duration: 0.4, volume: 0.3, filter: "lowpass", from: 900, to: 300, attack: 0.02 });
+  },
+  // Пар из котла бьёт из пола (метка — удар)
+  steamHiss(out) {
+    noise(out, { duration: 0.7, volume: 0.42, filter: "highpass", from: 2400, to: 1200, q: 0.7, attack: 0.02 });
+    noise(out, { duration: 0.35, volume: 0.25, filter: "lowpass", from: 500 });
+  },
+  // Гудок «Бубенчика»: два тона, хрипло
+  locoWhistle(out) {
+    tone(out, { type: "sawtooth", from: 392, to: 386, duration: 1.1, volume: 0.06, attack: 0.05 });
+    tone(out, { type: "sawtooth", from: 494, to: 488, duration: 1.1, volume: 0.05, attack: 0.05 });
+    noise(out, { duration: 1.1, volume: 0.12, filter: "bandpass", from: 1800, q: 1.2, attack: 0.05 });
   },
   emp(out) {
     tone(out, { type: "sawtooth", from: 60, to: 900, duration: 0.35, volume: 0.1 });

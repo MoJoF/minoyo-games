@@ -23,6 +23,8 @@ import { driveTank, rememberSlide } from "./terrain.js";
 import { heldInAir, inSideView, leaveSide, moduleJump, pipeSway, sideDrive } from "./side.js";
 import { applyTeleportState, teleportState } from "./teleports.js";
 import { applyRiders, rideHook, riderList } from "./hooks.js";
+import { SLED_ZONE, onSled } from "./pass.js";
+import { blowWind } from "./boiler.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, playCutscene, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
@@ -399,7 +401,7 @@ function buildCold() {
     sp: game.split ? 1 : 0,
     cf: game.cameraFocus ? [round(game.cameraFocus.x), round(game.cameraFocus.y), game.cameraFocus.r || 0, game.cameraFocus.solo ? 1 : 0] : null,
     // Лазеры «Горна» [x, y, r, до удара, луч] и оглушённые машины (netId)
-    lz: game.lasers.map((laser) => [round(laser.x), round(laser.y), laser.r, round2(laser.warn), round2(laser.life)]),
+    lz: game.lasers.map((laser) => [round(laser.x), round(laser.y), laser.r, round2(laser.warn), round2(laser.life), laser.steam === "drift" ? 2 : laser.steam ? 1 : 0]),
     sn: game.actors.filter((actor) => actor.stunned).map((actor) => actor.netId),
     // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
     gv: game.gravityDir === -1 || game.gravityWarn > 0 ? [game.gravityDir, round2(game.gravityWarn)] : null,
@@ -420,11 +422,13 @@ function buildCold() {
     rv: game.reveal == null ? null : round(game.reveal),
     // «Карманный» мир: платформа раннера [x, скорость, ширина], повороты секций, секции крутятся, распад мира
     rn: game.runner ? [round(game.runner.x), round(game.runner.speed), round(game.runner.w)] : null,
+    // Метель в ночном лесу: [сила, куда дует x, y, снос]
+    bz: game.blizzard ? [round2(game.blizzard.power), round2(game.blizzard.wx), round2(game.blizzard.wy), game.blizzard.speed] : null,
     // Перевал «Рождества»: сколько проехали и скорость (фон и рельсы едут по ним)
     ps: game.pass ? {
       d: round(game.pass.dist), s: round(game.pass.speed), l: game.pass.lights ? 1 : 0, f: round2(game.pass.lift),
       a: game.pass.aval === null ? null : round(game.pass.aval), g: round2(game.pass.gate), p: game.pass.depot,
-      h: game.pass.hook ? 1 : 0, b: game.pass.broken ? 1 : 0, k: [...game.pass.hooked].map((actor) => actor.netId)
+      h: game.pass.hook ? 1 : 0, b: game.pass.broken ? 1 : 0, k: [...game.pass.hooked].map((actor) => actor.netId), n: game.pass.lanes
     } : null,
     pz: game.puzzle ? [...game.puzzle] : null,
     gsp: game.gbSpin ? 1 : 0,
@@ -847,7 +851,8 @@ function applyCold(cold) {
   game.floorDrop = cold.dr ? { t: cold.dr[0], holes: cold.dr[1] } : null;
   game.split = Boolean(cold.sp);
   game.cameraFocus = cold.cf ? { x: cold.cf[0], y: cold.cf[1], r: cold.cf[2], solo: Boolean(cold.cf[3]) } : null;
-  game.lasers = (cold.lz || []).map(([x, y, r, warn, life]) => ({ x, y, r, warn, life }));
+  // steam — пар котла «Рождества» (1) или шевелящийся сугроб в ночном лесу (2, "drift")
+  game.lasers = (cold.lz || []).map(([x, y, r, warn, life, steam]) => ({ x, y, r, warn, life, steam: steam === 2 ? "drift" : Boolean(steam) }));
   const stunned = new Set(cold.sn || []);
   for (const actor of game.actors) actor.stunned = stunned.has(actor.netId);
   [game.gravityDir, game.gravityWarn] = cold.gv || [1, 0];
@@ -862,6 +867,7 @@ function applyCold(cold) {
   game.pipe = cold.pp ? { t: cold.pp[0], out: cold.pp[1], hover: Boolean(cold.pp[2]) } : null;
   game.reveal = cold.rv ?? null;
   game.runner = cold.rn ? { x: cold.rn[0], speed: cold.rn[1], w: cold.rn[2] } : null;
+  game.blizzard = cold.bz ? { power: cold.bz[0], wx: cold.bz[1], wy: cold.bz[2], speed: cold.bz[3] } : null;
   // Перевал: между снимками фон едет сам (guestPassTick), снимок только поправляет — без рывков
   if (!cold.ps) game.pass = null;
   else {
@@ -869,7 +875,7 @@ function applyCold(cold) {
     if (!game.pass || Math.abs(game.pass.dist - ps.d) > 400) game.pass = { dist: ps.d, fix: 0 };
     else game.pass.fix = ps.d - game.pass.dist;
     Object.assign(game.pass, {
-      speed: ps.s, lights: Boolean(ps.l), lift: ps.f, aval: ps.a, gate: ps.g, depot: ps.p, hook: Boolean(ps.h), broken: Boolean(ps.b),
+      speed: ps.s, lights: Boolean(ps.l), lift: ps.f, aval: ps.a, gate: ps.g, depot: ps.p, hook: Boolean(ps.h), broken: Boolean(ps.b), lanes: ps.n || 1,
       hooked: new Set((ps.k || []).map((id) => guest.byId.get(id)).filter(Boolean))
     });
   }
@@ -953,8 +959,9 @@ function applyEvent(event) {
     playCutscene(event[1], null, event[2] || "sad");
   } else if (kind === "missionResult") {
     game.phase = "finished";
-    // Итог считал хост; гость сохраняет его у себя, а новые задания мира — по своему прогрессу
-    const info = { ...event[1] };
+    // Итог считал хост; гость сохраняет его у себя, а новые задания мира — по своему прогрессу. outroSeen — отметка
+    // хоста (он мог уже показать аутро до отправки снимка): у гостя аутро финала показывается своё
+    const info = { ...event[1], outroSeen: false };
     const world = WORLDS.find((candidate) => candidate.id === info.world);
     const before = world ? worldQuestsDone(world) : [];
     recordKills(info.world, info.killsByType);
@@ -1152,6 +1159,8 @@ function predictOwn(actor, controls, dt) {
   if (weapon.spin && actor.spin > 0) speed *= 1 - (1 - weapon.spinMoveMultiplier) * actor.spin;
   if (actor.slowTimer > 0) speed *= 1 - (actor.slowAmount || 0);
   speed *= speedBonus(actor);
+  // Метель в ночном лесу сносит и свой танк — как у хоста
+  blowWind(actor, dt);
   // Висит на крюке ленты (финал «Завода», js/hooks.js): едет с крюком по часам хоста, только целится.
   // Отряд завис в воздухе (фаза 3) — так же: стоит, где поставил хост
   if (heldInAir(actor) || (actor.rail && rideHook(actor))) {
@@ -1164,6 +1173,36 @@ function predictOwn(actor, controls, dt) {
       if (sway !== null && actor.swayLast != null) actor.x += sway - actor.swayLast;
       actor.swayLast = sway;
     }
+    const aimX = controls.aimX - actor.x;
+    const aimY = controls.aimY - actor.y;
+    const aimLength = Math.hypot(aimX, aimY);
+    if (aimLength > 1) {
+      actor.aimX = aimX / aimLength;
+      actor.aimY = aimY / aimLength;
+    }
+    return;
+  }
+  if (onSled(actor)) {
+    // Перевал «Рождества»: на своих санках — вперёд-назад по колее (как у хоста, combat.js); рывок предсказываем,
+    // остальные модули — у хоста. Высоту и колею держит снимок хоста
+    const module = MODULES[actor.moduleId];
+    if (actor.moduleCooldown > 0) actor.moduleCooldown = Math.max(0, actor.moduleCooldown - dt);
+    if (controls.module && module && actor.moduleCooldown === 0 && !game.pass.hook) {
+      actor.moduleCooldown = module.cooldown;
+      actor.localModuleAt = performance.now();
+      if (actor.moduleId === "dash") {
+        actor.dashX = Math.abs(controls.moveX) > 0.15 ? Math.sign(controls.moveX) : Math.sign(actor.aimX) || 1;
+        actor.dashY = 0;
+        actor.dashTimer = module.time;
+      }
+    }
+    if (actor.dashTimer > 0) {
+      const step = Math.min(actor.dashTimer, dt);
+      actor.dashTimer -= step;
+      dashMove(actor, step);
+    } else if (!game.pass.lift) actor.x += controls.moveX * speed * dt;
+    actor.x = Math.max(SLED_ZONE.min, Math.min(SLED_ZONE.max, actor.x));
+    actor.fallVel = 0;
     const aimX = controls.aimX - actor.x;
     const aimY = controls.aimY - actor.y;
     const aimLength = Math.hypot(aimX, aimY);

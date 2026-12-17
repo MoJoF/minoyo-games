@@ -1742,8 +1742,8 @@ export function showMissionResult(info) {
   }
   const title = info.success ? TEXT.ui["showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
   const copy = TEXT.ui["showMissionResult.3"](info.reason, info.time, info.kills);
-  const retry = info.scene != null ? TEXT.ui["showMissionResult.7#scene"] : TEXT.ui["showMissionResult.7"];
-  const primary = info.success ? (info.nextId ? TEXT.ui["showMissionResult.4"] : info.finale ? TEXT.ui["showMissionResult.5"] : TEXT.ui["showMissionResult.6"]) : retry;
+  // Проигрыш — «Ещё раз»; в миссии из сцен (финалы «Завода» и «Рождества») она начинает с той сцены, где проиграли (main.js)
+  const primary = info.success ? (info.nextId ? TEXT.ui["showMissionResult.4"] : info.finale ? TEXT.ui["showMissionResult.5"] : TEXT.ui["showMissionResult.6"]) : TEXT.ui["showMissionResult.7"];
   const guest = net.isGuest();
   showOverlay("mission-result", title, copy, primary, TEXT.ui["showMissionResult.8"]);
   // Следующий бой в комнате начнётся, когда все гости нажмут «Я готов».
@@ -2096,8 +2096,8 @@ for (const kind of ["pick", "attack", "hold", "scout", "follow", "free"]) {
   touchOrderMenu.append(button);
 }
 function updateOrderButton(player) {
-  // На санях перевала и платформах (game.hold — только башня) приказывать некуда
-  const show = game.phase === "running" && player && player.alive && !game.demo && !game.hold &&
+  // На санках перевала (game.pass) и платформах (game.hold — только башня) приказывать некуда
+  const show = game.phase === "running" && player && player.alive && !game.demo && !game.hold && !game.pass &&
     game.actors.some((actor) => actor.isBot && actor.team === player.team && actor.kind === "tank" && !actor.remote && !actor.local && !actor.disposable);
   touchOrderButton.hidden = !show;
   if (!show) touchOrderMenu.hidden = true;

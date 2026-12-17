@@ -11,6 +11,8 @@
 //   hold     — удержать место: простоять в круге time секунд (пока там враги — отсчёт стоит);
 //   bounty   — охота за наградой: сбить count врагов нужного вида (enemies) за миссию;
 //   sabotage — диверсия: взорвать несколько построек врага (цистерны, ящики со снарядами…).
+//   event    — условие считает цель сцены: задание выполнено, когда в mission.events появилось spec.event
+//              (котёл «Рождества»: после гудка 20 с ни один снеговик не выстрелил — js/boiler.js).
 // guards — охрана задания, она появляется в начале миссии и стоит на месте (не входит в «Врагов: N»).
 //
 // Находка мира (relic) — одна спрятанная вещь в каждой миссии. Подсказок и меток у неё нет: заметишь
@@ -179,7 +181,7 @@ export function updateSideQuests(mission, api, dt = 0) {
     if (!quest.revealed && mission.time >= quest.hintAt) {
       reveal(quest, spec.hint.from ? spec.hint.from + ": " + spec.hint.text : spec.hint.text);
     }
-    if (!quest.revealed && spec.type !== "bounty") {
+    if (!quest.revealed && spec.type !== "bounty" && spec.type !== "event") {
       const spot = where(quest);
       if (humansNear(spot.x, spot.y, REVEAL_DISTANCE)) reveal(quest, TEXT.sidequests["updateSideQuests.1"](spec.title));
     }
@@ -206,6 +208,7 @@ export function updateSideQuests(mission, api, dt = 0) {
       }
     }
     if (spec.type === "hold") updateHold(mission, quest, dt);
+    if (spec.type === "event" && mission.events && mission.events.has(spec.event)) completeSide(mission, quest);
   }
 }
 
@@ -322,7 +325,7 @@ export function sideMarkers(mission) {
       if (quest.radar) markers.push({ x: quest.spec.x, y: quest.spec.y, color: RELIC_COLOR, label: "✦", side: true });
       continue;
     }
-    if (quest.spec.type === "bounty") continue;
+    if (quest.spec.type === "bounty" || quest.spec.type === "event") continue;
     if (quest.spec.type === "hold") {
       markers.push({ x: quest.spec.x, y: quest.spec.y, color: SIDE_COLOR, label: "◆", side: true });
       continue;

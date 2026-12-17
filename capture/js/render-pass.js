@@ -1,10 +1,12 @@
 // --- РИСОВАНИЕ ПЕРЕВАЛА (новый финал «Рождества», сцена 2, js/pass.js) ---
-// Вид сбоку, ночь. Мир едет навстречу саням: всё «на земле» (шпалы, столбики, ёлки у пути) сдвигается на game.pass.dist,
-// дальние слои — медленнее (параллакс): горы, огни Звонца и ёлка на площади, холмы с ельником. Дальние слои
-// рисуются один раз в свои холсты-плитки и чуть размыты — «вдалеке». Снег падает в два слоя: за танками и перед ними.
+// Вид сбоку, ночь. Мир едет навстречу санкам отряда: всё «на земле» (шпалы, столбики, ёлки у пути) сдвигается на game.pass.dist,
+// дальние слои — медленнее (параллакс): горы, огни Звонца и ёлка на площади, холмы с ельником, лес поближе. Дальние слои
+// рисуются один раз в свои холсты-плитки и чуть размыты — «вдалеке». Ёлки — ярусами со снегом и гирляндами
+// (paintFir); лампочки гирлянд рисуются каждый кадр поверх плиток и мигают (drawBulbs). Снег падает в два слоя: за танками и перед ними.
 import { TOON_OUTLINE } from "./config.js";
 import { game } from "./state.js";
-import { CABLE_RISE, DEPOT_GATE, LIFT_HEIGHT, PASS_DECK, routeX } from "./pass.js";
+import { AVAL_EDGE, CABLE_RISE, DEPOT_GATE, PASS_DECK, SLED_DECK, SLED_HALF, laneY, routeX } from "./pass.js";
+import { playerColor } from "./couch.js";
 import { TEXT } from "./texts.js";
 
 const TILE = 1600;      // ширина плитки дальнего слоя, ед. мира
@@ -48,12 +50,12 @@ function toonCircle(g, x, y, r, fill, outline = 3) {
 }
 
 // Плитка дальнего слоя: paint(g, random) рисует полосу TILE × height (ед. мира), blur — размытие в точках
-function makeTile(height, blur, seed, paint) {
+function makeTile(height, blur, seed, paint, res = TILE_RES) {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(TILE * TILE_RES);
-  canvas.height = Math.round(height * TILE_RES);
+  canvas.width = Math.round(TILE * res);
+  canvas.height = Math.round(height * res);
   const g = canvas.getContext("2d");
-  g.scale(TILE_RES, TILE_RES);
+  g.scale(res, res);
   paint(g, seeded(seed));
   if (!blur) return canvas;
   const soft = document.createElement("canvas");
@@ -74,14 +76,172 @@ function drawTiled(g, tile, view, shift, bottom, height) {
   }
 }
 
+// --- Новогодние ёлки ---
+// Ёлка сбоку: ствол, ярусы с пушистым нижним краем (светлая левая сторона, тень справа), снег на каждом ярусе,
+// гирлянда-провод с лампочками (их место — в bulbs: { x, y, color, phase }; рисует drawBulbs), звезда.
+// look: { tone, light, shade, snow, wire, star } — цвета; garland — вешать ли гирлянду
+const FIR_LOOK = { tone: "#1f5440", light: "#2f7257", shade: "#163c2f", snow: "rgba(238,245,253,.95)", wire: "rgba(40,30,20,.75)", star: "#ffd84f" };
+const BULB_COLORS = ["#ff5a4f", "#ffd15f", "#7dffb0", "#69c5ff", "#ff9fe0"];
+
+function paintFir(g, x, base, h, random, look, garland, bulbs) {
+  const tiers = h > 70 ? 5 : h > 40 ? 4 : 3;
+  const width = h * (0.34 + random() * 0.08);
+  const trunk = h * 0.07;
+  g.fillStyle = "#3b2a22";
+  g.fillRect(x - trunk / 2, base - h * 0.14, trunk, h * 0.14);
+  const step = (h * 0.84) / tiers;
+  const shapes = [];
+  for (let tier = 0; tier < tiers; tier += 1) {
+    const top = base - h + tier * step * 0.95;
+    const bottom = top + step * 1.55;
+    const half = width * (0.3 + 0.7 * (tier + 1) / tiers);
+    shapes.push({ top, bottom, half });
+  }
+  // Снизу вверх: верхний ярус ложится на нижний
+  for (let tier = tiers - 1; tier >= 0; tier -= 1) {
+    const { top, bottom, half } = shapes[tier];
+    const lobes = Math.max(2, Math.round(half / (h * 0.09)));
+    const dip = h * 0.035;
+    const edge = (path) => {
+      // Пушистый край: справа налево полукружиями
+      for (let k = 0; k < lobes; k += 1) {
+        const x1 = x + half - (2 * half * (k + 1)) / lobes;
+        const mid = x + half - (2 * half * (k + 0.5)) / lobes;
+        path.quadraticCurveTo(mid, bottom + dip, x1, bottom - (k === lobes - 1 ? 0 : dip * 0.3));
+      }
+    };
+    g.beginPath();
+    g.moveTo(x, top);
+    g.quadraticCurveTo(x + half * 0.45, top + (bottom - top) * 0.55, x + half, bottom);
+    edge(g);
+    g.quadraticCurveTo(x - half * 0.45, top + (bottom - top) * 0.55, x, top);
+    g.closePath();
+    g.fillStyle = look.tone;
+    g.fill();
+    // Свет слева, тень справа
+    g.fillStyle = look.light;
+    g.beginPath();
+    g.moveTo(x, top);
+    g.quadraticCurveTo(x - half * 0.45, top + (bottom - top) * 0.55, x - half, bottom);
+    g.lineTo(x - half * 0.35, bottom);
+    g.closePath();
+    g.fill();
+    g.fillStyle = look.shade;
+    g.beginPath();
+    g.moveTo(x, top);
+    g.quadraticCurveTo(x + half * 0.45, top + (bottom - top) * 0.55, x + half, bottom);
+    g.lineTo(x + half * 0.3, bottom);
+    g.closePath();
+    g.fill();
+    // Снег вдоль нижнего края яруса
+    g.strokeStyle = look.snow;
+    g.lineWidth = Math.max(1.5, h * 0.03);
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(x + half * 0.92, bottom - dip * 0.4);
+    for (let k = 0; k < lobes; k += 1) {
+      const x1 = x + half - (2 * half * (k + 1)) / lobes;
+      const mid = x + half - (2 * half * (k + 0.5)) / lobes;
+      if (random() < 0.8) g.quadraticCurveTo(mid, bottom + dip * 0.6, x1 + (k === lobes - 1 ? half * 0.08 : 0), bottom - dip * 0.4);
+      else g.moveTo(x1, bottom - dip * 0.4);
+    }
+    g.stroke();
+    // Гирлянда: провис через ярус, лампочки по проводу
+    if (garland && tier < tiers - 1 + (h > 50 ? 1 : 0)) {
+      const y0 = top + (bottom - top) * 0.62;
+      const left = x - half * 0.78;
+      const right = x + half * 0.78;
+      const sag = (bottom - top) * 0.22;
+      const slope = (tier % 2 ? 1 : -1) * (bottom - top) * 0.12;
+      g.strokeStyle = look.wire;
+      g.lineWidth = Math.max(1, h * 0.012);
+      g.beginPath();
+      g.moveTo(left, y0 - slope);
+      g.quadraticCurveTo(x, y0 + sag * 2, right, y0 + slope);
+      g.stroke();
+      const count = Math.max(3, Math.round(half / (h * 0.055)));
+      for (let k = 0; k <= count; k += 1) {
+        const t = k / count;
+        const bx = (1 - t) * (1 - t) * left + 2 * (1 - t) * t * x + t * t * right;
+        const by = (1 - t) * (1 - t) * (y0 - slope) + 2 * (1 - t) * t * (y0 + sag * 2) + t * t * (y0 + slope);
+        bulbs.push({ x: bx, y: by + h * 0.012, r: Math.max(1.6, h * 0.022), color: BULB_COLORS[(k + tier) % BULB_COLORS.length], phase: random() * 6.28 });
+      }
+    }
+  }
+  // Шапка снега на макушке и звезда
+  g.fillStyle = look.snow;
+  g.beginPath();
+  g.moveTo(x, base - h);
+  g.lineTo(x + h * 0.07, base - h + h * 0.14);
+  g.quadraticCurveTo(x, base - h + h * 0.18, x - h * 0.07, base - h + h * 0.14);
+  g.closePath();
+  g.fill();
+  if (garland && look.star) {
+    const r = Math.max(3, h * 0.07);
+    g.fillStyle = look.star;
+    g.beginPath();
+    for (let k = 0; k < 10; k += 1) {
+      const a = -Math.PI / 2 + k * Math.PI / 5;
+      const rr = k % 2 ? r * 0.45 : r;
+      g.lineTo(x + Math.cos(a) * rr, base - h - r * 0.3 + Math.sin(a) * rr);
+    }
+    g.closePath();
+    g.fill();
+    bulbs.push({ x, y: base - h - r * 0.3, r: r * 0.9, color: look.star, phase: -1 });
+  }
+}
+
+// Лампочки гирлянд: мигают волной, у горящих — ореол. Звезда (phase −1) горит всегда и мерцает.
+// ox, oy — сдвиг (плитка), scale — во сколько раз меньше (дальние слои)
+function drawBulbs(g, bulbs, time, ox = 0, oy = 0, view = null) {
+  for (const bulb of bulbs) {
+    const x = bulb.x + ox;
+    if (view && (x < view.x - 20 || x > view.x + view.width + 20)) continue;
+    const y = bulb.y + oy;
+    const star = bulb.phase < 0;
+    const wave = star ? 1 : Math.sin(time * 2.6 + bulb.phase + bulb.x * 0.01);
+    if (wave < -0.35) {
+      g.fillStyle = "rgba(60,50,60,.8)";
+      g.beginPath();
+      g.arc(x, y, bulb.r * 0.8, 0, Math.PI * 2);
+      g.fill();
+      continue;
+    }
+    const glow = star ? 0.16 + Math.sin(time * 4 + bulb.x) * 0.06 : 0.22 + wave * 0.1;
+    g.globalAlpha = glow;
+    g.fillStyle = bulb.color;
+    g.beginPath();
+    g.arc(x, y, bulb.r * (star ? 1.7 : 2.6), 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 1;
+    if (star) continue;
+    g.beginPath();
+    g.arc(x, y, bulb.r, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "rgba(255,255,255,.75)";
+    g.beginPath();
+    g.arc(x - bulb.r * 0.3, y - bulb.r * 0.3, bulb.r * 0.35, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+// Лампочки плитки — там же, где плитка (drawTiled)
+function drawTiledBulbs(g, bulbs, view, shift, bottom, height, time) {
+  const offset = ((shift % TILE) + TILE) % TILE;
+  for (let x = view.x - offset; x < view.x + view.width; x += TILE) drawBulbs(g, bulbs, time, x, bottom - height, view);
+}
+
 // --- Дальние слои ---
 const MOUNTAINS_H = 460;
 const HILLS_H = 170;
+const FOREST_H = 230;
 const TOWN_W = 900;
 const TOWN_H = 300;
 let tiles = null;
 
 function buildTiles() {
+  const hillBulbs = [];
+  const forestBulbs = [];
   const mountains = makeTile(MOUNTAINS_H, 2.5, 71, (g, random) => {
     // Два ряда хребтов: дальний бледнее
     for (const [tone, cap, base, peak] of [["#2b3558", "#9fb0cf", 0, 1], ["#1f2846", "#c8d6ea", 90, 0.8]]) {
@@ -123,26 +283,27 @@ function buildTiles() {
     g.lineTo(TILE, HILLS_H);
     g.closePath();
     g.fill();
-    // Ельник по гребню
-    for (let x = 10; x < TILE - 10; x += 14 + random() * 26) {
+    // Ельник по гребню: далёкие ёлки ярусами, на некоторых — огоньки
+    const look = { tone: "#1d2c48", light: "#26395a", shade: "#17223a", snow: "rgba(200,216,240,.6)", wire: "rgba(0,0,0,0)", star: null };
+    for (let x = 10; x < TILE - 10; x += 14 + random() * 22) {
       const top = 70 + Math.sin(x / TILE * Math.PI * 4) * 22 + Math.sin(x / TILE * Math.PI * 10) * 8;
-      const h = 30 + random() * 40;
-      g.fillStyle = random() < 0.5 ? "#1b2640" : "#22304d";
-      g.beginPath();
-      g.moveTo(x, top - h);
-      g.lineTo(x + h * 0.32, top + 6);
-      g.lineTo(x - h * 0.32, top + 6);
-      g.closePath();
-      g.fill();
-      g.fillStyle = "rgba(220,232,250,.55)";
-      g.beginPath();
-      g.moveTo(x, top - h);
-      g.lineTo(x + h * 0.12, top - h * 0.62);
-      g.lineTo(x - h * 0.12, top - h * 0.62);
-      g.closePath();
-      g.fill();
+      paintFir(g, x, top + 6, 30 + random() * 40, random, look, random() < 0.25, hillBulbs);
     }
   });
+  // Лес поближе: два ряда ёлок, в переднем почти все в гирляндах, у самых высоких — звёзды
+  const forest = makeTile(FOREST_H, 0.5, 57, (g, random) => {
+    const back = { tone: "#1b3a3a", light: "#24504a", shade: "#142c2e", snow: "rgba(215,228,245,.8)", wire: "rgba(20,20,30,.6)", star: "#ffd84f" };
+    for (let x = 0; x < TILE; x += 26 + random() * 30) paintFir(g, x, FOREST_H - 30, 70 + random() * 60, random, back, random() < 0.35, forestBulbs);
+    // Снежный вал у подножия
+    g.fillStyle = "#8fa2bd";
+    g.beginPath();
+    g.moveTo(0, FOREST_H);
+    for (let x = 0; x <= TILE; x += 50) g.lineTo(x, FOREST_H - 30 + Math.sin(x * 0.02) * 5);
+    g.lineTo(TILE, FOREST_H);
+    g.closePath();
+    g.fill();
+    for (let x = 20; x < TILE - 20; x += 50 + random() * 70) paintFir(g, x, FOREST_H - 4, 90 + random() * 90, random, FIR_LOOK, random() < 0.8, forestBulbs);
+  }, 1);
   const stars = makeTile(500, 0, 11, (g, random) => {
     for (let index = 0; index < 110; index += 1) {
       g.fillStyle = "rgba(255,255,255," + (0.3 + random() * 0.6).toFixed(2) + ")";
@@ -151,7 +312,7 @@ function buildTiles() {
       g.fill();
     }
   });
-  tiles = { mountains, hills, stars, town: buildTown() };
+  tiles = { mountains, hills, forest, stars, hillBulbs, forestBulbs, town: buildTown() };
 }
 
 // Звонец вдали: дома с тёплыми окнами, колокольня, большая ёлка на площади (огоньки мигают поверх — drawTownLights)
@@ -279,7 +440,7 @@ function hiddenSpan(map, dist, x) {
   return (route.tunnels || []).some((tunnel) => at > tunnel.from && at < tunnel.to);
 }
 
-function drawRoadside(g, view, map, shift) {
+function drawRoadside(g, view, map, shift, time) {
   const STEP = 260;
   const first = Math.floor((view.x + shift) / STEP) - 1;
   const last = Math.ceil((view.x + view.width + shift) / STEP) + 1;
@@ -289,28 +450,19 @@ function drawRoadside(g, view, map, shift) {
     const roll = random();
     if (hiddenSpan(map, shift, x)) continue;
     const base = map.pass.farY + 70 + random() * 50;
-    if (roll < 0.5) {
-      // Ёлочка в снегу
-      const h = 46 + random() * 40;
-      g.fillStyle = "#1f4a39";
-      for (let tier = 0; tier < 3; tier += 1) {
-        const top = base - h + tier * h * 0.26;
-        const half = h * (0.18 + tier * 0.09);
-        g.beginPath();
-        g.moveTo(x, top);
-        g.lineTo(x + half, top + h * 0.42);
-        g.lineTo(x - half, top + h * 0.42);
-        g.closePath();
-        g.fill();
-      }
-      g.fillStyle = "rgba(235,243,252,.85)";
+    if (roll < 0.6) {
+      // Ёлочка в снегу, чаще — в гирлянде; иногда рядом вторая, поменьше
+      const bulbs = [];
+      const h = 56 + random() * 44;
+      const festive = random() < 0.75;
+      if (random() < 0.45) paintFir(g, x + 34 + random() * 16, base - 6, h * 0.62, random, FIR_LOOK, random() < 0.5, bulbs);
+      g.fillStyle = "rgba(235,243,252,.8)";
       g.beginPath();
-      g.moveTo(x, base - h);
-      g.lineTo(x + h * 0.08, base - h * 0.8);
-      g.lineTo(x - h * 0.08, base - h * 0.8);
-      g.closePath();
+      g.ellipse(x, base, h * 0.42, 9, 0, Math.PI, 0);
       g.fill();
-    } else if (roll < 0.75) {
+      paintFir(g, x, base, h, random, FIR_LOOK, festive, bulbs);
+      drawBulbs(g, bulbs, time);
+    } else if (roll < 0.8) {
       // Верстовой столбик
       g.fillStyle = "#e9eef5";
       g.fillRect(x - 4, base - 40, 8, 40);
@@ -346,6 +498,9 @@ export function drawPassBackdrop(g, map, view, pass, time) {
   const townLeft = view.x + 120 - dist * 0.025;
   if (townLeft + TOWN_W * TOWN_SCALE > view.x - 40) drawTown(g, townLeft, farY - 20, time);
   drawTiled(g, tiles.hills, view, dist * 0.12, farY + 6, HILLS_H);
+  drawTiledBulbs(g, tiles.hillBulbs, view, dist * 0.12, farY + 6, HILLS_H, time);
+  drawTiled(g, tiles.forest, view, dist * 0.3, farY + 4, FOREST_H);
+  drawTiledBulbs(g, tiles.forestBulbs, view, dist * 0.3, farY + 4, FOREST_H, time);
   if (pass) drawTunnelBack(g, map, view, pass);
   // Соседняя колея на насыпи
   const bank = g.createLinearGradient(0, farY, 0, farY + 60);
@@ -360,7 +515,7 @@ export function drawPassBackdrop(g, map, view, pass, time) {
   field.addColorStop(1, "#a9b9cf");
   g.fillStyle = field;
   g.fillRect(view.x - 20, farY + 58, view.width + 40, floorY - farY - 56);
-  drawRoadside(g, view, map, dist);
+  drawRoadside(g, view, map, dist, time);
   // Наша колея и насыпь
   const near = g.createLinearGradient(0, floorY, 0, bottom);
   near.addColorStop(0, "#dfe8f3");
@@ -368,6 +523,14 @@ export function drawPassBackdrop(g, map, view, pass, time) {
   near.addColorStop(1, "#4b5a74");
   g.fillStyle = near;
   g.fillRect(view.x - 20, floorY, view.width + 40, Math.max(0, bottom - floorY));
+  // Колеи отряда: по одной на танк, дальние — выше (ближняя — floorY)
+  const lanes = pass ? pass.lanes || 1 : 1;
+  for (let lane = lanes - 1; lane >= 1; lane -= 1) {
+    const y = laneY(map, lane);
+    g.fillStyle = "rgba(225,236,248,.55)";
+    g.fillRect(view.x - 20, y - 2, view.width + 40, 16);
+    drawTrack(g, view, y, dist, 56, "#5a4636", "#6f7c90");
+  }
   drawTrack(g, view, floorY, dist, 64, "#5a4636", "#6f7c90");
   if (pass) {
     drawChasm(g, map, view, pass);
@@ -394,59 +557,62 @@ export function drawSnow(g, view, time, dist, depth, count) {
   }
 }
 
-// --- «Снегирь»: сани-платформа Тихона ---
-export function drawSnegir(g, runner, floorY, time) {
-  if (!runner) return;
-  const deck = floorY - PASS_DECK;
-  const left = runner.x - 40;
-  const right = runner.x + runner.w + 40;
-  // Полозья с загнутым носом
-  g.lineWidth = 6;
-  g.lineCap = "round";
-  g.strokeStyle = "#c9a34a";
-  g.beginPath();
-  g.moveTo(left - 10, floorY - 4);
-  g.lineTo(right, floorY - 4);
-  g.quadraticCurveTo(right + 34, floorY - 6, right + 30, deck - 6);
-  g.stroke();
-  g.lineWidth = 2.5;
-  g.strokeStyle = TOON_OUTLINE;
-  g.stroke();
-  // Стойки
-  g.fillStyle = "#7a4a2a";
-  for (let x = left + 10; x < right; x += 60) g.fillRect(x, deck + 10, 8, floorY - deck - 12);
-  // Настил: красный борт с золотой полосой
-  toonBox(g, left, deck, right - left, 14, 4, "#b8383f");
-  g.fillStyle = "#ffd15f";
-  g.fillRect(left + 4, deck + 8, right - left - 8, 2.5);
-  // Будка Тихона сзади и колокольчик
-  toonBox(g, left - 46, deck - 52, 50, 58, 6, "#8c3a3f");
-  toonBox(g, left - 50, deck - 60, 58, 12, 4, "#f4f8ff", 2);
-  toonBox(g, left - 36, deck - 40, 24, 18, 3, "#ffcf6b", 2);
-  const swing = Math.sin(time * 6) * 0.35;
-  g.save();
-  g.translate(left - 20, deck - 62);
-  g.rotate(swing);
-  toonCircle(g, 0, 10, 7, "#ffd15f", 2);
-  g.restore();
-  // Фонарь на носу и свет вперёд
-  const lampX = right + 26;
-  const lampY = deck - 10;
-  const beam = g.createLinearGradient(lampX, 0, lampX + 420, 0);
-  beam.addColorStop(0, "rgba(255,236,170,.35)");
-  beam.addColorStop(1, "rgba(255,236,170,0)");
-  g.fillStyle = beam;
-  g.beginPath();
-  g.moveTo(lampX, lampY - 6);
-  g.lineTo(lampX + 420, lampY - 60);
-  g.lineTo(lampX + 420, floorY + 30);
-  g.lineTo(lampX, lampY + 6);
-  g.closePath();
-  g.fill();
-  toonCircle(g, lampX, lampY, 7, "#fff3c4", 2);
+// --- Санки отряда: у каждого танка свои, на носу нарисован снегирь; борт — цвета игрока ---
+// Рисуются под танком: настил — у низа танка, полозья — на SLED_DECK ниже
+export function drawSleds(g, time) {
+  for (const actor of game.actors) {
+    if (!actor.alive || actor.team !== 0 || actor.kind !== "tank") continue;
+    const x = actor.renderX ?? actor.x;
+    const deck = (actor.renderY ?? actor.y) + actor.radius;
+    const ground = deck + SLED_DECK;
+    const left = x - SLED_HALF;
+    const right = x + SLED_HALF;
+    // Полозья с загнутым носом
+    g.lineWidth = 5;
+    g.lineCap = "round";
+    g.strokeStyle = "#c9a34a";
+    g.beginPath();
+    g.moveTo(left - 6, ground - 3);
+    g.lineTo(right, ground - 3);
+    g.quadraticCurveTo(right + 22, ground - 5, right + 18, deck - 2);
+    g.stroke();
+    g.lineWidth = 2;
+    g.strokeStyle = TOON_OUTLINE;
+    g.stroke();
+    // Стойки и настил: красный борт, полоса цвета игрока
+    g.fillStyle = "#7a4a2a";
+    for (const sx of [left + 8, x - 4, right - 16]) g.fillRect(sx, deck + 6, 7, ground - deck - 8);
+    toonBox(g, left, deck - 2, right - left, 11, 4, "#b8383f", 2.5);
+    g.fillStyle = actor.human ? playerColor(actor) : "#ffd15f";
+    g.fillRect(left + 4, deck + 4, right - left - 8, 2.5);
+    // Снегирь на носу: серая спинка, красная грудка
+    toonCircle(g, right + 4, deck - 6, 7, "#e2504a", 2);
+    toonCircle(g, right + 1, deck - 10, 5, "#5d6270", 2);
+    // Фонарик и свет вперёд
+    const lampX = right + 14;
+    const lampY = deck + 2;
+    const beam = g.createLinearGradient(lampX, 0, lampX + 260, 0);
+    beam.addColorStop(0, "rgba(255,236,170,.28)");
+    beam.addColorStop(1, "rgba(255,236,170,0)");
+    g.fillStyle = beam;
+    g.beginPath();
+    g.moveTo(lampX, lampY - 4);
+    g.lineTo(lampX + 260, lampY - 34);
+    g.lineTo(lampX + 260, ground + 16);
+    g.lineTo(lampX, lampY + 4);
+    g.closePath();
+    g.fill();
+    toonCircle(g, lampX, lampY, 4.5, "#fff3c4", 1.5);
+    // Сани чуть подпрыгивают на стыках — снежная пыль из-под полозьев
+    const puff = (time * 3 + x * 0.01) % 1;
+    g.fillStyle = "rgba(255,255,255," + (0.5 * (1 - puff)).toFixed(2) + ")";
+    g.beginPath();
+    g.arc(left - 8 - puff * 30, ground - 6 - puff * 10, 5 + puff * 6, 0, Math.PI * 2);
+    g.fill();
+  }
 }
 
-// --- Поезд «Бубенца» по соседней колее и то, что на нашей ---
+// --- Поезд «Бубенчика» по соседней колее и то, что на нашей ---
 const WAGON_W = 128;
 const WAGON_H = 56;
 
@@ -579,7 +745,7 @@ function drawLoco(g, actor, time, flash, speed, armored, lights) {
   g.lineWidth = 3;
   g.strokeStyle = TOON_OUTLINE;
   g.stroke();
-  // Фара (в туннеле «Бубенец» её гасит)
+  // Фара (в туннеле «Бубенчик» её гасит)
   if (!lights) {
     toonCircle(g, 70, bottom - 50, 8, "#3a3f49", 2.5);
     drawWheels(g, -10, bottom, 46, time * speed / 11);
@@ -717,7 +883,7 @@ function drawChasm(g, map, view, pass) {
     g.fillStyle = "#eef3fa";
     g.fillRect(dir > 0 ? edge - 4 : edge - 8, floorY - 6, 12, 8);
   }
-  const deckY = [farY, floorY];
+  const deckY = [farY, ...Array.from({ length: pass.lanes || 1 }, (_, lane) => laneY(map, lane))];
   if (!pass.broken) {
     // Мост: настил с рельсом и ферма крест-накрест
     for (const y of deckY) {
@@ -901,19 +1067,17 @@ function drawDarkness(g, map, view, pass) {
   g.drawImage(darkCanvas, view.x, view.y, width / DARK_RES, height / DARK_RES);
 }
 
-// Что светит в туннеле: фара «Снегиря», танки отряда, снаряды, взрывы; фары «Бубенца», пока он их не погасил
+// Что светит в туннеле: танки отряда и фонарики их санок, снаряды, взрывы; фары «Бубенчика», пока он их не погасил
 function passLights(map, pass) {
   const lights = [];
-  const runner = game.runner;
-  if (runner) {
-    const deck = map.pass.floorY - PASS_DECK - pass.lift * LIFT_HEIGHT;
-    const lampX = runner.x + runner.w + 66;
-    for (let k = 0; k < 5; k += 1) lights.push([lampX + k * 90, deck - 10 + k * 8, 90 + k * 22]);
-    lights.push([runner.x + runner.w / 2, deck - 30, 120 + runner.w / 2]);
-  }
   for (const actor of game.actors) {
     if (!actor.alive) continue;
-    if (actor.team === 0 && actor.kind === "tank") lights.push([actor.x, actor.y, 100]);
+    if (actor.team === 0 && actor.kind === "tank") {
+      // Танк и фонарик его санок
+      lights.push([actor.x, actor.y, 100]);
+      const lampX = actor.x + SLED_HALF + 14;
+      for (let k = 0; k < 3; k += 1) lights.push([lampX + k * 80, actor.y + actor.radius + k * 6, 60 + k * 18]);
+    }
     if (actor.kind === "passLoco" && pass.lights) {
       lights.push([actor.x, actor.y, 140]);
       for (let k = 1; k <= 4; k += 1) lights.push([actor.x + 60 + k * 90, actor.y + 10, 70 + k * 20]);
@@ -929,8 +1093,8 @@ function passLights(map, pass) {
 
 // Лавина сзади: белая стена с кипящим краем и снежной пылью
 function drawAvalanche(g, map, view, pass, time) {
-  if (pass.aval === null || pass.aval === undefined || !game.runner) return;
-  const front = game.runner.x - 40 - pass.aval;
+  if (pass.aval === null || pass.aval === undefined) return;
+  const front = AVAL_EDGE - pass.aval;
   if (front < view.x - 40) return;
   const floorY = map.pass.floorY;
   const left = view.x - 40;
@@ -965,7 +1129,7 @@ function drawAvalanche(g, map, view, pass, time) {
   g.restore();
 }
 
-// Гарпуны: от тележки на тросе к каждому зацепившемуся танку; сани висят на двух тросах
+// Гарпуны: от тележки на тросе к каждому зацепившемуся танку (санки висят под танком)
 function drawHookRopes(g, map, pass, time) {
   if (!map.pass.route.chasm || (!pass.lift && !(pass.hooked && pass.hooked.size))) return;
   const rope = (x, y) => {
@@ -981,11 +1145,6 @@ function drawHookRopes(g, map, pass, time) {
     toonCircle(g, x + 6, top - 6, 4, "#3a3f49", 2);
   };
   for (const actor of pass.hooked || []) if (actor.alive) rope(actor.x, actor.y - 18);
-  if (pass.lift > 0 && game.runner) {
-    const deck = map.pass.floorY - PASS_DECK - pass.lift * LIFT_HEIGHT;
-    rope(game.runner.x - 30, deck);
-    rope(game.runner.x + game.runner.w + 30, deck);
-  }
 }
 
 // Над своим танком у моста, пока не зацепился: «Жми модуль!»
@@ -1039,11 +1198,13 @@ function drawDepotFront(g, map, view, pass, time) {
   }
   // Вывеска
   toonBox(g, gx + gw + 60, top + 150, 420, 50, 6, "#2a2d38", 3);
+  g.save(); // выравнивание текста — только для вывески, иначе съезжают все подписи дальше (значок модуля и др.)
   g.font = "900 30px system-ui, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = "#ffd15f";
   g.fillText(TEXT["xmas-6"]["pass.depotSign"], gx + gw + 270, top + 176);
+  g.restore();
   // Рама ворот и створки
   const leaf = gw / 2 * (pass.gate || 0);
   if (leaf > 0) {

@@ -21,6 +21,7 @@ import { heldInAir, inSideView, leaveSide, sideDrive } from "./side.js";
 import { TEXT } from "./texts.js";
 import { leaveDebris } from "./breakables.js";
 import { rideHook } from "./hooks.js";
+import { onSled } from "./pass.js";
 
 // Цвет щепок у разрушаемых (js/breakables.js): попадание и обломки
 const BREAK_COLORS = {
@@ -50,6 +51,13 @@ export function applyControls(actor, dt) {
     actor.onLift = null;
   } else if (actor.rail && rideHook(actor)) {
     // Висит на крюке ленты (финал «Завода», js/hooks.js): едет с крюком, только целится и стреляет
+  } else if (onSled(actor)) {
+    // Перевал «Рождества» (js/pass.js): танк на своих санках — вперёд-назад по своей колее, модули работают
+    // (рывок — по горизонтали). Колею, высоту и края полосы держит цель сцены
+    if (!updateModule(actor, dt)) actor.x += drive.moveX * speed * dt;
+    actor.fallVel = 0;
+    actor.grounded = true;
+    actor.onLift = null;
   } else if (inSideView(actor)) {
     // Вид сбоку (DLC «Сбой»): гравитация и прыжок (js/side.js); модули — те же, только по горизонтали
     updateModule(actor, dt);
@@ -689,7 +697,7 @@ function explodeShell(bullet) {
     mine.life = 0;
     explosion(mine.x, mine.y, "#d9822b", 0.5);
   }
-  // Салют «Бубенца»: разноцветные искры поверх взрыва
+  // Салют «Бубенчика»: разноцветные искры поверх взрыва
   if (bullet.firework) for (const color of FIREWORK_COLORS) sparks(x, y, color, 7, 300);
   playSound("explosion", { x, y });
   shakeScreen(7, { x, y });

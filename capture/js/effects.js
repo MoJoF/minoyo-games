@@ -145,6 +145,15 @@ export function bellWave(x, y) {
   add({ type: "ring", x, y, life: 0.6, maxLife: 0.6, size: 360, color: "#ffffff", width: 8 });
 }
 
+// Луч телепортации (финал «Рождества», котёл): с неба в точку бьёт столб голубого света, у основания — кольца
+export function teleportBeam(x, y) {
+  recordEvent(["beam", r1(x), r1(y)]);
+  add({ type: "beam", x, y, life: 1.5, maxLife: 1.5, size: 70 });
+  add({ type: "ring", x, y, life: 0.9, maxLife: 0.9, size: 220, color: "#bfefff", width: 14 });
+  add({ type: "ring", x, y, life: 0.6, maxLife: 0.6, size: 120, color: "#ffffff", width: 8 });
+  sparksFx(x, y, "#bfefff", 16, 260);
+}
+
 export function pickupBurst(x, y, color) {
   recordEvent(["burst", r1(x), r1(y), color]);
   add({ type: "ring", x, y, life: 0.4, maxLife: 0.4, size: 40, color });
@@ -163,6 +172,7 @@ export function replayEffect(event) {
   else if (kind === "pulse") pulseRing(a, b, c, d);
   else if (kind === "stunwave") stunWave(a, b);
   else if (kind === "bellwave") bellWave(a, b);
+  else if (kind === "beam") teleportBeam(a, b);
   else if (kind === "flame") flameBurst(a, b, c, d, e);
   else if (kind === "heal") healBeam(a, b, c, d, e);
   else if (kind === "zap") teslaArc(a, b, c, d, PALETTE[e] || PALETTE[0], event[6]);

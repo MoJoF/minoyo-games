@@ -25,12 +25,15 @@ import { drawFarProduction, drawRails } from "./render-factory.js";
 import { reachableHook } from "./hooks.js";
 import { factoryClock } from "./factory.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
-import { padState } from "./gamepad.js";
+import { connectedPads, padLabel, padState } from "./gamepad.js";
+import { controlsDevice } from "./input.js";
 import { TEXT } from "./texts.js";
 import { STRIKE_RADIUS, strikeAim } from "./support.js";
-import { drawPassBackdrop, drawPassFoe, drawPassFront, drawSnegir, drawSnow } from "./render-pass.js";
-import { LIFT_HEIGHT, PASS_KINDS, tunnelAt } from "./pass.js";
+import { drawPassBackdrop, drawPassFoe, drawPassFront, drawSleds, drawSnow } from "./render-pass.js";
+import { PASS_KINDS, tunnelAt } from "./pass.js";
 import { drawBelfry, drawDepotFloor } from "./render-depot.js";
+import { drawBoilerFloor, drawBoilerGarlands, drawBoilerLoco, drawHoleSnow, drawSteamVents } from "./render-boiler.js";
+import { drawBlizzard, drawCandles, drawDriftStirs, drawElderTree, drawForestFloor, drawForestNight } from "./render-forest.js";
 import { CAVE_RADIUS } from "./caves.js";
 import { UNDER, hasUnder, inLayer, layerOf } from "./layers.js";
 
@@ -243,7 +246,7 @@ function couchMinZoom() {
 
 // Сцена показывает точку (game.cameraFocus { x, y, r }, например спящего «Горна» в финале «Завода»): камера плавно
 // переезжает и отдаляется так, чтобы в кадре были и эта точка, и все танки отряда (игроки и напарники).
-// solo: true — только точка (уезжающий «Бубенец» в «Рождестве»: отряд стоит, камера провожает сани).
+// solo: true — только точка (уезжающий «Бубенчик» в «Рождестве»: отряд стоит, камера провожает сани).
 const FOCUS_MIN_ZOOM = 0.45;
 let cameraPan = null;
 function focusBox() {
@@ -308,7 +311,14 @@ export function cameraView() {
   const width = (activeView ? activeView.w : viewW) / zoom;
   const height = (activeView ? activeView.h : viewH) / zoom;
   const box = !activeView && viewers().length > 1 ? framedBox() : null;
-  const focus = activeView ? activeView.actor : cameraPan || box || game.player || game.spectate || { x: map.width / 2, y: map.height / 2 };
+  let focus = activeView ? activeView.actor : cameraPan || box || game.player || game.spectate || { x: map.width / 2, y: map.height / 2 };
+  // Перевал «Рождества»: камера стоит у левого края — санки ездят по кадру; сдвигается, только если санки
+  // переднего игрока у этого экрана подъехали к правому краю (узкий экран), но так, чтобы задний не ушёл за левый
+  if (game.pass && !activeView && !cameraPan) {
+    const xs = viewers().filter((actor) => actor.alive).map((actor) => actor.x);
+    const shift = Math.min(Math.max(0, ...xs) + 220 - width, Math.min(Infinity, ...xs) - 120);
+    focus = { x: width / 2 + Math.max(0, shift), y: focus.y };
+  }
   const axis = (center, view, world) => view >= world
     ? (world - view) / 2
     : Math.max(0, Math.min(world - view, center - view / 2));
@@ -2164,6 +2174,13 @@ function drawWalls(camera) {
       });
       continue;
     }
+    if (obstacle.kind === "elderTree") {
+      // Старшая ёлка ночного леса: пока погасшая (огни зажигаются в конце сцены — этап R11)
+      // Огни ёлки: вспыхивают после последнего выстрела (последний элемент game.puzzle, js/boiler.js)
+      const flare = game.puzzle && game.puzzle.length > game.map.forest.candles.length + 1 ? game.puzzle[game.puzzle.length - 1] : 0;
+      drawElderTree(ctx, obstacle, game.map.forest.tree, flare, game.elapsed);
+      continue;
+    }
     if (obstacle.kind === "belfry") {
       const me = game.player;
       drawBelfry(ctx, obstacle, game.elapsed, Boolean(me && me.moduleId === "groupBell" && !(me.moduleCooldown > 0)));
@@ -2799,6 +2816,25 @@ function drawActorBody(actor) {
   }
   if (actor.kind === "sleigh") {
     drawSleigh(actor);
+    return;
+  }
+  if (actor.kind === "boiler") {
+    // Жар котла гаснет вместе с гирляндами (сцена 4 «Рождества») или огнями леса (сцена 5: game.puzzle[0] из lights)
+    const total = game.map.boiler ? game.map.boiler.garlands.length : game.map.forest ? game.map.forest.lights : 1;
+    const lit = game.puzzle ? game.puzzle[0] : total;
+    drawBoilerLoco(ctx, actor, game.elapsed, Math.max(0.1, lit / total));
+    if (actor.domed) {
+      // Ледяной щит снеговиков (сцена 5): урон не проходит, пока они живы
+      ctx.save();
+      ctx.strokeStyle = "rgba(127,216,255," + (0.5 + Math.sin(game.elapsed * 6) * 0.2) + ")";
+      ctx.fillStyle = "rgba(127,216,255,.12)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(actor.x, actor.y, actor.radius + 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
     return;
   }
   if (actor.kind === "wagon") {
@@ -4054,12 +4090,12 @@ function drawActorLabels() {
   }
   for (const actor of game.actors) {
     if (!actor.alive || actor.kind === "drone" || hiddenFromMe(actor) || !actorOnView(actor)) continue;
-    // Перевал: в тёмном туннеле поезд «Бубенца» не подписан — видно только по выстрелам
+    // Перевал: в тёмном туннеле поезд «Бубенчика» не подписан — видно только по выстрелам
     if (game.pass && PASS_KINDS.has(actor.kind) && tunnelAt(game.map.pass.route, game.pass.dist + actor.x)) continue;
-    // У депо «Бубенец» уезжает за стену — без подписи
+    // У депо «Бубенчик» уезжает за стену — без подписи
     if (game.pass && actor.kind === "passLoco" && game.pass.depot != null) continue;
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio" || actor.kind === "console";
-    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep" || actor.kind === "passLoco";
+    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep" || actor.kind === "passLoco" || actor.kind === "boiler";
     const top = building ? actor.y - actor.height / 2 : actor.kind === "keep" ? actor.y - actor.radius * 1.5 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
       : actor.kind === "queen" ? actor.y - actor.radius - 30 : actor.y - actor.radius;
     const segments = Math.min(actor.maxHealth, 10);
@@ -4146,7 +4182,7 @@ function drawBossTelegraph() {
 function drawBossBar() {
   const boss = game.boss;
   if (!boss || !boss.alive) return;
-  // Мирный «Бубенец» на площади (calm/leave/gone, campaign.js) — ещё не бой; режим приходит и гостю
+  // Мирный «Бубенчик» на площади (calm/leave/gone, campaign.js) — ещё не бой; режим приходит и гостю
   if (boss.bossState && ["calm", "leave", "gone"].includes(boss.bossState.mode)) return;
   const width = Math.min(viewW * 0.6, 420 * cssUnit);
   const height = 14 * cssUnit;
@@ -4157,8 +4193,74 @@ function drawBossBar() {
   toonText(boss.name.toUpperCase() + (boss.domed ? (boss.kind === "forge" ? TEXT.render["drawBossBar.1"] : TEXT.render["drawBossBar.2"]) : boss.swarmed ? (boss.kind === "sleigh" ? TEXT.render["drawBossBar.3"] : TEXT.render["drawBossBar.4"]) : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
 }
 
+// Котёл «Бубенчика» (сцены 4 и 5 «Рождества»): вверху большая полоска его здоровья, мало — мигает
+function drawBoilerBar() {
+  const target = game.actors.find((actor) => actor.alive && actor.kind === "boiler");
+  if (!target) return;
+  const width = Math.min(viewW * 0.7, 640 * cssUnit);
+  const height = 18 * cssUnit;
+  const x = viewW / 2 - width / 2;
+  const y = 104 * cssUnit;
+  const ratio = Math.max(0, Math.min(1, target.health / target.maxHealth));
+  const blink = ratio < 0.2 && Math.floor(game.elapsed * 5) % 2 === 0;
+  toonMeter(x, y, width, height, ratio, target.domed ? "#7fd8ff" : blink ? "#ffd15f" : "#ff6a2a", 12);
+  toonText(TEXT["xmas-6"]["boiler.bar"] + (target.domed ? TEXT["xmas-6"]["boiler.barGuard"] : ""), viewW / 2, y + height + 20 * cssUnit, 16 * cssUnit, "#ffd7b0", 900);
+}
+
+// Перевал «Рождества»: у каждого свои санки — вперёд-назад по колее, башня, модуль. Подсказка в левом верхнем углу первые 12 с сцены.
+// Рисуется у каждого экрана своя (гостю — под его устройство)
+const PASS_HINT_START = 12;
+let passHint = null; // { map, since }
+function drawPassHint() {
+  const pass = game.pass;
+  if (!pass) {
+    passHint = null;
+    return;
+  }
+  if (!passHint || passHint.map !== game.map) passHint = { map: game.map, since: game.elapsed };
+  if (game.controlsLocked && game.elapsed - passHint.since < 1) passHint.since = game.elapsed; // заставка перед стартом — отсчёт ещё не идёт
+  if (game.phase !== "running" || game.controlsLocked || pass.hook) return; // у моста своя подсказка — «Жми модуль»
+  const left = passHint.since + PASS_HINT_START - game.elapsed;
+  if (left <= 0) return;
+  const texts = TEXT["xmas-6"];
+  const device = controlsDevice();
+  const padLines = () => texts["pass.controls.pad"](padLabel("RT"), padLabel("A"));
+  const lines = device === "pad" ? padLines() : [...texts["pass.controls." + device]];
+  // У одного экрана с геймпадами — ещё строки для геймпада
+  if (device !== "pad" && viewers().length > 1 && connectedPads().length) lines.push(...padLines());
+  // В левом верхнем углу, по левому краю: посередине вверху — окно реплик, справа — поезд «Бубенчика», внизу — санки
+  const size = 15 * cssUnit;
+  const small = 13 * cssUnit;
+  const pad = 12 * cssUnit;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, left / 0.5);
+  ctx.font = "900 " + size + "px system-ui, sans-serif";
+  const widest = Math.max(...lines.map((line) => ctx.measureText(line).width), 0);
+  ctx.font = "800 " + small + "px system-ui, sans-serif";
+  const width = Math.max(widest, ctx.measureText(texts["pass.controls.ride"]).width) + pad * 2;
+  const height = lines.length * size * 1.4 + small * 1.6 + pad * 1.4;
+  const x = 14 * cssUnit;
+  const y = 14 * cssUnit;
+  toonRect(x, y, width, height, 12 * cssUnit, "rgba(16, 24, 44, 0.82)");
+  ctx.textAlign = "left";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(3, size / 4);
+  ctx.strokeStyle = TOON_OUTLINE;
+  const line = (text, top, font, color) => {
+    ctx.font = font;
+    ctx.strokeText(text, x + pad, top);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x + pad, top);
+  };
+  lines.forEach((text, index) => line(text, y + pad * 0.6 + size * (index * 1.4 + 1), "900 " + size + "px system-ui, sans-serif", "#ffd15f"));
+  line(texts["pass.controls.ride"], y + height - pad * 0.8, "800 " + small + "px system-ui, sans-serif", "#cfe6ff");
+  ctx.restore();
+}
+
 // «Карманный» мир финала (map.gb): последняя консоль собрана — вверху большая пиксельная полоска её здоровья
 function drawConsoleBar() {
+  if (game.pass) return drawPassHint();
+  if (game.map.boiler || game.map.forest) return drawBoilerBar();
   if (!game.map.gb) return;
   const target = game.actors.find((actor) => actor.alive && actor.kind === "console");
   if (!target) return;
@@ -4477,7 +4579,7 @@ function drawShell(bullet) {
   ctx.beginPath();
   ctx.ellipse(bullet.x, bullet.y, 7 + (1 - height / 120) * 3, 4, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Салют (вагоны «Бубенца»): цветной шар с искрами вместо мины
+  // Салют (вагоны «Бубенчика»): цветной шар с искрами вместо мины
   if (bullet.firework) {
     const colors = ["#ff5a4f", "#ffd15f", "#7dffb0", "#69c5ff"];
     const color = colors[Math.floor(game.elapsed * 12) % colors.length];
@@ -4628,6 +4730,23 @@ function drawEffects() {
       ctx.beginPath();
       ctx.arc(effect.x, effect.y, effect.size * (1 - t * 0.85), 0, Math.PI * 2);
       ctx.stroke();
+    } else if (effect.type === "beam") {
+      // Луч телепортации: столб света с неба (вверх за край кадра), дрожит и сужается к концу
+      const width = effect.size * (0.55 + 0.45 * Math.sin(Math.min(1, (1 - t) * 4) * Math.PI / 2)) * (0.85 + 0.15 * Math.sin(game.elapsed * 40));
+      const top = effect.y - 2400;
+      const column = ctx.createLinearGradient(effect.x - width, 0, effect.x + width, 0);
+      column.addColorStop(0, "rgba(140,220,255,0)");
+      column.addColorStop(0.3, "rgba(160,230,255,.55)");
+      column.addColorStop(0.5, "rgba(255,255,255,.95)");
+      column.addColorStop(0.7, "rgba(160,230,255,.55)");
+      column.addColorStop(1, "rgba(140,220,255,0)");
+      ctx.globalAlpha = Math.min(1, t * 2.5);
+      ctx.fillStyle = column;
+      ctx.fillRect(effect.x - width, top, width * 2, effect.y - top);
+      ctx.fillStyle = "rgba(220,248,255,.6)";
+      ctx.beginPath();
+      ctx.ellipse(effect.x, effect.y, width * 1.3, width * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
     } else if (effect.type === "blast") {
       ctx.globalAlpha = t;
       toonCircle(effect.x, effect.y, effect.size * (1.2 - t * 0.5), t > 0.6 ? "#fff3c4" : "#ff9d38", 4);
@@ -4825,7 +4944,7 @@ function drawLowHealth() {
   ctx.fillRect(0, 0, viewW, viewH);
 }
 
-// --- Рождество: ночь, фонари, гирлянды, ёлки, снеговики, «Бубенец» ---
+// --- Рождество: ночь, фонари, гирлянды, ёлки, снеговики, «Бубенчик» ---
 // Огоньки (гирлянды, лампочки на ёлках, крыши изб) собираются за кадр в bulbs и рисуются после ночной тьмы,
 // поэтому горят ярко. Тьма — отдельный холст: залит тёмно-синим, а вокруг источников света вырезаны «дыры».
 const BULB_COLORS = ["#ff5d6c", "#ffd15f", "#6ee59f", "#69c5ff", "#d2a2ff"];
@@ -5278,7 +5397,7 @@ function drawRunners(length, width) {
   }
 }
 
-// «Бубенец»: красный бронированный паровоз на полозьях, золотой колокол, труба с дымом, фара.
+// «Бубенчик»: красный бронированный паровоз на полозьях, золотой колокол, труба с дымом, фара.
 function drawSleigh(actor) {
   const flashing = actor.hitFlash > 0;
   const angle = actor.trainAngle ?? Math.atan2(actor.aimY, actor.aimX);
@@ -5307,17 +5426,17 @@ function drawSleigh(actor) {
   }
   // Труба и колокол
   toonCircle(22, 0, 7, "#20242c", 2.5);
-  const swing = Math.sin(game.elapsed * (mode === "whistle" ? 14 : 6)) * 4;
+  const swing = Math.sin(game.elapsed * 6) * 4;
   toonCircle(-16, swing, 13, "#ffd15f", 3);
   toonCircle(-16, swing, 4, "#a8733c", 2);
   ctx.restore();
-  // Дым из трубы: гуще при гудке
-  const puffs = mode === "whistleCharge" || mode === "whistle" ? 5 : 2;
+  // Дым из трубы: гуще, когда уходит с кольца
+  const puffs = mode === "leave" ? 5 : 2;
   for (let index = 0; index < puffs; index += 1) {
     const t = (game.elapsed * 0.9 + index / puffs) % 1;
     const sx = actor.x + Math.cos(angle) * 22 - Math.cos(angle) * t * 60 + Math.sin(game.elapsed * 3 + index) * 6;
     const sy = actor.y + Math.sin(angle) * 22 - Math.sin(angle) * t * 60 - t * 30;
-    ctx.fillStyle = (mode === "whistleCharge" ? "rgba(255,120,120," : "rgba(230,236,245,") + (0.65 * (1 - t)) + ")";
+    ctx.fillStyle = "rgba(230,236,245," + (0.65 * (1 - t)) + ")";
     ctx.beginPath();
     ctx.arc(sx, sy, 8 + t * 14, 0, Math.PI * 2);
     ctx.fill();
@@ -5325,7 +5444,7 @@ function drawSleigh(actor) {
   bulbs.push({ x: actor.x + Math.cos(angle) * 38, y: actor.y + Math.sin(angle) * 38, color: "#fff3c4", a: 1, lamp: true });
 }
 
-// Вагон «Бубенца»: открытый короб с подарками и вращающейся пушкой.
+// Вагон «Бубенчика»: открытый короб с подарками и вращающейся пушкой.
 function drawWagon(actor) {
   const flashing = actor.hitFlash > 0;
   const angle = actor.trainAngle ?? 0;
@@ -5650,11 +5769,18 @@ function drawWorld(camera, shakeX, shakeY) {
   else drawGround();
   // Депо «Рождества» (js/depot.js): рельсы, поворотный круг, стрелки, рычаги, подсветка маршрута
   if (game.map.depot) drawDepotFloor(ctx, game.map.depot, game.puzzle, game.elapsed);
-  // Перевал «Рождества» (js/pass.js): ночное небо, горы, Звонец вдали, две колеи; сани «Снегирь» — под танками
+  // Тупик депо (сцена 4 «Рождества», js/boiler.js): пролом в крыше, рельс к разбитому упору, ворота
+  if (game.map.boiler) drawBoilerFloor(ctx, game.map.boiler, game.elapsed);
+  // Ночной лес (сцена 5 «Рождества», js/boiler.js): ночь и лунный свет на поляне
+  if (game.map.forest) {
+    drawForestFloor(ctx, game.map, game.map.forest);
+    drawCandles(ctx, game.map.forest.candles, game.puzzle, game.elapsed);
+  }
+  // Перевал «Рождества» (js/pass.js): ночное небо, горы, Звонец вдали, колея «Бубенчика» и колеи отряда; санки — под танками
   if (game.map.pass) {
     const passView = { x: camera.x, y: camera.y, width: camera.width, height: camera.height };
     drawPassBackdrop(ctx, game.map, passView, game.pass, game.elapsed);
-    drawSnegir(ctx, game.runner, game.map.pass.floorY - (game.pass ? game.pass.lift * LIFT_HEIGHT : 0), game.elapsed);
+    drawSleds(ctx, game.elapsed);
   }
   // Цех сборки вдали за стеклом (финал «Завода»: цех поршней, сборочные цеха) — дальний фон, порталы — поверх
   if (game.map.backdrop) drawFarProduction(ctx, game.map.backdrop, camera, factoryClock());
@@ -5738,7 +5864,27 @@ function drawWorld(camera, shakeX, shakeY) {
     drawPassFront(ctx, game.map, passView, game.pass, game.elapsed);
   }
   drawStrikeAim();
-  if (game.lasers.length) drawGornLasers(ctx, game.lasers, factoryClock());
+  if (game.lasers.length) {
+    // Пар котла «Рождества» (steam) — свои метки, остальное — лазеры «Горна»
+    // Шевелящиеся сугробы ночного леса (steam: "drift") — свои
+    const steam = game.lasers.filter((laser) => laser.steam === true);
+    const stirs = game.lasers.filter((laser) => laser.steam === "drift");
+    if (steam.length) drawSteamVents(ctx, steam, game.elapsed, 1.2);
+    if (stirs.length) drawDriftStirs(ctx, stirs, game.elapsed, 1.2);
+    if (steam.length + stirs.length < game.lasers.length) drawGornLasers(ctx, game.lasers.filter((laser) => !laser.steam), factoryClock());
+  }
+  if (game.map.boiler) {
+    // Тупик депо: снег в проломе крыши и гирлянды по стенам (горят game.puzzle[0] штук)
+    drawHoleSnow(ctx, game.map.boiler, game.elapsed, drawSnow);
+    drawBoilerGarlands(ctx, game.map.boiler, game.puzzle ? game.puzzle[0] : game.map.boiler.garlands.length, game.elapsed);
+  }
+  if (game.map.forest) {
+    // Ночной лес: снег и темнота к краям кадра
+    const view = { x: camera.x, y: camera.y, width: camera.width, height: camera.height };
+    drawSnow(ctx, view, game.elapsed, 0, 0.7, 70);
+    drawForestNight(ctx, view);
+    drawBlizzard(ctx, view, game, game.elapsed);
+  }
   if (game.scrollX != null) {
     // Фаза 3 финала «Завода» — огромная волна, иначе завеса сбоя
     if (game.map.fall && game.map.fall.wave) drawBigWave(ctx, scrollLine(), camera, factoryClock());
@@ -5863,7 +6009,7 @@ export function updateTankVisuals(dt) {
     const dx = actor.x - actor.renderX;
     const dy = actor.y - actor.renderY;
     const moved = Math.hypot(dx, dy);
-    // Сани «Бубенца» и вагоны смотрят по ходу пути
+    // Сани «Бубенчика» и вагоны смотрят по ходу пути
     if ((actor.kind === "sleigh" || actor.kind === "wagon") && moved > 0.05 && moved < 80) actor.trainAngle = Math.atan2(dy, dx);
     actor.renderX = actor.x;
     actor.renderY = actor.y;
