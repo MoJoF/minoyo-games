@@ -812,6 +812,31 @@ export function updateLogJams() {
   if (game.avalanches.length) updateAvalanches();
 }
 
+// Стальной заслон (UPDATE.md, K2, «Заводоуправление»): Кронверк опускает его на въезд во двор. Препятствие
+// shutter — временное (temp: у гостя из снимка lj), пули не пропускает и не ломается — смять его может только
+// таран врага с разгона (factory-foes.js: таран оглушён надолго). Кто стоял под заслоном — выталкивает в сторону
+export const SHUTTER = { drop: 0.5, ramStun: 5 };
+export function dropShutter({ id, x, y, w, h }) {
+  const shutter = { kind: "shutter", temp: true, id: "shutter-" + id, x, y, w, h, dx: 0, dy: 0, rolledAt: game.elapsed, until: Infinity };
+  clearStrip(shutter, w >= h, 0, null, null);
+  game.obstacles.push(shutter);
+  game.obstacleVersion += 1;
+  shakeScreen(5, { x: x + w / 2, y: y + h / 2 });
+  playSound("shutterDrop", { x: x + w / 2, y: y + h / 2 });
+}
+
+// Таран с разгона врезался в заслон — заслон смят (обломки — искры), событие миссии shutterBroken
+export function breakShutter(shutter) {
+  removeObstacle(shutter);
+  const cx = shutter.x + shutter.w / 2;
+  const cy = shutter.y + shutter.h / 2;
+  for (let index = 0; index < 4; index += 1) sparks(cx, shutter.y + shutter.h * (index + 0.5) / 4, "#c9ced6", 10, 260);
+  sparks(cx, cy, "#ffd36b", 18, 300);
+  shakeScreen(10, { x: cx, y: cy });
+  playSound("shutterBreak", { x: cx, y: cy });
+  if (game.mission) game.mission.events.add("shutterBroken");
+}
+
 // Всех, кто попал в прямоугольник (брёвна, поезд), — к ближнему длинному краю; врагам ещё и урон
 function clearStrip(rect, alongX, damage, owner, push) {
   const cx = rect.x + rect.w / 2;

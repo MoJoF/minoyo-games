@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { FIREWORK_COLORS, createPickups, damageActor, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
+import { FIREWORK_COLORS, createPickups, damageActor, dropShutter, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -839,7 +839,12 @@ function updateWaves(dt, mission) {
 //          на льду) проваливается в полынью и тонет без взрыва (I2); from/text — реплика в этот момент;
 //          { aurora: { time, calm } } — северное сияние time секунд (I3); calm — столько секунд новые волны ждут;
 //          { lights: { x, y, r, garlands } } — в погашенном городе (map.darkTown) загораются фонари и окна волной от
-//          x, y в радиусе r (без r — везде); garlands — и гирлянды (S1–S2: «Сочельник»).
+//          x, y в радиусе r (без r — везде); garlands — и гирлянды (S1–S2: «Сочельник»);
+//          { shutter: { id, x, y, w, h } } — Кронверк опускает стальной заслон (K2: «Заводоуправление»,
+//          dropShutter в js/combat.js); таран, врезавшись, сминает его (событие shutterBroken);
+//          { steam: { x, y } } — клуб пара и дыма с шипением (O3: насос оживает с деталью);
+//          { oasis: { x, y, r } } — оазис оживает на ступень: в круге r у воды буря не мешает видеть, растёт зелень,
+//          насос бьёт фонтаном (O1–O2: «Оазис», game.oasis, stormHere в js/terrain.js).
 function runWaveFx(wave, mission) {
   if (wave.emit) mission.events.add(wave.emit);
   for (const fx of wave.fx || []) {
@@ -869,6 +874,24 @@ function runWaveFx(wave, mission) {
     }
     // Ёлка зажигается (Y3, победа на «Ярмарке»): гирлянда горит в полную силу, свет над площадью шире (render.js).
     // Гостю — событием treeLit (netplay.js)
+    // Заслон Кронверка (K2): стальная штора падает на въезд — смять её может только таран
+    if (fx.shutter) dropShutter(fx.shutter);
+    // Пар (O3): насос «чихает» паром и дымом — деталь встала на место
+    if (fx.steam) {
+      const { x, y } = fx.steam;
+      sparks(x, y, "#f2f4f6", 26, 220);
+      sparks(x, y, "#5b5f66", 10, 160);
+      playSound("steamHiss", { x, y });
+      shakeScreen(3, { x, y });
+    }
+    // Оазис оживает (O1–O2): ступень за ступенью — шире круг, где буря не мешает видеть, гуще зелень, выше фонтан
+    if (fx.oasis) {
+      const { x, y, r } = fx.oasis;
+      const before = game.oasis;
+      game.oasis = { x, y, r, stage: before ? before.stage + 1 : 1, at: game.elapsed, from: before ? before.r : 0 };
+      playSound("oasisWater", { x, y });
+      sparks(x, y - 150, "#8fd8ff", 24, 260);
+    }
     // Огни Звонца (S1–S2, «Сочельник», карта darkTown): Тихон зажигает фонари и окна волной от x, y в радиусе r
     // (без r — весь город); garlands — и гирлянды (победа). game.townLights, рисует render.js; звон — у отряда
     if (fx.lights) {
@@ -2544,6 +2567,8 @@ const OBJECTIVES = {
     mission.objectiveActor = depot;
     return {
       update() {
+        // Сколько удержали, 0…1 — по нему в заводоуправлении загорается свет в окнах (K1; у гостя — снимок hp)
+        game.holdProgress = Math.min(1, mission.time / spec.duration);
         if (mission.time >= spec.duration) {
           this.done = true;
           completeMission(spec.victory || TEXT.campaign["update.update#10"]);

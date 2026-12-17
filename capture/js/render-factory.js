@@ -4,6 +4,7 @@ import { TOON_OUTLINE } from "./config.js";
 import { BELT_DIRECTIONS, BELT_SPEED } from "./terrain.js";
 import { pressPhase } from "./factory.js";
 import { hangY, railHooks } from "./hooks.js";
+import { game } from "./state.js";
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath();
@@ -477,11 +478,18 @@ export function drawOffice(g, actor) {
     g.lineTo(x + w - 8, oy);
   }
   g.stroke();
-  // Окна кабинетов
-  for (let ox = x + 16; ox < x + w - 22; ox += 26) {
-    toonBox(g, ox, y + 14, 14, 10, 2, "#ffd77a", 2);
-    toonBox(g, ox, y + h - 26, 14, 10, 2, "#ffd77a", 2);
-  }
+  // Окна кабинетов. Пока Кронверк качает планы (K1, game.holdProgress), свет загорается по этажам: сначала нижний ряд
+  // слева направо, потом верхний; только что зажжённое окно вспыхивает белым
+  const columns = [];
+  for (let ox = x + 16; ox < x + w - 22; ox += 26) columns.push(ox);
+  const count = columns.length * 2;
+  const lit = (game.holdProgress || 0) * count;
+  [y + h - 26, y + 14].forEach((wy, row) => columns.forEach((ox, column) => {
+    const index = row * columns.length + column;
+    const level = Math.max(0, Math.min(1, lit - index));
+    const fill = level >= 1 ? "#ffd77a" : level > 0.85 ? "#fff6d8" : level > 0 ? "#8a7a52" : "#3c4650";
+    toonBox(g, ox, wy, 14, 10, 2, fill, 2);
+  }));
   // Часы и антенна
   g.fillStyle = "#f4efe2";
   g.beginPath();

@@ -11,6 +11,7 @@ import { menderPatients } from "./combat.js";
 import { inSideView, sideSteer } from "./side.js";
 import { orderGoal } from "./orders.js";
 import { delveGoal, travelShortcut } from "./caves.js";
+import { stormHere } from "./terrain.js";
 
 // На какой дистанции бот держится от цели. Миномёту нужна дистанция больше мёртвой зоны (140).
 const PREFERRED_RANGE = {
@@ -52,7 +53,9 @@ export const BLIND_SIGHT = 150; // турель в метели с blind (V2, «
 function pickEnemy(actor, range, overWalls = false) {
   let best = null;
   let bestScore = Infinity;
-  if (game.storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - game.storm) * 400);
+  // У воды оазиса (O2) пыль прибита — там буря не мешает видеть (stormHere)
+  const storm = stormHere(actor.x, actor.y);
+  if (storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - storm) * 400);
   // Метель с метеостанции (V2): турели врага ослепли — видят только вплотную
   if (game.storm > 0.4 && actor.kind === "turret" && game.mission && game.mission.stormBlind) range = Math.min(range, BLIND_SIGHT);
   // Ночью (мир «Рождество», «Зимовье») враги не видят дальше света фар

@@ -621,6 +621,26 @@ const SOUNDS = {
     }
     tone(out, { type: "sine", from: jitter(140, 0.1), to: 80, duration: 0.25, volume: 0.06 });
   },
+  // Заслон Кронверка падает (K2): лязг цепи и тяжёлый удар
+  shutterDrop(out) {
+    for (let index = 0; index < 6; index += 1) {
+      noise(out, { duration: 0.05, volume: 0.22, filter: "bandpass", from: jitter(2600, 0.2), q: 5, delay: index * 0.06 });
+    }
+    noise(out, { duration: 0.5, volume: 0.6, from: 900, to: 80, attack: 0.005, delay: 0.38 });
+    tone(out, { type: "sine", from: 110, to: 40, duration: 0.5, volume: 0.5, delay: 0.38 });
+  },
+  // Таран смял заслон (K2): скрежет металла и удар
+  shutterBreak(out) {
+    noise(out, { duration: 0.8, volume: 0.6, filter: "bandpass", from: 1800, to: 500, q: 1.5, attack: 0.005 });
+    tone(out, { type: "sawtooth", from: 320, to: 90, duration: 0.6, volume: 0.12 });
+    noise(out, { duration: 0.6, volume: 0.55, from: 1200, to: 60, attack: 0.004 });
+  },
+  // Оазис ожил на ступень (O1): плеск воды и светлый перелив
+  oasisWater(out) {
+    noise(out, { duration: 0.9, volume: 0.3, filter: "bandpass", from: 900, to: 2400, q: 0.9, attack: 0.08 });
+    [523, 659, 784, 1047].forEach((frequency, index) =>
+      tone(out, { type: "sine", from: frequency, to: frequency * 1.01, duration: 0.5, volume: 0.07, delay: 0.1 + index * 0.09 }));
+  },
   // Лавина с козырька (V1, «Перевал»): хлопок, долгий нарастающий гул и шорох снега
   avalanche(out) {
     noise(out, { duration: 0.18, volume: 0.45, filter: "bandpass", from: 1600, q: 1.5 });

@@ -44,6 +44,8 @@ export const game = {
   trains: [], // поезда (UPDATE.md, P1): [{ x, front, speed, cars, carLength, at, crossing }] — едут с севера на юг
   iceFx: [], // «Ледяное озеро» (I1–I2): [{ kind: "crack", x, y, x2, y2, at } | { kind: "hole", x, y, r, at, sinkId }]
   aurora: null, // северное сияние (I3): { at, time }
+  holdProgress: 0, // оборона: сколько удержали, 0…1 (K1: свет в окнах заводоуправления)
+  oasis: null, // оазис (O1–O2): { x, y, r, stage, at } — у воды буря слабее, вокруг растёт зелень, насос бьёт фонтаном
   townLights: [], // огни Звонца (S1): [{ x, y, r, garlands, at }] — от точки волной загораются фонари, окна, гирлянды
   avalanches: [], // лавины «Перевала» (V1): [{ id козырька, at, cx, y0, w0, y2, w2, pile }] — полоса схода и сугроб после
   deer: [], // олени («Санный путь», C2): стада [{ id, x0, y0, x1, y1, at, time, count }] — бегут через дорогу, не мешают
@@ -142,6 +144,8 @@ export function resetGameState() {
     aurora: null,
     avalanches: [],
     townLights: [],
+    oasis: null,
+    holdProgress: 0,
     pass: null,
     puzzle: null,
     gbSpin: false,

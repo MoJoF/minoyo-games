@@ -13,7 +13,7 @@ import {
   drawPresses, drawSlagBlob, drawWorkshop, floorFall, paintConcrete
 } from "./render-factory.js";
 import { PAD_RADIUS } from "./teleports.js";
-import { AVALANCHE_SETTLE, HILL_TOP, surfaceAt } from "./terrain.js";
+import { AVALANCHE_SETTLE, HILL_TOP, OASIS_EDGE, stormHere, surfaceAt } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
 import { drawGbWorld, GB_SHADES } from "./render-gb.js";
 import { drawBigWave, drawFallBackdrop, drawFallPortal, drawHoverRings, drawMixedWalls, drawPipeFall } from "./render-fall.js";
@@ -2687,6 +2687,10 @@ function drawWalls(camera) {
       drawLogJam(obstacle);
       continue;
     }
+    if (obstacle.kind === "shutter") {
+      drawShutter(obstacle);
+      continue;
+    }
     if (obstacle.kind === "cornice") {
       drawBreakable(obstacle, drawCornice);
       continue;
@@ -4301,6 +4305,58 @@ function sinkHole(actor) {
   return null;
 }
 
+// Стальной заслон Кронверка (K2): рифлёная штора с жёлто-чёрными полосами по краям; падает за SHUTTER.drop с
+function drawShutter(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const tall = h >= w;
+  const drop = Math.min(1, (game.elapsed - (obstacle.rolledAt ?? -10)) / 0.5);
+  const span = (tall ? h : w) * (1 - (1 - drop) ** 3);
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  ctx.fillRect(x + 5, y + 7, tall ? w : span, tall ? span : h);
+  const bw = tall ? w : span;
+  const bh = tall ? span : h;
+  toonRect(x, y, bw, bh, 3, "#8d96a3", 3);
+  ctx.beginPath();
+  ctx.rect(x, y, bw, bh);
+  ctx.clip();
+  // Рифление поперёк
+  ctx.strokeStyle = "rgba(40,48,58,.45)";
+  ctx.lineWidth = 2;
+  for (let offset = 8; offset < (tall ? bh : bw); offset += 9) {
+    ctx.beginPath();
+    if (tall) {
+      ctx.moveTo(x, y + offset);
+      ctx.lineTo(x + w, y + offset);
+    } else {
+      ctx.moveTo(x + offset, y);
+      ctx.lineTo(x + offset, y + h);
+    }
+    ctx.stroke();
+  }
+  // Полосы опасности на торцах
+  for (const end of [0, 1]) {
+    const ex = tall ? x : x + (end ? bw - 14 : 0);
+    const ey = tall ? y + (end ? bh - 14 : 0) : y;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ex, ey, tall ? w : 14, tall ? 14 : h);
+    ctx.clip();
+    for (let k = -2; k < 6; k += 1) {
+      ctx.fillStyle = k % 2 ? "#1d2128" : "#ffcf3a";
+      ctx.beginPath();
+      ctx.moveTo(ex + k * 8, ey);
+      ctx.lineTo(ex + k * 8 + 8, ey);
+      ctx.lineTo(ex + k * 8 - 6, ey + 14 + w);
+      ctx.lineTo(ex + k * 8 - 14, ey + 14 + w);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 // Снежный козырёк над обрывом (V1, «Перевал»): нависший пласт снега с сосульками; с него сыплется снежок.
 // Подбитый — трещина поперёк и снег сыплется гуще
 function drawCornice(obstacle) {
@@ -4468,6 +4524,115 @@ function drawAvalancheFront() {
       blob(ctx, cx + wobble * 2, cy - r * 0.8 - rise * 1.5, r * 1.6, r * 1.1, 0, "#ffffff");
     }
   }
+  ctx.restore();
+}
+
+// Оазис (O1): радиус круга растёт за 2 с от прежнего; зелень вокруг пруда, влажный песок по краю круга
+function oasisRadius(oasis) {
+  const t = Math.min(1, (game.elapsed - oasis.at) / 2);
+  return oasis.from + (oasis.r - oasis.from) * (1 - (1 - t) ** 2);
+}
+
+function drawOasisGround() {
+  const oasis = game.oasis;
+  const r = oasisRadius(oasis);
+  ctx.save();
+  // Влажный песок: тёмное кольцо по краю круга — граница, где буря стихает
+  const ring = ctx.createRadialGradient(oasis.x, oasis.y, Math.max(0, r - OASIS_EDGE), oasis.x, oasis.y, r);
+  ring.addColorStop(0, "rgba(120,86,48,0)");
+  ring.addColorStop(0.75, "rgba(120,86,48,.16)");
+  ring.addColorStop(1, "rgba(120,86,48,0)");
+  ctx.fillStyle = ring;
+  ctx.beginPath();
+  ctx.arc(oasis.x, oasis.y, r, 0, Math.PI * 2);
+  ctx.fill();
+  // Зелень: пучки травы, гуще у воды, с каждой ступенью — дальше; на воде пруда — нет
+  const random = seeded(oasis.x, oasis.y);
+  const reach = r * 0.85;
+  const pond = (game.map.rivers || [])[0];
+  const onWater = (x, y) => pond && pond.path.some((a, index) => {
+    const b = pond.path[index + 1];
+    if (!b) return false;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - a.x - dx * t, y - a.y - dy * t) < pond.width / 2 + 6;
+  });
+  for (let index = 0; index < 240; index += 1) {
+    const angle = random() * Math.PI * 2;
+    const distance = Math.sqrt(random()) * 640;
+    const size = 8 + random() * 12;
+    const tone = random();
+    if (distance > reach) continue;
+    const grow = Math.min(1, (reach - distance) / 60);
+    const gx = oasis.x + Math.cos(angle) * distance;
+    const gy = oasis.y + Math.sin(angle) * distance * 0.8;
+    if (onWater(gx, gy)) continue;
+    const color = tone < 0.4 ? "#5e9a3e" : tone < 0.75 ? "#77b34a" : "#9acb58";
+    blob(ctx, gx + 2, gy + 3, size * grow, size * 0.6 * grow, 0, "rgba(60,80,30,.25)");
+    blob(ctx, gx, gy, size * grow, size * 0.65 * grow, tone * 3, color);
+    if (tone > 0.85 && grow >= 1) {
+      // Цветок
+      ctx.fillStyle = tone > 0.93 ? "#ffd15f" : "#ff8fa8";
+      ctx.beginPath();
+      ctx.arc(gx + 2, gy - 2, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Блики на воде пруда
+  if (pond) {
+    for (let index = 0; index < 10 + oasis.stage * 6; index += 1) {
+      const t = (index * 0.618) % 1;
+      const segment = Math.min(pond.path.length - 2, Math.floor(t * (pond.path.length - 1)));
+      const a = pond.path[segment];
+      const b = pond.path[segment + 1];
+      const local = t * (pond.path.length - 1) - segment;
+      const across = ((index * 0.37) % 1 - 0.5) * pond.width * 0.6;
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const sx = a.x + (b.x - a.x) * local - (b.y - a.y) / length * across;
+      const sy = a.y + (b.y - a.y) * local + (b.x - a.x) / length * across;
+      const twinkle = Math.max(0, Math.sin(game.elapsed * 3 + index * 1.9));
+      if (twinkle < 0.3) continue;
+      ctx.fillStyle = "rgba(255,255,255," + (0.85 * twinkle) + ")";
+      ctx.beginPath();
+      ctx.moveTo(sx - 6 * twinkle, sy);
+      ctx.lineTo(sx, sy - 2);
+      ctx.lineTo(sx + 6 * twinkle, sy);
+      ctx.lineTo(sx, sy + 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// Фонтан из трубы насоса (O1): брызги дугами, выше с каждой ступенью; рисуется поверх танков
+function drawOasisFountain() {
+  const oasis = game.oasis;
+  const pump = game.actors.find((actor) => actor.kind === "depot" && actor.alive && depotStyle(actor) === "pump");
+  if (!pump) return;
+  const top = pump.y - pump.height / 2 - 70;
+  const height = 40 + oasis.stage * 26;
+  const count = 16 + oasis.stage * 8;
+  ctx.save();
+  for (let index = 0; index < count; index += 1) {
+    const life = (game.elapsed * 0.8 + index / count) % 1;
+    const side = index % 2 ? 1 : -1;
+    const spread = (14 + (index * 7) % 26) * side;
+    const x = pump.x + spread * life * 2;
+    const y = top - height * 4 * life * (1 - life) + life * 40;
+    ctx.globalAlpha = 0.9 * (1 - life * 0.5);
+    ctx.fillStyle = TOON_OUTLINE;
+    ctx.beginPath();
+    ctx.arc(x, y, 5 - life * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = index % 3 ? "#7fd0ff" : "#e6f7ff";
+    ctx.beginPath();
+    ctx.arc(x, y, 3.6 - life * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 0.7;
+  blob(ctx, pump.x, top, 9, 5, 0, "#cdeeff");
   ctx.restore();
 }
 
@@ -5581,7 +5746,7 @@ function drawMinimap(camera) {
     dot(position.x, position.y, 4.5, game.teams[flag.team].palette.flag);
   }
   // В буре враги на мини-карте видны только рядом — или возле «Сыча» отряда
-  const stormSight = game.storm > 0.4 ? 420 : Infinity;
+  const stormSight = stormHere(game.player.x, game.player.y) > 0.4 ? 420 : Infinity;
   const scouted = scoutedBy(game.player.team);
   // Награда «Разведданные» (доп. задание кампании): все враги на мини-карте до конца миссии — и в буре, и в дыму
   const intel = Boolean(game.mission && game.mission.intel);
@@ -6013,15 +6178,20 @@ function drawScoutMarks(camera) {
 
 // Песчаная буря: рыжая мгла, чистый круг вокруг своего танка и летящий песок.
 function drawStorm(camera) {
-  const storm = game.storm || 0;
-  if (storm <= 0.01) return;
+  if ((game.storm || 0) <= 0.01) return;
   // Несколько своих у экрана — круг вокруг середины, шире на их разброс.
   const box = framedBox() || { x: camera.x + camera.width / 2, y: camera.y + camera.height / 2, width: 0, height: 0 };
+  // У воды оазиса (O2) — ясный круг вокруг пруда, а буря стоит стеной по его краю
+  const full = game.storm;
+  const calm = game.oasis && stormHere(box.x, box.y) < full;
+  const storm = calm ? full : stormHere(box.x, box.y);
+  if (storm <= 0.01) return;
   const spread = Math.hypot(box.width, box.height) / 2;
-  const px = (box.x - camera.x) * camera.zoom;
-  const py = (box.y - camera.y) * camera.zoom;
-  const inner = (250 + spread) * camera.zoom;
-  const outer = (560 - storm * 120 + spread) * camera.zoom;
+  const center = calm ? game.oasis : box;
+  const px = (center.x - camera.x) * camera.zoom;
+  const py = (center.y - camera.y) * camera.zoom;
+  const inner = (calm ? Math.max(0, oasisRadius(game.oasis) - OASIS_EDGE) : 250 + spread) * camera.zoom;
+  const outer = (calm ? oasisRadius(game.oasis) + 40 : 560 - storm * 120 + spread) * camera.zoom;
   const gradient = ctx.createRadialGradient(px, py, inner, px, py, outer);
   // Зимой — белая метель со снежинками, в пустыне — рыжая мгла с песком
   const snow = game.map.theme.style === "winter";
@@ -6986,6 +7156,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.map.sleighs) drawSleighTrail();
   if (game.iceFx.length) drawIceFx();
   if (game.avalanches.length) drawAvalancheGround();
+  if (game.oasis) drawOasisGround();
   // Депо «Рождества» (js/depot.js): рельсы, поворотный круг, стрелки, рычаги, подсветка маршрута
   if (game.map.depot) drawDepotFloor(ctx, game.map.depot, game.puzzle, game.elapsed);
   // Тупик депо (сцена 4 «Рождества», js/boiler.js): пролом в крыше, рельс к разбитому упору, ворота
@@ -7081,6 +7252,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.trains.length) drawTrains();
   if (game.deer.length) drawDeer();
   if (game.avalanches.length) drawAvalancheFront();
+  if (game.oasis) drawOasisFountain();
   if (game.fires.length) drawFires();
   drawSmoke();
   if (!hideUnits) for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);

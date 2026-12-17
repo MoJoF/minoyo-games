@@ -200,6 +200,8 @@ export function updateSideQuests(mission, api, dt = 0) {
         pickupBurst(item.x, item.y, SIDE_COLOR);
         playSound("pickup", item);
         const left = quest.items.filter((other) => !other.taken).length;
+        // emitEach — событие миссии на каждую вещь: «part:1», «part:2»… (O3, «Оазис»: насос оживает с каждой деталью)
+        if (spec.emitEach) mission.events.add(spec.emitEach + ":" + (quest.items.length - left));
         if (left > 0) announce(TEXT.sidequests["updateSideQuests.2"](spec.itemLabel || TEXT.sidequests["updateSideQuests.1#2"], quest.items.length - left, quest.items.length), finder);
       }
       if (quest.items.every((item) => item.taken)) completeSide(mission, quest);

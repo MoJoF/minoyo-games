@@ -6,8 +6,8 @@
 // Считает всё хост; гостю уходят значок (поле состава badge) и полоса разгона (холодный снимок rams).
 import { game } from "./state.js";
 import { updateBot } from "./ai.js";
-import { hasLineOfFire, moveBody } from "./world.js";
-import { damageActor } from "./combat.js";
+import { findPath, hasLineOfFire, moveBody } from "./world.js";
+import { SHUTTER, breakShutter, damageActor } from "./combat.js";
 import { floatText, healBeam, shakeScreen, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
 import { TEXT } from "./texts.js";
@@ -15,7 +15,8 @@ import { TEXT } from "./texts.js";
 export const MEND = { every: 1.5, reach: 260, share: 0.1, min: 0.6, max: 2.5, color: "#ffb347" };
 export const RAM = {
   near: 150, far: 420, aim: 0.9, charge: 0.8, speed: 520, damage: 2, knockback: 90,
-  stunWall: 1.6, stunMiss: 0.6, cooldown: 4.5, wallScale: 1.5
+  stunWall: 1.6, stunMiss: 0.6, cooldown: 4.5, wallScale: 1.5,
+  shutterReach: 1500 // с какого расстояния таран идёт на заслон Кронверка (K2), а не в объезд
 };
 
 // --- Ремонтник ---
@@ -90,6 +91,44 @@ function stop(actor) {
   controls.fire = false;
 }
 
+// Заслон Кронверка (K2): таран, который подошёл к нему снаружи (заводоуправление по ту сторону), не объезжает
+// заслон, а едет на рубеж разгона напротив и бьёт в него. Возвращает { goal } — куда ехать, или { aim } — пора бить
+function shutterPlan(actor) {
+  const depot = game.actors.find((other) => other.alive && other.kind === "depot");
+  if (!depot) return null;
+  for (const obstacle of game.obstacles) {
+    if (obstacle.kind !== "shutter") continue;
+    const tall = obstacle.h >= obstacle.w;
+    const cx = obstacle.x + obstacle.w / 2;
+    const cy = obstacle.y + obstacle.h / 2;
+    const across = tall ? actor.x - cx : actor.y - cy;
+    const along = tall ? actor.y - cy : actor.x - cx;
+    const side = Math.sign(across);
+    if (side === Math.sign(tall ? depot.x - cx : depot.y - cy) || Math.hypot(across, along) > RAM.shutterReach) continue;
+    if (Math.abs(along) < (tall ? obstacle.h : obstacle.w) / 2 - 30 && Math.abs(across) > 40 && Math.abs(across) < RAM.far - 20) {
+      return { aim: tall ? { x: -side, y: 0 } : { x: 0, y: -side } };
+    }
+    const back = RAM.far / 2 + 40;
+    return { goal: tall ? { x: cx + side * back, y: cy } : { x: cx, y: cy + side * back } };
+  }
+  return null;
+}
+
+// Дорога к рубежу разгона: свой путь (не путь бота — тот ведёт в обход заслона), пересчёт раз в полсекунды
+function driveTo(actor, goal, dt) {
+  actor.shutterPathTimer = (actor.shutterPathTimer || 0) - dt;
+  if (actor.shutterPathTimer <= 0) {
+    actor.shutterPath = findPath(actor.x, actor.y, goal.x, goal.y, actor.radius);
+    actor.shutterPathTimer = 0.5;
+  }
+  const path = actor.shutterPath || [];
+  while (path.length && Math.hypot(path[0].x - actor.x, path[0].y - actor.y) < 20) path.shift();
+  const point = path.length ? path[0] : goal;
+  const distance = Math.hypot(point.x - actor.x, point.y - actor.y) || 1;
+  actor.controls.moveX = (point.x - actor.x) / distance;
+  actor.controls.moveY = (point.y - actor.y) / distance;
+}
+
 function rammerController(actor, dt) {
   const ram = actor.ram;
   if (!actor.alive) {
@@ -101,6 +140,19 @@ function rammerController(actor, dt) {
   ram.cooldown -= dt;
   if (ram.mode === "drive") {
     updateBot(actor, dt);
+    const plan = shutterPlan(actor);
+    if (plan && plan.goal) {
+      driveTo(actor, plan.goal, dt);
+      return;
+    }
+    if (plan && ram.cooldown <= 0) {
+      ram.mode = "aim";
+      ram.timer = RAM.aim;
+      actor.ramAim = { ...plan.aim, charging: false };
+      playSound("anchorDown", actor);
+      return;
+    }
+    if (plan) return;
     const target = actor.ai.shootTarget;
     if (!target || target.gadget || ram.cooldown > 0 || target.kind === "drone") return;
     const distance = Math.hypot(target.x - actor.x, target.y - actor.y);
@@ -152,7 +204,15 @@ function rammerController(actor, dt) {
       ram.timer = wall ? RAM.stunWall : RAM.stunMiss;
       actor.ramAim = null;
       if (wall) {
-        // Врезался: оглушён и уязвим — момент бить
+        // Врезался: оглушён и уязвим — момент бить. В заслон Кронверка (K2) — смял его, но оглушён дольше
+        const tipX = actor.x + aim.x * (actor.radius + 14);
+        const tipY = actor.y + aim.y * (actor.radius + 14);
+        const shutter = game.obstacles.find((obstacle) => obstacle.kind === "shutter" &&
+          tipX > obstacle.x - 10 && tipX < obstacle.x + obstacle.w + 10 && tipY > obstacle.y - 10 && tipY < obstacle.y + obstacle.h + 10);
+        if (shutter) {
+          breakShutter(shutter);
+          ram.timer = SHUTTER.ramStun;
+        }
         actor.damageScale = RAM.wallScale;
         sparks(actor.x + aim.x * actor.radius, actor.y + aim.y * actor.radius, "#ffd36b", 14, 260);
         shakeScreen(8, actor);

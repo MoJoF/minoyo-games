@@ -1321,7 +1321,15 @@ const oasis = {
     { at: 145, from: CAST.gaika, text: TEXT["desert-3"]["waves[7].text"], enemies: [
       e("heavy", 1700, 90, "siege"), e("torcher", 1640, 160, "siege"), e("trooper", 80, 1700, "siege"), e("scout", 3320, 1500, "siege"),
       e("heavy", 3240, 1550, "siege"), e("mortar", 1500, 2700, "siege"), e("trooper", 1560, 2700, "siege")
-    ] }
+    ] },
+    // O1–O2: оазис оживает перед каждой бурей (бури — на 38, 100 и 162 с): круг, где буря не мешает видеть, шире
+    { at: 33, from: CAST.gaika, text: TEXT["desert-3"]["oasis1.text"], enemies: [], fx: [{ oasis: { x: 1700, y: 1480, r: 340 } }] },
+    { at: 92, from: CAST.soyka, text: TEXT["desert-3"]["oasis2.text"], enemies: [], fx: [{ oasis: { x: 1700, y: 1480, r: 460 } }] },
+    { at: 154, from: CAST.gaika, text: TEXT["desert-3"]["oasis3.text"], enemies: [], fx: [{ oasis: { x: 1700, y: 1480, r: 580 } }] },
+    // O3: каждая деталь из доп. задания — насос чихает паром (первая — с репликой Гайки)
+    { on: "part:1", delay: 0.5, from: CAST.gaika, text: TEXT["desert-3"]["part.text"], enemies: [], fx: [{ steam: { x: 1700, y: 1490 } }] },
+    { on: "part:2", delay: 0.5, enemies: [], fx: [{ steam: { x: 1700, y: 1490 } }] },
+    { on: "part:3", delay: 0.5, enemies: [], fx: [{ steam: { x: 1700, y: 1490 } }] }
   ]
 };
 
@@ -2114,7 +2122,10 @@ const adminBuilding = {
     { at: 125, enemies: [e("heavy", 1800, 150, "siege"), e("tesla", 1700, 200, "siege"), e("shotgun", 250, 2700, "siege")] },
     { at: 150, from: CAST.bor, text: TEXT["factory-2"]["waves[9].text"], enemies: [
       e("heavy", 3450, 1500, "siege"), e("gunner", 1800, 150, "siege"), e("torcher", 150, 2700, "siege"), e("mortar", 3300, 2700, "siege")
-    ] }
+    ] },
+    // K2: Кронверк опускает заслон на восточный въезд двора — таран с разгона сминает его и стоит оглушённый 5 с
+    { at: 138, from: CAST.kronverk, text: TEXT["factory-2"]["shutter.text"], enemies: [], fx: [{ shutter: { id: "east", x: 2122, y: 1410, w: 32, h: 190 } }] },
+    { on: "shutterBroken", delay: 0.4, from: CAST.kronverk, text: TEXT["factory-2"]["shutterBroken.text"], enemies: [] }
   ]
 };
 
@@ -3311,7 +3322,7 @@ const SIDE_QUESTS = {
       hint: { at: 25, from: CAST.soyka, text: TEXT["desert-3"]["side.cache.hint.text"] },
       guards: [e("trooper", 2880, 1080), e("trooper", 3120, 1080)] },
     { id: "parts", type: "collect", title: TEXT["desert-3"]["side.parts.title"], done: TEXT["desert-3"]["side.parts.done"], item: "parts", itemLabel: TEXT["desert-3"]["side.parts.itemLabel"],
-      x: 450, y: 1100, items: [p(450, 1100), p(1150, 2650), p(3100, 2000)], reward: "regen",
+      x: 450, y: 1100, items: [p(450, 1100), p(1150, 2650), p(3100, 2000)], reward: "regen", emitEach: "part",
       hint: { at: 50, from: CAST.gaika, text: TEXT["desert-3"]["side.parts.hint.text"] } }
   ],
   "desert-4": [

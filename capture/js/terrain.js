@@ -73,6 +73,17 @@ function surfaceGrid(map) {
   return cacheGrid;
 }
 
+// Оазис (O2, «Оазис»): у воды пыль прибита — в буре вокруг насоса видно как в ясную погоду.
+// game.oasis { x, y, r, stage, at }: внутри r − OASIS_EDGE буря не мешает, к краю r — снова в силе
+export const OASIS_EDGE = 120;
+export function stormHere(x, y) {
+  const storm = game.storm || 0;
+  const oasis = game.oasis;
+  if (!storm || !oasis) return storm;
+  const calm = Math.max(0, Math.min(1, (oasis.r - Math.hypot(x - oasis.x, y - oasis.y)) / OASIS_EDGE));
+  return storm * (1 - calm);
+}
+
 // Сугроб после лавины (V1, game.avalanches): ложится к концу схода, лежит до конца боя — и на дороге тоже
 export const AVALANCHE_SETTLE = 0.9;
 function inAvalanchePile(x, y) {
