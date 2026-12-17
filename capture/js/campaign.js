@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { FIREWORK_COLORS, createPickups, damageActor, fuelBlast, spawnBullet, spawnShell, startTrain } from "./combat.js";
+import { FIREWORK_COLORS, createPickups, damageActor, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -785,6 +785,8 @@ function updateWaves(dt, mission) {
     if (wave.every && mission.objective.done) continue;
     // Начатый отсчёт задержки идёт до конца, даже если игрок уже уехал из участка (UPDATE.md, U4:
     // проскочил Берёзовку быстрее 5 с — подмога всё равно выходит, иначе последняя волна заставы не начиналась)
+    // Передышка (I3, северное сияние): волны с врагами ждут, пока она не кончится
+    if (mission.calmUntil && mission.time < mission.calmUntil && wave.enemies.length && !wave.started) continue;
     const counting = wave.delay && !wave.started && wave.delayLeft != null;
     if (!counting && !waveReady(wave, mission)) continue;
     if (wave.delay && !wave.started) {
@@ -825,7 +827,11 @@ function updateWaves(dt, mission) {
 //          { deer: { from: { x, y }, to: { x, y }, count, time } } — стадо оленей перебегает из from в to за time
 //          секунд (C2: «Санный путь»). Сквозь танки и пули — просто картинка;
 //          { hold: { time, chip } } — сани/грузовик стоят time секунд, на табличке — chip (C2: пропускают оленей);
-//          { snowPuff: [{ x, y }, …] } — снег взлетает из сугроба (C4: снеговики-турели вылезают у дороги).
+//          { snowPuff: [{ x, y }, …] } — снег взлетает из сугроба (C4: снеговики-турели вылезают у дороги);
+//          { crack: { from: { x, y }, to: { x, y } } } — трещина во льду (I1: «Ледяное озеро», game.iceFx);
+//          { sink: { type, after, from, text } } — машина этой волны вида type через after с (как только окажется
+//          на льду) проваливается в полынью и тонет без взрыва (I2); from/text — реплика в этот момент;
+//          { aurora: { time, calm } } — северное сияние time секунд (I3); calm — столько секунд новые волны ждут.
 function runWaveFx(wave, mission) {
   if (wave.emit) mission.events.add(wave.emit);
   for (const fx of wave.fx || []) {
@@ -869,6 +875,22 @@ function runWaveFx(wave, mission) {
     for (const puff of fx.snowPuff || []) {
       sparks(puff.x, puff.y, "#ffffff", 20, 240);
       playSound("snowBurst", puff);
+    }
+    if (fx.crack) {
+      game.iceFx.push({ kind: "crack", x: fx.crack.from.x, y: fx.crack.from.y, x2: fx.crack.to.x, y2: fx.crack.to.y, at: game.elapsed });
+      playSound("iceCrack", fx.crack.from);
+      playSound("iceCrack", fx.crack.to);
+      shakeScreen(3, fx.crack.from);
+    }
+    if (fx.sink) {
+      const victim = (wave.actors || []).find((actor) => actor.alive && actor.enemyType === fx.sink.type);
+      if (victim) (mission.sinks ||= []).push({ actor: victim, at: mission.time + (fx.sink.after || 3), say: fx.sink.text ? { from: fx.sink.from, text: fx.sink.text } : null });
+    }
+    if (fx.aurora) {
+      const { time = 12, calm = 10 } = fx.aurora;
+      game.aurora = { at: game.elapsed, time };
+      mission.calmUntil = Math.max(mission.calmUntil || 0, mission.time + calm);
+      playSound("aurora", game.player || { x: 0, y: 0 });
     }
     if (fx.hold) mission.truckHold = { until: mission.time + fx.hold.time, chip: fx.hold.chip };
     if (fx.out) {
@@ -914,7 +936,38 @@ function spawnCargoTruck(spec, mission) {
   placeAt(truck, spec.route[0].x, spec.route[0].y);
 }
 
-/// Салют (runWaveFx, Y2): вспышка каждые 0.35 с в случайной точке над площадью, треск — через одну;
+/// Полынья (I2): машина из sink — как только она на льду и время пришло — ломает лёд и тонет SINK_TIME секунд
+// (стоит, не стреляет), потом исчезает без взрыва. Полынья (game.iceFx, kind "hole") рисуется render.js и у гостя
+const SINK_TIME = 1.4;
+function updateSinks(mission) {
+  for (const sink of mission.sinks) {
+    const actor = sink.actor;
+    if (sink.done || !actor.alive) {
+      sink.done = true;
+      continue;
+    }
+    if (sink.started) {
+      actor.stunTimer = Math.max(actor.stunTimer || 0, 0.5);
+      if (mission.time - sink.started >= SINK_TIME) {
+        sink.done = true;
+        actor.sunk = true;
+        killActor(actor, null);
+      }
+      continue;
+    }
+    if (mission.time < sink.at || surfaceAt(actor.x, actor.y) !== "ice") continue;
+    sink.started = mission.time;
+    actor.stunTimer = SINK_TIME + 0.5;
+    game.iceFx.push({ kind: "hole", x: actor.x, y: actor.y, r: actor.radius * 1.8, at: game.elapsed, sinkId: actor.netId ?? null, actor });
+    playSound("iceCrack", actor);
+    playSound("iceSplash", actor);
+    sparks(actor.x, actor.y, "#dff3ff", 16, 200);
+    if (sink.say) say(sink.say);
+  }
+  mission.sinks = mission.sinks.filter((sink) => !sink.done);
+}
+
+// Салют (runWaveFx, Y2): вспышка каждые 0.35 с в случайной точке над площадью, треск — через одну;
 // враги со stun стоят до конца салюта
 function updateShow(mission) {
   const show = mission.show;
@@ -953,6 +1006,8 @@ function updateShow(mission) {
 // Огонь гаснет в своё время, взгляд камеры возвращается к отряду (runWaveFx)
 function updateWaveFx(mission) {
   updateShow(mission);
+  if (mission.sinks && mission.sinks.length) updateSinks(mission);
+  if (game.aurora && game.elapsed - game.aurora.at > game.aurora.time) game.aurora = null;
   // Олени убежали: последний (с запаздыванием DEER_STAGGER на каждого) — за time секунд после своего старта
   if (game.deer.length) game.deer = game.deer.filter((herd) => game.elapsed - herd.at < herd.time + herd.count * DEER_STAGGER + 0.5);
   if (game.fires.length) game.fires = game.fires.filter((fire) => fire.until > mission.time);
@@ -3084,7 +3139,7 @@ function updateTruck(truck, dt, spec, mission) {
     truck.waiting = "press";
     return;
   }
-  if (distance <= step) {
+  const arrive = () => {
     truck.x = target.x;
     truck.y = target.y;
     mission.events.add("route:" + truck.routeIndex);
@@ -3093,6 +3148,33 @@ function updateTruck(truck, dt, spec, mission) {
       mission.objective.done = true;
       completeMission(spec.victory || TEXT.campaign["updateTruck.3"]);
     }
+  };
+  // Объезд (I1, «Ледяное озеро»): bends { номер точки: сдвиг } — к этой точке грузовик едет дугой, в середине
+  // отрезка — на сдвиг в сторону (плюс — вправо по ходу). Едет без остановки, дуга чуть длиннее — и чуть быстрее
+  const bend = spec.bends && spec.bends[truck.routeIndex];
+  if (bend && truck.routeIndex > 0) {
+    const from = spec.route[truck.routeIndex - 1];
+    const sx = target.x - from.x;
+    const sy = target.y - from.y;
+    const length = Math.hypot(sx, sy) || 1;
+    const nx = -sy / length;
+    const ny = sx / length;
+    truck.bendT = Math.min(1, (truck.bendT || 0) + step / length);
+    const t = truck.bendT;
+    const offset = Math.sin(Math.PI * t) * bend;
+    const slope = Math.cos(Math.PI * t) * Math.PI * bend / length;
+    truck.x = from.x + sx * t + nx * offset;
+    truck.y = from.y + sy * t + ny * offset;
+    truck.aimX = sx / length + nx * slope;
+    truck.aimY = sy / length + ny * slope;
+    if (t >= 1) {
+      truck.bendT = 0;
+      arrive();
+    }
+    return;
+  }
+  if (distance <= step) {
+    arrive();
   } else {
     // Грузовик едет по дороге и не упирается в танки и ящики.
     truck.x += dx / distance * step;

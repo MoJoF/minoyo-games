@@ -1097,9 +1097,14 @@ export function killActor(victim, attacker) {
     : null;
   if (killer) killer.kills += 1;
   victim.respawnTimer = game.modeDef.respawnTime(victim);
-  explosion(victim.x, victim.y, victim.palette.color);
-  playSound("explosion", victim);
-  shakeScreen(isViewer(victim) ? 12 : 8, victim);
+  // Утонул в полынье (I2, «Ледяное озеро») — без взрыва, только брызги
+  if (victim.sunk) {
+    sparks(victim.x, victim.y, "#bfe6ff", 12, 140);
+  } else {
+    explosion(victim.x, victim.y, victim.palette.color);
+    playSound("explosion", victim);
+    shakeScreen(isViewer(victim) ? 12 : 8, victim);
+  }
   if (isViewer(victim)) rumbleFor(victim, 1, 300);
   game.modeDef.onKill(killer, victim);
   if (isViewer(killer)) {

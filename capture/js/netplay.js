@@ -415,6 +415,9 @@ function buildCold() {
     // Поезда (UPDATE.md, P1): [id, x, голова, скорость, вагонов, длина вагона]
     tr: game.trains.map((train) => [train.id, round(train.x), round(train.front), train.speed, train.cars, train.carLength]),
     // Олени («Санный путь», C2): [id, откуда x, y, куда x, y, сколько уже бегут, за сколько, голов]
+    // «Ледяное озеро»: трещины и полыньи [вид 0/1, x, y, x2 | r, y2 | netId тонущего, сколько уже], сияние [сколько уже, всего]
+    ix: game.iceFx.map((fx) => fx.kind === "hole" ? [1, round(fx.x), round(fx.y), fx.r, fx.sinkId ?? -1, round2(game.elapsed - fx.at)] : [0, round(fx.x), round(fx.y), round(fx.x2), round(fx.y2), round2(game.elapsed - fx.at)]),
+    au: game.aurora ? [round2(game.elapsed - game.aurora.at), game.aurora.time] : null,
     de: game.deer.map((herd) => [herd.id, herd.x0, herd.y0, herd.x1, herd.y1, round2(game.elapsed - herd.at), herd.time, herd.count]),
     // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
     gv: game.gravityDir === -1 || game.gravityWarn > 0 ? [game.gravityDir, round2(game.gravityWarn)] : null,
@@ -873,6 +876,10 @@ function applyCold(cold) {
   game.fires = (cold.fi || []).map(([x, y, r]) => ({ x, y, r, until: Infinity }));
   applyLogJams(cold.lj || []);
   game.trains = (cold.tr || []).map(([id, x, front, speed, cars, carLength]) => ({ id, x, front, speed, cars, carLength, at: game.elapsed }));
+  game.iceFx = (cold.ix || []).map(([kind, x, y, a, b, ago]) => kind === 1
+    ? { kind: "hole", x, y, r: a, sinkId: b < 0 ? null : b, at: game.elapsed - ago }
+    : { kind: "crack", x, y, x2: a, y2: b, at: game.elapsed - ago });
+  game.aurora = cold.au ? { at: game.elapsed - cold.au[0], time: cold.au[1] } : null;
   game.deer = (cold.de || []).map(([id, x0, y0, x1, y1, ago, time, count]) => ({ id, x0, y0, x1, y1, at: game.elapsed - ago, time, count }));
   const frozen = new Map(cold.fz || []);
   for (const actor of game.actors) actor.frozen = frozen.get(actor.netId) || 0;

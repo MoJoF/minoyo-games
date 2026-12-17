@@ -1631,7 +1631,8 @@ const iceLake = {
   start: p(330, 1600),
   respawn: [p(330, 1600)],
   allies: [{ x: 420, y: 1700, hull: "light", weapon: "hornet", module: "dash", name: CAST.strizh }],
-  objective: { type: "escort", route: iceRoute, truck: { health: 60, speed: 66, label: TEXT["winter-2"]["objective.truck.label"] }, nearDistance: 340 },
+  // bends (I1): к точке 4 тягач едет дугой на 115 к югу (между трещиной и камнем острова) — в обход трещины, что встаёт поперёк пути на route:3
+  objective: { type: "escort", route: iceRoute, truck: { health: 60, speed: 66, label: TEXT["winter-2"]["objective.truck.label"] }, nearDistance: 340, bends: { 4: 115 } },
   messages: [
     { at: 0.6, text: TEXT["winter-2"]["messages[0].text"] },
     { at: 4.5, from: CAST.buryi, text: TEXT["winter-2"]["messages[1].text"] },
@@ -1640,11 +1641,17 @@ const iceLake = {
   waves: [
     { at: 0, enemies: [e("trooper", 1250, 1250, "guard", 420), e("scout", 1350, 1550, "guard", 420)] },
     { on: "route:2", text: TEXT["winter-2"]["waves[1].text"], enemies: [e("sniperIce", 1750, 900, "guard", 700), e("shotgun", 1850, 1150, "siege"), e("scout", 1700, 1650, "siege")] },
+    // Трещина (UPDATE.md, I1): поперёк пути тягача с хрустом расходится лёд — Бурый объезжает южнее
+    { on: "route:3", from: CAST.buryi, text: TEXT["winter-2"]["crack.text"], enemies: [], fx: [{ crack: { from: p(2045, 1230), to: p(2075, 1450) } }] },
     { on: "route:3", from: CAST.strizh, text: TEXT["winter-2"]["waves[2].text"], enemies: [e("drone", 2300, 300), e("drone", 2450, 350), e("drone", 2300, 2500)] },
-    { on: "route:4", text: TEXT["winter-2"]["waves[3].text"], enemies: [e("torcher", 2400, 2300, "siege"), e("trooper", 2600, 2250, "siege"), e("heavy", 2500, 2150, "siege")] },
-    { on: "route:5", from: CAST.buryi, text: TEXT["winter-2"]["waves[4].text"], enemies: [
+    // Полынья (I2): громила из засады через 3 с, как выедет на лёд, проваливается и тонет без боя
+    { on: "route:4", text: TEXT["winter-2"]["waves[3].text"], enemies: [e("torcher", 2400, 2300, "siege"), e("trooper", 2600, 2250, "siege"), e("heavy", 2500, 2150, "siege")],
+      fx: [{ sink: { type: "heavy", after: 3, from: CAST.buryi, text: TEXT["winter-2"]["sink.text"] } }] },
+    { on: "route:5", tag: "island", from: CAST.buryi, text: TEXT["winter-2"]["waves[4].text"], enemies: [
       e("rocketTurret", 2950, 870), e("trooper", 3000, 1100, "siege"), e("ricochet", 3200, 1000, "siege")
     ] },
+    // Северное сияние (I3): остров зачищен — сумерки и сияние 12 с, 10 с новые волны ждут (передышка)
+    { cleared: "island", delay: 1, from: CAST.ezh, text: TEXT["winter-2"]["aurora.text"], enemies: [], fx: [{ aurora: { time: 12, calm: 10 } }] },
     { on: "route:6", text: TEXT["winter-2"]["waves[5].text"], enemies: [e("drone", 3300, 300), e("drone", 3500, 350), e("drone", 3400, 2500), e("drone", 3550, 2450)] },
     { on: "route:7", from: CAST.bor, text: TEXT["winter-2"]["waves[6].text"], enemies: [
       e("heavy", 4000, 1200, "siege"), e("tesla", 4100, 1350, "siege"), e("mortar", 4200, 1050, "guard", 400), e("scout", 3950, 2000, "hunt")

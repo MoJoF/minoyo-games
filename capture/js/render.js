@@ -3209,6 +3209,22 @@ function drawActor(actor) {
     ctx.restore();
     return;
   }
+  // Полынья (I2): танк уходит под лёд — мельчает, синеет и пропадает (у гостя — по sinkId полыньи)
+  const hole = sinkHole(actor);
+  if (hole) {
+    const sinking = Math.min(1, Math.max(0, (game.elapsed - hole.at) / SINK_SECONDS));
+    if (sinking >= 1) return;
+    ctx.save();
+    ctx.globalAlpha = 1 - sinking * 0.8;
+    // Тонет посреди полыньи (у гостя снимок может отставать — ставим в центр проруби)
+    ctx.translate(hole.x, hole.y);
+    ctx.rotate(Math.sin(game.elapsed * 10) * 0.12 * (1 - sinking));
+    ctx.scale(1 - sinking * 0.6, 1 - sinking * 0.6);
+    ctx.translate(-actor.x, -actor.y);
+    drawActorBody(actor);
+    ctx.restore();
+    return;
+  }
   if (actor.stunned) {
     drawActorBody(actor);
     drawStunStars(actor);
@@ -4268,6 +4284,152 @@ function drawFort(actor) {
     }
     ctx.restore();
   }
+}
+
+// «Ледяное озеро» (I1–I2): трещины и полыньи на льду (game.iceFx). Трещина растёт за 0.6 с — ломаная от (x, y)
+// до (x2, y2) с отростками; полынья — тёмная вода с ломаным краем и льдинками, через 9 с затягивается тонким льдом
+const SINK_SECONDS = 1.4;
+function sinkHole(actor) {
+  for (const fx of game.iceFx) {
+    if (fx.kind === "hole" && (fx.actor === actor || (fx.sinkId != null && fx.sinkId === actor.netId))) return fx;
+  }
+  return null;
+}
+
+function seeded(x, y) {
+  let seed = (Math.round(x) * 73856093) ^ (Math.round(y) * 19349663);
+  return () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+}
+
+function drawIceFx() {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const fx of game.iceFx) {
+    const age = game.elapsed - fx.at;
+    const random = seeded(fx.x, fx.y);
+    if (fx.kind === "crack") {
+      const grow = Math.min(1, age / 0.6);
+      const dx = fx.x2 - fx.x;
+      const dy = fx.y2 - fx.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const nx = -dy / length;
+      const ny = dx / length;
+      const steps = Math.max(4, Math.round(length / 22));
+      const points = [];
+      for (let index = 0; index <= steps; index += 1) {
+        const t = index / steps;
+        if (t > grow) break;
+        const wobble = index === 0 || index === steps ? 0 : (random() - 0.5) * 26;
+        points.push([fx.x + dx * t + nx * wobble, fx.y + dy * t + ny * wobble]);
+      }
+      const branches = [];
+      for (let index = 1; index < points.length - 1; index += 1) {
+        if (random() < 0.55) {
+          const side = random() < 0.5 ? -1 : 1;
+          const reach = 18 + random() * 26;
+          const [px, py] = points[index];
+          branches.push([px, py, px + nx * side * reach + dx / length * (random() - 0.5) * 20, py + ny * side * reach + dy / length * (random() - 0.5) * 20]);
+        }
+      }
+      for (const [color, width] of [["rgba(120,190,235,.35)", 16], ["rgba(25,60,100,.75)", 8], ["rgba(240,250,255,1)", 3.2]]) {
+        ctx.beginPath();
+        points.forEach(([px, py], index) => (index ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+        for (const [ax, ay, bx, by] of branches) {
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+    } else if (fx.kind === "hole") {
+      const open = Math.min(1, age / 0.3);
+      const freeze = Math.min(1, Math.max(0, (age - 9) / 3));
+      const r = fx.r * open;
+      ctx.beginPath();
+      const corners = 11;
+      for (let index = 0; index < corners; index += 1) {
+        const angle = (index / corners) * Math.PI * 2;
+        const rr = r * (0.82 + random() * 0.3);
+        const px = fx.x + Math.cos(angle) * rr;
+        const py = fx.y + Math.sin(angle) * rr * 0.85;
+        if (index) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = freeze >= 1 ? "rgba(150,195,225,.7)" : "rgb(" + Math.round(22 + 110 * freeze) + "," + Math.round(58 + 120 * freeze) + "," + Math.round(96 + 110 * freeze) + ")";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(240,250,255,.95)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      // Рябь и льдинки, пока вода открыта
+      if (freeze < 1) {
+        ctx.globalAlpha = 1 - freeze;
+        ctx.strokeStyle = "rgba(180,225,255,.55)";
+        ctx.lineWidth = 2;
+        const ripple = (age * 0.9) % 1;
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.y, r * 0.3 + r * 0.5 * ripple, (r * 0.3 + r * 0.5 * ripple) * 0.85, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let index = 0; index < 4; index += 1) {
+          const angle = random() * Math.PI * 2 + age * 0.3;
+          const distance = r * (0.35 + random() * 0.4);
+          const size = 6 + random() * 6;
+          ctx.save();
+          ctx.translate(fx.x + Math.cos(angle) * distance, fx.y + Math.sin(angle) * distance * 0.85);
+          ctx.rotate(angle);
+          ctx.fillStyle = "#e6f4ff";
+          ctx.fillRect(-size / 2, -size / 3, size, size * 0.66);
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  ctx.restore();
+}
+
+// Северное сияние (I3): кадр гаснет до сумерек, по небу (поверх всего мира, ниже подписей) колышутся зелёные и
+// фиолетовые ленты. Плавно появляется и гаснет за 2 с. Камера — в мировых координатах
+function drawAurora(camera) {
+  const age = game.elapsed - game.aurora.at;
+  const level = Math.max(0, Math.min(1, age / 2, (game.aurora.time - age) / 2));
+  if (level <= 0) return;
+  const { x, y, width, height } = camera;
+  ctx.save();
+  ctx.fillStyle = "rgba(10,18,52," + (0.55 * level) + ")";
+  ctx.fillRect(x, y, width, height);
+  ctx.globalCompositeOperation = "lighter";
+  const ribbons = [["74,255,170", 0.18, 0], ["120,255,200", 0.34, 1.7], ["190,120,255", 0.5, 3.1]];
+  for (const [rgb, place, phase] of ribbons) {
+    const base = y + height * place;
+    const band = height * 0.11;
+    const gradient = ctx.createLinearGradient(0, base - band, 0, base + band);
+    gradient.addColorStop(0, "rgba(" + rgb + ",0)");
+    gradient.addColorStop(0.5, "rgba(" + rgb + "," + (0.24 * level) + ")");
+    gradient.addColorStop(1, "rgba(" + rgb + ",0)");
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    const steps = 24;
+    for (let index = 0; index <= steps; index += 1) {
+      const px = x + (width * index) / steps;
+      const wave = Math.sin(px * 0.004 + game.elapsed * 0.7 + phase) * band * 0.45 + Math.sin(px * 0.011 - game.elapsed * 0.5 + phase) * band * 0.15;
+      if (index) ctx.lineTo(px, base - band + wave);
+      else ctx.moveTo(px, base - band + wave);
+    }
+    for (let index = steps; index >= 0; index -= 1) {
+      const px = x + (width * index) / steps;
+      const wave = Math.sin(px * 0.004 + game.elapsed * 0.7 + phase + 0.6) * band * 0.45;
+      ctx.lineTo(px, base + band + wave);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 // Олени («Санный путь», C2): стадо бежит из (x0, y0) в (x1, y1) скачками, друг за другом через DEER_STAGGER с,
@@ -6597,6 +6759,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (under) drawUnderGround();
   else drawGround();
   if (game.map.sleighs) drawSleighTrail();
+  if (game.iceFx.length) drawIceFx();
   // Депо «Рождества» (js/depot.js): рельсы, поворотный круг, стрелки, рычаги, подсветка маршрута
   if (game.map.depot) drawDepotFloor(ctx, game.map.depot, game.puzzle, game.elapsed);
   // Тупик депо (сцена 4 «Рождества», js/boiler.js): пролом в крыше, рельс к разбитому упору, ворота
@@ -6734,6 +6897,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if ((festive() || game.map.lamps) && !under && !perfOff("garlands")) drawGarlands(camera); // летней ночью — только плафоны фонарей
   perfMark("effects");
   if (!perfOff("night")) drawNight(camera);
+  if (game.aurora) drawAurora(camera);
   perfMark("night");
   perfCount("bulbs", bulbs.length);
   if (!perfOff("bulbs")) drawBulbs();

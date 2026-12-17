@@ -621,6 +621,19 @@ const SOUNDS = {
     }
     tone(out, { type: "sine", from: jitter(140, 0.1), to: 80, duration: 0.25, volume: 0.06 });
   },
+  // Танк провалился в полынью (I2): тяжёлый всплеск и бульканье
+  iceSplash(out) {
+    noise(out, { duration: 0.6, volume: 0.42, filter: "lowpass", from: 1400, to: 200, attack: 0.01 });
+    for (let index = 0; index < 4; index += 1) {
+      tone(out, { type: "sine", from: jitter(320, 0.3), to: jitter(620, 0.2), duration: 0.09, volume: 0.07, delay: 0.25 + index * 0.13 });
+    }
+  },
+  // Северное сияние (I3): тихий звенящий аккорд, медленно нарастает и тает
+  aurora(out) {
+    for (const [pitch, delay] of [[523, 0], [659, 0.5], [784, 1], [1047, 1.6]]) {
+      tone(out, { type: "sine", from: pitch, duration: 4.5, volume: 0.05, attack: 1.2, delay });
+    }
+  },
   // Танк замёрз: звон льда
   freeze(out) {
     const pitch = jitter(1900, 0.06);
