@@ -1,9 +1,8 @@
-// --- ПРИЛОЖЕНИЕ: установка (PWA), офлайн-кэш, полный экран ---
+// --- ПРИЛОЖЕНИЕ: полный экран (установка и офлайн-кэш — общие для сайта, /sw.js) ---
 import { showToast } from "./ui.js";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from "./screen.js";
 import { TEXT } from "./texts.js";
 
-const installButton = document.getElementById("installButton");
 const fullscreenButton = document.getElementById("fullscreenButton");
 
 export function bindPwa() {
@@ -11,28 +10,7 @@ export function bindPwa() {
     window.navigator.standalone === true;
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  let deferredPrompt = null;
-
-  if (isIos && !standalone) installButton.hidden = false;
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    deferredPrompt = event;
-    installButton.hidden = false;
-  });
-  window.addEventListener("appinstalled", () => {
-    deferredPrompt = null;
-    installButton.hidden = true;
-  });
-  installButton.addEventListener("click", async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      await deferredPrompt.userChoice.catch(() => null);
-      deferredPrompt = null;
-      installButton.hidden = true;
-    } else if (isIos) {
-      showToast(TEXT.pwa["fn.1"]);
-    }
-  });
+  // Установка и офлайн-кэш теперь общие для всего сайта Minoyo Games (/sw.js, главная страница)
 
   // Кнопка ⛶ в бою и «⛶ На весь экран» в верхней строке — для телефона и планшета
   // (в установленном приложении экран и так весь). iPhone не умеет разворачивать сайт —
@@ -63,11 +41,5 @@ export function bindPwa() {
     };
     onFullscreenChange(label);
     label();
-  }
-
-  if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/capture/sw.js", { scope: "/capture/" }).catch(() => {});
-    });
   }
 }

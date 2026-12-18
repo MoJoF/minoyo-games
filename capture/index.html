@@ -1,17 +1,11 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="is-fullscreen">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0b1018">
   <meta name="description" content="The Capture — танковые бои: каждый за себя, команда на команду, захват флага и контроль точек.">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="The Capture">
-  <link rel="manifest" href="/capture/manifest.webmanifest">
   <link rel="icon" href="/capture/icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/capture/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/capture/css/style.css">
   <script type="module" src="/capture/js/main.js"></script>
   <title>The Capture — Minoyo Games</title>
@@ -20,7 +14,6 @@
   <div class="page">
     <header class="topbar">
       <a class="back-link" href="/">← Все игры</a>
-      <button class="button install-button" id="installButton" type="button" hidden>Установить игру</button>
       <button class="button install-button touch-fullscreen" id="topFullscreenButton" type="button" hidden>⛶ На весь экран</button>
       <a class="brand" href="/" aria-label="Minoyo Games — на главную">
         <span class="brand-mark" aria-hidden="true">✦</span>
@@ -37,6 +30,7 @@
         <div class="game-actions">
           <button class="button fullscreen-toggle" id="fullscreenToggle" type="button" hidden>На весь экран</button>
           <button class="button" id="soundButton" type="button">Звук: вкл</button>
+          <button class="button" id="musicButton" type="button">Музыка: вкл</button>
           <button class="button" id="pauseButton" type="button" disabled>Пауза</button>
         </div>
       </div>
@@ -78,6 +72,7 @@
             </button>
             <div class="touch-buttons">
               <button class="touch-button" id="touchSoundButton" type="button" aria-label="Звук">♪</button>
+              <button class="touch-button" id="touchMusicButton" type="button" aria-label="Музыка">♫</button>
               <button class="touch-button" id="fullscreenButton" type="button" aria-label="Во весь экран">⛶</button>
               <button class="touch-button" id="touchPauseButton" type="button" aria-label="Пауза" hidden>II</button>
             </div>
@@ -261,6 +256,7 @@
         <span class="control-item"><kbd>Пробел</kbd> или <kbd>ПКМ</kbd> модуль</span>
         <span class="control-item"><kbd>1</kbd>–<kbd>5</kbd> приказ ботам в точку курсора, <kbd>Q</kbd> кому</span>
         <span class="control-item"><kbd>M</kbd> звук</span>
+        <span class="control-item"><kbd>N</kbd> музыка</span>
         <span class="control-item"><kbd>Esc</kbd> пауза</span>
         <span class="control-item"><kbd>F</kbd> весь экран</span>
         <span class="control-item" id="padHints">🎮 геймпад: стики — ехать и целиться, <kbd>RT</kbd> огонь, <kbd>X</kbd> перезарядка, <kbd>A</kbd> модуль, <kbd>Start</kbd> пауза</span>

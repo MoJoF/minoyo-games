@@ -64,21 +64,13 @@ function bindVisibility() {
   window.addEventListener('blur', () => { if (!isOnline()) pauseIfPlaying(); });
 }
 
-function registerServiceWorker() {
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => { });
-    });
-  }
-}
-
 bindLayout();
 bindInput();
 bindMenuButtons();
 bindEditor();
 bindOnline();
 bindVisibility();
-registerServiceWorker();
+// Офлайн-кэш и установка — общие для всего сайта (/sw.js регистрирует главная страница)
 
 setSoundIcon(settings.sound);
 setMusicIcon(settings.music);

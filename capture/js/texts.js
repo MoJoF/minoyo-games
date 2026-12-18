@@ -5710,6 +5710,14 @@ export const TEXT = {
     "updateSoundButtons.3": "Выключить звук",
     // Подпись для экранного диктора · js/main.js, updateSoundButtons()
     "updateSoundButtons.4": "Включить звук",
+    // Текст в интерфейсе · js/main.js, updateMusicButtons()
+    "updateMusicButtons.1": "Музыка: вкл",
+    // Текст в интерфейсе · js/main.js, updateMusicButtons()
+    "updateMusicButtons.2": "Музыка: выкл",
+    // Подпись для экранного диктора · js/main.js, updateMusicButtons()
+    "updateMusicButtons.3": "Выключить музыку",
+    // Подпись для экранного диктора · js/main.js, updateMusicButtons()
+    "updateMusicButtons.4": "Включить музыку",
     // Всплывающая подсказка · js/main.js, onConnect()
     "onConnect.onConnect": "Геймпад подключён"
   },

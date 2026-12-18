@@ -1,839 +1,1441 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b0c14">
-  <meta name="description" content="Minoyo Games — небольшая коллекция браузерных игр: Supermarket Paradise, Арканоид и The Capture.">
-  <title>Minoyo Games — игры для короткого перерыва</title>
-  <link rel="preload" href="/assets/supermarket-preview.svg" as="image">
-  <style>
-    :root {
-      color-scheme: dark;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-synthesis: none;
-      text-rendering: optimizeLegibility;
-      -webkit-font-smoothing: antialiased;
-
-      --bg: #0b0c14;
-      --tile: #14162280;
-      --tile-solid: #141622;
-      --line: rgba(196, 200, 255, 0.10);
-      --line-strong: rgba(196, 200, 255, 0.22);
-      --text: #f4f4fb;
-      --muted: #9a9eb8;
-      --faint: #6d7190;
-      --violet: #a08bff;
-      --cyan: #62e5ed;
-      --pink: #ff7d97;
-      --cream: #fff1e2;
-      --green: #6fd39a;
-      --radius: 26px;
-      --gap: 14px;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      min-width: 320px;
-      min-height: 100vh;
-      margin: 0;
-      background:
-        radial-gradient(60rem 40rem at 85% -10%, rgba(255, 125, 151, 0.08), transparent 60%),
-        radial-gradient(50rem 40rem at 0% 10%, rgba(120, 96, 230, 0.12), transparent 60%),
-        var(--bg);
-      color: var(--text);
-    }
-
-    a { color: inherit; text-decoration: none; }
-
-    .page {
-      width: min(1200px, calc(100% - 40px));
-      margin: 0 auto;
-      padding: 20px 0 28px;
-    }
-
-    /* ---------- Bento grid ---------- */
-
-    .bento {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      grid-auto-rows: minmax(150px, auto);
-      gap: var(--gap);
-      grid-template-areas:
-        "brand brand super super"
-        "hero  hero  super super"
-        "hero  hero  coop  count"
-        "ark   ark   cap   cap"
-        "free  how   cap   cap"
-        "foot  foot  foot  foot";
-    }
-
-    .tile {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      overflow: hidden;
-      padding: 26px;
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      background: linear-gradient(160deg, rgba(28, 30, 46, 0.9), rgba(17, 18, 29, 0.9));
-    }
-
-    a.tile {
-      transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
-    }
-
-    a.tile:hover {
-      transform: translateY(-3px);
-      border-color: var(--line-strong);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
-    }
-
-    a.tile:focus-visible {
-      outline: 2px solid var(--cyan);
-      outline-offset: 3px;
-    }
-
-    .label {
-      margin: 0;
-      color: var(--faint);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-    }
-
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      width: fit-content;
-      padding: 6px 10px;
-      border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.04);
-      color: #d6d8ee;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      white-space: nowrap;
-    }
-
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-
-    .play {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 44px;
-      height: 44px;
-      flex: none;
-      border-radius: 50%;
-      background: var(--text);
-      color: var(--bg);
-      font-size: 18px;
-      font-weight: 800;
-      transition: transform 200ms ease;
-    }
-
-    a.tile:hover .play { transform: rotate(-45deg); }
-
-    /* ---------- Brand ---------- */
-
-    .t-brand {
-      grid-area: brand;
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      min-height: 0;
-      padding: 22px 26px;
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 15px;
-      font-weight: 800;
-      letter-spacing: 0.14em;
-    }
-
-    .brand-mark {
-      display: grid;
-      width: 40px;
-      height: 40px;
-      place-items: center;
-      border-radius: 12px;
-      background: linear-gradient(140deg, var(--violet), var(--cyan));
-      color: var(--bg);
-      font-size: 18px;
-    }
-
-    .online {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 10px var(--green);
-    }
-
-    /* ---------- Hero ---------- */
-
-    .t-hero {
-      grid-area: hero;
-      justify-content: space-between;
-      gap: 28px;
-      padding: 34px;
-      background:
-        radial-gradient(30rem 20rem at 100% 100%, rgba(98, 229, 237, 0.10), transparent 60%),
-        radial-gradient(26rem 18rem at 0% 0%, rgba(160, 139, 255, 0.16), transparent 60%),
-        linear-gradient(160deg, rgba(28, 30, 46, 0.95), rgba(17, 18, 29, 0.95));
-    }
-
-    h1 {
-      margin: 14px 0 0;
-      font-size: clamp(40px, 5.4vw, 68px);
-      font-weight: 820;
-      letter-spacing: -0.055em;
-      line-height: 0.98;
-    }
-
-    h1 span {
-      color: transparent;
-      background: linear-gradient(100deg, #c2b2ff 10%, #7fdcf1 90%);
-      -webkit-background-clip: text;
-      background-clip: text;
-    }
-
-    .hero-copy {
-      max-width: 400px;
-      margin: 0;
-      color: var(--muted);
-      font-size: 16px;
-      line-height: 1.6;
-    }
-
-    /* ---------- Supermarket (featured) ---------- */
-
-    .t-super {
-      grid-area: super;
-      padding: 0;
-      border-color: rgba(255, 196, 170, 0.18);
-      background: #1d1a2b;
-    }
-
-    .t-super .shot {
-      position: relative;
-      flex: 1;
-      min-height: 300px;
-      overflow: hidden;
-      background: #f3ece2;
-    }
-
-    .t-super .shot img {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      image-rendering: pixelated;
-      transition: transform 400ms ease;
-    }
-
-    .t-super:hover .shot img { transform: scale(1.035); }
-
-    .t-super .shot::after {
-      position: absolute;
-      inset: auto 0 0;
-      height: 45%;
-      background: linear-gradient(to top, #1d1a2b, transparent);
-      content: "";
-    }
-
-    .badge-update {
-      display: inline-block;
-      margin-left: 6px;
-      padding: 4px 8px;
-      border-radius: 999px;
-      background: var(--violet);
-      color: #14102b;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      vertical-align: middle;
-      box-shadow: 0 6px 18px rgba(160, 139, 255, 0.35);
-    }
-
-    .badge-new {
-      position: absolute;
-      z-index: 1;
-      top: 18px;
-      left: 18px;
-      padding: 7px 11px;
-      border-radius: 999px;
-      background: var(--pink);
-      color: #2a0f17;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      box-shadow: 0 6px 20px rgba(255, 125, 151, 0.35);
-    }
-
-    .t-super .body {
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 18px;
-      margin-top: -36px;
-      padding: 0 28px 28px;
-      position: relative;
-      z-index: 1;
-    }
-
-    .game-title {
-      margin: 12px 0 8px;
-      font-size: clamp(26px, 3vw, 38px);
-      font-weight: 800;
-      letter-spacing: -0.045em;
-      line-height: 1.05;
-    }
-
-    .game-copy {
-      max-width: 380px;
-      margin: 0;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.6;
-    }
-
-    .t-super .chip { border-color: rgba(255, 196, 170, 0.3); color: #ffd9c7; }
-    .t-super .play { background: var(--cream); }
-
-    /* ---------- Small info tiles ---------- */
-
-    .t-coop {
-      grid-area: coop;
-      justify-content: space-between;
-      background: linear-gradient(160deg, #2a1f33, #1a1524);
-      border-color: rgba(255, 125, 151, 0.16);
-    }
-
-    .avatars { display: flex; }
-
-    .avatars span {
-      display: grid;
-      width: 38px;
-      height: 38px;
-      margin-right: -10px;
-      place-items: center;
-      border: 3px solid #241b2e;
-      border-radius: 50%;
-      font-size: 13px;
-      font-weight: 800;
-      color: #1a1524;
-    }
-
-    .avatars span:nth-child(1) { background: #ffd166; }
-    .avatars span:nth-child(2) { background: #f6a6b9; }
-    .avatars span:nth-child(3) { background: #8fdba6; }
-    .avatars span:nth-child(4) { background: #9cc7ff; }
-
-    .tile-title {
-      margin: 0;
-      font-size: 18px;
-      font-weight: 750;
-      letter-spacing: -0.02em;
-      line-height: 1.25;
-    }
-
-    .tile-sub {
-      margin: 6px 0 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    .t-count {
-      grid-area: count;
-      justify-content: space-between;
-    }
-
-    .big-num {
-      margin: 0;
-      font-size: 72px;
-      font-weight: 850;
-      letter-spacing: -0.07em;
-      line-height: 0.9;
-      color: transparent;
-      background: linear-gradient(160deg, #fff, #8d90ad);
-      -webkit-background-clip: text;
-      background-clip: text;
-    }
-
-    .t-free {
-      grid-area: free;
-      justify-content: space-between;
-      background: linear-gradient(160deg, #15262a, #111c20);
-      border-color: rgba(98, 229, 237, 0.14);
-    }
-
-    .t-free .icon,
-    .t-how .icon {
-      display: grid;
-      width: 42px;
-      height: 42px;
-      place-items: center;
-      border-radius: 13px;
-      font-size: 20px;
-    }
-
-    .t-free .icon { background: rgba(98, 229, 237, 0.14); color: var(--cyan); }
-
-    .t-how {
-      grid-area: how;
-      justify-content: space-between;
-    }
-
-    .t-how .icon { background: rgba(160, 139, 255, 0.16); color: var(--violet); }
-
-    /* ---------- Game tiles: Arkanoid & Capture ---------- */
-
-    .t-ark {
-      grid-area: ark;
-      flex-direction: row;
-      gap: 20px;
-      padding: 0;
-      background:
-        radial-gradient(24rem 16rem at 80% 50%, rgba(140, 110, 255, 0.22), transparent 65%),
-        linear-gradient(160deg, #1b1a33, #131326);
-      border-color: rgba(160, 139, 255, 0.18);
-    }
-
-    .t-cap {
-      grid-area: cap;
-      padding: 0;
-      background:
-        radial-gradient(26rem 18rem at 50% 30%, rgba(80, 190, 130, 0.18), transparent 65%),
-        linear-gradient(160deg, #142620, #0f1b17);
-      border-color: rgba(111, 211, 154, 0.18);
-    }
-
-    .game-info {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 18px;
-      padding: 28px;
-    }
-
-    .game-info-foot {
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    .t-ark .art {
-      position: relative;
-      display: grid;
-      flex: 0 0 46%;
-      place-items: center;
-      padding: 24px 24px 24px 0;
-    }
-
-    .t-cap .art {
-      position: relative;
-      display: grid;
-      flex: 1;
-      min-height: 220px;
-      place-items: center;
-      padding: 28px 28px 0;
-    }
-
-    /* Arkanoid mini scene */
-
-    .ark-screen {
-      display: flex;
-      width: 100%;
-      max-width: 260px;
-      aspect-ratio: 1.15;
-      flex-direction: column;
-      gap: 14px;
-      padding: 20px 18px;
-      border: 1px solid rgba(176, 177, 255, 0.3);
-      border-radius: 18px;
-      background: linear-gradient(145deg, #0e1024, #18183a);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 40px rgba(109, 91, 222, 0.2);
-      transform: rotate(-4deg);
-      transition: transform 300ms ease;
-    }
-
-    .t-ark:hover .ark-screen { transform: rotate(-1deg) scale(1.03); }
-
-    .bricks {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-    }
-
-    .brick {
-      height: 14px;
-      border-radius: 4px;
-      background: linear-gradient(135deg, #c18cff, #835cff);
-    }
-
-    .brick:nth-child(3n + 2) { background: linear-gradient(135deg, #7fe8ed, #40aeca); }
-    .brick:nth-child(3n) { background: linear-gradient(135deg, #ff9aaf, #ec648e); }
-    .brick.gone { visibility: hidden; }
-
-    .playfield { position: relative; flex: 1; }
-
-    .ball {
-      position: absolute;
-      top: 26%;
-      left: 64%;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: #e7fbff;
-      box-shadow: 0 0 16px rgba(98, 229, 237, 0.95);
-    }
-
-    .trail {
-      position: absolute;
-      top: 46%;
-      left: 48%;
-      width: 56px;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(98, 229, 237, 0.7));
-      transform: rotate(-38deg);
-    }
-
-    .paddle {
-      position: absolute;
-      right: 14%;
-      bottom: 2px;
-      left: 32%;
-      height: 8px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #8b73ff, #65e2eb);
-      box-shadow: 0 0 16px rgba(126, 128, 255, 0.5);
-    }
-
-    /* Capture mini scene */
-
-    .battle {
-      position: relative;
-      width: 100%;
-      max-width: 420px;
-      aspect-ratio: 1.6;
-      overflow: hidden;
-      border: 1px solid rgba(176, 208, 190, 0.3);
-      border-bottom: 0;
-      border-radius: 18px 18px 0 0;
-      background:
-        linear-gradient(rgba(138, 184, 147, 0.05) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(138, 184, 147, 0.05) 1px, transparent 1px),
-        linear-gradient(145deg, #1f3d31, #152a22);
-      background-size: 22px 22px, 22px 22px, auto;
-      box-shadow: 0 -10px 50px rgba(0, 0, 0, 0.35);
-      transition: transform 300ms ease;
-    }
-
-    .t-cap:hover .battle { transform: translateY(-6px); }
-
-    .battle::before {
-      position: absolute;
-      top: 10%;
-      bottom: 0;
-      left: 50%;
-      border-left: 1px dashed rgba(215, 237, 211, 0.18);
-      content: "";
-    }
-
-    .base {
-      position: absolute;
-      top: 24%;
-      width: 22%;
-      height: 50%;
-      border-top: 5px solid #87938d;
-      border-bottom: 5px solid #87938d;
-    }
-
-    .base-blue { left: 7%; border-left: 5px solid #87938d; }
-    .base-red { right: 7%; border-right: 5px solid #87938d; }
-
-    .unit {
-      position: absolute;
-      top: 45%;
-      width: 15px;
-      height: 15px;
-      border: 2px solid rgba(255, 255, 255, 0.8);
-      border-radius: 50%;
-      box-shadow: 0 0 18px currentColor;
-    }
-
-    .unit-blue { left: 32%; background: #55b8ff; color: #55b8ff; }
-    .unit-red { right: 30%; background: #ff6874; color: #ff6874; }
-
-    .flag {
-      position: absolute;
-      top: 37%;
-      left: 66%;
-      width: 18px;
-      height: 24px;
-      border-left: 2px solid #e8eee8;
-    }
-
-    .flag::after {
-      position: absolute;
-      top: 1px;
-      left: 1px;
-      width: 14px;
-      height: 10px;
-      background: #ff6874;
-      clip-path: polygon(0 0, 100% 25%, 0 100%);
-      content: "";
-    }
-
-    .shot-line {
-      position: absolute;
-      top: 49%;
-      left: 46%;
-      width: 16px;
-      height: 3px;
-      border-radius: 99px;
-      background: #c5f2ff;
-      box-shadow: 0 0 12px #72d9ff;
-      transform: rotate(-8deg);
-    }
-
-    .t-ark .chip { border-color: rgba(160, 139, 255, 0.35); color: #d4c9ff; }
-    .t-cap .chip { border-color: rgba(111, 211, 154, 0.35); color: #c4f0d4; }
-
-    /* ---------- Footer ---------- */
-
-    .t-foot {
-      grid-area: foot;
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px 24px;
-      min-height: 0;
-      padding: 20px 26px;
-      color: var(--faint);
-      font-size: 13px;
-    }
-
-    .t-foot nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
-    .t-foot nav a { color: var(--muted); }
-    .t-foot nav a:hover { color: var(--cyan); }
-
-    /* ---------- Responsive ---------- */
-
-    @media (max-width: 960px) {
-      .bento {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-areas:
-          "brand brand"
-          "hero  hero"
-          "super super"
-          "coop  count"
-          "ark   ark"
-          "cap   cap"
-          "free  how"
-          "foot  foot";
-      }
-
-      .t-super .shot { min-height: 340px; }
-    }
-
-    @media (max-width: 600px) {
-      :root { --radius: 22px; --gap: 10px; }
-
-      .page { width: calc(100% - 20px); padding-top: 10px; }
-
-      .bento {
-        grid-template-columns: minmax(0, 1fr);
-        grid-auto-rows: auto;
-        grid-template-areas:
-          "brand"
-          "hero"
-          "super"
-          "ark"
-          "cap"
-          "coop"
-          "count"
-          "free"
-          "how"
-          "foot";
-      }
-
-      .tile { padding: 22px; }
-      .t-hero { padding: 28px 22px; }
-      .t-brand { padding: 16px 18px; }
-      .online span:last-child { display: none; }
-
-      .t-super .shot { min-height: 220px; }
-      .t-super .body { padding: 0 22px 22px; }
-
-      .t-ark { flex-direction: column-reverse; }
-      .t-ark .art { padding: 28px 22px 0; }
-      .ark-screen { max-width: 230px; }
-      .game-info { padding: 22px; }
-      .t-cap .art { min-height: 180px; padding: 22px 22px 0; }
-
-      .big-num { font-size: 60px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition-duration: 0.01ms !important; }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0820">
+<meta name="description" content="Minoyo Games — игровая приставка в браузере: The Capture, Supermarket Paradise и Арканоид. Вставь картридж и играй.">
+<title>Minoyo Games</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Minoyo">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect x='2' y='1' width='12' height='12' fill='%23a08bff'/%3E%3Crect x='4' y='13' width='8' height='2' fill='%23a08bff'/%3E%3Crect x='4' y='2' width='8' height='1' fill='%23574aa0'/%3E%3Crect x='4' y='5' width='8' height='6' fill='%23fff1e2'/%3E%3Crect x='5' y='6' width='3' height='2' fill='%23ff6b6b'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0820; overscroll-behavior: none; }
+  #screen { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; outline: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; opacity: 0; visibility: hidden; z-index: 2; }
+  #game.on { opacity: 1; visibility: visible; transition: opacity .45s steps(5); }
+  #eject {
+    position: fixed; z-index: 2147483647; display: none;
+    top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left));
+    width: 34px; height: 34px; padding: 6px; cursor: pointer;
+    background: #0f0b22; border: 2px solid #f4f0ff; box-shadow: 3px 3px 0 #000;
+    opacity: .5; transition: opacity .15s;
+  }
+  #eject:hover, #eject:focus-visible { opacity: 1; }
+  #eject.on { display: block; }
+  #eject svg { display: block; width: 100%; height: 100%; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  noscript { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; color: #f4f0ff; font: 16px/1.5 monospace; text-align: center; }
+  noscript a { color: #ffd166; }
+</style>
 </head>
 <body>
-  <div class="page">
-    <main class="bento">
+<canvas id="screen" tabindex="0" aria-label="Minoyo Games: игровая приставка. Стрелки — выбор картриджа, Enter — вставить, M — музыка."></canvas>
+<button id="eject" type="button" title="Извлечь картридж (в меню)" aria-label="Извлечь картридж и вернуться в меню">
+  <svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#f4f0ff" d="M4 1h2v1h1v1h1v1h1v2H1V4h1V3h1V2h1zM1 7h8v2H1z"/></svg>
+</button>
+<nav class="sr" id="srnav" aria-label="Игры"></nav>
+<noscript>
+  <p>MINOYO GAMES</p>
+  <a href="/capture/">The Capture</a>
+  <a href="/supermarket/">Supermarket Paradise</a>
+  <a href="/arkanoid/">Арканоид</a>
+</noscript>
+<script>
+'use strict';
 
-      <header class="tile t-brand">
-        <a class="brand" href="/" aria-label="Minoyo Games — на главную">
-          <span class="brand-mark" aria-hidden="true">✦</span>
-          <span>MINOYO GAMES</span>
-        </a>
-        <span class="online"><span class="dot" aria-hidden="true"></span><span>Играй прямо сейчас</span></span>
-      </header>
+/* ================================================================
+   НАСТРОЙКИ: информация о хозяине платформы и список игр
+   ================================================================ */
+const OWNER = {
+  name: 'MINOYO',
+  role: 'Инди-разработчик',
+  level: 99,
+  stats: [
+    ['Класс', 'игродел'],
+    ['Платформа', 'браузер'],
+    ['Игр в коллекции', '3'],
+  ],
+  about: 'Привет! Я Minoyo — делаю маленькие браузерные игры. Без установки и регистрации: вставь картридж — и играй.',
+};
 
-      <section class="tile t-hero" aria-labelledby="page-title">
-        <div>
-          <p class="label">Коллекция браузерных игр</p>
-          <h1 id="page-title">Маленький мир<br><span>больших игр</span></h1>
-        </div>
-        <p class="hero-copy">Выбирай игру, отвлекись от дел и устрой себе небольшой перерыв.</p>
-      </section>
+const GAMES = [
+  {
+    id: 'capture', url: '/capture/', name: 'The Capture', label: ['THE', 'CAPTURE'],
+    tag: 'Танки · тактика',
+    desc: 'Танковые бои: каждый за себя, команда на команду, захват флага и контроль точек.',
+    accent: '#ff6b6b', shell: ['#6b7d45', '#93a865', '#46542c'],
+  },
+  {
+    id: 'supermarket', url: '/supermarket/', name: 'Supermarket Paradise', label: ['SUPER', 'MARKET', 'PARADISE'],
+    tag: 'Тайкун · кооператив',
+    desc: 'Симулятор супермаркета. Расставляй товары, обслуживай покупателей и развивай магазин — сам или с друзьями.',
+    accent: '#ffd166', shell: ['#c9506a', '#ec8299', '#8e3248'],
+  },
+  {
+    id: 'arkanoid', url: '/arkanoid/', name: 'Arkanoid', label: ['ARKANOID'],
+    tag: 'Аркада',
+    desc: '200 уровней в 10 мирах, боссы, бонусы, бесконечный режим и испытание дня. Сможешь пройти все?',
+    accent: '#5ec8ff', shell: ['#3d5bb0', '#6585dc', '#28397a'],
+  },
+];
 
-      <a class="tile t-super" href="/supermarket" aria-label="Играть в Supermarket Paradise">
-        <div class="shot">
-          <span class="badge-new">Новинка</span>
-          <img src="/assets/supermarket-preview.svg" alt="" width="640" height="400">
-        </div>
-        <div class="body">
-          <div>
-            <div class="chips"><span class="chip">Тайкун</span><span class="chip">Кооператив</span></div>
-            <h2 class="game-title">Supermarket Paradise</h2>
-            <p class="game-copy">Симулятор супермаркета. Расставляй товары, обслуживай покупателей и развивай магазин — сам или с друзьями.</p>
-          </div>
-          <span class="play" aria-hidden="true">→</span>
-        </div>
-      </a>
+// Скриншоты игр для наклеек картриджей и экрана консоли (186x102, WebP)
+const SHOTS = {
+  capture: 'data:image/webp;base64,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',
+  supermarket: 'data:image/webp;base64,UklGRh4TAABXRUJQVlA4WAoAAAAgAAAAuQAAZQAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggMBEAANBCAJ0BKroAZgA+YSqSR6QiIaEk9OsogAwJZRFAUcjxVlqyMfZv1TRc820Epw35Xvq/8j1i/47d7eYr9VfWO9Jf+E32Heh/8ha2/D39V0cXtn3G9ffI/10anfzL8Ffwf716U98vy71CPaXgN7KTY/956CPeL/o+F3/r/4D1D+yXsAfqZ/zfUv/i+GV93/0PsB/zb+0/9//EfkB8oX/f/qvyq91X1n/4/9L8C36+f93sVeiT+1xNlhoGKWKhDUG1kIE8lvFC5IipYw8/RYFZuON2naDqKrvit03pDPVAxK8xRdL0p/Rj7s24ZBNAbWwijM76K2VP3bxr3+bv94jnUVSbLdM6N9IiRPhGZPlaANMQbUgSHbEAsQYsSx1eK8xAYpyLJYqF9oHL7OipM9BLEvy4SfxZ4gkyGF9tA0gLr0PUgUvR/H2//DgkQQOLW2vZYM2sGGkYkKHQylAzPkaYALjrozqbTEYOK+d/R1QugWXSjwW33iItsTQ6xSaLpvzq5tvBlABGYyh8Ic/axJcXqxeJqh2pR/joRV9oKYTVHfQxys7g/sv1z0DjHsl6p1dBZmubWdXha752Ef7KWqM8dwO6A0XHLUr1SaACGfU4bAaMA/M9OqKXI8eF77YHIRkCw2XPMau4YdWk8VTBmBKSNeJaHVzt7rxoiq9iMASXGbxZ3ufp7MCnd0uLpzuBB3CKRD58FWGV7j9ukfWidpKoAAD+/BCR/+TDQfvbPLWLLPe8iK+TMsKmFOVE/jYpwx/Ew/YJwG64rcPJptotno97LXl+SEkKLhtgxj+NFUfpK8ehDDpI430XxKliApLZt+aigOS4i4m2rA/yu4HHc5cJNzVfDY/UFztQkBewX2+9H6S+AjN0O9rJ/FrUuBAetycmRm1kyqhS6LjS3OOd4UoQu/Uyi5V46UnlRmkBkyn/QnTsxQy3eupxyt44T7CjvUS8wl6wLjAWG4F6TdyRICNH1tVBWCy5COELC/sARp/wGbGWYp00cA3p9PH7+WAQVwelumoZUj7ZpxQqacjxqRmBJijZu6uBN3NmB1jR9S6j882vNfEo7Gb672f+kbGxssCb8ejFM8+4TUwlcQrmKCeOvBdQey5Mau98XL8LFPTqLuT+M012+TMF7UOJJWGRAo2rB3CqVL54IDS/oOGlKd/BrXedFXF2xyZ1ipZGeI9gLHuZB8MQqUPj3iP3BTmR+kY5CCW0U+u42n+DTNWEM0Dv3otpxSbiyg2Bu2JIEx83XPpov4JwIRI0H50WOvrh//QvsV9c3LlRsX0+RX44M5PUpdtar9HQ6jOlxfTulq6sUlrag+TDzGXrSCSbMJWH2bTazOgVN8Cy1BzCoQQHX83C5aQVL5PFXZytt81s6EPXm4bEJaRYlZYmMJWnR+9nOrVd1WIQA+fT/DsxE2RtSwJLOuK3zKsn01b06PfHvijZnX/17E3vU0mf31f7/82/KeNWgHB0AZzZO2ZxU6UNIltyRd5iDr4/7oAvqSk/Yj0kqxr2bmKSH9ChYCmx9ZbE1e/5gufRr9z3rAC5JObWYTTS6/Tya72mdm3JtsZ6CS0phw2EmfeFq/7W9A3YBBh+7lBRyfbSUBTTpFTQoQz2QL2OLOEt9sIQFwYUQ77oPw18ktOaz0JWYX41ErB481DaYx417gM6edYXf/m4NOo1llO3FKCRGQip/8SYsAJ3RTVj5O0R5VaKocepVDHtFxKSCFFmprIiGdlBuzCaUok4Ai+6wLe5IqVlB2Zt/7paMUcMuOwwNTmXBuIbfzY0BwvaqqDX2Vha2aRWWQkt00UgEecaIZduqdN9pr0k2/wUIW9GT9XP//MeFLY+TcnATg3paCxPUwYdpNSsrZEiH/5bcD80cRM2ykresX9kes1q4jkzEFEsxDx7sASML5qCy+MenGxAGq4imzgB3hH47ZTRR6n+fI8zWGgvqc+tkrAjtrM6XDFWo/3a0/lAE4vVKgvjGaS2SQIHfTVKaCjTAGudfsjS/QBlil2f5KuHCJOKdMOINsWjs0N2q2G39UwTJudrJebJvjan5Wz2P/S8b0wpz2Bltv3cVhKHXHWwzR1oJ8SzKM2M0V3/ZxTrkzgvkZa0Fk5cLjtP26w7qF8Iu8Q5u0E86PdTM/ddOEtU8XUauXofZ91PI/cAcFuC4BNww+9U64sQBe0NuyRROKLqS8C6uRv4N6chuiGYl7iwoHwnUGRAPAHSvLDmcI8B0jNDqZdfYnrYxsEjDZkbGJr+SC7qieX2AqQIM4q6WfXsuoXeWU2eHwOJwBPSD2krfaHI5ohBXiGVD6+Am1sYHIqYYJcxMcbmHrO/s3/cILlrvSO28tUstejydJ1hWZeKFICzYOWd8zVeAk6TxOsJ9ytYrVgRhGBQw/kfnXjMpWFW8FNiI8AX/s2M3LPblWGcnNIHTvsXyMfd+pRVv3xCDveqXGNJ2/sPihqbm8Uc3UBEcs+vVvgX1bFIeoq6aOuScMKxc8dtWzQHfRulDcXu3zsCEjOxGin9u3AuOqQbZm0ylEmF9k1UNBuIkVvrx6sywZc/+oZ6VYpRe6K7JS/AmDTm2L3ClWWtlNrX11VeKVWGSvVPcmooV2L3QHhEY5ZhyKtejpkyEq+MJVVPNvIMfcZ+2nBBHulX0JDRibKvyQJFn7iM0SBhT3X9v57xs2473uk7eGc9rYUT8pWxntbQYnzS+GlqHIz924Sidoj2EqasrvLXSlE0aflhWh9T0IpdCUf9kMX6D6zkGDZCfuCz+8/g79tLF+OvPP2brZdO3SQhRzCvVBKFsrYlwafcHlTwzMnLHDPOEHeMOTbNL7TVFng/63YyE+rm4BSj374WJ41wg8lxqc712eUmo1FctI9K3zHPnT+MxGEyE6qtS9ffROP7LB5MbP9gvsw9uz/0FNrbcnK65LObnMnkB+GemsVDMqBL9lx5lHVPCgjxIsy0gg7RbU2BBLOjG8K5aCrPnBdVaTRo8UAwIdcv9HMkTV/d0Bw9KxYR2FC/+7JdnI8pFXZAr2Enmz30vk+bSic12ueIuwjgEje6ZZP0/8+r9wUYdULKmSIlZyM3Ltb05kB4bp7ekD6GLPCBHlorTnzKwfUy+0cfkdyl4WgTga6monZ0IeY7cpzUTMLRgYN9jsEEWoadp8SGcjwjtM2w0y83LoqYgpJEmy4gyEzSNZamYdhVkX9Zz03DdnQyrsXazH7tpuTiZ2W88XHleW1UqyDFW/mSFOLfSZ1YW+oRBaggmSAi6ZLMRmD7jIEpJV0p0baY7CImQb07jZ5M61XgKeK01x75oFnM78neIHIPHN8hTW9keyHIfxAd8+gJ/ngCqSvR1BuBlf6/KLJ5lSJRQFSAhQSi8MNXKbVNW3BJa3UUtHUX/rLSEpF540Oz8USY9PeAwzj4C+i8CYe2J+G9BA7newgKE2OggqyDutUBly9xAmjWnXFaFA6m3loTV8j8MQgDtGztZ3FTVyyZOUhy/dclb9QouIcthv6Xnq5nwgvcduPfB/Uhy6KwU4PRqdxjnoAOZyoS+yCS5vqRo1WnK9z18x4pcIGN/hmsT1oxBAQctyMr8tt19LTuacrNUZGJKe/NfQYNqk89Mnv4hZtDUPXa4WNuNBiSYOeKdBuWk5MSdSdGVKtMgEC7VPMkmCeuJnAy+z3vG+0BE/AX7+ArBpF6OfHyyK2wOZQF6+OsaCmW34khnLMkIrqZyM1blZNF9Da5Gr9KYir1MjdseIByZ46/vWW/oE05fxxBGpUFldmc835INY+tYJ/TINonqagntj8+EH9ExnUdoSxR25X4acUz3IV8WFjWtnIExKHBjTgdEWzh8iC1H7lYiTmiumulTyZGV6h8pwa+Ze1bndZ+/1LIQZRZbIYO622oEuAdbZnx1b8ou0CwVvKa4U649PpxKzkYezuRKiLi+fPWs0K+hwV9CzBfo5KKhB9DE6bRP9xmtJGT9YlR+i55uNmTKvA3UveCtAAGbWIqB2IrwHVs2w3CIatzFBmveq6UfBK8enuxhBm+mze8wsyflmNw/P7822IM1cj6OVW83yPYZo1oL8RXQuNc4SHqAZBaEMJV/eoDF9e7V4BpY/fIbbr2JwG8iJzrSdwSowe7QpYzf5L8vfM2pnQkf4EBFmvkLbxj00/5ZGfZdLCZCMzF2ZcH5A8tYA4hOsCx1sjy1d3h764QvmaJ4Ab8suBOUaJ64p7pw9deVMsfsIAAJFBb0I+wKE+1Vv8I7MmfZmpSjqYbVVdssj+OxnwXN8BqJOFzSEnr+rar+Ch2/PwnNrBslYMggXXGBcbKMWfS74WJkfwB5BQ51HoJqsVo1vsH7IKoyo6MwrHPI/b8/S5ywTyQr+8PXBWCejdZFw+fcji5ierl2/2jR8eFLoKLX1jsEuUeNGyxjmbeoEaEfPd5gz+wCTxQfy9LCdfK/Mto8hsEJATrxN0jRxumReMto+AR4esT8R1Z22I8H6hn76HCGDwgmLxPdyocXiuOnq7Y2DROwGusdFQw7c7PBitTTbvoJxTC1nTaO59fsen8DthIVpj+qSYeLM0/E12CfSXqw/ETKfOsiTMDoYNy7ma0QaTfzK5RzyPpsQl8Lv8jhQA3/2muyFMHFUgDKWPyxj/GIOvo12Z2F3u8fZ7cuh0KfeLP612RVAA1FztMNP+dPP5T5PWvgXuQpB0cuNVFLt3/pMf0z9z+q1XHiYjjvP2CRZ3CtGbLYQqgpuu1SZ5m7OFT6PXvShbnb5mRRDKrRNtrisqGanpv9hACsNUQtuCW85pcpRazQ+j2PFvkgqbxKnPc8mzKZ1balZEPoQaujjcj2/YS5DttVM9zjMvqwmz+9aYEYPO2vr7LsT4Q6NlPJnsgHIPuCmBJkQWfrZBMjgb227NGVY5CF7Ko3o3DhTKK+HS51UBeDwWaFs7AEUms8zoCMtfap6Q6Mhm8cA+qsWDPoCnlFVH5zC7dopxmjDLAuNYuv0Ont1Zr50/sReVXK/Pj9jWN9JHedYhbasygt4KykvhPvQIe5futATaes1/HpAymePsJt0JGFEMOYvvro1nvrnWSOAa+d2dNwfsVvYb4b0+LRRdLJhffkPjyXLFRB1ZUEnBgVrnk617bX6SzTRR20W9IkupuQ2T+42U785lta6LbjzhbIZaT90xynGNSr64paIb/2rJnp1pCXPfFAivlLN245EkfBM0X+6IMP567CSrtSZhmunraAcdoZHcLnfk8e/3tLF2aOprAf7OPfIdizPI4bTYGuZRnfUlSckYojEzI4o4wLDqeR0dMYGRot90aW10piUSthZrgxBCjoLBToLaaCcIYczd13lzZHFnBkz0rjxSfAs6UoHcw8/1fnWWXra4yLV/6ykneTNz7Uepa/gfKYoN9ZK2eFmaFErjXM4rS9iuuxF7XAU5v48r20mYtpi0dXWrLG58kNRtuM7ipAQw5G5X2pbcAsjZ5N0qB5o4ESRfGGbhG3Zpfwpws+JCNbzRyGGBYUltgqlFR+/4KAG12VGBpx0cQdeJ70AJvwhF/7KKsat1BTP1qwHhQb1jwas+01ka7gqUUP/s5W74ZoeueY4FRfALRjvFGBZBc/BOE7GrCCiAKkDKnk8RQXgzkcBrNHhOh7HVTGzvYn6TJdP0KZtXztRPc19kzI4iTSXY3GkFhBSVk28VN1VV2fahj1O7lreo6ZoBuw8NW/h+iweZcQMDg3rsFh3O/QN+ZklDGGEgwamIYBnjxRoWZbV1nzZfjX7gecKQF7PheeuVVPeR76mPDcbAtZseGSJxvA3hLofRKZBNTb4nW9cWwi9zf85wCPnwXV9epUd4SMEJK5tfESQT/UQL7UJPfRxrQrB4jPLO0D2qAAIyeYzw8PvuM2wIkQAAA',
+  arkanoid: 'data:image/webp;base64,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',
+};
 
-      <a class="tile t-coop" href="/supermarket" aria-label="Supermarket Paradise: играть с друзьями">
-        <div class="avatars" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>+</span></div>
-        <div>
-          <p class="tile-title">Играй с друзьями</p>
-          <p class="tile-sub">Открывайте супермаркет вместе.</p>
-        </div>
-      </a>
+/* ================================================================
+   ПИКСЕЛЬНЫЙ ШРИФТ 5x7 (латиница, кириллица, цифры, знаки)
+   ================================================================ */
+const FONT = {
+  A: '.###.|#...#|#...#|#####|#...#|#...#|#...#',
+  B: '####.|#...#|#...#|####.|#...#|#...#|####.',
+  C: '.###.|#...#|#....|#....|#....|#...#|.###.',
+  D: '####.|#...#|#...#|#...#|#...#|#...#|####.',
+  E: '#####|#....|#....|####.|#....|#....|#####',
+  F: '#####|#....|#....|####.|#....|#....|#....',
+  G: '.###.|#...#|#....|#.###|#...#|#...#|.####',
+  H: '#...#|#...#|#...#|#####|#...#|#...#|#...#',
+  I: '.###.|..#..|..#..|..#..|..#..|..#..|.###.',
+  J: '..###|...#.|...#.|...#.|...#.|#..#.|.##..',
+  K: '#...#|#..#.|#.#..|##...|#.#..|#..#.|#...#',
+  L: '#....|#....|#....|#....|#....|#....|#####',
+  M: '#...#|##.##|#.#.#|#.#.#|#...#|#...#|#...#',
+  N: '#...#|#...#|##..#|#.#.#|#..##|#...#|#...#',
+  O: '.###.|#...#|#...#|#...#|#...#|#...#|.###.',
+  P: '####.|#...#|#...#|####.|#....|#....|#....',
+  Q: '.###.|#...#|#...#|#...#|#.#.#|#..#.|.##.#',
+  R: '####.|#...#|#...#|####.|#.#..|#..#.|#...#',
+  S: '.####|#....|#....|.###.|....#|....#|####.',
+  T: '#####|..#..|..#..|..#..|..#..|..#..|..#..',
+  U: '#...#|#...#|#...#|#...#|#...#|#...#|.###.',
+  V: '#...#|#...#|#...#|#...#|#...#|.#.#.|..#..',
+  W: '#...#|#...#|#...#|#.#.#|#.#.#|#.#.#|.#.#.',
+  X: '#...#|#...#|.#.#.|..#..|.#.#.|#...#|#...#',
+  Y: '#...#|#...#|.#.#.|..#..|..#..|..#..|..#..',
+  Z: '#####|....#|...#.|..#..|.#...|#....|#####',
+  0: '.###.|#...#|#..##|#.#.#|##..#|#...#|.###.',
+  1: '..#..|.##..|..#..|..#..|..#..|..#..|.###.',
+  2: '.###.|#...#|....#|...#.|..#..|.#...|#####',
+  3: '####.|....#|....#|.###.|....#|....#|####.',
+  4: '...#.|..##.|.#.#.|#..#.|#####|...#.|...#.',
+  5: '#####|#....|####.|....#|....#|#...#|.###.',
+  6: '.###.|#....|#....|####.|#...#|#...#|.###.',
+  7: '#####|....#|...#.|..#..|.#...|.#...|.#...',
+  8: '.###.|#...#|#...#|.###.|#...#|#...#|.###.',
+  9: '.###.|#...#|#...#|.####|....#|....#|.###.',
+  'Б': '#####|#....|#....|####.|#...#|#...#|####.',
+  'Г': '#####|#....|#....|#....|#....|#....|#....',
+  'Д': '..##.|.#.#.|.#.#.|.#.#.|#..#.|#####|#...#',
+  'Ж': '#.#.#|#.#.#|.###.|..#..|.###.|#.#.#|#.#.#',
+  'З': '.###.|#...#|....#|..##.|....#|#...#|.###.',
+  'И': '#...#|#...#|#..##|#.#.#|##..#|#...#|#...#',
+  'Й': '.#.#.|..#..|#...#|#..##|#.#.#|##..#|#...#',
+  'Л': '..###|.#..#|.#..#|.#..#|.#..#|.#..#|#...#',
+  'П': '#####|#...#|#...#|#...#|#...#|#...#|#...#',
+  'У': '#...#|#...#|#...#|.####|....#|#...#|.###.',
+  'Ф': '..#..|.###.|#.#.#|#.#.#|#.#.#|.###.|..#..',
+  'Ц': '#..#.|#..#.|#..#.|#..#.|#..#.|#####|....#',
+  'Ч': '#...#|#...#|#...#|.####|....#|....#|....#',
+  'Ш': '#.#.#|#.#.#|#.#.#|#.#.#|#.#.#|#.#.#|#####',
+  'Щ': '#.#.#|#.#.#|#.#.#|#.#.#|#.#.#|#####|....#',
+  'Ъ': '##...|.#...|.#...|.###.|.#..#|.#..#|.###.',
+  'Ы': '#...#|#...#|#...#|##..#|#.#.#|#.#.#|##..#',
+  'Ь': '#....|#....|#....|####.|#...#|#...#|####.',
+  'Э': '.###.|#...#|....#|..###|....#|#...#|.###.',
+  'Ю': '#..#.|#.#.#|#.#.#|###.#|#.#.#|#.#.#|#..#.',
+  'Я': '.####|#...#|#...#|.####|..#.#|.#..#|#...#',
+  'Ё': '.#.#.|.....|#####|#....|####.|#....|#####',
+  '.': '.....|.....|.....|.....|.....|.##..|.##..',
+  ',': '.....|.....|.....|.....|.##..|..#..|.#...',
+  '!': '..#..|..#..|..#..|..#..|..#..|.....|..#..',
+  '?': '.###.|#...#|....#|...#.|..#..|.....|..#..',
+  ':': '.....|.##..|.##..|.....|.##..|.##..|.....',
+  '-': '.....|.....|.....|.###.|.....|.....|.....',
+  '—': '.....|.....|.....|#####|.....|.....|.....',
+  '+': '.....|..#..|..#..|#####|..#..|..#..|.....',
+  '=': '.....|.....|#####|.....|#####|.....|.....',
+  '/': '....#|...#.|...#.|..#..|.#...|.#...|#....',
+  '(': '...#.|..#..|.#...|.#...|.#...|..#..|...#.',
+  ')': '.#...|..#..|...#.|...#.|...#.|..#..|.#...',
+  "'": '..#..|..#..|.....|.....|.....|.....|.....',
+  '"': '.#.#.|.#.#.|.....|.....|.....|.....|.....',
+  '«': '.....|..#.#|.#.#.|#.#..|.#.#.|..#.#|.....',
+  '»': '.....|#.#..|.#.#.|..#.#|.#.#.|#.#..|.....',
+  '·': '.....|.....|.....|..#..|.....|.....|.....',
+  '%': '##..#|##.#.|...#.|..#..|.#...|.#.##|#..##',
+  '#': '.#.#.|.#.#.|#####|.#.#.|#####|.#.#.|.#.#.',
+  '*': '.....|#.#.#|.###.|#####|.###.|#.#.#|.....',
+  '_': '.....|.....|.....|.....|.....|.....|#####',
+  '…': '.....|.....|.....|.....|.....|.....|#.#.#',
+  '←': '.....|..#..|.#...|#####|.#...|..#..|.....',
+  '→': '.....|..#..|...#.|#####|...#.|..#..|.....',
+  '▲': '.....|..#..|.###.|#####|.....|.....|.....',
+  '▼': '.....|#####|.###.|..#..|.....|.....|.....',
+  '▶': '.#...|.##..|.###.|.####|.###.|.##..|.#...',
+  '♪': '..##.|..#.#|..#..|..#..|###..|###..|.....',
+  '♥': '.....|.#.#.|#####|#####|.###.|..#..|.....',
+  '★': '..#..|..#..|#####|.###.|.###.|#...#|.....',
+};
+const ALIAS = { 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', '–': '-' };
 
-      <div class="tile t-count">
-        <p class="label">В коллекции</p>
-        <div>
-          <p class="big-num">03</p>
-          <p class="tile-sub">игры — и будут ещё</p>
-        </div>
-      </div>
+const GLYPHS = Object.keys(FONT);
+const GI = Object.create(null);
+GLYPHS.forEach((k, i) => { GI[k] = i; });
+for (const [c, l] of Object.entries(ALIAS)) GI[c] = GI[l];
 
-      <a class="tile t-ark" href="/arkanoid/" aria-label="Играть в Арканоид">
-        <div class="game-info">
-          <span class="chip">Аркада</span>
-          <div class="game-info-foot">
-            <div>
-              <h2 class="game-title">Арканоид <span class="badge-update">update</span></h2>
-              <p class="game-copy">200 уровней в 10 мирах, боссы, бонусы и режим «Невозможно». Сможешь пройти все?</p>
-            </div>
-            <span class="play" aria-hidden="true">→</span>
-          </div>
-        </div>
-        <div class="art" aria-hidden="true">
-          <div class="ark-screen">
-            <div class="bricks">
-              <span class="brick"></span><span class="brick"></span><span class="brick"></span><span class="brick"></span>
-              <span class="brick"></span><span class="brick gone"></span><span class="brick"></span><span class="brick"></span>
-              <span class="brick"></span><span class="brick"></span><span class="brick gone"></span><span class="brick"></span>
-            </div>
-            <div class="playfield">
-              <span class="trail"></span>
-              <span class="ball"></span>
-              <span class="paddle"></span>
-            </div>
-          </div>
-        </div>
-      </a>
+const atlasBase = document.createElement('canvas');
+atlasBase.width = GLYPHS.length * 6; atlasBase.height = 7;
+{
+  const a = atlasBase.getContext('2d');
+  a.fillStyle = '#fff';
+  GLYPHS.forEach((k, i) => FONT[k].split('|').forEach((row, y) => {
+    for (let x = 0; x < 5; x++) if (row[x] === '#') a.fillRect(i * 6 + x, y, 1, 1);
+  }));
+}
+const atlases = new Map();
+function atlas(color) {
+  let a = atlases.get(color);
+  if (!a) {
+    a = document.createElement('canvas');
+    a.width = atlasBase.width; a.height = 7;
+    const c = a.getContext('2d');
+    c.drawImage(atlasBase, 0, 0);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = color; c.fillRect(0, 0, a.width, 7);
+    atlases.set(color, a);
+  }
+  return a;
+}
 
-      <a class="tile t-cap" href="/capture/" aria-label="Играть в The Capture">
-        <div class="game-info">
-          <span class="chip">Тактика</span>
-          <div class="game-info-foot">
-            <div>
-              <h2 class="game-title">The Capture</h2>
-              <p class="game-copy">Обойди соперника, захвати его знамя и донеси до своей базы. Тебе противостоит бот.</p>
-            </div>
-            <span class="play" aria-hidden="true">→</span>
-          </div>
-        </div>
-        <div class="art" aria-hidden="true">
-          <div class="battle">
-            <span class="base base-blue"></span>
-            <span class="base base-red"></span>
-            <span class="unit unit-blue"></span>
-            <span class="unit unit-red"></span>
-            <span class="flag"></span>
-            <span class="shot-line"></span>
-          </div>
-        </div>
-      </a>
+/* ================================================================
+   ХОЛСТ И РАЗМЕТКА
+   ================================================================ */
+const cv = document.getElementById('screen');
+const ctx = cv.getContext('2d');
+const buf = document.createElement('canvas');
+let b = buf.getContext('2d');      // куда рисуют R(), text() и т. д.; на время подменяется
+const mainCtx = b;
+const hbuf = document.createElement('canvas'); // консоль отдельно — для плавного масштаба без полос
+const hctx = hbuf.getContext('2d');
+let bg = document.createElement('canvas');
+let dpr = 1, S = 1, BW = 0, BH = 0, OX = 0, OY = 0, L = null, HY = 0;
+let stars = [], vignette = null, scanPattern = null;
+const coarse = matchMedia('(pointer: coarse)').matches;
 
-      <div class="tile t-free">
-        <span class="icon" aria-hidden="true">◎</span>
-        <div>
-          <p class="tile-title">Прямо в браузере</p>
-          <p class="tile-sub">Без установки — открыл и играешь.</p>
-        </div>
-      </div>
+function R(x, y, w, h, c) { b.fillStyle = c; b.fillRect(Math.round(x), Math.round(y), w, h); }
 
-      <div class="tile t-how">
-        <span class="icon" aria-hidden="true">✦</span>
-        <div>
-          <p class="tile-title">Пара минут — и ты в игре</p>
-          <p class="tile-sub">Для короткого перерыва между делами.</p>
-        </div>
-      </div>
+function text(s, x, y, color, sc = 1, align = 'left', shadow = null) {
+  s = String(s).toUpperCase();
+  const w = s.length * 6 * sc - sc;
+  if (align === 'center') x -= Math.floor(w / 2);
+  else if (align === 'right') x -= w;
+  if (shadow) text(s, x + sc, y + sc, shadow, sc);
+  const a = atlas(color);
+  x = Math.round(x); y = Math.round(y);
+  for (let i = 0; i < s.length; i++) {
+    const g = GI[s[i]];
+    if (g === undefined) continue;
+    b.drawImage(a, g * 6, 0, 5, 7, x + i * 6 * sc, y, 5 * sc, 7 * sc);
+  }
+  return w;
+}
 
-      <footer class="tile t-foot">
-        <span>© Minoyo Games</span>
-        <nav aria-label="Игры">
-          <a href="/supermarket">Supermarket Paradise <span aria-hidden="true">↗</span></a>
-          <a href="/arkanoid/">Арканоид <span aria-hidden="true">↗</span></a>
-          <a href="/capture/">The Capture <span aria-hidden="true">↗</span></a>
-        </nav>
-      </footer>
+function wrap(s, max) {
+  const out = [];
+  for (const para of String(s).split('\n')) {
+    let line = '';
+    for (const w of para.split(' ')) {
+      if (!w) continue;
+      if (!line) line = w;
+      else if (line.length + 1 + w.length <= max) line += ' ' + w;
+      else { out.push(line); line = w; }
+      while (line.length > max) { out.push(line.slice(0, max)); line = line.slice(max); }
+    }
+    out.push(line);
+  }
+  return out;
+}
 
-    </main>
-  </div>
+function sprite(rows, pal, x, y, sc) {
+  for (let j = 0; j < rows.length; j++) {
+    const r = rows[j];
+    for (let i = 0; i < r.length; i++) {
+      const c = pal[r[i]];
+      if (c) R(x + i * sc, y + j * sc, sc, sc, c);
+    }
+  }
+}
+
+function makeLayout(portrait) {
+  if (!portrait) return {
+    W: 640, H: 360, portrait,
+    logo: { x: 16, y: 12, align: 'left' }, sub: { x: 16, y: 34, align: 'left' },
+    mute: { x: 602, y: 10, w: 22, h: 16 },
+    install: { x: 518, y: 10, w: 78, h: 16 },
+    owner: { x: 16, y: 56, w: 172, h: 268 },
+    info: { x: 452, y: 56, w: 172, h: 268 },
+    cx: 320, hy: 96,
+    carts: [{ x: 219, y: 220 }, { x: 291, y: 220 }, { x: 363, y: 220 }],
+    tray: { x: 206, y: 292, w: 228 },
+    footer: 350, horizon: 206,
+  };
+  return {
+    W: 360, H: 640, portrait,
+    logo: { x: 180, y: 14, align: 'center' }, sub: { x: 180, y: 36, align: 'center' },
+    mute: { x: 330, y: 8, w: 22, h: 16 },
+    install: { x: 8, y: 8, w: 78, h: 16 },
+    owner: { x: 16, y: 482, w: 328, h: 136 },
+    info: { x: 16, y: 344, w: 328, h: 124 },
+    cx: 180, hy: 104,
+    carts: [{ x: 79, y: 228 }, { x: 151, y: 228 }, { x: 223, y: 228 }],
+    tray: { x: 66, y: 300, w: 228 },
+    footer: 626, horizon: 230,
+  };
+}
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const Wd = Math.max(1, Math.round(innerWidth * dpr));
+  const Hd = Math.max(1, Math.round(innerHeight * dpr));
+  cv.width = Wd; cv.height = Hd;
+  const portrait = innerWidth < innerHeight;
+  L = makeLayout(portrait);
+  const s = Math.min(Wd / L.W, Hd / L.H);
+  S = s >= 2 ? Math.floor(s) : s;
+  BW = Math.ceil(Wd / S); BH = Math.ceil(Hd / S);
+  buf.width = BW; buf.height = BH;
+  OX = Math.floor((BW - L.W) / 2); OY = Math.floor((BH - L.H) / 2);
+  HY = OY + L.horizon;
+  buildBackground();
+  // звёзды
+  const rnd = mulberry32(7);
+  stars = [];
+  const n = Math.round(BW * HY / 700);
+  for (let i = 0; i < n; i++) stars.push({ x: rnd() * BW | 0, y: rnd() * (HY - 24) | 0, p: rnd() * 6.28, sp: 0.6 + rnd() * 2.2, big: rnd() < 0.12 });
+  // виньетка и сканлайны
+  vignette = ctx.createRadialGradient(Wd / 2, Hd / 2, Math.min(Wd, Hd) * 0.35, Wd / 2, Hd / 2, Math.hypot(Wd, Hd) * 0.6);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(0,0,0,0.45)');
+  scanPattern = null;
+  if (S >= 3) {
+    const p = document.createElement('canvas');
+    p.width = 1; p.height = Math.round(S);
+    const pc = p.getContext('2d');
+    pc.fillStyle = 'rgba(0,0,0,0.16)'; pc.fillRect(0, p.height - 1, 1, 1);
+    scanPattern = ctx.createPattern(p, 'repeat');
+  }
+  if (!running) render();
+}
+
+function mulberry32(a) {
+  return () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function buildBackground() {
+  bg = document.createElement('canvas');
+  bg.width = BW; bg.height = BH;
+  const g = bg.getContext('2d');
+  const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  // небо полосами с дизерингом
+  const SKY = ['#0b0820', '#100b2a', '#160e36', '#1d1244', '#251650', '#2f1a5c', '#3c1e68'];
+  const bandH = HY / SKY.length;
+  for (let y = 0; y < HY; y++) {
+    const f = y / bandH, bi = Math.min(SKY.length - 1, Math.floor(f)), fr = f - bi;
+    px(0, y, BW, 1, SKY[bi]);
+    if (bi + 1 < SKY.length && fr > 0.7) {
+      g.fillStyle = SKY[bi + 1];
+      const step = fr > 0.85 ? 2 : 4;
+      for (let x = (y & 1) * (step / 2); x < BW; x += step) g.fillRect(x, y, 1, 1);
+    }
+  }
+  // ореол за приставкой
+  const hx = OX + L.cx, hy = OY + L.hy + 50;
+  for (const [r, c] of [[132, 'rgba(160,110,255,0.05)'], [100, 'rgba(160,110,255,0.06)'], [72, 'rgba(190,130,255,0.07)']]) {
+    for (let dy = -r; dy <= r; dy++) {
+      const w = Math.round(Math.sqrt(r * r - dy * dy));
+      px(hx - w, hy + dy, w * 2, 1, c);
+    }
+  }
+  // горы
+  for (let x = 0; x < BW; x++) {
+    const h1 = Math.round(30 + Math.sin(x * 0.018) * 13 + Math.sin(x * 0.047 + 1.3) * 7 + Math.sin(x * 0.13 + 0.4) * 2);
+    px(x, HY - h1, 1, h1, '#2a1450');
+    px(x, HY - h1, 1, 1, '#3d2170');
+  }
+  for (let x = 0; x < BW; x++) {
+    const h2 = Math.round(14 + Math.sin(x * 0.031 + 2) * 7 + Math.sin(x * 0.091 + 0.7) * 3);
+    px(x, HY - h2, 1, h2, '#1c0d3a');
+  }
+  // пол
+  px(0, HY, BW, BH - HY, '#120826');
+  px(0, HY, BW, 1, '#ff5dbe');
+  // вертикальные линии сетки
+  const vx = OX + L.cx, span = BH - HY, sp = 44;
+  const K = Math.ceil(BW / sp) * 2;
+  g.fillStyle = '#5a2496';
+  for (let j = -K; j <= K; j++) {
+    if (j === 0) { g.fillRect(vx, HY + 1, 1, span); continue; }
+    for (let y = HY + 1; y < BH; y++) {
+      const x = Math.round(vx + j * sp * (y - HY) / span * 1.6);
+      if (x >= 0 && x < BW) g.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
+/* ================================================================
+   РИСОВАНИЕ СЦЕНЫ
+   ================================================================ */
+let T = 0;
+const SPR_AVATAR = [
+  '..pppppppp..',
+  '.hhhhhhhhhh.',
+  'phhhhhhhhhhp',
+  'phhssssssshp',
+  'pssksssskssp',
+  'psrssssssrsp',
+  '.ssssmmssss.',
+  '..ssssssss..',
+  '....ssss....',
+  '..tttyyttt..',
+  '.tttttttttt.',
+  'tttttttttttt',
+];
+const PAL_AVATAR = { p: '#62e5ed', h: '#3b2a52', s: '#ffcfa3', k: '#1a1426', r: '#ff9aa8', m: '#b5485c', t: '#a08bff', y: '#ffd166' };
+
+function drawStars() {
+  for (const s of stars) {
+    const v = Math.sin(T * s.sp + s.p);
+    if (s.big && v > 0.55) {
+      R(s.x, s.y, 1, 1, '#ffffff');
+      R(s.x - 1, s.y, 1, 1, '#8f7fd0'); R(s.x + 1, s.y, 1, 1, '#8f7fd0');
+      R(s.x, s.y - 1, 1, 1, '#8f7fd0'); R(s.x, s.y + 1, 1, 1, '#8f7fd0');
+    } else if (v > -0.3) {
+      R(s.x, s.y, 1, 1, v > 0.6 ? '#d8d0ff' : '#6d60a8');
+    }
+  }
+}
+
+function drawGrid() {
+  const N = 11, frac = (T * 0.5) % 1, span = BH - HY;
+  for (let i = 0; i <= N; i++) {
+    const k = (i + frac) / N;
+    const y = HY + 1 + Math.round(span * k * k);
+    if (y >= BH) continue;
+    R(0, y, BW, 1, k < 0.2 ? '#341664' : k < 0.5 ? '#5a2496' : '#8a34c8');
+  }
+}
+
+function panel(r, title, accent) {
+  const { x, y, w, h } = r;
+  R(x + 3, y + 3, w, h, 'rgba(0,0,0,0.45)');
+  R(x + 1, y, w - 2, h, '#f4f0ff');
+  R(x, y + 1, w, h - 2, '#f4f0ff');
+  R(x + 2, y + 2, w - 4, h - 4, '#3b2b72');
+  R(x + 3, y + 3, w - 6, h - 6, '#0f0b24');
+  if (title) {
+    const tw = String(title).length * 6 - 1;
+    R(x + 8, y - 5, tw + 8, 11, accent);
+    R(x + 8, y + 5, tw + 8, 1, 'rgba(0,0,0,0.35)');
+    text(title, x + 12, y - 3, '#140a26');
+  }
+}
+
+function logo() {
+  const s = 'MINOYO GAMES', sc = 2, w = s.length * 12 - 2;
+  const x0 = L.logo.align === 'center' ? L.logo.x - (w >> 1) : L.logo.x;
+  const cols = ['#ff5d73', '#ffb347', '#ffe066', '#6fe3a1', '#5ec8ff', '#a08bff'];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === ' ') continue;
+    const dy = Math.round(Math.sin(T * 3 + i * 0.6) * 1.5);
+    text(s[i], x0 + i * 12, L.logo.y + dy, cols[i % cols.length], sc, 'left', '#1a0f33');
+  }
+  text('Маленький мир больших игр', L.sub.x, L.sub.y, '#9a94c8', 1, L.sub.align);
+}
+
+function drawMute() {
+  const m = L.mute, muted = Audio8.muted;
+  R(m.x + 1, m.y + 1, m.w, m.h, 'rgba(0,0,0,0.5)');
+  R(m.x, m.y, m.w, m.h, '#f4f0ff');
+  R(m.x + 1, m.y + 1, m.w - 2, m.h - 2, hover === 'mute' ? '#3b2b72' : '#0f0b24');
+  const x = m.x + 4, y = m.y + 4;
+  R(x, y + 2, 3, 4, '#f4f0ff'); R(x + 3, y + 1, 1, 6, '#f4f0ff'); R(x + 4, y, 1, 8, '#f4f0ff');
+  if (muted) {
+    for (let i = 0; i < 5; i++) { R(x + 8 + i, y + 1 + i, 1, 1, '#ff5d73'); R(x + 12 - i, y + 1 + i, 1, 1, '#ff5d73'); }
+  } else {
+    const ph = Math.floor(T * 4) % 3;
+    R(x + 7, y + 2, 1, 4, '#62e5ed');
+    if (ph > 0) R(x + 10, y + 1, 1, 6, '#62e5ed');
+    if (ph > 1) R(x + 13, y, 1, 8, '#62e5ed');
+  }
+  const hx = Install.visible && !L.portrait ? L.install.x : m.x;
+  if (mode !== 'title' && !Audio8.started && !muted && Math.floor(T * 2) % 2 === 0) text('♪ звук', hx - 4, m.y + 5, '#ffd166', 1, 'right');
+}
+
+// «Установить»: весь сайт ставится одним приложением и работает без интернета
+function drawInstall() {
+  if (Install.visible) {
+    const r = L.install, on = hover === 'install';
+    R(r.x + 1, r.y + 1, r.w, r.h, 'rgba(0,0,0,0.5)');
+    R(r.x, r.y, r.w, r.h, '#f4f0ff');
+    R(r.x + 1, r.y + 1, r.w - 2, r.h - 2, on ? '#3b2b72' : '#0f0b24');
+    const x = r.x + 5, y = r.y + 4;
+    R(x + 2, y, 2, 5, '#62e5ed'); R(x, y + 3, 6, 1, '#62e5ed'); R(x + 1, y + 4, 4, 1, '#62e5ed'); R(x, y + 7, 6, 1, '#62e5ed');
+    text('Установить', x + 10, y + 1, '#f4f0ff');
+  }
+  if (Install.toast && T < Install.toast.until) {
+    const lines = Install.toast.lines, w = Math.max(...lines.map(s => s.length)) * 6 + 16, h = lines.length * 10 + 10;
+    const x = Math.round(L.W / 2 - w / 2), y = L.footer - h - 6;
+    R(x + 2, y + 2, w, h, '#000000');
+    R(x, y, w, h, '#f4f0ff');
+    R(x + 1, y + 1, w - 2, h - 2, '#1d1244');
+    lines.forEach((s, i) => text(s, L.W / 2, y + 6 + i * 10, '#ffd166', 1, 'center'));
+  }
+}
+
+function drawOwner() {
+  const r = L.owner;
+  panel(r, 'Хозяин платформы', '#ffd166');
+  const x = r.x + 9, y = r.y + 13;
+  R(x - 2, y - 2, 40, 40, '#f4f0ff');
+  R(x - 1, y - 1, 38, 38, '#2b1d55');
+  const blink = (T % 4.2) < 0.14;
+  sprite(SPR_AVATAR, blink ? { ...PAL_AVATAR, k: PAL_AVATAR.s } : PAL_AVATAR, x, y, 3);
+  const tx = x + 46;
+  text(OWNER.name, tx, y, '#ffffff', 2, 'left', '#3b2b72');
+  text(OWNER.role, tx, y + 18, '#62e5ed');
+  text('LVL ' + OWNER.level, tx, y + 28, '#ffd166');
+  const bx = tx + 41, bw = Math.min(64, r.x + r.w - 10 - bx);
+  if (bw > 12) {
+    R(bx, y + 28, bw, 7, '#3b2b72');
+    const fill = Math.round((bw - 2) * 0.86);
+    R(bx + 1, y + 29, fill, 5, '#6fe3a1');
+    R(bx + 1, y + 29, fill, 1, '#b8ffd6');
+    const sh = Math.floor((T * 40) % (fill + 30));
+    if (sh < fill) R(bx + 1 + sh, y + 29, 2, 5, '#ffffff');
+  }
+  let cy = y + 46;
+  for (const [k, v] of OWNER.stats) {
+    const kw = text(k + ':', x, cy, '#9a94c8');
+    text(v, x + kw + 7, cy, '#ffffff');
+    cy += 10;
+  }
+  cy += 3; R(x, cy, r.w - 18, 1, '#3b2b72'); cy += 6;
+  const maxc = Math.floor((r.w - 18) / 6);
+  for (const line of wrap(OWNER.about, maxc)) { text(line, x, cy, '#d8d4f0'); cy += 9; }
+  const foot = '© ' + new Date().getFullYear() + ' Minoyo Games';
+  if (cy + 6 < r.y + r.h - 14) text(foot.replace('©', '(C)'), x, r.y + r.h - 14, '#6d6890');
+}
+
+const hits = {};
+function drawInfo() {
+  const r = L.info, g = GAMES[sel];
+  panel(r, 'Картридж ' + (sel + 1) + '/' + GAMES.length, g.accent);
+  const x = r.x + 9;
+  let y = r.y + 13;
+  const maxc = Math.floor((r.w - 18) / 6), max2 = Math.floor((r.w - 16) / 12);
+  for (const line of wrap(g.name, max2)) { text(line, x, y, g.accent, 2, 'left', '#000000'); y += 18; }
+  text(g.tag, x, y, '#62e5ed'); y += 13;
+  for (const line of wrap(g.desc, maxc)) { text(line, x, y, '#d8d4f0'); y += 9; }
+  // превью: скриншот игры
+  const pv = Math.min(3, Math.floor((r.w - 22) / 62));
+  if (pv >= 2 && r.y + r.h - 50 - (y + 8) >= 34 * pv + 4) {
+    const px = r.x + ((r.w - 62 * pv) >> 1), py = y + 8;
+    R(px - 2, py - 2, 62 * pv + 4, 34 * pv + 4, '#f4f0ff');
+    drawShot(g, px, py, 62 * pv, 34 * pv);
+  }
+  const label = (coarse ? '▶ Играть' : '▶ Вставить');
+  const bw = label.length * 6 + 15, bh = 15, bx = x, by = r.y + r.h - bh - 9;
+  const busy = mode !== 'menu';
+  const on = hover === 'btn';
+  R(bx + 2, by + 2, bw, bh, '#000000');
+  R(bx, by, bw, bh, busy ? '#4a4466' : on ? '#ffffff' : g.accent);
+  R(bx, by + bh - 2, bw, 2, 'rgba(0,0,0,0.3)');
+  text(label, bx + 8, by + 4, '#140a26');
+  hits.btn = { x: bx, y: by, w: bw, h: bh };
+  if (!busy && by - 12 > y) text('или перетащи в консоль', x, by - 12, '#6d6890');
+}
+
+/* ---------- пиксельные фигуры ---------- */
+function roundRect(x, y, w, h, r, c) {
+  for (let dy = 0; dy < h; dy++) {
+    let ins = 0;
+    if (dy < r) ins = r - Math.round(Math.sqrt(r * r - (r - dy - 0.5) ** 2));
+    else if (dy >= h - r) ins = r - Math.round(Math.sqrt(r * r - (dy - (h - r) + 0.5) ** 2));
+    R(x + ins, y + dy, w - 2 * ins, 1, c);
+  }
+}
+function circle(cx, cy, r, c) {
+  for (let dy = -r; dy <= r; dy++) {
+    const w = Math.round(Math.sqrt(r * r - dy * dy));
+    R(cx - w, cy + dy, w * 2 + 1, 1, c);
+  }
+}
+
+/* ---------- скриншоты игр (кешируются в нужных размерах) ---------- */
+GAMES.forEach(g => {
+  g.img = new Image();
+  g.img.src = SHOTS[g.id];
+});
+const shotCache = new Map();
+function drawShot(g, x, y, w, h) {
+  w = Math.round(w); h = Math.round(h);
+  if (!g.img.complete || !g.img.naturalWidth) { R(x, y, w, h, g.shell[2]); return; }
+  const key = g.id + ':' + w + 'x' + h;
+  let c = shotCache.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const cx = c.getContext('2d');
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+    cx.drawImage(g.img, 0, 0, w, h);
+    shotCache.set(key, c);
+  }
+  b.drawImage(c, Math.round(x), Math.round(y));
+}
+
+/* ---------- футляр для картриджей ---------- */
+function drawTrayBack() {
+  const t = L.tray;
+  R(t.x + 3, t.y + 3, t.w, 20, 'rgba(0,0,0,0.4)');
+  roundRect(t.x + 4, t.y - 4, t.w - 8, 8, 3, '#14101f');
+}
+function drawTrayFront() {
+  const t = L.tray;
+  roundRect(t.x, t.y, t.w, 20, 4, '#a33045');
+  roundRect(t.x, t.y, t.w, 18, 4, '#e04a5f');
+  R(t.x + 4, t.y, t.w - 8, 1, '#ff8a9c');
+  text('Картриджи', t.x + t.w / 2, t.y + 6, '#ffe3e8', 1, 'center', '#a33045');
+}
+
+/* ---------- картридж (игровая карточка) ---------- */
+const CW = 58, CH = 76, CUT = 8;
+function cardShape(x, y, w, h, cut, c) {
+  for (let dy = 0; dy < h; dy++) R(x, y + dy, w - (dy < cut ? cut - dy : 0), 1, c);
+}
+function drawCart(g, x, y, hl) {
+  x = Math.round(x); y = Math.round(y);
+  const [base, hi, lo] = g.shell;
+  cardShape(x + 2, y + 3, CW, CH, CUT, 'rgba(0,0,0,0.35)');
+  if (hl) cardShape(x - 2, y - 2, CW + 4, CH + 4, CUT + 2, Math.floor(T * 6) % 2 ? '#ffd166' : '#ffffff');
+  // пластиковый корпус
+  cardShape(x, y, CW, CH, CUT, '#3a3848');
+  R(x, y, CW - CUT, 1, '#6a6680');
+  for (let i = 0; i < CUT; i++) R(x + CW - CUT + i, y + i, 1, 1, '#6a6680');
+  R(x, y, 1, CH, '#55516b');
+  R(x + CW - 1, y + CUT, 1, CH - CUT, '#22202c');
+  R(x, y + CH - 1, CW, 1, '#22202c');
+  for (let i = 0; i < 3; i++) R(x + 19, y + CH - 5 + i * 1, 20, 1, i % 2 ? '#2a2836' : '#4a4660');
+  // наклейка
+  cardShape(x + 3, y + 3, CW - 6, CH - 10, CUT - 2, base);
+  R(x + 3, y + 3, CW - 6 - (CUT - 2), 1, hi);
+  R(x + 3, y + CH - 8, CW - 6, 1, lo);
+  R(x + 5, y + 5, 9, 4, '#ffffff');
+  R(x + 6, y + 6, 7, 2, base);
+  R(x + 3, y + 10, CW - 6, 31, lo);
+  drawShot(g, x + 4, y + 12, CW - 8, 28);
+  const lines = g.label;
+  let ty = y + 43 + ((25 - (lines.length * 9 - 2)) >> 1);
+  for (const line of lines) { text(line, x + CW / 2, ty, '#ffffff', 1, 'center', lo); ty += 9; }
+}
+
+/* ---------- портативная консоль ---------- */
+const HW = 224, HH = 104;
+const screenRect = () => ({ x: L.cx - 60, y: L.hy + 12, w: 120, h: 68 });
+
+function drawHandheld() {
+  const cx = L.cx, y0 = L.hy, x0 = cx - HW / 2;
+  for (let i = 0; i < 6; i++) R(cx - 100 + i * 8, y0 + HH + 3 + i, 200 - i * 16, 1, 'rgba(0,0,0,0.35)');
+  // курки сверху
+  roundRect(x0 + 14, y0 - 4, 40, 9, 3, '#7d76a0');
+  roundRect(x0 + HW - 54, y0 - 4, 40, 9, 3, '#7d76a0');
+  // корпус
+  roundRect(x0, y0, HW, HH, 16, '#a39cc4');
+  roundRect(x0, y0, HW, HH - 3, 16, '#ddd8ef');
+  R(x0 + 16, y0, HW - 32, 1, '#f7f5ff');
+  // цветные накладки на рукоятках
+  roundRect(x0 + 4, y0 + 46, 50, 44, 10, '#cfc8e6');
+  roundRect(x0 + HW - 54, y0 + 46, 50, 44, 10, '#cfc8e6');
+  // слот для картриджа на верхней грани
+  R(cx - 34, y0, 68, 3, '#1b1a26');
+  R(cx - 34, y0 + 3, 68, 1, '#b4aed0');
+  // рамка экрана
+  roundRect(cx - 66, y0 + 8, 132, 80, 6, '#1b1a26');
+  R(cx - 62, y0 + 10, 124, 1, '#2c2a3a');
+  const s = screenRect();
+  drawScreen(s.x, s.y, s.w, s.h);
+  text('MINOYO', cx, y0 + 91, '#8f88b0', 1, 'center');
+  R(cx + 56, y0 + 83, 3, 2, power || (intro && intro.t < INTRO_BOOT) ? '#5cff8a' : consoleOn ? '#ffb347' : '#5a1b25');
+  // левая сторона: крестовина и стик
+  const lx = x0 + 30, ly = y0 + 28;
+  R(lx - 10, ly - 3, 21, 7, '#2b2938');
+  R(lx - 3, ly - 10, 7, 21, '#2b2938');
+  R(lx - 9, ly - 3, 19, 1, '#4a4660');
+  R(lx - 2, ly - 10, 5, 1, '#4a4660');
+  R(lx - 1, ly - 1, 3, 3, '#1b1a26');
+  circle(x0 + 30, y0 + 67, 10, '#9d96bd');
+  circle(x0 + 30, y0 + 66, 8, '#2b2938');
+  circle(x0 + 30, y0 + 65, 5, '#4a4660');
+  // правая сторона: кнопки и стик
+  const rx = x0 + HW - 30, ry = y0 + 28;
+  for (const [dx, dy, c] of [[0, -9, '#5ec8ff'], [-9, 0, '#6fe3a1'], [9, 0, '#ff5d73'], [0, 9, '#ffd166']]) {
+    circle(rx + dx, ry + dy + 1, 4, '#5f597c');
+    circle(rx + dx, ry + dy, 4, c);
+    R(rx + dx - 1, ry + dy - 3, 2, 1, '#ffffff');
+  }
+  circle(x0 + HW - 30, y0 + 67, 10, '#9d96bd');
+  circle(x0 + HW - 30, y0 + 66, 8, '#2b2938');
+  circle(x0 + HW - 30, y0 + 65, 5, '#4a4660');
+  // «−» и «+»
+  R(x0 + 50, y0 + 11, 6, 2, '#4a4660');
+  R(x0 + HW - 56, y0 + 11, 6, 2, '#4a4660'); R(x0 + HW - 54, y0 + 9, 2, 6, '#4a4660');
+  // динамики
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+    R(x0 + 10 + i * 4, y0 + 92 + j * 3, 2, 1, '#8f88b0');
+    R(x0 + HW - 20 + i * 4, y0 + 92 + j * 3, 2, 1, '#8f88b0');
+  }
+}
+
+function drawBoot(x, y, w, h, t) {
+  if (t < 0.12) { R(x, y, w, h, '#f4f0ff'); return; }
+  const s = 'MINOYO', cols = ['#ff5d73', '#ffb347', '#ffe066', '#6fe3a1', '#5ec8ff', '#a08bff'];
+  const n = Math.min(s.length, Math.floor((t - 0.15) / 0.09) + 1);
+  const sx = x + (w >> 1) - 35;
+  for (let i = 0; i < n; i++) {
+    const age = t - 0.15 - i * 0.09;
+    const dy = age < 0.2 ? Math.round((0.2 - age) * -40) : 0;
+    text(s[i], sx + i * 12, y + 20 + dy, cols[i], 2, 'left', '#000000');
+  }
+  if (t > 0.85) text('Games', x + (w >> 1), y + 42, '#9a94c8', 1, 'center');
+}
+
+function drawScreen(x, y, w, h) {
+  b.save();
+  b.beginPath(); b.rect(x, y, w, h); b.clip();
+  const a = anim, ph = a ? a.phase : null, g = a ? GAMES[a.i] : null;
+  R(x, y, w, h, '#0b0e16');
+  if (!consoleOn) {
+    // выключена: только блик на тёмном стекле
+    for (let i = 0; i < h; i++) R(x + 78 - Math.round(i * 0.6), y + i, 12, 1, 'rgba(255,255,255,0.06)');
+    for (let i = 0; i < h; i++) R(x + 96 - Math.round(i * 0.6), y + i, 4, 1, 'rgba(255,255,255,0.04)');
+  } else if (intro && intro.t < INTRO_BOOT) {
+    drawBoot(x, y, w, h, intro.t);
+  } else if (ph === 'boot') {
+    drawBoot(x, y, w, h, a.t);
+  } else if (ph === 'title' || ph === 'zoom' || ph === 'loading' || ph === 'unzoom') {
+    drawShot(g, x, y, w, h);
+    if (ph === 'title' || ph === 'zoom') {
+      R(x, y + h - 13, w, 13, 'rgba(0,0,0,0.65)');
+      text(g.name, x + (w >> 1), y + h - 10, g.accent, 1, 'center');
+      if (ph === 'title' && Math.floor(a.t * 4) % 2 === 0) text('▶ Start', x + (w >> 1), y + 4, '#ffffff', 1, 'center', '#000000');
+    }
+    if (ph === 'loading') {
+      R(x + 20, y + (h >> 1) - 13, w - 40, 26, 'rgba(0,0,0,0.75)');
+      text('Загрузка' + '...'.slice(0, Math.floor(T * 3) % 4), x + 34, y + (h >> 1) - 10, '#ffffff');
+      const n = Math.min(gameLoaded ? 10 : 9, Math.floor(a.t * 8));
+      for (let i = 0; i < 10; i++) R(x + 30 + i * 6, y + (h >> 1) + 2, 5, 4, i < n ? g.accent : '#2b2540');
+    }
+  } else if (ph === 'shutdown') {
+    const k = Math.min(1, a.t / 0.4);
+    if (k < 0.6) {
+      const hh = Math.max(1, Math.round(h * (1 - k / 0.6)));
+      R(x, y + ((h - hh) >> 1), w, hh, '#d8f0ff');
+    } else {
+      const ww = Math.max(1, Math.round(w * (1 - (k - 0.6) / 0.4)));
+      R(x + ((w - ww) >> 1), y + (h >> 1), ww, 1, '#ffffff');
+    }
+  } else {
+    // режим ожидания: просит вставить картридж
+    if (Math.floor(T * 1.5) % 2 === 0) {
+      text('Вставь', x + (w >> 1), y + (h >> 1) - 10, '#56608a', 1, 'center');
+      text('картридж', x + (w >> 1), y + (h >> 1) + 1, '#56608a', 1, 'center');
+    }
+    for (let i = 0; i < h; i++) R(x + 78 - Math.round(i * 0.6), y + i, 12, 1, 'rgba(255,255,255,0.04)');
+  }
+  b.restore();
+}
+
+/* ================================================================
+   СОСТОЯНИЕ И АНИМАЦИЯ
+   ================================================================ */
+let mode = 'title';     // title (консоль выключена) | intro | menu | busy | game
+let consoleOn = false, intro = null;
+const INTRO_BOOT = 1.7, INTRO_MOVE = 0.9;
+let sel = 0, hover = null, current = -1, power = false, zoom = 0, shake = 0;
+let anim = null, drag = null;
+const carts = GAMES.map(() => ({ x: 0, y: 0, lift: 0, state: 'shelf' }));
+const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+const lerp = (a, c, k) => a + (c - a) * k;
+// где стоит картридж: над слотом и полностью вставленный
+const slotPos = () => ({ x: L.cx - CW / 2, y: L.hy - CH - 2, inY: L.hy + 4 });
+
+function setPhase(p) {
+  anim.phase = p; anim.t = 0;
+  const c = carts[anim.i];
+  if (p === 'insert') c.state = 'slot';
+  if (p === 'boot') { power = true; sfx('power'); Audio8.setWanted(false); }
+  if (p === 'zoom') { openGame(); sfx('whoosh'); }
+  if (p === 'shutdown') { power = false; zoom = 0; sfx('off'); c.state = 'slot'; }
+  if (p === 'eject') sfx('eject');
+  if (p === 'back') { c.state = 'moving'; anim.fx = c.x; anim.fy = c.y; }
+}
+
+function update(dt) {
+  for (let i = 0; i < carts.length; i++) {
+    const target = (mode === 'menu' && i === sel) ? 7 : 0;
+    carts[i].lift += (target - carts[i].lift) * Math.min(1, dt * 14);
+  }
+  if (shake > 0) shake = Math.max(0, shake - dt);
+  if (intro) {
+    intro.t += dt;
+    if (intro.t >= INTRO_BOOT + INTRO_MOVE) { intro = null; mode = 'menu'; }
+  }
+  const a = anim;
+  if (!a) return;
+  a.t += dt;
+  const c = carts[a.i];
+  const sp = slotPos();
+  switch (a.phase) {
+    case 'fly': {
+      const k = Math.min(1, a.t / 0.55), e = ease(k);
+      c.x = lerp(a.fx, sp.x, e); c.y = lerp(a.fy, sp.y, e) - Math.sin(Math.PI * k) * 26;
+      if (k >= 1) setPhase('insert');
+      break;
+    }
+    case 'insert': {
+      const k = Math.min(1, a.t / 0.35);
+      c.x = sp.x; c.y = lerp(sp.y, sp.inY, k * k);
+      if (k >= 1) { sfx('clunk'); shake = 0.18; setPhase('boot'); }
+      break;
+    }
+    case 'boot':
+      c.x = sp.x; c.y = sp.inY;
+      if (a.t >= 1.4) setPhase('title');
+      break;
+    case 'title':
+      if (a.t >= 0.9) setPhase('zoom');
+      break;
+    case 'zoom':
+      zoom = Math.min(1, a.t / 0.7);
+      if (a.t >= 0.7) setPhase('loading');
+      break;
+    case 'loading':
+      zoom = 1;
+      if ((gameLoaded && a.t > 0.3) || a.t > 10) showGame();
+      break;
+    case 'unzoom':
+      c.x = sp.x; c.y = sp.inY;
+      zoom = a.z0 * (1 - Math.min(1, a.t / 0.6));
+      if (a.t >= 0.6) setPhase('shutdown');
+      break;
+    case 'shutdown':
+      c.x = sp.x; c.y = sp.inY;
+      if (a.t >= 0.45) setPhase('eject');
+      break;
+    case 'eject': {
+      const k = Math.min(1, a.t / 0.3), e = 1 - (1 - k) * (1 - k);
+      c.x = sp.x; c.y = lerp(sp.inY, sp.y, e);
+      if (k >= 1) setPhase('back');
+      break;
+    }
+    case 'back': {
+      const h = L.carts[a.i];
+      const k = Math.min(1, a.t / 0.5), e = ease(k);
+      c.x = lerp(a.fx, h.x, e); c.y = lerp(a.fy, h.y, e) - Math.sin(Math.PI * k) * 18;
+      if (k >= 1) {
+        c.state = 'shelf'; c.lift = 0; anim = null; mode = 'menu'; current = -1;
+        sfx('land');
+      }
+      break;
+    }
+  }
+}
+
+// Положение консоли на экране включения (k = 0) и в меню (k = 1)
+function titlePose(k) {
+  const e = ease(k);
+  const cx = L.cx, cy = L.hy + HH / 2;
+  return {
+    s: lerp(L.portrait ? 1.5 : 2, 1, e),
+    tx: lerp(L.W / 2, cx, e), ty: lerp(L.portrait ? 250 : 166, cy, e),
+    cx, cy,
+  };
+}
+
+function drawPowerButton() {
+  const label = '▶ Включить консоль', sc = 2;
+  const tw = label.length * 6 * sc - sc, bw = tw + 28, bh = 28;
+  const bx = Math.round(L.W / 2 - bw / 2), by = L.portrait ? 378 : 298;
+  const on = hover === 'power';
+  const pulse = Math.floor(T * 2) % 2 === 0;
+  R(bx + 3, by + 3, bw, bh, '#000000');
+  R(bx, by, bw, bh, on ? '#ffffff' : pulse ? '#ffd166' : '#ffc23d');
+  R(bx, by, bw, 1, '#fff3c4');
+  R(bx, by + bh - 3, bw, 3, 'rgba(0,0,0,0.25)');
+  text(label, bx + 14, by + 7, '#140a26', sc);
+  hits.power = { x: bx, y: by, w: bw, h: bh };
+  text('Музыка включится вместе с консолью', L.W / 2, by + bh + 12, '#7d77a8', 1, 'center');
+}
+
+function powerOn() {
+  if (mode !== 'title') return;
+  Audio8.unlock();
+  consoleOn = true; mode = 'intro'; intro = { t: 0 };
+  Audio8.setWanted(true);
+  sfx('power');
+  shake = 0.12;
+}
+
+// Сразу в меню, без экрана включения (ссылка на игру, кнопки для экранного диктора)
+function skipTitle() {
+  if (mode !== 'title' && mode !== 'intro') return;
+  consoleOn = true; intro = null; mode = 'menu';
+  Audio8.setWanted(true);
+}
+
+function render() {
+  b.setTransform(1, 0, 0, 1, 0, 0);
+  b.drawImage(bg, 0, 0);
+  drawStars();
+  drawGrid();
+  b.save();
+  const sx = shake > 0 ? (Math.random() * 3 | 0) - 1 : 0;
+  const sy = shake > 0 ? (Math.random() * 3 | 0) - 1 : 0;
+  b.translate(OX + sx, OY + sy);
+  logo();
+  // menuK: 0 — экран «Включить консоль», 1 — меню; между ними консоль отъезжает на своё место
+  const menuK = mode === 'title' ? 0 : intro ? Math.max(0, Math.min(1, (intro.t - INTRO_BOOT) / INTRO_MOVE)) : 1;
+  if (menuK > 0) {
+  b.globalAlpha = Math.round(menuK * 4) / 4;
+  drawOwner();
+  drawInfo();
+  drawTrayBack();
+  GAMES.forEach((g, i) => {
+    const c = carts[i];
+    if (c.state !== 'shelf') return;
+    const h = L.carts[i];
+    drawCart(g, h.x, h.y - c.lift, mode === 'menu' && i === sel);
+  });
+  drawTrayFront();
+  if (mode === 'menu' && Math.floor(T * 3) % 2) {
+    const h = L.carts[sel];
+    text('▲', h.x + CW / 2, L.tray.y + 23, '#ffd166', 1, 'center');
+  }
+  const hint = coarse ? 'Тапни картридж или перетащи его в консоль' : '← → выбор   Enter вставить   M звук';
+  text(hint, L.W / 2, L.footer, '#7d77a8', 1, 'center');
+  b.globalAlpha = 1;
+  }
+  if (menuK < 1) {
+    // консоль рисуется в отдельный холст 1:1 и уже он масштабируется целиком
+    const t = titlePose(menuK), pad = 12;
+    const ox = L.cx - HW / 2 - pad, oy = L.hy - pad;
+    hbuf.width = HW + pad * 2; hbuf.height = HH + pad * 2;
+    b = hctx;
+    b.translate(-ox, -oy);
+    drawHandheld();
+    b = mainCtx;
+    b.save();
+    b.imageSmoothingEnabled = false;
+    b.translate(t.tx, t.ty); b.scale(t.s, t.s); b.translate(-t.cx, -t.cy);
+    b.drawImage(hbuf, ox, oy);
+    b.restore();
+  } else drawHandheld();
+  if (mode === 'title') drawPowerButton();
+  GAMES.forEach((g, i) => {
+    if (carts[i].state !== 'slot') return;
+    b.save();
+    b.beginPath(); b.rect(L.cx - 60, -OY - 40, 120, L.hy + OY + 40); b.clip();
+    drawCart(g, carts[i].x, carts[i].y, false);
+    b.restore();
+    R(L.cx - 34, L.hy, 68, 2, '#1b1a26');
+  });
+  GAMES.forEach((g, i) => {
+    const c = carts[i];
+    if (c.state === 'moving' || c.state === 'drag') drawCart(g, c.x, c.y, c.state === 'drag');
+  });
+  drawMute();
+  drawInstall();
+  b.restore();
+
+  // вывод на экран; при запуске игры «камера» въезжает в экран консоли
+  const vw = cv.width / S, vh = cv.height / S;
+  let srcX = 0, srcY = 0, srcW = vw, srcH = vh;
+  if (zoom > 0) {
+    const s = screenRect(), A = vw / vh;
+    const rw = Math.min(s.w, s.h * A) - 1, rh = rw / A;
+    const rx = OX + s.x + (s.w - rw) / 2, ry = OY + s.y + (s.h - rh) / 2;
+    const e = ease(zoom);
+    srcX = lerp(0, rx, e); srcY = lerp(0, ry, e); srcW = lerp(vw, rw, e); srcH = lerp(vh, rh, e);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(buf, srcX, srcY, srcW, srcH, 0, 0, cv.width, cv.height);
+  if (scanPattern) { ctx.fillStyle = scanPattern; ctx.fillRect(0, 0, cv.width, cv.height); }
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, cv.width, cv.height);
+}
+
+let running = false, last = 0;
+function frame(now) {
+  if (!running) return;
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now; T += dt;
+  update(dt);
+  if (running) render();
+  requestAnimationFrame(frame);
+}
+function startLoop() {
+  if (running) return;
+  running = true; last = performance.now();
+  requestAnimationFrame(frame);
+}
+
+
+/* ================================================================
+   ЗАПУСК ИГРЫ (iframe поверх холста)
+   ================================================================ */
+// iframe создаётся заново на каждый запуск: так навигация внутри игры
+// не засоряет историю, а при извлечении всё, что игра делала, исчезает целиком.
+let iframe = null;
+const ejectBtn = document.getElementById('eject');
+let gameLoaded = false, loadToken = 0;
+
+function launch(i, from, push = true) {
+  if (mode !== 'menu' || i < 0 || i >= GAMES.length) return;
+  const c = carts[i], h = L.carts[i];
+  sel = i; current = i; mode = 'busy';
+  const fx = from ? from.x : h.x, fy = from ? from.y : h.y - c.lift;
+  c.x = fx; c.y = fy; c.state = 'moving';
+  anim = { phase: 'fly', i, t: 0, fx, fy };
+  sfx('whoosh');
+  if (push) history.pushState({ game: GAMES[i].id }, '', '#' + GAMES[i].id);
+}
+
+function openGame() {
+  const tok = ++loadToken;
+  gameLoaded = false;
+  const g = GAMES[anim.i];
+  const f = document.createElement('iframe');
+  f.id = 'game';
+  f.title = g.name;
+  f.allow = 'autoplay; fullscreen; gamepad; screen-wake-lock; clipboard-read; clipboard-write; web-share';
+  f.allowFullscreen = true;
+  f.addEventListener('load', () => {
+    if (tok !== loadToken) return;
+    gameLoaded = true;
+    // ссылки «Все игры» внутри игры ведут на корень — вместо перехода возвращаемся в меню
+    try {
+      const w = f.contentWindow;
+      const isHome = u => { const x = new URL(u, w.location.href); return x.origin === location.origin && (x.pathname === '/' || x.pathname === '/index.html'); };
+      if (isHome(w.location.href)) { ejectGame(); return; }
+      w.document.addEventListener('click', e => {
+        const el = e.target.closest && e.target.closest('a[href]');
+        if (el && isHome(el.href)) { e.preventDefault(); ejectGame(); }
+      }, true);
+    } catch (e) { /* другой origin */ }
+  });
+  f.src = g.url;
+  document.body.insertBefore(f, ejectBtn);
+  iframe = f;
+}
+
+function showGame() {
+  anim = null; mode = 'game'; running = false;
+  iframe.classList.add('on');
+  ejectBtn.classList.add('on');
+  try { iframe.focus(); iframe.contentWindow.focus(); } catch (e) { /* другой origin */ }
+}
+
+function closeGame() {
+  if (mode === 'menu') return;
+  loadToken++;
+  if (iframe) { iframe.remove(); iframe = null; }
+  ejectBtn.classList.remove('on');
+  if (mode === 'game' || (anim && (anim.phase === 'zoom' || anim.phase === 'loading'))) {
+    const i = mode === 'game' ? current : anim.i;
+    const z0 = mode === 'game' ? 1 : zoom;
+    mode = 'busy'; power = true; zoom = z0;
+    anim = { phase: 'unzoom', i, t: 0, z0 };
+    carts[i].state = 'slot';
+    Audio8.setWanted(true);
+    startLoop();
+    cv.focus({ preventScroll: true });
+  } else if (anim && (anim.phase === 'insert' || anim.phase === 'boot' || anim.phase === 'title')) {
+    Audio8.setWanted(true);
+    setPhase('shutdown');
+  } else if (anim && anim.phase === 'fly') {
+    setPhase('back');
+  }
+}
+
+function ejectGame() {
+  closeGame();
+  if (history.state && history.state.game) history.back();
+}
+ejectBtn.addEventListener('click', ejectGame);
+
+addEventListener('popstate', e => {
+  const id = e.state && e.state.game;
+  if (id) {
+    const i = GAMES.findIndex(g => g.id === id);
+    if (mode === 'menu' && i >= 0) launch(i, null, false);
+  } else {
+    closeGame();
+  }
+});
+
+/* ================================================================
+   ВВОД
+   ================================================================ */
+function toDesign(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * dpr / S - OX, y: (e.clientY - r.top) * dpr / S - OY };
+}
+const inRect = (p, r) => r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+function cartAt(p) {
+  for (let i = 0; i < GAMES.length; i++) {
+    const c = carts[i], h = L.carts[i];
+    if (c.state === 'shelf' && inRect(p, { x: h.x, y: h.y - c.lift, w: CW, h: CH })) return i;
+  }
+  return -1;
+}
+function overConsole(p) { return p.x > L.cx - HW / 2 - 10 && p.x < L.cx + HW / 2 + 10 && p.y > L.hy - 80 && p.y < L.hy + HH; }
+
+function hoverAt(p) {
+  if (inRect(p, L.mute)) return 'mute';
+  if (Install.visible && inRect(p, L.install)) return 'install';
+  if (mode === 'title') return inRect(p, hits.power) ? 'power' : null;
+  if (mode === 'menu' && inRect(p, hits.btn)) return 'btn';
+  if (mode === 'menu' && cartAt(p) >= 0) return 'cart';
+  return null;
+}
+
+cv.addEventListener('pointerdown', e => {
+  Audio8.unlock();
+  const p = toDesign(e);
+  if (inRect(p, L.mute)) { Audio8.toggle(); return; }
+  if (Install.visible && inRect(p, L.install)) { Install.run(); return; }
+  if (mode === 'title') { powerOn(); return; }
+  if (mode !== 'menu') return;
+  if (inRect(p, hits.btn)) { launch(sel); return; }
+  const i = cartAt(p);
+  if (i < 0) return;
+  const h = L.carts[i];
+  drag = { i, p0: p, ox: p.x - h.x, oy: p.y - (h.y - carts[i].lift), moved: false, mouse: e.pointerType === 'mouse', wasSel: sel === i };
+  try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+});
+
+cv.addEventListener('pointermove', e => {
+  const p = toDesign(e);
+  if (drag) {
+    const c = carts[drag.i];
+    if (!drag.moved && Math.hypot(p.x - drag.p0.x, p.y - drag.p0.y) > 5) {
+      drag.moved = true; c.state = 'drag'; sel = drag.i; sfx('pick');
+    }
+    if (drag.moved) { c.x = p.x - drag.ox; c.y = p.y - drag.oy; }
+    cv.style.cursor = 'grabbing';
+    return;
+  }
+  hover = hoverAt(p);
+  cv.style.cursor = hover ? 'pointer' : 'default';
+  if (mode === 'menu' && e.pointerType === 'mouse') {
+    const i = cartAt(p);
+    if (i >= 0 && i !== sel) { sel = i; sfx('blip'); }
+  }
+});
+
+function endDrag(e, cancel) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  const c = carts[d.i];
+  if (d.moved) {
+    const p = e ? toDesign(e) : null;
+    if (!cancel && p && overConsole(p)) {
+      c.state = 'shelf';
+      launch(d.i, { x: c.x, y: c.y });
+    } else {
+      mode = 'busy'; current = d.i;
+      anim = { phase: 'back', i: d.i, t: 0 };
+      setPhase('back');
+    }
+  } else if (!cancel) {
+    if (d.mouse || d.wasSel) launch(d.i);
+    else { sel = d.i; sfx('blip'); }
+  }
+  cv.style.cursor = 'default';
+}
+cv.addEventListener('pointerup', e => endDrag(e, false));
+cv.addEventListener('pointercancel', e => endDrag(e, true));
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  Audio8.unlock();
+  if (e.code === 'KeyM') { Audio8.toggle(); return; }
+  if (mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); powerOn(); return; }
+  if (mode !== 'menu') return;
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') { sel = (sel + GAMES.length - 1) % GAMES.length; sfx('blip'); e.preventDefault(); }
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { sel = (sel + 1) % GAMES.length; sfx('blip'); e.preventDefault(); }
+  else if (e.code === 'Enter' || e.code === 'Space') { launch(sel); e.preventDefault(); }
+  else if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (i < GAMES.length) { sel = i; sfx('blip'); } }
+});
+
+addEventListener('resize', resize);
+
+/* ================================================================
+   8-BIT МУЗЫКА И ЗВУКИ (Web Audio)
+   ================================================================ */
+const LEAD = [
+  'E5 - - A5 - - G5 - E5 - D5 - C5 - D5 -',
+  'C5 - A4 - - - C5 - F5 - E5 - C5 - A4 -',
+  'G4 - C5 - E5 - G5 - - - E5 - G5 - C6 -',
+  'B5 - - - G5 - D5 - B4 - D5 - G5 - - -',
+  'A5 - E5 - A5 - B5 - C6 - B5 - A5 - E5 -',
+  'F5 - - - E5 - D5 - C5 - - - A4 - C5 -',
+  'D5 - - - B4 - D5 - G5 - F5 - D5 - B4 -',
+  'E5 - G#5 - B5 - - - G#5 - - - E5 - . .',
+  'D5 - F5 - A5 - - - F5 - D5 - F5 - A5 -',
+  'C6 - - - B5 - A5 - E5 - - - . . E5 -',
+  'F5 - A5 - C6 - A5 - F5 - - - G5 - A5 -',
+  'B5 - - - A5 - G5 - D5 - - - . . . .',
+  'D5 - F5 - A5 - D6 - C6 - A5 - F5 - A5 -',
+  'E5 - A5 - C6 - E6 - - - D6 - C6 - B5 -',
+  'A5 - - - F5 - A5 - C6 - - - B5 - A5 -',
+  'G#5 - - - E5 - G#5 - B5 - - - - - - -',
+];
+const CHORDS = 'Am F C G Am F G E Dm Am F G Dm Am F E'.split(' ');
+const CHORD = { Am: [45, [0, 3, 7, 12]], F: [41, [0, 4, 7, 12]], C: [48, [0, 4, 7, 12]], G: [43, [0, 4, 7, 12]], E: [40, [0, 4, 7, 12]], Dm: [38, [0, 3, 7, 12]] };
+
+const Audio8 = (() => {
+  const BPM = 132, SD = 60 / BPM / 4, STEPS = LEAD.length * 16;
+  const midi = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); };
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const lead = new Array(STEPS).fill(null);
+  LEAD.forEach((bar, bi) => {
+    const tk = bar.trim().split(/\s+/);
+    tk.forEach((t, j) => {
+      if (t === '-' || t === '.') return;
+      let len = 1;
+      while (j + len < tk.length && tk[j + len] === '-') len++;
+      lead[bi * 16 + j] = { f: hz(midi(t)), len };
+    });
+  });
+
+  let ac = null, master, music, fx, noiseBuf, pulse25, pulse12;
+  let muted = false, wanted = true, playing = false, timer = 0, step = 0, nextT = 0;
+  try { muted = localStorage.getItem('minoyo.muted') === '1'; } catch (e) { /* ignore */ }
+
+  function pulseWave(d) {
+    const N = 48, re = new Float32Array(N), im = new Float32Array(N);
+    for (let n = 1; n < N; n++) re[n] = 2 / (n * Math.PI) * Math.sin(n * Math.PI * d);
+    return ac.createPeriodicWave(re, im);
+  }
+
+  function unlock() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ac = new AC();
+      master = ac.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ac.destination);
+      music = ac.createGain(); music.gain.value = 0; music.connect(master);
+      fx = ac.createGain(); fx.gain.value = 0.7; fx.connect(master);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      pulse25 = pulseWave(0.25); pulse12 = pulseWave(0.125);
+    }
+    if (ac.state === 'suspended' && !document.hidden) ac.resume();
+    sync();
+  }
+
+  function tone(wave, f, t, dur, vol, dest, slideTo) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    if (typeof wave === 'string') o.type = wave; else o.setPeriodicWave(wave);
+    o.frequency.setValueAtTime(f, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.004);
+    g.gain.linearRampToValueAtTime(vol * 0.6, t + dur * 0.75);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(g); g.connect(dest);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function noise(t, dur, vol, type, freq, dest) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+  function kick(t, dest, vol = 0.5) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.2);
+  }
+
+  function playStep(s, t) {
+    const bar = s >> 4, i = s & 15;
+    const [root, iv] = CHORD[CHORDS[bar]];
+    const n = lead[s];
+    if (n) tone(pulse25, n.f, t, n.len * SD * 0.92, 0.085, music);
+    if (i % 2 === 0) {
+      const pat = [0, 0, 12, 0, 0, 12, 7, 12];
+      tone('triangle', hz(root + pat[i >> 1]), t, SD * 1.7, 0.24, music);
+    }
+    tone(pulse12, hz(root + 24 + iv[i % 4]), t, SD * 0.8, 0.028, music);
+    if (i === 0 || i === 8 || (bar >= 8 && i === 10)) kick(t, music, 0.45);
+    if (i === 4 || i === 12) { noise(t, 0.12, 0.16, 'highpass', 1200, music); tone('triangle', 190, t, 0.06, 0.08, music, 110); }
+    if (i % 2 === 0) noise(t, 0.03, i % 4 === 2 ? 0.07 : 0.04, 'highpass', 7000, music);
+    if (bar % 4 === 3 && i >= 13) noise(t, 0.08, 0.1, 'highpass', 1500, music);
+  }
+
+  function tick() {
+    while (nextT < ac.currentTime + 0.12) {
+      playStep(step, nextT);
+      nextT += SD;
+      step = (step + 1) % STEPS;
+    }
+  }
+
+  function sync() {
+    if (!ac) return;
+    const should = !muted && wanted && !document.hidden;
+    const now = ac.currentTime;
+    if (should && !playing) {
+      playing = true;
+      nextT = now + 0.06;
+      music.gain.cancelScheduledValues(now);
+      music.gain.setValueAtTime(music.gain.value, now);
+      music.gain.linearRampToValueAtTime(0.5, now + 0.6);
+      tick();
+      timer = setInterval(tick, 25);
+    } else if (!should && playing) {
+      playing = false;
+      clearInterval(timer);
+      music.gain.cancelScheduledValues(now);
+      music.gain.setValueAtTime(music.gain.value, now);
+      music.gain.linearRampToValueAtTime(0, now + 0.2);
+    }
+  }
+
+  function sfx(name) {
+    if (!ac || muted) return;
+    const t = ac.currentTime + 0.005;
+    switch (name) {
+      case 'blip': tone('square', 988, t, 0.05, 0.06, fx); break;
+      case 'pick': tone('square', 523, t, 0.08, 0.07, fx, 1046); break;
+      case 'whoosh': tone('triangle', 220, t, 0.35, 0.18, fx, 880); noise(t, 0.3, 0.05, 'bandpass', 2000, fx); break;
+      case 'clunk': kick(t, fx, 0.7); noise(t, 0.09, 0.25, 'lowpass', 900, fx); tone('square', 120, t, 0.06, 0.06, fx, 60); break;
+      case 'power': [72, 76, 79, 84].forEach((m, k) => tone('square', hz(m), t + k * 0.07, 0.09, 0.07, fx)); tone(pulse25, hz(88), t + 0.28, 0.35, 0.07, fx); break;
+      case 'off': tone('square', 880, t, 0.3, 0.06, fx, 110); break;
+      case 'eject': tone('square', 330, t, 0.12, 0.07, fx, 990); noise(t, 0.05, 0.12, 'highpass', 3000, fx); break;
+      case 'land': tone('triangle', 196, t, 0.08, 0.15, fx, 98); break;
+    }
+  }
+
+  function toggle() {
+    muted = !muted;
+    try { localStorage.setItem('minoyo.muted', muted ? '1' : '0'); } catch (e) { /* ignore */ }
+    if (ac) {
+      const now = ac.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setValueAtTime(muted ? 0 : 0.8, now);
+    }
+    sync();
+    if (!muted) sfx('blip');
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!ac) return;
+    if (document.hidden) { sync(); ac.suspend(); }
+    else { ac.resume(); sync(); }
+  });
+
+  return {
+    unlock, toggle, sfx,
+    setWanted(v) { wanted = v; sync(); },
+    get muted() { return muted; },
+    get started() { return !!ac && ac.state === 'running'; },
+  };
+})();
+const sfx = n => Audio8.sfx(n);
+
+/* ================================================================
+   СТАРТ
+   ================================================================ */
+{
+  const nav = document.getElementById('srnav');
+  GAMES.forEach((g, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Играть: ' + g.name + ' — ' + g.desc;
+    btn.addEventListener('click', () => { Audio8.unlock(); skipTitle(); launch(i); });
+    nav.appendChild(btn);
+  });
+}
+
+/* ================================================================
+   ПРИЛОЖЕНИЕ (PWA): один service worker на весь сайт кэширует все игры
+   ================================================================ */
+const Install = (() => {
+  const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const api = { visible: !standalone && ios, toast: null, run };
+  let prompt = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; api.visible = true; });
+  addEventListener('appinstalled', () => { prompt = null; api.visible = false; sfx('power'); });
+  async function run() {
+    sfx('blip');
+    if (prompt) {
+      const p = prompt; prompt = null;
+      p.prompt();
+      const choice = await p.userChoice.catch(() => null);
+      if (choice && choice.outcome === 'accepted') api.visible = false;
+    } else if (ios) {
+      api.toast = { lines: ['Safari: «Поделиться» → «На экран Домой»', 'Все три игры будут работать без интернета'], until: T + 6 };
+    }
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    addEventListener('load', async () => {
+      // старые отдельные приложения игр (/capture/, /arkanoid/, /supermarket/) больше не нужны
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.filter(r => r.scope !== location.origin + '/').map(r => r.unregister()));
+      } catch (err) { /* ignore */ }
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    });
+  }
+  return api;
+})();
+
+Audio8.setWanted(false); // музыка — только после «Включить консоль»
+resize();
+startLoop();
+
+{
+  const id = location.hash.slice(1);
+  const i = GAMES.findIndex(g => g.id === id);
+  if (i >= 0) {
+    history.replaceState(null, '', location.pathname + location.search);
+    skipTitle();
+    sel = i;
+    setTimeout(() => launch(i), 500);
+  }
+}
+</script>
 </body>
 </html>

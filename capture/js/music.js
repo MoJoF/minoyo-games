@@ -7,7 +7,7 @@
 // Послушать любую тему: ?music=имя (например ?music=factory, ?music=factory:boss) — после первого клика играет она,
 // вместо всего остального.
 import { game } from "./state.js";
-import { audioOut, getVolume } from "./sound.js";
+import { audioOut, getVolume, isMusicEnabled } from "./sound.js";
 
 const LOOKAHEAD = 0.4;
 const BOSS_TEMPO = 1.18; // во сколько раз быстрее тревожная вариация
@@ -398,7 +398,7 @@ function songFor(key) {
 // Какая тема нужна сейчас: null — тишина.
 const PREVIEW = typeof location !== "undefined" ? new URLSearchParams(location.search).get("music") : null;
 function wantedSong() {
-  if (getVolume("music") <= 0) return null;
+  if (getVolume("music") <= 0 || !isMusicEnabled()) return null;
   // Прослушивание темы: ?music=имя[:boss]
   if (PREVIEW && THEMES[PREVIEW.split(":")[0]]) return PREVIEW;
   if (game.cutsceneMusic) return game.cutsceneMusic; // катсцена (ui.js, playCutscene)

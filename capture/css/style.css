@@ -2464,8 +2464,9 @@ kbd {
   }
 }
 
-/* Телефон во весь экран: верхняя строка («Все игры», «Minoyo») не нужна — место полю */
-.is-touch-fullscreen .topbar {
+/* Телефон: верхняя строка («Все игры», «Minoyo») и подсказки не нужны — место полю */
+.is-touch-fullscreen .topbar,
+.is-touch-fullscreen .controls {
   display: none;
 }
 
@@ -2505,7 +2506,10 @@ kbd {
 }
 
 .is-fullscreen .game-actions .button {
+  min-height: 32px;
+  padding: 0 10px;
   background: rgba(17, 26, 36, 0.85);
+  font-size: 13px;
 }
 
 .is-fullscreen .game-panel {
@@ -2521,7 +2525,7 @@ kbd {
 /* Справа от счёта — место под кнопки (они в том же ряду, поверх) */
 .is-fullscreen .scoreboard {
   min-height: 62px;
-  padding-right: 380px;
+  padding-right: 400px;
 }
 
 .is-fullscreen .canvas-wrap {

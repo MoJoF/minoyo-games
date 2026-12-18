@@ -8,7 +8,7 @@ import { claimPad, couchHumans, onCouchChange } from "./couch.js";
 import { bindInput, readControls, releaseAllInput } from "./input.js";
 import { bindPwa } from "./pwa.js";
 import { onFullscreenChange, toggleFullscreen, updateUiScale } from "./screen.js";
-import { initAudio, isSoundEnabled, onSoundChange, playSound, setSoundEnabled, updateFactoryHum, updateFallSound, updateSiren } from "./sound.js";
+import { initAudio, isMusicEnabled, isSoundEnabled, onMusicChange, onSoundChange, playSound, setMusicEnabled, setSoundEnabled, updateFactoryHum, updateFallSound, updateSiren } from "./sound.js";
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
@@ -26,6 +26,8 @@ import { perfFrameEnd, perfFrameStart, perfMark } from "./perf.js";
 
 const soundButton = document.getElementById("soundButton");
 const touchSoundButton = document.getElementById("touchSoundButton");
+const musicButton = document.getElementById("musicButton");
+const touchMusicButton = document.getElementById("touchMusicButton");
 const canvasWrap = document.querySelector(".canvas-wrap");
 
 function beginPlay() {
@@ -252,6 +254,17 @@ function toggleSound() {
   setSoundEnabled(!isSoundEnabled());
 }
 
+function updateMusicButtons(enabled) {
+  musicButton.textContent = enabled ? TEXT.main["updateMusicButtons.1"] : TEXT.main["updateMusicButtons.2"];
+  touchMusicButton.textContent = enabled ? "♫" : "×";
+  touchMusicButton.setAttribute("aria-label", enabled ? TEXT.main["updateMusicButtons.3"] : TEXT.main["updateMusicButtons.4"]);
+}
+
+function toggleMusic() {
+  initAudio();
+  setMusicEnabled(!isMusicEnabled());
+}
+
 dom.primaryButton.addEventListener("click", () => {
   initAudio();
   playSound("click");
@@ -309,6 +322,10 @@ soundButton.addEventListener("click", toggleSound);
 touchSoundButton.addEventListener("click", toggleSound);
 onSoundChange(updateSoundButtons);
 updateSoundButtons(isSoundEnabled());
+musicButton.addEventListener("click", toggleMusic);
+touchMusicButton.addEventListener("click", toggleMusic);
+onMusicChange(updateMusicButtons);
+updateMusicButtons(isMusicEnabled());
 
 bindInput({
   onPause: () => {
@@ -318,10 +335,15 @@ bindInput({
     else if (overlayState() === "menu") menuBack();
   },
   onToggleSound: toggleSound,
+  onToggleMusic: toggleMusic,
   onFullscreen: toggleFullscreen,
   onFirstGesture: initAudio
 });
 bindPwa();
+
+// Игру открыли в консоли на главной странице Minoyo (iframe): игрок только что нажимал там, браузер уже
+// разрешил звук — включаем его сразу, чтобы музыка меню играла без лишнего клика по полю.
+if (window.self !== window.top) initAudio();
 
 // Вышли из полноэкранного режима клавишей Esc браузера посреди боя — ставим паузу (Esc и так значит «пауза»).
 onFullscreenChange((fullscreen, byRequest) => {

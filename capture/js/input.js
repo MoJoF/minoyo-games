@@ -55,7 +55,7 @@ let movePointerId = null;
 let aimPointerId = null;
 let moveOrigin = null;
 let aimOrigin = null;
-let handlers = { onPause() {}, onToggleSound() {}, onFullscreen() {}, onFirstGesture() {} };
+let handlers = { onPause() {}, onToggleSound() {}, onToggleMusic() {}, onFullscreen() {}, onFirstGesture() {} };
 
 const normalizeAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -255,6 +255,8 @@ export function bindInput(nextHandlers) {
       if (!event.repeat) input.orderPickRequested = true;
     } else if (key === "m" || key === "ь") {
       handlers.onToggleSound();
+    } else if ((key === "n" || key === "т") && !event.repeat) {
+      handlers.onToggleMusic();
     } else if ((key === "f" || key === "а") && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
       handlers.onFullscreen();
     } else if (key === "escape" || key === "p" || key === "з") {

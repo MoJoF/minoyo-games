@@ -21,12 +21,12 @@ export function updateUiScale() {
     scale = next;
     document.documentElement.style.setProperty("--ui", String(scale));
   }
-  // Во весь экран: компьютер и планшет — раскладка «поле на весь экран» (.is-fullscreen),
-  // телефон — своя раскладка боком, только убираем верхнюю строку (.is-touch-fullscreen)
-  const full = isFullscreen();
+  // Поле всегда занимает всё окно (и в браузере, и во весь экран): компьютер и планшет — раскладка
+  // «поле на весь экран» (.is-fullscreen, кнопки поверх поля справа вверху), телефон — своя раскладка боком
+  // без верхней строки (.is-touch-fullscreen)
   const roomy = finePointer.matches || window.innerHeight > 600;
-  document.documentElement.classList.toggle("is-fullscreen", full && roomy);
-  document.documentElement.classList.toggle("is-touch-fullscreen", full && !roomy);
+  document.documentElement.classList.toggle("is-fullscreen", roomy);
+  document.documentElement.classList.toggle("is-touch-fullscreen", !roomy);
   return scale;
 }
 

@@ -5,6 +5,7 @@ import { game } from "./state.js";
 
 const STORAGE_KEY = "capture.sound";
 const LEVELS_KEY = "capture.volume";
+const MUSIC_KEY = "capture.music";
 
 let context = null;
 let master = null;
@@ -12,9 +13,12 @@ let effectsBus = null; // выстрелы, взрывы, интерфейс
 let musicBus = null; // фоновая музыка (js/music.js)
 let noiseBuffer = null;
 let enabled = localStorage.getItem(STORAGE_KEY) !== "off";
+// Кнопка «Музыка» глушит только музыку, громкость музыки (ползунок) при этом не меняется.
+let musicEnabled = localStorage.getItem(MUSIC_KEY) !== "off";
+const musicListeners = new Set();
 const lastPlayed = new Map();
 const listeners = new Set();
-// Громкость эффектов и музыки отдельно, 0…1. Кнопка «Звук» глушит всё сразу поверх них.
+// Громкость эффектов и музыки отдельно, 0…1. Кнопка «Звук» глушит эффекты, кнопка «Музыка» — музыку.
 const levels = loadLevels();
 const levelListeners = new Set();
 
@@ -37,14 +41,14 @@ export function initAudio() {
     compressor.threshold.value = -16;
     compressor.ratio.value = 4;
     master = context.createGain();
-    master.gain.value = enabled ? 0.9 : 0;
+    master.gain.value = 0.9;
     master.connect(compressor);
     compressor.connect(context.destination);
     effectsBus = context.createGain();
-    effectsBus.gain.value = levels.effects;
+    effectsBus.gain.value = enabled ? levels.effects : 0;
     effectsBus.connect(master);
     musicBus = context.createGain();
-    musicBus.gain.value = levels.music;
+    musicBus.gain.value = musicEnabled ? levels.music : 0;
     musicBus.connect(master);
     noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
     const data = noiseBuffer.getChannelData(0);
@@ -209,7 +213,7 @@ export function updateFallSound() {
   rush.roar.gain.gain.setTargetAtTime(game.scrollX != null ? roarLevel : 0.0001, now, 0.3);
 }
 
-// Для фоновой музыки (js/music.js): общий контекст, свой канал музыки (кнопка «Звук» глушит и его) и шум.
+// Для фоновой музыки (js/music.js): общий контекст, свой канал музыки (его глушит кнопка «Музыка») и шум.
 export function audioOut() {
   return context ? { context, master: musicBus, noiseBuffer } : null;
 }
@@ -224,7 +228,9 @@ export function setVolume(kind, value) {
   levels[kind] = Math.max(0, Math.min(1, Number(value) || 0));
   localStorage.setItem(LEVELS_KEY, JSON.stringify(levels));
   const bus = kind === "music" ? musicBus : effectsBus;
-  if (bus && context) bus.gain.setTargetAtTime(levels[kind], context.currentTime, 0.03);
+  const on = kind === "music" ? musicEnabled : enabled;
+  const level = on ? levels[kind] : 0;
+  if (bus && context) bus.gain.setTargetAtTime(level, context.currentTime, 0.03);
   levelListeners.forEach((listener) => listener(kind, levels[kind]));
 }
 
@@ -239,12 +245,27 @@ export function isSoundEnabled() {
 export function setSoundEnabled(value) {
   enabled = value;
   localStorage.setItem(STORAGE_KEY, value ? "on" : "off");
-  if (master && context) master.gain.setTargetAtTime(value ? 0.9 : 0, context.currentTime, 0.02);
+  if (effectsBus && context) effectsBus.gain.setTargetAtTime(value ? levels.effects : 0, context.currentTime, 0.02);
   listeners.forEach((listener) => listener(enabled));
 }
 
 export function onSoundChange(listener) {
   listeners.add(listener);
+}
+
+export function isMusicEnabled() {
+  return musicEnabled;
+}
+
+export function setMusicEnabled(value) {
+  musicEnabled = value;
+  localStorage.setItem(MUSIC_KEY, value ? "on" : "off");
+  if (musicBus && context) musicBus.gain.setTargetAtTime(value ? levels.music : 0, context.currentTime, 0.03);
+  musicListeners.forEach((listener) => listener(musicEnabled));
+}
+
+export function onMusicChange(listener) {
+  musicListeners.add(listener);
 }
 
 function output(volume, pan) {
