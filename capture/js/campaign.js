@@ -25,12 +25,14 @@ import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
 import { bellPass, setupPassFoe } from "./pass.js";
 import { bellDepot } from "./depot.js";
+import { anvilTunnels } from "./anvil.js";
+import { UNDER, allOf } from "./layers.js";
 import { bellBoiler } from "./boiler.js";
 import { pipeSway, settleOnGround, sideAt } from "./side.js";
 import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js";
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
 import { TEXT } from "./texts.js";
-import { makePatrol, patrolGoal } from "./patrol.js";
+import { makePatrol, makeRoutePatrol, patrolGoal } from "./patrol.js";
 import { markBreakables } from "./breakables.js";
 import { clearPistonSlams, resetPistons, updatePistons } from "./pistons.js";
 import { attachHook, reachableHook, resetHooks } from "./hooks.js";
@@ -693,6 +695,9 @@ function spawnEnemy(spec) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
+  } else if (spec.under) {
+    // Подземелье (N1, «Наковальня»): стоит ровно там, где задан, — в ходах (его стены — свои, js/layers.js)
+    Object.assign(actor, { x: spec.x, y: spec.y, renderX: spec.x, renderY: spec.y, layer: UNDER });
   } else if (type.boss && spec.emerge) {
     const angle = Math.atan2(spec.y - spec.emerge.y, spec.x - spec.emerge.x);
     Object.assign(actor, { x: spec.emerge.x, y: spec.emerge.y, renderX: spec.emerge.x, renderY: spec.emerge.y, aimX: Math.cos(angle), aimY: Math.sin(angle), hullAngle: angle, hullTarget: angle });
@@ -772,9 +777,11 @@ function waveReady(wave, mission) {
     return group.length > 0 && group.every((other) => other.started && (other.actors || []).every((actor) => !actor.alive));
   }
   if (wave.zone) {
-    // Участок открывает любой живой игрок отряда (в сети — и гость, уехавший вперёд)
+    // Участок открывает любой живой игрок отряда (в сети — и гость, уехавший вперёд). Волны считаются на поверхности
+    // (js/match.js): участок под землёй (zone.under, N1: пещера под «Наковальней») — по танкам в подземелье
     const { x, y, r } = wave.zone;
-    return game.actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - x, actor.y - y) < r);
+    const actors = wave.zone.under ? allOf("actors").filter((actor) => actor.layer === UNDER) : game.actors;
+    return actors.some((actor) => actor.human && actor.alive && Math.hypot(actor.x - x, actor.y - y) < r);
   }
   return true;
 }
@@ -811,11 +818,15 @@ function updateWaves(dt, mission) {
     wave.count += 1;
     if (wave.every) wave.nextAt = mission.time + wave.every;
     if (wave.checkpoint) mission.respawn = [wave.checkpoint];
-    if (wave.text) say(wave);
+    // Повторяющаяся волна (every) с texts — каждый раз своя реплика по кругу (L5: не «Подкрепление врага!» раз за разом)
+    if (wave.texts) say({ from: wave.from, text: wave.texts[(wave.count - 1) % wave.texts.length] });
+    else if (wave.text) say(wave);
     const staged = wave.count === 1 && wave.staged;
     wave.actors = wave.enemies.map((spec, index) => staged && staged[index] ? wakeStaged(staged[index]) : spawnEnemy(spec));
-    // Гарнизон с начала миссии: часть охраны уходит в патруль (js/patrol.js)
-    if (wave.at === 0 && !mission.def.noPatrols) makePatrol(wave.actors);
+    // Гарнизон с начала миссии: часть охраны уходит в патруль (js/patrol.js); patrol — свой маршрут (N1: ходы под
+    // «Наковальней»: круг вокруг поста там упёрся бы в скалу). Под землёй (under) — только свой маршрут
+    if (wave.patrol) makeRoutePatrol(wave.actors, wave.patrol);
+    else if (wave.at === 0 && !mission.def.noPatrols && !wave.under) makePatrol(wave.actors);
     // Союзник посреди миссии (Гайка в DLC «Сбой»): появляется вместе с волной
     for (const spec of wave.allies || []) spawnSideAlly(spec);
     runWaveFx(wave, mission);
@@ -827,7 +838,8 @@ function updateWaves(dt, mission) {
 //   fx   — список действий: { boom: { x, y, scale } } — взрыв для красоты (hurt: true — бьёт врагов, как бочка);
 //          { fire: { x, y, r, time } } — огонь на месте (горящий дом), time — сколько горит (без него — до конца);
 //          { look: { x, y, r, time } } — камера на time секунд показывает точку вместе с отрядом (управление не
-//          отнимается: отряд остаётся в кадре);
+//          отнимается: отряд остаётся в кадре); solo — только точку, без отряда; lock — и управление отнято на это
+//          время (N1: вступление «Наковальни», форт с генераторами);
 //          { out: { x, y, r } } — гасит огонь в круге (пожар потушили, U3: Берёзовка);
 //          { truck: { route: [{ x, y }, …], speed, label } } — свой грузовик проезжает по маршруту и исчезает в конце
 //          (L3: Гайка увозит груз со «Лесопилки»). Неуязвим и на бой не влияет — просто видно, что дело идёт;
@@ -888,9 +900,11 @@ function runWaveFx(wave, mission) {
       game.fires.push({ x, y, r, until: time ? mission.time + time : Infinity });
     }
     if (fx.look) {
-      const { x, y, r = 200, time = 2 } = fx.look;
-      game.cameraFocus = { x, y, r };
+      const { x, y, r = 200, time = 2, solo = false, lock = false } = fx.look;
+      game.cameraFocus = solo ? { x, y, r, solo: true } : { x, y, r };
       mission.lookUntil = mission.time + time;
+      mission.lookLock = lock;
+      if (lock) game.controlsLocked = true;
     }
     if (fx.truck) spawnCargoTruck(fx.truck, mission);
     if (fx.train) startTrain(fx.train);
@@ -1159,6 +1173,8 @@ function updateWaveFx(mission) {
   if (mission.lookUntil && mission.time >= mission.lookUntil) {
     mission.lookUntil = 0;
     game.cameraFocus = null;
+    if (mission.lookLock) game.controlsLocked = false;
+    mission.lookLock = false;
   }
 }
 
@@ -3207,10 +3223,15 @@ const OBJECTIVES = {
     };
   },
 
-  // Победить босса.
+  // Победить босса. tunnels — второй путь (UPDATE.md §29, «Наковальня»): снести опоры под фортом и выбраться,
+  // пока ходы рушатся (js/anvil.js)
   boss(spec, mission) {
+    const tunnels = spec.tunnels ? anvilTunnels(spec.tunnels, mission, {
+      structure: createStructure, health: scaledHealth, say, fail: failMission, place: placeAt
+    }) : null;
     return {
       update() {
+        if (tunnels) tunnels.update();
         if (game.boss && !game.boss.alive && !this.done) {
           this.done = true;
           for (const actor of game.actors) {
@@ -3224,11 +3245,13 @@ const OBJECTIVES = {
       },
       chips() {
         const boss = game.boss;
-        return boss ? [{ text: boss.name + " " + Math.ceil(boss.health) + "/" + Math.ceil(boss.maxHealth), color: boss.palette.color }] : [];
+        const extra = tunnels ? tunnels.chips() : [];
+        return boss ? [{ text: boss.name + " " + Math.ceil(boss.health) + "/" + Math.ceil(boss.maxHealth), color: boss.palette.color }, ...extra] : extra;
       },
       markers() {
         const boss = game.boss;
-        return boss && boss.alive ? [{ x: boss.x, y: boss.y, color: boss.palette.color, label: "☠" }] : [];
+        const extra = tunnels ? tunnels.markers() : [];
+        return boss && boss.alive ? [{ x: boss.x, y: boss.y, color: boss.palette.color, label: "☠" }, ...extra] : extra;
       }
     };
   }
@@ -3798,6 +3821,8 @@ function setupFort(fort, spec) {
     controller: fortController, invulnerable: 0
   });
   fort.bossState = { mode: "idle", timer: 3, shots: 0, shotTimer: 0, cycle: 0, phase: 0, generators: [], summonTimer: 25, exposed: false };
+  // asleep — спит до этого события миссии (N1: форт стоит с начала «Наковальни», просыпается, когда отряд подъехал)
+  if (spec.asleep) fort.bossState.asleep = spec.asleep;
   game.boss = fort;
   const half = fort.radius * 0.72;
   game.obstacles.push({ x: spec.x - half, y: spec.y - half, w: half * 2, h: half * 2, kind: "fort", id: "fort-wall", owner: fort });
@@ -3846,6 +3871,11 @@ function fortController(fort, dt) {
     raiseDome(fort);
     playSound("shieldUp", fort);
     announce(TEXT.campaign["fortController.3"]);
+  }
+  if (state.asleep) {
+    if (!game.mission.events.has(state.asleep)) return;
+    state.asleep = null;
+    state.timer = 2;
   }
   // Подмога из ворот форта
   state.summonTimer -= dt;

@@ -461,7 +461,7 @@ function teslaTarget(from, candidates, range, aimAngle) {
 
 // Ремонтный луч: одна цель у линии прицела. Свой — чиним, чужой — бьём, никого — луч в пустоту.
 // Кого лечит луч: свои танки, турели, здания и грузовики. Боссов, их генераторы, дронов и цели доп. заданий — нет.
-const UNHEALABLE = new Set(["drone", "boss", "fort", "queen", "sleigh", "wagon", "forge", "generator"]);
+const UNHEALABLE = new Set(["drone", "boss", "fort", "queen", "sleigh", "wagon", "forge", "generator", "pillar"]);
 export function menderPatients(actor) {
   return game.actors.filter((target) => target.alive && target !== actor && target.team === actor.team && !target.gadget &&
     target.maxHealth > 0 && target.health < target.maxHealth && !UNHEALABLE.has(target.kind) && !target.side && target !== game.boss);

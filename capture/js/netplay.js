@@ -33,6 +33,7 @@ import { rumble } from "./gamepad.js";
 import { MAX_HUMANS, cleanCouchName, couch, localControls } from "./couch.js";
 import { TEXT } from "./texts.js";
 import { applyBreakables, breakableSnapshot } from "./breakables.js";
+import { setPillarWalls } from "./anvil.js";
 import { ORDER_KINDS, cycleRecipient, issueOrder } from "./orders.js";
 import { STRIKE_ORDER, callStrike, strikeLeft } from "./support.js";
 
@@ -448,6 +449,11 @@ function buildCold() {
     // Кот в мешке (L4): сколько как мешок подпрыгнул; кот удирает [x, y, куда x, куда y, сколько уже]
     ch: game.catHopAt == null ? null : round2(game.elapsed - game.catHopAt),
     cr: game.catRun ? [game.catRun.x, game.catRun.y, round(game.catRun.tx), round(game.catRun.ty), round2(game.elapsed - game.catRun.at)] : null,
+    // Туннели «Наковальни» (§29, js/anvil.js): [стоящие опоры (биты), сколько как начался обвал, сколько как падает
+    // форт (null — ещё нет), на сколько обвал, камни [x, y, сколько уже]]
+    an: game.anvil ? [game.anvil.mask, game.anvil.collapseAt == null ? null : round2(game.elapsed - game.anvil.collapseAt),
+      game.anvil.fallAt == null ? null : round2(game.elapsed - game.anvil.fallAt), game.anvil.total,
+      game.anvil.rocks.map((rock) => [round(rock.x), round(rock.y), round2(game.elapsed - rock.at)])] : null,
     // Вертолёт (L3): [винты 0…1, сколько как улетел или null]
     hc: game.map && game.map.helicopter ? [game.heliSpin, game.heliGoneAt == null ? null : round2(game.elapsed - game.heliGoneAt)] : null,
     // «Зимовье»: печь в избе (сколько уже горит, null — холодная), ракеты [x, y, сколько уже, сколько висит, откуда x, y]
@@ -961,6 +967,21 @@ function applyCold(cold) {
     game.heliSpin = cold.hc[0];
     if (cold.hc[1] == null) game.heliGoneAt = null;
     else if (game.heliGoneAt == null) game.heliGoneAt = game.elapsed - cold.hc[1];
+  }
+  if (!cold.an) game.anvil = null;
+  else {
+    const [mask, collapseAgo, fallAgo, total, rocks] = cold.an;
+    const anvil = game.anvil || (game.anvil = { mask: -1, collapseAt: null, fallAt: null, total, rocks: [] });
+    if (anvil.mask !== mask) {
+      anvil.mask = mask;
+      setPillarWalls(mask);
+    }
+    if (collapseAgo == null) anvil.collapseAt = null;
+    else if (anvil.collapseAt == null) anvil.collapseAt = game.elapsed - collapseAgo;
+    if (fallAgo == null) anvil.fallAt = null;
+    else if (anvil.fallAt == null) anvil.fallAt = game.elapsed - fallAgo;
+    anvil.total = total;
+    anvil.rocks = rocks.map(([x, y, ago]) => ({ x, y, at: game.elapsed - ago }));
   }
   if (cold.dm == null) game.domeOpenAt = null;
   else if (game.domeOpenAt == null) game.domeOpenAt = game.elapsed - cold.dm;

@@ -45,7 +45,8 @@ export function inLayer(layer, fn) {
   const previous = game.activeLayer || 0;
   if (layer === UNDER) {
     game.obstacles = game.map.under.obstacles;
-    game.obstacleVersion = -1; // стены подземелья не меняются
+    // Стены подземелья меняются редко: опоры «Наковальни» (js/anvil.js) — under.version
+    game.obstacleVersion = -1 - (game.map.under.version || 0);
   }
   game.activeLayer = layer;
   try {

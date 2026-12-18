@@ -17,6 +17,8 @@ const ENTER_TIME = 0.3;           // столько стоять на входе
 
 // Входы карты: [{ id, x, y }]
 export function caveMouths() {
+  // Шахту «Наковальни» завалило (N3, js/anvil.js) — входа нет
+  if (game.anvil && game.anvil.fallAt != null) return [];
   return (game.map && game.map.under && game.map.caves) || [];
 }
 
@@ -28,6 +30,8 @@ export function updateCaves(dt) {
   if (!caveMouths().length) return;
   for (const actor of game.actors) {
     if (!actor.alive || actor.kind !== "tank" || actor.immovable || actor.skirmish) continue;
+    // Кампания (ходы «Наковальни»): враги остаются в своём слое — гарнизон ходов не вылезает наверх, и наоборот
+    if (game.mission && actor.team !== 0) continue;
     const mouth = mouthAt(actor.x, actor.y, CAVE_RADIUS * 0.8);
     if (actor.caveLock) {
       if (!mouth || mouth.id !== actor.caveLock) actor.caveLock = null;
@@ -81,7 +85,8 @@ function bestMouth(actor, target) {
 // и режим не требует спешить (флаг, своя база)
 const DELVE_NEAR = 650;
 export function delveGoal(actor, goal, enemy) {
-  if (!caveMouths().length || actor.kind !== "tank" || actor.skirmish || actor.carrying || (goal && goal.rush)) return goal;
+  // В кампании (ходы «Наковальни») за бонусами под землю не ныряют: охрана стоит на постах, союзники — с отрядом
+  if (game.mission || !caveMouths().length || actor.kind !== "tank" || actor.skirmish || actor.carrying || (goal && goal.rush)) return goal;
   if (enemy && enemy.alive && Math.hypot(enemy.x - actor.x, enemy.y - actor.y) < 450) return goal;
   const hurt = actor.health < actor.maxHealth * 0.5;
   if ((actor.botIndex || 0) % 3 !== 1 && !hurt) return goal;
@@ -105,6 +110,7 @@ export function delveGoal(actor, goal, enemy) {
 
 export function travelShortcut(actor, goal) {
   if (!goal || !goal.target || actor.kind !== "tank" || actor.immovable || actor.skirmish) return goal;
+  if (game.mission && actor.team !== 0) return goal; // враги кампании между слоями не ходят (updateCaves)
   const target = goal.target;
   const here = layerOf(actor);
   // Цель-танк в другом слое (или я под землёй, а цель — точка наверху): к входу

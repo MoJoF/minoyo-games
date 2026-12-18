@@ -60,6 +60,16 @@ export function makePatrol(actors) {
   return group;
 }
 
+// Патруль по заданному маршруту (route — точки по кругу): все подвижные из гарнизона волны (N1: ходы под «Наковальней»)
+export function makeRoutePatrol(actors, route) {
+  const members = actors.filter((actor) => actor.alive && actor.kind === "tank" && !actor.immovable && actor.baseSpeed > 0 &&
+    !STAY_TYPES.has(actor.enemyType));
+  if (!members.length || route.length < 2) return null;
+  const group = { route, index: 0, members, alertUntil: -Infinity, foe: null, legStart: game.elapsed };
+  for (const actor of members) actor.order = { type: "patrol", group, post: route[0], radius: actor.order.radius };
+  return group;
+}
+
 function nearestFoe(actor, center, radius) {
   let best = null;
   let bestDistance = radius;

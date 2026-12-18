@@ -72,8 +72,68 @@ function glowRect(g, x, y, w, h, fill, line, blur) {
   g.strokeRect(x + 1, y + 1, w - 2, h - 2);
 }
 
+// --- Сбой «копирует» декор (L6, «Вход», map.ghosts) ---
+// Раз в несколько секунд часть блоков на миг перекрашивается в розовый (плавно, ~0.9 с), а рядом с блоком или
+// ящиком проступает его полупрозрачная копия, сдвинутая на клетки сетки, и тает. Только картинка: копии не мешают
+// ни ехать, ни стрелять. По часам боя (factoryClock) — у хоста и гостей одинаково; не чаще одной смены за раз
+// (светочувствительность — как у остальных сбоев).
+const TINT_PERIOD = 4.6;
+const TINT_TIME = 0.9;
+const GHOST_PERIOD = 3.4;
+const GHOST_TIME = 1.6;
+
+// 0…1 — насколько блок сейчас «перекрашен»
+export function simWallTint(obstacle, time) {
+  const window = Math.floor(time / TINT_PERIOD);
+  if (hash(window * 5.3) > 0.7) return 0;
+  const phase = time - window * TINT_PERIOD - 0.5;
+  if (phase < 0 || phase > TINT_TIME) return 0;
+  if (hash(obstacle.x * 0.37 + obstacle.y * 0.11 + window * 3.1) > 0.4) return 0;
+  return Math.sin(Math.PI * phase / TINT_TIME);
+}
+
+// Копии: из блоков и ящиков на экране выбираются 1–2, копия стоит в 1–3 клетках от оригинала
+export function drawSimGhosts(g, obstacles, camera, time) {
+  const window = Math.floor(time / GHOST_PERIOD);
+  const phase = time - window * GHOST_PERIOD - 0.3;
+  if (phase < 0 || phase > GHOST_TIME || hash(window * 2.7) > 0.75) return;
+  const fade = Math.sin(Math.PI * phase / GHOST_TIME);
+  const shown = obstacles.filter((obstacle) => (obstacle.kind === "house" || obstacle.kind === "crate") && obstacle.w < 400 && obstacle.h < 600 &&
+    obstacle.x + obstacle.w > camera.x && obstacle.x < camera.x + camera.width && obstacle.y + obstacle.h > camera.y && obstacle.y < camera.y + camera.height);
+  if (!shown.length) return;
+  const count = 1 + Math.floor(hash(window * 9.1) * 2);
+  for (let index = 0; index < count; index += 1) {
+    const source = shown[Math.floor(hash(window * 4.7 + index * 1.9) * shown.length)];
+    const angle = Math.floor(hash(window * 6.1 + index) * 8) * Math.PI / 4;
+    const steps = 1 + Math.floor(hash(window * 8.3 + index) * 3);
+    const dx = Math.round(Math.cos(angle)) * steps * SIM_TILE;
+    const dy = Math.round(Math.sin(angle)) * steps * SIM_TILE;
+    // Копия «доезжает» до места на полклетки и слегка двоится по горизонтали
+    const slide = (1 - fade) * 0.5;
+    const x = source.x + dx * (1 - slide);
+    const y = source.y + dy * (1 - slide);
+    const { w, h } = source;
+    g.save();
+    g.globalAlpha = fade * 0.5;
+    g.fillStyle = "rgba(255,80,210,.18)";
+    g.fillRect(x - 4, y, w, h);
+    g.fillStyle = "rgba(70,255,220,.14)";
+    g.fillRect(x + 4, y, w, h);
+    g.strokeStyle = "rgba(255,140,230,.9)";
+    g.lineWidth = 2;
+    g.setLineDash([10, 6]);
+    g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    g.setLineDash([]);
+    // Строки развёртки
+    g.fillStyle = "rgba(255,255,255,.12)";
+    for (let line = y + 4; line < y + h; line += 8) g.fillRect(x, line, w, 2);
+    g.restore();
+  }
+}
+
 // Стена / блок полигона: тёмное тело, светящийся обод, внутренняя сетка и диагональ «каркаса».
-export function drawSimBlock(g, obstacle, time, pixel = false) {
+// tint 0…1 — сбой перекрасил блок в розовый (L6)
+export function drawSimBlock(g, obstacle, time, pixel = false, tint = 0) {
   const { x, y, w, h } = obstacle;
   if (pixel) {
     drawPixelBricks(g, x, y, w, h);
@@ -82,7 +142,10 @@ export function drawSimBlock(g, obstacle, time, pixel = false) {
   g.fillStyle = "rgba(0,0,0,.35)";
   g.fillRect(x + 6, y + 9, w, h);
   const pulse = 0.6 + Math.sin(time * 2 + x * 0.01 + y * 0.013) * 0.15;
-  glowRect(g, x, y, w, h, "#12304a", "rgba(110,220,255," + pulse + ")", 10);
+  const mix = (a, b) => Math.round(a + (b - a) * tint);
+  const body = tint > 0 ? "rgb(" + mix(18, 74) + "," + mix(48, 18) + "," + mix(74, 70) + ")" : "#12304a";
+  const rim = tint > 0 ? "rgba(" + mix(110, 255) + "," + mix(220, 90) + "," + mix(255, 215) + "," + pulse + ")" : "rgba(110,220,255," + pulse + ")";
+  glowRect(g, x, y, w, h, body, rim, 10);
   g.save();
   g.beginPath();
   g.rect(x + 3, y + 3, w - 6, h - 6);

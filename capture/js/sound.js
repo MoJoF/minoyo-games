@@ -691,6 +691,23 @@ const SOUNDS = {
       noise(out, { duration: 0.05, volume: 0.18, filter: "bandpass", from: jitter(2600, 0.2), q: 5, delay: 1.1 + index * 0.12 });
     }
   },
+  // Землетрясение в ходах «Наковальни» (§29): низкий гул с перекатами и сыплющийся песок
+  quake(out) {
+    tone(out, { type: "sine", from: jitter(48, 0.1), to: 34, duration: 1.8, volume: 0.45, attack: 0.25 });
+    noise(out, { duration: 1.9, volume: 0.5, filter: "lowpass", from: 420, to: 120, attack: 0.3 });
+    for (let index = 0; index < 4; index += 1) {
+      noise(out, { duration: 0.14, volume: 0.22, filter: "bandpass", from: jitter(420, 0.3), q: 3, delay: 0.3 + index * 0.33 + Math.random() * 0.1 });
+    }
+    noise(out, { duration: 1.2, volume: 0.07, filter: "highpass", from: 3500, to: 2500, attack: 0.4, delay: 0.4 });
+  },
+  // Камень с потолка ударил в пол (§29): глухой удар и осыпь
+  rockDrop(out) {
+    noise(out, { duration: 0.3, volume: 0.55, filter: "lowpass", from: 700, to: 90, attack: 0.005 });
+    tone(out, { type: "sine", from: 95, to: 40, duration: 0.25, volume: 0.4 });
+    for (let index = 0; index < 3; index += 1) {
+      noise(out, { duration: 0.05, volume: 0.15, filter: "bandpass", from: jitter(1300, 0.3), q: 4, delay: 0.08 + index * 0.07 });
+    }
+  },
   // Кот в мешке пищит (L4): короткое «мя» и шорох мешка
   catSqueak(out) {
     tone(out, { type: "triangle", from: jitter(820, 0.1), to: jitter(1150, 0.1), duration: 0.16, volume: 0.09 });

@@ -19,6 +19,7 @@ import { PAD_RADIUS } from "./teleports.js";
 import { pulseRing, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
 import { isBlocked } from "./world.js";
+import { buildUnder } from "./under.js";
 import { TEXT } from "./texts.js";
 
 export const SEASONS = ["summer", "winter"];
@@ -300,64 +301,6 @@ function groveTrees(grove, random) {
   return trees;
 }
 
-// --- Подземелье (js/layers.js): скала, в ней ходы (tunnels — ширина и путь) и залы (halls — круги) ---
-// Стены — клетки скалы, где нет ни одной открытой точки (центр и углы); подряд идущие клетки слиты в полосы.
-const UNDER_CELL = 32;
-
-function distanceToPolyline(x, y, path) {
-  let best = Infinity;
-  for (let index = 1; index < path.length; index += 1) {
-    const a = path[index - 1];
-    const b = path[index];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    best = Math.min(best, Math.hypot(x - a.x - dx * t, y - a.y - dy * t));
-  }
-  return best;
-}
-
-export function underOpenAt(under, x, y, pad = 0) {
-  return under.halls.some((hall) => Math.hypot(x - hall.x, y - hall.y) < hall.r - pad) ||
-    under.tunnels.some((tunnel) => distanceToPolyline(x, y, tunnel.path) < tunnel.width / 2 - pad);
-}
-
-function buildUnder(plan) {
-  const under = { halls: plan.halls, tunnels: plan.tunnels, pickups: plan.pickups, bossHall: plan.bossHall, obstacles: [] };
-  const columns = Math.ceil(W / UNDER_CELL);
-  const rows = Math.ceil(H / UNDER_CELL);
-  const corners = [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]];
-  const runs = [];
-  let open = [];
-  for (let row = 0; row < rows; row += 1) {
-    let start = -1;
-    const line = [];
-    for (let col = 0; col <= columns; col += 1) {
-      const rock = col < columns && !corners.some(([u, v]) => underOpenAt(under, (col + u) * UNDER_CELL, (row + v) * UNDER_CELL));
-      if (rock && start < 0) start = col;
-      if (!rock && start >= 0) {
-        line.push({ start, end: col });
-        start = -1;
-      }
-    }
-    // Полосы, что совпадают с полосой строкой выше, удлиняют её вниз
-    const next = [];
-    for (const run of line) {
-      const above = open.find((item) => item.start === run.start && item.end === run.end);
-      if (above) {
-        above.rect.h += UNDER_CELL;
-        next.push(above);
-      } else {
-        const rect = { x: run.start * UNDER_CELL, y: row * UNDER_CELL, w: (run.end - run.start) * UNDER_CELL, h: UNDER_CELL, kind: "caveRock" };
-        runs.push(rect);
-        next.push({ ...run, rect });
-      }
-    }
-    open = next;
-  }
-  under.obstacles = runs;
-  return under;
-}
 
 function buildArena(id, season, daytime) {
   const winter = season === "winter";
@@ -391,7 +334,7 @@ function buildArena(id, season, daytime) {
   map.den = layout.den;
   map.sieges = layout.sieges;
   map.caves = layout.mouths.map((mouth, index) => ({ id: "c" + index, x: mouth.x, y: mouth.y }));
-  map.under = buildUnder(layout.under);
+  map.under = buildUnder(layout.under, W, H);
   map.teleports = layout.portals.flatMap(([a, b], index) => [
     { id: "p" + index + "a", x: a.x, y: a.y, to: "p" + index + "b", portal: true },
     { id: "p" + index + "b", x: b.x, y: b.y, to: "p" + index + "a", portal: true }

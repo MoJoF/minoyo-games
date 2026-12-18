@@ -15,9 +15,10 @@ import {
 import { PAD_RADIUS } from "./teleports.js";
 import { AVALANCHE_SETTLE, HILL_TOP, OASIS_EDGE, fordAt, stormHere, streamAt, surfaceAt } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
+import { drawCeilingSand, drawFortPit, drawPillar, drawPillarStumps, drawRockfallAir, drawRockfallGround, drawShaftRubble, fortSink } from "./render-anvil.js";
 import { drawGbWorld, GB_SHADES } from "./render-gb.js";
 import { drawBigWave, drawFallBackdrop, drawFallPortal, drawHoverRings, drawMixedWalls, drawPipeFall } from "./render-fall.js";
-import { drawHoloCrate, drawIslands, drawMemoryMachine, drawScreenTear, drawScrollCurtain, drawSideLedges, drawSideSpans, drawTeleports, drawSimBlock, drawSimGlitches, drawWrench, paintSimGrid } from "./render-sim.js";
+import { drawHoloCrate, drawIslands, drawMemoryMachine, drawScreenTear, drawScrollCurtain, drawSideLedges, drawSideSpans, drawTeleports, drawSimBlock, drawSimGhosts, drawSimGlitches, drawWrench, paintSimGrid, simWallTint } from "./render-sim.js";
 import { sideAt } from "./side.js";
 import { SIREN_CYCLE } from "./sound.js";
 import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
@@ -3786,7 +3787,7 @@ function drawWalls(camera) {
       continue;
     }
     if (game.map.theme.style === "sim" && (obstacle.kind === "house" || obstacle.kind === "wall") && !obstacle.destructible) {
-      drawSimBlock(ctx, obstacle, game.elapsed, Boolean(game.map.pixel));
+      drawSimBlock(ctx, obstacle, game.elapsed, Boolean(game.map.pixel), game.map.ghosts ? simWallTint(obstacle, factoryClock()) : 0);
       continue;
     }
     if (obstacle.kind === "house") {
@@ -4516,7 +4517,24 @@ function drawActorBody(actor) {
     return;
   }
   if (actor.kind === "fort") {
+    // Туннели (N3, js/anvil.js): форт оседает в провал — меньше, ниже, дрожит и тает
+    const sink = fortSink(game.anvil, game.elapsed);
+    if (sink > 0) {
+      const scale = 1 - sink * 0.55;
+      ctx.save();
+      ctx.globalAlpha = 1 - sink * 0.7;
+      ctx.translate(actor.x + Math.sin(game.elapsed * 43) * 4 * (1 - sink * 0.5), actor.y + sink * 34);
+      ctx.scale(scale, scale);
+      ctx.translate(-actor.x, -actor.y);
+      drawFort(actor);
+      ctx.restore();
+      return;
+    }
     drawFort(actor);
+    return;
+  }
+  if (actor.kind === "pillar") {
+    drawPillar(ctx, actor, game.elapsed);
     return;
   }
   if (actor.kind === "forge") {
@@ -6911,7 +6929,7 @@ function drawActorLabels() {
     if (game.pass && PASS_KINDS.has(actor.kind) && tunnelAt(game.map.pass.route, game.pass.dist + actor.x)) continue;
     // У депо «Бубенчик» уезжает за стену — без подписи
     if (game.pass && actor.kind === "passLoco" && game.pass.depot != null) continue;
-    const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio" || actor.kind === "console";
+    const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio" || actor.kind === "console" || actor.kind === "pillar";
     const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep" || actor.kind === "passLoco" || actor.kind === "boiler";
     const top = building ? actor.y - actor.height / 2 : actor.kind === "keep" ? actor.y - actor.radius * 1.5 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
       : actor.kind === "queen" ? actor.y - actor.radius - 30 : actor.y - actor.radius;
@@ -8914,6 +8932,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.map.fall) drawFallBackdrop(ctx, game.map, camera, factoryClock());
   if (game.map.conveyors) drawBelts(ctx, game.map, camera, factoryClock());
   if (game.map.theme.style === "sim") drawSimGlitches(ctx, game.map, camera, factoryClock(), game.map.glitch ?? 0.3);
+  if (game.map.ghosts) drawSimGhosts(ctx, game.obstacles, camera, factoryClock());
   // Острова «Памяти»: пустота поверх пола и сбоев
   if (game.map.islands) drawIslands(ctx, game.map, camera, factoryClock());
   if (!under) drawZones();
@@ -8925,6 +8944,17 @@ function drawWorld(camera, shakeX, shakeY) {
   else {
     drawPoints();
     for (const flag of game.flags) drawFlagBase(flag);
+  }
+  // Туннели «Наковальни» (§29, js/anvil.js): внизу — обломки опор и камни с потолка, наверху — провал под фортом
+  // и заваленная шахта
+  if (game.anvil && game.map.under && game.map.under.pillars) {
+    if (under) {
+      drawPillarStumps(ctx, game.map.under.pillars, game.anvil.mask);
+      drawRockfallGround(ctx, game.anvil.rocks, game.elapsed);
+    } else if (game.anvil.fallAt != null) {
+      drawFortPit(ctx, game.map.under.fort, game.anvil, game.elapsed);
+      for (const mouth of game.map.caves || []) drawShaftRubble(ctx, mouth, game.elapsed - game.anvil.fallAt);
+    }
   }
   drawPickups();
   if (!under) drawSideItems();
@@ -9008,6 +9038,11 @@ function drawWorld(camera, shakeX, shakeY) {
   if (!hideUnits) for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
   perfMark("canopy");
   if (!perfOff("effects")) drawEffects();
+  // Обвал в ходах «Наковальни»: камни летят с потолка, сыплется песок
+  if (game.anvil && under) {
+    drawRockfallAir(ctx, game.anvil.rocks, game.elapsed);
+    if (game.anvil.collapseAt != null && game.anvil.fallAt == null) drawCeilingSand(ctx, view, game.elapsed, 0.4);
+  }
   if (game.map.pass) {
     // Перевал: снег перед танками, потом свод туннеля, лавина, гарпуны, фасад депо и темнота туннеля
     const passView = { x: camera.x, y: camera.y, width: camera.width, height: camera.height };
@@ -9112,9 +9147,10 @@ function drawHud(camera, pixel) {
   drawLowHealth();
   drawOffscreenIndicators(camera);
   // Вид сбоку: высокая шахта на мини-карте только мешает — хватает «Подъём N%» и стрелки к выходу
-  // Финал «Завода» (noMinimap у миссии) — без мини-карты во всех сценах
+  // Финал «Завода» (noMinimap у миссии) — без мини-карты во всех сценах; в ходах кампании (N1, «Наковальня») —
+  // тоже нет: дорогу ищут сами
   // «Песочница» свободного боя (game.sandbox) — тоже без мини-карты: поле маленькое
-  if (game.player && !game.map.side && !game.sandbox && !(game.mission && game.mission.def.noMinimap) && !perfOff("minimap")) drawMinimap(camera);
+  if (game.player && !game.map.side && !game.sandbox && !(game.mission && (game.mission.def.noMinimap || layerOf(game.player) === UNDER)) && !perfOff("minimap")) drawMinimap(camera);
   drawBossBar();
   drawConsoleBar();
   const waiting = viewers().filter((actor) => !actor.alive && Number.isFinite(actor.respawnTimer));

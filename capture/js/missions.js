@@ -21,6 +21,7 @@
 // Полная история с боссами следующих миров — в ROADMAP.md, раздел 4а.
 import { DIALOGS } from "./dialogs.js";
 import { TEXT } from "./texts.js";
+import { buildUnder } from "./under.js";
 
 export const CAST = {
   iskra: TEXT.cast.iskra, // героиня — водитель последнего исправного танка (это игрок); говорит в сценах (js/dialogs.js)
@@ -451,7 +452,9 @@ function desertMap(spec) {
     ...(spec.siding ? { siding: spec.siding } : {}),
     decor,
     // Каменные арки над ущельями (W2): { id, x1, y1, x2, y2 } — концы на скалах; валит их действие волны arch
-    ...(spec.arches ? { arches: spec.arches } : {})
+    ...(spec.arches ? { arches: spec.arches } : {}),
+    // Подземелье (N1, «Наковальня»): входы map.caves (js/caves.js) и ходы map.under (js/under.js, js/layers.js)
+    ...(spec.under ? { under: spec.under, caves: spec.caves || [] } : {})
   };
 }
 
@@ -984,7 +987,7 @@ const glades = {
       e("turret", 2760, 760), e("rocketTurret", 3040, 1040), e("trooper", 2900, 860, "guard", 450),
       e("sniper", 3000, 800, "guard", 500), e("heavy", 2850, 980, "guard", 450)
     ] },
-    { at: 45, every: 30, text: TEXT["forest-4"]["waves[5].text"], enemies: [
+    { at: 45, every: 30, texts: TEXT["forest-4"]["waves[5].texts"], enemies: [
       e("trooper", 3450, 200, "points"), e("scout", 3400, 260, "points"), e("trooper", 3450, 2800, "points")
     ] },
     { at: 90, every: 60, from: CAST.bor, text: TEXT["forest-4"]["waves[6].text"], enemies: [
@@ -1583,6 +1586,37 @@ const windCanyon = {
   ]
 };
 
+// Туннели под «Наковальней» (UPDATE.md §29, js/anvil.js): старая шахта у старта ведёт в ходы под скалой.
+// Два пути — западный и восточный, по два зала, тупики с бонусами; оба сходятся в пещере прямо под фортом,
+// где его держат четыре стальные опоры (стены опор ставит js/anvil.js — они ломаются).
+const ANVIL_UNDER = {
+  halls: [
+    { x: 1500, y: 2450, r: 150 },   // под шахтой
+    { x: 650, y: 1780, r: 200 },    // западный зал
+    { x: 850, y: 950, r: 180 },     // западный верхний
+    { x: 300, y: 1450, r: 130 },    // западный тупик
+    { x: 2700, y: 1820, r: 200 },   // восточный зал
+    { x: 2560, y: 950, r: 180 },    // восточный верхний
+    { x: 3080, y: 2250, r: 130 },   // восточный тупик
+    { x: 1700, y: 600, r: 330 }     // пещера под фортом
+  ],
+  tunnels: [
+    { width: 130, path: [p(1500, 2450), p(1150, 2350), p(850, 2150), p(650, 1780)] },
+    { width: 120, path: [p(650, 1780), p(560, 1400), p(700, 1100), p(850, 950)] },
+    { width: 130, path: [p(850, 950), p(1150, 760), p(1420, 640)] },
+    { width: 110, path: [p(560, 1600), p(300, 1450)] },
+    { width: 130, path: [p(1500, 2450), p(1900, 2400), p(2300, 2200), p(2700, 1820)] },
+    { width: 120, path: [p(2700, 1820), p(2850, 1450), p(2680, 1100), p(2560, 950)] },
+    { width: 130, path: [p(2560, 950), p(2250, 760), p(1980, 640)] },
+    { width: 110, path: [p(2800, 2000), p(3080, 2250)] }
+  ],
+  pickups: [p(300, 1450), p(3080, 2250), p(850, 950)]
+};
+const ANVIL_PILLARS = [p(1540, 470), p(1860, 470), p(1540, 730), p(1860, 730)];
+const anvilUnder = () => Object.assign(buildUnder(ANVIL_UNDER, 3400, 2800), { pillars: ANVIL_PILLARS, fort: p(1700, 520) });
+// Враги подземелья: стоят под землёй (spawnEnemy, spec.under)
+const below = (list) => list.map((spec) => ({ ...spec, under: true }));
+
 // 6. Наковальня: подход по ущелью под гаубицами → арена у выхода из каньона, форт под куполом.
 const anvil = {
   id: "desert-6",
@@ -1599,8 +1633,12 @@ const anvil = {
   map: desertMap({
     id: "desert-6", label: TEXT["desert-6"]["map.label"], width: 3400, height: 2800, seed: 179, density: 0.1,
     clear: [
-      { x: 1700, y: 900, r: 900 }, { x: 1700, y: 2650, r: 220 }, { x: 600, y: 1600, r: 160 }, { x: 2800, y: 1600, r: 160 }
+      { x: 1700, y: 900, r: 900 }, { x: 1700, y: 2650, r: 220 }, { x: 600, y: 1600, r: 160 }, { x: 2800, y: 1600, r: 160 },
+      { x: 1500, y: 2450, r: 130 }
     ],
+    // Старая шахта у старта (N1) — вход в туннели под фортом
+    caves: [{ id: "shaft", x: 1500, y: 2450 }],
+    under: anvilUnder(),
     roads: [{ width: 140, path: [p(1700, 2800), p(1680, 2200), p(1700, 1550)] }],
     cliffs: [
       { width: 260, path: [p(1300, 2800), p(1250, 2200), p(1000, 1800)] },
@@ -1621,19 +1659,36 @@ const anvil = {
   }),
   start: p(1700, 2650),
   respawn: [p(1700, 2650)],
-  objective: { type: "boss", victory: TEXT["desert-6"]["objective.victory"] },
+  // tunnels — второй путь (UPDATE.md §29, js/anvil.js): снести опоры под фортом и успеть выбраться
+  objective: { type: "boss", victory: TEXT["desert-6"]["objective.victory"], tunnels: { time: 90 } },
   messages: [
     { at: 0.6, text: TEXT["desert-6"]["messages[0].text"] },
-    { at: 5, from: CAST.bor, text: TEXT["desert-6"]["messages[1].text"] }
+    { at: 9.5, from: CAST.bor, text: TEXT["desert-6"]["messages[1].text"] }
   ],
   waves: [
+    // Вступление (N1): форт стоит с начала и спит (asleep — до события fortWake); камера 4 с на нём, управление отнято
+    { at: 0, enemies: [{ type: "fort", x: 1700, y: 520, asleep: "fortWake" }], fx: [{ look: { x: 1700, y: 780, r: 420, time: 4, solo: true, lock: true } }] },
+    { at: 4.6, from: CAST.soyka, text: TEXT["desert-6"]["tunnel.hint"], enemies: [], fx: [{ look: { x: 1500, y: 2450, r: 220, time: 2.4 } }] },
     { at: 0, enemies: [
       e("howitzer", 1450, 2050), e("howitzer", 1950, 2050), e("trooper", 1650, 2100, "guard", 420),
       e("scout", 1750, 2000, "guard", 420), e("shotgun", 1700, 1900, "guard", 300)
     ] },
     { zone: { x: 1700, y: 2000, r: 220 }, checkpoint: p(1700, 2100), from: CAST.soyka, text: TEXT["desert-6"]["waves[1].text"], enemies: [] },
-    { zone: { x: 1700, y: 1650, r: 300 }, text: TEXT["desert-6"]["waves[2].text"], enemies: [{ type: "fort", x: 1700, y: 520 }] },
-    { zone: { x: 1700, y: 1650, r: 300 }, delay: 4, from: CAST.gaika, text: TEXT["desert-6"]["waves[3].text"], enemies: [] }
+    { zone: { x: 1700, y: 1650, r: 300 }, text: TEXT["desert-6"]["waves[2].text"], emit: "fortWake", enemies: [] },
+    { zone: { x: 1700, y: 1650, r: 300 }, delay: 4, from: CAST.gaika, text: TEXT["desert-6"]["waves[3].text"], enemies: [] },
+    // Туннели (N1): гарнизоны залов, по патрулю на каждом пути (patrol — маршрут), четверо в пещере под фортом
+    { at: 0, under: true, enemies: below([e("trooper", 620, 1700, "guard", 300), e("scout", 720, 1860, "guard", 300)]) },
+    { at: 0, under: true, enemies: below([e("shotgun", 2720, 1760, "guard", 300), e("trooper", 2640, 1890, "guard", 300)]) },
+    { at: 0, under: true, patrol: [p(650, 1780), p(560, 1400), p(700, 1100), p(850, 950), p(700, 1100), p(560, 1400)],
+      enemies: below([e("scout", 600, 1450, "guard", 300), e("trooper", 620, 1350, "guard", 300)]) },
+    { at: 0, under: true, patrol: [p(2700, 1820), p(2850, 1450), p(2680, 1100), p(2560, 950), p(2680, 1100), p(2850, 1450)],
+      enemies: below([e("scout", 2830, 1500, "guard", 300), e("shotgun", 2820, 1400, "guard", 300)]) },
+    // Пещера под фортом (N2): Бор понимает, где отряд; на табличке — сколько опор стоит
+    { zone: { x: 1700, y: 600, r: 330, under: true }, from: CAST.bor, text: TEXT["desert-6"]["tunnel.cave"], emit: "anvilCave", enemies: [] },
+    { at: 0, under: true, enemies: below([
+      e("heavy", 1700, 600, "guard", 380), e("trooper", 1460, 600, "guard", 380), e("trooper", 1940, 600, "guard", 380),
+      e("shotgun", 1700, 820, "guard", 380)
+    ]) }
   ]
 };
 
@@ -2419,7 +2474,7 @@ const slagChannels = {
       e("turret", 3050, 1050), e("gunner", 3200, 820, "guard", 420), e("trooper", 3300, 1000, "guard", 420), e("sniper", 3400, 700, "guard", 600)
     ] },
     { at: 0, enemies: [e("trooper", 2300, 950, "guard", 400), e("torcher", 2400, 2050, "guard", 380)] },
-    { at: 50, every: 35, text: TEXT["factory-4"]["waves[4].text"], enemies: [e("trooper", 3800, 200, "points"), e("scout", 3800, 2800, "points"), e("trooper", 2400, 100, "points")] },
+    { at: 50, every: 35, texts: TEXT["factory-4"]["waves[4].texts"], enemies: [e("trooper", 3800, 200, "points"), e("scout", 3800, 2800, "points"), e("trooper", 2400, 100, "points")] },
     { on: "point:A", from: CAST.kronverk, text: TEXT["factory-4"]["waves[5].text"], enemies: [
       e("heavy", 2400, 150, "points"), e("torcher", 2300, 150, "points"), e("repairer", 2500, 150, "points")
     ] },
@@ -4017,7 +4072,8 @@ const PIXEL_THEME = { ...SIM_THEME, ground: "#1d2b53", tileLight: "rgba(41,173,2
 
 function simMap(spec) {
   const { id, label, width, height, walls = [], blocks = [], covers = [], pickups = [], points = [], glitch = 0.3,
-    side = false, ledges = [], lifts = [], sideSpans = null, conveyors = [], viewHeight, islands = null, teleports = [], trees = [], pixel = 0, flippable = false } = spec;
+    side = false, ledges = [], lifts = [], sideSpans = null, conveyors = [], viewHeight, islands = null, teleports = [], trees = [], pixel = 0, flippable = false,
+    ghosts = false } = spec;
   // Острова над пустотой («Память»): всё, что не остров, — пустота (низкая стена: танк не проедет, снаряд пролетит)
   const voids = islands ? voidAround(width, height, islands) : [];
   return {
@@ -4033,6 +4089,8 @@ function simMap(spec) {
     ...(islands ? { islands, voids } : {}),
     ...(teleports.length ? { teleports } : {}),
     ...(pixel ? { pixel } : {}), // «8 бит»: доля разрешения мира (render.js, beginPixelPass)
+    // Сбой «копирует» декор (L6, «Вход»): блоки на миг перекрашиваются, рядом проступают их копии (render-sim.js)
+    ...(ghosts ? { ghosts: true } : {}),
     theme: pixel ? PIXEL_THEME : SIM_THEME,
     glitch,
     guardian: null,
@@ -4067,7 +4125,7 @@ const simEntry = {
   lives: 4,
   star3: { type: "time", value: 360 },
   map: simMap({
-    id: "glitch-1", label: TEXT["glitch-1"]["map.label"], width: 3600, height: 2400, glitch: 0.25,
+    id: "glitch-1", label: TEXT["glitch-1"]["map.label"], width: 3600, height: 2400, glitch: 0.25, ghosts: true,
     walls: [
       // Перегородки с проходами: стрельбище | лабиринт | арена
       { x: 1200, y: 0, w: 40, h: 1050 }, { x: 1200, y: 1350, w: 40, h: 1050 },
