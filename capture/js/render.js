@@ -25,7 +25,7 @@ import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
 import { drawFarProduction, drawRails } from "./render-factory.js";
 import { reachableHook } from "./hooks.js";
 import { factoryClock } from "./factory.js";
-import { BREAKER, DOME } from "./combat.js";
+import { BREAKER, DOME, QUAD } from "./combat.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { connectedPads, padLabel, padState } from "./gamepad.js";
 import { controlsDevice } from "./input.js";
@@ -4051,6 +4051,8 @@ function drawPoints() {
 function drawPickups() {
   for (const pickup of game.pickups) {
     if (!pickup.active) continue;
+    // Выпавший бонус (×4): перед тем как пропасть, мигает
+    if (pickup.drop && pickup.expires - game.elapsed < QUAD.blink && Math.sin(game.elapsed * 18) < 0) continue;
     const info = PICKUPS[pickup.type];
     const bob = Math.sin(game.elapsed * 3 + pickup.x) * 3;
     ctx.fillStyle = "rgba(0,0,0,.25)";
@@ -4642,10 +4644,10 @@ function drawActorBody(actor) {
     ctx.stroke();
     ctx.restore();
   }
-  if (actor.buffs.damage > 0 || actor.buffs.speed > 0) {
+  if (actor.buffs.quad > 0 || actor.buffs.damage > 0 || actor.buffs.speed > 0) {
     ctx.save();
     ctx.globalAlpha = 0.45 + Math.sin(game.elapsed * 10) * 0.15;
-    ctx.strokeStyle = actor.buffs.damage > 0 ? PICKUPS.damage.color : PICKUPS.speed.color;
+    ctx.strokeStyle = actor.buffs.quad > 0 ? PICKUPS.quad.color : actor.buffs.damage > 0 ? PICKUPS.damage.color : PICKUPS.speed.color;
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(0, 0, 30, 0, Math.PI * 2);
@@ -4746,10 +4748,10 @@ function drawSideTank(actor) {
     ctx.arc(0, 0, 32, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (actor.buffs.damage > 0 || actor.buffs.speed > 0) {
+  if (actor.buffs.quad > 0 || actor.buffs.damage > 0 || actor.buffs.speed > 0) {
     ctx.save();
     ctx.globalAlpha = 0.45 + Math.sin(game.elapsed * 10) * 0.15;
-    ctx.strokeStyle = actor.buffs.damage > 0 ? PICKUPS.damage.color : PICKUPS.speed.color;
+    ctx.strokeStyle = actor.buffs.quad > 0 ? PICKUPS.quad.color : actor.buffs.damage > 0 ? PICKUPS.damage.color : PICKUPS.speed.color;
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(0, 0, 30, 0, Math.PI * 2);
@@ -6941,7 +6943,7 @@ function drawActorLabels() {
     }
     // Игрок у экрана без геймпада (отключили или не тот номер) — так и пишем, чтобы было понятно, почему стоит.
     const noPad = actor.local && !padState(actor.padIndex) ? TEXT.render["drawActorLabels.1"] : "";
-    const label = actor.name + noPad + (actor.buffs.damage > 0 ? " ×2" : "") + (actor.buffs.speed > 0 ? " »" : "");
+    const label = actor.name + noPad + (actor.buffs.quad > 0 ? " ×4" : actor.buffs.damage > 0 ? " ×2" : "") + (actor.buffs.speed > 0 ? " »" : "");
     toonText(label, actor.x, top - (width ? 28 : 12), big ? 20 : 15,
       isViewer(actor) ? playerColor(actor) : big ? "#e3d4ff" : actor.ace ? "#ffb347" : "#ffffff");
     if (isViewer(actor)) {

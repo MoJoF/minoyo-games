@@ -369,7 +369,10 @@ function buildCold() {
     points: game.points.map((point) => [
       point.id, point.x, point.y, point.radius, point.owner, round2(point.progress), point.capturingTeam, point.contested ? 1 : 0
     ]),
-    pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0, pickup.layer || 0]),
+    pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0, pickup.layer || 0,
+      pickup.drop ? round2(pickup.expires - game.elapsed) : null]),
+    // Урон ×4 (DLC «Защитница Пустошей»): у кого сейчас (флаги танка заняты)
+    q4: game.actors.filter((actor) => actor.buffs && actor.buffs.quad > 0).map((actor) => actor.netId),
     zones: game.zones,
     markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label, ...(marker.side ? { side: 1 } : {}), ...(marker.goal ? { goal: 1 } : {}) })),
     side: game.sideItems,
@@ -895,7 +898,11 @@ function applyCold(cold) {
   game.points = cold.points.map(([id, x, y, radius, owner, progress, capturingTeam, contested]) => ({
     id, x, y, radius, owner, progress, capturingTeam, contested: Boolean(contested)
   }));
-  game.pickups = cold.pickups.map(([x, y, type, active, layer]) => ({ x, y, type, active: Boolean(active), radius: 18, layer: layer || 0 }));
+  game.pickups = cold.pickups.map(([x, y, type, active, layer, left]) => ({
+    x, y, type, active: Boolean(active), radius: 18, layer: layer || 0, ...(left != null ? { drop: true, expires: game.elapsed + left } : {})
+  }));
+  const quads = new Set(cold.q4 || []);
+  for (const actor of game.actors) if (actor.buffs) actor.buffs.quad = quads.has(actor.netId) ? 1 : 0;
   game.zones = cold.zones || [];
   game.markers = cold.markers || [];
   game.sideItems = cold.side || [];

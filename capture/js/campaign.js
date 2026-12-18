@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeBarricade, placeCart, plowTrees, topple, DOME, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
+import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeBarricade, placeCart, plowTrees, topple, DOME, QUAD, dropQuad, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -131,6 +131,8 @@ export const ENEMY_TYPES = {
   berserk: { name: TEXT.campaign["ENEMY_TYPES.berserk.name"], hull: "heavy", weapon: "tweens", module: "overdrive" },     // форсаж: двойной темп огня
   gorn: { name: TEXT.cast.gorn, hull: "heavy", weapon: "smoke", health: 120, radius: 72, palette: 4, gorn: true },
   sboy: { name: TEXT.cast.sboy, hull: "heavy", weapon: "smoke", health: 220, radius: 60, palette: 4, sboy: true }, // босс DLC «Сбой» (js/sboy.js)
+  // DLC «Защитница Пустошей»: вожак налётчиков (сцена «Ущелье» уровня «Одна») — рывками уходит из-под огня
+  jackal: { name: TEXT["wastes-1"]["gorge.jackal"], hull: "medium", weapon: "scatter", module: "dash", palette: 5 },
   rammer: { name: TEXT.campaign["ENEMY_TYPES.rammer.name"], hull: "heavy", weapon: "scatter", health: 7, speed: 95, rammer: true } // целится и разгоняется
 };
 
@@ -369,6 +371,12 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.obstacleVersion += 1;
 
   const party = partyOf(settings);
+  // noBots (DLC «Защитница Пустошей»): только игрок и друзья — ботов отряда нет
+  if (def.noBots && party.bots) {
+    party.scale -= PARTY_HEALTH_STEP.bot * party.bots;
+    party.size -= party.bots;
+    party.bots = 0;
+  }
   const mission = {
     def,
     party,
@@ -2841,11 +2849,14 @@ const OBJECTIVES = {
   },
 
   // Перехватить колонну: рудовозы врага едут по маршруту, надо подбить need из них.
+  // spec.texts — свои слова вместо «рудовозов» и «туннеля» (W2: цистерны с водой в «Защитнице Пустошей»):
+  // { end, lost, won, clean, killed(сбито, надо), chip(сбито, надо) }
   intercept(spec, mission) {
     const total = spec.escorts ? spec.escorts.length : 4;
     const state = { spawned: 0, destroyed: 0, escaped: 0, trucks: [] };
     const end = spec.route[spec.route.length - 1];
-    game.zones = [{ x: end.x, y: end.y, r: 90, color: PALETTE[1].flag, label: TEXT.campaign["intercept.intercept[0].label"] }];
+    const words = spec.texts || {};
+    game.zones = [{ x: end.x, y: end.y, r: 90, color: PALETTE[1].flag, label: words.end || TEXT.campaign["intercept.intercept[0].label"] }];
     return {
       state,
       update() {
@@ -2856,10 +2867,10 @@ const OBJECTIVES = {
         }
         if (state.escaped > total - spec.need) {
           this.done = true;
-          failMission(TEXT.campaign["update.update#13"]);
+          failMission(words.lost || TEXT.campaign["update.update#13"]);
         } else if (state.spawned === total && state.destroyed + state.escaped === total) {
           this.done = true;
-          completeMission(state.escaped ? TEXT.campaign["update.update#14"] : TEXT.campaign["update.update#15"]);
+          completeMission(state.escaped ? words.won || TEXT.campaign["update.update#14"] : words.clean || TEXT.campaign["update.update#15"]);
         }
       },
       onKill(victim) {
@@ -2870,14 +2881,14 @@ const OBJECTIVES = {
         game.oreWrecks.push({ x: victim.x - Math.sin(heading) * 44, y: victim.y + Math.cos(heading) * 44, angle: heading + 0.35, at: game.elapsed });
         sparks(victim.x, victim.y, "#a46b42", 22, 260);
         playSound("archFall", victim);
-        announce(TEXT.campaign["onKill.onKill"](state.destroyed, spec.need));
+        announce((words.killed || TEXT.campaign["onKill.onKill"])(state.destroyed, spec.need));
       },
       star3() {
         return state.escaped === 0;
       },
       chips() {
         return [
-          { text: TEXT.campaign["chips.chips[0].text#7"](state.destroyed, spec.need), color: PALETTE[1].color },
+          { text: (words.chip || TEXT.campaign["chips.chips[0].text#7"])(state.destroyed, spec.need), color: PALETTE[1].color },
           { text: TEXT.campaign["chips.chips[1].text#5"](state.escaped, state.trucks.filter((truck) => truck.alive).length), color: "#fff6c8" }
         ];
       },
@@ -4624,6 +4635,17 @@ function onMissionKill(killer, victim) {
   if (victim.explosive) fuelBlast(victim.x, victim.y, killer, 1.3);
   if (mission.objective.onKill) mission.objective.onKill(victim);
   if (!mission.ending) sideOnKill(mission, victim, killer);
+  // Выпадение «Урон ×4» (DLC «Защитница Пустошей», QUAD в js/combat.js); первый раз — наверняка и с подсказкой
+  if (mission.def.quadDrops && victim.team === 1 && victim.kind === "tank" && !mission.ending) {
+    const teach = mission.def.quadDrops.teach && !mission.quadTaught;
+    if (teach || Math.random() < QUAD.chance) {
+      dropQuad(victim.x, victim.y, victim.layer || 0);
+      if (teach) {
+        mission.quadTaught = true;
+        say(mission.def.quadDrops.teach);
+      }
+    }
+  }
   if (victim.team === 1 && killer && killer.team === 0) {
     mission.kills += 1;
     if (victim.enemyType) mission.killsByType[victim.enemyType] = (mission.killsByType[victim.enemyType] || 0) + 1;

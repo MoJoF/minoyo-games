@@ -1692,6 +1692,192 @@ const anvil = {
   ]
 };
 
+// --- DLC «Защитница Пустошей» (IDEAS.md, план W1–W9) ---
+// После «Наковальни» отряд Бора ушёл на север, Сойка осталась в Сухом Ключе одна. Во всех уровнях: играем за Сойку
+// (pilot), ботов отряда нет (noBots) — только игрок и друзья; уровень — несколько коротких сцен (scenes); подбитые
+// враги иногда роняют «Урон ×4» (quadDrops, dropQuad в js/combat.js).
+const SOYKA_TANK = { name: CAST.soyka, hull: "light", weapon: "scatter", module: "dash", palette: 3 };
+
+// Сухой Ключ: станция посреди деревни, дорога с запада на восток, на север — дорога к перевалу (по ней уходит
+// отряд). С востока к деревне ведёт проход между скал — оттуда идут машины «Кронверка».
+const dryKey = desertMap({
+  id: "wastes-1-gate", label: TEXT["wastes-1"]["map.label"], width: 3200, height: 2200, seed: 401, density: 0.08,
+  clear: [{ x: 1250, y: 1100, r: 520 }, { x: 2300, y: 1100, r: 260 }],
+  roads: [
+    { width: 140, path: [p(0, 1120), p(800, 1100), p(1700, 1100), p(2400, 1080), p(3200, 1100)] },
+    { width: 120, path: [p(1250, 1100), p(1280, 600), p(1350, 0)] }
+  ],
+  cliffs: [
+    { width: 260, path: [p(2150, 0), p(2250, 450), p(2320, 820)] },
+    { width: 260, path: [p(2330, 1400), p(2260, 1800), p(2180, 2200)] },
+    { width: 220, path: [p(0, 300), p(500, 380), p(900, 260)] },
+    { width: 220, path: [p(0, 1950), p(600, 1880), p(1000, 2000)] }
+  ],
+  houses: [
+    { x: 880, y: 860, w: 110, h: 76 }, { x: 1480, y: 840, w: 96, h: 84 }, { x: 860, y: 1290, w: 110, h: 76 },
+    { x: 1490, y: 1300, w: 96, h: 84 }, { x: 640, y: 1060, w: 84, h: 96 }, { x: 1700, y: 700, w: 90, h: 70 },
+    { x: 1720, y: 1450, w: 90, h: 70 }
+  ],
+  covers: [
+    { x: 1950, y: 980, w: 24, h: 60 }, { x: 1950, y: 1180, w: 24, h: 60 }, { x: 2050, y: 1080, w: 24, h: 60 },
+    { x: 1600, y: 1020, w: 60, h: 24 }, { x: 1600, y: 1200, w: 60, h: 24 }, { x: 2600, y: 950, w: 60, h: 24 },
+    { x: 2650, y: 1250, w: 60, h: 24 }
+  ],
+  rocks: [{ x: 2750, y: 600, w: 90, h: 80 }, { x: 2800, y: 1550, w: 90, h: 80 }, { x: 400, y: 600, w: 80, h: 80 }],
+  pickups: [p(1700, 900), p(1700, 1300), p(600, 700), p(2550, 1100)]
+});
+
+// Враги с востока, из прохода между скал: siege — едут к станции и бьют её
+const raid = (type, y) => e(type, 3120, y, "siege");
+
+// Дюны к востоку от Сухого Ключа: по накатанной колее угнанные цистерны уходят на восток
+const tankerRoute = [p(700, 760), p(1300, 980), p(1900, 760), p(2500, 1020), p(3100, 820), p(3750, 920)];
+const dunes = desertMap({
+  id: "wastes-1-dunes", label: TEXT["wastes-1"]["dunes.label"], width: 3800, height: 1800, seed: 402, density: 0.12,
+  clear: [{ x: 300, y: 1000, r: 260 }],
+  roads: [{ width: 120, path: tankerRoute }],
+  cliffs: [
+    { width: 240, path: [p(0, 120), p(900, 260), p(1700, 100), p(2600, 280), p(3800, 140)] },
+    { width: 240, path: [p(0, 1700), p(1000, 1560), p(1900, 1720), p(2900, 1540), p(3800, 1700)] },
+    { width: 180, path: [p(1600, 1300), p(2000, 1380)] },
+    { width: 180, path: [p(2800, 480), p(3150, 420)] }
+  ],
+  covers: [
+    { x: 1000, y: 1150, w: 60, h: 24 }, { x: 1650, y: 600, w: 24, h: 60 }, { x: 2250, y: 1180, w: 60, h: 24 },
+    { x: 2850, y: 650, w: 24, h: 60 }, { x: 3350, y: 1150, w: 60, h: 24 }
+  ],
+  rocks: [{ x: 1150, y: 420, w: 90, h: 80 }, { x: 2050, y: 520, w: 80, h: 80 }, { x: 3000, y: 1250, w: 90, h: 80 }],
+  pickups: [p(1200, 1250), p(2300, 450), p(3200, 1300)]
+});
+
+// Ущелье Шакала: извилистый проход между скал с юга на север, посередине — скальные острова.
+// Шакал ждёт у первого укрытия, от огня рывками уходит ко второму, оттуда — к выходу на севере
+const jackalRoute1 = [p(1300, 1850), p(1450, 1550), p(1250, 1250), p(950, 1050)];
+const jackalRoute2 = [p(950, 1050), p(800, 750), p(1150, 520), p(1450, 300), p(1500, 110)];
+const gorge = desertMap({
+  id: "wastes-1-gorge", label: TEXT["wastes-1"]["gorge.label"], width: 2600, height: 3000, seed: 403, density: 0.1,
+  clear: [{ x: 1300, y: 2800, r: 220 }, { x: 1300, y: 1850, r: 200 }, { x: 950, y: 1050, r: 200 }, { x: 1500, y: 150, r: 180 }],
+  roads: [{ width: 110, path: [p(1300, 3000), p(1250, 2400), ...jackalRoute1, ...jackalRoute2.slice(1), p(1500, 0)] }],
+  cliffs: [
+    { width: 300, path: [p(450, 3000), p(650, 2300), p(380, 1600), p(420, 900), p(250, 0)] },
+    { width: 300, path: [p(2150, 3000), p(1950, 2300), p(2250, 1600), p(1950, 800), p(2200, 0)] },
+    { width: 200, path: [p(1500, 2150), p(1800, 2050)] },
+    { width: 180, path: [p(1500, 1050), p(1700, 850)] },
+    { width: 160, path: [p(800, 1600), p(950, 1450)] }
+  ],
+  covers: [
+    { x: 1150, y: 2350, w: 60, h: 24 }, { x: 1450, y: 2500, w: 24, h: 60 }, { x: 1150, y: 1700, w: 24, h: 60 },
+    { x: 1600, y: 1600, w: 60, h: 24 }, { x: 1050, y: 850, w: 60, h: 24 }, { x: 1300, y: 600, w: 24, h: 60 }
+  ],
+  rocks: [{ x: 1600, y: 2650, w: 80, h: 80 }, { x: 900, y: 2050, w: 80, h: 80 }, { x: 1650, y: 400, w: 80, h: 80 }],
+  pickups: [p(1000, 2400), p(1650, 1350), p(800, 500)]
+});
+
+// 1. «Одна»: проводы отряда и первый набег на Сухой Ключ. Сцены — W1 (ворота), дальше W2 (погоня, водокачка, «Шакал»)
+const wastesAlone = {
+  id: "wastes-1",
+  title: TEXT["wastes-1"].title,
+  brief: TEXT["wastes-1"].brief,
+  story: [TEXT["wastes-1"]["story[0]"], TEXT["wastes-1"]["story[1]"]],
+  storyAfter: TEXT["wastes-1"].storyAfter,
+  lives: 3,
+  star3: { type: "time", value: 840 },
+  pilot: SOYKA_TANK,
+  noBots: true,
+  quadDrops: { teach: { from: CAST.soyka, text: TEXT["wastes-1"]["quad.teach"] } },
+  map: dryKey,
+  start: p(1350, 1100),
+  respawn: [p(1250, 1180)],
+  objective: { type: "defend", duration: 90, depot: { x: 1180, y: 1100, w: 120, h: 90, label: TEXT["wastes-1"]["gate.depot"], health: 30 },
+    victory: TEXT["wastes-1"]["gate.victory"] },
+  waves: []
+};
+const wastesTalk = (key) => ({ lines: TEXT["wastes-1"][key] });
+wastesAlone.scenes = [
+  // Сцена 1 «Ворота»: грузовик Гайки уходит на север, следом — набег с востока; 90 с удержать станцию
+  {
+    map: dryKey, start: wastesAlone.start, respawn: wastesAlone.respawn, objective: wastesAlone.objective,
+    messages: [
+      { at: 0.6, text: TEXT["wastes-1"]["gate.messages[0]"] },
+      { at: 3, from: CAST.bor, text: TEXT["wastes-1"]["gate.messages[1]"] },
+      { at: 50, from: CAST.bor, text: TEXT["wastes-1"]["gate.messages[2]"] },
+      { at: 56, from: CAST.soyka, text: TEXT["wastes-1"]["gate.messages[3]"] }
+    ],
+    waves: [
+      { at: 0, enemies: [], fx: [{ truck: { route: [p(1300, 1000), p(1290, 700), p(1330, 300), p(1350, 30)], speed: 120, label: CAST.gaika } }] },
+      { at: 9, from: CAST.soyka, text: TEXT["wastes-1"]["gate.waves[1]"], enemies: [raid("scout", 1000), raid("scout", 1200), raid("trooper", 1100)] },
+      { at: 22, every: 13, limit: 5, enemies: [raid("scout", 960), raid("trooper", 1240)] },
+      { at: 38, from: CAST.soyka, text: TEXT["wastes-1"]["gate.waves[3]"], enemies: [e("trooper", 2700, 150, "siege"), e("scout", 2900, 200, "siege"), e("trooper", 2700, 2050, "siege")] },
+      { at: 58, enemies: [raid("heavy", 1100), raid("trooper", 950), raid("shotgun", 1250)] },
+      { at: 72, enemies: [raid("scout", 1000), raid("scout", 1200), e("trooper", 2900, 2000, "siege")] }
+    ],
+    talk: wastesTalk("talk[0]")
+  },
+  // Сцена 2 «Дюны»: четыре угнанные цистерны с охраной уходят по колее на восток — подбить три, пока не ушли
+  {
+    map: dunes, start: p(260, 1000), respawn: [p(260, 1000)],
+    objective: {
+      type: "intercept", route: tankerRoute, first: 3, interval: 11, need: 3,
+      truck: { health: 9, speed: 88, label: TEXT["wastes-1"]["dunes.tanker"] },
+      texts: {
+        end: TEXT["wastes-1"]["dunes.end"], lost: TEXT["wastes-1"]["dunes.lost"], won: TEXT["wastes-1"]["dunes.won"], clean: TEXT["wastes-1"]["dunes.clean"],
+        killed: TEXT["wastes-1"]["dunes.killed"], chip: TEXT["wastes-1"]["dunes.chip"]
+      },
+      escorts: [["scout"], ["scout", "trooper"], ["runner", "trooper"], ["shotgun", "scout"]]
+    },
+    messages: [
+      { at: 0.6, text: TEXT["wastes-1"]["dunes.messages[0]"] },
+      { at: 2, from: CAST.soyka, text: TEXT["wastes-1"]["dunes.messages[1]"] },
+      { at: 30, from: CAST.soyka, text: TEXT["wastes-1"]["dunes.messages[2]"] }
+    ],
+    waves: [
+      { at: 0, enemies: [e("turret", 2050, 560), e("trooper", 1700, 1250, "guard", 360), e("scout", 2900, 1250, "guard", 360)] }
+    ],
+    talk: wastesTalk("talk[1]")
+  },
+  // Сцена 3 «Водокачка»: тараны с севера и востока идут на водокачку — продержаться 75 с
+  {
+    map: dryKey, start: p(1300, 820), respawn: [p(1300, 820)],
+    objective: { type: "defend", duration: 75, depot: { x: 1160, y: 640, w: 90, h: 110, label: TEXT["wastes-1"]["tower.depot"], health: 24 },
+      victory: TEXT["wastes-1"]["tower.victory"] },
+    messages: [
+      { at: 0.6, text: TEXT["wastes-1"]["tower.messages[0]"] },
+      { at: 3, from: CAST.soyka, text: TEXT["wastes-1"]["tower.messages[1]"] }
+    ],
+    waves: [
+      { at: 6, enemies: [raid("rammer", 1100), raid("scout", 950)] },
+      { at: 16, from: CAST.soyka, text: TEXT["wastes-1"]["tower.waves[1]"], enemies: [e("rammer", 1350, 40, "siege"), e("scout", 1250, 60, "siege")] },
+      { at: 28, every: 12, limit: 4, enemies: [raid("rammer", 1050), raid("trooper", 1200)] },
+      { at: 45, enemies: [e("rammer", 1350, 40, "siege"), e("heavy", 1450, 60, "siege"), raid("scout", 1000)] }
+    ],
+    talk: wastesTalk("talk[2]")
+  },
+  // Сцена 4 «Ущелье»: вожак налётчиков Шакал — сбить, пока не ушёл из ущелья на север
+  {
+    map: gorge, start: p(1300, 2850), respawn: [p(1300, 2850)],
+    objective: {
+      type: "hunt",
+      commander: { type: "jackal", name: TEXT["wastes-1"]["gorge.jackal"], health: 26 },
+      routes: [jackalRoute1, jackalRoute2],
+      spook: 380,
+      escapeLabel: TEXT["wastes-1"]["gorge.escape"],
+      victory: TEXT["wastes-1"]["gorge.victory"]
+    },
+    messages: [
+      { at: 0.6, text: TEXT["wastes-1"]["gorge.messages[0]"] },
+      { at: 2.5, from: CAST.soyka, text: TEXT["wastes-1"]["gorge.messages[1]"] }
+    ],
+    waves: [
+      { at: 0, enemies: [
+        e("trooper", 1150, 2250, "guard", 320), e("scout", 1500, 2350, "guard", 320),
+        e("shotgun", 1450, 1800, "guard", 300), e("trooper", 1150, 1900, "guard", 300),
+        e("turret", 800, 1150), e("scout", 1100, 1000, "guard", 300), e("trooper", 1300, 450, "guard", 300)
+      ] },
+      { zone: { x: 1000, y: 1100, r: 300 }, from: CAST.soyka, text: TEXT["wastes-1"]["gorge.waves[1]"], enemies: [e("runner", 1500, 120, "hunt"), e("runner", 1200, 140, "hunt")] }
+    ]
+  }
+];
+
 // --- Мир 3: Зима ---
 // Перевал и станция связи «Полюс». Новое: лёд (замёрзшие реки и озёра — едешь, но несёт), сугробы (вязнешь,
 // дороги расчищены), метель (видно только рядом), дроны (летят над всем и таранят). Цели: зачистка, проводка
@@ -4765,6 +4951,20 @@ const ALL_WORLDS = [
       { id: "drones", type: "kills", enemies: ["drone"], count: 25, title: TEXT["world:glitch"]["quests.drones.title"], text: TEXT["world:glitch"]["quests.drones.text"] },
       { id: "stars", type: "stars", count: 15, title: TEXT["world:glitch"]["quests.stars.title"], text: TEXT["world:glitch"]["quests.stars.text"] }
     ]
+  },
+  {
+    id: "wastes",
+    title: TEXT["world:wastes"].title,
+    // DLC «Защитница Пустошей» (IDEAS.md, план W1–W9): играем за Сойку, без ботов отряда, только с друзьями.
+    // Открывается после победы над «Наковальней». Пока строится — wip (виден с ?unlock=all)
+    dlc: true,
+    wip: true,
+    requires: "desert-6",
+    relic: { name: TEXT["world:wastes"]["relic.name"], kind: "shard" },
+    missions: [wastesAlone],
+    quests: [
+      { id: "stars", type: "stars", count: 3, title: TEXT["world:wastes"]["quests.stars.title"], text: TEXT["world:wastes"]["quests.stars.text"] }
+    ]
   }
 ];
 
@@ -4783,7 +4983,8 @@ const VARIETY = {
   winter: ["trickster", "medic", "jammer", "bastion"],
   factory: ["berserk", "harpooner", "wasp", "jammer", "engineer"],
   xmas: ["runner", "trickster", "medic", "berserk", "bomber"],
-  glitch: ["runner", "wasp", "lancer", "jumper"]
+  glitch: ["runner", "wasp", "lancer", "jumper"],
+  wastes: ["wasp", "lancer", "bomber", "smoker"]
 };
 for (const world of ALL_WORLDS) {
   const pool = VARIETY[world.id] || [];

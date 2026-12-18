@@ -44,9 +44,11 @@ export const PICKUPS = {
   speed: { label: TEXT.config["PICKUPS.speed.label"], short: "»", color: "#62e5ed" },
   damage: { label: TEXT.config["PICKUPS.damage.label"], short: "×2", color: "#ff8a5c" },
   // Знамя (js/skirmish.js): всей команде двойной урон и скорость; само по полю не разбрасывается
-  rally: { label: TEXT.config["PICKUPS.rally.label"], short: "⚑", color: "#ffd15f", team: true }
+  rally: { label: TEXT.config["PICKUPS.rally.label"], short: "⚑", color: "#ffd15f", team: true },
+  // Урон ×4 (DLC «Защитница Пустошей»): только выпадает из подбитых врагов (dropQuad, js/combat.js)
+  quad: { label: TEXT.config["PICKUPS.quad.label"], short: "×4", color: "#ff4fd8", drop: true }
 };
-export const PICKUP_IDS = Object.keys(PICKUPS).filter((id) => !PICKUPS[id].team);
+export const PICKUP_IDS = Object.keys(PICKUPS).filter((id) => !PICKUPS[id].team && !PICKUPS[id].drop);
 
 export const NAV_STEP = 25;
 
