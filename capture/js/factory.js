@@ -20,6 +20,8 @@ export function factoryClock() {
 
 // Где пресс в цикле: wait (поднят), warn (сейчас ударит, k 0→1), down (лежит, k 0→1), rise (поднимается).
 export function pressPhase(press, time = factoryClock()) {
+  // Пресс остановлен (P1, «Цех прессов»: пульты взорваны) — плита застыла наверху
+  if (press.group && game.pressesOff.includes(press.group)) return { phase: "off", k: 0 };
   const period = press.period || 5;
   const t = ((time + (press.offset || 0)) % period + period) % period;
   const slamAt = period - PRESS_DOWN;
@@ -49,6 +51,8 @@ export function updatePresses() {
     const index = slamIndex(press, time);
     if (press.lastSlam === undefined) press.lastSlam = index;
     if (index === press.lastSlam) continue;
+    press.lastSlam = index;
+    if (press.group && game.pressesOff.includes(press.group)) continue;
     press.lastSlam = index;
     const cx = press.x + press.w / 2;
     const cy = press.y + press.h / 2;
@@ -147,6 +151,26 @@ export function removeGate(id) {
   const before = game.obstacles.length;
   game.obstacles = game.obstacles.filter((obstacle) => obstacle.gateId !== id);
   if (game.obstacles.length !== before) game.obstacleVersion += 1;
+}
+
+// Остановить прессы группы (P1, «Цех прессов»: пульты взорваны): плиты застывают наверху, пар и лязг.
+// game.pressesOff — гостю в снимке (po)
+export function stopPresses(group) {
+  if (game.pressesOff.includes(group)) return;
+  game.pressesOff.push(group);
+  const presses = ((game.map && game.map.presses) || []).filter((press) => press.group === group);
+  for (const press of presses) {
+    const cx = press.x + press.w / 2;
+    const cy = press.y + press.h / 2;
+    sparks(cx, cy - 30, "#f2f4f6", 22, 200);
+    sparks(cx, cy - 30, "#ffd27a", 8, 240);
+  }
+  if (presses.length) {
+    const middle = presses[Math.floor(presses.length / 2)];
+    const at = { x: middle.x + middle.w / 2, y: middle.y + middle.h / 2 };
+    shakeScreen(5, at);
+    playSound("pressStop", at);
+  }
 }
 
 // Прессы новой карты начинают отсчёт с нуля (карта общая для повторов миссии).

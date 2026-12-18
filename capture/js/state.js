@@ -48,7 +48,14 @@ export const game = {
   oasis: null, // оазис (O1–O2): { x, y, r, stage, at } — у воды буря слабее, вокруг растёт зелень, насос бьёт фонтаном
   townLights: [], // огни Звонца (S1): [{ x, y, r, garlands, at }] — от точки волной загораются фонари, окна, гирлянды
   archFalls: [], // упавшие арки «Каньона Ветров» (W2): [{ id арки из map.arches, at }]
+  pressesOff: [], // группы остановленных прессов (P1, «Цех прессов»: пульты взорваны)
+  hermeticAt: null, // когда начали открываться гермоворота ядра (P3, «Цех прессов»: победа)
+  carts: [], // вагонетки «Рудника» (G2): [{ id из map.carts, at — когда толкнули, crashed }]
+  derricks: [], // упавшие буровые вышки (G3): [{ x, y, angle, at }]
+  mineCollapsedAt: null, // когда обвалилась шахта (G1)
+  fellTrees: [], // поваленные деревья «Обоза» (B1): [{ id из map.fells, at, health, hitAt }] — завал поперёк дороги
   avalanches: [], // лавины «Перевала» (V1): [{ id козырька, at, cx, y0, w0, y2, w2, pile }] — полоса схода и сугроб после
+  villagers: [], // жители Сосновки («Обоз», B2): [{ at, x, y — грузовик, menders, wavers — двери [{ x, y }], time }]
   deer: [], // олени («Санный путь», C2): стада [{ id, x0, y0, x1, y1, at, time, count }] — бегут через дорогу, не мешают
   blizzard: null, // метель в ночном лесу (js/boiler.js): { power 0…1, wx, wy — куда дует, speed — снос, ед/с }
   pass: null, // перевал «Рождества» (js/pass.js): мир едет навстречу саням { dist — сколько проехали, speed }
@@ -141,10 +148,17 @@ export function resetGameState() {
     treeLitAt: null,
     trains: [],
     deer: [],
+    villagers: [],
     iceFx: [],
     aurora: null,
     avalanches: [],
     archFalls: [],
+    fellTrees: [],
+    carts: [],
+    derricks: [],
+    mineCollapsedAt: null,
+    pressesOff: [],
+    hermeticAt: null,
     townLights: [],
     oasis: null,
     holdProgress: 0,

@@ -400,6 +400,109 @@ export function drawPresses(g, map, camera, clock) {
       g.fill();
     }
     g.restore();
+    if (phase === "off") drawStoppedMark(g, press, clock);
+  }
+}
+
+// Пресс остановлен (P1): над плитой зелёная лампа и тонкие струйки пара из-под стопоров
+function drawStoppedMark(g, press, clock) {
+  const cx = press.x + press.w / 2;
+  const top = press.y - 30;
+  g.fillStyle = "rgba(120,255,150,.25)";
+  g.beginPath();
+  g.arc(cx, top + press.h / 2, 16, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#6fe08a";
+  g.strokeStyle = TOON_OUTLINE;
+  g.lineWidth = 2;
+  g.beginPath();
+  g.arc(cx, top + press.h / 2, 7, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  for (const side of [0, 1]) {
+    const x = side ? press.x + press.w + 6 : press.x - 6;
+    for (let index = 0; index < 3; index += 1) {
+      const t = (clock * 0.6 + index / 3 + side * 0.17) % 1;
+      g.fillStyle = "rgba(240,244,246," + (0.35 * (1 - t)).toFixed(3) + ")";
+      g.beginPath();
+      g.arc(x + (side ? 1 : -1) * t * 10, press.y + press.h / 2 - t * 40, 5 + t * 8, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+}
+
+// Гермоворота ядра (P3, «Цех прессов»): огромная створка в стене ядра (map.hermetic) с замком для перфокарты.
+// Победа (game.hermeticAt): три лампы замка по очереди загораются зелёным, створки расходятся вверх и вниз,
+// из щели бьёт оранжевый свет «Горна»
+export const HERMETIC = { lamps: 0.45, start: 1.7, open: 3 };
+export function drawHermetic(g, door, openedAt, time) {
+  const { x, y, w, h } = door;
+  const age = openedAt == null ? -1 : time - openedAt;
+  const open = age < HERMETIC.start ? 0 : Math.min(1, (age - HERMETIC.start) / HERMETIC.open);
+  const eased = open * open * (3 - 2 * open);
+  const gap = eased * h * 0.42;
+  // Проём: за створками — раскалённое ядро
+  if (gap > 0) {
+    const glow = g.createLinearGradient(x, 0, x + w, 0);
+    glow.addColorStop(0, "rgba(255,150,60,.95)");
+    glow.addColorStop(1, "rgba(255,90,20,.9)");
+    g.fillStyle = glow;
+    g.fillRect(x, y + h / 2 - gap, w, gap * 2);
+    const spill = g.createRadialGradient(x, y + h / 2, 10, x, y + h / 2, 60 + gap * 2.2);
+    spill.addColorStop(0, "rgba(255,170,80," + (0.55 * eased).toFixed(3) + ")");
+    spill.addColorStop(1, "rgba(255,120,40,0)");
+    g.fillStyle = spill;
+    g.beginPath();
+    g.arc(x, y + h / 2, 60 + gap * 2.2, Math.PI / 2, Math.PI * 1.5);
+    g.fill();
+  }
+  // Створки уходят в стену — рисуем только то, что внутри проёма
+  g.save();
+  g.beginPath();
+  g.rect(x - 4, y, w + 8, h);
+  g.clip();
+  for (const side of [-1, 1]) {
+    const top = side < 0 ? y - gap : y + h / 2 + gap;
+    toonBox(g, x, top, w, h / 2, 4, "#6a7079", 3);
+    hazardStripes(g, x + 6, side < 0 ? top + h / 2 - 16 : top + 6, w - 12, 10, 10);
+    g.strokeStyle = "rgba(0,0,0,.35)";
+    g.lineWidth = 2;
+    for (let index = 1; index < 4; index += 1) {
+      g.beginPath();
+      g.moveTo(x + 8, top + h / 8 * index);
+      g.lineTo(x + w - 8, top + h / 8 * index);
+      g.stroke();
+    }
+    g.fillStyle = "rgba(255,255,255,.12)";
+    g.fillRect(x + 8, top + 8, w - 16, 5);
+  }
+  g.restore();
+  // Рама проёма
+  g.strokeStyle = "#2c2f34";
+  g.lineWidth = 8;
+  g.strokeRect(x - 2, y - 2, w + 4, h + 4);
+  // Замок для перфокарты на стене слева: щель и три лампы
+  const lockX = x - 26;
+  const lockY = y + h / 2 - 70;
+  toonBox(g, lockX - 14, lockY, 28, 140, 4, "#4a4d52", 2.5);
+  g.fillStyle = "#1c1e22";
+  g.fillRect(lockX - 8, lockY + 10, 16, 4);
+  for (let index = 0; index < 3; index += 1) {
+    const lit = age >= HERMETIC.lamps * (index + 1) - 0.15;
+    const ly = lockY + 40 + index * 32;
+    if (lit) {
+      g.fillStyle = "rgba(120,255,150,.3)";
+      g.beginPath();
+      g.arc(lockX, ly, 13, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = lit ? "#6fe08a" : "#e0453a";
+    g.strokeStyle = TOON_OUTLINE;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(lockX, ly, 7, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
   }
 }
 

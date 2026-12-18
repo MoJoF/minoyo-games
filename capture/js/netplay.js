@@ -425,10 +425,21 @@ function buildCold() {
     // Огни Звонца (S1): [x, y, радиус, гирлянды 0/1, сколько уже]
     tl: game.townLights.map((light) => [round(light.x), round(light.y), light.r, light.garlands ? 1 : 0, round2(game.elapsed - light.at)]),
     af: game.archFalls.map((fall) => [fall.id, round2(game.elapsed - fall.at)]),
+    // Остановленные прессы (P1) и гермоворота ядра (P3): сколько уже открываются, null — закрыты
+    po: game.pressesOff,
+    ha: game.hermeticAt == null ? null : round2(game.elapsed - game.hermeticAt),
+    // «Рудник Глубокий»: вагонетки [id, сколько уже катится, сошла 0/1], вышки [x, y, угол, сколько уже], обвал шахты
+    ct: game.carts.map((cart) => [cart.id, round2(game.elapsed - cart.at), cart.crashed ? 1 : 0]),
+    dk: game.derricks.map((tower) => [round(tower.x), round(tower.y), round2(tower.angle), round2(game.elapsed - tower.at)]),
+    mc: game.mineCollapsedAt == null ? null : round2(game.elapsed - game.mineCollapsedAt),
+    // Поваленные деревья «Обоза» (B1): [id, сколько уже, прочность, сколько с попадания]
+    fl: game.fellTrees.map((tree) => [tree.id, round2(game.elapsed - tree.at), tree.health, round2(Math.min(9, game.elapsed - tree.hitAt))]),
     // Заряд глушилки на грузовике (W1); null — грузовика с глушилкой нет
     jc: jammerCharge(),
     av: game.avalanches.map((avalanche) => [avalanche.id, round2(game.elapsed - avalanche.at)]),
     au: game.aurora ? [round2(game.elapsed - game.aurora.at), game.aurora.time] : null,
+    // Жители Сосновки (B2): [сколько уже, x, y, время, [x, y, …] ремонтники, [x, y, …] машущие]
+    vl: game.villagers.map((group) => [round2(game.elapsed - group.at), group.x, group.y, group.time, group.menders.flatMap((door) => [door.x, door.y]), group.wavers.flatMap((door) => [door.x, door.y])]),
     de: game.deer.map((herd) => [herd.id, herd.x0, herd.y0, herd.x1, herd.y1, round2(game.elapsed - herd.at), herd.time, herd.count]),
     // Цех поршней: гравитация [куда, секунд до переворота], когда начали бить поршни, сдвиг стен
     gv: game.gravityDir === -1 || game.gravityWarn > 0 ? [game.gravityDir, round2(game.gravityWarn)] : null,
@@ -897,6 +908,23 @@ function applyCold(cold) {
   } else game.oasis = null;
   game.townLights = (cold.tl || []).map(([x, y, r, garlands, ago]) => ({ x, y, r, garlands: Boolean(garlands), at: game.elapsed - ago }));
   game.archFalls = (cold.af || []).map(([id, ago]) => game.archFalls.find((fall) => fall.id === id) || { id, at: game.elapsed - ago });
+  game.carts = (cold.ct || []).map(([id, ago, crashed]) => {
+    const cart = game.carts.find((known) => known.id === id) || { id, at: game.elapsed - ago };
+    cart.crashed = Boolean(crashed);
+    return cart;
+  });
+  game.derricks = (cold.dk || []).map(([x, y, angle, ago]) => game.derricks.find((tower) => tower.x === x && tower.y === y) || { x, y, angle, at: game.elapsed - ago });
+  if (cold.mc == null) game.mineCollapsedAt = null;
+  else if (game.mineCollapsedAt == null) game.mineCollapsedAt = game.elapsed - cold.mc;
+  game.pressesOff = cold.po || [];
+  if (cold.ha == null) game.hermeticAt = null;
+  else if (game.hermeticAt == null) game.hermeticAt = game.elapsed - cold.ha;
+  game.fellTrees = (cold.fl || []).map(([id, ago, health, hit]) => {
+    const tree = game.fellTrees.find((known) => known.id === id) || { id, at: game.elapsed - ago, landed: true };
+    tree.health = health;
+    tree.hitAt = game.elapsed - hit;
+    return tree;
+  });
   const jamTruck = game.actors.find((actor) => actor.kind === "truck");
   if (jamTruck) jamTruck.jamCharge = cold.jc ?? undefined;
   game.avalanches = (cold.av || []).map(([id, ago]) => {
@@ -906,6 +934,8 @@ function applyCold(cold) {
     return cover && cover.avalanche ? { id, at: game.elapsed - ago, ...cover.avalanche } : null;
   }).filter(Boolean);
   game.aurora = cold.au ? { at: game.elapsed - cold.au[0], time: cold.au[1] } : null;
+  const pairs = (flat) => flat.reduce((list, value, index) => (index % 2 ? list[list.length - 1].y = value : list.push({ x: value, y: 0 }), list), []);
+  game.villagers = (cold.vl || []).map(([ago, x, y, time, menders, wavers]) => ({ at: game.elapsed - ago, x, y, time, menders: pairs(menders), wavers: pairs(wavers) }));
   game.deer = (cold.de || []).map(([id, x0, y0, x1, y1, ago, time, count]) => ({ id, x0, y0, x1, y1, at: game.elapsed - ago, time, count }));
   const frozen = new Map(cold.fz || []);
   for (const actor of game.actors) actor.frozen = frozen.get(actor.netId) || 0;

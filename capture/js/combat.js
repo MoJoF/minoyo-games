@@ -601,6 +601,16 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     if (!quiet) sparks(x, y, "#d9e2e0", 3, 120);
     return;
   }
+  if (obstacle.fell) {
+    damageFell(obstacle, amount, x, y, quiet);
+    return;
+  }
+  // Вагонетка (G2): попадание толкает её по рельсам
+  if (obstacle.cart) {
+    removeObstacle(obstacle);
+    startCart(obstacle.cart, attacker);
+    return;
+  }
   obstacle.health = Math.max(0, obstacle.health - amount);
   obstacle.hitAt = game.elapsed; // дом или дерево вздрагивает (render.js)
   const colors = BREAK_COLORS[obstacle.kind];
@@ -811,8 +821,10 @@ export function updateLogJams() {
   }
   updateTrains();
   if (game.avalanches.length) updateAvalanches();
+  if (game.fellTrees.length) landFells();
+  if (game.carts.length) updateCarts();
   // Оглушённые аркой (W2) приходят в себя — звёздочки гаснут
-  if (game.archFalls.length) {
+  if (game.archFalls.length || game.fellTrees.length) {
     for (const actor of game.actors) if (actor.archStunned && !(actor.stunTimer > 0)) {
       actor.archStunned = false;
       actor.stunned = false;
@@ -900,6 +912,169 @@ export function breakShutter(shutter) {
   shakeScreen(10, { x: cx, y: cy });
   playSound("shutterBreak", { x: cx, y: cy });
   if (game.mission) game.mission.events.add("shutterBroken");
+}
+
+// Поваленное дерево (UPDATE.md, B1, «Обоз»): враг валит дерево карты поперёк дороги (действие волны fell).
+// map.fells: { id, x, y — комель, angle — куда падает, length }. Ствол ложится цепочкой временных препятствий
+// fellTree (у гостя — из снимка lj); прочность одна на всё дерево (game.fellTrees[].health, снимок fl): попадание
+// в любой кусок бьёт всё дерево. Грузовик перед завалом стоит (campaign.js, fellBlocks). Кого накрыло — в сторону,
+// врагам ещё урон и оглушение. Разбили — событие миссии fellCleared
+export const FELL = { fall: 0.9, health: 6, step: 44, size: 54, damage: 3, stun: 2 };
+export function fellTree(id) {
+  const spec = (game.map.fells || []).find((candidate) => candidate.id === id);
+  if (!spec || game.fellTrees.some((tree) => tree.id === id)) return;
+  game.fellTrees.push({ id, at: game.elapsed, health: FELL.health, hitAt: -10 });
+  const dx = Math.cos(spec.angle);
+  const dy = Math.sin(spec.angle);
+  const half = FELL.size / 2;
+  const count = Math.ceil((spec.length - 30) / FELL.step);
+  for (let index = 0; index <= count; index += 1) {
+    const along = 30 + (spec.length - 30) * index / count;
+    const cx = spec.x + dx * along;
+    const cy = spec.y + dy * along;
+    game.obstacles.push({ kind: "fellTree", temp: true, fell: id, id: "fell-" + id + "-" + index, x: cx - half, y: cy - half,
+      w: FELL.size, h: FELL.size, dx: 0, dy: 0, rolledAt: game.elapsed, until: Infinity, destructible: true, health: FELL.health, maxHealth: FELL.health });
+  }
+  const nx = -dy;
+  const ny = dx;
+  for (const actor of game.actors) {
+    if (!actor.alive || airborne(actor) || actor.immovable) continue;
+    const along = (actor.x - spec.x) * dx + (actor.y - spec.y) * dy;
+    const across = (actor.x - spec.x) * nx + (actor.y - spec.y) * ny;
+    const reach = half * 1.42 + (actor.radius || 18) + 4;
+    if (along < 0 || along > spec.length + half || Math.abs(across) > reach) continue;
+    const side = across < 0 ? -1 : 1;
+    actor.x += nx * (side * reach - across);
+    actor.y += ny * (side * reach - across);
+    if (actor.team !== 1) continue;
+    damageActor(actor, FELL.damage, null, { x: nx * side, y: ny * side }, 60);
+    if (!actor.alive) continue;
+    actor.stunTimer = Math.max(actor.stunTimer || 0, FELL.stun);
+    actor.stunned = true;
+    actor.archStunned = true;
+  }
+  game.obstacleVersion += 1;
+  const tipX = spec.x + dx * spec.length;
+  const tipY = spec.y + dy * spec.length;
+  playSound("treeFall", { x: tipX, y: tipY });
+}
+
+// Дерево упало (через FELL.fall после начала) — удар оземь: листья, пыль, тряска. Зовёт updateLogJams у хоста
+function landFells() {
+  for (const tree of game.fellTrees) {
+    if (tree.landed || game.elapsed - tree.at < FELL.fall) continue;
+    tree.landed = true;
+    const spec = (game.map.fells || []).find((candidate) => candidate.id === tree.id);
+    if (!spec) continue;
+    for (let index = 1; index <= 5; index += 1) {
+      const along = spec.length * index / 5;
+      const x = spec.x + Math.cos(spec.angle) * along;
+      const y = spec.y + Math.sin(spec.angle) * along;
+      sparks(x, y, index > 2 ? "#4f9e63" : "#b9925f", 12, 230);
+    }
+    shakeScreen(9, { x: spec.x + Math.cos(spec.angle) * spec.length * 0.6, y: spec.y + Math.sin(spec.angle) * spec.length * 0.6 });
+  }
+}
+
+// Попадание в поваленное дерево — урон всему дереву; прочность кончилась — убираются все куски ствола
+function damageFell(obstacle, amount, x, y, quiet) {
+  const tree = game.fellTrees.find((candidate) => candidate.id === obstacle.fell);
+  if (!tree || tree.health <= 0) return;
+  tree.health = Math.max(0, tree.health - amount);
+  tree.hitAt = game.elapsed;
+  if (!quiet) sparks(x, y, BREAK_COLORS.logPile[0], 5, 150);
+  if (tree.health > 0) {
+    if (!quiet) playSound("coverHit", { x, y });
+    return;
+  }
+  const chunks = game.obstacles.filter((candidate) => candidate.fell === tree.id);
+  game.obstacles = game.obstacles.filter((candidate) => candidate.fell !== tree.id);
+  game.obstacleVersion += 1;
+  for (const [index, chunk] of chunks.entries()) {
+    const cx = chunk.x + chunk.w / 2;
+    const cy = chunk.y + chunk.h / 2;
+    sparks(cx, cy, BREAK_COLORS.logPile[1], 10, 220);
+    sparks(cx, cy, index > chunks.length / 2 ? "#4f9e63" : BREAK_COLORS.logPile[0], 8, 200);
+  }
+  shakeScreen(5, { x, y });
+  playSound("coverBreak", { x, y });
+  if (game.mission) game.mission.events.add("fellCleared");
+}
+
+// Вагонетка (UPDATE.md, G2, «Рудник Глубокий»): map.carts [{ id, path }] — стоит в начале пути (временное препятствие
+// cart, ставит действие волны cart); выстрел толкает её: разгоняется по рельсам (путь — точки path), сбивает врагов
+// на пути (своих только отталкивает), в конце сходит с рельсов и взрывается (бьёт только врагов). Движение считается
+// по времени от толчка — у гостя так же (game.carts, снимок ct). Событие миссии cartCrash
+export const CART = { v0: 70, accel: 240, vmax: 540, radius: 46, damage: 8, w: 56, h: 40 };
+export function placeCart(id) {
+  const spec = (game.map.carts || []).find((candidate) => candidate.id === id);
+  if (!spec || game.obstacles.some((obstacle) => obstacle.cart === id)) return;
+  const [start] = spec.path;
+  game.obstacles.push({ kind: "cart", temp: true, cart: id, id: "cart-" + id, x: start.x - CART.w / 2, y: start.y - CART.h / 2, w: CART.w, h: CART.h,
+    dx: 0, dy: 0, rolledAt: game.elapsed, until: Infinity, destructible: true, health: 1, maxHealth: 1 });
+  game.obstacleVersion += 1;
+}
+export function cartDistance(age) {
+  const rampTime = (CART.vmax - CART.v0) / CART.accel;
+  if (age <= rampTime) return CART.v0 * age + CART.accel * age * age / 2;
+  return CART.v0 * rampTime + CART.accel * rampTime * rampTime / 2 + CART.vmax * (age - rampTime);
+}
+export function pointAlong(path, distance) {
+  let left = distance;
+  for (let index = 1; index < path.length; index += 1) {
+    const a = path[index - 1];
+    const b = path[index];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= length || index === path.length - 1) {
+      const t = Math.min(1, left / (length || 1));
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle: Math.atan2(b.y - a.y, b.x - a.x), end: left >= length && index === path.length - 1 };
+    }
+    left -= length;
+  }
+  return { ...path[0], angle: 0, end: true };
+}
+function startCart(id, attacker) {
+  if (game.carts.some((cart) => cart.id === id)) return;
+  const owner = attacker && attacker.team === 0 && game.actors.includes(attacker) ? attacker : null;
+  game.carts.push({ id, at: game.elapsed, owner, hit: new Set(), crashed: false });
+  const spec = (game.map.carts || []).find((candidate) => candidate.id === id);
+  if (spec) playSound("cartRoll", spec.path[0]);
+}
+function updateCarts() {
+  for (const cart of game.carts) {
+    if (cart.crashed) continue;
+    const spec = (game.map.carts || []).find((candidate) => candidate.id === cart.id);
+    if (!spec) continue;
+    const spot = pointAlong(spec.path, cartDistance(game.elapsed - cart.at));
+    for (const actor of game.actors) {
+      if (!actor.alive || airborne(actor) || cart.hit.has(actor) || Math.hypot(actor.x - spot.x, actor.y - spot.y) > CART.radius + (actor.radius || 18)) continue;
+      cart.hit.add(actor);
+      const side = Math.sign((actor.x - spot.x) * -Math.sin(spot.angle) + (actor.y - spot.y) * Math.cos(spot.angle)) || 1;
+      const push = { x: -Math.sin(spot.angle) * side, y: Math.cos(spot.angle) * side };
+      if (actor.team === 1) {
+        damageActor(actor, CART.damage, cart.owner, push, 90);
+        sparks(actor.x, actor.y, "#ffd27a", 14, 240);
+        shakeScreen(5, actor);
+      } else if (!actor.immovable) {
+        actor.x += push.x * 40;
+        actor.y += push.y * 40;
+      }
+    }
+    if (spot.end) {
+      cart.crashed = true;
+      cart.crashedAt = game.elapsed;
+      sparks(spot.x, spot.y, "#b9925f", 26, 280);
+      fuelBlast(spot.x, spot.y, cart.owner, 1.2);
+      if (game.mission) game.mission.events.add("cartCrash");
+    }
+  }
+}
+
+// Буровая вышка валится (G3, «Рудник Глубокий»): game.derricks [{ x, y, angle, at }] — ферма ложится набок
+// (рисует render.js, гостю — снимок dk). Зовёт campaign.js, когда буровая взорвана
+export function topple(x, y, angle) {
+  game.derricks.push({ x, y, angle, at: game.elapsed });
+  playSound("treeFall", { x, y });
 }
 
 // Всех, кто попал в прямоугольник (брёвна, поезд), — к ближнему длинному краю; врагам ещё и урон

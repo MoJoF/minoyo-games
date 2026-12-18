@@ -5,15 +5,15 @@ import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES, hiddenBySmoke } from "./modules.js";
 import { CAROUSEL, carouselSeats, castRay } from "./world.js";
-import { ARCH, AVALANCHE, avalancheFront, avalancheHalf, laserTarget } from "./combat.js";
+import { ARCH, AVALANCHE, CART, FELL, cartDistance, pointAlong, avalancheFront, avalancheHalf, laserTarget } from "./combat.js";
 import { uiScale } from "./screen.js";
 import { HELP_DRONES, scoutedBy } from "./helpdrones.js";
 import {
   drawBelts, drawClosingWalls, drawConsole, drawFactoryDecor, drawPistons, drawFactoryWall, drawFloorDrop, drawGate, drawGorn, drawGornLasers, drawGrinderWall, drawKeyCard, drawLava, drawOffice, drawPipe,
-  drawPresses, drawSlagBlob, drawWorkshop, floorFall, paintConcrete
+  drawHermetic, drawPresses, drawSlagBlob, drawWorkshop, floorFall, paintConcrete
 } from "./render-factory.js";
 import { PAD_RADIUS } from "./teleports.js";
-import { AVALANCHE_SETTLE, HILL_TOP, OASIS_EDGE, stormHere, surfaceAt } from "./terrain.js";
+import { AVALANCHE_SETTLE, HILL_TOP, OASIS_EDGE, stormHere, streamAt, surfaceAt } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
 import { drawGbWorld, GB_SHADES } from "./render-gb.js";
 import { drawBigWave, drawFallBackdrop, drawFallPortal, drawHoverRings, drawMixedWalls, drawPipeFall } from "./render-fall.js";
@@ -681,6 +681,7 @@ function buildGround() {
   drawDrifts(g, map);
   drawRivers(g, map);
   drawRoads(g, map);
+  drawStreams(g, map);
   drawBridges(g, map);
   drawDecor(g, map);
   drawLampPosts(g, map);
@@ -1350,6 +1351,98 @@ function drawRivers(g, map) {
             g.stroke();
           }
         }
+      }
+    }
+  }
+}
+
+// Мелкий ручей (B3, «Обоз»: Старый брод): светлая вода поверх дороги, сквозь неё видно галечное дно; по краям —
+// песок и камыш. Проезжий — танки только поднимают брызги (drawWading)
+function drawStreams(g, map) {
+  if (!map.streams) return;
+  for (const stream of map.streams) {
+    const points = walkPath(stream.path, 8);
+    const half = stream.width / 2;
+    const seed = stream.seed || 5;
+    const random = seededRandom(seed + 0.5);
+    g.fillStyle = "rgba(155,138,94,.75)";
+    fillRibbon(g, points, (point) => half + 8 + wave(point.s, seed + 1) * 5, (point) => half + 8 + wave(point.s, seed + 2) * 5);
+    // Вода мелкая и прозрачная — сквозь неё видно дно (и колею дороги на броде)
+    g.fillStyle = "rgba(86,168,206,.72)";
+    fillRibbon(g, points, (point) => half + wave(point.s, seed + 3) * 3, (point) => half + wave(point.s, seed + 4) * 3);
+    // Галька на дне
+    for (const point of points) {
+      if (random() > 0.7) continue;
+      const across = (random() * 2 - 1) * half * 0.85;
+      blob(g, point.x + point.nx * across, point.y + point.ny * across, 3 + random() * 5, 2 + random() * 3, random() * 3, random() < 0.5 ? "rgba(190,200,190,.45)" : "rgba(120,140,140,.4)");
+    }
+    g.fillStyle = "rgba(40,110,150,.22)";
+    fillRibbon(g, points, (point) => half * 0.35 + wave(point.s, seed + 5) * 6, (point) => half * 0.35 + wave(point.s, seed + 6) * 6);
+    g.lineCap = "round";
+    g.strokeStyle = "rgba(235,248,255,.5)";
+    g.lineWidth = 2;
+    g.setLineDash([12, 12, 4, 16]);
+    strokeAlong(g, points, (point) => half - 2);
+    strokeAlong(g, points, (point) => -half + 2);
+    g.setLineDash([]);
+    for (let index = 0; index < points.length - 6; index += 1) {
+      if (random() > 0.22) continue;
+      const across = (random() * 2 - 1) * half * 0.7;
+      g.strokeStyle = "rgba(220,242,255,.4)";
+      g.lineWidth = 1.5;
+      strokeAlong(g, points, () => across, index, index + 3 + Math.floor(random() * 4));
+    }
+    for (const point of points) {
+      for (const side of [-1, 1]) {
+        if (random() > 0.06) continue;
+        const edge = side * (half + 6 + random() * 6);
+        const x = point.x + point.nx * edge;
+        const y = point.y + point.ny * edge;
+        g.strokeStyle = random() < 0.5 ? "#4f8a3e" : "#6b9b45";
+        g.lineWidth = 2;
+        for (let blade = 0; blade < 4; blade += 1) {
+          const tilt = (random() - 0.5) * 1.2;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + Math.sin(tilt) * 9, y - Math.cos(tilt) * (7 + random() * 7));
+          g.stroke();
+        }
+      }
+    }
+  }
+}
+
+// Брызги в ручье (B3): кто едет по воде — за ним расходятся круги и летят капли. Считается у каждого сам (по
+// движению машин) — у гостя тоже, без снимков
+const wading = { ripples: [], last: new Map(), next: new Map() };
+function drawWading() {
+  const now = game.elapsed;
+  for (const actor of game.actors) {
+    if (!actor.alive || (actor.kind !== "tank" && actor.kind !== "truck")) continue;
+    const last = wading.last.get(actor);
+    wading.last.set(actor, { x: actor.x, y: actor.y });
+    if (!last || Math.hypot(actor.x - last.x, actor.y - last.y) < 0.4) continue;
+    if ((wading.next.get(actor) || 0) > now || !streamAt(actor.x, actor.y)) continue;
+    wading.next.set(actor, now + 0.12);
+    const big = actor.kind === "truck" ? 1.4 : 1;
+    wading.ripples.push({ x: actor.x, y: actor.y, at: now, size: (actor.radius || 18) * big, seed: Math.random() * 6 });
+  }
+  wading.ripples = wading.ripples.filter((ripple) => now - ripple.at < 0.9);
+  for (const ripple of wading.ripples) {
+    const t = (now - ripple.at) / 0.9;
+    ctx.strokeStyle = "rgba(235,248,255," + (0.55 * (1 - t)).toFixed(3) + ")";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(ripple.x, ripple.y, ripple.size * (0.8 + t * 1.2), ripple.size * (0.6 + t * 0.9), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (t < 0.45) {
+      ctx.fillStyle = "rgba(245,252,255," + (0.8 * (1 - t / 0.45)).toFixed(3) + ")";
+      for (let index = 0; index < 5; index += 1) {
+        const angle = ripple.seed + index * 1.26;
+        const reach = ripple.size * (0.9 + t * 1.6);
+        ctx.beginPath();
+        ctx.arc(ripple.x + Math.cos(angle) * reach, ripple.y + Math.sin(angle) * reach * 0.8 - t * 14, 2.2, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
@@ -2383,6 +2476,372 @@ function drawLogPile(obstacle) {
   ctx.restore();
 }
 
+// Поваленное дерево «Обоза» (UPDATE.md, B1): до падения у дороги стоит старая ель (вид сверху — звезда кроны,
+// поверх танков); враг её валит — за FELL.fall с ускорением ложится поперёк дороги (проекция кроны вытягивается
+// от комля); лёжа — под танками: комель с корнями, ствол и ярусы лап к макушке. Попадание — вздрагивает и белеет
+const FELL_GREEN = ["#2f6650", "#3a7a5c", "#58a66a"];
+function fellState(spec) {
+  const tree = game.fellTrees.find((candidate) => candidate.id === spec.id);
+  if (!tree) return { stage: "stand", stretch: 0 };
+  if (tree.health <= 0) return { stage: "gone" };
+  const progress = Math.min(1, (game.elapsed - tree.at) / FELL.fall);
+  if (progress >= 1) return { stage: "lying", stretch: 1, tree };
+  return { stage: "falling", stretch: Math.sin(progress * progress * Math.PI / 2), tree };
+}
+function drawStandingFir(x, y, r, alpha) {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.beginPath();
+  ctx.ellipse(x + 8, y + 11, r, r * 0.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const star = (radius, points, turn, fill, outline) => {
+    ctx.beginPath();
+    for (let index = 0; index < points * 2; index += 1) {
+      const angle = turn + index * Math.PI / points;
+      const length = index % 2 ? radius * 0.6 : radius;
+      ctx.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (outline) {
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.stroke();
+    }
+  };
+  star(r, 9, 0.2, FELL_GREEN[0], true);
+  star(r * 0.74, 8, 0.5, FELL_GREEN[1]);
+  star(r * 0.5, 7, 0.8, FELL_GREEN[2]);
+  toonCircle(x, y, r * 0.12, "#6b4a2e", 2);
+  ctx.restore();
+}
+function drawLyingFir(spec, stretch, tree) {
+  const length = spec.length;
+  const flash = tree && game.elapsed - tree.hitAt < 0.12;
+  const shake = tree && game.elapsed - tree.hitAt < 0.2 ? Math.sin(game.elapsed * 90) * 2.5 : 0;
+  const tiers = (offsetX, offsetY, shadow) => {
+    ctx.save();
+    ctx.translate(spec.x + offsetX, spec.y + offsetY + shake);
+    ctx.rotate(spec.angle);
+    ctx.scale(Math.max(0.02, stretch), 1);
+    const fill = (color) => (shadow ? "rgba(0,0,0,.28)" : flash ? "#f4f8f2" : color);
+    const outline = () => {
+      if (shadow) return;
+      ctx.lineWidth = 3 / Math.max(0.35, stretch);
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.stroke();
+    };
+    // Ствол от комля к середине и корни
+    ctx.beginPath();
+    ctx.rect(0, -9, length * 0.5, 18);
+    ctx.fillStyle = fill("#7a5230");
+    ctx.fill();
+    outline();
+    for (let index = 4; index >= 0; index -= 1) {
+      const from = length * (0.26 + index * 0.14);
+      const apex = from + length * 0.23;
+      const half = 50 - index * 7;
+      ctx.beginPath();
+      ctx.moveTo(from, -half);
+      ctx.lineTo(apex, 0);
+      ctx.lineTo(from, half);
+      ctx.quadraticCurveTo(from - 10, 0, from, -half);
+      ctx.closePath();
+      ctx.fillStyle = fill(FELL_GREEN[index % 2]);
+      ctx.fill();
+      outline();
+      if (!shadow && !flash) {
+        ctx.beginPath();
+        ctx.moveTo(from + 4, -half * 0.55);
+        ctx.lineTo(apex - 8, -2);
+        ctx.lineTo(from + 8, -half * 0.2);
+        ctx.closePath();
+        ctx.fillStyle = FELL_GREEN[2];
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  };
+  tiers(7, 10, true);
+  tiers(0, 0, false);
+  // Комель с корнями — не вытягивается
+  if (!flash) {
+    ctx.save();
+    ctx.translate(spec.x, spec.y + shake);
+    ctx.rotate(spec.angle);
+    ctx.strokeStyle = "#5a3a22";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    for (const turn of [-2.4, -1.9, 1.9, 2.4, Math.PI]) {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(turn) * 26, Math.sin(turn) * 26);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  toonCircle(spec.x, spec.y + shake, 15, flash ? "#f4f8f2" : "#e2b878", 2.5);
+  ctx.strokeStyle = "rgba(120,72,30,.7)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(spec.x, spec.y + shake, 7, 0, Math.PI * 2);
+  ctx.stroke();
+}
+// Жители Сосновки (B2): человечки сверху — голова в платке или шапке, плечи, руки. Ремонтники бегут от дверей к
+// грузовику (VILLAGER_WALK с), латают его (руки с молотком ходят, искры — от хоста) и уходят обратно; машущие
+// выходят на шаг из двери и машут отряду обеими руками. game.villagers — снимок vl у гостя
+const VILLAGER_WALK = 1.6; // = VILLAGER_WALK в campaign.js
+const VILLAGER_LOOKS = [["#d9503f", "#f2d16b"], ["#3f7fd9", "#c9b79a"], ["#8a5ac4", "#e0453a"], ["#4f9e63", "#f2f4f6"], ["#e08a3d", "#6b4a2e"]];
+function drawVillager(x, y, facing, look, pose, time) {
+  const [shirt, hat] = VILLAGER_LOOKS[look % VILLAGER_LOOKS.length];
+  const bob = pose === "walk" ? Math.sin(time * 16) * 1.5 : 0;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.scale(1.7, 1.7);
+  ctx.fillStyle = "rgba(0,0,0,.25)";
+  ctx.beginPath();
+  ctx.ellipse(3, 5, 10, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.rotate(facing);
+  // Руки: машут над головой, стучат молотком перед собой или ходят в такт шагам
+  const swing = pose === "wave" ? Math.sin(time * 9) * 0.7 : pose === "mend" ? Math.abs(Math.sin(time * 11)) * 0.9 : Math.sin(time * 16) * 0.4;
+  for (const side of [-1, 1]) {
+    const reach = pose === "wave" ? 15 : 12;
+    const angle = pose === "wave" ? side * (1.1 + swing * side) : pose === "mend" ? side * (0.5 - (side > 0 ? swing : 0)) : side * Math.PI / 2 + swing * side;
+    const hx = Math.cos(angle) * reach + (pose === "wave" ? 0 : 3);
+    const hy = Math.sin(angle) * reach;
+    ctx.strokeStyle = shirt;
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, side * 6);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    toonCircle(hx, hy, 2.6, "#f1c7a0", 1.5);
+    if (pose === "mend" && side > 0) {
+      ctx.fillStyle = "#5b5f66";
+      ctx.fillRect(hx, hy - 2, 7, 4);
+    }
+  }
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 7, 9, 0, 0, Math.PI * 2);
+  ctx.fillStyle = shirt;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  toonCircle(0, 0, 5.5, "#f1c7a0", 2);
+  ctx.fillStyle = hat;
+  ctx.beginPath();
+  ctx.arc(-1, 0, 5.5, Math.PI * 0.5, Math.PI * 1.5);
+  ctx.fill();
+  ctx.restore();
+}
+function drawVillagers() {
+  const time = game.elapsed;
+  for (const group of game.villagers) {
+    const age = time - group.at;
+    if (age < 0 || age > group.time + 3) continue;
+    group.menders.forEach((door, index) => {
+      const spot = { x: group.x + (index ? 44 : -44), y: group.y + (index ? 26 : -26) };
+      const back = group.time - VILLAGER_WALK;
+      if (age > group.time) return;
+      const out = Math.min(1, age / VILLAGER_WALK);
+      const home = age > back ? Math.min(1, (age - back) / VILLAGER_WALK) : 0;
+      const t = home > 0 ? 1 - home : out;
+      const x = door.x + (spot.x - door.x) * t;
+      const y = door.y + (spot.y - door.y) * t;
+      const walking = out < 1 || home > 0;
+      const facing = walking ? Math.atan2((spot.y - door.y) * (home > 0 ? -1 : 1), (spot.x - door.x) * (home > 0 ? -1 : 1)) : Math.atan2(group.y - y, group.x - x);
+      drawVillager(x, y, facing, index * 2, walking ? "walk" : "mend", time + index);
+    });
+    group.wavers.forEach((door, index) => {
+      const life = group.time + 2;
+      if (age > life) return;
+      const t = Math.min(1, age / 0.8, (life - age) / 0.8);
+      const x = door.x;
+      const y = door.y + 34 * t;
+      drawVillager(x, y, Math.atan2(group.y - y, group.x - x), index + 1, t < 1 ? "walk" : "wave", time + index * 0.7);
+    });
+  }
+}
+
+// layer "ground" — лежащее дерево (под танками); "canopy" — стоящее и падающее (поверх танков)
+function drawFells(camera, layer) {
+  for (const spec of game.map.fells) {
+    if (spec.x + spec.length + 80 < camera.x || spec.x - spec.length - 80 > camera.x + camera.width) continue;
+    if (spec.y + spec.length + 80 < camera.y || spec.y - spec.length - 80 > camera.y + camera.height) continue;
+    const state = fellState(spec);
+    if (state.stage === "gone") continue;
+    if (layer === "ground" && state.stage === "lying") drawLyingFir(spec, 1, state.tree);
+    if (layer !== "canopy") continue;
+    if (state.stage === "stand") drawStandingFir(spec.x, spec.y, 54, 1);
+    else if (state.stage === "falling") {
+      drawLyingFir(spec, state.stretch, state.tree);
+      drawStandingFir(spec.x, spec.y, 54 * (1 - state.stretch * 0.6), 1 - state.stretch * 2);
+    }
+  }
+}
+
+// «Рудник Глубокий» (UPDATE.md, раздел 22). Вагонетка (G2): ржавый короб с рудой на четырёх колёсах; стоит —
+// препятствие cart, катится — по времени от толчка (cartDistance), сошла — лежит на боку, руда рассыпана
+function drawCartBody(x, y, angle, tilt) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle + tilt * 0.7);
+  const w = CART.w;
+  const h = CART.h;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(-w / 2 + 5, -h / 2 + 7, w, h);
+  for (const [wx, wy] of [[-w * 0.3, -h / 2], [w * 0.3, -h / 2], [-w * 0.3, h / 2], [w * 0.3, h / 2]]) toonCircle(wx, wy, 6, "#3a3d42", 2);
+  toonRect(-w / 2, -h / 2, w, h, 5, tilt ? "#6e4a32" : "#8a5a3a", 3);
+  ctx.strokeStyle = "rgba(40,20,10,.5)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10);
+  if (!tilt) {
+    for (const [ox, oy, r, color] of [[-10, -4, 9, "#9a8a7a"], [6, 3, 10, "#b39a72"], [12, -7, 7, "#c9a06a"], [-4, 8, 7, "#857565"]]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(ox, oy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+function drawCarts() {
+  for (const spec of game.map.carts) {
+    const cart = game.carts.find((candidate) => candidate.id === spec.id);
+    if (!cart) continue;
+    if (cart.crashed) {
+      const end = spec.path[spec.path.length - 1];
+      const before = spec.path[spec.path.length - 2];
+      const angle = Math.atan2(end.y - before.y, end.x - before.x);
+      // Рассыпанная руда впереди и сама вагонетка на боку
+      for (let index = 0; index < 9; index += 1) {
+        const spread = seeded(end.x + index, end.y)();
+        const ox = Math.cos(angle) * (30 + index * 7) + Math.sin(angle) * (spread - 0.5) * 50;
+        const oy = Math.sin(angle) * (30 + index * 7) - Math.cos(angle) * (spread - 0.5) * 50;
+        ctx.fillStyle = index % 3 ? "#9a8a7a" : "#c9a06a";
+        ctx.beginPath();
+        ctx.arc(end.x + ox, end.y + oy, 5 + (index % 4) * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawCartBody(end.x + Math.sin(angle) * 18, end.y - Math.cos(angle) * 18, angle, 1);
+      continue;
+    }
+    const spot = pointAlong(spec.path, cartDistance(game.elapsed - cart.at));
+    drawCartBody(spot.x, spot.y, spot.angle, 0);
+    // Искры из-под колёс
+    if (Math.random() < 0.6) {
+      ctx.fillStyle = "#ffd27a";
+      ctx.beginPath();
+      ctx.arc(spot.x - Math.cos(spot.angle) * 30 + (Math.random() - 0.5) * 20, spot.y - Math.sin(spot.angle) * 30 + (Math.random() - 0.5) * 20, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+// Вход в шахту (G1): тёмный проём в скале с крепью из брёвен, рельсы уходят внутрь; обвал — проём завален глыбами
+function drawMine(mine) {
+  const { x, y } = mine;
+  const age = game.mineCollapsedAt == null ? -1 : game.elapsed - game.mineCollapsedAt;
+  ctx.fillStyle = "#1a1410";
+  ctx.beginPath();
+  ctx.moveTo(x - 52, y);
+  ctx.lineTo(x - 52, y - 34);
+  ctx.quadraticCurveTo(x, y - 74, x + 52, y - 34);
+  ctx.lineTo(x + 52, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(160,150,140,.55)";
+  ctx.lineWidth = 3;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + side * 16, y + 30);
+    ctx.lineTo(x + side * 12, y - 34);
+    ctx.stroke();
+  }
+  // Крепь: два столба и перекладина
+  for (const side of [-1, 1]) toonRect(x + side * 52 - 8, y - 44, 16, 50, 3, "#8a5a36", 2.5);
+  toonRect(x - 64, y - 54, 128, 16, 3, "#9a6a3d", 2.5);
+  if (age < 0) return;
+  // Завал: глыбы закрывают проём, первые секунды — пыль
+  const appear = Math.min(1, age / 0.6);
+  const random = seeded(x, y);
+  for (let index = 0; index < 9; index += 1) {
+    const bx = x - 48 + random() * 96;
+    const by = y - 40 + random() * 50 - (1 - appear) * 60;
+    const r = 14 + random() * 12;
+    toonCircle(bx, by, r, random() < 0.5 ? "#a8784a" : "#c48a52", 2.5);
+  }
+  if (age < 3) {
+    ctx.fillStyle = "rgba(201,160,106," + (0.5 * (1 - age / 3)).toFixed(3) + ")";
+    for (let index = 0; index < 5; index += 1) {
+      ctx.beginPath();
+      ctx.arc(x + (index - 2) * 34, y - 10 + age * 10, 30 + age * 25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+// Буровая вышка (G3): решётчатая ферма валится набок за 0.8 с и лежит; пыль при ударе
+function drawDerricks() {
+  for (const tower of game.derricks) {
+    const age = game.elapsed - tower.at;
+    const t = Math.min(1, age / 0.8);
+    const stretch = Math.sin(t * t * Math.PI / 2);
+    const length = 150 * Math.max(0.05, stretch);
+    ctx.save();
+    ctx.translate(tower.x, tower.y);
+    ctx.rotate(tower.angle);
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.beginPath();
+    ctx.moveTo(6, -18 + 8);
+    ctx.lineTo(length + 6, -7 + 8);
+    ctx.lineTo(length + 6, 7 + 8);
+    ctx.lineTo(6, 18 + 8);
+    ctx.fill();
+    ctx.strokeStyle = TOON_OUTLINE;
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    const rails = () => {
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(length, -7);
+      ctx.moveTo(0, 18);
+      ctx.lineTo(length, 7);
+      for (let index = 0; index < 5; index += 1) {
+        const a = length * index / 5;
+        const b = length * (index + 1) / 5;
+        const wa = 18 - 11 * index / 5;
+        const wb = 18 - 11 * (index + 1) / 5;
+        ctx.moveTo(a, -wa);
+        ctx.lineTo(b, wb);
+        ctx.moveTo(a, wa);
+        ctx.lineTo(b, -wb);
+      }
+      ctx.stroke();
+    };
+    rails();
+    ctx.strokeStyle = "#9da0a6";
+    ctx.lineWidth = 3;
+    rails();
+    toonRect(length - 12, -12, 24, 24, 4, "#6f6a66", 2.5);
+    ctx.restore();
+    if (age > 0.8 && age < 2.8) {
+      const dust = (age - 0.8) / 2;
+      ctx.fillStyle = "rgba(201,160,106," + (0.45 * (1 - dust)).toFixed(3) + ")";
+      for (let index = 1; index <= 4; index += 1) {
+        const along = 150 * index / 4;
+        ctx.beginPath();
+        ctx.arc(tower.x + Math.cos(tower.angle) * along, tower.y + Math.sin(tower.angle) * along, 22 + dust * 30, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+}
+
 // Раскатанные брёвна (UPDATE.md, L2): за 0.7 с выкатываются из штабеля, лежат поперёк дороги, в последнюю
 // секунду тают — их «растащили»
 function drawLogJam(jam) {
@@ -2693,6 +3152,15 @@ function drawWalls(camera) {
     }
     if (obstacle.kind === "rubble") {
       drawRubble(obstacle);
+      continue;
+    }
+    // Куски поваленного дерева (B1) — невидимые: само дерево рисует drawFells
+    if (obstacle.kind === "fellTree") continue;
+    // Вагонетка на рельсах (G2) — ещё стоит
+    if (obstacle.kind === "cart") {
+      const spec = (game.map.carts || []).find((candidate) => candidate.id === obstacle.cart || "cart-" + candidate.id === obstacle.id);
+      const angle = spec ? Math.atan2(spec.path[1].y - spec.path[0].y, spec.path[1].x - spec.path[0].x) : 0;
+      drawCartBody(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, angle, 0);
       continue;
     }
     if (obstacle.kind === "cornice") {
@@ -7397,6 +7865,13 @@ function drawWorld(camera, shakeX, shakeY) {
   perfMark("ground"); // счётчик кадров ?debug=perf: время по слоям мира (js/perf.js)
   const trees = perfOff("walls") ? [] : drawWalls(camera);
   perfMark("walls");
+  if (game.map.fells) drawFells(camera, "ground");
+  if (game.map.hermetic) drawHermetic(ctx, game.map.hermetic, game.hermeticAt, game.elapsed);
+  if (game.map.mine) drawMine(game.map.mine);
+  if (game.derricks.length) drawDerricks();
+  if (game.map.carts) drawCarts();
+  if (game.villagers.length) drawVillagers();
+  if (game.map.streams) drawWading();
   if (game.map.fall) drawMixedWalls(ctx, game.obstacles, camera, factoryClock());
   if ((game.map.ledges || game.map.lifts) && (game.map.side || game.map.sideSpans)) drawSideLedges(ctx, game.map, factoryClock(), camera);
   if (game.map.fall) {
@@ -7454,6 +7929,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.deer.length) drawDeer();
   if (game.avalanches.length) drawAvalancheFront();
   if (game.map.arches) drawArches(camera);
+  if (game.map.fells) drawFells(camera, "canopy");
   if (game.oasis) drawOasisFountain();
   if (game.fires.length) drawFires();
   drawSmoke();

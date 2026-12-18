@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
+import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeCart, topple, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -13,10 +13,10 @@ import {
 } from "./sidequests.js";
 import { recordKills, worldQuestsDone } from "./worldquests.js";
 import { grantHelpDrone, updateHelpDrones } from "./helpdrones.js";
-import { openGates, pressBlocks, resetPresses, updatePresses } from "./factory.js";
+import { openGates, pressBlocks, resetPresses, stopPresses, updatePresses } from "./factory.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
-import { surfaceAt } from "./terrain.js";
+import { streamAt, surfaceAt } from "./terrain.js";
 import { playSound } from "./sound.js";
 import { announce, closeCutscene, playCutscene, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
 import { explosion, floatText, jamWave, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } from "./effects.js";
@@ -780,6 +780,7 @@ function updateWaves(dt, mission) {
     if (unlockTeleports(wave.unlock)) announce(wave.unlockText || TEXT.campaign["updateWaves.1"]);
   }
   for (const wave of mission.waves) {
+    if (wave.stopped) continue;
     if (wave.started && !wave.every) continue;
     if (wave.every && wave.limit && wave.count >= wave.limit) continue;
     if (wave.every && mission.objective.done) continue;
@@ -840,6 +841,15 @@ function updateWaves(dt, mission) {
 //          { aurora: { time, calm } } — северное сияние time секунд (I3); calm — столько секунд новые волны ждут;
 //          { lights: { x, y, r, garlands } } — в погашенном городе (map.darkTown) загораются фонари и окна волной от
 //          x, y в радиусе r (без r — везде); garlands — и гирлянды (S1–S2: «Сочельник»);
+//          { fell: id } — враг валит дерево карты (map.fells) поперёк дороги (B1: «Обоз», fellTree в js/combat.js);
+//          грузовик перед завалом стоит, пока его не разобьют (событие fellCleared);
+//          { villagers: { menders, wavers, time, heal } } — из дверей menders жители бегут к грузовику и латают его
+//          (heal прочности за ремонт), из дверей wavers выходят и машут; time — сколько всё длится (B2: «Обоз»);
+//          { cart: id } — вагонетка встаёт в начало пути map.carts (G2: «Рудник Глубокий», placeCart в js/combat.js);
+//          { mineCollapse: true } — вход в шахту (map.mine) заваливает (G1); { stopWaves: tag } — волны с этой меткой
+//          больше не приходят;
+//          { pressesOff: group } — прессы карты с этой group застывают наверху (P1: «Цех прессов», stopPresses);
+//          { hermetic: true } — открываются гермоворота карты (map.hermetic; P3: победа «Цеха прессов»);
 //          { shutter: { id, x, y, w, h } } — Кронверк опускает стальной заслон (K2: «Заводоуправление»,
 //          dropShutter в js/combat.js); таран, врезавшись, сминает его (событие shutterBroken);
 //          { steam: { x, y } } — клуб пара и дыма с шипением (O3: насос оживает с деталью);
@@ -878,6 +888,34 @@ function runWaveFx(wave, mission) {
     if (fx.shutter) dropShutter(fx.shutter);
     // Арка (W2): ветер валит каменную арку карты — глыбы перекрывают ущелье
     if (fx.arch) dropArch(fx.arch);
+    // Дерево поперёк дороги (B1, «Обоз»): враг валит дерево карты (map.fells) — завал, грузовик ждёт
+    if (fx.fell) fellTree(fx.fell);
+    // Прессы встали (P1, «Цех прессов»): плиты группы застывают наверху — тягач едет без ожидания
+    if (fx.pressesOff) stopPresses(fx.pressesOff);
+    // Вагонетка встаёт на рельсы (G2): map.carts
+    if (fx.cart) placeCart(fx.cart);
+    // Обвал шахты (G1): вход заваливает камнями (map.mine, рисует render.js)
+    if (fx.mineCollapse && game.mineCollapsedAt == null) {
+      game.mineCollapsedAt = game.elapsed;
+      const mine = game.map.mine;
+      if (mine) {
+        for (let index = 0; index < 4; index += 1) sparks(mine.x + (index - 1.5) * 30, mine.y + 20, "#c9a06a", 18, 260);
+        shakeScreen(12, mine);
+        playSound("archFall", mine);
+      }
+    }
+    // Волны с этой меткой (tag) больше не приходят: повторяющиеся — с текущего захода, неначатые — совсем (G1)
+    if (fx.stopWaves) {
+      for (const other of mission.waves) {
+        if (other.tag === fx.stopWaves) other.stopped = true;
+      }
+    }
+    // Гермоворота ядра (P3, победа «Цеха прессов»): замок принимает перфокарту, створки расходятся (render-factory.js)
+    if (fx.hermetic) {
+      game.hermeticAt = game.elapsed;
+      const door = game.map.hermetic;
+      if (door) playSound("hermeticOpen", { x: door.x, y: door.y + door.h / 2 });
+    }
     // Пар (O3): насос «чихает» паром и дымом — деталь встала на место
     if (fx.steam) {
       const { x, y } = fx.steam;
@@ -934,6 +972,17 @@ function runWaveFx(wave, mission) {
       game.aurora = { at: game.elapsed, time };
       mission.calmUntil = Math.max(mission.calmUntil || 0, mission.time + calm);
       playSound("aurora", game.player || { x: 0, y: 0 });
+    }
+    // Жители (B2, Сосновка): из домов выходят люди — машущие стоят у дверей, ремонтники бегут к грузовику и латают
+    // его (heal прочности за время ремонта, искры). game.villagers — рисует render.js, гостю — снимок vl
+    if (fx.villagers) {
+      const { menders = [], wavers = [], time = 6, heal = 0 } = fx.villagers;
+      const truck = mission.objectiveActor;
+      const x = truck ? Math.round(truck.x) : fx.villagers.x;
+      const y = truck ? Math.round(truck.y) : fx.villagers.y;
+      game.villagers.push({ at: game.elapsed, x, y, time, menders, wavers });
+      if (heal && truck) mission.repair = { from: mission.time + VILLAGER_WALK, to: mission.time + time - VILLAGER_WALK, heal, sparkAt: 0 };
+      playSound("villageCheer", { x, y });
     }
     if (fx.hold) mission.truckHold = { until: mission.time + fx.hold.time, chip: fx.hold.chip };
     if (fx.out) {
@@ -2609,12 +2658,13 @@ const OBJECTIVES = {
     return {
       update(dt) {
         if (truck.jammer) updateJammer(truck, dt, mission);
+        if (mission.repair) updateRepair(truck, dt, mission);
       },
       chips() {
         const progress = Math.round((truck.routeIndex - 1) / (spec.route.length - 1) * 100);
         return [
           { text: spec.truck.label + " " + Math.ceil(truck.health) + "/" + Math.ceil(truck.maxHealth), color: PALETTE[0].color },
-          { text: truck.waiting === "hold" ? mission.truckHold.chip : truck.waiting === "escort" ? TEXT.campaign["chips.chips[1].text"] : truck.waiting === "danger" ? TEXT.campaign["chips.chips[1].text#2"] : truck.waiting === "press" ? TEXT.campaign["chips.chips[1].text#3"] : TEXT.campaign["chips.chips[1].text#4"](progress), color: "#fff6c8" }
+          { text: truck.waiting === "hold" ? mission.truckHold.chip : truck.waiting === "escort" ? TEXT.campaign["chips.chips[1].text"] : truck.waiting === "danger" ? TEXT.campaign["chips.chips[1].text#2"] : truck.waiting === "press" ? TEXT.campaign["chips.chips[1].text#3"] : truck.waiting === "blocked" ? TEXT.campaign["chips.blocked"] : TEXT.campaign["chips.chips[1].text#4"](progress), color: "#fff6c8" }
         ];
       },
       markers() {
@@ -2784,6 +2834,11 @@ const OBJECTIVES = {
       onKill(victim) {
         if (!targets.includes(victim)) return;
         const left = targets.filter((target) => target.alive).length;
+        // События для волн: сколько уже взорвано («destroyed:3» — обвал шахты, G1) и какая именно
+        mission.events.add("destroyed:" + (targets.length - left));
+        mission.events.add("target:" + targets.indexOf(victim));
+        // Буровая вышка валится набок (G3)
+        if ((spec.style || "drill") === "drill") topple(victim.x, victim.y, 0.7 + targets.indexOf(victim) * 1.9);
         if (left) announce(TEXT.campaign["onKill.onKill#2"](spec.label, left));
         shakeScreen(10, victim);
       },
@@ -3181,6 +3236,32 @@ function updateJammer(truck, dt, mission) {
   mission.events.add("jam");
 }
 
+// Жители латают грузовик (B2): прочность растёт равными долями за время ремонта, из-под рук — искры.
+// Отряды жителей, которые уже ушли домой, убираются (game.villagers)
+export const VILLAGER_WALK = 1.6;
+function updateRepair(truck, dt, mission) {
+  const repair = mission.repair;
+  game.villagers = game.villagers.filter((group) => game.elapsed - group.at < group.time + 3);
+  if (mission.time >= repair.to || !truck.alive) {
+    mission.repair = null;
+    return;
+  }
+  if (mission.time < repair.from) return;
+  truck.health = Math.min(truck.maxHealth, truck.health + repair.heal / (repair.to - repair.from) * dt);
+  if (mission.time >= repair.sparkAt) {
+    repair.sparkAt = mission.time + 0.4;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    sparks(truck.x + side * 24, truck.y + (Math.random() - 0.5) * 30, "#ffd36b", 6, 120);
+    playSound("repairTap", truck);
+  }
+}
+
+// Впереди грузовика — кусок поваленного дерева (B1)
+function fellBlocks(x, y, radius) {
+  return game.obstacles.some((obstacle) => obstacle.kind === "fellTree" &&
+    x + radius > obstacle.x && x - radius < obstacle.x + obstacle.w && y + radius > obstacle.y && y - radius < obstacle.y + obstacle.h);
+}
+
 // Грузовик едет по точкам маршрута, только когда рядом кто-то из отряда.
 function updateTruck(truck, dt, spec, mission) {
   if (!truck.alive || truck.routeIndex >= spec.route.length) return;
@@ -3208,6 +3289,8 @@ function updateTruck(truck, dt, spec, mission) {
       playSound("iceCrack", truck);
     }
   }
+  // Брод (B3): грузовик въехал в ручей — событие «ford» для волн
+  if (game.map.streams && !mission.events.has("ford") && streamAt(truck.x, truck.y)) mission.events.add("ford");
   if (truck.waiting && truck.waiting !== previous && game.player.alive && mission.time - (truck.noticeAt || -99) > 6) {
     truck.noticeAt = mission.time;
     announce(truck.waiting === "escort" ? TEXT.campaign["updateTruck.1"](spec.truck.label) : TEXT.campaign["updateTruck.2"](spec.truck.label));
@@ -3221,6 +3304,11 @@ function updateTruck(truck, dt, spec, mission) {
   // Завод: под пресс, который сейчас ударит, не въезжает — ждёт
   if (pressBlocks(truck.x + dx / (distance || 1) * (truck.radius + 30), truck.y + dy / (distance || 1) * (truck.radius + 30), truck.radius)) {
     truck.waiting = "press";
+    return;
+  }
+  // Завал (B1): поперёк дороги лежит дерево — грузовик стоит, пока его не разобьют
+  if (fellBlocks(truck.x + dx / (distance || 1) * (truck.radius + 34), truck.y + dy / (distance || 1) * (truck.radius + 34), truck.radius)) {
+    truck.waiting = "blocked";
     return;
   }
   const arrive = () => {

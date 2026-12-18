@@ -105,6 +105,11 @@ function surfaceValue(x, y) {
   return value;
 }
 
+// Мелкий ручей (B3, «Обоз»: Старый брод) — проезжий, только брызги; map.streams: [{ width, path }]
+export function streamAt(x, y) {
+  return (game.map.streams || []).some((stream) => nearPath(x, y, stream.path, stream.width / 2));
+}
+
 export function surfaceAt(x, y) {
   const value = surfaceValue(x, y);
   return value >= BELT_BASE ? "belt" : value === SURFACE.ice ? "ice" : value === SURFACE.snow ? "snow" : "none";

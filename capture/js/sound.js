@@ -621,6 +621,53 @@ const SOUNDS = {
     }
     tone(out, { type: "sine", from: jitter(140, 0.1), to: 80, duration: 0.25, volume: 0.06 });
   },
+  // Вагонетка покатилась (G2): стук колёс по стыкам, всё чаще
+  cartRoll(out) {
+    for (let index = 0; index < 10; index += 1) {
+      const at = 2.2 * Math.sqrt(index / 10);
+      noise(out, { duration: 0.05, volume: 0.2, filter: "bandpass", from: jitter(1300, 0.2), q: 5, delay: at });
+    }
+    noise(out, { duration: 2.4, volume: 0.12, filter: "bandpass", from: 500, to: 900, q: 2, attack: 0.3 });
+  },
+  // Прессы встали (P1): лязг стопоров и долгое шипение пара
+  pressStop(out) {
+    for (let index = 0; index < 3; index += 1) {
+      noise(out, { duration: 0.08, volume: 0.3, filter: "bandpass", from: jitter(2400, 0.2), q: 5, delay: index * 0.18 });
+      tone(out, { type: "square", from: 320, to: 180, duration: 0.12, volume: 0.06, delay: index * 0.18 });
+    }
+    noise(out, { duration: 1.6, volume: 0.25, filter: "highpass", from: 2500, to: 1500, attack: 0.05, delay: 0.5 });
+  },
+  // Гермоворота ядра (P3): три писка замка, гул моторов, тяжёлый скрежет створок
+  hermeticOpen(out) {
+    for (let index = 0; index < 3; index += 1) {
+      tone(out, { type: "sine", from: 880 + index * 220, to: 880 + index * 220, duration: 0.12, volume: 0.12, delay: 0.3 + index * 0.45 });
+    }
+    tone(out, { type: "sawtooth", from: 45, to: 60, duration: 3, volume: 0.12, attack: 0.4, delay: 1.7 });
+    noise(out, { duration: 3, volume: 0.2, filter: "lowpass", from: 400, to: 200, attack: 0.3, delay: 1.7 });
+    noise(out, { duration: 0.4, volume: 0.4, filter: "lowpass", from: 700, to: 80, delay: 4.6 });
+  },
+  // Дерево валится (B1, «Обоз»): треск ствола, шум ветвей в падении, глухой удар оземь
+  treeFall(out) {
+    for (let index = 0; index < 7; index += 1) {
+      noise(out, { duration: 0.04, volume: 0.28, filter: "bandpass", from: jitter(1600, 0.3), q: 4, delay: index * 0.07 + Math.random() * 0.03 });
+    }
+    noise(out, { duration: 0.55, volume: 0.3, filter: "highpass", from: 1500, to: 3500, attack: 0.2, delay: 0.35 });
+    noise(out, { duration: 0.7, volume: 0.6, filter: "lowpass", from: 600, to: 80, attack: 0.01, delay: 0.9 });
+    tone(out, { type: "sine", from: 85, to: 35, duration: 0.6, volume: 0.55, delay: 0.9 });
+  },
+  // Жители выходят встречать (B2): дверной скрип и радостный гомон
+  villageCheer(out) {
+    tone(out, { type: "triangle", from: 380, to: 520, duration: 0.25, volume: 0.05 });
+    for (let index = 0; index < 6; index += 1) {
+      tone(out, { type: "triangle", from: jitter(620, 0.25), to: jitter(820, 0.2), duration: 0.18, volume: 0.05, delay: 0.25 + index * 0.11 });
+    }
+    noise(out, { duration: 0.8, volume: 0.06, filter: "bandpass", from: 1200, q: 1.5, delay: 0.25 });
+  },
+  // Стук молотка по кузову (B2): жители латают грузовик
+  repairTap(out) {
+    noise(out, { duration: 0.04, volume: 0.18, filter: "bandpass", from: jitter(2200, 0.15), q: 6 });
+    tone(out, { type: "square", from: jitter(900, 0.1), to: 700, duration: 0.05, volume: 0.04 });
+  },
   // Арка рушится (W2): треск камня, тяжёлый обвал и шорох песка
   archFall(out) {
     noise(out, { duration: 0.25, volume: 0.5, filter: "bandpass", from: 1400, q: 2 });

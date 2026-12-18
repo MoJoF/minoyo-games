@@ -266,6 +266,10 @@ export function forestMap(spec) {
   const solids = [...walls, ...houses, ...covers, ...rocks, ...logs, ...gates];
   const parts = rivers.map(riverParts);
   const bridges = parts.flatMap((part) => part.bridges);
+  // Дерево, которое повалят поперёк дороги (B1, «Обоз»): по линии его падения лес не растёт
+  // Мелкие ручьи (B3) — проезжие, как дорога: по ним лес не растёт
+  const streams = (spec.streams || []).map((stream, index) => ({ ...stream, seed: seed * 13 + index * 3, path: smoothPath(stream.path) }));
+  const fellLines = (spec.fells || []).map((fell) => [{ x: fell.x, y: fell.y }, { x: fell.x + Math.cos(fell.angle) * fell.length, y: fell.y + Math.sin(fell.angle) * fell.length }]);
   const trees = [];
   for (let y = spacing / 2; y < height; y += spacing) {
     for (let x = spacing / 2; x < width; x += spacing) {
@@ -279,6 +283,8 @@ export function forestMap(spec) {
       if (rivers.some((river) => pathWithin(centerX, centerY, river.path, river.width / 2 + 30))) continue;
       // У моста — съезд с настила свободен
       if (bridges.some((bridge) => Math.hypot(centerX - bridge.x, centerY - bridge.y) < bridge.length / 2 + 40)) continue;
+      if (fellLines.some((line) => pathWithin(centerX, centerY, line, 70))) continue;
+      if (streams.some((stream) => pathWithin(centerX, centerY, stream.path, stream.width / 2 + 26))) continue;
       if (solids.some((rect) => centerX > rect.x - 48 && centerX < rect.x + rect.w + 48 &&
         centerY > rect.y - 48 && centerY < rect.y + rect.h + 48)) continue;
       trees.push({ x: centerX - size / 2, y: centerY - size / 2, w: size, h: size, kind: "tree", tone: random() });
@@ -290,6 +296,7 @@ export function forestMap(spec) {
     const y = random() * height;
     if (roads.some((road) => pathWithin(x, y, road.path, road.width / 2))) continue;
     if (rivers.some((river) => pathWithin(x, y, river.path, river.width / 2 + 14))) continue;
+    if (streams.some((stream) => pathWithin(x, y, stream.path, stream.width / 2 + 8))) continue;
     decor.push({ x, y, size: 8 + random() * 14, kind: random() < 0.78 ? "bush" : "flowers", tone: random() });
   }
   return {
@@ -317,7 +324,9 @@ export function forestMap(spec) {
     roads,
     rivers,
     bridges: parts.flatMap((part) => part.bridges),
-    decor
+    decor,
+    ...(spec.fells ? { fells: spec.fells } : {}),
+    ...(streams.length ? { streams } : {})
   };
 }
 
@@ -423,6 +432,9 @@ function desertMap(spec) {
     rivers,
     cliffs,
     bridges: parts.flatMap((part) => part.bridges),
+    // «Рудник Глубокий»: вход в шахту (G1) и вагонетки на рельсах (G2)
+    ...(spec.mine ? { mine: spec.mine } : {}),
+    ...(spec.carts ? { carts: spec.carts } : {}),
     decor,
     // Каменные арки над ущельями (W2): { id, x1, y1, x2, y2 } — концы на скалах; валит их действие волны arch
     ...(spec.arches ? { arches: spec.arches } : {})
@@ -587,6 +599,8 @@ function factoryMap(spec) {
     ...(groundScale !== 1 ? { groundScale } : {}),
     ...(fall ? { fall } : {}),
     ...(gb ? { gb } : {}),
+    // Гермоворота ядра (P3, «Цех прессов»): створка в стене, открывается на победе (render-factory.js, drawHermetic)
+    ...(spec.hermetic ? { hermetic: spec.hermetic } : {}),
     theme: FACTORY_THEME,
     guardian: null,
     bases: [],
@@ -835,7 +849,11 @@ const convoy = {
       { x: 3560, y: 860, w: 60, h: 24 }, { x: 4050, y: 640, w: 24, h: 60 }
     ],
     rocks: [{ x: 1550, y: 2250, w: 90, h: 80 }, { x: 2600, y: 1900, w: 100, h: 80 }, { x: 3600, y: 1100, w: 90, h: 80 }],
-    pickups: [p(600, 1300), p(2700, 2200), p(3800, 1600), p(3000, 1250)]
+    pickups: [p(600, 1300), p(2700, 2200), p(3800, 1600), p(3000, 1250)],
+    // Старая ель у дороги за поляной снайпера — враг повалит её поперёк пути (B1)
+    fells: [{ id: "road", x: 1757, y: 2005, angle: -2.29, length: 270 }],
+    // Ручей у лагеря — дорога переходит его вброд (B3)
+    streams: [{ width: 84, path: [p(3600, 0), p(3740, 320), p(3860, 610), p(4060, 860), p(4400, 990)] }]
   }),
   start: p(280, 2380),
   objective: { type: "escort", route: convoyRoute, truck: { health: 60, speed: 72, label: TEXT["forest-3"]["objective.truck.label"] }, nearDistance: 330 },
@@ -845,9 +863,11 @@ const convoy = {
   ],
   waves: [
     { on: "route:2", text: TEXT["forest-3"]["waves[0].text"], enemies: [e("shotgun", 1300, 2550, "siege"), e("scout", 1360, 2480, "siege"), e("scout", 900, 1700, "hunt")] },
-    { on: "route:3", text: TEXT["forest-3"]["waves[1].text"], enemies: [
-      e("trooper", 1380, 2720, "siege"), e("trooper", 1440, 2680, "siege"), e("sniper", 1500, 1600, "guard", 700)
-    ] },
+    // B1: вместо засады — завал. Ель падает поперёк дороги, снайпер с поляны его стережёт
+    { on: "route:3", from: CAST.gaika, text: TEXT["forest-3"]["fell.text"], enemies: [e("sniper", 1500, 1600, "guard", 700)],
+      fx: [{ fell: "road" }, { look: { x: 1668, y: 1903, r: 240, time: 2 } }] },
+    { on: "route:3", delay: 3.5, text: TEXT["forest-3"]["waves[1].text"], enemies: [] },
+    { on: "fellCleared", from: CAST.gaika, text: TEXT["forest-3"]["fellCleared.text"], enemies: [] },
     { at: 0, enemies: [e("trooper", 2480, 1400, "guard", 480), e("trooper", 2520, 1520, "guard", 480)] },
     { on: "route:4", from: CAST.bor, text: TEXT["forest-3"]["waves[3].text"], enemies: [e("heavy", 2550, 1450, "siege"), e("scout", 2450, 1380, "siege")] },
     { on: "route:5", text: TEXT["forest-3"]["waves[4].text"], enemies: [e("scout", 1500, 1600, "hunt"), e("scout", 900, 1700, "hunt")] },
@@ -857,7 +877,13 @@ const convoy = {
       e("shotgun", 2850, 1300, "guard", 300)
     ] },
     { on: "route:6", text: TEXT["forest-3"]["waves[6].text"], enemies: [] },
-    { on: "route:7", from: CAST.gaika, text: TEXT["forest-3"]["waves[7].text"], enemies: [
+    // B2: Сосновка встречает — жители латают грузовик, машины с севера выходят после передышки
+    { on: "route:7", from: CAST.bor, text: TEXT["forest-3"]["village.text"], enemies: [], fx: [
+      { villagers: { menders: [p(2800, 1170), p(3205, 1420)], wavers: [p(3165, 1012), p(2845, 1512), p(3340, 1352)], time: 6.5, heal: 10 } },
+      { hold: { time: 6.5, chip: TEXT["forest-3"]["village.chip"] } }
+    ] },
+    { on: "route:7", delay: 6.6, from: CAST.gaika, text: TEXT["forest-3"]["village.done"], enemies: [] },
+    { on: "route:7", delay: 9, from: CAST.gaika, text: TEXT["forest-3"]["waves[7].text"], enemies: [
       e("trooper", 3000, 120, "hunt"), e("trooper", 3100, 180, "hunt"), e("scout", 3050, 240, "hunt")
     ] },
     { on: "route:8", from: CAST.gaika, text: TEXT["forest-3"]["waves[8].text"], enemies: [
@@ -866,7 +892,11 @@ const convoy = {
     { on: "route:9", text: TEXT["forest-3"]["waves[9].text"], enemies: [e("heavy", 3800, 1600, "siege"), e("heavy", 4250, 1100, "siege")] },
     { on: "route:10", from: CAST.bor, text: TEXT["forest-3"]["waves[10].text"], enemies: [
       e("trooper", 4150, 250, "siege"), e("trooper", 4300, 380, "siege"), e("torcher", 4100, 400, "hunt"), e("scout", 4300, 250, "hunt")
-    ] }
+    ] },
+    // B3: брод и Стриж — выезжает из лагеря и бьёт последней засаде в спину
+    { on: "ford", from: CAST.gaika, text: TEXT["forest-3"]["ford.text"], enemies: [] },
+    { on: "route:10", delay: 2.5, from: CAST.strizh, text: TEXT["forest-3"]["strizh.text"], enemies: [],
+      allies: [{ id: "strizh", x: 4330, y: 90, hull: "light", weapon: "hornet", module: "dash", name: CAST.strizh }] }
   ]
 };
 
@@ -1374,8 +1404,13 @@ const deepMine = {
       { x: 2330, y: 2450, w: 24, h: 60 }, { x: 2560, y: 2640, w: 60, h: 24 }, { x: 1500, y: 2000, w: 24, h: 60 },
       { x: 1700, y: 1500, w: 60, h: 24 }
     ],
-    rocks: [{ x: 927, y: 2665, w: 90, h: 80 }, { x: 2854, y: 989, w: 80, h: 80 }, { x: 1223, y: 1435, w: 80, h: 80 }],
-    pickups: [p(1000, 2300), p(2900, 2000), p(1300, 500), p(3400, 2200)]
+    rocks: [{ x: 927, y: 2665, w: 90, h: 80 }, { x: 2854, y: 989, w: 80, h: 80 }, { x: 1223, y: 1435, w: 80, h: 80 },
+      // Скала над входом в шахту (G1)
+      { x: 3460, y: 20, w: 300, h: 190 }],
+    pickups: [p(1000, 2300), p(2900, 2000), p(1300, 500), p(3400, 2200)],
+    // Вход в шахту у конца рельсов (G1) и вагонетка у первой буровой (G2)
+    mine: { x: 3600, y: 215 },
+    carts: [{ id: "west", path: [p(780, 1650), p(1000, 1650), p(1500, 1550), p(1720, 1505)] }]
   }),
   start: p(300, 2700),
   respawn: [p(300, 2700), p(420, 2760), p(260, 2580)],
@@ -1402,7 +1437,13 @@ const deepMine = {
     ] },
     { at: 0, enemies: [e("trooper", 2350, 2450, "guard", 420), e("torcher", 2550, 2600, "guard", 400), e("turret", 2600, 2350), e("mortar", 2400, 2700, "guard", 380)] },
     { zone: { x: 1550, y: 1900, r: 220 }, checkpoint: p(1550, 2000), from: CAST.bor, text: TEXT["desert-4"]["waves[5].text"], enemies: [] },
-    { at: 40, every: 45, from: CAST.gaika, text: TEXT["desert-4"]["waves[6].text"], enemies: [
+    // G2: вагонетка на рельсах у первой буровой
+    { at: 0, enemies: [], fx: [{ cart: "west" }] },
+    { zone: { x: 780, y: 1650, r: 420 }, from: CAST.strizh, text: TEXT["desert-4"]["cart.hint"], enemies: [], unless: "cartCrash" },
+    { on: "cartCrash", from: CAST.strizh, text: TEXT["desert-4"]["cart.crash"], enemies: [] },
+    // G1: после третьей буровой шахту заваливает — подмоги больше нет
+    { on: "destroyed:3", from: CAST.gaika, text: TEXT["desert-4"]["mine.text"], enemies: [], fx: [{ mineCollapse: true }, { stopWaves: "mine" }] },
+    { at: 40, every: 45, tag: "mine", from: CAST.gaika, text: TEXT["desert-4"]["waves[6].text"], enemies: [
       e("trooper", 3600, 300, "hunt"), e("scout", 3650, 380, "hunt"), e("torcher", 3550, 380, "hunt")
     ] }
   ]
@@ -2331,24 +2372,34 @@ const pressHall = {
       { x: 3300, y: 800, w: 96, h: 500, dir: "n" }
     ],
     presses: [
-      { x: 2420, y: 900, w: 110, h: 200, period: 4.4, offset: 0 },
-      { x: 2640, y: 900, w: 110, h: 200, period: 4.4, offset: 1.5 },
-      { x: 2860, y: 900, w: 110, h: 200, period: 4.4, offset: 3 },
+      // group: "road" — их останавливают пульты на севере (P1, доп. задание «Взорвать 2 пульта прессов»)
+      { x: 2420, y: 900, w: 110, h: 200, period: 4.4, offset: 0, group: "road" },
+      { x: 2640, y: 900, w: 110, h: 200, period: 4.4, offset: 1.5, group: "road" },
+      { x: 2860, y: 900, w: 110, h: 200, period: 4.4, offset: 3, group: "road" },
       { x: 2600, y: 1720, w: 160, h: 160, period: 5, offset: 1 }
     ],
     gates: [
       { id: "hall", x: 1480, y: 1080, w: 40, h: 240, on: "route:2", text: TEXT["factory-5"]["map.gates.hall.text"] },
-      { id: "core", x: 3980, y: 1080, w: 40, h: 240, on: "route:8", text: TEXT["factory-5"]["map.gates.core.text"] }
+      { id: "core", x: 3980, y: 1080, w: 40, h: 240, on: "route:8", text: TEXT["factory-5"]["map.gates.core.text"] },
+      // Ангары охраны ядра (P2): ворота к дороге поднимаются вместе с последними воротами
+      { id: "hangarN", x: 4180, y: 870, w: 240, h: 30, on: "route:8" },
+      { id: "hangarS", x: 4180, y: 1500, w: 240, h: 30, on: "route:8" }
     ],
+    // Стена ядра на востоке с гермоворотами (P3)
+    hermetic: { x: 4450, y: 1040, w: 150, h: 320 },
     walls: [
       // Стены цеха прессов с воротами на западе и востоке
       { x: 1480, y: 0, w: 40, h: 1080 }, { x: 1480, y: 1320, w: 40, h: 1080 },
-      { x: 3980, y: 0, w: 40, h: 1080 }, { x: 3980, y: 1320, w: 40, h: 1080 }
+      { x: 3980, y: 0, w: 40, h: 1080 }, { x: 3980, y: 1320, w: 40, h: 1080 },
+      // Стена ядра (P3)
+      { x: 4450, y: 0, w: 150, h: 1040 }, { x: 4450, y: 1040, w: 150, h: 320 }, { x: 4450, y: 1360, w: 150, h: 1040 },
+      // Ангары охраны (P2): три стены, четвёртая — ворота к дороге
+      { x: 4150, y: 400, w: 30, h: 500 }, { x: 4150, y: 400, w: 300, h: 30 }, { x: 4420, y: 430, w: 30, h: 470 },
+      { x: 4150, y: 1500, w: 30, h: 500 }, { x: 4150, y: 1970, w: 300, h: 30 }, { x: 4420, y: 1500, w: 30, h: 470 }
     ],
     houses: [
       { x: 500, y: 300, w: 500, h: 300 }, { x: 500, y: 1600, w: 500, h: 400 }, { x: 1660, y: 1400, w: 220, h: 220 },
-      { x: 2300, y: 1250, w: 800, h: 320 }, { x: 3500, y: 1450, w: 300, h: 250 }, { x: 4150, y: 400, w: 300, h: 500 },
-      { x: 4150, y: 1500, w: 300, h: 500 }
+      { x: 2300, y: 1250, w: 800, h: 320 }, { x: 3500, y: 1450, w: 300, h: 250 }
     ],
     pipes: [{ x: 1700, y: 700, w: 500, h: 28 }, { x: 3200, y: 2100, w: 600, h: 28 }, { x: 1100, y: 900, w: 28, h: 200 }],
     covers: [
@@ -2384,11 +2435,16 @@ const pressHall = {
       e("gunner", 3800, 1000, "siege"), e("repairer", 3900, 1200, "siege")
     ] },
     { on: "route:7", text: TEXT["factory-5"]["waves[5].text"], enemies: [e("drone", 3000, 200), e("drone", 3300, 2200), e("drone", 2600, 200)] },
+    // P2: охрана ядра ждёт в ангарах и выезжает, когда поднимаются ворота
     { on: "route:8", from: CAST.bor, text: TEXT["factory-5"]["waves[6].text"], enemies: [
-      e("turret", 4250, 1000), e("turret", 4250, 1400), e("heavy", 4400, 1200, "siege"), e("rammer", 4400, 1000, "siege"),
-      e("trooper", 4400, 1400, "siege")
-    ] }
-  ]
+      e("turret", 4250, 1000), e("turret", 4250, 1400), e("heavy", 4290, 650, "siege"), e("rammer", 4290, 520, "siege"),
+      e("trooper", 4290, 1750, "siege")
+    ] },
+    // P1: пульты взорваны — прессы на дороге встали
+    { on: "pressesOff", from: CAST.kronverk, text: TEXT["factory-5"]["pressesOff.text"], enemies: [], fx: [{ pressesOff: "road" }] }
+  ],
+  // P3: победа — Кронверк вставляет перфокарту, гермоворота ядра открываются
+  victoryFx: { delay: 6.5, from: CAST.kronverk, text: TEXT["factory-5"]["victory.text"], fx: [{ hermetic: true }, { look: { x: 4400, y: 1200, r: 280, time: 6 } }] }
 };
 
 // 6. Горн: миссия из шести сцен (gornHall.scenes, ниже). Здесь — зал ядра для первой сцены: «Горн» спит в центре,
@@ -3790,7 +3846,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 60, from: CAST.ezh, text: TEXT["factory-4"]["side.rammers.hint.text"] } }
   ],
   "factory-5": [
-    { id: "panels", type: "sabotage", title: TEXT["factory-5"]["side.panels.title"], done: TEXT["factory-5"]["side.panels.done"], label: TEXT["factory-5"]["side.panels.label"], targets: [p(1100, 250), p(1300, 250)], reward: "sabotage",
+    { id: "panels", type: "sabotage", title: TEXT["factory-5"]["side.panels.title"], done: TEXT["factory-5"]["side.panels.done"], label: TEXT["factory-5"]["side.panels.label"], targets: [p(1100, 250), p(1300, 250)], reward: "sabotage", emit: "pressesOff",
       hint: { at: 25, from: CAST.kronverk, text: TEXT["factory-5"]["side.panels.hint.text"] },
       guards: [e("trooper", 1200, 400)] },
     { id: "drones", type: "bounty", title: TEXT["factory-5"]["side.drones.title"], done: TEXT["factory-5"]["side.drones.done"], enemies: ["drone"], count: 3, itemLabel: TEXT["factory-5"]["side.drones.itemLabel"], reward: "droneInterceptor",
