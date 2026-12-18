@@ -848,6 +848,10 @@ function updateWaves(dt, mission) {
 //          { cart: id } — вагонетка встаёт в начало пути map.carts (G2: «Рудник Глубокий», placeCart в js/combat.js);
 //          { mineCollapse: true } — вход в шахту (map.mine) заваливает (G1); { stopWaves: tag } — волны с этой меткой
 //          больше не приходят;
+//          { dronesLost: time } — дроны time секунд без связи: кружат на месте, не нападают (A3: «Антенны «Полюса»»);
+//          { lodge: true } — в избе (дом карты с lodge) затопили печь: свет в окнах, дым, свет шире (N1: «Зимовье»);
+//          { flare: { x, y, time, from: { x, y } } } — сигнальная ракета взлетает из from и time секунд висит над x, y:
+//          ночь почти светлеет (N2, game.flares, render.js);
 //          { alarm: true } — тревога в крепости: колокол бьёт, жаровни на стенах разгораются (T1: «Крепость на холме»,
 //          map.alarm); { barricade: { id, x, y, w, h, health, event } } — завал из брёвен, который можно расстрелять
 //          (T3, placeBarricade в js/combat.js); разбили — событие event;
@@ -906,6 +910,20 @@ function runWaveFx(wave, mission) {
         shakeScreen(12, mine);
         playSound("archFall", mine);
       }
+    }
+    // Дроны теряют связь (A3): time секунд кружат на месте и не нападают
+    if (fx.dronesLost) game.dronesLostUntil = game.elapsed + fx.dronesLost;
+    // Печь в избе (N1): свет в окнах и дым (render.js, drawCabin / nightLights)
+    if (fx.lodge && game.lodgeLitAt == null) {
+      game.lodgeLitAt = game.elapsed;
+      const lodge = game.obstacles.find((obstacle) => obstacle.lodge);
+      if (lodge) playSound("stoveLight", { x: lodge.x + lodge.w / 2, y: lodge.y + lodge.h / 2 });
+    }
+    // Сигнальная ракета (N2): взлетает и висит над поляной — ночь почти светлеет
+    if (fx.flare) {
+      const { x, y, time = 7, from = { x, y } } = fx.flare;
+      game.flares.push({ x, y, time, from, at: game.elapsed });
+      playSound("flareLaunch", from);
     }
     // Тревога в крепости (T1): набат, жаровни разгораются по очереди (map.alarm, рисует render.js)
     if (fx.alarm && game.alarmAt == null) {
@@ -2810,6 +2828,11 @@ const OBJECTIVES = {
       onKill(victim) {
         if (victim.kind !== "oreTruck") return;
         state.destroyed += 1;
+        // Рудовоз опрокидывается набок рядом с путями, руда высыпается (D1, render.js — drawOreWrecks)
+        const heading = Math.atan2(victim.aimY || 0, victim.aimX || 1);
+        game.oreWrecks.push({ x: victim.x - Math.sin(heading) * 44, y: victim.y + Math.cos(heading) * 44, angle: heading + 0.35, at: game.elapsed });
+        sparks(victim.x, victim.y, "#a46b42", 22, 260);
+        playSound("archFall", victim);
         announce(TEXT.campaign["onKill.onKill"](state.destroyed, spec.need));
       },
       star3() {
@@ -2853,6 +2876,9 @@ const OBJECTIVES = {
         mission.events.add("target:" + targets.indexOf(victim));
         // Буровая вышка валится набок (G3)
         if ((spec.style || "drill") === "drill") topple(victim.x, victim.y, 0.7 + targets.indexOf(victim) * 1.9);
+        // Мачта антенны валится (A1), её фонари на станции гаснут (A2, map.beacons)
+        if (spec.style === "radio") topple(victim.x, victim.y, 0.7 + targets.indexOf(victim) * 1.9, "mast");
+        if (game.map.beacons) game.beaconsOff.push({ group: targets.indexOf(victim), at: game.elapsed });
         if (left) announce(TEXT.campaign["onKill.onKill#2"](spec.label, left));
         shakeScreen(10, victim);
       },
@@ -3572,8 +3598,56 @@ function spawnOreTruck(spec, mission, state, index) {
     kind: "oreTruck", immovable: true, noRegen: true, radius: 26, scale: 1.3, disposable: true,
     maxHealth: health, health, renderHealth: health, baseSpeed: spec.truck.speed, routeIndex: 1
   });
+  const siding = game.map.siding;
+  // Шаг к точке; true — доехал
+  const stepTo = (actor, target, speed) => {
+    const dx = target.x - actor.x;
+    const dy = target.y - actor.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= speed) {
+      actor.x = target.x;
+      actor.y = target.y;
+      return true;
+    }
+    actor.x += dx / distance * speed;
+    actor.y += dy / distance * speed;
+    return false;
+  };
   truck.controller = (actor, dt) => {
     if (!actor.alive) return;
+    // В тупике (D2): заехать до упора, постоять, сдать назад к развилке — и дальше по главному пути
+    if (actor.siding) {
+      const run = actor.siding;
+      const step = actor.baseSpeed * 0.8 * dt;
+      if (run.phase === "in") {
+        const point = siding.path[run.index];
+        const dx = point.x - actor.x;
+        const dy = point.y - actor.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        actor.aimX = dx / distance;
+        actor.aimY = dy / distance;
+        if (stepTo(actor, point, step)) {
+          run.index += 1;
+          if (run.index >= siding.path.length) {
+            run.phase = "wait";
+            run.until = game.elapsed + siding.wait;
+          }
+        }
+      } else if (run.phase === "wait") {
+        if (game.elapsed >= run.until) {
+          run.phase = "out";
+          run.index = siding.path.length - 2;
+        }
+      } else {
+        // Сдаёт назад: смотрит по-прежнему в тупик
+        const point = run.index >= 0 ? siding.path[run.index] : siding.junction;
+        if (stepTo(actor, point, step)) {
+          run.index -= 1;
+          if (run.index < -1) actor.siding = null;
+        }
+      }
+      return;
+    }
     const target = spec.route[actor.routeIndex];
     const dx = target.x - actor.x;
     const dy = target.y - actor.y;
@@ -3583,6 +3657,13 @@ function spawnOreTruck(spec, mission, state, index) {
       actor.x = target.x;
       actor.y = target.y;
       actor.routeIndex += 1;
+      // Стрелка переведена (D2) — первый рудовоз на развилке уходит в тупик
+      if (siding && actor.routeIndex - 1 === siding.at && game.railSwitch && game.railSwitch.usedAt == null) {
+        game.railSwitch.usedAt = game.elapsed;
+        actor.siding = { phase: "in", index: 0 };
+        mission.events.add("siding");
+        return;
+      }
       if (actor.routeIndex >= spec.route.length) {
         // Ушёл в туннель
         actor.alive = false;
@@ -3823,7 +3904,19 @@ function droneController(drone, dt) {
   let goalX;
   let goalY;
   const queen = state.queen;
-  if (state.escort > 0 && queen && queen.alive) {
+  const lost = !queen && game.dronesLostUntil != null && game.elapsed < game.dronesLostUntil;
+  if (!lost) state.lostX = null;
+  if (lost) {
+    // Связь со станцией потеряна (A3): кружит вокруг места, где её застало, и никого не атакует
+    if (state.lostX == null) {
+      state.lostX = drone.x;
+      state.lostY = drone.y;
+    }
+    state.angle += dt * 1.8;
+    goalX = state.lostX + Math.cos(state.angle) * 60;
+    goalY = state.lostY + Math.sin(state.angle) * 60;
+    drone.diving = false;
+  } else if (state.escort > 0 && queen && queen.alive) {
     // Кружит вокруг «Метели»
     state.escort -= dt;
     state.angle += dt * 2.2;

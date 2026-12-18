@@ -51,9 +51,15 @@ export const game = {
   pressesOff: [], // группы остановленных прессов (P1, «Цех прессов»: пульты взорваны)
   hermeticAt: null, // когда начали открываться гермоворота ядра (P3, «Цех прессов»: победа)
   carts: [], // вагонетки «Рудника» (G2): [{ id из map.carts, at — когда толкнули, crashed }]
-  derricks: [], // упавшие буровые вышки (G3): [{ x, y, angle, at }]
+  derricks: [], // упавшие буровые вышки (G3) и мачты антенн (A1): [{ x, y, angle, at, kind }]
   mineCollapsedAt: null, // когда обвалилась шахта (G1)
   alarmAt: null, // когда в крепости подняли тревогу (T1, «Крепость на холме»)
+  lodgeLitAt: null, // когда в избе затопили печь (N1, «Зимовье»)
+  flares: [], // сигнальные ракеты (N2): { x, y, at, time, from }
+  beaconsOff: [], // погасшие фонари станции (A2): [{ group, at }]
+  oreWrecks: [], // опрокинутые рудовозы (D1): [{ x, y, angle, at }]
+  railSwitch: null, // стрелка (D2): { thrownAt, usedAt } — null, пока не трогали
+  dronesLostUntil: null, // до какого времени дроны без связи (A3)
   fellTrees: [], // поваленные деревья «Обоза» (B1): [{ id из map.fells, at, health, hitAt }] — завал поперёк дороги
   avalanches: [], // лавины «Перевала» (V1): [{ id козырька, at, cx, y0, w0, y2, w2, pile }] — полоса схода и сугроб после
   villagers: [], // жители Сосновки («Обоз», B2): [{ at, x, y — грузовик, menders, wavers — двери [{ x, y }], time }]
@@ -159,6 +165,12 @@ export function resetGameState() {
     derricks: [],
     mineCollapsedAt: null,
     alarmAt: null,
+    lodgeLitAt: null,
+    flares: [],
+    beaconsOff: [],
+    oreWrecks: [],
+    railSwitch: null,
+    dronesLostUntil: null,
     pressesOff: [],
     hermeticAt: null,
     townLights: [],

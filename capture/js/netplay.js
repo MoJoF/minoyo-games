@@ -430,10 +430,19 @@ function buildCold() {
     ha: game.hermeticAt == null ? null : round2(game.elapsed - game.hermeticAt),
     // «Рудник Глубокий»: вагонетки [id, сколько уже катится, сошла 0/1], вышки [x, y, угол, сколько уже], обвал шахты
     ct: game.carts.map((cart) => [cart.id, round2(game.elapsed - cart.at), cart.crashed ? 1 : 0]),
-    dk: game.derricks.map((tower) => [round(tower.x), round(tower.y), round2(tower.angle), round2(game.elapsed - tower.at)]),
+    dk: game.derricks.map((tower) => [round(tower.x), round(tower.y), round2(tower.angle), round2(game.elapsed - tower.at), tower.kind === "mast" ? 1 : 0]),
+    // «Антенны «Полюса»»: погасшие фонари [группа, сколько уже], сколько ещё дроны без связи (null — со связью)
+    // «Рудная колонна»: опрокинутые рудовозы [x, y, угол, сколько уже], стрелка [сколько как переведена, сколько как занята]
+    ow: game.oreWrecks.map((wreck) => [round(wreck.x), round(wreck.y), round2(wreck.angle), round2(game.elapsed - wreck.at)]),
+    rs: game.railSwitch ? [round2(game.elapsed - game.railSwitch.thrownAt), game.railSwitch.usedAt == null ? null : round2(game.elapsed - game.railSwitch.usedAt)] : null,
+    bo: game.beaconsOff.map((off) => [off.group, round2(game.elapsed - off.at)]),
+    dl: game.dronesLostUntil == null ? null : round2(game.dronesLostUntil - game.elapsed),
     mc: game.mineCollapsedAt == null ? null : round2(game.elapsed - game.mineCollapsedAt),
     // Тревога в крепости (T1): сколько уже, null — тихо
     fa: game.alarmAt == null ? null : round2(game.elapsed - game.alarmAt),
+    // «Зимовье»: печь в избе (сколько уже горит, null — холодная), ракеты [x, y, сколько уже, сколько висит, откуда x, y]
+    lg: game.lodgeLitAt == null ? null : round2(game.elapsed - game.lodgeLitAt),
+    fq: game.flares.map((flare) => [flare.x, flare.y, round2(game.elapsed - flare.at), flare.time, flare.from.x, flare.from.y]),
     // Поваленные деревья «Обоза» (B1): [id, сколько уже, прочность, сколько с попадания]
     fl: game.fellTrees.map((tree) => [tree.id, round2(game.elapsed - tree.at), tree.health, round2(Math.min(9, game.elapsed - tree.hitAt))]),
     // Заряд глушилки на грузовике (W1); null — грузовика с глушилкой нет
@@ -915,9 +924,22 @@ function applyCold(cold) {
     cart.crashed = Boolean(crashed);
     return cart;
   });
-  game.derricks = (cold.dk || []).map(([x, y, angle, ago]) => game.derricks.find((tower) => tower.x === x && tower.y === y) || { x, y, angle, at: game.elapsed - ago });
+  game.derricks = (cold.dk || []).map(([x, y, angle, ago, mast]) => game.derricks.find((tower) => tower.x === x && tower.y === y) || { x, y, angle, at: game.elapsed - ago, kind: mast ? "mast" : "drill" });
+  game.oreWrecks = (cold.ow || []).map(([x, y, angle, ago]) => game.oreWrecks.find((wreck) => wreck.x === x && wreck.y === y) || { x, y, angle, at: game.elapsed - ago });
+  if (!cold.rs) game.railSwitch = null;
+  else {
+    const [thrown, used] = cold.rs;
+    if (!game.railSwitch) game.railSwitch = { thrownAt: game.elapsed - thrown, usedAt: null };
+    if (used != null && game.railSwitch.usedAt == null) game.railSwitch.usedAt = game.elapsed - used;
+  }
+  game.beaconsOff = (cold.bo || []).map(([group, ago]) => game.beaconsOff.find((off) => off.group === group) || { group, at: game.elapsed - ago });
+  game.dronesLostUntil = cold.dl == null ? null : game.elapsed + cold.dl;
   if (cold.mc == null) game.mineCollapsedAt = null;
   else if (game.mineCollapsedAt == null) game.mineCollapsedAt = game.elapsed - cold.mc;
+  if (cold.lg == null) game.lodgeLitAt = null;
+  else if (game.lodgeLitAt == null) game.lodgeLitAt = game.elapsed - cold.lg;
+  game.flares = (cold.fq || []).map(([x, y, ago, time, fromX, fromY]) =>
+    game.flares.find((flare) => flare.x === x && flare.y === y && flare.time === time) || { x, y, at: game.elapsed - ago, time, from: { x: fromX, y: fromY } });
   if (cold.fa == null) game.alarmAt = null;
   else if (game.alarmAt == null) game.alarmAt = game.elapsed - cold.fa;
   game.pressesOff = cold.po || [];

@@ -606,6 +606,18 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     damageFell(obstacle, amount, x, y, quiet);
     return;
   }
+  // Рычаг стрелки (D2): попадание переводит стрелку — один раз, сам рычаг остаётся (прочность не тратится: у гостя
+  // он в списке укрытий снимка, covers)
+  if (obstacle.kind === "railSwitch") {
+    if (!quiet) sparks(x, y, "#d9e2e0", 3, 120);
+    if (!game.railSwitch) {
+      game.railSwitch = { thrownAt: game.elapsed, usedAt: null };
+      sparks(x, y, "#ffd36b", 10, 180);
+      playSound("gateOpen", { x, y });
+      if (game.mission) game.mission.events.add("switchThrown");
+    }
+    return;
+  }
   // Вагонетка (G2): попадание толкает её по рельсам
   if (obstacle.cart) {
     removeObstacle(obstacle);
@@ -1092,9 +1104,10 @@ function updateCarts() {
 
 // Буровая вышка валится (G3, «Рудник Глубокий»): game.derricks [{ x, y, angle, at }] — ферма ложится набок
 // (рисует render.js, гостю — снимок dk). Зовёт campaign.js, когда буровая взорвана
-export function topple(x, y, angle) {
-  game.derricks.push({ x, y, angle, at: game.elapsed });
+export function topple(x, y, angle, kind = "drill") {
+  game.derricks.push({ x, y, angle, at: game.elapsed, kind });
   playSound("treeFall", { x, y });
+  if (kind === "mast") playSound("teslaZap", { x, y });
 }
 
 // Всех, кто попал в прямоугольник (брёвна, поезд), — к ближнему длинному краю; врагам ещё и урон

@@ -629,6 +629,22 @@ const SOUNDS = {
     }
     noise(out, { duration: 2.4, volume: 0.12, filter: "bandpass", from: 500, to: 900, q: 2, attack: 0.3 });
   },
+  // Печь в избе (N1): чирк спички, гул разгорающейся тяги, треск поленьев
+  stoveLight(out) {
+    noise(out, { duration: 0.18, volume: 0.22, filter: "bandpass", from: 3000, to: 1400, q: 1.5 });
+    noise(out, { duration: 1.6, volume: 0.2, filter: "lowpass", from: 300, to: 700, attack: 0.4, delay: 0.2 });
+    for (let index = 0; index < 6; index += 1) {
+      noise(out, { duration: 0.04, volume: 0.18, filter: "highpass", from: jitter(2200, 0.3), delay: 0.6 + index * 0.21 + Math.random() * 0.1 });
+    }
+  },
+  // Сигнальная ракета (N2): хлопок, свист взлёта, щелчок раскрытия и шипение горящей ракеты
+  flareLaunch(out) {
+    noise(out, { duration: 0.12, volume: 0.4, filter: "lowpass", from: 900, to: 200 });
+    tone(out, { type: "sine", from: 500, to: 2200, duration: 0.9, volume: 0.08, attack: 0.02 });
+    noise(out, { duration: 0.9, volume: 0.15, filter: "bandpass", from: 1500, to: 4000, q: 2 });
+    noise(out, { duration: 0.08, volume: 0.35, filter: "bandpass", from: 2000, q: 3, delay: 0.9 });
+    noise(out, { duration: 5, volume: 0.1, filter: "highpass", from: 3500, to: 2500, attack: 0.3, delay: 0.95 });
+  },
   // Тревога в крепости (T1): набат — частые удары колокола, медь звенит поверх
   alarmBell(out) {
     for (let index = 0; index < 7; index += 1) {

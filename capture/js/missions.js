@@ -447,6 +447,8 @@ function desertMap(spec) {
     // «Рудник Глубокий»: вход в шахту (G1) и вагонетки на рельсах (G2)
     ...(spec.mine ? { mine: spec.mine } : {}),
     ...(spec.carts ? { carts: spec.carts } : {}),
+    // «Рудная колонна»: стрелка и тупик (D2)
+    ...(spec.siding ? { siding: spec.siding } : {}),
     decor,
     // Каменные арки над ущельями (W2): { id, x1, y1, x2, y2 } — концы на скалах; валит их действие волны arch
     ...(spec.arches ? { arches: spec.arches } : {})
@@ -541,7 +543,9 @@ export function winterMap(spec, themeExtra = null) {
     ice,
     drifts,
     bridges: [],
-    decor
+    decor,
+    // Фонари станции (A2, «Антенны «Полюса»»): гаснут вместе со своей антенной (render.js, drawBeacons)
+    ...(spec.beacons ? { beacons: spec.beacons } : {})
   };
 }
 
@@ -1251,7 +1255,8 @@ const dustyRoad = {
 };
 
 // 2. Рудная колонна: рудовозы идут по рельсам к туннелю; хребет отделяет отряд от путей.
-const oreRoute = [p(120, 450), p(700, 520), p(1300, 800), p(1900, 900), p(2500, 1200), p(3100, 1300), p(3700, 1650), p(4280, 2050)];
+// p(1600, 850) — развилка: здесь стрелка (D2) может увести рудовоз в тупик (map.siding)
+const oreRoute = [p(120, 450), p(700, 520), p(1300, 800), p(1600, 850), p(1900, 900), p(2500, 1200), p(3100, 1300), p(3700, 1650), p(4280, 2050)];
 const oreConvoy = {
   id: "desert-2",
   title: TEXT["desert-2"].title,
@@ -1272,6 +1277,8 @@ const oreConvoy = {
     ],
     roads: [
       { width: 110, kind: "rail", path: oreRoute },
+      // Тупик у развилки (D2)
+      { width: 90, kind: "rail", path: [p(1600, 850), p(1800, 960), p(1980, 1060)] },
       { width: 140, path: [p(0, 2200), p(900, 2100), p(1600, 1700), p(1900, 900)] },
       { width: 120, kind: "sand", path: [p(2800, 2600), p(3100, 1300)] }
     ],
@@ -1289,7 +1296,11 @@ const oreConvoy = {
       { x: 1100, y: 2000, w: 60, h: 24 }, { x: 1000, y: 700, w: 24, h: 60 }
     ],
     rocks: [{ x: 1150, y: 1550, w: 90, h: 80 }, { x: 3300, y: 1950, w: 90, h: 80 }, { x: 600, y: 750, w: 80, h: 80 }],
-    pickups: [p(1290, 1600), p(3300, 2100), p(2900, 700), p(800, 900)]
+    pickups: [p(1290, 1600), p(3300, 2100), p(2900, 700), p(800, 900)],
+    // Стрелка (D2): рычаг у развилки — выстрел переводит стрелку, следующий рудовоз уходит в тупик (at — номер точки
+    // развилки в маршруте) и стоит там wait секунд
+    walls: [{ kind: "railSwitch", id: "rail-switch", x: 1526, y: 916, w: 28, h: 28, destructible: true, health: 1 }],
+    siding: { at: 3, junction: p(1600, 850), path: [p(1800, 960), p(1980, 1060)], lever: p(1540, 930), wait: 20 }
   }),
   start: p(500, 2200),
   objective: {
@@ -1305,6 +1316,9 @@ const oreConvoy = {
   waves: [
     { at: 0, enemies: [e("trooper", 1850, 1000, "guard", 420), e("scout", 1980, 820, "guard", 420), e("sniper", 2200, 650, "guard", 600)] },
     { at: 0, enemies: [e("howitzer", 2150, 560), e("rocketTurret", 3350, 1080), e("trooper", 3150, 1180, "guard", 400)] },
+    // Стрелка (D2): подсказка, когда отряд у развилки; рудовоз в тупике
+    { zone: { x: 1540, y: 1000, r: 420 }, unless: "switchThrown", from: CAST.soyka, text: TEXT["desert-2"]["switch.hint"], enemies: [] },
+    { on: "siding", from: CAST.soyka, text: TEXT["desert-2"]["switch.siding"], enemies: [] },
     { at: 30, text: TEXT["desert-2"]["waves[2].text"], enemies: [e("scout", 300, 2400, "hunt"), e("torcher", 200, 2300, "hunt")] },
     { at: 70, from: CAST.bor, text: TEXT["desert-2"]["waves[3].text"], enemies: [
       e("heavy", 4100, 1900, "guard", 450), e("trooper", 4000, 1800, "guard", 450), e("howitzer", 4250, 1600)
@@ -1803,7 +1817,8 @@ const lodge = {
       { x: 700, y: 2300, rx: 420, ry: 260 }, { x: 2700, y: 2300, rx: 420, ry: 260 }, { x: 700, y: 400, rx: 380, ry: 220 },
       { x: 2700, y: 400, rx: 380, ry: 220 }, { x: 1150, y: 1950, rx: 200, ry: 120 }, { x: 2250, y: 1100, rx: 200, ry: 100 }
     ],
-    houses: [{ x: 1600, y: 1380, w: 110, h: 80 }, { x: 1880, y: 1580, w: 80, h: 70 }],
+    // Изба (N1): lodge — тёмная, пока Бурый не затопит печь (действие волны lodge)
+    houses: [{ x: 1600, y: 1380, w: 110, h: 80, lodge: true }, { x: 1880, y: 1580, w: 80, h: 70 }],
     covers: [
       { x: 1450, y: 1250, w: 60, h: 24 }, { x: 1950, y: 1300, w: 24, h: 60 }, { x: 1400, y: 1700, w: 24, h: 60 },
       { x: 1980, y: 1760, w: 60, h: 24 }, { x: 1700, y: 1850, w: 60, h: 24 }, { x: 1300, y: 1450, w: 24, h: 60 },
@@ -1828,13 +1843,20 @@ const lodge = {
     { at: 200, from: CAST.buryi, text: TEXT["winter-3"]["messages[3].text"] }
   ],
   waves: [
-    { at: 6, every: 34, limit: 7, enemies: [e("scout", 1700, 150, "hunt"), e("trooper", 1640, 250, "hunt")] },
-    { at: 16, every: 34, limit: 7, enemies: [e("trooper", 3250, 1450, "hunt"), e("shotgun", 3200, 1550, "hunt")] },
-    { at: 26, every: 34, limit: 6, enemies: [e("scout", 1700, 2850, "hunt"), e("torcher", 1760, 2750, "hunt")] },
-    { at: 36, every: 34, limit: 6, enemies: [e("trooper", 150, 1550, "hunt"), e("ricochet", 250, 1450, "hunt")] },
-    { at: 50, every: 40, limit: 5, text: TEXT["winter-3"]["waves[4].text"], enemies: [e("drone", 300, 300), e("drone", 3100, 300), e("drone", 3100, 2700)] },
-    { at: 90, every: 50, limit: 3, from: CAST.bor, text: TEXT["winter-3"]["waves[5].text"], enemies: [e("heavy", 1700, 100, "hunt"), e("heavy", 1700, 2900, "hunt")] },
-    { at: 140, every: 45, limit: 2, text: TEXT["winter-3"]["waves[6].text"], enemies: [e("mortar", 900, 900, "guard", 600), e("mortar", 2500, 2100, "guard", 600)] }
+    // Изба оживает (N1): печь затоплена — свет в окнах, дым из трубы
+    { at: 9, from: CAST.buryi, text: TEXT["winter-3"]["lodge.text"], fx: [{ lodge: true }], enemies: [] },
+    // Сигнальная ракета Бора (N2): мортирщики вышли на опушку — поле видно 7 с
+    { at: 162, from: CAST.bor, text: TEXT["winter-3"]["flare.text"], fx: [{ flare: { x: 1700, y: 1500, time: 7, from: { x: 1655, y: 1420 } } }], enemies: [] },
+    // Ракета с вышки (N3): доп. задание «Удержать охотничью вышку» (emit towerFlare)
+    { on: "towerFlare", delay: 1, from: CAST.ezh, text: TEXT["winter-3"]["towerFlare.text"], fx: [{ flare: { x: 1500, y: 1750, time: 7, from: { x: 980, y: 2180 } } }], enemies: [] },
+    // Баланс (18.12, после прохождения): на 1:30–2:30 было 26 врагов за минуту — волны реже, всего 63 вместо 77
+    { at: 6, every: 40, limit: 6, enemies: [e("scout", 1700, 150, "hunt"), e("trooper", 1640, 250, "hunt")] },
+    { at: 16, every: 40, limit: 6, enemies: [e("trooper", 3250, 1450, "hunt"), e("shotgun", 3200, 1550, "hunt")] },
+    { at: 26, every: 40, limit: 5, enemies: [e("scout", 1700, 2850, "hunt"), e("torcher", 1760, 2750, "hunt")] },
+    { at: 36, every: 40, limit: 5, enemies: [e("trooper", 150, 1550, "hunt"), e("ricochet", 250, 1450, "hunt")] },
+    { at: 50, every: 70, limit: 3, text: TEXT["winter-3"]["waves[4].text"], enemies: [e("drone", 300, 300), e("drone", 3100, 300), e("drone", 3100, 2700)] },
+    { at: 90, every: 65, limit: 3, from: CAST.bor, text: TEXT["winter-3"]["waves[5].text"], enemies: [e("heavy", 1700, 100, "hunt"), e("heavy", 1700, 2900, "hunt")] },
+    { at: 160, every: 40, limit: 2, text: TEXT["winter-3"]["waves[6].text"], enemies: [e("mortar", 900, 900, "guard", 600), e("mortar", 2500, 2100, "guard", 600)] }
   ]
 };
 
@@ -1953,7 +1975,13 @@ const poleAntennas = {
       { x: 2600, y: 1400, w: 60, h: 24 }, { x: 1000, y: 2350, w: 60, h: 24 }, { x: 3000, y: 1150, w: 24, h: 60 }
     ],
     rocks: [{ x: 1700, y: 2350, w: 80, h: 70 }, { x: 2500, y: 2200, w: 90, h: 80 }],
-    pickups: [p(1300, 2100), p(2000, 1100), p(2700, 1350), p(1400, 1200)]
+    pickups: [p(1300, 2100), p(2000, 1100), p(2700, 1350), p(1400, 1200)],
+    // Фонари станции (A2): group — какая антенна их питает (индекс цели); взорвана — гаснут
+    beacons: [
+      { x: 1700, y: 1440, group: 0 }, { x: 1740, y: 1840, group: 0 }, { x: 980, y: 820, group: 0 },
+      { x: 1990, y: 1360, group: 1 }, { x: 2270, y: 1450, group: 1 }, { x: 1900, y: 560, group: 1 },
+      { x: 2290, y: 1690, group: 2 }, { x: 2050, y: 1820, group: 2 }, { x: 3220, y: 1180, group: 2 }
+    ]
   }),
   start: p(300, 2700),
   respawn: [p(300, 2700)],
@@ -1978,7 +2006,9 @@ const poleAntennas = {
     { zone: { x: 1700, y: 1900, r: 260 }, checkpoint: p(1300, 2100), from: CAST.bor, text: TEXT["winter-5"]["waves[5].text"], enemies: [
       e("drone", 2000, 300), e("drone", 2200, 350), e("drone", 3000, 600)
     ] },
-    { at: 120, every: 45, limit: 5, text: TEXT["winter-5"]["waves[6].text"], enemies: [e("drone", 2000, 200), e("drone", 2300, 250)] }
+    { at: 120, every: 45, limit: 5, tag: "drones", text: TEXT["winter-5"]["waves[6].text"], enemies: [e("drone", 2000, 200), e("drone", 2300, 250)] },
+    // Вторая антенна (A3): дроны теряют связь на 10 с, новых станция больше не высылает
+    { on: "destroyed:2", delay: 1, from: CAST.gaika, text: TEXT["winter-5"]["dronesLost.text"], fx: [{ dronesLost: 10 }, { stopWaves: "drones" }], enemies: [] }
   ]
 };
 
@@ -3747,7 +3777,7 @@ const MORE_SIDE_QUESTS = {
       hint: { at: 25, from: CAST.strizh, text: TEXT["winter-2"]["side.drones.hint.text"] } }
   ],
   "winter-3": [
-    { id: "tower", type: "hold", title: TEXT["winter-3"]["side.tower.title"], done: TEXT["winter-3"]["side.tower.done"], label: TEXT["winter-3"]["side.tower.label"], x: 980, y: 2180, r: 120, time: 10, reward: "droneMedic",
+    { id: "tower", type: "hold", title: TEXT["winter-3"]["side.tower.title"], done: TEXT["winter-3"]["side.tower.done"], label: TEXT["winter-3"]["side.tower.label"], x: 980, y: 2180, r: 120, time: 10, reward: "droneMedic", emit: "towerFlare",
       hint: { at: 70, from: CAST.ezh, text: TEXT["winter-3"]["side.tower.hint.text"] } },
     { id: "fast", type: "bounty", title: TEXT["winter-3"]["side.fast.title"], done: TEXT["winter-3"]["side.fast.done"], enemies: ["torcher", "ricochet"], count: 7, itemLabel: TEXT["winter-3"]["side.fast.itemLabel"], reward: "droneScout",
       hint: { at: 30, from: CAST.buryi, text: TEXT["winter-3"]["side.fast.hint.text"] } }
