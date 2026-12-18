@@ -1697,10 +1697,12 @@ const anvil = {
 };
 
 // --- DLC «Защитница Пустошей» (IDEAS.md, план W1–W9) ---
-// После «Наковальни» отряд Бора ушёл на север, Сойка осталась в Сухом Ключе одна. Во всех уровнях: играем за Сойку
-// (pilot: имя и цвет Сойки, корпус, пушка и модуль — свои из меню), ботов отряда нет (noBots) — только игрок и друзья;
-// уровень — несколько коротких сцен (scenes); подбитые враги иногда роняют «Урон ×4» (quadDrops, dropQuad в js/combat.js).
-const SOYKA_TANK = { name: CAST.soyka, palette: 3 };
+// После «Наковальни» отряд Бора ушёл на север, Сойка осталась в Сухом Ключе одна. Во всех уровнях: игрок (свой танк из
+// меню) и друзья едут вместе с Сойкой (companion — в каждой сцене рядом со стартом) и в её цвете (squadPalette); ботов
+// отряда нет (noBots); уровень — несколько коротких сцен (scenes); подбитые враги иногда роняют «Урон ×4»
+// (quadDrops, dropQuad в js/combat.js).
+const SOYKA_PALETTE = 3;
+const SOYKA_TANK = { name: CAST.soyka, hull: "light", weapon: "scatter", module: "dash", palette: SOYKA_PALETTE };
 
 // Сухой Ключ: станция посреди деревни, дорога с запада на восток, на север — дорога к перевалу (по ней уходит
 // отряд). С востока к деревне ведёт проход между скал — оттуда идут машины «Кронверка».
@@ -1786,7 +1788,7 @@ const wastesAlone = {
   storyAfter: TEXT["wastes-1"].storyAfter,
   lives: 3,
   star3: { type: "time", value: 840 },
-  pilot: SOYKA_TANK,
+  companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE,
   noBots: true,
   quadDrops: { teach: { from: CAST.soyka, text: TEXT["wastes-1"]["quad.teach"] } },
   map: dryKey,
@@ -1986,7 +1988,7 @@ const wastesCaravan = {
   storyAfter: TEXT["wastes-2"].storyAfter,
   lives: 3,
   star3: { type: "time", value: 780 },
-  pilot: SOYKA_TANK,
+  companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE,
   noBots: true,
   quadDrops: {},
   map: caravanTrail,
@@ -2081,7 +2083,7 @@ const blackPack = (x, y) => [
   { x: x + 80, y: y + 60, hull: "light", weapon: "scatter", module: "dash", palette: 8, name: TEXT["world:wastes"]["black.1"], cloak: true },
   { x: x - 80, y: y + 60, hull: "light", weapon: "tweens", module: "smoke", palette: 8, name: TEXT["world:wastes"]["black.2"], cloak: true }
 ];
-const SOYKA_CROSS = SOYKA_TANK; // пушка «Крестовик» — у всех через loadout миссии
+const SOYKA_CROSS = { ...SOYKA_TANK, weapon: "cross" }; // «Крестовик» — у всех, у Сойки тоже
 
 // ===== 3. «Ночь дронов» =====
 // Ночь в Сухом Ключе: зажечь четыре фонаря → удержать генератор под роем → по пеленгу через каньон → «Матка роя» на мачте
@@ -2120,7 +2122,7 @@ const mastField = nightMap(desertMap({
 
 const wastesDrones = {
   id: "wastes-3", title: wt(3, "title"), brief: wt(3, "brief"), story: [wt(3, "story[0]"), wt(3, "story[1]")], storyAfter: wt(3, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 840 }, pilot: SOYKA_TANK, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
   map: dryNight, start: p(1300, 1100), respawn: [p(1300, 1100)],
   objective: { type: "gather", items: lampSpots, item: "lantern", label: wt(3, "lamps.label"), victory: wt(3, "lamps.victory") },
   waves: []
@@ -2234,7 +2236,7 @@ const sandsRun = blackMap(desertMap({
 
 const wastesBlack = {
   id: "wastes-4", title: wt(4, "title"), brief: wt(4, "brief"), story: [wt(4, "story[0]"), wt(4, "story[1]")], storyAfter: wt(4, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 780 }, pilot: SOYKA_TANK, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
   map: stormDunes, start: p(300, 900), respawn: [p(300, 900)],
   objective: { type: "reach", zone: { x: 3150, y: 900, r: 120 }, label: wt(4, "storm.goal") },
   waves: []
@@ -2345,7 +2347,7 @@ const targetCluster = (x, y) => [dummy(x - 120, y), dummy(x + 120, y), dummy(x, 
 
 const wastesCross = {
   id: "wastes-5", title: wt(5, "title"), brief: wt(5, "brief"), story: [wt(5, "story[0]"), wt(5, "story[1]")], storyAfter: wt(5, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 780 }, pilot: SOYKA_CROSS, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_CROSS, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
   loadout: { weapon: "cross" },
   map: scrapyard, start: p(300, 950), respawn: [p(300, 950)],
   objective: { type: "eliminate" },
@@ -2450,7 +2452,7 @@ const fuelDump = desertMap({
 
 const wastesKolibri = {
   id: "wastes-6", title: wt(6, "title"), brief: wt(6, "brief"), story: [wt(6, "story[0]"), wt(6, "story[1]")], storyAfter: wt(6, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 840 }, pilot: SOYKA_TANK, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
   map: meetOasis, start: p(1400, 1200), respawn: [p(1400, 1250)],
   objective: { type: "survive", duration: 70 },
   waves: []
@@ -2562,7 +2564,7 @@ const trainTexts = () => ({ car: wt(7, "train.car"), stop: wt(7, "train.stop") }
 
 const wastesTrain = {
   id: "wastes-7", title: wt(7, "title"), brief: wt(7, "brief"), story: [wt(7, "story[0]"), wt(7, "story[1]")], storyAfter: wt(7, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 780 }, pilot: SOYKA_TANK, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
   map: embankment, start: p(300, 1250), respawn: [p(300, 1250)],
   objective: { type: "eliminate" },
   waves: []
@@ -2662,7 +2664,7 @@ const ambushRidge = desertMap({
 
 const wastesMirage = {
   id: "wastes-8", title: wt(8, "title"), brief: wt(8, "brief"), story: [wt(8, "story[0]"), wt(8, "story[1]")], storyAfter: wt(8, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 780 }, pilot: SOYKA_TANK, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
   map: heatField, start: p(300, 1900), respawn: [p(300, 1900)],
   objective: { type: "eliminate" },
   waves: []
@@ -2767,7 +2769,7 @@ const quarryFall = desertMap({
 
 const wastesLair = {
   id: "wastes-9", title: wt(9, "title"), brief: wt(9, "brief"), story: [wt(9, "story[0]"), wt(9, "story[1]")], storyAfter: wt(9, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 840 }, pilot: SOYKA_TANK, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
   map: quarryDumps, start: p(300, 1900), respawn: [p(300, 1900)],
   objective: { type: "eliminate" },
   waves: []
@@ -2858,7 +2860,7 @@ const barkhanCore = factoryMap({
 
 const wastesFinale = {
   id: "wastes-10", title: wt(10, "title"), brief: wt(10, "brief"), story: [wt(10, "story[0]"), wt(10, "story[1]")], storyAfter: wt(10, "storyAfter"),
-  lives: 4, star3: { type: "time", value: 900 }, pilot: SOYKA_TANK, noBots: true, quadDrops: {},
+  lives: 4, star3: { type: "time", value: 900 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
   map: dryKey, start: p(1300, 1100), respawn: [p(1300, 1100)],
   objective: { type: "survive", duration: 75 },
   waves: []

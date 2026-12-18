@@ -1976,7 +1976,7 @@ function renderPauseLoadout() {
   const box = dom.pauseLoadout;
   const guest = net.inRoom() && !net.isHost();
   const def = game.mission && game.mission.def;
-  const pilot = def && def.pilot && def.pilot.hull; // миссия за другого героя со своим танком (Гайка в «Памяти»)
+  const pilot = def && def.pilot; // миссия за другого героя (Гайка в «Памяти») — танк свой
   const fixed = (def && def.loadout) || {}; // общая пушка/модуль миссии («Крестовик», снежки) — не меняются
   const rows = [];
   const loadoutOf = (actor) => ({ hull: actor.hullId, weapon: actor.weaponId, module: actor.moduleId || "dash" });

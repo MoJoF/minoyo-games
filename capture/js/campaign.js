@@ -424,14 +424,14 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.alarm = Boolean(def.alarm); // тревога на всю сцену: сирена, красный свет, приглушённый свет
   game.factoryHum = Boolean(def.factoryHum); // звуки цеха, пока нет тревоги (сцена с крюками)
 
-  // pilot — миссия за другого героя: его имя и цвет; корпус, пушка и модуль — его, если заданы (Гайка в «Памяти»),
-  // иначе выбранные в меню (Сойка в DLC «Защитница Пустошей»).
+  // pilot — миссия за другого героя (Гайка в «Памяти»): свой танк, имя и цвет вместо выбранных в меню.
+  // squadPalette — цвет игрока и друзей (в DLC «Защитница Пустошей» — как у Сойки)
   // loadout — общая пушка и модуль у всех (снежки: у всех Smoke, модулей нет), корпус — свой
   const pilot = def.pilot;
   const player = createActor({
-    id: "player", name: pilot ? pilot.name : settings.name, isBot: false, team: 0, paletteIndex: pilot ? pilot.palette ?? 0 : 0,
-    hullId: (pilot && pilot.hull) || settings.hull, weaponId: (pilot && pilot.weapon) || loadoutWeapon(def, settings.weapon),
-    moduleId: pilot && pilot.hull ? pilot.module : loadoutModule(def, settings.module), difficulty: settings.difficulty, botIndex: 0
+    id: "player", name: pilot ? pilot.name : settings.name, isBot: false, team: 0, paletteIndex: pilot ? pilot.palette ?? 0 : def.squadPalette ?? 0,
+    hullId: pilot ? pilot.hull : settings.hull, weaponId: pilot ? pilot.weapon : loadoutWeapon(def, settings.weapon),
+    moduleId: pilot ? pilot.module : loadoutModule(def, settings.module), difficulty: settings.difficulty, botIndex: 0
   });
   player.human = true;
   game.player = player;
@@ -439,7 +439,9 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   placeAt(player, def.start.x, def.start.y);
   // «Искра» — позывной игрока в сюжете, ботам его не даём.
   const names = BOT_NAMES.filter((name) => name !== CAST.iskra).sort(() => Math.random() - 0.5);
-  (def.allies || []).forEach((ally, index) => {
+  // companion — герой, который едет с игроком в каждой сцене (Сойка в DLC «Защитница Пустошей»): встаёт рядом со стартом
+  const allies = [...(def.companion ? [{ ...def.companion, x: def.start.x + 80, y: def.start.y + 60 }] : []), ...(def.allies || [])];
+  allies.forEach((ally, index) => {
     const actor = createActor({
       id: "ally-" + index, name: ally.name || names[index], isBot: true, team: 0, paletteIndex: ally.palette ?? 0,
       hullId: ally.hull, weaponId: ally.weapon, moduleId: ally.module, difficulty: "normal", botIndex: index + 1
@@ -449,12 +451,12 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
     if (ally.cloak) actor.cloakAlly = true; // «Чёрные» Колибри: вдали от отряда — в невидимости (js/wastes.js)
   });
   // Напарники из отряда встают рядом с игроком.
-  const friendNames = names.slice((def.allies || []).length);
+  const friendNames = names.slice(allies.length);
   for (let index = 0; index < party.bots; index += 1) {
     const [hullId, weaponId, moduleId] = PARTY_LOADOUTS[index % PARTY_LOADOUTS.length];
     const actor = createActor({
       id: "party-" + index, name: friendNames[index] || TEXT.campaign["startMission.name"](index), isBot: true, team: 0, paletteIndex: 0,
-      hullId, weaponId, moduleId, difficulty: "hard", botIndex: (def.allies || []).length + index + 1
+      hullId, weaponId, moduleId, difficulty: "hard", botIndex: allies.length + index + 1
     });
     actor.party = true;
     game.actors.push(actor);
@@ -488,7 +490,7 @@ const loadoutModule = (def, module) => (def.loadout && "module" in def.loadout ?
 export function spawnRemoteAlly(human, index = 0) {
   const def = game.mission.def;
   const actor = createActor({
-    id: human.local ? "local-" + human.local : "net-" + human.id + (human.sub ? "-" + human.sub : ""), name: human.name, isBot: false, team: 0, paletteIndex: 0,
+    id: human.local ? "local-" + human.local : "net-" + human.id + (human.sub ? "-" + human.sub : ""), name: human.name, isBot: false, team: 0, paletteIndex: def.squadPalette ?? 0,
     hullId: human.hull || "medium", weaponId: loadoutWeapon(def, human.weapon || "smoke"), moduleId: loadoutModule(def, human.module),
     difficulty: game.settings.difficulty, botIndex: 0
   });
