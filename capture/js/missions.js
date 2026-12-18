@@ -1698,9 +1698,9 @@ const anvil = {
 
 // --- DLC «Защитница Пустошей» (IDEAS.md, план W1–W9) ---
 // После «Наковальни» отряд Бора ушёл на север, Сойка осталась в Сухом Ключе одна. Во всех уровнях: играем за Сойку
-// (pilot), ботов отряда нет (noBots) — только игрок и друзья; уровень — несколько коротких сцен (scenes); подбитые
-// враги иногда роняют «Урон ×4» (quadDrops, dropQuad в js/combat.js).
-const SOYKA_TANK = { name: CAST.soyka, hull: "light", weapon: "scatter", module: "dash", palette: 3 };
+// (pilot: имя и цвет Сойки, корпус, пушка и модуль — свои из меню), ботов отряда нет (noBots) — только игрок и друзья;
+// уровень — несколько коротких сцен (scenes); подбитые враги иногда роняют «Урон ×4» (quadDrops, dropQuad в js/combat.js).
+const SOYKA_TANK = { name: CAST.soyka, palette: 3 };
 
 // Сухой Ключ: станция посреди деревни, дорога с запада на восток, на север — дорога к перевалу (по ней уходит
 // отряд). С востока к деревне ведёт проход между скал — оттуда идут машины «Кронверка».
@@ -2081,7 +2081,7 @@ const blackPack = (x, y) => [
   { x: x + 80, y: y + 60, hull: "light", weapon: "scatter", module: "dash", palette: 8, name: TEXT["world:wastes"]["black.1"], cloak: true },
   { x: x - 80, y: y + 60, hull: "light", weapon: "tweens", module: "smoke", palette: 8, name: TEXT["world:wastes"]["black.2"], cloak: true }
 ];
-const SOYKA_CROSS = { ...SOYKA_TANK, weapon: "cross" };
+const SOYKA_CROSS = SOYKA_TANK; // пушка «Крестовик» — у всех через loadout миссии
 
 // ===== 3. «Ночь дронов» =====
 // Ночь в Сухом Ключе: зажечь четыре фонаря → удержать генератор под роем → по пеленгу через каньон → «Матка роя» на мачте
@@ -5996,9 +5996,8 @@ const ALL_WORLDS = [
     id: "wastes",
     title: TEXT["world:wastes"].title,
     // DLC «Защитница Пустошей» (IDEAS.md, план W1–W9): играем за Сойку, без ботов отряда, только с друзьями.
-    // Открывается после победы над «Наковальней». Пока строится — wip (виден с ?unlock=all)
+    // Открывается после победы над «Наковальней».
     dlc: true,
-    wip: true,
     requires: "desert-6",
     relic: { name: TEXT["world:wastes"]["relic.name"], kind: "shard" },
     missions: WASTES_MISSIONS,

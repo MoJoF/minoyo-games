@@ -1975,7 +1975,9 @@ function padFocusPrimary() {
 function renderPauseLoadout() {
   const box = dom.pauseLoadout;
   const guest = net.inRoom() && !net.isHost();
-  const pilot = game.mission && game.mission.def && game.mission.def.pilot; // миссия за другого героя — танк свой
+  const def = game.mission && game.mission.def;
+  const pilot = def && def.pilot && def.pilot.hull; // миссия за другого героя со своим танком (Гайка в «Памяти»)
+  const fixed = (def && def.loadout) || {}; // общая пушка/модуль миссии («Крестовик», снежки) — не меняются
   const rows = [];
   const loadoutOf = (actor) => ({ hull: actor.hullId, weapon: actor.weaponId, module: actor.moduleId || "dash" });
   if (game.player && game.player.kind === "tank" && !pilot) {
@@ -2026,6 +2028,7 @@ function renderPauseLoadout() {
       select.setAttribute("aria-label", labels[key] + " · " + row.name);
       select.replaceChildren(...[...sources[key].options].map((option) => option.cloneNode(true)));
       select.value = row.values[key];
+      select.disabled = (key === "weapon" && Boolean(fixed.weapon)) || (key === "module" && "module" in fixed);
       select.addEventListener("change", () => row.apply({ [key]: select.value }));
       line.append(select);
     }

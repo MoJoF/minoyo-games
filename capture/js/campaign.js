@@ -424,13 +424,14 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.alarm = Boolean(def.alarm); // тревога на всю сцену: сирена, красный свет, приглушённый свет
   game.factoryHum = Boolean(def.factoryHum); // звуки цеха, пока нет тревоги (сцена с крюками)
 
-  // pilot — миссия за другого героя (Гайка в «Памяти»): свой танк, имя и цвет вместо выбранных в меню.
+  // pilot — миссия за другого героя: его имя и цвет; корпус, пушка и модуль — его, если заданы (Гайка в «Памяти»),
+  // иначе выбранные в меню (Сойка в DLC «Защитница Пустошей»).
   // loadout — общая пушка и модуль у всех (снежки: у всех Smoke, модулей нет), корпус — свой
   const pilot = def.pilot;
   const player = createActor({
     id: "player", name: pilot ? pilot.name : settings.name, isBot: false, team: 0, paletteIndex: pilot ? pilot.palette ?? 0 : 0,
-    hullId: pilot ? pilot.hull : settings.hull, weaponId: pilot ? pilot.weapon : loadoutWeapon(def, settings.weapon),
-    moduleId: pilot ? pilot.module : loadoutModule(def, settings.module), difficulty: settings.difficulty, botIndex: 0
+    hullId: (pilot && pilot.hull) || settings.hull, weaponId: (pilot && pilot.weapon) || loadoutWeapon(def, settings.weapon),
+    moduleId: pilot && pilot.hull ? pilot.module : loadoutModule(def, settings.module), difficulty: settings.difficulty, botIndex: 0
   });
   player.human = true;
   game.player = player;
