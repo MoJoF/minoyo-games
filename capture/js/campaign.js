@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeCart, topple, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
+import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeBarricade, placeCart, topple, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -848,6 +848,9 @@ function updateWaves(dt, mission) {
 //          { cart: id } — вагонетка встаёт в начало пути map.carts (G2: «Рудник Глубокий», placeCart в js/combat.js);
 //          { mineCollapse: true } — вход в шахту (map.mine) заваливает (G1); { stopWaves: tag } — волны с этой меткой
 //          больше не приходят;
+//          { alarm: true } — тревога в крепости: колокол бьёт, жаровни на стенах разгораются (T1: «Крепость на холме»,
+//          map.alarm); { barricade: { id, x, y, w, h, health, event } } — завал из брёвен, который можно расстрелять
+//          (T3, placeBarricade в js/combat.js); разбили — событие event;
 //          { pressesOff: group } — прессы карты с этой group застывают наверху (P1: «Цех прессов», stopPresses);
 //          { hermetic: true } — открываются гермоворота карты (map.hermetic; P3: победа «Цеха прессов»);
 //          { shutter: { id, x, y, w, h } } — Кронверк опускает стальной заслон (K2: «Заводоуправление»,
@@ -904,6 +907,17 @@ function runWaveFx(wave, mission) {
         playSound("archFall", mine);
       }
     }
+    // Тревога в крепости (T1): набат, жаровни разгораются по очереди (map.alarm, рисует render.js)
+    if (fx.alarm && game.alarmAt == null) {
+      game.alarmAt = game.elapsed;
+      const bell = game.map.alarm && game.map.alarm.bell;
+      if (bell) {
+        playSound("alarmBell", bell);
+        shakeScreen(3, bell);
+      }
+    }
+    // Завал из брёвен (T3): поперёк моста — разбить или уйти бродом
+    if (fx.barricade) placeBarricade(fx.barricade);
     // Волны с этой меткой (tag) больше не приходят: повторяющиеся — с текущего захода, неначатые — совсем (G1)
     if (fx.stopWaves) {
       for (const other of mission.waves) {

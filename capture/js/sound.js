@@ -629,6 +629,17 @@ const SOUNDS = {
     }
     noise(out, { duration: 2.4, volume: 0.12, filter: "bandpass", from: 500, to: 900, q: 2, attack: 0.3 });
   },
+  // Тревога в крепости (T1): набат — частые удары колокола, медь звенит поверх
+  alarmBell(out) {
+    for (let index = 0; index < 7; index += 1) {
+      const delay = index * 0.62;
+      const volume = 0.2 * (1 - index * 0.08);
+      tone(out, { type: "sine", from: 330, to: 328, duration: 1.1, volume, attack: 0.004, delay });
+      tone(out, { type: "sine", from: 792, to: 788, duration: 0.7, volume: volume * 0.45, attack: 0.004, delay });
+      tone(out, { type: "sine", from: 1056, to: 1050, duration: 0.5, volume: volume * 0.3, attack: 0.004, delay });
+      noise(out, { duration: 0.06, volume: 0.25, filter: "bandpass", from: 2600, q: 3, delay });
+    }
+  },
   // Прессы встали (P1): лязг стопоров и долгое шипение пара
   pressStop(out) {
     for (let index = 0; index < 3; index += 1) {

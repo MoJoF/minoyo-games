@@ -53,6 +53,7 @@ export const game = {
   carts: [], // вагонетки «Рудника» (G2): [{ id из map.carts, at — когда толкнули, crashed }]
   derricks: [], // упавшие буровые вышки (G3): [{ x, y, angle, at }]
   mineCollapsedAt: null, // когда обвалилась шахта (G1)
+  alarmAt: null, // когда в крепости подняли тревогу (T1, «Крепость на холме»)
   fellTrees: [], // поваленные деревья «Обоза» (B1): [{ id из map.fells, at, health, hitAt }] — завал поперёк дороги
   avalanches: [], // лавины «Перевала» (V1): [{ id козырька, at, cx, y0, w0, y2, w2, pile }] — полоса схода и сугроб после
   villagers: [], // жители Сосновки («Обоз», B2): [{ at, x, y — грузовик, menders, wavers — двери [{ x, y }], time }]
@@ -157,6 +158,7 @@ export function resetGameState() {
     carts: [],
     derricks: [],
     mineCollapsedAt: null,
+    alarmAt: null,
     pressesOff: [],
     hermeticAt: null,
     townLights: [],

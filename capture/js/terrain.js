@@ -110,6 +110,17 @@ export function streamAt(x, y) {
   return (game.map.streams || []).some((stream) => nearPath(x, y, stream.path, stream.width / 2));
 }
 
+// Брод через реку (T2, «Крепость на холме»): точка в мелкой воде брода (map.fords)
+export function fordAt(x, y) {
+  return (game.map.fords || []).some((ford) => {
+    const dx = x - ford.x;
+    const dy = y - ford.y;
+    const along = dx * Math.cos(ford.angle) + dy * Math.sin(ford.angle);
+    const across = -dx * Math.sin(ford.angle) + dy * Math.cos(ford.angle);
+    return Math.abs(along) < ford.length / 2 - 20 && Math.abs(across) < ford.span / 2;
+  });
+}
+
 export function surfaceAt(x, y) {
   const value = surfaceValue(x, y);
   return value >= BELT_BASE ? "belt" : value === SURFACE.ice ? "ice" : value === SURFACE.snow ? "snow" : "none";

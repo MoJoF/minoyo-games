@@ -159,9 +159,27 @@ function smoothPath(points, step = 22) {
   return result;
 }
 
-// Река: широкая лента воды. Танки её не переезжают, снаряды перелетают. Переправа — только по мостам.
-// Вода собирается из квадратов вдоль русла; у мостов квадраты пропускаются.
+// Река: широкая лента воды. Танки её не переезжают, снаряды перелетают. Переправа — по мостам и бродам.
+// Вода собирается из квадратов вдоль русла; у мостов и бродов квадраты пропускаются.
+// Брод (fords, T2: «Крепость на холме») — мелкое место поперёк русла: проезжий, рисуется песчаным дном.
 const BRIDGE_SPAN = 150;
+const FORD_SPAN = 130;
+
+// Направление поперёк русла у точки (мост и брод кладутся поперёк)
+function crossAngle(river, point) {
+  let best = Infinity;
+  let angle = 0;
+  for (let index = 1; index < river.path.length; index += 1) {
+    const a = river.path[index - 1];
+    const b = river.path[index];
+    const distance = distanceToSegment(point.x, point.y, a, b);
+    if (distance < best) {
+      best = distance;
+      angle = Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2;
+    }
+  }
+  return angle;
+}
 
 function riverParts(river) {
   const water = [];
@@ -169,20 +187,10 @@ function riverParts(river) {
   const side = river.width * 0.8;
   const span = river.span || BRIDGE_SPAN;
   for (const bridge of river.bridges || []) {
-    // Направление русла у моста — чтобы положить настил поперёк.
-    let best = Infinity;
-    let angle = 0;
-    for (let index = 1; index < river.path.length; index += 1) {
-      const a = river.path[index - 1];
-      const b = river.path[index];
-      const distance = distanceToSegment(bridge.x, bridge.y, a, b);
-      if (distance < best) {
-        best = distance;
-        angle = Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2;
-      }
-    }
-    bridges.push({ x: bridge.x, y: bridge.y, angle, span, length: river.width + 56 });
+    bridges.push({ x: bridge.x, y: bridge.y, angle: crossAngle(river, bridge), span, length: river.width + 56 });
   }
+  const fords = (river.fords || []).map((ford) => ({ x: ford.x, y: ford.y, angle: crossAngle(river, ford), span: FORD_SPAN, length: river.width + 40 }));
+  const crossings = [...bridges, ...fords];
   for (let index = 1; index < river.path.length; index += 1) {
     const a = river.path[index - 1];
     const b = river.path[index];
@@ -190,11 +198,11 @@ function riverParts(river) {
     for (let step = 0; step < steps; step += 1) {
       const x = a.x + (b.x - a.x) * step / steps;
       const y = a.y + (b.y - a.y) * step / steps;
-      if (bridges.some((bridge) => Math.hypot(x - bridge.x, y - bridge.y) < span / 2 + side / 2)) continue;
+      if (crossings.some((crossing) => Math.hypot(x - crossing.x, y - crossing.y) < crossing.span / 2 + side / 2)) continue;
       water.push({ x: x - side / 2, y: y - side / 2, w: side, h: side, kind: "water", low: true });
     }
   }
-  return { water, bridges };
+  return { water, bridges, fords };
 }
 
 // Лес: деревья растут везде, кроме полян (clear), дорог (roads), рек и места вокруг построек.
@@ -265,7 +273,8 @@ export function forestMap(spec) {
   const random = makeRandom(seed);
   const solids = [...walls, ...houses, ...covers, ...rocks, ...logs, ...gates];
   const parts = rivers.map(riverParts);
-  const bridges = parts.flatMap((part) => part.bridges);
+  const bridges = parts.flatMap((part) => [...part.bridges, ...part.fords]);
+  const fords = parts.flatMap((part) => part.fords);
   // Дерево, которое повалят поперёк дороги (B1, «Обоз»): по линии его падения лес не растёт
   // Мелкие ручьи (B3) — проезжие, как дорога: по ним лес не растёт
   const streams = (spec.streams || []).map((stream, index) => ({ ...stream, seed: seed * 13 + index * 3, path: smoothPath(stream.path) }));
@@ -326,7 +335,10 @@ export function forestMap(spec) {
     bridges: parts.flatMap((part) => part.bridges),
     decor,
     ...(spec.fells ? { fells: spec.fells } : {}),
-    ...(streams.length ? { streams } : {})
+    ...(streams.length ? { streams } : {}),
+    ...(fords.length ? { fords } : {}),
+    // Тревога в крепости (T1): колокол и жаровни (render.js, drawAlarm)
+    ...(spec.alarm ? { alarm: spec.alarm } : {})
   };
 }
 
@@ -977,7 +989,9 @@ const fortressWalls = [
   { x: 2600, y: 250, w: 24, h: 350 },
   { x: 2600, y: 800, w: 24, h: 350 },
   { x: 3476, y: 250, w: 24, h: 900 },
-  { x: 2600, y: 1126, w: 350, h: 24 },
+  // Южная стена: у юго-западного угла — калитка (T2), между — ворота
+  { x: 2600, y: 1126, w: 100, h: 24 },
+  { x: 2790, y: 1126, w: 160, h: 24 },
   { x: 3150, y: 1126, w: 350, h: 24 },
   // Цитадель со знаменем, вход снизу.
   { x: 3060, y: 460, w: 300, h: 22 },
@@ -1007,10 +1021,22 @@ const fortress = {
     ],
     roads: [
       { width: 140, kind: "cobble", path: [p(300, 2900), p(900, 2500), p(1400, 1900), p(2000, 1600), p(2400, 1400), p(3050, 1300), p(3050, 1150)] },
-      { width: 120, kind: "track", path: [p(2000, 1600), p(2300, 900), p(2600, 700)] }
+      { width: 120, kind: "track", path: [p(2000, 1600), p(2300, 900), p(2600, 700)] },
+      // Старая тропа (T2): от калитки через лес к броду и к базе — для бегства со знаменем
+      { width: 100, kind: "track", path: [p(2745, 1150), p(2700, 1500), p(2380, 2000), p(2150, 2450), p(1850, 2700), p(1595, 2745), p(1250, 2760), p(850, 2720), p(560, 2830)] }
     ],
-    rivers: [{ width: 130, path: [p(1200, 0), p(1500, 1000), p(1400, 1900), p(1700, 3200)], bridges: [p(1400, 1900)] }],
+    rivers: [{ width: 130, path: [p(1200, 0), p(1500, 1000), p(1400, 1900), p(1595, 2745), p(1700, 3200)], bridges: [p(1400, 1900)], fords: [p(1595, 2745)] }],
     walls: fortressWalls,
+    // Калитка (T2): снаружи не открыть — открывается изнутри, когда знамя взято
+    gates: [{ id: "postern", x: 2700, y: 1126, w: 90, h: 24, on: "flagTaken" }],
+    // Тревога (T1): колокол в цитадели, жаровни на углах стен, у ворот, калитки и входа в цитадель
+    alarm: {
+      bell: p(3115, 515),
+      fires: [
+        p(3150, 709), p(3270, 709), p(3070, 470), p(3350, 470), p(2612, 588), p(2612, 812), p(2938, 1138), p(3162, 1138),
+        p(2688, 1138), p(2802, 1138), p(2612, 262), p(3488, 262), p(3488, 1138), p(2612, 1138)
+      ]
+    },
     houses: [{ x: 1880, y: 1760, w: 100, h: 70 }, { x: 1820, y: 1380, w: 90, h: 80 }],
     covers: [
       { x: 1560, y: 1800, w: 24, h: 60 }, { x: 1560, y: 1980, w: 24, h: 60 }, { x: 2060, y: 1500, w: 60, h: 24 },
@@ -1047,11 +1073,17 @@ const fortress = {
     ] },
     { zone: { x: 2700, y: 1350, r: 250 }, checkpoint: p(2300, 1450), from: CAST.bor, text: TEXT["forest-5"]["waves[4].text"], enemies: [] },
     { zone: { x: 2900, y: 1000, r: 260 }, from: CAST.gaika, text: TEXT["forest-5"]["waves[5].text"], enemies: [] },
-    { on: "flagTaken", from: CAST.ezh, text: TEXT["forest-5"]["waves[6].text"], enemies: [
+    { on: "flagTaken", from: CAST.ezh, text: TEXT["forest-5"]["waves[6].text"], fx: [{ alarm: true }], enemies: [
       e("torcher", 3600, 1600, "hunt"), e("trooper", 3600, 1680, "hunt"), e("trooper", 2300, 150, "hunt"), e("scout", 2380, 180, "hunt")
     ] },
     { on: "flagTaken", delay: 20, text: TEXT["forest-5"]["waves[7].text"], enemies: [e("scout", 2400, 2400, "hunt"), e("scout", 1100, 700, "hunt"), e("trooper", 2450, 2450, "hunt")] },
-    { on: "flagTaken", delay: 40, from: CAST.bor, text: TEXT["forest-5"]["waves[8].text"], enemies: [e("heavy", 1150, 1700, "hunt"), e("trooper", 1150, 2150, "hunt")] }
+    // Калитка открылась (T2): Бор знает старую тропу к броду
+    { on: "flagTaken", delay: 3.5, from: CAST.bor, text: TEXT["forest-5"]["postern.text"], enemies: [] },
+    // Завал на мосту (T3): брёвна поперёк настила — разбить или уйти бродом
+    { on: "flagTaken", delay: 40, from: CAST.bor, text: TEXT["forest-5"]["waves[8].text"],
+      fx: [{ barricade: { id: "bridge", x: 1376, y: 1815, w: 48, h: 170, health: 8, event: "bridgeCleared" } }],
+      enemies: [e("trooper", 1150, 2150, "hunt")] },
+    { on: "bridgeCleared", from: CAST.ezh, text: TEXT["forest-5"]["bridge.cleared"], enemies: [] }
   ]
 };
 

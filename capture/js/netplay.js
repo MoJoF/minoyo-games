@@ -432,6 +432,8 @@ function buildCold() {
     ct: game.carts.map((cart) => [cart.id, round2(game.elapsed - cart.at), cart.crashed ? 1 : 0]),
     dk: game.derricks.map((tower) => [round(tower.x), round(tower.y), round2(tower.angle), round2(game.elapsed - tower.at)]),
     mc: game.mineCollapsedAt == null ? null : round2(game.elapsed - game.mineCollapsedAt),
+    // Тревога в крепости (T1): сколько уже, null — тихо
+    fa: game.alarmAt == null ? null : round2(game.elapsed - game.alarmAt),
     // Поваленные деревья «Обоза» (B1): [id, сколько уже, прочность, сколько с попадания]
     fl: game.fellTrees.map((tree) => [tree.id, round2(game.elapsed - tree.at), tree.health, round2(Math.min(9, game.elapsed - tree.hitAt))]),
     // Заряд глушилки на грузовике (W1); null — грузовика с глушилкой нет
@@ -916,6 +918,8 @@ function applyCold(cold) {
   game.derricks = (cold.dk || []).map(([x, y, angle, ago]) => game.derricks.find((tower) => tower.x === x && tower.y === y) || { x, y, angle, at: game.elapsed - ago });
   if (cold.mc == null) game.mineCollapsedAt = null;
   else if (game.mineCollapsedAt == null) game.mineCollapsedAt = game.elapsed - cold.mc;
+  if (cold.fa == null) game.alarmAt = null;
+  else if (game.alarmAt == null) game.alarmAt = game.elapsed - cold.fa;
   game.pressesOff = cold.po || [];
   if (cold.ha == null) game.hermeticAt = null;
   else if (game.hermeticAt == null) game.hermeticAt = game.elapsed - cold.ha;

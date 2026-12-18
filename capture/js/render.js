@@ -13,7 +13,7 @@ import {
   drawHermetic, drawPresses, drawSlagBlob, drawWorkshop, floorFall, paintConcrete
 } from "./render-factory.js";
 import { PAD_RADIUS } from "./teleports.js";
-import { AVALANCHE_SETTLE, HILL_TOP, OASIS_EDGE, stormHere, streamAt, surfaceAt } from "./terrain.js";
+import { AVALANCHE_SETTLE, HILL_TOP, OASIS_EDGE, fordAt, stormHere, streamAt, surfaceAt } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
 import { drawGbWorld, GB_SHADES } from "./render-gb.js";
 import { drawBigWave, drawFallBackdrop, drawFallPortal, drawHoverRings, drawMixedWalls, drawPipeFall } from "./render-fall.js";
@@ -682,6 +682,7 @@ function buildGround() {
   drawRivers(g, map);
   drawRoads(g, map);
   drawStreams(g, map);
+  drawFords(g, map);
   drawBridges(g, map);
   drawDecor(g, map);
   drawLampPosts(g, map);
@@ -1422,7 +1423,7 @@ function drawWading() {
     const last = wading.last.get(actor);
     wading.last.set(actor, { x: actor.x, y: actor.y });
     if (!last || Math.hypot(actor.x - last.x, actor.y - last.y) < 0.4) continue;
-    if ((wading.next.get(actor) || 0) > now || !streamAt(actor.x, actor.y)) continue;
+    if ((wading.next.get(actor) || 0) > now || !(streamAt(actor.x, actor.y) || fordAt(actor.x, actor.y))) continue;
     wading.next.set(actor, now + 0.12);
     const big = actor.kind === "truck" ? 1.4 : 1;
     wading.ripples.push({ x: actor.x, y: actor.y, at: now, size: (actor.radius || 18) * big, seed: Math.random() * 6 });
@@ -1449,6 +1450,50 @@ function drawWading() {
 }
 
 // Мост: настил из досок поперёк реки и перила по краям.
+// Брод (T2, «Крепость на холме»): мелкое место поперёк реки — песчаное дно, светлая вода, галька, буруны по краям,
+// где брод обрывается в глубину. Поверх дороги: колея тропы уходит под воду
+function drawFords(g, map) {
+  if (!map.fords) return;
+  for (const ford of map.fords) {
+    const half = ford.length / 2;
+    const side = ford.span / 2;
+    const random = seededRandom(ford.x * 0.013 + ford.y * 0.007);
+    g.save();
+    g.translate(ford.x, ford.y);
+    g.rotate(ford.angle);
+    g.fillStyle = "rgba(160,140,96,.82)";
+    g.beginPath();
+    g.ellipse(0, 0, half + 4, side, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "rgba(96,176,210,.5)";
+    g.beginPath();
+    g.ellipse(0, 0, half - 8, side - 12, 0, 0, Math.PI * 2);
+    g.fill();
+    for (let index = 0; index < 46; index += 1) {
+      const x = (random() * 2 - 1) * half;
+      const y = (random() * 2 - 1) * side;
+      const size = 3 + random() * 6;
+      const tilt = random() * 3;
+      const tone = random();
+      if ((x / half) ** 2 + (y / side) ** 2 > 0.8) continue;
+      blob(g, x, y, size, size * 0.6, tilt, tone < 0.5 ? "rgba(204,210,198,.62)" : "rgba(118,128,122,.55)");
+    }
+    g.strokeStyle = "rgba(235,248,255,.65)";
+    g.lineWidth = 2.5;
+    g.lineCap = "round";
+    for (const edge of [-1, 1]) {
+      for (let index = 0; index < 5; index += 1) {
+        const x = -half * 0.72 + index * half * 0.36;
+        g.beginPath();
+        g.moveTo(x - 11, edge * (side - 8));
+        g.quadraticCurveTo(x, edge * (side - 1), x + 11, edge * (side - 8));
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+}
+
 function drawBridges(g, map) {
   if (!map.bridges) return;
   for (const bridge of map.bridges) {
@@ -2786,6 +2831,78 @@ function drawMine(mine) {
   }
 }
 // Буровая вышка (G3): решётчатая ферма валится набок за 0.8 с и лежит; пыль при ударе
+// Тревога в крепости (T1, «Крепость на холме»): колокол на перекладине в цитадели и жаровни на стенах. До кражи
+// знамени жаровни холодные; потом колокол раскачивается и бьёт, жаровни разгораются по очереди — от колокола к стенам.
+// game.alarmAt — у гостя из снимка (al)
+const ALARM_RING = 4.4;
+function drawAlarm(alarm) {
+  const age = game.alarmAt == null ? -1 : game.elapsed - game.alarmAt;
+  const time = game.elapsed;
+  const { bell } = alarm;
+  alarm.fires.forEach((fire, index) => {
+    if (!onView(fire.x, fire.y, 90)) return;
+    const lit = age >= 0 && age > 0.4 + Math.hypot(fire.x - bell.x, fire.y - bell.y) / 700;
+    if (lit) softGlow(fire.x, fire.y - 4, 50 * (1 + 0.12 * Math.sin(time * 11 + index * 2.3)), "#ff9a3c");
+    toonCircle(fire.x, fire.y, 10, "#3d3a36", 2.5);
+    ctx.fillStyle = lit ? "#5a2a14" : "#24201c";
+    ctx.beginPath();
+    ctx.arc(fire.x, fire.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    if (!lit) return;
+    for (let flame = 0; flame < 3; flame += 1) {
+      const seed = index * 1.3 + flame * 2.1;
+      const fx = fire.x + (flame - 1) * 4;
+      const height = 15 * (1 + 0.35 * Math.sin(time * 12 + seed * 4));
+      ctx.fillStyle = flame === 1 ? "#ffd15f" : "#ff7a3c";
+      ctx.beginPath();
+      ctx.moveTo(fx - 4, fire.y);
+      ctx.quadraticCurveTo(fx - 3, fire.y - height * 0.6, fx + Math.sin(time * 8 + seed) * 2.5, fire.y - height);
+      ctx.quadraticCurveTo(fx + 3, fire.y - height * 0.6, fx + 4, fire.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  });
+  if (!onView(bell.x, bell.y, 90)) return;
+  const ringing = age >= 0 && age < ALARM_RING;
+  // Звон расходится кольцами — с каждым ударом
+  if (ringing) {
+    const stroke = (age % 0.62) / 0.62;
+    ctx.strokeStyle = "rgba(255,226,150," + (0.7 * (1 - stroke)).toFixed(3) + ")";
+    ctx.lineWidth = 3;
+    for (const ring of [0, 0.35]) {
+      ctx.beginPath();
+      ctx.arc(bell.x, bell.y, 16 + (stroke + ring) * 46, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  // Перекладина на двух столбах
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.fillRect(bell.x - 26, bell.y - 18, 56, 10);
+  toonRect(bell.x - 30, bell.y - 24, 60, 9, 3, "#7a5230", 2.5);
+  toonCircle(bell.x - 26, bell.y - 20, 6, "#5e3e22", 2.5);
+  toonCircle(bell.x + 26, bell.y - 20, 6, "#5e3e22", 2.5);
+  // Колокол качается, пока бьёт
+  const swing = ringing ? Math.sin(age * Math.PI / 0.31) * 0.55 * (1 - age / ALARM_RING) : 0;
+  ctx.save();
+  ctx.translate(bell.x, bell.y - 18);
+  ctx.rotate(swing);
+  ctx.beginPath();
+  ctx.moveTo(-7, 4);
+  ctx.quadraticCurveTo(-8, 18, -15, 24);
+  ctx.lineTo(15, 24);
+  ctx.quadraticCurveTo(8, 18, 7, 4);
+  ctx.closePath();
+  ctx.fillStyle = "#c9953a";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,240,190,.55)";
+  ctx.fillRect(-5, 7, 3, 13);
+  toonCircle(0, 26, 3.5, "#6b4a22", 1.5);
+  ctx.restore();
+}
+
 function drawDerricks() {
   for (const tower of game.derricks) {
     const age = game.elapsed - tower.at;
@@ -3131,7 +3248,7 @@ function drawWalls(camera) {
       continue;
     }
     if (obstacle.kind === "barricade") {
-      drawBarricade(obstacle);
+      drawBreakable(obstacle, drawBarricade);
       continue;
     }
     if (obstacle.kind === "fireworks") {
@@ -7868,10 +7985,11 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.map.fells) drawFells(camera, "ground");
   if (game.map.hermetic) drawHermetic(ctx, game.map.hermetic, game.hermeticAt, game.elapsed);
   if (game.map.mine) drawMine(game.map.mine);
+  if (game.map.alarm) drawAlarm(game.map.alarm);
   if (game.derricks.length) drawDerricks();
   if (game.map.carts) drawCarts();
   if (game.villagers.length) drawVillagers();
-  if (game.map.streams) drawWading();
+  if (game.map.streams || game.map.fords) drawWading();
   if (game.map.fall) drawMixedWalls(ctx, game.obstacles, camera, factoryClock());
   if ((game.map.ledges || game.map.lifts) && (game.map.side || game.map.sideSpans)) drawSideLedges(ctx, game.map, factoryClock(), camera);
   if (game.map.fall) {

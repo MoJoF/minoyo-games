@@ -29,7 +29,8 @@ const BREAK_COLORS = {
   barrel: ["#d9503f", "#4a2a20"],
   logPile: ["#c48a52", "#6a4424"],
   fireworks: ["#e0453a", "#ffd15f"],
-  rubble: ["#d9a86a", "#8a5a36"]
+  rubble: ["#d9a86a", "#8a5a36"],
+  barricade: ["#c48a52", "#6a4424"]
 };
 
 // --- Движение и прицел по «пульту» (controls): одинаково для игрока, ботов и будущих сетевых игроков ---
@@ -632,6 +633,8 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     if (obstacle.roll) rollLogs(obstacle, attacker);
     // Снежный козырёк (V1, «Перевал») — сходит лавиной
     if (obstacle.avalanche) startAvalanche(obstacle, attacker);
+    // Завал (T3) разбит — событие миссии
+    if (obstacle.event && game.mission) game.mission.events.add(obstacle.event);
   } else if (!quiet) {
     playSound("coverHit", { x, y });
   }
@@ -900,6 +903,23 @@ export function dropArch(id) {
   shakeScreen(12, { x: arch.x1 + dx / 2, y: arch.y1 + dy / 2 });
   playSound("archFall", { x: arch.x1 + dx / 2, y: arch.y1 + dy / 2 });
   if (game.mission) game.mission.events.add("arch");
+}
+
+// Завал из брёвен (UPDATE.md, T3, «Крепость на холме»): враг бросает брёвна поперёк моста (действие волны barricade).
+// Временное препятствие barricade (у гостя — из снимка lj), ломается за health попаданий; разбили — событие event.
+// Кто стоял на месте завала — выталкивает в сторону
+export function placeBarricade({ id, x, y, w, h, health = 8, event }) {
+  const jam = { kind: "barricade", temp: true, id: "barricade-" + id, x, y, w, h, dx: 0, dy: 0, rolledAt: game.elapsed, until: Infinity,
+    destructible: true, health, maxHealth: health, event };
+  clearStrip(jam, w >= h, 0, null, null);
+  game.obstacles.push(jam);
+  game.obstacleVersion += 1;
+  const long = w >= h;
+  for (let index = 0; index <= 3; index += 1) {
+    sparks(long ? x + w * index / 3 : x + w / 2, long ? y + h / 2 : y + h * index / 3, "#8a5a2e", 10, 220);
+  }
+  shakeScreen(5, { x: x + w / 2, y: y + h / 2 });
+  playSound("logRoll", { x: x + w / 2, y: y + h / 2 });
 }
 
 // Таран с разгона врезался в заслон — заслон смят (обломки — искры), событие миссии shutterBroken
