@@ -5,7 +5,7 @@ import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_HUMANS, couchHumans } from "./couch.js";
-import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeBarricade, placeCart, topple, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
+import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeBarricade, placeCart, plowTrees, topple, DOME, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
@@ -683,6 +683,8 @@ function spawnEnemy(spec) {
     actor.noRegen = true;
     actor.controller = bossController;
     actor.bossState = { mode: "advance", timer: 3, shots: 0, shotTimer: 0, chargeX: 1, chargeY: 0, hit: new Set(), summoned: [], cycle: 0 };
+    // Пробуждение (L1): Дредноут стоит в лесу у логова (spec.emerge), ревёт мотором и выезжает на x, y, ломая деревья
+    if (spec.emerge) Object.assign(actor.bossState, { mode: "emerge", timer: 1.1, emergeTo: { x: spec.x, y: spec.y }, still: 0 });
     game.boss = actor;
   }
   actor.invulnerable = 0.4;
@@ -691,6 +693,11 @@ function spawnEnemy(spec) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
+  } else if (type.boss && spec.emerge) {
+    const angle = Math.atan2(spec.y - spec.emerge.y, spec.x - spec.emerge.x);
+    Object.assign(actor, { x: spec.emerge.x, y: spec.emerge.y, renderX: spec.emerge.x, renderY: spec.emerge.y, aimX: Math.cos(angle), aimY: Math.sin(angle), hullAngle: angle, hullTarget: angle });
+    shakeScreen(7, spec.emerge);
+    playSound("bossWake", spec.emerge);
   } else {
     placeAt(actor, spec.x, spec.y);
   }
@@ -841,6 +848,7 @@ function updateWaves(dt, mission) {
 //          { aurora: { time, calm } } — северное сияние time секунд (I3); calm — столько секунд новые волны ждут;
 //          { lights: { x, y, r, garlands } } — в погашенном городе (map.darkTown) загораются фонари и окна волной от
 //          x, y в радиусе r (без r — везде); garlands — и гирлянды (S1–S2: «Сочельник»);
+//          { dome: true } — купол станции (стена карты kind "dome") раскрывается, из него поднимается «Метель» (L2);
 //          { fell: id } — враг валит дерево карты (map.fells) поперёк дороги (B1: «Обоз», fellTree в js/combat.js);
 //          грузовик перед завалом стоит, пока его не разобьют (событие fellCleared);
 //          { villagers: { menders, wavers, time, heal } } — из дверей menders жители бегут к грузовику и латают его
@@ -898,6 +906,12 @@ function runWaveFx(wave, mission) {
     if (fx.arch) dropArch(fx.arch);
     // Дерево поперёк дороги (B1, «Обоз»): враг валит дерево карты (map.fells) — завал, грузовик ждёт
     if (fx.fell) fellTree(fx.fell);
+    // Купол станции раскрывается (L2, «Метель»): лепестки расходятся, из шахты поднимается матка
+    if (fx.dome && game.domeOpenAt == null) {
+      game.domeOpenAt = game.elapsed;
+      const dome = game.obstacles.find((obstacle) => obstacle.kind === "dome");
+      if (dome) playSound("domeOpen", { x: dome.x + dome.w / 2, y: dome.y + dome.h / 2 });
+    }
     // Прессы встали (P1, «Цех прессов»): плиты группы застывают наверху — тягач едет без ожидания
     if (fx.pressesOff) stopPresses(fx.pressesOff);
     // Вагонетка встаёт на рельсы (G2): map.carts
@@ -3133,7 +3147,7 @@ const OBJECTIVES = {
         const hunt = boss.hunt;
         return [
           { text: boss.name + " " + Math.ceil(boss.health) + "/" + Math.ceil(boss.maxHealth), color: PALETTE[1].color },
-          { text: hunt.running ? TEXT.campaign["chips.chips[1].text#7"] : TEXT.campaign["chips.chips[1].text#8"](hunt.hideout, spec.routes.length), color: "#fff6c8" }
+          { text: hunt.running ? TEXT.campaign["chips.chips[1].text#7"] : TEXT.campaign["chips.chips[1].text#8"](Math.min(hunt.hideout, spec.routes.length - 1), spec.routes.length), color: "#fff6c8" }
         ];
       },
       markers() {
@@ -3144,13 +3158,20 @@ const OBJECTIVES = {
 
   // Собрать вещи по всей карте (мешки с подарками). Каждая взятая — событие "gift:N" для волн.
   gather(spec, mission) {
-    const items = spec.items.map((spot) => ({ x: spot.x, y: spot.y, taken: false }));
+    const items = spec.items.map((spot, index) => ({ x: spot.x, y: spot.y, taken: false, cat: index === spec.catItem }));
     let taken = 0;
+    let catHop = 3;
     return {
       update() {
         if (this.done || mission.ending) return;
         for (const item of items) {
           if (item.taken) continue;
+          // Кот в мешке (L4): время от времени мешок пищит и подпрыгивает (game.catHopAt, снимок ch)
+          if (item.cat && mission.time >= catHop) {
+            catHop = mission.time + 3.5 + Math.random() * 3.5;
+            game.catHopAt = game.elapsed;
+            playSound("catSqueak", item);
+          }
           const finder = game.actors.find((actor) => actor.alive && actor.team === 0 && actor.kind === "tank" &&
             Math.hypot(actor.x - item.x, actor.y - item.y) < 75);
           if (!finder) continue;
@@ -3159,6 +3180,14 @@ const OBJECTIVES = {
           mission.events.add("gift:" + taken);
           pickupBurst(item.x, item.y, "#ffd15f");
           playSound("score", item);
+          // Кот выскакивает и удирает прочь от танка (game.catRun, снимок cr)
+          if (item.cat) {
+            const away = Math.atan2(item.y - finder.y, item.x - finder.x) + (Math.random() - 0.5) * 0.8;
+            game.catRun = { x: item.x, y: item.y, tx: item.x + Math.cos(away) * 320, ty: item.y + Math.sin(away) * 320, at: game.elapsed };
+            floatText(item.x, item.y - 40, TEXT["xmas-3"]["cat.meow"], "#ffffff");
+            playSound("catMeow", item);
+            say({ from: CAST.tikhon, text: TEXT["xmas-3"]["cat.text"] });
+          }
           if (taken < items.length) announce(TEXT.campaign["update.update#18"](spec.label || TEXT.campaign["update.update#22"], taken, items.length));
         }
         if (taken === items.length) {
@@ -3167,7 +3196,7 @@ const OBJECTIVES = {
         }
       },
       items() {
-        return items.filter((item) => !item.taken).map((item) => [spec.item || "giftSack", Math.round(item.x), Math.round(item.y)]);
+        return items.filter((item) => !item.taken).map((item) => [item.cat ? "catSack" : spec.item || "giftSack", Math.round(item.x), Math.round(item.y)]);
       },
       chips() {
         return [{ text: (spec.label || TEXT.campaign["chips.chips[0].text#9"]) + ": " + taken + "/" + items.length, color: "#ffd15f" }];
@@ -3431,6 +3460,33 @@ function bossController(boss, dt) {
   controls.moveY = 0;
   if (!boss.alive) return;
   const state = boss.bossState;
+  // Выезд из логова (L1): сначала мотор ревёт на месте, потом машина едет на свою точку и валит лес перед собой.
+  // Не стреляет и не таранит, пока не выехала (застряла — сразу в бой)
+  if (state.mode === "emerge") {
+    const goal = state.emergeTo;
+    const dx = goal.x - boss.x;
+    const dy = goal.y - boss.y;
+    const distance = Math.hypot(dx, dy);
+    controls.aimX = goal.x + dx;
+    controls.aimY = goal.y + dy;
+    state.timer -= dt;
+    if (state.timer > 0) {
+      if (Math.random() < dt * 6) shakeScreen(2, boss);
+      return;
+    }
+    const beforeX = boss.x;
+    const beforeY = boss.y;
+    if (distance > 8) {
+      plowTrees(boss, dx / distance, dy / distance, 44);
+      moveBody(boss, dx, dy, Math.min(distance, 150 * dt));
+    }
+    state.still = Math.hypot(boss.x - beforeX, boss.y - beforeY) < 0.5 ? state.still + dt : 0;
+    if (distance <= 8 || state.still > 1) {
+      state.mode = "advance";
+      state.timer = 1.5;
+    }
+    return;
+  }
   const target = bossTarget(boss);
   const enraged = boss.health <= boss.maxHealth / 2;
 
@@ -3546,6 +3602,8 @@ function bossController(boss, dt) {
   } else if (state.mode === "charge") {
     const beforeX = boss.x;
     const beforeY = boss.y;
+    // Таран валит деревья на пути (L1): арена у логова понемногу редеет
+    plowTrees(boss, state.chargeX, state.chargeY, 10);
     moveBody(boss, state.chargeX, state.chargeY, (enraged ? 640 : 560) * dt);
     // След из мин за тараном: ехать за ним по пятам опасно
     state.mineTimer -= dt;
@@ -4014,6 +4072,8 @@ function queenController(queen, dt) {
       announce(TEXT.campaign["queenController.2"]);
     }
   }
+  // Купол раскрывается (L2): пока «Метель» поднимается из шахты, она висит над ней и ничего не делает
+  if (game.domeOpenAt != null && game.elapsed - game.domeOpenAt < DOME.rise[1]) return;
   const target = bossTarget(queen);
   if (!target) return;
   // Кружит вокруг цели на расстоянии ~400, медленнее в ярости не становится — наоборот, быстрее
@@ -4304,10 +4364,21 @@ function commanderController(boss, dt) {
       const last = hunt.hideout === spec.routes.length - 1;
       announce(last ? TEXT.campaign["commanderController.1"](boss.name) : TEXT.campaign["commanderController.2"](boss.name));
       playSound("flagTake", boss);
+      // Вертолёт раскручивает винты (L3): командир едет к нему
+      const heli = game.map.helicopter;
+      if (last && heli) {
+        game.heliSpin = Math.max(game.heliSpin, 0.6);
+        playSound("heliSpool", heli);
+      }
     }
     return;
   }
   // Удирает: едет по точкам маршрута и отстреливается от ближайшего
+  const heli = game.map.helicopter;
+  if (heli && hunt.hideout === spec.routes.length - 1 && game.heliSpin < 1 && Math.hypot(heli.x - boss.x, heli.y - boss.y) < 650) {
+    game.heliSpin = 1;
+    playSound("heliSpool", heli);
+  }
   const point = hunt.path[hunt.step];
   const dx = point.x - boss.x;
   const dy = point.y - boss.y;
@@ -4322,7 +4393,15 @@ function commanderController(boss, dt) {
       boss.order = { type: "guard", post: { x: boss.x, y: boss.y }, radius: 380 };
       game.mission.events.add("hideout:" + hunt.hideout);
       if (hunt.hideout >= spec.routes.length) {
-        failMission(TEXT.campaign["commanderController.3"](boss.name));
+        // Сел в вертолёт — тот улетает (L3)
+        // (одноразовый — иначе его, «живого», вернули бы на место возрождения); итоги — когда вертолёт улетел
+        if (heli) {
+          boss.disposable = true;
+          boss.alive = false;
+          game.heliGoneAt = game.elapsed;
+          playSound("heliTakeoff", heli);
+        }
+        failMission(TEXT.campaign["commanderController.3"](boss.name), heli ? 4.2 : END_DELAY);
       } else {
         announce(TEXT.campaign["commanderController.4"](boss.name));
       }
@@ -4552,10 +4631,10 @@ function completeMission(reason = TEXT.campaign["completeMission.1"]) {
   if (reason) announce(reason);
 }
 
-function failMission(reason) {
+function failMission(reason, delay = END_DELAY) {
   const mission = game.mission;
   if (mission.ending || mission.transition) return;
-  mission.ending = { success: false, reason, timer: END_DELAY };
+  mission.ending = { success: false, reason, timer: delay };
   announce(reason);
 }
 

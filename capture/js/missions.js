@@ -545,7 +545,11 @@ export function winterMap(spec, themeExtra = null) {
     bridges: [],
     decor,
     // Фонари станции (A2, «Антенны «Полюса»»): гаснут вместе со своей антенной (render.js, drawBeacons)
-    ...(spec.beacons ? { beacons: spec.beacons } : {})
+    ...(spec.beacons ? { beacons: spec.beacons } : {}),
+    // Вертолёт на площадке (L3, «Охота на «Северянина»»; render.js, drawHelicopter)
+    ...(spec.helicopter ? { helicopter: spec.helicopter } : {}),
+    // Детские горки (L4, «Украденные подарки»; terrain.js, slideFactor)
+    ...(spec.slides ? { slides: spec.slides } : {})
   };
 }
 
@@ -1144,8 +1148,10 @@ const dreadnought = {
       e("torcher", 600, 1500, "hunt"), e("scout", 660, 1540, "hunt"), e("trooper", 2500, 2100, "hunt")
     ] },
     { zone: { x: 1600, y: 1650, r: 200 }, checkpoint: p(1600, 1650), from: CAST.bor, text: TEXT["forest-6"]["waves[3].text"], enemies: [] },
-    { zone: { x: 1850, y: 1300, r: 260 }, text: TEXT["forest-6"]["waves[4].text"], enemies: [{ type: "boss", x: 2300, y: 700 }] },
-    { zone: { x: 1850, y: 1300, r: 260 }, delay: 4, from: CAST.bor, text: TEXT["forest-6"]["waves[5].text"], enemies: [] }
+    // Пробуждение (L1): камера на логово, Дредноут ревёт в лесу и выезжает на поляну, ломая деревья
+    { zone: { x: 1850, y: 1300, r: 260 }, text: TEXT["forest-6"]["waves[4].text"], fx: [{ look: { x: 2450, y: 430, r: 340, time: 5 } }],
+      enemies: [{ type: "boss", x: 2300, y: 700, emerge: { x: 2660, y: 150 } }] },
+    { zone: { x: 1850, y: 1300, r: 260 }, delay: 5.5, from: CAST.bor, text: TEXT["forest-6"]["waves[5].text"], enemies: [] }
   ]
 };
 
@@ -1901,7 +1907,9 @@ const northman = {
       { x: 2850, y: 700, w: 60, h: 24 }, { x: 3500, y: 2400, w: 60, h: 24 }, { x: 1600, y: 2150, w: 60, h: 24 }
     ],
     rocks: [{ x: 1179, y: 2129, w: 80, h: 70 }, { x: 2730, y: 1100, w: 80, h: 80 }, { x: 3920, y: 1500, w: 80, h: 80 }],
-    pickups: [p(800, 600), p(2300, 1700), p(3000, 600), p(3200, 1500)]
+    pickups: [p(800, 600), p(2300, 1700), p(3000, 600), p(3200, 1500)],
+    // Вертолёт «Северянина» на площадке у конца пути (L3): винты крутятся, к концу охоты — всё быстрее
+    helicopter: { x: 3600, y: 2500, angle: -2.4 }
   }),
   start: p(400, 2600),
   respawn: [p(400, 2600)],
@@ -2037,7 +2045,9 @@ const blizzard = {
       { width: 240, path: [p(0, 250), p(900, 300), p(1400, 200)] },
       { width: 240, path: [p(2000, 200), p(2500, 300), p(3400, 250)] }
     ],
-    houses: [{ x: 900, y: 1500, w: 100, h: 70 }, { x: 2400, y: 1500, w: 100, h: 70 }, { x: 1650, y: 520, w: 100, h: 80 }],
+    houses: [{ x: 900, y: 1500, w: 100, h: 70 }, { x: 2400, y: 1500, w: 100, h: 70 }],
+    // Главный купол станции (L2): из него поднимается «Метель»
+    walls: [{ kind: "dome", x: 1580, y: 590, w: 240, h: 240 }],
     covers: [
       { x: 1300, y: 1700, w: 60, h: 24 }, { x: 2050, y: 1700, w: 60, h: 24 }, { x: 1100, y: 1000, w: 24, h: 60 },
       { x: 2280, y: 1000, w: 24, h: 60 }, { x: 1700, y: 1650, w: 60, h: 24 }, { x: 700, y: 1300, w: 24, h: 60 },
@@ -2056,9 +2066,11 @@ const blizzard = {
   ],
   waves: [
     { at: 0, enemies: [e("trooper", 1600, 2100, "guard", 400), e("scout", 1800, 2050, "guard", 400), e("drone", 1700, 1600)] },
-    { zone: { x: 1700, y: 2000, r: 260 }, checkpoint: p(1700, 2200), from: CAST.gaika, text: TEXT["winter-6"]["waves[1].text"], enemies: [] },
-    { zone: { x: 1700, y: 1800, r: 300 }, text: TEXT["winter-6"]["waves[2].text"], enemies: [{ type: "queen", x: 1700, y: 700 }] },
-    { zone: { x: 1700, y: 1800, r: 300 }, delay: 5, from: CAST.gaika, text: TEXT["winter-6"]["waves[3].text"], enemies: [] }
+    // Купол раскрывается (L2): камера на купол, лепестки расходятся, через DOME.rise[0] с из шахты поднимается матка
+    { zone: { x: 1700, y: 2000, r: 260 }, checkpoint: p(1700, 2200), from: CAST.gaika, text: TEXT["winter-6"]["waves[1].text"], emit: "domeOpen",
+      fx: [{ dome: true }, { look: { x: 1700, y: 710, r: 320, time: 4.8 } }], enemies: [] },
+    { on: "domeOpen", delay: 1.4, text: TEXT["winter-6"]["waves[2].text"], enemies: [{ type: "queen", x: 1700, y: 710 }] },
+    { on: "domeOpen", delay: 6, from: CAST.gaika, text: TEXT["winter-6"]["waves[3].text"], enemies: [] }
   ]
 };
 
@@ -2832,8 +2844,11 @@ const stolenGifts = {
   map: festiveMap({
     id: "xmas-3", label: TEXT["xmas-3"]["map.label"], width: 4000, height: 3000, seed: 317, density: 0.36,
     clear: [
-      { x: 2000, y: 2800, r: 240 }, { x: 2000, y: 1500, r: 320 }, { x: 3400, y: 400, r: 220 }, { x: 300, y: 300, r: 220 }, { x: 3700, y: 2750, r: 220 }
+      { x: 2000, y: 2800, r: 240 }, { x: 2000, y: 1500, r: 320 }, { x: 3400, y: 400, r: 220 }, { x: 300, y: 300, r: 220 }, { x: 3700, y: 2750, r: 220 },
+      { x: 1560, y: 2200, r: 200 }
     ],
+    // Детская горка во дворе (L4): вниз по ней танк едет быстрее (terrain.js, slideFactor)
+    slides: [{ from: p(1730, 2165), to: p(1420, 2215), width: 96 }],
     roads: [
       { width: 130, path: [p(2000, 3000), p(2050, 2200), p(2000, 1500), p(1950, 800), p(2000, 0)] },
       { width: 130, path: [p(0, 1500), p(900, 1480), p(2000, 1500), p(3000, 1520), p(4000, 1500)] },
@@ -2864,7 +2879,9 @@ const stolenGifts = {
   allies: [{ x: 2100, y: 2850, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
   objective: {
     type: "gather", label: TEXT["xmas-3"]["objective.label"], item: "giftSack", victory: TEXT["xmas-3"]["objective.victory"],
-    items: [p(600, 700), p(1350, 1250), p(3000, 700), p(3550, 1250), p(600, 2300), p(1350, 2250), p(3100, 1900), p(3500, 2600)]
+    items: [p(600, 700), p(1350, 1250), p(3000, 700), p(3550, 1250), p(600, 2300), p(1350, 2250), p(3100, 1900), p(3500, 2600)],
+    // В этом мешке кот (L4): мешок иногда пищит и подпрыгивает, а когда его берут — кот выскакивает и удирает
+    catItem: 5
   },
   messages: [
     { at: 0.6, text: TEXT["xmas-3"]["messages[0].text"] },
@@ -2883,7 +2900,9 @@ const stolenGifts = {
     { on: "gift:7", from: CAST.tikhon, text: TEXT["xmas-3"]["waves[4].text"], enemies: [
       e("heavy", 100, 1500, "hunt"), e("ricochet", 150, 1400, "hunt"), e("mortar", 2000, 300, "guard", 600), e("drone", 2000, 100)
     ] },
-    { at: 50, every: 50, limit: 4, text: TEXT["xmas-3"]["waves[5].text"], enemies: [e("drone", 2000, 100), e("drone", 3900, 1500)] }
+    { at: 50, every: 50, limit: 4, text: TEXT["xmas-3"]["waves[5].text"], enemies: [e("drone", 2000, 100), e("drone", 3900, 1500)] },
+    // Горка (L4): Тихон подсказывает, когда отряд рядом с ней
+    { zone: { x: 1650, y: 2180, r: 220 }, from: CAST.tikhon, text: TEXT["xmas-3"]["slide.text"], enemies: [] }
   ]
 };
 

@@ -1115,11 +1115,42 @@ function updateCarts() {
   }
 }
 
+// Дредноут валит лес (L1, «Лесной Дредноут»): деревья вплотную к машине по ходу движения ложатся — пень и
+// листва на месте (leaveDebris, гостю — снимок bx), ствол падает от машины, чуть в сторону (topple, вид "tree").
+// Зовёт bossController: при выезде из логова и на таране
+export function plowTrees(actor, dirX, dirY, reach = 16) {
+  let felled = 0;
+  for (const obstacle of [...game.obstacles]) {
+    if (obstacle.kind !== "tree" || !obstacle.breakable) continue;
+    const nearX = Math.max(obstacle.x, Math.min(actor.x, obstacle.x + obstacle.w));
+    const nearY = Math.max(obstacle.y, Math.min(actor.y, obstacle.y + obstacle.h));
+    if (Math.hypot(nearX - actor.x, nearY - actor.y) > actor.radius + reach) continue;
+    const cx = obstacle.x + obstacle.w / 2;
+    const cy = obstacle.y + obstacle.h / 2;
+    // Впереди машины — не валим то, что осталось сзади или сбоку
+    if ((cx - actor.x) * dirX + (cy - actor.y) * dirY < -obstacle.w / 2) continue;
+    removeObstacle(obstacle);
+    leaveDebris(obstacle);
+    const side = (cx - actor.x) * -dirY + (cy - actor.y) * dirX;
+    topple(cx, cy, Math.atan2(dirY, dirX) + (side < 0 ? -0.7 : 0.7), "tree");
+    sparks(cx, cy, BREAK_COLORS.tree[0], 12, 220);
+    sparks(cx, cy, BREAK_COLORS.tree[1], 6, 160);
+    felled += 1;
+  }
+  if (felled) shakeScreen(4, actor);
+  return felled;
+}
+
+// Купол станции (L2, «Метель»): лепестки расходятся за open с, «Метель» поднимается из шахты между rise[0] и
+// rise[1] с от начала (game.domeOpenAt; рисует render.js, гостю — снимок dm)
+export const DOME = { open: 2.4, rise: [1.4, 3.8] };
+
 // Буровая вышка валится (G3, «Рудник Глубокий»): game.derricks [{ x, y, angle, at }] — ферма ложится набок
 // (рисует render.js, гостю — снимок dk). Зовёт campaign.js, когда буровая взорвана
 export function topple(x, y, angle, kind = "drill") {
   game.derricks.push({ x, y, angle, at: game.elapsed, kind });
-  playSound("treeFall", { x, y });
+  // Лес валится пачкой (L1) — один треск на несколько деревьев сразу
+  if (kind !== "tree" || game.derricks.filter((tower) => tower.kind === "tree" && game.elapsed - tower.at < 0.3).length <= 1) playSound("treeFall", { x, y });
   if (kind === "mast") playSound("teslaZap", { x, y });
 }
 

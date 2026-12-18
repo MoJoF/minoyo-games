@@ -682,6 +682,50 @@ const SOUNDS = {
     noise(out, { duration: 3, volume: 0.2, filter: "lowpass", from: 400, to: 200, attack: 0.3, delay: 1.7 });
     noise(out, { duration: 0.4, volume: 0.4, filter: "lowpass", from: 700, to: 80, delay: 4.6 });
   },
+  // Дредноут просыпается (L1): низкий рёв мотора нарастает, лязг гусениц
+  bossWake(out) {
+    tone(out, { type: "sawtooth", from: 38, to: 70, duration: 1.6, volume: 0.22, attack: 0.5 });
+    tone(out, { type: "square", from: 55, to: 95, duration: 1.2, volume: 0.08, attack: 0.4, delay: 0.3 });
+    noise(out, { duration: 1.8, volume: 0.25, filter: "lowpass", from: 250, to: 600, attack: 0.6 });
+    for (let index = 0; index < 6; index += 1) {
+      noise(out, { duration: 0.05, volume: 0.18, filter: "bandpass", from: jitter(2600, 0.2), q: 5, delay: 1.1 + index * 0.12 });
+    }
+  },
+  // Кот в мешке пищит (L4): короткое «мя» и шорох мешка
+  catSqueak(out) {
+    tone(out, { type: "triangle", from: jitter(820, 0.1), to: jitter(1150, 0.1), duration: 0.16, volume: 0.09 });
+    noise(out, { duration: 0.18, volume: 0.08, filter: "bandpass", from: 2200, q: 2, delay: 0.05 });
+  },
+  // Кот выскочил (L4): «мяу-у» с подъёмом и спадом
+  catMeow(out) {
+    tone(out, { type: "triangle", from: 640, to: 1050, duration: 0.22, volume: 0.1 });
+    tone(out, { type: "triangle", from: 1050, to: 560, duration: 0.42, volume: 0.1, delay: 0.2 });
+    tone(out, { type: "sine", from: 1280, to: 700, duration: 0.5, volume: 0.04, delay: 0.15 });
+  },
+  // Вертолёт раскручивает винты (L3): нарастающий свист турбины и всё чаще — хлопки лопастей
+  heliSpool(out) {
+    tone(out, { type: "sawtooth", from: 180, to: 520, duration: 2.6, volume: 0.05, attack: 0.6 });
+    let at = 0;
+    for (let index = 0; index < 16; index += 1) {
+      noise(out, { duration: 0.07, volume: 0.22, filter: "lowpass", from: 420, to: 160, delay: at });
+      at += Math.max(0.07, 0.24 - index * 0.012);
+    }
+  },
+  // Вертолёт взлетает (L3): частые хлопки лопастей уходят вдаль
+  heliTakeoff(out) {
+    tone(out, { type: "sawtooth", from: 520, to: 380, duration: 3.5, volume: 0.05 });
+    for (let index = 0; index < 34; index += 1) {
+      noise(out, { duration: 0.06, volume: 0.25 * (1 - index / 40), filter: "lowpass", from: 450, to: 150, delay: index * 0.1 });
+    }
+  },
+  // Купол станции раскрывается (L2): скрежет лепестков, шипение, гул снизу
+  domeOpen(out) {
+    tone(out, { type: "sawtooth", from: 70, to: 52, duration: 2.4, volume: 0.13, attack: 0.3 });
+    noise(out, { duration: 2.4, volume: 0.16, filter: "bandpass", from: 900, to: 500, q: 3, attack: 0.2 });
+    noise(out, { duration: 1.5, volume: 0.12, filter: "highpass", from: 3000, to: 5000, attack: 0.4, delay: 0.6 });
+    noise(out, { duration: 0.35, volume: 0.35, filter: "lowpass", from: 700, to: 90, delay: 2.4 });
+    tone(out, { type: "sine", from: 110, to: 160, duration: 1.6, volume: 0.1, attack: 0.6, delay: 1.6 });
+  },
   // Дерево валится (B1, «Обоз»): треск ствола, шум ветвей в падении, глухой удар оземь
   treeFall(out) {
     for (let index = 0; index < 7; index += 1) {

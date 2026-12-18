@@ -54,6 +54,11 @@ export const game = {
   derricks: [], // упавшие буровые вышки (G3) и мачты антенн (A1): [{ x, y, angle, at, kind }]
   mineCollapsedAt: null, // когда обвалилась шахта (G1)
   alarmAt: null, // когда в крепости подняли тревогу (T1, «Крепость на холме»)
+  domeOpenAt: null, // когда раскрылся купол станции (L2, «Метель»)
+  heliSpin: 0, // винты вертолёта (L3): 0 — малый газ, 0.6 — командир едет к вертолёту, 1 — он рядом
+  heliGoneAt: null, // когда вертолёт улетел (командир ушёл)
+  catHopAt: null, // когда мешок с котом последний раз подпрыгнул (L4, «Украденные подарки»)
+  catRun: null, // кот выскочил из мешка: { x, y, tx, ty, at }
   lodgeLitAt: null, // когда в избе затопили печь (N1, «Зимовье»)
   flares: [], // сигнальные ракеты (N2): { x, y, at, time, from }
   beaconsOff: [], // погасшие фонари станции (A2): [{ group, at }]
@@ -167,6 +172,11 @@ export function resetGameState() {
     derricks: [],
     mineCollapsedAt: null,
     alarmAt: null,
+    domeOpenAt: null,
+    heliSpin: 0,
+    heliGoneAt: null,
+    catHopAt: null,
+    catRun: null,
     lodgeLitAt: null,
     flares: [],
     beaconsOff: [],

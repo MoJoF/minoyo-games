@@ -154,9 +154,27 @@ function hillFactor(x, y, moveX, moveY) {
   return 1;
 }
 
+// Детская горка (L4, «Украденные подарки»): полоса от from (верх) к to (низ) шириной width. Вниз по ней — до
+// SLIDE_BOOST быстрее (смотря насколько точно вдоль склона), вверх — как по ровному
+const SLIDE_BOOST = 0.7;
+function slideFactor(x, y, moveX, moveY) {
+  for (const slide of game.map.slides || []) {
+    const dx = slide.to.x - slide.from.x;
+    const dy = slide.to.y - slide.from.y;
+    const length = Math.hypot(dx, dy);
+    const along = ((x - slide.from.x) * dx + (y - slide.from.y) * dy) / length;
+    const across = Math.abs((x - slide.from.x) * dy - (y - slide.from.y) * dx) / length;
+    if (along < 0 || along > length || across > slide.width / 2) continue;
+    const down = (moveX * dx + moveY * dy) / (length * (Math.hypot(moveX, moveY) || 1));
+    return down > 0 ? 1 + SLIDE_BOOST * down : 1;
+  }
+  return 1;
+}
+
 export function driveTank(actor, moveX, moveY, speed, dt) {
   const length = Math.hypot(moveX, moveY);
   if (!actor.flying && length > 0.05) speed *= hillFactor(actor.x, actor.y, moveX, moveY);
+  if (!actor.flying && length > 0.05 && game.map && game.map.slides) speed *= slideFactor(actor.x, actor.y, moveX, moveY);
   const surface = actor.flying ? "none" : surfaceAt(actor.x, actor.y);
   actor.surface = surface;
   if (surface !== "ice") {

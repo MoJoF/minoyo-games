@@ -430,7 +430,7 @@ function buildCold() {
     ha: game.hermeticAt == null ? null : round2(game.elapsed - game.hermeticAt),
     // «Рудник Глубокий»: вагонетки [id, сколько уже катится, сошла 0/1], вышки [x, y, угол, сколько уже], обвал шахты
     ct: game.carts.map((cart) => [cart.id, round2(game.elapsed - cart.at), cart.crashed ? 1 : 0]),
-    dk: game.derricks.map((tower) => [round(tower.x), round(tower.y), round2(tower.angle), round2(game.elapsed - tower.at), tower.kind === "mast" ? 1 : 0]),
+    dk: game.derricks.map((tower) => [round(tower.x), round(tower.y), round2(tower.angle), round2(game.elapsed - tower.at), tower.kind === "mast" ? 1 : tower.kind === "tree" ? 2 : 0]),
     // «Антенны «Полюса»»: погасшие фонари [группа, сколько уже], сколько ещё дроны без связи (null — со связью)
     // «Рудная колонна»: опрокинутые рудовозы [x, y, угол, сколько уже], стрелка [сколько как переведена, сколько как занята]
     // «Проходная»: рубильник [группа, с, до, раньше] по часам завода; ковши [номер, сколько уже]
@@ -443,6 +443,13 @@ function buildCold() {
     mc: game.mineCollapsedAt == null ? null : round2(game.elapsed - game.mineCollapsedAt),
     // Тревога в крепости (T1): сколько уже, null — тихо
     fa: game.alarmAt == null ? null : round2(game.elapsed - game.alarmAt),
+    // Купол «Метели» (L2): сколько уже раскрывается, null — закрыт
+    dm: game.domeOpenAt == null ? null : round2(game.elapsed - game.domeOpenAt),
+    // Кот в мешке (L4): сколько как мешок подпрыгнул; кот удирает [x, y, куда x, куда y, сколько уже]
+    ch: game.catHopAt == null ? null : round2(game.elapsed - game.catHopAt),
+    cr: game.catRun ? [game.catRun.x, game.catRun.y, round(game.catRun.tx), round(game.catRun.ty), round2(game.elapsed - game.catRun.at)] : null,
+    // Вертолёт (L3): [винты 0…1, сколько как улетел или null]
+    hc: game.map && game.map.helicopter ? [game.heliSpin, game.heliGoneAt == null ? null : round2(game.elapsed - game.heliGoneAt)] : null,
     // «Зимовье»: печь в избе (сколько уже горит, null — холодная), ракеты [x, y, сколько уже, сколько висит, откуда x, y]
     lg: game.lodgeLitAt == null ? null : round2(game.elapsed - game.lodgeLitAt),
     fq: game.flares.map((flare) => [flare.x, flare.y, round2(game.elapsed - flare.at), flare.time, flare.from.x, flare.from.y]),
@@ -927,7 +934,7 @@ function applyCold(cold) {
     cart.crashed = Boolean(crashed);
     return cart;
   });
-  game.derricks = (cold.dk || []).map(([x, y, angle, ago, mast]) => game.derricks.find((tower) => tower.x === x && tower.y === y) || { x, y, angle, at: game.elapsed - ago, kind: mast ? "mast" : "drill" });
+  game.derricks = (cold.dk || []).map(([x, y, angle, ago, mast]) => game.derricks.find((tower) => tower.x === x && tower.y === y) || { x, y, angle, at: game.elapsed - ago, kind: mast === 2 ? "tree" : mast ? "mast" : "drill" });
   game.pressPause = cold.bk ? { group: cold.bk[0], at: cold.bk[1], until: cold.bk[2], before: cold.bk[3] } : null;
   game.ladlePours = (cold.lp || []).map(([index, ago]) => game.ladlePours.find((pour) => pour.index === index) || { index, at: game.elapsed - ago });
   game.oreWrecks = (cold.ow || []).map(([x, y, angle, ago]) => game.oreWrecks.find((wreck) => wreck.x === x && wreck.y === y) || { x, y, angle, at: game.elapsed - ago });
@@ -945,6 +952,18 @@ function applyCold(cold) {
   else if (game.lodgeLitAt == null) game.lodgeLitAt = game.elapsed - cold.lg;
   game.flares = (cold.fq || []).map(([x, y, ago, time, fromX, fromY]) =>
     game.flares.find((flare) => flare.x === x && flare.y === y && flare.time === time) || { x, y, at: game.elapsed - ago, time, from: { x: fromX, y: fromY } });
+  // Новый прыжок мешка — разница больше кадра снимка
+  if (cold.ch == null) game.catHopAt = null;
+  else if (game.catHopAt == null || Math.abs(game.elapsed - cold.ch - game.catHopAt) > 0.3) game.catHopAt = game.elapsed - cold.ch;
+  if (!cold.cr) game.catRun = null;
+  else if (!game.catRun) game.catRun = { x: cold.cr[0], y: cold.cr[1], tx: cold.cr[2], ty: cold.cr[3], at: game.elapsed - cold.cr[4] };
+  if (cold.hc) {
+    game.heliSpin = cold.hc[0];
+    if (cold.hc[1] == null) game.heliGoneAt = null;
+    else if (game.heliGoneAt == null) game.heliGoneAt = game.elapsed - cold.hc[1];
+  }
+  if (cold.dm == null) game.domeOpenAt = null;
+  else if (game.domeOpenAt == null) game.domeOpenAt = game.elapsed - cold.dm;
   if (cold.fa == null) game.alarmAt = null;
   else if (game.alarmAt == null) game.alarmAt = game.elapsed - cold.fa;
   game.pressesOff = cold.po || [];
