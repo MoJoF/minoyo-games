@@ -117,6 +117,23 @@ const FACTORY = {
 
 // Главное меню: бодрый синт-рок. Пила с фильтром ведёт мелодию, бас восьмыми, бочка и малый, хэты восьмыми,
 // короткие аккорды на «и», тарелка в начале каждой фразы. Ля минор, 132 удара в минуту.
+// «Защитница Пустошей» (DLC): свой пустынный рок-гимн — бас восьмыми, рамочный барабан и тарелки, мелодия
+// ведущим синтом. Ми минор. Играет во всех уровнях DLC (map.theme.music) и под клип финала
+const WASTES = {
+  bpm: 118,
+  volume: 0.25,
+  parts: [
+    { lead: "lead", text: `
+      E5:1 G5:0.5 A5:0.5 B5:1.5 A5:0.5 | G5:1 E5:1 C5:1 E5:1 | F#5:1 A5:0.5 B5:0.5 A5:1 F#5:1 | D#5:2 F#5:1 B4:1 |
+      E5:1 G5:0.5 A5:0.5 B5:1 D6:1 | C6:1.5 B5:0.5 G5:1 E5:1 | D5:0.5 F#5:0.5 A5:1 G5:0.5 F#5:0.5 D5:1 | E5:3 -:1` },
+    { lead: "lead", soft: true, text: `
+      A5:1 C6:1 E6:1.5 D6:0.5 | C6:1 G5:1 E5:1 G5:1 | A5:1 D6:1 F#6:1 E6:0.5 D6:0.5 | D#6:1.5 B5:0.5 F#5:2 |
+      G5:0.5 B5:0.5 E6:1 D6:0.5 B5:0.5 G5:1 | E5:0.5 G5:0.5 C6:1 B5:0.5 G5:0.5 E5:1 | F#5:1 A5:0.5 B5:0.5 D#6:2 | E6:2 B5:1 E5:1` }
+  ],
+  harmony: "Em C D B Em C D Em Am C D B Em C B Em",
+  layers: ["drive", "frameDrum", "hats", "stab", "crash"]
+};
+
 const MENU = {
   bpm: 132,
   volume: 0.22,
@@ -286,7 +303,7 @@ const SNOWBALL = {
   layers: ["umpa", "offChords", "hats"]
 };
 
-const THEMES = { snowball: SNOWBALL, chase: CHASE, depot: DEPOT, boiler: BOILER, pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
+const THEMES = { wastes: WASTES, snowball: SNOWBALL, chase: CHASE, depot: DEPOT, boiler: BOILER, pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
 
 // --- Слои: события одного такта из его аккорда ---
 const LAYERS = {
@@ -389,7 +406,8 @@ function wantedSong() {
   if (game.phase !== "running" || !game.mission || !game.map || !game.map.theme) return null;
   if (game.musicOff) return null; // сцена выключила музыку (финал «Завода»: подъехали к «Горну»)
   const theme = game.map.theme;
-  const name = theme.festive ? "festive" : THEMES[theme.style] ? theme.style : "forest";
+  // theme.music — своя тема карты (DLC «Защитница Пустошей»: wastes поверх пустынной темы)
+  const name = theme.music && THEMES[theme.music] ? theme.music : theme.festive ? "festive" : THEMES[theme.style] ? theme.style : "forest";
   // Сцена с боссом (def.bossMusic) — эпичная тема с самого начала, не дожидаясь, пока босс выйдет;
   // def.calmMusic — обычная тема, даже если босс уже на поле (спящий «Горн» в зале)
   const def = game.mission.def;

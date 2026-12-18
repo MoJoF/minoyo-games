@@ -42,6 +42,7 @@ export const game = {
   fires: [], // огонь для красоты (UPDATE.md, U2: горящий дом): [{ x, y, r, until }] — урона нет
   treeLitAt: null, // когда зажглась ёлка на победе «Ярмарки» (Y3; render.js — свет и гирлянда)
   trains: [], // поезда (UPDATE.md, P1): [{ x, front, speed, cars, carLength, at, crossing }] — едут с севера на юг
+  wastesHits: [], // DLC «Защитница Пустошей» (js/wastes.js): камни и солнечные зайчики [{ kind, x, y, at, sx, sy, hit }]
   iceFx: [], // «Ледяное озеро» (I1–I2): [{ kind: "crack", x, y, x2, y2, at } | { kind: "hole", x, y, r, at, sinkId }]
   aurora: null, // северное сияние (I3): { at, time }
   holdProgress: 0, // оборона: сколько удержали, 0…1 (K1: свет в окнах заводоуправления)
@@ -162,6 +163,7 @@ export function resetGameState() {
     fires: [],
     treeLitAt: null,
     trains: [],
+    wastesHits: [],
     deer: [],
     villagers: [],
     iceFx: [],

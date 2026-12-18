@@ -255,6 +255,28 @@ Object.assign(WEAPONS, {
     snow: true,
     mission: true,
     sound: "snowThrow"
+  },
+  // «Крестовик» (DLC «Защитница Пустошей», уровень «Крестовик»): Tesla, которую Гайка по рации помогла собрать из
+  // катушки «Голиафа», — разряд сразу в четыре стороны крестом от прицела (combat.js, fireTesla). Только в миссии
+  cross: {
+    label: TEXT.weapons["cross.label"],
+    description: TEXT.weapons["cross.description"],
+    chain: true,
+    cross: true,
+    damage: 1.2,
+    chainDamage: [1.4, 0.8],
+    jump: 140,
+    slow: 0.3,
+    slowTime: 1,
+    coverDamage: 0.5,
+    magazine: 6,
+    interval: 0.5,
+    reload: 2.2,
+    range: 330,
+    spread: 0,
+    knockback: 3,
+    mission: true,
+    sound: "teslaZap"
   }
 });
 

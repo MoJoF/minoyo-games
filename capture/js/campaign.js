@@ -32,6 +32,7 @@ import { pipeSway, settleOnGround, sideAt } from "./side.js";
 import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js";
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
 import { TEXT } from "./texts.js";
+import { barkhanObjective, reachObjective, trainObjective, updateWastes } from "./wastes.js";
 import { makePatrol, makeRoutePatrol, patrolGoal } from "./patrol.js";
 import { markBreakables } from "./breakables.js";
 import { clearPistonSlams, resetPistons, updatePistons } from "./pistons.js";
@@ -133,6 +134,18 @@ export const ENEMY_TYPES = {
   sboy: { name: TEXT.cast.sboy, hull: "heavy", weapon: "smoke", health: 220, radius: 60, palette: 4, sboy: true }, // босс DLC «Сбой» (js/sboy.js)
   // DLC «Защитница Пустошей»: вожак налётчиков (сцена «Ущелье» уровня «Одна») — рывками уходит из-под огня
   jackal: { name: TEXT["wastes-1"]["gorge.jackal"], hull: "medium", weapon: "scatter", module: "dash", palette: 5 },
+  // «Матка роя» (уровень «Ночь дронов»): та же «Метель» — висит над мачтой, зовёт дронов; words — её реплики
+  swarmMother: { name: TEXT["world:wastes"]["foe.mother"], hull: "heavy", weapon: "smoke", health: 60, radius: 46, palette: 4, queen: true,
+    words: { swarm: TEXT["world:wastes"]["foe.mother.swarm"], storm: TEXT["world:wastes"]["foe.mother.storm"], call: TEXT["world:wastes"]["foe.mother.call"] } },
+  hedgehog: { name: TEXT["world:wastes"]["foe.hedgehog"], hull: "heavy", weapon: "scatter", health: 24, radius: 30, module: "shield", palette: 4 }, // «Ёж»: тяжёлый со щитом
+  shepherd: { name: TEXT["world:wastes"]["foe.shepherd"], hull: "heavy", weapon: "mender", health: 40, radius: 32, module: "shield", palette: 4 }, // «Пастух»: чинит своих
+  // Бронепоезд (js/wastes.js, цель train): паровоз и вагоны с пушками — турели, которые везут по рельсам
+  loco: { name: TEXT["world:wastes"]["foe.loco"], hull: "heavy", weapon: "smoke", health: 50, radius: 40, palette: 4, turret: true },
+  trainGun: { name: TEXT["world:wastes"]["foe.car"], hull: "heavy", weapon: "smoke", health: 7, radius: 30, palette: 5, turret: true },
+  trainMortar: { name: TEXT["world:wastes"]["foe.mortarCar"], hull: "heavy", weapon: "mortar", health: 7, radius: 30, palette: 5, turret: true },
+  // «Бархан» (финал DLC, цель barkhan): корпус под бронёй и две гусеницы
+  barkhan: { name: TEXT["world:wastes"]["foe.barkhan"], hull: "heavy", weapon: "smoke", health: 200, radius: 66, palette: 4 },
+  barkhanTrack: { name: TEXT["world:wastes"]["foe.track"], hull: "heavy", weapon: "smoke", health: 30, radius: 34, palette: 4 },
   rammer: { name: TEXT.campaign["ENEMY_TYPES.rammer.name"], hull: "heavy", weapon: "scatter", health: 7, speed: 95, rammer: true } // целится и разгоняется
 };
 
@@ -432,6 +445,7 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
     });
     game.actors.push(actor);
     placeAt(actor, ally.x, ally.y);
+    if (ally.cloak) actor.cloakAlly = true; // «Чёрные» Колибри: вдали от отряда — в невидимости (js/wastes.js)
   });
   // Напарники из отряда встают рядом с игроком.
   const friendNames = names.slice((def.allies || []).length);
@@ -494,8 +508,17 @@ function spawnSideAlly(spec) {
   game.actors.push(actor);
   placeAt(actor, spec.x, spec.y);
   actor.invulnerable = 1.5;
+  if (spec.cloak) actor.cloakAlly = true;
   return actor;
 }
+
+// Цели DLC «Защитница Пустошей» (js/wastes.js)
+const WASTES_API = {
+  spawn: (spec) => spawnEnemy(spec),
+  complete: (reason) => completeMission(reason),
+  fail: (reason) => failMission(reason),
+  scaled: (health) => scaledHealth(health)
+};
 
 const SIDE_API = {
   spawnEnemy: (spec) => spawnEnemy(spec),
@@ -509,7 +532,7 @@ const SIDE_API = {
 };
 
 // --- Награды доп. заданий, меняющие весь уровень ---
-const BOSS_TYPES_ALL = ["boss", "fort", "gorn", "sboy", "queen", "sleigh"];
+const BOSS_TYPES_ALL = ["boss", "fort", "gorn", "sboy", "queen", "sleigh", "swarmMother", "barkhan", "barkhanTrack", "loco"];
 const isBossActor = (actor) => BOSS_TYPES_ALL.includes(actor.enemyType);
 
 // Броня меньше: и у тех, кто уже на поле, и у тех, кто появится позже (spawnEnemy)
@@ -662,6 +685,13 @@ function spawnEnemy(spec) {
     actor.radius = type.radius;
     actor.scale = type.radius / 20;
   }
+  // DLC «Защитница Пустошей»: своё имя (spec.name) и мираж (spec.mirage — исчезает от первого попадания, его
+  // выстрелы не ранят: combat.js, damageMultiplier)
+  if (spec.name) actor.name = spec.name;
+  if (spec.mirage) {
+    actor.mirage = true;
+    actor.maxHealth = actor.health = actor.renderHealth = 1;
+  }
   // Награда доп. задания «weaken»: гарнизон ослаблен (появившиеся позже — тоже; боссы — нет)
   if (game.mission.weaken && !BOSS_TYPES_ALL.includes(spec.type)) shrinkArmor(actor, game.mission.weaken);
   if (type.speed !== undefined) actor.baseSpeed = type.speed;
@@ -677,6 +707,7 @@ function spawnEnemy(spec) {
   if (type.drone) setupDrone(actor, spec);
   if (type.cactus) Object.assign(actor, { kind: type.cactus, immovable: true, noRegen: true, controller: standStill });
   if (type.queen) setupQueen(actor);
+  if (type.words) actor.words = type.words;
   if (type.sleigh) setupSleigh(actor, spec);
   if (type.wagon) setupWagon(actor, spec);
   if (type.pass) setupPassFoe(actor, spec, type.pass);
@@ -862,6 +893,7 @@ function updateWaves(dt, mission) {
 //          секунд (C2: «Санный путь»). Сквозь танки и пули — просто картинка;
 //          { hold: { time, chip } } — сани/грузовик стоят time секунд, на табличке — chip (C2: пропускают оленей);
 //          { snowPuff: [{ x, y }, …] } — снег взлетает из сугроба (C4: снеговики-турели вылезают у дороги);
+//          { sandPuff: [{ x, y }, …] } — то же из песка (W3, «Караван»: засада из-под бархана);
 //          { crack: { from: { x, y }, to: { x, y } } } — трещина во льду (I1: «Ледяное озеро», game.iceFx);
 //          { sink: { type, after, from, text } } — машина этой волны вида type через after с (как только окажется
 //          на льду) проваливается в полынью и тонет без взрыва (I2); from/text — реплика в этот момент;
@@ -1031,6 +1063,12 @@ function runWaveFx(wave, mission) {
     for (const puff of fx.snowPuff || []) {
       sparks(puff.x, puff.y, "#ffffff", 20, 240);
       playSound("snowBurst", puff);
+    }
+    // Песок взлетает (W3, «Караван»): засада вылезает из-под бархана
+    for (const puff of fx.sandPuff || []) {
+      sparks(puff.x, puff.y, "#d9b77a", 24, 260);
+      sparks(puff.x, puff.y, "#a8834f", 12, 160);
+      playSound("smokePuff", puff);
     }
     if (fx.crack) {
       game.iceFx.push({ kind: "crack", x: fx.crack.from.x, y: fx.crack.from.y, x2: fx.crack.to.x, y2: fx.crack.to.y, at: game.elapsed });
@@ -2690,8 +2728,9 @@ const OBJECTIVES = {
   },
 
   // Удержать склад заданное время.
+  // spec.depot.kind — что защищаем (по умолчанию склад; W3: водовоз каравана у оазиса — "truck")
   defend(spec, mission) {
-    const depot = createStructure("depot", spec.depot);
+    const depot = createStructure(spec.depot.kind || "depot", spec.depot);
     mission.objectiveActor = depot;
     return {
       update() {
@@ -2730,7 +2769,7 @@ const OBJECTIVES = {
     game.actors.push(truck);
     placeAt(truck, spec.route[0].x, spec.route[0].y);
     const end = spec.route[spec.route.length - 1];
-    game.zones = [{ x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: TEXT.campaign["escort.escort[0].label"] }];
+    game.zones = [{ x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: spec.endLabel || TEXT.campaign["escort.escort[0].label"] }];
     mission.objectiveActor = truck;
     return {
       update(dt) {
@@ -2907,6 +2946,8 @@ const OBJECTIVES = {
       actor.structure = true;
       actor.disposable = true;
       actor.damageScale = 1;
+      // Цистерны топлива (уровень «Колибри») рвутся по площади, как цистерны доп. заданий
+      if (spec.style === "fuel") actor.explosive = true;
       return actor;
     });
     return {
@@ -3147,6 +3188,11 @@ const OBJECTIVES = {
       }
     };
   },
+
+  // DLC «Защитница Пустошей» (js/wastes.js): доехать до точки (reach), бронепоезд (train), «Бархан» (barkhan)
+  reach: (spec, mission) => reachObjective(spec, mission, WASTES_API),
+  train: (spec, mission) => trainObjective(spec, mission, WASTES_API),
+  barkhan: (spec, mission) => barkhanObjective(spec, mission, WASTES_API),
 
   // Охота на командира: сбить его, пока он не удрал из последнего укрытия.
   hunt(spec, mission) {
@@ -4103,14 +4149,15 @@ function queenController(queen, dt) {
   const escorts = game.actors.filter((actor) => actor.alive && actor.kind === "drone" && actor.droneState.escort > 0 &&
     Math.hypot(actor.x - queen.x, actor.y - queen.y) < queen.radius + 110).length;
   const swarmed = escorts >= 3;
-  if (swarmed !== Boolean(queen.swarmed) && swarmed) announce(TEXT.campaign["queenController.1"]);
+  const words = queen.words || {};
+  if (swarmed !== Boolean(queen.swarmed) && swarmed) announce(words.swarm || TEXT.campaign["queenController.1"]);
   queen.swarmed = swarmed;
   queen.damageScale = swarmed ? 0.5 : 1;
   for (const threshold of [0.66, 0.33]) {
     if (queen.health / queen.maxHealth <= threshold && !state.blizzards.includes(threshold)) {
       state.blizzards.push(threshold);
       mission.blizzardUntil = mission.time + 12;
-      announce(TEXT.campaign["queenController.2"]);
+      announce(words.storm || TEXT.campaign["queenController.2"]);
     }
   }
   // Купол раскрывается (L2): пока «Метель» поднимается из шахты, она висит над ней и ничего не делает
@@ -4164,7 +4211,7 @@ function queenController(queen, dt) {
         const angle = index * Math.PI * 2 / count;
         spawnEnemy({ type: "drone", x: queen.x + Math.cos(angle) * 70, y: queen.y + Math.sin(angle) * 70, escort: 5 + index * 1.2, queen });
       }
-      announce(TEXT.campaign["queenController.3"]);
+      announce(words.call || TEXT.campaign["queenController.3"]);
       playSound("teslaZap", queen);
       state.mode = "idle";
       state.timer = enraged ? 2.2 : 3;
@@ -4560,6 +4607,7 @@ function updateMission(dt) {
   updateStorm(dt, mission);
   updateDawn(dt, mission);
   mission.objective.update(dt);
+  updateWastes(mission);
   if (!mission.ending && !mission.transition) updateSideQuests(mission, SIDE_API, dt);
   updateHelpDrones(dt, mission);
   updatePresses();
@@ -4598,7 +4646,7 @@ function updateMission(dt) {
 const GOAL_COLOR = "#ffd15f";
 // Уровень с боссом: участок, въезд в который вызывает босса, виден с самого начала —
 // круг «☠ Босс» на поле, стрелка у края экрана и точка на мини-карте. Пропадает, когда босс вышел.
-const BOSS_TYPES = ["boss", "fort", "gorn", "sboy", "queen", "sleigh"];
+const BOSS_TYPES = ["boss", "fort", "gorn", "sboy", "queen", "sleigh", "swarmMother"];
 const BOSS_COLOR = "#ff5a4f";
 function markBossArea(mission, markers) {
   if (mission.ending) return;
@@ -4636,7 +4684,9 @@ function onMissionKill(killer, victim) {
   if (mission.objective.onKill) mission.objective.onKill(victim);
   if (!mission.ending) sideOnKill(mission, victim, killer);
   // Выпадение «Урон ×4» (DLC «Защитница Пустошей», QUAD в js/combat.js); первый раз — наверняка и с подсказкой
-  if (mission.def.quadDrops && victim.team === 1 && victim.kind === "tank" && !mission.ending) {
+  // Мираж (уровень «Миражи») тает: без выпадения, только подпись
+  if (victim.mirage) floatText(victim.x, victim.y - 34, TEXT["world:wastes"]["mirage.pop"], "#fff3b0");
+  if (mission.def.quadDrops && victim.team === 1 && victim.kind === "tank" && !mission.ending && !victim.mirage) {
     const teach = mission.def.quadDrops.teach && !mission.quadTaught;
     if (teach || Math.random() < QUAD.chance) {
       dropQuad(victim.x, victim.y, victim.layer || 0);

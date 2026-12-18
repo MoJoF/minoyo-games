@@ -1659,7 +1659,9 @@ export function playCutscene(lines, onDone, music = "sad", background = null) {
 function showLine(index) {
   const scene = cutscene;
   scene.index = index;
-  const [speakerName, line] = scene.lines[index];
+  const [speakerName, line, picture] = scene.lines[index];
+  // Третье поле реплики — своя картинка-фон (клип финала «Защитницы Пустошей»): меняется плавно; нет файла — прежний фон
+  if (picture) showCutscenePicture(scene, picture);
   // "" — рассказчик: без значка и имени, курсивом
   scene.root.classList.toggle("narration", !speakerName);
   const speaker = !speakerName ? { icon: "", role: "", color: "#8d9aa8" } : SPEAKERS[speakerName] || { icon: "•", role: "", color: "#e8d3a0" };
@@ -1674,6 +1676,20 @@ function showLine(index) {
   scene.count.textContent = index + 1 + " / " + scene.lines.length;
   scene.hint.hidden = true;
   scene.root.classList.add("talking");
+}
+
+function showCutscenePicture(scene, picture) {
+  const backdrop = scene.root.querySelector(".cutscene-bg");
+  const image = new Image();
+  image.onload = () => {
+    if (cutscene !== scene) return;
+    backdrop.classList.remove("loaded");
+    requestAnimationFrame(() => {
+      backdrop.style.backgroundImage = "url(\"" + picture + "\")";
+      backdrop.classList.add("loaded");
+    });
+  };
+  image.src = picture;
 }
 
 function advanceCutscene() {
@@ -1746,7 +1762,7 @@ function endCutscene(callDone) {
 }
 
 // Музыка сцены — тема мира миссии (спокойная, без боссовой вариации).
-const WORLD_SONGS = { forest: "forest", desert: "desert", winter: "winter", factory: "factory", xmas: "festive", glitch: "sim" };
+const WORLD_SONGS = { forest: "forest", desert: "desert", winter: "winter", factory: "factory", xmas: "festive", glitch: "sim", wastes: "wastes" };
 function worldSong(worldId) {
   return WORLD_SONGS[worldId] || "menu";
 }

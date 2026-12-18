@@ -298,6 +298,7 @@ function shotInterval(weapon, actor) {
 }
 
 function damageMultiplier(actor) {
+  if (actor.mirage) return 0; // мираж (DLC «Защитница Пустошей»): стреляет, но не ранит
   return actor.buffs.quad > 0 ? 4 : actor.buffs.damage > 0 ? 2 : 1;
 }
 
@@ -519,16 +520,34 @@ function fireMender(actor) {
   afterShot(actor);
 }
 
+// «Крестовик» (weapon.cross, DLC «Защитница Пустошей»): тот же разряд сразу в четыре стороны — крестом от прицела
 function fireTesla(actor) {
   const weapon = weaponOf(actor);
+  if (!weapon.cross) {
+    teslaDischarge(actor, weapon, actor.aimX, actor.aimY);
+    return;
+  }
+  let hits = 0;
+  for (let index = 0; index < 4; index += 1) {
+    const angle = Math.atan2(actor.aimY, actor.aimX) + index * Math.PI / 2;
+    hits += teslaDischarge(actor, weapon, Math.cos(angle), Math.sin(angle), true);
+  }
+  afterShot(actor);
+  playSound(hits ? weapon.sound : "teslaFizzle", actor);
+  if (isViewer(actor)) shakeScreen(hits ? 4 : 1);
+}
+
+// Один разряд по направлению (aimX, aimY); вернёт, скольких задел. inBurst — часть залпа «Крестовика» (звук и
+// отдача — один раз на залп)
+function teslaDischarge(actor, weapon, aimX, aimY, inBurst = false) {
   const multiplier = damageMultiplier(actor);
   const tip = actor.radius + 14 * actor.scale;
-  const originX = actor.x + actor.aimX * tip;
-  const originY = actor.y + actor.aimY * tip;
+  const originX = actor.x + aimX * tip;
+  const originY = actor.y + aimY * tip;
   const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team), ...liveGuardian()];
   const hit = [];
   let from = actor;
-  let target = teslaTarget(actor, enemies, weapon.range * reachBonus(actor), Math.atan2(actor.aimY, actor.aimX));
+  let target = teslaTarget(actor, enemies, weapon.range * reachBonus(actor), Math.atan2(aimY, aimX));
   let startX = originX;
   let startY = originY;
   while (target && hit.length < weapon.chainDamage.length) {
@@ -553,18 +572,20 @@ function fireTesla(actor) {
   if (!hit.length) {
     // Никого рядом — разряд в пустоту (заряд всё равно тратится); упёрся в укрытие или объект — бьёт в него
     const reach = weapon.range * reachBonus(actor);
-    const ray = castRay(originX, originY, actor.aimX, actor.aimY, reach);
+    const ray = castRay(originX, originY, aimX, aimY, reach);
     const distance = ray.obstacle ? ray.distance : Math.min(ray.distance, reach * 0.6);
-    const endX = originX + actor.aimX * distance;
-    const endY = originY + actor.aimY * distance;
+    const endX = originX + aimX * distance;
+    const endY = originY + aimY * distance;
     teslaArc(originX, originY, endX, endY, actor.palette, ray.obstacle ? 0.18 : 0.12);
     sparks(endX, endY, "#bff4ff", 4, 120);
     if (ray.obstacle) damageCover(ray.obstacle, weapon.coverDamage * multiplier, endX, endY, actor, actor.team);
   }
-  muzzleFlash(originX, originY, Math.atan2(actor.aimY, actor.aimX), 0.8);
+  muzzleFlash(originX, originY, Math.atan2(aimY, aimX), 0.8);
+  if (inBurst) return hit.length;
   afterShot(actor);
   playSound(hit.length ? weapon.sound : "teslaFizzle", actor);
   if (isViewer(actor)) shakeScreen(hit.length ? 3 : 1);
+  return hit.length;
 }
 
 // Мина навесом в точку: для босса кампании (у игроков — миномёт в fireProjectile).

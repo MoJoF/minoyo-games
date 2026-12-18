@@ -418,6 +418,8 @@ function buildCold() {
     ]),
     // Поезда (UPDATE.md, P1): [id, x, голова, скорость, вагонов, длина вагона]
     tr: game.trains.map((train) => [train.id, round(train.x), round(train.front), train.speed, train.cars, train.carLength]),
+    // DLC «Защитница Пустошей» (js/wastes.js): удары с неба [0 камень | 1 солнце, x, y, сколько уже, откуда x, y]
+    qr: game.wastesHits.map((hit) => [hit.kind === "sun" ? 1 : 0, round(hit.x), round(hit.y), round2(game.elapsed - hit.at), round(hit.sx), round(hit.sy)]),
     // Олени («Санный путь», C2): [id, откуда x, y, куда x, y, сколько уже бегут, за сколько, голов]
     // «Ледяное озеро»: трещины и полыньи [вид 0/1, x, y, x2 | r, y2 | netId тонущего, сколько уже], сияние [сколько уже, всего]
     ix: game.iceFx.map((fx) => fx.kind === "hole" ? [1, round(fx.x), round(fx.y), fx.r, fx.sinkId ?? -1, round2(game.elapsed - fx.at)] : [0, round(fx.x), round(fx.y), round(fx.x2), round(fx.y2), round2(game.elapsed - fx.at)]),
@@ -932,6 +934,7 @@ function applyCold(cold) {
   game.fires = (cold.fi || []).map(([x, y, r]) => ({ x, y, r, until: Infinity }));
   applyLogJams(cold.lj || []);
   game.trains = (cold.tr || []).map(([id, x, front, speed, cars, carLength]) => ({ id, x, front, speed, cars, carLength, at: game.elapsed }));
+  game.wastesHits = (cold.qr || []).map(([sun, x, y, ago, sx, sy]) => ({ kind: sun ? "sun" : "rock", x, y, at: game.elapsed - ago, sx, sy, hit: true }));
   game.iceFx = (cold.ix || []).map(([kind, x, y, a, b, ago]) => kind === 1
     ? { kind: "hole", x, y, r: a, sinkId: b < 0 ? null : b, at: game.elapsed - ago }
     : { kind: "crack", x, y, x2: a, y2: b, at: game.elapsed - ago });

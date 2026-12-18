@@ -39,6 +39,7 @@ import { drawBoilerFloor, drawBoilerGarlands, drawBoilerLoco, drawHoleSnow, draw
 import { drawBlizzard, drawCandles, drawDriftStirs, drawElderTree, drawForestFloor, drawForestNight } from "./render-forest.js";
 import { CAVE_RADIUS } from "./caves.js";
 import { UNDER, hasUnder, inLayer, layerOf } from "./layers.js";
+import { drawBarkhan, drawBarkhanTrack, drawMirror, drawTrainCar, drawTrainLoco, drawWastesHitsAir, drawWastesHitsGround } from "./render-wastes.js";
 
 const canvas = document.getElementById("battlefield");
 const screenCtx = canvas.getContext("2d");
@@ -4460,6 +4461,16 @@ function drawActor(actor) {
   ctx.restore();
 }
 
+// Башня поверх вагона или паровоза бронепоезда: рисуем как турель, не крупнее обычной
+function turretOverlay(actor) {
+  const { kind, scale } = actor;
+  actor.kind = "turret";
+  actor.scale = Math.min(scale, 1.1);
+  drawActorBody(actor);
+  actor.kind = kind;
+  actor.scale = scale;
+}
+
 function drawActorBody(actor) {
   if (actor.kind === "keep") {
     drawKeep(actor);
@@ -4578,6 +4589,27 @@ function drawActorBody(actor) {
     const targets = game.actors.filter((other) => other.alive && other.team === 0 && other.kind === "tank");
     const armored = game.actors.some((other) => other.alive && other.kind === "passWagon");
     drawPassFoe(ctx, actor, game.elapsed, { targets, speed: game.pass ? game.pass.speed : 0, armored, lights: game.pass ? game.pass.lights : true });
+    return;
+  }
+  // DLC «Защитница Пустошей» (js/render-wastes.js): бронепоезд, «Бархан», зеркала-ловушки
+  if (actor.kind === "trainCar") {
+    drawTrainCar(ctx, actor, turretOverlay);
+    return;
+  }
+  if (actor.kind === "trainLoco") {
+    drawTrainLoco(ctx, actor, game.elapsed, turretOverlay);
+    return;
+  }
+  if (actor.kind === "barkhan") {
+    drawBarkhan(ctx, actor, game.elapsed);
+    return;
+  }
+  if (actor.kind === "barkhanTrack") {
+    drawBarkhanTrack(ctx, actor, game.elapsed);
+    return;
+  }
+  if (actor.kind === "mirror") {
+    drawMirror(ctx, actor, game.elapsed, game.wastesHits);
     return;
   }
   if (actor.kind === "fuel") {
@@ -8093,8 +8125,13 @@ function staticLights() {
 }
 
 // Что светится ночью: [x, y, радиус, сила].
+// Пещера чёрных песков (DLC «Защитница Пустошей», theme.blackout): свет фар — круг такого радиуса, без луча вперёд
+// (свет к краю гаснет — видно примерно на 100 пикс.)
+const BLACKOUT_LIGHT = 130;
+
 function nightLights(camera) {
   const lights = [];
+  const blackout = Boolean(game.map.theme.blackout);
   const left = camera.x - 400;
   const top = camera.y - 400;
   const right = camera.x + camera.width + 400;
@@ -8152,7 +8189,11 @@ function nightLights(camera) {
     // Свободный бой ночью (js/arenas.js): фары у всех танков; в кампании — только у своих
     // theme.allLights (снежки) — тоже у всех: там все свои, просто каждый за себя
     if ((actor.team === 0 || !game.mission || game.map.theme.allLights) && (actor.kind === "tank" || actor.kind === "truck")) {
-      // Фары: круг вокруг и пятно впереди по ходу
+      // Фары: круг вокруг и пятно впереди по ходу. Пещера чёрных песков (theme.blackout): свет — только вокруг танка
+      if (blackout) {
+        add(actor.x, actor.y, BLACKOUT_LIGHT, 1);
+        continue;
+      }
       add(actor.x, actor.y, isViewer(actor) ? 300 : 230, 1);
       const angle = actor.hullAngle || 0;
       add(actor.x + Math.cos(angle) * 150, actor.y + Math.sin(angle) * 150, 190, 0.9);
@@ -8164,8 +8205,8 @@ function nightLights(camera) {
     } else if (actor.team === 0) {
       add(actor.x, actor.y, 180, 0.8);
     } else {
-      // Враги в темноте — тусклые огоньки, их выдают выстрелы и наш свет
-      add(actor.x, actor.y, actor.kind === "wagon" ? 140 : 90, 0.6);
+      // Враги в темноте — тусклые огоньки, их выдают выстрелы и наш свет (в пещере — еле видны)
+      add(actor.x, actor.y, blackout ? 46 : actor.kind === "wagon" ? 140 : 90, blackout ? 0.45 : 0.6);
     }
   }
   let count = 0;
@@ -8236,7 +8277,8 @@ function drawNight(camera) {
   night.clearRect(0, 0, nightCanvas.width, nightCanvas.height);
   // На рассвете тьма редеет и светлеет к сиреневому; сигнальная ракета (N2) почти снимает тьму, с красноватым отливом
   const flare = under ? 0 : flaresLight();
-  night.fillStyle = "rgba(" + Math.round(4 + dawn * 50 + flare * 40) + "," + Math.round(7 + dawn * 30) + "," + Math.round(26 + dawn * 44) + "," + (0.88 * (1 - dawn) * (1 - 0.7 * flare)) + ")";
+  const depth = game.map.theme.blackout && !under ? 0.97 : 0.88; // пещера чёрных песков — почти полная тьма
+  night.fillStyle = "rgba(" + Math.round(4 + dawn * 50 + flare * 40) + "," + Math.round(7 + dawn * 30) + "," + Math.round(26 + dawn * 44) + "," + (depth * (1 - dawn) * (1 - 0.7 * flare)) + ")";
   night.fillRect(0, 0, nightCanvas.width, nightCanvas.height);
   const scale = pixelRatio * camera.zoom * (width / canvas.width);
   night.setTransform(scale, 0, 0, scale, -scale * camera.x, -scale * camera.y);
@@ -8958,6 +9000,8 @@ function drawWorld(camera, shakeX, shakeY) {
       for (const mouth of game.map.caves || []) drawShaftRubble(ctx, mouth, game.elapsed - game.anvil.fallAt);
     }
   }
+  // Камни землетрясения и солнечные зайчики зеркал (DLC «Защитница Пустошей», js/wastes.js)
+  if (!under && game.wastesHits.length) drawWastesHitsGround(ctx, game.wastesHits, game.elapsed);
   drawPickups();
   if (!under) drawSideItems();
   perfMark("ground"); // счётчик кадров ?debug=perf: время по слоям мира (js/perf.js)
@@ -9041,6 +9085,7 @@ function drawWorld(camera, shakeX, shakeY) {
   perfMark("canopy");
   if (!perfOff("effects")) drawEffects();
   // Обвал в ходах «Наковальни»: камни летят с потолка, сыплется песок
+  if (!under && game.wastesHits.length) drawWastesHitsAir(ctx, game.wastesHits, game.elapsed);
   if (game.anvil && under) {
     drawRockfallAir(ctx, game.anvil.rocks, game.elapsed);
     if (game.anvil.collapseAt != null && game.anvil.fallAt == null) drawCeilingSand(ctx, view, game.elapsed, 0.4);

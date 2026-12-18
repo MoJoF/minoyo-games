@@ -64,7 +64,9 @@ export const PALETTE = [
   { name: TEXT.config["PALETTE[4].name"], color: "#9a72ea", light: "#d2bfff", dark: "#6c48bd", flag: "#b28cff", zone: "rgba(154,114,234,.09)" },
   { name: TEXT.config["PALETTE[5].name"], color: "#f08a3c", light: "#ffc79b", dark: "#bf5e1c", flag: "#ff9b4f", zone: "rgba(240,138,60,.09)" },
   { name: TEXT.config["PALETTE[6].name"], color: "#3cc7cf", light: "#a3f1f5", dark: "#24949b", flag: "#58e0e8", zone: "rgba(60,199,207,.09)" },
-  { name: TEXT.config["PALETTE[7].name"], color: "#ec6fb4", light: "#ffbde0", dark: "#b8478a", flag: "#ff86c8", zone: "rgba(236,111,180,.09)" }
+  { name: TEXT.config["PALETTE[7].name"], color: "#ec6fb4", light: "#ffbde0", dark: "#b8478a", flag: "#ff86c8", zone: "rgba(236,111,180,.09)" },
+  // Чёрный — танки «Чёрных» Колибри (DLC «Защитница Пустошей»); командам не достаётся (их не больше восьми)
+  { name: TEXT.config["PALETTE[8].name"], color: "#3b3f4a", light: "#8a90a0", dark: "#1e2027", flag: "#6c7386", zone: "rgba(60,64,74,.10)" }
 ];
 
 // Корпуса: здоровье, скорость, размер.
