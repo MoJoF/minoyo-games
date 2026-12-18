@@ -617,6 +617,8 @@ function factoryMap(spec) {
     ...(gb ? { gb } : {}),
     // Гермоворота ядра (P3, «Цех прессов»): створка в стене, открывается на победе (render-factory.js, drawHermetic)
     ...(spec.hermetic ? { hermetic: spec.hermetic } : {}),
+    // Ковши над шлаком (F2, «Проходная»): { x, y } — опрокидывает действие волны ladle (render.js, drawLadles)
+    ...(spec.ladles ? { ladles: spec.ladles } : {}),
     theme: FACTORY_THEME,
     guardian: null,
     bases: [],
@@ -2089,11 +2091,13 @@ const checkpoint = {
       { x: 1520, y: 1530, w: 960, h: 96, dir: "w" },
       { x: 2176, y: 1100, w: 96, h: 400, dir: "s" }
     ],
+    // group — рубильник (F1) останавливает их на 10 с
     presses: [
-      { x: 3040, y: 1200, w: 110, h: 220, period: 4.2, offset: 0 },
-      { x: 3220, y: 1200, w: 110, h: 220, period: 4.2, offset: 1.4 },
-      { x: 3400, y: 1200, w: 110, h: 220, period: 4.2, offset: 2.8 }
+      { x: 3040, y: 1200, w: 110, h: 220, period: 4.2, offset: 0, group: "corridor" },
+      { x: 3220, y: 1200, w: 110, h: 220, period: 4.2, offset: 1.4, group: "corridor" },
+      { x: 3400, y: 1200, w: 110, h: 220, period: 4.2, offset: 2.8, group: "corridor" }
     ],
+    ladles: [{ x: 2731, y: 1060 }],
     houses: [
       { x: 2960, y: 930, w: 500, h: 250 }, { x: 2960, y: 1440, w: 580, h: 260 },
       { x: 1560, y: 280, w: 380, h: 200 }, { x: 2100, y: 2050, w: 420, h: 220 },
@@ -2102,7 +2106,9 @@ const checkpoint = {
     walls: [
       // Забор с воротами и стена проходной
       { x: 1290, y: 0, w: 32, h: 1180 }, { x: 1290, y: 1420, w: 32, h: 1180 },
-      { x: 3660, y: 0, w: 32, h: 1180 }, { x: 3660, y: 1420, w: 32, h: 1180 }
+      { x: 3660, y: 0, w: 32, h: 1180 }, { x: 3660, y: 1420, w: 32, h: 1180 },
+      // Щиток с рубильником у входа в коридор прессов (F1): выстрел — прессы стоят 10 с (id — чтобы гость его не убрал)
+      { kind: "breaker", id: "breaker", group: "corridor", x: 2925, y: 1140, w: 32, h: 32, destructible: true, health: 1 }
     ],
     pipes: [
       { x: 1500, y: 600, w: 1000, h: 28 }, { x: 3020, y: 360, w: 28, h: 320 }, { x: 1440, y: 2300, w: 1100, h: 28 },
@@ -2140,8 +2146,11 @@ const checkpoint = {
     { at: 0, enemies: [
       e("heavy", 2950, 1300, "guard", 380), e("torcher", 2900, 820, "guard", 380), e("trooper", 2900, 1900, "guard", 420)
     ] },
-    { zone: { x: 2550, y: 1300, r: 230 }, checkpoint: p(2400, 1300), from: CAST.gaika, text: TEXT["factory-1"]["waves[5].text"], enemies: [] },
-    { zone: { x: 2950, y: 1300, r: 160 }, from: CAST.gaika, text: TEXT["factory-1"]["waves[6].text"], enemies: [] },
+    // Шлаковый ковш (F2) опрокидывается, когда отряд подъезжает к каналу
+    { zone: { x: 2550, y: 1300, r: 230 }, checkpoint: p(2400, 1300), from: CAST.gaika, text: TEXT["factory-1"]["waves[5].text"], fx: [{ ladle: 0 }], enemies: [] },
+    { zone: { x: 2950, y: 1300, r: 160 }, unless: "breaker", from: CAST.gaika, text: TEXT["factory-1"]["waves[6].text"], enemies: [] },
+    // Рубильник (F1): первый раз — реплика
+    { on: "breaker", from: CAST.gaika, text: TEXT["factory-1"]["breaker.text"], enemies: [] },
     { at: 0, enemies: [
       e("turret", 3730, 1090), e("turret", 3730, 1510), e("heavy", 4000, 1300, "guard", 460), e("trooper", 3880, 1240, "guard", 460),
       e("trooper", 3880, 1360, "guard", 460), e("mortar", 4250, 1100, "guard", 420), e("sniper", 4250, 1500, "guard", 640)

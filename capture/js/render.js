@@ -24,6 +24,7 @@ import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
 import { drawFarProduction, drawRails } from "./render-factory.js";
 import { reachableHook } from "./hooks.js";
 import { factoryClock } from "./factory.js";
+import { BREAKER } from "./combat.js";
 import { isViewer, playerColor, viewers } from "./couch.js";
 import { connectedPads, padLabel, padState } from "./gamepad.js";
 import { controlsDevice } from "./input.js";
@@ -2934,6 +2935,127 @@ function drawBeacons(beacons) {
   });
 }
 
+// Щиток с рубильником (F1, «Проходная»): жёлто-чёрная рамка, рубильник вверх (готов, зелёная лампа) или вниз
+// (прессы стоят — красная лампа и кольцо обратного отсчёта; после запуска — жёлтая, ждёт BREAKER.cooldown)
+function drawBreaker(obstacle) {
+  const { x, y, w, h } = obstacle;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const time = factoryClock();
+  const pause = game.pressPause;
+  const active = pause && time >= pause.at && time < pause.until;
+  const cooling = pause && !active && time < pause.until + BREAKER.cooldown;
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(x + 4, y + 6, w, h);
+  toonRect(x, y, w, h, 4, "#e0b532", 2.5);
+  ctx.fillStyle = "#2a2d33";
+  for (let index = 0; index < 4; index += 1) ctx.fillRect(x + 2 + index * 8, y + 1, 4, 3);
+  toonRect(x + 5, y + 5, w - 10, h - 10, 3, "#5d636c", 2);
+  // Рубильник: ручка вверх или вниз
+  const down = active;
+  toonRect(cx - 3, down ? cy - 2 : cy - 12, 6, 14, 2, "#c9ced6", 1.5);
+  toonRect(cx - 7, down ? cy + 9 : cy - 15, 14, 5, 2, "#d9453c", 1.5);
+  const lamp = active ? "#ff4a4a" : cooling ? "#ffc94a" : "#5ad36a";
+  softGlow(x + w - 4, y + 4, 14, lamp);
+  toonCircle(x + w - 4, y + 4, 4, lamp, 1.5);
+  if (active) {
+    const left = (pause.until - time) / BREAKER.time;
+    ctx.strokeStyle = "rgba(20,30,40,.4)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = left < 0.3 && Math.sin(time * 14) > 0 ? "#ff6a4a" : "#7fe0a0";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+    ctx.stroke();
+  }
+}
+
+// Шлаковый ковш на кране (F2, «Проходная»): балка поперёк канала на двух опорах, ковш на цепях. Опрокинули —
+// за 0.8 с наклоняется, ~3.5 с льётся струя расплава с искрами и свечением, потом встаёт обратно. Урона нет.
+// game.ladlePours — у гостя из снимка (lp)
+const LADLE = { tip: 0.8, pour: 3.5, back: 1 };
+function drawLadles(ladles) {
+  const time = game.elapsed;
+  ladles.forEach((ladle, index) => {
+    if (!onView(ladle.x, ladle.y, 260)) return;
+    const pour = game.ladlePours.find((item) => item.index === index);
+    const age = pour ? time - pour.at : -1;
+    let tilt = 0;
+    if (age >= 0) {
+      if (age < LADLE.tip) tilt = age / LADLE.tip;
+      else if (age < LADLE.tip + LADLE.pour) tilt = 1;
+      else tilt = Math.max(0, 1 - (age - LADLE.tip - LADLE.pour) / LADLE.back);
+    }
+    const pouring = age >= LADLE.tip && age < LADLE.tip + LADLE.pour;
+    const { x, y } = ladle;
+    // Опоры на берегах и балка
+    toonRect(x - 130, y - 14, 22, 22, 3, "#6b7078", 2.5);
+    toonRect(x + 108, y - 14, 22, 22, 3, "#6b7078", 2.5);
+    toonRect(x - 124, y - 9, 248, 12, 2, "#e0b532", 2.5);
+    ctx.fillStyle = "#2a2d33";
+    for (let stripe = -118; stripe < 118; stripe += 20) ctx.fillRect(x + stripe, y - 7, 8, 8);
+    // Струя расплава: из носика вниз по экрану, в канал
+    if (pouring) {
+      const flow = Math.min(1, (age - LADLE.tip) / 0.3) * Math.min(1, (LADLE.tip + LADLE.pour - age) / 0.4);
+      softGlow(x + 14, y + 70, 150 * flow, "#ffb04a");
+      // Всплеск: светлое кольцо на поверхности шлака
+      const ring = (time * 1.8) % 1;
+      ctx.strokeStyle = "rgba(255,245,200," + ((1 - ring) * flow * 0.8).toFixed(3) + ")";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x + 16, y + 92, 14 + ring * 40, 8 + ring * 22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.lineWidth = 17;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x + 18, y + 18);
+      ctx.quadraticCurveTo(x + 24 + Math.sin(time * 9) * 2, y + 50, x + 16, y + 86);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,170,60," + flow.toFixed(3) + ")";
+      ctx.lineWidth = 12;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x + 18, y + 18);
+      ctx.quadraticCurveTo(x + 24 + Math.sin(time * 9) * 2, y + 50, x + 16, y + 86);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,250,215," + flow.toFixed(3) + ")";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      // Фонтан искр у места падения
+      for (let spark = 0; spark < 20; spark += 1) {
+        const phase = (time * 1.6 + spark / 20) % 1;
+        const angle = -Math.PI / 2 + (spark / 19 - 0.5) * 2.8;
+        const reach = phase * (60 + (spark * 7 % 40));
+        ctx.fillStyle = "rgba(255," + (200 - spark * 6) + ",80," + ((1 - phase) * flow).toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.arc(x + 16 + Math.cos(angle) * reach, y + 86 + Math.sin(angle) * reach + phase * phase * 40, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Ковш: висит под балкой, наклоняется носиком к каналу
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt * 0.9);
+    ctx.strokeStyle = "#3a3d42";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-14, -6);
+    ctx.lineTo(-10, 6);
+    ctx.moveTo(14, -6);
+    ctx.lineTo(10, 6);
+    ctx.stroke();
+    toonCircle(0, 16, 27, "#4a4e55", 3);
+    toonCircle(0, 16, 18, tilt > 0.3 ? "#3a2a22" : "#ff9a3c", 2);
+    if (tilt <= 0.3) softGlow(0, 16, 34, "#ff8a2a");
+    toonRect(20, 8, 14, 12, 3, "#4a4e55", 2);
+    ctx.restore();
+  });
+}
+
 // Рычаг стрелки (D2, «Рудная колонна»): столбик с рычагом и указатель — зелёная стрелка вдоль главного пути или
 // красная в тупик. Перья стрелки на развилке тоже переложены. У конца тупика — упор. game.railSwitch — снимок rs
 function drawRailSwitch(obstacle) {
@@ -3559,6 +3681,10 @@ function drawWalls(camera) {
       const spec = (game.map.carts || []).find((candidate) => candidate.id === obstacle.cart || "cart-" + candidate.id === obstacle.id);
       const angle = spec ? Math.atan2(spec.path[1].y - spec.path[0].y, spec.path[1].x - spec.path[0].x) : 0;
       drawCartBody(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, angle, 0);
+      continue;
+    }
+    if (obstacle.kind === "breaker") {
+      drawBreaker(obstacle);
       continue;
     }
     if (obstacle.kind === "railSwitch") {
@@ -8305,6 +8431,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.map.alarm) drawAlarm(game.map.alarm);
   if (game.map.beacons) drawBeacons(game.map.beacons);
   if (game.oreWrecks.length) drawOreWrecks();
+  if (game.map.ladles) drawLadles(game.map.ladles);
   if (game.derricks.length) drawDerricks();
   if (game.map.carts) drawCarts();
   if (game.villagers.length) drawVillagers();

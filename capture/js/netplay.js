@@ -433,6 +433,9 @@ function buildCold() {
     dk: game.derricks.map((tower) => [round(tower.x), round(tower.y), round2(tower.angle), round2(game.elapsed - tower.at), tower.kind === "mast" ? 1 : 0]),
     // «Антенны «Полюса»»: погасшие фонари [группа, сколько уже], сколько ещё дроны без связи (null — со связью)
     // «Рудная колонна»: опрокинутые рудовозы [x, y, угол, сколько уже], стрелка [сколько как переведена, сколько как занята]
+    // «Проходная»: рубильник [группа, с, до, раньше] по часам завода; ковши [номер, сколько уже]
+    bk: game.pressPause ? [game.pressPause.group, round2(game.pressPause.at), round2(game.pressPause.until), round2(game.pressPause.before)] : null,
+    lp: game.ladlePours.map((pour) => [pour.index, round2(game.elapsed - pour.at)]),
     ow: game.oreWrecks.map((wreck) => [round(wreck.x), round(wreck.y), round2(wreck.angle), round2(game.elapsed - wreck.at)]),
     rs: game.railSwitch ? [round2(game.elapsed - game.railSwitch.thrownAt), game.railSwitch.usedAt == null ? null : round2(game.elapsed - game.railSwitch.usedAt)] : null,
     bo: game.beaconsOff.map((off) => [off.group, round2(game.elapsed - off.at)]),
@@ -925,6 +928,8 @@ function applyCold(cold) {
     return cart;
   });
   game.derricks = (cold.dk || []).map(([x, y, angle, ago, mast]) => game.derricks.find((tower) => tower.x === x && tower.y === y) || { x, y, angle, at: game.elapsed - ago, kind: mast ? "mast" : "drill" });
+  game.pressPause = cold.bk ? { group: cold.bk[0], at: cold.bk[1], until: cold.bk[2], before: cold.bk[3] } : null;
+  game.ladlePours = (cold.lp || []).map(([index, ago]) => game.ladlePours.find((pour) => pour.index === index) || { index, at: game.elapsed - ago });
   game.oreWrecks = (cold.ow || []).map(([x, y, angle, ago]) => game.oreWrecks.find((wreck) => wreck.x === x && wreck.y === y) || { x, y, angle, at: game.elapsed - ago });
   if (!cold.rs) game.railSwitch = null;
   else {

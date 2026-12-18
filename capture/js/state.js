@@ -58,6 +58,8 @@ export const game = {
   flares: [], // сигнальные ракеты (N2): { x, y, at, time, from }
   beaconsOff: [], // погасшие фонари станции (A2): [{ group, at }]
   oreWrecks: [], // опрокинутые рудовозы (D1): [{ x, y, angle, at }]
+  pressPause: null, // рубильник (F1): { group, at, until, before } — часы завода; before — сколько стояли раньше
+  ladlePours: [], // опрокинутые ковши (F2): [{ index, at }]
   railSwitch: null, // стрелка (D2): { thrownAt, usedAt } — null, пока не трогали
   dronesLostUntil: null, // до какого времени дроны без связи (A3)
   fellTrees: [], // поваленные деревья «Обоза» (B1): [{ id из map.fells, at, health, hitAt }] — завал поперёк дороги
@@ -169,6 +171,8 @@ export function resetGameState() {
     flares: [],
     beaconsOff: [],
     oreWrecks: [],
+    pressPause: null,
+    ladlePours: [],
     railSwitch: null,
     dronesLostUntil: null,
     pressesOff: [],

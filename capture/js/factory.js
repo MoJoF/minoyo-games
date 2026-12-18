@@ -22,7 +22,10 @@ export function factoryClock() {
 export function pressPhase(press, time = factoryClock()) {
   // Пресс остановлен (P1, «Цех прессов»: пульты взорваны) — плита застыла наверху
   if (press.group && game.pressesOff.includes(press.group)) return { phase: "off", k: 0 };
+  // Рубильник (F1, «Проходная»): прессы группы стоят, пока не выйдет время
+  if (pressPaused(press, time)) return { phase: "off", k: 0 };
   const period = press.period || 5;
+  time = pressTime(press, time);
   const t = ((time + (press.offset || 0)) % period + period) % period;
   const slamAt = period - PRESS_DOWN;
   if (t >= slamAt) return { phase: "down", k: (t - slamAt) / PRESS_DOWN };
@@ -31,9 +34,22 @@ export function pressPhase(press, time = factoryClock()) {
   return { phase: "wait", k: 0 };
 }
 
+// Рубильник (F1): game.pressPause { group, at, until, before } — по часам завода. Пока стоят — «off»; потом идут дальше
+// с того же места цикла: время пресса — часы минус всё время простоя
+export function pressPaused(press, time = factoryClock()) {
+  const pause = game.pressPause;
+  return Boolean(pause && press.group === pause.group && time >= pause.at && time < pause.until);
+}
+function pressTime(press, time) {
+  const pause = game.pressPause;
+  if (!pause || press.group !== pause.group) return time;
+  return time - pause.before - Math.max(0, Math.min(time, pause.until) - pause.at);
+}
+
 // Номер удара: меняется ровно в миг падения плиты.
 function slamIndex(press, time) {
   const period = press.period || 5;
+  time = pressTime(press, time);
   return Math.floor((time + (press.offset || 0) + PRESS_DOWN) / period);
 }
 

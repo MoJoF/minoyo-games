@@ -629,6 +629,15 @@ const SOUNDS = {
     }
     noise(out, { duration: 2.4, volume: 0.12, filter: "bandpass", from: 500, to: 900, q: 2, attack: 0.3 });
   },
+  // Шлаковый ковш (F2): скрип цепей, гул льющегося расплава и шипение
+  ladlePour(out) {
+    tone(out, { type: "sawtooth", from: 180, to: 140, duration: 0.8, volume: 0.06, attack: 0.05 });
+    noise(out, { duration: 3.6, volume: 0.25, filter: "lowpass", from: 300, to: 500, attack: 0.4, delay: 0.7 });
+    noise(out, { duration: 3.2, volume: 0.12, filter: "highpass", from: 3000, to: 2000, attack: 0.3, delay: 0.9 });
+    for (let index = 0; index < 8; index += 1) {
+      noise(out, { duration: 0.05, volume: 0.15, filter: "bandpass", from: jitter(2600, 0.3), q: 3, delay: 1 + index * 0.33 });
+    }
+  },
   // Печь в избе (N1): чирк спички, гул разгорающейся тяги, треск поленьев
   stoveLight(out) {
     noise(out, { duration: 0.18, volume: 0.22, filter: "bandpass", from: 3000, to: 1400, q: 1.5 });

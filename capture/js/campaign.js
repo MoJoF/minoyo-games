@@ -848,6 +848,7 @@ function updateWaves(dt, mission) {
 //          { cart: id } — вагонетка встаёт в начало пути map.carts (G2: «Рудник Глубокий», placeCart в js/combat.js);
 //          { mineCollapse: true } — вход в шахту (map.mine) заваливает (G1); { stopWaves: tag } — волны с этой меткой
 //          больше не приходят;
+//          { ladle: index } — ковш карты (map.ladles) опрокидывается над шлаком, без урона (F2: «Проходная»);
 //          { dronesLost: time } — дроны time секунд без связи: кружат на месте, не нападают (A3: «Антенны «Полюса»»);
 //          { lodge: true } — в избе (дом карты с lodge) затопили печь: свет в окнах, дым, свет шире (N1: «Зимовье»);
 //          { flare: { x, y, time, from: { x, y } } } — сигнальная ракета взлетает из from и time секунд висит над x, y:
@@ -910,6 +911,12 @@ function runWaveFx(wave, mission) {
         shakeScreen(12, mine);
         playSound("archFall", mine);
       }
+    }
+    // Шлаковый ковш (F2): опрокидывается над каналом — струя расплава и искры (render.js, drawLadles)
+    if (fx.ladle !== undefined && !game.ladlePours.some((pour) => pour.index === fx.ladle)) {
+      game.ladlePours.push({ index: fx.ladle, at: game.elapsed });
+      const ladle = (game.map.ladles || [])[fx.ladle];
+      if (ladle) playSound("ladlePour", ladle);
     }
     // Дроны теряют связь (A3): time секунд кружат на месте и не нападают
     if (fx.dronesLost) game.dronesLostUntil = game.elapsed + fx.dronesLost;

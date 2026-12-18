@@ -606,6 +606,18 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
     damageFell(obstacle, amount, x, y, quiet);
     return;
   }
+  // Рубильник прессов (F1): прессы группы стоят BREAKER.time секунд; снова — через BREAKER.cooldown после запуска
+  if (obstacle.kind === "breaker") {
+    if (!quiet) sparks(x, y, "#d9e2e0", 3, 120);
+    const now = game.elapsed;
+    const pause = game.pressPause;
+    if (pause && now < pause.until + BREAKER.cooldown) return;
+    game.pressPause = { group: obstacle.group, at: now, until: now + BREAKER.time, before: pause ? pause.before + (pause.until - pause.at) : 0 };
+    sparks(x, y, "#8fd8ff", 14, 220);
+    playSound("pressStop", { x, y });
+    if (game.mission) game.mission.events.add("breaker");
+    return;
+  }
   // Рычаг стрелки (D2): попадание переводит стрелку — один раз, сам рычаг остаётся (прочность не тратится: у гостя
   // он в списке укрытий снимка, covers)
   if (obstacle.kind === "railSwitch") {
@@ -741,6 +753,7 @@ export function fuelBlast(x, y, attacker, scale = 1) {
 // Штабель брёвен (UPDATE.md, L2): кто бы ни сбил крепление, брёвна катятся полосой в сторону roll { dx, dy }
 // (одно из четырёх направлений) на length пикселей. Врагов на полосе бьют и отбрасывают, своих только
 // выталкивают с полосы. Потом брёвна time секунд лежат поперёк дороги (препятствие logJam) — враги ищут объезд.
+export const BREAKER = { time: 10, cooldown: 3 };
 export const LOG_ROLL = { damage: 5, knockback: 70, band: 64 };
 export function rollLogs(pile, attacker) {
   const { dx, dy, length = 200, time = 20 } = pile.roll;
