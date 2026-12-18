@@ -1282,7 +1282,7 @@ const oreConvoy = {
   ],
   storyAfter: TEXT["desert-2"].storyAfter,
   lives: 4,
-  star3: { type: "objective", label: TEXT["desert-2"]["star3.label"] },
+  star3: { type: "time", value: 90 },
   storm: { first: 52, every: 999, duration: 22 },
   map: desertMap({
     id: "desert-2", label: TEXT["desert-2"]["map.label"], width: 4400, height: 2600, seed: 127,
@@ -1321,7 +1321,7 @@ const oreConvoy = {
   objective: {
     type: "intercept", route: oreRoute, first: 6, interval: 16, need: 3,
     truck: { health: 12, speed: 70, label: TEXT["desert-2"]["objective.truck.label"] },
-    escorts: [["scout", "trooper"], ["trooper", "shotgun"], ["heavy", "scout"], ["tesla", "torcher"]]
+    escorts: [["scout", "trooper"], ["heavy", "scout"], ["tesla", "torcher"]]
   },
   messages: [
     { at: 0.6, text: TEXT["desert-2"]["messages[0].text"] },
@@ -1698,8 +1698,8 @@ const anvil = {
 
 // --- DLC «Защитница Пустошей» (IDEAS.md, план W1–W9) ---
 // После «Наковальни» отряд Бора ушёл на север, Сойка осталась в Сухом Ключе одна. Во всех уровнях: игрок (свой танк из
-// меню) и друзья едут вместе с Сойкой (companion — в каждой сцене рядом со стартом) и в её цвете (squadPalette); ботов
-// отряда нет (noBots); уровень — несколько коротких сцен (scenes); подбитые враги иногда роняют «Урон ×4»
+// меню), друзья и боты-напарники едут вместе с Сойкой (companion — в каждой сцене рядом со стартом) и в её цвете
+// (squadPalette); уровень — несколько коротких сцен (scenes); подбитые враги иногда роняют «Урон ×4»
 // (quadDrops, dropQuad в js/combat.js).
 const SOYKA_PALETTE = 3;
 const SOYKA_TANK = { name: CAST.soyka, hull: "light", weapon: "scatter", module: "dash", palette: SOYKA_PALETTE };
@@ -1789,7 +1789,6 @@ const wastesAlone = {
   lives: 3,
   star3: { type: "time", value: 840 },
   companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE,
-  noBots: true,
   quadDrops: { teach: { from: CAST.soyka, text: TEXT["wastes-1"]["quad.teach"] } },
   map: dryKey,
   start: p(1350, 1100),
@@ -1829,7 +1828,7 @@ wastesAlone.scenes = [
         end: TEXT["wastes-1"]["dunes.end"], lost: TEXT["wastes-1"]["dunes.lost"], won: TEXT["wastes-1"]["dunes.won"], clean: TEXT["wastes-1"]["dunes.clean"],
         killed: TEXT["wastes-1"]["dunes.killed"], chip: TEXT["wastes-1"]["dunes.chip"]
       },
-      escorts: [["scout"], ["scout", "trooper"], ["runner", "trooper"], ["shotgun", "scout"]]
+      escorts: [["scout"], ["runner", "trooper"], ["shotgun", "scout"]]
     },
     messages: [
       { at: 0.6, text: TEXT["wastes-1"]["dunes.messages[0]"] },
@@ -1989,7 +1988,6 @@ const wastesCaravan = {
   lives: 3,
   star3: { type: "time", value: 780 },
   companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE,
-  noBots: true,
   quadDrops: {},
   map: caravanTrail,
   start: p(330, 960),
@@ -2122,7 +2120,7 @@ const mastField = nightMap(desertMap({
 
 const wastesDrones = {
   id: "wastes-3", title: wt(3, "title"), brief: wt(3, "brief"), story: [wt(3, "story[0]"), wt(3, "story[1]")], storyAfter: wt(3, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: dryNight, start: p(1300, 1100), respawn: [p(1300, 1100)],
   objective: { type: "gather", items: lampSpots, item: "lantern", label: wt(3, "lamps.label"), victory: wt(3, "lamps.victory") },
   waves: []
@@ -2236,7 +2234,7 @@ const sandsRun = blackMap(desertMap({
 
 const wastesBlack = {
   id: "wastes-4", title: wt(4, "title"), brief: wt(4, "brief"), story: [wt(4, "story[0]"), wt(4, "story[1]")], storyAfter: wt(4, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: stormDunes, start: p(300, 900), respawn: [p(300, 900)],
   objective: { type: "reach", zone: { x: 3150, y: 900, r: 120 }, label: wt(4, "storm.goal") },
   waves: []
@@ -2347,7 +2345,7 @@ const targetCluster = (x, y) => [dummy(x - 120, y), dummy(x + 120, y), dummy(x, 
 
 const wastesCross = {
   id: "wastes-5", title: wt(5, "title"), brief: wt(5, "brief"), story: [wt(5, "story[0]"), wt(5, "story[1]")], storyAfter: wt(5, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_CROSS, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_CROSS, squadPalette: SOYKA_PALETTE, quadDrops: {},
   loadout: { weapon: "cross" },
   map: scrapyard, start: p(300, 950), respawn: [p(300, 950)],
   objective: { type: "eliminate" },
@@ -2385,7 +2383,7 @@ wastesCross.scenes = [
       type: "intercept", route: crossOreRoute, first: 4, interval: 14, need: 3,
       truck: { health: 10, speed: 72, label: wt(5, "ore.truck") },
       texts: { end: wt(5, "ore.end"), lost: wt(5, "ore.lost"), won: wt(5, "ore.won"), clean: wt(5, "ore.clean"), killed: wt(5, "ore.killed"), chip: wt(5, "ore.chip") },
-      escorts: [["scout", "scout"], ["trooper", "runner"], ["shotgun", "scout"], ["heavy", "runner"]]
+      escorts: [["scout", "scout"], ["shotgun", "scout"], ["heavy", "runner"]]
     },
     messages: wmsg(5, [[0.6, "ore.messages[0]"], [3, "ore.messages[1]", CAST.soyka]]),
     waves: [{ at: 0, enemies: [e("turret", 1500, 850), e("trooper", 2300, 1100, "guard", 350)] }],
@@ -2452,7 +2450,7 @@ const fuelDump = desertMap({
 
 const wastesKolibri = {
   id: "wastes-6", title: wt(6, "title"), brief: wt(6, "brief"), story: [wt(6, "story[0]"), wt(6, "story[1]")], storyAfter: wt(6, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: meetOasis, start: p(1400, 1200), respawn: [p(1400, 1250)],
   objective: { type: "survive", duration: 70 },
   waves: []
@@ -2477,7 +2475,7 @@ wastesKolibri.scenes = [
       type: "intercept", route: pastukhConvoyRoute, first: 4, interval: 12, need: 3,
       truck: { health: 11, speed: 78, label: wt(6, "convoy.truck") },
       texts: { end: wt(6, "convoy.end"), lost: wt(6, "convoy.lost"), won: wt(6, "convoy.won"), clean: wt(6, "convoy.clean"), killed: wt(6, "convoy.killed"), chip: wt(6, "convoy.chip") },
-      escorts: [["scout", "trooper"], ["trooper", "shotgun"], ["heavy", "scout"], ["lancer", "trooper"]]
+      escorts: [["scout", "trooper"], ["heavy", "scout"], ["lancer", "trooper"]]
     },
     messages: wmsg(6, [[0.6, "convoy.messages[0]"], [3, "convoy.messages[1]", CAST.kolibri]]),
     waves: [{ at: 0, enemies: [e("turret", 2200, 900), e("trooper", 1500, 1200, "guard", 350)] }],
@@ -2564,7 +2562,7 @@ const trainTexts = () => ({ car: wt(7, "train.car"), stop: wt(7, "train.stop") }
 
 const wastesTrain = {
   id: "wastes-7", title: wt(7, "title"), brief: wt(7, "brief"), story: [wt(7, "story[0]"), wt(7, "story[1]")], storyAfter: wt(7, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: embankment, start: p(300, 1250), respawn: [p(300, 1250)],
   objective: { type: "eliminate" },
   waves: []
@@ -2657,14 +2655,14 @@ const ambushRidge = desertMap({
   roads: [{ width: 120, path: [p(0, 1100), p(2600, 1100)] }],
   cliffs: [{ width: 240, path: [p(400, 0), p(700, 500), p(400, 800)] }, { width: 240, path: [p(2200, 0), p(1900, 500), p(2200, 800)] },
     { width: 240, path: [p(400, 2200), p(700, 1700), p(400, 1400)] }, { width: 240, path: [p(2200, 2200), p(1900, 1700), p(2200, 1400)] }],
-  covers: [{ x: 1100, y: 900, w: 60, h: 24 }, { x: 1500, y: 900, w: 60, h: 24 }, { x: 1100, y: 1300, w: 60, h: 24 }, { x: 1500, y: 1300, w: 60, h: 24 }, { x: 1300, y: 1100, w: 24, h: 60 }],
+  covers: [{ x: 1100, y: 900, w: 60, h: 24 }, { x: 1500, y: 900, w: 60, h: 24 }, { x: 1100, y: 1300, w: 60, h: 24 }, { x: 1500, y: 1300, w: 60, h: 24 }],
   rocks: [{ x: 800, y: 1100, w: 80, h: 80 }, { x: 1800, y: 1100, w: 80, h: 80 }],
   pickups: [p(700, 1100), p(1900, 1100)]
 });
 
 const wastesMirage = {
   id: "wastes-8", title: wt(8, "title"), brief: wt(8, "brief"), story: [wt(8, "story[0]"), wt(8, "story[1]")], storyAfter: wt(8, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: heatField, start: p(300, 1900), respawn: [p(300, 1900)],
   objective: { type: "eliminate" },
   waves: []
@@ -2769,7 +2767,7 @@ const quarryFall = desertMap({
 
 const wastesLair = {
   id: "wastes-9", title: wt(9, "title"), brief: wt(9, "brief"), story: [wt(9, "story[0]"), wt(9, "story[1]")], storyAfter: wt(9, "storyAfter"),
-  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
+  lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: quarryDumps, start: p(300, 1900), respawn: [p(300, 1900)],
   objective: { type: "eliminate" },
   waves: []
@@ -2860,7 +2858,7 @@ const barkhanCore = factoryMap({
 
 const wastesFinale = {
   id: "wastes-10", title: wt(10, "title"), brief: wt(10, "brief"), story: [wt(10, "story[0]"), wt(10, "story[1]")], storyAfter: wt(10, "storyAfter"),
-  lives: 4, star3: { type: "time", value: 900 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, noBots: true, quadDrops: {},
+  lives: 4, star3: { type: "time", value: 900 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: dryKey, start: p(1300, 1100), respawn: [p(1300, 1100)],
   objective: { type: "survive", duration: 75 },
   waves: []
@@ -5997,9 +5995,11 @@ const ALL_WORLDS = [
   {
     id: "wastes",
     title: TEXT["world:wastes"].title,
-    // DLC «Защитница Пустошей» (IDEAS.md, план W1–W9): играем за Сойку, без ботов отряда, только с друзьями.
-    // Открывается после победы над «Наковальней».
+    // DLC «Защитница Пустошей» (IDEAS.md, план W1–W9): отряд едет вместе с Сойкой.
+    // Открывается после победы над «Наковальней». Пока в проверке — wip (виден только с ?unlock=all; по сети
+    // ссылка с ?unlock=all нужна и гостям, иначе они не знают миссий DLC)
     dlc: true,
+    wip: true,
     requires: "desert-6",
     relic: { name: TEXT["world:wastes"]["relic.name"], kind: "shard" },
     missions: WASTES_MISSIONS,

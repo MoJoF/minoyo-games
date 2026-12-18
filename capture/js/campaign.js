@@ -384,12 +384,6 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.obstacleVersion += 1;
 
   const party = partyOf(settings);
-  // noBots (DLC «Защитница Пустошей»): только игрок и друзья — ботов отряда нет
-  if (def.noBots && party.bots) {
-    party.scale -= PARTY_HEALTH_STEP.bot * party.bots;
-    party.size -= party.bots;
-    party.bots = 0;
-  }
   const mission = {
     def,
     party,
@@ -455,8 +449,9 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   for (let index = 0; index < party.bots; index += 1) {
     const [hullId, weaponId, moduleId] = PARTY_LOADOUTS[index % PARTY_LOADOUTS.length];
     const actor = createActor({
-      id: "party-" + index, name: friendNames[index] || TEXT.campaign["startMission.name"](index), isBot: true, team: 0, paletteIndex: 0,
-      hullId, weaponId, moduleId, difficulty: "hard", botIndex: allies.length + index + 1
+      id: "party-" + index, name: friendNames[index] || TEXT.campaign["startMission.name"](index), isBot: true, team: 0, paletteIndex: def.squadPalette ?? 0,
+      // общая пушка миссии (def.loadout, «Крестовик») — и у ботов отряда
+      hullId, weaponId: loadoutWeapon(def, weaponId), moduleId: loadoutModule(def, moduleId), difficulty: "hard", botIndex: allies.length + index + 1
     });
     actor.party = true;
     game.actors.push(actor);
@@ -2890,7 +2885,7 @@ const OBJECTIVES = {
     };
   },
 
-  // Перехватить колонну: рудовозы врага едут по маршруту, надо подбить need из них.
+  // Перехватить колонну: рудовозы врага едут по маршруту (по одному на группу охраны spec.escorts), надо подбить need из них.
   // spec.texts — свои слова вместо «рудовозов» и «туннеля» (W2: цистерны с водой в «Защитнице Пустошей»):
   // { end, lost, won, clean, killed(сбито, надо), chip(сбито, надо) }
   intercept(spec, mission) {
