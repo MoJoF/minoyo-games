@@ -92,6 +92,41 @@ try {
   const late = await waitMsg(d, m => m.t === 'state');
   ok('late joiner gets cached state', late.s.phase === 'roll', JSON.stringify(late.s));
 
+  // комната на 6 игроков: шестой занимает место, седьмому — full
+  const h6 = await connect(url);
+  h6.send(JSON.stringify({ t: 'create', name: 'И1' }));
+  const opened6 = await waitMsg(h6, m => m.t === 'opened');
+  const seats6 = [h6];
+  for (let i = 2; i <= 6; i++) {
+    const w = await connect(url);
+    w.send(JSON.stringify({ t: 'join', code: opened6.code, name: 'И' + i }));
+    const j = await waitMsg(w, m => m.t === 'joined');
+    ok('6-room: player ' + i + ' on seat ' + (i - 1), j.seat === i - 1, JSON.stringify(j));
+    seats6.push(w);
+  }
+  h6.send(JSON.stringify({ t: 'start', names: ['И1', 'И2', 'И3', 'И4', 'И5', 'И6'] }));
+  const started6 = await waitMsg(seats6[5], m => m.t === 'started');
+  ok('6-player game started', started6.count === 6 && started6.names.length === 6, JSON.stringify(started6));
+  const w7 = await connect(url);
+  w7.send(JSON.stringify({ t: 'join', code: opened6.code, name: 'И7' }));
+  ok('7th player refused (full)', (await waitMsg(w7, m => m.t === 'fail')).reason === 'full');
+  w7.close();
+  for (const w of seats6) w.close();
+  await new Promise(r => setTimeout(r, 250));
+
+  // подбор игры: двое попадают в одну комнату, третий спокойно выходит из очереди
+  const m1 = await connect(url), m2 = await connect(url), m3 = await connect(url);
+  m1.send(JSON.stringify({ t: 'match', name: 'М1' }));
+  m2.send(JSON.stringify({ t: 'match', name: 'М2' }));
+  const m1o = await waitMsg(m1, m => m.t === 'opened');
+  const m2j = await waitMsg(m2, m => m.t === 'joined');
+  ok('matchmaking: pair in one room', m1o.code === m2j.code && m1o.seat === 0 && m2j.seat === 1, JSON.stringify([m1o, m2j]));
+  m3.send(JSON.stringify({ t: 'match', name: 'М3' }));
+  await new Promise(r => setTimeout(r, 150));
+  m3.send(JSON.stringify({ t: 'unmatch' }));
+  m1.close(); m2.close(); m3.close();
+  await new Promise(r => setTimeout(r, 250));
+
   // guest leaves → roster
   b.close();
   const roster2 = await waitMsg(a, m => m.t === 'roster' && !m.players[1].connected);

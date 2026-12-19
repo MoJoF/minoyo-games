@@ -1,0 +1,5 @@
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0b1322}
+  #game{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100dvh;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;outline:none}
+  #icon-defs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
+  #field{position:fixed;display:none;z-index:5;box-sizing:border-box;margin:0;padding:0 10px;background:#0f1c33;border:2px solid #ffd166;border-radius:10px;color:#f8fafc;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-weight:700;outline:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  #field::selection{background:#ffd166;color:#1f2937}

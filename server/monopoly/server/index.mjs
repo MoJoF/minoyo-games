@@ -8,12 +8,14 @@
 // Клиент → сервер (JSON { t, ... }):
 //   hello   { v }                      — представиться; ответ welcome { id }
 //   create  { name }                   — открыть комнату (хост, seat 0); ответ opened { code, seat }
+//   match   { name }                   — подбор игры: сервер соберёт комнату из желающих
+//   unmatch {}                         — выйти из очереди подбора
 //   join    { code, name }             — войти по коду; ответ joined { code, seat } | fail { reason }
 //   leave   {}                         — выйти из комнаты
-//   start   { names }                  — хост: начать игру, names — имена игроков (2..4)
+//   start   { names }                  — хост: начать игру, names — имена игроков (2..6)
 //   reset   {}                         — хост: вернуться в меню (состав комнаты сохраняется)
 //   state   { s }                      — хост: снимок состояния игры для остальных
-//   intent  { k, v }                   — игрок: намерение (action/modal/build/sell/restart) → хосту
+//   intent  { k, v }                   — игрок: намерение (action/modal/build/sell/mort/unmort/trade) → хосту
 //   ping    {}                         — ответ pong {}
 //
 // Сервер → клиент:
@@ -36,7 +38,7 @@ const PROTOCOL_VERSION = 1;
 /** Код комнаты: 6 символов без похожих (0/O, 1/I). */
 export const ROOM_CODE_LENGTH = 6;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = 6;
 /** Наибольшее сообщение, байт (снимок состояния с запасом). */
 const MAX_MESSAGE_BYTES = 64 * 1024;
 /** Сколько неверных сообщений подряд терпит сервер, потом отключает. */
@@ -100,6 +102,8 @@ export function startServer({
 } = {}) {
   /** @type {Map<string, object>} код → комната */
   const rooms = new Map();
+  /** Очередь подбора игры: сервер собирает комнату из желающих (2..MAX_PLAYERS). */
+  const matchQueue = [];
   /** @type {Set<import('ws').WebSocket>} все соединения */
   const sockets = new Set();
 
@@ -167,6 +171,38 @@ export function startServer({
     log(`комната ${room.code} закрыта (${reason})`);
   }
 
+  /** Игрок выходит из очереди подбора (если был в ней). */
+  function unmatch(ws) {
+    const at = matchQueue.indexOf(ws);
+    if (at >= 0) matchQueue.splice(at, 1);
+  }
+
+  /** Подбор игры: собирает комнату из очереди (первый в очереди — хост). */
+  function matchTick() {
+    if (matchQueue.length < 2) return;
+    const count = Math.min(matchQueue.length, MAX_PLAYERS);
+    const wsList = matchQueue.splice(0, count);
+    const names = wsList.map((ws, i) => cleanName(ws.matchName, 'Игрок ' + (i + 1)));
+    const code = newCode();
+    const room = {
+      code,
+      seats: [...wsList, ...Array(MAX_PLAYERS - count).fill(null)],
+      names: [...names, ...Array(MAX_PLAYERS - count).fill('')],
+      started: false,
+      count: 0,
+      lastState: null,
+    };
+    rooms.set(code, room);
+    wsList.forEach((ws, i) => {
+      ws.room = room;
+      ws.seat = i;
+      ws.matchName = undefined;
+      send(ws, { t: i === 0 ? 'opened' : 'joined', code, seat: i });
+    });
+    broadcastRoster(room);
+    log(`подбор игры: комната ${code} собрана из ${count} игроков`);
+  }
+
   const httpServer = createServer((req, res) => {
     // Health для docker и curl: состав и число соединений.
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
@@ -211,6 +247,7 @@ export function startServer({
 
     ws.on('close', () => {
       sockets.delete(ws);
+      unmatch(ws);
       leave(ws);
     });
     ws.on('error', () => { /* ошибка соединения обрабатывается закрытием */ });
@@ -227,13 +264,14 @@ export function startServer({
         return;
 
       case 'create': {
+        unmatch(ws);
         if (ws.room) leave(ws);
         const name = cleanName(msg.name, 'Хост');
         const code = newCode();
         const room = {
           code,
-          seats: [ws, null, null, null],
-          names: [name, '', '', ''],
+          seats: [ws, ...Array(MAX_PLAYERS - 1).fill(null)],
+          names: [name, ...Array(MAX_PLAYERS - 1).fill('')],
           started: false,
           count: 0,
           lastState: null,
@@ -248,6 +286,7 @@ export function startServer({
       }
 
       case 'join': {
+        unmatch(ws);
         if (ws.room) leave(ws);
         const code = String(msg.code ?? '').trim().toUpperCase();
         const room = rooms.get(code);
@@ -271,6 +310,20 @@ export function startServer({
 
       case 'leave':
         leave(ws);
+        return;
+
+      case 'match': {
+        unmatch(ws);
+        if (ws.room) leave(ws);
+        ws.matchName = cleanName(msg.name, 'Игрок');
+        matchQueue.push(ws);
+        log(`подбор игры: в очереди ${matchQueue.length}`);
+        matchTick();
+        return;
+      }
+
+      case 'unmatch':
+        unmatch(ws);
         return;
 
       case 'start': {

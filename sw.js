@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v2';
+const VERSION = 'minoyo-v4';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -280,9 +280,30 @@ const PRECACHE = [
   '/arkanoid/js/levels/w09-internet.js',
   '/arkanoid/js/levels/w10-cyber.js',
 
-  // Монополия — Города мира (одна страница + иконки)
+  // Монополия — Города мира (страница + стили + ES-модули + иконки)
   '/monopoly/',
   '/monopoly/index.html',
+  '/monopoly/css/style.css',
+  '/monopoly/js/main.js',
+  '/monopoly/js/state.js',
+  '/monopoly/js/data.js',
+  '/monopoly/js/engine.js',
+  '/monopoly/js/board.js',
+  '/monopoly/js/panel.js',
+  '/monopoly/js/modals.js',
+  '/monopoly/js/render.js',
+  '/monopoly/js/audio.js',
+  '/monopoly/js/rules.js',
+  '/monopoly/js/turn.js',
+  '/monopoly/js/setup.js',
+  '/monopoly/js/hooks.js',
+  '/monopoly/js/field.js',
+  '/monopoly/js/net.js',
+  '/monopoly/js/fx.js',
+  '/monopoly/js/achv.js',
+  '/monopoly/js/auction.js',
+  '/monopoly/js/trade.js',
+  '/monopoly/js/bots.js',
   '/monopoly/icons/icon-192.png',
   '/monopoly/icons/icon-512.png',
   '/monopoly/icons/icon-maskable-512.png',

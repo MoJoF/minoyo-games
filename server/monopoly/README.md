@@ -23,14 +23,15 @@ npm start -- --port 9000  # другой порт
 
 ## Протокол (JSON, поле `t`)
 
-Клиент → сервер: `hello {v}`, `create {name}`, `join {code,name}`, `leave`,
-`start {names}` (хост), `reset` (хост), `state {s}` (хост), `intent {k,v}`, `ping`.
+Клиент → сервер: `hello {v}`, `create {name}`, `match {name}` (подбор игры), `unmatch`,
+`join {code,name}`, `leave`, `start {names}` (хост), `reset` (хост), `state {s}` (хост),
+`intent {k,v}` (action/modal/build/sell/mort/unmort/trade), `ping`.
 
 Сервер → клиент: `welcome {id}`, `opened {code,seat}`, `joined {code,seat}`,
 `fail {reason}` (`no-room`, `full`, `bad-name`), `roster {players,started,count}`,
 `started {names,count}`, `state {s}`, `intent {from,k,v}` (хосту), `closed {reason}`, `pong`.
 
-Места (seat): хост — 0, остальные — по порядку входа (до 4). Вернувшийся игрок
+Места (seat): хост — 0, остальные — по порядку входа (до 6). Вернувшийся игрок
 занимает своё место по имени. Если хост вышел — комната закрывается (`closed`).
 
 ## Проверка в браузере
