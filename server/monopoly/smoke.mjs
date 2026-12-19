@@ -105,8 +105,14 @@ try {
 
   // origins
   const { isAllowedOrigin, parseOrigins, cleanName } = await import('./server/index.mjs');
-  const allowed = parseOrigins('https://site.dev,http://localhost:*');
-  ok('origin rules', isAllowedOrigin('https://site.dev', allowed) && isAllowedOrigin('http://localhost:3000', allowed) && !isAllowedOrigin('https://evil.dev', allowed));
+  const allowed = parseOrigins('https://site.dev,*.site.dev,http://localhost:*');
+  ok('origin rules',
+    isAllowedOrigin('https://site.dev', allowed) &&
+    isAllowedOrigin('http://localhost:3000', allowed) &&
+    isAllowedOrigin('https://branch.site.dev', allowed) &&
+    !isAllowedOrigin('https://evil.dev', allowed) &&
+    !isAllowedOrigin('https://site.dev.evil.example', allowed) &&
+    !isAllowedOrigin('http://localhost.evil.example', allowed));
   ok('cleanName', cleanName('  Игорь  ', null) === 'Игорь' && cleanName('', 'X') === 'X');
 } catch (e) {
   fail++;

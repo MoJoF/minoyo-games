@@ -26,6 +26,8 @@
 //   pong    {}
 
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { resolve as resolvePath } from 'node:path';
 import { WebSocketServer } from 'ws';
 
 /** Порт по умолчанию: 8081 — Supermarket, 8082 — Арканоид, 8083 — Capture. */
@@ -49,13 +51,19 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 
 /**
  * Можно ли подключаться со страницы этого сайта: allowed — список адресов;
+ * '*.домен' — домен и все его поддомены (как в arkanoid/capture);
  * 'http://localhost:*' — любой порт. null — без проверки (разработка, тесты).
  * Без заголовка Origin (не браузер) — пускаем: проверка защищает от чужих сайтов,
  * которые открыли бы игру с этим сервером в браузере игрока.
  */
 export function isAllowedOrigin(origin, allowed) {
   if (!allowed || !origin) return true;
+  const host = origin.split('://')[1] || origin;
   return allowed.some((rule) => {
+    if (rule.startsWith('*.')) {
+      const suffix = rule.slice(2);
+      return host === suffix || host.endsWith('.' + suffix);
+    }
     if (rule.endsWith(':*')) {
       const base = rule.slice(0, -2);
       return origin === base || (origin.startsWith(`${base}:`) && /^\d+$/.test(origin.slice(base.length + 1)));
@@ -339,7 +347,18 @@ export function startServer({
 }
 
 /* Запуск напрямую: node server/index.mjs [--port 8084] [--origins "адрес,адрес"] */
-const invokedDirectly = process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, '/')}`).href;
+// Сравниваем нормализованные пути, а не URL-строки: import.meta.url — file:///app/server/index.mjs,
+// а склейка new URL('file:///' + '/app/...') даёт file:////app/... (четыре слэша) и не совпадает,
+// из-за чего в Docker сервер молча не стартовал и контейнер зацикливался на Restarting (0).
+// argv[1] может быть относительным (npm/WORKDIR /app) — resolvePath поднимет его к абсолютному.
+const invokedDirectly = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return fileURLToPath(import.meta.url) === resolvePath(process.argv[1]);
+  } catch {
+    return false;
+  }
+})();
 if (invokedDirectly) {
   const args = process.argv.slice(2);
   const argOf = (name, def) => {

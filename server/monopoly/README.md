@@ -49,7 +49,9 @@ wss://<домен>/monopoly/ws  →  monopoly:8084/ws
 ```
 
 Оригины сайтов — переменная `MONOPOLY_ORIGINS` в `../.env`
-(например `https://minoyo-games.pages.dev,http://localhost:*`).
+(например `https://minoyo-games.pages.dev,*.minoyo-games.pages.dev,http://localhost:*`):
+`*.домен` — домен и все поддомены (предпросмотры веток Cloudflare Pages),
+`http://localhost:*` — любой порт для локальной проверки.
 
 ```sh
 docker compose up -d --build monopoly
