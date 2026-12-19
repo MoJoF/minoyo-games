@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b1322">
 <meta name="description" content="Монополия — «Города мира»: настольная игра на canvas для 2–4 игроков, в том числе по сети.">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2438,9 +2438,9 @@ function serverUrl() {
     const saved = localStorage.getItem('monopolyServer');
     if (saved) return saved;
   } catch (e) { /* ignore */ }
-  const host = location.hostname;
-  if (location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1') return 'ws://localhost:8084';
-  return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/monopoly/ws';
+  // Фронт и бэкенд живут на разных серверах — всегда боевой адрес Caddy.
+  // Локальная разница/отладка: ?server=wss://... или localStorage.monopolyServer
+  return 'wss://market.aurora-friend.store/monopoly/ws';
 }
 
 function netSend(msg) {
@@ -2882,13 +2882,7 @@ function drawNetModal(c) {
 })();
 
 </script>
-<script>
-/* PWA: service worker работает только по http/https (на file:// — молча пропускаем) */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-  addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js').catch(function () { /* офлайн-режим недоступен */ });
-  });
-}
-</script>
+<!-- PWA: service worker для Монополии не регистрируем — офлайн и установкой занимается
+     корневой /sw.js (страница консоли), он же обслуживает /monopoly/. -->
 </body>
 </html>

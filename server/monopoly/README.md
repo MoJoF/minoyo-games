@@ -16,9 +16,10 @@ npm start -- --port 9000  # другой порт
 
 Проверка: `curl http://localhost:8084/` → `monopoly-server ok: rooms 0, connections 0`.
 
-Игра подключается сама: с `file://` и `localhost` — к `ws://localhost:8084`,
-с другого сайта — к `wss://<домен>/monopoly/ws` (через Caddy). Другой адрес
-можно задать параметром страницы `?server=wss://...` или `localStorage.monopolyServer`.
+Игра подключается сама: по умолчанию — к боевому адресу
+`wss://market.aurora-friend.store/monopoly/ws` (через Caddy), где бы ни лежал фронт.
+Другой адрес (например, локальный `ws://localhost:8084`) задаётся параметром
+страницы `?server=wss://...` или `localStorage.monopolyServer`.
 
 ## Протокол (JSON, поле `t`)
 

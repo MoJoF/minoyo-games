@@ -1,10 +1,10 @@
 // --- SERVICE WORKER: весь сайт Minoyo Games — одно приложение (PWA), работает без интернета ---
-// Ставится с главной страницы и обслуживает все игры: /capture/, /supermarket/, /arkanoid/.
+// Ставится с главной страницы и обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/.
 // Стратегия «сначала сеть»: онлайн всегда берётся свежая версия и кладётся в кэш,
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v1';
+const VERSION = 'minoyo-v2';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -279,6 +279,13 @@ const PRECACHE = [
   '/arkanoid/js/levels/w08-fantasy.js',
   '/arkanoid/js/levels/w09-internet.js',
   '/arkanoid/js/levels/w10-cyber.js',
+
+  // Монополия — Города мира (одна страница + иконки)
+  '/monopoly/',
+  '/monopoly/index.html',
+  '/monopoly/icons/icon-192.png',
+  '/monopoly/icons/icon-512.png',
+  '/monopoly/icons/icon-maskable-512.png',
 ];
 
 // Страница, которая открывается без сети, если нужной в кэше нет
@@ -286,6 +293,7 @@ const FALLBACKS = [
   ['/capture/', '/capture/index.html'],
   ['/supermarket/', '/supermarket/index.html'],
   ['/arkanoid/', '/arkanoid/index.html'],
+  ['/monopoly/', '/monopoly/index.html'],
 ];
 
 self.addEventListener('install', (event) => {
