@@ -292,8 +292,8 @@ function makeLayout(portrait) {
     owner: { x: 16, y: 56, w: 160, h: 268 },
     info: { x: 464, y: 56, w: 160, h: 268 },
     cx: 320, hy: 96,
-    carts: [{ x: 189, y: 220 }, { x: 257, y: 220 }, { x: 325, y: 220 }, { x: 393, y: 220 }],
-    tray: { x: 183, y: 292, w: 274 },
+    carts: [{ x: 180, y: 220 }, { x: 254, y: 220 }, { x: 328, y: 220 }, { x: 402, y: 220 }],
+    tray: { x: 177, y: 292, w: 286 },
     footer: 350, horizon: 206,
   };
   return {
@@ -304,7 +304,7 @@ function makeLayout(portrait) {
     owner: { x: 16, y: 482, w: 328, h: 136 },
     info: { x: 16, y: 344, w: 328, h: 124 },
     cx: 180, hy: 104,
-    carts: [{ x: 43, y: 228 }, { x: 115, y: 228 }, { x: 187, y: 228 }, { x: 259, y: 228 }],
+    carts: [{ x: 40, y: 228 }, { x: 114, y: 228 }, { x: 188, y: 228 }, { x: 262, y: 228 }],
     tray: { x: 30, y: 300, w: 300 },
     footer: 626, horizon: 230,
   };
@@ -629,15 +629,7 @@ function drawShot(g, x, y, w, h) {
 /* ---------- футляр для картриджей ---------- */
 function drawTrayBack() {
   const t = L.tray;
-  R(t.x + 3, t.y + 3, t.w, 20, 'rgba(0,0,0,0.4)');
   roundRect(t.x + 4, t.y - 4, t.w - 8, 8, 3, '#14101f');
-}
-function drawTrayFront() {
-  const t = L.tray;
-  roundRect(t.x, t.y, t.w, 20, 4, '#a33045');
-  roundRect(t.x, t.y, t.w, 18, 4, '#e04a5f');
-  R(t.x + 4, t.y, t.w - 8, 1, '#ff8a9c');
-  text('Картриджи', t.x + t.w / 2, t.y + 6, '#ffe3e8', 1, 'center', '#a33045');
 }
 
 /* ---------- картридж (игровая карточка) ---------- */
@@ -882,7 +874,8 @@ function setPhase(p) {
   const c = carts[anim.i];
   if (p === 'coverOpen' || p === 'coverClose') sfx('cover');
   if (p === 'flip1' || p === 'flip2' || p === 'flip2out') sfx('flip');
-  if (p === 'oldOut' || p === 'cartOut') sfx('eject');
+  if (p === 'oldOut' || p === 'cartLift') sfx('eject');
+  if (p === 'cartHome') sfx('whoosh');
   if (p === 'boot') { power = true; sfx('power'); Audio8.setWanted(false); }
   if (p === 'zoom') { openGame(); sfx('whoosh'); }
   if (p === 'shutdown') { power = false; zoom = 0; sfx('off'); }
@@ -965,6 +958,7 @@ function update(dt) {
     /* после поворота консоли картридж возвращается на своё место на витрине */
     case 'cartHome': {
       const h = L.carts[a.i];
+      c.state = 'moving';                 /* летит над сценой — без слот-клипа */
       const k = Math.min(1, a.t / 0.55), e = ease(k);
       c.x = lerp(a.fx, h.x, e); c.y = lerp(a.fy, h.y, e) - Math.sin(Math.PI * k) * 24;
       if (k >= 1) {
@@ -986,8 +980,11 @@ function update(dt) {
       rot = 1 - ease(k);
       if (k >= 1) {
         rot = 0;
-        if (a.phase === 'flip2out') { anim = null; mode = 'menu'; current = -1; }
-        else setPhase('boot');
+        if (a.phase === 'flip2out') {
+          /* консоль лицом — теперь картридж возвращается на своё место */
+          a.fx = c.x; a.fy = c.y;
+          setPhase('cartHome');
+        } else setPhase('boot');
       }
       break;
     }
@@ -1021,6 +1018,7 @@ function update(dt) {
       coverK = Math.max(0, coverK - dt * 3);
       rot = Math.max(0, rot - dt * 2.2);
       zoom = 0;
+      if (c.state === 'slot') c.state = 'moving';   /* летит на витрину — без слот-клипа */
       if (a.fx === undefined) { a.fx = c.x; a.fy = c.y; }
       const h = L.carts[a.i];
       if (c.state !== 'shelf') { c.x = lerp(a.fx, h.x, e); c.y = lerp(a.fy, h.y, e); }
@@ -1119,7 +1117,6 @@ function render() {
     const h = L.carts[i];
     drawCart(g, h.x, h.y - c.lift, mode === 'menu' && i === sel);
   });
-  drawTrayFront();
   if (mode === 'menu' && Math.floor(T * 3) % 2) {
     const h = L.carts[sel];
     text('▲', h.x + CW / 2, L.tray.y + 23, '#ffd166', 1, 'center');
