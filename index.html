@@ -872,9 +872,11 @@ const slotPos = () => ({ x: L.cx - CW / 2, y: L.hy - CH - 2, inY: L.hy + 4 });
 function setPhase(p) {
   anim.phase = p; anim.t = 0;
   const c = carts[anim.i];
-  if (p === 'coverOpen' || p === 'coverClose') sfx('cover');
+  if (p === 'coverOpen') sfx('cover', 1);
+  if (p === 'coverClose') sfx('cover', -1);
   if (p === 'flip1' || p === 'flip2' || p === 'flip2out') sfx('flip');
-  if (p === 'oldOut' || p === 'cartLift') sfx('eject');
+  if (p === 'oldOut' || p === 'cartLift') sfx('extract');
+  if (p === 'cartIn') sfx('slide', 1);
   if (p === 'cartHome') sfx('whoosh');
   if (p === 'boot') { power = true; sfx('power'); Audio8.setWanted(false); }
   if (p === 'zoom') { openGame(); sfx('whoosh'); }
@@ -909,7 +911,7 @@ function update(dt) {
     case 'flip1': {
       const k = Math.min(1, a.t / 0.5);
       rot = ease(k);
-      if (k >= 1) setPhase('coverOpen');
+      if (k >= 1) { sfx('detent'); setPhase('coverOpen'); }
       break;
     }
     /* задняя крышка открывается со звуком */
@@ -945,14 +947,14 @@ function update(dt) {
       const k = Math.min(1, a.t / 0.42);
       c.state = 'slot';
       c.x = sp.x; c.y = lerp(sp.y, sp.inY, k * k);
-      if (k >= 1) { sfx('clunk'); shake = 0.18; setPhase('coverClose'); }
+      if (k >= 1) { sfx('insert'); shake = 0.18; setPhase('coverClose'); }
       break;
     }
     /* извлечение: картридж вынимается из отсека и поднимается вверх */
     case 'cartLift': {
       const k = Math.min(1, a.t / 0.5), e = 1 - (1 - k) * (1 - k);
       c.x = sp.x; c.y = lerp(sp.inY, sp.y, e);
-      if (k >= 1) setPhase('coverClose');
+      if (k >= 1) { sfx('pop'); setPhase('coverClose'); }
       break;
     }
     /* после поворота консоли картридж возвращается на своё место на витрине */
@@ -971,7 +973,7 @@ function update(dt) {
     case 'coverClose': {
       const k = Math.min(1, a.t / 0.3);
       coverK = 1 - k * k * (3 - 2 * k);
-      if (k >= 1) { coverK = 0; sfx('clunk'); shake = 0.12; setPhase(a.out ? 'flip2out' : 'flip2'); }
+      if (k >= 1) { coverK = 0; shake = 0.12; setPhase(a.out ? 'flip2out' : 'flip2'); }
       break;
     }
     /* консоль разворачивается обратно лицом */
@@ -979,7 +981,7 @@ function update(dt) {
       const k = Math.min(1, a.t / 0.5);
       rot = 1 - ease(k);
       if (k >= 1) {
-        rot = 0;
+        rot = 0; sfx('detent');
         if (a.phase === 'flip2out') {
           /* консоль лицом — теперь картридж возвращается на своё место */
           a.fx = c.x; a.fy = c.y;
@@ -1141,7 +1143,8 @@ function render() {
     b.clip();
     drawCart(g, carts[i].x, carts[i].y, false);
     b.restore();
-    R(L.cx - 34, L.hy, 68, 2, '#1b1a26');
+    /* губа слота — только на лице консоли; сзади картридж входит в отсек под крышку */
+    if (rot < 0.5) R(L.cx - 34, L.hy, 68, 2, '#1b1a26');
   });
   GAMES.forEach((g, i) => {
     const c = carts[i];
@@ -1497,6 +1500,34 @@ const Audio8 = (() => {
     o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.2);
   }
 
+  /* ---- пластиковая механика: скольжение, щелчки, удары ---- */
+  // шум с движущимся фильтром — трение пластика о направляющие
+  function sweepNoise(t, dur, vol, type, f0, f1, dest) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; f.type = type; f.Q.value = 1.4;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+  // щелчок пластика: очень короткий ВЧ-шум + крошечный тик
+  function click(t, vol, dest, bright) {
+    noise(t, 0.014, vol, 'highpass', bright ? 4200 : 2600, dest);
+    tone('square', 1900, t, 0.012, vol * 0.3, dest, 900);
+  }
+  // глухой удар корпусом: низкий тон с падением + низкочастотный шум
+  function thock(t, vol, f0, f1, dest, dur = 0.075) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
+    noise(t, 0.03, vol * 0.45, 'lowpass', 700, dest);
+  }
+
   function playStep(s, t) {
     const bar = s >> 4, i = s & 15;
     const [root, iv] = CHORD[CHORDS[bar]];
@@ -1542,7 +1573,7 @@ const Audio8 = (() => {
     }
   }
 
-  function sfx(name) {
+  function sfx(name, arg) {
     if (!ac || muted) return;
     const t = ac.currentTime + 0.005;
     switch (name) {
@@ -1553,9 +1584,48 @@ const Audio8 = (() => {
       case 'power': [72, 76, 79, 84].forEach((m, k) => tone('square', hz(m), t + k * 0.07, 0.09, 0.07, fx)); tone(pulse25, hz(88), t + 0.28, 0.35, 0.07, fx); break;
       case 'off': tone('square', 880, t, 0.3, 0.06, fx, 110); break;
       case 'eject': tone('square', 330, t, 0.12, 0.07, fx, 990); noise(t, 0.05, 0.12, 'highpass', 3000, fx); break;
-      case 'land': tone('triangle', 196, t, 0.08, 0.15, fx, 98); break;
-      case 'cover': /* сервопривод крышки */ tone('sawtooth', 260, t, 0.22, 0.06, fx, 130); noise(t, 0.2, 0.09, 'bandpass', 900, fx); tone('square', 150, t + 0.18, 0.05, 0.05, fx, 90); break;
-      case 'flip': /* поворот корпуса */ tone('triangle', 240, t, 0.4, 0.1, fx, 80); noise(t, 0.35, 0.06, 'bandpass', 1400, fx); break;
+      case 'land': click(t, 0.18, fx); tone('triangle', 196, t, 0.08, 0.15, fx, 98); break;
+      case 'cover': {
+        /* крышка-шторка: скольжение пластика с дребезжанием и стопором в конце (arg: 1 открыть, -1 закрыть) */
+        const dir = arg === -1 ? -1 : 1;
+        sweepNoise(t, 0.24, 0.15, 'bandpass', dir > 0 ? 600 : 1400, dir > 0 ? 1400 : 600, fx);
+        for (let k = 1; k <= 3; k++) click(t + 0.05 * k + 0.02, 0.06, fx);
+        thock(t + 0.24, 0.26, 160, 90, fx, 0.055);
+        click(t + 0.24, 0.2, fx);
+        break;
+      }
+      case 'flip':
+        /* поворот корпуса: шорох + лёгкий механический тон */
+        tone('triangle', 240, t, 0.4, 0.08, fx, 80);
+        noise(t, 0.35, 0.06, 'bandpass', 1400, fx);
+        sweepNoise(t, 0.4, 0.05, 'bandpass', 300, 900, fx);
+        break;
+      case 'detent':
+        /* фиксатор в конце поворота: тихий щелчок */
+        click(t, 0.22, fx);
+        thock(t, 0.14, 150, 95, fx, 0.05);
+        break;
+      case 'slide':
+        /* картридж скользит по направляющим (arg: 1 внутрь, -1 наружу) */
+        sweepNoise(t, 0.26, 0.11, 'bandpass', arg === -1 ? 2200 : 900, arg === -1 ? 900 : 2400, fx);
+        break;
+      case 'insert':
+        /* картридж дошёл до упора: глухой удар пластика и защёлкивание */
+        thock(t, 0.6, 210, 70, fx);
+        click(t, 0.45, fx, true);
+        click(t + 0.045, 0.15, fx);
+        break;
+      case 'extract':
+        /* вытаскивание: защёлка отпустила, затем трение */
+        click(t, 0.36, fx, true);
+        thock(t, 0.2, 170, 90, fx, 0.05);
+        sweepNoise(t + 0.02, 0.24, 0.13, 'bandpass', 900, 2300, fx);
+        break;
+      case 'pop':
+        /* картридж вышел из отсека */
+        click(t, 0.22, fx);
+        thock(t, 0.16, 240, 130, fx, 0.045);
+        break;
     }
   }
 
@@ -1584,7 +1654,7 @@ const Audio8 = (() => {
     get started() { return !!ac && ac.state === 'running'; },
   };
 })();
-const sfx = n => Audio8.sfx(n);
+const sfx = (n, a) => Audio8.sfx(n, a);
 
 /* ================================================================
    СТАРТ
