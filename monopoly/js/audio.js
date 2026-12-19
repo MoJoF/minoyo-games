@@ -11,7 +11,7 @@ export const Lofi = (() => {
   let noiseBuf = null, vinylBuf = null;
   let timer = null, running = false, step = 0, nextTime = 0, vinylSrc = null;
 
-  const BPM = 72, STEP = 60 / BPM / 2;               // one eighth note ≈ 0.417 s
+  const BPM = 102, STEP = 60 / BPM / 2;              // бодрее: одна восьмая ≈ 0.294 с
   const BARS = [
     { bass: 38, chord: [50, 53, 57, 60, 64] },       // Dm9
     { bass: 43, chord: [55, 59, 62, 65, 69] },       // G9
@@ -25,14 +25,14 @@ export const Lofi = (() => {
   const ARP_A = [[0, 0, .85], [1, 2, .45], [2, 1, .6], [3, 3, .5], [4, 2, .65], [5, 4, .55], [6, 3, .6], [7, 1, .4]];
   const ARP_B = [[0, 0, .8], [1, 3, .42], [2, 2, .55], [4, 1, .58], [5, 4, .52], [6, 3, .5], [7, 2, .4]];
   const MELODY = [
-    [[0, 76], [4, 72]],
-    [[2, 74], [6, 71]],
-    [[0, 76], [3, 74], [6, 72]],
-    [[2, 69], [5, 76]],
-    [[0, 77], [3, 76], [6, 74]],
-    [[2, 71], [5, 69]],
-    [[0, 79], [4, 76]],
-    [[2, 72], [5, 69]],
+    [[0, 74], [2, 77], [4, 81], [6, 79]],           // Dm9
+    [[0, 74], [2, 79], [4, 78], [6, 74]],           // G9
+    [[0, 76], [2, 79], [3, 81], [4, 84], [6, 79]],  // Cmaj9
+    [[0, 81], [2, 79], [4, 76], [5, 72]],           // Am9
+    [[0, 77], [2, 81], [4, 84], [6, 81]],           // Dm9
+    [[0, 79], [2, 78], [4, 74], [6, 79]],           // G9
+    [[0, 84], [2, 83], [4, 79], [5, 76], [6, 79]],  // Cmaj9
+    [[0, 81], [2, 77], [4, 76], [6, 72]],           // Fmaj9
   ];
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -80,7 +80,7 @@ export const Lofi = (() => {
     delay.connect(reverb);
     delayWet = ac.createGain(); delayWet.gain.value = 0.28; delay.connect(delayWet); delayWet.connect(musicGain);
 
-    epFilter = ac.createBiquadFilter(); epFilter.type = 'lowpass'; epFilter.frequency.value = 1050; epFilter.Q.value = 0.4;
+    epFilter = ac.createBiquadFilter(); epFilter.type = 'lowpass'; epFilter.frequency.value = 1550; epFilter.Q.value = 0.4;
     const epGain = ac.createGain(); epGain.gain.value = 0.9; epFilter.connect(epGain); epGain.connect(musicGain);
     const epRev = ac.createGain(); epRev.gain.value = 0.38; epFilter.connect(epRev); epRev.connect(revSend);
 

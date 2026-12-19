@@ -1,19 +1,24 @@
-# Сервер сетевой игры «Монополия» (Node.js + ws). Клиент — index.html на Cloudflare Pages.
-# Порт 8084: 8081 — Supermarket, 8082 — Арканоид, 8083 — Capture. Наружу порт не открыт — шифрует Caddy.
-FROM node:24-alpine
-
+# Сборка сервера сетевой игры «Монополия» (Rust). Фронт — index.html на Cloudflare Pages.
+# Порт 8084: 8081 — Supermarket, 8082 — Арканоид, 8083 — Capture. Наружу — только через Caddy.
+FROM rust:1-slim-bookworm AS build
 WORKDIR /app
-ENV NODE_ENV=production
 
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# Сначала только зависимости: пока Cargo.toml/Cargo.lock не менялись,
+# Docker берёт этот слой из кэша, и пересборка занимает секунды.
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo "fn main() {}" > src/main.rs \
+    && cargo build --release --locked \
+    && rm -rf src target/release/deps/monopoly_server* target/release/monopoly-server*
 
-COPY server/*.mjs ./server/
+COPY src ./src
+# touch: у скопированного файла старая дата, и без него cargo оставил бы заглушку
+RUN touch src/main.rs && cargo build --release --locked
 
-USER node
-
+# Запуск: минимальный образ без shell и пакетного менеджера
+FROM gcr.io/distroless/cc-debian12
+COPY --from=build /app/target/release/monopoly-server /monopoly-server
+ENV PORT=8084
 EXPOSE 8084
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8084/ > /dev/null || exit 1
-
-CMD ["node", "server/index.mjs", "--port", "8084"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD ["/monopoly-server", "--health"]
+ENTRYPOINT ["/monopoly-server"]
