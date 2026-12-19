@@ -11,6 +11,11 @@
 		reverse_proxy capture:8083
 	}
 
+	# Монополия: /monopoly/ws → monopoly:8084/ws
+	handle_path /monopoly/* {
+		reverse_proxy monopoly:8084
+	}
+
 	# Всё остальное — Supermarket Paradise
 	handle {
 		reverse_proxy game:8081

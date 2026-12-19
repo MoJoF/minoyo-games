@@ -69,6 +69,25 @@ services:
     stop_grace_period: 10s
     logging: *logging
 
+  monopoly:
+    build: ./monopoly
+    image: monopoly-server
+    restart: unless-stopped
+    environment:
+      PORT: '8084'
+      # Формат свой: адреса через запятую, «http://localhost:*» — любой порт.
+      MONOPOLY_ORIGINS: ${MONOPOLY_ORIGINS:-https://minoyo-games.pages.dev,*.minoyo-games.pages.dev,http://localhost:*}
+    # Без TLS: шифрование делает Caddy. Порт наружу не открыт.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    # Сервер прощается с игроками и закрывает комнаты сам.
+    stop_grace_period: 10s
+    logging: *logging
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -76,6 +95,7 @@ services:
       - game
       - arkanoid
       - capture
+      - monopoly
     ports:
       - '80:80'
       - '443:443'
