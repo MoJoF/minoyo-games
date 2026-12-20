@@ -23,6 +23,7 @@ window.__mono = {
     cells: BOARD.map(c => ({ owner: c.owner, houses: c.houses, mort: !!c.mort })),
     mode: gameMode, teams: !!teams, crazyMult, turnCount, goBonus,
     auction: auction ? { cell: auction.cell, highBid: auction.highBid, highBy: auction.highBy } : null,
+    debt: debt ? { payer: debt.payer, amount: debt.amount, creditor: debt.creditor } : null,
     timer: turnDeadline ? Math.max(0, turnDeadline - performance.now()) : 0,
   }),
   layout: () => ({ vbW: VW, vbH: VH, kind: L.kind, panelMode: L.panelMode, scale, offX, offY, W, H }),
@@ -43,6 +44,7 @@ window.__mono = {
     if (activeModal.type === 'choice') return activeModal.spec;
     if (activeModal.type === 'net') return { type: 'net', mode: activeModal.mode, err: activeModal.errText || null };
     if (activeModal.type === 'trade') return { type: 'trade' };
+    if (activeModal.type === 'debt') return { type: 'debt' };
     if (activeModal.type === 'achv') return { type: 'achv' };
     return { type: 'setup', count: activeModal.count };
   },

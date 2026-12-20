@@ -7,6 +7,7 @@ import { BOARD, CHANCE, CHEST, GROUPS_IDX } from './data.js';
 import { clamp, sp, tokenXY } from './engine.js';
 import { Sfx } from './audio.js';
 import { choose, resolveCell } from './turn.js';
+import { openDebtModal } from './debt.js';
 import { fxFloat, fxToast } from './fx.js';
 import { achUnlock } from './achv.js';
 import { invalidate, updateUI } from './state.js';
@@ -127,13 +128,27 @@ export function autoLiquidate(p, need) {
 }
 
 export async function pay(from, amount, to) {
-  if (from.money < amount) autoLiquidate(from, amount);
+  if (from.money < amount) {
+    /* деньги кончились: для игрока открывается окно, где он сам выбирает, что
+       продать (или предлагает обмен). Автопродажа осталась для ботов и для
+       случая, когда игрок не успел ответить до конца таймера хода. */
+    if (!from.bot && !gameOver && players.length > 1) {
+      const v = await openDebtModal(from, amount, to);
+      if (v !== 'pay') {
+        await bankrupt(from, to);
+        updateUI();
+        return false;
+      }
+    } else {
+      autoLiquidate(from, amount);
+    }
+  }
   if (from.money >= amount) {
     from.money -= amount;
     if (to && !to.bankrupt) to.money += amount;
     /* всплывающие суммы над фишками */
-    if (tokenVisual[from.id]) fxFloat('-' + amount + ' $', tokenVisual[from.id].x, tokenVisual[from.id].y - 18, '#fca5a5');
-    if (to && tokenVisual[to.id]) fxFloat('+' + amount + ' $', tokenVisual[to.id].x, tokenVisual[to.id].y - 18, '#86efac');
+    if (tokenVisual[from.id]) fxFloat('-' + amount + ' $', tokenVisual[from.id].x, tokenVisual[from.id].y - 28, '#fca5a5');
+    if (to && tokenVisual[to.id]) fxFloat('+' + amount + ' $', tokenVisual[to.id].x, tokenVisual[to.id].y - 28, '#86efac');
     updateUI();
     return true;
   }

@@ -69,7 +69,7 @@ export async function landOnProperty(p, c, opts) {
         p.money -= c.price;
         c.owner = p.id;
         addLog(`${p.name} покупает «${c.name}» за ${c.price} $.`, '#86efac');
-        if (tokenVisual[p.id]) fxFloat('-' + c.price + ' $', tokenVisual[p.id].x, tokenVisual[p.id].y - 18, '#fcd34d');
+        if (tokenVisual[p.id]) fxFloat('-' + c.price + ' $', tokenVisual[p.id].x, tokenVisual[p.id].y - 28, '#fcd34d');
         checkMonopoly(p);
         return;
       }
@@ -119,7 +119,7 @@ export async function movePlayer(p, steps) {
   if (passed) {
     p.money += goBonus;
     addLog(`${p.name} проходит «Старт» и получает ${goBonus} $.`, '#86efac');
-    if (tokenVisual[p.id]) fxFloat('+' + goBonus + ' $', tokenVisual[p.id].x, tokenVisual[p.id].y - 18, '#86efac');
+    if (tokenVisual[p.id]) fxFloat('+' + goBonus + ' $', tokenVisual[p.id].x, tokenVisual[p.id].y - 28, '#86efac');
     updateUI();
     await sleep(220 * sp());
   }

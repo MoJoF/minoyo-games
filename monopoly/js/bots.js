@@ -7,6 +7,7 @@
 
 import { BOARD, GROUPS_IDX } from './data.js';
 import { addLog, canBuild, houseCost } from './rules.js';
+import { debtTimeout } from './debt.js';
 import { doEndTurn, doPayFine, doRoll, onAction, resolveModal, run } from './turn.js';
 import { invalidate, updateUI } from './state.js';
 
@@ -32,6 +33,8 @@ function autoAct() {
     resolveModal(pick);
     return;
   }
+  /* окно нехватки денег: время вышло — имущество распродано автоматически */
+  if (debt && !debt.remote) { debtTimeout(); return; }
   if (busy || diceAnim.active || activeModal) return;
   const p = players[current];
   if (!p || p.bankrupt) return;

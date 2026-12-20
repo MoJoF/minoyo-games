@@ -9,6 +9,7 @@ import { tokenTexture } from './board.js';
 import { drawNetModal } from './net.js';
 import { drawAchvModal, skinsUnlocked } from './achv.js';
 import { drawTradeModal } from './trade.js';
+import { drawDebtModal } from './debt.js';
 /* ---------------------------- modals ---------------------------- */
 export function titleBg(cell) {
   switch (cell.type) {
@@ -235,6 +236,7 @@ export function drawModalCard(c) {
   if (activeModal.type === 'setup') drawSetupModal(c);
   else if (activeModal.type === 'net') drawNetModal(c);
   else if (activeModal.type === 'trade') drawTradeModal(c);
+  else if (activeModal.type === 'debt') drawDebtModal(c);
   else if (activeModal.type === 'achv') drawAchvModal(c);
   else drawChoiceModal(c, activeModal.spec);
 }

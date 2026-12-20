@@ -33,7 +33,7 @@ export function startGame(n, names) {
   }
   current = 0; phase = 'roll'; busy = false; gameOver = false; doublesCount = 0; jailedThisTurn = false;
   dice = [0, 0]; diceAnim.active = false; logLines = []; lastCard = { chance: -1, chest: -1 };
-  auction = null; trade = null;
+  auction = null; trade = null; debt = null;
   BOARD.forEach(c => { c.owner = null; c.houses = 0; c.mort = false; });
   activeModal = null;
   /* таймер хода: в сети, с ботами и в быстрой партии */
@@ -58,7 +58,7 @@ export function openSetup() {
   BOARD.forEach(c => { c.owner = null; c.houses = 0; c.mort = false; });
   tokenVisual = [];
   logLines = [];
-  auction = null; trade = null; turnDeadline = 0; turnCount = 0; crazyMult = 1;
+  auction = null; trade = null; debt = null; turnDeadline = 0; turnCount = 0; crazyMult = 1;
   addLog('Добро пожаловать в «Монополию — города мира»!', '#fde68a');
   addLog('Выберите количество игроков, режим и начните партию.', '#cbd5e1');
   activeModal = { type: 'setup', count: lastCount };

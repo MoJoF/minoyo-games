@@ -9,6 +9,7 @@ import { Sfx, ensureMusic } from './audio.js';
 import { addLog, animToken, canBuild, canMortgage, canSell, canUnmortgage, checkMonopoly, houseCost, mortgageValue, tokenAnimGen, unmortgageCost } from './rules.js';
 import { onAction, resolveModal } from './turn.js';
 import { tradeOfferFlow } from './trade.js';
+import { debtIntent } from './debt.js';
 import { openSetup, startGame } from './setup.js';
 import { invalidate, updateUI } from './state.js';
 /* ---------------------------- network: connection ---------------------------- */
@@ -167,6 +168,7 @@ export function netSnapshot() {
     gameMode, teams, goBonus, crazyMult, turnCount, turnDeadline: timerOn ? turnDeadline : 0,
     modal: (activeModal && activeModal.type === 'choice' && !activeModal.local)
       ? { id: activeModal.id, spec: activeModal.spec, askSeat: activeModal.askSeat != null ? activeModal.askSeat : null } : null,
+    debt: debt ? { payer: debt.payer, amount: debt.amount, creditor: debt.creditor != null ? debt.creditor : null } : null,
   };
 }
 export function netSendState() {
@@ -227,8 +229,18 @@ export function netApplyState(s) {
     if (!(activeModal && activeModal.type === 'choice' && activeModal.remote && activeModal.id === rm.id)) {
       activeModal = { type: 'choice', spec: rm.spec, remote: true, id: rm.id, resolve: null, askSeat: rm.askSeat != null ? rm.askSeat : null, t0: 0 };
     }
-  } else if (activeModal && activeModal.remote) {
+  } else if (activeModal && activeModal.type === 'choice' && activeModal.remote) {
     activeModal = null;
+  }
+  /* окно «не хватает денег»: гость видит его и действует через намерения */
+  if (s.debt) {
+    if (!(debt && debt.remote && debt.payer === s.debt.payer && debt.amount === s.debt.amount)) {
+      debt = { payer: s.debt.payer | 0, amount: s.debt.amount | 0, creditor: s.debt.creditor != null ? s.debt.creditor | 0 : null, page: debt ? debt.page : 0, remote: true };
+    }
+    if (!activeModal) activeModal = { type: 'debt', remote: true };
+  } else if (debt && debt.remote) {
+    debt = null;
+    if (activeModal && activeModal.type === 'debt') activeModal = null;
   }
   invalidate();
 }
@@ -266,15 +278,19 @@ export function netHostIntent(m) {
     }
   } else if (m.k === 'trade') {
     /* гость предлагает обмен: хост проверяет сделку и спрашивает партнёра */
-    if (busy || gameOver) return;
+    if (gameOver || (busy && !debt)) return;
     const o = m.v;
     if (!o || o.from !== from || typeof o.to !== 'number') return;
+    if (debt && from !== debt.payer) return;
     if (!players[o.to] || players[o.to].bankrupt) return;
     tradeOfferFlow({
       from: o.from, to: o.to,
       give: { money: Math.max(0, o.give && o.give.money | 0), cells: (o.give && o.give.cells || []).filter(i => BOARD[i]) },
       get: { money: Math.max(0, o.get && o.get.money | 0), cells: (o.get && o.get.cells || []).filter(i => BOARD[i]) },
     });
+  } else if (m.k === 'debt') {
+    /* гость выбирает, что продать в окне нехватки денег */
+    debtIntent(from, m.v);
   } else if (m.k === 'build' || m.k === 'sell' || m.k === 'mort' || m.k === 'unmort') {
     if (from !== current || busy || gameOver) return;
     const c = BOARD[m.v && m.v.cell | 0];

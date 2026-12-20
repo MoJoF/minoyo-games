@@ -13,6 +13,7 @@ import { confirmRestart, startGame } from './setup.js';
 import { openField } from './field.js';
 import { netAction, openNetModal } from './net.js';
 import { openTrade, tradeAct } from './trade.js';
+import { debtAct } from './debt.js';
 import { achSave, skinsUnlocked } from './achv.js';
 import { drawFxBoard, drawFxOverlay, fxTick } from './fx.js';
 import { invalidate } from './state.js';
@@ -112,6 +113,9 @@ export function handleHit(h) {
       break;
     case 'tradeAct':
       tradeAct(h.value);
+      break;
+    case 'debtAct':
+      debtAct(h.value);
       break;
     case 'trade':
       openTrade();

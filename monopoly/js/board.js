@@ -277,18 +277,23 @@ export function drawTokens(c) {
     if (p.bankrupt) return;
     const v = tokenVisual[i] || tokenXY(i, p.pos);
     const active = i === current && !gameOver && phase !== 'setup';
+    /* фишки крупные: в 5–6 игроков на клетке тесно — там чуть меньше */
+    const r = players.length > 4 ? 14 : 15.5;
     if (active) {
-      c.beginPath(); c.arc(v.x, v.y, 17.5, 0, Math.PI * 2);
-      c.strokeStyle = '#ffd166'; c.lineWidth = 3; c.stroke();
+      c.beginPath(); c.arc(v.x, v.y, r + 6, 0, Math.PI * 2);
+      c.strokeStyle = '#ffd166'; c.lineWidth = 3.5; c.stroke();
     }
     c.save();
-    c.shadowColor = 'rgba(0,0,0,0.45)'; c.shadowBlur = 6; c.shadowOffsetY = 3;
-    c.beginPath(); c.arc(v.x, v.y, 13, 0, Math.PI * 2);
+    c.shadowColor = 'rgba(2,6,23,0.55)'; c.shadowBlur = 10; c.shadowOffsetY = 4;
+    c.beginPath(); c.arc(v.x, v.y, r, 0, Math.PI * 2);
     c.fillStyle = p.color; c.fill();
     c.restore();
-    c.beginPath(); c.arc(v.x, v.y, 13, 0, Math.PI * 2);
-    c.strokeStyle = '#ffffff'; c.lineWidth = 2.5; c.stroke();
-    tokenTexture(c, i, v.x, v.y, 11.5);
+    /* тёмный контур под белым кольцом: фишка не сливается со светлым полем */
+    c.beginPath(); c.arc(v.x, v.y, r + 2.6, 0, Math.PI * 2);
+    c.strokeStyle = 'rgba(2,6,23,0.55)'; c.lineWidth = 2.4; c.stroke();
+    c.beginPath(); c.arc(v.x, v.y, r, 0, Math.PI * 2);
+    c.strokeStyle = '#ffffff'; c.lineWidth = 3.2; c.stroke();
+    tokenTexture(c, i, v.x, v.y, r - 2.6);
   });
 }
 

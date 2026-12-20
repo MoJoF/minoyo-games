@@ -20,8 +20,17 @@ export function tradeable(p, c) {
 export function openTrade() {
   const me = players[current];
   if (!me || busy || gameOver || phase === 'setup' || phase === 'over' || activeModal) return;
-  const partner = players.find(q => q.id !== me.id && !q.bankrupt);
-  if (!partner) return;
+  openTradeWith(me.id, null);
+}
+
+/* открыть обмен от конкретного игрока (используется и из окна нехватки денег:
+   партнёром по умолчанию становится кредитор, но переключиться можно на любого) */
+export function openTradeWith(fromId, toId) {
+  const me = players[fromId];
+  if (!me || me.bankrupt || gameOver || phase === 'setup' || phase === 'over') return;
+  const others = players.filter(q => q.id !== me.id && !q.bankrupt);
+  if (!others.length) return;
+  const partner = (toId != null && players[toId] && !players[toId].bankrupt) ? players[toId] : others[0];
   trade = {
     from: me.id, to: partner.id,
     give: { money: 0, cells: [] },
@@ -31,10 +40,16 @@ export function openTrade() {
   invalidate();
 }
 
+/* после обмена возвращаемся в окно нехватки денег, если оно ещё открыто */
+function backToDebt() {
+  if (debt && !activeModal) { activeModal = { type: 'debt' }; invalidate(); }
+}
+
 export function closeTrade() {
   trade = null;
   activeModal = null;
   invalidate();
+  backToDebt();
 }
 
 function toggleCell(side, idx) {
@@ -133,6 +148,7 @@ export async function tradeOfferFlow(o) {
   if (v === 'trade-yes') tradeApply(o);
   else addLog('Обмен не состоялся.', '#94a3b8');
   updateUI();
+  backToDebt();
 }
 
 export function tradeApply(o) {

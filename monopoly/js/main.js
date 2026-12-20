@@ -12,6 +12,7 @@ import './modals.js';
 import './audio.js';
 import './auction.js';
 import './trade.js';
+import './debt.js';
 import './rules.js';
 import './turn.js';
 import './bots.js';

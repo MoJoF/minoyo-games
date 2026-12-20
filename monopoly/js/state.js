@@ -46,6 +46,7 @@ Object.assign(globalThis, {
   /* аукцион и обмены (см. auction.js, trade.js) */
   auction: null,           // {cell, price, highBid, highBy, order, idx, reason}
   trade: null,             // редактор обмена (локальное окно)
+  debt: null,              // окно «не хватает денег» (см. debt.js): {payer, amount, creditor, page, remote, resolve}
 
   /* таймер хода */
   timerOn: false,          // таймер активен (сеть, боты, быстрый режим)

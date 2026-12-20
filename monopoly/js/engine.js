@@ -99,12 +99,14 @@ export function ownerDotPos(g) {
     default: return { x: g.x + g.w - 10, y: g.y + g.h - 10 };
   }
 }
-/* Смещения фишек на клетке: 2–4 игрока — квадрат 2×2, 5–6 — колонки 2×3 */
-export const TOKEN_OFF = [[-14, -14], [14, -14], [-14, 14], [14, 14]];
+/* Смещения фишек на клетке: 2–4 игрока — квадрат 2×2, 5–6 — колонки 2×3.
+   Расстояния подобраны под крупные фишки (см. drawTokens): соседи соприкасаются,
+   но не наезжают друг на друга и не выходят за клетку. */
+export const TOKEN_OFF = [[-18, -18], [18, -18], [-18, 18], [18, 18]];
 export function tokenOff(pi) {
   if (players.length <= 4) return TOKEN_OFF[pi] || [0, 0];
   const col = pi & 1, row = (pi / 2) | 0;
-  return [col ? 14 : -14, [-25, 0, 25][row] || 0];
+  return [col ? 19 : -19, [-24, 0, 24][row] || 0];
 }
 export function tokenXY(pi, cell) {
   const g = cellGeo(cell), c = contentBox(g);
