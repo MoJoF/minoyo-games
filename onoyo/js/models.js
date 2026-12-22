@@ -75,14 +75,15 @@ export const airOf = (e) => {
 const blend = (a, b, t) => ({ h: mix3(a.h, b.h, t), b: norm(mix3(a.b, b.b, t)), tw: lerp(a.tw, b.tw, t), ln: lerp(a.ln, b.ln, t), dy: lerp(a.dy, b.dy, t), l: lerp(a.l, b.l, t) });
 const flat = (p) => (Array.isArray(p) ? p : [...p.h, ...p.b, p.tw, p.ln, p.dy, p.l]);
 const pose = (a) => ({ h: [a[0], a[1], a[2]], b: norm([a[3], a[4], a[5]]), tw: a[6], ln: a[7], dy: a[8], l: a[9] });
-/** Гладкая кривая через ключи: скорость непрерывна, но за крайние положения не заносит. */
+/** Гладкая кривая через ключи: скорость непрерывна, но за крайние положения не заносит. flow — номер на выборе: движение не замирает на каждом ключе, а проходит его по дуге. */
 const CURVES = new WeakMap();
-function curve(keys, t) {
+function curve(keys, t, flow = false) {
   let C = CURVES.get(keys);
   if (!C) {
     const T = keys.map((k) => k[0]), P = keys.map((k) => flat(k[1])), n = T.length;
     const M = P.map((p, i) => p.map((_, c) => {
       if (!i || i === n - 1) return 0; const h0 = T[i] - T[i - 1], h1 = T[i + 1] - T[i], d0 = (P[i][c] - P[i - 1][c]) / h0, d1 = (P[i + 1][c] - P[i][c]) / h1;
+      if (flow) return Math.abs(d0) < 1e-6 || Math.abs(d1) < 1e-6 ? 0 : (d0 * h1 + d1 * h0) / (h0 + h1);
       return d0 * d1 <= 0 ? 0 : 3 * (h0 + h1) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1);
     }));
     CURVES.set(keys, C = { T, P, M });
@@ -91,7 +92,7 @@ function curve(keys, t) {
   let i = 0; while (T[i + 1] <= t) i++; const h = T[i + 1] - T[i], u = (t - T[i]) / h, u2 = u * u, u3 = u2 * u, a = 2 * u3 - 3 * u2 + 1, b = (u3 - 2 * u2 + u) * h, c = 3 * u2 - 2 * u3, d = (u3 - u2) * h;
   return P[i].map((v, k) => v * a + M[i][k] * b + P[i + 1][k] * c + M[i + 1][k] * d);
 }
-const track = (keys, t) => pose(curve(keys, t));
+const track = (keys, t, flow) => pose(curve(keys, t, flow));
 /** Пружина без перелёта (z = 1) или с лёгким перелётом (z < 1): у движения есть вес и инерция. */
 function spring(S, goal, w, dt, z = 1) {
   if (!S.x) { S.x = [...goal]; S.v = goal.map(() => 0); return S.x; }
@@ -212,11 +213,13 @@ const RIM = { yaomi: [1, 0.45, 0.5, 0.4], luna: [0.65, 0.78, 1, 0.45], aurora: [
 /** Рисует бойца. vis — память отрисовки (плавность поз, шаг, след клинка). */
 export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = false) {
   const L = LOOKS[e.kind], speed = Math.hypot(e.vx, e.vz), T = target(e, speed);
-  const show = e.show ? SHOW[e.kind] : null;
-  if (show) {   // героиню только что выбрали — номер играется с начала, потом повторяется
-    if (!(time - vis.seen < 0.25)) { vis.sp = null; vis.trail = []; vis.showT = 0; vis.again = false; } vis.seen = time;
-    if (vis.showT > LOOP) { vis.showT = 0; vis.again = true; } vis.was = vis.showT; vis.showT += dt; const s = vis.showT, B = show.body, q = B ? ease((s - B[0]) / (B[1] - B[0])) : 1;
-    T.pose = track(show.keys, s); T.left = curve(show.left, s); T.k = vis.again ? lerp(5, 30, smooth(s / 0.4)) : 30; T.spin = (show.turn ? curve(show.turn, s)[0] : show.yaw) + (B ? (q - 1) * B[2] * TAU : 0); T.blade = show.glow.some(([a, b]) => s > a && s < b); T.long = 0.2; vis.step = q;
+  const show = e.show ? SHOW[e.kind] : null; let body = null;
+  if (show) {   // героиню только что выбрали — номер играется с начала, потом повторяется; первая и последняя позы совпадают
+    if (!(time - vis.seen < 0.25)) { vis.sp = null; vis.trail = []; vis.showT = 0; vis.spin = undefined; } vis.seen = time;
+    if (vis.showT > LOOP) vis.showT -= LOOP; vis.was = vis.showT; vis.showT += dt; const s = vis.showT;
+    // движение начинают таз и ноги, за ними идёт корпус, последними — кисти
+    T.pose = track(show.keys, s, true); T.left = curve(show.left, s, true); T.k = 26; body = curve(show.body, s + 0.09, true); T.spin = body[2]; T.blade = show.glow.some(([a, b]) => s > a && s < b); T.long = 0.2;
+    const lead = track(show.keys, s + 0.06, true); T.pose.tw = lead.tw; T.pose.ln = lead.ln;
   }
   const frozen = e.stop > 0 ? 0 : dt;
   // корпус ведёт, кисть догоняет, клинок — последним; в ударах запаздывание почти незаметно
@@ -228,7 +231,7 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   const moving = clamp(speed / 1.2, 0, 1) * (['iai', 'dead', 'hurt', 'leap', 'hook', 'blast', 'ult'].includes(e.st) ? 0 : 1);
   vis.move = lerp(vis.move || 0, moving, 1 - Math.exp(-12 * dt));
   vis.phase = (vis.phase || 0) + frozen * (3.2 + speed * 1.55);
-  vis.sp.spinV = frozen ? clamp(angDiff(vis.spin || 0, T.spin) / frozen, -14, 14) : 0; vis.spin = T.spin;
+  vis.sp.spinV = frozen && vis.spin !== undefined ? clamp(angDiff(vis.spin || 0, T.spin) / frozen, -14, 14) : 0; vis.spin = T.spin;
   const p = vis.pose, idle = 1 - vis.move, breath = Math.sin(time * 2.2 + e.id) * 0.015;
   const sink = e.st === 'dead' && !L.hero ? Math.max(0, e.t - 1.5) * 0.7 : 0;
   const rise = e.st === 'spawn' ? (1 - smooth(e.t / 0.5)) * -1.9 : 0;
@@ -237,14 +240,13 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   // ноги шагают по направлению движения относительно взгляда
   const da = angDiff(f, Math.atan2(e.vx, e.vz)), sx = Math.sin(da), sz = Math.cos(da);
   const stride = Math.min(0.46, 0.14 + speed * 0.055) * vis.move, bob = (0.5 + 0.5 * Math.cos(vis.phase * 2)) * 0.05 * vis.move, sway = (Math.cos(vis.phase) * 0.028 * vis.move + Math.sin(time * 0.95 + e.id) * 0.016 * (1 - vis.move)) * (L.hero ? 1 : 0.5);
-  const hips = [sway + (show ? show.hip : 0), (e.show ? 0.965 : 0.94) - p.dy + bob + breath * 0.4, 0], fly = smooth(airOf(e) / 0.7);
+  const hips = [sway, (e.show ? 0.965 : 0.94) - p.dy + bob + breath * 0.4, 0], fly = smooth(airOf(e) / 0.7);
   const foot = (side) => {
     const ph = vis.phase + (side > 0 ? Math.PI : 0), s = Math.sin(ph) * stride, lift = smooth(Math.max(0, Math.cos(ph))) * (0.1 + speed * 0.02) * vis.move;
-    if (show) { const q = show.feet[side < 0 ? 0 : 1], k = vis.step, up = k > 0 && k < 1 ? Math.max(0, Math.sin(k * TAU * 1.5 + (side > 0 ? Math.PI : 0))) * 0.07 : 0; return [q[0], 0.032 + up, q[1]]; }
     const deep = (1 + p.dy * 1.6) * (lerp(e.kind === 'aurora' ? 0.6 : 1, 0.35, fly));
     return [side * (0.13 + 0.03 * idle * deep) + sx * s, (L.hero ? 0.032 : 0.07) + lift, (side < 0 ? 0.2 : -0.24) * idle * deep + sz * s];
   };
-  if (L.hero) { drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed, time, close, x, z, f, frozen, fly, sway: sway + (show ? show.hip : 0), pose: show }); return; }
+  if (L.hero) { drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed, time, close, x, z, f, frozen, fly, sway, pose: show, body }); return; }
   const F = FOES[e.kind], size = (F.scale || 1) * (e.elite ? 1.22 : 1); if (size !== 1) for (let i = 0; i < 12; i++) R[i] *= size;
   if (e.hid) { vis.trail = []; vis.hand ||= [0, 1, 0]; return; }   // растворилась в дыму
   const fat = L.wide || L.slim || 1, gold = [1, 0.78, 0.3];
@@ -358,45 +360,99 @@ function leaveTrail(vis, T, frozen, time, L, a, b) {
   vis.trailColor = L.trail;
 }
 
-/** Героиня из гладких сеток: те же суставы, что у врагов, но у каждой части своя скульптура. */
-function drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed, time, close, x, z, f, frozen, fly, sway, pose: S0 }) {
-  if (S0 && vis.showT < S0.hide) { vis.trail = []; return; }   // ещё в дыму
-  const M = cast.get(e.kind, close), up = Math.cos(p.ln), out = Math.sin(p.ln), gaze = S0 ? curve(S0.look, vis.showT) : [0, 0, 0];
-  const chest = add(hips, [-sway * 0.7, 0.5 * up + breath, 0.5 * out]), ct = Math.cos(p.tw), st = Math.sin(p.tw), turn = (v) => [v[0] * ct + v[2] * st, v[1], -v[0] * st + v[2] * ct];
-  const spine = [-sway * 1.2, up, out], nod = Math.sin(time * 0.7 + e.id * 2) * 0.03 * (1 - vis.move), head = add(chest, add(mul(spine, 0.315), [0, 0, 0.03])), look = S0 ? 0.02 + gaze[2] : p.ln * 0.35;
-  // ветер: волосы и полы отстают от движения, на ульте взлетают
-  const lift = e.st === 'ult' ? 0.42 + 0.07 * Math.sin(time * 3.4) + 0.03 * Math.sin(time * 5.3 + 1) : 0, back = Math.min(0.62, speed * 0.085), turnRate = clamp((vis.lag - p.tw) * 0.5 - (vis.sp.spinV || 0) * 0.035, -0.45, 0.45), wind = [Math.sin(time * 1.6 + e.id) * 0.035 + Math.sin(time * 2.7) * 0.012 + Math.sin(vis.phase) * 0.04 * vis.move + turnRate, back * 0.3 + lift, -back - lift * 0.35];
-  vis.wind = [...spring(vis.sp.wind, wind, 9, frozen, 0.5)];   // чуть перелетают и успокаиваются
-  const blink = e.st === 'dead' || (time * 0.31 + e.id * 0.37) % 1 < 0.035, stare = ['ult', 'iai', 'attack', 'blast', 'leap', 'hook'].includes(e.st);
-  const put = (name, o, y, hint, long = 1) => {
-    if (!M || !M[name]) return; const m = frame(R, o, y, hint), W = vis.wind, r = R; if (long !== 1) for (let i = 4; i < 7; i++) m[i] *= long;   // ветер из осей тела — в оси части
-    const w = [r[0] * W[0] + r[4] * W[1] + r[8] * W[2], r[1] * W[0] + r[5] * W[1] + r[9] * W[2], r[2] * W[0] + r[6] * W[1] + r[10] * W[2]];
-    cast.figs.push({ mesh: M[name], m, sway: [m[0] * w[0] + m[1] * w[1] + m[2] * w[2], m[4] * w[0] + m[5] * w[1] + m[6] * w[2], m[8] * w[0] + m[9] * w[1] + m[10] * w[2]], face: name === 'head' ? cast.face(e.kind) : null, cloth: M.atlas, frame: stare ? 2 : blink ? 1 : 0, rim: RIM[e.kind], line: close ? 0.00085 : 0, key: close ? 1 : 1.08 });
-  };
-  // в длинном кимоно ноги в полёте вытянуты: согнутые колени проткнули бы юбку
-  for (const side of [-1, 1]) {
-    const a = add(hips, turn([side * 0.075, -0.02, 0])), long = e.kind === 'aurora' ? (e.st === 'ult' ? 1 : fly) : 0, [knee, end] = joint(a, mix3(foot(side), add(a, turn([side * -0.01, -Math.min(0.905, a[1] + airOf(e) - 0.03), -0.05])), long), 0.46, 0.46, [side * 0.12, 0, 1]), S = side < 0 ? 'R' : 'L';
-    put('thigh' + S, a, sub(knee, a), [0, 0, -1]); put('shin' + S, knee, sub(end, knee), [side * -0.12, 0.25, -1]);
+/** Поворачивает v так же, как кратчайший поворот переводит a в b (оба единичные). */
+const turnTo = (v, a, b) => { const c = 1 + dot(a, b); if (c < 0.02) return v; const q = add(a, b); return add(sub(v, mul(q, dot(q, v) / c)), mul(b, 2 * dot(a, v))); };
+/** Оси части тела: y вдоль, z — как можно ближе к hint. */
+const axes = (o, y, hint) => { y = norm(y); let z = sub(hint, mul(y, dot(hint, y))); z = Math.hypot(...z) < 0.02 ? norm(cross([1, 0, 0], y)) : norm(z); return { o, x: cross(y, z), y, z }; };
+const at = (F, v) => add(F.o, add(add(mul(F.x, v[0]), mul(F.y, v[1])), mul(F.z, v[2])));
+/** Матрица части; up — на сколько её начало сдвинуто вдоль собственной оси: так соседняя кость ведёт чужие вершины. */
+const matOf = (R, F, up = 0, long = 1) => { const o = add(F.o, mul(F.y, up)); return mat4Mul(R, new Float32Array([...F.x, 0, ...mul(F.y, long), 0, ...F.z, 0, ...o, 1])); };
+/** Та же часть, повёрнутая вокруг точки o кратчайшим путём так, чтобы смотреть вдоль y: рукав и чулок не перекручиваются. */
+const bent = (F, y, o) => ({ o, x: turnTo(F.x, F.y, y), y, z: turnTo(F.z, F.y, y) });
+
+/** Стопа в номере: [x, z, разворот, пятка] и шаги [от, до, x, z, разворот, пятка, высота]. Место — на полу, а не относительно тела: корпус поворачивается над стоящей ногой. */
+function footAt(list, t) {
+  let [x, z, yaw, heel] = list[0], lift = 0, point = 0;
+  for (let i = 1; i < list.length; i++) {
+    const [a, b, X, Z, Y, H, h] = list[i]; if (t <= a) break;
+    const u = (t - a) / (b - a), q = ease(u), far = Math.hypot(X - x, Z - z), up = h ?? (far > 0.03 ? 0.03 + far * 0.2 : 0);
+    if (u < 1.25) { lift = u < 1 ? up * Math.sin(Math.PI * smooth(u)) ** 1.2 : 0; point = (up ? 0.75 : Math.abs(Y - yaw) > 0.4 ? 0.5 : 0) * smooth(u / 0.3) * (1 - smooth((u - 0.7) / 0.55)); }
+    x = lerp(x, X, q); z = lerp(z, Z, q); yaw = lerp(yaw, Y, q); heel = lerp(heel, H, q);
   }
-  const mid = turn([0, 0, 1]);
-  put('hips', hips, [0, 1, out * 0.35], [mid[0] * 0.4, 0, 1]); put('torso', chest, spine, mid); put('head', head, [-sway * 0.6 + gaze[0] + nod * 0.6, 1, look], [Math.sin(vis.lag) * 0.35 + nod + gaze[1], 0, 1]);
-  const hand = p.h, blade = p.b, grip = add(hand, mul(blade, e.kind === 'luna' ? 0.3 : e.kind === 'aurora' ? 0.36 : -0.17)), loose = add(chest, turn([0.27, -0.44, 0.06 - Math.sin(vis.phase) * stride * 0.9]));
-  for (const side of [-1, 1]) {
-    const a = add(chest, turn([side * 0.158, -0.012, 0])), [elbow, end] = joint(a, side < 0 ? hand : leftHand(vis, T, mix3(loose, grip, p.l), frozen), 0.3, 0.3, [side * 0.8, -0.6, -0.3]), S = side < 0 ? 'R' : 'L';
-    put('arm' + S, a, sub(elbow, a), [0, -0.2, -1]); put('fore' + S, elbow, sub(end, elbow), [0, -1, -0.35]);
-    if (side < 0) vis.hand = end; else vis.left = apply(R, end);
+  return { x, z, yaw, heel: Math.max(heel, point), lift };
+}
+
+/** Героиня из гладких сеток: у каждой части своя скульптура, а в суставах части плавно переходят одна в другую. */
+function drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed, time, close, x, z, f, frozen, fly, sway, pose: S0, body }) {
+  if (S0 && S0.hide && vis.showT > S0.hide[0] && vis.showT < S0.hide[1]) { vis.trail = []; return; }   // в дыму
+  const M = cast.get(e.kind, close), s0 = vis.showT, sp = vis.sp, gaze = S0 ? curve(S0.look, s0 + 0.1, true) : [0, 0, 0], B = body || [0, 0, 0, Math.cos(vis.phase) * 0.05 * vis.move, -Math.cos(vis.phase) * 0.06 * vis.move];
+  const ct = Math.cos(p.tw), st = Math.sin(p.tw), turn = (v) => [v[0] * ct + v[2] * st, v[1], -v[0] * st + v[2] * ct], cs = Math.cos(vis.spin), sn = Math.sin(vis.spin), local = (X, Z) => [X * cs - Z * sn, X * sn + Z * cs];   // с пола — в оси тела
+  // таз переносится на опорную ногу, грудь наклоняется навстречу
+  const slow = S0 ? Math.sin(time * 0.8 + e.id) : 0, off = S0 ? local(B[0] + slow * 0.01, B[1]) : [0, 0]; hips = [hips[0] + off[0], hips[1], hips[2] + off[1]];
+  const hand = [p.h[0] + off[0], p.h[1], p.h[2] + off[1]], roll = B[3] + slow * 0.012, side = B[4] - slow * 0.02 - sway * 1.2, mid = turn([0, 0, 1]);
+  const feet = [-1, 1].map((k) => {
+    if (S0) { const q = footAt(S0.feet[k < 0 ? 0 : 1], s0 + 0.05), l = local(q.x, q.z); return { p: [l[0], 0.032 + q.lift, l[1]], yaw: q.yaw - vis.spin, heel: q.heel }; }
+    const q = foot(k), ph = vis.phase + (k > 0 ? Math.PI : 0); return { p: q, yaw: k * 0.12, heel: vis.move * clamp(0.1 - Math.sin(ph) * 0.45 + Math.max(0, Math.cos(ph)) * 0.35, 0, 0.9) + fly * 0.8 };
+  });
+  const H = axes(hips, [Math.sin(roll), Math.cos(roll), Math.sin(p.ln) * 0.35], [mid[0] * 0.4, 0, 1]);
+  // до опорной ноги нужно дотянуться: таз оседает, а вторая нога встаёт на носок
+  if (S0) { const need = feet.map((q, i) => { const a = at(H, [i ? 0.075 : -0.075, -0.02, 0]); return a[1] - q.p[1] - Math.sqrt(Math.max(0.2, 0.908 ** 2 - (a[0] - q.p[0]) ** 2 - (a[2] - q.p[2]) ** 2)); }), d = Math.max(0, Math.min(...need)); sp.low = lerp(sp.low ?? d, d, 1 - Math.exp(-14 * frozen)); hips = H.o = add(H.o, [0, -Math.max(sp.low, d * 0.6), 0]); }
+  const ln = p.ln, spine = norm([Math.sin(side), Math.cos(ln), Math.sin(ln)]), waist = add(H.o, mul(H.y, 0.17)), C = axes(add(waist, mul(norm(add(H.y, mul(spine, 1.4))), 0.33 + breath)), spine, mid), chest = C.o;
+  const nod = Math.sin(time * 0.7 + e.id * 2) * 0.03 * (1 - vis.move), look = S0 ? 0.02 + gaze[2] : ln * 0.35, nape = at(C, [0, 0.185, 0.026]);
+  const N = axes(nape, norm([spine[0] * 0.45 + gaze[0] + nod * 0.6, 1, look]), [Math.sin(vis.lag) * 0.35 + nod + gaze[1], 0, 1]); N.o = add(nape, mul(N.y, 0.13)); const head = N.o;
+  // ветер: волосы и полы отстают от движения, на ульте взлетают, при обороте — разлетаются
+  const whirl = sp.spinV || 0, drag = (key, l, k) => { if (!S0) return [0, 0, 0]; const q = [l[0] * cs + l[2] * sn, l[1], l[2] * cs - l[0] * sn], o = sp[key] || q, v = frozen ? mul(sub(q, o), -k / frozen) : [0, 0, 0], [vx, vz] = local(v[0], v[2]); sp[key] = q; return [vx, v[1], vz].map((n) => clamp(n, -0.4, 0.4)); };   // скорость считается на полу, а не в крутящихся осях тела
+  const lift = e.st === 'ult' ? 0.42 + 0.07 * Math.sin(time * 3.4) + 0.03 * Math.sin(time * 5.3 + 1) : 0, back = Math.min(0.62, speed * 0.085), turnRate = clamp((vis.lag - p.tw) * 0.5 - (S0 ? 0 : whirl * 0.035), -0.45, 0.45), wind = [Math.sin(time * 1.6 + e.id) * 0.035 + Math.sin(time * 2.7) * 0.012 + Math.sin(vis.phase) * 0.04 * vis.move + turnRate, back * 0.3 + lift, -back - lift * 0.35];
+  vis.wind = [...spring(sp.wind, add(wind, drag('dh', H.o, 0.32)), S0 ? 6.5 : 9, frozen, S0 ? 0.34 : 0.5)];   // перелетают и успокаиваются
+  const hair = [...spring(sp.hair ||= {}, add(wind, add(drag('dn', at(N, [0, 0, 0.1]), 0.3), [0, Math.abs(whirl) * 0.02, 0])), S0 ? 5.5 : 9, frozen, S0 ? 0.3 : 0.5)], flare = S0 ? [...spring(sp.flare ||= {}, [Math.min(0.5, Math.abs(whirl) * 0.07), clamp(-whirl * 0.09, -0.65, 0.65)], 7, frozen, 0.4)] : null;
+  const blink = e.st === 'dead' || (time * 0.31 + e.id * 0.37) % 1 < 0.035, stare = ['ult', 'iai', 'attack', 'blast', 'leap', 'hook'].includes(e.st);
+  const put = (name, F, { long = 1, ...more } = {}) => {
+    if (!M || !M[name]) return; const m = matOf(R, F, 0, long), W = name === 'head' ? hair : vis.wind, dir = (v) => dot(v, W);   // ветер из осей тела — в оси части
+    cast.figs.push({ mesh: M[name], m, sway: [dir(F.x), dir(F.y), dir(F.z)], face: name === 'head' ? cast.face(e.kind) : null, cloth: M.atlas, frame: stare ? 2 : blink ? 1 : 0, rim: RIM[e.kind], line: close ? 0.00085 : 0, key: close ? 1 : 1.08, ...more });
+  };
+  const legs = [];
+  for (const k of [-1, 1]) {
+    // в длинном кимоно ноги в полёте вытянуты: согнутые колени проткнули бы юбку
+    const S = k < 0 ? 'R' : 'L', F = feet[k < 0 ? 0 : 1], a = at(H, [k * 0.075, -0.02, 0]), long = e.kind === 'aurora' ? (e.st === 'ult' ? 1 : fly) : 0;
+    let q = mix3(F.p, add(a, turn([k * -0.01, -Math.min(0.905, a[1] + airOf(e) - 0.03), -0.05])), long), heel = F.heel * (1 - long); const fwd = [Math.sin(F.yaw), 0, Math.cos(F.yaw)], ball = add(q, mul(fwd, 0.105));
+    const rise = (h) => add(ball, [-fwd[0] * 0.105 * Math.cos(h), 0.105 * Math.sin(h) * 1.15, -fwd[2] * 0.105 * Math.cos(h)]); q = rise(heel);
+    for (let i = 0; i < 9 && S0 && Math.hypot(...sub(q, a)) > 0.912; i++) q = rise(heel += 0.12);   // не достаёт — поднимается на носок
+    const [knee, end] = joint(a, q, 0.46, 0.46, [Math.sin(F.yaw * 0.6) + k * 0.1, 0, Math.cos(F.yaw * 0.6)]), up = norm(sub(knee, a)), dn = norm(sub(end, knee));
+    const TH = axes(a, up, [0, 0, -1]), SH = bent(TH, dn, knee), toe = [fwd[0] * Math.cos(heel), -Math.sin(heel), fwd[2] * Math.cos(heel)], sole = [-fwd[0] * Math.sin(heel), -Math.cos(heel), -fwd[2] * Math.sin(heel)], FT = axes(end, sole, mul(toe, -1)); SH.z = turnTo(TH.z, up, dn);
+    put('thigh' + S, TH, { b: matOf(R, bent(TH, dn, knee), -0.46), join: [-99, -98, 0.34, 0.58] });
+    put('shin' + S, SH, { a: matOf(R, bent(SH, up, knee)), b: matOf(R, FT, -0.46), join: [-0.12, 0.12, 0.38, 0.46] });
+    const d = sub(knee, a), g = sub(end, a), low = e.kind === 'aurora' ? 0.92 : 0, inH = (v) => { const q = [dot(v, H.x), 0, dot(v, H.z)], n = Math.hypot(...q); return n > 0.3 ? mul(q, 0.3 / n) : q; }, kn = inH(d), ft = inH(g); legs.push([...mul(kn, 0.9), ...(low ? mul(ft, low) : mul(kn, 1.05))]);
+  }
+  put('hips', H, { b: matOf(R, C, -0.5), join: [-99, -98, 0.04, 0.38], legs: new Float32Array([...legs[0], ...legs[1]]), flare });
+  put('torso', C, { a: matOf(R, H, 0.5), b: matOf(R, N, -0.315), join: [-0.46, -0.12, 0.09, 0.27] }); put('head', N, { flare: flare && [0, flare[1] * 0.8] });
+  const blade = p.b, grip = add(hand, mul(blade, e.kind === 'luna' ? 0.3 : e.kind === 'aurora' ? 0.36 : -0.17)), loose = add(chest, turn([0.27, -0.44, 0.06 - Math.sin(vis.phase) * stride * 0.9])), swing = S0 && S0.elbow ? curve(S0.elbow, s0 + 0.03, true) : [0, 0];
+  if (T.left) T.left = [T.left[0] + off[0], T.left[1], T.left[2] + off[1]];
+  for (const k of [-1, 1]) {
+    const S = k < 0 ? 'R' : 'L', goal = k < 0 ? hand : leftHand(vis, T, mix3(loose, grip, p.l), frozen), base = at(C, [k * 0.158, -0.012, 0]), high = clamp((goal[1] - base[1]) / 0.5, -0.4, 1), reach = clamp(dot(sub(goal, base), C.z) / 0.5, -0.5, 1);
+    // плечо идёт за рукой, локоть запаздывает и описывает дугу
+    const a = add(base, add(mul(C.y, 0.05 * Math.max(0, high) - 0.012), add(mul(C.z, 0.035 * reach), mul(C.x, -k * 0.02 * Math.max(0, high))))), e0 = swing[k < 0 ? 0 : 1], way0 = [k * (0.8 + 0.3 * e0), -0.6 + 0.45 * Math.max(0, high) + 1.3 * e0, -0.3 + 0.25 * Math.max(0, high)];
+    const pole = S0 ? spring(sp['p' + S] ||= {}, way0, 11, frozen, 0.65) : way0, [elbow, end] = joint(a, goal, 0.3, 0.3, pole), up = norm(sub(elbow, a)), dn = norm(sub(end, elbow));
+    const A = axes(a, up, [0, -0.2, -1]), F = axes(elbow, dn, [0, -1, -0.35]);
+    // кисть: правая обхватывает рукоять, левая тянется за движением
+    let hy, hz = F.z;
+    if (k < 0) { const c = dot(blade, F.z), g = c < 0 ? mul(blade, -1) : blade; hz = norm(mix3(F.z, g, 0.75)); hy = norm(add(dn, mul(hz, -dot(dn, hz) * 0.85))); }
+    else { const o = sp.lh || end, v = frozen ? mul(sub(end, o), 1 / frozen) : [0, 0, 0]; sp.lh = end; hy = norm(add(dn, add(mul(v, -0.3), [0, S0 && T.left ? -0.18 : 0, 0]))); hz = turnTo(F.z, dn, hy); }
+    const w = spring(sp['w' + S] ||= {}, [...hy, ...hz], 18, frozen, 0.75), W = axes(end, w.slice(0, 3), w.slice(3));
+    put('arm' + S, A, { b: matOf(R, bent(A, dn, elbow), -0.3), join: [-99, -98, 0.2, 0.4] });
+    put('fore' + S, F, { a: matOf(R, bent(F, up, elbow)), b: matOf(R, W, -0.3), join: [-0.08, 0.08, 0.27, 0.32], wrist: true });
+    if (k < 0) vis.hand = end; else vis.left = apply(R, end);
   }
   const gone = e.kind === 'aurora' && e.st === 'ult' && e.t > 2.6 && e.t < ULTS.aurora.hit;   // копьё брошено в небо
   let hint = e.kind === 'luna' ? [0, -1, S0 ? 1 : 0.05] : [0, -1, 0.6], way = blade, from = vis.hand;
   if (S0) { const s = vis.showT; for (const [a, b, n, k] of S0.twirl) if (s > a && s < b) { const q = ease((s - a) / (b - a)) * n * TAU; way = spinV(way, k, q); hint = spinV(hint, k, q); } from = add(from, [0, tossOf(S0, s), 0]); }
   if (M && M.saya) {   // ножны у пояса: клинок уходит в устье и укорачивается ровно настолько, насколько вошёл
-    const a = Math.atan2(mid[0] * 0.4, 1), c = Math.cos(a), s = Math.sin(a), mouth = add(hips, [0.17 * c + 0.06 * s, 0, 0.06 * c - 0.17 * s]), rest = norm([0.11 * c - 0.94 * s, -0.32, -0.94 * c - 0.11 * s]);
-    const w = S0 ? inSaya(vis.showT, S0) : e.st === 'ult' ? smooth((e.t - 2.22) / 0.14) : e.st === 'iai' && e.t < IAI.wind ? 1 : 0, stow = S0 && (vis.showT < 0.1 || vis.showT > S0.click + 0.05), gap = sub(mouth, from), d = Math.hypot(...gap);
-    let dir = rest; if (w > 0 && !stow) { way = norm(mix3(way, norm(gap), w)); dir = norm(mix3(rest, way, w)); } if (stow) { way = rest; from = sub(mouth, mul(rest, 0.115)); }
-    const k = stow ? 0.02 : lerp(1, clamp((d - 0.11) / 1.05, 0.02, 1), w), m = 0.11 * (1 - k);
-    put('saya', mouth, dir, [0, -1, 0.6]); put('blade', add(from, mul(way, m)), way, hint, k); vis.mouth = apply(R, sub(mouth, mul(dir, 0.1)));
+    const mouth = at(H, [0.17, 0, 0.06]), rest = norm(sub(at(H, [0.11, -0.32, -0.94]), H.o)), w = S0 ? inSaya(s0, S0) : e.st === 'ult' ? smooth((e.t - 2.22) / 0.14) : e.st === 'iai' && e.t < IAI.wind ? 1 : 0;
+    const stow = S0 ? Math.max(1 - smooth((s0 - S0.grab) / 0.18), smooth((s0 - S0.click - 0.12) / 0.2)) : 0, gap = sub(mouth, from), d = Math.hypot(...gap);
+    let dir = rest; if (w > 0) { way = norm(mix3(way, norm(gap), w)); dir = norm(mix3(rest, way, w)); }
+    let k = lerp(1, clamp((d - 0.11) / 1.05, 0.02, 1), w); if (stow > 0) { way = norm(mix3(way, rest, stow)); dir = norm(mix3(dir, rest, stow)); from = mix3(from, sub(mouth, mul(rest, 0.115)), stow); k = lerp(k, 0.02, stow); }   // рука отпустила рукоять — меч висит сам
+    put('saya', axes(mouth, dir, [0, -1, 0.6])); put('blade', axes(add(from, mul(way, 0.11 * (1 - k))), way, hint), { long: k }); vis.mouth = apply(R, sub(mouth, mul(dir, 0.1)));
   }
-  if (!gone) put('weapon', from, way, hint);
+  if (!gone) put('weapon', axes(from, way, hint));
   const on = (t) => apply(R, add(from, mul(way, t)));
   vis.head = apply(R, head); vis.tip = on(L.len || 1.2);
   leaveTrail(vis, T, frozen, time, L, on(L.from ?? 0.3), vis.tip);

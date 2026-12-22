@@ -227,11 +227,11 @@ function start() {
     // на высоком экране отдаляемся по ширине, чтобы было видно врагов по бокам
     const fov = cam.aspect < 1 ? 2 * Math.atan(Math.tan(FOV / 2) / Math.max(0.55, cam.aspect)) : FOV; cam.tan = Math.tan(fov / 2);
     // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
-    const c = g.card || { x: 0, y: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0, posed.again) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
-    const half = Math.max(0.84 / (1 - c.y), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
+    const c = g.card || { x: 0, y: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
+    const half = Math.max((pick ? 1.12 : 0.84) / (1 - c.y), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
     const pitch = pick ? 0.08 : title ? 0.6 : lerp(0.72, 0.42, cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist, Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), 8.5, cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
     const yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw;
-    const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.5 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
+    const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.08 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
     cam.eye = [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d]; cam.at = at;
     let lens = fov; if (show && show.cam) { const j = show.shake || 0; cam.eye = show.cam.eye; cam.at = show.cam.at.map((v) => v + rnd(-j, j)); lens = show.cam.fov; cam.tan = Math.tan(lens / 2); }
     cam.vp = mat4Mul(perspective(lens, cam.aspect, show ? show.solo || 0.4 : 1, 90), lookAt(cam.eye, cam.at, [0, 1, 0]));

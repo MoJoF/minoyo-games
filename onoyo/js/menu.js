@@ -57,9 +57,9 @@ export function drawBoons(C) {
     const x = x0 + k * (cw + 1), at = g.choice[h.player] || 0; if (n > 1) ui.text(x + 1, top, `П${h.player + 1} ${HEROES[h.kind].name}`, SEAT[h.player], 0.8);
     if (!h.offer) { box(x, top + 1, cw, 3, 0.85); ui.text(x + 2, top + 2, 'выбрано, ждём остальных', DIM); return; }
     h.offer.forEach((id, i) => {
-      const b = BOONS[id], y = top + 1 + i * ch, on = i === at, c = b.rare ? GOLD : b.hero ? HEROES[b.hero].color : INK, lv = has(h, id); box(x, y, cw, ch, on ? 0.95 : 0.8);
-      ui.text(x + 2, y + 1, `${on ? '>' : ' '} ${b.name}${lv ? ' ' + 'I'.repeat(lv + 1) : ''}`, on || b.rare ? c : c.map((v) => v * 0.75)); const tag = b.rare ? 'редкий' : b.hero ? 'свой' : ''; ui.text(x + cw - 2 - tag.length, y + 1, tag, DIM);
-      wrap(b.text, cw - 6).slice(0, ch - 3).forEach((s, j) => ui.text(x + 4, y + 2 + j, s, on ? INK : DIM));
+      const b = BOONS[id], y = top + 1 + i * ch, on = i === at, c = b.rare ? GOLD : b.hero ? HEROES[b.hero].color : INK, lv = has(h, id), lines = wrap(b.text, cw - 6).slice(0, ch - 3), y1 = y + 1 + Math.floor((ch - 3 - lines.length) / 2); box(x, y, cw, ch, on ? 0.95 : 0.8);
+      ui.text(x + 2, y1, `${on ? '>' : ' '} ${b.name}${lv ? ' ' + 'I'.repeat(lv + 1) : ''}`, on || b.rare ? c : c.map((v) => v * 0.75)); const tag = b.rare ? 'редкий' : b.hero ? 'свой' : ''; ui.text(x + cw - 2 - tag.length, y1, tag, DIM);
+      lines.forEach((s, j) => ui.text(x + 4, y1 + 1 + j, s, on ? INK : DIM));
       g.taps.push({ x: x * ux, y: y * uy, w: cw * ux, h: ch * uy, key: `Boon${i}` });
     });
   });

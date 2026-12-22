@@ -78,14 +78,27 @@ void main(){
   float lum = dot(c,vec3(.35,.5,.15)); c = uWorld.a < 0. ? mix(c, uWorld.rgb*max(0.,1.-lum*3.2), -uWorld.a) : mix(c, uWorld.rgb*lum*1.6, uWorld.a);   // a < 0 — негатив
   o = vec4(pow(c, vec3(mix(.8,.6,uBoost))), clamp((vD-uDepth.x)/uDepth.y,0.,1.));
 }`;
-// Героини: мультяшный свет в две ступени, блик на волосах, кайма, контур вывернутой оболочкой
-const VS_TOON = HEAD + `
+// Часть тела гнётся: у начала и конца (по местной оси y) вершины плавно переходят к соседним костям, подол идёт за бёдрами
+const BONES = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; layout(location=3) in vec4 aExt;
-uniform mat4 uVP; uniform mat4 uM; uniform vec3 uSway; uniform float uTime; uniform float uLine; uniform vec3 uEye;
+uniform mat4 uM; uniform mat4 uMA; uniform mat4 uMB; uniform vec4 uJoin; uniform float uSkin; uniform vec3 uLeg[4]; uniform vec3 uSway; uniform float uTime; uniform vec2 uFlare;
+mat4 bones(){
+  float a = 1.-smoothstep(uJoin.x, uJoin.y, aPos.y), b = smoothstep(uJoin.z, uJoin.w, aPos.y); if (uSkin > .5 && abs(aExt.w-1.) > .5) b = 0.;
+  return uM*(1.-a-b) + uMA*a + uMB*b;
+}
+vec3 cloth(){
+  float s = aExt.z; vec3 p = aPos + uSway*s*s + vec3(sin(uTime*2.1+aPos.x*9.+aPos.y*4.), 0., cos(uTime*1.7+aPos.x*7.+aPos.y*5.))*.028*s;
+  float t = uFlare.y*s; p.xz = mat2(cos(t),sin(t),-sin(t),cos(t))*p.xz*(1. + uFlare.x*s);   // в обороте ткань расходится и отстаёт
+  float k = clamp(-aPos.y/.48, 0., 1.), q = clamp((-aPos.y-.48)/.46, 0., 1.), side = smoothstep(-.14, .14, aPos.x), front = smoothstep(-.1, .1, aPos.z);
+  vec3 d = mix(mix(uLeg[0], uLeg[2], q), mix(uLeg[1], uLeg[3], q), side)*k; d.z *= d.z > 0. ? mix(.3,1.,front) : mix(1.,.3,front);
+  return p + d;
+}`;
+// Героини: мультяшный свет в две ступени, блик на волосах, кайма, контур вывернутой оболочкой
+const VS_TOON = HEAD + BONES + `
+uniform mat4 uVP; uniform float uLine; uniform vec3 uEye;
 out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vE; out float vD; out vec3 vL;
 void main(){
-  float s = aExt.z; vec3 p = aPos + uSway*s*s + vec3(sin(uTime*2.1+aPos.x*9.+aPos.y*4.), 0., cos(uTime*1.7+aPos.x*7.+aPos.y*5.))*.028*s;
-  vec4 w = uM*vec4(p,1.); vec3 n = normalize(mat3(uM)*aNrm);
+  mat4 M = bones(); vec4 w = M*vec4(cloth(),1.); vec3 n = normalize(mat3(M)*aNrm);
   if (uLine > 0.) w.xyz += n*uLine*length(uEye-w.xyz);
   vW = w.xyz; vN = n; vC = aCol; vE = aExt; vL = aPos; gl_Position = uVP*w; vD = gl_Position.w;
 }`;
@@ -122,7 +135,7 @@ void main(){
   k = k*uKey + c*min(pl,vec3(1.2))*.3; k = mix(k, c*1.12, em); k = mix(k, uTint.rgb, uTint.a);
   o = vec4(pow(clamp(k,0.,1.),vec3(kind==3?1.25:.7)), dep);   // тёмная ткань тоже должна дать знак, а на лице важнее контраст глаз
 }`;
-const VS_MESHSHADOW = HEAD + 'layout(location=0) in vec3 aPos; uniform mat4 uVP; uniform mat4 uM; void main(){ gl_Position = uVP*uM*vec4(aPos,1.); }';
+const VS_MESHSHADOW = HEAD + BONES + 'uniform mat4 uVP; void main(){ gl_Position = uVP*bones()*vec4(cloth(),1.); }';
 // Осколки и линии разреза поверх готового кадра
 const VS_OVER = HEAD + 'layout(location=0) in vec4 aPU; layout(location=1) in vec4 aC; out vec2 vU; out vec4 vC; void main(){ vU=aPU.zw; vC=aC; gl_Position=vec4(aPU.xy,0.,1.); }';
 const FS_OVER = HEAD + 'uniform sampler2D uSnap; in vec2 vU; in vec4 vC; out vec4 o; void main(){ o = vec4(mix(vC.rgb, texture(uSnap,vU).rgb*vC.rgb, vC.a), 0.); }';
@@ -296,10 +309,12 @@ export function createRenderer(canvas) {
     const x = c.getContext('2d', { willReadFrequently: true });
     x.font = `bold 100px ${FONT}`;
     const px = Math.min(ch * fill, cw / (x.measureText('M').width / 100) * 1.04);
-    x.font = `bold ${px}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+    x.font = `bold ${px}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
+    // прописная буква стоит ровно посередине ячейки, каким бы ни был шрифт телефона: «middle» у разных шрифтов разный
+    const m = x.measureText('Н'), tall = m.actualBoundingBoxAscent || px * 0.7, base = Math.round((ch + tall) / 2);
     [...chars].forEach((s, i) => {
       const X = (i % COLS) * cw, Y = Math.floor(i / COLS) * ch;
-      x.save(); x.beginPath(); x.rect(X, Y, cw, ch); x.clip(); x.fillText(s, X + cw / 2, Y + ch * 0.55); x.restore();
+      x.save(); x.beginPath(); x.rect(X, Y, cw, ch); x.clip(); x.fillText(s, X + cw / 2, Y + base); x.restore();
     });
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c);
@@ -376,7 +391,13 @@ export function createRenderer(canvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.shadow); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(P.shadow.p); gl.uniformMatrix4fv(P.shadow.u.uVP, false, sun); still.draw(); live.draw();
     gl.useProgram(P.mshadow.p); gl.uniformMatrix4fv(P.mshadow.u.uVP, false, sun);
-    for (const f of figs) if (f.shadow !== false) { gl.uniformMatrix4fv(P.mshadow.u.uM, false, f.m); gl.bindVertexArray(f.mesh.vao); gl.drawElements(gl.TRIANGLES, f.mesh.n, gl.UNSIGNED_INT, 0); }
+    const NONE = [-99, -98, 98, 99], REST = new Float32Array(12);
+    const rig = (q, f) => {
+      gl.uniformMatrix4fv(q.uM, false, f.m); gl.uniformMatrix4fv(q.uMA, false, f.a || f.m); gl.uniformMatrix4fv(q.uMB, false, f.b || f.m); gl.uniform4fv(q.uJoin, f.join || NONE); gl.uniform1f(q.uSkin, f.wrist ? 1 : 0);
+      gl.uniform3fv(q.uLeg, f.legs || REST); gl.uniform3fv(q.uSway, f.sway || [0, 0, 0]); gl.uniform2fv(q.uFlare, f.flare || [0, 0]);
+    };
+    gl.uniform1f(P.mshadow.u.uTime, frame.time);
+    for (const f of figs) if (f.shadow !== false) { rig(P.mshadow.u, f); gl.bindVertexArray(f.mesh.vao); gl.drawElements(gl.TRIANGLES, f.mesh.n, gl.UNSIGNED_INT, 0); }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.scene); gl.viewport(0, 0, s.cols * 4, s.rows * 6);
     gl.clearColor(0.01, 0.01, 0.03, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -398,7 +419,7 @@ export function createRenderer(canvas) {
       gl.uniform1i(q.uFace, 1); gl.uniform1i(q.uCloth, 6); gl.uniform3fv(q.uBias, frame.focus ? [0.006, 0.00016, 1.3 / SHADOW] : [0.04, 0.002, 1 / SHADOW]);
       for (const line of [0, 1]) for (const f of figs) {
         if (line && !f.line) continue;
-        gl.uniform1f(q.uLine, line ? f.line : 0); gl.uniformMatrix4fv(q.uM, false, f.m); gl.uniform3fv(q.uSway, f.sway || [0, 0, 0]); gl.uniform4fv(q.uRim, f.rim || [0.6, 0.7, 1, 0.35]); gl.uniform1f(q.uKey, f.key ?? 1); gl.uniform4fv(q.uTint, f.tint || [0, 0, 0, 0]);
+        gl.uniform1f(q.uLine, line ? f.line : 0); rig(q, f); gl.uniform4fv(q.uRim, f.rim || [0.6, 0.7, 1, 0.35]); gl.uniform1f(q.uKey, f.key ?? 1); gl.uniform4fv(q.uTint, f.tint || [0, 0, 0, 0]);
         if (f.cloth) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, f.cloth); }
         if (f.face) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, f.face); gl.uniform1f(q.uFrame, f.frame || 0); }
         gl.bindVertexArray(f.mesh.vao); gl.drawElements(gl.TRIANGLES, f.mesh.n, gl.UNSIGNED_INT, 0);
