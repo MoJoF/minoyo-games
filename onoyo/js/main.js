@@ -164,7 +164,7 @@ function start() {
       g.room = { code: net.room, you: net.you, host: net.host, players: net.players, picks: first ? {} : g.room.picks, busy: first ? false : g.room.busy }; g.me = me.slot; g.names = []; for (const p of net.players) g.names[p.slot] = p.name;
       const was = g.host; g.host = net.isHost; for (const i in g.room.picks) if (!net.players.some((p) => p.slot === +i)) delete g.room.picks[i];
       if (first) { form.hidden = true; canvas.focus(); linking(false); g.solo = false; g.seats = []; input.split = false; toSelect(); return; }
-      if (g.host && !was && old !== net.host && live() && inStory()) { guest = null; g.room.busy = false; g.kind = 'run'; toSelect(); say('хозяин истории ушёл, она осталась у него'); }   // чужую историю без хозяина не продолжить
+      if (!was && old !== net.host && live() && inStory()) { guest = null; g.room.busy = false; g.kind = 'run'; toSelect(); say('хозяин истории ушёл, она осталась у него'); }   // чужую историю без хозяина не продолжить
       else if (g.host && !was && old !== net.host) { say('хозяин ушёл — теперь комнату ведёшь ты'); guest = null; if (live()) host = createHost(); else g.room.busy = false; }
       if (g.host) { if (host) for (let i = 0; i < 4; i++) if (!g.names[i]) { host.forget(i); if (g.world.ents.some((e) => e.player === i)) dropHero(g.world, i); } tellRoom(); } else if (g.mode === 'select') tellPick();
     },

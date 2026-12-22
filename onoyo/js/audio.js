@@ -62,6 +62,7 @@ const SFX = {
   won: () => { for (const [i, f] of [293.66, 349.23, 440, 587.33, 698.46, 880].entries()) tone('triangle', f, f, 0.16, 2.2, i * 0.2); }, over: () => { tone('sine', 146.8, 73, 0.4, 2.4); tone('triangle', 220, 207, 0.12, 2, 0.3); },
   pick: () => tone('triangle', 700, 690, 0.08, 0.08),
   item: () => { for (const [i, f] of [880, 1174.7].entries()) tone('triangle', f, f, 0.13, 0.4, i * 0.09); }, quest: (e) => { for (const [i, f] of (e.what === 'done' ? [440, 587.33, 698.46, 880] : [587.33, 698.46]).entries()) tone('triangle', f, f * 0.998, 0.13, 1.1, i * 0.12); },
+  eat: () => { for (const d of [0, 0.17, 0.34]) hiss(1400, 700, 2, 0.12, 0.07, d); }, heal: () => { for (const [i, f] of [523.25, 659.25, 880].entries()) tone('sine', f, f, 0.12, 0.5, i * 0.07); }, rice: () => SFX.item(), lift: () => { for (const [i, f] of [293.66, 440, 587.33, 880].entries()) tone('triangle', f, f, 0.13, 0.6, i * 0.08); },
   gift: () => SFX.boon(), join: () => SFX.won(), rest: () => { for (const [i, f] of [349.23, 440, 587.33].entries()) tone('sine', f, f, 0.14, 1.6, i * 0.16); }, kindle: () => { hiss(400, 3000, 1, 0.3, 0.4); tone('sine', 660, 880, 0.12, 0.9); },
   lit: () => { hiss(200, 5000, 0.7, 0.6, 1.2); for (const [i, f] of [146.8, 220, 293.66, 440, 587.33, 698.46, 880].entries()) tone('triangle', f, f, 0.15, 3 - i * 0.2, 0.25 + i * 0.13); },
   bell: (e) => { const f = 98 + e.n * 12; for (const [k, v, d] of [[1, 0.5, 5], [2.01, 0.24, 3.6], [2.76, 0.18, 2.6], [5.4, 0.08, 1.2]]) tone('sine', f * k, f * k * 0.997, v, d); hiss(900, 200, 0.8, 0.3, 0.1); },

@@ -65,7 +65,7 @@ export function drawCouch(C) {
     g.taps.push({ x: x * ux, y: y * uy, w: cw * ux, h: bh * uy, key: 'Seat' + i });
   }
   const y = y0 + bh * (two ? 2 : 1) + 1;
-  mid(y, S.length < 2 ? (g.pads ? ' садитесь вдвоём, втроём или вчетвером ' : ' подключи геймпад и нажми на нём любую кнопку ') : S.every((s) => s.ready) ? ' начинаем… ' : ' бой начнётся, когда все будут готовы ', PINK, 0.8);
+  mid(y, S.length < 2 ? (g.pads ? ' садитесь вдвоём, втроём или вчетвером ' : ' подключи геймпад и нажми на нём любую кнопку ') : S.every((s) => s.ready) ? ' начинаем… ' : (g.kind === 'story' ? ' путь' : ' бой') + ' начнётся, когда все будут готовы ', PINK, 0.8);
   mid(y + 2, g.touch ? '[  назад  ]' : 'ESC / B — назад', DIM, 0.8); g.taps.push({ x: 0, y: (y + 1) * uy, w: W * ux, h: 3 * uy, key: 'Escape' });
 }
 

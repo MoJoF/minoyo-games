@@ -145,7 +145,7 @@ function drawSelect(ui, g, { W, H, ux, uy, box }) {
   ui.text(L, y, ` ${h.name.toUpperCase()} — ${h.role} `, h.color); ui.text(L, y + 1, `«${h.motto}»`, DIM);
   ['сила', 'стойк.', 'скор.', 'дальн.'].forEach((s, i) => { const X = L + (i % 2) * Math.floor((bw - 6) / 2), Y = y + 2 + (i >> 1); ui.text(X, Y, s, DIM); ui.text(X + 8, Y, '#'.repeat(h.stats[i]) + '.'.repeat(5 - h.stats[i]), h.color); });
   rows.forEach(([a, b], i) => { ui.text(L, y + 5 + i, a, DIM); ui.text(L + 8, y + 5 + i, b, INK); });
-  const wait = g.room && !g.host && !g.room.busy, act = wait ? 'ждём хозяина комнаты' : g.room && !g.host ? 'войти в бой' : g.room ? (g.kind === 'run' ? 'начать забег' : 'начать волны') : 'в бой', go = g.touch ? `|    ${act}    |` : g.pad ? `< > выбор    ${wait ? '' : 'A — '}${act}` : `A / D — выбор    ${wait ? '' : 'ENTER — '}${act}`;
+  const wait = g.room && !g.host && !g.room.busy, act = wait ? 'ждём хозяина комнаты' : g.room && !g.host ? (g.kind === 'story' ? 'войти в историю' : 'войти в бой') : g.room ? ({ story: 'начать историю', run: 'начать забег' }[g.kind] || 'начать волны') : 'в бой', go = g.touch ? `|    ${act}    |` : g.pad ? `< > выбор    ${wait ? '' : 'A — '}${act}` : `A / D — выбор    ${wait ? '' : 'ENTER — '}${act}`;
   const gx = L0 + Math.floor((bw - go.length) / 2), gy = y + bh - (g.touch ? 3 : 2), edge = `+${'-'.repeat(go.length - 2)}+`; ui.text(gx, gy, go, GOLD);
   if (g.touch) { ui.text(gx, gy - 1, edge, GOLD); ui.text(gx, gy + 1, edge, GOLD); }
   g.taps.push({ x: L0 * ux, y: y * uy, w: bw * ux, h: bh * uy, key: 'Enter' });

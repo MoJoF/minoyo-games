@@ -28,7 +28,7 @@ function meetMates(w) { if (humans(w).length > 1 && !w.tale.heard.mate) w.later.
 /** Игрок сел на место i посреди пути. */
 export function joinStory(w, i, kind) {
   const p = pal(w); if (p && p.player === i) w.ents = w.ents.filter((e) => e !== p);
-  const l = leadOf(w), e = hero(w, i, MATES.includes(kind) ? kind : MATES[0]); e.x = e.px = l.x - Math.sin(l.f) * 1.4; e.z = e.pz = l.z - Math.cos(l.f) * 1.4; e.f = e.pf = l.f; company(w); meetMates(w); return e;
+  const l = leadOf(w), e = hero(w, i, MATES.includes(kind) ? kind : MATES[0]); e.x = e.px = l.x - Math.sin(l.f) * 1.4; e.z = e.pz = l.z - Math.cos(l.f) * 1.4; e.f = e.pf = l.f; e.inn = true; company(w); meetMates(w); return e;
 }
 export const MATES = ['reya', 'aurora'];   // кем играют попутчицы: Луну и саму Яоми ведёт сюжет
 /** Луна идёт рядом сама, если для неё есть место. */
@@ -87,7 +87,7 @@ function enter(w, id, from, at = null) {
   const heroes = w.ents.filter(isPlayer), door = from && P.exits.find((e) => e.to === from), out = door && WAY[door.side]; w.ents = heroes; w.shots = []; w.zones = []; w.arena = null; w.live = {}; w.quiet = 1;
   let x, z, f = Math.PI; if (door) { x = out[0] ? out[0] * (hx + 1.6) : door.at; z = out[1] ? out[1] * (hz + 1.6) : door.at; f = Math.atan2(-out[0], -out[1]); } else [x, z] = at || (T.spot?.place === id ? [T.spot.x, T.spot.z] : P.start || [P.lantern[0], P.lantern[1] + 3.4]);
   if (!at && !from && !T.seen.estate) f = -Math.PI / 2;
-  const first = leadOf(w); let n1 = 0; heroes.forEach((h) => { const i = h === first ? 0 : ++n1, s = i ? 1.3 : 0, k = i === 2 ? -1 : i === 3 ? 0 : 1; h.hint = null; h.x = h.px = x + Math.cos(f) * s * k - Math.sin(f) * s * (i === 3 ? 1.8 : 1); h.z = h.pz = z - Math.sin(f) * s * k - Math.cos(f) * s * (i === 3 ? 1.8 : 1); h.f = h.pf = f; if (has(h, 'calm')) h.ult = Math.max(h.ult, 40); if (!alive(h)) revive(h, 0.4); });
+  const first = leadOf(w); let n1 = 0; heroes.forEach((h) => { const i = h === first ? 0 : ++n1, s = i ? 1.3 : 0, k = i === 2 ? -1 : i === 3 ? 0 : 1; h.hint = null; h.inn = !!door; h.x = h.px = x + Math.cos(f) * s * k - Math.sin(f) * s * (i === 3 ? 1.8 : 1); h.z = h.pz = z - Math.sin(f) * s * k - Math.cos(f) * s * (i === 3 ? 1.8 : 1); h.f = h.pf = f; if (has(h, 'calm')) h.ult = Math.max(h.ult, 40); if (!alive(h)) revive(h, 0.4); });
   w.crumbs = [[x, z]]; if (T.seen[id] === undefined) { T.seen[id] = 1; emit(w, 'place', { id, first: true }); } else emit(w, 'place', { id });
   if (P.enter) P.enter(S);
   const n = w.events.length; for (const c in P.camps || {}) { const C = P.camps[c]; if (C.duel && T.camps[c] === 1) T.camps[c] = 0; if (T.camps[c] === 2 && C.once) continue; if (T.camps[c] === 1 || (C.when ? C.when(S) && !T.lit[id] : !T.lit[id] || C.once)) spawnCamp(w, c); }
@@ -169,7 +169,7 @@ function friendInput(w, h, l) {
 
 export function stepStory(w, inputs) {
   const T = w.tale, S = tale(w), P = PLACES[T.place], l = leadOf(w), p = pal(w), us = humans(w); if (!l) return; T.time += STEP; T.kills = w.kills; T.rice = l.rice; w.phaseT += STEP;
-  const last = w.crumbs[w.crumbs.length - 1]; if (Math.hypot(last[0] - l.x, last[1] - l.z) > 0.6) { w.crumbs.push([l.x, l.z]); if (w.crumbs.length > 70) w.crumbs.shift(); }
+  const last = w.crumbs[w.crumbs.length - 1]; if (!last || Math.hypot(last[0] - l.x, last[1] - l.z) > 0.6) { w.crumbs.push([l.x, l.z]); if (w.crumbs.length > 70) w.crumbs.shift(); }
   stepFolk(w, S);
   for (const h of w.ents) if (isPlayer(h)) for (const o of w.folk) { const d = dist(h, o); if (d < 0.85 && d > 0.01 && o.who !== 'roku') { h.x = o.x + (h.x - o.x) / d * 0.85; h.z = o.z + (h.z - o.z) / d * 0.85; } }
 
@@ -193,8 +193,9 @@ export function stepStory(w, inputs) {
   settle(w, S); people(w, S);
 
   // выходы: у края места дорога уходит дальше
-  const [hx, hz] = P.half; if (!w.arena) for (const l of us) for (const E of P.exits) {
-    if (!alive(l)) continue; const [dx, dz] = WAY[E.side], over = dx ? dx * l.x - hx : dz * l.z - hz, side = Math.abs((dx ? l.z : l.x) - E.at); if (over < -0.95 || side > E.w + 0.6) continue;
+  const [hx, hz] = P.half; for (const h of us) if (h.inn && Math.abs(h.x) < hx - 1.8 && Math.abs(h.z) < hz - 1.8) h.inn = false;   // только что вошла: назад уведёт, если отойти от края и вернуться
+  if (!w.arena) for (const l of us) for (const E of P.exits) {
+    if (!alive(l) || l.inn) continue; const [dx, dz] = WAY[E.side], over = dx ? dx * l.x - hx : dz * l.z - hz, side = Math.abs((dx ? l.z : l.x) - E.at); if (over < -0.95 || side > E.w + 0.6) continue;
     const no = E.lock && E.lock(S); if (no) { l.x -= dx * 1.6; l.z -= dz * 1.6; say(w, no); return; }
     if (us.some((h) => alive(h) && awake(w, 7, h))) { if (!(w.warn > w.time)) { w.warn = w.time + 3; emit(w, 'note', { text: 'сначала закончи бой' }); } continue; }
     travel(w, { to: E.to, from: T.place, dir: E.side }); return;

@@ -13,7 +13,7 @@ const still = (c) => { const r = { ...c, pick: 0 }; BITS.forEach((k, i) => { if 
 const blank = () => unpack([0, 0, null, 0, 0]);
 /** Короткие числа в снимке: втрое меньше текста. */
 const HOME = new Set(['events', 'crumbs', 'live', 'later']);   // это нужно только хозяину
-export const snapshot = (w, skip = '') => JSON.stringify(w, (k, v) => (HOME.has(k) || (skip && skip.includes(k + ';')) ? undefined : typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v));
+export const snapshot = (w, skip = '') => JSON.stringify(w, (k, v) => (HOME.has(k) || (k && skip && skip.includes(k + ';')) ? undefined : typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v));
 
 /** Хозяин: очередь команд каждого гостя, одна команда на шаг. */
 export function createHost() {
