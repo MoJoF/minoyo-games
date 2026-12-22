@@ -382,6 +382,62 @@ async fn rejoin_by_name_reclaims_seat() {
 }
 
 #[tokio::test]
+async fn rename_in_lobby_and_game() {
+    let (addr, stop) = start_server().await;
+    let url = format!("ws://{addr}");
+    let mut a = Client::connect(&url).await;
+    let mut b = Client::connect(&url).await;
+
+    // вне комнаты rename ничего не делает
+    b.send(json!({ "t": "rename", "name": "Никто" })).await;
+
+    let code = create_room(&mut a, "Хост").await;
+    b.send(json!({ "t": "join", "code": code, "name": "Гость" })).await;
+    b.wait_for(|m| m["t"] == "joined").await;
+
+    // в лобби: новое имя видят все
+    b.send(json!({ "t": "rename", "name": "  Вася  " })).await;
+    a.wait_for(|m| m["t"] == "roster" && m["players"][1]["name"] == "Вася").await;
+    b.wait_for(|m| m["t"] == "roster" && m["players"][1]["name"] == "Вася").await;
+
+    // занятое (без учёта регистра) и пустое имя — отказ
+    b.send(json!({ "t": "rename", "name": "хост" })).await;
+    let fail = b.wait_for(|m| m["t"] == "fail").await;
+    assert_eq!(fail["reason"], "name-taken", "{fail}");
+    b.send(json!({ "t": "rename", "name": "   " })).await;
+    let fail = b.wait_for(|m| m["t"] == "fail").await;
+    assert_eq!(fail["reason"], "bad-name", "{fail}");
+
+    // посреди партии: переименоваться может и хост, партия не прерывается
+    a.send(json!({ "t": "start", "names": ["Хост", "Вася"] })).await;
+    b.wait_for(|m| m["t"] == "started").await;
+    a.send(json!({ "t": "rename", "name": "Босс" })).await;
+    let roster = b.wait_for(|m| m["t"] == "roster" && m["players"][0]["name"] == "Босс").await;
+    assert_eq!(roster["started"], true, "{roster}");
+    b.send(json!({ "t": "rename", "name": "Петя" })).await;
+    a.wait_for(|m| m["t"] == "roster" && m["players"][1]["name"] == "Петя").await;
+
+    // вернувшийся занимает место по новому имени, хотя раньше есть и другие свободные
+    let mut c = Client::connect(&url).await;
+    c.send(json!({ "t": "join", "code": code, "name": "Третий" })).await;
+    c.wait_for(|m| m["t"] == "joined").await;
+    c.send(json!({ "t": "rename", "name": "Новый" })).await;
+    a.wait_for(|m| m["t"] == "roster" && m["players"][2]["name"] == "Новый").await;
+    b.close().await;
+    c.close().await;
+    a.wait_for(|m| {
+        m["t"] == "roster" && m["players"][1]["connected"] == false && m["players"][2]["connected"] == false
+    })
+    .await;
+    let mut c2 = Client::connect(&url).await;
+    c2.send(json!({ "t": "join", "code": code, "name": "Новый" })).await;
+    let rejoined = c2.wait_for(|m| m["t"] == "joined").await;
+    assert_eq!(rejoined["seat"], 2, "{rejoined}");
+
+    let _ = stop.send(());
+}
+
+#[tokio::test]
 async fn foreign_origin_rejected_with_4403() {
     let origins = parse_origins("https://site.dev");
     let (addr, stop) = start_server_with(origins).await;

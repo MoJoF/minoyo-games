@@ -333,6 +333,7 @@ fn handle(hub: &mut Hub, id: u64, msg: &Incoming) -> Outcome {
             hub.join(id, &code, msg.name.as_ref());
         }
         "leave" => hub.leave(id),
+        "rename" => hub.rename(id, msg.name.as_ref()),
         "match" => hub.match_make(id, msg.name.as_ref()),
         "unmatch" => hub.unmatch(id),
         "start" => hub.start(id, msg.names.as_ref()),
