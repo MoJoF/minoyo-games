@@ -7,12 +7,14 @@ import { touchLayout } from './input.js';
 const INK = [232, 222, 206], DIM = [140, 134, 142], RED = [240, 70, 84], GOLD = [250, 200, 96], BLUE = [130, 205, 255], PINK = [255, 150, 190];
 const bar = (v, n) => { const k = Math.round(clamp(v, 0, 1) * n); return '#'.repeat(k) + '.'.repeat(n - k); };
 
+const EJECT = window.self !== window.top ? 38 : 0;   // в консоли на главной слева вверху кнопка «извлечь картридж»
+
 export function drawHud(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, w = g.world;
   ui.clear(); g.taps = [];
   const ux = size.uw / size.dpr, uy = size.uh / size.dpr;   // размер знака в пикселях страницы
   const T = g.touch ? touchLayout(W * ux, size.h / size.dpr) : null;
-  const X0 = 1 + (T ? Math.ceil(T.left / ux) : 0), Y0 = 1 + (T ? Math.ceil(T.top / uy) : 0), narrow = W < 62;
+  const X0 = 1 + Math.ceil(((T ? T.left : 0) + EJECT) / ux), Y0 = 1 + (T ? Math.ceil(T.top / uy) : 0), narrow = W < 62;
   const mid = (y, s, c = INK, bg = 0) => ui.text((W - s.length) / 2, y, s, c, bg);
   const box = (x, y, bw, bh, bg = 0.75) => {
     for (let i = 0; i < bh; i++) ui.text(x, y + i, i === 0 || i === bh - 1 ? '+' + '-'.repeat(bw - 2) + '+' : '|' + ' '.repeat(bw - 2) + '|', [150, 60, 72], bg);

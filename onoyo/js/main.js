@@ -45,7 +45,7 @@ function start() {
   R.still.upload();
 
   // вблизи символы мельче: видны лицо и узоры
-  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(f ? [130, 165, 210][detail] : DETAIL[detail][1], f); };
+  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(f ? [120, 155, 195][detail] : DETAIL[detail][1], f); };
   addEventListener('resize', () => resize()); resize();
   document.addEventListener('visibilitychange', () => { if (document.hidden && g.mode === 'play' && !g.world.over) g.mode = 'pause'; });
   addEventListener('blur', () => { if (g.mode === 'play' && !g.world.over) g.mode = 'pause'; });
@@ -250,7 +250,7 @@ function start() {
     if (g.mode === 'select') { const c = HEROES[HERO_IDS[g.pick]].color; lights.push([-1.6, 2.4, 4.4, c[0] / 420, c[1] / 420, c[2] / 420]); }
     for (const l of LIGHTS) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
     const near = g.mode === 'select' || !!(show && show.fine);
-    R.render({ close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, fine: near ? [0.95, 0.86, 1.1] : show && show.freeze ? [0.8, 0.7, 1.14] : [0.45, 0.5, 1.15], world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : null, focus: near ? cam.at : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: show && show.flash ? show.flash : flash, time: g.time });
+    R.render({ close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, fine: near ? [0.88, 0.6, 1.3] : show && show.freeze ? [0.72, 0.5, 1.3] : [0.45, 0.5, 1.15], world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : null, focus: near ? cam.at : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: show && show.flash ? show.flash : flash, time: g.time });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

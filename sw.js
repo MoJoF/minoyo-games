@@ -1,10 +1,10 @@
 // --- SERVICE WORKER: весь сайт Minoyo Games — одно приложение (PWA), работает без интернета ---
-// Ставится с главной страницы и обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/.
+// Ставится с главной страницы и обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/.
 // Стратегия «сначала сеть»: онлайн всегда берётся свежая версия и кладётся в кэш,
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v4';
+const VERSION = 'minoyo-v5';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -307,6 +307,28 @@ const PRECACHE = [
   '/monopoly/icons/icon-192.png',
   '/monopoly/icons/icon-512.png',
   '/monopoly/icons/icon-maskable-512.png',
+
+  // Onoyo (в разработке)
+  '/onoyo/',
+  '/onoyo/index.html',
+  '/onoyo/css/style.css',
+  '/onoyo/js/audio.js',
+  '/onoyo/js/bot.js',
+  '/onoyo/js/cast.js',
+  '/onoyo/js/cine.js',
+  '/onoyo/js/gl.js',
+  '/onoyo/js/heroes.js',
+  '/onoyo/js/hud.js',
+  '/onoyo/js/input.js',
+  '/onoyo/js/level.js',
+  '/onoyo/js/main.js',
+  '/onoyo/js/math.js',
+  '/onoyo/js/models.js',
+  '/onoyo/js/sculpt.js',
+  '/onoyo/js/sculptor.js',
+  '/onoyo/js/sim.js',
+  '/onoyo/js/title.js',
+  '/onoyo/icons/icon.svg',
 ];
 
 // Страница, которая открывается без сети, если нужной в кэше нет
@@ -315,6 +337,7 @@ const FALLBACKS = [
   ['/supermarket/', '/supermarket/index.html'],
   ['/arkanoid/', '/arkanoid/index.html'],
   ['/monopoly/', '/monopoly/index.html'],
+  ['/onoyo/', '/onoyo/index.html'],
 ];
 
 self.addEventListener('install', (event) => {

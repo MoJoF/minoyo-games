@@ -320,7 +320,7 @@ export function createRenderer(canvas) {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const s = size; s.w = w; s.h = h; s.dpr = dpr;
     // на маленьком экране символы не мельче читаемых: иначе вместо ASCII получится рябь
-    s.ch = Math.max(fine ? 6 : 7, Math.round(Math.min(h, w * 0.75) / rows), Math.round((fine ? 420 : 600) / rows * dpr)); s.cw = Math.max(fine ? 3 : 4, Math.round(s.ch * 0.58));
+    s.ch = Math.max(fine ? 8 : 7, Math.round(Math.min(h, w * 0.75) / rows), Math.round(600 / rows * dpr)); s.cw = Math.max(4, Math.round(s.ch * 0.58));
     s.cols = Math.ceil(w / s.cw); s.rows = Math.ceil(h / s.ch);
     // буквы интерфейса — от 13 px, но в ширину всегда помещается 48 знаков
     s.uh = Math.max(10, Math.floor(Math.min(Math.max(Math.min(h / 40, w / 72 / 0.56), 13 * dpr), w / 48 / 0.56))); s.uw = Math.max(6, Math.floor(s.uh * 0.56));
