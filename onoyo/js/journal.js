@@ -1,7 +1,7 @@
 // Дневник пути: задания, карта мира, план места и память. Всё нарисовано символами из того, что героиня уже видела.
 import { PLACES } from './places.js';
 import { QUESTS, ITEMS, PAGES, ACTS, STUBS, SAGAS } from './tale.js';
-import { blot } from './tale3.js';
+import { WHEN, blot } from './tale3.js';
 import { BOONS, freshMods } from './boons.js';
 import { HEROES } from './heroes.js';
 import { clamp } from './math.js';
@@ -14,7 +14,7 @@ import { asksOf, goalIn, pinsOf } from './road.js';
 import { aimsOf, pin, pinned, whereOf, whereText } from './where.js';
 
 const J = TEXT.journal;
-export const TABS = J.tabs;
+export const TABS = J.tabs, TALKING = 60;   // TALKING — сколько последних бесед держит журнал
 const PIN = { '?': BLUE, '!': GOLD, '+': [96, 92, 104] }, GREEN = [120, 200, 110], WATER = [80, 130, 215], PATH = [170, 150, 118], WOOD = [190, 120, 80];
 const lit = (T) => Object.keys(PLACES).filter((id) => T.lit[id]).length;
 
@@ -47,11 +47,11 @@ export function bookRoll(g, inp, dt) {
 export function drawBook(C) {
   const { ui, g, W, H, ux, uy, box } = C, w = g.world, S = tale(w), T = w.tale, bw = Math.min(W, 92), x = Math.floor((W - bw) / 2), y0 = C.top || 0, head = g.touch ? 3 : 2, bh = H - y0;
   box(x, y0, bw, bh, 0.94); const tw = (bw - 4) / TABS.length;
-  TABS.forEach((s, i) => { const on = i === g.tab, t = !on ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : g.over === 'Tab' + i ? INK : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
+  TABS.forEach((s, i) => { const on = i === g.tab, t = !on || tw < s.length + 2 ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : g.over === 'Tab' + i ? INK : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
   const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, dev = devices(g), more = g.bar ? J.scroll[dev] : '', close = J.close[dev] + (J.close[dev].length + more.length + 6 <= bw ? more : '');
   ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, g.over === 'Escape' ? GOLD : INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
   const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy }; g.bar = null; g.shown = []; g.page0 = rows;
-  if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else list(V, g.tab === 3 ? gifts(V) : g.tab ? memory(V) : quests(V));
+  if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else list(V, g.tab === 3 ? gifts(V) : g.tab === 4 ? memory(V) : g.tab ? words(V) : quests(V));
 }
 /** Длинный список с прокруткой: строки [отступ, текст, цвет]. */
 function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
@@ -96,6 +96,20 @@ function memory({ T }) {
   for (const [name, all] of [[J.diary, Object.keys(PAGES).filter((p) => !ACTS.includes(p) && !STUBS.includes(p))], [J.play, ACTS], [J.stubs, STUBS]]) { const mine = all.filter((p) => T.pages.includes(p)); if (mine.length) out.push([0, J.pages(name, mine.length, all.length), GOLD]); for (const p of mine) out.push([2, PAGES[p], INK], [0, '', DIM]); }
   if (T.mem.length) { out.push([0, J.memory, GOLD]); for (const id of T.mem) out.push([2, T.f.final === 'keeper' ? blot(QUESTS[id].mem, 9) : QUESTS[id].mem, T.f.final === 'keeper' ? DIM : INK], [0, '', DIM]); }
   return out;
+}
+
+/** Беседы: кто что сказал, сначала последние. T.heard помнит порядок разговоров и место, где они были (в старых сохранениях места нет). */
+let kept = { key: '', list: [] };
+function words({ S, T }) {
+  const ids = Object.keys(T.heard).filter((id) => TEXT.talks[id]), key = `${ids.length}|${ids.at(-1)}|${T.dice}`; if (kept.key === key) return kept.list; const out = [[0, J.words.head(Math.min(ids.length, TALKING), ids.length), DIM], [0, '', DIM]]; let where = null;
+  const missed = (c) => { if (!c) return false; if (WHEN[c]) { try { return !WHEN[c](S); } catch { return true; } } return c[0] === '!' ? S.party(c.slice(1)) : c[0] === '=' ? !S.plays(c.slice(1)) : HEROES[c] ? !S.party(c) : false; };
+  const line = (who, text) => { const own = who === 'hero' ? HEROES.yaomi : Object.values(HEROES).find((h) => h.name === who); out.push([2, who ? `${own ? own.name : who}: ${text}` : text, own ? own.color : who ? INK : [178, 168, 200]]); };
+  for (const id of ids.slice(-TALKING).reverse()) {
+    const at = PLACES[T.heard[id]] ? PLACES[T.heard[id]].name : J.words.before; if (at !== where) { where = at; out.push([0, at.toUpperCase(), GOLD], [0, '', DIM]); }
+    for (const l of TEXT.talks[id]) { if (typeof l === 'string') continue; if (Array.isArray(l)) { if (!missed(l[2])) line(l[0], l[1]); continue; } line(l.who, l.text); for (const [t, to] of l.ask || []) if (to && T.heard[to]) out.push([4, `> ${t}`, PATH]); }   // какой ответ выбрали
+    out.push([0, '', DIM]);
+  }
+  if (!ids.length) out.push([0, J.words.none, INK]); kept = { key, list: out }; return out;
 }
 
 /** Карта мира: места клетками, дороги между ними. Где не была — вопрос. */

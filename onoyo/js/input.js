@@ -37,7 +37,7 @@ export function createInput(canvas) {
   };
 
   addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;   // печатают код комнаты
+    if (['INPUT', 'BUTTON', 'TEXTAREA'].includes(e.target.tagName)) return;   // печатают код комнаты или сохранения
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;

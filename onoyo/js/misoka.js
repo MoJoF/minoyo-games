@@ -173,7 +173,7 @@ export const GUESTS = [
 ];
 /** Гэн и отец сидят по концам стола. Гэн, сказав своё, отвечает как обычно: usual — его обычные разговоры. */
 export const ENDS = (usual) => [
-  { id: 'gen', look: 'gen', x: TX - 5.4, z: TZ, f: Math.PI / 2, job: 'sit', feast: true, when: sits('gen'), talk: (S) => { const t = S.f.sat_gen ? usual(S) : 'fs_gen'; return t === 'genIdle' ? 'fs_gen2' : t; } },
+  { id: 'gen', look: 'gen', x: TX - 5.4, z: TZ, f: Math.PI / 2, job: 'sit', feast: true, when: sits('gen'), talk: (S) => { const t = S.f.sat_gen ? usual(S) : 'fs_gen'; return t === 'genIdle' || t === 'genSpar' ? 'fs_gen2' : t; } },
   { id: 'old', look: 'old', x: TX + 5.4, z: TZ, f: -Math.PI / 2, job: 'sit', feast: true, when: sits('old', (S) => S.f.tableDad), talk: (S) => (S.heard('dadTable') ? 'dadTable2' : 'dadTable') },
 ];
 const dad = (S) => done(S, 'gatekeeper') && !S.f.tableDad, TABLE = [[0, 0, 4.7, 0.6], [0, -4.4, 0.9, 0.9]];

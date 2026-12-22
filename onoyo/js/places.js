@@ -13,7 +13,7 @@ import { ASKS, settleSpots } from './spots.js';
 import { TEXT } from './text.js';
 
 /** Обычные разговоры Гэна: по тому, что Яоми уже узнала. За общим столом он продолжает их же. */
-const genTalk = (S) => (S.q('ash') === undefined || S.q('ash') === 0 ? 'gen0' : S.q('ash') === 1 ? 'gen1' : S.q('ash') === 2 ? 'gen2' : S.q('diary') === 1 ? 'genDiary' : S.q('gate') === 1 ? 'genGate' : S.has('saya') && !S.heard('genSaya') ? 'genSaya' : S.lit('estate') && !S.heard('genLit') ? 'genLit' : 'genIdle');
+const genTalk = (S) => (S.q('ash') === undefined || S.q('ash') === 0 ? 'gen0' : S.q('ash') === 1 ? 'gen1' : S.q('ash') === 2 ? 'gen2' : S.q('diary') === 1 ? 'genDiary' : S.q('gate') === 1 ? 'genGate' : S.has('saya') && !S.heard('genSaya') ? 'genSaya' : S.lit('estate') && !S.heard('genLit') ? 'genLit' : S.heard('genIdle') ? 'genSpar' : 'genIdle');   // нового сказать нечего — зовёт размяться
 /** Где место стоит на карте мира: столбец и строка. */
 export const PLACES = {
   estate: {
@@ -26,7 +26,7 @@ export const PLACES = {
       ['ruin', -14, -3, 13, 9], ['shed', 4, -13, 6, 4], ['cherry', -3, 11], ['tomb', 5, 11.5], ['tomb', 2.8, 13],
       ['pine', 17, -11], ['pine', 22.4, 12], ['pine', 12.6, 15], ['rock', -20, 12, 1.4], ['rock', -18.4, 13.4, 0.9], ['rock', 22, -6, 1.1], ['lamp', 5.6, -3.4], ['lamp', 5.6, 5.4], ['lamp', 15, -2.8], ['cart', -6, 8, 0.5], ['jars', -0.2, -12.4], ['dead', -21, -13], ['dead', 24, 7],
     ],
-    folk: [{ id: 'gen', look: 'gen', x: 2.4, z: 3.2, f: 1.2, when: (S) => !S.f.feastOn, talk: genTalk }, ...FEAST.folk, ...GUESTS, ...ENDS(genTalk)],
+    folk: [{ id: 'gen', look: 'gen', x: 2.4, z: 3.2, f: 1.2, when: (S) => !S.f.feastOn && !S.f.sparOn, talk: genTalk }, ...FEAST.folk, ...GUESTS, ...ENDS(genTalk)],
     camps: { loot: { x: -12, z: 4, foes: ['swordsman', 'swordsman', 'swordsman'], when: () => false, done: (S) => S.to('ash', 2) } },
     marks: [
       { id: 'clueBar', x: 8, z: -4.2, look: 'bar', talk: 'clueBar', when: (S) => S.q('gate') !== undefined, clue: true },

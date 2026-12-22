@@ -16,7 +16,7 @@ const HOME = ['events', 'crumbs', 'live', 'later'];   // это нужно то�
 export const snapshot = (w, skip = []) => { const o = { ...w }; for (const k of [...HOME, ...skip]) delete o[k]; return JSON.stringify(o, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v)); };
 
 /** Что случилось в истории, гость сам не посчитает: об этом рассказывает хозяин. Удары чужих героинь — те, что с by. */
-const TOLD = new Set(['place', 'item', 'quest', 'gift', 'join', 'note', 'lost', 'back', 'over', 'alarm', 'jingle', 'creak', 'rice', 'lift', 'swap', 'rest', 'kindle', 'turn', 'bell', 'lit', 'shine', 'smoke', 'clear', 'go', 'forge', 'spot', 'coin', 'trail', 'call']);
+const TOLD = new Set(['place', 'item', 'quest', 'gift', 'join', 'note', 'lost', 'back', 'over', 'alarm', 'jingle', 'creak', 'rice', 'lift', 'swap', 'rest', 'kindle', 'turn', 'bell', 'lit', 'shine', 'smoke', 'clear', 'go', 'forge', 'spot', 'coin', 'trail', 'call', 'again', 'cue', 'spar']);
 
 /** Хозяин: очередь команд каждого гостя, одна команда на шаг. */
 export function createHost() {

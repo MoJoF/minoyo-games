@@ -26,6 +26,8 @@ export const FOES = {
   hagu: { boss: true, hp: 1600, heft: 0, r: 0.55, scale: 1.2, speed: 4.3, keep: 3.4, poise: 3, rage: [0.6], help: 'spear', quick: 0.45 },
   // Старый Год: семь шуб — семь приёмов. Чьё имя назвали, та шуба падает, и её приёма больше нет (e.gone). ward — во сколько раз слабее по нему бьют: О-Току прикрывает остальных
   year: { boss: true, hp: 1700, heft: 0, r: 0.75, scale: 1.55, speed: 3.7, keep: 3.4, poise: 2, rage: [0.5], help: 'swordsman', ward: (e) => (e.gone?.includes('toku') ? 1 : 0.72) },
+  // Гэн с метлой: разминка у усадьбы, spar.js. Медленный замах для начала и обычный, как у мечника
+  broom: { ...FOE, hp: 1, heft: 0, wind: 0.95, rest: 0.5, chain: 0, again: 0, speed: 3, keep: 2.4 }, broomfast: { ...FOE, hp: 1, heft: 0, rest: 0.4, chain: 2, again: 0.6, speed: 4.4, keep: 2.6 },
   // ребятня из Мисоки: в снежки с ними играет snowball.js
   snowkid: { hp: 1, heft: 0, speed: 4.4, keep: 8, scale: 0.7 },
   // редкие гости: могут встретиться вместо обычной элиты

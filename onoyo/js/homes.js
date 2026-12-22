@@ -1,6 +1,6 @@
 // Дома, в которые можно войти: где стоят, куда смотрит дверь, что внутри и кто живёт. Слова жителей — в text.js, обстановка — SETS в scenery.js.
 // Отдельных мест для них нет: крыша и верх стен исчезают, пока своя героиня внутри (main.js), поэтому и входить можно без перехода.
-// Дом — [x, z, ширина, глубина, { … }]: side — сторона двери (s, n, e, w); skin — какой он снаружи: house, lodge, villa, hut, store; set — обстановка; cloth — цвет занавески.
+// Дом — [x, z, ширина, глубина, { … }]: side — сторона двери (s, n, e, w); skin — какой он снаружи: house, lodge, villa, hut, store, manor; door — на сколько дверь сдвинута от середины; wide — большой: подруги входят следом; set — обстановка; cloth — цвет занавески.
 // folk и marks — кто и что внутри: folk — [имя, u, v, поворот, занятие], marks — [имя, u, v, как выглядит]. Когда кто дома и что скажет — ASKS в spots.js: что житель говорит о доме, то в нём и должно быть видно. Счёт от середины дома, лицом к двери: u — поперёк (от −1 до 1), v — от дальней стены (−1) к двери (1), поворот 0 — лицом к двери.
 import { TEXT } from './text.js';
 import { fireOf } from './indoor.js';
@@ -84,6 +84,7 @@ export const HOMES = {
     [24, 15, 8, 6, { side: 'n', set: 'seamstress', cloth: TEAL, folk: [['sawa', 0.3, -0.45, -0.2, 'sit'], ['momo', 0.9, 0.3, -1], ['yohei', -0.5, -0.1, 0.7]] }],
     [11, 20, 7, 5.6, { side: 'n', set: 'orphans', cloth: RED, folk: [['toku', 0.5, -0.4, -0.5]], marks: [['tosiCup', 0, 0.05]] }],
   ],
+  rooms: [[-10, -7, 20, 13, { side: 's', skin: 'manor', set: 'chamber', cloth: INDIGO, door: 0, wide: true }]],   // дом Сидзуку: сени, а за створками её комната; кто в нём — places3.js
   swords: [[9, -13.4, 6.8, 5.4, { side: 's', skin: 'hut', set: 'scribe', cloth: SNOW, marks: [['swordBook', 0.35, -0.4]] }]],
 };
 
@@ -97,7 +98,7 @@ export const chat = (id, place) => (S) => { const L = S.lit(place) ? ['C', 'D'] 
 /** Ставит дома места: заменяет прежние глухие постройки на том же месте и селит жителей. asks — у кого разговор не по порядку (road.js). */
 export function settleHomes(place, P, asks = {}) {
   (HOMES[place] || []).forEach(([x, z, w, d, def], i) => {
-    const rot = TURN[def.side], across = def.side === 's' || def.side === 'n', H = { skin: 'house', ...def, i: i + 1, rot, W: across ? w : d, D: across ? d : w }; H.door = H.skin === 'store' ? 0 : -0.15 * H.W;
+    const rot = TURN[def.side], across = def.side === 's' || def.side === 'n', H = { skin: 'house', ...def, i: i + 1, rot, W: across ? w : d, D: across ? d : w }; H.door = def.door ?? (H.skin === 'store' ? 0 : -0.15 * H.W);
     const prop = ['home', x, z, w, d, H], at = P.props.findIndex(([k, a, b]) => ['house', 'lodge', 'villa', 'hut', 'shed', 'store'].includes(k) && Math.hypot(a - x, b - z) < 1.6); if (at < 0) P.props.push(prop); else P.props[at] = prop;
     for (const [id, u, v, f, job] of def.folk || []) { const [a, b] = within(prop, u, v), A = asks[id] || {}; P.folk.push({ id: A.id || id, nick: A.nick, look: A.look || id, x: a, z: b, f: f + rot, job: A.job || job, talk: A.talk || chat(id, place), when: A.when, ...(A.walk ? { walk: A.walk.map(([p, q]) => within(prop, p, q)), fast: true } : {}) }); }
     for (const [id, u, v, look = ''] of def.marks || []) { const [a, b] = within(prop, u, v), A = asks[id] || {}; P.marks.push({ id, x: a, z: b, look, rot, talk: A.talk || id, r: 2.4, when: A.when, ...(A.solid ? { solid: A.solid, turn4: rot } : {}) }); }

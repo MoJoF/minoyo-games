@@ -125,9 +125,25 @@ export function roadTalks() {
   return out;
 }
 
-/** Меню у горящего фонаря: кого оставить, кого позвать. На каждый расклад — своя готовая страница, поэтому гостья сети видит то же самое. */
+/** Что ещё можно у горящего фонаря, кроме отряда. Имя разговора говорит всё само, поэтому гостья сети видит то же самое:
+ *  fire:www:r:tomoe=shogun=72 — кто где, есть ли дорога к другим огням, с кем сразиться снова (лагерь = враг = лучшее время в секундах);
+ *  ways:village.plain:0 — куда идти и какая страница списка; way:village — отправиться; again:tomoe — позвать босса; fire:back — вернуться в меню. */
+const PAGE = 6;
+/** Имя босса без прозвища: «ТОМОЭ, СТРАЖ ВОРОТ» — «Томоэ». */
+export const bossName = (kind) => { const s = TEXT.foes[kind].split(',')[0]; return s[0] + s.slice(1).toLowerCase(); };
+export function fireTalk(id) {
+  const [kind, a, b, c] = id.split(':'), F = TEXT.fire; if (kind === 'way') return [(S) => S.road(a)]; if (kind === 'again') return [(S) => S.again(a)]; if (id === 'fire:back') return [(S) => S.fire()];
+  if (kind === 'ways') {
+    const all = a.split('.'), n = +b || 0, more = all.length > (n + 1) * PAGE, turn = n || more;
+    return [{ who: F.title, text: F.where, fire: true, ask: [[F.back, 'fire:back'], ...all.slice(n * PAGE, (n + 1) * PAGE).map((k) => [TEXT.places[k].name, 'way:' + k]), ...(turn ? [[F.more, `ways:${a}:${more ? n + 1 : 0}`]] : [])] }];
+  }
+  if (kind !== 'fire') return null; const base = a === '---' ? { who: F.title, text: F.rest, fire: true, ask: [[F.go, null]] } : TALKS_FIRE['fire:' + a]?.[0]; if (!base) return null; const [go, ...rest] = base.ask;
+  return [{ ...base, ask: [go, ...(b === 'r' ? [[F.road, 'road:']] : []), ...(c ? c.split('.') : []).map((q) => { const [camp, foe, t] = q.split('='); return [F.again(bossName(foe), +t), 'again:' + camp]; }), ...rest] }];
+}
+const TALKS_FIRE = {};
+/** Меню у горящего фонаря: кого оставить, кого позвать. На каждый расклад — своя готовая страница. */
 export function fireTalks() {
-  const out = {}, F = TEXT.fire, K = ['luna', 'reya', 'aurora'];
+  const out = TALKS_FIRE, F = TEXT.fire, K = ['luna', 'reya', 'aurora']; out['road:'] = [(S) => S.ways()];
   for (const a of 'ws-') for (const b of 'ws-') for (const c of 'ws-') {
     const code = a + b + c, on = [...code].filter((q) => q === 'w').length, off = [...code].filter((q) => q === 's').length; if (!on && !off) continue;
     out['fire:' + code] = [{ who: F.title, text: on ? F.text : F.alone, fire: true, ask: [[F.go, null], ...K.flatMap((k, i) => (code[i] === '-' ? [] : [[(code[i] === 'w' ? F.leave : F.call)(HEROES[k].name), `${code[i] === 'w' ? 'fireOff' : 'fireOn'}:${k}`]])), ...(on > 1 ? [[F.leaveAll, 'fireOff:all']] : []), ...(off > 1 ? [[F.callAll, 'fireOn:all']] : [])] }];

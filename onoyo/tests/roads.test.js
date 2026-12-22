@@ -28,7 +28,7 @@ test('в дома можно войти, а говорить сквозь сте
   let n = 0; for (const id in PLACES) {
     const P = PLACES[id], R = placeRoom(id, 1), ok = R.homes.length && flood(R, ...R.homes[0].out);
     for (const h of R.homes) { n++; assert.ok(ok(...h.in, 0.8), `${id}: в дом ${h.i} не войти`); assert.ok(homeAt(R, ...h.in), `${id}: порог дома ${h.i}`); assert.equal(homeAt(R, ...h.out), null);
-      const own = [...P.folk, ...P.marks].filter((o) => homeAt(R, o.x, o.z) === h); assert.ok(own.length, `${id}: дом ${h.i} пуст`); for (const o of own) assert.ok(TALKS[typeof o.talk === 'function' ? o.talk(tale(there(id))) : o.talk], `${id}: ${o.id} молчит`); }
+      const own = [...P.folk, ...P.marks.filter((m) => !(m.r < 0))].filter((o) => homeAt(R, o.x, o.z) === h); assert.ok(own.length, `${id}: дом ${h.i} пуст`); for (const o of own) assert.ok(TALKS[typeof o.talk === 'function' ? o.talk(tale(there(id))) : o.talk], `${id}: ${o.id} молчит`); }
   }
   assert.ok(n >= 40, `домов ${n}`);
   const w = there('village'), R = placeRoom('village', 0), h = R.homes.find((q) => PLACES.village.folk.some((o) => o.id === 'kimi' && homeAt(R, o.x, o.z) === q)), o = w.folk.find((q) => q.who === 'kimi');

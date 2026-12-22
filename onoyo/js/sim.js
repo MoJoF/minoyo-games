@@ -8,6 +8,7 @@ import { freshMods, giveBoon, has, offerFor } from './boons.js';
 import { CHAPTERS, LAST, SCENES, placeOf } from './run.js';
 import { stepStory, stepTalk, storyInputs, tale } from './story.js';
 import { tolled } from './misoka.js';
+import { judged } from './spar.js';
 import { TOSS, splat, stepKid, toss } from './snowball.js';
 
 export const STEP = 1 / 60;
@@ -398,7 +399,7 @@ function swing(w, e, a) {
 
 /** Урон без замаха: яд, молния, шипы. */
 function wound(w, src, o, dmg) {
-  if (!alive(o)) return; dmg = Math.round(dmg); o.hp = Math.max(o.yields ? 1 : 0, o.hp - dmg);
+  if (!alive(o) || o.spar) return; dmg = Math.round(dmg); o.hp = Math.max(o.yields ? 1 : 0, o.hp - dmg);
   emit(w, 'hit', { x: o.x, z: o.z, a: 0, dmg, hero: isPlayer(o), soft: true }, src); if (o.hp <= 0) kill(w, src, o);
 }
 function kill(w, src, o) {
@@ -416,7 +417,7 @@ function poison(w, e) {
 /** Удар отбили: у обычного врага он выбивает стойку, у босса срывает весь приём, а несколько подряд открывают его надолго. close — отбит сам удар, а не снаряд. */
 function balk(w, src, close, at) {
   const F = !isPlayer(src) && FOES[src.kind]; if (!F || !alive(src) || src.kneel) return;
-  if (!F.boss) { if (close) set(src, 'stagger'); return; }
+  if (!F.boss) { if (close) set(src, src.spar ? 'hurt' : 'stagger'); return; }
   if (w.time - (src.balked ?? -9) < 0.3 || src.st === 'stagger' || src.st === 'spawn') return; src.balked = w.time;   // залп, отбитый разом, — это один раз
   for (const q of w.zones) if (q.owner === src.id) q.end = q.off = true;
   if (src.st === 'act' && src.act === 'roar' && src.t < 0.45) return;   // рёв, с которого начинается ярость, не прервать
@@ -426,6 +427,10 @@ function balk(w, src, close, at) {
 
 /** Попадание: один раз за замах; учитывает уворот, блок и парирование. by — снаряд или зона, если бьёт не сам боец. Возвращает, чем кончилось. */
 export function strike(w, src, o, dmg, push, by = src) {
+  if (o.spar) { if (by.hit.includes(o.id)) return null; by.hit.push(o.id); emit(w, 'block', { x: (by.x + o.x) / 2, z: (by.z + o.z) / 2, a: dirTo(by, o) }, src); return 'block'; }   // Гэн на разминке подставляет метлу
+  const how = land(w, src, o, dmg, push, by); if (src.spar && how) judged(w, o, how); return how;
+}
+function land(w, src, o, dmg, push, by) {
   if (by.hit.includes(o.id) || !alive(o)) return null;
   by.hit.push(o.id);
   const a = dirTo(by, o), at = { x: (by.x + o.x) / 2, z: (by.z + o.z) / 2, a }, hero = isPlayer(src), own = by === src;

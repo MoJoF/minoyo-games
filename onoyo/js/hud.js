@@ -20,6 +20,7 @@ import { BAGS, pinsOf, unread, warmth } from './road.js';
 import { NOTICE } from './spots.js';
 import { TOLL } from './misoka.js';
 import { MARKS } from './snowball.js';
+import { BLOWS } from './spar.js';
 import { deviceOf, devices, button } from './hints.js';
 
 const bar = (v, n) => { const k = Math.round(clamp(v, 0, 1) * n); return '#'.repeat(k) + '.'.repeat(n - k); };
@@ -54,6 +55,7 @@ export function drawHud(R, g) {
   }
   if (g.mode === 'book') { drawBook(C); return; }
   if (g.mode === 'couch') { drawCouch(C); return; }
+  if (g.mode === 'move') return;   // перенос сохранения: поверх картинки своё окно
   if (g.mode === 'online') { mid(1, ` ${g.linking ? TEXT.net.linking : TEXT.net.title} `, GOLD, 0.8); return; }
   if (g.mode === 'select') { drawSelect(ui, g, { W, H, ux, uy, mid, box, at }); if (g.room) { const side = W * ux > H * uy * 1.2; drawRoom(C, X0 + 1, side ? Y0 : 1 + Math.max(3, Math.ceil(40 / uy)) + 1, side ? Math.floor(W * 0.42) : W - 4); } return; }
 
@@ -100,6 +102,7 @@ export function drawHud(R, g) {
     for (const [x, z, s] of pins) { const d = Math.hypot(x - h.x, z - h.z), p = d < 26 && d > 2.6 && at([x, 3, z]); if (p) ui.text(p[0] - 1, p[1], ` ${s} `, s === '!' ? GOLD : BLUE, BACK); }
     const N = NOTICE[w.tale.place]; if (N && unread(w.tale, w.tale.place)) { const d = Math.hypot(N[0] - h.x, N[1] - h.z), p = d < 26 && d > 2.6 && at([N[0], 3.3, N[1]]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.8); }
     if (w.cart) { const c = w.cart, p = at([c.x, 2.5, c.z]), s = ` ${HUD.bags(c.bags, BAGS)} `, t = c.go ? '' : ` ${c.why ? HUD.cartFoes : HUD.cartStay} `; if (p) { ui.text(clamp(p[0] - s.length / 2, 1, W - s.length - 1), p[1] - 1, s, c.bags > 3 ? INK : RED, BACK); if (t) ui.text(clamp(p[0] - t.length / 2, 1, W - t.length - 1), p[1], t, DIM, BACK); } }
+    if (w.spar) above(h, ` ${HUD.spar(w.spar.good, w.spar.n, BLOWS)} `, GOLD);
     if (w.toll) above(h, ` ${HUD.toll(w.toll.n, w.toll.miss, TOLL.miss)} `, w.toll.miss ? [255, 170, 90] : GOLD);
     if (w.snow) for (const e of w.ents) if (!e.out && e.marks !== undefined) { const kid = e.player === undefined, p = at([e.rx, kid ? 1.75 : 2.5, e.rz]), s = ` ${'o'.repeat(MARKS - e.marks)}${'.'.repeat(e.marks)} `; if (p) ui.text(p[0] - s.length / 2, p[1], s, kid ? [150, 200, 255] : GOLD, BACK); }   // снежки: сколько попаданий ещё можно пропустить
     if (w.race) above(h, ` ${HUD.soup(bar(warmth(w), 10))} `, warmth(w) < 0.3 && g.time % 0.3 < 0.15 ? INK : [255, 170, 90]);
