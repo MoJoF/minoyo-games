@@ -92,7 +92,7 @@ function start() {
     if (!g.room) { enterPlay(newWorld(seed(), [HERO_IDS[g.pick]], g.kind)); return; }
     if (!g.host) return;
     const heroes = []; for (const p of g.room.players) heroes[p.slot] = g.room.picks[p.slot] || null; for (let i = 0; i < heroes.length; i++) heroes[i] ||= null;
-    host = createHost(); g.room.busy = true; enterPlay(newWorld(seed(), heroes, g.kind)); net.say({ k: 'go', kind: g.kind, w: JSON.parse(JSON.stringify(g.world)) }); tellRoom();
+    host = createHost(); g.room.busy = true; guest = null; enterPlay(newWorld(seed(), heroes, g.kind)); net.say({ k: 'go', kind: g.kind, w: JSON.parse(JSON.stringify(g.world)) }); tellRoom();
   }
 
   // ---------------------------------------------------------------- игра по сети
@@ -105,7 +105,7 @@ function start() {
   form.onsubmit = (e) => { e.preventDefault(); const c = field('code').value.trim().toUpperCase(); if (c.length === 5) enterRoom(c); else field('text').textContent = 'в коде пять знаков'; };
   field('back').onclick = () => { form.hidden = true; toMenu(); }; form.onkeydown = (e) => { if (e.key === 'Escape') field('back').onclick(); };
   function leaveRoom() { form.hidden = true; linking(false); net.leave(); g.room = null; g.host = g.solo = false; host = guest = null; keepAlive(false); }
-  const tellRoom = (to) => net.say({ k: 'l', picks: g.room.picks, kind: g.kind, busy: g.room.busy }, to);
+  const tellRoom = (to) => net.say({ k: 'l', picks: g.room.picks, kind: g.kind, busy: g.room.busy && !g.world.over }, to);
   function tellPick(go = false) { const h = HERO_IDS[g.pick]; if (g.solo) return; g.room.picks[g.me] = h; if (g.host) tellRoom(); else net.say({ k: 'h', hero: h, go }); }
   const seat = (id) => g.room.players.find((p) => p.id === id)?.slot;
   /** Связь пропала или все ушли: бой продолжается без остальных. */
@@ -115,7 +115,7 @@ function start() {
       const first = !g.room || g.room.code !== net.room, me = net.players.find((p) => p.id === net.you);
       g.room = { code: net.room, you: net.you, host: net.host, players: net.players, picks: first ? {} : g.room.picks, busy: first ? false : g.room.busy }; g.me = me.slot; g.names = []; for (const p of net.players) g.names[p.slot] = p.name;
       const was = g.host; g.host = net.isHost; for (const i in g.room.picks) if (!net.players.some((p) => p.slot === +i)) delete g.room.picks[i];
-      if (first) { form.hidden = true; linking(false); g.solo = false; g.seats = []; input.split = false; toSelect(); return; }
+      if (first) { form.hidden = true; canvas.focus(); linking(false); g.solo = false; g.seats = []; input.split = false; toSelect(); return; }
       if (g.host && !was && old !== net.host) { say('хозяин ушёл — теперь комнату ведёшь ты'); guest = null; if (live()) host = createHost(); else g.room.busy = false; }
       if (g.host) { if (host) for (let i = 0; i < 4; i++) if (!g.names[i]) { host.forget(i); if (g.world.ents.some((e) => e.player === i)) dropHero(g.world, i); } tellRoom(); } else if (g.mode === 'select') tellPick();
     },
@@ -255,7 +255,7 @@ function start() {
       if (!p) { g.sign = w.wave ? [`ВОЛНА ${w.wave}`] : null; if (w.wave > g.best) { g.best = w.wave; g.fresh = true; store.set('best', w.wave); } }
       else if (p.kind === 'boss') g.sign = [FOES[p.chapter.boss].name, p.chapter.name.toLowerCase()]; else if (old[0] !== String(w.depth) || old[2] === 'story') g.sign = [`${p.chapter.name.toUpperCase()}`, p.kind === 'elite' ? `комната ${w.depth}: здесь ждёт сильный враг` : `комната ${w.depth} из ${LAST}`]; }
     seen = key;
-    if (w.over && !done) { done = true; if (w.mode === 'run') { const q = g.rec; g.fresh = w.won ? !q.wins || w.time < q.time : w.depth > q.depth; q.runs++; q.depth = Math.max(q.depth, w.depth); if (w.won) { q.wins++; q.time = q.time ? Math.min(q.time, w.time) : w.time; } store.set('run', JSON.stringify(q)); } }
+    if (w.over && !done) { done = true; if (host) tellRoom(); if (w.mode === 'run') { const q = g.rec; g.fresh = w.won ? !q.wins || w.time < q.time : w.depth > q.depth; q.runs++; q.depth = Math.max(q.depth, w.depth); if (w.won) { q.wins++; q.time = q.time ? Math.min(q.time, w.time) : w.time; } store.set('run', JSON.stringify(q)); } }
   }
   function advance(dt) { acc += dt; while (acc >= STEP) { acc -= STEP; tick(); if (!live()) { acc = 0; break; } } if (guest) guest.smooth(dt); }
 
