@@ -55,7 +55,6 @@ function drawAll(R, g) {
   if (g.mode === 'title') {
     const bw = Math.min(W - 4, 88), y = H < 34 ? 0 : Math.floor(H * 0.1), yy = y + drawTitle(ui, Math.floor((W - bw) / 2), y, bw, g.titleT);
     if (Math.sin(g.time * 4) > -0.5) mid(Math.max(H - 13, yy + 1), hint(TEXT.title.start, g), GOLD, 0.7);
-    help(mid, W, Math.max(H - 10, yy + 3), g);
     return;
   }
   if (g.mode === 'menu') {
