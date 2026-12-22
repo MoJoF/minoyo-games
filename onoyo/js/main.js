@@ -11,6 +11,7 @@ import { createNet } from './net.js';
 import { createHost, createGuest } from './coop.js';
 import { SEAT } from './menu.js';
 import { drawFighter } from './models.js';
+import { cuesAt, drawShow, wideAt } from './show.js';
 import { createCast } from './cast.js';
 import { createCine } from './cine.js';
 import { drawHud } from './hud.js';
@@ -147,6 +148,17 @@ function start() {
   }
   const number = (e, s, c) => g.numbers.push({ x: e.x + rnd(-0.3, 0.3), z: e.z, s: String(s), c, age: 0 });
   const SPARK = [1, 0.85, 0.45];
+  /** Звуки и вспышки номера на экране выбора. */
+  function onCue(c, e, v) {
+    const { x, z } = e, p = v.tip || [x, 1.4, z];
+    if (c === 'cuts') play({ type: 'cut', n: 3 }); else if (c === 'petals') burst(x, 1.5, z - 1.2, 44, [1, 0.5, 0.62], 4.5, 1.3, 0.09, 1.2);
+    else if (c === 'flash') { flash.splice(0, 4, 0.75, 0.85, 1, 0.3); burst(p[0], p[1], p[2], 8, [0.75, 0.85, 1], 3, 0.4, 0.03, 2); }
+    else if (c === 'aurora') { burst(x - 0.45, 0.6, z, 30, [0.6, 1, 0.9], 4, 1.1, 0.08, -1); flash.splice(0, 4, 0.7, 0.5, 1, 0.22); }
+    else if (c === 'sparks') { burst(x, 1.36, z - 0.5, 40, [0.4, 0.95, 1], 6, 0.8, 0.07, 5); }
+    else if (c === 'land') { play({ type: 'dodge' }); burst(x, 0.5, z, 18, [0.55, 0.6, 0.75], 4, 0.6, 0.12, 1); }
+    else if (c === 'smoke') { play({ type: 'smoke' }); for (const y of [0.9, 1.5, 2]) burst(x, y, z, 22, [0.42, 0.45, 0.62], 2.6, 0.9, 0.17, -0.5); }
+    else { play({ type: c, n: 1, kind: 'bolt' }); if (c === 'click') burst(...v.mouth, 10, [1, 0.9, 0.7], 3, 0.35, 0.05, 3); if (c === 'draw') burst(...(v.mouth || p), 8, [1, 0.8, 0.6], 3, 0.3, 0.05, 3); if (c === 'shot') burst(...p, 9, [0.7, 0.85, 1], 3, 0.4, 0.06, 3); if (c === 'crack') cam.shake = 0.3; }
+  }
   const ring = (x, z, r, c, life = 0.45, n = 44) => rings.push({ x, z, r, c, life, age: 0, n });
   const glow = (x, z, c, life) => glows.push({ x, z, c, life, age: 0 });
   const TINT = { yaomi: [1, 0.2, 0.28], luna: [0.65, 0.75, 1], aurora: [0.8, 0.45, 1], reya: [0.15, 0.85, 1] };
@@ -169,6 +181,9 @@ function start() {
       case 'finale': { const c = TINT[e.kind]; for (let i = 0; i < 3; i++) burst(e.x, 0.6 + i, e.z, 50, i ? c : [1, 0.95, 0.95], 13, 1.5, 0.12, 2); ring(e.x, e.z, 9, c, 0.9, 90); ring(e.x, e.z, 5, [1, 1, 1], 0.6, 60); glow(e.x, e.z, c, 1.2); cam.shake = 0.7; break; }
       case 'shot': burst(e.x, 1.25, e.z, 3, [0.7, 0.8, 1], 2.5, 0.2, 0.05, 1); break;
       case 'chip': burst(e.x, 1.1, e.z, 4, SPARK, 3, 0.25, 0.05); break;
+      case 'smoke': burst(e.x, 0.9, e.z, 46, [0.5, 0.45, 0.6], 4.5, 1, 0.2, -0.6); break;
+      case 'lash': if (e.len) bolts.push({ a: [e.x, 1.1, e.z], b: [e.x + Math.sin(e.f) * e.len, 1.1, e.z + Math.cos(e.f) * e.len], age: -0.1, chain: true }); cam.shake = Math.max(cam.shake, 0.2); break;
+      case 'bolt': for (const [q, k] of [[0.5, 0.6], [-0.4, 0]]) bolts.push({ a: [e.x + q, 11, e.z + k], b: [e.x, 0.1, e.z], age: -0.08 }); burst(e.x, 0.3, e.z, 26, [0.75, 0.85, 1], 8, 0.5, 0.1, 5); glow(e.x, e.z, [0.6, 0.75, 1], 0.4); ring(e.x, e.z, e.r, [0.7, 0.85, 1], 0.35, 30); cam.shake = Math.max(cam.shake, 0.3); break;
       case 'boom': burst(e.x, 0.9, e.z, 46, [1, 0.7, 0.35], 9, 0.7, 0.12, 5); ring(e.x, e.z, 2.6, [0.7, 0.8, 1]); glow(e.x, e.z, [1, 0.6, 0.3], 0.5); cam.shake = 0.3; break;
       case 'slam': { const c = e.foe ? [1, 0.4, 0.2] : TINT.aurora; burst(e.x, 0.2, e.z, 40, c, 8, 0.7, 0.11, 7); ring(e.x, e.z, 2.7, c); glow(e.x, e.z, c, 0.5); cam.shake = e.foe ? 0.5 : 0.34; break; }
       case 'burst': burst(e.x, 0.3, e.z, 22, [1, 0.55, 0.25], 7, 0.6, 0.12, 5); glow(e.x, e.z, [1, 0.5, 0.25], 0.35); cam.shake = Math.max(cam.shake, 0.16); break;
@@ -212,7 +227,8 @@ function start() {
     // на высоком экране отдаляемся по ширине, чтобы было видно врагов по бокам
     const fov = cam.aspect < 1 ? 2 * Math.atan(Math.tan(FOV / 2) / Math.max(0.55, cam.aspect)) : FOV; cam.tan = Math.tan(fov / 2);
     // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
-    const c = g.card || { x: 0, y: 0 }, half = Math.max(0.84 / (1 - c.y), 0.62 / cam.aspect);
+    const c = g.card || { x: 0, y: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0, posed.again) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
+    const half = Math.max(0.84 / (1 - c.y), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
     const pitch = pick ? 0.08 : title ? 0.6 : lerp(0.72, 0.42, cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist, Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), 8.5, cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
     const yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw;
     const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.5 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
@@ -253,6 +269,7 @@ function start() {
     const key = `${w.depth}|${w.wave}|${w.phase}`;
     if (key !== seen && w.phase === 'fight') { const p = w.mode === 'run' && placeOf(w.depth), old = seen.split('|'); g.signT = 2.2;
       if (!p) { g.sign = w.wave ? [`ВОЛНА ${w.wave}`] : null; if (w.wave > g.best) { g.best = w.wave; g.fresh = true; store.set('best', w.wave); } }
+      else if (p.kind === 'elite' && w.wave === 1 && w.ents.some((e) => FOES[e.kind]?.boss)) g.sign = [FOES[p.chapter.guest].name, 'редкий гость этих мест'];
       else if (p.kind === 'boss') g.sign = [FOES[p.chapter.boss].name, p.chapter.name.toLowerCase()]; else if (old[0] !== String(w.depth) || old[2] === 'story') g.sign = [`${p.chapter.name.toUpperCase()}`, p.kind === 'elite' ? `комната ${w.depth}: здесь ждёт сильный враг` : `комната ${w.depth} из ${LAST}`]; }
     seen = key;
     if (w.over && !done) { done = true; if (host) tellRoom(); if (w.mode === 'run') { const q = g.rec; g.fresh = w.won ? !q.wins || w.time < q.time : w.depth > q.depth; q.runs++; q.depth = Math.max(q.depth, w.depth); if (w.won) { q.wins++; q.time = q.time ? Math.min(q.time, w.time) : w.time; } store.set('run', JSON.stringify(q)); } }
@@ -382,11 +399,14 @@ function start() {
       const v = sub(q, p), l = Math.hypot(...v) || 0.001, y = [v[0] / l, v[1] / l, v[2] / l], sx = norm(cross(y, Math.abs(y[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), sz = cross(sx, y);
       b.push('box', new Float32Array([sx[0] * w, sx[1] * w, sx[2] * w, 0, v[0], v[1], v[2], 0, sz[0] * w, sz[1] * w, sz[2] * w, 0, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, 1]), c, em);
     };
+    if (g.mode === 'select') { const e = g.world.ents.find((q) => q.player === g.pick), v = e && vis.get(e.id); if (v && v.showT !== undefined) { for (const c of cuesAt(e.kind, v.was, v.showT)) onCue(c, e, v); drawShow(e.kind, v.showT, v, [e.rx, e.rz], { tri, seg }, g.time); } }
+    const links = (p, q, sag) => { const n = clamp(Math.ceil(Math.hypot(...sub(q, p)) / 0.32), 2, 60); let a0 = p; for (let i = 1; i <= n; i++) { const k = i / n, b0 = [lerp(p[0], q[0], k), lerp(p[1], q[1], k) - Math.sin(k * Math.PI) * sag, lerp(p[2], q[2], k)]; seg(a0, b0, i % 2 ? 0.07 : 0.045, i % 2 ? [1, 0.85, 0.7] : [0.75, 0.6, 0.65], 0.9); a0 = b0; } };
     for (const s of g.world.shots) {
       const x = lerp(s.px, s.x, a), z = lerp(s.pz, s.z, a), dx = Math.sin(s.f), dz = Math.cos(s.f), big = s.kind === 'blast', q = (k, y = 1.28) => [x + dx * k, y, z + dz * k];
       if (s.kind === 'arrow') { seg(q(-0.7), q(0.2), 0.05, [0.8, 0.65, 0.4], 0.7); seg(q(0.2), q(0.45), 0.1, s.back ? [0.5, 0.9, 1] : [1, 0.5, 0.3], 1); seg(q(-1.6), q(-0.7), 0.03, s.back ? [0.4, 0.8, 1] : [0.9, 0.3, 0.2], 1); }
       else if (s.kind === 'fire') { const p = 0.3 + 0.06 * Math.sin(g.time * 30 + s.id); cube(x, 1.1, z, p, [1, 0.75, 0.35], 1); cube(x - dx * 0.25, 1.15, z - dz * 0.25, p * 0.8, [1, 0.4, 0.15], 1); cube(x - dx * 0.5, 1.2, z - dz * 0.5, p * 0.5, [0.9, 0.2, 0.15], 1); }
-      else if (s.kind === 'dark' || s.kind === 'petal') { const c = s.kind === 'dark' ? [0.72, 0.4, 1] : [1, 0.45, 0.55]; for (let i = -3; i < 3; i++) { const A = s.f + i * 0.36, B = A + 0.36, r = (s.r || 0.8) * 1.15; seg([x - dx * 0.5 + Math.sin(A) * r, 1.1, z - dz * 0.5 + Math.cos(A) * r], [x - dx * 0.5 + Math.sin(B) * r, 1.1, z - dz * 0.5 + Math.cos(B) * r], 0.16 - Math.abs(i + 0.5) * 0.035, c, 1); } }
+      else if (s.kind === 'thunder') { let p = q(-2.2, 1.9); for (let i = 1; i <= 7; i++) { const n = i === 7 ? q(0.5) : q(-2.2 + i * 0.38, 1.9 - i * 0.09 + rnd(-0.35, 0.35)); if (i < 7) { n[0] += rnd(-0.3, 0.3); n[2] += rnd(-0.3, 0.3); } seg(p, n, 0.13, s.back ? [0.5, 1, 1] : [0.8, 0.85, 1], 1); p = n; } cube(x, 1.28, z, 0.42 + rnd(0, 0.12), [1, 1, 0.85], 1); }
+      else if (s.kind === 'dark' || s.kind === 'petal' || s.kind === 'wind') { const c = s.kind === 'dark' ? [0.72, 0.4, 1] : s.kind === 'wind' ? [1, 0.85, 0.45] : [1, 0.45, 0.55]; for (let i = -3; i < 3; i++) { const A = s.f + i * 0.36, B = A + 0.36, r = (s.r || 0.8) * 1.15; seg([x - dx * 0.5 + Math.sin(A) * r, 1.1, z - dz * 0.5 + Math.cos(A) * r], [x - dx * 0.5 + Math.sin(B) * r, 1.1, z - dz * 0.5 + Math.cos(B) * r], 0.16 - Math.abs(i + 0.5) * 0.035, c, 1); } }
       else {
         seg(q(-1.5), q(-0.4), 0.05, big ? [1, 0.5, 0.2] : [0.4, 0.5, 0.9], 1);
         seg(q(-0.4), q(0.35), big ? 0.17 : 0.09, big ? [1, 0.8, 0.4] : [0.85, 0.92, 1], 1);
@@ -399,7 +419,11 @@ function start() {
       const k = clamp(q.t / q.at, 0, 1), al = 0.16 + 0.1 * k + (k > 0.75 ? 0.2 : 0);
       if (q.k === 'blast') {
         const P = (r, i) => { const f = i / 24 * 6.283; return [q.x + Math.sin(f) * r, 0.07, q.z + Math.cos(f) * r]; }, c = [q.x, 0.07, q.z];
+        if (q.show) { for (let i = 0; i < 24; i += 2) quad(P(q.r - 0.2, i), P(q.r, i), P(q.r, i + 1), P(q.r - 0.2, i + 1), 0.7); continue; }
         for (let i = 0; i < 24; i++) { tri(c, P(q.r, i), P(q.r, i + 1), danger, al); tri(c, P(q.r * k, i), P(q.r * k, i + 1), danger, 0.2); quad(P(q.r - 0.14, i), P(q.r, i), P(q.r, i + 1), P(q.r - 0.14, i + 1), 0.8); }
+      } else if (q.k === 'band') {   // пояс: середина безопасна, свет бежит от внутреннего края к внешнему
+        const P = (r, i) => { const f = i / 40 * 6.283; return [q.x + Math.sin(f) * r, 0.07, q.z + Math.cos(f) * r]; }, R1 = lerp(q.r0, q.r, k);
+        for (let i = 0; i < 40; i++) { quad(P(q.r0, i), P(q.r, i), P(q.r, i + 1), P(q.r0, i + 1), al); quad(P(q.r0, i), P(R1, i), P(R1, i + 1), P(q.r0, i + 1), 0.18); for (const r of [q.r0, q.r - 0.14]) quad(P(r, i), P(r + 0.14, i), P(r + 0.14, i + 1), P(r, i + 1), 0.8); }
       } else {
         const F = [Math.sin(q.f), Math.cos(q.f)], P = (l, s) => [q.x + F[0] * l + F[1] * s, 0.07, q.z + F[1] * l - F[0] * s];
         quad(P(0, -q.w), P(0, q.w), P(q.len, q.w), P(q.len, -q.w), al); quad(P(0, -q.w), P(0, q.w), P(q.len * k, q.w), P(q.len * k, -q.w), 0.25); for (const s of [-1, 1]) quad(P(0, s * q.w), P(0, s * (q.w - 0.12)), P(q.len, s * (q.w - 0.12)), P(q.len, s * q.w), 0.8);
@@ -407,7 +431,16 @@ function start() {
     }
     // свои метки под ногами, когда героинь несколько
     const team = g.world.ents.filter(isPlayer); if (team.length > 1 && live() && !show) for (const e of team) { const c = SEAT[e.player].map((v) => v / 255); for (let i = 0; i < 16; i++) { const f = i / 16 * 6.283, h = f + 0.25; tri([e.rx + Math.sin(f) * 0.62, 0.06, e.rz + Math.cos(f) * 0.62], [e.rx + Math.sin(h) * 0.62, 0.06, e.rz + Math.cos(h) * 0.62], [e.rx + Math.sin(f + 0.12) * 0.46, 0.06, e.rz + Math.cos(f + 0.12) * 0.46], c, 0.9); } }
-    for (let i = bolts.length - 1; i >= 0; i--) { const q = bolts[i]; if ((q.age += calm) > 0.16) { bolts.splice(i, 1); continue; } let p = q.a; for (let k = 1; k <= 5; k++) { const n = k === 5 ? q.b : [lerp(q.a[0], q.b[0], k / 5) + rnd(-0.3, 0.3), 1.1 + rnd(-0.3, 0.3), lerp(q.a[2], q.b[2], k / 5) + rnd(-0.3, 0.3)]; seg(p, n, 0.07, [0.7, 0.9, 1], 1); p = n; } }
+    for (let i = bolts.length - 1; i >= 0; i--) { const q = bolts[i]; if ((q.age += calm) > 0.16) { bolts.splice(i, 1); continue; } if (q.chain) { links(q.a, q.b, 0); continue; } let p = q.a; for (let k = 1; k <= 5; k++) { const n = k === 5 ? q.b : [lerp(q.a[0], q.b[0], k / 5) + rnd(-0.3, 0.3), 1.1 + rnd(-0.3, 0.3), lerp(q.a[2], q.b[2], k / 5) + rnd(-0.3, 0.3)]; seg(p, n, 0.07, [0.7, 0.9, 1], 1); p = n; } }
+    // кусаригама: у пояса гиря покачивается, в приёмах летит по прямой или кружит над головой
+    for (const e of g.world.ents) {
+      const c = e.kind === 'ito' && e.hp > 0 && !e.hid && vis.get(e.id)?.chain; if (!c) continue; const t = e.t, act = e.st === 'act' ? e.act : '', fx = Math.sin(e.rf), fz = Math.cos(e.rf); let q, sag = 0.25;
+      if (act === 'chain' && t > 0.7 && e.cl > 0.4) { q = [e.rx + fx * e.cl, 1.15, e.rz + fz * e.cl]; sag = 0; const o = e.grab && g.world.ents.find((h) => h.id === e.grab); if (o) q = [o.rx, 1.1, o.rz]; }
+      else if (act === 'wheel' && t < 1.5) { const r = t < 0.9 ? 1 + t * 1.4 : lerp(5.4, 1, clamp((t - 1.15) / 0.35, 0, 1)), f = t * t * 9 + t * 8; q = [e.rx + Math.sin(f) * r, 1.5, e.rz + Math.cos(f) * r]; sag = 0; }
+      else if (act === 'chain' && t < 0.7) { const f = t * 24; q = [c[0] + Math.sin(f) * 1.1, c[1] + 0.12, c[2] + Math.cos(f) * 1.1]; sag = 0; }
+      else { const f = g.time * 5; q = [c[0] + Math.sin(f) * 0.3, c[1] - 0.55 + 0.1 * Math.cos(f), c[2] + Math.cos(f) * 0.3]; sag = 0.05; }
+      links(c, q, sag); cube(q[0], q[1], q[2], 0.24, [1, 0.8, 0.5], 1);
+    }
     for (const e of g.world.ents) if (e.st === 'hook' && !e.done && vis.get(e.id).left) {
       const k = Math.min(1, e.t / HOOK.throw), l = vis.get(e.id).left, q = [lerp(l[0], e.hx, k), lerp(l[1], 1.2, k), lerp(l[2], e.hz, k)]; seg(l, q, 0.045, [0.3, 0.85, 1], 0.9); cube(q[0], q[1], q[2], 0.2, [0.5, 1, 1], 1);
     }

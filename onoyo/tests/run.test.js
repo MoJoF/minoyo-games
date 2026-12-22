@@ -1,4 +1,5 @@
 // Забег: комнаты, враги, боссы, бонусы
+import { SHOW, LOOP, cuesAt, tossOf, dropOf, inSaya } from '../js/show.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newWorld, step, isPlayer, STEP, shoot, zone, addHero, dropHero } from '../js/sim.js';
@@ -37,17 +38,39 @@ test('опасный круг: блок не спасает, уворот спа
   const c = put(4); run(c.w, 0.7); assert.equal(c.h.hp, 100);
 });
 test('каждый приём каждого босса кончается, ничего не ломает и способен ранить', () => {
-  for (const [boss, list] of Object.entries({ oni: ['slam', 'sweep', 'charge', 'roar'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral', 'roar'], shogun: ['combo', 'iaido', 'crescent', 'night', 'roar'] })) for (const act of list) for (const rage of [0, 1]) {
+  const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'] };
+  for (const [boss, own] of Object.entries(BOOK)) { const list = [...own, 'roar']; for (const act of list) for (const rage of [0, 1]) {
     let hurt = 0;
     for (const z of [1.8, 4, 7]) {
       const { w, h, f } = duel('aurora', boss, z); h.hp = h.maxHp = 9999; Object.assign(f, { st: 'act', act, t: 0, tp: 0, rage, again: 0 }); run(w, (ACTS[act].dur + 0.3) * (act === 'iaido' ? 3 : 1));
       assert.notEqual(f.st === 'act' && f.act === act && f.t > ACTS[act].dur, true, act); assert.ok(Math.abs(f.x) <= HALF && Math.abs(f.z) <= HALF && Number.isFinite(f.x)); run(w, 1); hurt += 9999 - h.hp;
     }
     assert.ok(hurt > 0, `${boss} ${act}`);
-  }
+  } }
+});
+const act = (d, name, rage = 0) => { Object.assign(d.f, { st: 'act', act: name, t: 0, tp: 0, rage, again: 0 }); d.h.hp = d.h.maxHp = 9999; return d; };
+test('цепь Ито притягивает к серпу; отбитая гиря никого не тянет, уворот спасает', () => {
+  const a = act(duel('yaomi', 'ito', 7), 'chain'); run(a.w, 1.3); assert.ok(Math.hypot(a.h.x - a.f.x, a.h.z - a.f.z) < 2.6, 'подтащила'); const hp = a.h.hp; run(a.w, 0.5); assert.ok(a.h.hp < hp, 'серп');
+  const b = act(duel('reya', 'ito', 7), 'chain'); run(b.w, 0.72); const ev = run(b.w, 1, { ...idle, block: true, aim: 0 }); assert.equal(count(ev, 'parry'), 1); assert.ok(Math.hypot(b.h.x - b.f.x, b.h.z - b.f.z) > 5); assert.equal(b.h.hp, 9999);
+  const c = act(duel('yaomi', 'ito', 7), 'chain'); run(c.w, 0.75); step(c.w, [{ ...idle, dodge: true, mx: 1 }]); run(c.w, 1.2); assert.equal(c.h.hp, 9999);
+});
+test('после притягивания есть время отбить серп', () => { const d = act(duel('yaomi', 'ito', 6), 'chain'); run(d.w, 1.38); assert.equal(d.h.st === 'hurt' && d.h.t < 0.1, false); const ev = [...run(d.w, 0.05), ...run(d.w, 0.4, { ...idle, block: true, aim: Math.atan2(d.f.x - d.h.x, d.f.z - d.h.z) })]; assert.equal(count(ev, 'parry'), 1); });
+test('круг цепи не достаёт вплотную и далеко', () => { for (const [z, hit] of [[1.5, false], [4, true], [7.5, false]]) { const d = act(duel('yaomi', 'ito', z), 'wheel'); run(d.w, 1.3); assert.equal(d.h.hp < 9999, hit, `${z}`); } });
+test('из дыма Ито выходит за спиной, а в дыму её не ранить', () => {
+  const d = act(duel('yaomi', 'ito', 2), 'smoke'); run(d.w, 0.5); assert.ok(d.f.hid); assert.ok(d.f.z < d.h.z, 'за спиной'); const hp = d.f.hp; step(d.w, [{ ...idle, atk: true, aim: Math.PI }]); run(d.w, 0.2); assert.equal(d.f.hp, hp); run(d.w, 1.4); assert.ok(!d.f.hid);
+});
+test('нагината Томоэ вплотную бьёт вдвое слабее', () => { const hurt = (z) => { const d = act(duel('yaomi', 'tomoe', z), 'reap'); d.f.vz = 0; d.w.rs = 1; run(d.w, 0.68); return 9999 - d.h.hp; }; assert.ok(hurt(3.6) > hurt(1.2) * 1.5, `${hurt(3.6)} ${hurt(1.2)}`); });
+test('отбитая молния возвращается и открывает Куроно; фаз у него три', () => {
+  const d = act(duel('reya', 'shogun', 7), 'thunder', 2); d.w.zones = []; let ev = []; for (let i = 0; i < 180; i++) { d.w.zones = []; const s = d.w.shots[0], near = s && !s.back && Math.hypot(s.x - d.h.x, s.z - d.h.z) < 2.6; step(d.w, [{ ...idle, block: !!near, aim: 0 }]); ev.push(...d.w.events); d.w.events.length = 0; }
+  assert.equal(count(ev, 'parry'), 1); assert.equal(d.f.st, 'stagger'); assert.ok(d.f.hp < d.f.maxHp);
+  const e = duel('yaomi', 'shogun', 6); e.h.hp = e.h.maxHp = 1e6; const seen = new Set(); for (const k of [0.6, 0.25]) { e.f.st = 'idle'; e.f.hp = e.f.maxHp * k; step(e.w, [idle]); seen.add(e.f.rage); } assert.deepEqual([...seen], [1, 2]);
+});
+test('редкий гость приходит вместо элиты, слабее настоящего босса', () => {
+  let guests = 0; for (let s = 1; s <= 40; s++) { const w = newWorld(s, ['yaomi'], 'run'); w.scene = null; w.phase = 'travel'; w.phaseT = 9; w.depth = 6; step(w, [idle]); assert.equal(w.depth, 7); for (let i = 0; i < 90; i++) step(w, [idle]); const g = w.ents.find((e) => e.kind === 'oni'); if (g) { guests++; assert.ok(g.maxHp < FOES.oni.hp * 0.6); assert.equal(w.ents.filter((e) => !isPlayer(e)).length, 1); } else assert.ok(w.ents.some((e) => e.elite)); }
+  assert.ok(guests > 6 && guests < 28, `${guests}`);
 });
 test('босса открывают три парирования подряд', () => {
-  const { w, h, f } = duel('yaomi', 'oni', 2); h.hp = h.maxHp = 9999; let n = 0;
+  const { w, h, f } = duel('yaomi', 'oni', 2); assert.equal(FOES.oni.poise, 3); h.hp = h.maxHp = 9999; let n = 0;
   for (let k = 0; k < 3; k++) { Object.assign(f, { st: 'act', act: 'sweep', t: 0, tp: 0, x: 0, z: 5, f: Math.PI }); Object.assign(h, { x: 0, z: 3, st: 'idle', t: 0, vx: 0, vz: 0 }); run(w, 0.5); n += count(run(w, 0.4, { ...idle, block: true, aim: 0 }), 'parry'); }
   assert.equal(n, 3); assert.equal(f.st, 'stagger');
 });
@@ -77,7 +100,7 @@ test('забег идёт до победы: разговоры, бонусы, �
       step(w, w.ents.filter(isPlayer).map((h) => botInput(w, h))); for (const e of w.ents) { if (isPlayer(e)) e.hp = e.maxHp; else if (FOES[e.kind].boss) bosses.add(e.kind); }
       boons += count(w.events, 'boon'); w.events.length = 0; if (i % 997 === 0) w = JSON.parse(JSON.stringify(w));   // сохранили и загрузили посреди боя
     }
-    assert.ok(w.won, `глубина ${w.depth} ${w.phase}`); assert.equal(bosses.size, 3); assert.equal(boons, (LAST - 1) * heroes.length);
+    assert.ok(w.won, `глубина ${w.depth} ${w.phase}`); for (const c of CHAPTERS) assert.ok(bosses.has(c.boss), c.boss); assert.equal(boons, (LAST - 1) * heroes.length);
   }
 });
 test('павшую подругу поднимают после комнаты, ушедшая не мешает, новая входит посреди игры', () => {
@@ -86,4 +109,13 @@ test('павшую подругу поднимают после комнаты, 
   for (let i = 0; i < 120; i++) step(w, inp({})); assert.equal(w.phase, 'boon'); assert.ok(l.hp > 0);
   for (let i = 0; i < 30; i++) step(w, inp({})); step(w, [{ ...idle, pick: 1 }]); assert.equal(w.phase, 'boon', 'ждём вторую'); dropHero(w, 2); step(w, [idle]); assert.equal(w.phase, 'travel');
   addHero(w, 1, 'reya'); for (let i = 0; i < 60; i++) step(w, inp({})); assert.equal(w.depth, 2); assert.equal(w.ents.filter(isPlayer).length, 2);
+});
+
+test('номера героинь на экране выбора: времена по порядку, номер кончается до повтора, оружие не улетает из руки', () => {
+  for (const [kind, S] of Object.entries(SHOW)) {
+    for (const k of ['keys', 'left', 'look', 'turn']) if (S[k]) for (let i = 1; i < S[k].length; i++) assert.ok(S[k][i][0] > S[k][i - 1][0], `${kind} ${k} ${i}`);
+    const end = S.keys.at(-1)[0]; assert.ok(end < LOOP - 4, kind); for (const [a, b, n] of S.twirl) assert.ok(b > a && b < end && Number.isInteger(n), kind);
+    for (const [t] of S.cues) assert.equal(cuesAt(kind, t - 0.001, t).length >= 1, true); assert.equal(tossOf(S, 0), 0); assert.equal(tossOf(S, end), 0); assert.equal(dropOf(S, end), 0);
+  }
+  assert.equal(inSaya(0, SHOW.yaomi), 1); assert.equal(inSaya(1.2, SHOW.yaomi), 0); assert.equal(inSaya(3, SHOW.yaomi), 1);
 });

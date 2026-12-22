@@ -21,7 +21,7 @@ export const ULTS = {
 export const BLAST = { fire: 0.16, dur: 0.52, speed: 22, dmg: 34, radius: 2.5 };           // Луна: разрывной болт
 export const LEAP = { wind: 0.12, land: 0.52, dur: 0.82, range: 6.5, dmg: 38, radius: 2.5 };  // Аврора: прыжок
 export const HOOK = { throw: 0.16, max: 0.6, speed: 30, range: 9, dmg: 24 };                  // Рэя: крюк
-const BOLT = { speed: 27, life: 0.52 };
+const BOLT = { speed: 27, life: 0.52 }, GUEST = 0.34;   // GUEST — доля здоровья босса у редкого гостя
 export { FOE } from './foes.js';
 
 const blankInput = () => ({ mx: 0, mz: 0, aim: null, run: false, block: false, atk: false, dodge: false, skill: false, ult: false, next: false, skip: false, pick: 0 });
@@ -114,6 +114,7 @@ function stepWaves(w) {
   const heroes = w.ents.filter(isPlayer), W = w.wave;
   if (W > 1) for (const h of heroes) if (alive(h)) h.hp = Math.min(h.maxHp, h.hp + 25); else if (heroes.length > 1) revive(h, 0.4);
   if (W % 10 === 0) spawnFoe(w, CHAPTERS[(W / 10 - 1) % 3].boss, 1 + (W - 10) * 0.03);
+  else if (W % 10 === 5) spawnFoe(w, W % 20 === 5 ? 'oni' : 'kitsune', GUEST + W * 0.01);
   else {
     const pool = ['swordsman', ...(W > 2 ? ['swordsman', 'archer'] : []), ...(W > 4 ? ['assassin'] : []), ...(W > 6 ? ['ronin'] : [])], n = Math.min(6 + heroes.length - 1, W + heroes.length - 1);
     for (let i = 0; i < n; i++) spawnFoe(w, pool[Math.floor(rand(w) * pool.length)], (46 + W * 4) / 50);
@@ -149,8 +150,9 @@ function stepRun(w) {
   if (w.left <= 0) { w.shots = w.shots.filter((s) => !s.foe); w.zones = []; phase(w, 'clear'); emit(w, 'clear', { boss: p.kind === 'boss' }); return; }
   w.left--; w.wave++; w.waveT = 0.9;
   const hp = 1 + 0.09 * (w.depth - 1);
-  if (p.kind === 'elite') spawnFoe(w, p.chapter.elite, hp, true);
-  for (const k of budgetWave(w, p.chapter.pool, (p.kind === 'elite' ? 1.8 : 1.6) + w.depth * 0.45 + w.wave * 0.7)) spawnFoe(w, k, hp);
+  const guest = p.kind === 'elite' && p.chapter.guest && rand(w) < 0.4;   // редкий гость вместо обычной элиты
+  if (guest) spawnFoe(w, p.chapter.guest, GUEST * hp, false, [0, -5]); else if (p.kind === 'elite') spawnFoe(w, p.chapter.elite, hp, true);
+  if (!guest) for (const k of budgetWave(w, p.chapter.pool, (p.kind === 'elite' ? 1.8 : 1.6) + w.depth * 0.45 + w.wave * 0.7)) spawnFoe(w, k, hp);
   emit(w, 'wave', { n: w.wave });
 }
 function offer(w) {
@@ -350,6 +352,7 @@ function stepShots(w) {
       if (res === 'parry') {   // отбитый снаряд летит обратно в того, кто стрелял
         const f = own && alive(own) ? dirTo(s, own) : s.f + Math.PI, v = Math.hypot(s.vx, s.vz) * 1.3; Object.assign(s, { foe: false, owner: o.id, f, vx: Math.sin(f) * v, vz: Math.cos(f) * v, dmg: s.dmg * 2.5, hit: [], life: 1.2, back: true }); break;
       }
+      if (s.back && s.kind === 'thunder' && alive(o)) { o.poise = 0; set(o, 'stagger'); }   // своя же молния открывает
       if (!s.pierce) stop = true;
     }
     if (!stop) continue;
@@ -358,17 +361,17 @@ function stepShots(w) {
   }
   w.shots = w.shots.filter((s) => s.life > 0);
 }
-/** Опасные места на земле: круг с задержкой, расходящееся кольцо, полоса. Блок от них не спасает — только уйти или увернуться. */
+/** Опасные места на земле: круг с задержкой, расходящееся кольцо, полоса, пояс с безопасной серединой (r0). Блок от них не спасает — только уйти или увернуться. */
 export function zone(w, k, x, z, more) { w.zones.push({ id: w.nextId++, k, x, z, t: 0, hit: [], raw: true, ...more }); }
 function stepZones(w) {
   for (const q of w.zones) {
     q.t += STEP;
     const src = w.ents.find((e) => e.id === q.owner) || q;
-    if (q.k === 'ring') { q.r = q.v * q.t; if (q.r > q.max) { q.end = true; continue; } } else if (q.t < q.at) continue; else if (!q.end) { q.end = true; if (q.k === 'blast') emit(w, 'burst', { x: q.x, z: q.z, r: q.r }); }
+    if (q.k === 'ring') { q.r = q.v * q.t; if (q.r > q.max) { q.end = true; continue; } } else if (q.t < q.at) continue; else if (!q.end) { q.end = true; if (q.k === 'blast' && !q.show) emit(w, q.bolt ? 'bolt' : 'burst', { x: q.x, z: q.z, r: q.r }); else if (q.chain) emit(w, 'lash', { x: q.x, z: q.z, f: q.f, len: q.len }); }
     for (const o of w.ents) {
       if (!isPlayer(o) || !alive(o) || q.show) continue;
       const d = dist(q, o), dx = o.x - q.x, dz = o.z - q.z, along = dx * Math.sin(q.f) + dz * Math.cos(q.f), side = Math.abs(dx * Math.cos(q.f) - dz * Math.sin(q.f));
-      if (q.k === 'ring' ? Math.abs(d - q.r) < 0.5 : q.k === 'beam' ? along > -0.5 && along < q.len && side < q.w + 0.3 : d < q.r + 0.2) strike(w, src, o, q.dmg, q.push || 5, q);
+      if (q.k === 'ring' ? Math.abs(d - q.r) < 0.5 : q.k === 'beam' ? along > -0.5 && along < q.len && side < q.w + 0.3 : d < q.r + 0.2 && !(q.r0 && d < q.r0 - 0.2)) strike(w, src, o, q.dmg, q.push || 5, q);
     }
   }
   w.zones = w.zones.filter((q) => !q.end);
@@ -400,7 +403,7 @@ export function strike(w, src, o, dmg, push, by = src) {
   if (by.hit.includes(o.id) || !alive(o)) return null;
   by.hit.push(o.id);
   const a = dirTo(by, o), at = { x: (by.x + o.x) / 2, z: (by.z + o.z) / 2, a }, hero = isPlayer(src), own = by === src;
-  if (safe(o)) { emit(w, 'evade', at, o); return 'evade'; }
+  if (safe(o) || (o.hid && src.st !== 'ult')) { emit(w, 'evade', at, o); return 'evade'; }
   if (isPlayer(o)) {
     if (o.st === 'block' && !by.raw && Math.abs(angDiff(o.f, a + Math.PI)) < 1.4) {
       const thorn = () => { if (has(o, 'thorn') && own) wound(w, o, src, 12); };
@@ -408,7 +411,7 @@ export function strike(w, src, o, dmg, push, by = src) {
         w.parries++; o.ult = Math.min(100, o.ult + 18 * o.m.ult); o.t = 0; o.stop = 0.09;
         if (own) {
           src.stop = 0.09; src.vx = Math.sin(a) * -4; src.vz = Math.cos(a) * -4;
-          if (!FOES[src.kind].boss) set(src, 'stagger'); else if ((src.poise = (src.poise || 0) + 1) >= 3) { src.poise = 0; set(src, 'stagger'); }   // босса открывают три парирования
+          if (!FOES[src.kind].boss) set(src, 'stagger'); else if ((src.poise = (src.poise || 0) + 1) >= FOES[src.kind].poise) { src.poise = 0; set(src, 'stagger'); }   // босса открывают несколько парирований
         }
         emit(w, 'parry', at, o); thorn();
         if (has(o, 'mirror')) for (const q of foesOf(w, o)) if (dist(o, q) < 3) wound(w, o, q, 25);
@@ -461,7 +464,7 @@ function collide(w) {
   const list = w.ents.filter(alive);
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
-    if (PASS.has(a.st) || PASS.has(b.st)) continue;
+    if (PASS.has(a.st) || PASS.has(b.st) || a.up || b.up || a.hid || b.hid) continue;
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.001, over = a.r + b.r + 0.16 - d;
     if (over > 0) { const k = over * 0.5 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
   }

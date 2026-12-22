@@ -19,12 +19,13 @@ export function botInput(w, h, ults = true) {
   const boss = FOES[f.kind].boss, W = FOES[f.kind].wind;
   if (f.st === 'wind' && f.t > W - 0.14 && d < 3 && tick % 4 === 0) { if (h.id % 2) inp.dodge = true; else inp.block = true; }
   if (f.st === 'wind' && f.t > W - 0.12 && d < 3 && h.id % 2 === 0) inp.block = true;
-  if (boss && f.st === 'act' && d < 4.5 && ['sweep', 'claw', 'combo'].includes(f.act) && f.t > ACTS[f.act].at - 0.1 && f.t < ACTS[f.act].dur - 0.4) { inp.block = true; inp.atk = false; }
+  if (boss && f.st === 'act' && d < 4.5 && ACTS[f.act].melee && f.t > ACTS[f.act].at - 0.1 && f.t < ACTS[f.act].dur - 0.4) { inp.block = true; inp.atk = false; }
   // стрелы и огонь — уворот в сторону, из опасного круга — бегом
   for (const s of w.shots) if (s.foe) { const x = h.x - s.x, z = h.z - s.z, along = (x * s.vx + z * s.vz) / Math.hypot(s.vx, s.vz), side = Math.abs(x * Math.cos(s.f) - z * Math.sin(s.f)); if (along > 0 && along < 2.4 && side < 0.8 && (tick + s.id) % 3 === 0) { inp.dodge = true; inp.mx = Math.cos(s.f); inp.mz = -Math.sin(s.f); } }
   for (const q of w.zones) {
     const x = h.x - q.x, z = h.z - q.z, r = Math.hypot(x, z) || 0.01;
     if (q.k === 'ring') { if (r > q.r && r - q.r < q.v * 0.1) inp.dodge = true; }
+    else if (q.k === 'band') { if (r > q.r0 - 0.6 && r < q.r + 0.6) { const s = r < (q.r0 + q.r) / 2 ? -1 : 1; inp.mx = s * x / r; inp.mz = s * z / r; inp.run = true; inp.atk = false; if (q.at - q.t < 0.12) inp.dodge = true; } }
     else if (q.k === 'blast') { if (r < q.r + 0.6) { inp.mx = x / r; inp.mz = z / r; inp.run = true; inp.atk = false; if (q.at - q.t < 0.12) inp.dodge = true; } }
     else if (Math.abs(x * Math.cos(q.f) - z * Math.sin(q.f)) < q.w + 0.6 && q.at - q.t < 0.18) { inp.mx = Math.cos(q.f); inp.mz = -Math.sin(q.f); inp.dodge = true; }
   }

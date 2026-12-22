@@ -39,8 +39,11 @@ const SFX = {
   impact: () => { tone('sine', 120, 22, 1, 1.1); hiss(3000, 120, 0.5, 0.9, 0.9); for (let i = 0; i < 7; i++) tone('triangle', 1800 + Math.random() * 3000, 1500, 0.06, 0.35, 0.1 + Math.random() * 0.4); },
   roar: () => { for (const f of [62, 71, 93]) tone('sawtooth', f * 1.7, f * 0.8, 0.26, 1); hiss(500, 160, 0.8, 0.7, 1); }, bite: () => { tone('square', 160, 40, 0.4, 0.14); hiss(2400, 200, 0.9, 0.8, 0.16); }, claw: () => { for (let i = 0; i < 4; i++) hiss(1500, 8500, 1.5, 0.45, 0.14, i * 0.018); },
   shot: (e) => {
-    if (e.kind === 'fire') { hiss(900, 300, 0.9, 0.16, 0.2); return; } if (e.kind === 'arrow') { hiss(3000, 5200, 3, 0.35, 0.14); tone('triangle', 330, 150, 0.16, 0.09); return; } if (e.kind === 'dark' || e.kind === 'petal') { hiss(700, 4200, 1.4, 0.4, 0.22); return; }
+    if (e.kind === 'fire') { hiss(900, 300, 0.9, 0.16, 0.2); return; } if (e.kind === 'arrow') { hiss(3000, 5200, 3, 0.35, 0.14); tone('triangle', 330, 150, 0.16, 0.09); return; } if (e.kind === 'thunder') { SFX.bolt(); return; } if (e.kind === 'dark' || e.kind === 'petal' || e.kind === 'wind') { hiss(700, 4200, 1.4, 0.4, 0.22); return; }
     tone('triangle', e.kind === 'blast' ? 240 : 420, 90, 0.3, 0.1); hiss(2600, 900, 1.4, 0.3, 0.1); },
+  whirr: () => { for (let i = 0; i < 6; i++) hiss(500 + i * 90, 1500 + i * 160, 2.5, 0.12 + i * 0.03, 0.13, i * 0.13 - i * i * 0.006); for (let i = 0; i < 4; i++) tone('triangle', 3100 + i * 260, 3000, 0.04, 0.12, i * 0.16); },
+  lash: () => { hiss(1500, 7500, 3, 0.4, 0.14); for (let i = 0; i < 4; i++) tone('triangle', 2400 + i * 420, 2200, 0.06, 0.12, i * 0.025); }, smoke: () => hiss(900, 180, 0.6, 0.5, 0.45),
+  bolt: () => { hiss(9000, 500, 0.7, 0.75, 0.3); tone('sawtooth', 210, 38, 0.3, 0.45); hiss(300, 90, 0.6, 0.6, 0.9, 0.08); },
   chip: () => hiss(2200, 900, 3, 0.12, 0.05),
   boom: () => { tone('sine', 130, 34, 0.8, 0.5); hiss(1800, 160, 0.6, 0.6, 0.4); },
   leap: () => hiss(300, 1700, 1, 0.35, 0.35), slam: () => { tone('sine', 110, 30, 0.85, 0.5); hiss(1400, 150, 0.7, 0.55, 0.35); },
