@@ -209,7 +209,7 @@ export function createRenderer(canvas) {
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
   gl.bindVertexArray(null);
 
-  const size = { w: 0, h: 0, cw: 8, ch: 14, cols: 0, rows: 0, uw: 10, uh: 18, uc: 0, ur: 0 };
+  const size = { w: 0, h: 0, cw: 8, ch: 14, cols: 0, rows: 0, uw: 10, uh: 18, uc: 0, ur: 0, dpr: 1 };
   let ua, ub;
 
   function drawAtlas(chars, cw, ch, tex, fill) {
@@ -246,10 +246,12 @@ export function createRenderer(canvas) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
     canvas.width = w; canvas.height = h;
-    const s = size; s.w = w; s.h = h;
-    s.ch = Math.max(7, Math.round(Math.min(h, w * 0.75) / rows)); s.cw = Math.max(4, Math.round(s.ch * 0.58));
+    const s = size; s.w = w; s.h = h; s.dpr = dpr;
+    // на маленьком экране символы не мельче читаемых: иначе вместо ASCII получится рябь
+    s.ch = Math.max(7, Math.round(Math.min(h, w * 0.75) / rows), Math.round(600 / rows * dpr)); s.cw = Math.max(4, Math.round(s.ch * 0.58));
     s.cols = Math.ceil(w / s.cw); s.rows = Math.ceil(h / s.ch);
-    s.uh = Math.max(10, Math.floor(Math.min(h / 40, w / 72 / 0.56))); s.uw = Math.max(6, Math.floor(s.uh * 0.56));
+    // буквы интерфейса — от 13 px, но в ширину всегда помещается 48 знаков
+    s.uh = Math.max(10, Math.floor(Math.min(Math.max(Math.min(h / 40, w / 72 / 0.56), 13 * dpr), w / 48 / 0.56))); s.uw = Math.max(6, Math.floor(s.uh * 0.56));
     s.uc = Math.floor(w / s.uw); s.ur = Math.floor(h / s.uh);
     uploadShapes(drawAtlas(SCENE_CHARS, s.cw, s.ch, T.atlas, 0.92), s.cw, s.ch);
     drawAtlas(UI_CHARS, s.uw, s.uh, T.ui, 0.8);

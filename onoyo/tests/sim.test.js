@@ -1,4 +1,4 @@
-// node --test sengoku/tests/ — проверка логики боя без браузера
+// node --test onoyo/tests/ — проверка логики боя без браузера
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newWorld, step, isPlayer, IAI, FOE, STEP } from '../js/sim.js';

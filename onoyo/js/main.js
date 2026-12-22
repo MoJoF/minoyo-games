@@ -11,7 +11,7 @@ import { perspective, lookAt, mat4Mul, lerp, lerpAng, clamp, norm, sub, cross, r
 const FOV = 0.55, DETAIL = [['крупные', 74], ['средние', 100], ['мелкие', 135]];
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
-const store = { get(k, d) { try { return localStorage.getItem('sengoku.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('sengoku.' + k, v); } catch { /* хранилище закрыто */ } } };
+const store = { get(k, d) { try { return localStorage.getItem('onoyo.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('onoyo.' + k, v); } catch { /* хранилище закрыто */ } } };
 
 if (!R) { canvas.hidden = true; document.getElementById('fail').hidden = false; } else start();
 
@@ -20,6 +20,7 @@ function start() {
   let detail = clamp(+store.get('detail', 1) | 0, 0, 2);
   const g = {
     mode: 'title', world: newWorld(1), time: 0, fps: 60, best: +store.get('best', 0) || 0, numbers: [], waveMsg: 0, hint: 0, pad: false,
+    touch: false, stick: null, held: input.held, taps: [], canFull: !!document.fullscreenEnabled, full: false,
     showFps: store.get('fps', '1') === '1', muted: false, detailName: DETAIL[detail][0], project,
   };
   const cam = { x: 0, z: 4, yaw: 0.5, dist: 15, shake: 0, vp: null, eye: null, aspect: 1 };
@@ -37,6 +38,7 @@ function start() {
 
   const resize = () => R.resize(DETAIL[detail][1]);
   addEventListener('resize', resize); resize();
+  document.addEventListener('visibilitychange', () => { if (document.hidden && g.mode === 'play' && !g.world.over) g.mode = 'pause'; });
   addEventListener('blur', () => { if (g.mode === 'play' && !g.world.over) g.mode = 'pause'; });
 
   function begin() {
@@ -100,7 +102,7 @@ function start() {
   }
   /** Угол от героини к точке земли под мышью. */
   function mouseAim(h) {
-    if (input.pad || !input.mouse.used || !cam.eye) return null;
+    if (input.pad || input.touch || !input.mouse.used || !cam.eye) return null;
     const nx = input.mouse.x / canvas.clientWidth * 2 - 1, ny = 1 - input.mouse.y / canvas.clientHeight * 2;
     const f = norm(sub(cam.at, cam.eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f), tx = nx * cam.tan * cam.aspect, ty = ny * cam.tan;
     const d = [f[0] + r[0] * tx + u[0] * ty, f[1] + r[1] * tx + u[1] * ty, f[2] + r[2] * tx + u[2] * ty]; if (d[1] > -0.02) return null;
@@ -115,12 +117,14 @@ function start() {
   // ---------------------------------------------------------------- меню и клавиши
   function menuKeys() {
     const ui = input.takeUi(), has = (...k) => k.some((x) => ui.has(x));
+    if (ui.has('Click') && input.tap) for (const z of g.taps) if (input.tap.x >= z.x && input.tap.x < z.x + z.w && input.tap.y >= z.y && input.tap.y < z.y + z.h) ui.add(z.key);
     if (g.mode === 'title') { if (has('Enter', 'Click', 'Pad0', 'Pad9')) begin(); return; }
-    if (g.world.over) { if (g.world.overT > 1 && has('Enter', 'Pad9', 'Pad0')) begin(); return; }
+    if (g.world.over) { if (g.world.overT > 1 && has('Enter', 'Click', 'Pad9', 'Pad0')) begin(); return; }
     if (has('Escape', 'KeyP', 'Pad9')) { g.mode = g.mode === 'play' ? 'pause' : 'play'; input.takeOnce(); return; }
     if (has('KeyG')) { detail = (detail + 1) % 3; g.detailName = DETAIL[detail][0]; store.set('detail', detail); resize(); }
     if (has('KeyM')) toggleMute();
     if (has('KeyV')) { g.showFps = !g.showFps; store.set('fps', g.showFps ? '1' : '0'); }
+    if (has('Full', 'KeyO') && g.canFull) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
     if (g.mode === 'pause') { if (has('Enter')) begin(); if (has('Backspace')) location.href = '/'; input.takeOnce(); }
   }
 
@@ -129,7 +133,7 @@ function start() {
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fpsT += dt; fpsN++; if (fpsT > 0.5) { g.fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
-    input.poll(); g.pad = input.pad; menuKeys(); g.muted = isMuted(); musicTick();
+    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; menuKeys(); input.playing = g.mode === 'play' && !g.world.over; g.muted = isMuted(); musicTick();
     const run = g.mode === 'pause' ? 0 : dt; g.time += run;
 
     if (g.mode === 'play') {
@@ -173,5 +177,5 @@ function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__sengoku = { g, cam, input };   // для проверок
+  window.__onoyo = { g, cam, input };   // для проверок
 }

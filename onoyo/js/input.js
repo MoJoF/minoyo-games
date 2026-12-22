@@ -1,0 +1,117 @@
+// Ввод: клавиатура, мышь, касания и геймпад сводятся к одному набору команд.
+const PRESS = { KeyJ: 'atk', Space: 'dodge', KeyF: 'skill', KeyR: 'ult' };
+const PADS = { 2: 'atk', 0: 'dodge', 1: 'skill', 3: 'ult' };   // X, A, B, Y
+
+/** Кнопки на экране: центр и радиус в пикселях страницы, отсчёт от правого нижнего угла. */
+const BUTTONS = [
+  { id: 'atk', label: 'УДАР', dx: 72, dy: 84, r: 45 }, { id: 'dodge', label: 'РЫВОК', dx: 168, dy: 62, r: 34 },
+  { id: 'block', label: 'БЛОК', dx: 60, dy: 184, r: 34 }, { id: 'skill', label: 'ИАЙДО', dx: 152, dy: 148, r: 34 }, { id: 'ult', label: 'УЛЬТА', dx: 138, dy: 232, r: 34 },
+];
+export function touchLayout(W, H) {
+  const css = getComputedStyle(document.documentElement), inset = (k) => parseFloat(css.getPropertyValue(k)) || 0;
+  const t = inset('--st'), r = inset('--sr'), b = inset('--sb'), l = inset('--sl');
+  return {
+    top: t, left: l, right: r, stick: { x: l + 92, y: H - b - 104, r: 52 },
+    buttons: [...BUTTONS.map((k) => ({ ...k, x: W - r - k.dx, y: H - b - k.dy })), { id: 'pause', label: 'II', x: W - r - 32, y: t + 30, r: 24 }],
+  };
+}
+
+export function createInput(canvas) {
+  const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, right: false };
+  const inp = { keys, mouse, turn: 0, zoom: 0, drag: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null };
+  const fingers = new Map(); let hold = 0;
+  let prev = [], dragging = false, lastX = 0;
+  const wake = () => { if (inp.onFirst) inp.onFirst(); };
+
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    wake(); inp.pad = inp.touch = false; keys.add(e.code); ui.add(e.code);
+    if (PRESS[e.code]) once.add(PRESS[e.code]);
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => { fingers.clear(); inp.held.clear(); inp.stick = null; keys.clear(); mouse.right = false; dragging = false; });
+  // Касания: слева — стик под пальцем, справа — кнопки, мимо кнопок — поворот камеры
+  const endTouch = (e) => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    fingers.delete(e.pointerId);
+    if (f.role === 'stick') inp.stick = null;
+    if (f.role === 'button') inp.held.delete(f.id);
+    if (f.role === 'tap' && e.type === 'pointerup') { inp.tap = { x: e.clientX, y: e.clientY }; ui.add('Click'); }
+    wake();   // звук на телефоне разрешён только после отпускания пальца
+  };
+  const startTouch = (e) => {
+    e.preventDefault(); inp.touch = true; inp.pad = false;
+    const x = e.clientX, y = e.clientY, f = { role: 'tap', x, y }; fingers.set(e.pointerId, f);
+    if (!inp.playing) return;
+    const L = touchLayout(canvas.clientWidth, canvas.clientHeight);
+    const b = L.buttons.map((k) => [Math.hypot(k.x - x, k.y - y) - k.r, k]).sort((a, c) => a[0] - c[0])[0];
+    if (b[0] < 9) {
+      f.role = 'button'; f.id = b[1].id; inp.held.add(f.id);
+      if (f.id === 'pause') ui.add('Escape'); else if (f.id !== 'block') once.add(f.id);
+      hold = performance.now() + 260;
+    } else if (x < canvas.clientWidth * 0.46 && !inp.stick) { f.role = 'stick'; inp.stick = { x, y, dx: 0, dy: 0 }; }
+    else f.role = 'camera';
+  };
+  const moveTouch = (e) => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    if (f.role === 'camera') { inp.drag += (e.clientX - f.x) * 1.4; f.x = e.clientX; }
+    if (f.role === 'stick' && inp.stick) {
+      const s = inp.stick; let dx = e.clientX - s.x, dy = e.clientY - s.y; const d = Math.hypot(dx, dy);
+      if (d > 52) { s.x += dx * (1 - 52 / d); s.y += dy * (1 - 52 / d); dx *= 52 / d; dy *= 52 / d; }   // стик тянется за пальцем
+      s.dx = dx / 52; s.dy = dy / 52;
+    }
+  };
+  addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') { moveTouch(e); return; }
+    inp.touch = false;
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true; inp.pad = false;
+    if (dragging) { inp.drag += e.clientX - lastX; lastX = e.clientX; }
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') { startTouch(e); return; }
+    inp.touch = false; inp.tap = { x: e.clientX, y: e.clientY };
+    wake(); canvas.focus(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true; inp.pad = false;
+    if (e.button === 0) { once.add('atk'); ui.add('Click'); }
+    if (e.button === 1) { dragging = true; lastX = e.clientX; e.preventDefault(); }
+    if (e.button === 2) mouse.right = true;
+  });
+  addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') return; if (e.button === 2) mouse.right = false; if (e.button === 1) dragging = false; });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); inp.zoom += Math.sign(e.deltaY); }, { passive: false });
+
+  /** Раз в кадр: оси и удержания. */
+  inp.poll = () => {
+    const k = (...c) => c.some((x) => keys.has(x));
+    let x = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), y = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
+    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    inp.turn = (k('KeyE') ? 1 : 0) - (k('KeyQ') ? 1 : 0);
+    inp.run = k('ShiftLeft', 'ShiftRight'); inp.block = k('KeyK') || mouse.right || inp.held.has('block');
+    if (inp.stick) {
+      const d = Math.hypot(inp.stick.dx, inp.stick.dy);
+      if (d > 0.15) { x = inp.stick.dx; y = -inp.stick.dy; inp.run = d > 0.85; }
+    }
+    if (inp.held.has('atk') && performance.now() > hold) { once.add('atk'); hold = performance.now() + 120; }   // удержание продолжает серию
+    const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected && g.mapping === 'standard') : null;
+    if (gp) {
+      const dead = (a, b) => { const m = Math.hypot(a, b); if (m < 0.2) return [0, 0]; const s = Math.min(1, (m - 0.2) / 0.75) / m; return [a * s, b * s]; };
+      const [gx, gy] = dead(gp.axes[0], gp.axes[1]), [rx] = dead(gp.axes[2] || 0, 0), now = gp.buttons.map((b) => b.pressed);
+      if (gx || gy || rx || now.some(Boolean)) { inp.pad = true; inp.touch = false; }
+      if (inp.pad) {
+        if (gx || gy) { x = gx; y = -gy; inp.run = Math.hypot(gx, gy) > 0.85; }
+        if (rx) inp.turn = rx;
+        inp.block ||= now[4] || now[6];
+      }
+      now.forEach((d, i) => { if (d && !prev[i]) { wake(); ui.add('Pad' + i); if (PADS[i]) once.add(PADS[i]); if (i === 5) once.add('atk'); } });
+      prev = now;
+    }
+    inp.lx = x; inp.ly = y;
+  };
+  /** Нажатия для логики: каждое срабатывает ровно один раз, даже если кадр короче шага. */
+  inp.takeOnce = () => { const r = { atk: once.has('atk'), dodge: once.has('dodge'), skill: once.has('skill'), ult: once.has('ult') }; once.clear(); return r; };
+  inp.takeUi = () => { const r = new Set(ui); ui.clear(); return r; };
+  return inp;
+}
