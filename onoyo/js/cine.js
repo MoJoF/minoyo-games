@@ -4,9 +4,10 @@ import { add, sub, mul, norm, cross, lerp, smooth, clamp, mix3 } from './math.js
 import { ULTS, isPlayer } from './sim.js';
 import { HALF } from './level.js';
 import { HEROES } from './heroes.js';
-import { drawDragon } from './models.js';
+import { drawDragon, airOf } from './models.js';
 
 const span = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const glide = (t) => 0.5 - 0.5 * Math.cos(clamp(t, 0, 1) * Math.PI);   // плавный ход камеры
 const hash = (n) => { const s = Math.sin(n * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
 const COLOR = { yaomi: [1, 0.22, 0.32], luna: [0.62, 0.76, 1], aurora: [0.85, 0.45, 1], reya: [0.15, 0.85, 1] };
 const NIGHT = { yaomi: [0.5, 0.12, 0.2, 0.86], luna: [0.22, 0.32, 0.75, 0.86], aurora: [0.35, 0.2, 0.7, 0.8], reya: [0.8, 0.96, 1, -1] };
@@ -96,34 +97,34 @@ export function createCine(cast, sound) {
       }
 
       if (k === 'yaomi') {
-        if (t >= 1.05 && past < 0) shot(P(0, 0.9, 0), dir(0.35, 1.0, 0.75), 6.2, 4.6, 0.55);
-        if (hit(1.28)) { r.snap = true; C.glass = new Glass(asp); }
+        if (t >= 1.05 && past < 0) { const u = glide(span(t, 1.05, 2.32)); shot(P(0, 0.9, 0), dir(0.7 - 0.9 * u, 0.22 + 0.4 * u, 0.9), lerp(2.3, 3.6, u), lerp(1.8, 2.7, u), 0.55); r.solo = 1.5; }
+        if (hit(1.28)) C.glass = new Glass(asp);
+        if (t >= 1.28 && t < 2.32) r.snap = true;   // снимок обновляется каждый кадр: под разрезами продолжается танец
         if (t >= 1.28 && t < 2.32 && C.glass) {
           for (const q of CUTS.slice(C.cuts)) if (t >= q.t) { C.glass.cut([-Math.sin(q.a) * q.o, Math.cos(q.a) * q.o], q.a, 0.012 + 0.012 * hash(C.cuts + 9), null); C.cuts++; sound('cut', C.cuts); }
-          o.fill([[-asp, -1], [asp, -1], [asp, 1], [-asp, 1]], [0.25, 0, 0.03]); C.glass.draw(o, 0, { edge: c, glow: 0.5, light: 0.9 });
+          o.fill([[-asp, -1], [asp, -1], [asp, 1], [-asp, 1]], [0.25, 0, 0.03]); C.glass.draw(o, 0, { edge: c, glow: 0.35, light: 1.1 });
           for (const q of CUTS) { const age = t - q.t; if (age < 0 || age > 0.34) continue; const d = [Math.cos(q.a), Math.sin(q.a)], p = [-d[1] * q.o, d[0] * q.o], L = asp * 2.6, u = smooth(age / 0.07), b = lerp(-L, L, smooth(age / 0.3)); o.line([p[0] + d[0] * Math.max(-L, b - L), p[1] + d[1] * Math.max(-L, b - L)], [p[0] + d[0] * lerp(-L, L, u), p[1] + d[1] * lerp(-L, L, u)], 0.022 * (1 - age / 0.34), c, 1, true); }
         }
-        if (t >= 2.32 && past < -0.18) { const u = span(t, 2.32, 3.02); shot(add(P(0.02, 1.26, 0.1), dir(0, 0, 0)), dir(0.75 - 0.25 * u, 0.12, 1), 0.72, 0.5, 0.36); if (hit(2.96)) sound('click'); }
+        if (t >= 2.32 && past < -0.18) { const u = glide(span(t, 2.2, 3.1)); shot(P(0.02, lerp(1.2, 1.32, u), 0.1), dir(0.85 - 0.45 * u, 0.12, 1), lerp(0.78, 0.66, u), lerp(0.54, 0.46, u), 0.36); if (hit(2.96)) sound('click'); }
         if (past >= -0.18 && C.glass) { const q = Math.max(0, past); if (hit(3.03)) sound('hush'); if (hit(U.hit)) sound('shatter'); o.fill(past < 0 ? [[-asp, -1], [asp, -1], [asp, 1], [-asp, 1]] : [[0, 0], [0, 0], [0, 0]], [1, 0.75, 0.8]); C.glass.draw(o, q, { edge: [1, 0.55, 0.6], glow: past < 0 ? 1 : 0.7 * (1 - q), light: past < 0 ? 0.55 : 1 }); }
       }
 
       if (k === 'luna') {
-        if (t >= 1.05 && t < 2.9) { r.cam = { eye: P(-1.1, 0.4, 3), at: P(0.3, 3.6, -4), fov: asp < 1 ? 1.25 : 0.86 }; r.solo = 1.5; r.moon = { at: P(2.2, lerp(3, 12.5, smooth(span(t, 1, 2.1))), -30), r: lerp(8, 9.5, span(t, 1, 2.9)), crack: span(t, 2.52, 2.85) }; r.stars = true; if (hit(1.05)) sound('moon'); }
+        if (t >= 1.05 && t < 2.9) { const q = glide(span(t, 0.9, 2.95)); r.cam = { eye: P(-1.1 + 0.55 * q, 0.55 - 0.2 * q, 2.7 + 0.45 * q), at: P(0.3, 3.1 + 0.6 * q, -4), fov: asp < 1 ? 1.25 : 0.86 }; r.solo = 1.5; r.moon = { at: P(2.2, lerp(3, 12.5, smooth(span(t, 1, 2.1))), -30), r: lerp(8, 9.5, span(t, 1, 2.9)), crack: span(t, 2.52, 2.85) }; r.stars = true; if (hit(1.05)) sound('moon'); }
         if (hit(2.3)) sound('loose'); if (hit(2.5)) { sound('crack'); } if (t > 2.5 && t < 2.62) r.flash = [0.9, 0.95, 1, 0.8 * (1 - span(t, 2.5, 2.62))];
-        if (t >= 2.9 && past < 0) { shot(P(0, 0.5, 0), dir(0.15, 1, 0.8), 6.6, 4.8, 0.55); r.fall = span(t, 2.9, U.hit); if (hit(2.9)) sound('shatter'); r.links = true; }
+        if (t >= 2.9 && past < 0) { shot(P(0, 0.5, 0), dir(0.4 - 0.4 * glide(span(t, 2.9, U.hit)), 1, 0.8), 6.6, 4.8, 0.55); r.fall = span(t, 2.9, U.hit); if (hit(2.9)) sound('shatter'); r.links = true; }
         if (t > 2.84 && t < 3.04) r.flash = [0.92, 0.96, 1, 1 - Math.abs(t - 2.9) / 0.14];
       }
       if (k === 'aurora') {
         if (hit(1.05)) sound('leap'); if (hit(1.7)) sound('choir'); if (hit(2.5)) sound('loose');
-        if (t >= 1.05 && t < 1.65) { shot(add(head, [0, -0.5, 0]), dir(-0.5, -0.12, 1), 1.7, 1.2, 0.7); r.solo = 1.2; }
-        if (t >= 1.65 && t < 2.68) { shot(add(P(0, 0, 0), [0, head[1] - 0.55 - 0.25 * span(t, 1.65, 2.6), 0]), dir(-0.55 + 0.5 * span(t, 1.65, 2.68), -0.28, 1), 1.65, 1.15, 0.62); r.curtain = smooth(span(t, 1.6, 2.1)); r.stars = true; r.solo = 1.2; }
-        if (t >= 2.68 && past < 0) { shot(P(0, 1.6, 0), dir(0.35, 0.72, 1), 7, 5, 0.6); r.spear = span(t, 2.68, U.hit) ** 1.3; r.links = true; if (hit(2.68)) sound('fall'); }
+        if (t >= 1.05 && t < 2.68) { const u = glide(span(t, 1.05, 2.68)), y = airOf(h); shot(P(0, y + lerp(1.2, 1.05, u), 0), dir(-0.75 + 0.85 * u, -0.1 - 0.2 * Math.sin(u * 3.14), 1), lerp(1.45, 1.75, u), lerp(1.1, 1.25, u), 0.64); r.curtain = glide(span(t, 1.35, 2.2)); r.stars = true; r.solo = 1.2; }   // один непрерывный облёт
+        if (t >= 2.68 && past < 0) { { const u = glide(span(t, 2.68, U.hit)); shot(P(0, 1.6, 0), dir(0.55 - 0.35 * u, 0.66 + 0.1 * u, 1), lerp(6.3, 7.2, u), lerp(4.5, 5.2, u), 0.6); } r.spear = span(t, 2.68, U.hit) ** 1.3; r.links = true; if (hit(2.68)) sound('fall'); }
         if (past >= 0 && past < 0.85) r.spear = 1;
       }
       if (k === 'reya') {
         const eye = P(0.75, 1.15, -3.4); if (hit(1.05)) sound('roar'); if (hit(2.4)) sound('roar');
-        if (t >= 1.05 && t < 2.35) { const edge = Math.max(Math.abs(h.rx), Math.abs(h.rz)) > HALF - 8, a = (edge ? Math.atan2(-h.rx, -h.rz) - 0.5 : C.f + 0.5) + (t - 1.05) * 0.8; shot(P(0, 2.5, 0), [Math.sin(a), 0.02, Math.cos(a)], 3.4, 2.4, 0.72); for (const i of [0, 2]) r.cam.eye[i] = clamp(r.cam.eye[i], 0.4 - HALF, HALF - 0.4); r.dragon = { phase: 0, u: span(t, 1.05, 2.35), open: 0.15 }; }
-        if (t >= 2.35 && past < -0.06) { const u = span(t, 2.35, 3.3), at = P(0.1, 2.6 - 0.4 * u, 4); r.cam = { eye, at, fov: asp < 1 ? 1.25 : 0.95 }; r.dragon = { phase: 1, u, eye, open: 0.15 + 0.75 * smooth(u * 1.3) }; r.shake = 0.1 * u; }
+        if (t >= 1.05 && t < 2.35) { const edge = Math.max(Math.abs(h.rx), Math.abs(h.rz)) > HALF - 8, a = (edge ? Math.atan2(-h.rx, -h.rz) - 0.5 : C.f + 0.5) + glide(span(t, 1.0, 2.4)) * 1.1; shot(P(0, 2.5, 0), [Math.sin(a), 0.02, Math.cos(a)], 3.4, 2.4, 0.72); for (const i of [0, 2]) r.cam.eye[i] = clamp(r.cam.eye[i], 0.4 - HALF, HALF - 0.4); r.dragon = { phase: 0, u: span(t, 1.05, 2.35), open: 0.15 }; }
+        if (t >= 2.35 && past < -0.06) { const u = glide(span(t, 2.25, 3.36)), at = P(0.1, 2.6 - 0.4 * u, 4); r.cam = { eye, at, fov: asp < 1 ? 1.25 : 0.95 }; r.dragon = { phase: 1, u, eye, open: 0.15 + 0.75 * smooth(u * 1.3) }; r.shake = 0.05 * u * u; }
         if (t > 3.16 && past < 0) { const q = smooth(span(t, 3.16, 3.31)); if (hit(3.2)) sound('bite'); for (const s of [-1, 1]) { const n = 9, y = s * lerp(1.7, -0.02, q); o.fill([[-asp, s * 2], [asp, s * 2], [asp, y + s * 0.3], [-asp, y + s * 0.3]], [0.01, 0.02, 0.03]); for (let i = 0; i < n; i++) { const x = lerp(-asp, asp, (i + (s > 0 ? 0.5 : 0)) / (n - 1)), w = asp / (n - 1); o.fill([[x - w, y + s * 0.31], [x + w, y + s * 0.31], [x, y - s * 0.28]], [0.01, 0.02, 0.03]); if (q < 0.98) { o.line([x - w, y + s * 0.31], [x, y - s * 0.28], 0.006, c, 1 - q * 0.4); o.line([x + w, y + s * 0.31], [x, y - s * 0.28], 0.006, c, 1 - q * 0.4); } } } }
         if (hit(3.31)) { C.glass = new Glass(asp); for (let i = 0; i < 4; i++) C.glass.cut([(i - 1.5) * 0.34 * asp, 0], 1.05 + 0.05 * i, 0.03); for (let i = 0; i < 7; i++) C.glass.cut([0, (hash(i + 40) - 0.5) * 1.7], hash(i + 20) * 1.2 - 0.6, 0); sound('claw'); }
         if (t >= 3.31 && C.glass) { const q = Math.max(0, past); C.glass.draw(o, q, { solid: [0.02, 0.035, 0.06], edge: c, glow: 0.35 * (1 - q) }); if (past < 0.2) for (let i = 0; i < 4; i++) { const d = [Math.cos(1.05 + 0.05 * i), Math.sin(1.05 + 0.05 * i)], x = (i - 1.5) * 0.34 * asp, u = smooth(span(t, 3.31 + i * 0.018, 3.37 + i * 0.018)); o.line([x + d[0] * 1.35, d[1] * 1.35], [x + d[0] * lerp(1.35, -1.35, u), d[1] * lerp(1.35, -1.35, u)], 0.05 * (1 - span(past, 0, 0.2)), c, 1, true); } if (hit(U.hit)) sound('shatter'); }

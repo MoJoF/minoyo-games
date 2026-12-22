@@ -87,7 +87,7 @@ uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir; 
 uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN; uniform sampler2D uFace; uniform sampler2D uCloth; uniform vec3 uBias; uniform float uFrame; uniform vec4 uRim; uniform float uKey; uniform vec4 uTint;
 void main(){
   vec3 V = normalize(uEye-vW), N = normalize(vN); int kind = int(vE.w+.5); vec3 c = vC.rgb; bool fine = kind == 5; if (fine) kind = 2; if (kind >= 8) { kind -= 8; c = texture(uCloth, vE.xy).rgb; } float em = vC.a, dep = clamp((vD-uDepth.x)/uDepth.y,0.,1.);
-  if (uLine > 0.) { if (dot(N,V) > 0. || kind == 3 || fine) discard; o = vec4(mix(kind==1?c*vec3(.55,.28,.3):kind==2?c*vec3(.42,.38,.54):c*c*.34, uTint.rgb*.4, uTint.a), dep); return; }
+  if (uLine > 0.) { if (dot(N,V) > 0. || fine) discard; if (kind == 3) c = vec3(1.,.82,.78); o = vec4(mix(kind==1||kind==3?c*vec3(.66,.34,.33):kind==2?c*vec3(.42,.38,.54):c*c*.34, uTint.rgb*.4, uTint.a), dep); return; }
   if (dot(N,V) < 0.) N = -N;
   if (kind == 3) c = texture(uFace, vec2((vE.x+uFrame)/3., vE.y)).rgb;
   // резкая тень вблизи: чёлка на лице, рукава и складки на платье
