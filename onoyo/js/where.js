@@ -29,8 +29,11 @@ export const WHERE = {
   tub: ['springs', 'springs', 'springs'], towels: ['springs', 'springs', 'springs'], nameless: ['swords', 'swords'], whowon: ['swords', 'swords'], kite: [{ plain: 'scrapPlain', springs: 'scrapSprings', swords: 'scrapSwords' }, 'village', 'village'],
   // заказы с досок и просьбы дороги
   ribbon: ['plain', 'village'], convoy: ['plain', 'plain'], pock: ['plain', 'plain'], pup: ['pass', 'snow'], cats: ['town', 'town'], soup: ['harbor', 'harbor'], vigil: ['inn'], fencer: ['quay'], debt: ['town', 'town'],
+  // «Лишняя чашка»
+  sled: ['village', 'village', 'misoka', 'misoka'], cups: ['misoka', 'stairs'], mask12: ['slope', 'misoka', 'misoka'], bean: ['misoka', 'stairs', 'peak'], oldyear: ['peak', 'peak', 'peak'], names7: ['misoka'], bells108: ['stairs'], fortune: ['misoka'], barrel: ['misoka', 'misoka'], table: ['estate', 'estate', 'estate'], snowball: ['misoka'],
 };
 
+const ROUND7 = 'densi?nm_shino kima?nm_kyubei tokuzo?nm_shinta tise?nm_ryuhei kama?nm_yasuti toshi?nm_toku sawa?nm_yohei';   // семь домов Мисоки, пока имя не узнано
 /**
  * Кто или что двигает каждый шаг: сюда ставится метка задания, за которым игрок следит. Слова через пробел: имя жителя или находки, «@» — отряд или поединок, «*» — большой фонарь,
  * «=» — цели другого задания, «x,z» — точка. «имя?пометка» — пока такой пометки нет в T.f. Пустая строка — точки нет, шаг делается на ходу.
@@ -52,22 +55,25 @@ export const AIM = {
   tub: ['@source', 'boulder', 'yume'], towels: ['towel0 towel1 towel2', 'macaque', 'zenkichi'], nameless: ['steel0 steel1 steel2', 'steelKeep'], whowon: ['hei?won_hei bun?won_bun', 'hei bun'], kite: ['scrapPlain scrapSprings scrapSwords', 'kid', ''],
   cats: ['cat0 cat1 cat2 cat3 cat4', 'jinbei'], debt: ['otoki', 'matabei'], vigil: ['thirdDoor @knock0 @knock1 @knock2'], fencer: ['genba @genba'], pock: ['@pockCamp', 'oren'], convoy: ['tobei', '17.6,9.4'], soup: ['nami', 'nami'],
   ribbon: ['miyu -2,-30', '-25,6'], pup: ['pup', '9.6,11.4'],
+  sled: ['toshi sleigh', 'toshi sleigh', 'densi?met_densi kima?met_kima tokuzo?met_tokuzo tise?met_tise kama?met_kama sawa?met_sawa', 'toshi'], cups: [`${ROUND7}`, 'megen'], mask12: ['clHooks clTrail', '', 'yohei'], bean: ['sudzu', '0,-26', '0,-45'], oldyear: ['toshi', '@year', '@year'],
+  names7: [`${ROUND7}`], bells108: ['megen'], fortune: ['omiPine'], barrel: ['debtBarrel', 'zenpati'], snowball: ['tama'], table: ['feastBox', 'gen?sat_gen saburo?sat_saburo rin?sat_rin mitsu?sat_mitsu tomoe?sat_tomoe ito?sat_ito tetsu?sat_tetsu den?sat_den sudzu?sat_sudzu toshi?sat_toshi jiro?sat_jiro', 'feastCup'],
 };
 
-const SHIP = { harbor: 'quay', quay: 'harbor' };   // между гаванью и островом возит Сигурэ
+/** Куда не ведут дороги: { место: [куда, чем, у кого садиться, можно ли уже] }. Между гаванью и островом возит Сигурэ, между деревней и Мисокой — сани. */
+const sea = (S) => S.q('noon') === -1 || S.q('noon') >= 1, snow = (S) => S.q('sled') === -1 || S.q('sled') >= 1, SHIP = { harbor: ['quay', 'boat', 'sigure', sea], quay: ['harbor', 'boat', 'sigure', sea], village: ['misoka', 'sleigh', 'sleigh', snow], misoka: ['village', 'sleigh', 'sleigh', snow] };
 /** Дороги из места, где сейчас Яоми: { место: [сколько переходов, в какую сторону первый, куда он ведёт] }. Сначала — по открытым дорогам, потом — через закрытые: сторона та же. */
 function roads(S) {
   const out = { [S.T.place]: [0, ''] };
   for (const free of [true, false]) {
     const line = Object.keys(out).sort((a, b) => out[a][0] - out[b][0]);
     for (const id of line) {
-      const ways = PLACES[id].exits.filter((e) => !free || !e.lock || !e.lock(S)).map((e) => [e.to, e.side]); if (SHIP[id] && (!free || S.q('noon') === -1 || S.q('noon') >= 1)) ways.push([SHIP[id], 'boat']);
+      const ways = PLACES[id].exits.filter((e) => !free || !e.lock || !e.lock(S)).map((e) => [e.to, e.side]); if (SHIP[id] && (!free || SHIP[id][3](S))) ways.push(SHIP[id]);
       for (const [to, side] of ways) if (!out[to]) { out[to] = [out[id][0] + 1, out[id][1] || side, out[id][2] || to]; line.push(to); }
     }
   }
   return out;
 }
-/** Места, где сейчас есть дело по заданию: ближние — первыми. [{ id, name, here, way, via }], way — сторона первого перехода: n, s, w, e, boat или '' — уже здесь, via — место за ним. */
+/** Места, где сейчас есть дело по заданию: ближние — первыми. [{ id, name, here, way, via }], way — сторона первого перехода: n, s, w, e, boat, sleigh или '' — уже здесь, via — место за ним. */
 export function whereOf(S, quest) {
   const step = WHERE[quest]?.[S.q(quest)]; if (!step) return []; const T = S.T, got = (k) => (k.startsWith('q:') ? T.q[k.slice(2)] === -1 : !!(T.got[k] || T.f[k]));
   const all = typeof step === 'string' ? [step] : Object.keys(step).filter((id) => ![step[id]].flat().every(got)), way = roads(S);
@@ -94,6 +100,6 @@ export function aimsOf(w, quest) {
   }
   if (quest === 'soup' && w.race) out.splice(0, 9, SOUP.pts[w.race.i]);
   if (oil && (S.has('oil') || !out.length)) out.splice(0, 9, P.lantern);   // масло уже есть — к фонарю, нет — сначала за ним
-  const far = !out.length && spots.find((p) => !p.here); if (!far) return out; if (far.way === 'boat') { const o = w.folk.find((q) => q.who === 'sigure'); return o ? [[o.x, o.z]] : out; }
+  const far = !out.length && spots.find((p) => !p.here); if (!far) return out; if (far.way === 'boat' || far.way === 'sleigh') { const by = SHIP[T.place]?.[2], o = w.folk.find((q) => q.who === by) || P.marks.find((m) => m.id === by && seen(w, m)); return o ? [[o.x, o.z]] : out; }
   const E = P.exits.find((e) => e.to === far.via); return E ? [WAYS[E.side](P, E)] : out;
 }

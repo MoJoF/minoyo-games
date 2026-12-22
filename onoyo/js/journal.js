@@ -8,7 +8,7 @@ import { clamp } from './math.js';
 import { roomOf } from './level.js';
 import { leadOf, tale, taskOf, talkOf } from './story.js';
 import { devices } from './hints.js';
-import { INK, DIM, RED, GOLD, BLUE, PINK, TRACK, SEAT, wrap, clock } from './menu.js';
+import { INK, DIM, RED, GOLD, BLUE, DLC, PINK, TRACK, SEAT, wrap, clock } from './menu.js';
 import { TEXT } from './text.js';
 import { asksOf, goalIn, pinsOf } from './road.js';
 import { aimsOf, pin, pinned, whereOf, whereText } from './where.js';
@@ -47,9 +47,9 @@ export function bookRoll(g, inp, dt) {
 export function drawBook(C) {
   const { ui, g, W, H, ux, uy, box } = C, w = g.world, S = tale(w), T = w.tale, bw = Math.min(W, 92), x = Math.floor((W - bw) / 2), y0 = C.top || 0, head = g.touch ? 3 : 2, bh = H - y0;
   box(x, y0, bw, bh, 0.94); const tw = (bw - 4) / TABS.length;
-  TABS.forEach((s, i) => { const on = i === g.tab, t = !on ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
+  TABS.forEach((s, i) => { const on = i === g.tab, t = !on ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : g.over === 'Tab' + i ? INK : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
   const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, dev = devices(g), more = g.bar ? J.scroll[dev] : '', close = J.close[dev] + (J.close[dev].length + more.length + 6 <= bw ? more : '');
-  ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
+  ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, g.over === 'Escape' ? GOLD : INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
   const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy }; g.bar = null; g.shown = []; g.page0 = rows;
   if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else list(V, g.tab === 3 ? gifts(V) : g.tab ? memory(V) : quests(V));
 }
@@ -69,14 +69,14 @@ function quests({ g, w, S, T }) {
   const follow = pinned(g, w), pad = g.touch ? 4 : 7, ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
   const order = [], add = (id, name, c) => { order.push(id); const at = whereOf(S, id); out.push([() => (g.touch || g.task === id ? 0 : 3), () => (!g.touch && g.task === id ? '>> ' : '') + (follow === id ? '(!) ' : '( ) ') + name, follow === id ? TRACK : c, id], [pad, taskOf(S, id), INK, id]); if (at.length) out.push([pad, whereText(at), at[0].here ? GREEN : PATH, id]); };   // зелёным — если есть дело прямо здесь
   if (on.length) out.push([0, J.track[devices(g)], DIM], [0, '', DIM]);
-  const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.sagas[k], GOLD]); for (const id of mine) add(id, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
+  const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.dlc(J.sagas[k]), DLC]); for (const id of mine) add(id, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
   if (area) saga(area);   // сначала — то, что делают здесь
   out.push([0, J.goal, PINK], [0, ['saya', 'tsuba', 'dawn'].map((k, i) => `${S.has(k) ? '[#]' : '[ ]'} ${J.parts[i]}`).join('   '), INK], [0, '', DIM]);
   for (const id of main) { add(id, QUESTS[id].name.toUpperCase(), GOLD); out.push([0, '', DIM]); }
   for (const k of rest) saga(k);
   if (S.f.final && !main.length) out.push([0, J.finals[S.f.final], GOLD], [2, J.after, INK], [0, '', DIM]);
   if (side.length) { out.push([0, J.side, BLUE]); for (const id of side) add(id, QUESTS[id].name, BLUE); out.push([0, '', DIM]); }
-  if (done.length) { out.push([0, J.done(done.length, ids.length), DIM]); for (const id of done) out.push([2, QUESTS[id].name, DIM]); }
+  if (done.length) { out.push([0, J.done(done.length, ids.length), DIM]); for (const id of done) out.push([2, QUESTS[id].saga ? J.dlcOf(QUESTS[id].name, J.sagas[QUESTS[id].saga]) : QUESTS[id].name, DIM]); }
   g.tasks = order; if (!order.includes(g.task)) g.task = follow || order[0]; const now = (v) => (typeof v === 'function' ? v() : v); return out.map(([p, s, ...q]) => [now(p), now(s), ...q]);
 }
 /** Дары: сначала — что они дают вместе, потом каждый по отдельности. Сумму считаем той же меркой, что и бой: on из boons.js. */
@@ -120,7 +120,7 @@ function world({ ui, g, w, S, T, L, IW, top, rows: all }) {
   }
 }
 
-const SIGN = { boards: ['=', PATH], roof: ['+', WOOD], store: ['#', WOOD], lodge: ['#', WOOD], crate: ['=', PATH], net: ['=', PATH], pier: ['=', WOOD], menhir: ['0', INK], cairn: ['8', PATH], drift: ['~', [190, 205, 235]], pyre: ['*', RED], stage: ['=', RED], screen: ['|', GOLD], viewer: ['u', DIM], drum: ['0', RED], poster: ['?', GOLD], wall: ['#', WOOD], home: ['n', [255, 190, 110]], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD], mill: ['#', WOOD], villa: ['#', INK], palace: ['#', GOLD], tower: ['0', GOLD], awning: ['=', BLUE], parasol: ['o', RED], salt: ['^', INK], tub: ['0', WATER], blades: ['+', DIM], bench: ['=', PATH], notice: ['=', [255, 220, 150]], jizo: ['i', RED], door: ['n', DIM] };
+const SIGN = { fir: ['*', [255, 220, 150]], spruce: ['^', GREEN], gifts: ['=', RED], snowman: ['8', INK], kamakura: ['n', INK], bank: ['~', [190, 205, 235]], steps: ['=', PATH], bigbell: ['0', GOLD], barrel: ['0', WOOD], icelamp: [',', BLUE], block: ['o', WOOD], boards: ['=', PATH], roof: ['+', WOOD], store: ['#', WOOD], lodge: ['#', WOOD], crate: ['=', PATH], net: ['=', PATH], pier: ['=', WOOD], menhir: ['0', INK], cairn: ['8', PATH], drift: ['~', [190, 205, 235]], pyre: ['*', RED], stage: ['=', RED], screen: ['|', GOLD], viewer: ['u', DIM], drum: ['0', RED], poster: ['?', GOLD], wall: ['#', WOOD], home: ['n', [255, 190, 110]], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD], mill: ['#', WOOD], villa: ['#', INK], palace: ['#', GOLD], tower: ['0', GOLD], awning: ['=', BLUE], parasol: ['o', RED], salt: ['^', INK], tub: ['0', WATER], blades: ['+', DIM], bench: ['=', PATH], notice: ['=', [255, 220, 150]], jizo: ['i', RED], door: ['n', DIM] };
 /** Где уже проходили: на карте видно всё, что рядом с этими клетками. */
 function knows(T) { const trod = (T.trod[T.place] || []).map((c) => [Math.floor(c / 32) * 6 - 57, (c % 32) * 6 - 57]); return (x, z) => trod.some(([a, b]) => Math.abs(a - x) < 11 && Math.abs(b - z) < 11); }
 /** Что под ногами в точке: знак и цвет; null — просто земля. */
@@ -131,30 +131,32 @@ function soil({ span, map }, x, z) {
 /** Есть ли жителю что сказать нового. */
 const fresh = (w, o) => { const t = talkOf(w, o); return t && !w.tale.heard[t]; };
 
-/** Карта в углу: то, что вокруг героини, повёрнуто вместе с камерой; буква на рамке — где север. view — [x, z, поворот камеры]. */
-export function drawMini({ ui, g, box }, x0, y0, mw, mh) {
-  const w = g.world, T = w.tale, P = PLACES[T.place], room = roomOf(w.room), known = knows(T), [cx, cz, yaw] = g.view, rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw), k = 1.9, q = k * 1.85, U = (mw - 3) / 2, V = (mh - 3) / 2, [hx, hz] = P.half;
-  const X = x0 + 1 + U, Y = y0 + 1 + V, put = (x, z, s, c, always = false) => { const dx = x - cx, dz = z - cz, u = Math.round((dx * rx + dz * rz) / k), v = Math.round((dx * fx + dz * fz) / q); if (Math.abs(u) <= U && Math.abs(v) <= V && (always || known(x, z))) ui.text(X + u, Y - v, s, c); };
-  box(x0, y0, mw, mh);
-  for (let v = -V; v <= V; v++) for (let u = -U; u <= U; u++) {
-    const x = cx + rx * u * k + fx * v * q, z = cz + rz * u * k + fz * v * q; if (Math.abs(x) > hx || Math.abs(z) > hz) continue;
-    const s = known(x, z) ? soil(room.land, x, z) : (u + v * 3) % 7 ? null : ['.', [60, 54, 66]]; if (s) ui.text(X + u, Y - v, s[0], s[1]);
+/** Компас вверху посередине: лента сторон света крутится вместе с камерой, на ней — куда идти. Стоит смотреть прямо на знак — под лентой написано, что это и далеко ли.
+ *  h — чья это героиня, mid — середина ленты, U — сколько знаков от середины до края, y — строка. */
+const HALF_VIEW = 1.75, MARK = 5;   // лента показывает по сто градусов в обе стороны; подпись — у знака не дальше пяти знакомест от середины
+export function drawCompass({ ui, g }, h, mid, y, U) {
+  const w = g.world, T = w.tale, P = PLACES[T.place], yaw = g.view[2], N = TEXT.hud.compass, [hx, hz] = P.half, fade = (u) => 1 - 0.62 * (Math.abs(u) / U) ** 2, tint = (c, u) => c.map((v) => v * fade(u));
+  const col = (dx, dz) => Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw)) / HALF_VIEW * U;   // куда на ленте попадает направление
+  for (let j = 0; j < 2; j++) ui.text(mid - U - 1, y + j, ' '.repeat(U * 2 + 3), INK, j ? 0.62 : 0.8);
+  for (let u = -U; u <= U; u++) ui.text(mid + u, y + 1, '-', tint([120, 104, 92], u));
+  for (let i = 0; i < 24; i++) {   // деление через пятнадцать градусов, буква — через сорок пять
+    const a = i * Math.PI / 12, u = Math.round(col(Math.sin(a), -Math.cos(a))), s = i % 3 ? '.' : N.sides[i / 3], x = u - Math.floor((s.length - 1) / 2); if (x < -U || x + s.length - 1 > U) continue;
+    ui.text(mid + x, y, s, tint(i % 3 ? [110, 100, 96] : i ? INK : GOLD, u));
   }
-  const R = Math.max(U * k, V * q) * 1.3, close = (x, z, r = 0) => Math.hypot(x - cx, z - cz) < R + r;
-  for (const [kind, x, z] of room.props) { const s = SIGN[kind]; if (s && close(x, z)) put(x, z, s[0], s[1]); }
-  for (const c of room.boxes) if ((c.hx > k || c.hz > k) && close(c.x, c.z, c.hx + c.hz)) for (let a = -c.hx; a <= c.hx; a += k * 0.9) for (let b = -c.hz; b <= c.hz; b += k * 0.9) if (close(c.x + a, c.z + b)) put(c.x + a, c.z + b, '#', WOOD);
-  put(...P.lantern, '*', T.lit[T.place] ? GOLD : BLUE);
-  for (const e of P.exits) { const n = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[e.side], u = n[0] * rx + n[1] * rz, v = n[0] * fx + n[1] * fz; put(n[0] ? n[0] * (hx - 0.6) : e.at, n[1] ? n[1] * (hz - 0.6) : e.at, Math.abs(u) > Math.abs(v) ? (u > 0 ? '>' : '<') : v > 0 ? '^' : 'v', GOLD); }
-  for (const [x, z, s] of pinsOf(w)) put(x, z, s, PIN[s], s !== '+');
-  const follow = pinned(g, w); if (follow && !w.arena) for (const [x, z] of aimsOf(w, follow)) {   // цель выбранного задания видна всегда: если она дальше карты — на краю, с той стороны
-    const dx = x - cx, dz = z - cz, u = (dx * rx + dz * rz) / k, v = (dx * fx + dz * fz) / q, m = Math.max(1, Math.abs(u) / U, Math.abs(v) / V); ui.text(X + Math.round(u / m), Y - Math.round(v / m), '!', TRACK);
-  }
-  for (const o of w.folk) put(o.x, o.z, 'o', fresh(w, o) ? GOLD : [150, 235, 140]);
-  if (w.cart) put(w.cart.x, w.cart.z, 'M', GOLD, true);
-  for (const e of w.ents) if (e.player === undefined && e.hp > 0 && !e.sleep && !e.mask && !e.kneel) put(e.x, e.z, 'x', RED, true);   // тех, кто спит или притаился, карта не выдаёт
-  for (const h of w.ents) if (h.player !== undefined) put(h.x, h.z, '@', h.player === w.lead ? INK : SEAT[h.player], true);
-  const nu = -rz, nv = -fz, m = Math.min((U + 1) / Math.max(1e-6, Math.abs(nu)), (V + 1) / Math.max(1e-6, Math.abs(nv)) ); ui.text(X + Math.round(nu * m), Y - Math.round(nv * m), TEXT.hud.north, INK);   // от середины к рамке, туда, где север
-  const s = TEXT.hud.map[devices(g)]; if (s) ui.text(x0 + Math.floor((mw - s.length - 2) / 2), y0 + mh, ` ${s} `, DIM, 0.92);
+  ui.text(mid, y + 1, '+', [190, 170, 140]);
+  const list = [], add = (x, z, s, c, name, stick = false) => { const u = col(x - h.x, z - h.z), d = Math.hypot(x - h.x, z - h.z); if (d > 1.6 && (stick || Math.abs(u) <= U)) list.push({ u: clamp(Math.round(u), -U, U), d, s: Math.abs(u) <= U ? s : u > 0 ? '>' : '<', c, name, stick }); };
+  for (const e of P.exits) { const n = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[e.side]; add(n[0] ? n[0] * hx : e.at, n[1] ? n[1] * hz : e.at, '^', PATH, T.seen[e.to] ? N.road(PLACES[e.to].name) : N.dark); }
+  add(...P.lantern, '*', T.lit[T.place] ? GOLD : BLUE, N.lantern);
+  const far = (o) => Math.hypot(o.x - h.x, o.z - h.z); for (const o of w.folk.filter((q) => q.job !== 'sleep' && far(q) < 16 && fresh(w, q)).sort((p, q) => far(p) - far(q)).slice(0, 3)) add(o.x, o.z, 'o', [150, 235, 140], o.name);   // трое ближайших, кому есть что сказать: лента не должна рябить
+  for (const [x, z, s] of pinsOf(w)) if (s !== '+') add(x, z, s, PIN[s], s === '?' ? N.spot : N.job);
+  if (w.cart) add(w.cart.x, w.cart.z, 'M', GOLD, N.cart, true);
+  for (const e of w.ents) if (e.player !== undefined && !e.friend && e !== h) add(e.x, e.z, '@', SEAT[e.player], g.names[e.player] || TEXT.player(e.player + 1), true);
+  const id = !w.arena && pinned(g, w); if (id) { const A = aimsOf(w, id).sort((p, q) => Math.hypot(p[0] - h.x, p[1] - h.z) - Math.hypot(q[0] - h.x, q[1] - h.z)); A.forEach(([x, z], i) => add(x, z, '!', TRACK, QUESTS[id].name, !i)); }
+  for (const m of list) ui.text(mid + m.u, y + 1, m.s, tint(m.c, m.stick ? 0 : m.u));   // цель выбранного задания рисуем последней: она поверх остальных
+  const look = list.filter((m) => Math.abs(m.u) <= MARK).sort((p, q) => (q.stick - p.stick) || ((p.s === 'o') - (q.s === 'o')) || Math.abs(p.u) - Math.abs(q.u) || p.d - q.d)[0], goal = list.findLast((m) => m.stick && m.c === TRACK);
+  const line = (m, u, s) => { const x = clamp(mid + u - Math.floor(s.length / 2), mid - U - 1, mid + U + 2 - s.length); ui.text(x, y + 2, s, m.c, 0.8); return [x, x + s.length]; };
+  const at = look ? line(look, 0, ` ${look.name}, ${TEXT.hud.metres(Math.round(look.d))} `) : null;
+  if (goal && goal !== look) { const s = ` ${TEXT.hud.metres(Math.round(goal.d))} `, x = clamp(mid + goal.u - Math.floor(s.length / 2), mid - U - 1, mid + U + 2 - s.length); if (!at || x >= at[1] || x + s.length <= at[0]) ui.text(x, y + 2, s, TRACK, 0.8); }
 }
 /** План места: видно то, рядом с чем уже проходили. */
 function place({ ui, g, w, T, L, IW, top, rows }) {
@@ -166,7 +168,7 @@ function place({ ui, g, w, T, L, IW, top, rows }) {
     const s = soil(room.land, x, z); if (s) ui.text(X + i, Y + j, s[0], s[1]); else if ((i * 7 + j * 13) % 11 === 0) ui.text(X + i, Y + j, ',', [70, 100, 70]);
   }
   for (const [kind, x, z] of room.props) { const s = SIGN[kind]; if (s) put(x, z, s[0], s[1]); }
-  for (const c of room.boxes) if (c.hx * 2 > k * 1.5 || c.hz * 2 > k * 3) for (let a = -c.hx; a <= c.hx; a += k) for (let b = -c.hz; b <= c.hz; b += k * 2) put(c.x + a, c.z + b, '#', WOOD);
+  for (const c of room.boxes) if (!c.inner && (c.hx * 2 > k * 1.5 || c.hz * 2 > k * 3)) for (let a = -c.hx; a <= c.hx; a += k) for (let b = -c.hz; b <= c.hz; b += k * 2) put(c.x + a, c.z + b, '#', WOOD);
   put(P.lantern[0], P.lantern[1], '*', T.lit[id] ? GOLD : BLUE);
   for (const o of w.folk) if (known(o.x, o.z)) put(o.x, o.z, 'o', fresh(w, o) ? GOLD : [150, 235, 140]);
   for (const [x, z, s] of pinsOf(w)) if (s !== '+' || known(x, z)) ui.text(Math.min(X + cw - 1, col(x)), Math.min(Y + ch - 1, row(z)), s, PIN[s], 0.94);

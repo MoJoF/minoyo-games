@@ -68,7 +68,7 @@ const ULT_POSE = {
 const HERO_SWINGS = { yaomi: SWINGS, luna: [LUNA_SHOT, LUNA_SHOT, LUNA_FAN], aurora: [THRUST, SWINGS[1], SWINGS[2]], reya: [SWINGS[0], SWINGS[1], SWINGS[0], SWINGS[2]] };
 /** Высота прыжка над землёй. */
 export const airOf = (e) => {
-  if (e.st === 'act') { const [a, b, h] = e.act === 'vault' ? [0.35, 0.85, 2.6] : e.act === 'thunder' ? [0.3, 1.25, 2.8] : [9, 10, 0]; return e.t > a && e.t < b ? Math.sin((e.t - a) / (b - a) * Math.PI) * h : 0; }
+  if (e.st === 'act') { const [a, b, h] = e.act === 'vault' || e.act === 'pounce' ? [0.35, 0.85, 2.6] : e.act === 'thunder' ? [0.3, 1.25, 2.8] : [9, 10, 0]; return e.t > a && e.t < b ? Math.sin((e.t - a) / (b - a) * Math.PI) * h : 0; }
   if (e.st === 'ult' && e.kind === 'aurora') { const h = ULTS.aurora.hit, up = ease((e.t - 1) / 1.05), dn = ease((e.t - h + 0.62) / 0.6); return up * (1 - dn) * (5.2 + 0.12 * Math.sin(e.t * 2.6)); }
   return e.st === 'leap' && e.t > LEAP.wind && e.t < LEAP.land ? Math.sin((e.t - LEAP.wind) / (LEAP.land - LEAP.wind) * Math.PI) * 1.9 : 0;
 };
@@ -142,7 +142,7 @@ function actPose(e, r) {
 function target(e, speed) {
   const t = e.t, S = STANCE[e.kind] || STANCE.swordsman, r = { pose: S.idle, left: null, k: 14, spin: 0, fall: 0, blade: false };
   if (e.kind === 'archer') { r.pose = BOW; r.left = [0.2, 1.05, 0.34]; }
-  if (LOOKS[e.kind].folk) { folkPose(e, LOOKS[e.kind], speed, r); return r; }
+  const look = LOOKS[e.as || e.kind]; if (look.folk) { folkPose(e, look, speed, r); return r; }
   switch (e.st) {
     case 'act': actPose(e, r); break;
     case 'draw': { const q = smooth(t / 0.55); r.pose = K([lerp(0, -0.24, q), 1.42, lerp(0.5, 0.06, q)], [0, 0, 1], -0.7 * q, 0, 0.05, 0); r.left = [0.08, 1.4, 0.62]; r.k = 22; break; }
@@ -158,6 +158,8 @@ function target(e, speed) {
     case 'hook': r.pose = THROW; r.k = 34; r.left = e.done ? null : [0.18, 1.32, 0.6]; if (e.done) { r.pose = track(SWINGS[0], (t - e.done) * 1.6 + 0.12); r.blade = t < e.done + 0.1; } break;
     case 'iai': r.pose = t < IAI.wind ? SHEATHED : DRAWN; r.k = t < IAI.wind ? 24 : 30; r.blade = t > IAI.wind && t < IAI.wind + IAI.dash + 0.12; break;
     case 'ult': { const u = ULT_POSE[e.kind]; r.pose = track(u.keys, t); r.k = 26; r.left = curve(u.left, t); if (u.spin) r.spin = ease((t - u.spin[0]) / (u.spin[1] - u.spin[0])) * u.spin[2] * TAU; r.blade = e.kind === 'yaomi' && t > 1.2 && t < 2.26 || e.kind === 'reya' && t > 3.16 && t < 3.5; r.long = 0.3; break; }
+    case 'toss': r.pose = t < 0.13 ? K([-0.34, 1.66, -0.24], [-0.2, 0.8, -0.5], -0.5, -0.12, 0.04, 0) : K([0.02, 1.02, 0.56], [0.1, -0.5, 0.8], 0.45, 0.34, 0.12, 0); r.left = [0.3, 1.1, 0.3]; r.k = 44; break;
+    case 'sat': r.pose = K([-0.34, 0.5, 0.1], [-0.3, -0.6, 0.7], 0, 0.16, 0.56, 0); r.left = [0.34, 0.5, 0.1]; r.k = 12; break;
     case 'dodge': r.pose = K([-0.34, 0.95, 0], [-0.3, 0, -1], 0, 0.5, 0.36, 0); r.k = 26; break;
     case 'hurt': r.pose = HURT; r.k = 26; break;
     case 'stagger': r.pose = STAGGER; r.k = 20; break;
@@ -177,16 +179,28 @@ function target(e, speed) {
 function folkPose(e, L, speed, r) {
   const t = e.t, bent = L.bent || 0, step = Math.min(1, speed) * Math.sin(t * 7) * 0.2; r.k = 9; r.pose = K([-0.29, 0.86, 0.1 + step], [0, -1, 0.15], 0, 0.03 + bent, 0.02 + bent * 0.2, 0); r.left = [0.29, 0.86, 0.1 - step];
   if (L.weapon === 'cane') { r.pose = K([-0.3, 0.92, 0.3], [0, -1, 0.02], 0, 0.06 + bent, 0.04, 0); r.left = [0.24, 0.84, 0.14 - step]; }
-  if (e.job === 'sweep' && speed < 0.3 && !e.talking) { const q = Math.sin(t * 2.3); r.pose = K([-0.12, 1.12, 0.34], [q * 0.4, -0.9, 0.5], q * 0.35, 0.16 + bent, 0.05, 0); r.left = [0.06 + q * 0.06, 0.88, 0.46]; }
+  if (e.st === 'draw') { const q = smooth(t / 0.4); r.pose = K([-0.36, 1 + 0.66 * q, 0.2 - 0.46 * q], [0, 0.8, -0.5], -0.55 * q, -0.14 * q, 0.03, 0); r.left = [0.3, 1.2, 0.36]; r.k = 26; }
+  else if (e.kind === 'snowkid' && e.st === 'rest') { r.pose = K([0.04, 0.96, 0.56], [0, -0.6, 0.8], 0.45 * (1 - smooth(t / 0.45)), 0.36, 0.1, 0); r.left = [0.3, 0.9, 0]; r.k = 40; }
+  else if (e.st === 'sat') { r.pose = K([-0.34, 0.56, 0.12], [0, -1, 0.2], 0, 0.14, 0.5, 0); r.left = [0.34, 0.56, 0.12]; }
+  else if (e.job === 'sweep' && speed < 0.3 && !e.talking) { const q = Math.sin(t * 2.3); r.pose = K([-0.12, 1.12, 0.34], [q * 0.4, -0.9, 0.5], q * 0.35, 0.16 + bent, 0.05, 0); r.left = [0.06 + q * 0.06, 0.88, 0.46]; }
   else if (e.job === 'plant' && !e.talking) { const q = 0.5 + 0.5 * Math.sin(t * 1.6); r.pose = K([-0.14, 0.42 + q * 0.16, 0.56], [0, -1, 0.3], 0, 0.62 + q * 0.2, 0.16, 0); r.left = [0.18, 0.6, 0.44]; }
   else if (e.job === 'smith' && !e.talking) { const q = (t % 1.15) / 1.15, up = q < 0.6 ? smooth(q / 0.6) : 1 - smooth((q - 0.6) / 0.12); r.k = 22; r.pose = K([-0.24, 0.92 + up * 0.7, 0.5 - up * 0.45], [0, 0.35 + up * 0.5, 0.9 - up], 0.1 - up * 0.25, 0.3 - up * 0.3, 0.08, 0); r.left = [0.16, 0.9, 0.5]; }
+  else if (e.job === 'sleep') { r.pose = K([-0.1, 1.2, 0.3], [0, -1, 0.2], 0, 0, 0, 0); r.left = [0.12, 1.16, 0.3]; }
   else if (e.job === 'sit') { r.pose = K([-0.24, 0.62, 0.3], [0, -1, 0.2], 0, 0.28, 0.46, 0); r.left = [0.24, 0.62, 0.3]; }
   else if (e.talking) { const q = Math.sin(t * 2.6), v = Math.sin(t * 1.7 + 1); r.pose = K([-0.24, 1.08 + q * 0.09, 0.34], [0, 0.4, 0.9], v * 0.1, 0.05 + bent, 0.02, 0); r.left = [0.26, 0.98 + v * 0.07, 0.26]; if (L.weapon === 'cane' || L.weapon === 'broom') { r.pose = K([-0.3, 0.95, 0.3], [0, -1, 0.02], v * 0.08, 0.06 + bent, 0.04, 0); } }
 }
 
 const skin = [0.86, 0.68, 0.56], tan = [0.74, 0.55, 0.42], black = [0.13, 0.11, 0.13], gray = [0.72, 0.72, 0.74];
 const folk = (top, skirt, trim, hat, more) => ({ folk: true, top, skirt, trim, hat, skin, hair: black, weapon: 'none', blade: [0.8, 0.8, 0.85], trail: [1, 1, 1], ...more });
+/** Шубы семерых: такие они и на Старом Годе, и на снегу, и дома. */
+export const COATS = { shino: [0.78, 0.44, 0.66], kyubei: [0.8, 0.36, 0.16], shinta: [0.3, 0.56, 0.86], ryuhei: [0.95, 0.68, 0.26], yasuti: [0.26, 0.56, 0.34], toku: [0.95, 0.9, 0.8], yohei: [0.56, 0.16, 0.2] };
+const tone = (c, k) => c.map((v) => v * k);
+/** Одеяла тех, кто спит: в цвет постели, на которой лежат (indoor.js). */
+const QUILT = { miyu: [0.74, 0.16, 0.14], genba: [0.74, 0.16, 0.14], other: [0.2, 0.3, 0.58] };
 const LOOKS = {
+  // дети и гости домов: их видно, когда зажгли фонарь (homes.js)
+  boyA: folk([0.86, 0.4, 0.2], [0.4, 0.26, 0.22], [0.95, 0.9, 0.7], 'knot', { slim: 0.9, scale: 0.62 }), boyB: folk([0.26, 0.5, 0.74], [0.2, 0.3, 0.46], [0.95, 0.9, 0.7], 'knot', { slim: 0.88, scale: 0.55 }), girlA: folk([0.6, 0.74, 0.36], [0.42, 0.54, 0.28], [0.95, 0.5, 0.4], 'tails', { robe: true, slim: 0.86, scale: 0.6 }),
+  tatsuo: folk([0.24, 0.42, 0.5], [0.22, 0.28, 0.34], [0.86, 0.8, 0.6], 'band', { skin: tan, wide: 1.12 }), seji: folk([0.2, 0.27, 0.5], [0.3, 0.29, 0.36], [0.85, 0.65, 0.25], 'knot', { wide: 1.1, pads: true }), patron: folk([0.5, 0.42, 0.3], [0.32, 0.28, 0.24], [0.8, 0.5, 0.3], 'knot', { skin: tan, wide: 1.1 }), patronB: folk([0.34, 0.44, 0.36], [0.26, 0.3, 0.28], [0.8, 0.76, 0.6], 'bald', { hair: gray }),
   gen: folk([0.34, 0.32, 0.3], [0.26, 0.25, 0.26], [0.6, 0.55, 0.42], 'bald', { hair: gray, bent: 0.22, weapon: 'cane', slim: 0.92 }), old: folk([0.4, 0.38, 0.34], [0.32, 0.3, 0.28], [0.7, 0.66, 0.56], 'wrap', { bent: 0.26, weapon: 'broom', slim: 0.9 }),
   saburo: folk([0.18, 0.36, 0.5], [0.24, 0.26, 0.34], [0.86, 0.68, 0.3], 'knot', { wide: 1.2 }), man: folk([0.3, 0.4, 0.26], [0.24, 0.24, 0.22], [0.6, 0.5, 0.34], 'knot', { skin: tan }), shinji: folk([0.24, 0.2, 0.3], [0.2, 0.17, 0.24], [0.6, 0.2, 0.24], 'knot', { slim: 0.9 }),
   tetsu: folk([0.42, 0.3, 0.22], [0.22, 0.2, 0.22], [0.9, 0.88, 0.8], 'band', { wide: 1.3, bare: true, skin: tan, weapon: 'hammer', hair: gray }), goro: folk([0.5, 0.42, 0.26], [0.34, 0.3, 0.2], [0.62, 0.5, 0.3], 'straw', { skin: tan, weapon: 'hoe' }), roku: folk([0.24, 0.4, 0.42], [0.3, 0.3, 0.28], [0.6, 0.55, 0.4], 'wide', { skin: tan, hair: gray, bent: 0.14, weapon: 'oar' }),
@@ -236,6 +250,15 @@ const LOOKS = {
   pilgrim: folk([0.92, 0.9, 0.84], [0.8, 0.78, 0.72], [0.5, 0.2, 0.18], 'wide', { robe: true, weapon: 'cane' }), wounded: folk([0.36, 0.3, 0.28], [0.26, 0.22, 0.22], [0.92, 0.9, 0.86], 'band', { skin: [0.86, 0.72, 0.64] }), toll: folk([0.5, 0.3, 0.14], [0.24, 0.2, 0.18], [0.86, 0.66, 0.2], 'band', { wide: 1.28, skin: tan }),
   painter: folk([0.3, 0.42, 0.66], [0.2, 0.26, 0.4], [0.96, 0.96, 0.98], 'long', { robe: true, slim: 0.9 }), noshade: folk([0.66, 0.7, 0.78], [0.5, 0.54, 0.64], [0.9, 0.95, 1], 'wide', { slim: 0.88, skin: [0.8, 0.86, 0.92] }), dreams: folk([0.5, 0.36, 0.78], [0.3, 0.24, 0.52], [1, 0.9, 0.6], 'wrap', { robe: true, wide: 1.14 }),
   waiter: folk([0.9, 0.86, 0.76], [0.6, 0.56, 0.5], [0.4, 0.5, 0.7], 'bald', { bent: 0.2, slim: 0.9, hair: [0.96, 0.96, 0.98] }),
+  // «Лишняя чашка»: Мисока одета тепло, а люди в масках — в соломе
+  toshi: folk([0.86, 0.2, 0.16], [0.24, 0.26, 0.36], [0.98, 0.94, 0.86], 'scarf', { cloth: [0.96, 0.96, 1], slim: 0.94 }), sudzu: folk([0.98, 0.84, 0.5], [0.8, 0.36, 0.3], [0.98, 0.3, 0.26], 'tails', { robe: true, slim: 0.9, scale: 0.6 }),
+  zenpati: folk([0.32, 0.3, 0.44], [0.22, 0.2, 0.3], [0.95, 0.76, 0.34], 'wide', { slim: 0.9 }), monjiro: folk([0.62, 0.56, 0.42], [0.4, 0.36, 0.3], [0.9, 0.86, 0.7], 'band', { slim: 0.86, scale: 0.9 }), megen: folk([0.9, 0.9, 0.94], [0.36, 0.34, 0.46], [0.62, 0.36, 0.6], 'scarf', { robe: true, cloth: [0.96, 0.96, 1], bent: 0.12, slim: 0.94 }),
+  densi: folk([0.28, 0.32, 0.46], [0.2, 0.22, 0.32], [0.94, 0.8, 0.44], 'bun', { robe: true, hair: gray, wide: 1.08 }), kima: folk([0.94, 0.88, 0.78], [0.72, 0.4, 0.28], [0.9, 0.34, 0.24], 'scarf', { robe: true, wide: 1.2, cloth: [0.92, 0.34, 0.26] }), tokuzo: folk([0.46, 0.36, 0.24], [0.28, 0.24, 0.22], [0.9, 0.84, 0.66], 'band', { wide: 1.2, skin: tan }),
+  tise: folk([0.24, 0.22, 0.3], [0.17, 0.16, 0.23], [0.86, 0.84, 0.94], 'bun', { robe: true, slim: 0.9 }), kama: folk([0.56, 0.24, 0.2], [0.28, 0.24, 0.26], [0.92, 0.84, 0.6], 'knot', { wide: 1.24, skin: tan }), tomezo: folk([0.26, 0.42, 0.56], [0.22, 0.24, 0.32], [0.92, 0.84, 0.6], 'knot', { slim: 0.94, skin: tan }),
+  sawa: folk([0.44, 0.6, 0.54], [0.3, 0.42, 0.4], [0.98, 0.9, 0.76], 'bun', { robe: true }), momo: folk([1, 0.7, 0.76], [0.86, 0.46, 0.54], [1, 0.95, 0.86], 'tails', { robe: true, slim: 0.86, scale: 0.56 }),
+  shino: folk(COATS.shino, tone(COATS.shino, 0.7), [0.9, 0.92, 1], 'bun', { robe: true, hair: gray, slim: 0.94 }), kyubei: folk(COATS.kyubei, tone(COATS.kyubei, 0.6), [0.95, 0.9, 0.8], 'bald', { hair: gray, bent: 0.1, wide: 1.16, skin: tan }), shinta: folk(COATS.shinta, tone(COATS.shinta, 0.6), [0.95, 0.92, 0.84], 'knot', { slim: 0.88, scale: 0.76 }), ryuhei: folk(COATS.ryuhei, tone(COATS.ryuhei, 0.6), [0.95, 0.92, 0.84], 'knot', { slim: 0.96 }),
+  yasuti: folk(COATS.yasuti, tone(COATS.yasuti, 0.6), [0.92, 0.84, 0.6], 'knot', { wide: 1.08, skin: tan }), toku: folk(COATS.toku, tone(COATS.toku, 0.72), [0.92, 0.4, 0.36], 'scarf', { robe: true, slim: 0.9, cloth: [0.92, 0.42, 0.36] }), yohei: folk(COATS.yohei, tone(COATS.yohei, 0.66), [0.86, 0.72, 0.44], 'knot', { wide: 1.22, skin: tan }),
+  ...Object.fromEntries([[0.86, 0.2, 0.16], [0.2, 0.42, 0.72], [0.92, 0.6, 0.2], [0.3, 0.56, 0.36], [0.62, 0.3, 0.62], [0.9, 0.86, 0.8], [0.95, 0.95, 1]].map((c, i) => ['maskman' + i, folk([0.62, 0.52, 0.3], [0.52, 0.43, 0.25], [0.8, 0.7, 0.44], 'demon', { robe: true, wide: 1 + ((i * 3) % 5) * 0.07, cloth: c, pads: true })])),
   luna: { hero: true, trail: [0.6, 0.7, 1.2] }, aurora: { hero: true, trail: [0.95, 0.45, 1.2], from: 0.9, len: 1.75 },
   reya: { hero: true, trail: [0.15, 0.9, 1.3], from: 0.15, len: 0.95 }, yaomi: { hero: true, trail: [1.25, 0.3, 0.45] },
   swordsman: { top: [0.2, 0.27, 0.5], trim: [0.55, 0.5, 0.42], skirt: [0.3, 0.29, 0.36], skin: [0.76, 0.58, 0.46], blade: [0.9, 0.8, 0.72], trail: [1.1, 0.35, 0.2], hat: 'straw', len: 1.12 },
@@ -251,15 +274,17 @@ const LOOKS = {
   ao: { top: [0.34, 0.5, 0.74], trim: [0.86, 0.96, 1], skirt: [0.2, 0.28, 0.46], skin: [0.94, 0.92, 0.94], blade: [0.6, 0.9, 1], trail: [0.4, 0.9, 1.5], hat: 'long', hair: [0.88, 0.94, 1], weapon: 'fan', len: 0.62, slim: 0.86, robe: true },
   kage: { top: [0.05, 0.045, 0.08], trim: [1, 0.7, 0.26], skirt: [0.045, 0.04, 0.07], skin: [0.07, 0.06, 0.1], blade: [1, 0.86, 0.5], trail: [1.5, 1, 0.4], hat: 'knot', hair: [0.05, 0.04, 0.07], len: 1.4, wide: 1.06, robe: true },
   hagu: { top: [0.92, 0.86, 0.72], trim: [0.96, 0.7, 0.24], skirt: [0.48, 0.4, 0.32], skin: [0.8, 0.6, 0.46], blade: [1, 0.95, 0.8], trail: [1.5, 1.2, 0.5], hat: 'kabuto', weapon: 'pole', len: 1.6, wide: 1.14, pads: true, cape: [0.86, 0.5, 0.14] },
+  year: { top: [0.34, 0.32, 0.42], trim: [0.86, 0.9, 1], skirt: [0.26, 0.25, 0.34], skin: [0.06, 0.07, 0.12], blade: [0.76, 0.86, 1], trail: [0.7, 0.9, 1.5], hat: 'none', weapon: 'club', len: 1.2, wide: 1.4, robe: true },   // Старый Год: семь шуб, а под ними никого
   shogun: { top: [0.14, 0.12, 0.2], trim: [0.85, 0.64, 0.22], skirt: [0.2, 0.1, 0.16], skin: [0.62, 0.56, 0.62], blade: [0.75, 0.6, 1], trail: [0.75, 0.35, 1.5], hat: 'crown', len: 1.45, wide: 1.2, pads: true, cape: [0.5, 0.05, 0.12] },
 };
 
+LOOKS.snowkid = LOOKS.boyA;   // ребятня в снежках: у каждого свой облик — e.as
 LOOKS.aoyaSees = { ...LOOKS.aoya, shut: false };   // хозяин двора открыл глаза
 
-// В чужих краях обычные враги другого цвета: на постоялом дворе — бумажные тени, на острове — стража в солнечном
-const SKIN = { inn: [0.62, 0.8, 1], noon: [1, 0.84, 0.5] }, skins = new Map();
+// В чужих краях обычные враги другого цвета: на постоялом дворе — бумажные тени, на острове — стража в солнечном, под Мисокой — в инее
+const SKIN = { inn: [0.62, 0.8, 1], noon: [1, 0.84, 0.5], misoka: [0.8, 0.88, 1] }, skins = new Map();
 function lookOf(e) {
-  const L = LOOKS[e.kind], to = SKIN[e.skin]; if (!to) return L; const k = e.kind + e.skin; let n = skins.get(k); if (n) return n;
+  const L = LOOKS[e.as || e.kind], to = SKIN[e.skin]; if (!to) return L; const k = (e.as || e.kind) + e.skin; let n = skins.get(k); if (n) return n;
   n = { ...L }; for (const p of ['top', 'trim', 'skirt', 'skin', 'blade']) n[p] = L[p].map((v, i) => lerp(v, to[i], p === 'skin' ? 0.3 : p === 'skirt' ? 0.35 : 0.55)); n.trail = to.map((v) => v * 1.3); skins.set(k, n); return n;
 }
 
@@ -316,13 +341,15 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   const p = vis.pose, idle = 1 - vis.move, breath = Math.sin(time * 2.2 + e.id) * 0.015;
   const sink = e.st === 'dead' && !L.hero ? Math.max(0, e.t - 1.5) * 0.7 : 0;
   const rise = e.st === 'spawn' ? (1 - smooth(e.t / 0.5)) * -1.9 : 0;
-  const R = root(x, 0.2 * vis.fall - sink + rise + airOf(e) + (show ? dropOf(show, vis.showT) : 0), z, f + vis.spin, -vis.fall * 1.45);
+  let R = root(x, 0.2 * vis.fall - sink + rise + airOf(e) + (show ? dropOf(show, vis.showT) : 0), z, f + vis.spin, -vis.fall * 1.45);
+  const lie = e.job === 'sleep', small = L.scale || 1; if (lie) R = frame(R, [0, 0.32 + 0.1 * small, 1.68 * small - 0.8], [0, 0, -1], [0, 1, 0]);   // спит на спине: голова на подушке, ноги к двери
 
   // ноги шагают по направлению движения относительно взгляда
   const da = angDiff(f, Math.atan2(e.vx, e.vz)), sx = Math.sin(da), sz = Math.cos(da);
   const stride = Math.min(0.46, 0.14 + speed * 0.055) * vis.move, bob = (0.5 + 0.5 * Math.cos(vis.phase * 2)) * 0.05 * vis.move, sway = (Math.cos(vis.phase) * 0.028 * vis.move + Math.sin(time * 0.95 + e.id) * 0.016 * (1 - vis.move)) * (L.hero ? 1 : 0.5);
   const hips = [sway, (e.show ? 0.965 : 0.94) - p.dy + bob + breath * 0.4, 0], fly = smooth(airOf(e) / 0.7);
   const foot = (side) => {
+    if (lie) return [side * 0.11, 0.07, 0];
     const ph = vis.phase + (side > 0 ? Math.PI : 0), s = Math.sin(ph) * stride, lift = smooth(Math.max(0, Math.cos(ph))) * (0.1 + speed * 0.02) * vis.move;
     const deep = (1 + p.dy * 1.6) * (lerp(e.kind === 'aurora' ? 0.6 : 1, 0.35, fly));
     return [side * (0.13 + 0.03 * idle * deep) + sx * s, (L.hero ? 0.032 : 0.07) + lift, (side < 0 ? 0.2 : -0.24) * idle * deep + sz * s];
@@ -342,17 +369,25 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   const chest = add(hips, [0, 0.5 * Math.cos(p.ln) + breath, 0.5 * Math.sin(p.ln)]), ct = Math.cos(p.tw), st = Math.sin(p.tw);
   const turn = (v) => [v[0] * ct + v[2] * st, v[1], -v[0] * st + v[2] * ct];
   bone(batch, R, 'tap', chest, sub(hips, [0, 0.04, 0]), 0.46 * fat, 0.32 * fat, L.bare ? L.skin : L.top); bone(batch, R, 'cyl', add(hips, [0, 0.02, 0]), add(hips, [0, 0.16, 0.02]), 0.36 * fat, 0.3 * fat, L.trim);
-  if (L.robe) for (let i = 0; i < 6; i++) {   // полы кимоно расходятся на шаге и в развороте
+  if (lie) {   // одеяло поднимается и опускается: дышит
+    const c = QUILT[e.kind] || QUILT.other, up = 0.66 + 0.05 * Math.sin(time * 1.5 + e.id); bone(batch, R, 'cyl', [0, -0.02, 0.06], [0, 1.2, 0.06], 1.0 * fat, up, c, 0.12); ball(batch, R, [0, 0, 0.08], fat, 0.4, up, c, 0.12); bone(batch, R, 'cyl', [0, 1.1, 0.06], [0, 1.26, 0.06], 1.02 * fat, up, [0.92, 0.92, 0.96], 0.14);
+    if (e.kind === 'genba') bone(batch, R, 'box', [-0.15, 0.6, 0.29], [0.15, 0.62, 0.29], 0.26, 0.02, [0.95, 0.86, 0.66], 0.4);   // записка «не будить»
+  }
+  if (L.robe && !lie) for (let i = 0; i < 6; i++) {   // полы кимоно расходятся на шаге и в развороте
     const q = i * TAU / 6 + 0.5, w = 0.2 + 0.05 * Math.sin(time * 3 + i) + Math.min(0.16, speed * 0.025) + (Math.abs(vis.sp.spinV) > 5 ? 0.3 : 0), s = Math.sin(q), c = Math.cos(q);
     bone(batch, R, 'tap', add(hips, [s * (0.1 + w), -0.56 + w * 0.3, c * (0.08 + w) - Math.min(0.2, speed * 0.03)]), add(hips, [s * 0.12, 0.06, c * 0.1]), 0.3, 0.12, i % 2 ? L.skirt : mix3(L.skirt, L.top, 0.35), 0.05, [s, 0, c]);
   }
   if (L.pads) for (const side of [-1, 1]) bone(batch, R, 'tap', add(chest, turn([side * 0.36 * fat, -0.2, 0])), add(chest, turn([side * 0.2 * fat, 0.07, 0])), 0.32, 0.36, L.top, 0.05);
   if (L.pads) bone(batch, R, 'box', add(chest, turn([0, -0.26, 0.15 * fat])), add(chest, turn([0, 0, 0.16 * fat])), 0.3, 0.06, L.trim, 0.1);
   if (L.cape) { const w = 0.5 + Math.min(0.5, speed * 0.08); for (const s of [-0.16, 0, 0.16]) bone(batch, R, 'box', add(chest, turn([s * 1.3, 0.02, -0.17])), add(hips, turn([s * 2 + 0.05 * Math.sin(time * 3 + s * 9), -0.62, -0.2 - w * 0.6 + 0.06 * Math.sin(time * 4 + s * 7)])), 0.24, 0.04, L.cape, 0.12); }
+  if (e.kind === 'year') {   // шубы одна поверх другой и мешок на спине: в нём шевелятся беды
+    Object.entries(COATS).forEach(([id, c], i) => { if (e.gone?.includes(id)) return; const q = i / 7 * TAU + 0.4, s = Math.sin(q), k = Math.cos(q), w = 0.34 + 0.05 * Math.sin(time * 2.2 + i * 1.7) + Math.min(0.2, speed * 0.03); bone(batch, R, 'tap', add(hips, [s * (0.16 + w), -0.66, k * (0.14 + w)]), add(chest, turn([s * 0.26, 0.1, k * 0.2])), 0.44, 0.14, c, 0.16, [s, 0, k]); ball(batch, R, add(chest, turn([s * 0.3, 0.1, k * 0.24])), 0.3, 0.2, 0.3, [0.92, 0.94, 1], 0.2); });
+    const b = 0.04 * Math.sin(time * 4); ball(batch, R, add(chest, turn([0.1, 0.24 + b, -0.56])), 0.9, 1 + b, 0.8, [0.56, 0.46, 0.34], 0.05); for (let i = 0; i < 4; i++) ball(batch, R, add(chest, turn([0.1 + Math.sin(time * 1.3 + i * 1.6) * 0.32, 0.2 + Math.cos(time * 1.1 + i * 2) * 0.34, -0.86])), 0.26, 0.26, 0.2, [0.4, 0.32, 0.26]); ball(batch, R, add(chest, turn([0.02, 0.76, -0.4])), 0.3, 0.26, 0.3, [0.9, 0.2, 0.18], 0.3);
+  }
   const head = add(chest, [0, 0.24, 0.05 + p.ln * 0.1]), H = (x, y, z) => add(head, turn([x, y, z]));
   bone(batch, R, 'cyl', chest, head, 0.12 * fat, 0.12 * fat, L.skin);
-  ball(batch, R, head, 0.27, 0.31, 0.28, L.hat === 'hood' ? L.top : L.skin, 0.12);
-  headgear(batch, R, L, H, e, time, gold);
+  ball(batch, R, head, lie ? 0.36 : 0.27, lie ? 0.38 : 0.31, lie ? 0.34 : 0.28, L.hat === 'hood' ? L.top : L.skin, lie ? 0.35 : 0.12);
+  headgear(batch, R, L, H, e, time, gold); if (lie && L.hat !== 'bald') { ball(batch, R, add(head, [0, 0.1, -0.05]), 0.66, 0.5, 0.2, L.hair, 0.04); for (const s of [-1, 1]) { ball(batch, R, H(s * 0.1, -0.05, 0.16), 0.08, 0.06, 0.04, [1, 0.5, 0.46], 0.4); ball(batch, R, H(s * 0.075, 0.03, 0.17), 0.09, 0.025, 0.04, [0.06, 0.04, 0.06]); } }   // волосы на подушке, румянец
 
   // руки: правая держит меч, левая — на рукояти или в противоход
   const hand = p.h, blade = p.b, grip = add(hand, mul(blade, L.weapon === 'pole' || e.act === 'spear' ? -0.5 : -0.17));
@@ -409,8 +444,8 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
 }
 /** Шляпы, рога, шлемы и маски: по ним врагов различают издалека. */
 function headgear(batch, R, L, H, e, time, gold) {
-  const straw = e.elite ? [0.95, 0.3, 0.2] : [0.72, 0.58, 0.32], eyes = (c) => { for (const s of [-1, 1]) ball(batch, R, H(s * 0.06, 0.02, 0.125), 0.05, 0.035, 0.04, c, 1); };
-  if (L.folk && L.hat !== 'wrap') { for (const s of [-1, 1]) ball(batch, R, H(s * 0.055, L.shut ? 0.005 : 0.02, 0.13), L.shut ? 0.07 : 0.042, L.shut ? 0.016 : 0.055, 0.03, [0.06, 0.04, 0.06]); if (L.robe) for (const s of [-1, 1]) ball(batch, R, H(s * 0.09, -0.045, 0.11), 0.06, 0.04, 0.04, [1, 0.5, 0.5], 0.3); }
+  const shut = L.shut || e.job === 'sleep', straw = e.elite ? [0.95, 0.3, 0.2] : [0.72, 0.58, 0.32], eyes = (c) => { for (const s of [-1, 1]) ball(batch, R, H(s * 0.06, 0.02, 0.125), 0.05, 0.035, 0.04, c, 1); };
+  if (L.folk && L.hat !== 'wrap') { for (const s of [-1, 1]) ball(batch, R, H(s * 0.055, shut ? 0.005 : 0.02, 0.13), shut ? 0.07 : 0.042, shut ? 0.016 : 0.055, 0.03, [0.06, 0.04, 0.06]); if (L.robe) for (const s of [-1, 1]) ball(batch, R, H(s * 0.09, -0.045, 0.11), 0.06, 0.04, 0.04, [1, 0.5, 0.5], 0.3); }
   const cap = (k = 0) => { ball(batch, R, H(0, 0.05, -0.03), 0.31, 0.31 + k, 0.31, L.hair, 0.06); ball(batch, R, H(0, -0.015, 0.045), 0.23, 0.25, 0.21, L.skin, 0.12); };
   switch (L.hat) {
     case 'bald': for (const s of [-1, 1]) ball(batch, R, H(s * 0.12, -0.01, -0.04), 0.1, 0.18, 0.2, L.hair, 0.1); bone(batch, R, 'cone', H(0, -0.12, 0.1), H(0, -0.36, 0.12), 0.18, 0.1, L.hair, 0.1); break;
@@ -440,6 +475,11 @@ function headgear(batch, R, L, H, e, time, gold) {
     case 'fox': bone(batch, R, 'tap', H(0, -0.5, -0.2), H(0, 0.15, -0.05), 0.42, 0.2, [0.97, 0.93, 0.9]); ball(batch, R, H(0, 0.05, -0.02), 0.31, 0.31, 0.31, [0.97, 0.93, 0.9]); ball(batch, R, H(0, -0.01, 0.05), 0.22, 0.25, 0.22, L.skin, 0.15);
       for (const s of [-1, 1]) { bone(batch, R, 'cone', H(s * 0.09, 0.12, 0), H(s * 0.14, 0.36, 0), 0.13, 0.08, [0.97, 0.93, 0.9]); bone(batch, R, 'cone', H(s * 0.095, 0.14, 0.02), H(s * 0.14, 0.3, 0.02), 0.07, 0.06, [1, 0.45, 0.4], 0.2); } eyes([0.3, 0.9, 1]);
       for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.42 + 0.1 * Math.sin(time * 2 + i), b = [Math.sin(a) * 0.55, 0.95, -0.35], c = [Math.sin(a) * 1.05, 1.35 + 0.35 * Math.cos(a) + 0.06 * Math.sin(time * 2.6 + i), -0.62]; bone(batch, R, 'tap', b, [Math.sin(a) * 0.05, 0.9, -0.1], 0.3, 0.3, [0.95, 0.9, 0.88], 0.1); bone(batch, R, 'cone', b, c, 0.32, 0.32, [1, 0.62, 0.4], 0.25); } break;
+    case 'none': ball(batch, R, H(0, 0.06, -0.06), 0.46, 0.46, 0.44, [0.3, 0.3, 0.4]); ball(batch, R, H(0, 0, 0.05), 0.32, 0.34, 0.3, L.skin); eyes([0.7, 0.9, 1]); break;   // капюшон, а в нём темно
+    case 'demon': {   // маска демона из обхода: рога, клыки, соломенная грива
+      ball(batch, R, H(0, 0.04, -0.05), 0.4, 0.4, 0.38, [0.58, 0.48, 0.28]); bone(batch, R, 'sph', H(0, -0.2, 0.13), H(0, 0.2, 0.13), 0.38, 0.16, L.cloth, 0.3); for (const s of [-1, 1]) { bone(batch, R, 'cone', H(s * 0.1, 0.16, 0.1), H(s * 0.2, 0.42, 0.08), 0.09, 0.09, [1, 0.86, 0.4], 0.4); bone(batch, R, 'cone', H(s * 0.07, -0.08, 0.2), H(s * 0.07, -0.2, 0.22), 0.05, 0.04, [1, 1, 0.95], 0.5); ball(batch, R, H(s * 0.075, 0.05, 0.2), 0.09, 0.07, 0.05, [1, 0.95, 0.6], 0.9); ball(batch, R, H(s * 0.075, 0.05, 0.225), 0.035, 0.04, 0.03, [0.05, 0.04, 0.05]); }
+      bone(batch, R, 'box', H(-0.09, -0.08, 0.2), H(0.09, -0.08, 0.2), 0.05, 0.04, [0.1, 0.04, 0.05]); ball(batch, R, H(0, -0.01, 0.22), 0.08, 0.1, 0.08, tone(L.cloth, 0.8), 0.2); for (let i = 0; i < 6; i++) bone(batch, R, 'tap', H((i - 2.5) * 0.09, -0.34 + 0.02 * Math.sin(time * 3 + i), -0.12), H((i - 2.5) * 0.06, 0.16, -0.08), 0.08, 0.06, [0.7, 0.58, 0.34], 0.06); break;
+    }
     case 'crown': bone(batch, R, 'tap', H(0, 0.02, -0.01), H(0, 0.24, -0.01), 0.42, 0.42, [0.12, 0.1, 0.16]); bone(batch, R, 'tap', H(0, -0.12, -0.05), H(0, 0.1, -0.03), 0.54, 0.46, [0.16, 0.12, 0.2]); ball(batch, R, H(0, -0.03, 0.06), 0.24, 0.24, 0.2, [0.08, 0.07, 0.1]); eyes([0.8, 0.4, 1]);
       for (const s of [-1, 1]) { bone(batch, R, 'tap', H(s * 0.05, 0.14, 0.15), H(s * 0.24, 0.3, 0.13), 0.09, 0.03, gold, 0.5); bone(batch, R, 'cone', H(s * 0.24, 0.3, 0.13), H(s * 0.2, 0.58, 0.1), 0.08, 0.03, gold, 0.5); } ball(batch, R, H(0, 0.2, 0.16), 0.12, 0.12, 0.04, [1, 0.3, 0.2], 0.9); break;
     default: bone(batch, R, 'cone', H(0, 0.05, 0), H(0, 0.27, -0.01), 0.74, 0.74, straw);

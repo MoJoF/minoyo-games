@@ -70,8 +70,8 @@ vec3 land(vec2 p){
   vec3 c;
   if (uTheme >= 28) {   // глубокий снег: надувы от ветра, искры, а по улицам он утоптан
     float v = p.y*.8 + sin(p.x*.31)*.9 + ns(p*.17)*4., w = abs(fract(v/3.4)-.5)*2., soft = ns(p*.11+9.), sp = dots(p,1.4,.1); vec2 q = floor(p*1.4); float glint = sp*pow(.5+.5*sin(uTime*(1.1+2.*h2(q+5.))+h2(q)*6.283),6.);
-    vec3 up = uGrass*(.26 + .2*soft + .2*n + .16*smoothstep(.35,1.,w)) + vec3(.9,.95,1.)*(.95*glint + .16*sp), worn = uTrail*(.2 + .14*n + .3*smoothstep(.45,.8,ns(p*3.1)*.6+ns(p*9.)*.4));
-    return snow(p, mix(up, worn, smoothstep(-.25,.3,m.r)) + uGrass*.34*(1.-smoothstep(.0,.35,abs(m.r+.2)))*step(m.r,.2) + uBloom*.05*smoothstep(.1,1.4,m.a), 1.-.55*smoothstep(-.2,.3,m.r));
+    vec3 up = uGrass*(.43 + .24*soft + .2*n + .18*smoothstep(.35,1.,w)) + vec3(.9,.95,1.)*(.95*glint + .16*sp), worn = uTrail*(.5 + .16*n + .3*smoothstep(.45,.8,ns(p*3.1)*.6+ns(p*9.)*.4));
+    return snow(p, mix(up, worn, smoothstep(-.25,.3,m.r)) + uGrass*.34*(1.-smoothstep(.0,.35,abs(m.r+.2)))*step(m.r,.2) + uBloom*.05*smoothstep(.1,1.4,m.a), 1.-.2*smoothstep(-.2,.3,m.r));
   }
   if (m.r > 0.) c = uTrail*(.12 + .2*n + .5*smoothstep(.25,.8,ns(p*7.3)*.5+ns(p*19.)*.5) + .4*dots(p,2.3,.09) + .4*dots(p+4.,1.1,.05) + .85*ln(m.r-.06,px)*step(.38,h2(floor(p*1.5))));
   else if (m.b > 0. && uTheme == 16) {   // циновки: полосы вразбежку и тёмная кайма

@@ -10,7 +10,7 @@ import { LAST, placeOf, lineOf } from './run.js';
 import { createNet } from './net.js';
 import { createHost, createGuest } from './coop.js';
 import { SEAT } from './menu.js';
-import { drawFighter, airOf } from './models.js';
+import { COATS, drawFighter, airOf } from './models.js';
 import { newStory, joinStory, saveOf, readSave, leadOf, bearer, pal, bring, seen as inSight, shown, HEAT, burns, talkOf, galeOf, rayOf, tale, MATES } from './story.js';
 import { PLACES, LAND, keepSurvey } from './places.js';
 import { order } from './forge.js';
@@ -35,7 +35,7 @@ const TILT = [0.3, 1.4];   // наклон камеры в радианах: с�
 const NOON = 1.7;   // полдень на острове ярче утра дома: выше единицы светлеет и земля
 const CHAT = [0.42, 8.5], OVER = [0.28, 9.6], NEAR = 0.1, FAR = 0.96;   // OVER — собеседник далеко, смотрим из-за плеча; NEAR и FAR — куда, когда говорит героиня и когда он
 // Свечение снарядов: цвет, размер, сила
-const SHINE = { fire: [[1, 0.5, 0.14], 1.7, 0.85], wisp: [[0.4, 0.75, 1], 1.5, 0.7], thunder: [[0.6, 0.75, 1], 2, 0.7], dark: [[0.6, 0.3, 1], 1.8, 0.5], petal: [[1, 0.4, 0.55], 1.6, 0.4], wind: [[1, 0.8, 0.4], 1.6, 0.35], arrow: [[1, 0.55, 0.3], 0.7, 0.35], shot: [[0.6, 0.75, 1], 0.8, 0.4] };
+const SHINE = { snow: [[0.7, 0.82, 1], 0.6, 0.16], fire: [[1, 0.5, 0.14], 1.7, 0.85], wisp: [[0.4, 0.75, 1], 1.5, 0.7], thunder: [[0.6, 0.75, 1], 2, 0.7], dark: [[0.6, 0.3, 1], 1.8, 0.5], petal: [[1, 0.4, 0.55], 1.6, 0.4], wind: [[1, 0.8, 0.4], 1.6, 0.35], arrow: [[1, 0.55, 0.3], 0.7, 0.35], shot: [[0.6, 0.75, 1], 0.8, 0.4] };
 const FOV = 0.55, DETAIL = [['big', 1.4], ['middle', 1], ['small', 0.75]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя и во сколько раз символы крупнее средних
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
@@ -88,7 +88,7 @@ function start() {
   }
   /** Следы на снегу. Нетронутый он, только когда пришли сюда заново; готовые дорожки места — P.tracks. */
   const tracks = createTracks(), snowy = () => !!built?.place && (built.P.ground >= 28 || built.P.ground === 11 || built.P.ground === 12);
-  function fallSnow(room) { if (tracks.place === room.place) return; tracks.reset(room.place, room.land.span); for (const [k, ...pts] of room.P.tracks || []) tracks.trail(k, pts); R.setTrace(tracks.map, TRACK, [0, 0, TRACK, TRACK]); tracks.flush(() => {}); }
+  function fallSnow(room) { if (tracks.place === room.place) return; tracks.reset(room.place, room.land.span); const list = room.P.tracks || []; for (const [k, ...pts] of typeof list === 'function' ? list(g.world.tale) : list) tracks.trail(k, pts); R.setTrace(tracks.map, TRACK, [0, 0, TRACK, TRACK]); tracks.flush(() => {}); }
   /** Борозды: рывок, падение и то, что ноги загребают между шагами. */
   function scuff(e, v) {
     const [x, z, st] = v.mark || [e.rx, e.rz, e.st], d = Math.hypot(e.rx - x, e.rz - z); if (d < 0.12 && st === e.st) return; v.mark = [e.rx, e.rz, e.st]; if (e.hid || e.airy || d > 2.5) return;
@@ -149,7 +149,7 @@ function start() {
       case 'save': keep(); break;
       case 'item': toast(e.id === 'mon' ? NEWS.coins(e.n) : NEWS.item(ITEMS[e.id], e.n), e.id === 'mon' ? GOLD : INK); break;
       case 'spot': toast(NEWS.found, [150, 210, 255]); break;
-      case 'quest': { const q = QUESTS[e.id]; if (e.what === 'new') toast(NEWS[q.saga && q.main ? 'saga' : q.main ? 'main' : 'side'](q.name), GOLD); else if (e.what === 'done') toast(NEWS.done(q.name), [150, 235, 140]); if (e.what === 'done') g.track = null; else if (e.what !== 'new' || q.saga === PLACES[w.tale.place].area) g.track = e.id; break; }   // задание из чужих краёв не заслоняет здешнее
+      case 'quest': { const q = QUESTS[e.id], from = q.saga ? TEXT.journal.dlc(TEXT.journal.sagas[q.saga]) : ''; if (e.what === 'new') toast(NEWS[q.saga && q.main ? 'saga' : q.main ? 'main' : 'side'](q.name), GOLD, from); else if (e.what === 'done') toast(NEWS.done(q.name), [150, 235, 140], from); if (e.what === 'done') g.track = null; else if (e.what !== 'new' || q.saga === PLACES[w.tale.place].area) g.track = e.id; break; }   // задание из чужих краёв не заслоняет здешнее
       case 'gift': { const b = BOONS[e.id]; toast(b.hero && b.hero !== 'yaomi' ? NEWS.boonOf(b.name, HEROES[b.hero].name) : NEWS.boon(b.name), [255, 190, 90], b.tale || b.text); break; }
       case 'join': toast(NEWS.join(HEROES[e.kind].name), HEROES[e.kind].color, () => NEWS.swap[deviceOf(g, g.world.lead)]); break;
       case 'jingle': toast(NEWS.jingle, [255, 150, 190]); for (const k of [1, 2]) ring(e.x, e.z, 3 * k, [1, 0.5, 0.7], 0.5 + k * 0.2, 40); cam.shake = 0.2; break;
@@ -168,6 +168,8 @@ function start() {
       case 'turn': burst(e.x, 1.2, e.z, 16, [1, 0.85, 0.5], 2.2, 0.6, 0.07, 2); ring(e.x, e.z, 1.4, [1, 0.8, 0.5], 0.4, 24); break;
       case 'scorch': toast(NEWS.scorch, [255, 200, 110]); burst(e.x, 1.4, e.z, 26, [1, 0.8, 0.35], 3, 0.7, 0.09, -1); cam.shake = 0.15; break;
       case 'bell': for (const k of [1, 2, 3]) ring(e.x, e.z, 5 * k, [0.7, 0.8, 1], 0.7 + k * 0.35, 40 + k * 20); cam.shake = 0.25; break;
+      case 'trail': if (snowy()) tracks.trail(e.kind, e.pts); break;
+      case 'call': ring(e.x, e.z, 4.5, COATS[e.id], 0.9, 60); burst(e.x, 1.6, e.z, 70, COATS[e.id], 6, 1.2, 0.14, 1); glow(e.x, e.z, [1, 0.9, 0.7], 1); flash.splice(0, 4, 0.9, 0.95, 1, 0.45); cam.shake = 0.3; break;
       case 'lit': g.dawn = [e.x, e.z, 0.5]; flash.splice(0, 4, 1, 0.75, 0.35, 0.9); burst(e.x, 3.6, e.z, 90, [1, 0.75, 0.35], 9, 1.8, 0.13, 2); glow(e.x, e.z, [1, 0.7, 0.3], 1.6); cam.shake = 0.4; toast(NEWS.lit(PLACES[e.id].name), GOLD); break;
       default:
     }
@@ -311,7 +313,11 @@ function start() {
       case 'dodge': { const h = g.mode === 'play' && built && g.world.ents.find((o) => o.player === e.by); if (h && h.rx !== undefined) footfall(h, true, 1); } burst(e.x, 0.15, e.z, 7, [0.45, 0.45, 0.52], 2.5, 0.5, 0.12, 1); break;
       case 'iai': burst(e.x, 1, e.z, 14, [0.6, 0.85, 1], 5, 0.4, 0.07, 2); cam.shake = 0.16; break;
       case 'finale': { const c = TINT[e.kind]; for (let i = 0; i < 3; i++) burst(e.x, 0.6 + i, e.z, 50, i ? c : [1, 0.95, 0.95], 13, 1.5, 0.12, 2); ring(e.x, e.z, 9, c, 0.9, 90); ring(e.x, e.z, 5, [1, 1, 1], 0.6, 60); glow(e.x, e.z, c, 1.2); cam.shake = 0.7; break; }
-      case 'shot': burst(e.x, 1.25, e.z, 3, [0.7, 0.8, 1], 2.5, 0.2, 0.05, 1); break;
+      case 'splat': burst(e.x, 0.9, e.z, 14, [0.86, 0.93, 1], 3.2, 0.45, 0.09, 6); if (snowy()) tracks.dent(e.x, e.z, 0.4, 0.4, 0, 0.6); break;
+      case 'snowhit': burst(e.x, 1.1, e.z, 30, [0.92, 0.96, 1], 4.6, 0.6, 0.11, 6); if (e.hero) cam.shake = 0.12; break;
+      case 'snowback': number(e, POP.back, [150, 210, 255]); burst(e.x, 1.2, e.z, 12, [0.8, 0.9, 1], 5, 0.35, 0.07, 4); break;
+      case 'snowout': number(e, POP.out, e.hero ? [255, 150, 90] : [255, 225, 130]); burst(e.x, 0.4, e.z, 26, [0.9, 0.95, 1], 3.4, 0.8, 0.12, 5); if (snowy()) tracks.dent(e.x, e.z, 0.9, 0.9, 0, 0.85); break;
+      case 'shot': if (e.kind !== 'snow') burst(e.x, 1.25, e.z, 3, [0.7, 0.8, 1], 2.5, 0.2, 0.05, 1); break;
       case 'chip': burst(e.x, 1.1, e.z, 4, SPARK, 3, 0.25, 0.05); break;
       case 'smoke': burst(e.x, 0.9, e.z, 46, [0.5, 0.45, 0.6], 4.5, 1, 0.2, -0.6); break;
       case 'lash': if (e.len) bolts.push({ a: [e.x, 1.1, e.z], b: [e.x + Math.sin(e.f) * e.len, 1.1, e.z + Math.cos(e.f) * e.len], age: -0.1, chain: true }); cam.shake = Math.max(cam.shake, 0.2); break;
@@ -331,7 +337,7 @@ function start() {
       default:
     }
   }
-  const petals = Array.from({ length: 230 }, () => ({ x: rnd(-14, 14), y: rnd(0, 7), z: rnd(-14, 14), s: rnd(0, 6.28) }));
+  const petals = Array.from({ length: 300 }, () => ({ x: rnd(-14, 14), y: rnd(0, 7), z: rnd(-14, 14), s: rnd(0, 6.28) }));
 
   // ---------------------------------------------------------------- камера
   /** Сколько деталей построек и деревьев стоит между точками p и q. Смотрим на то, что нарисовано: крыша ворот ходить не мешает, а кадр закрывает. */
@@ -368,7 +374,8 @@ function start() {
     const alone = tale && talk && !mate && g.world.scene !== 'wake';   // осматривает предмет или думает вслух: камера остаётся, где стояла, и лишь немного приближается
     if (talk) { near = alone ? 0.4 : 1; if (boss) heroes = [boss]; } cam.near = lerp(cam.near || 0, near, 1 - Math.exp(-4 * dt)); cam.face = lerp(cam.face || 0, talk && !boss && !mate && !alone ? 1 : 0, 1 - Math.exp(-3 * dt));   // говорит героиня — смотрим ей в лицо
     let far = 0; if (g.mine.length > 1) for (const a of heroes) for (const b of heroes) far = Math.max(far, Math.hypot(a.rx - b.rx, a.rz - b.rz)); cam.far = lerp(cam.far || 0, far, 1 - Math.exp(-3 * dt));
-    const foe = !talk && live() && g.world.ents.find((e) => FOES[e.kind]?.boss && e.hp > 0 && !e.sleep), big = foe ? Math.min(14, Math.hypot(foe.rx - heroes[0].rx, foe.rz - heroes[0].rz)) : 0; cam.boss = lerp(cam.boss || 0, big, 1 - Math.exp(-3 * dt));   // босса держим в кадре
+    const rival = !talk && live() && g.world.snow ? g.world.ents.filter((e) => e.kind === 'snowkid') : [], mean = (k) => rival.reduce((s, e) => s + e[k], 0) / rival.length;
+    const foe = rival.length ? { rx: mean('rx'), rz: mean('rz') } : !talk && live() && g.world.ents.find((e) => FOES[e.kind]?.boss && e.hp > 0 && !e.sleep), big = foe ? Math.min(14, Math.hypot(foe.rx - heroes[0].rx, foe.rz - heroes[0].rz)) : 0; cam.boss = lerp(cam.boss || 0, big, 1 - Math.exp(-3 * dt));   // босса держим в кадре
     if (mate) {
       const h = heroes[0], far = gap > 6, id = mate.id + (far ? 'f' : ''); if (cam.pairId !== id) { cam.side = far ? overOf(h, mate) : sideOf(h, mate); cam.lead = FAR; } cam.pairId = id; heroes = [h, mate];
       if (far) { const who = (talk.who || '').toLowerCase(), name = (mate.name || FOES[mate.kind].name).split(',')[0].toLowerCase(); if (who) cam.lead = who === name ? FAR : NEAR; heroes = [{ rx: lerp(h.rx, mate.rx, cam.lead), rz: lerp(h.rz, mate.rz, cam.lead) }]; k *= 0.35; }   // камера плавно едет к той, кто говорит
@@ -381,7 +388,7 @@ function start() {
     } else {
     cam.x = lerp(cam.x, x, k); cam.z = lerp(cam.z, z, k);
     }
-    if (foe && !couch) { cam.x = lerp(cam.x, lerp(x, foe.rx, 0.32), k); cam.z = lerp(cam.z, lerp(z, foe.rz, 0.32), k); }
+    if (foe && !couch) { cam.x = lerp(cam.x, lerp(x, foe.rx, 0.32), k); cam.z = lerp(cam.z, lerp(z, foe.rz, rival.length ? 0.5 : 0.32), k); }
     cam.in = lerp(cam.in || 0, open.length && !foe && heroes.every((h) => homeAt(built, h.rx, h.rz)) ? 1 : 0, 1 - Math.exp(-3.5 * dt));   // под крышей камера ближе
     const roll = g.mode === 'book' ? 0 : Math.abs(input.zoom) < 0.01 ? input.zoom : input.zoom * (1 - Math.exp(-14 * dt)); input.zoom -= roll;   // колесо крутят щелчками, а камера едет плавно
     if (title) cam.yaw += dt * 0.12;
@@ -490,13 +497,22 @@ function start() {
     const n = g.rows.length || 1; if (has('KeyW', 'ArrowUp', 'Pad12')) { g.cur = (g.cur + n - 1) % n; play({ type: 'pick' }); } if (has('KeyS', 'ArrowDown', 'Pad13')) { g.cur = (g.cur + 1) % n; play({ type: 'pick' }); }
     const key = tapped && g.rows.includes(tapped) ? tapped : has(...OK) ? g.rows[g.cur] : null; if (key) { ui.add(key); play({ type: 'pick' }); } return key;
   }
-  /** Забыть нажатия, сделанные в паузе и журнале: иначе кнопка, которой их закрыли, сработает в бою. */
+  /** Строка под мышью становится выбранной. Взялись за стрелки — мышь молчит, пока её снова не сдвинут. */
+  let aimed = false, seenAt = '';
+  function hover(ui) {
+    const m = input.mouse, at = m.x + '|' + m.y, moved = at !== seenAt; seenAt = at; if (input.touch || input.pad || !m.used) { aimed = false; g.over = ''; return; }
+    if (moved || ui.has('Click')) aimed = true; else if (ui.size) aimed = false;
+    const z = aimed && g.taps.findLast((q) => m.x >= q.x && m.x < q.x + q.w && m.y >= q.y && m.y < q.y + q.h), key = g.over = z ? z.key : ''; if (!key) return;
+    const n = +(/\d+$/.exec(key)?.[0] ?? -1), row = g.rows.indexOf(key.replace(/[-+]$/, '')), pick = (o, k, v) => { if (o[k] === v) return; o[k] = v; if (moved) play({ type: 'pick' }); };
+    if (key.startsWith('Ask')) pick(g, 'ask', n); else if (key.startsWith('Boon')) { if (g.mine.length === 1) pick(g.choice, g.mine[0], n); } else if (key.startsWith('Pin:')) pick(g, 'task', key.slice(4)); else if (row >= 0 && g.mode !== 'book') pick(g, 'cur', row);
+  }
   /** Вид курсора: сами рисунки — в style.css. Меняем, только когда он стал другим. */
   let cursor = '';
   function pointer() {
     const m = input.mouse, live = g.mode === 'play' && !g.world.over && g.world.phase === 'fight', to = live && (m.swing || m.mid) ? 'turn' : g.taps.some((z) => m.x >= z.x && m.x < z.x + z.w && m.y >= z.y && m.y < z.y + z.h) ? 'gold' : live ? 'aim' : 'blade';
     if (to !== cursor) canvas.dataset.cursor = cursor = to;
   }
+  /** Забыть нажатия, сделанные в паузе и журнале: иначе кнопка, которой их закрыли, сработает в бою. */
   const drop = () => { input.takeOnce(); for (const p of input.pads.values()) p.once.clear(); };
   function openBook() { g.mode = 'book'; g.scroll = g.rest = input.zoom = input.swipe = 0; g.cur = 0; g.task = null; g.seek = true; drop(); play({ type: 'page' }); }
   function couchKeys(ui) {   // общий стол: у каждого устройства свои нажатия
@@ -511,7 +527,7 @@ function start() {
     if (g.seats.length > 1 && g.seats.every((s) => s.ready)) { if ((g.allT = (g.allT || 0) + 1) > 30) { g.allT = 0; begin(); } } else g.allT = 0;
   }
   function menuKeys() {
-    const ui = input.takeUi(), has = (...k) => k.some((x) => ui.has(x)), split = g.seats.length > 0 || g.mode === 'couch'; let tapped = null; input.split = split;
+    const ui = input.takeUi(), has = (...k) => k.some((x) => ui.has(x)), split = g.seats.length > 0 || g.mode === 'couch'; let tapped = null; input.split = split; hover(ui);
     if (ui.has('Click') && input.tap) for (const z of g.taps) if (input.tap.x >= z.x && input.tap.x < z.x + z.w && input.tap.y >= z.y && input.tap.y < z.y + z.h) { ui.add(z.key); tapped = z.key; }
     if (g.mode === 'title') { if (has('Enter', 'Space', 'Click', 'Pad0', 'Pad9')) { g.mode = 'menu'; g.page = 'home'; g.cur = 0; } return; }
     if (g.mode === 'online') { if (has('Escape', 'Pad1')) toMenu('friends'); return; }
@@ -576,7 +592,7 @@ function start() {
     input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book') bookRoll(g, input, dt); else input.swipes = false; menuKeys(); const ph = g.world.phase; input.playing = g.mode === 'play' && !g.world.over && (ph === 'fight' || ph === 'clear'); g.muted = isMuted(); g.pads = input.pads.size;
     { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(inStory() && h && h.hint && live()); input.war = !!h && threat(g.world, h); input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
     listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
-    if (inStory() && on) musicTick(g.world.phase !== 'fight' ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.place, !!built?.lit); else musicTick(!on || g.world.over || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
+    if (inStory() && on) musicTick(g.world.phase !== 'fight' || g.world.snow ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.f.feastOn && g.world.tale.place === 'estate' ? 'misoka' : g.world.tale.place, !!built?.lit); else musicTick(!on || g.world.over || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
     if (g.noteT > 0 && (g.noteT -= dt) <= 0) g.note = '';
     if (g.mode === 'play' && !document.hidden && dt < 0.09) { slow = dt > 0.026 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 3 && soft < 2) { soft++; slow = 0; resize(); } }   // не тянет — символы крупнее
     const run = (g.mode === 'pause' || g.mode === 'book') && !g.room ? 0 : dt; g.time += run; for (const q of g.toasts) q.t += dt; g.toasts = g.toasts.filter((q) => q.t < 4.2);
@@ -607,6 +623,7 @@ function start() {
       ids.add(e.id); if (!vis.has(e.id)) vis.set(e.id, {});
       if (g.mode === 'select' && e.player !== g.pick) continue;   // на экране выбора видна одна
       if (show && show.solo && e !== lead) continue;   // на крупном плане никто не загораживает героиню
+      for (const [x, z, i] of e.fallen || []) { const c = Object.values(COATS)[i]; putLive('sph', x, 0.14, z, 1.5, 0.34, 1.1, c, 0.2, i); putLive('sph', x + 0.3, 0.26, z + 0.2, 0.7, 0.3, 0.6, c, 0.26, i * 2); putLive('box', x - 0.5, 0.12, z + 0.4, 0.9, 0.16, 0.34, c, 0.2, i + 0.6); }   // упавшие шубы
       if (e.mask) { scarecrow(putLive, e.rx, e.rz, e.rf); continue; }
       const v = vis.get(e.id); { const own = e.st === 'ult' || !show || !show.freeze; drawFighter(b, e, v, e.rx, e.rz, e.rf, own ? run : 0, own ? g.time : still, cast, g.mode === 'select' || !!(show && e === lead)); tread(e, v, isPlayer(e) ? (e.player === g.me && !e.friend ? 1 : 0.6) : 0.5); }
       for (let i = 1; i < v.trail.length && tn < trail.length / 7 - 6; i++) {
@@ -645,7 +662,8 @@ function start() {
     const flares = [], flare = (x, y, z, r, c, k = 0.5) => flares.push([x, y, z, r, c, k]);   // свечение вокруг огней: место, размер, цвет, сила
     for (const s of g.world.shots) {
       const x = lerp(s.px, s.x, a), z = lerp(s.pz, s.z, a), dx = Math.sin(s.f), dz = Math.cos(s.f), big = s.kind === 'blast', hot = SHINE[s.kind] || (big ? SHINE.fire : SHINE.shot); flare(x, 1.2, z, hot[1], hot[0], hot[2]); const q = (k, y = 1.28) => [x + dx * k, y, z + dz * k];
-      if (s.kind === 'arrow') { seg(q(-0.7), q(0.2), 0.05, [0.8, 0.65, 0.4], 0.7); seg(q(0.2), q(0.45), 0.1, s.back ? [0.5, 0.9, 1] : [1, 0.5, 0.3], 1); seg(q(-1.6), q(-0.7), 0.03, s.back ? [0.4, 0.8, 1] : [0.9, 0.3, 0.2], 1); }
+      if (s.kind === 'snow') { cube(x, 1.16, z, 0.24, [0.94, 0.97, 1], 0.5); m[0] = m[5] = m[10] = 0.32; b.push('sph', m, [0.94, 0.97, 1], 0.4); seg(q(-0.9, 1.16), q(-0.2, 1.16), 0.07, s.back ? [0.6, 0.85, 1] : [0.7, 0.78, 0.92], 0.35); }
+      else if (s.kind === 'arrow') { seg(q(-0.7), q(0.2), 0.05, [0.8, 0.65, 0.4], 0.7); seg(q(0.2), q(0.45), 0.1, s.back ? [0.5, 0.9, 1] : [1, 0.5, 0.3], 1); seg(q(-1.6), q(-0.7), 0.03, s.back ? [0.4, 0.8, 1] : [0.9, 0.3, 0.2], 1); }
       else if (s.kind === 'fire' || s.kind === 'wisp') { const p = 0.3 + 0.06 * Math.sin(g.time * 30 + s.id), C = s.kind === 'fire' ? [[1, 0.75, 0.35], [1, 0.4, 0.15], [0.9, 0.2, 0.15]] : [[0.8, 0.95, 1], [0.35, 0.7, 1], [0.25, 0.4, 0.95]]; cube(x, 1.1, z, p, C[0], 1); cube(x - dx * 0.25, 1.15, z - dz * 0.25, p * 0.8, C[1], 1); cube(x - dx * 0.5, 1.2, z - dz * 0.5, p * 0.5, C[2], 1); }
       else if (s.kind === 'thunder') { let p = q(-2.2, 1.9); for (let i = 1; i <= 7; i++) { const n = i === 7 ? q(0.5) : q(-2.2 + i * 0.38, 1.9 - i * 0.09 + rnd(-0.35, 0.35)); if (i < 7) { n[0] += rnd(-0.3, 0.3); n[2] += rnd(-0.3, 0.3); } seg(p, n, 0.13, s.back ? [0.5, 1, 1] : [0.8, 0.85, 1], 1); p = n; } cube(x, 1.28, z, 0.42 + rnd(0, 0.12), [1, 1, 0.85], 1); }
       else if (s.kind === 'dark' || s.kind === 'petal' || s.kind === 'wind') { const c = s.kind === 'dark' ? [0.72, 0.4, 1] : s.kind === 'wind' ? [1, 0.85, 0.45] : [1, 0.45, 0.55]; for (let i = -3; i < 3; i++) { const A = s.f + i * 0.36, B = A + 0.36, r = (s.r || 0.8) * 1.15; seg([x - dx * 0.5 + Math.sin(A) * r, 1.1, z - dz * 0.5 + Math.cos(A) * r], [x - dx * 0.5 + Math.sin(B) * r, 1.1, z - dz * 0.5 + Math.cos(B) * r], 0.16 - Math.abs(i + 0.5) * 0.035, c, 1); } }
@@ -711,7 +729,7 @@ function start() {
       cube(p.x, p.y, p.z, p.size * (1 - p.age / p.life * 0.6), p.c, 0.8);
     }
     const G = inStory() && live() ? galeOf(g.world) : null; g.wind = lerp(g.wind || 0, G ? (G.blow ? 15 : G.warn ? 5 : 0.6) : 0, 1 - Math.exp(-6 * dt)); if (G && G.blow && !g.blew) play({ type: 'gale' }); g.blew = !!(G && G.blow); if (g.wind > 3) for (let i = 0; i < 26; i++) { const s = i * 7.31, x = cam.x + ((s * 3.7) % 30) - 15, z = cam.z + (g.time * (13 + i % 5) + s * 5) % 34 - 17; seg([x, 0.5 + (s % 1.9), z], [x + 0.2, 0.5 + (s % 1.9), z + 0.16 * g.wind], 0.07, [0.8, 0.9, 1], 0.8); }   // порыв: снег летит на юг
-    const flakes = built.P?.snowfall ? Math.round(70 + 160 * built.P.snowfall) : 70; for (let i = 0; i < flakes; i++) { const p = petals[i];
+    const flakes = built.P?.snowfall ? Math.min(petals.length, Math.round(70 + 160 * built.P.snowfall)) : 70; for (let i = 0; i < flakes; i++) { const p = petals[i];
       if (g.wind > 0.1) { p.z += calm * g.wind * (0.8 + (p.s % 1) * 0.5); p.y -= calm * g.wind * 0.03; }
       p.y -= calm * 0.55; p.x += calm * (0.5 + Math.sin(g.time * 1.3 + p.s) * 0.7); p.z += calm * Math.cos(g.time + p.s) * 0.5;
       if (built.place) { for (const k of ['x', 'z']) { if (p[k] < cam[k] - 15) p[k] += 30; else if (p[k] > cam[k] + 15) p[k] -= 30; } if (built.P.flies && p.s > 2) { const on = Math.sin(g.time * 2.2 + p.s * 9); if (on > 0) cube(p.x + Math.sin(g.time * 0.7 + p.s) * 0.6, 0.6 + (p.s % 1) * 1.4 + 0.3 * Math.sin(g.time + p.s * 3), p.z, 0.07 + 0.05 * on, [0.7, 1, 0.45], 1); if (p.y < 0.03) p.y = rnd(4, 7); continue; } }
@@ -734,7 +752,7 @@ function start() {
     if (built.place) lights.sort((p, q) => Math.hypot(p[0] - cam.x, p[2] - cam.z) - Math.hypot(q[0] - cam.x, q[2] - cam.z));
     const near = g.mode === 'select' || !!(show && show.fine), W = g.world, P = built.P, land = built.place ? { span: built.land.span, grass: P.grass, bloom: P.bloom, trail: P.trail, cover: P.cover } : null;
     if (g.dawn && (g.dawn[2] += run * (6 + g.dawn[2] * 0.7)) > 90) g.dawn = null;   // свет расходится от фонаря всё быстрее
-    { const F = inStory() && W.tale.f, A = P && P.area, up = !F || A === 'inn' ? 0 : A === 'noon' && (!F.noon || F.noon === 'keep') ? 1 : ['keeper', 'four'].includes(F.final) ? 1 : 0; morn = clamp(morn + Math.sign(up - morn) * dt * (W.phase === 'story' ? 0.22 : 0.9), 0, 1); if (Math.abs(up - morn) < 0.02) morn = up; }   // солнце поднимается не сразу
+    { const F = inStory() && W.tale.f, A = P && P.area, up = !F || A === 'inn' || A === 'misoka' ? 0 : A === 'noon' && (!F.noon || F.noon === 'keep') ? 1 : ['keeper', 'four'].includes(F.final) ? 1 : 0; morn = clamp(morn + Math.sign(up - morn) * dt * (W.phase === 'story' ? 0.22 : 0.9), 0, 1); if (Math.abs(up - morn) < 0.02) morn = up; }   // солнце поднимается не сразу
     const dawn = !built.place ? null : morn > 0 && !g.dawn ? [cam.x, cam.z, built.lit || morn >= 1 ? 999 : 0] : g.dawn || [cam.x, cam.z, built.lit ? 999 : 0], fog = P && P.mist ? [P.mist[0], P.mist[1], P.mist[2], P.mist[3] * (built.lit ? 0.35 : P.candle && W.ember > 0 ? 0.4 : 1)] : null;
     let veil = 0; if (built.place) { if (W.phase === 'travel') veil = W.phaseT < 0.55 ? W.phaseT / 0.55 : 1 - (W.phaseT - 0.55) / 0.6; else if (W.down > 2) veil = clamp((W.down - 2) / 1.1, 0, 1); else if (W.phase === 'fight' && W.phaseT < 0.4 && W.time < 1) veil = 1 - W.phaseT / 0.4; }
     { const [x, z, yaw] = g.view, was = cam.was || g.view, v = (Math.hypot(x - was[0], z - was[1]) + Math.abs(yaw - was[2]) * 9) / Math.max(dt, 0.004), k = clamp((v - 0.7) / 2.8, 0, 1); cam.was = g.view; cam.rush = lerp(cam.rush || 0, k, 1 - Math.exp(-(k > (cam.rush || 0) ? 14 : 4) * dt)); }   // быстро ли едет камера, 0…1

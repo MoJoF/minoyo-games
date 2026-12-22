@@ -16,14 +16,14 @@ const HOME = ['events', 'crumbs', 'live', 'later'];   // это нужно то�
 export const snapshot = (w, skip = []) => { const o = { ...w }; for (const k of [...HOME, ...skip]) delete o[k]; return JSON.stringify(o, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v)); };
 
 /** Что случилось в истории, гость сам не посчитает: об этом рассказывает хозяин. Удары чужих героинь — те, что с by. */
-const TOLD = new Set(['place', 'item', 'quest', 'gift', 'join', 'note', 'lost', 'back', 'over', 'alarm', 'jingle', 'creak', 'rice', 'lift', 'swap', 'rest', 'kindle', 'turn', 'bell', 'lit', 'shine', 'smoke', 'clear', 'go', 'forge', 'spot', 'coin']);
+const TOLD = new Set(['place', 'item', 'quest', 'gift', 'join', 'note', 'lost', 'back', 'over', 'alarm', 'jingle', 'creak', 'rice', 'lift', 'swap', 'rest', 'kindle', 'turn', 'bell', 'lit', 'shine', 'smoke', 'clear', 'go', 'forge', 'spot', 'coin', 'trail', 'call']);
 
 /** Хозяин: очередь команд каждого гостя, одна команда на шаг. */
 export function createHost() {
   const q = new Map(); let n = 0, news = [], told = '';
   const of = (i) => { if (!q.has(i)) q.set(i, { list: [], last: blank(), ack: 0, quiet: 0 }); return q.get(i); };
   /** История меняется редко: её и жителей шлём, только когда есть что рассказать. */
-  const rare = (w) => { const key = JSON.stringify(w.tale, (k, v) => (['time', 'kills', 'trod', 'rice'].includes(k) ? undefined : v)) + w.folk.map((o) => o.id), same = key === told; told = key; return !same ? [] : n % 60 ? ['tale', 'folk'] : ['tale']; };
+  const rare = (w) => { const key = JSON.stringify(w.tale, (k, v) => (['time', 'kills', 'trod', 'rice'].includes(k) ? undefined : v)) + w.folk.map((o) => o.id), same = key === told; told = key; return !same ? [] : n % 60 ? ['tale', 'folk', 'blocks', 'blockKey'] : ['tale']; };
   return {
     receive(i, d) {
       const p = of(i); if (!Array.isArray(d.c) || !Number.isInteger(d.s)) return;

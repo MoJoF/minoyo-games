@@ -83,12 +83,15 @@ const SFX = {
   impact: () => { tone('sine', 120, 22, 1, 1.1); hiss(3000, 120, 0.5, 0.9, 0.9); for (let i = 0; i < 7; i++) tone('triangle', 1800 + Math.random() * 3000, 1500, 0.06, 0.35, 0.1 + Math.random() * 0.4); },
   roar: () => { for (const f of [62, 71, 93]) tone('sawtooth', f * 1.7, f * 0.8, 0.26, 1); hiss(500, 160, 0.8, 0.7, 1); }, bite: () => { tone('square', 160, 40, 0.4, 0.14); hiss(2400, 200, 0.9, 0.8, 0.16); }, claw: () => { for (let i = 0; i < 4; i++) hiss(1500, 8500, 1.5, 0.45, 0.14, i * 0.018); },
   shot: (e) => {
+    if (e.kind === 'snow') { hiss(600, 1500, 1.2, 0.16, 0.13); return; }
     if (e.kind === 'fire') { hiss(900, 300, 0.9, 0.16, 0.2); return; } if (e.kind === 'arrow') { hiss(3000, 5200, 3, 0.35, 0.14); tone('triangle', 330, 150, 0.16, 0.09); return; } if (e.kind === 'thunder') { SFX.bolt(); return; } if (e.kind === 'dark' || e.kind === 'petal' || e.kind === 'wind') { hiss(700, 4200, 1.4, 0.4, 0.22); return; }
     tone('triangle', e.kind === 'blast' ? 240 : 420, 90, 0.3, 0.1); hiss(2600, 900, 1.4, 0.3, 0.1); },
   whirr: () => { for (let i = 0; i < 6; i++) hiss(500 + i * 90, 1500 + i * 160, 2.5, 0.12 + i * 0.03, 0.13, i * 0.13 - i * i * 0.006); for (let i = 0; i < 4; i++) tone('triangle', 3100 + i * 260, 3000, 0.04, 0.12, i * 0.16); },
   lash: () => { hiss(1500, 7500, 3, 0.4, 0.14); for (let i = 0; i < 4; i++) tone('triangle', 2400 + i * 420, 2200, 0.06, 0.12, i * 0.025); }, smoke: () => hiss(900, 180, 0.6, 0.5, 0.45),
   bolt: () => { hiss(9000, 500, 0.7, 0.75, 0.3); tone('sawtooth', 210, 38, 0.3, 0.45); hiss(300, 90, 0.6, 0.6, 0.9, 0.08); },
   chip: () => hiss(2200, 900, 3, 0.12, 0.05),
+  // снежки: рассыпался, попал, отбит клинком, кто-то сел в сугроб
+  splat: () => hiss(1900, 500, 0.8, 0.26, 0.11), snowhit: (e) => { hiss(1500, 300, 0.7, e.hero ? 0.6 : 0.45, 0.17); tone('sine', 170, 70, 0.24, 0.1); }, snowback: () => { tone('triangle', 960, 620, 0.16, 0.12); hiss(2400, 5200, 2, 0.2, 0.1); }, snowout: () => { tone('triangle', 540, 270, 0.16, 0.24); tone('triangle', 400, 190, 0.13, 0.32, 0.13); hiss(700, 200, 0.6, 0.35, 0.3, 0.2); },
   boom: () => { tone('sine', 130, 34, 0.8, 0.5); hiss(1800, 160, 0.6, 0.6, 0.4); },
   leap: () => hiss(300, 1700, 1, 0.35, 0.35), slam: () => { tone('sine', 110, 30, 0.85, 0.5); hiss(1400, 150, 0.7, 0.55, 0.35); },
   hook: () => { hiss(1200, 4200, 4, 0.3, 0.16); tone('square', 700, 1500, 0.04, 0.12); },
@@ -137,6 +140,7 @@ export function step(surface, { x, z, run = false, vol = 1, heavy = false }) {
 const AROUND = {
   town: () => { for (const i of [0, 0.5]) sample('drum', 1, { vol: 0.05, at: i, wet: 0.8 }, 'cho'); hiss(300, 620, 0.8, 0.04, 2.2, 0.4); }, castle: () => { hiss(160, 380, 1.1, 0.09, 3.2); if (Math.random() < 0.4) tone('sine', 1700, 2300, 0.012, 0.12, 1.2); }, rooms: () => { for (const i of [0, 1.1]) tone('sine', 1250, 780, 0.03, 0.07, i); },
   harbor: () => { hiss(260, 520, 0.6, 0.08, 2.6); if (Math.random() < 0.3) tone('sine', 196, 194, 0.05, 2.4, 0.8); }, pass: () => hiss(240, 900, 1.6, 0.08, 2.8), snow: () => { for (const i of [0, 0.3, 0.7]) tone('sine', 1760 + Math.random() * 900, 1750, 0.014, 0.5, i); }, theatre: () => { for (let i = 0; i < 4; i++) tone('triangle', 2300 + i * 340, 2280, 0.018, 0.4, i * 0.11); },
+  misoka: () => { if (Math.random() < 0.5) for (let i = 0; i < 6; i++) tone('triangle', 3100 + (i % 2) * 420, 3080, 0.012, 0.22, i * 0.16); else sample('drum', 1, { vol: 0.07, wet: 0.9 }, 'don'); }, slope: () => { hiss(200, 700, 1.4, 0.06, 2.6); if (Math.random() < 0.3) tone('sine', 420, 380, 0.02, 0.5, 0.9); }, stairs: () => tone('sine', 110, 109, 0.09, 4.5), peak: () => hiss(240, 1100, 1.8, 0.1, 3.2),
   estate: () => hiss(300, 700, 0.6, 0.05, 2.4), plain: () => hiss(420, 1500, 0.7, 0.07, 1.8), hollow: () => hiss(180, 420, 1.2, 0.09, 3), temple: () => tone('sine', 98, 97, 0.08, 4), garden: () => { tone('sine', 1500 + Math.random() * 900, 900, 0.03, 0.09); tone('sine', 1900, 1200, 0.02, 0.07, 0.12); },
   swamp: () => { const f = 130 + Math.random() * 90; for (let i = 0; i < 3; i++) tone('square', f, f * 0.8, 0.025, 0.07, i * 0.13); }, village: () => { for (const i of [0, 0.42]) { tone('triangle', 1650, 1600, 0.02, 0.25, i); hiss(3000, 1500, 3, 0.03, 0.04, i); } },
 };

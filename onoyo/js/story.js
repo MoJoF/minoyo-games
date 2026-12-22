@@ -1,6 +1,6 @@
 // Ход истории: места и переходы, жители и находки, лагеря врагов, напарница, задания, сохранение. Всё состояние — w.tale, обычный объект.
 import { angDiff, clamp, lerpAng, rand } from './math.js';
-import { STEP, RICE, addHero, alive, dirTo, dist, isPlayer, newWorld, phase, revive, set, steer } from './sim.js';
+import { STEP, RICE, addHero, alive, dirTo, dist, isPlayer, newWorld, phase, revive, set, steer, zone } from './sim.js';
 import { HEROES } from './heroes.js';
 import { roomOf } from './level.js';
 import { EXTRA, PLACES, placeRoom } from './places.js';
@@ -10,8 +10,10 @@ import { BOONS, giveBoon, has } from './boons.js';
 import { botInput } from './bot.js';
 import { TEXT } from './text.js';
 import { homeAt, through } from './homes.js';
-import { clearWay, freeAt, freeTurn, wayTo } from './way.js';
+import { block, clearWay, freeAt, freeTurn, wayTo } from './way.js';
 import { ROAD, driver, roadOf, stepRoad, tailStep } from './road.js';
+import { LOST, WHITE } from './misoka.js';
+import { clearSnow, snowBot, startSnow, stepSnow } from './snowball.js';
 
 const OUT = 0.55, TRIP = 1.15, SIGHT = 8.5, LEASH = 26, WISE = 36;   // WISE — после скольких заданий враги больше не крепнут; переход: когда сменить место и сколько он длится; когда враг замечает и когда отстаёт
 const WAY = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -99,6 +101,13 @@ export function tale(w) {
     /** Чем кончился поединок с боссом: он побеждён насмерть или ушёл сам. */
     fell(dead) { const e = w.ents.find((o) => o.kneel); if (e) { T.camps[e.camp] = 2; delete w.live[e.camp]; if (dead) { e.yields = e.kneel = false; e.hp = 0; set(e, 'dead'); emit(w, 'die', { x: e.x, z: e.z }); } else w.ents = w.ents.filter((o) => o !== e); } },
     say(id) { if (!w.later.some((q) => q.id === id)) w.later.push({ id, t: 0.5 }); },
+    /** Свежие следы на снегу: видно, куда ушёл тот, кого уже нет. Точки — как в P.tracks. */
+    trail(kind, ...pts) { emit(w, 'trail', { kind, pts }); },
+    /** Накормили досыта: жизни и рис у всех полные. */
+    heal() { for (const e of w.ents) if (isPlayer(e) && alive(e)) { e.hp = e.maxHp; e.rice = RICE; } emit(w, 'rice', { x: leadOf(w).x, z: leadOf(w).z }); },
+    /** Начать игру у колокола: счёт ударов ведёт bellStep в misoka.js. */
+    snow() { startSnow(w); },
+    toll() { w.toll = { n: 0, miss: 0, sent: 0, t: 1.4 }; },
     /** Последняя страница: взошло солнце или осталась ночь. */
     shine() { emit(w, 'shine', { final: T.f.final }); }, syncPages() {},
   };
@@ -123,13 +132,13 @@ function settle(w, S) {
 // ---------------------------------------------------------------- место
 /** Войти в место: from — откуда пришли, at — точное место (туман, фонарь). */
 function enter(w, id, from, at = null) {
-  const T = w.tale, P = PLACES[id], S = tale(w), [hx, hz] = P.half; T.place = id; w.room = { place: id, theme: id, s: 0, boss: false, lit: !!T.lit[id], ...(P.skin ? { skin: P.skin } : {}) };
-  const heroes = w.ents.filter(isPlayer), door = from && P.exits.find((e) => e.to === from), out = door && WAY[door.side]; w.ents = heroes; w.shots = []; w.zones = []; w.arena = null; w.live = {}; w.quiet = 1; w.ember = -1; w.rung = 0; w.beat = null; w.hush = {}; w.kite = 0; w.cart = w.race = null; for (const h of heroes) h.heat = 0;
+  const T = w.tale, P = PLACES[id], S = tale(w), [hx, hz] = P.half; T.place = id; w.room = { place: id, theme: id, s: 0, boss: false, lit: !!T.lit[id], ...(P.skin ? { skin: P.skin } : {}), ...(WHITE[id] && T.f.misoka ? { white: true } : {}) };
+  const heroes = w.ents.filter(isPlayer), door = from && P.exits.find((e) => e.to === from), out = door && WAY[door.side]; w.ents = heroes; w.shots = []; w.zones = []; w.arena = null; w.live = {}; w.quiet = 1; w.ember = -1; w.rung = 0; w.beat = null; w.hush = {}; w.kite = 0; w.cart = w.race = w.toll = null; clearSnow(w); T.f.snowOn = 0; w.tollT = undefined; for (const h of heroes) h.heat = 0;
   let x, z, f = Math.PI; if (door) { x = out[0] ? out[0] * (hx + 1.6) : door.at; z = out[1] ? out[1] * (hz + 1.6) : door.at; f = Math.atan2(-out[0], -out[1]); } else [x, z] = at || (T.spot?.place === id ? [T.spot.x, T.spot.z] : P.start || [P.lantern[0], P.lantern[1] + 3.4]);
   if (!at && !from && !T.seen.estate) f = -Math.PI / 2;
   const first = leadOf(w); let n1 = 0; heroes.forEach((h) => { const i = h === first ? 0 : ++n1, s = i ? 1.3 : 0, k = i === 2 ? -1 : i === 3 ? 0 : 1; h.hint = null; h.inn = !!door; h.x = h.px = x + Math.cos(f) * s * k - Math.sin(f) * s * (i === 3 ? 1.8 : 1); h.z = h.pz = z - Math.sin(f) * s * k - Math.cos(f) * s * (i === 3 ? 1.8 : 1); h.f = h.pf = f; if (has(h, 'calm')) h.ult = Math.max(h.ult, 40); if (!alive(h)) revive(h, 0.4); });
   w.crumbs = [[x, z]]; if (T.seen[id] === undefined) { T.seen[id] = 1; emit(w, 'place', { id, first: true }); } else emit(w, 'place', { id });
-  if (P.enter) P.enter(S);
+  if (w.room.white && !S.heard('whiteHome')) S.say('whiteHome'); if (P.enter) P.enter(S);
   const n = w.events.length; for (const c in P.camps || {}) { const C = P.camps[c]; if (C.duel && T.camps[c] === 1) T.camps[c] = 0; if (T.camps[c] === 2 && C.once) continue; if (T.camps[c] === 1 || (C.when ? C.when(S) && !T.lit[id] : !T.lit[id] || C.once)) spawnCamp(w, c); }
   w.events = w.events.filter((e, i) => i < n || e.type !== 'spawn');   // те, кто уже здесь, не появляются из-под земли
   people(w, S); emit(w, 'save', {});
@@ -159,12 +168,23 @@ function people(w, S, left = null) {
   P.folk.forEach((F, def) => {
     if (keep.some((o) => o.def === def) || (F.when && !F.when(S))) return; const was = (F.come || F.tail) && w.folk.find((o) => o.at === w.tale.place && o.who === F.id), l = leadOf(w), [x, z, f] = was ? [was.x, was.z, was.f] : F.tail ? [l.x - Math.sin(l.f) * 1.7, l.z - Math.cos(l.f) * 1.7, l.f] : [F.x, F.z, F.f || 0];   // коза, Мию и щенок не прыгают на новое место, а идут туда сами
     const walks = left && F.id === 'rest_' + left.kind && Math.hypot(F.x - left.x, F.z - left.z) < 9, a = walks ? { x: left.x, z: left.z, f: left.f } : { x, z, f };
-    keep.push({ id: w.nextId++, def, at: w.tale.place, who: F.id, kind: F.look, name: F.name, critter: F.critter, beast: F.beast, back: !!((was && F.come) || walks), folk: true, ...a, px: a.x, pz: a.z, pf: a.f, vx: 0, vz: 0, hp: 1, maxHp: 1, st: 'idle', t: rand(w) * 9, stop: 0, r: F.r || 0.4, leg: 0, job: F.job });
+    keep.push({ id: w.nextId++, def, at: w.tale.place, who: F.id, kind: F.look, name: F.name, critter: F.critter, beast: F.beast, back: !!((was && F.come) || walks), folk: true, ...a, px: a.x, pz: a.z, pf: a.f, vx: 0, vz: 0, hp: 1, maxHp: 1, st: 'idle', t: rand(w) * 9, stop: 0, r: F.r || 0.4, leg: 0, job: F.job, ...(F.airy ? { airy: true } : {}) });
   });
-  w.folk = keep;
+  w.folk = keep; blockers(w);
+}
+const hard = new Map();
+/** Сквозь что сейчас нельзя пройти, кроме стен: видимые предметы с полем solid — [[dx, dz, половина ширины, половина глубины], …] — и те, кто спит в постели. */
+function blockers(w) {
+  const at = w.tale.place, P = PLACES[at]; if (!hard.has(at)) hard.set(at, P.marks.filter((m) => m.solid));
+  const M = hard.get(at).filter((m) => seen(w, m)), beds = w.folk.filter((o) => o.job === 'sleep'), key = at + M.map((m) => m.id) + '|' + beds.map((o) => o.id);
+  if (key !== w.blockKey) {
+    w.blockKey = key; const out = (x, z, rot, [dx, dz, hx, hz]) => { const c = Math.cos(rot), s = Math.sin(rot), q = Math.abs(s) < 0.5; return { x: x + dx * c + dz * s, z: z - dx * s + dz * c, hx: q ? hx : hz, hz: q ? hz : hx, low: true }; };
+    w.blocks = [...M.flatMap((m) => m.solid.map((b) => out(m.x, m.z, m.turn4 || 0, b))), ...beds.map((o) => out(o.x, o.z, o.f, [0, 0, 0.55, 1]))];
+  }
+  block(roomOf(w.room), w.blocks);
 }
 /** Что скажет житель. Когда всё решилось, у многих есть слово о том, какое вышло утро. */
-export function talkOf(w, o) { const S = tale(w), t = S.f.final && `${S.f.final}_${o.who}`; return TALKS[t] && !S.heard(t) ? t : crowd(w.tale.place)[o.def].talk(S); }
+export function talkOf(w, o) { const S = tale(w), F = crowd(w.tale.place)[o.def], t = S.f.final && !F.feast && `${S.f.final}_${o.who}`; return TALKS[t] && !S.heard(t) ? t : F.talk(S); }
 /** Ещё убегает — не поговорить. */
 const flees = (w, o) => { const F = crowd(w.tale.place)[o.def].flee; return !!F && o.leg < F.length; };
 
@@ -180,7 +200,7 @@ function stepFolk(w, S) {
     else if (F.shy && !chat && S.q('goat') === 0) { if (Math.hypot(F.shy[0] - o.x, F.shy[1] - o.z) < 4) { if (!w.ghost) S.to('goat', 1); } else if (d < 14 && d > 2.4 && Math.abs(angDiff(l.f, dirTo(l, o))) > 1.7) { goal = follow(w, o, l); v = Math.min(6.4, 2.6 + d * 0.5); } }   // коза: идёт, пока на неё не смотрят
     else if (F.walk && !near && !chat) { goal = F.walk[o.leg % F.walk.length]; v = F.fast ? 3.2 : 1.2; if (Math.hypot(goal[0] - o.x, goal[1] - o.z) < 0.4) { o.leg++; if (!F.fast) o.rest = 3; } if (o.rest > 0) { o.rest -= STEP; v = 0; } }
     if (goal && Math.hypot(goal[0] - o.x, goal[1] - o.z) < 0.3) v = 0;
-    if (goal && v) { const a = Math.atan2(goal[0] - o.x, goal[1] - o.z); o.f = lerpAng(o.f, a, 0.12); steer(o, Math.sin(a) * v, Math.cos(a) * v, 8); } else { steer(o, 0, 0, 10); o.f = lerpAng(o.f, near && !(F.job && F.job !== 'sweep' && !chat) ? dirTo(o, l) : F.f || 0, 0.08); }
+    if (goal && v) { const a = Math.atan2(goal[0] - o.x, goal[1] - o.z); o.f = lerpAng(o.f, a, 0.12); steer(o, Math.sin(a) * v, Math.cos(a) * v, 8); } else { steer(o, 0, 0, 10); o.f = lerpAng(o.f, near && F.job !== 'sleep' && !(F.job && F.job !== 'sweep' && !chat) ? dirTo(o, l) : F.f || 0, 0.08); }
     o.x += o.vx * STEP; o.z += o.vz * STEP;
   }
 }
@@ -238,7 +258,7 @@ function walk(w, h, l, x, z, v, run) {
 }
 /** n — которая по счёту: чтобы не толпиться, каждая следующая держится чуть дальше и в стороне, а в чужой дом заходит только первая. */
 function friendInput(w, h, l, n = 0) {
-  const none = { mx: 0, mz: 0, aim: null, run: false, block: false }, d = dist(h, l); if (!alive(h)) return none; if (d > 24) { hop(w, h, l); return none; }
+  const none = { mx: 0, mz: 0, aim: null, run: false, block: false }, d = dist(h, l); if (!alive(h)) return none; if (w.snow) return snowBot(w, h); if (d > 24) { hop(w, h, l); return none; }
   const R = roomOf(w.room), duel = w.ents.some((e) => e.duel && alive(e)), p = gait(w, h), foes = duel || d > 15 ? [] : w.ents.filter((e) => !isPlayer(e) && alive(e) && !e.sleep && !e.kneel && dist(e, l) < 13).sort((a, b) => dist(a, h) - dist(b, h));
   for (const f of foes.slice(0, 3)) {   // ближайший, до которого можно дойти: через реку и сквозь стену не бьём
     const plain = clearWay(R, h.x, h.z, f.x, f.z); if (!plain && !wayTo(R, h, f.x, f.z, w.time) && h.kind !== 'luna') continue; const I = { ...none, ...botInput({ ...w, ents: [...w.ents.filter(isPlayer), f, ...foes.filter((e) => e !== f && dist(e, h) >= dist(f, h))] }, h, false), ult: false }; p.go = true;
@@ -262,7 +282,7 @@ export function stepStory(w, inputs) {
   if (w.couch) for (const h of us) { const d = dist(h, l); if (h === l || d < 14) continue; if (d > 18) { h.x = h.px = l.x - Math.sin(l.f) * 1.4; h.z = h.pz = l.z - Math.cos(l.f) * 1.4; } else if (dist({ x: h.px, z: h.pz }, l) < d) { h.x = h.px; h.z = h.pz; } }
   gale(w, P, us, team); if (w.ember > 0) w.ember = Math.max(0, w.ember - STEP); else if (w.ember === 0) { w.ember = -1; if (!w.ghost) burnt(w, P, bearer(w)); }
   errands(w, S, P, us.filter(alive)); if (P.heat && !T.lit[T.place]) heat(w, P, us); if (P.rays && !w.ghost) shineOn(w, S, P);
-  if (w.ghost) { for (const h of us) h.hint = !awake(w, 9, h) && w.quiet > 0.7 ? around(w, S, P, h) : null; return; }   // у гостя историю ведёт хозяин
+  if (w.ghost) { for (const h of us) h.hint = !awake(w, 9, h) && w.quiet > 0.7 ? around(w, S, P, h) : nameable(w, S, h); return; }   // у гостя историю ведёт хозяин
   for (const h of us) { const c = Math.floor((h.x + 60) / 6) * 32 + Math.floor((h.z + 60) / 6), t = T.trod[T.place] ||= []; if (!t.includes(c)) t.push(c); }
 
   // павшую поднимает подруга, если постоит рядом; пала та, за кого играют, — бой продолжает подруга; пали все — назад к последнему огню
@@ -276,7 +296,7 @@ export function stepStory(w, inputs) {
   if (calm) for (const h of w.ents) if (isPlayer(h)) { if (!alive(h)) { if (h.t > 3) revive(h, 0.2); } else if (h.friend && (h.ease = (h.ease || 0) + STEP / 6) >= 1) { h.ease = 0; h.hp = Math.min(h.maxHp, h.hp + 1); } }
 
   if (P.threads && !T.lit[T.place] && !w.arena) threads(w, P, us); if (P.floors && !T.lit[T.place] && !w.arena) floors(w, us, inputs);
-  camps(w, S, P, us.filter(alive)); if (w.phase !== 'fight') return; stepRoad(w, S, P, us.filter(alive));
+  camps(w, S, P, us.filter(alive)); if (w.phase !== 'fight') return; if (w.snow) { const won = stepSnow(w); if (won !== null) { S.f.snowOn = 0; S.say(!won ? 'snowLost' : S.f.snowWins ? 'snowMore' : 'snowWon'); } } stepRoad(w, S, P, us.filter(alive)); if (P.step) P.step(S, w, us.filter(alive), { zone, emit, STEP });
   for (const q of w.later) q.t -= STEP; const due = w.later.find((q) => q.t <= 0); if (due && calm) { w.later = w.later.filter((q) => q !== due); say(w, due.id); return; }
   settle(w, S); company(w); people(w, S);
 
@@ -290,7 +310,7 @@ export function stepStory(w, inputs) {
   }
   if (P.fog && us.some((h) => h.z < P.fogLine) && P.fog(S)) { travel(w, { to: T.place, at: P.fogBack, dir: 'n', say: 'fogBack' }); return; }
 
-  for (const h of us) h.hint = alive(h) && w.quiet > 0.7 ? around(w, S, P, h) : null;
+  for (const h of us) h.hint = !alive(h) ? null : w.quiet > 0.7 ? around(w, S, P, h) : nameable(w, S, h);
   for (const h of us) if (h.hint && (inputs[h.player] || {}).use && ['idle', 'move', 'block'].includes(h.st)) { use(w, S, P, h, h.hint); return; }
 }
 
@@ -366,7 +386,7 @@ function finish(w, S, id, C) { delete w.live[id]; if (C.foes.length > 1 && S.T.c
 function around(w, S, P, l) {
   const R = roomOf(w.room), here = homeAt(R, l.x, l.z); let best = null, m = 1e9; const T = w.tale, on = (k, i, x, z, r, label) => { const d = Math.hypot(x - l.x, z - l.z); if (d < r && d < m && homeAt(R, x, z) === here) {   // не сквозь стену
      m = d; best = { k, i, x, z, label }; } };
-  w.folk.forEach((o, i) => flees(w, o) || on('folk', i, o.x, o.z, 2.6, TEXT.near.talk(o.name)));
+  w.folk.forEach((o, i) => flees(w, o) || on('folk', i, o.x, o.z, 2.6, TEXT.near[o.job === 'sleep' ? 'asleep' : 'talk'](o.name)));
   P.marks.forEach((m, i) => { if (!seen(w, m)) return; const q = shown(w, m); on('mark', i, q.x, q.z, q.r || 2.2, q.shut ? TEXT.near.bud : q.label); });
   on('lamp', 0, ...P.lantern, 3.4, T.lit[T.place] ? (S.fire() ? TEXT.near.fire : TEXT.near.rest) : S.has('oil') ? TEXT.near.light : TEXT.near.lamp); return best;
 }
@@ -379,7 +399,18 @@ const turned = (w, q) => q.turn < (w.tale.f[PLACES[w.tale.place].order.flag] || 
 /** Горит ли огонь на могиле или в очаге, открыта ли заслонка, сколько свечей зажжено. */
 export const burns = (w, q) => (q.glow ? q.glow(tale(w)) : q.turn !== undefined ? turned(w, q) : q.aims ? 1 + (w.tale.f[q.id] || 0) % q.aims.length : q.hearth !== undefined ? !!w.tale.f['hearth' + q.hearth] : q.grave !== undefined && (tale(w).q('graves') === -1 || q.grave < (w.tale.f.graves || 0)));
 
+/** Старый Год открыт: можно позвать одну из его шуб по имени. Зовём ту, чей приём он только что начал, а если её нет или имя не узнано — следующую по годам. */
+function nameable(w, S, l) {
+  const e = w.ents.find((q) => q.kind === 'year' && q.st === 'stagger' && !q.kneel && dist(q, l) < 5.5); if (!e) return null; const left = LOST.filter((k) => S.f['nm_' + k] && !(e.gone || []).includes(k)), id = left.includes(e.coat) ? e.coat : left[0];
+  return id ? { k: 'call', i: e.id, x: e.x, z: e.z, id, label: TEXT.near.call(TEXT.lost[id].name) } : null;
+}
+/** Шуба падает на снег: приёмом меньше, силы меньше, а стоять открытым он будет дольше. */
+function callOut(w, h) {
+  const e = w.ents.find((q) => q.id === h.i); if (!e || e.st !== 'stagger') return; const a = LOST.indexOf(h.id) * 0.9; (e.gone ||= []).push(h.id); (e.fallen ||= []).push([e.x + Math.sin(a) * 1.7, e.z + Math.cos(a) * 1.7, LOST.indexOf(h.id)]);
+  e.hp = Math.max(1, e.hp - e.maxHp * 0.12); e.t = Math.min(e.t, 0.5); emit(w, 'call', { x: e.x, z: e.z, id: h.id }); emit(w, 'note', { text: TEXT.lost[h.id].call });
+}
 function use(w, S, P, l, h) {
+  if (h.k === 'call') { callOut(w, h); return; }
   const T = w.tale; l.f = Math.atan2(h.x - l.x, h.z - l.z); l.vx = l.vz = 0;
   if (h.k === 'folk') { w.with = w.folk[h.i].id; say(w, talkOf(w, w.folk[h.i])); return; }
   w.with = 0;

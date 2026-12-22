@@ -24,6 +24,10 @@ export const FOES = {
   ao: { boss: true, hp: 1450, heft: 0, r: 0.46, scale: 1.14, speed: 4.4, keep: 5, poise: 3, rage: [0.55], help: 'assassin' },
   kage: { boss: true, hp: 1650, heft: 0, r: 0.5, scale: 1.2, speed: 4.4, keep: 3.4, poise: 4, rage: [0.5], help: 'swordsman' },
   hagu: { boss: true, hp: 1600, heft: 0, r: 0.55, scale: 1.2, speed: 4.3, keep: 3.4, poise: 3, rage: [0.6], help: 'spear', quick: 0.45 },
+  // Старый Год: семь шуб — семь приёмов. Чьё имя назвали, та шуба падает, и её приёма больше нет (e.gone). ward — во сколько раз слабее по нему бьют: О-Току прикрывает остальных
+  year: { boss: true, hp: 1700, heft: 0, r: 0.75, scale: 1.55, speed: 3.7, keep: 3.4, poise: 2, rage: [0.5], help: 'swordsman', ward: (e) => (e.gone?.includes('toku') ? 1 : 0.72) },
+  // ребятня из Мисоки: в снежки с ними играет snowball.js
+  snowkid: { hp: 1, heft: 0, speed: 4.4, keep: 8, scale: 0.7 },
   // редкие гости: могут встретиться вместо обычной элиты
   oni: { boss: true, poise: 3, rage: [0.5], help: 'swordsman', hp: 1300, heft: 0, r: 0.85, scale: 1.7, speed: 3.1, keep: 2.6 },
   kitsune: { boss: true, poise: 3, rage: [0.5], help: 'archer', hp: 1500, heft: 0, r: 0.5, scale: 1.12, speed: 4.4, keep: 7 },
@@ -315,12 +319,41 @@ export const ACTS = {
     damp(e, 10); if (on(0.02)) { emit(w, 'roar', { x: e.x, z: e.z }); e.again = rand(w) < 0.5 ? 1 : 0; }
     for (let i = 0; i < 3; i++) if (on(0.2 + i * 0.55)) { const k = e.again ? 2 - i : i, o = mine(e, { at: 0.95, dmg: harm(w, e, 16), push: 5 }); if (k) zone(w, 'band', e.x, e.z, { ...o, r0: k * 2.9, r: (k + 1) * 2.9 }); else zone(w, 'blast', e.x, e.z, { ...o, r: 2.9 }); }
   } },
+  // --- Старый Год: coat — чья это шуба. Мешком он бьёт сам, без шуб
+  sack: series([0.65, 1.3], 1.9, { when: (d) => d < 5.2, reach: 3.3, arc: 1.4, dmg: 14, last: 18, dash: 7 }),
+  pins: { dur: 1.7, pose: 'cast', at: 0.5, coat: 'shino', when: (d) => d > 2.6, run(w, e, on, a) {   // шпильки веером: отбитые летят назад
+    damp(e, 8); if (e.t < 1.1) e.f = lerpAng(e.f, a, 0.14); for (const [k, t] of (e.rage ? [0.5, 0.85, 1.2] : [0.5, 0.95]).entries()) if (on(t)) { emit(w, 'swing', { x: e.x, z: e.z, n: 1 }); for (let i = -2; i <= 2; i++) shoot(w, e, e.f + i * 0.2 + (k % 2) * 0.1, 'arrow', 13, harm(w, e, 11), 3, { r: 0.3 }); }
+  } },
+  mallet: { dur: 1.9, pose: 'over', at: 0.95, coat: 'kyubei', hits: [0.95], when: (d) => d < 6, run(w, e, on, a) {   // молот для моти, с левой руки
+    if (e.t < 0.6) e.f = lerpAng(e.f, a, 0.12); damp(e, 10);
+    if (on(0.6)) { e.gx = e.x + Math.sin(e.f - 0.3) * 2.6; e.gz = e.z + Math.cos(e.f - 0.3) * 2.6; zone(w, 'blast', e.gx, e.gz, mine(e, { r: 2.4, at: 0.35, dmg: harm(w, e, 20), push: 8 })); }
+    for (const t of e.rage ? [0.97, 1.35] : [0.97]) if (on(t)) { emit(w, 'slam', { x: e.gx, z: e.gz, foe: true }); zone(w, 'ring', e.gx, e.gz, mine(e, { v: 7.5, max: 10, r: 0, dmg: harm(w, e, 13) })); }
+  } },
+  plank: { dur: 2, pose: 'cast', at: 0.4, coat: 'shinta', when: (d) => d > 1.6, run(w, e, on, a) {   // доска ровно в две синты: падает вдоль, потом поперёк
+    damp(e, 9); if (e.t < 0.4) e.f = lerpAng(e.f, a, 0.2);
+    for (const [k, t] of [0.35, 0.95].entries()) if (on(t)) { const h = pickHero(w); if (h) for (const s of k && e.rage ? [-1.1, 1.1] : [0]) { const f = dirTo(e, h) + k * Math.PI / 2, x = h.x + Math.cos(f) * s, z = h.z - Math.sin(f) * s; zone(w, 'beam', x - Math.sin(f) * 5.5, z - Math.cos(f) * 5.5, mine(e, { f, len: 11, w: 0.75, at: 0.75, dmg: harm(w, e, 16), push: 5 })); } }
+  } },
+  pounce: { dur: 1.7, pose: 'vault', at: 0.85, coat: 'ryuhei', when: (d) => d > 3.4, run(w, e, on, a) {   // прыжок, как у кота
+    if (e.t < 0.35) e.f = lerpAng(e.f, a, 0.2);
+    if (on(0.35)) { const h = near(w, e) || e; [e.gx, e.gz] = inside(w, h.x, h.z); zone(w, 'blast', e.gx, e.gz, mine(e, { r: 2.3, at: 0.52, dmg: harm(w, e, 18), push: 8 })); emit(w, 'leap', { x: e.x, z: e.z }); }
+    fly(e, 0.35, 0.85); if (on(0.87)) emit(w, 'slam', { x: e.x, z: e.z, foe: true });
+  } },
+  third: series([0.45, 0.75, 1.75], 2.3, { coat: 'yasuti', when: (d) => d < 5, reach: 3, arc: 1.2, dmg: 11, last: 20, dash: 9 }),   // двое дерутся сразу, третий всегда думает дольше
+  allhome: { dur: 1.75, pose: 'smoke', at: 1.05, coat: 'yohei', hits: [1.05], when: () => true, run(w, e, on, a) {   // «Все дома?» — пропадает и заглядывает со спины
+    damp(e, 10); e.hid = e.t > 0.3 && e.t < 0.85;
+    if (on(0.3)) { emit(w, 'smoke', { x: e.x, z: e.z }); const h = pickHero(w) || e, s = h.f + Math.PI + (rand(w) - 0.5) * 0.9, [x, z] = inside(w, h.x + Math.sin(s) * 2.3, h.z + Math.cos(s) * 2.3); e.x = e.px = x; e.z = e.pz = z; zone(w, 'blast', x, z, mine(e, { r: 1, at: 0.55, dmg: 0, show: true })); }
+    if (on(0.85)) { emit(w, 'smoke', { x: e.x, z: e.z }); emit(w, 'warn', { x: e.x, z: e.z }); } if (e.t > 0.3 && e.t < 0.98) e.f = a;
+    if (on(1)) { e.hit = []; emit(w, 'swing', { x: e.x, z: e.z, n: 2 }); e.vx = Math.sin(e.f) * 7; e.vz = Math.cos(e.f) * 7; } if (e.t > 1.05 && e.t < 1.19) cut(w, e, 2.7, 1.3, 18, 6);
+  } },
+  lull: { dur: 2.9, pose: 'cast', at: 0.4, coat: 'toku', when: (d) => d > 1.5, run(w, e, on) {   // колыбельная: медленные круги, их можно переступить рывком или отбить
+    damp(e, 10); for (const t of e.rage ? [0.4, 1.1, 1.8] : [0.4, 1.3]) if (on(t)) zone(w, 'ring', e.x, e.z, mine(e, { v: 5.2, max: 11, r: 0, dmg: harm(w, e, 10), push: 3 }));
+  } },
   // --- перелом боя: рёв, свита
   roar: { dur: 1.4, pose: 'cast', at: 0.4, never: true, when: () => false, run(w, e, on) {
     damp(e, 10); if (on(0.4)) { emit(w, 'roar', { x: e.x, z: e.z, big: true }); zone(w, 'ring', e.x, e.z, mine(e, { v: 9, max: 7, r: 0, dmg: 6, push: 12 })); helpers(w, e, FOES[e.kind].help, FOES[e.kind].help === 'ronin' ? 1 : 2); }
   } },
 };
-export const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'], ao: ['wisps', 'trail', 'snuff', 'fold', 'smoke'], kage: ['combo', 'sink', 'cross', 'iaido', 'crescent'], hagu: ['reap', 'lunge', 'charge', 'glare', 'halo', 'rain'] };
+export const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'], ao: ['wisps', 'trail', 'snuff', 'fold', 'smoke'], kage: ['combo', 'sink', 'cross', 'iaido', 'crescent'], hagu: ['reap', 'lunge', 'charge', 'glare', 'halo', 'rain'], year: ['sack', 'pins', 'mallet', 'plank', 'pounce', 'third', 'allhome', 'lull'] };
 
 function stepBoss(w, e, F, p, d, a) {
   if (e.st !== 'act') { e.hid = e.up = false; e.cl = e.grab = 0; }
@@ -332,12 +365,12 @@ function stepBoss(w, e, F, p, d, a) {
     if (e.st === 'act' && e.t >= A.dur) { set(e, 'idle'); e.wait = ((e.rage ? 0.45 : 0.8) + rand(w) * 0.5) * (F.quick || 1); e.side = rand(w) < 0.5 ? -1 : 1; }
     return;
   }
-  const begin = (act) => { set(e, 'act'); e.act = act; e.tp = 0; e.again = 0; if (ACTS[act].hits || act === 'slam' || act === 'charge') emit(w, 'warn', { x: e.x, z: e.z }); };
+  const begin = (act) => { set(e, 'act'); e.act = act; if (F.ward) e.coat = ACTS[act].coat || ''; e.tp = 0; e.again = 0; if (ACTS[act].hits || act === 'slam' || act === 'charge') emit(w, 'warn', { x: e.x, z: e.z }); };
   e.f = lerpAng(e.f, a, 0.1); e.wait -= STEP;
   if (!p) { steer(e, 0, 0, 8); return; }
   if (e.hp < e.maxHp * (F.rage[e.rage] || 0)) { e.rage++; begin('roar'); return; }
   if (e.wait <= 0) {
-    const fit = BOOK[e.kind].filter((k) => k !== e.act && (ACTS[k].rage || 0) <= e.rage && ACTS[k].when(d)); if (fit.length) { begin(fit[Math.floor(rand(w) * fit.length)]); return; }
+    const fit = BOOK[e.kind].filter((k) => (k !== e.act || k === 'sack') && (ACTS[k].rage || 0) <= e.rage && !(ACTS[k].coat && e.gone?.includes(ACTS[k].coat)) && ACTS[k].when(d)); if (fit.length) { begin(fit[Math.floor(rand(w) * fit.length)]); return; }
   }
   go(e, a, e.wait <= 0 ? F.speed : clamp(d - F.keep, -1, 1) * F.speed * 0.7, 1.2);
 }

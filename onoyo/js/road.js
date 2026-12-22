@@ -93,7 +93,11 @@ const GOODS = {
   rice: (S, w) => { const h = S.lead(); if (h.rice >= RICE) return false; h.rice++; return true; }, oil: (S) => { S.give('oil'); return true; },
   boon: (id) => (S) => { if (S.T.boons.filter((b) => b === id).length >= BOONS[id].max) return false; S.boon(id); return true; },
 };
-/** Разговоры досок и лавок для TALKS: board:деревня, note:деревня0, shop:кто, buy:кто:0, dice:кто… */
+/** Польза товара одной строкой: у даров — их описание для истории. */
+export const goodText = (what) => TEXT.trade[what] || BOONS[what].tale || BOONS[what].text;
+/** Сколько такого уже есть у T и сколько можно всего (0 — сколько угодно). */
+export const goodHave = (T, what, h) => (what === 'rice' ? [h.rice, RICE] : what === 'oil' ? [T.items.oil || 0, 0] : [T.boons.filter((b) => b === what).length, BOONS[what].max]);
+/** Разговоры досок и лавок для TALKS: board:деревня, note:деревня0, shop:кто, good:кто:0, buy:кто:0, dice:кто… */
 export function roadTalks() {
   const out = {}, B = TEXT.boards, back = (to) => [[B.back, to]];
   for (const place in B.list) {
@@ -104,8 +108,9 @@ export function roadTalks() {
     });
   }
   for (const who in TEXT.shops) {
-    const { hello, goods } = TEXT.shops[who], name = TEXT.people[who], id = 'shop:' + who, N = TEXT.trade; out[id] = [{ who: name, text: hello, purse: true, ask: [...goods.map(([what, label, cost], i) => [N.price(label, cost), `buy:${who}:${i}`]), [N.leave, null]] }];
-    goods.forEach(([what, label, cost], i) => {
+    const { hello, goods } = TEXT.shops[who], name = TEXT.people[who], id = 'shop:' + who, N = TEXT.trade; out[id] = [{ who: name, text: hello, purse: true, ask: [...goods.map(([what, label, cost], i) => [N.price(label, cost), `good:${who}:${i}`, goodText(what)]), [N.leave, null]] }];
+    goods.forEach(([what, label, cost, about], i) => {
+      out[`good:${who}:${i}`] = [{ who: name, text: about, purse: true, good: { what, label, cost }, ask: [[N.buy(cost), `buy:${who}:${i}`], [N.back, id]] }];   // сначала карточка товара, покупка — из неё
       const deal = GOODS[what] || GOODS.boon(what), say = (k) => [{ who: name, text: N[k], purse: true, ask: [[N.more, id], [N.leave, null]] }]; for (const k of ['poor', 'full', 'sold']) out[`${k}:${who}`] ||= say(k);
       out[`buy:${who}:${i}`] = [(S) => (S.purse() < cost ? `poor:${who}` : deal(S) === false ? `full:${who}` : (S.pay(cost), `sold:${who}`))];
     });

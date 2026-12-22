@@ -30,7 +30,7 @@ test('короткие подписи влезают на своё место', 
   short({ life, ult, rice }, 5, 'hud'); short(touch, 5, 'touch'); short(TEXT.select.stats, 7, 'select.stats'); short(HERO_IDS.map((k) => TEXT.heroes[k].skill), 6, 'heroes.skill'); short([TEXT.menu.settings.sfx, TEXT.menu.settings.music, TEXT.menu.settings.bright], 8, 'settings');
   for (const set of ['touch', 'pad', 'keyboard']) for (const [a, b] of TEXT.menu.keys[set]) assert.ok(a.length + b.length <= 38, `управление: «${a} — ${b}»`);
   for (const [a, k, p] of TEXT.menu.keys.both) assert.ok(a.length <= 17 && k.length <= 17 && p.length <= 16, `управление: «${a} — ${k} — ${p}»`);
-  short(TEXT.hud.map, 23, 'hud.map'); assert.equal(TEXT.hud.north.length, 1); for (const id in TEXT.buttons) short(TEXT.buttons[id], 5, `buttons.${id}`); short([TEXT.couch.sit, TEXT.couch.turn, TEXT.couch.choose], 26, 'couch');
+  short(TEXT.hud.map, 23, 'hud.map'); assert.equal(TEXT.hud.compass.sides.length, 8); short(TEXT.hud.compass.sides, 2, 'hud.compass.sides'); for (const id in TEXT.buttons) short(TEXT.buttons[id], 5, `buttons.${id}`); short([TEXT.couch.sit, TEXT.couch.turn, TEXT.couch.choose], 26, 'couch');
 });
 
 test('у всего, что есть в игре, есть слова, и лишних слов нет', () => {

@@ -2,7 +2,7 @@
 import { LAND, REACH } from './places.js';
 
 // По номеру земли места (ground): [тропа, остальное]
-const GROUND = { 3: ['dirt', 'grass'], 4: ['dirt', 'grass'], 5: ['dirt', 'grass'], 6: ['dirt', 'mud'], 7: ['gravel', 'grass'], 8: ['dirt', 'grass'], 9: ['stone', 'grass'], 10: ['dirt', 'sand'], 11: ['snow', 'snow'], 12: ['snow', 'snow'], 13: ['stone', 'stone'], 14: ['stone', 'stone'], 15: ['stone', 'stone'], 16: ['gravel', 'grass'], 17: ['gravel', 'grass'], 18: ['dirt', 'grass'], 19: ['gravel', 'gravel'], 20: ['dirt', 'grass'], 21: ['stone', 'stone'], 22: ['dirt', 'grass'], 23: ['sand', 'sand'], 24: ['stone', 'stone'], 25: ['dirt', 'grass'], 26: ['gravel', 'grass'], 27: ['dirt', 'grass'] };
+const GROUND = { 3: ['dirt', 'grass'], 4: ['dirt', 'grass'], 5: ['dirt', 'grass'], 6: ['dirt', 'mud'], 7: ['gravel', 'grass'], 8: ['dirt', 'grass'], 9: ['stone', 'grass'], 10: ['dirt', 'sand'], 11: ['snow', 'snow'], 12: ['snow', 'snow'], 13: ['stone', 'stone'], 14: ['stone', 'stone'], 15: ['stone', 'stone'], 16: ['gravel', 'grass'], 17: ['gravel', 'grass'], 18: ['dirt', 'grass'], 19: ['gravel', 'gravel'], 20: ['dirt', 'grass'], 21: ['stone', 'stone'], 22: ['dirt', 'grass'], 23: ['sand', 'sand'], 28: ['snow', 'snow'], 29: ['snow', 'snow'], 30: ['snow', 'snow'], 31: ['snow', 'snow'], 24: ['stone', 'stone'], 25: ['dirt', 'grass'], 26: ['gravel', 'grass'], 27: ['dirt', 'grass'] };
 const decks = new WeakMap();
 /** Деревянные настилы места: мосты, пирсы, полы — [x0, z0, x1, z1]. */
 function decksOf(room) {

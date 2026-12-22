@@ -26,10 +26,11 @@ export function createTracks() {
     },
     /** Отпечаток ноги side (−1 — левая, 1 — правая). На бегу он длиннее и глубже, а за пяткой снег взрыт. */
     foot(x, z, rot, side, run, heavy = 1) {
-      const c = Math.cos(rot), s = Math.sin(rot), X = x + c * 0.15 * side, Z = z - s * 0.15 * side; T.dent(X, Z, (run ? 0.33 : 0.25) * heavy, 0.15 * heavy, rot, run ? 1 : 0.86); if (run) T.dent(X - s * 0.36, Z - c * 0.36, 0.34, 0.12 * heavy, rot, 0.42);
+      const c = Math.cos(rot), s = Math.sin(rot), X = x + c * 0.15 * side, Z = z - s * 0.15 * side; T.dent(X, Z, (run ? 0.38 : 0.3) * heavy, 0.19 * heavy, rot, run ? 1 : 0.9); if (run) T.dent(X - s * 0.4, Z - c * 0.4, 0.38, 0.14 * heavy, rot, 0.46);
     },
-    /** Готовая дорожка по точкам [x, z, x, z…]: здесь уже кто-то прошёл ('walk') или проехал ('sled'). */
+    /** Готовая дорожка по точкам [x, z, x, z…]: здесь уже кто-то прошёл ('walk'), пробежал ('run'), проехал ('sled') или долго сидел ('seat'). */
     trail(kind, pts) {
+      if (kind === 'seat') { const [x, z] = pts; T.dent(x, z, 0.95, 0.8, 0, 1); T.dent(x, z + 0.95, 0.5, 0.62, 0, 0.7); return; }
       let n = 0, left = 0; for (let i = 0; i + 3 < pts.length; i += 2) {
         const [ax, az, bx, bz] = pts.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), f = Math.atan2(bx - ax, bz - az), c = Math.cos(f), s = Math.sin(f);
         if (kind === 'sled') { for (const o of [-0.5, 0.5]) T.groove(ax + c * o, az - s * o, bx + c * o, bz - s * o, 0.11, 0.9); for (let d = 0.4; d < l; d += 0.8) T.dent(ax + s * d + c * 0.12 * (n++ % 2 ? 1 : -1), az + c * d - s * 0.12, 0.13, 0.11, f, 0.6); } else { let d = left; for (; d < l; d += 0.62) T.foot(ax + s * d, az + c * d, f, n++ % 2 ? 1 : -1, kind === 'run'); left = d - l; }

@@ -1,13 +1,15 @@
 // Дорога в обход препятствий: спутницы и те, кого ведут домой, обходят дома, камни и воду, а не упираются в них.
 // Место делим на клетки по 0,4 метра (иначе не найти узкие двери), путь ищем по ним (A*), потом спрямляем: идти надо от угла к углу, а не по лесенке.
-const Q = 0.4, PAD = 0.45, CAP = 14000, grids = new WeakMap(), ways = new WeakMap();
+const Q = 0.4, PAD = 0.45, CAP = 14000, grids = new WeakMap(), ways = new WeakMap(), extra = new WeakMap();
+/** То, что стоит в месте не всегда: сани, накрытый стол, занятая постель. list — прямоугольники, пустой — ничего такого нет. */
+export const block = (R, list) => { const L = list && list.length ? list : null; if ((extra.get(R) || null) !== L) extra.set(R, L); };
 
 /** Клетки места: 1 — стена, камень или край; воду узнаём, когда до клетки дошла очередь (2 — сухо, 3 — глубоко). */
 function gridOf(R) {
-  let G = grids.get(R); if (G) return G; const { x0, x1, z0, z1 } = R.b, nx = Math.ceil((x1 - x0) / Q), nz = Math.ceil((z1 - z0) / Q), cell = new Uint8Array(nx * nz); G = { R, x0, z0, nx, nz, cell };
+  const more = extra.get(R) || null; let G = grids.get(R); if (G && G.more === more) return G; const { x0, x1, z0, z1 } = R.b, nx = Math.ceil((x1 - x0) / Q), nz = Math.ceil((z1 - z0) / Q), cell = new Uint8Array(nx * nz); G = { R, x0, z0, nx, nz, cell, more };
   const mark = (ax, bx, az, bz, hit) => { for (let j = Math.max(0, Math.floor((az - z0) / Q)); j <= Math.min(nz - 1, Math.floor((bz - z0) / Q)); j++) for (let i = Math.max(0, Math.floor((ax - x0) / Q)); i <= Math.min(nx - 1, Math.floor((bx - x0) / Q)); i++) if (hit(x0 + (i + 0.5) * Q, z0 + (j + 0.5) * Q)) cell[j * nx + i] = 1; };
   for (const c of R.colliders) { const r = c.r + PAD; mark(c.x - r, c.x + r, c.z - r, c.z + r, (x, z) => Math.hypot(x - c.x, z - c.z) < r); }
-  for (const c of R.boxes) { const a = c.hx + PAD, b = c.hz + PAD; mark(c.x - a, c.x + a, c.z - b, c.z + b, (x, z) => Math.abs(x - c.x) < a && Math.abs(z - c.z) < b); }
+  for (const c of more ? [...R.boxes, ...more] : R.boxes) { const a = c.hx + PAD, b = c.hz + PAD; mark(c.x - a, c.x + a, c.z - b, c.z + b, (x, z) => Math.abs(x - c.x) < a && Math.abs(z - c.z) < b); }
   grids.set(R, G); return G;
 }
 const open = (G, i, j) => {

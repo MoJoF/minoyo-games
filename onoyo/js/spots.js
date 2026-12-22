@@ -3,6 +3,7 @@
 import { TEXT } from './text.js';
 import { makeRng } from './math.js';
 import { chat } from './homes.js';
+import { HOSTS } from './misoka.js';
 
 /** Случайные встречи каждой земли. Какая на каком месте — решает жребий истории T.dice: у каждого прохождения свой порядок. */
 export const POOL = {
@@ -52,20 +53,27 @@ export function eventAt(dice, slot, area) {
   if (!m) { const r = makeRng(dice || 1), pool = POOL[area].slice(); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } m = {}; slotsOf[area].forEach((s, i) => { m[s] = pool[i]; }); order.set(key, m); }
   return m[slot];
 }
-const slotsOf = { home: [], inn: [], noon: [] };
+const slotsOf = { home: [], inn: [], noon: [], misoka: [] };
 
 const shop = (id) => (S) => { const t = S.lit(S.T.place) ? 'C' : 'A'; return TEXT.talks[id + t] && !S.heard(id + t) && !S.heard('shop:' + id) ? id + t : 'shop:' + id; }, first = (id, next) => (S) => (S.heard(id) ? (typeof next === 'function' ? next(S) : next) : id);
 /** Жители домов, у которых разговор не по порядку: лавки, кости, заказы. */
 export const ASKS = {
+  ...HOSTS,
   osugi: { talk: shop('osugi') }, zenbei: { talk: shop('zenbei') }, hanna: { talk: shop('hanna') }, kaito: { talk: shop('kaito') },
   matabei: { talk: (S) => (S.q('debt') === 0 && !S.heard('matabeiDebt') ? 'matabeiDebt' : S.q('debt') === 1 ? 'debt_' + S.f.debt : shop('matabei')(S)) },
   hanji: { talk: first('hanjiA', 'dice:hanji') }, gin: { talk: first('ginA', 'dice:gin') },
-  saku: { talk: (S) => (S.q('ribbon') === -1 ? 'sakuC' : S.heard('sakuA') ? 'sakuB' : 'sakuA') }, miyuHome: { look: 'miyu', when: (S) => S.q('ribbon') === -1, talk: () => 'miyuHomeC' },
+  saku: { when: (S) => S.q('ribbon') !== -1, talk: (S) => (S.heard('sakuA') ? 'sakuB' : 'sakuA') }, sakuHome: { id: 'saku', look: 'saku', when: (S) => S.q('ribbon') === -1, talk: () => 'sakuC' }, miyuHome: { look: 'miyu', when: (S) => S.q('ribbon') === -1, talk: () => 'miyuHomeC' },
+  // что жители рассказывают при свете, то и видно: муж вернулся, дети шумят, кот занял подушку, пугалу надели шапку
+  kiheiCat: { when: (S) => S.heard('kiheiC') }, kumiStraw: { when: (S) => !S.heard('kumiC'), solid: [[0, 0, 0.5, 1]] }, kumiHat: { when: (S) => S.heard('kumiC'), solid: [[0, 0, 0.4, 0.4]] },
+  ...Object.fromEntries(['A', 'B', 'C'].map((k, i) => ['pupil' + k, { nick: 'pupil', look: ['boyA', 'girlA', 'boyB'][i], when: (S) => S.lit('village'), talk: () => 'pupil' + k }])), pupilGo: { nick: 'pupil', look: 'boyB', when: (S) => S.lit('town'), talk: () => 'pupilGo' },
+  ...Object.fromEntries(['A', 'B'].map((k) => ['patron' + k, { nick: 'patron', look: k === 'A' ? 'patron' : 'patronB', when: (S) => S.lit('plain'), talk: () => 'patron' + k }])),
+  tatsuo: { when: (S) => S.lit('harbor') && !S.heard('namiC'), talk: () => 'tatsuo0' }, tatsuoBed: { id: 'tatsuo', look: 'tatsuo', when: (S) => S.lit('harbor') && S.heard('namiC'), talk: () => 'tatsuo1' }, seji: { when: (S) => S.lit('town'), talk: () => 'seji0' },
+  taro: { look: 'boyA', when: (S) => S.lit('town'), talk: () => 'taro0', walk: [[-0.34, -0.42], [0.42, -0.42], [0.42, 0.5], [-0.34, 0.5]] }, ken: { look: 'boyB', when: (S) => S.lit('town'), talk: () => 'ken0', walk: [[0.42, 0.5], [-0.34, 0.5], [-0.34, -0.42], [0.42, -0.42]] }, hearthCats: { when: (S) => S.q('cats') === -1 },
   oren: { talk: (S) => (S.q('pock') === 1 ? 'orenPock' : chat('oren', 'plain')(S)) }, jinbei: { talk: (S) => (S.q('cats') === 1 ? 'jinbeiCats' : S.q('cats') === 0 && !S.heard('jinbeiAsk') ? 'jinbeiAsk' : chat('jinbei', 'town')(S)) },
   nami: { talk: (S) => (S.q('soup') === 0 ? 'namiSoup' : S.q('soup') === 1 ? 'namiAgain' : chat('nami', 'harbor')(S)) }, omine: { talk: (S) => (S.q('vigil') === 0 && !S.heard('omineDoor') ? 'omineDoor' : S.q('vigil') === -1 && !S.heard('omineThanks') ? 'omineThanks' : chat('omine', 'inn')(S)) },
   sigrid: { talk: (S) => (S.q('pup') === -1 && !S.heard('sigridPup') ? 'sigridPup' : S.q('pup') === undefined && S.heard('sigridA') && !S.heard('sigridAsk') ? 'sigridAsk' : chat('sigrid', 'snow')(S)) },
   bowls: { talk: (S) => (S.f.rinHome ? 'bowls2' : 'bowls') },
-  otoki: { talk: (S) => (S.q('debt') === 0 && S.heard('matabeiDebt') ? 'otokiDebt' : chat('otoki', 'town')(S)) }, genba: { when: (S) => S.campOf('genba') !== 1, talk: (S) => (S.campOf('genba') === 2 ? 'genbaZ' : S.heard('genbaA') ? 'genbaAsk' : 'genbaA') },
+  otoki: { talk: (S) => (S.q('debt') === 0 && S.heard('matabeiDebt') ? 'otokiDebt' : chat('otoki', 'town')(S)) }, genba: { when: (S) => !S.campOf('genba'), talk: (S) => (S.heard('genbaA') ? 'genbaAsk' : 'genbaA') }, genbaBed: { id: 'genba', look: 'genba', when: (S) => S.campOf('genba') === 2, talk: () => 'genbaZ' },
 };
 
 /** Расставляет в месте всё, что отмечено вопросами, и доску объявлений. */

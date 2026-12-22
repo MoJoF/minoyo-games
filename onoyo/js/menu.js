@@ -4,11 +4,12 @@ import { BOONS, has } from './boons.js';
 import { LAST, SCENES, lineOf } from './run.js';
 import { PLACES } from './places.js';
 import { wordOf } from './tale.js';
+import { goodHave, goodText } from './road.js';
 import { TEXT } from './text.js';
 import { deviceOf, devices, button } from './hints.js';
 import { clamp } from './math.js';
 
-export const INK = [232, 222, 206], DIM = [162, 155, 160], RED = [240, 70, 84], GOLD = [250, 200, 96], BLUE = [130, 205, 255], PINK = [255, 150, 190], TRACK = [255, 120, 175];   // TRACK — всё, что касается задания, за которым следит игрок
+export const INK = [232, 222, 206], DIM = [162, 155, 160], RED = [240, 70, 84], GOLD = [250, 200, 96], BLUE = [130, 205, 255], PINK = [255, 150, 190], TRACK = [255, 120, 175], DLC = [192, 160, 255];   // TRACK — всё, что касается задания, за которым следит игрок
 export const SEAT = [[255, 120, 140], [130, 205, 255], [150, 235, 140], [250, 200, 96]];   // цвета игроков
 /** Разбивка на строки не длиннее n. */
 export function wrap(s, n) { const out = ['']; for (const w of s.split(' ')) { const l = out[out.length - 1]; if (l && l.length + w.length + 1 > n) out.push(w); else out[out.length - 1] = l ? l + ' ' + w : w; } return out; }
@@ -82,8 +83,8 @@ export function drawRoom(C, x, y, w) {
   const { ui, g } = C, N = TEXT.net, R = g.room, side = [N.room(R.code), GOLD];
   ui.text(x, y, side[0], side[1], 0.8); let yy = y + 1;
   for (const p of R.players) { const h = R.picks[p.slot]; ui.text(x, yy++, cut(`${p.id === R.host ? '*' : ' '} ${p.name}${p.id === R.you ? N.you : ''}${p.away ? N.away : ''} — ${h ? HEROES[h].name : '…'}`, w), SEAT[p.slot], 0.8); }
-  const kind = N.kinds[g.kind], lead = g.host && !R.busy; ui.text(x, yy, cut(lead ? N.change[deviceOf(g)](kind) : N.mode(kind), w), lead ? PINK : DIM, 0.8); if (lead) g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2 * C.uy, key: 'KeyX' }); yy += g.touch ? 2 : 1;
-  ui.text(x, yy, cut(R.players.length < 4 ? N.copy[deviceOf(g)] : N.full, w), DIM, 0.8); g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2.2 * C.uy, key: 'KeyC' });
+  const kind = N.kinds[g.kind], lead = g.host && !R.busy; ui.text(x, yy, cut(lead ? N.change[deviceOf(g)](kind) : N.mode(kind), w), lead ? (g.over === 'KeyX' ? GOLD : PINK) : DIM, 0.8); if (lead) g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2 * C.uy, key: 'KeyX' }); yy += g.touch ? 2 : 1;
+  ui.text(x, yy, cut(R.players.length < 4 ? N.copy[deviceOf(g)] : N.full, w), g.over === 'KeyC' ? GOLD : DIM, 0.8); g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2.2 * C.uy, key: 'KeyC' });
   return yy + 1;
 }
 
@@ -117,14 +118,20 @@ export function drawStory(C) {
   if (g.touch) { ui.text(x + bw - 16, y - 2, TEXT.words.skip, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * C.ux, y: (y - 3) * C.uy, w: 18 * C.ux, h: 3 * C.uy, key: 'Escape' }); }
 }
 
+/** Карточка товара: как называется, что даёт, сколько такого уже есть и хватает ли монет. */
+function goodCard(w, me, { what, label, cost }, n) {
+  const N = TEXT.trade, [have, max] = goodHave(w.tale, what, me), left = cost - (w.tale.items.mon || 0), B = BOONS[what];
+  return [[B ? `${label} — ${B.name}` : label, GOLD], ...wrap(N.gives(goodText(what)), n).map((s) => [s, [150, 235, 140]]), [max && have >= max ? N.enough : N.have(have, max), max && have >= max ? RED : DIM], ...(left > 0 ? [[N.short(left), RED]] : [])];
+}
 /** Разговор в истории: реплика, ответы на выбор или листок из дневника. */
 export function drawWords(C) {
-  const { ui, g, W, H, ux, uy, box } = C, w = g.world, l = wordOf(w.scene, w.line); if (!l) return; if (l.board) { drawBoard(C, l); return; }
-  const sheet = l.page || l.note, bw = Math.min(W - 2, sheet ? 56 : 76), x = Math.floor((W - bw) / 2), rows = wrap(l.text, bw - 6), ask = (l.ask || []).map(([t]) => wrap(t, bw - 10)), gap = g.touch && H > 30 ? 1 : 0, n2 = ask.reduce((s, a) => s + a.length + gap, 0), bh = Math.max(2, rows.length) + 4 + (n2 ? n2 + 1 : 0), y = sheet ? Math.floor((H - bh) / 2) : H - bh - (H > 30 ? 2 : 0);
+  const { ui, g, W, H, ux, uy, box } = C, w = g.world, me = w.ents.find((e) => e.player === w.lead) || w.ents[0], l = wordOf(w.scene, w.line); if (!l) return; if (l.board) { drawBoard(C, l); return; }
+  const sheet = l.page || l.note, bw = Math.min(W - 2, sheet ? 56 : 76), x = Math.floor((W - bw) / 2), rows = wrap(l.text, bw - 6), card = l.good ? goodCard(w, me, l.good, bw - 6) : [], ask = (l.ask || []).map(([t, , more]) => { const a = wrap(t, bw - 10); return more && H > 30 ? [...a, ...wrap(more, bw - 14).map((s) => ({ s }))] : a; }), gap = g.touch && H > 30 ? 1 : 0, n2 = ask.reduce((s, a) => s + a.length + gap, 0), bh = Math.max(2, rows.length) + 4 + (card.length ? card.length + 1 : 0) + (n2 ? n2 + 1 : 0), y = sheet ? Math.floor((H - bh) / 2) : H - bh - (H > 30 ? 2 : 0);
   const hero = l.who === 'hero', who = l.note || (hero ? HEROES.yaomi.name : l.who), own = Object.values(HEROES).find((h) => h.name === who), c = own ? own.color : sheet ? GOLD : PINK; box(x, y, bw, bh, 0.92); if (who) ui.text(x + 3, y, ` ${who.toUpperCase()} `, c);
   if (l.note) { const s = `— ${l.who}`; ui.text(x + bw - 4 - s.length, y + 2 + rows.length, s, DIM); } if (l.purse) { const s = ` ${TEXT.trade.purse(w.tale.items.mon || 0)} `; ui.text(x + bw - 3 - s.length, y, s, GOLD); }
   let n = l.fire ? 999 : Math.floor(w.phaseT * 70); rows.forEach((s, i) => { ui.text(x + 3, y + 2 + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; });
-  let yy = y + 3 + Math.max(2, rows.length); ask.forEach((a, k) => { const on = g.ask === k && !g.touch; a.forEach((s, j) => ui.text(x + 5, yy + j, (j ? '   ' : on ? '>> ' : `${k + 1}. `) + s, on ? GOLD : INK)); g.taps.push({ x: x * ux, y: (yy - gap / 2) * uy, w: bw * ux, h: (a.length + gap) * uy, key: 'Ask' + k }); yy += a.length + gap; });
+  let yy = y + 3 + Math.max(2, rows.length); if (card.length) { card.forEach(([s, c], i) => ui.text(x + 3, yy + i, s, c)); yy += card.length + 1; }
+  ask.forEach((a, k) => { const on = g.ask === k && !g.touch; a.forEach((s, j) => (s.s ? ui.text(x + 8, yy + j, s.s, on ? [190, 214, 160] : DIM) : ui.text(x + 5, yy + j, (j ? '   ' : on ? '>> ' : `${k + 1}. `) + s, on ? GOLD : INK))); g.taps.push({ x: x * ux, y: (yy - gap / 2) * uy, w: bw * ux, h: (a.length + gap) * uy, key: 'Ask' + k }); yy += a.length + gap; });
   const t = TEXT.words[n2 ? 'ask' : 'next'][devices(g)]; ui.text(x + bw - 4 - t.length, y + bh - 1, ` ${t} `, DIM);
   if (g.touch && !n2) { ui.text(x + bw - 16, y - 2, TEXT.words.skip, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * ux, y: (y - 3) * uy, w: 18 * ux, h: 3 * uy, key: 'Escape' }); }
 }

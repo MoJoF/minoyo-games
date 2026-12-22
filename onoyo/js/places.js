@@ -7,10 +7,13 @@ import { PLACES3, called } from './places3.js';
 import { INN } from './inn.js';
 import { NOON } from './noon.js';
 import { WILDS } from './wilds.js';
+import { ENDS, FEAST, GUESTS, MISOKA, SNOWED, WHITE } from './misoka.js';
 import { settleHomes, homesOf } from './homes.js';
 import { ASKS, settleSpots } from './spots.js';
 import { TEXT } from './text.js';
 
+/** Обычные разговоры Гэна: по тому, что Яоми уже узнала. За общим столом он продолжает их же. */
+const genTalk = (S) => (S.q('ash') === undefined || S.q('ash') === 0 ? 'gen0' : S.q('ash') === 1 ? 'gen1' : S.q('ash') === 2 ? 'gen2' : S.q('diary') === 1 ? 'genDiary' : S.q('gate') === 1 ? 'genGate' : S.has('saya') && !S.heard('genSaya') ? 'genSaya' : S.lit('estate') && !S.heard('genLit') ? 'genLit' : 'genIdle');
 /** Где место стоит на карте мира: столбец и строка. */
 export const PLACES = {
   estate: {
@@ -21,15 +24,16 @@ export const PLACES = {
     props: [
       ['wall', -8, -17, 34, 0], ['wall', -8, 17, 34, 0], ['wall', -25, 0, 34, 1], ['wall', 9, -10.5, 13, 1], ['wall', 9, 11.5, 11, 1], ['gate', 9, 1, 8.5, 1],
       ['ruin', -14, -3, 13, 9], ['shed', 4, -13, 6, 4], ['cherry', -3, 11], ['tomb', 5, 11.5], ['tomb', 2.8, 13],
-      ['pine', 17, -11], ['pine', 22.4, 12], ['pine', 12.6, 15], ['rock', -20, 12, 1.4], ['rock', -18.4, 13.4, 0.9], ['rock', 22, -6, 1.1], ['lamp', 5.6, -3.4], ['lamp', 5.6, 5.4], ['lamp', 15, -2.8], ['cart', -6, 8, 0.5], ['jars', 1.6, -12.4], ['dead', -21, -13], ['dead', 24, 7],
+      ['pine', 17, -11], ['pine', 22.4, 12], ['pine', 12.6, 15], ['rock', -20, 12, 1.4], ['rock', -18.4, 13.4, 0.9], ['rock', 22, -6, 1.1], ['lamp', 5.6, -3.4], ['lamp', 5.6, 5.4], ['lamp', 15, -2.8], ['cart', -6, 8, 0.5], ['jars', -0.2, -12.4], ['dead', -21, -13], ['dead', 24, 7],
     ],
-    folk: [{ id: 'gen', look: 'gen', x: 2.4, z: 3.2, f: 1.2, talk: (S) => (S.q('ash') === undefined || S.q('ash') === 0 ? 'gen0' : S.q('ash') === 1 ? 'gen1' : S.q('ash') === 2 ? 'gen2' : S.q('diary') === 1 ? 'genDiary' : S.q('gate') === 1 ? 'genGate' : S.has('saya') && !S.heard('genSaya') ? 'genSaya' : S.lit('estate') && !S.heard('genLit') ? 'genLit' : 'genIdle') }],
+    folk: [{ id: 'gen', look: 'gen', x: 2.4, z: 3.2, f: 1.2, when: (S) => !S.f.feastOn, talk: genTalk }, ...FEAST.folk, ...GUESTS, ...ENDS(genTalk)],
     camps: { loot: { x: -12, z: 4, foes: ['swordsman', 'swordsman', 'swordsman'], when: () => false, done: (S) => S.to('ash', 2) } },
     marks: [
       { id: 'clueBar', x: 8, z: -4.2, look: 'bar', talk: 'clueBar', when: (S) => S.q('gate') !== undefined, clue: true },
       { id: 'clueTrack', x: -1.5, z: 0.4, look: 'track', talk: 'clueTrack', when: (S) => S.q('gate') !== undefined, clue: true },
       { id: 'clueNote', x: -14.5, z: -3.4, look: 'hearth', talk: 'clueNote', when: (S) => S.q('gate') !== undefined, clue: true },
       { id: 'pageEstate', x: -21.5, z: -8, look: 'page', page: 'estate' },
+      ...FEAST.marks,
     ],
   },
   village: {
@@ -58,8 +62,9 @@ export const PLACES = {
       { id: 'fuyu', look: 'fuyu', x: -6, z: 11.4, f: 3, talk: (S) => (S.q('fox') === 0 && !S.f.well_fuyu ? (S.q('letter') === -1 ? 'ofuyuFox' : 'ofuyu') : S.has('letter') ? 'ofuyu0' : S.q('letter') === -1 ? 'ofuyu1' : 'ofuyu') },
       { id: 'kenta', look: 'man', x: -20, z: 0.6, f: 0.4, walk: [[-20, 0.6], [-12, 3.6], [2, 6]], when: (S) => S.lit('village'), talk: () => 'kenta' },
       { id: 'kid', look: 'kid', x: 3, z: 5, f: 0, walk: [[3, 5], [-4, 4], [-5, -3], [4, -5], [6, 1]], fast: true, when: (S) => S.lit('village'), talk: (S) => (!S.f.part1 ? 'kid' : S.by('kite', 'kite0', ['kite1', 'kite2', 'kite2w'], 'kite3')) },
+      { id: 'toshi', look: 'toshi', x: 5.4, z: 6.8, f: -0.6, when: (S) => S.lit('village') && (S.q('sled') === 0 || S.q('sled') === 1), talk: (S) => (S.q('sled') === 0 ? 'toshi0' : 'sleighAsk') },
     ],
-    marks: [{ id: 'pageVillage', x: 23.2, z: 17.4, look: 'page', page: 'village' }, { id: 'anvil', x: 16.4, z: 13.8, look: 'anvil', beat: true, when: (S) => S.q('steel') === 2 }],
+    marks: [{ id: 'pageVillage', x: 23.2, z: 17.4, look: 'page', page: 'village' }, { id: 'anvil', x: 16.4, z: 13.8, look: 'anvil', beat: true, when: (S) => S.q('steel') === 2 }, { id: 'sleigh', x: 2.6, z: 7.6, r: 2.9, look: 'sleigh', horse: true, solid: [[0, 0, 1.6, 0.75], [-3, 0, 1.1, 0.4]], when: (S) => S.lit('village'), talk: (S) => (S.q('sled') === 0 ? 'toshi0' : 'sleighAsk') }],
     enter: (S) => { if (S.q('lamp') === undefined && S.q('ash') === -1) S.begin('lamp'); },
   },
   plain: {
@@ -82,11 +87,11 @@ export const PLACES = {
       { id: 'old', look: 'old', x: -14, z: 1.6, f: 1.2, job: 'sweep', when: (S) => !(S.q('gatekeeper') === 2 || S.q('gatekeeper') === -1), talk: (S) => (S.q('broom') === undefined ? 'old0' : S.has('paper') && S.q('broom') !== -1 ? 'old2' : S.q('broom') === -1 && S.lit('plain') ? 'old3' : 'old1') },
       { id: 'rin', look: 'rin', x: -15.4, z: 16.6, f: 2.8, job: 'plant', when: (S) => !S.f.rinHome, talk: (S) => (S.has('crane') ? 'rin1' : 'rin0') },
       { id: 'goro', look: 'goro', x: -24.6, z: -10.8, f: 0.5, talk: (S) => (S.has('pipe') ? 'goroPipe' : S.by('straw', 'goro0', ['goro1', 'goro2'], 'goro3')) },
-      { id: 'jiro', look: 'ronin', x: 9.6, z: 6.4, f: -1.6, when: (S) => S.campOf('jiro') !== 1 && !(S.q('duel') === -1 && called(S)), talk: (S) => (S.q('duel') === 1 ? 'jiro1' : S.q('duel') === -1 ? 'jiro2' : 'jiro0') },
+      { id: 'jiro', look: 'ronin', x: 13, z: 7.2, f: -1.6, when: (S) => S.campOf('jiro') !== 1 && !(S.q('duel') === -1 && called(S)), talk: (S) => (S.q('duel') === 1 ? 'jiro1' : S.q('duel') === -1 ? 'jiro2' : 'jiro0') },
     ],
     camps: {
       oil: { x: 30, z: -21, foes: ['ronin', 'spear', 'swordsman', 'archer'], once: true, done: (S) => { S.give('oil', 2); } },
-      jiro: { x: 9.6, z: 6.4, foes: ['ronin'], k: 2, when: () => false, duel: true, once: true, done: (S) => { S.to('duel', 1); S.say('jiro1'); } },
+      jiro: { x: 13, z: 7.2, foes: ['ronin'], k: 2, when: () => false, duel: true, once: true, done: (S) => { S.to('duel', 1); S.say('jiro1'); } },
       straw1: { x: 27, z: 21, foes: ['swordsman'], mask: 'straw', sight: 3.2, when: () => false, once: true }, straw2: { x: 36, z: 22, foes: ['assassin'], mask: 'straw', sight: 3.2, when: () => false, once: true }, straw3: { x: 30, z: 24, foes: ['ronin'], mask: 'straw', sight: 3.2, when: () => false, once: true },
       road: { x: 21, z: -4, foes: ['swordsman', 'swordsman'] }, east: { x: 35, z: -7, foes: ['spear', 'swordsman', 'swordsman'] }, north: { x: -12, z: -20, foes: ['assassin', 'swordsman'] },
     },
@@ -183,7 +188,7 @@ export const PLACES = {
   },
 };
 /** Всё, что живёт рядом с главным путём: два крупных дополнения и новые уголки. У каждого свои места, дела и просьбы. */
-export const EXTRA = [INN, NOON, WILDS];
+export const EXTRA = [INN, NOON, WILDS, MISOKA];
 Object.assign(PLACES, PLACES2, PLACES3, ...EXTRA.map((X) => X.places));
 for (const id in PLACES) { settleHomes(id, PLACES[id], ASKS); settleSpots(id, PLACES[id]); }
 // Названия мест, имена жителей и подписи находок — из text.js
@@ -239,9 +244,10 @@ function landOf(id) {
 
 /** Комната-место: границы, препятствия, свет. lit — горит ли большой фонарь. */
 const ready = new Map();
-export function placeRoom(id, lit) {
-  const key = id + (lit ? '+' : ''); if (ready.has(key)) return ready.get(key);
-  const P = PLACES[id], other = ready.get(id + (lit ? '' : '+')), [hx, hz] = P.half, land = other ? other.land : landOf(id), colliders = [], boxes = [], props = [...P.props, ['beacon', ...P.lantern]];
+/** white — место засыпало снегом (WHITE в misoka.js): земля та же, а вещей больше. */
+export function placeRoom(id, lit, white = false) {
+  const mark = white ? '*' : '', key = id + mark + (lit ? '+' : ''); if (ready.has(key)) return ready.get(key);
+  const other = ready.get(id + mark + (lit ? '' : '+')), P = other ? other.P : white ? { ...PLACES[id], ...SNOWED, props: [...PLACES[id].props, ...WHITE[id]] } : PLACES[id], same = other || ready.get(id) || ready.get(id + '+'), [hx, hz] = P.half, land = same ? same.land : landOf(id), colliders = [], boxes = [], props = [...P.props, ['beacon', ...P.lantern]];
   for (const p of props) for (const c of solidOf(p)) (c.r ? colliders : boxes).push(c);
   // трава, камыш и цветы — на своих местах при каждом входе
   const rnd = makeRng(11 + id.length * 77), scatter = other ? other.scatter : [];

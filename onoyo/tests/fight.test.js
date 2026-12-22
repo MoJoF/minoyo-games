@@ -6,7 +6,8 @@ import { STEP, step, isPlayer, alive, set, zone } from '../js/sim.js';
 import { spawnFoe, FOES } from '../js/foes.js';
 import { newStory, saveOf, readSave, tale, bearer } from '../js/story.js';
 import { createHost, createGuest, snapshot } from '../js/coop.js';
-import { PLACES } from '../js/places.js';
+import { PLACES, placeRoom } from '../js/places.js';
+import { homeAt } from '../js/homes.js';
 
 const none = { mx: 0, mz: 0, aim: null, run: false, block: false };
 /** Пустая равнина: Яоми в точке (30, 12) смотрит на врагов севернее. */
@@ -45,14 +46,15 @@ test('у новых врагов есть облик и имя, лагеря с�
   const all = Object.values(PLACES).flatMap((P) => Object.values(P.camps || {})).flatMap((C) => C.foes); for (const k of ['spear', 'caster']) assert.ok(all.filter((x) => x === k).length > 8, k);
 });
 
-test('жители не сидят у вражеских лагерей', () => {
-  for (const id in PLACES) for (const c in PLACES[id].camps || {}) { const C = PLACES[id].camps[c]; if (C.when || C.arena) continue; for (const f of PLACES[id].folk) assert.ok(Math.hypot(f.x - C.x, f.z - C.z) > 8.9, `${id}: ${f.id} у лагеря ${c}`); }
+test('жители не сидят у вражеских лагерей (в доме можно: через стены враги не видят)', () => {
+  for (const id in PLACES) for (const c in PLACES[id].camps || {}) { const C = PLACES[id].camps[c]; if (C.when || C.arena) continue; for (const f of PLACES[id].folk) assert.ok(homeAt(placeRoom(id, 0), f.x, f.z) || Math.hypot(f.x - C.x, f.z - C.z) > 8.9, `${id}: ${f.id} у лагеря ${c}`); }
 });
 
 test('масла хватает на все фонари, и одна банка про запас', () => {
-  const src = ['places', 'places2', 'places3', 'inn', 'noon', 'wilds', 'tale', 'tale2', 'tale3'].map((f) => readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8')).join('\n');
-  let n = -1; for (const m of src.matchAll(/give\('oil'(?:, (\d))?\)/g)) n += +(m[1] || 1); n += (src.match(/item: 'oil'/g) || []).length;   // −1: у Ито масло дают обе развязки
-  assert.ok(n > Object.keys(PLACES).length, `масла ${n}, фонарей ${Object.keys(PLACES).length}`);
+  const src = ['places', 'places2', 'places3', 'inn', 'noon', 'wilds', 'tale', 'tale2', 'tale3', 'misoka'].map((f) => readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8')).join('\n');
+  const free = ['misoka', 'peak'];   // эти два фонаря зажигают без масла: один горит сам, другой загорается с рассветом
+  let n = -2; for (const m of src.matchAll(/give\('oil'(?:, (\d))?\)/g)) n += +(m[1] || 1); n += (src.match(/item: 'oil'/g) || []).length;   // −2: у Ито масло дают обе развязки, а в святилище Мисоки его ещё надо вытянуть
+  const need = Object.keys(PLACES).length - free.length; assert.ok(n > need, `масла ${n}, фонарей ${need}`);
 });
 
 test('свечу несёт та, кто её взяла; издалека очаг не разжечь', () => {

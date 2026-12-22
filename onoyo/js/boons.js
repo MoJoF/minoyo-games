@@ -42,6 +42,15 @@ export const BOONS = {
   steam: { story: true, max: 1, on: (m, e) => BOONS.heart.on(m, e) },
   nameless: { story: true, max: 1, on: (m) => { m.dmg += 0.12; } },
   kite: { story: true, max: 1, on: (m) => { m.speed += 0.06; } },
+  // «Лишняя чашка»
+  luckyear: { story: true, max: 1, on: (m) => { m.crit += 0.1; } },
+  ownname: { story: true, max: 1, on: (m, e) => { BOONS.heart.on(m, e); m.ult += 0.1; } },
+  fullhouse: { story: true, max: 1, on: (m) => { m.take *= 0.9; m.dmg += 0.1; } },
+  memory: { story: true, max: 1, on: (m) => { m.hunt += 0.15; } },
+  calmbell: { story: true, max: 1, on: (m) => { m.cd *= 0.88; } },
+  luck: { story: true, max: 1, on: (m) => { m.crit += 0.08; } },
+  debtfree: { story: true, max: 1, on: (m) => { m.speed += 0.05; } },
+  mitten: { story: true, max: 1, on: (m) => { m.take *= 0.94; } },
 
   iai2: { hero: 'yaomi', max: 1 },
   petal: { hero: 'yaomi', max: 1 },

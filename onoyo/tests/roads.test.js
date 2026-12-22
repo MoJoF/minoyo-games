@@ -6,12 +6,13 @@ import { newStory, saveOf, readSave, tale, leadOf, seen, taskOf } from '../js/st
 import { PLACES, placeRoom } from '../js/places.js';
 import { QUESTS, TALKS, wordOf } from '../js/tale.js';
 import { TEXT } from '../js/text.js';
-import { homeAt } from '../js/homes.js';
+import { homeAt, within } from '../js/homes.js';
+import { SETS, SOFT, SOLID } from '../js/indoor.js';
 import { solidOf } from '../js/scenery.js';
 import { BOONS } from '../js/boons.js';
 import { createHost, createGuest } from '../js/coop.js';
 import { CART, GOALS, NOTICE, POOL, REGION, SOUP, SPOTS, eventAt } from '../js/spots.js';
-import { ROAD, asksOf, pinsOf, unread } from '../js/road.js';
+import { ROAD, asksOf, goodHave, goodText, pinsOf, unread } from '../js/road.js';
 import { AIM, WHERE, aimsOf, pin, pinned, whereOf } from '../js/where.js';
 import { bookKeys, bookRoll, drawBook } from '../js/journal.js';
 import { idle, put, act, read, run, beat, go, flood } from './walk.js';
@@ -108,7 +109,8 @@ test('«Долг»: забрать, заплатить или соврать —
 test('лавки и кости: на что хватает — продадут, на что нет — нет', () => {
   for (const [who, place] of [['osugi', 'village'], ['zenbei', 'harbor'], ['hanna', 'snow'], ['matabei', 'town'], ['kaito', 'quay']]) {
     const { goods } = TEXT.shops[who]; for (const [what] of goods) assert.ok(['rice', 'oil'].includes(what) || BOONS[what], `${who}: ${what}`);
-    const w = there(place, { heard: { [who + 'A']: 1, [who + 'C']: 1 } }), leave = goods.length + 1; act(w, who, [1, 2]); assert.equal(purse(w), 0, 'в кредит не дают'); w.tale.items.mon = 300; leadOf(w).rice = RICE; act(w, who, [1, 2]); assert.equal(purse(w), 300, 'онигири уже полно'); leadOf(w).rice = 0;
+    const w = there(place, { heard: { [who + 'A']: 1, [who + 'C']: 1 } }), leave = goods.length + 1; act(w, who, [1, 1, 2]); assert.equal(purse(w), 0, 'в кредит не дают'); w.tale.items.mon = 300; leadOf(w).rice = RICE; assert.deepEqual(goodHave(w.tale, 'rice', leadOf(w)), [RICE, RICE]); act(w, who, [1, 1, 2]); assert.equal(purse(w), 300, 'онигири уже полно'); leadOf(w).rice = 0;
+    for (const [i, [what, , cost, about]] of goods.entries()) { const [card] = TALKS[`good:${who}:${i}`]; assert.ok(about.length > 20 && card.text === about && goodText(what).length > 5, `${who}: у товара ${what} нет описания`); assert.equal(card.ask[0][1], `buy:${who}:${i}`); const was = purse(w); act(w, who, [i + 1, 2, leave]); assert.equal(purse(w), was, 'посмотреть можно даром'); assert.ok(TALKS['shop:' + who][0].ask[i][2], 'польза видна прямо в списке'); assert.ok(cost > 0); }
     for (let i = 0; i < goods.length; i++) { const was = purse(w); act(w, who, [i + 1, 1, leave]); assert.equal(purse(w), was - goods[i][2], goods[i][1]); } assert.equal(leadOf(w).rice, 1);
   }
   const w = there('plain', { heard: { hanjiA: 1 }, items: { mon: 1000 } }); let won = 0; for (let i = 0; i < 200; i++) { const was = purse(w); act(w, 'hanji', [1 + i % 2, 2]); if (purse(w) > was) won++; else assert.equal(purse(w), was - 4); } assert.ok(won > 70 && won < 130, `из 200 бросков ${won}`);
@@ -220,4 +222,22 @@ test('дневник: длинный список крутят колесом, �
 test('метка по сети: гость видит выбор хозяина, пока не выберет своё', () => {
   const w = there('village', { q: { steel: 0, straw: 0 } }), ghost = { tale: JSON.parse(saveOf(w)), ghost: true }, g = {}; pin({}, w, 'steel'); ghost.tale.pin = w.tale.pin; assert.equal(pinned(g, ghost), 'steel');
   pin(g, ghost, 'straw'); assert.equal(pinned(g, ghost), 'straw'); assert.equal(ghost.tale.pin, 'steel', 'выбор хозяина не тронут'); pin(g, ghost, 'straw'); assert.equal(pinned(g, ghost), '');
+});
+
+test('что жители говорят, то и видно: спящие лежат в постели, гости приходят с огнём', () => {
+  const who = (w, id) => w.folk.filter((o) => o.who === id), futon = (place, o) => { const h = homeAt(placeRoom(place, 1), o.x, o.z); assert.ok(h, `${o.who} дома`); assert.ok(SETS[h.H.set].some(([k, u, v]) => { const [x, z] = within([0, h.x, h.z, 0, 0, h.H], u, v); return k === 'futon' && Math.hypot(x - o.x, z - o.z) < 0.3; }), `${o.who} лежит не на постели`); };
+  const w = there('village', { q: { ribbon: -1 } }); run(w, 0.2); const miyu = w.folk.find((o) => o.kind === 'miyu'), saku = who(w, 'saku'); assert.equal(miyu.job, 'sleep'); futon('village', miyu); assert.equal(saku.length, 1); assert.equal(saku[0].job, 'sit', 'сидит и слушает');
+  assert.ok(w.blocks.some((b) => Math.hypot(b.x - miyu.x, b.z - miyu.z) < 0.1), 'по спящим не ходят'); const l = leadOf(w); l.x = l.px = miyu.x; l.z = l.pz = miyu.z - 1.3; run(w, 1, { mz: 1 }); assert.ok(Math.abs(l.z - miyu.z) > 1.2 || Math.abs(l.x - miyu.x) > 0.8, 'наступить нельзя'); assert.equal(miyu.f, w.folk.find((o) => o.kind === 'miyu').f);
+  const far = there('village', { q: { ribbon: 0 } }); run(far, 0.2); assert.ok(!far.folk.some((o) => o.kind === 'miyu')); assert.ok(!who(far, 'saku')[0].job, 'пока дочки нет, стоит у двери');
+  const g = there('quay'); act(g, 'genba'); act(g, 'genba', [1]); beat(g, 'genba'); later(g); const z = who(g, 'genba'); assert.equal(z.length, 1); assert.equal(z[0].job, 'sleep'); futon('quay', z[0]);
+  const h = there('harbor', { lit: { harbor: 1 } }); run(h, 0.2); assert.equal(who(h, 'tatsuo').length, 1); assert.ok(!who(h, 'tatsuo')[0].job, 'только вошёл'); act(h, 'nami'); run(h, 0.2); assert.equal(who(h, 'tatsuo')[0].job, 'sleep', 'теперь храпит'); futon('harbor', who(h, 'tatsuo')[0]); assert.equal(who(there('harbor'), 'tatsuo').length, 0, 'в темноте он ещё не вернулся');
+});
+
+test('вещи в домах твёрдые и стоят внутри стен', () => {
+  for (const id in PLACES) for (const p of PLACES[id].props) if (p[0] === 'home') {
+    const [, x, z, w, d, H] = p, solid = solidOf(p).filter((c) => c.inner); for (const [k] of SETS[H.set]) assert.ok(SOLID[k] || SOFT.has(k), `${H.set}: сквозь ${k} можно пройти`);
+    for (const c of solid) { assert.ok(Math.abs(c.x - x) + (c.r ?? c.hx) <= w / 2 + 0.02 && Math.abs(c.z - z) + (c.r ?? c.hz) <= d / 2 + 0.02, `${id}: в доме ${H.set} вещь торчит из стены`); }
+    for (const q of PLACES[id].props) if (q !== p) for (const c of solidOf(q)) assert.ok(Math.abs(c.x - x) > w / 2 - 0.45 + (c.r ?? c.hx) || Math.abs(c.z - z) > d / 2 - 0.45 + (c.r ?? c.hz), `${id}: ${q[0]} снаружи торчит внутрь дома ${H.set}`);
+  }
+  const w = there('village', { lit: { village: 1 } }), l = leadOf(w), c = w.blocks.filter((b) => Math.abs(b.z - 7.6) < 0.1); assert.equal(c.length, 2, 'сани и лошадь'); l.x = l.px = 2.6; l.z = l.pz = 10; run(w, 2, { mz: -1 }); assert.ok(l.z > 8.6, 'сквозь сани не пройти');
 });

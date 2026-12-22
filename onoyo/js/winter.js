@@ -19,7 +19,7 @@ function string(put, ax, ay, az, bx, by, bz, sag, gap = 0.62, seed = 0) { const 
 export const WINTER = {
   solid: {
     spruce: (x, z) => [ring(x, z, 0.6)], fir: (x, z, h = 4.6) => [ring(x, z, h > 6 ? 1.5 : 0.7)], gifts: (x, z, n = 3) => [ring(x, z, n > 4 ? 0.9 : 0.55, true)], snowman: (x, z) => [ring(x, z, 0.6)], kadomatsu: (x, z) => [ring(x, z, 0.3, true)], kamakura: (x, z) => [ring(x, z, 1.5)], bank: (x, z, len, rot) => [{ x, z, hx: rot ? 0.5 : len / 2, hz: rot ? len / 2 : 0.5, low: true }],
-    lights: (x, z, len, rot) => (rot ? [ring(x, z - len / 2, 0.2), ring(x, z + len / 2, 0.2)] : [ring(x - len / 2, z, 0.2), ring(x + len / 2, z, 0.2)]), icelamp: (x, z) => [ring(x, z, 0.35, true)], sleigh: (x, z) => [ring(x, z, 1.1, true)], block: (x, z) => [ring(x, z, 0.7, true)], bigbell: (x, z) => [ring(x - 1.9, z, 0.35), ring(x + 1.9, z, 0.35)], barrel: (x, z) => [ring(x, z, 0.75)],
+    lights: (x, z, len, rot) => (rot ? [ring(x, z - len / 2, 0.2), ring(x, z + len / 2, 0.2)] : [ring(x - len / 2, z, 0.2), ring(x + len / 2, z, 0.2)]), icelamp: (x, z) => [ring(x, z, 0.35, true)], sleigh: (x, z) => [ring(x, z, 1.1, true)], block: (x, z) => [ring(x, z, 0.7, true)], rampart: (x, z, len, rot) => [{ x, z, hx: rot ? 0.34 : len / 2, hz: rot ? len / 2 : 0.34 }], snowballs: (x, z) => [ring(x, z, 0.5, true)], flag: (x, z) => [ring(x, z, 0.12, true)], bigbell: (x, z) => [ring(x - 1.9, z, 0.35), ring(x + 1.9, z, 0.35)], barrel: (x, z) => [ring(x, z, 0.75)],
   },
   draw: {
     /** Ёлка высотой h: гирлянда спиралью, шары, звезда. plain — лесная, без украшений. */
@@ -44,6 +44,12 @@ export const WINTER = {
     kamakura(put, lit, rnd, x, z, rot = 0) { const p = turned(put, x, z, rot); p('sph', 0, 0.4, 0, 3.1, 3.2, 3, C.snow, 0.04); p('sph', 0, 0.62, 1.12, 1.24, 1.5, 0.9, [1, 0.66, 0.3], 0.9); p('sph', 0, 0.6, 1.3, 0.84, 1.1, 0.7, [1, 0.86, 0.5], 1); for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * 2.7; p('sph', Math.sin(a) * 0.8, 0.62 + Math.cos(a) * 0.86, 1.3, 0.4, 0.38, 0.4, C.white, 0.05); } },
     /** Снежный вал вдоль улицы. */
     bank(put, lit, rnd, x, z, len, rot) { const p = turned(put, x, z, rot ? Math.PI / 2 : 0), n = Math.max(2, Math.round(len / 1.1)); for (let i = 0; i < n; i++) p('sph', ((i + 0.5) / n - 0.5) * len, 0.1, (rnd() - 0.5) * 0.2, 1.9, 0.9 + rnd() * 0.5, 1.2 + rnd() * 0.3, tone(C.snow, 0.82 + rnd() * 0.2), 0.02, rnd()); },
+    /** Снежная стенка для игры в снежки: два ряда брусков, за ней можно спрятаться. */
+    rampart(put, lit, rnd, x, z, len, rot) { const p = turned(put, x, z, rot ? Math.PI / 2 : 0), n = Math.round(len / 0.76); for (let k = 0; k < 2; k++) for (let i = 0; i < n - k; i++) p('box', (i - (n - k - 1) / 2) * 0.76, 0.28 + k * 0.52, 0, 0.72, 0.5, 0.62 - k * 0.1, tone(C.snow, 0.9 + rnd() * 0.24), 0.04, (rnd() - 0.5) * 0.08); for (const s of [-1, 1]) p('sph', s * (len / 2 - 0.2), 0.86, 0, 0.44, 0.4, 0.44, C.snow, 0.06); },
+    /** Горка готовых снежков. */
+    snowballs(put, lit, rnd, x, z) { for (const [n, y, r] of [[6, 0.16, 0.36], [3, 0.42, 0.18], [1, 0.66, 0]]) for (let i = 0; i < n; i++) put('sph', x + Math.sin(i / n * TAU) * r, y, z + Math.cos(i / n * TAU) * r, 0.34, 0.34, 0.34, [0.86, 0.92, 1], 0.12); },
+    /** Флажок на палке: край поля. */
+    flag(put, lit, rnd, x, z, i = 0) { put('cyl', x, 0.9, z, 0.08, 1.8, 0.08, C.wood); for (let k = 0; k < 3; k++) put('box', x + 0.16 + k * 0.2, 1.6 - k * 0.03, z, 0.2, 0.44 - k * 0.12, 0.05, i ? C.blue : C.red, 0.35); },
     /** Лампочки на двух столбах через улицу. */
     lights(put, lit, rnd, x, z, len, rot) { const [a, b] = rot ? [0, len / 2] : [len / 2, 0], from = Math.floor(rnd() * 5); for (const s of [-1, 1]) { put('cyl', x + a * s, 1.8, z + b * s, 0.14, 3.6, 0.14, C.wood); put('sph', x + a * s, 3.66, z + b * s, 0.3, 0.24, 0.3, C.snow, 0.05); } string(put, x - a, 3.5, z - b, x + a, 3.5, z + b, 0.55, 0.55, from); },
     /** Ледяной фонарик со свечой. */
@@ -68,6 +74,16 @@ export function festive(p, W, D, door, seed) {
   const z = D / 2 + 1.02, n = Math.round(W / 0.55); for (let i = 0; i <= n; i++) { const x = (i / n - 0.5) * (W + 1.2); p('sph', x, 2.86 - 0.12 * Math.abs(Math.sin(i * 1.05)), z, 0.2, 0.22, 0.2, HUES[(i + seed) % 5], blink(i + seed)); } for (let i = 0; i < W * 1.3; i++) { const x = ((i * 0.618) % 1 - 0.5) * W, l = 0.3 + (i % 4) * 0.12; p('cone', x, 2.66 - l / 2, z - 0.12, 0.1, -l, 0.1, [0.62, 0.82, 1], 0.25); }
   for (const s of [-1, 1]) WINTER.draw.kadomatsu((k, x, y, d, ...r) => p(k, x, y, d, ...r), 1, null, door + s * 1.35, D / 2 + 0.75);
   for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; p('sph', door + Math.sin(a) * 0.34, 2.9 + Math.cos(a) * 0.34, D / 2 + 0.36, 0.22, 0.22, 0.16, i % 5 === 2 ? C.red : C.green, i % 5 === 2 ? 0.5 : 0.1); }
+}
+/** Общий стол в усадьбе: двенадцать чашек, моти, мандарины, свечи, ёлка с подарками. Красная чашка у правого края — лишняя. cold — гости разошлись, чашки перевёрнуты. */
+export function longTable(put, x, z, time, cold) {
+  for (let i = 0; i < 6; i++) put('box', x - 3.92 + i * 1.57, 0.44, z, 1.5, 0.1, 1.2, tone(C.wood, i % 2 ? 1.35 : 1.1), 0, (i % 3 - 1) * 0.015); for (const a of [-4.2, -1.4, 1.4, 4.2]) for (const b of [-0.4, 0.4]) put('box', x + a, 0.2, z + b, 0.14, 0.4, 0.14, C.dark); put('box', x, 0.5, z, 9.3, 0.03, 0.46, cold ? C.snow : C.red, 0.12);
+  const cups = [...[-3.8, -1.9, 0, 1.9, 3.8].flatMap((a) => [[a, -0.42], [a, 0.42]]), [-4.42, 0], [4.42, 0]]; cups.forEach(([a, b], i) => { const last = i === 11; put(cold ? 'cone' : 'cyl', x + a, 0.58, z + b, 0.2, 0.17, 0.2, last ? C.red : C.white, last ? 0.4 : 0.16); if (cold || (i % 3 && !last)) return; for (let k = 0; k < 2; k++) { const q = (time * 0.3 + i * 0.37 + k * 0.5) % 1; put('sph', x + a + 0.04 * Math.sin(time + i), 0.72 + q * 0.6, z + b, 0.1 * (1 - q), 0.13 * (1 - q), 0.1 * (1 - q), C.white, 0.4); } });
+  if (!cold) for (const [i, a] of [-2.85, -0.95, 0.95, 2.85].entries()) {
+    if (i % 2) { put('sph', x + a, 0.58, z, 0.42, 0.2, 0.42, C.white, 0.16); put('sph', x + a, 0.7, z, 0.3, 0.16, 0.3, C.white, 0.18); put('sph', x + a, 0.82, z, 0.16, 0.14, 0.16, C.orange, 0.5); } else for (const [b, c, y] of [[-0.1, 0, 0], [0.1, 0.05, 0], [0, -0.1, 0], [0, 0, 0.14]]) put('sph', x + a + b, 0.6 + y, z + c, 0.18, 0.17, 0.18, C.orange, 0.4);
+    put('cyl', x + a + 0.5, 0.62, z, 0.08, 0.2, 0.08, C.white, 0.3); put('cone', x + a + 0.5, 0.8, z, 0.1, 0.2 + 0.03 * Math.sin(time * 9 + i), 0.1, C.gold, 1);
+  }
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; WINTER.draw.fir(put, 1, rnd, x, z - 4.4, 5); for (const [i, [a, b]] of [[-1.5, -3.9], [1.4, -4], [-1, -3.3], [0.9, -3.2]].entries()) gift(put, x + a, 0.02, z + b, 0.5, i, i * 0.8);
 }
 /** Сани и то, что в них. */
 export function drawSleigh(put, x, z, rot = 0) {
