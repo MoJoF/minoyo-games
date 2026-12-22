@@ -62,3 +62,14 @@ test('бой в истории по сети: гость бьёт, хозяин 
   const near = (q) => ({ ...q, ents: q.ents.filter((e) => isPlayer(e) || !e.sleep) }), r = net(w, 5, 60 * 25, (i, q) => { for (const e of q.ents) if (isPlayer(e)) e.hp = e.maxHp; return botInput(near(q), at(q, 0), false); }, (i, q) => at(q, 1) ? botInput(near(q), at(q, 1), false) : idle);
   assert.ok(r.hw.kills >= 3, `повержено ${r.hw.kills}`); assert.ok(r.evG.some((e) => e.type === 'hit' && e.by === 1), 'гостья попадает'); assert.ok(Math.abs(r.gw.kills - r.hw.kills) <= 1); assert.equal(r.gw.tale.camps.oil, r.hw.tale.camps.oil);
 });
+
+test('вторая часть по сети: ветер сносит гостью и у неё, и у хозяйки; погоня идёт одинаково', () => {
+  const T = { v: 1, f: { part1: 1 }, items: { saya: 1 }, pages: [], got: {}, camps: {}, heard: { mate: 1 }, boons: [], party: ['yaomi'], mem: [], trod: {}, lives: 5, rice: 3, time: 0, kills: 0, lit: {} };
+  let w = newStory(5, { ...T, place: 'pass', spot: { place: 'pass', x: -0.6, z: 6 }, seen: { estate: 1, pass: 1 }, q: { ash: -1, wind: 2 } }, { mates: [null, 'aurora'] }); w.ents = w.ents.filter(isPlayer); w.live = {}; w.time = 3; const z = at(w, 1).z;
+  let r = net(w, 5, 60 * 2.6); assert.ok(at(r.hw, 1).z > z + 5, `снесло на ${(at(r.hw, 1).z - z).toFixed(1)}`); assert.ok(Math.abs(at(r.gw, 1).z - at(r.hw, 1).z) < 0.8, `у гостьи ${at(r.gw, 1).z.toFixed(1)}, у хозяйки ${at(r.hw, 1).z.toFixed(1)}`);
+  w = newStory(5, { ...T, place: 'harbor', spot: { place: 'harbor', x: 0, z: 0 }, seen: { estate: 1, harbor: 1 }, q: { ash: -1, chains: 2 } }, { mates: [null, 'aurora'] }); w.ents = w.ents.filter(isPlayer); w.live = {}; const who = (v) => v.folk.find((f) => f.who === 'reya'), o = who(w); assert.ok(o); put(at(w, 0), o.x + 4, o.z); put(at(w, 1), o.x + 5, o.z + 1);
+  r = net(w, 5, 60 * 3); assert.ok(who(r.hw).leg > 0, 'побежала'); assert.equal(who(r.gw).leg, who(r.hw).leg); assert.ok(Math.hypot(who(r.gw).x - who(r.hw).x, who(r.gw).z - who(r.hw).z) < 1.5);
+});
+test('героиня, за которую играет подруга, считается рядом', () => {
+  const w = newStory(5, null, { mates: [null, 'reya'] }), S = tale(w); assert.ok(S.plays('reya') && !S.plays('luna')); assert.ok(S.near('reya'));
+});
