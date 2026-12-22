@@ -48,6 +48,14 @@ vec3 land(vec2 p){
   vec3 c;
   if (m.r > 0.) c = uTrail*(.22 + .2*n + .4*dots(p,2.3,.09) + .4*dots(p+4.,1.1,.05) + .85*ln(m.r-.06,px)*step(.38,h2(floor(p*1.5))));
   else if (m.b > 0.) c = vec3(.05,.11,.12) + vec3(.34,.62,.3)*rows(p.x,1.15,px)*step(.4,fract(p.y*1.3+floor(p.x/1.15)*.5)) + vec3(.22,.4,.66)*dots(p,1.5,.16) + uTrail*ln(m.b-.15,px);
+  else if (uTheme == 11 || uTheme == 12) {   // снег: волны от ветра и редкие искры
+    float v = p.y + sin(p.x*.4)*.5 + ns(p*.22)*3.2, r = rows(v,1.5,px)*step(.5, ns(vec2(p.x*.32, floor(v/1.5)*3.7)));
+    return uGrass*(.17 + .1*n + .62*r) + uBloom*(.07*smoothstep(.1,1.4,m.a) + .75*dots(p,1.5,.05+.05*smoothstep(0.,1.,m.a)) + .3*dots(p+9.,2.3,.05));
+  }
+  else if (uTheme == 13) {   // мостовая: плиты вразбежку
+    float j = floor(p.y/1.5), x = p.x + 1.1*mod(j,2.), t = h2(vec2(floor(x/2.2), j));
+    c = uGrass*(.2 + .16*t + .08*n + .55*max(rows(p.y,1.5,px), rows(x,2.2,px))*step(.3, ns(p*.8)) + .5*dots(p,1.6,.07));
+  }
   else { float g = smoothstep(.42,.66,ns(p*.16+7.)*.65+n*.35), bl = step(.5,fract(p.x*1.7+floor(p.y*1.1)*.37+sin(uTime*1.3+p.x*.4+p.y*.2)*.12)); c = uGrass*(.13 + .18*g + g*bl*.3*step(.35,h2(floor(p*vec2(1.7,1.1)))) + .7*dots(p,2.4,.26*smoothstep(.22,.7,n)+.04) + .6*dots(p+5.,1.2,.07)); }
   return c + uBloom*(dots(p+3.,1.9,.42*smoothstep(0.,1.4,m.a)) + .1*smoothstep(.2,1.6,m.a))*step(m.r,0.);
 }

@@ -1,6 +1,6 @@
 // Дневник пути: задания, карта мира, план места и память. Всё нарисовано символами из того, что героиня уже видела.
 import { PLACES } from './places.js';
-import { QUESTS, ITEMS, PAGES } from './tale.js';
+import { QUESTS, ITEMS, PAGES, ACTS } from './tale.js';
 import { BOONS } from './boons.js';
 import { roomOf } from './level.js';
 import { leadOf, tale, taskOf } from './story.js';
@@ -36,9 +36,9 @@ function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
 }
 function quests({ S, T }) {
   const ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main), side = on.filter((id) => !QUESTS[id].main), done = T.mem, out = [];
-  out.push([0, 'Вернуть «Рассвет»: ножны, цуба, клинок', PINK], [0, `${S.has('saya') ? '[#]' : '[ ]'} ножны у Томоэ   [ ] цуба у Ито   [ ] клинок у Куроно`, INK], [0, '', DIM]);
+  out.push([0, 'Вернуть «Рассвет»: ножны, цуба, клинок', PINK], [0, `${S.has('saya') ? '[#]' : '[ ]'} ножны у Томоэ   ${S.has('tsuba') ? '[#]' : '[ ]'} цуба у Ито   [ ] клинок у Куроно`, INK], [0, '', DIM]);
   for (const id of main) out.push([0, QUESTS[id].name.toUpperCase(), GOLD], [2, taskOf(S, id), INK], [0, '', DIM]);
-  if (S.f.part1 && !main.length) out.push([0, 'КОНЕЦ ПЕРВОЙ ЧАСТИ', GOLD], [2, 'Дорога на запад, к старому клинку Ито, ещё закрыта. Огни и просьбы ждут там, где ты их не заметила.', INK], [0, '', DIM]);
+  if (S.f.part2 && !main.length) out.push([0, 'КОНЕЦ ВТОРОЙ ЧАСТИ', GOLD], [2, 'Клинок у Куроно, в замке. Дорога туда ещё закрыта. Огни и просьбы ждут там, где ты их не заметила.', INK], [0, '', DIM]);
   if (side.length) { out.push([0, 'ПРОСЬБЫ', BLUE]); for (const id of side) out.push([2, QUESTS[id].name, BLUE], [4, taskOf(S, id), INK]); out.push([0, '', DIM]); }
   if (done.length) { out.push([0, `СДЕЛАНО: ${done.length} из ${ids.length}`, DIM]); for (const id of done) out.push([2, QUESTS[id].name, DIM]); }
   return out;
@@ -48,7 +48,7 @@ function memory({ T, w }) {
   out.push([0, `В пути ${clock(T.time)}, огней ${lit(T)} из ${Object.keys(PLACES).length}, повержено ${T.kills}`, DIM], [0, '', DIM]);
   out.push([0, 'С СОБОЙ', GOLD], [2, things.length ? things.map((k) => ITEMS[k] + (T.items[k] > 1 ? ` ×${T.items[k]}` : '')).join(', ') : 'ничего лишнего', INK], [0, '', DIM]);
   if (gifts.length) { out.push([0, 'ДАРЫ', GOLD]); for (const [id, n] of gifts) out.push([2, `${BOONS[id].name}${n > 1 ? ` ×${n}` : ''}: ${BOONS[id].tale || BOONS[id].text}`, INK]); out.push([0, '', DIM]); }
-  if (T.pages.length) { out.push([0, `ДНЕВНИК ОТЦА: ${T.pages.length} из 6`, GOLD]); for (const p of Object.keys(PAGES)) if (T.pages.includes(p)) out.push([2, PAGES[p], INK], [0, '', DIM]); }
+  for (const [name, all] of [['ДНЕВНИК ОТЦА', Object.keys(PAGES).filter((p) => !ACTS.includes(p))], ['ПЬЕСА БЕЗ КОНЦА', ACTS]]) { const mine = all.filter((p) => T.pages.includes(p)); if (mine.length) out.push([0, `${name}: ${mine.length} из ${all.length}`, GOLD]); for (const p of mine) out.push([2, PAGES[p], INK], [0, '', DIM]); }
   if (T.mem.length) { out.push([0, 'ЧТО Я ЗАПОМНИЛА', GOLD]); for (const id of T.mem) out.push([2, QUESTS[id].mem, INK], [0, '', DIM]); }
   return out;
 }
@@ -69,7 +69,7 @@ function world({ ui, T, L, IW, top, rows }) {
   }
 }
 
-const SIGN = { wall: ['#', WOOD], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD] };
+const SIGN = { store: ['#', WOOD], lodge: ['#', WOOD], crate: ['=', PATH], net: ['=', PATH], pier: ['=', WOOD], menhir: ['0', INK], cairn: ['8', PATH], drift: ['~', [190, 205, 235]], pyre: ['*', RED], stage: ['=', RED], screen: ['|', GOLD], viewer: ['u', DIM], drum: ['0', RED], poster: ['?', GOLD], wall: ['#', WOOD], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD] };
 /** План места: видно то, рядом с чем уже проходили. */
 function place({ ui, w, T, L, IW, top, rows }) {
   const id = T.place, P = PLACES[id], room = roomOf(w.room), [hx, hz] = P.half, H2 = rows - 2, k = Math.max(hx * 2 / (IW - 2), hz * 2 / H2 / 2.05), cw = Math.min(IW - 2, Math.round(hx * 2 / k)), ch = Math.min(H2, Math.round(hz * 2 / (k * 2.05))), X = L + Math.floor((IW - cw) / 2), Y = top + 1, trod = T.trod[id] || [], { span, map } = room.land, N = Math.sqrt(map.length / 4);

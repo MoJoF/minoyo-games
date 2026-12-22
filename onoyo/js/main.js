@@ -11,10 +11,10 @@ import { createNet } from './net.js';
 import { createHost, createGuest } from './coop.js';
 import { SEAT } from './menu.js';
 import { drawFighter } from './models.js';
-import { newStory, joinStory, saveOf, readSave, leadOf, pal, seen as inSight, burns, talkOf, MATES } from './story.js';
+import { newStory, joinStory, saveOf, readSave, leadOf, pal, seen as inSight, burns, talkOf, galeOf, MATES } from './story.js';
 import { PLACES, LAND } from './places.js';
 import { ITEMS, QUESTS, wordOf } from './tale.js';
-import { drawMark, scarecrow } from './scenery.js';
+import { drawMark, drawThreads, goat, scarecrow } from './scenery.js';
 import { bookKeys } from './journal.js';
 import { BOONS } from './boons.js';
 import { cuesAt, drawShow, wideAt } from './show.js';
@@ -115,8 +115,9 @@ function start() {
       case 'save': keep(); break;
       case 'item': toast(`взято: ${ITEMS[e.id]}${e.n > 1 ? ` ×${e.n}` : ''}`, INK); break;
       case 'quest': { const q = QUESTS[e.id]; if (e.what === 'new') toast(`${q.main ? 'путь' : 'просьба'}: ${q.name}`, GOLD); else if (e.what === 'done') toast(`сделано: ${q.name}`, [150, 235, 140]); g.track = e.what === 'done' ? null : e.id; break; }
-      case 'gift': toast(`дар: ${BOONS[e.id].name}`, [255, 190, 90], BOONS[e.id].text); break;
+      case 'gift': toast(`дар${BOONS[e.id].hero && BOONS[e.id].hero !== 'yaomi' ? ` (${HEROES[BOONS[e.id].hero].name})` : ''}: ${BOONS[e.id].name}`, [255, 190, 90], BOONS[e.id].text); break;
       case 'join': toast(`${HEROES[e.kind].name} идёт с тобой`, HEROES[e.kind].color, g.touch ? 'СМЕНА — играть за неё' : g.pad ? 'RT — играть за неё' : 'C — играть за неё'); break;
+      case 'jingle': toast('бубенцы! сюда бегут', [255, 150, 190]); for (const k of [1, 2]) ring(e.x, e.z, 3 * k, [1, 0.5, 0.7], 0.5 + k * 0.2, 40); cam.shake = 0.2; break;
       case 'note': toast(e.text, [255, 150, 190]); break;
       case 'lost': toast('туман вывел обратно к дороге', [170, 180, 200]); break;
       case 'back': toast('огонь тебя запомнил', GOLD); break;
@@ -487,8 +488,9 @@ function start() {
     }
     if (inStory() && !(show && show.solo)) {   // жители и находки
       const w = g.world, l = w.phase === 'story' && wordOf(w.scene, w.line);
-      for (const o of w.folk) { ids.add(o.id); if (!vis.has(o.id)) vis.set(o.id, {}); if (Math.hypot(o.rx - cam.x, o.rz - cam.z) > 34) continue; o.talking = !!(l && w.with === o.id && l.who === o.name); drawFighter(b, o, vis.get(o.id), o.rx, o.rz, o.rf, run, g.time, cast, false); }
+      for (const o of w.folk) { ids.add(o.id); if (!vis.has(o.id)) vis.set(o.id, {}); if (Math.hypot(o.rx - cam.x, o.rz - cam.z) > 34) continue; if (o.kind === 'goat') { o.gait = (o.gait || 0) + run * Math.hypot(o.vx, o.vz) * 3; goat(putLive, o.rx, o.rz, o.rf, o.gait, w.tale.q.goat === 1 || w.tale.q.goat === -1 ? 1 : 0); continue; } o.talking = !!(l && w.with === o.id && l.who === o.name); drawFighter(b, o, vis.get(o.id), o.rx, o.rz, o.rf, run, g.time, cast, false); }
       for (const q of PLACES[w.tale.place].marks) if (inSight(w, q) || burns(w, q)) drawMark(putLive, q, g.time, burns(w, q));
+      const P = PLACES[w.tale.place]; if (P.threads && !built.lit) drawThreads(putLive, P.threads, g.time);
     }
     const tri = (p, q, r, c, k) => { if (tn < trail.length / 7 - 3) for (const z of [p, q, r]) { trail.set([z[0], z[1], z[2], c[0], c[1], c[2], k], tn * 7); tn++; } };
     if (show) {
@@ -556,7 +558,9 @@ function start() {
       p.vy -= p.grav * calm; p.x += p.vx * calm; p.y = Math.max(0.05, p.y + p.vy * calm); p.z += p.vz * calm; const k = Math.exp(-2.5 * calm); p.vx *= k; p.vz *= k;
       cube(p.x, p.y, p.z, p.size * (1 - p.age / p.life * 0.6), p.c, 0.8);
     }
+    const G = inStory() && live() ? galeOf(g.world) : null; g.wind = lerp(g.wind || 0, G ? (G.blow ? 15 : G.warn ? 5 : 0.6) : 0, 1 - Math.exp(-6 * dt)); if (G && G.blow && !g.blew) play({ type: 'gale' }); g.blew = !!(G && G.blow); if (g.wind > 3) for (let i = 0; i < 26; i++) { const s = i * 7.31, x = cam.x + ((s * 3.7) % 30) - 15, z = cam.z + (g.time * (13 + i % 5) + s * 5) % 34 - 17; seg([x, 0.5 + (s % 1.9), z], [x + 0.2, 0.5 + (s % 1.9), z + 0.16 * g.wind], 0.07, [0.8, 0.9, 1], 0.8); }   // порыв: снег летит на юг
     for (const p of petals) {
+      if (g.wind > 0.1) { p.z += calm * g.wind * (0.8 + (p.s % 1) * 0.5); p.y -= calm * g.wind * 0.03; }
       p.y -= calm * 0.55; p.x += calm * (0.5 + Math.sin(g.time * 1.3 + p.s) * 0.7); p.z += calm * Math.cos(g.time + p.s) * 0.5;
       if (built.place) { for (const k of ['x', 'z']) { if (p[k] < cam[k] - 15) p[k] += 30; else if (p[k] > cam[k] + 15) p[k] -= 30; } if (built.P.flies && p.s > 2) { const on = Math.sin(g.time * 2.2 + p.s * 9); if (on > 0) cube(p.x + Math.sin(g.time * 0.7 + p.s) * 0.6, 0.6 + (p.s % 1) * 1.4 + 0.3 * Math.sin(g.time + p.s * 3), p.z, 0.07 + 0.05 * on, [0.7, 1, 0.45], 1); if (p.y < 0.03) p.y = rnd(4, 7); continue; } }
       if (p.y < 0.03) { p.y = rnd(4, 7); p.x = rnd(-14, 12) + (built.place ? cam.x : 0); p.z = rnd(-14, 14) + (built.place ? cam.z : 0); }

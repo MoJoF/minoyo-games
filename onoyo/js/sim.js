@@ -425,6 +425,7 @@ export function strike(w, src, o, dmg, push, by = src) {
           if (!FOES[src.kind].boss) set(src, 'stagger'); else if ((src.poise = (src.poise || 0) + 1) >= FOES[src.kind].poise) { src.poise = 0; set(src, 'stagger'); }   // босса открывают несколько парирований
         }
         emit(w, 'parry', at, o); thorn();
+        if (has(o, 'tsuba')) { o.cd = 0; shoot(w, o, dirTo(o, src), 'petal', 24, 20, 4, { pierce: true, r: 1, life: 0.5 }); }
         if (has(o, 'mirror')) for (const q of foesOf(w, o)) if (dist(o, q) < 3) wound(w, o, q, 25);
         return 'parry';
       }

@@ -10,7 +10,7 @@ import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock, drawList, drawCouch
 import { PLACES } from './places.js';
 import { QUESTS } from './tale.js';
 import { RICE } from './sim.js';
-import { tale, taskOf, mainOf, talkOf, pal } from './story.js';
+import { tale, taskOf, mainOf, talkOf, pal, galeOf, covered, inGale } from './story.js';
 import { drawBook } from './journal.js';
 
 const bar = (v, n) => { const k = Math.round(clamp(v, 0, 1) * n); return '#'.repeat(k) + '.'.repeat(n - k); };
@@ -69,6 +69,8 @@ export function drawHud(R, g) {
   function world() {
     const S = tale(w); for (const o of w.folk) { if (w.tale.heard[talkOf(w, o)] || Math.hypot(o.x - h.x, o.z - h.z) > 16) continue; const p = at([o.rx, 2.35, o.rz]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.45); }
     for (const e of heroes) if (g.mine.includes(e.player) && e.hint) { const p = at([e.hint.x, e.hint.k === 'folk' ? 2.7 : e.hint.k === 'lamp' ? 1.4 : 1.9, e.hint.z]), s = ` ${g.touch ? '' : g.pad || (g.seats[e.player] && g.seats[e.player].dev !== 'kb') ? '[A] ' : '[E] '}${e.hint.label} `; if (p) ui.text(clamp(p[0] - s.length / 2, 1, W - s.length - 1), clamp(p[1], Y0 + 8, H - 6), s, INK, 0.75); }
+    const G = galeOf(w); if (G && (G.blow || G.warn)) for (const e of heroes) if (!e.friend && e.hp > 0 && inGale(G, e) && !covered(w, e)) { const p = at([e.rx, 2.5, e.rz]); if (p) ui.text(p[0] - 8, p[1], ' ветер! за камень ', g.time % 0.3 < 0.15 ? INK : [150, 200, 255], 0.6); }
+    if (w.ember > 0) { const p = at([h.rx, 2.5, h.rz]); if (p) ui.text(p[0] - 9, p[1], `уголь [${bar(w.ember / 13, 10)}]`, w.ember < 4 && g.time % 0.3 < 0.15 ? INK : [255, 140, 60], 0.6); }
     for (const e of heroes) if (e.hp <= 0 && e.lift > 0) { const p = at([e.rx, 1.4, e.rz]); if (p) ui.text(p[0] - 5, p[1], '[' + bar(e.lift / 2, 8) + ']', [150, 235, 140], 0.6); }
   }
   // кто есть кто

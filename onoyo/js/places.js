@@ -2,18 +2,19 @@
 // Как выглядят постройки — scenery.js, как всё это оживает — story.js. S — состояние истории (см. tale.js).
 import { clamp, makeRng, TAU } from './math.js';
 import { solidOf } from './scenery.js';
+import { PLACES2 } from './places2.js';
 
 /** Где место стоит на карте мира: столбец и строка. */
 export const PLACES = {
   estate: {
     name: 'Усадьба Асагири', sub: 'дом, который сгорел', map: [0, 2], half: [27, 21], ground: 3, tint: [0.66, 0.58, 0.78, 0.6],
     grass: [0.3, 0.34, 0.26], bloom: [0.9, 0.5, 0.62], trail: [0.56, 0.5, 0.44], air: [0.62, 0.6, 0.6], airLit: [1, 0.6, 0.74], lantern: [-1, -9], start: [21, 1.5],
-    exits: [{ to: 'village', side: 'e', at: 1, w: 5, lock: (S) => (S.q('ash') === -1 ? null : 'homeFirst') }],
-    land: { paths: [[[28, 1, 12, 1, 4, 1, -8, -1], 2.4], [[0, 0, -1, -9], 1.6]], bloom: [[-3, 11, 6]] },
+    exits: [{ to: 'village', side: 'e', at: 1, w: 5, lock: (S) => (S.q('ash') === -1 ? null : 'homeFirst') }, { to: 'theatre', side: 's', at: 17.6, w: 2.6, lock: (S) => (S.f.part2 ? null : 'backShut') }],
+    land: { paths: [[[28, 1, 12, 1, 4, 1, -8, -1], 2.4], [[0, 0, -1, -9], 1.6], [[17, 1, 17.6, 23], 1.3]], bloom: [[-3, 11, 6]] },
     props: [
       ['wall', -8, -17, 34, 0], ['wall', -8, 17, 34, 0], ['wall', -25, 0, 34, 1], ['wall', 9, -10.5, 13, 1], ['wall', 9, 11.5, 11, 1], ['gate', 9, 1, 8.5, 1],
       ['ruin', -14, -3, 13, 9], ['shed', 4, -13, 6, 4], ['cherry', -3, 11], ['tomb', 5, 11.5], ['tomb', 2.8, 13],
-      ['pine', 17, -11], ['pine', 21, 12], ['pine', 14, 15], ['rock', -20, 12, 1.4], ['rock', -18.4, 13.4, 0.9], ['rock', 22, -6, 1.1], ['lamp', 5.6, -3.4], ['lamp', 5.6, 5.4], ['lamp', 15, -2.8], ['cart', -6, 8, 0.5], ['jars', 1.6, -12.4], ['dead', -21, -13], ['dead', 24, 7],
+      ['pine', 17, -11], ['pine', 22.4, 12], ['pine', 12.6, 15], ['rock', -20, 12, 1.4], ['rock', -18.4, 13.4, 0.9], ['rock', 22, -6, 1.1], ['lamp', 5.6, -3.4], ['lamp', 5.6, 5.4], ['lamp', 15, -2.8], ['cart', -6, 8, 0.5], ['jars', 1.6, -12.4], ['dead', -21, -13], ['dead', 24, 7],
     ],
     folk: [{ id: 'gen', name: 'Гэн', look: 'gen', x: 2.4, z: 3.2, f: 1.2, talk: (S) => (S.q('ash') === undefined || S.q('ash') === 0 ? 'gen0' : S.q('ash') === 1 ? 'gen1' : S.q('ash') === 2 ? 'gen2' : S.q('diary') === 1 ? 'genDiary' : S.q('gate') === 1 ? 'genGate' : S.has('saya') && !S.heard('genSaya') ? 'genSaya' : S.lit('estate') && !S.heard('genLit') ? 'genLit' : 'genIdle') }],
     camps: { loot: { x: -12, z: 4, foes: ['swordsman', 'swordsman', 'swordsman'], when: () => false, done: (S) => S.to('ash', 2) } },
@@ -40,7 +41,7 @@ export const PLACES = {
     ],
     folk: [
       { id: 'saburo', name: 'Сабуро', look: 'saburo', x: -6.4, z: -5.6, f: 0.6, talk: (S) => (S.q('lamp') === 4 ? 'saburo2' : S.q('lamp') === -1 ? (S.has('saya') ? 'saburo4' : 'saburo3') : S.q('lamp') > 0 ? 'saburo1' : 'saburo0') },
-      { id: 'tsune', name: 'О-Цунэ', look: 'tsune', x: -16.6, z: 12.6, f: 2.6, talk: (S) => (S.lit('village') ? (S.heard('tsune2') ? 'tsune3' : 'tsune2') : S.q('lamp') > 1 ? 'tsune1' : 'tsune0') },
+      { id: 'tsune', name: 'О-Цунэ', look: 'tsune', x: -16.6, z: 12.6, f: 2.6, talk: (S) => (S.has('catbell') ? 'tsuneBell' : S.lit('village') ? (S.heard('tsune2') ? 'tsune3' : 'tsune2') : S.q('lamp') > 1 ? 'tsune1' : 'tsune0') },
       { id: 'tetsu', name: 'Тэцу', look: 'tetsu', x: 14.2, z: 9.8, f: 1.9, job: 'smith', talk: (S) => S.by('steel', 'tetsu0', ['tetsu1', 'tetsu2'], 'tetsu3') },
       { id: 'mitsu', name: 'Мицу', look: 'mitsu', x: 9.6, z: -8.6, f: 0.2, talk: (S) => (S.q('crane') === undefined ? 'mitsu0' : S.q('crane') === 0 ? 'mitsu1' : S.q('crane') === 1 ? 'mitsu2' : S.by('fox', 'mitsuFox', ['mitsuFox1', 'mitsuFox2'], 'mitsu3')) },
       { id: 'rin', name: 'О-Рин', look: 'rin', x: 11.4, z: -8.8, f: -0.3, when: (S) => S.f.rinHome, talk: (S) => (S.q('crane') === 1 ? 'mitsu2' : 'rin2') },
@@ -73,7 +74,7 @@ export const PLACES = {
     folk: [
       { id: 'old', name: 'Старик', look: 'old', x: -14, z: 1.6, f: 1.2, job: 'sweep', when: (S) => !(S.q('gatekeeper') === 2 || S.q('gatekeeper') === -1), talk: (S) => (S.q('broom') === undefined ? 'old0' : S.has('paper') && S.q('broom') !== -1 ? 'old2' : S.q('broom') === -1 && S.lit('plain') ? 'old3' : 'old1') },
       { id: 'rin', name: 'О-Рин', look: 'rin', x: -15.4, z: 16.6, f: 2.8, job: 'plant', when: (S) => !S.f.rinHome, talk: (S) => (S.has('crane') ? 'rin1' : 'rin0') },
-      { id: 'goro', name: 'Горо', look: 'goro', x: -24.6, z: -10.8, f: 0.5, talk: (S) => S.by('straw', 'goro0', ['goro1', 'goro2'], 'goro3') },
+      { id: 'goro', name: 'Горо', look: 'goro', x: -24.6, z: -10.8, f: 0.5, talk: (S) => (S.has('pipe') ? 'goroPipe' : S.by('straw', 'goro0', ['goro1', 'goro2'], 'goro3')) },
       { id: 'jiro', name: 'Дзиро', look: 'ronin', x: 9.6, z: 6.4, f: -1.6, when: (S) => S.campOf('jiro') !== 1, talk: (S) => (S.q('duel') === 1 ? 'jiro1' : S.q('duel') === -1 ? 'jiro2' : 'jiro0') },
     ],
     camps: {
@@ -90,10 +91,10 @@ export const PLACES = {
   swamp: {
     name: 'Болото Каппы', sub: 'не верь тихой воде', map: [2, 3], half: [38, 36], ground: 6, tint: [0.3, 0.82, 0.66, 0.55],
     grass: [0.22, 0.42, 0.26], bloom: [0.85, 0.9, 0.7], trail: [0.44, 0.38, 0.26], air: [0.5, 0.9, 0.55], airLit: [0.75, 1, 0.5], lantern: [12, -9], flies: true, mist: [0.05, 0.1, 0.09, 0.022],
-    exits: [{ to: 'plain', side: 'n', at: -8, w: 4 }],
+    exits: [{ to: 'plain', side: 'n', at: -8, w: 4 }, { to: 'harbor', side: 'w', at: -22, w: 2.4, lock: (S) => (S.f.part1 ? null : 'seaShut') }],
     land: {
       flood: true, isles: [[-8, -32, 8, 6], [0, 3, 9, 7], [2, -15, 6, 5], [13, -9, 6, 5], [23, 4, 7, 6], [25, -21, 9, 7], [-14, -8, 6, 6], [-28, -22, 6, 5], [-19, 9, 6, 6], [-25, 24, 9, 7], [4, 28, 8, 5], [17, 17, 6, 5], [29, 27, 6, 6]],
-      ways: [[-8, -32, -14, -8], [-8, -32, 2, -15], [2, -15, 0, 3], [2, -15, 13, -9], [13, -9, 25, -21], [13, -9, 23, 4], [0, 3, -14, -8], [0, 3, 23, 4], [-14, -8, -28, -22], [-14, -8, -19, 9], [-19, 9, -25, 24], [0, 3, 4, 28], [4, 28, -25, 24], [23, 4, 17, 17], [17, 17, 4, 28], [17, 17, 29, 27]], wayW: 1.5,
+      ways: [[-8, -32, -14, -8], [-8, -32, 2, -15], [2, -15, 0, 3], [2, -15, 13, -9], [13, -9, 25, -21], [13, -9, 23, 4], [0, 3, -14, -8], [0, 3, 23, 4], [-14, -8, -28, -22], [-14, -8, -19, 9], [-19, 9, -25, 24], [0, 3, 4, 28], [4, 28, -25, 24], [23, 4, 17, 17], [17, 17, 4, 28], [17, 17, 29, 27], [-28, -22, -42, -22]], wayW: 1.5,
     },
     props: [
       ['campfire', 1.6, 2], ['tentlow', -2.6, -0.6], ['hut', -28, 26.6, 7, 5], ['boat', -17.6, -4.4, 0.6], ['dock', -18.4, -8.6], ['lamp', -9.4, -26.4], ['lamp', -4.6, -26.8], ['shrine', 29.6, -24.6],
@@ -120,15 +121,15 @@ export const PLACES = {
   garden: {
     name: 'Сады Глициний', sub: 'здесь ждали весну', map: [1, 1], half: [36, 30], ground: 7, tint: [0.7, 0.46, 1.0, 0.55],
     grass: [0.24, 0.42, 0.3], bloom: [0.78, 0.52, 1], trail: [0.58, 0.56, 0.6], air: [0.62, 0.5, 0.8], airLit: [0.86, 0.6, 1], lantern: [0, 0],
-    exits: [{ to: 'village', side: 's', at: -4, w: 4 }, { to: 'hollow', side: 'e', at: -8, w: 4 }],
+    exits: [{ to: 'village', side: 's', at: -4, w: 4 }, { to: 'hollow', side: 'e', at: -8, w: 4 }, { to: 'pass', side: 'w', at: 15, w: 3, lock: (S) => (S.q('wind') === undefined ? 'passShut' : null) }],
     land: {
-      paths: [[[-4, 32, -4, 14, 0, 0, 8, -3, 22, -7, 38, -8], 2.1], [[0, 0, -10, -8, -17, -12], 1.7], [[-4, 14, -12, 13], 1.5], [[0, 0, 12, 10, 24, 8], 1.7], [[-17, -12, -28, -22], 1.3]], round: [[0, 0, 5]],
+      paths: [[[-4, 32, -4, 14, 0, 0, 8, -3, 22, -7, 38, -8], 2.1], [[0, 0, -10, -8, -17, -12], 1.7], [[-4, 14, -12, 13, -24, 15, -38, 15], 1.5], [[0, 0, 12, 10, 24, 8], 1.7], [[-17, -12, -28, -22], 1.3]], round: [[0, 0, 5]],
       ponds: [[13, -15, 9, 6], [-22, 3, 6, 8]], rivers: [[[13, -15, 12, -8, 16, 0, 18, 18, 14, 34], 1.5]], bridges: [[9, -4, 20, -6.6, 1.9], [12, 10, 22, 8.6, 1.7]], bloom: [[-27, -21, 7], [-10, 13, 6], [6, 20, 6], [28, -20, 7]],
     },
     props: [
-      ['arch', 14.4, -5.2, 7, 3.6, 1], ['arch', 17.4, 9.2, 6, 3.4, 1], ['pavilion', -19, -14, 5], ['wisteria', -27, -20], ['wisteria', -9, -20], ['wisteria', -4, 21], ['wisteria', 27, -21], ['cherry', 5, 7], ['maple', -29, 14], ['maple', 28, 20], ['maple', 5, -20], ['maple', 21, -24], ['cherry', -13, 23], ['pine', -33, -8], ['pine', 32, 2],
+      ['arch', 14.4, -5.2, 7, 3.6, 1], ['arch', 17.4, 9.2, 6, 3.4, 1], ['pavilion', -19, -14, 5], ['wisteria', -27, -20], ['wisteria', -9, -20], ['wisteria', -4, 21], ['wisteria', 27, -21], ['cherry', 5, 7], ['maple', -30, 20], ['maple', 28, 20], ['maple', 5, -20], ['maple', 21, -24], ['cherry', -13, 23], ['pine', -33, -8], ['pine', 32, 2],
       ['hedge', -9, 6.4, 9, 0], ['hedge', 8, 15, 8, 0], ['hedge', -12, -3.4, 7, 1], ['hedge', 24, -14, 9, 0], ['hedge', 27, 14, 7, 1], ['stoneman', -11, 13.6], ['rock', 9.6, 24, 1.2], ['rock', -30, -3, 1.6], ['rock', 23, 24, 1], ['rock', 17.4, -22, 1.3],
-      ['lamp', -5.4, 4.6], ['lamp', 5, -5.4], ['lamp', -14, -8.6], ['lamp', -7.4, 25], ['lamp', 27, -4.4], ['lamp', 26, 5], ['torii', -4, 27, 0], ['goose', -17.4, 12, 0.5], ['goose', -18.6, 13.4, 1.6], ['goose', -16, 13.8, 3], ['tent', 28, 9.6], ['campfire', 25.6, 8], ['jars', 30, 6.4], ['banner', 22.6, 12],
+      ['lamp', -5.4, 4.6], ['lamp', 5, -5.4], ['lamp', -14, -8.6], ['lamp', -7.4, 25], ['lamp', 27, -4.4], ['lamp', 26, 5], ['torii', -4, 27, 0], ['goose', -17.4, 17, 0.5], ['goose', -18.6, 18.4, 1.6], ['goose', -16, 18.8, 3], ['tent', 28, 9.6], ['campfire', 25.6, 8], ['jars', 30, 6.4], ['banner', 22.6, 12],
     ],
     scatter: [['flower', 260], ['pad', 50]],
     folk: [
@@ -173,6 +174,7 @@ export const PLACES = {
     enter: (S) => { if (S.q('bells') === 2) S.end('bells', ['spirit']); if (S.q('gatekeeper') === undefined) S.begin('gatekeeper'); },
   },
 };
+Object.assign(PLACES, PLACES2);
 export const BACK = { e: 'w', w: 'e', n: 's', s: 'n' };
 
 // ---------------------------------------------------------------- земля
