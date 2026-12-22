@@ -1,11 +1,12 @@
 // Ввод: клавиатура, мышь, касания и геймпад сводятся к одному набору команд.
 const PRESS = { KeyJ: 'atk', Space: 'dodge', KeyF: 'skill', KeyR: 'ult' };
+// стик и крестовина в меню: влево и вправо
 const PADS = { 2: 'atk', 0: 'dodge', 1: 'skill', 3: 'ult' };   // X, A, B, Y
 
 /** Кнопки на экране: центр и радиус в пикселях страницы, отсчёт от правого нижнего угла. */
 const BUTTONS = [
   { id: 'atk', label: 'УДАР', dx: 72, dy: 84, r: 45 }, { id: 'dodge', label: 'РЫВОК', dx: 168, dy: 62, r: 34 },
-  { id: 'block', label: 'БЛОК', dx: 60, dy: 184, r: 34 }, { id: 'skill', label: 'ИАЙДО', dx: 152, dy: 148, r: 34 }, { id: 'ult', label: 'УЛЬТА', dx: 138, dy: 232, r: 34 },
+  { id: 'block', label: 'БЛОК', dx: 60, dy: 184, r: 34 }, { id: 'skill', label: 'ПРИЁМ', dx: 152, dy: 148, r: 34 }, { id: 'ult', label: 'УЛЬТА', dx: 138, dy: 232, r: 34 },
 ];
 export function touchLayout(W, H) {
   const css = getComputedStyle(document.documentElement), inset = (k) => parseFloat(css.getPropertyValue(k)) || 0;
@@ -107,6 +108,7 @@ export function createInput(canvas) {
       }
       now.forEach((d, i) => { if (d && !prev[i]) { wake(); ui.add('Pad' + i); if (PADS[i]) once.add(PADS[i]); if (i === 5) once.add('atk'); } });
       prev = now;
+      const side = Math.abs(gp.axes[0]) > 0.6 ? Math.sign(gp.axes[0]) : 0; if (side && side !== inp.side) ui.add(side < 0 ? 'Pad14' : 'Pad15'); inp.side = side;
     }
     inp.lx = x; inp.ly = y;
   };
