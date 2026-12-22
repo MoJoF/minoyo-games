@@ -7,7 +7,7 @@ export const pack = (c) => [Math.round(c.mx * 100), Math.round(c.mz * 100), c.ai
 const num = (v, m) => (Number.isFinite(v) ? Math.max(-m, Math.min(m, v)) : 0);
 export function unpack(a) {
   if (!Array.isArray(a)) a = []; let mx = num(a[0], 100) / 100, mz = num(a[1], 100) / 100; const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }   // быстрее положенного не побежать
-  const c = { mx, mz, aim: Number.isFinite(a[2]) ? num(a[2], 1e5) / 1000 : null, pick: num(a[4], 6) | 0 }; BITS.forEach((k, i) => { c[k] = !!(a[3] >> i & 1); }); return c;
+  const c = { mx, mz, aim: Number.isFinite(a[2]) ? num(a[2], 1e5) / 1000 : null, pick: num(a[4], 9) | 0 }; BITS.forEach((k, i) => { c[k] = !!(a[3] >> i & 1); }); return c;
 }
 const still = (c) => { const r = { ...c, pick: 0 }; BITS.forEach((k, i) => { if (i > 1) r[k] = false; }); return r; };
 const blank = () => unpack([0, 0, null, 0, 0]);
@@ -16,7 +16,7 @@ const HOME = ['events', 'crumbs', 'live', 'later'];   // это нужно то�
 export const snapshot = (w, skip = []) => { const o = { ...w }; for (const k of [...HOME, ...skip]) delete o[k]; return JSON.stringify(o, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v)); };
 
 /** Что случилось в истории, гость сам не посчитает: об этом рассказывает хозяин. Удары чужих героинь — те, что с by. */
-const TOLD = new Set(['place', 'item', 'quest', 'gift', 'join', 'note', 'lost', 'back', 'over', 'alarm', 'jingle', 'creak', 'rice', 'lift', 'swap', 'rest', 'kindle', 'turn', 'bell', 'lit', 'shine', 'smoke', 'clear', 'go', 'forge']);
+const TOLD = new Set(['place', 'item', 'quest', 'gift', 'join', 'note', 'lost', 'back', 'over', 'alarm', 'jingle', 'creak', 'rice', 'lift', 'swap', 'rest', 'kindle', 'turn', 'bell', 'lit', 'shine', 'smoke', 'clear', 'go', 'forge', 'spot', 'coin']);
 
 /** Хозяин: очередь команд каждого гостя, одна команда на шаг. */
 export function createHost() {

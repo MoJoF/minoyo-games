@@ -36,7 +36,7 @@ export const PLACES3 = {
       { id: 'old', look: 'old', x: -6.8, z: -5.4, f: 1, job: 'sweep', when: (S) => S.f.part2 && !S.lit('rooms') && !S.f.final, talk: (S) => (S.heard('oldC') ? 'oldC1' : 'oldC') },
     ],
     camps: {
-      post: { x: 28, z: -2, foes: ['ronin', 'caster', 'spear', 'assassin'], once: true, done: (S) => S.give('oil') },
+      post: { x: 28, z: -4.6, foes: ['ronin', 'caster', 'spear', 'assassin'], once: true, done: (S) => S.give('oil') },
       west: { x: -31, z: 18, foes: ['spear', 'spear', 'archer'] }, south: { x: 14, z: 25, foes: ['assassin', 'assassin', 'ronin'] },
     },
     marks: [{ id: 'mapTown', x: -2.8, z: 12.6, look: '', talk: 'mapTown', r: 2 }],

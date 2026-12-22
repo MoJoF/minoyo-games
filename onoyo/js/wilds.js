@@ -47,7 +47,7 @@ const places = {
     ],
     camps: { grave: { x: -5, z: -21, foes: ['ronin', 'ronin'], once: true, done: (S) => S.give('oil') }, east: { x: 24, z: -10, foes: ['spear', 'caster', 'swordsman'] }, north: { x: -24, z: -14, foes: ['assassin', 'swordsman'] } },
     marks: [
-      { id: 'steel0', x: 25.6, z: -15.4, look: 'steel', talk: 'steel0', clue: true, tie: [0.3, 0.6, 1], when: (S) => S.q('nameless') === 0 }, { id: 'steel1', x: -24.6, z: -18.6, look: 'steel', talk: 'steel1', clue: true, tie: [1, 0.3, 0.3], when: (S) => S.q('nameless') === 0 }, { id: 'steel2', x: -7, z: 22.6, look: 'steel', talk: 'steel2', clue: true, tie: [0.95, 0.95, 1], when: (S) => S.q('nameless') === 0 },
+      { id: 'steel0', x: 25.6, z: -15.4, look: 'steel', talk: 'steel0', clue: true, tie: [0.3, 0.6, 1], when: (S) => S.q('nameless') !== undefined }, { id: 'steel1', x: -24.6, z: -18.6, look: 'steel', talk: 'steel1', clue: true, tie: [1, 0.3, 0.3], when: (S) => S.q('nameless') !== undefined }, { id: 'steel2', x: -7, z: 22.6, look: 'steel', talk: 'steel2', clue: true, tie: [0.95, 0.95, 1], when: (S) => S.q('nameless') !== undefined },
       { id: 'steelKeep', x: 6, z: -3.4, look: 'steel', talk: 'steelKeep', tie: [1, 0.8, 0.3], when: (S) => S.q('nameless') === 1 || S.f.sword === 'stay' },
       { id: 'scrapSwords', x: 28.6, z: 22, look: 'scrap', talk: 'scrapSwords', clue: true, tone: [1, 0.86, 0.3], when: (S) => S.q('kite') === 0 },
     ],

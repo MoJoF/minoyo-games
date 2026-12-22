@@ -498,7 +498,7 @@ function collide(w) {
     const a = list[i], b = list[j];
     if (PASS.has(a.st) || PASS.has(b.st) || a.up || b.up || a.hid || b.hid) continue;
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.001, over = a.r + b.r + 0.16 - d;
-    if (over > 0) { const k = over * 0.5 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
+    if (over > 0) { const s = isPlayer(a) && isPlayer(b) && !!a.friend !== !!b.friend ? (a.friend ? 1 : 0) : 0.5, k = over * s / d, m = over * (1 - s) / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * m; b.z += dz * m; }   // подруга, за которую не играют, уступает дорогу
   }
   const { colliders, boxes, wet } = roomOf(w.room), b = edges(w);
   for (const e of w.ents) {

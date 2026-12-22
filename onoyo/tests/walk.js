@@ -9,7 +9,7 @@ export const idle = { mx: 0, mz: 0, aim: null, run: false, block: false };
 export const run = (w, sec, inp = {}) => { const ev = []; for (let t = 0; t < sec; t += STEP) { step(w, [{ ...idle, ...inp }]); ev.push(...w.events); w.events.length = 0; } return ev; };
 /** Дочитать разговор; answers — какие ответы выбирать. */
 export function read(w, answers = []) {
-  for (let i = 0; i < 200 && w.phase === 'story'; i++) { const l = wordOf(w.scene, w.line); assert.ok(l && l.text, `пустая реплика: ${w.scene} ${w.line}`); if (l.ask) { run(w, 0.4); run(w, STEP, { pick: answers.shift() || 1 }); } else run(w, 0.3, { next: true }); }
+  for (let i = 0; i < 200 && w.phase === 'story'; i++) { const l = wordOf(w.scene, w.line); assert.ok(l && l.text, `пустая реплика: ${w.scene} ${w.line}`); if (l.ask) { run(w, 0.4); run(w, STEP, { pick: answers.shift() || (l.purse || l.board ? l.ask.length : 1) }); } else run(w, 0.3, { next: true }); }
   assert.notEqual(w.phase, 'story', 'разговор кончается');
 }
 export const settle = (w, sec = 1) => { run(w, sec); if (w.phase === 'story') read(w); };

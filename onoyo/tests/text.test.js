@@ -11,6 +11,10 @@ import { HEROES, HERO_IDS } from '../js/heroes.js';
 import { FOES } from '../js/foes.js';
 import { CHAPTERS, SCENES } from '../js/run.js';
 import { deviceOf, devices, button } from '../js/hints.js';
+import { newStory } from '../js/story.js';
+import { WHERE } from '../js/where.js';
+import { drawBook } from '../js/journal.js';
+import { lives } from '../js/menu.js';
 
 const read = (f) => readFileSync(new URL('../js/' + f, import.meta.url), 'utf8').replace(/\r/g, '');
 /** Все строки объекта: [путь, строка]; у текстов со вставками подставляем числа. */
@@ -67,4 +71,26 @@ test('в остальных файлах слов нет', () => {
     let s = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;,{}()\]])\/\/.*$/gm, '$1'); if (f === 'tale3.js') s = s.replace(/WHEN = \{[\s\S]*?\n\};/, '');
     for (const l of s.split('\n')) if (/['"`][^'"`]*[а-яё]/i.test(l) && !/console\.|а-яё/.test(l)) assert.fail(`${f}: ${l.trim().slice(0, 120)}`);
   }
+});
+
+test('у каждого задания есть место на панели, метка в text.js и рассказ в QUESTS.md', () => {
+  const src = read('text.js'), book = readFileSync(new URL('../QUESTS.md', import.meta.url), 'utf8').replace(/\r/g, ''), names = new Set(Object.keys(QUESTS).map((id) => TEXT.quests[id].name));
+  for (const id in QUESTS) {
+    const q = TEXT.quests[id], steps = [q.steps].flat().length; assert.equal(WHERE[id]?.length, steps, `${id}: места указаны не для всех шагов`); for (const s of WHERE[id]) for (const p of typeof s === 'string' ? [s] : Object.keys(s)) assert.ok(PLACES[p], `${id}: нет места ${p}`);
+    assert.ok(src.split(`КВЕСТ «${q.name}»`).length > 2, `text.js: у задания «${q.name}» нет меток КВЕСТ`);
+    const part = book.split(`#### ${q.name}\n`)[1]?.split('\n#')[0]; assert.ok(part && part.includes('`' + id + '`'), `QUESTS.md: нет раздела «${q.name}»`); for (const w of ['Предыстория', 'Сюжет', 'Посыл', 'Тексты']) assert.ok(part.includes(`**${w}.**`), `QUESTS.md, «${q.name}»: нет строки «${w}»`);
+    for (const [, k] of part.split('**Тексты.**')[1].split(';')[0].matchAll(/`(\w+)`/g)) assert.ok(TEXT.talks[k], `QUESTS.md, «${q.name}»: разговора ${k} нет`);
+  }
+  for (const [, n] of src.matchAll(/КВЕСТ «([^»]+)»/g)) assert.ok(names.has(n), `text.js: метка КВЕСТ «${n}», а такого задания нет — название поменяли?`);
+});
+
+test('жизни влезают в свою строку, сколько бы их ни было', () => {
+  for (let n = 1; n <= 24; n++) for (const [w, big] of [[27, 4], [26, 3], [20, 3], [18, 3]]) for (const hp of [0, 1, n]) { const s = lives({ hp, maxHp: n }, w, big); assert.ok(s.length <= w, `${n} жизней: «${s}» шире ${w}`); if (n <= w - 2) assert.equal(s.replace(/\[##\]/g, '[#]').split('#').length - 1, hp, `${n}: «${s}»`); }
+});
+
+test('дары в дневнике: имя, действие и сумма той же меркой, что в бою', () => {
+  const w = newStory(5); w.tale.boons = ['blade', 'blade', 'heart', 'crit', 'saya', 'stone', 'venom']; const rows = []; const g = { world: w, tab: 3, scroll: 0, taps: [], seats: [] };
+  drawBook({ ui: { text: (x, y, s) => rows.push(s) }, g, W: 92, H: 70, ux: 10, uy: 20, box() {} }); const all = rows.join('\n'), G = TEXT.journal.gifts;
+  for (const s of [G.head(7), G.sum.dmg(30), G.sum.lives(6, 5), G.sum.crit(12), G.sum.take(8), `${TEXT.boons.blade.name} ×2`, G.each(TEXT.boons.blade.text), TEXT.boons.heart.tale, TEXT.boons.saya.text, TEXT.boons.venom.name + G.only(TEXT.heroes.reya.name)]) assert.ok(all.includes(s), `нет строки «${s}»`);
+  w.tale.boons = []; rows.length = 0; drawBook({ ui: { text: (x, y, s) => rows.push(s) }, g, W: 120, H: 40, ux: 10, uy: 20, box() {} }); assert.ok(rows.join(' ').includes(G.none.slice(0, 40)));
 });

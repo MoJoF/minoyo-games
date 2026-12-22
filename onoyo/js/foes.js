@@ -1,6 +1,8 @@
 // Враги и боссы: числа и повадки. Урон, снаряды и опасные зоны — в sim.js.
 import { angDiff, clamp, lerpAng, rand } from './math.js';
 import { TEXT } from './text.js';
+import { through } from './homes.js';
+import { roomOf } from './level.js';
 import { STEP, alive, damp, dirTo, dist, edges, emit, foesOf, inside, isPlayer, makeEnt, set, shoot, steer, strike, zone } from './sim.js';
 
 // Мечник: замах, удар, восстановление
@@ -101,6 +103,7 @@ export function stepFoe(w, e) {
   }
   e.f = lerpAng(e.f, a, 0.12); e.wait -= STEP;
   if (!p) { steer(e, 0, 0, 8); return; }
+  const gate = w.tale && through(roomOf(w.room), e, p); if (gate) { const q = Math.atan2(gate[0] - e.x, gate[1] - e.z); e.f = lerpAng(e.f, q, 0.2); steer(e, Math.sin(q) * F.speed, Math.cos(q) * F.speed, 7); return; }   // между ними стена дома: идёт через дверь
   if (e.kind === 'archer') {
     const drawing = w.ents.filter((o) => o.st === 'draw').length;
     if (e.wait <= 0 && drawing < 2 && d > 3 && d < 13) { set(e, 'draw'); emit(w, 'draw', { x: e.x, z: e.z }); return; }

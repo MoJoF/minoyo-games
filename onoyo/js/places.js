@@ -7,6 +7,8 @@ import { PLACES3, called } from './places3.js';
 import { INN } from './inn.js';
 import { NOON } from './noon.js';
 import { WILDS } from './wilds.js';
+import { settleHomes, homesOf } from './homes.js';
+import { ASKS, settleSpots } from './spots.js';
 import { TEXT } from './text.js';
 
 /** Где место стоит на карте мира: столбец и строка. */
@@ -35,7 +37,7 @@ export const PLACES = {
     grass: [0.3, 0.44, 0.24], bloom: [1, 0.72, 0.3], trail: [0.6, 0.5, 0.36], air: [0.45, 0.5, 0.7], airLit: [1, 0.72, 0.35], lantern: [0, 0],
     exits: [{ to: 'estate', side: 'w', at: 2, w: 4 }, { to: 'plain', side: 'e', at: -2, w: 3.4 }, { to: 'garden', side: 'n', at: 4, w: 4 }],
     land: {
-      paths: [[[-38, 2, -14, 2, 0, 0, 14, -1, 38, -2], 2.6], [[4, -30, 3, -14, 0, 0], 2.2], [[0, 0, -6, 9, -15, 15], 1.6], [[4, 2, 15, 9], 1.6]], round: [[0, 0, 7.5]],
+      paths: [[[-38, 2, -14, 2, 0, 0, 14, -1, 38, -2], 2.6], [[4, -30, 3, -14, 0, 0], 2.2], [[0, 0, -6, 9, -15, 15], 1.6], [[4, 2, 12.4, 4.4, 12.6, 11, 16, 16.4], 1.6]], round: [[0, 0, 7.5]],
       rivers: [[[27, -32, 25, -14, 26, 0, 24, 14, 27, 32], 2.6]], bridges: [[20, -2, 32, -2, 2]], fields: [[-26, -15, 7, 8], [12, 22, 9, 4]], bloom: [[-28, 12, 6], [16, -20, 5]],
     },
     props: [
@@ -47,7 +49,7 @@ export const PLACES = {
     folk: [
       { id: 'saburo', look: 'saburo', x: -6.4, z: -5.6, f: 0.6, talk: (S) => (S.q('lamp') === 4 ? 'saburo2' : S.q('lamp') === -1 ? (S.has('saya') ? 'saburo4' : 'saburo3') : S.q('lamp') > 0 ? 'saburo1' : 'saburo0') },
       { id: 'tsune', look: 'tsune', x: -16.6, z: 12.6, f: 2.6, talk: (S) => (S.has('catbell') ? 'tsuneBell' : S.lit('village') ? (S.heard('tsune2') ? 'tsune3' : 'tsune2') : S.q('lamp') > 1 ? 'tsune1' : 'tsune0') },
-      { id: 'tetsu', look: 'tetsu', x: 14.2, z: 9.8, f: 1.9, job: 'smith', talk: (S) => S.by('steel', 'tetsu0', ['tetsu1', 'tetsu2', 'tetsu2w'], 'tetsu3') },
+      { id: 'tetsu', look: 'tetsu', x: 15.2, z: 14.1, f: 1.75, job: 'smith', talk: (S) => S.by('steel', 'tetsu0', ['tetsu1', 'tetsu2', 'tetsu2w'], 'tetsu3') },
       { id: 'mitsu', look: 'mitsu', x: 9.6, z: -8.6, f: 0.2, talk: (S) => (S.q('crane') === undefined ? 'mitsu0' : S.q('crane') === 0 ? 'mitsu1' : S.q('crane') === 1 ? 'mitsu2' : S.by('fox', 'mitsuFox', ['mitsuFox1', 'mitsuFox2'], 'mitsu3')) },
       { id: 'rin', look: 'rin', x: 11.4, z: -8.8, f: -0.3, when: (S) => S.f.rinHome, talk: (S) => (S.q('crane') === 1 ? 'mitsu2' : 'rin2') },
       { id: 'haru', look: 'haru', x: -9, z: 10.2, f: 2, talk: (S) => (S.q('fox') === -1 ? 'oharu1' : 'oharu') },
@@ -86,7 +88,7 @@ export const PLACES = {
       oil: { x: 30, z: -21, foes: ['ronin', 'spear', 'swordsman', 'archer'], once: true, done: (S) => { S.give('oil', 2); } },
       jiro: { x: 9.6, z: 6.4, foes: ['ronin'], k: 2, when: () => false, duel: true, once: true, done: (S) => { S.to('duel', 1); S.say('jiro1'); } },
       straw1: { x: 27, z: 21, foes: ['swordsman'], mask: 'straw', sight: 3.2, when: () => false, once: true }, straw2: { x: 36, z: 22, foes: ['assassin'], mask: 'straw', sight: 3.2, when: () => false, once: true }, straw3: { x: 30, z: 24, foes: ['ronin'], mask: 'straw', sight: 3.2, when: () => false, once: true },
-      road: { x: 21, z: -4, foes: ['swordsman', 'swordsman'] }, east: { x: 32, z: 4, foes: ['spear', 'swordsman', 'swordsman'] }, north: { x: -12, z: -20, foes: ['assassin', 'swordsman'] },
+      road: { x: 21, z: -4, foes: ['swordsman', 'swordsman'] }, east: { x: 35, z: -7, foes: ['spear', 'swordsman', 'swordsman'] }, north: { x: -12, z: -20, foes: ['assassin', 'swordsman'] },
     },
     marks: [
       { id: 'pagePlain', x: -35.6, z: -24.4, look: 'page', page: 'plain' }, { id: 'ironPlain', x: 32, z: 24, look: 'iron', item: 'iron' }, { id: 'poppy', x: -31, z: 27, look: 'poppy', item: 'poppy', calm: true }, { id: 'scrapPlain', x: -34.4, z: -23, look: 'scrap', talk: 'scrapPlain', clue: true, tone: [1, 0.4, 0.3], when: (S) => S.q('kite') === 0 },
@@ -183,10 +185,11 @@ export const PLACES = {
 /** Всё, что живёт рядом с главным путём: два крупных дополнения и новые уголки. У каждого свои места, дела и просьбы. */
 export const EXTRA = [INN, NOON, WILDS];
 Object.assign(PLACES, PLACES2, PLACES3, ...EXTRA.map((X) => X.places));
+for (const id in PLACES) { settleHomes(id, PLACES[id], ASKS); settleSpots(id, PLACES[id]); }
 // Названия мест, имена жителей и подписи находок — из text.js
 for (const id in PLACES) {
   const P = PLACES[id], T = TEXT.places[id]; P.name = T.name; P.sub = T.sub;
-  for (const o of P.folk) o.name = TEXT.people[o.nick || o.id]; for (const m of P.marks) { m.label = T.marks[m.id] || ''; if (m.aims) m.face = m.aims.map((to) => { const o = P.marks.find((q) => q.id === to), [x, z] = o ? [o.x, o.z] : P.rays.ends[to]; return Math.atan2(x - m.x, z - m.z); }); }   // куда смотрит зеркало в каждом положении
+  for (const o of P.folk) o.name = TEXT.people[o.nick || o.id]; for (const m of P.marks) { m.label = T.marks[m.id] || TEXT.marks[m.nick || m.id.replace(/(^loot|^jizo|^dig|^cat).*$/, '$1')] || ''; if (m.aims) m.face = m.aims.map((to) => { const o = P.marks.find((q) => q.id === to), [x, z] = o ? [o.x, o.z] : P.rays.ends[to]; return Math.atan2(x - m.x, z - m.z); }); }   // куда смотрит зеркало в каждом положении
 }
 export const BACK = { e: 'w', w: 'e', n: 's', s: 'n' };
 
@@ -249,8 +252,8 @@ export function placeRoom(id, lit) {
   }
   const lights = [];
   for (const [k, x, z] of props) {
-    if (k === 'beacon' && lit) lights.push([x, 3.4, z, 2.6, 1.7, 0.75]); else if (k === 'campfire' || k === 'forge') lights.push([x, 1, z + (k === 'forge' ? 3 : 0), 1.3, 0.6, 0.2]); else if (k === 'lamp') lights.push(lit ? [x, 1.5, z, 1.1, 0.72, 0.34] : [x, 1.5, z, 0.16, 0.18, 0.3]);
+    if (k === 'beacon' && lit) lights.push([x, 3.4, z, 2.6, 1.7, 0.75]); else if (k === 'campfire' || k === 'forge') lights.push([k === 'forge' ? x - 2.2 : x, 1, z + (k === 'forge' ? 0.6 : 0), 1.3, 0.6, 0.2]); else if (k === 'lamp') lights.push(lit ? [x, 1.5, z, 1.1, 0.72, 0.34] : [x, 1.5, z, 0.16, 0.18, 0.3]);
   }
-  const r = { place: id, theme: id, P, lit: !!lit, s: 0, half: [hx, hz], b: { x0: -hx, x1: hx, z0: -hz, z1: hz }, colliders, boxes, props, scatter, land, wet: (x, z) => land.deep(x, z) > 0 && land.shore(x, z) > WADE, lights, T: { petal: lit ? P.airLit : P.air, tint: P.tint } };
+  const r = { place: id, theme: id, P, lit: !!lit, s: 0, half: [hx, hz], b: { x0: -hx, x1: hx, z0: -hz, z1: hz }, colliders, boxes, props, homes: homesOf(props), scatter, land, wet: (x, z) => land.deep(x, z) > 0 && land.shore(x, z) > WADE, lights, T: { petal: lit ? P.airLit : P.air, tint: P.tint } };
   ready.set(key, r); return r;
 }

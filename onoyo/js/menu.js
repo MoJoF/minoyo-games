@@ -12,6 +12,11 @@ export const INK = [232, 222, 206], DIM = [162, 155, 160], RED = [240, 70, 84], 
 export const SEAT = [[255, 120, 140], [130, 205, 255], [150, 235, 140], [250, 200, 96]];   // цвета игроков
 /** Разбивка на строки не длиннее n. */
 export function wrap(s, n) { const out = ['']; for (const w of s.split(' ')) { const l = out[out.length - 1]; if (l && l.length + w.length + 1 > n) out.push(w); else out[out.length - 1] = l ? l + ' ' + w : w; } return out; }
+/** Жизни делениями в строке не шире w: полное — [#], потерянное — [ ]. Много жизней — деления теснее: [##], [#], [#|#], [##]. big — самое широкое деление. */
+export function lives(e, w, big = 4) {
+  const all = (full, none, gap = '') => Array.from({ length: e.maxHp }, (_, i) => (i < e.hp ? full : none)).join(gap), n = e.maxHp;
+  return n * 4 <= w && big > 3 ? all('[##]', '[  ]') : n * 3 <= w ? all('[#]', '[ ]') : n * 2 < w ? `[${all('#', ' ', '|')}]` : n + 2 <= w ? `[${all('#', ' ')}]` : `[#] ${Math.max(0, e.hp)}/${n}`;
+}
 export const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
@@ -27,6 +32,7 @@ export function menuPage(g) {
     case 'fight': return { title: X.fight.title, head: [R.wins ? X.fight.wins(R.wins, clock(R.time)) : R.depth ? X.fight.depth(R.depth, LAST) : X.fight.fresh, g.best ? X.fight.best(g.best) : ''], rows: list(X.fight, [['Run', 'run'], ['Waves', 'waves']]) };
     case 'friends': return { title: X.friends.title, head: [X.friends.head, ''], rows: list(X.friends, [['CouchTale', 'couchTale'], ['OnlineTale', 'onlineTale'], ['Couch', 'couch'], ['Online', 'online']]) };
     case 'settings': { const N = X.settings; return { title: N.title, head: g.muted ? [N.muted, ''] : [''], rows: [['sfx', '', { v: g.volume('sfx'), name: N.sfx }], ['music', '', { v: g.volume('music'), name: N.music }], ['bright', '', { v: g.bright, name: N.bright }], ['KeyG', 'size', N.size(g.detailName)], ...(g.canFull ? [['Full', 'full', N.full(g.full)]] : []), ['KeyN', 'map', N.map(g.showMap)], ['KeyV', 'fps', N.fps(g.showFps)], ['keys', '', N.keys], back] }; }
+    case 'party': { const N = X.party, w = g.world; return { title: N.title, head: [N.head, ''], rows: [...w.tale.party.filter((k) => k !== 'yaomi').map((k) => { const e = w.ents.find((q) => q.kind === k && q.player !== undefined), own = e && !e.friend && e.player !== w.lead; return ['With:' + k, '', (own ? N.plays : e ? N.walks : N.waits)(HEROES[k].name), e ? HEROES[k].color : DIM]; }), back] }; }
     case 'keys': return { title: X.keys.title, head: keysOf(devices(g)), rows: [back] };
     default: { const N = X.main; return { title: N.title, head: [''], rows: [['story', '', N.story, null, T ? N.storyGo(PLACES[T.place].name) : N.storyNote], ['fight', '', N.fight, null, N.fightNote], ['friends', '', N.friends, null, N.friendsNote], ['settings', '', N.settings, null, N.settingsNote], ['Backspace', '', N.exit, DIM]] }; }
   }
@@ -113,13 +119,29 @@ export function drawStory(C) {
 
 /** Разговор в истории: реплика, ответы на выбор или листок из дневника. */
 export function drawWords(C) {
-  const { ui, g, W, H, ux, uy, box } = C, w = g.world, l = wordOf(w.scene, w.line); if (!l) return;
-  const bw = Math.min(W - 2, l.page ? 56 : 76), x = Math.floor((W - bw) / 2), rows = wrap(l.text, bw - 6), ask = (l.ask || []).map(([t]) => wrap(t, bw - 10)), gap = g.touch && H > 30 ? 1 : 0, n2 = ask.reduce((s, a) => s + a.length + gap, 0), bh = Math.max(2, rows.length) + 4 + (n2 ? n2 + 1 : 0), y = l.page ? Math.floor((H - bh) / 2) : H - bh - (H > 30 ? 2 : 0);
-  const hero = l.who === 'hero', who = hero ? HEROES.yaomi.name : l.who, own = Object.values(HEROES).find((h) => h.name === who), c = own ? own.color : l.page ? GOLD : PINK; box(x, y, bw, bh, 0.92); if (who) ui.text(x + 3, y, ` ${who.toUpperCase()} `, c);
+  const { ui, g, W, H, ux, uy, box } = C, w = g.world, l = wordOf(w.scene, w.line); if (!l) return; if (l.board) { drawBoard(C, l); return; }
+  const sheet = l.page || l.note, bw = Math.min(W - 2, sheet ? 56 : 76), x = Math.floor((W - bw) / 2), rows = wrap(l.text, bw - 6), ask = (l.ask || []).map(([t]) => wrap(t, bw - 10)), gap = g.touch && H > 30 ? 1 : 0, n2 = ask.reduce((s, a) => s + a.length + gap, 0), bh = Math.max(2, rows.length) + 4 + (n2 ? n2 + 1 : 0), y = sheet ? Math.floor((H - bh) / 2) : H - bh - (H > 30 ? 2 : 0);
+  const hero = l.who === 'hero', who = l.note || (hero ? HEROES.yaomi.name : l.who), own = Object.values(HEROES).find((h) => h.name === who), c = own ? own.color : sheet ? GOLD : PINK; box(x, y, bw, bh, 0.92); if (who) ui.text(x + 3, y, ` ${who.toUpperCase()} `, c);
+  if (l.note) { const s = `— ${l.who}`; ui.text(x + bw - 4 - s.length, y + 2 + rows.length, s, DIM); } if (l.purse) { const s = ` ${TEXT.trade.purse(w.tale.items.mon || 0)} `; ui.text(x + bw - 3 - s.length, y, s, GOLD); }
   let n = Math.floor(w.phaseT * 70); rows.forEach((s, i) => { ui.text(x + 3, y + 2 + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; });
   let yy = y + 3 + Math.max(2, rows.length); ask.forEach((a, k) => { const on = g.ask === k && !g.touch; a.forEach((s, j) => ui.text(x + 5, yy + j, (j ? '   ' : on ? '>> ' : `${k + 1}. `) + s, on ? GOLD : INK)); g.taps.push({ x: x * ux, y: (yy - gap / 2) * uy, w: bw * ux, h: (a.length + gap) * uy, key: 'Ask' + k }); yy += a.length + gap; });
   const t = TEXT.words[n2 ? 'ask' : 'next'][devices(g)]; ui.text(x + bw - 4 - t.length, y + bh - 1, ` ${t} `, DIM);
   if (g.touch && !n2) { ui.text(x + bw - 16, y - 2, TEXT.words.skip, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * ux, y: (y - 3) * uy, w: 18 * ux, h: 3 * uy, key: 'Escape' }); }
+}
+
+/** Доска объявлений: листки в ряд, у каждого заголовок, первые слова и отметка. Сколько листков в ряду — g.cols: по ним ходят стрелками. */
+function drawBoard(C, l) {
+  const { ui, g, W, H, ux, uy, box } = C, B = TEXT.boards, T = g.world.tale, notes = B.list[l.board].notes, n = notes.length, bw = Math.min(W - 2, 104), cols = bw >= 88 ? Math.min(4, Math.ceil(n / 2)) : bw >= 60 ? 3 : 2, lines = Math.ceil(n / cols), cw = Math.floor((bw - 3) / cols), head = wrap(l.text, bw - 8), room = H - 6 - head.length, ch = clamp(Math.floor(room / lines), 5, 9), bh = head.length + lines * ch + 5, x = Math.floor((W - bw) / 2), y = Math.max(0, Math.floor((H - bh) / 2));
+  g.cols = cols; box(x, y, bw, bh, 0.93); head.forEach((s, i) => ui.text(x + Math.floor((bw - s.length) / 2), y + 1 + i, s, GOLD));
+  notes.forEach(([name, text, , quest], i) => {
+    const X = x + 2 + (i % cols) * cw + (Math.floor(i / cols) % 2), Y = y + 2 + head.length + Math.floor(i / cols) * ch + (ch > 6 ? i % 2 : 0), w1 = cw - 2, h1 = ch - 1 - (ch > 6 ? 1 : 0), on = g.ask === i && !g.touch, q = quest ? T.q[quest] : undefined, read = T.heard[`note:${l.board}${i}`] || T.heard[`took:${l.board}${i}`], paper = q === -1 ? [120, 112, 100] : on ? GOLD : [205, 186, 146];
+    for (let j = 0; j < h1; j++) ui.text(X, Y + j, j === 0 || j === h1 - 1 ? '+' + (on ? '=' : '-').repeat(w1 - 2) + '+' : (on ? '[' : '|') + ' '.repeat(w1 - 2) + (on ? ']' : '|'), paper, 0.6); ui.text(X + (w1 >> 1), Y, 'O', quest ? RED : BLUE);
+    const mark = q === -1 ? B.done : q !== undefined ? B.taken : read ? '' : B.fresh, title = wrap(name, w1 - 4).slice(0, Math.max(1, h1 - 3)), left = h1 - 2 - title.length - (mark ? 1 : 0); title.forEach((s, j) => ui.text(X + 2, Y + 1 + j, s, q === -1 ? DIM : quest ? GOLD : INK));
+    if (left > 0) wrap(text, w1 - 4).slice(0, left).forEach((s, j) => ui.text(X + 2, Y + 1 + title.length + j, s, [138, 130, 126])); if (mark) ui.text(X + w1 - 3 - mark.length, Y + h1 - 2, ` ${mark}`, q === -1 ? DIM : q !== undefined ? [150, 235, 140] : PINK);
+    g.taps.push({ x: X * ux, y: Y * uy, w: w1 * ux, h: h1 * uy, key: 'Ask' + i });
+  });
+  const on = g.ask === n && !g.touch, s = on ? `>> ${B.leave} <<` : g.touch ? `[ ${B.leave} ]` : B.leave, Y = y + bh - 2; ui.text(x + Math.floor((bw - s.length) / 2), Y, s, on ? GOLD : INK); g.taps.push({ x: (x + bw / 2 - 16) * ux, y: (Y - 1) * uy, w: 32 * ux, h: 3 * uy, key: 'Ask' + n });
+  const t = B.how[devices(g)]; if (t) ui.text(x + bw - 4 - t.length, y + bh - 1, ` ${t} `, DIM);
 }
 
 /** Итоги забега. */

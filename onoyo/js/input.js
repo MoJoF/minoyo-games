@@ -1,7 +1,7 @@
 // Ввод: клавиатура, мышь, касания и геймпад сводятся к одному набору команд.
 import { TEXT } from './text.js';
 
-const PRESS = { KeyJ: 'atk', Space: 'dodge', KeyF: 'skill', KeyR: 'ult', Enter: 'use', KeyE: 'use', KeyC: 'swap', KeyH: 'heal' };
+const PRESS = { KeyJ: 'atk', Space: 'dodge', KeyF: 'skill', KeyQ: 'ult', Enter: 'use', KeyE: 'use', KeyC: 'swap', KeyH: 'heal' };
 // стик и крестовина в меню: влево и вправо
 const PADS = { 2: 'atk', 0: 'dodge', 1: 'skill', 3: 'ult', 7: 'swap', 12: 'heal' };   // X, A, B, Y, RT, крестовина вверх
 
@@ -21,24 +21,31 @@ export function touchLayout(W, H, { story = false, swap = false } = {}) {
 }
 
 export function createInput(canvas) {
-  const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, right: false };
-  const inp = { keys, mouse, turn: 0, tilt: 0, zoom: 0, drag: 0, lift: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false, near: false, busy: false, story: false, mate: false };   // near — рядом есть с чем поговорить: E и «удар» делают это; busy — идёт разговор
+  const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, right: false, swing: false };   // swing — правую держат и ведут: крутится камера
+  const inp = { keys, mouse, turn: 0, tilt: 0, zoom: 0, drag: 0, lift: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false, near: false, war: false, story: false, mate: false };   // near — рядом есть с чем поговорить: E и «удар» делают это; war — враг близко: правая кнопка ещё и блок
   const fingers = new Map(); let hold = 0;
-  let prev = [], dragging = false, lastX = 0, lastY = 0, rest = null, eAt = 0;   // eAt — с какого мига удержание E поворачивает камеру
+  let prev = [], down = 0, lastX = 0, lastY = 0, rest = null;
   const wake = () => { if (inp.onFirst) inp.onFirst(); };
   /** Камеру ведут рукой: вбок — поворот, вверх и вниз — наклон. Вели почти ровно вбок — наклон не трогаем. */
   const swing = (dx, dy, k = 1) => { inp.drag += dx * k; if (Math.abs(dy) > Math.abs(dx) * 0.5) inp.lift += dy * k; };
+
+  /** Кнопки мыши: 1 — левая, 2 — правая, 4 — колесо. Берём их все разом: пока одна зажата, про другую браузер отдельного нажатия не шлёт. */
+  const buttons = (now, e) => {
+    const fresh = now & ~down; down = now; mouse.right = !!(now & 2); if (!(now & 2)) mouse.swing = false;
+    if (fresh & 1) { once.add('atk'); ui.add('Click'); }
+    if (fresh & 6) { lastX = e.clientX; lastY = e.clientY; }
+  };
 
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;   // печатают код комнаты
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
-    wake(); inp.pad = inp.touch = false; keys.add(e.code); ui.add(e.code); if (e.code === 'KeyE') eAt = inp.busy ? Infinity : performance.now() + (inp.near ? 350 : 0);   // у предмета короткое нажатие — действие, долгое — поворот
+    wake(); inp.pad = inp.touch = false; keys.add(e.code); ui.add(e.code);
     if (PRESS[e.code]) once.add(PRESS[e.code]);
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { fingers.clear(); inp.held.clear(); inp.stick = null; keys.clear(); mouse.right = false; dragging = false; });
+  addEventListener('blur', () => { fingers.clear(); inp.held.clear(); inp.stick = null; keys.clear(); buttons(0); });
   /** Зажато ровно то, на чём лежат пальцы. */
   const hands = () => { inp.held.clear(); for (const f of fingers.values()) if (f.role === 'button') inp.held.add(f.id); };
   // Касания: слева — стик под пальцем, справа — кнопки, мимо кнопок — поворот камеры
@@ -79,17 +86,20 @@ export function createInput(canvas) {
     inp.touch = false;
     if (inp.pad) { rest ||= [e.clientX, e.clientY]; if (Math.hypot(e.clientX - rest[0], e.clientY - rest[1]) > 12) inp.pad = false; }   // мышь задели, пока играют геймпадом, — это ещё не смена управления
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true;
-    if (dragging) { swing(e.clientX - lastX, e.clientY - lastY); lastX = e.clientX; lastY = e.clientY; }
+    buttons(e.buttons, e);
+    if (down & 6) {   // камеру ведут зажатой правой кнопкой или колесом; дрогнула рука на блоке — ещё не поворот
+      const dx = e.clientX - lastX, dy = e.clientY - lastY; if (!(down & 4) && !mouse.swing && Math.hypot(dx, dy) < 6) return;
+      mouse.swing = !!(down & 2); swing(dx, dy); lastX = e.clientX; lastY = e.clientY;
+    }
   });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') { startTouch(e); return; }
     inp.touch = false; inp.tap = { x: e.clientX, y: e.clientY };
     wake(); canvas.focus(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true; inp.pad = false;
-    if (e.button === 0) { once.add('atk'); ui.add('Click'); }
-    if (e.button === 1) { dragging = true; lastX = e.clientX; lastY = e.clientY; e.preventDefault(); }
-    if (e.button === 2) mouse.right = true;
+    if (e.button) { e.preventDefault(); canvas.setPointerCapture?.(e.pointerId); }   // камеру можно вести и за край окна
+    buttons(e.buttons, e);
   });
-  addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') return; if (e.button === 2) mouse.right = false; if (e.button === 1) dragging = false; });
+  addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') buttons(e.buttons, e); });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); inp.zoom += e.deltaMode ? Math.sign(e.deltaY) : Math.max(-1, Math.min(1, e.deltaY / 100)); }, { passive: false });
 
@@ -98,8 +108,8 @@ export function createInput(canvas) {
     const k = (...c) => c.some((x) => keys.has(x));
     let x = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), y = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    inp.turn = (k('KeyE') && !inp.busy && performance.now() >= eAt ? 1 : 0) - (k('KeyQ') ? 1 : 0); inp.tilt = 0;
-    inp.run = k('ShiftLeft', 'ShiftRight'); inp.block = k('KeyK') || mouse.right || inp.held.has('block');
+    inp.turn = inp.tilt = 0;   // с клавиатуры камеру не крутят: для этого мышь — зажать правую кнопку и вести
+    inp.run = k('ShiftLeft', 'ShiftRight'); inp.block = k('KeyK') || (mouse.right && inp.war) || inp.held.has('block');
     if (inp.stick) {
       const d = Math.hypot(inp.stick.dx, inp.stick.dy);
       if (d > 0.15) { x = inp.stick.dx; y = -inp.stick.dy; inp.run = d > 0.85; }

@@ -61,7 +61,7 @@ export const PLACES2 = {
       { id: 'den', look: 'den', x: 17.6, z: 30, f: -0.6, talk: (S) => (S.q('goat') === -1 && home(S, 'yuki') ? 'denYuki' : S.by('goat', 'den0', ['den1', 'den2'], 'den3')) },
       { id: 'yuki', look: 'yuki', x: 19, z: 28.8, f: -1, when: (S) => home(S, 'yuki'), talk: () => 'yukiHome' },
       { id: 'goat', look: 'goat', x: -15.4, z: 24, f: 1.6, shy: [16, 30], r: 0.5, when: (S) => S.q('goat') !== 1 && S.q('goat') !== -1, talk: () => 'goat0' },
-      { id: 'goat', look: 'goat', x: 15.2, z: 30.6, f: 0.8, r: 0.5, when: (S) => S.q('goat') === 1 || S.q('goat') === -1, talk: () => 'goat1' },
+      { id: 'goat', look: 'goat', x: 15.2, z: 30.6, f: 0.8, r: 0.5, come: true, when: (S) => S.q('goat') === 1 || S.q('goat') === -1, talk: () => 'goat1' },
     ],
     camps: { low: { x: -6, z: 29, foes: ['spear', 'archer', 'swordsman'] }, mid: { x: 10, z: 1.4, foes: ['assassin', 'assassin'] }, high: { x: -9, z: -13, foes: ['archer', 'archer'] }, top: { x: -10, z: -28, foes: ['ronin', 'caster', 'spear'] } },
     marks: [{ id: 'herbPass', x: -12.4, z: -20.6, look: 'herb', item: 'herb', when: (S) => S.q('cure') === 0 }, { id: 'act2', x: 13, z: 7.4, look: 'page', page: 'act2' }],

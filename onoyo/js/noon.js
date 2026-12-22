@@ -106,7 +106,7 @@ const places = {
     ],
     camps: { guard: { x: 23, z: -1, foes: ['ronin', 'spear', 'archer'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) }, garden: { x: -23, z: 9, foes: ['assassin', 'swordsman'], when: (S) => !dark(S) } },
     marks: [
-      { id: 'clPortrait', x: 18.4, z: -6, look: 'portrait', talk: 'clPortrait', clue: true, when: (S) => S.q('shadow') >= 1 }, { id: 'clDial', x: -12, z: -2, look: 'dial', talk: 'clDial', clue: true, when: (S) => S.q('shadow') >= 1 }, { id: 'clHull', x: -13.4, z: 17.4, look: 'hull', talk: 'clHull', clue: true, when: (S) => S.q('shadow') >= 1 },
+      { id: 'clPortrait', x: 18.4, z: -6, look: 'portrait', talk: 'clPortrait', clue: true, when: (S) => S.q('shadow') >= 1 || S.q('shadow') === -1 }, { id: 'clDial', x: -12, z: -2, look: 'dial', talk: 'clDial', clue: true, when: (S) => S.q('shadow') >= 1 || S.q('shadow') === -1 }, { id: 'clHull', x: -13.4, z: 17.4, look: 'hull', talk: 'clHull', clue: true, when: (S) => S.q('shadow') >= 1 || S.q('shadow') === -1 },
       { id: 'relicFlute', x: 25.6, z: 21.6, look: 'flute', item: 'pipeS' },
     ],
     enter: (S) => { if (S.q('mirrors') !== undefined) S.end('mirrors', ['reach']); S.begin('shadow'); if (!S.heard('palaceIn')) S.say('palaceIn'); },

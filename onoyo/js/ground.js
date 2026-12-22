@@ -7,7 +7,7 @@ const decks = new WeakMap();
 /** Деревянные настилы места: мосты, пирсы, полы — [x0, z0, x1, z1]. */
 function decksOf(room) {
   let list = decks.get(room); if (list) return list; const box = (x, z, w, d) => [x - w / 2, z - d / 2, x + w / 2, z + d / 2]; list = [];
-  for (const [k, x, z, a, b, c] of room.props) if (k === 'bridge' || k === 'arch') list.push(c ? box(x, z, a, b) : box(x, z, b, a)); else if (k === 'pier' || k === 'boards') list.push(box(x, z, a, b)); else if (k === 'pavilion') list.push(box(x, z, a + 1, a + 1));
+  for (const [k, x, z, a, b, c] of room.props) if (k === 'bridge' || k === 'arch') list.push(c ? box(x, z, a, b) : box(x, z, b, a)); else if (k === 'pier' || k === 'boards') list.push(box(x, z, a, b)); else if (k === 'pavilion') list.push(box(x, z, a + 1, a + 1)); else if (k === 'home') list.push([...box(x, z, a, b), ['house', 'villa'].includes(c.skin) ? 'mat' : 'wood']);
   decks.set(room, list); return list;
 }
 /** Расстояние до края слоя k (0 — тропа, 2 — поле): больше нуля — внутри. */
@@ -20,7 +20,7 @@ export function underfoot(room, x, z) {
     if (room.theme === 'grove') return Math.abs(x + Math.sin(z * 0.45) * 1.6) < 1.7 ? 'dirt' : 'grass';
     return Math.abs(x) < 1.95 || (Math.abs(z) < 1.45 && Math.abs(x) < 8) ? 'stone' : 'gravel';
   }
-  if (decksOf(room).some(([a, b, c, d]) => x > a && x < c && z > b && z < d)) return 'wood';
+  const deck = decksOf(room).find(([a, b, c, d]) => x > a && x < c && z > b && z < d); if (deck) return deck[4] || 'wood';
   if (room.land.deep(x, z) > -0.1) return 'water'; const n = room.P.ground, [path, rest] = GROUND[n];
   if (layer(room.land, x, z, 0) > 0) return path; if (n === 16 && layer(room.land, x, z, 2) > 0) return 'mat';
   return rest;

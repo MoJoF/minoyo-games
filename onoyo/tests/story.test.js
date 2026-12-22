@@ -3,16 +3,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { step, STEP, isPlayer, alive, set } from '../js/sim.js';
 import { idle, run, read, settle, put, beat, act, go, flood, forge } from './walk.js';
-import { newStory, joinStory, tale, leadOf, pal, saveOf, readSave, taskOf, mainOf, talkOf, seen, galeOf, covered } from '../js/story.js';
+import { newStory, joinStory, tale, leadOf, pal, pals, bring, saveOf, readSave, taskOf, mainOf, talkOf, seen, galeOf, covered } from '../js/story.js';
 import { PLACES, BACK, EXTRA, placeRoom } from '../js/places.js';
 import { QUESTS, ITEMS, PAGES, ACTS, TALKS, MAIN, wordOf } from '../js/tale.js';
 import { PLACES2 } from '../js/places2.js';
 import { PLACES3 } from '../js/places3.js';
 import { BOONS } from '../js/boons.js';
 import { WILDS } from '../js/wilds.js';
+import { ROAD } from '../js/road.js';
 
 // основная линия и её просьбы: без дополнений и новых уголков, у них своя проверка — saga.test.js
-const BASE = Object.keys(QUESTS).filter((id) => !QUESTS[id].saga && !(id in WILDS.need) && id !== 'tub'), LAND = Object.keys(PLACES).filter((id) => !EXTRA.some((X) => X.places[id]));
+const BASE = Object.keys(QUESTS).filter((id) => !QUESTS[id].saga && !(id in WILDS.need) && !(id in ROAD.need) && id !== 'tub'), LAND = Object.keys(PLACES).filter((id) => !EXTRA.some((X) => X.places[id]));
 // что появляется во второй и в третьей части
 const QUESTS2 = ['chains', 'name', 'wind', 'knots', 'curtain', 'nets', 'crew', 'goat', 'embers', 'masks', 'whose', 'script'], QUESTS3 = ['gates', 'city', 'castle', 'dawn', 'evening', 'cure', 'names'];
 const ITEMS2 = ['bill', 'pipe', 'catbell', 'mitten', 'cord', 'mask', 'tsuba'], ITEMS3 = ['dango', 'ladder', 'herb', 'potion', 'scrolls', 'dawn'];
@@ -26,7 +27,7 @@ test('везде можно дойти: до жителей, находок, л�
     for (const [a, b, c, d] of P.threads || []) for (const s of [-1, 1]) { const l = Math.hypot(c - a, d - b), x = (a + c) / 2 + (d - b) / l * s * 1.6, z = (b + d) / 2 - (c - a) / l * s * 1.6; assert.ok(can(x, z, 1), `${id}: нить ${a},${b} можно перелететь`); }
     for (const m of P.marks) if (!(m.r < 0)) assert.ok(can(m.x, m.z, 1.8), `${id}: ${m.id}`);
     for (const c in P.camps) assert.ok(can(P.camps[c].x, P.camps[c].z, 1.8), `${id}: лагерь ${c}`);
-    if (!['estate', 'village', 'plain', 'swamp', 'garden', 'hollow', 'temple'].includes(id)) for (const c in P.camps) for (const e of P.exits) assert.ok(Math.hypot(door(e)[0] - P.camps[c].x, door(e)[1] - P.camps[c].z) > 11, `${id}: лагерь ${c} не держит выход в ${e.to}`);
+    if (!['estate', 'village', 'plain', 'swamp', 'garden', 'hollow', 'temple'].includes(id)) for (const c in P.camps) if (!P.camps[c].duel) for (const e of P.exits) assert.ok(Math.hypot(door(e)[0] - P.camps[c].x, door(e)[1] - P.camps[c].z) > 11, `${id}: лагерь ${c} не держит выход в ${e.to}`);
   }
 });
 
@@ -99,16 +100,16 @@ function second(w, mercy, knot) {
   act(w, 'kanji'); assert.equal(S().q('chains'), 2); assert.ok(!S().has('saya'), 'ножны украли');
   for (let i = 0; i < 12 && w.folk.find((o) => o.who === 'reya').leg < 4; i++) { const r = w.folk.find((o) => o.who === 'reya'); for (const e of w.ents) if (!isPlayer(e)) e.sleep = true; put(w, r.x + (r.leg > 2 ? 0 : 3), r.z - (r.leg > 2 ? 3 : 0)); run(w, 0.1); assert.ok(!leadOf(w).hint || leadOf(w).hint.label !== 'поговорить: Рэя', 'на бегу не поговорить'); run(w, 2.4); }
   act(w, 'reya'); assert.ok(S().has('saya')); assert.equal(S().q('chains'), -1); assert.equal(S().q('name'), 0); act(w, 'reya');
-  go(w, 'swamp'); go(w, 'harbor'); beat(w, 'ship'); assert.equal(S().q('name'), 1); assert.ok(S().has('bill') && S().has('oil')); act(w, 'reya', [mercy ? 1 : 2]); assert.ok(mercy ? S().f.reyaTrust : S().f.reyaName); assert.equal(S().q('name'), -1); assert.equal(pal(w).kind, 'reya');
-  act(w, 'lamp'); settle(w, 4); assert.ok(S().lit('harbor')); assert.ok(w.folk.some((o) => o.who === 'rest_luna'), 'Луна ждёт у огня'); act(w, 'act1'); act(w, 'rest_luna', [1]); assert.equal(pal(w).kind, 'luna'); assert.ok(w.folk.some((o) => o.who === 'rest_reya') && !w.folk.some((o) => o.who === 'rest_luna')); act(w, 'rest_reya', [2]); assert.equal(pal(w).kind, 'luna', 'можно оставить отдыхать'); act(w, 'rest_reya', [1]); assert.equal(pal(w).kind, 'reya');
-  w = newStory(4, readSave(saveOf(w))); assert.equal(pal(w).kind, 'reya', 'сохранение помнит, кто рядом'); run(w, STEP, { swap: true }); assert.equal(leadOf(w).kind, 'reya'); act(w, 'rest_luna', [1]); assert.equal(leadOf(w).kind, 'yaomi'); assert.equal(pal(w).kind, 'luna');
+  go(w, 'swamp'); go(w, 'harbor'); beat(w, 'ship'); assert.equal(S().q('name'), 1); assert.ok(S().has('bill') && S().has('oil')); act(w, 'reya', [mercy ? 1 : 2]); assert.ok(mercy ? S().f.reyaTrust : S().f.reyaName); assert.equal(S().q('name'), -1); assert.ok(pals(w).some((p) => p.kind === 'reya'));
+  act(w, 'lamp'); settle(w, 4); assert.ok(S().lit('harbor')); assert.deepEqual(pals(w).map((p) => p.kind).sort(), ['luna', 'reya'], 'идут обе'); act(w, 'act1'); assert.ok(bring(w, 'luna', false)); run(w, 0.1); assert.ok(w.folk.some((o) => o.who === 'rest_luna') && pals(w).length === 1, 'попросили подождать — ждёт у огня'); act(w, 'rest_luna', [2]); assert.equal(pals(w).length, 1, 'можно оставить отдыхать'); act(w, 'rest_luna', [1]); assert.equal(pals(w).length, 2); assert.ok(bring(w, 'luna', false));
+  w = newStory(4, readSave(saveOf(w))); assert.deepEqual(pals(w).map((p) => p.kind), ['reya'], 'сохранение помнит, кто рядом'); run(w, STEP, { swap: true }); assert.equal(leadOf(w).kind, 'reya'); act(w, 'rest_luna', [1]); assert.equal(pals(w).length, 2); run(w, STEP, { swap: true }); assert.equal(leadOf(w).kind, 'yaomi', 'смена идёт по кругу'); run(w, STEP, { swap: true }); assert.equal(leadOf(w).kind, 'luna'); assert.ok(bring(w, 'luna', false)); assert.equal(leadOf(w).kind, 'yaomi', 'за ту, что осталась, больше не играют'); assert.ok(bring(w, 'luna', true)); assert.equal(pals(w).length, 2);
   go(w, 'swamp'); go(w, 'plain'); go(w, 'village'); act(w, 'tsune'); go(w, 'garden'); go(w, 'pass'); assert.equal(S().q('wind'), 1); act(w, 'aurora'); assert.equal(S().q('wind'), 2); act(w, 'den'); beat(w);
   // коза: на неё смотрят — стоит, отвернулись и пошли — идёт
   const g = () => w.folk.find((o) => o.who === 'goat'), at = [g().x, g().z]; put(w, g().x + 4, g().z); leadOf(w).f = -Math.PI / 2; run(w, 1); assert.ok(Math.hypot(g().x - at[0], g().z - at[1]) < 0.3); put(w, -12, 24); for (const [x, z] of [[-11, 27], [-3, 28.4], [3, 30], [10, 32.6], [16, 32]]) { for (const e of w.ents) if (!isPlayer(e)) e.sleep = true; assert.notEqual(walk(w, x, z, 6), null, `дошла до ${x},${z}`); } run(w, 2); assert.equal(S().q('goat'), 1, `коза пришла: ${g().x.toFixed(1)},${g().z.toFixed(1)}`); act(w, 'den'); assert.equal(S().q('goat'), -1);
   act(w, 'act2'); act(w, 'lamp'); settle(w, 4); assert.ok(S().lit('pass') && !galeOf(w), 'у большого огня ветер стихает'); go(w, 'snow'); assert.equal(S().q('wind'), -1); assert.equal(S().q('knots'), 0);
   for (let i = 0; i < 6; i++) act(w, 'post' + i); assert.equal(S().q('knots'), 0, 'сначала разговор с Уной'); act(w, 'una'); run(w, 0.1); assert.equal(S().q('knots'), 1); act(w, 'ole'); act(w, 'eila'); act(w, 'maren'); act(w, 'una'); assert.equal(S().q('knots'), 2);
   beat(w); act(w, 'fire0'); assert.ok(!S().f.hearth0, 'без угля не разжечь'); for (let i = 0; i < 3; i++) { act(w, 'coal'); assert.ok(w.ember > 10); if (!i) { run(w, 14); assert.ok(w.ember < 0, 'уголь остывает'); act(w, 'coal'); } act(w, 'fire' + i); assert.ok(S().f['hearth' + i]); } act(w, 'maren'); assert.equal(S().q('embers'), -1);
-  act(w, 'aurora', [1]); assert.equal(S().q('knots'), 2); act(w, 'aurora', [3]); assert.equal(S().q('knots'), 3); put(w, 0, -12); run(w, 0.3); assert.equal(w.ents.filter((e) => e.camp === 'circle').length, 4); beat(w, 'circle'); act(w, 'siver', [mercy ? 1 : 2]); assert.equal(S().q('knots'), -1); assert.ok(S().has('cord')); assert.equal(pal(w).kind, 'aurora'); act(w, 'act3'); act(w, 'lamp'); settle(w, 4); assert.equal(w.folk.filter((o) => o.who.startsWith('rest_')).length, 2); act(w, 'siver');
+  act(w, 'aurora', [1]); assert.equal(S().q('knots'), 2); act(w, 'aurora', [3]); assert.equal(S().q('knots'), 3); put(w, 0, -12); run(w, 0.3); assert.equal(w.ents.filter((e) => e.camp === 'circle').length, 4); beat(w, 'circle'); act(w, 'siver', [mercy ? 1 : 2]); assert.equal(S().q('knots'), -1); assert.ok(S().has('cord')); assert.equal(pals(w).length, 3, 'идут все трое'); act(w, 'act3'); act(w, 'lamp'); settle(w, 4); assert.equal(w.folk.filter((o) => o.who.startsWith('rest_')).length, 0); act(w, 'lamp'); settle(w, 1); assert.ok(['luna', 'reya', 'aurora'].some((k) => S().heard(`rest_${k}_snow`)), 'на привале подруга говорит о месте'); act(w, 'siver');
   for (const to of ['pass', 'garden', 'village', 'plain', 'swamp', 'harbor']) { go(w, to); if (to === 'plain') act(w, 'goro'); } act(w, 'sen'); assert.equal(S().q('nets'), -1); go(w, 'theatre'); settle(w, 1); assert.equal(S().q('curtain'), 1); assert.ok(S().heard('stageIn')); act(w, 'lamp'); assert.ok(!S().lit('theatre'), 'фонарь оплетён нитями'); act(w, 'old');
   beat(w, 'gate'); act(w, 'zen'); for (const m of ['mask0', 'mask1', 'mask2', 'act4']) act(w, m); act(w, 'zen'); assert.equal(S().q('masks'), -1); act(w, 'kadzu', [1]); assert.ok(!S().f.home_kadzu); act(w, 'kadzu', [2]); act(w, 'prom'); act(w, 'yuki', [4]); act(w, 'torvin', [1]); act(w, 'prom', [2]); act(w, 'prom', [2]); assert.equal(S().q('whose'), -1); assert.equal(S().q('script'), -1);
   put(w, 0, -4); run(w, 0.3); assert.equal(w.scene, 'itoIn'); read(w); assert.ok(w.arena); assert.deepEqual(w.ents.filter((e) => !isPlayer(e)).map((e) => e.kind), ['ito'], 'в круге только Ито');
@@ -135,7 +136,7 @@ function third(w, mercy) {
   act(w, 'chest'); assert.equal(S().q('names'), 1); act(w, 'oilCastle'); act(w, 'lamp'); settle(w, 4); assert.ok(S().lit('castle')); put(w, -30.4, -24); w.ents.forEach((e) => { if (!isPlayer(e)) e.sleep = true; }); w.arena = null;
   w = newStory(6, readSave(saveOf(w))); put(w, 0, -15); run(w, 0.3); assert.equal(w.scene, 'kuroIn'); read(w); assert.ok(w.arena); beat(w, 'kuro'); run(w, 1.5); read(w, [mercy ? 1 : 2]); assert.ok(S().has('dawn') && !w.arena); assert.equal(S().f.kuro, mercy ? 'ask' : 'take'); assert.ok(leadOf(w).boons.dawn);
   go(w, 'town'); act(w, 'bunta', [mercy ? 2 : 1]); assert.equal(S().q('names'), -1); go(w, 'castle'); go(w, 'rooms'); settle(w, 1); assert.equal(S().q('dawn'), 1); act(w, 'mats'); act(w, 'mats'); assert.equal(S().q('cure'), -1); act(w, 'bed'); act(w, 'winShut'); act(w, 'kuro'); assert.ok(!w.folk.some((o) => o.who === 'tomoe')); act(w, 'lamp'); settle(w, 4); assert.equal(S().q('dawn'), 2);
-  assert.equal(w.folk.some((o) => o.who === 'tomoe' || o.who === 'ito'), mercy); assert.equal(w.folk.filter((o) => o.who.startsWith('rest_')).length, 2, 'подруги у огня'); act(w, 'old'); return w;
+  assert.equal(w.folk.some((o) => o.who === 'tomoe' || o.who === 'ito'), mercy); assert.equal(pals(w).length, 3, 'к замку идут все'); act(w, 'old'); return w;
 }
 for (const mercy of [true, false]) test(`третья часть проходится целиком, все развязки: ${mercy ? 'Томоэ и Ито живы' : 'Томоэ и Ито погибли'}`, () => {
   const w = third(second(whole(mercy), mercy, mercy ? 1 : 3), mercy), S = tale(w), back = saveOf(w), ends = mercy ? ['four', 'keeper', 'night'] : ['keeper', 'night'];
@@ -158,5 +159,5 @@ test('нити: шагом звенят и зовут стражу, рывком
   w = make(); put(w, 19.9, 26); run(w, STEP, { mx: -1, dodge: true }); run(w, 0.6, { mx: -1 }); assert.ok(leadOf(w).x < 18.5); assert.equal(w.ents.filter((e) => e.camp === 'alarm').length, 0);
 });
 test('попутчица и подруга из сюжета не двоятся', () => {
-  const w = newStory(3); read(w); const S = tale(w); S.join('luna'); S.join('reya'); assert.equal(pal(w).kind, 'reya'); joinStory(w, 2, 'reya'); assert.equal(pal(w).kind, 'luna', 'за Рэю играют — рядом идёт Луна'); assert.equal(w.ents.filter((e) => e.kind === 'reya').length, 1);
+  const w = newStory(3); read(w); const S = tale(w); S.join('luna'); S.join('reya'); assert.equal(pals(w).length, 2); joinStory(w, 2, 'reya'); assert.deepEqual(pals(w).map((p) => p.kind), ['luna'], 'за Рэю играют — сама идёт только Луна'); assert.equal(w.ents.filter((e) => e.kind === 'reya').length, 1);
 });
