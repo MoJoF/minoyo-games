@@ -91,7 +91,7 @@ export function step(w, inputs) {
   stepShots(w);
   stepZones(w);
   collide(w);
-  w.ents = w.ents.filter((e) => !(e.st === 'dead' && !isPlayer(e) && e.t > 2.4));
+  w.ents = w.ents.filter((e) => !(e.st === 'dead' && !isPlayer(e) && e.t > 2.4 && !(w.mode === 'run' && FOES[e.kind].boss)));
   if (fallen(w)) return;
   if (w.mode === 'run') stepRun(w); else stepWaves(w);
 }
@@ -132,7 +132,7 @@ function enterRoom(w, depth) {
   w.ents = heroes; w.shots = []; w.zones = []; w.wave = 0; w.waveT = 1; w.left = p.kind === 'fight' ? 3 : 1;
   heroes.forEach((h, i) => { h.x = h.px = (i - (heroes.length - 1) / 2) * 1.6; h.z = h.pz = 6; h.f = h.pf = Math.PI; if (has(h, 'calm')) h.ult = Math.max(h.ult, 40); });
   phase(w, 'fight');
-  if (p.kind === 'boss') talk(w, p.chapter.boss + '0');
+  if (p.kind === 'boss') { w.left = 0; w.wave = 1; spawnFoe(w, p.chapter.boss, 1); talk(w, p.chapter.boss + '0'); }   // босс ждёт в глубине двора и говорит первым
 }
 function stepRun(w) {
   w.phaseT += STEP;
@@ -149,12 +149,9 @@ function stepRun(w) {
   if (w.left <= 0) { w.shots = w.shots.filter((s) => !s.foe); w.zones = []; phase(w, 'clear'); emit(w, 'clear', { boss: p.kind === 'boss' }); return; }
   w.left--; w.wave++; w.waveT = 0.9;
   const hp = 1 + 0.09 * (w.depth - 1);
-  if (p.kind === 'boss') spawnFoe(w, p.chapter.boss, 1);
-  else {
-    if (p.kind === 'elite') spawnFoe(w, p.chapter.elite, hp, true);
-    for (const k of budgetWave(w, p.chapter.pool, (p.kind === 'elite' ? 1.8 : 1.6) + w.depth * 0.45 + w.wave * 0.7)) spawnFoe(w, k, hp);
-  }
-  emit(w, 'wave', { n: w.wave, boss: p.kind === 'boss' ? p.chapter.boss : null });
+  if (p.kind === 'elite') spawnFoe(w, p.chapter.elite, hp, true);
+  for (const k of budgetWave(w, p.chapter.pool, (p.kind === 'elite' ? 1.8 : 1.6) + w.depth * 0.45 + w.wave * 0.7)) spawnFoe(w, k, hp);
+  emit(w, 'wave', { n: w.wave });
 }
 function offer(w) {
   const rich = placeOf(w.depth).kind !== 'fight';

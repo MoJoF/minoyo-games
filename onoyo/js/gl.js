@@ -28,7 +28,7 @@ const FS_SCENE = HEAD + `
 in vec3 vW; in vec3 vN; in vec4 vC; in float vD; out vec4 o;
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir;
 uniform float uBoost; uniform vec2 uDepth; uniform vec4 uWorld; uniform vec3 uEye; uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN;
-uniform vec4 uHole; uniform vec2 uRes; uniform float uTime;
+uniform vec4 uHole; uniform vec2 uRes; uniform float uTime; uniform int uTheme; uniform vec3 uStones[14]; uniform int uStoneN;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
@@ -36,8 +36,18 @@ vec3 ground(vec2 p){
   float n = ns(p*.6)*.6 + ns(p*2.3)*.4;
   vec3 grass = mix(vec3(.05,.12,.08), vec3(.12,.24,.12), n);
   if (max(abs(p.x),abs(p.y)) > 14.) return grass;
+  float d = 99.; for (int i=0;i<uStoneN;i++) d = min(d, length(p-uStones[i].xy)+1.2-uStones[i].z);
+  if (uTheme == 1) {   // роща: мох, палая листва, тропа
+    float path = smoothstep(2.4,1.2,abs(p.x+sin(p.y*.45)*1.6)), leaf = step(.86, ns(p*5.)); vec3 moss = mix(vec3(.05,.13,.08), vec3(.13,.27,.13), n) * (.7+.5*ns(p*7.));
+    return mix(mix(moss, vec3(.34,.3,.12), leaf*.6), vec3(.24,.2,.15)*(.6+.6*n), path) * (.55+.45*smoothstep(.6,2.2,d));
+  }
+  if (uTheme == 2) {   // замок: чёрные доски и красная дорожка
+    vec2 t = vec2(p.x/.9, p.y/4.2+mod(floor(p.x/.9),2.)*.5), g = abs(fract(t)-.5); float seam = smoothstep(.5,.44,g.x)*smoothstep(.5,.485,g.y);
+    vec3 c = vec3(.17,.13,.17)*(.3+.7*seam)*(.7+.5*h2(floor(t))+.25*n);
+    if (abs(p.x) < 1.7) c = mix(vec3(.42,.05,.07), vec3(.62,.44,.14), step(1.45,abs(p.x)))*(.6+.4*n);
+    return c;
+  }
   // разровненный гравий: волны огибают камни сада
-  float d = min(length(p-vec2(8.9,-5.)), min(length(p-vec2(-9.,7.4)), length(p-vec2(-8.5,-7.5))));
   float wave = d < 4. ? d : p.y + sin(p.x*.5)*.35;
   float rake = smoothstep(.0,.5,abs(fract(wave*.8)-.5)*2.);
   vec3 c = vec3(.15,.17,.24) * (.35 + .5*rake + .5*n);
@@ -252,7 +262,7 @@ export function createRenderer(canvas) {
       draw() { for (const s of SHAPES) if (batch.n[s]) { gl.bindVertexArray(g[s].vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, geo[s].n, batch.n[s]); } },
     };
   };
-  const still = makeSet(600, gl.STATIC_DRAW), live = makeSet(1200, gl.DYNAMIC_DRAW);
+  const still = makeSet(600, gl.STATIC_DRAW), live = makeSet(2600, gl.DYNAMIC_DRAW);
   const trailVao = gl.createVertexArray(), trailBuf = gl.createBuffer(), emptyVao = gl.createVertexArray();
   gl.bindVertexArray(trailVao); gl.bindBuffer(gl.ARRAY_BUFFER, trailBuf);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
@@ -382,6 +392,7 @@ export function createRenderer(canvas) {
     gl.uniform3fv(u.uEye, frame.eye); bind(0, T.shadow, u.uShadow);
     const near = frame.close ? [Math.max(0.1, frame.close - 1.2), 2.4] : [4, 46];   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform2f(u.uDepth, ...near); gl.uniform4fv(u.uWorld, frame.world || [0, 0, 0, 0]);
+    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
     gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
 
     if (figs.length) {
