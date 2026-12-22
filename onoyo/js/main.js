@@ -50,7 +50,7 @@ function start() {
   function toTitle(keep) { fresh('title', newWorld((Math.random() * 1e9) | 0, HERO_IDS)); if (!keep) g.titleT = 0; }
   function toSelect() {
     fresh('select', newWorld(1, HERO_IDS));
-    g.world.ents.forEach((e, i) => { e.x = e.px = (i - 1.5) * 1.75; e.z = e.pz = 3.4; e.f = e.pf = 0; });
+    g.world.ents.forEach((e, i) => { e.x = e.px = (i - 1.5) * 1.75; e.z = e.pz = 3.4; e.f = e.pf = 0; e.show = true; });
     cam.x = (g.pick - 1.5) * 1.4; cam.z = 3.4; cam.yaw = 0;
   }
   function begin() {
@@ -68,7 +68,7 @@ function start() {
   const PETAL = [1, 0.55, 0.72], SPARK = [1, 0.85, 0.45];
   const ring = (x, z, r, c, life = 0.45, n = 44) => rings.push({ x, z, r, c, life, age: 0, n });
   const glow = (x, z, c, life) => glows.push({ x, z, c, life, age: 0 });
-  const TINT = { yaomi: PETAL, luna: [0.65, 0.75, 1], aurora: [0.3, 1, 0.7], reya: [1, 0.55, 0.2] };
+  const TINT = { yaomi: [1, 0.2, 0.28], luna: [0.65, 0.75, 1], aurora: [0.3, 1, 0.7], reya: [1, 0.55, 0.2] };
   function onEvent(e) {
     if (g.mode === 'play') play(e);
     switch (e.type) {
@@ -84,8 +84,8 @@ function start() {
       case 'dodge': burst(e.x, 0.15, e.z, 7, [0.45, 0.45, 0.52], 2.5, 0.5, 0.12, 1); break;
       case 'iai': burst(e.x, 1, e.z, 14, [0.6, 0.85, 1], 5, 0.4, 0.07, 2); cam.shake = 0.16; break;
       case 'ult': burst(e.x, 1, e.z, 50, TINT[e.kind], 7, 1.4, 0.1, -0.5); glow(e.x, e.z, TINT[e.kind], 1); flash.splice(0, 4, ...TINT[e.kind], 0.3); break;
-      case 'whirl': burst(e.x, 0.9, e.z, 14, PETAL, 8, 0.8, 0.1, 0.5); cam.shake = Math.max(cam.shake, 0.08); break;
-      case 'burst': burst(e.x, 0.8, e.z, 70, PETAL, 11, 1.3, 0.11, 2); cam.shake = 0.4; flash.splice(0, 4, 1, 0.75, 0.88, 0.4); break;
+      case 'whirl': burst(e.x, 0.9, e.z, 14, TINT.yaomi, 8, 0.8, 0.1, 0.5); cam.shake = Math.max(cam.shake, 0.08); break;
+      case 'burst': burst(e.x, 0.8, e.z, 70, TINT.yaomi, 11, 1.3, 0.11, 2); cam.shake = 0.4; flash.splice(0, 4, 1, 0.75, 0.88, 0.4); break;
       case 'shot': burst(e.x, 1.25, e.z, 3, [0.7, 0.8, 1], 2.5, 0.2, 0.05, 1); break;
       case 'chip': burst(e.x, 1.1, e.z, 4, SPARK, 3, 0.25, 0.05); break;
       case 'boom': burst(e.x, 0.9, e.z, 46, [1, 0.7, 0.35], 9, 0.7, 0.12, 5); ring(e.x, e.z, 2.6, [0.7, 0.8, 1]); glow(e.x, e.z, [1, 0.6, 0.3], 0.5); cam.shake = 0.3; break;
