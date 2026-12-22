@@ -21,8 +21,8 @@ export function touchLayout(W, H, { story = false, swap = false } = {}) {
 }
 
 export function createInput(canvas) {
-  const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, right: false, mid: false, swing: false };   // swing — правую держат и ведут: крутится камера; mid — держат колесо: камера тоже крутится
-  const inp = { keys, mouse, turn: 0, tilt: 0, zoom: 0, drag: 0, lift: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false, near: false, war: false, story: false, mate: false };   // near — рядом есть с чем поговорить: E и «удар» делают это; war — враг близко: правая кнопка ещё и блок
+  const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, left: false, fresh: false, right: false, mid: false, swing: false };   // swing — правую держат и ведут: крутится камера; mid — держат колесо: камера тоже крутится
+  const inp = { keys, mouse, turn: 0, tilt: 0, zoom: 0, drag: 0, lift: 0, swipe: 0, swipes: false, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false, near: false, war: false, story: false, mate: false };   // swipes — открыт длинный список: палец его прокручивает, swipe — на сколько точек; near — рядом есть с чем поговорить: E и «удар» делают это; war — враг близко: правая кнопка ещё и блок
   const fingers = new Map(); let hold = 0;
   let prev = [], down = 0, lastX = 0, lastY = 0, rest = null;
   const wake = () => { if (inp.onFirst) inp.onFirst(); };
@@ -31,7 +31,7 @@ export function createInput(canvas) {
 
   /** Кнопки мыши: 1 — левая, 2 — правая, 4 — колесо. Берём их все разом: пока одна зажата, про другую браузер отдельного нажатия не шлёт. */
   const buttons = (now, e) => {
-    const fresh = now & ~down; down = now; mouse.right = !!(now & 2); mouse.mid = !!(now & 4); if (!(now & 2)) mouse.swing = false;
+    const fresh = now & ~down; down = now; mouse.left = !!(now & 1); mouse.fresh = mouse.left && (mouse.fresh || !!(fresh & 1)); mouse.right = !!(now & 2); mouse.mid = !!(now & 4); if (!(now & 2)) mouse.swing = false;
     if (fresh & 1) { once.add('atk'); ui.add('Click'); }
     if (fresh & 6) { lastX = e.clientX; lastY = e.clientY; }
   };
@@ -72,6 +72,7 @@ export function createInput(canvas) {
   };
   const moveTouch = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
+    if ((f.role === 'tap' && inp.swipes && Math.abs(e.clientY - f.y) > 10) || f.role === 'swipe') { f.role = 'swipe'; inp.swipe += e.clientY - f.y; f.y = e.clientY; }   // повели — это прокрутка, а не нажатие
     if (f.role === 'camera') { swing(e.clientX - f.x, e.clientY - f.y, 1.4); f.x = e.clientX; f.y = e.clientY; }
     if (f.role === 'stick' && inp.stick) {
       const s = inp.stick; let dx = e.clientX - s.x, dy = e.clientY - s.y; const d = Math.hypot(dx, dy);

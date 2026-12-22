@@ -23,21 +23,34 @@ export function bookKeys(g, has, tapped) {
   if (has('Escape', 'Tab', 'Pad1', 'Pad8', 'Pad9')) return true;
   const n = TABS.length, was = g.tab; if (has('KeyA', 'ArrowLeft', 'Pad14')) g.tab = (g.tab + n - 1) % n; if (has('KeyD', 'ArrowRight', 'Pad15')) g.tab = (g.tab + 1) % n;
   for (let i = 0; i < n; i++) if (tapped === 'Tab' + i || has('Digit' + (i + 1))) g.tab = i; if (was !== g.tab) g.scroll = 0;
+  if (has('PageUp', 'PageDown')) { g.scroll = clamp(g.scroll + (has('PageDown') ? 1 : -1) * Math.max(3, (g.page0 || 12) - 2), 0, g.scrollMax || 0); return false; } if (has('Home', 'End')) { g.scroll = has('End') ? g.scrollMax || 0 : 0; return false; }
   if (g.tab === 0 && g.tasks?.length) {   // задания: вверх и вниз — от одного к другому, выбор — следить или перестать
-    const at = g.tasks.indexOf(g.task), hit = tapped && tapped.startsWith('Pin:') && tapped.slice(4), up = has('KeyW', 'ArrowUp', 'Pad12'), down = has('KeyS', 'ArrowDown', 'Pad13');
+    const at = g.tasks.indexOf(g.task), hit = tapped && tapped.startsWith('Pin:') && tapped.slice(4), up = has('KeyW', 'ArrowUp', 'Pad12'), down = has('KeyS', 'ArrowDown', 'Pad13'), lost = g.shown?.length && !g.shown.includes(g.task);
+    if (lost && !tapped && (up || down)) { g.task = g.shown.at(down ? 0 : -1); return 'move'; } if (lost && !tapped && has('Enter', 'Space', 'KeyE', 'Pad0')) { g.seek = true; return false; }   // список прокрутили, и выбранное за краем: берём то, что видно
     if (hit || (!tapped && at >= 0 && has('Enter', 'Space', 'KeyE', 'Pad0'))) { g.task = hit || g.task; pin(g, g.world, g.task); return 'pin'; }
     const to = at + (down ? 1 : up ? -1 : 0); if (to !== at && g.tasks[to]) { g.task = g.tasks[to]; g.seek = true; return 'move'; } if (up && !to) return false;
   }
   if (has('KeyW', 'ArrowUp', 'Pad12') || tapped === 'Up') g.scroll = Math.max(0, g.scroll - 3); if (has('KeyS', 'ArrowDown', 'Pad13') || tapped === 'Down') g.scroll = Math.min(g.scrollMax || 0, g.scroll + 3); return false;
 }
 
+/** Прокрутка раз в кадр: колесо, ползунок справа, палец по списку, правый стик. inp — ввод из input.js. */
+export function bookRoll(g, inp, dt) {
+  const max = g.tab === 1 || g.tab === 2 ? 0 : g.scrollMax || 0, b = g.bar, m = inp.mouse; let by = 0; inp.swipes = max > 0;
+  const roll = Math.abs(inp.zoom) < 0.02 ? inp.zoom : inp.zoom * (1 - Math.exp(-20 * dt)); inp.zoom -= roll; by += roll * 4;   // щелчок колеса — четыре строки, и едут они по одной
+  let tilt = inp.tilt || 0; for (const s of g.seats || []) tilt += inp.pads.get(s.dev)?.tilt || 0; by -= clamp(tilt, -1, 1) * dt * 26;
+  if (b) by -= (inp.swipe || 0) / b.uy; inp.swipe = 0; if (!max) { g.rest = 0; g.grab = null; return; }
+  if (!m.left) g.grab = null; else if (b && !g.grab && m.fresh && m.x >= b.x && m.x < b.x + b.w && m.y >= b.y && m.y < b.y + b.h) { const at = (m.y - b.y) / b.uy - b.at; g.grab = { off: at >= 0 && at < b.size ? at : b.size / 2 }; } m.fresh = false;   // мимо ползунка — он прыгает под курсор
+  if (g.grab && b) { g.scroll = clamp(Math.round(((m.y - b.y) / b.uy - g.grab.off) / Math.max(1, b.n - b.size) * max), 0, max); g.rest = 0; return; }
+  g.rest = (g.rest || 0) + by; const n = Math.trunc(g.rest + Math.sign(g.rest) * 1e-6); g.rest -= n; const to = clamp(g.scroll + n, 0, max); if (n && to === g.scroll) g.rest = 0; g.scroll = to;
+}
+
 export function drawBook(C) {
   const { ui, g, W, H, ux, uy, box } = C, w = g.world, S = tale(w), T = w.tale, bw = Math.min(W, 92), x = Math.floor((W - bw) / 2), y0 = C.top || 0, head = g.touch ? 3 : 2, bh = H - y0;
   box(x, y0, bw, bh, 0.94); const tw = (bw - 4) / TABS.length;
   TABS.forEach((s, i) => { const on = i === g.tab, t = !on ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
-  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, close = J.close[devices(g)];
+  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, dev = devices(g), more = g.bar ? J.scroll[dev] : '', close = J.close[dev] + (J.close[dev].length + more.length + 6 <= bw ? more : '');
   ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
-  const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy };
+  const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy }; g.bar = null; g.shown = []; g.page0 = rows;
   if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else list(V, g.tab === 3 ? gifts(V) : g.tab ? memory(V) : quests(V));
 }
 /** Длинный список с прокруткой: строки [отступ, текст, цвет]. */
@@ -45,10 +58,12 @@ function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
   const out = []; for (const [pad, s, c, id] of all) wrap(s, IW - pad).forEach((q, i) => out.push([pad + (i && pad === 0 ? 2 : 0), q, c, id]));
   g.scrollMax = Math.max(0, out.length - rows); g.scroll = Math.min(g.scroll, g.scrollMax);
   if (g.seek) { g.seek = false; const mine = out.map((q, i) => (q[3] === g.task ? i : -1)).filter((i) => i >= 0), a = g.task === g.tasks[0] ? 0 : mine[0], b = mine.at(-1); if (mine.length) g.scroll = clamp(g.scroll, Math.min(b + 2 - rows, a), a); g.scroll = clamp(g.scroll, 0, g.scrollMax); }   // выбранное задание всегда на виду
-  for (let i = g.scroll, a; i < Math.min(out.length, g.scroll + rows); i++) { const id = out[i][3]; if (!id) continue; for (a = i; i + 1 < Math.min(out.length, g.scroll + rows) && out[i + 1][3] === id; i++); g.taps.push({ x: (L - 1) * ux, y: (top + a - g.scroll) * uy, w: (IW + 2) * ux, h: (i - a + 1) * uy, key: 'Pin:' + id }); }
+  for (let i = g.scroll, a; i < Math.min(out.length, g.scroll + rows); i++) { const id = out[i][3]; if (!id) continue; g.shown.push(id); for (a = i; i + 1 < Math.min(out.length, g.scroll + rows) && out[i + 1][3] === id; i++); g.taps.push({ x: (L - 1) * ux, y: (top + a - g.scroll) * uy, w: (IW + 1) * ux, h: (i - a + 1) * uy, key: 'Pin:' + id }); }
   out.slice(g.scroll, g.scroll + rows).forEach(([pad, s, c], i) => ui.text(L + pad, top + i, s, c));
-  if (!g.scrollMax) return; const X = L + IW - (g.touch ? 6 : 1), tap = (yy, key) => g.taps.push({ x: (X - 3) * ux, y: (yy - 1) * uy, w: 12 * ux, h: 3 * uy, key });
-  if (g.scroll > 0) { ui.text(X, top, g.touch ? '[ ^ ]' : '^', GOLD, 0.9); tap(top, 'Up'); } if (g.scroll < g.scrollMax) { ui.text(X, top + rows - 1, g.touch ? '[ v ]' : 'v', GOLD, 0.9); tap(top + rows - 1, 'Down'); }
+  if (!g.scrollMax) return; const X = L + IW + 1, n = Math.max(1, rows - 2), size = Math.max(1, Math.round(n * rows / out.length)), at = Math.round((n - size) * g.scroll / g.scrollMax), wide = g.touch ? 5 : 1.6;   // полоса справа: стрелки, дорожка и ползунок — тем длиннее, чем больше списка видно
+  const tap = (yy, h, key) => g.taps.push({ x: (X + 1.3 - wide) * ux, y: yy * uy, w: wide * ux, h: h * uy, key }); for (let i = 0; i < n; i++) ui.text(X, top + 1 + i, i >= at && i < at + size ? '#' : '|', i >= at && i < at + size ? GOLD : [74, 68, 82]);
+  ui.text(X, top, '^', g.scroll > 0 ? GOLD : [74, 68, 82]); ui.text(X, top + rows - 1, 'v', g.scroll < g.scrollMax ? GOLD : [74, 68, 82]); tap(top + 1, n, 'Bar'); tap(top - (g.touch ? 1 : 0), g.touch ? 3 : 1, 'Up'); tap(top + rows - (g.touch ? 3 : 1), g.touch ? 3 : 1, 'Down');
+  g.bar = { x: (X + 1.3 - wide) * ux, y: (top + 1) * uy, w: wide * ux, h: n * uy, uy, n, size, at };
 }
 function quests({ g, w, S, T }) {
   const follow = pinned(g, w), pad = g.touch ? 4 : 7, ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;

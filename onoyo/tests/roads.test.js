@@ -13,7 +13,7 @@ import { createHost, createGuest } from '../js/coop.js';
 import { CART, GOALS, NOTICE, POOL, REGION, SOUP, SPOTS, eventAt } from '../js/spots.js';
 import { ROAD, asksOf, pinsOf, unread } from '../js/road.js';
 import { AIM, WHERE, aimsOf, pin, pinned, whereOf } from '../js/where.js';
-import { bookKeys, drawBook } from '../js/journal.js';
+import { bookKeys, bookRoll, drawBook } from '../js/journal.js';
 import { idle, put, act, read, run, beat, go, flood } from './walk.js';
 
 /** Яоми в месте place; врагов нет, встреч ещё не было. */
@@ -204,6 +204,17 @@ test('дневник: задание выбирают клавишами или 
   const again = newStory(5, readSave(saveOf(w))); assert.equal(pinned({}, again), 'letter'); run(w, 0.1); act(w, 'fuyu'); assert.equal(w.tale.q.letter, -1); assert.equal(w.tale.pin, '', 'сделано — следить больше не за чем');
   g.touch = false; g.task = g.tasks[0]; for (let i = 0; i < 2; i++) { bookKeys(g, (...q) => q.includes('KeyS'), null); draw(16); assert.ok(rows.some((s) => s.startsWith('>> ')), 'выбранное не уходит за край'); }
   assert.equal(bookKeys(g, (...q) => q.includes('Escape'), null), true);
+});
+
+test('дневник: длинный список крутят колесом, ползунком, пальцем и правым стиком', () => {
+  const w = there('village', { q: Object.fromEntries(Object.keys(QUESTS).slice(0, 14).map((id) => [id, 0])) }), g = { tab: 0, scroll: 0, scrollMax: 0, world: w, seats: [], touch: false, taps: [], task: null, seek: true }, inp = { mouse: { x: 0, y: 0, left: false, fresh: false }, zoom: 0, swipe: 0, tilt: 0, pads: new Map() };
+  const draw = () => { g.taps = []; drawBook({ ui: { text() {} }, g, W: 100, H: 24, ux: 10, uy: 20, box() {} }); }, roll = (n = 40) => { for (let i = 0; i < n; i++) { bookRoll(g, inp, 1 / 60); draw(); } }, press = (...k) => bookKeys(g, (...q) => q.some((x) => k.includes(x)), null);
+  draw(); draw(); assert.ok(g.scrollMax > 20 && g.bar, 'список длиннее окна'); const first = g.task; inp.zoom = 2; roll(); assert.ok(g.scroll >= 7 && g.scroll <= 8, `два щелчка — ${g.scroll} строк`); assert.equal(g.task, first, 'колесо не меняет выбор');
+  inp.zoom = 20; roll(90); assert.equal(g.scroll, g.scrollMax, 'до самого низа, но не дальше'); inp.zoom = -1; roll(); assert.ok(g.scroll < g.scrollMax, 'назад — сразу');
+  const b = g.bar; Object.assign(inp.mouse, { x: b.x + 4, y: b.y + (b.at + 0.5) * b.uy, left: true, fresh: true }); roll(2); inp.mouse.y = b.y; roll(2); assert.equal(g.scroll, 0, 'ползунок утащили вверх'); inp.mouse.y = b.y + b.h + 50; roll(2); assert.equal(g.scroll, g.scrollMax, 'и вниз'); inp.mouse.left = false; inp.mouse.y = 0; roll(2); assert.equal(g.scroll, g.scrollMax, 'отпустили — стоит');
+  inp.swipe = 100; roll(1); assert.equal(g.scroll, g.scrollMax - 5, 'палец на пять строк вниз'); inp.tilt = 1; roll(60); inp.tilt = 0; assert.ok(g.scroll < g.scrollMax - 25, 'стик вверх'); press('Home'); assert.equal(g.scroll, 0); press('PageDown'); assert.ok(g.scroll > 10); press('End'); assert.equal(g.scroll, g.scrollMax); draw();
+  g.scroll = Math.floor(g.scrollMax / 2); draw(); const seen = [...g.shown]; assert.ok(!seen.includes(g.task)); assert.equal(press('Enter'), false, 'невидимое не выбирается'); g.seek = false; assert.equal(press('KeyS'), 'move'); assert.equal(g.task, seen[0], 'дальше — от того, что на экране');
+  g.tab = 1; inp.zoom = 3; roll(); assert.equal(inp.swipes, false, 'на карте крутить нечего');
 });
 
 test('метка по сети: гость видит выбор хозяина, пока не выберет своё', () => {

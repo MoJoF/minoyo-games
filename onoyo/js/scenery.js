@@ -3,6 +3,7 @@
 import { makeRng, TAU } from './math.js';
 import { wallsOf } from './homes.js';
 import { drawInside, thingsOf } from './indoor.js';
+import { WINTER } from './winter.js';
 
 const C = {
   wood: [0.36, 0.22, 0.14], dark: [0.2, 0.15, 0.13], char: [0.13, 0.12, 0.14], plaster: [0.62, 0.58, 0.5], tile: [0.2, 0.23, 0.34], thatch: [0.54, 0.44, 0.25], stone: [0.46, 0.47, 0.52], red: [0.8, 0.13, 0.09],
@@ -54,7 +55,7 @@ export function solidOf([k, x, z, a, b, c]) {
     case 'straw': return [ring(x, z, 0.3)]; case 'goose': return [{ ...ring(x, z, 0.3), low: true }];
     // дороги: доска объявлений, алтарь, дверь без дома
     case 'notice': return [Math.abs(Math.sin(a)) > 0.5 ? box(x, z, 0.5, 2.8) : box(x, z, 2.8, 0.5)]; case 'jizo': return [ring(x, z, 0.6)]; case 'door': return [box(x, z, 2.2, 0.5)];
-    default: return [];
+    default: return WINTER.solid[k] ? WINTER.solid[k](x, z, a, b, c) : [];
   }
 }
 
@@ -322,6 +323,8 @@ export function wickAt(i, x, z, h) {
 }
 /** Меч, воткнутый в землю. */
 function blade(put, x, z, s, a, tilt) { put('box', x, 0.5 * s, z, 0.09, 1 * s, 0.03, [0.62, 0.66, 0.76], 0.12, a, tilt); const k = Math.sin(tilt) * s; put('cyl', x - k * Math.cos(a), 1.04 * s, z + k * Math.sin(a), 0.24, 0.05, 0.24, [0.6, 0.46, 0.2], 0.1, a, tilt); put('box', x - k * 1.25 * Math.cos(a), 1.26 * s, z + k * 1.25 * Math.sin(a), 0.07, 0.42 * s, 0.07, [0.26, 0.14, 0.16], 0, a, tilt); }
+
+Object.assign(DRAW, WINTER.draw);
 
 const SMALL = {
   katana(put, x, z, s, a) { blade(put, x, z, s * 1.1, a, Math.sin(a * 5) * 0.32); },

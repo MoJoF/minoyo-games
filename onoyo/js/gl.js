@@ -34,7 +34,7 @@ uniform float uBoost; uniform vec2 uDepth; uniform vec4 uWorld; uniform vec3 uEy
 uniform vec3 uHole[4]; uniform vec3 uRes; uniform float uTime; uniform int uTheme; uniform vec2 uCalm; uniform vec3 uStones[14]; uniform int uStoneN;
 uniform sampler2D uLand; uniform float uSpan; uniform vec3 uGrass; uniform vec3 uBloom; uniform vec3 uTrail; uniform vec3 uDawn; uniform vec4 uFog; uniform float uMorn;
 // Случайность берётся из готовой картинки 256×256: считать её на каждую точку вчетверо дороже
-uniform sampler2D uNoise; uniform float uRush;
+uniform sampler2D uNoise; uniform float uRush; uniform sampler2D uTrace; uniform float uSnow;
 float h2(vec2 p){ return texelFetch(uNoise, ivec2(floor(p)) & 255, 0).r; }
 float ns(vec2 p){ vec2 i=floor(p), f=fract(p); return texture(uNoise, (i+f*f*(3.-2.*f)+.5)/256.).r; }
 // Пол рисуется как в ASCII: пусто, поверх — тонкие линии и редкие знаки
@@ -55,6 +55,11 @@ vec3 meadow(vec2 p, vec3 tone, float n){
   c = mix(c, warm*(1.15+1.25*g.y+1.1*(g.z-.5)+1.1*(gust-.4)), g.x); c = mix(c, mix(warm,vec3(1.,.98,.8),.18)*(1.5+1.7*q.y+.8*(q.z-.5)), q.x*step(.45,q.z));
   return mix(c, warm*(.5+.95*smoothstep(.15,.85,ns(p*vec2(2.1,1.6))*.75+ns(p*4.7)*.25)+.6*(gust-.4)), uRush);   // на бегу травинки сливаются в кочки: иначе экран рябит
 }
+// Снег: где продавлен (карта из tracks.js), там синяя тень, а дальняя от солнца кромка светится. deep — глубокий ли он
+float press(vec2 p){ return texture(uTrace, p/uSpan*.5+.5).r; }
+vec3 snow(vec2 p, vec3 c, float deep){
+  vec2 d = normalize(uSunDir.xz)*.11; float t = press(p), rim = clamp(press(p+d)-t, 0., 1.); return mix(c, vec3(.035,.06,.15), smoothstep(.08,.75,t)*mix(.62,.9,deep)) + vec3(.62,.72,.95)*rim*mix(.5,1.,deep);
+}
 // Земля мест истории: тропа, вода, поле и цветы — по карте расстояний до их краёв
 vec3 land(vec2 p){
   vec2 fw = fwidth(p); float px = max(fw.x,fw.y), n = ns(p*.3)*.6 + ns(p*1.9)*.4; vec4 m = texture(uLand, p/uSpan*.5+.5)*8.-4.;
@@ -63,6 +68,11 @@ vec3 land(vec2 p){
     return vec3(.04,.13,.3)*(.7+.6*n) + vec3(.22,.46,.86)*rip + vec3(.55,.75,1.)*dots(p+vec2(uTime*.1,0.),1.2,.06) + vec3(.42,.56,.62)*ln(m.g-.12,px);
   }
   vec3 c;
+  if (uTheme >= 28) {   // глубокий снег: надувы от ветра, искры, а по улицам он утоптан
+    float v = p.y*.8 + sin(p.x*.31)*.9 + ns(p*.17)*4., w = abs(fract(v/3.4)-.5)*2., soft = ns(p*.11+9.), sp = dots(p,1.4,.1); vec2 q = floor(p*1.4); float glint = sp*pow(.5+.5*sin(uTime*(1.1+2.*h2(q+5.))+h2(q)*6.283),6.);
+    vec3 up = uGrass*(.26 + .2*soft + .2*n + .16*smoothstep(.35,1.,w)) + vec3(.9,.95,1.)*(.95*glint + .16*sp), worn = uTrail*(.2 + .14*n + .3*smoothstep(.45,.8,ns(p*3.1)*.6+ns(p*9.)*.4));
+    return snow(p, mix(up, worn, smoothstep(-.25,.3,m.r)) + uGrass*.34*(1.-smoothstep(.0,.35,abs(m.r+.2)))*step(m.r,.2) + uBloom*.05*smoothstep(.1,1.4,m.a), 1.-.55*smoothstep(-.2,.3,m.r));
+  }
   if (m.r > 0.) c = uTrail*(.12 + .2*n + .5*smoothstep(.25,.8,ns(p*7.3)*.5+ns(p*19.)*.5) + .4*dots(p,2.3,.09) + .4*dots(p+4.,1.1,.05) + .85*ln(m.r-.06,px)*step(.38,h2(floor(p*1.5))));
   else if (m.b > 0. && uTheme == 16) {   // циновки: полосы вразбежку и тёмная кайма
     float j = floor(p.y/1.8), x = p.x + 1.8*mod(j,2.); c = vec3(.2,.19,.12)*(.8+.5*n) + vec3(.5,.46,.26)*rows(p.y,.3,px)*.25 + vec3(.16,.34,.24)*max(rows(p.y,1.8,px), rows(x,3.6,px))*1.6;
@@ -75,7 +85,7 @@ vec3 land(vec2 p){
   else if (m.b > 0.) c = vec3(.05,.11,.12) + vec3(.34,.62,.3)*rows(p.x,1.15,px)*step(.4,fract(p.y*1.3+floor(p.x/1.15)*.5)) + vec3(.22,.4,.66)*dots(p,1.5,.16) + uTrail*ln(m.b-.15,px);
   else if (uTheme == 11 || uTheme == 12) {   // снег: волны от ветра и редкие искры
     float v = p.y + sin(p.x*.4)*.5 + ns(p*.22)*3.2, r = rows(v,1.5,px)*step(.5, ns(vec2(p.x*.32, floor(v/1.5)*3.7)));
-    return uGrass*(.17 + .1*n + .62*r) + uBloom*(.07*smoothstep(.1,1.4,m.a) + .75*dots(p,1.5,.05+.05*smoothstep(0.,1.,m.a)) + .3*dots(p+9.,2.3,.05));
+    return snow(p, uGrass*(.17 + .1*n + .62*r) + uBloom*(.07*smoothstep(.1,1.4,m.a) + .75*dots(p,1.5,.05+.05*smoothstep(0.,1.,m.a)) + .3*dots(p+9.,2.3,.05)), .8);
   }
   else if (uTheme == 13 || uTheme == 14 || uTheme == 15) {   // мостовая: плиты вразбежку
     float j = floor(p.y/1.5), x = p.x + 1.1*mod(j,2.), t = h2(vec2(floor(x/2.2), j));
@@ -124,11 +134,13 @@ void main(){
     vec2 q = gl_FragCoord.xy/uRes.xy*2.-1.; q -= uHole[i].xy; q.x *= uRes.z;
     if (dot(q,q) < .085 + .05*ns(vW.xy*3.+vW.zz*2.)) discard;
   }
-  vec3 N = normalize(vN); vec3 base = vC.rgb; float em = vC.a;
+  vec3 N = normalize(vN); vec3 base = vC.rgb; float em = vC.a; bool roof = em < -.5; if (roof) em = -1.-em;   // меньше нуля — вещь под крышей: снега на ней нет
+  if (em > 1.05 && em < 1.5) { float k = .5+.5*sin(uTime*2.3 + (em-1.1)*62.8); base *= .4+.9*k*k; em = .85; }   // лампочка гирлянды мигает
   bool flr = em > 1.5; if (flr) { base = ground(vW.xz)*uCalm.x; em = 0.; } else {
     float t = uRound > .5 ? ns(vec2(vL.x+vL.z*.7,vL.y-vL.z*.6)*8.5)*.6 + ns(vec2(vL.z-vL.x*.6,vL.y+vL.x*.5)*17.)*.4 : ns(vG*vec2(1.6,11.))*.65 + ns(vG*vec2(7.,23.))*.35;   // листва и камень — комками, дерево и ткань — волокнами
     if (uBoost < .5) t = mix(t, .5, uRush*.75);
     base *= uBoost < .5 ? uCalm.y*(uRound > .5 ? .3 + 1.35*smoothstep(.2,.8,t) : .5 + .95*t) : .5 + .95*t;
+    if (uSnow > 0. && uBoost < .5 && !roof && em < .5) base = mix(base, vec3(.62,.7,.9)*(.62+.5*t), uSnow*smoothstep(.5,.78,N.y+(t-.5)*.55)*step(.12,vW.y));   // шапки снега на всём, что смотрит вверх
   }   // пол и постройки тише бойцов
   vec4 s = uSun * vec4(vW + N*.05, 1.); vec3 sp = s.xyz*.5+.5; float sh = 1.;
   if (all(greaterThan(sp,vec3(0.))) && all(lessThan(sp,vec3(1.)))) sh = texture(uShadow, vec3(sp.xy, sp.z-.0015));
@@ -330,10 +342,17 @@ export function createRenderer(canvas) {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     return t;
   };
-  const T = { scene: texture(gl.LINEAR), air: texture(gl.LINEAR), grid: texture(gl.NEAREST), grid2: texture(gl.NEAREST), atlas: texture(gl.NEAREST), shape: texture(gl.NEAREST), ui: texture(gl.NEAREST), ua: texture(gl.NEAREST), ub: texture(gl.NEAREST), shadow: texture(gl.LINEAR), noise: texture(gl.LINEAR), snap: texture(gl.LINEAR), land: texture(gl.LINEAR) };
+  const T = { scene: texture(gl.LINEAR), air: texture(gl.LINEAR), grid: texture(gl.NEAREST), grid2: texture(gl.NEAREST), atlas: texture(gl.NEAREST), shape: texture(gl.NEAREST), ui: texture(gl.NEAREST), ua: texture(gl.NEAREST), ub: texture(gl.NEAREST), shadow: texture(gl.LINEAR), noise: texture(gl.LINEAR), snap: texture(gl.LINEAR), land: texture(gl.LINEAR), trace: texture(gl.LINEAR) };
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   /** Карта земли места: n × n точек по четыре слоя. */
   const setLand = (map, n) => { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, T.land); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, map); };
+  /** Следы на снегу: карта n × n по байту на точку. box — [x, y, ширина, высота] того, что изменилось. */
+  let traced = 0;
+  const setTrace = (map, n, box) => {
+    gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, T.trace); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); if (traced !== n) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, map); traced = n; }
+    else { const [x, y, w, h] = box; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, n); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RED, gl.UNSIGNED_BYTE, map); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  };
   { const d = new Uint8Array(65536); let v = 9; for (let i = 0; i < d.length; i++) { v = (Math.imul(v, 1664525) + 1013904223) >>> 0; d[i] = v >>> 24; } gl.bindTexture(gl.TEXTURE_2D, T.noise); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, d); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); }
   gl.bindTexture(gl.TEXTURE_2D, T.shadow);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW, SHADOW, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
@@ -512,7 +531,7 @@ export function createRenderer(canvas) {
     gl.uniform3fv(u.uEye, frame.eye); bind(0, T.shadow, u.uShadow);
     const near = frame.close ? [Math.max(0.1, frame.close - 1.2), 2.4] : [4, 46];   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform2f(u.uDepth, ...near); gl.uniform4fv(u.uWorld, frame.world || [0, 0, 0, 0]);
-    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); bind(7, T.land, u.uLand); bind(8, T.noise, u.uNoise); gl.uniform1f(u.uTime, frame.time); gl.uniform1f(u.uRush, frame.rush || 0); gl.uniform3fv(u.uDawn, frame.dawn || [0, 0, 0]); gl.uniform4fv(u.uFog, frame.fog || [0, 0, 0, 0]); gl.uniform1f(u.uMorn, frame.morn || 0); if (frame.land) { gl.uniform1f(u.uSpan, frame.land.span); gl.uniform3fv(u.uGrass, frame.land.grass); gl.uniform3fv(u.uBloom, frame.land.bloom); gl.uniform3fv(u.uTrail, frame.land.trail); } gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
+    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); bind(7, T.land, u.uLand); bind(8, T.noise, u.uNoise); bind(9, T.trace, u.uTrace); gl.uniform1f(u.uSnow, frame.land?.cover || 0); gl.uniform1f(u.uTime, frame.time); gl.uniform1f(u.uRush, frame.rush || 0); gl.uniform3fv(u.uDawn, frame.dawn || [0, 0, 0]); gl.uniform4fv(u.uFog, frame.fog || [0, 0, 0, 0]); gl.uniform1f(u.uMorn, frame.morn || 0); if (frame.land) { gl.uniform1f(u.uSpan, frame.land.span); gl.uniform3fv(u.uGrass, frame.land.grass); gl.uniform3fv(u.uBloom, frame.land.bloom); gl.uniform3fv(u.uTrail, frame.land.trail); } gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
     gl.uniform2fv(u.uCalm, frame.calm || (frame.land ? [1, 1.05] : [0.6, 0.55])); gl.uniform1f(u.uBoost, 0); still.draw(u.uRound); gl.uniform1f(u.uBoost, 1); live.draw(u.uRound);
 
     if (figs.length) {
@@ -560,5 +579,5 @@ export function createRenderer(canvas) {
 
   /** Подобранные символы и цвета последнего кадра — для проверок. */
   const grid = () => { const d = new Uint8Array(size.cols * size.rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, turn ? F.grid2 : F.grid); gl.readPixels(0, 0, size.cols, size.rows, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return d; };
-  return { gl, size, ui, resize, render, grid, still, live: live.batch, mesh, faceTexture, clothTexture, setLand, figs };
+  return { gl, size, ui, resize, render, grid, still, live: live.batch, mesh, faceTexture, clothTexture, setLand, setTrace, figs };
 }

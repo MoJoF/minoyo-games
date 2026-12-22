@@ -10,6 +10,7 @@ import { BOONS, giveBoon, has } from './boons.js';
 import { botInput } from './bot.js';
 import { TEXT } from './text.js';
 import { homeAt, through } from './homes.js';
+import { clearWay, freeAt, freeTurn, wayTo } from './way.js';
 import { ROAD, driver, roadOf, stepRoad, tailStep } from './road.js';
 
 const OUT = 0.55, TRIP = 1.15, SIGHT = 8.5, LEASH = 26, WISE = 36;   // WISE — после скольких заданий враги больше не крепнут; переход: когда сменить место и сколько он длится; когда враг замечает и когда отстаёт
@@ -183,9 +184,10 @@ function stepFolk(w, S) {
     o.x += o.vx * STEP; o.z += o.vz * STEP;
   }
 }
-/** Куда идти следом: по чужим шагам, поэтому не упирается в воду и стены. */
+/** Куда шагать тому, кто идёт следом (Рокубэй, коза, Мию, щенок): в обход домов и воды. Дороги нет — по следам героини. */
 function follow(w, e, l) {
-  const C = w.crumbs; if (C.length < 3) return [l.x, l.z]; let best = 0, m = 1e9; for (let i = 0; i < C.length; i++) { const d = Math.hypot(C[i][0] - e.x, C[i][1] - e.z); if (d <= m) { m = d; best = i; } } return C[Math.min(C.length - 1, best + 2)];
+  const to = wayTo(roomOf(w.room), e, l.x, l.z, w.time); if (to) return to; const C = w.crumbs; if (C.length < 3) return [l.x, l.z];
+  let best = 0, m = 1e9; for (let i = 0; i < C.length; i++) { const d = Math.hypot(C[i][0] - e.x, C[i][1] - e.z); if (d <= m) { m = d; best = i; } } return C[Math.min(C.length - 1, best + 2)];
 }
 
 // ---------------------------------------------------------------- разговор и переход
@@ -224,14 +226,30 @@ export function storyInputs(w, inputs) {
 /** Следующая по кругу, если не сказано, какая. */
 const ROUND = ['yaomi', 'luna', 'reya', 'aurora'];
 function swap(w, kind) { const a = leadOf(w), at = ROUND.indexOf(a.kind), b = kind ? pals(w).find((p) => p.kind === kind) : [1, 2, 3].map((n) => pals(w).find((p) => p.kind === ROUND[(at + n) % 4])).find((p) => p && alive(p)); if (!b || (!kind && !alive(b)) || ['ult', 'iai', 'leap', 'hook'].includes(a.st)) return; [a.player, b.player] = [b.player, a.player]; a.friend = true; b.friend = false; a.buf = b.buf = null; w.ents.sort((p, q) => (p.player ?? 9) - (q.player ?? 9)); emit(w, 'swap', { x: b.x, z: b.z, kind: b.kind }); }
+/** Перенести подругу к героине: на её же след, где точно можно стоять. */
+function hop(w, h, l) { const c = [...w.crumbs].reverse().find(([x, z]) => Math.hypot(x - l.x, z - l.z) > 1.6 && Math.hypot(x - l.x, z - l.z) < 6 && freeAt(roomOf(w.room), x, z)) || [l.x, l.z]; h.x = h.px = c[0]; h.z = h.pz = c[1]; h.vx = h.vz = 0; pace.delete(h); }
+/** Как идёт подруга: t, x, z — где была полсекунды назад, held — сколько раз подряд почти не сдвинулась, side — обходит вбок до этого времени, go — уже идёт следом. */
+const pace = new WeakMap(), gait = (w, h) => { let p = pace.get(h); if (!p || w.time < p.t) pace.set(h, p = { t: w.time, x: h.x, z: h.z, held: 0, side: 0, turn: 1, go: false }); return p; };
+/** Шаг в сторону (x, z) в обход стен и воды; null — туда не дойти. Упёрлась в кого-то — обходит вбок, а если и это не помогло, догоняет переносом. */
+function walk(w, h, l, x, z, v, run) {
+  const R = roomOf(w.room), p = gait(w, h), to = wayTo(R, h, x, z, w.time); if (!to) return null;
+  if (w.time - p.t > 0.5) { const held = Math.hypot(h.x - p.x, h.z - p.z) < 0.22 * v && ['idle', 'move'].includes(h.st) && w.time - p.t < 0.8; p.held = held ? p.held + 1 : 0; Object.assign(p, { t: w.time, x: h.x, z: h.z }); if (held) { p.side = w.time + 0.4; p.turn = -p.turn; } if (p.held > 5 && dist(h, l) > 5) { hop(w, h, l); return null; } }
+  let a = Math.atan2(to[0] - h.x, to[1] - h.z); if (w.time < p.side) a = freeTurn(R, h, a + p.turn * 1.1, 0.8); return { mx: Math.sin(a) * v, mz: Math.cos(a) * v, run };
+}
 /** n — которая по счёту: чтобы не толпиться, каждая следующая держится чуть дальше и в стороне, а в чужой дом заходит только первая. */
 function friendInput(w, h, l, n = 0) {
-  const none = { mx: 0, mz: 0, aim: null, run: false, block: false }, d = dist(h, l); if (!alive(h)) return none;
-  if (d > 24) { h.x = h.px = l.x - Math.sin(l.f) * 2; h.z = h.pz = l.z - Math.cos(l.f) * 2; return none; }
-  const duel = w.ents.some((e) => e.duel && alive(e)), foes = duel ? [] : w.ents.filter((e) => !isPlayer(e) && alive(e) && !e.sleep && !e.kneel && dist(e, l) < 13);
-  const R = roomOf(w.room), gate = through(R, h, l); if (gate && n && !homeAt(R, h.x, h.z)) return none; if (gate) { const a = Math.atan2(gate[0] - h.x, gate[1] - h.z); return { ...none, mx: Math.sin(a), mz: Math.cos(a) }; }   // одна под крышей, другая снаружи: через дверь
-  if (foes.length && d < 15) return { ...botInput({ ...w, ents: [...w.ents.filter(isPlayer), ...foes] }, h, false), ult: false };
-  const gap = 2.7 + n * 1.2, crowded = w.ents.some((o) => o.friend && o !== h && dist(o, h) < 1.3 && dist(o, l) < d); if (d < gap || (crowded && d < gap + 1.6)) return none; const [x, z] = follow(w, h, l), a = Math.atan2(x - h.x, z - h.z), v = d > gap + 2.3 ? 1 : clamp((d - gap + 0.7) / 2, 0.35, 1); return { ...none, mx: Math.sin(a) * v, mz: Math.cos(a) * v, run: d > gap + 2.3 };
+  const none = { mx: 0, mz: 0, aim: null, run: false, block: false }, d = dist(h, l); if (!alive(h)) return none; if (d > 24) { hop(w, h, l); return none; }
+  const R = roomOf(w.room), duel = w.ents.some((e) => e.duel && alive(e)), p = gait(w, h), foes = duel || d > 15 ? [] : w.ents.filter((e) => !isPlayer(e) && alive(e) && !e.sleep && !e.kneel && dist(e, l) < 13).sort((a, b) => dist(a, h) - dist(b, h));
+  for (const f of foes.slice(0, 3)) {   // ближайший, до которого можно дойти: через реку и сквозь стену не бьём
+    const plain = clearWay(R, h.x, h.z, f.x, f.z); if (!plain && !wayTo(R, h, f.x, f.z, w.time) && h.kind !== 'luna') continue; const I = { ...none, ...botInput({ ...w, ents: [...w.ents.filter(isPlayer), f, ...foes.filter((e) => e !== f && dist(e, h) >= dist(f, h))] }, h, false), ult: false }; p.go = true;
+    const m = Math.hypot(I.mx, I.mz); if (m < 0.05 || I.dodge) return I; const k = ((f.x - h.x) * I.mx + (f.z - h.z) * I.mz) / (m * (dist(f, h) || 1));
+    if (k > 0.98) { const s = walk(w, h, l, f.x, f.z, 1, I.run); if (s) return plain && w.time >= p.side ? I : { ...I, ...s, atk: I.atk && plain, skill: I.skill && plain }; return { ...I, mx: 0, mz: 0 }; }   // к врагу — в обход
+    const a = freeTurn(R, h, Math.atan2(I.mx, I.mz)); return { ...I, mx: Math.sin(a) * m, mz: Math.cos(a) * m };   // от врага или из опасного круга — туда, где не стена
+  }
+  const gate = through(R, h, l); if (gate && n && !homeAt(R, h.x, h.z)) { p.go = false; return none; }   // героиня в доме: остальные ждут снаружи
+  const gap = 2.7 + n * 1.2, crowded = w.ents.some((o) => o.friend && o !== h && dist(o, h) < 1.3 && dist(o, l) < d); if (!gate && (d < gap || (crowded && d < gap + 1.6))) p.go = false; else if (gate || d > gap + (crowded ? 2 : 0.9)) p.go = true; if (!p.go) return none;   // пошла — идёт, пока не дойдёт; встала — стоит, пока не отойдут
+  const v = d > gap + 2.3 ? 1 : clamp((d - gap + 0.7) / 2, 0.45, 1), s = walk(w, h, l, l.x, l.z, gate ? 1 : v, d > gap + 2.3); if (s) return { ...none, ...s };
+  if (!wayTo(R, h, l.x, l.z, w.time) && w.crumbs.length && d > gap + 3) { p.lost = (p.lost || 0) + STEP; if (p.lost > 2.5) hop(w, h, l); } else p.lost = 0; return none;   // дороги нет вовсе (героиня перелетела рывком) — догоняет переносом
 }
 
 export function stepStory(w, inputs) {

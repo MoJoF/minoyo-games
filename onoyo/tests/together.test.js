@@ -5,7 +5,10 @@ import { step, STEP, isPlayer, alive, set, strike, zone } from '../js/sim.js';
 import { newStory, joinStory, tale, leadOf, pal, readSave, saveOf, MATES } from '../js/story.js';
 import { createHost, createGuest, dropHero, pack, unpack, snapshot } from '../js/coop.js';
 import { botInput } from '../js/bot.js';
-import { PLACES } from '../js/places.js';
+import { PLACES, placeRoom } from '../js/places.js';
+import { roomOf } from '../js/level.js';
+import { clearWay, freeAt, pathTo, wayTo } from '../js/way.js';
+import { flood } from './walk.js';
 
 const idle = { mx: 0, mz: 0, aim: null, run: false, block: false };
 const run = (w, sec, ...inp) => { const ev = []; for (let t = 0; t < sec; t += STEP) { step(w, [0, 1, 2, 3].map((i) => ({ ...idle, ...inp[i] }))); ev.push(...w.events); w.events.length = 0; } return ev; };
@@ -72,4 +75,24 @@ test('вторая часть по сети: ветер сносит гость�
 });
 test('героиня, за которую играет подруга, считается рядом', () => {
   const w = newStory(5, null, { mates: [null, 'reya'] }), S = tale(w); assert.ok(S.plays('reya') && !S.plays('luna')); assert.ok(S.near('reya'));
+});
+
+test('подруги обходят дома, камни и воду: не застревают и не кружат', () => {
+  let seed = 5, stuck = 0, spin = 0, all = 0, hops = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const place of ['plain', 'estate', 'swamp', 'village', 'tea', 'harbor']) {
+    const T = JSON.parse(saveOf(newStory(3))); Object.assign(T, { place, party: ['yaomi', 'luna', 'reya', 'aurora'], seen: { [place]: 1 }, lit: { [place]: 1 }, q: { ash: -1 }, f: { part1: 1, part2: 1 } }); const w = newStory(7, readSave(JSON.stringify(T))), R = roomOf(w.room), [hx, hz] = PLACES[place].half, was = new Map(); w.ents = w.ents.filter(isPlayer); w.live = {}; let path = null, i = 0, wait = 0;
+    for (let n = 0; n < 60 * 40; n++) {
+      if (w.phase !== 'fight') { w.phase = 'fight'; w.scene = null; w.trip = null; w.later = []; } const l = leadOf(w), inp = { mx: 0, mz: 0, aim: null, run: n % 900 < 450, block: false };
+      if (wait > 0) wait -= STEP; else if (!path || i >= path.length) { const x = (rnd() * 2 - 1) * (hx - 3), z = (rnd() * 2 - 1) * (hz - 3); path = freeAt(R, x, z) ? pathTo(R, l.x, l.z, x, z) : null; i = 0; if (path) wait = rnd() * 1.5; } else { const a = Math.atan2(path[i][0] - l.x, path[i][1] - l.z); inp.mx = Math.sin(a); inp.mz = Math.cos(a); if (Math.hypot(path[i][0] - l.x, path[i][1] - l.z) < 0.5) i++; }
+      step(w, [inp]); w.events.length = 0;
+      for (const e of w.ents) if (e.friend) { const H = was.get(e.kind) || []; was.set(e.kind, H); const I = w.auto[e.player], last = H.at(-1); if (last && Math.hypot(e.x - last[0], e.z - last[1]) > 1.5) { hops++; H.length = 0; } H.push([e.x, e.z, Math.hypot(I.mx, I.mz) > 0.05]); if (H.length > 121) H.shift(); all += STEP;
+        const o = H.at(-61); if (o && H.slice(-61).every((q) => q[2]) && Math.hypot(e.x - o[0], e.z - o[1]) < 0.45) stuck += STEP; if (H.length > 120 && n % 6 === 0) { let sum = 0; for (let k = 1; k < H.length; k++) sum += Math.hypot(H[k][0] - H[k - 1][0], H[k][1] - H[k - 1][1]); if (sum > 2.6 && Math.hypot(e.x - H[0][0], e.z - H[0][1]) < 0.7) spin += STEP * 6; } }
+    }
+  }
+  assert.ok(all > 600); assert.ok(stuck < all * 0.005, `у препятствий ${stuck.toFixed(1)} с из ${all.toFixed(0)}`); assert.ok(spin < all * 0.01, `кружат ${spin.toFixed(1)} с`); assert.equal(hops, 0, 'догоняют пешком, а не переносом');
+});
+
+test('дорога в обход: дом огибают через угол, через реку без моста не ходят, внутрь попадают через дверь', () => {
+  let n = 0; for (const place in PLACES) { const R = placeRoom(place, 1), ok = R.homes.length && flood(R, ...R.homes[0].out); for (const h of R.homes) { const p = pathTo(R, h.x, h.z - h.hz - 1.6, ...h.in); if (!ok(h.x, h.z - h.hz - 1.6, 0.6)) continue; n++; assert.ok(p, `${place}: дом ${h.i}`); let at = [h.x, h.z - h.hz - 1.6]; for (const q of p) { assert.ok(clearWay(R, ...at, ...q) || at === p[0] || q === p[0], `${place}: дом ${h.i}, путь сквозь стену`); at = q; } assert.ok(Math.hypot(at[0] - h.in[0], at[1] - h.in[1]) < 1); } }
+  assert.ok(n > 30, `домов ${n}`); const isle = { b: { x0: -10, x1: 10, z0: -10, z1: 10 }, colliders: [], boxes: [], wet: (x) => Math.abs(x) < 1 }; assert.equal(pathTo(isle, -5, 0, 5, 0), null); assert.equal(wayTo(isle, { x: -5, z: 0 }, 5, 0, 0), null);
 });

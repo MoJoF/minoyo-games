@@ -16,7 +16,8 @@ import { PLACES, LAND, keepSurvey } from './places.js';
 import { order } from './forge.js';
 import { ITEMS, QUESTS, TALKS, wordOf } from './tale.js';
 import { critter, drawMark, drawThreads, goat, scarecrow, wagon, wickAt } from './scenery.js';
-import { bookKeys } from './journal.js';
+import { bookKeys, bookRoll } from './journal.js';
+import { createTracks, TRACK } from './tracks.js';
 import { BOONS } from './boons.js';
 import { cuesAt, drawShow, wideAt } from './show.js';
 import { createCast } from './cast.js';
@@ -74,7 +75,7 @@ function start() {
   const bare = (H, k) => Math.cos((cam.look || 0) - H.rot - k * Math.PI / 2) > 0.2;
   const visible = (q) => { const p = q[4]; if (!p) return true; const h = open.find((o) => o.i === p.i); return p.k === 'h' ? !h : !!h && (p.k === 'r' || !bare(h.H, p.k)); };
   function build(room) {
-    if (built !== room) { stock = []; shownAt = null; collect(room); built = room; if (room.land) R.setLand(room.land.map, LAND); }
+    if (built !== room) { stock = []; shownAt = null; collect(room); built = room; if (room.land) R.setLand(room.land.map, LAND); if (snowy()) fallSnow(room); }
     open = inStory() && room.homes ? room.homes.filter((h) => g.world.ents.some((e) => isPlayer(e) && !e.friend && g.mine.includes(e.player) && homeAt(room, e.x, e.z) === h)) : []; const as = open.map((h) => h.i + ':' + [0, 1, 2, 3].filter((k) => bare(h.H, k)).join('')).join();
     // большое место: на видеокарту идёт только то, что рядом с камерой
     if (shownAt && as === shownAs && (!room.place || Math.hypot(cam.x - shownAt[0], cam.z - shownAt[1]) < 5)) return;
@@ -85,13 +86,21 @@ function start() {
     for (const q of stock) if (q[3] === 2) B.push(...q);   // земля последней: см. SHAPES в gl.js; тени от неё не бывает
     R.still.upload();
   }
+  /** Следы на снегу. Нетронутый он, только когда пришли сюда заново; готовые дорожки места — P.tracks. */
+  const tracks = createTracks(), snowy = () => !!built?.place && (built.P.ground >= 28 || built.P.ground === 11 || built.P.ground === 12);
+  function fallSnow(room) { if (tracks.place === room.place) return; tracks.reset(room.place, room.land.span); for (const [k, ...pts] of room.P.tracks || []) tracks.trail(k, pts); R.setTrace(tracks.map, TRACK, [0, 0, TRACK, TRACK]); tracks.flush(() => {}); }
+  /** Борозды: рывок, падение и то, что ноги загребают между шагами. */
+  function scuff(e, v) {
+    const [x, z, st] = v.mark || [e.rx, e.rz, e.st], d = Math.hypot(e.rx - x, e.rz - z); if (d < 0.12 && st === e.st) return; v.mark = [e.rx, e.rz, e.st]; if (e.hid || e.airy || d > 2.5) return;
+    if (e.st === 'dead' && st !== 'dead') tracks.dent(e.rx, e.rz, 0.95, 0.5, e.rf, 0.95); else if (airOf(e) < 0.05 && d >= 0.12) { if (e.st === 'dodge' || e.kick) tracks.groove(x, z, e.rx, e.rz, 0.3, 0.8); else if (Math.hypot(e.vx, e.vz) > 5.6) tracks.groove(x, z, e.rx, e.rz, 0.2, 0.2); }
+  }
   const place3 = (x, y, z, sx, sy, sz, rot, tilt) => {
     const m = root(x, y, z, rot); if (tilt) m.set(mat4Mul(m, new Float32Array([Math.cos(tilt), -Math.sin(tilt), 0, 0, Math.sin(tilt), Math.cos(tilt), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])));
     for (let i = 0; i < 3; i++) { m[i] *= sx; m[4 + i] *= sy; m[8 + i] *= sz; } return m;
   };
   const putLive = (shape, x, y, z, sx, sy, sz, c, em, rot = 0, tilt = 0) => R.live.push(shape, place3(x, y, z, sx, sy, sz, rot, tilt), c, em);
   function collect(room) {
-    const put = (shape, x, y, z, sx, sy, sz, c, em, rot = 0, tilt = 0) => { stock.push([shape, place3(x, y, z, sx, sy, sz, rot, tilt), c, em, put.part]); }; put.part = null; buildLevel(put, room);
+    const put = (shape, x, y, z, sx, sy, sz, c, em, rot = 0, tilt = 0) => { stock.push([shape, place3(x, y, z, sx, sy, sz, rot, tilt), c, put.part?.k === 'r' && room.P?.cover ? -1 - (em || 0) : em, put.part]); }; put.part = null; buildLevel(put, room);
   }
 
   // вблизи символы мельче: видны лицо и узоры
@@ -275,9 +284,9 @@ function start() {
   /** Шаги: звук — в тот миг, когда нога в анимации касается земли, и такой, какая это земля. */
   const HEFT = { ronin: 1, oni: 1, shogun: 1 };
   function tread(e, v, loud) {
-    const n = Math.floor(v.phase / Math.PI - 0.5), was = v.tread; v.tread = n; if (was === undefined || n === was || g.mode !== 'play' || !(v.move > 0.45) || e.hid || e.st === 'dodge' || e.st === 'dead' || airOf(e) > 0.05) return;
-    if (Math.hypot(e.rx - cam.x, e.rz - cam.z) > 17) return; const speed = Math.hypot(e.vx, e.vz), run = speed > 5.6; footfall(e, run, loud);
-    if (run && FOES[e.kind] === undefined && Math.random() < 0.6) { const k = underfoot(built, e.rx, e.rz); if (['dirt', 'sand', 'gravel'].includes(k)) burst(e.rx, 0.08, e.rz, 2, [0.42, 0.38, 0.34], 1, 0.45, 0.08, 1); else if (k === 'snow') burst(e.rx, 0.1, e.rz, 3, [0.8, 0.86, 1], 1.2, 0.5, 0.06, 2); }
+    const n = Math.floor(v.phase / Math.PI - 0.5), was = v.tread; v.tread = n; if (snowy()) scuff(e, v); if (was === undefined || n === was || g.mode !== 'play' || !(v.move > 0.45) || e.hid || e.st === 'dodge' || e.st === 'dead' || airOf(e) > 0.05) return;
+    const speed = Math.hypot(e.vx, e.vz), run = speed > 5.6; if (snowy() && !e.airy) tracks.foot(e.rx, e.rz, e.rf, n % 2 ? 1 : -1, run, HEFT[e.kind] ? 1.35 : 1); if (Math.hypot(e.rx - cam.x, e.rz - cam.z) > 17) return; footfall(e, run, loud);
+    if (run && FOES[e.kind] === undefined && Math.random() < 0.6) { const k = underfoot(built, e.rx, e.rz); if (['dirt', 'sand', 'gravel'].includes(k)) burst(e.rx, 0.08, e.rz, 2, [0.42, 0.38, 0.34], 1, 0.45, 0.08, 1); else if (k === 'snow') burst(e.rx, 0.1, e.rz, built.P.ground >= 28 ? 6 : 3, [0.8, 0.86, 1], 1.4, 0.5, 0.06, 2); }
   }
   function footfall(e, run, loud) {
     const k = underfoot(built, e.rx, e.rz); stepSound(k, { x: e.rx, z: e.rz, run, vol: loud, heavy: !!HEFT[e.kind] });
@@ -307,8 +316,8 @@ function start() {
       case 'smoke': burst(e.x, 0.9, e.z, 46, [0.5, 0.45, 0.6], 4.5, 1, 0.2, -0.6); break;
       case 'lash': if (e.len) bolts.push({ a: [e.x, 1.1, e.z], b: [e.x + Math.sin(e.f) * e.len, 1.1, e.z + Math.cos(e.f) * e.len], age: -0.1, chain: true }); cam.shake = Math.max(cam.shake, 0.2); break;
       case 'bolt': for (const [q, k] of [[0.5, 0.6], [-0.4, 0]]) bolts.push({ a: [e.x + q, 11, e.z + k], b: [e.x, 0.1, e.z], age: -0.08 }); burst(e.x, 0.3, e.z, 26, [0.75, 0.85, 1], 8, 0.5, 0.1, 5); glow(e.x, e.z, [0.6, 0.75, 1], 0.4); ring(e.x, e.z, e.r, [0.7, 0.85, 1], 0.35, 30); cam.shake = Math.max(cam.shake, 0.3); break;
-      case 'boom': burst(e.x, 0.9, e.z, 46, [1, 0.7, 0.35], 9, 0.7, 0.12, 5); ring(e.x, e.z, 2.6, [0.7, 0.8, 1]); glow(e.x, e.z, [1, 0.6, 0.3], 0.5); cam.shake = 0.3; break;
-      case 'slam': { const c = e.foe ? [1, 0.4, 0.2] : TINT.aurora; burst(e.x, 0.2, e.z, 40, c, 8, 0.7, 0.11, 7); ring(e.x, e.z, 2.7, c); glow(e.x, e.z, c, 0.5); cam.shake = e.foe ? 0.5 : 0.34; break; }
+      case 'boom': if (snowy()) tracks.dent(e.x, e.z, 1.7, 1.7, 0, 0.75); burst(e.x, 0.9, e.z, 46, [1, 0.7, 0.35], 9, 0.7, 0.12, 5); ring(e.x, e.z, 2.6, [0.7, 0.8, 1]); glow(e.x, e.z, [1, 0.6, 0.3], 0.5); cam.shake = 0.3; break;
+      case 'slam': { if (snowy()) tracks.dent(e.x, e.z, 1.5, 1.5, 0, 0.8); const c = e.foe ? [1, 0.4, 0.2] : TINT.aurora; burst(e.x, 0.2, e.z, 40, c, 8, 0.7, 0.11, 7); ring(e.x, e.z, 2.7, c); glow(e.x, e.z, c, 0.5); cam.shake = e.foe ? 0.5 : 0.34; break; }
       case 'burst': burst(e.x, 0.3, e.z, 22, [1, 0.55, 0.25], 7, 0.6, 0.12, 5); glow(e.x, e.z, [1, 0.5, 0.25], 0.35); cam.shake = Math.max(cam.shake, 0.16); break;
       case 'roar': cam.shake = Math.max(cam.shake, e.big ? 0.6 : 0.25); if (e.big) ring(e.x, e.z, 7, [1, 0.35, 0.3], 0.8, 70); break;
       case 'blink': burst(e.x, 1, e.z, 34, [0.4, 0.8, 1], 6, 0.7, 0.11, 1); break;
@@ -322,7 +331,7 @@ function start() {
       default:
     }
   }
-  const petals = Array.from({ length: 70 }, () => ({ x: rnd(-14, 14), y: rnd(0, 7), z: rnd(-14, 14), s: rnd(0, 6.28) }));
+  const petals = Array.from({ length: 230 }, () => ({ x: rnd(-14, 14), y: rnd(0, 7), z: rnd(-14, 14), s: rnd(0, 6.28) }));
 
   // ---------------------------------------------------------------- камера
   /** Сколько деталей построек и деревьев стоит между точками p и q. Смотрим на то, что нарисовано: крыша ворот ходить не мешает, а кадр закрывает. */
@@ -374,7 +383,7 @@ function start() {
     }
     if (foe && !couch) { cam.x = lerp(cam.x, lerp(x, foe.rx, 0.32), k); cam.z = lerp(cam.z, lerp(z, foe.rz, 0.32), k); }
     cam.in = lerp(cam.in || 0, open.length && !foe && heroes.every((h) => homeAt(built, h.rx, h.rz)) ? 1 : 0, 1 - Math.exp(-3.5 * dt));   // под крышей камера ближе
-    const roll = Math.abs(input.zoom) < 0.01 ? input.zoom : input.zoom * (1 - Math.exp(-14 * dt)); input.zoom -= roll;   // колесо крутят щелчками, а камера едет плавно
+    const roll = g.mode === 'book' ? 0 : Math.abs(input.zoom) < 0.01 ? input.zoom : input.zoom * (1 - Math.exp(-14 * dt)); input.zoom -= roll;   // колесо крутят щелчками, а камера едет плавно
     if (title) cam.yaw += dt * 0.12;
     else if (g.mode === 'play' && !talk) {   // за общим столом камеру ведёт любой; в разговоре она стоит сама
       let turn = input.turn, tilt = input.tilt; for (const s of g.seats) { const p = input.pads.get(s.dev); if (p) { turn += p.turn; tilt += p.tilt; } }
@@ -489,7 +498,7 @@ function start() {
     if (to !== cursor) canvas.dataset.cursor = cursor = to;
   }
   const drop = () => { input.takeOnce(); for (const p of input.pads.values()) p.once.clear(); };
-  function openBook() { g.mode = 'book'; g.scroll = 0; g.cur = 0; g.task = null; g.seek = true; drop(); play({ type: 'page' }); }
+  function openBook() { g.mode = 'book'; g.scroll = g.rest = input.zoom = input.swipe = 0; g.cur = 0; g.task = null; g.seek = true; drop(); play({ type: 'page' }); }
   function couchKeys(ui) {   // общий стол: у каждого устройства свои нажатия
     const tale = g.kind === 'story', each = [['kb', ui], ...[...input.pads].map(([i, p]) => [i, p.ui])];
     for (const [dev, u] of each) {
@@ -564,7 +573,7 @@ function start() {
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fpsT += dt; fpsN++; if (fpsT > 0.5) { g.fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
-    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; menuKeys(); const ph = g.world.phase; input.playing = g.mode === 'play' && !g.world.over && (ph === 'fight' || ph === 'clear'); g.muted = isMuted(); g.pads = input.pads.size;
+    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book') bookRoll(g, input, dt); else input.swipes = false; menuKeys(); const ph = g.world.phase; input.playing = g.mode === 'play' && !g.world.over && (ph === 'fight' || ph === 'clear'); g.muted = isMuted(); g.pads = input.pads.size;
     { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(inStory() && h && h.hint && live()); input.war = !!h && threat(g.world, h); input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
     listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
     if (inStory() && on) musicTick(g.world.phase !== 'fight' ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.place, !!built?.lit); else musicTick(!on || g.world.over || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
@@ -702,12 +711,12 @@ function start() {
       cube(p.x, p.y, p.z, p.size * (1 - p.age / p.life * 0.6), p.c, 0.8);
     }
     const G = inStory() && live() ? galeOf(g.world) : null; g.wind = lerp(g.wind || 0, G ? (G.blow ? 15 : G.warn ? 5 : 0.6) : 0, 1 - Math.exp(-6 * dt)); if (G && G.blow && !g.blew) play({ type: 'gale' }); g.blew = !!(G && G.blow); if (g.wind > 3) for (let i = 0; i < 26; i++) { const s = i * 7.31, x = cam.x + ((s * 3.7) % 30) - 15, z = cam.z + (g.time * (13 + i % 5) + s * 5) % 34 - 17; seg([x, 0.5 + (s % 1.9), z], [x + 0.2, 0.5 + (s % 1.9), z + 0.16 * g.wind], 0.07, [0.8, 0.9, 1], 0.8); }   // порыв: снег летит на юг
-    for (const p of petals) {
+    const flakes = built.P?.snowfall ? Math.round(70 + 160 * built.P.snowfall) : 70; for (let i = 0; i < flakes; i++) { const p = petals[i];
       if (g.wind > 0.1) { p.z += calm * g.wind * (0.8 + (p.s % 1) * 0.5); p.y -= calm * g.wind * 0.03; }
       p.y -= calm * 0.55; p.x += calm * (0.5 + Math.sin(g.time * 1.3 + p.s) * 0.7); p.z += calm * Math.cos(g.time + p.s) * 0.5;
       if (built.place) { for (const k of ['x', 'z']) { if (p[k] < cam[k] - 15) p[k] += 30; else if (p[k] > cam[k] + 15) p[k] -= 30; } if (built.P.flies && p.s > 2) { const on = Math.sin(g.time * 2.2 + p.s * 9); if (on > 0) cube(p.x + Math.sin(g.time * 0.7 + p.s) * 0.6, 0.6 + (p.s % 1) * 1.4 + 0.3 * Math.sin(g.time + p.s * 3), p.z, 0.07 + 0.05 * on, [0.7, 1, 0.45], 1); if (p.y < 0.03) p.y = rnd(4, 7); continue; } }
       if (p.y < 0.03) { p.y = rnd(4, 7); p.x = rnd(-14, 12) + (built.place ? cam.x : 0); p.z = rnd(-14, 14) + (built.place ? cam.z : 0); }
-      if (g.mode !== 'select' || p.z < 1) cube(p.x, p.y, p.z, 0.085, built.T.petal, 0.55);   // у самой камеры лепесток закрыл бы экран
+      if (g.mode !== 'select' || p.z < 1) cube(p.x, p.y, p.z, i > 69 ? 0.05 + (p.s % 1) * 0.04 : 0.085, built.T.petal, 0.55);   // у самой камеры лепесток закрыл бы экран
     }
     for (let i = g.numbers.length - 1; i >= 0; i--) if ((g.numbers[i].age += calm) > 0.8) g.numbers.splice(i, 1);
     g.signT -= run; g.hint -= run; flash[3] *= Math.exp(-7 * dt);
@@ -723,12 +732,13 @@ function start() {
     if (P0 && P0.candle && W0.ember > 0) { const c = bearer(W0) || hero; lights.push([c.rx, 2.2, c.rz, 9 * fl, 6.2 * fl, 3 * fl]); flare(c.rx, 1.3, c.rz, 2.6, [1, 0.75, 0.4], 0.5 * fl); }   // свеча в руке
     for (const h of open) { const k = (built.lit ? 1.5 : 2.3) * fl; lights.push([h.fire[0], 2, h.fire[1], k, k * 0.68, k * 0.4]); flare(h.fire[0], 0.6, h.fire[1], 1.6, [1, 0.65, 0.3], 0.45 * fl); }   // очаг
     if (built.place) lights.sort((p, q) => Math.hypot(p[0] - cam.x, p[2] - cam.z) - Math.hypot(q[0] - cam.x, q[2] - cam.z));
-    const near = g.mode === 'select' || !!(show && show.fine), W = g.world, P = built.P, land = built.place ? { span: built.land.span, grass: P.grass, bloom: P.bloom, trail: P.trail } : null;
+    const near = g.mode === 'select' || !!(show && show.fine), W = g.world, P = built.P, land = built.place ? { span: built.land.span, grass: P.grass, bloom: P.bloom, trail: P.trail, cover: P.cover } : null;
     if (g.dawn && (g.dawn[2] += run * (6 + g.dawn[2] * 0.7)) > 90) g.dawn = null;   // свет расходится от фонаря всё быстрее
     { const F = inStory() && W.tale.f, A = P && P.area, up = !F || A === 'inn' ? 0 : A === 'noon' && (!F.noon || F.noon === 'keep') ? 1 : ['keeper', 'four'].includes(F.final) ? 1 : 0; morn = clamp(morn + Math.sign(up - morn) * dt * (W.phase === 'story' ? 0.22 : 0.9), 0, 1); if (Math.abs(up - morn) < 0.02) morn = up; }   // солнце поднимается не сразу
     const dawn = !built.place ? null : morn > 0 && !g.dawn ? [cam.x, cam.z, built.lit || morn >= 1 ? 999 : 0] : g.dawn || [cam.x, cam.z, built.lit ? 999 : 0], fog = P && P.mist ? [P.mist[0], P.mist[1], P.mist[2], P.mist[3] * (built.lit ? 0.35 : P.candle && W.ember > 0 ? 0.4 : 1)] : null;
     let veil = 0; if (built.place) { if (W.phase === 'travel') veil = W.phaseT < 0.55 ? W.phaseT / 0.55 : 1 - (W.phaseT - 0.55) / 0.6; else if (W.down > 2) veil = clamp((W.down - 2) / 1.1, 0, 1); else if (W.phase === 'fight' && W.phaseT < 0.4 && W.time < 1) veil = 1 - W.phaseT / 0.4; }
     { const [x, z, yaw] = g.view, was = cam.was || g.view, v = (Math.hypot(x - was[0], z - was[1]) + Math.abs(yaw - was[2]) * 9) / Math.max(dt, 0.004), k = clamp((v - 0.7) / 2.8, 0, 1); cam.was = g.view; cam.rush = lerp(cam.rush || 0, k, 1 - Math.exp(-(k > (cam.rush || 0) ? 14 : 4) * dt)); }   // быстро ли едет камера, 0…1
+    if (snowy()) { tracks.snow(run); tracks.flush((map, box) => R.setTrace(map, TRACK, box)); }
     R.render({ flares, rush: near ? 0 : cam.rush * 0.76, bright: 0.35 + g.bright * 0.85, close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: built.place ? P.ground : ['yard', 'grove', 'castle'].indexOf(built.theme), land, dawn, fog, morn: built.place ? morn * (P.area === 'noon' ? NOON : 1) : 0, stones: built.place ? null : built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], holes: solid ? [] : peek(hero), aspect: cam.aspect, lights, trail, trailN: tn, flash: veil > 0.02 ? [0.004, 0.004, 0.012, veil * veil * 4] : show && show.flash ? show.flash : flash, time: g.time });
     requestAnimationFrame(frame);
   }
