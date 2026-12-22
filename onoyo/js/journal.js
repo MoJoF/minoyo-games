@@ -1,12 +1,15 @@
 // Дневник пути: задания, карта мира, план места и память. Всё нарисовано символами из того, что героиня уже видела.
 import { PLACES } from './places.js';
 import { QUESTS, ITEMS, PAGES, ACTS } from './tale.js';
+import { blot } from './tale3.js';
 import { BOONS } from './boons.js';
 import { roomOf } from './level.js';
 import { leadOf, tale, taskOf } from './story.js';
 import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock } from './menu.js';
+import { TEXT } from './text.js';
 
-export const TABS = ['ЗАДАНИЯ', 'МИР', 'МЕСТО', 'ПАМЯТЬ'];
+const J = TEXT.journal;
+export const TABS = J.tabs;
 const GREEN = [120, 200, 110], WATER = [80, 130, 215], PATH = [170, 150, 118], WOOD = [190, 120, 80];
 const lit = (T) => Object.keys(PLACES).filter((id) => T.lit[id]).length;
 
@@ -22,7 +25,7 @@ export function drawBook(C) {
   const { ui, g, W, H, ux, uy, box } = C, w = g.world, S = tale(w), T = w.tale, bw = Math.min(W, 92), x = Math.floor((W - bw) / 2), y0 = C.top || 0, head = g.touch ? 3 : 2, bh = H - y0;
   box(x, y0, bw, bh, 0.94); const tw = (bw - 4) / TABS.length;
   TABS.forEach((s, i) => { const on = i === g.tab, t = on ? `[ ${s} ]` : s; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
-  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, close = g.touch ? '[ закрыть ]' : g.pad ? 'B — закрыть, < > — листать' : 'ESC — закрыть, A / D — листать';
+  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, close = g.touch ? J.closeTouch : g.pad ? J.closePad : J.close;
   ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
   const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy };
   if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else list(V, g.tab ? memory(V) : quests(V));
@@ -36,20 +39,20 @@ function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
 }
 function quests({ S, T }) {
   const ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main), side = on.filter((id) => !QUESTS[id].main), done = T.mem, out = [];
-  out.push([0, 'Вернуть «Рассвет»: ножны, цуба, клинок', PINK], [0, `${S.has('saya') ? '[#]' : '[ ]'} ножны у Томоэ   ${S.has('tsuba') ? '[#]' : '[ ]'} цуба у Ито   [ ] клинок у Куроно`, INK], [0, '', DIM]);
+  out.push([0, J.goal, PINK], [0, ['saya', 'tsuba', 'dawn'].map((k, i) => `${S.has(k) ? '[#]' : '[ ]'} ${J.parts[i]}`).join('   '), INK], [0, '', DIM]);
   for (const id of main) out.push([0, QUESTS[id].name.toUpperCase(), GOLD], [2, taskOf(S, id), INK], [0, '', DIM]);
-  if (S.f.part2 && !main.length) out.push([0, 'КОНЕЦ ВТОРОЙ ЧАСТИ', GOLD], [2, 'Клинок у Куроно, в замке. Дорога туда ещё закрыта. Огни и просьбы ждут там, где ты их не заметила.', INK], [0, '', DIM]);
-  if (side.length) { out.push([0, 'ПРОСЬБЫ', BLUE]); for (const id of side) out.push([2, QUESTS[id].name, BLUE], [4, taskOf(S, id), INK]); out.push([0, '', DIM]); }
-  if (done.length) { out.push([0, `СДЕЛАНО: ${done.length} из ${ids.length}`, DIM]); for (const id of done) out.push([2, QUESTS[id].name, DIM]); }
+  if (S.f.final && !main.length) out.push([0, J.finals[S.f.final], GOLD], [2, J.after, INK], [0, '', DIM]);
+  if (side.length) { out.push([0, J.side, BLUE]); for (const id of side) out.push([2, QUESTS[id].name, BLUE], [4, taskOf(S, id), INK]); out.push([0, '', DIM]); }
+  if (done.length) { out.push([0, J.done(done.length, ids.length), DIM]); for (const id of done) out.push([2, QUESTS[id].name, DIM]); }
   return out;
 }
 function memory({ T, w }) {
   const out = [], things = Object.keys(T.items).filter((k) => T.items[k] > 0), h = leadOf(w), gifts = Object.entries(h.boons);
-  out.push([0, `В пути ${clock(T.time)}, огней ${lit(T)} из ${Object.keys(PLACES).length}, повержено ${T.kills}`, DIM], [0, '', DIM]);
-  out.push([0, 'С СОБОЙ', GOLD], [2, things.length ? things.map((k) => ITEMS[k] + (T.items[k] > 1 ? ` ×${T.items[k]}` : '')).join(', ') : 'ничего лишнего', INK], [0, '', DIM]);
-  if (gifts.length) { out.push([0, 'ДАРЫ', GOLD]); for (const [id, n] of gifts) out.push([2, `${BOONS[id].name}${n > 1 ? ` ×${n}` : ''}: ${BOONS[id].tale || BOONS[id].text}`, INK]); out.push([0, '', DIM]); }
-  for (const [name, all] of [['ДНЕВНИК ОТЦА', Object.keys(PAGES).filter((p) => !ACTS.includes(p))], ['ПЬЕСА БЕЗ КОНЦА', ACTS]]) { const mine = all.filter((p) => T.pages.includes(p)); if (mine.length) out.push([0, `${name}: ${mine.length} из ${all.length}`, GOLD]); for (const p of mine) out.push([2, PAGES[p], INK], [0, '', DIM]); }
-  if (T.mem.length) { out.push([0, 'ЧТО Я ЗАПОМНИЛА', GOLD]); for (const id of T.mem) out.push([2, QUESTS[id].mem, INK], [0, '', DIM]); }
+  out.push([0, J.way(clock(T.time), lit(T), Object.keys(PLACES).length, T.kills), DIM], [0, '', DIM]);
+  out.push([0, J.things, GOLD], [2, things.length ? things.map((k) => ITEMS[k] + (T.items[k] > 1 ? ` ×${T.items[k]}` : '')).join(', ') : J.nothing, INK], [0, '', DIM]);
+  if (gifts.length) { out.push([0, J.boons, GOLD]); for (const [id, n] of gifts) out.push([2, `${BOONS[id].name}${n > 1 ? ` ×${n}` : ''}: ${BOONS[id].tale || BOONS[id].text}`, INK]); out.push([0, '', DIM]); }
+  for (const [name, all] of [[J.diary, Object.keys(PAGES).filter((p) => !ACTS.includes(p))], [J.play, ACTS]]) { const mine = all.filter((p) => T.pages.includes(p)); if (mine.length) out.push([0, J.pages(name, mine.length, all.length), GOLD]); for (const p of mine) out.push([2, PAGES[p], INK], [0, '', DIM]); }
+  if (T.mem.length) { out.push([0, J.memory, GOLD]); for (const id of T.mem) out.push([2, T.f.final === 'keeper' ? blot(QUESTS[id].mem, 9) : QUESTS[id].mem, T.f.final === 'keeper' ? DIM : INK], [0, '', DIM]); }
   return out;
 }
 
@@ -65,11 +68,11 @@ function world({ ui, T, L, IW, top, rows }) {
   for (const id of ids) {
     if (!T.seen[id] && !near(id)) continue; const [x, y] = at(id), known = T.seen[id], here = T.place === id, c = here ? GOLD : known ? INK : DIM, names = known ? wrap(PLACES[id].name, bw - 2) : ['?'];
     for (let i = 0; i < bh; i++) ui.text(x, y + i, i === 0 || i === bh - 1 ? '+' + (here ? '=' : '-').repeat(bw - 2) + '+' : '|' + ' '.repeat(bw - 2) + '|', T.lit[id] ? GOLD : here ? INK : [110, 80, 90], 0.96);
-    const rows2 = [...names, ...(known && bh > 4 ? [here ? 'ты здесь' : T.lit[id] ? 'горит фонарь' : 'темно'] : [])].slice(0, bh - 2), y1 = y + 1 + Math.floor((bh - 2 - rows2.length) / 2); rows2.forEach((s, i) => ui.text(x + Math.floor((bw - s.length) / 2), y1 + i, s, i < names.length ? c : T.lit[id] ? GOLD : DIM));
+    const rows2 = [...names, ...(known && bh > 4 ? [here ? J.here : T.lit[id] ? J.lit : J.dark] : [])].slice(0, bh - 2), y1 = y + 1 + Math.floor((bh - 2 - rows2.length) / 2); rows2.forEach((s, i) => ui.text(x + Math.floor((bw - s.length) / 2), y1 + i, s, i < names.length ? c : T.lit[id] ? GOLD : DIM));
   }
 }
 
-const SIGN = { store: ['#', WOOD], lodge: ['#', WOOD], crate: ['=', PATH], net: ['=', PATH], pier: ['=', WOOD], menhir: ['0', INK], cairn: ['8', PATH], drift: ['~', [190, 205, 235]], pyre: ['*', RED], stage: ['=', RED], screen: ['|', GOLD], viewer: ['u', DIM], drum: ['0', RED], poster: ['?', GOLD], wall: ['#', WOOD], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD] };
+const SIGN = { boards: ['=', PATH], roof: ['+', WOOD], store: ['#', WOOD], lodge: ['#', WOOD], crate: ['=', PATH], net: ['=', PATH], pier: ['=', WOOD], menhir: ['0', INK], cairn: ['8', PATH], drift: ['~', [190, 205, 235]], pyre: ['*', RED], stage: ['=', RED], screen: ['|', GOLD], viewer: ['u', DIM], drum: ['0', RED], poster: ['?', GOLD], wall: ['#', WOOD], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD] };
 /** План места: видно то, рядом с чем уже проходили. */
 function place({ ui, w, T, L, IW, top, rows }) {
   const id = T.place, P = PLACES[id], room = roomOf(w.room), [hx, hz] = P.half, H2 = rows - 2, k = Math.max(hx * 2 / (IW - 2), hz * 2 / H2 / 2.05), cw = Math.min(IW - 2, Math.round(hx * 2 / k)), ch = Math.min(H2, Math.round(hz * 2 / (k * 2.05))), X = L + Math.floor((IW - cw) / 2), Y = top + 1, trod = T.trod[id] || [], { span, map } = room.land, N = Math.sqrt(map.length / 4);
@@ -86,5 +89,5 @@ function place({ ui, w, T, L, IW, top, rows }) {
   for (const o of w.folk) if (known(o.x, o.z)) put(o.x, o.z, 'o', [150, 235, 140]);
   for (const e of P.exits) { const x = e.side === 'e' ? hx - 0.1 : e.side === 'w' ? -hx : e.at, z = e.side === 's' ? hz - 0.1 : e.side === 'n' ? -hz : e.at, s = { n: '^', s: 'v', w: '<', e: '>' }[e.side]; if (known(x, z)) ui.text(Math.min(X + cw - 1, col(x)), Math.min(Y + ch - 1, row(z)), s, GOLD, 0.94); }
   for (const h of w.ents) if (h.player !== undefined) ui.text(col(h.x), row(h.z), '@', h.player === w.lead ? INK : SEAT[h.player], 0.94);
-  const note = IW > 60 ? '@ ты   o житель   * фонарь   ~ вода   ^ v < > дороги дальше' : '@ ты  o житель  * фонарь  ~ вода'; ui.text(L + Math.floor((IW - note.length) / 2), top + rows - 1, note, DIM);
+  const note = IW > 60 ? J.legend : J.legendShort; ui.text(L + Math.floor((IW - note.length) / 2), top + rows - 1, note, DIM);
 }

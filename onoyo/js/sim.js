@@ -420,9 +420,9 @@ export function strike(w, src, o, dmg, push, by = src) {
       const thorn = () => { if (has(o, 'thorn') && own) wound(w, o, src, 12); };
       if (o.t <= HEROES[o.kind].parry) {
         w.parries++; o.ult = Math.min(100, o.ult + 18 * o.m.ult); o.t = 0; o.stop = 0.09;
-        if (own) {
+        at.shot = !own; if (own) {
           src.stop = 0.09; src.vx = Math.sin(a) * -4; src.vz = Math.cos(a) * -4;
-          if (!FOES[src.kind].boss) set(src, 'stagger'); else if ((src.poise = (src.poise || 0) + 1) >= FOES[src.kind].poise) { src.poise = 0; set(src, 'stagger'); }   // босса открывают несколько парирований
+          if (!FOES[src.kind].boss) set(src, 'stagger'); else if ((src.poise = (src.poise || 0) + 1) >= FOES[src.kind].poise) { src.poise = 0; set(src, 'stagger'); at.broke = true; }   // босса открывают несколько парирований
         }
         emit(w, 'parry', at, o); thorn();
         if (has(o, 'tsuba')) { o.cd = 0; shoot(w, o, dirTo(o, src), 'petal', 24, 20, 4, { pierce: true, r: 1, life: 0.5 }); }
@@ -490,7 +490,7 @@ function collide(w) {
       const dx = e.x - c.x, dz = e.z - c.z, ox = c.hx + e.r - Math.abs(dx), oz = c.hz + e.r - Math.abs(dz);
       if (ox > 0 && oz > 0) { if (ox < oz) e.x += Math.sign(dx || 1) * ox; else e.z += Math.sign(dz || 1) * oz; }
     }
-    // в воду не войти: шаг скользит вдоль берега
+    // глубже мелководья не войти: шаг скользит вдоль берега
     if (wet && !e.up && wet(e.x, e.z)) { if (!wet(e.x, e.pz)) e.z = e.pz; else if (!wet(e.px, e.z)) e.x = e.px; else { e.x = e.px; e.z = e.pz; } }
     e.x = clamp(e.x, b.x0 + e.r, b.x1 - e.r); e.z = clamp(e.z, b.z0 + e.r, b.z1 - e.r);
   }

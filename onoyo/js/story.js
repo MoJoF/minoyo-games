@@ -8,6 +8,7 @@ import { QUESTS, ITEMS, TALKS, PAGES, ACTS, wordOf } from './tale.js';
 import { FOES, spawnFoe } from './foes.js';
 import { BOONS, giveBoon, has } from './boons.js';
 import { botInput } from './bot.js';
+import { TEXT } from './text.js';
 
 const OUT = 0.55, TRIP = 1.15, SIGHT = 8.5, LEASH = 26;   // переход: когда сменить место и сколько он длится; когда враг замечает и когда отстаёт
 const WAY = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -49,7 +50,7 @@ export const pal = (w) => w.ents.find((e) => e.friend);
 const humans = (w) => w.ents.filter((e) => isPlayer(e) && !e.friend);
 
 // ---------------------------------------------------------------- состояние для разговоров и мест
-const NEED = { gate: 3, diary: 6, steel: 3, bells: 3, bolts: 3, straw: 3, flowers: 3, fox: 4, knots: 6, nets: 3, crew: 3, embers: 3, masks: 3, whose: 3, script: 4 }, helpers = new WeakMap();
+const NEED = { gate: 3, diary: 6, steel: 3, bells: 3, bolts: 3, straw: 3, flowers: 3, fox: 4, knots: 6, nets: 3, crew: 3, embers: 3, masks: 3, whose: 3, script: 4, city: 3, cure: 3 }, helpers = new WeakMap();
 /** Обёртка над состоянием: ею пользуются tale.js и places.js. */
 export function tale(w) {
   let S = helpers.get(w); if (S && S.T === w.tale) return S;
@@ -63,14 +64,16 @@ export function tale(w) {
     to(id, n) { const was = T.q[id]; if (was === -1 || was === n) return; T.q[id] = n; emit(w, 'quest', { id, what: was === undefined ? 'new' : 'step' }); },
     end(id, boons = []) { if (T.q[id] === -1) return; T.q[id] = -1; T.mem.push(id); emit(w, 'quest', { id, what: 'done', boons }); for (const b of boons) S.boon(b); },
     boon(id) { T.boons.push(id); emit(w, 'gift', { id }); for (const e of w.ents) if (isPlayer(e) && fits(e, id)) giveBoon(e, id); },
-    count: (id) => ({ gate: sum(['clueBar', 'clueTrack', 'clueNote']), diary: T.pages.filter((p) => !ACTS.includes(p)).length, script: T.pages.filter((p) => ACTS.includes(p)).length, knots: sum([0, 1, 2, 3, 4, 5].map((i) => 'post' + i)), nets: sum(['net_goro', 'net_tsune', 'net_ole']), crew: sum(['up_bosun', 'up_cook', 'up_cabin']), embers: sum(['hearth0', 'hearth1', 'hearth2']), masks: T.items.mask || 0, whose: sum(['home_kadzu', 'home_yuki', 'home_torvin']), steel: T.items.iron || 0, bells: sum(['bell0', 'bell1', 'bell2']), bolts: T.items.bolt || 0, straw: ['straw1', 'straw2', 'straw3'].filter((c) => T.camps[c] === 2).length, flowers: ['poppy', 'lotus', 'iris'].filter((c) => T.items[c]).length, fox: sum(['well_haru', 'well_natsu', 'well_aki', 'well_fuyu']) }[id] || 0),
+    count: (id) => ({ city: sum(['pw_bird', 'pw_air', 'pw_call']), cure: T.items.herb || 0, gate: sum(['clueBar', 'clueTrack', 'clueNote']), diary: T.pages.filter((p) => !ACTS.includes(p)).length, script: T.pages.filter((p) => ACTS.includes(p)).length, knots: sum([0, 1, 2, 3, 4, 5].map((i) => 'post' + i)), nets: sum(['net_goro', 'net_tsune', 'net_ole']), crew: sum(['up_bosun', 'up_cook', 'up_cabin']), embers: sum(['hearth0', 'hearth1', 'hearth2']), masks: T.items.mask || 0, whose: sum(['home_kadzu', 'home_yuki', 'home_torvin']), steel: T.items.iron || 0, bells: sum(['bell0', 'bell1', 'bell2']), bolts: T.items.bolt || 0, straw: ['straw1', 'straw2', 'straw3'].filter((c) => T.camps[c] === 2).length, flowers: ['poppy', 'lotus', 'iris'].filter((c) => T.items[c]).length, fox: sum(['well_haru', 'well_natsu', 'well_aki', 'well_fuyu']) }[id] || 0),
     camp(id) { T.camps[id] = 1; spawnCamp(w, id); },
     join(kind) { if (T.party.includes(kind)) return; T.party.push(kind); S.call(kind); },
     call(kind) { if (seat(w, kind, w.folk.find((o) => o.kind === kind))) emit(w, 'join', { kind }); },
     rest(x, z) { T.spot = { place: T.place, x, z }; },
     /** Чем кончился поединок с боссом: он побеждён насмерть или ушёл сам. */
     fell(dead) { const e = w.ents.find((o) => o.kneel); if (e) { T.camps[e.camp] = 2; delete w.live[e.camp]; if (dead) { e.yields = e.kneel = false; e.hp = 0; set(e, 'dead'); emit(w, 'die', { x: e.x, z: e.z }); } else w.ents = w.ents.filter((o) => o !== e); } },
-    say(id) { w.later.push({ id, t: 0.5 }); }, syncPages() {},
+    say(id) { if (!w.later.some((q) => q.id === id)) w.later.push({ id, t: 0.5 }); },
+    /** Последняя страница: взошло солнце или осталась ночь. */
+    shine() { emit(w, 'shine', { final: T.f.final }); }, syncPages() {},
   };
   helpers.set(w, S); return S;
 }
@@ -85,7 +88,8 @@ function settle(w, S) {
   if (on('bolts', 1) && S.count('bolts') >= 3) S.to('bolts', 2); if (on('bolts', 4) && T.lit.garden) S.to('bolts', 5);
   if (on('broom', 0) && S.has('paper')) S.to('broom', 1);
   if (T.f.part1) S.begin('chains'); if (on('name', 0) && S.campOf('ship') === 2) S.to('name', 1); if (on('curtain', 3) && T.lit.theatre) S.to('curtain', 4);
-  for (const id of ['gate', 'diary', 'steel', 'straw', 'flowers', 'knots', 'nets', 'crew', 'embers', 'masks', 'whose', 'script']) if (on(id, 0) && S.count(id) >= NEED[id] && (id !== 'knots' || T.f.una)) S.to(id, 1);
+  if (T.f.part2) S.begin('gates'); if (on('city', 1) && S.count('city') >= NEED.city) S.to('city', 2); if (T.q.dawn >= 0 && T.q.dawn < 2 && T.lit.rooms) S.to('dawn', 2);
+  for (const id of ['gate', 'diary', 'steel', 'straw', 'flowers', 'knots', 'nets', 'crew', 'embers', 'masks', 'whose', 'script', 'cure']) if (on(id, 0) && S.count(id) >= NEED[id] && (id !== 'knots' || T.f.una)) S.to(id, 1);
 }
 
 // ---------------------------------------------------------------- место
@@ -125,7 +129,8 @@ function people(w, S) {
   P.folk.forEach((F, def) => { if (keep.some((o) => o.def === def) || (F.when && !F.when(S))) return; keep.push({ id: w.nextId++, def, at: w.tale.place, who: F.id, kind: F.look, name: F.name, folk: true, x: F.x, z: F.z, px: F.x, pz: F.z, f: F.f || 0, pf: F.f || 0, vx: 0, vz: 0, hp: 1, maxHp: 1, st: 'idle', t: rand(w) * 9, stop: 0, r: F.r || 0.4, leg: 0, job: F.job }); });
   w.folk = keep;
 }
-export const talkOf = (w, o) => crowd(w.tale.place)[o.def].talk(tale(w));
+/** Что скажет житель. Когда всё решилось, у многих есть слово о том, какое вышло утро. */
+export function talkOf(w, o) { const S = tale(w), t = S.f.final && `${S.f.final}_${o.who}`; return TALKS[t] && !S.heard(t) ? t : crowd(w.tale.place)[o.def].talk(S); }
 /** Ещё убегает — не поговорить. */
 const flees = (w, o) => { const F = crowd(w.tale.place)[o.def].flee; return !!F && o.leg < F.length; };
 
@@ -151,7 +156,7 @@ function follow(w, e, l) {
 function say(w, id) { w.scene = id; w.line = 0; phase(w, 'story'); w.tale.heard[id] = 1; for (const h of w.ents) h.hint = null; flow(w); }
 /** Выполняет действия между репликами и останавливается на следующей реплике; если их нет — разговор окончен. */
 function flow(w) {
-  const S = tale(w), out = (c) => c && (c[0] === '!' ? S.near(c.slice(1)) : c[0] === '=' ? !S.plays(c.slice(1)) : !S.near(c));
+  const S = tale(w), out = (c) => c && (typeof c === 'function' ? !c(S) : c[0] === '!' ? S.near(c.slice(1)) : c[0] === '=' ? !S.plays(c.slice(1)) : !S.near(c));
   for (;;) { const s = TALKS[w.scene]?.[w.line]; if (Array.isArray(s) && out(s[2])) { w.line++; continue; } if (typeof s !== 'function') break; const go = s(tale(w)); if (go) { w.scene = go; w.line = 0; w.tale.heard[go] = 1; } else w.line++; }
   if (w.scene && wordOf(w.scene, w.line)) return;
   w.scene = null; phase(w, 'fight'); settle(w, tale(w)); people(w, tale(w)); emit(w, 'save', {});
@@ -197,7 +202,7 @@ export function stepStory(w, inputs) {
 
   // на общем экране далеко друг от друга не разойтись
   if (w.couch) for (const h of us) { const d = dist(h, l); if (h === l || d < 14) continue; if (d > 18) { h.x = h.px = l.x - Math.sin(l.f) * 1.4; h.z = h.pz = l.z - Math.cos(l.f) * 1.4; } else if (dist({ x: h.px, z: h.pz }, l) < d) { h.x = h.px; h.z = h.pz; } }
-  gale(w, P, us, p); if (w.ember > 0) w.ember = Math.max(0, w.ember - STEP); else if (w.ember === 0) { w.ember = -1; if (!w.ghost) emit(w, 'note', { text: 'уголь остыл: возьми новый в костре' }); }
+  gale(w, P, us, p); if (w.ember > 0) w.ember = Math.max(0, w.ember - STEP); else if (w.ember === 0) { w.ember = -1; if (!w.ghost) emit(w, 'note', { text: TEXT.toast.cold }); }
   if (w.ghost) { for (const h of us) h.hint = !awake(w, 9, h) && w.quiet > 0.7 ? around(w, S, P, h) : null; return; }   // у гостя историю ведёт хозяин
   for (const h of us) { const c = Math.floor((h.x + 60) / 6) * 32 + Math.floor((h.z + 60) / 6), t = T.trod[T.place] ||= []; if (!t.includes(c)) t.push(c); }
 
@@ -211,7 +216,7 @@ export function stepStory(w, inputs) {
   const calm = !awake(w); w.quiet = us.some((h) => awake(w, 12, h)) ? 0 : w.quiet + STEP;
   if (calm) for (const h of w.ents) if (isPlayer(h)) { if (!alive(h)) { if (h.t > 3) revive(h, 0.2); } else if (h.friend && (h.ease = (h.ease || 0) + STEP / 6) >= 1) { h.ease = 0; h.hp = Math.min(h.maxHp, h.hp + 1); } }
 
-  if (P.threads && !T.lit[T.place] && !w.arena) threads(w, P, us);
+  if (P.threads && !T.lit[T.place] && !w.arena) threads(w, P, us); if (P.floors && !T.lit[T.place] && !w.arena) floors(w, us, inputs);
   camps(w, S, P, us.filter(alive)); if (w.phase !== 'fight') return;
   for (const q of w.later) q.t -= STEP; const due = w.later.find((q) => q.t <= 0); if (due && calm) { w.later = w.later.filter((q) => q !== due); say(w, due.id); return; }
   settle(w, S); people(w, S);
@@ -221,7 +226,7 @@ export function stepStory(w, inputs) {
   if (!w.arena) for (const l of us) for (const E of P.exits) {
     if (!alive(l) || l.inn) continue; const [dx, dz] = WAY[E.side], over = dx ? dx * l.x - hx : dz * l.z - hz, side = Math.abs((dx ? l.z : l.x) - E.at); if (over < -0.95 || side > E.w + 0.6) continue;
     const no = E.lock && E.lock(S); if (no) { l.x -= dx * 1.6; l.z -= dz * 1.6; say(w, no); return; }
-    if (us.some((h) => alive(h) && awake(w, 7, h))) { if (!(w.warn > w.time)) { w.warn = w.time + 3; emit(w, 'note', { text: 'сначала закончи бой' }); } continue; }
+    if (us.some((h) => alive(h) && awake(w, 7, h))) { if (!(w.warn > w.time)) { w.warn = w.time + 3; emit(w, 'note', { text: TEXT.toast.fight }); } continue; }
     travel(w, { to: E.to, from: T.place, dir: E.side }); return;
   }
   if (P.fog && us.some((h) => h.z < P.fogLine) && P.fog(S)) { travel(w, { to: T.place, at: P.fogBack, dir: 'n', say: 'fogBack' }); return; }
@@ -241,6 +246,14 @@ const cross = (ax, az, bx, bz, [cx, cz, dx, dz]) => { const s = (px, pz, qx, qz,
 function threads(w, P, us) {
   if (w.rung > w.time) return;
   for (const h of us) { if (!alive(h) || h.inn || ['dodge', 'iai', 'leap', 'hook', 'ult'].includes(h.st) || !P.threads.some((t) => cross(h.px, h.pz, h.x, h.z, t))) continue; w.rung = w.time + 5; emit(w, 'jingle', { x: h.x, z: h.z }); if (!w.live.alarm) { spawnCamp(w, 'alarm', [h.x, h.z]); for (const e of w.ents) if (e.camp === 'alarm') { e.sleep = false; e.wait = 0.9; } } return; }
+}
+
+/** Соловьиный пол под ногами: бежать по нему нельзя, пока замок тёмный. */
+export const onFloor = (w, h) => !w.tale.lit[w.tale.place] && (PLACES[w.tale.place].floors || []).some(([a, b, c, d]) => h.x > a && h.x < c && h.z > b && h.z < d);
+/** В бою пол и так шумит, поэтому новых стражей он зовёт, только если вокруг было тихо. */
+function floors(w, us, inputs) {
+  if (w.rung > w.time || w.live.alarm) return;
+  for (const h of us) { const I = inputs[h.player] || {}, loud = ['dodge', 'iai', 'leap', 'hook'].includes(h.st) || (I.run && h.st === 'move' && Math.hypot(I.mx, I.mz) > 0.2); if (!alive(h) || !loud || !onFloor(w, h) || awake(w, 14, h)) continue; w.rung = w.time + 5; emit(w, 'creak', { x: h.x, z: h.z }); spawnCamp(w, 'alarm', [h.x, 0]); for (const e of w.ents) if (e.camp === 'alarm') { e.sleep = false; e.wait = 0.9; } return; }
 }
 
 function camps(w, S, P, us) {
@@ -272,9 +285,9 @@ function finish(w, S, id, C) { delete w.live[id]; S.T.camps[id] = 2; if (C.foes.
 /** С чем можно что-то сделать прямо сейчас: ближайшее из того, что рядом. */
 function around(w, S, P, l) {
   let best = null, m = 1e9; const T = w.tale, on = (k, i, x, z, r, label) => { const d = Math.hypot(x - l.x, z - l.z); if (d < r && d < m) { m = d; best = { k, i, x, z, label }; } };
-  w.folk.forEach((o, i) => flees(w, o) || on('folk', i, o.x, o.z, 2.6, `поговорить: ${o.name}`));
+  w.folk.forEach((o, i) => flees(w, o) || on('folk', i, o.x, o.z, 2.6, TEXT.near.talk(o.name)));
   P.marks.forEach((q, i) => { if (seen(w, q)) on('mark', i, q.x, q.z, q.r || 2.2, q.label); });
-  on('lamp', 0, ...P.lantern, 3.4, T.lit[T.place] ? 'отдохнуть у огня' : S.has('oil') ? 'зажечь большой фонарь' : 'осмотреть большой фонарь'); return best;
+  on('lamp', 0, ...P.lantern, 3.4, T.lit[T.place] ? TEXT.near.rest : S.has('oil') ? TEXT.near.light : TEXT.near.lamp); return best;
 }
 /** Видна ли находка: взятое исчезает, колокол и могила молчат после своего часа. */
 export function seen(w, q) { const S = tale(w), T = w.tale; if (T.got[q.id] || (q.when && !q.when(S)) || (q.bell !== undefined && T.f['bell' + q.bell]) || (q.hearth !== undefined && T.f['hearth' + q.hearth])) return false; return !(q.grave !== undefined && (S.q('graves') === -1 || q.grave < (T.f.graves || 0))); }

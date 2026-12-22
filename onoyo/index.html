@@ -14,16 +14,17 @@
 <title>Onoyo — Minoyo Games</title>
 </head>
 <body>
-<canvas id="game" tabindex="0" aria-label="Onoyo — игра в ASCII-графике"></canvas>
-<p id="fail" hidden>Для игры нужен браузер с поддержкой WebGL 2.</p>
+<canvas id="game" tabindex="0"></canvas>
+<p id="fail" hidden></p>
+<!-- слова этого окна — в js/text.js, раздел page -->
 <form id="net" hidden autocomplete="off">
-  <h1>Игра по сети</h1>
-  <label>Имя <input id="net-name" maxlength="16" placeholder="как тебя зовут"></label>
-  <button type="button" id="net-create">Создать комнату</button>
-  <label>Код друга <input id="net-code" maxlength="5" placeholder="AB3CD" autocapitalize="characters" spellcheck="false"></label>
-  <button type="submit" id="net-join">Войти по коду</button>
+  <h1 id="net-title"></h1>
+  <label><span id="net-name-label"></span> <input id="net-name" maxlength="16"></label>
+  <button type="button" id="net-create"></button>
+  <label><span id="net-code-label"></span> <input id="net-code" maxlength="5" autocapitalize="characters" spellcheck="false"></label>
+  <button type="submit" id="net-join"></button>
   <p id="net-text" role="status"></p>
-  <button type="button" id="net-back" class="quiet">Назад</button>
+  <button type="button" id="net-back" class="quiet"></button>
 </form>
 <script type="module" src="js/main.js"></script>
 </body>

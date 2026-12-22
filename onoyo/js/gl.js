@@ -30,7 +30,7 @@ in vec3 vW; in vec3 vN; in vec4 vC; in float vD; out vec4 o;
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir;
 uniform float uBoost; uniform vec2 uDepth; uniform vec4 uWorld; uniform vec3 uEye; uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN;
 uniform vec4 uHole; uniform vec2 uRes; uniform float uTime; uniform int uTheme; uniform vec2 uCalm; uniform vec3 uStones[14]; uniform int uStoneN;
-uniform sampler2D uLand; uniform float uSpan; uniform vec3 uGrass; uniform vec3 uBloom; uniform vec3 uTrail; uniform vec3 uDawn; uniform vec4 uFog;
+uniform sampler2D uLand; uniform float uSpan; uniform vec3 uGrass; uniform vec3 uBloom; uniform vec3 uTrail; uniform vec3 uDawn; uniform vec4 uFog; uniform float uMorn;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
@@ -47,16 +47,19 @@ vec3 land(vec2 p){
   }
   vec3 c;
   if (m.r > 0.) c = uTrail*(.22 + .2*n + .4*dots(p,2.3,.09) + .4*dots(p+4.,1.1,.05) + .85*ln(m.r-.06,px)*step(.38,h2(floor(p*1.5))));
+  else if (m.b > 0. && uTheme == 16) {   // циновки: полосы вразбежку и тёмная кайма
+    float j = floor(p.y/1.8), x = p.x + 1.8*mod(j,2.); c = vec3(.2,.19,.12)*(.8+.5*n) + vec3(.5,.46,.26)*rows(p.y,.3,px)*.25 + vec3(.16,.34,.24)*max(rows(p.y,1.8,px), rows(x,3.6,px))*1.6;
+  }
   else if (m.b > 0.) c = vec3(.05,.11,.12) + vec3(.34,.62,.3)*rows(p.x,1.15,px)*step(.4,fract(p.y*1.3+floor(p.x/1.15)*.5)) + vec3(.22,.4,.66)*dots(p,1.5,.16) + uTrail*ln(m.b-.15,px);
   else if (uTheme == 11 || uTheme == 12) {   // снег: волны от ветра и редкие искры
     float v = p.y + sin(p.x*.4)*.5 + ns(p*.22)*3.2, r = rows(v,1.5,px)*step(.5, ns(vec2(p.x*.32, floor(v/1.5)*3.7)));
     return uGrass*(.17 + .1*n + .62*r) + uBloom*(.07*smoothstep(.1,1.4,m.a) + .75*dots(p,1.5,.05+.05*smoothstep(0.,1.,m.a)) + .3*dots(p+9.,2.3,.05));
   }
-  else if (uTheme == 13) {   // мостовая: плиты вразбежку
+  else if (uTheme == 13 || uTheme == 14 || uTheme == 15) {   // мостовая: плиты вразбежку
     float j = floor(p.y/1.5), x = p.x + 1.1*mod(j,2.), t = h2(vec2(floor(x/2.2), j));
     c = uGrass*(.2 + .16*t + .08*n + .55*max(rows(p.y,1.5,px), rows(x,2.2,px))*step(.3, ns(p*.8)) + .5*dots(p,1.6,.07));
   }
-  else { float g = smoothstep(.42,.66,ns(p*.16+7.)*.65+n*.35), bl = step(.5,fract(p.x*1.7+floor(p.y*1.1)*.37+sin(uTime*1.3+p.x*.4+p.y*.2)*.12)); c = uGrass*(.13 + .18*g + g*bl*.3*step(.35,h2(floor(p*vec2(1.7,1.1)))) + .7*dots(p,2.4,.26*smoothstep(.22,.7,n)+.04) + .6*dots(p+5.,1.2,.07)); }
+  else { float g = smoothstep(.42,.66,ns(p*.16+7.)*.65+n*.35), bl = step(.5,fract(p.x*1.7+floor(p.y*1.1)*.37+sin(uTime*.35+p.x*.4+p.y*.2)*.12)); c = uGrass*(.13 + .18*g + g*bl*.3*step(.35,h2(floor(p*vec2(1.7,1.1)))) + .55*dots(p,2.4,.16*smoothstep(.3,.7,n)+.02) + .5*dots(p+5.,1.2,.05)); }
   return c + uBloom*(dots(p+3.,1.9,.42*smoothstep(0.,1.4,m.a)) + .1*smoothstep(.2,1.6,m.a))*step(m.r,0.);
 }
 vec3 ground(vec2 p){
@@ -96,13 +99,14 @@ void main(){
   vec3 light = vec3(.2,.22,.34) + vec3(.12,.12,.2)*(N.y*.5+.5) + vec3(.72,.8,1.05)*nl*sh;
   for (int i=0;i<uLN;i++){ vec3 L = uLP[i]-vW; float d2 = dot(L,L); if (d2 > 60.) continue;
     float at = 1./(1.+d2*.42); light += uLC[i]*at*(.35+.65*max(dot(N,L/sqrt(d2)),0.))*2.6; }
-  if (uTheme > 2) light += vec3(.2,.2,.24)*(flr ? 1. : .6);   // в тени видно, где тропа и трава
+  if (uTheme > 2) light += vec3(.2,.2,.24)*(flr ? 1. : .6) + uMorn*(vec3(.5,.42,.3)*(N.y*.4+.6) + vec3(.5,.36,.16)*max(dot(N,normalize(vec3(.8,.5,.2))),0.));   // утро: тёплый свет с востока   // в тени видно, где тропа и трава
   light += uBoost * (vec3(.42,.42,.5) + vec3(.7,.75,.9)*pow(1.-max(dot(N,normalize(uEye-vW)),0.),2.));   // бойцы заметнее фона
   vec3 c = mix(base*light, base*1.15, em);
   c = c/(1.+c*.25);
   float lum = dot(c,vec3(.35,.5,.15)); c = uWorld.a < 0. ? mix(c, uWorld.rgb*max(0.,1.-lum*3.2), -uWorld.a) : mix(c, uWorld.rgb*lum*(uTheme > 2 ? 2.1 : 1.6), uWorld.a*(uDawn.z > 0. ? smoothstep(uDawn.z-2., uDawn.z+1., length(vW.xz-uDawn.xy)) : 1.));   // a < 0 — негатив; от зажжённого фонаря расходится цвет
   if (uDawn.z > 0. && uDawn.z < 90.) { float w = length(vW.xz-uDawn.xy)-uDawn.z; c += vec3(1.,.72,.3)*exp(-w*w*.7)*(flr ? .55 : .8); }
   if (uFog.a > 0.) c = mix(c, uFog.rgb*(.55+.9*ns(vW.xz*.22+vec2(uTime*.16,uTime*.05)+vW.y*.4)), 1.-exp(-max(0.,vD-9.)*uFog.a));
+  if (flr) c *= uTheme > 2 ? .6 : .8;   // земля — фон: тише бойцов и построек
   o = vec4(pow(c, vec3(mix(.8,.6,uBoost))), clamp((vD-uDepth.x)/uDepth.y,0.,1.));
 }`;
 // Часть тела гнётся: у начала и конца (по местной оси y) вершины плавно переходят к соседним костям, подол идёт за бёдрами
@@ -173,7 +177,7 @@ const FS_TRI = HEAD + 'in vec4 vC; in float vD; out vec4 o; void main(){ o=vec4(
 const VS_FULL = HEAD + 'void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.); }';
 // Ячейка делится на 2×3 части; берём символ, чьи части по яркости ближе всего к картинке
 const FS_PICK = HEAD + `
-uniform sampler2D uScene; uniform sampler2D uShape; uniform ivec2 uCells; uniform int uN; uniform int uRamp[10]; uniform vec2 uEdge; uniform vec4 uFlash; out vec4 o;
+uniform sampler2D uScene; uniform sampler2D uShape; uniform sampler2D uPrev; uniform float uHold; uniform ivec2 uCells; uniform int uN; uniform int uRamp[10]; uniform vec2 uEdge; uniform vec4 uFlash; out vec4 o;
 void main(){
   vec2 c = floor(gl_FragCoord.xy); float l[6]; float d[6]; vec3 col[6]; float near = 9., top = 0., low = 9.; vec3 sum = vec3(0.); float ws = 0.;
   for (int i=0;i<6;i++){ vec2 q = (vec2(float(i%2),float(i/2))+.5)/vec2(2.,3.);
@@ -183,26 +187,32 @@ void main(){
   vec3 avg = sum/ws; avg = max(vec3(0.), mix(vec3(dot(avg,vec3(.3,.55,.15))), avg, 1.35)); float dens = pow(clamp(top*1.15,0.,1.),.8);
   vec3 a = vec3(0.), b = vec3(0.);
   for (int i=0;i<6;i++){ float v = pow(l[i]/max(top,.001),2.)*dens; if(i<3) a[i]=v; else b[i-3]=v; }
-  float best = 1e9; int id = 0;
+  // символ меняется, только когда новый подходит заметно лучше: иначе при движении камеры экран рябит
+  vec4 was = texelFetch(uPrev, ivec2(c), 0); int old = int(was.a*255.+.5), step0 = -1; for (int k=0;k<10;k++) if (uRamp[k] == old) step0 = k;
+  float best = 1e9, mine = 1e9; int id = 0;
   for (int g=0;g<uN;g++){ vec3 x = texelFetch(uShape,ivec2(0,g),0).rgb-a, y = texelFetch(uShape,ivec2(1,g),0).rgb-b;
-    float e = dot(x,x)+dot(y,y); if (e<best){best=e;id=g;} }
-  if (low > top*.72) id = uRamp[int(clamp(top*top*.6+top*.55,0.,.99)*10.)];
+    float e = dot(x,x)+dot(y,y); if (e<best){best=e;id=g;} if (g==old) mine=e; }
+  if (low > top*(step0 > 0 ? mix(.72,.58,uHold) : mix(.72,.8,uHold))) { float r = clamp(top*top*.6+top*.55,0.,.99)*10.; id = uRamp[int(r)]; if (step0 > 0 && abs(r-float(step0)-.5) < .5+.45*uHold) id = old; }
+  else if (old > 0 && mine < best + .16*uHold) id = old;
   float m = max(avg.r,max(avg.g,avg.b));
-  if (top < .085) id = 0;
-  o = vec4(avg/max(m,.02)*mix(.34,1.,pow(clamp(m,0.,1.),.6)), float(id)/255.);
+  if (top < (old > 0 ? .085 : .1)) id = 0;
+  vec3 ink = avg/max(m,.02)*mix(.2,1.,pow(clamp(m,0.,1.),.75)); if (id == old) ink = mix(ink, was.rgb, .5*uHold*(1.-smoothstep(.05,.25,length(ink-was.rgb))));   // тусклое остаётся тусклым
+  o = vec4(ink, float(id)/255.);
 }`;
 const FS_OUT = HEAD + `
-uniform sampler2D uGrid, uAtlas, uUA, uUB, uUI; uniform ivec2 uCell, uUCell, uUGrid; uniform vec2 uSize; out vec4 o;
+uniform sampler2D uGrid, uAtlas, uUA, uUB, uUI; uniform ivec2 uCell, uUCell, uUGrid; uniform vec2 uSize; uniform float uBright; out vec4 o;
+// Белое на чёрном режет глаз: самое светлое приглушаем и уводим в кремовый
+vec3 soft(vec3 c, float k){ c *= k; float m = max(c.r,max(c.g,c.b)), w = min(c.r,min(c.g,c.b)); if (m > .62) c *= (.62+(m-.62)*.6)/m; return c*mix(vec3(1.), vec3(1.,.955,.87), smoothstep(.35,.8,w)); }
 void main(){
   ivec2 p = ivec2(gl_FragCoord.xy), c = p/uCell; vec4 g = texelFetch(uGrid,c,0); int id = int(g.a*255.+.5);
   ivec2 q = p - c*uCell; q.y = uCell.y-1-q.y;
   float a = texelFetch(uAtlas, ivec2(id%16,id/16)*uCell+q, 0).a;
-  vec2 v = gl_FragCoord.xy/uSize-.5; vec3 col = mix(vec3(.012,.011,.022), g.rgb*(1.-dot(v,v)*.5), a);
+  vec2 v = gl_FragCoord.xy/uSize-.5; vec3 col = mix(vec3(.05,.056,.078)*min(1.,uBright+.1), soft(g.rgb*(1.-dot(v,v)*.5), uBright), a);
   ivec2 t = ivec2(p.x, int(uSize.y)-1-p.y), u = t/uUCell;
   if (u.x<uUGrid.x && u.y<uUGrid.y) { vec4 A = texelFetch(uUA,u,0); vec4 B = texelFetch(uUB,u,0);
     int k = int(A.r*255.+.5)+int(A.g*255.+.5)*256; ivec2 r = t-u*uUCell;
     float f = texelFetch(uUI, ivec2(k%16,k/16)*uUCell+r, 0).a;
-    col = mix(col, vec3(.02,.02,.045), A.b); col = mix(col, B.rgb, f); }
+    col = mix(col, vec3(.03,.034,.052), A.b); col = mix(col, soft(B.rgb, max(.65,uBright)), f); }
   o = vec4(col,1.);
 }`;
 
@@ -270,14 +280,14 @@ export function createRenderer(canvas) {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     return t;
   };
-  const T = { scene: texture(gl.LINEAR), grid: texture(gl.NEAREST), atlas: texture(gl.NEAREST), shape: texture(gl.NEAREST), ui: texture(gl.NEAREST), ua: texture(gl.NEAREST), ub: texture(gl.NEAREST), shadow: texture(gl.LINEAR), snap: texture(gl.LINEAR), land: texture(gl.LINEAR) };
+  const T = { scene: texture(gl.LINEAR), grid: texture(gl.NEAREST), grid2: texture(gl.NEAREST), atlas: texture(gl.NEAREST), shape: texture(gl.NEAREST), ui: texture(gl.NEAREST), ua: texture(gl.NEAREST), ub: texture(gl.NEAREST), shadow: texture(gl.LINEAR), snap: texture(gl.LINEAR), land: texture(gl.LINEAR) };
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   /** Карта земли места: n × n точек по четыре слоя. */
   const setLand = (map, n) => { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, T.land); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, map); };
   gl.bindTexture(gl.TEXTURE_2D, T.shadow);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW, SHADOW, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  const F = { scene: gl.createFramebuffer(), grid: gl.createFramebuffer(), shadow: gl.createFramebuffer() }, depth = gl.createRenderbuffer();
+  const F = { scene: gl.createFramebuffer(), grid: gl.createFramebuffer(), grid2: gl.createFramebuffer(), shadow: gl.createFramebuffer() }, depth = gl.createRenderbuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, F.shadow);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, T.shadow, 0);
   gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
@@ -329,6 +339,7 @@ export function createRenderer(canvas) {
     const t = texture(gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, v); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 2);
     gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t;
   }
+  let turn = 0, hold = 0;   // какая из двух сеток символов новая и есть ли что помнить
   const figs = [];   // что рисовать сетками в этом кадре: { mesh, m, sway, face, frame, rim, key, tint, line, shadow }
 
   const size = { w: 0, h: 0, cw: 8, ch: 14, cols: 0, rows: 0, uw: 10, uh: 18, uc: 0, ur: 0, dpr: 1 };
@@ -384,7 +395,7 @@ export function createRenderer(canvas) {
       gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       if (fb) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); }
     };
-    target(T.grid, s.cols, s.rows, F.grid); target(T.scene, s.cols * 4, s.rows * 6, F.scene);
+    target(T.grid, s.cols, s.rows, F.grid); target(T.grid2, s.cols, s.rows, F.grid2); hold = 0; target(T.scene, s.cols * 4, s.rows * 6, F.scene);
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, s.cols * 4, s.rows * 6);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     target(T.ua, s.uc, s.ur); target(T.ub, s.uc, s.ur);
@@ -440,7 +451,7 @@ export function createRenderer(canvas) {
     gl.uniform3fv(u.uEye, frame.eye); bind(0, T.shadow, u.uShadow);
     const near = frame.close ? [Math.max(0.1, frame.close - 1.2), 2.4] : [4, 46];   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform2f(u.uDepth, ...near); gl.uniform4fv(u.uWorld, frame.world || [0, 0, 0, 0]);
-    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); bind(7, T.land, u.uLand); gl.uniform3fv(u.uDawn, frame.dawn || [0, 0, 0]); gl.uniform4fv(u.uFog, frame.fog || [0, 0, 0, 0]); if (frame.land) { gl.uniform1f(u.uSpan, frame.land.span); gl.uniform3fv(u.uGrass, frame.land.grass); gl.uniform3fv(u.uBloom, frame.land.bloom); gl.uniform3fv(u.uTrail, frame.land.trail); } gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
+    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); bind(7, T.land, u.uLand); gl.uniform3fv(u.uDawn, frame.dawn || [0, 0, 0]); gl.uniform4fv(u.uFog, frame.fog || [0, 0, 0, 0]); gl.uniform1f(u.uMorn, frame.morn || 0); if (frame.land) { gl.uniform1f(u.uSpan, frame.land.span); gl.uniform3fv(u.uGrass, frame.land.grass); gl.uniform3fv(u.uBloom, frame.land.bloom); gl.uniform3fv(u.uTrail, frame.land.trail); } gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
     gl.uniform2fv(u.uCalm, frame.calm || (frame.land ? [1, 1.05] : [0.6, 0.55])); gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
 
     if (figs.length) {
@@ -472,17 +483,20 @@ export function createRenderer(canvas) {
       gl.disable(gl.BLEND);
     }
     gl.bindVertexArray(emptyVao);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, F.grid); gl.viewport(0, 0, s.cols, s.rows); gl.useProgram(P.pick.p);
+    turn = 1 - turn; const [now, was] = turn ? ['grid2', 'grid'] : ['grid', 'grid2'];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F[now]); gl.viewport(0, 0, s.cols, s.rows); gl.useProgram(P.pick.p); bind(2, T[was], P.pick.u.uPrev); gl.uniform1f(P.pick.u.uHold, hold); hold = 1;
     bind(0, T.scene, P.pick.u.uScene); bind(1, T.shape, P.pick.u.uShape);
     gl.uniform2i(P.pick.u.uCells, s.cols, s.rows); gl.uniform1i(P.pick.u.uN, SCENE_CHARS.length); gl.uniform1iv(P.pick.u.uRamp, RAMP); gl.uniform2f(P.pick.u.uEdge, ...(frame.close ? [0.03, 0.08] : [0.012, 0.03])); gl.uniform4fv(P.pick.u.uFlash, frame.flash); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); const o = P.out.u; gl.useProgram(P.out.p);
-    bind(0, T.grid, o.uGrid); bind(1, T.atlas, o.uAtlas); bind(4, T.ui, o.uUI);
+    bind(0, T[now], o.uGrid); gl.uniform1f(o.uBright, frame.bright ?? 1); bind(1, T.atlas, o.uAtlas); bind(4, T.ui, o.uUI);
     bind(2, T.ua, o.uUA); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.uc, s.ur, gl.RGBA, gl.UNSIGNED_BYTE, ua);
     bind(3, T.ub, o.uUB); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.uc, s.ur, gl.RGBA, gl.UNSIGNED_BYTE, ub);
     gl.uniform2i(o.uCell, s.cw, s.ch); gl.uniform2i(o.uUCell, s.uw, s.uh); gl.uniform2i(o.uUGrid, s.uc, s.ur); gl.uniform2f(o.uSize, s.w, s.h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  return { gl, size, ui, resize, render, still, live: live.batch, mesh, faceTexture, clothTexture, setLand, figs };
+  /** Подобранные символы и цвета последнего кадра — для проверок. */
+  const grid = () => { const d = new Uint8Array(size.cols * size.rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, turn ? F.grid2 : F.grid); gl.readPixels(0, 0, size.cols, size.rows, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return d; };
+  return { gl, size, ui, resize, render, grid, still, live: live.batch, mesh, faceTexture, clothTexture, setLand, figs };
 }

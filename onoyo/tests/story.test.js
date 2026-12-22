@@ -4,10 +4,14 @@ import assert from 'node:assert/strict';
 import { step, STEP, isPlayer, alive, set } from '../js/sim.js';
 import { newStory, joinStory, tale, leadOf, pal, saveOf, readSave, taskOf, mainOf, talkOf, seen, galeOf, covered } from '../js/story.js';
 import { PLACES, BACK, placeRoom } from '../js/places.js';
-import { QUESTS, ITEMS, PAGES, TALKS, MAIN, wordOf } from '../js/tale.js';
+import { QUESTS, ITEMS, PAGES, ACTS, TALKS, MAIN, wordOf } from '../js/tale.js';
 import { PLACES2 } from '../js/places2.js';
-import { QUESTS2, ITEMS2, ACTS2 } from '../js/tale2.js';
+import { PLACES3 } from '../js/places3.js';
 import { BOONS } from '../js/boons.js';
+
+// что появляется во второй и в третьей части
+const QUESTS2 = ['chains', 'name', 'wind', 'knots', 'curtain', 'nets', 'crew', 'goat', 'embers', 'masks', 'whose', 'script'], QUESTS3 = ['gates', 'city', 'castle', 'dawn', 'evening', 'cure', 'names'];
+const ITEMS2 = ['bill', 'pipe', 'catbell', 'mitten', 'cord', 'mask', 'tsuba'], ITEMS3 = ['dango', 'ladder', 'herb', 'potion', 'scrolls', 'dawn'];
 
 const idle = { mx: 0, mz: 0, aim: null, run: false, block: false };
 const run = (w, sec, inp = {}) => { const ev = []; for (let t = 0; t < sec; t += STEP) { step(w, [{ ...idle, ...inp }]); ev.push(...w.events); w.events.length = 0; } return ev; };
@@ -46,12 +50,12 @@ test('везде можно дойти: до жителей, находок, л�
     for (const [a, b, c, d] of P.threads || []) for (const s of [-1, 1]) { const l = Math.hypot(c - a, d - b), x = (a + c) / 2 + (d - b) / l * s * 1.6, z = (b + d) / 2 - (c - a) / l * s * 1.6; assert.ok(can(x, z, 1), `${id}: нить ${a},${b} можно перелететь`); }
     for (const m of P.marks) if (!(m.r < 0)) assert.ok(can(m.x, m.z, 1.8), `${id}: ${m.id}`);
     for (const c in P.camps) assert.ok(can(P.camps[c].x, P.camps[c].z, 1.8), `${id}: лагерь ${c}`);
-    if (PLACES2[id]) for (const c in P.camps) for (const e of P.exits) assert.ok(Math.hypot(door(e)[0] - P.camps[c].x, door(e)[1] - P.camps[c].z) > 11, `${id}: лагерь ${c} не держит выход в ${e.to}`);
+    if (PLACES2[id] || PLACES3[id]) for (const c in P.camps) for (const e of P.exits) assert.ok(Math.hypot(door(e)[0] - P.camps[c].x, door(e)[1] - P.camps[c].z) > 11, `${id}: лагерь ${c} не держит выход в ${e.to}`);
   }
 });
 
 test('разговоры целы: ответы ведут дальше, говорящие известны, всё умещается в шрифт', async () => {
-  const font = new Set((await import('node:fs')).readFileSync(new URL('../js/gl.js', import.meta.url), 'utf8').match(/const SCENE_CHARS = '(.*?)';\nconst UI_CHARS = SCENE_CHARS \+ '(.*?)'/s).slice(1).join(''));
+  const font = new Set((await import('node:fs')).readFileSync(new URL('../js/gl.js', import.meta.url), 'utf8').match(/const SCENE_CHARS = '(.*?)';\r?\nconst UI_CHARS = SCENE_CHARS \+ '(.*?)'/s).slice(1).join(''));
   const ok = (s, where) => { for (const c of s) assert.ok(font.has(c), `${where}: нет знака «${c}»`); };
   for (const id in TALKS) for (const l of TALKS[id]) { if (typeof l === 'function') continue; const q = Array.isArray(l) ? { who: l[0], text: l[1] } : l; ok(q.who + q.text, id); assert.ok(q.text.length <= 260, `${id}: реплика длинная`); for (const [t, to] of q.ask || []) { ok(t, id); assert.ok(to === null || TALKS[to], `${id} → ${to}`); } }
   for (const id in QUESTS) { ok(QUESTS[id].name + QUESTS[id].steps.join('') + QUESTS[id].mem, id); assert.ok(QUESTS[id].name.length <= 26, id); }
@@ -83,7 +87,7 @@ function whole(mercy) {
   run(w, 3); assert.equal(w.folk.some((f) => f.who === 'tomoe'), mercy); act(w, 'oilTemple'); act(w, 'lamp'); settle(w, 4); go(w, 'hollow'); go(w, 'plain'); assert.ok(!w.folk.some((f) => f.who === 'old')); act(w, 'broom'); assert.ok(S().f.part1);
   return w;
 }
-const one = Object.keys(QUESTS).filter((id) => !QUESTS2[id]), ones = Object.keys(PLACES).filter((id) => !PLACES2[id]);
+const one = Object.keys(QUESTS).filter((id) => !QUESTS2.includes(id) && !QUESTS3.includes(id)), ones = Object.keys(PLACES).filter((id) => !PLACES2[id] && !PLACES3[id]), two = Object.keys(QUESTS).filter((id) => !QUESTS3.includes(id)), twos = Object.keys(PLACES).filter((id) => !PLACES3[id]);
 for (const mercy of [true, false]) test(`первая часть проходится целиком: Томоэ ${mercy ? 'пощажена' : 'погибла'}`, () => {
   const w = whole(mercy), S = tale(w); for (const id of one) assert.equal(S.q(id), -1, `задание ${id}`); for (const id of ones) assert.ok(S.lit(id), `фонарь ${id}`); assert.equal(S.T.pages.length, 6); assert.equal(mainOf(S), 'chains', 'дальше — вторая часть'); assert.equal(S.T.mem.length, one.length);
   assert.ok(leadOf(w).boons.saya); assert.ok(!pal(w).boons.saya, 'ножны только у Яоми');
@@ -128,8 +132,37 @@ function second(w, mercy, knot) {
   assert.equal(w.folk.some((o) => o.who === 'ito'), mercy); go(w, 'estate'); go(w, 'theatre'); go(w, 'harbor'); assert.ok(w.folk.some((o) => o.who === 'kadzu'), 'Кадзу вернулся домой'); act(w, 'sen'); return w;
 }
 for (const [mercy, knot] of [[true, 1], [false, 3]]) test(`вторая часть проходится целиком: Ито ${mercy ? 'пощажена' : 'погибла'}`, () => {
-  const w = second(whole(mercy), mercy, knot), S = tale(w); for (const id in QUESTS) assert.equal(S.q(id), -1, `задание ${id}`); for (const id in PLACES) assert.ok(S.lit(id), `фонарь ${id}`); assert.equal(S.T.pages.length, 10); assert.equal(mainOf(S), null); assert.equal(S.T.mem.length, Object.keys(QUESTS).length); assert.ok(leadOf(w).boons.tsuba);
-  const n = {}; for (const id of S.T.boons) { n[id] = (n[id] || 0) + 1; assert.ok(n[id] <= BOONS[id].max, `дар ${id} выдан лишний раз`); } for (const id of Object.keys(ITEMS2)) assert.ok(['cord', 'tsuba'].includes(id) || !S.has(id), `${id} отдан`); assert.equal(Object.keys(ACTS2).length, 4);
+  const w = second(whole(mercy), mercy, knot), S = tale(w); for (const id of two) assert.equal(S.q(id), -1, `задание ${id}`); for (const id of twos) assert.ok(S.lit(id), `фонарь ${id}`); assert.equal(S.T.pages.length, 10); assert.equal(mainOf(S), 'gates', 'дальше — третья часть'); assert.equal(S.T.mem.length, two.length); assert.ok(leadOf(w).boons.tsuba);
+  const n = {}; for (const id of S.T.boons) { n[id] = (n[id] || 0) + 1; assert.ok(n[id] <= BOONS[id].max, `дар ${id} выдан лишний раз`); } for (const id of ITEMS2) assert.ok(['cord', 'tsuba'].includes(id) || !S.has(id), `${id} отдан`); assert.equal(ACTS.length, 4);
+});
+/** Третья часть с конца второй. mercy — живы ли Томоэ и Ито, а значит, кто поможет и какие развязки открыты. */
+function third(w, mercy) {
+  const S = () => tale(w); for (const to of ['pass', 'garden', 'hollow', 'temple']) { if (to === 'pass') for (const q of ['swamp', 'plain', 'village', 'garden']) go(w, q); else if (to !== 'garden') go(w, to); }
+  put(w, -23.4, -9); run(w, 0.2); assert.equal(w.scene, mercy ? 'gateAsk' : 'gateHeavy', 'ворота закрыты'); read(w);
+  if (mercy) act(w, 'tomoe'); else { act(w, 'gateBar'); assert.equal(w.ents.filter((e) => e.camp === 'noise').length, 3, 'на грохот пришли'); beat(w, 'noise'); }
+  assert.equal(S().q('gates'), -1); assert.ok(!w.folk.some((o) => o.who === 'tomoe'), 'Томоэ ушла к замку'); go(w, 'town'); settle(w, 1); assert.ok(S().heard('cityIn'));
+  put(w, -4, -29.4); run(w, 0.2); assert.equal(w.scene, 'bridgeShut'); read(w); act(w, 'seiji'); assert.equal(S().q('city'), 1); act(w, 'yasu'); act(w, 'mon'); assert.equal(S().q('city'), 1); act(w, 'riku'); assert.equal(S().q('city'), 2); act(w, 'seiji', [1]); assert.equal(S().q('city'), 2); act(w, 'seiji', [3]); assert.equal(S().q('city'), -1);
+  act(w, 'heizo'); act(w, 'tami'); act(w, 'riku'); assert.ok(S().has('ladder')); act(w, 'heizo'); assert.equal(S().q('evening'), 2); act(w, 'tami'); assert.equal(S().q('evening'), -1); act(w, 'gem'); act(w, 'bunta'); act(w, 'old'); beat(w, 'post'); act(w, 'lamp'); settle(w, 4); assert.ok(S().lit('town'));
+  // полынь растёт там, где уже была
+  go(w, 'temple'); go(w, 'hollow'); act(w, 'herbHollow'); go(w, 'garden'); act(w, 'herbGarden'); go(w, 'pass'); act(w, 'herbPass'); assert.equal(S().q('cure'), 1); go(w, 'garden'); go(w, 'hollow'); go(w, 'temple'); go(w, 'town'); act(w, 'gem'); assert.ok(S().has('potion') && !S().has('herb'));
+  go(w, 'castle'); settle(w, 1); const camps = [...new Set(w.ents.filter((e) => e.camp).map((e) => e.camp))].sort(); assert.deepEqual(camps, mercy ? ['inner', 'kuro', 'treasury'] : ['gatehouse', 'hall', 'inner', 'kuro', 'treasury'], 'кому помогли, тот помог'); for (const who of ['jiro', 'bosun', ...(mercy ? ['tomoe', 'ito'] : [])]) act(w, who); act(w, 'straw0');
+  // соловьиный пол: шагом молчит, бегом зовёт стражу
+  w.ents = w.ents.filter((e) => isPlayer(e) || e.camp === 'kuro'); put(w, 0, 10); const slow = run(w, 1.2, { mz: -1 }); assert.ok(!slow.some((e) => e.type === 'creak'), 'шагом пол молчит'); put(w, 0, 10); const fast = run(w, 1.2, { mz: -1, run: true }); assert.ok(fast.some((e) => e.type === 'creak'), 'на бегу поёт'); assert.equal(w.ents.filter((e) => e.camp === 'alarm').length, 2); beat(w, 'alarm');
+  act(w, 'chest'); assert.equal(S().q('names'), 1); act(w, 'oilCastle'); act(w, 'lamp'); settle(w, 4); assert.ok(S().lit('castle')); put(w, -30.4, -24); w.ents.forEach((e) => { if (!isPlayer(e)) e.sleep = true; }); w.arena = null;
+  w = newStory(6, readSave(saveOf(w))); put(w, 0, -15); run(w, 0.3); assert.equal(w.scene, 'kuroIn'); read(w); assert.ok(w.arena); beat(w, 'kuro'); run(w, 1.5); read(w, [mercy ? 1 : 2]); assert.ok(S().has('dawn') && !w.arena); assert.equal(S().f.kuro, mercy ? 'ask' : 'take'); assert.ok(leadOf(w).boons.dawn);
+  go(w, 'town'); act(w, 'bunta', [mercy ? 2 : 1]); assert.equal(S().q('names'), -1); go(w, 'castle'); go(w, 'rooms'); settle(w, 1); assert.equal(S().q('dawn'), 1); act(w, 'mats'); act(w, 'mats'); assert.equal(S().q('cure'), -1); act(w, 'bed'); act(w, 'winShut'); act(w, 'kuro'); assert.ok(!w.folk.some((o) => o.who === 'tomoe')); act(w, 'lamp'); settle(w, 4); assert.equal(S().q('dawn'), 2);
+  assert.equal(w.folk.some((o) => o.who === 'tomoe' || o.who === 'ito'), mercy); assert.equal(w.folk.filter((o) => o.who.startsWith('rest_')).length, 2, 'подруги у огня'); act(w, 'old'); return w;
+}
+for (const mercy of [true, false]) test(`третья часть проходится целиком, все развязки: ${mercy ? 'Томоэ и Ито живы' : 'Томоэ и Ито погибли'}`, () => {
+  const w = third(second(whole(mercy), mercy, mercy ? 1 : 3), mercy), S = tale(w), back = saveOf(w), ends = mercy ? ['four', 'keeper', 'night'] : ['keeper', 'night'];
+  act(w, 'sword', [ends.length + 1]); assert.equal(S.f.final, undefined, 'можно ещё подумать'); assert.equal(S.q('dawn'), 2);
+  for (const [i, end] of ends.entries()) {
+    const v = newStory(8, readSave(back)); act(v, 'sword', [i + 1]); const Q = tale(v); assert.equal(Q.f.final, end); for (const id in QUESTS) assert.equal(Q.q(id), -1, `${end}: задание ${id}`); for (const id in PLACES) assert.ok(Q.lit(id), `фонарь ${id}`); assert.equal(mainOf(Q), null); assert.equal(Q.T.mem.length, Object.keys(QUESTS).length);
+    for (const id of ITEMS3) assert.ok(id === 'dawn' || !Q.has(id), `${id} отдан`); const n = {}; for (const id of Q.T.boons) { n[id] = (n[id] || 0) + 1; assert.ok(n[id] <= BOONS[id].max, `дар ${id} выдан лишний раз`); }
+    assert.equal(v.folk.some((o) => o.who === 'shizu'), end !== 'night', 'Сидзуку встаёт, если настало утро'); for (const o of [...v.folk]) act(v, o.who); act(v, end === 'night' ? 'winNight' : 'winOpen');
+    go(v, 'castle'); assert.ok(v.folk.every((o) => o.who.startsWith('rest_')), 'помощники вернулись домой'); go(v, 'town'); for (const o of [...v.folk]) act(v, o.who); for (const to of ['temple', 'hollow', 'plain']) go(v, to); assert.ok(v.folk.some((o) => o.who === 'jiro')); const g = v.folk.find((o) => o.who === 'goro'); assert.equal(talkOf(v, g), end + '_goro'); act(v, 'goro'); assert.equal(talkOf(v, g), 'goro3', 'потом говорит как обычно');
+  }
+  act(w, 'sword', [1]); assert.equal(S.f.final, ends[0]); act(w, 'sword', [ends.length]); assert.equal(S.f.final, 'night', 'последнюю страницу можно переписать');
 });
 test('ветер перевала: на открытом месте сносит, за камнем — нет', () => {
   const w = newStory(3); read(w); w.tale.f.part1 = 1; w.tale.q.wind = 0; w.tale.q.ash = -1; w.tale.place = 'garden'; const T = JSON.parse(saveOf(w)), v = newStory(3, T); go(v, 'pass'); v.ents = v.ents.filter(isPlayer); v.live = {};

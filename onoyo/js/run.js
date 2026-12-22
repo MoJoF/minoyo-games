@@ -1,31 +1,18 @@
 // Забег: три главы по четыре комнаты, сцены между ними. Только данные — ход забега ведёт sim.js.
+import { TEXT } from './text.js';
+
 export const ROOMS = 4;   // в главе: бой, бой, элита, босс
 export const CHAPTERS = [
-  { name: 'Двор старого храма', theme: 'yard', boss: 'tomoe', pool: ['swordsman', 'swordsman', 'archer'], elite: 'swordsman' },
-  { name: 'Бамбуковая роща', theme: 'grove', boss: 'ito', pool: ['swordsman', 'archer', 'assassin', 'assassin'], elite: 'assassin', guest: 'oni' },
-  { name: 'Чёрный замок', theme: 'castle', boss: 'shogun', pool: ['swordsman', 'archer', 'assassin', 'ronin', 'ronin'], elite: 'ronin', guest: 'kitsune' },
+  { theme: 'yard', boss: 'tomoe', pool: ['swordsman', 'swordsman', 'archer'], elite: 'swordsman' },
+  { theme: 'grove', boss: 'ito', pool: ['swordsman', 'archer', 'assassin', 'assassin'], elite: 'assassin', guest: 'oni' },
+  { theme: 'castle', boss: 'shogun', pool: ['swordsman', 'archer', 'assassin', 'ronin', 'ronin'], elite: 'ronin', guest: 'kitsune' },
 ];
+for (const c of CHAPTERS) c.name = TEXT.run.chapters[c.theme];
 export const LAST = CHAPTERS.length * ROOMS;
 /** Что за комната на глубине depth (с единицы). */
 export const placeOf = (depth) => { const c = Math.min(CHAPTERS.length - 1, Math.floor((depth - 1) / ROOMS)), n = (depth - 1) % ROOMS; return { chapter: CHAPTERS[c], c, n, kind: n === ROOMS - 1 ? 'boss' : n === ROOMS - 2 ? 'elite' : 'fight' }; };
 
-// Реплики: [кто, что]. 'hero' — играющая героиня, у каждой свои слова.
-export const SCENES = {
-  start: [
-    ['', 'Сёгун Куроно, первый меч страны, запечатал рассвет. Третий месяц над городом Оноё стоит ночь.'],
-    ['', 'Дорога к замку одна: через старый храм и бамбуковую рощу.'],
-    ['hero', { yaomi: 'Мой клинок назван в честь рассвета. Пойду и верну его.', luna: 'Луна устала светить одна. Пора её сменить.', aurora: 'На севере ночь длится полгода. Я знаю, как её переждать, и знаю, как закончить.', reya: 'Темнота — мой дом. Но хозяин здесь не он.' }],
-  ],
-  tomoe0: [['Томоэ', 'Ворота храма закрыты до рассвета. А рассвета не будет: так велел сёгун.'], ['hero', { yaomi: 'Я как раз за ним. Отойди.', luna: 'Ты стережёшь ворота, за которыми никого нет.', aurora: 'Славное древко. Посмотрим, чьё длиннее.', reya: 'Я могла бы пройти мимо. Но ты бы пошла следом.' }]],
-  tomoe1: [['Томоэ', 'Проходи… Сто ночей я держала эти ворота и не спросила зачем. В роще берегись звона: Ито не ходит, она ждёт.']],
-  ito0: [['Ито', 'Слышишь звон? Это моя цепь. Раз слышишь, значит, она уже достаёт.'], ['hero', { yaomi: 'Цепь рвётся там, где её режут.', luna: 'Мой болт длиннее твоей цепи.', aurora: 'Тяни. Посмотрим, кто к кому придёт.', reya: 'Крюк против цепи. Честно.' }]],
-  ito1: [['Ито', 'Всё, отпускаю… Куроно хранит рассвет в ножнах. Пока меч не обнажён до конца, он прячет свет.'], ['', 'Звон в роще стих. Впереди остался только замок.']],
-  shogun0: [['Куроно', 'Я остановил утро, чтобы мой город не состарился ни на день. Ты хочешь отнять у него вечность.'], ['hero', { yaomi: 'Город без утра не вечен. Он просто не живёт.', luna: 'Они не стареют, потому что не просыпаются.', aurora: 'Лёд тоже хранит. Но под ним никто не дышит.', reya: 'Вечная ночь и ни одного сна. Плохая сделка.' }], ['Куроно', 'Тогда заставь меня обнажить меч.']],
-  end: [
-    ['Куроно', 'Свет… Я забыл, какой он тёплый.'],
-    ['', 'Меч покинул ножны, и над крышами Оноё впервые за сто дней поднялось солнце.'],
-    ['hero', { yaomi: 'Доброе утро.', luna: 'Теперь можно и поспать.', aurora: 'Оттепель. Наконец-то.', reya: 'Слишком ярко. Пойду поищу тень.' }],
-  ],
-};
+/** Реплики: [кто, что]. 'hero' — играющая героиня, у каждой свои слова. */
+export const SCENES = TEXT.run.scenes;
 /** Реплика i сцены id для героини kind: { who, text } или null, если сцена кончилась. */
 export function lineOf(id, i, kind) { const l = SCENES[id]?.[i]; return l ? { who: l[0], text: typeof l[1] === 'string' ? l[1] : l[1][kind] } : null; }

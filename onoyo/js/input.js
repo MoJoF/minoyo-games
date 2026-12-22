@@ -1,12 +1,14 @@
 // Ввод: клавиатура, мышь, касания и геймпад сводятся к одному набору команд.
+import { TEXT } from './text.js';
+
 const PRESS = { KeyJ: 'atk', Space: 'dodge', KeyF: 'skill', KeyR: 'ult', Enter: 'use', KeyE: 'use', KeyC: 'swap', KeyH: 'heal' };
 // стик и крестовина в меню: влево и вправо
 const PADS = { 2: 'atk', 0: 'dodge', 1: 'skill', 3: 'ult', 7: 'swap', 12: 'heal' };   // X, A, B, Y, RT, крестовина вверх
 
 /** Кнопки на экране: центр и радиус в пикселях страницы, отсчёт от правого нижнего угла. */
 const BUTTONS = [
-  { id: 'atk', label: 'УДАР', dx: 72, dy: 84, r: 45 }, { id: 'dodge', label: 'РЫВОК', dx: 168, dy: 62, r: 34 },
-  { id: 'block', label: 'БЛОК', dx: 60, dy: 184, r: 34 }, { id: 'skill', label: 'ПРИЁМ', dx: 152, dy: 148, r: 34 }, { id: 'ult', label: 'УЛЬТА', dx: 138, dy: 232, r: 34 },
+  { id: 'atk', dx: 72, dy: 84, r: 45 }, { id: 'dodge', dx: 168, dy: 62, r: 34 },
+  { id: 'block', dx: 60, dy: 184, r: 34 }, { id: 'skill', dx: 152, dy: 148, r: 34 }, { id: 'ult', dx: 138, dy: 232, r: 34 },
 ];
 /** story — мы в истории: справа вверху ещё карта; swap — рядом есть напарница. */
 export function touchLayout(W, H, { story = false, swap = false } = {}) {
@@ -14,7 +16,7 @@ export function touchLayout(W, H, { story = false, swap = false } = {}) {
   const t = inset('--st'), r = inset('--sr'), b = inset('--sb'), l = inset('--sl');
   return {
     top: t, left: l, right: r, stick: { x: l + 92, y: H - b - 104, r: 52 },
-    buttons: [...BUTTONS.map((k) => ({ ...k, x: W - r - k.dx, y: H - b - k.dy })), { id: 'pause', label: 'II', x: W - r - 32, y: t + 30, r: 24 }, ...(story ? [{ id: 'book', label: 'КАРТА', x: W - r - 98, y: t + 30, r: 27 }, { id: 'heal', label: 'РИС', x: l + 60, y: H - b - 208, r: 29 }] : []), ...(swap ? [{ id: 'swap', label: 'СМЕНА', x: W - r - 218, y: H - b - 210, r: 29 }] : [])],
+    buttons: [...BUTTONS.map((k) => ({ ...k, x: W - r - k.dx, y: H - b - k.dy })), { id: 'pause', x: W - r - 32, y: t + 30, r: 24 }, ...(story ? [{ id: 'book', x: W - r - 98, y: t + 30, r: 27 }, { id: 'heal', x: l + 60, y: H - b - 208, r: 29 }] : []), ...(swap ? [{ id: 'swap', x: W - r - 218, y: H - b - 210, r: 29 }] : [])].map((k) => ({ ...k, label: TEXT.touch[k.id] })),
   };
 }
 

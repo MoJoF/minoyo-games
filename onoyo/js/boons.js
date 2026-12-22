@@ -1,41 +1,47 @@
 // Бонусы забега и награды истории (story — только там). max — сколько раз можно взять; rare — выпадает только за элиту и боссов; hero — только этой героине.
 // tale — как дар звучит в истории: там вместо здоровья жизни (e.pips).
 // Числовые бонусы меняют e.m (см. fresh), остальные проверяются в бою по числу взятых: has(e, 'mirror').
+import { TEXT } from './text.js';
+
 export const BOONS = {
-  blade: { name: 'Острый клинок', text: '+15% урона', max: 4, on: (m) => { m.dmg += 0.15; } },
-  heart: { name: 'Сердце быка', text: '+25 к здоровью и лечение', max: 4, on: (m, e) => { if (e.pips) { e.maxHp++; e.hp = Math.min(e.maxHp, e.hp + 2); } else { e.maxHp += 25; e.hp = Math.min(e.maxHp, e.hp + 45); } }, tale: 'ещё одна жизнь' },
-  wind: { name: 'Лёгкий шаг', text: 'бег и шаг быстрее на 10%', max: 2, on: (m) => { m.speed += 0.1; } },
-  leech: { name: 'Жажда', text: 'каждая победа лечит 4', max: 3, on: (m) => { m.leech += 4; }, tale: 'каждая восьмая победа возвращает жизнь' },
-  crit: { name: 'Глаз сокола', text: '12% ударов — двойной урон', max: 3, on: (m) => { m.crit += 0.12; } },
-  stone: { name: 'Каменная кожа', text: 'урон по тебе меньше на 12%', max: 3, on: (m) => { m.take *= 0.88; }, tale: 'каждый восьмой удар не отнимает жизнь' },
-  spirit: { name: 'Покой', text: 'ульта копится на 30% быстрее', max: 2, on: (m) => { m.ult += 0.3; } },
-  haste: { name: 'Ловкие руки', text: 'приём готов на 20% быстрее', max: 3, on: (m) => { m.cd *= 0.8; } },
-  hunter: { name: 'Охотник', text: '+25% урона элите и боссам', max: 2, on: (m) => { m.hunt += 0.25; } },
-  echo: { name: 'Тень шага', text: 'первый удар после уворота сильнее на 60%', max: 1 },
-  thorn: { name: 'Шипы', text: 'удар в блок ранит нападающего', max: 1 },
-  fury: { name: 'Ярость', text: 'ниже трети здоровья урон +40%', max: 1, tale: 'на последней жизни урон +40%' },
-  spark: { name: 'Искра', text: 'каждый четвёртый удар бьёт молнией двоих рядом', max: 2 },
-  mirror: { name: 'Зеркало', text: 'парирование разит всех вокруг', max: 1, rare: true },
-  phoenix: { name: 'Феникс', text: 'один раз за забег спасает от гибели', max: 1, rare: true, tale: 'спасает от гибели, сила возвращается у фонаря' },
-  storm: { name: 'Гнев неба', text: '+30% урона, но урон по тебе +10%', max: 2, rare: true, on: (m) => { m.dmg += 0.3; m.take *= 1.1; }, tale: '+30% урона, но иногда удар отнимает две жизни' },
-  calm: { name: 'Полная луна', text: 'каждая комната начинается с 40% ульты', max: 1, rare: true, tale: 'в каждом новом месте ульта готова на 40%' },
+  blade: { max: 4, on: (m) => { m.dmg += 0.15; } },
+  heart: { max: 4, on: (m, e) => { if (e.pips) { e.maxHp++; e.hp = Math.min(e.maxHp, e.hp + 2); } else { e.maxHp += 25; e.hp = Math.min(e.maxHp, e.hp + 45); } } },
+  wind: { max: 2, on: (m) => { m.speed += 0.1; } },
+  leech: { max: 3, on: (m) => { m.leech += 4; } },
+  crit: { max: 3, on: (m) => { m.crit += 0.12; } },
+  stone: { max: 3, on: (m) => { m.take *= 0.88; } },
+  spirit: { max: 2, on: (m) => { m.ult += 0.3; } },
+  haste: { max: 3, on: (m) => { m.cd *= 0.8; } },
+  hunter: { max: 2, on: (m) => { m.hunt += 0.25; } },
+  echo: { max: 1 },
+  thorn: { max: 1 },
+  fury: { max: 1 },
+  spark: { max: 2 },
+  mirror: { max: 1, rare: true },
+  phoenix: { max: 1, rare: true },
+  storm: { max: 2, rare: true, on: (m) => { m.dmg += 0.3; m.take *= 1.1; } },
+  calm: { max: 1, rare: true },
 
-  saya: { hero: 'yaomi', story: true, name: 'Ножны «Рассвета»', text: 'иайдо сильнее на треть и пускает волну света', max: 1 },
-  tsuba: { hero: 'yaomi', story: true, name: 'Гарда «Рассвета»', text: 'отбитый вовремя удар сразу возвращает иайдо и пускает волну света', max: 1 },
+  saya: { hero: 'yaomi', story: true, max: 1 },
+  tsuba: { hero: 'yaomi', story: true, max: 1 },
 
-  iai2: { hero: 'yaomi', name: 'Второй вдох', text: 'победа рывком иайдо сразу возвращает его', max: 1 },
-  petal: { hero: 'yaomi', name: 'Летящий лепесток', text: 'третий удар серии пускает режущую волну', max: 1 },
-  edge: { hero: 'yaomi', name: 'Последний рассвет', text: 'добивание открытых врагов намного сильнее', max: 2, on: (m) => { m.fin += 0.8; } },
-  pierce: { hero: 'luna', name: 'Лунная игла', text: 'болты пробивают врагов насквозь', max: 1 },
-  fan: { hero: 'luna', name: 'Веер звёзд', text: 'в залпе на два болта больше', max: 2 },
-  cluster: { hero: 'luna', name: 'Полный колчан', text: 'взрыв шире на 40% и сильнее на 30%', max: 1 },
-  reach: { hero: 'aurora', name: 'Длинное древко', text: 'копьё достаёт на 20% дальше', max: 2, on: (m) => { m.reach += 0.2; } },
-  quake: { hero: 'aurora', name: 'Раскол льда', text: 'прыжок открывает врагов для добивания', max: 1 },
-  guard: { hero: 'aurora', name: 'Северная стена', text: 'блок не пропускает урон и копит ульту', max: 1 },
-  twin: { hero: 'reya', name: 'Двойной трос', text: 'добивание сразу возвращает крюк', max: 1 },
-  shade: { hero: 'reya', name: 'Лезвие тени', text: 'уворот ранит всех, кто рядом', max: 1 },
-  venom: { hero: 'reya', name: 'Яд дракона', text: 'удары отравляют на 4 секунды', max: 2 },
+  dawn: { hero: 'yaomi', story: true, max: 1, on: (m) => { m.dmg += 0.2; m.ult += 0.5; } },
+
+  iai2: { hero: 'yaomi', max: 1 },
+  petal: { hero: 'yaomi', max: 1 },
+  edge: { hero: 'yaomi', max: 2, on: (m) => { m.fin += 0.8; } },
+  pierce: { hero: 'luna', max: 1 },
+  fan: { hero: 'luna', max: 2 },
+  cluster: { hero: 'luna', max: 1 },
+  reach: { hero: 'aurora', max: 2, on: (m) => { m.reach += 0.2; } },
+  quake: { hero: 'aurora', max: 1 },
+  guard: { hero: 'aurora', max: 1 },
+  twin: { hero: 'reya', max: 1 },
+  shade: { hero: 'reya', max: 1 },
+  venom: { hero: 'reya', max: 2 },
 };
+// Имена и описания — из text.js
+for (const id in BOONS) Object.assign(BOONS[id], TEXT.boons[id]);
 export const freshMods = () => ({ dmg: 1, take: 1, speed: 1, cd: 1, ult: 1, crit: 0, leech: 0, hunt: 0, fin: 0, reach: 1 });
 export const has = (e, id) => (e.boons && e.boons[id]) || 0;
 

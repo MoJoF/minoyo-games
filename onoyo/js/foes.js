@@ -1,23 +1,25 @@
 // Враги и боссы: числа и повадки. Урон, снаряды и опасные зоны — в sim.js.
 import { angDiff, clamp, lerpAng, rand } from './math.js';
+import { TEXT } from './text.js';
 import { STEP, alive, damp, dirTo, dist, edges, emit, foesOf, inside, isPlayer, makeEnt, set, shoot, steer, strike, zone } from './sim.js';
 
 // Мечник: замах, удар, восстановление
 export const FOE = { wind: 0.62, wind2: 0.34, strike: 0.16, rest: 0.75, reach: 2.15, arc: 0.85, dmg: 13 };
 // heft — насколько отлетает от ударов, chain — сколько ударов в серии сверх первого, cost — цена в волне
 export const FOES = {
-  swordsman: { ...FOE, name: 'мечник', hp: 50, heft: 1, chain: 1, again: 0.4, speed: 4.4, keep: 3.7, cost: 1 },
-  archer: { name: 'лучник', hp: 36, heft: 1.1, wind: 0.95, rest: 0.7, dmg: 12, speed: 4.2, keep: 8, cost: 1.4 },
-  assassin: { name: 'ассасин', hp: 40, heft: 1.2, wind: 0.36, wind2: 0.22, strike: 0.13, rest: 0.55, reach: 1.75, arc: 1, dmg: 9, chain: 1, again: 0.8, speed: 7, keep: 4.6, cost: 1.6 },
-  ronin: { name: 'ронин', hp: 105, heft: 0.45, heavy: true, guard: true, wind: 0.78, wind2: 0.42, strike: 0.18, rest: 1.05, reach: 2.7, arc: 0.95, dmg: 18, chain: 2, again: 0.7, speed: 3.6, keep: 3.4, cost: 2.6 },
+  swordsman: { ...FOE, hp: 50, heft: 1, chain: 1, again: 0.4, speed: 4.4, keep: 3.7, cost: 1 },
+  archer: { hp: 36, heft: 1.1, wind: 0.95, rest: 0.7, dmg: 12, speed: 4.2, keep: 8, cost: 1.4 },
+  assassin: { hp: 40, heft: 1.2, wind: 0.36, wind2: 0.22, strike: 0.13, rest: 0.55, reach: 1.75, arc: 1, dmg: 9, chain: 1, again: 0.8, speed: 7, keep: 4.6, cost: 1.6 },
+  ronin: { hp: 105, heft: 0.45, heavy: true, guard: true, wind: 0.78, wind2: 0.42, strike: 0.18, rest: 1.05, reach: 2.7, arc: 0.95, dmg: 18, chain: 2, again: 0.7, speed: 3.6, keep: 3.4, cost: 2.6 },
   // боссы: poise — сколько парирований откроют, rage — при какой доле здоровья начинается новая фаза
-  tomoe: { name: 'ТОМОЭ, СТРАЖ ВОРОТ', boss: true, hp: 1300, heft: 0, r: 0.5, scale: 1.18, speed: 3.9, keep: 3.7, poise: 3, rage: [0.5], help: 'swordsman' },
-  ito: { name: 'ИТО, ХОЗЯЙКА ЦЕПЕЙ', boss: true, hp: 1450, heft: 0, r: 0.46, scale: 1.12, speed: 5, keep: 5, poise: 3, rage: [0.5], help: 'assassin' },
-  shogun: { name: 'КУРОНО, МАСТЕР МЕЧА', boss: true, hp: 2300, heft: 0, r: 0.6, scale: 1.3, speed: 4, keep: 3.2, poise: 5, rage: [0.65, 0.3], help: 'ronin' },
+  tomoe: { boss: true, hp: 1300, heft: 0, r: 0.5, scale: 1.18, speed: 3.9, keep: 3.7, poise: 3, rage: [0.5], help: 'swordsman' },
+  ito: { boss: true, hp: 1450, heft: 0, r: 0.46, scale: 1.12, speed: 5, keep: 5, poise: 3, rage: [0.5], help: 'assassin' },
+  shogun: { boss: true, hp: 2300, heft: 0, r: 0.6, scale: 1.3, speed: 4, keep: 3.2, poise: 5, rage: [0.65, 0.3], help: 'ronin' },
   // редкие гости: могут встретиться вместо обычной элиты
-  oni: { name: 'АКАГИ, КРАСНЫЙ ОНИ', boss: true, poise: 3, rage: [0.5], help: 'swordsman', hp: 1300, heft: 0, r: 0.85, scale: 1.7, speed: 3.1, keep: 2.6 },
-  kitsune: { name: 'СИРАНУИ, ХОЗЯЙКА ОГНЕЙ', boss: true, poise: 3, rage: [0.5], help: 'archer', hp: 1500, heft: 0, r: 0.5, scale: 1.12, speed: 4.4, keep: 7 },
+  oni: { boss: true, poise: 3, rage: [0.5], help: 'swordsman', hp: 1300, heft: 0, r: 0.85, scale: 1.7, speed: 3.1, keep: 2.6 },
+  kitsune: { boss: true, poise: 3, rage: [0.5], help: 'archer', hp: 1500, heft: 0, r: 0.5, scale: 1.12, speed: 4.4, keep: 7 },
 };
+for (const id in FOES) FOES[id].name = TEXT.foes[id];
 
 /** Ставит врага поодаль от героинь. k — множитель здоровья. */
 export function spawnFoe(w, kind, k = 1, elite = false, at = null) {
