@@ -60,7 +60,7 @@
   <a href="/supermarket/">Supermarket Paradise</a>
   <a href="/arkanoid/">Арканоид</a>
   <a href="/monopoly/">Монополия</a>
-  <a href="/onoyo/">Onoyo (в разработке)</a>
+  <a href="/onoyo/">Onoyo</a>
 </noscript>
 <script>
 'use strict';
@@ -106,9 +106,9 @@ const GAMES = [
     accent: '#6fe3a1', shell: ['#2e9e4f', '#6fe3a1', '#186a35'],
   },
   {
-    id: 'onoyo', url: '/onoyo/', name: 'Onoyo', label: ['ONOYO'], wip: true, // wip — игра ещё в разработке
+    id: 'onoyo', url: '/onoyo/', name: 'Onoyo', label: ['ONOYO'],
     tag: 'ASCII-рогалик',
-    desc: 'Четыре героини, катаны и ночной город из символов. Уже можно играть, но многое ещё появится.',
+    desc: 'Четыре героини, катаны и ночной город из символов. История с тремя развязками и бои с друзьями.',
     accent: '#ff8fa8', shell: ['#8e1f3c', '#d04a68', '#570f24'],
   },
 ];
@@ -613,7 +613,7 @@ function drawInfo() {
 }
 
 /* ---------- пиксельные фигуры ---------- */
-// жёлтая табличка «в разработке» с полосатой кромкой
+// жёлтая табличка «в разработке» с полосатой кромкой: появится у игры, если в списке дописать ей wip: true
 function wipTape(x, y, w, h) {
   R(x, y, w, h, '#ffd166');
   for (let i = 0; i < w; i += 6) { const n = Math.min(3, w - i); R(x + i, y, n, 1, '#140a26'); R(x + i, y + h - 1, n, 1, '#140a26'); }

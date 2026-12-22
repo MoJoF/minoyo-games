@@ -308,7 +308,7 @@ const PRECACHE = [
   '/monopoly/icons/icon-512.png',
   '/monopoly/icons/icon-maskable-512.png',
 
-  // Onoyo (в разработке)
+  // Onoyo
   '/onoyo/',
   '/onoyo/index.html',
   '/onoyo/css/style.css',
