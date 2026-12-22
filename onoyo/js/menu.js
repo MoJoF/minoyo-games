@@ -1,4 +1,5 @@
 // Экраны поверх боя: меню, общий стол на одном экране, комната по сети, бонусы, разговоры, итоги.
+import { FEATS, gained } from './feats.js';
 import { HEROES, HERO_IDS } from './heroes.js';
 import { BOONS, has } from './boons.js';
 import { LAST, SCENES, lineOf } from './run.js';
@@ -37,7 +38,7 @@ export function menuPage(g) {
     case 'party': { const N = X.party, w = g.world; return { title: N.title, head: [N.head, ''], rows: [...w.tale.party.filter((k) => k !== 'yaomi').map((k) => { const e = w.ents.find((q) => q.kind === k && q.player !== undefined), own = e && !e.friend && e.player !== w.lead; return ['With:' + k, '', (own ? N.plays : e ? N.walks : N.waits)(HEROES[k].name), e ? HEROES[k].color : DIM]; }), back] }; }
     case 'keys': return { title: X.keys.title, head: keysOf(devices(g), brand(g)), rows: [...(g.mode === 'menu' ? [['Learn', '', X.fight.learn]] : []), back] };
     case 'first': return { title: X.first.title, head: [X.first.head, ''], rows: list(X.first, [['Learn', 'learn'], ['Straight', 'straight']]) };
-    default: { const N = X.main; return { title: N.title, head: [''], rows: [['story', '', N.story, null, T ? N.storyGo(PLACES[T.place].name) : N.storyNote], ['fight', '', N.fight, null, N.fightNote], ['friends', '', N.friends, null, N.friendsNote], ['settings', '', N.settings, null, N.settingsNote], ['Backspace', '', N.exit, DIM]] }; }
+    default: { const N = X.main; return { title: N.title, head: [''], rows: [['story', '', N.story, null, T ? N.storyGo(PLACES[T.place].name) : N.storyNote], ['fight', '', N.fight, null, N.fightNote], ['friends', '', N.friends, null, N.friendsNote], ['feats', '', N.feats, null, N.featsNote(gained(g.feats), Object.keys(FEATS).length)], ['settings', '', N.settings, null, N.settingsNote], ['Backspace', '', N.exit, DIM]] }; }
   }
 }
 /** Управление: строки «что — чем». Для двух устройств сразу — тремя столбцами. */

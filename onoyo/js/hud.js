@@ -1,4 +1,5 @@
 // Интерфейс символами: полосы, метки над врагами, меню, заголовок.
+import { drawMedal, drawMedals } from './medals.js';
 import { HEROES, HERO_IDS } from './heroes.js';
 import { drawTitle } from './title.js';
 import { clamp } from './math.js';
@@ -30,8 +31,11 @@ const HUD = TEXT.hud, PAUSE = TEXT.pause, BACK = 0.92, SNORE = [150, 180, 240]; 
 const EJECT = window.self !== window.top ? 38 : 0;   // в консоли на главной слева вверху кнопка «извлечь картридж»
 
 export function drawHud(R, g) {
+  const { ui, size } = R, W = size.uc, H = size.ur, ux = size.uw / size.dpr, uy = size.uh / size.dpr; ui.clear(); g.taps = []; drawAll(R, g); if (!g.feat) return;
+  drawMedal({ ui, g, W, H, ux, uy }, g.touch && g.mode === 'play' && !g.cine && g.world.phase !== 'story' ? touchLayout(W * ux, size.h / size.dpr, {}) : null);   // поверх всего
+}
+function drawAll(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, w = g.world;
-  ui.clear(); g.taps = [];
   const ux = size.uw / size.dpr, uy = size.uh / size.dpr;   // размер знака в пикселях страницы
   const T = g.touch ? touchLayout(W * ux, size.h / size.dpr, { story: w.mode === 'story', swap: !!(w.mode === 'story' && pal(w) && g.me === w.lead), rice: w.mode === 'story' || !!w.school }) : null, tour = w.mode === 'story';
   const X0 = 1 + Math.ceil(((T ? T.left : 0) + EJECT) / ux), Y0 = 1 + (T ? Math.ceil(T.top / uy) : 0), narrow = W < 62;
@@ -51,7 +55,7 @@ export function drawHud(R, g) {
     return;
   }
   if (g.mode === 'menu') {
-    const bw = Math.min(W - 4, 88), y = H < 44 ? -1 : 2 + drawTitle(ui, Math.floor((W - bw) / 2), 1, bw, 9), M = menuPage(g);
+    const bw = Math.min(W - 4, 88), y = H < 44 ? -1 : 2 + drawTitle(ui, Math.floor((W - bw) / 2), 1, bw, 9), M = g.page !== 'feats' && menuPage(g); if (!M) { drawMedals(C); return; }
     drawList(C, M.title, M.rows, M.head, y); return;
   }
   if (g.mode === 'book') { drawBook(C); return; }

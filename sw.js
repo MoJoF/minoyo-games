@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v18';
+const VERSION = 'minoyo-v19';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -319,6 +319,7 @@ const PRECACHE = [
   '/onoyo/js/cast.js',
   '/onoyo/js/cine.js',
   '/onoyo/js/coop.js',
+  '/onoyo/js/feats.js',
   '/onoyo/js/foes.js',
   '/onoyo/js/gl.js',
   '/onoyo/js/ground.js',
@@ -333,6 +334,7 @@ const PRECACHE = [
   '/onoyo/js/level.js',
   '/onoyo/js/main.js',
   '/onoyo/js/math.js',
+  '/onoyo/js/medals.js',
   '/onoyo/js/menu.js',
   '/onoyo/js/misoka.js',
   '/onoyo/js/models.js',

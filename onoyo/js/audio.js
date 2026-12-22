@@ -104,6 +104,7 @@ const SFX = {
   cue: () => tone('triangle', 1180, 1170, 0.12, 0.12),
   pick: () => tone('triangle', 700, 690, 0.08, 0.08),
   learnt: () => { for (const [i, f] of [784, 988, 1319].entries()) tone('triangle', f, f, 0.1, 0.28, i * 0.07); },
+  feat: () => { hiss(2200, 8200, 1.4, 0.1, 0.5, 0.05); for (const [i, f] of [587.33, 880, 1174.66, 1479.98].entries()) { tone('triangle', f, f, 0.13, i === 3 ? 1.5 : 0.5, i * 0.085); tone('sine', f * 2, f * 2, 0.05, 0.9, i * 0.085); } },   // достижение: короткий перезвон вверх
   item: (e = {}) => { if (e.id === 'mon') { for (let i = 0; i < Math.min(6, 1 + e.n / 3); i++) tone('triangle', 2500 + (i % 3) * 310, 2440 + (i % 3) * 300, 0.06, 0.22, i * 0.055); return; } for (const [i, f] of [880, 1174.7].entries()) tone('triangle', f, f, 0.13, 0.4, i * 0.09); }, quest: (e) => { for (const [i, f] of (e.what === 'done' ? [440, 587.33, 698.46, 880] : [587.33, 698.46]).entries()) tone('triangle', f, f * 0.998, 0.13, 1.1, i * 0.12); },
   eat: () => { for (const d of [0, 0.17, 0.34]) hiss(1400, 700, 2, 0.12, 0.07, d); }, heal: () => { for (const [i, f] of [523.25, 659.25, 880].entries()) tone('sine', f, f, 0.12, 0.5, i * 0.07); }, rice: () => SFX.item(), lift: () => { for (const [i, f] of [293.66, 440, 587.33, 880].entries()) tone('triangle', f, f, 0.13, 0.6, i * 0.08); },
   coin: () => { for (const i of [0, 1, 2]) tone('triangle', 2700 - i * 260, 2600 - i * 260, 0.05, 0.16, i * 0.06); }, spot: () => { for (const [i, f] of [392, 587.33, 783.99].entries()) tone('sine', f, f, 0.12, 0.9, i * 0.1); },
