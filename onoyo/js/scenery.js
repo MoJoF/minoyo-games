@@ -20,7 +20,7 @@ export function solidOf([k, x, z, a, b, c]) {
     case 'fence': return [{ ...beam(x, z, a, 0.4, b), low: true }];
     case 'hedge': return [{ ...beam(x, z, a, 1.5, b), low: true }];
     case 'gate': return b ? [ring(x, z - a / 2, 0.6), ring(x, z + a / 2, 0.6)] : [ring(x - a / 2, z, 0.6), ring(x + a / 2, z, 0.6)];
-    case 'torii': return b ? [ring(x, z - 2.3, 0.35), ring(x, z + 2.3, 0.35)] : [ring(x - 2.3, z, 0.35), ring(x + 2.3, z, 0.35)];
+    case 'torii': return a ? [ring(x, z - 2.3, 0.35), ring(x, z + 2.3, 0.35)] : [ring(x - 2.3, z, 0.35), ring(x + 2.3, z, 0.35)];
     case 'house': case 'shed': case 'hut': return [box(x, z, a, b)];
     case 'home': return wallsOf(x, z, c, thingsOf(c.set));   // c — устройство дома, см. homes.js
     case 'hall': return [box(x, z, a, b)];
@@ -105,7 +105,7 @@ const DRAW = {
   },
   /** Дом, в который можно войти. put.part говорит main.js, что видно снаружи (h), а что — только изнутри: r — всегда, число — верх этой стены. */
   home(put, lit, rnd, x, z, w, d, H) {
-    const p = turned(put, x, z, H.rot), { W, D, door, i } = H, z1 = D / 2 + (H.skin === 'lodge' ? 0.2 : 0.08); if (H.skin === 'manor') { p('box', 0, 0.1, 0, W + 2.6, 0.2, D + 2.6, tone(C.wood, 1.15)); for (let k = 0, n = Math.round(W / 1.2); k < n; k++) p('box', ((k + 0.5) / n - 0.5) * (W + 2.6), 0.21, D / 2 + 0.7, 0.05, 0.02, 1.2, C.dark); }   // веранда вокруг дома видна всегда
+    const p = turned(put, x, z, H.rot), { W, D, door, i } = H, z1 = D / 2 + (H.skin === 'lodge' ? 0.2 : 0.08); if (H.skin === 'manor') { for (const s of [-1, 1]) { p('box', 0, 0.05, s * (D / 2 + 0.65), W + 2.6, 0.1, 1.3, tone(C.wood, 1.15)); p('box', s * (W / 2 + 0.65), 0.05, 0, 1.3, 0.1, D, tone(C.wood, 1.15)); } for (let k = 0, n = Math.round(W / 1.2); k < n; k++) p('box', ((k + 0.5) / n - 0.5) * (W + 2.6), 0.11, D / 2 + 0.7, 0.05, 0.02, 1.2, C.dark); }   // веранда идёт вокруг дома и видна всегда; под сам дом не заходит, иначе закроет пол
     put.part = { i, k: 'h' }; DRAW[H.skin === 'hut' ? 'house' : H.skin](p, lit, rnd, 0, 0, W, D);
     if (H.skin === 'hut') { for (const s of [-1, 1]) for (const t of [-1, 1]) p('cyl', s * W * 0.5, 1.3, t * D * 0.5, 0.4, 2.7, 0.4, C.bark); for (let k = 0; k < 6; k++) p('cyl', W / 2 - 0.5 - (k % 3) * 0.44, 0.7 + (k > 2 ? 0.4 : 0), D / 2 + 0.5, 0.4, 0.8, 0.4, tone(C.bark, 1.2 + (k % 2) * 0.3), 0, 0, 1.57); }
     p('box', door, 1.25, z1, 1.7, 2.1, 0.14, [1, 0.62, 0.28], lit ? 0.85 : 0.5); for (const s of [-1, 1]) p('box', door + s * 0.92, 1.3, z1 + 0.04, 0.2, 2.4, 0.24, C.wood); p('box', door, 2.46, z1 + 0.04, 2.2, 0.2, 0.26, C.wood);   // открытая дверь: внутри всегда горит очаг
@@ -266,7 +266,8 @@ const DRAW = {
   },
   manor(put, lit, rnd, x, z, w, d) {   // большой дом в дальних покоях: все ставни закрыты, щели заклеены бумагой
     const shut = [0.3, 0.2, 0.14]; put('box', x, 1.75, z, w, 2.9, d, tone(C.plaster, 0.86));
-    for (const s of [-1, 1]) { for (let i = 0, n = Math.round(w / 2); i <= n; i++) put('box', x + (i / n - 0.5) * w, 1.75, z + s * (d / 2 + 0.05), 0.24, 3, 0.22, C.wood); for (let i = 0, n = Math.round(w / 2); i < n; i++) { const X = x + ((i + 0.5) / n - 0.5) * w; if (s > 0 && Math.abs(X - x) < 1.4) continue; put('box', X, 1.5, z + s * (d / 2 + 0.04), 1.7, 2, 0.12, i % 2 ? shut : tone(shut, 1.2)); for (const y of [0.9, 1.5, 2.1]) put('box', X, y, z + s * (d / 2 + 0.12), 1.7, 0.07, 0.05, tone(shut, 0.6)); put('box', X + 0.92, 1.5, z + s * (d / 2 + 0.16), 0.12, 2, 0.03, C.paper, 0.12); }
+    for (const s of [-1, 1]) { for (let i = 0, n = Math.round(w / 2); i <= n; i++) put('box', x + (i / n - 0.5) * w, 1.75, z + s * (d / 2 + 0.05), 0.24, 3, 0.22, C.wood); for (let i = 0, n = Math.round(w / 2); i < n; i++) { const X = x + ((i + 0.5) / n - 0.5) * w; if (s > 0 && Math.abs(X - x) < 1.4) continue; put('box', X, 1.5, z + s * (d / 2 + 0.04), 1.7, 2, 0.12, i % 2 ? shut : tone(shut, 1.2)); for (const y of [0.9, 1.5, 2.1]) put('box', X, y, z + s * (d / 2 + 0.12), 1.7, 0.07, 0.05, tone(shut, 0.6)); put('box', X + 0.92, 1.5, z + s * (d / 2 + 0.16), 0.12, 2, 0.03, [1, 0.8, 0.46], 0.6); }   // сквозь бумагу в щелях виден свет
+      if (s > 0) for (const q of [-1, 1]) { put('cyl', x + q * 2.6, 2.66, z + d / 2 + 0.8, 0.03, 0.7, 0.03, C.rope); put('sph', x + q * 2.6, 2.1, z + d / 2 + 0.8, 0.5, 0.62, 0.5, [1, 0.56, 0.28], 0.95); }   // фонари у входа
       for (let i = 0, n = Math.round(d / 2); i < n; i++) put('box', x + s * (w / 2 + 0.04), 1.5, z + ((i + 0.5) / n - 0.5) * d, 0.12, 2, 1.7, i % 2 ? shut : tone(shut, 1.2)); }
     for (let i = 0; i < 6; i++) put('box', x, 3.4 + i * 0.5, z, w + 3 - i * 2.6, 0.54, d + 3 - i * 2.1, i % 2 ? tone(C.tile, 1.25) : C.tile); put('box', x, 6.4, z, w - 11, 0.4, 0.6, tone(C.tile, 0.7)); for (const s of [-1, 1]) put('cone', x + s * (w / 2 - 5.4), 6.7, z, 0.5, 0.9, 0.5, tone(C.tile, 0.8));
   },

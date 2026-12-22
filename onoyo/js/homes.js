@@ -3,7 +3,7 @@
 // Дом — [x, z, ширина, глубина, { … }]: side — сторона двери (s, n, e, w); skin — какой он снаружи: house, lodge, villa, hut, store, manor; door — на сколько дверь сдвинута от середины; wide — большой: подруги входят следом; set — обстановка; cloth — цвет занавески.
 // folk и marks — кто и что внутри: folk — [имя, u, v, поворот, занятие], marks — [имя, u, v, как выглядит]. Когда кто дома и что скажет — ASKS в spots.js: что житель говорит о доме, то в нём и должно быть видно. Счёт от середины дома, лицом к двери: u — поперёк (от −1 до 1), v — от дальней стены (−1) к двери (1), поворот 0 — лицом к двери.
 import { TEXT } from './text.js';
-import { fireOf } from './indoor.js';
+import { fireOf, lampsOf } from './indoor.js';
 
 const WALL = 0.4, GAP = 1.9;   // толщина стены и ширина двери
 const TURN = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
@@ -84,7 +84,7 @@ export const HOMES = {
     [24, 15, 8, 6, { side: 'n', set: 'seamstress', cloth: TEAL, folk: [['sawa', 0.3, -0.45, -0.2, 'sit'], ['momo', 0.9, 0.3, -1], ['yohei', -0.5, -0.1, 0.7]] }],
     [11, 20, 7, 5.6, { side: 'n', set: 'orphans', cloth: RED, folk: [['toku', 0.5, -0.4, -0.5]], marks: [['tosiCup', 0, 0.05]] }],
   ],
-  rooms: [[-10, -7, 20, 13, { side: 's', skin: 'manor', set: 'chamber', cloth: INDIGO, door: 0, wide: true }]],   // дом Сидзуку: сени, а за створками её комната; кто в нём — places3.js
+  rooms: [[0, -6, 15, 11, { side: 's', skin: 'manor', set: 'chamber', cloth: INDIGO, door: 0, wide: true }]],   // дом Сидзуку: сени, а за створками её комната; кто в нём — places3.js
   swords: [[9, -13.4, 6.8, 5.4, { side: 's', skin: 'hut', set: 'scribe', cloth: SNOW, marks: [['swordBook', 0.35, -0.4]] }]],
 };
 
@@ -116,7 +116,7 @@ export function wallsOf(x, z, H, things) {
 }
 
 /** Дома комнаты-места: границы, порог снаружи и внутри, очаг. */
-export const homesOf = (props) => props.filter(([k]) => k === 'home').map(([, x, z, w, d, H]) => ({ i: H.i, x, z, hx: w / 2, hz: d / 2, H, out: local(x, z, H, H.door, H.D / 2 + 0.9), in: local(x, z, H, H.door, H.D / 2 - 1.1), gate: local(x, z, H, H.door, H.D / 2), fire: within([0, x, z, 0, 0, H], ...fireOf(H.set)) }));
+export const homesOf = (props) => props.filter(([k]) => k === 'home').map(([, x, z, w, d, H]) => ({ i: H.i, x, z, hx: w / 2, hz: d / 2, H, out: local(x, z, H, H.door, H.D / 2 + 0.9), in: local(x, z, H, H.door, H.D / 2 - 1.1), gate: local(x, z, H, H.door, H.D / 2), fire: within([0, x, z, 0, 0, H], ...fireOf(H.set)), lamps: H.wide ? lampsOf(H.set).map((q) => within([0, x, z, 0, 0, H], ...q)) : [] }));
 /** Дом, внутри которого точка (x, z); null — под открытым небом. */
 export const homeAt = (R, x, z) => (R.homes && R.homes.find((h) => Math.abs(x - h.x) < h.hx - 0.1 && Math.abs(z - h.z) < h.hz - 0.1)) || null;
 /** Между теми, кто под крышей, и теми, кто снаружи, стены: идти надо через дверь. Возвращает, куда сейчас шагать, или null, если путь прямой. */

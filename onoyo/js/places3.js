@@ -78,31 +78,31 @@ export const PLACES3 = {
     enter: (S) => { if (!S.heard('castleIn')) S.say('castleIn'); },
   },
   rooms: {
-    map: [0, 0], half: [23, 20], ground: 16, tint: [0.7, 0.72, 1.0, 0.46],
+    map: [0, 0], half: [18.5, 20], ground: 16, tint: [0.7, 0.72, 1.0, 0.46],
     grass: [0.3, 0.42, 0.34], bloom: [1, 0.7, 0.8], trail: [0.58, 0.54, 0.56], air: [0.7, 0.7, 0.9], airLit: [1, 0.8, 0.62], lantern: [7, 7],
     exits: [{ to: 'castle', side: 'e', at: 3, w: 3 }],
-    land: { paths: [[[25, 3, 8, 2.4, -4, 2.4, -10, 1.4], 1.8], [[8, 2, 7, 7], 1.3]], ponds: [[14, -9, 5, 3.6]], fields: [[-10, -7, 11.4, 7.8]], bloom: [[-14, 12, 5], [15, 14, 5], [4, -14, 4], [-3, 14, 4]] },
+    land: { paths: [[[25, 3, 12, 2.6, 4, 2.2, 0, 1], 1.8], [[7.4, 2.4, 7, 7], 1.3], [[0, 2, -8, 3, -12, 1], 1]], ponds: [[13.4, -11.8, 3.8, 3]], fields: [[0, -6, 9, 7]], bloom: [[-14, 12, 5], [15, 14, 5], [4, -14, 4], [-3, 14, 4]] },
     props: [
-      ['wall', 0, -18.6, 44, 0], ['wall', -21.8, 3, 42, 1],
-      ['cherry', -15, 11.4], ['cherry', 16, 13.6], ['wisteria', 4.6, -14], ['wisteria', -13.6, -16.4], ['maple', 19, -15], ['pine', -18.6, 16.4], ['bamboo', 19.6, 17], ['rock', 9, -12, 1], ['rock', 18.6, -5.6, 0.8], ['stoneman', -3, 12], ['hedge', -9, 16.6, 8, 0], ['torii', 20, 3, 1],
-      ['lamp', 2, 4.6], ['lamp', 13.4, -1.2], ['lamp', -5.4, 8], ['lamp', 14, 9.6],
+      ['wall', 0, -18.6, 36, 0], ['wall', -17.4, 3, 42, 1],
+      ['cherry', -15, 11.4], ['cherry', 14.4, 13.6], ['wisteria', 6, -15.6], ['wisteria', -13.6, -16.4], ['maple', 16.4, -16], ['pine', -14.6, 16.8], ['bamboo', 15.6, 17], ['rock', 10.4, -15, 1], ['rock', 15.6, -5.4, 0.8], ['stoneman', -3, 12], ['hedge', -9, 16.6, 8, 0], ['torii', 15.4, 3, 1],
+      ['lamp', 3, 4.8], ['well', -14.4, -3], ['bench', -11.6, 2.4, 2.4], ['maple', -13.8, -10.4], ['stoneman', 11, -1], ['lamp', 12.6, 5.6], ['lamp', -5.4, 8], ['lamp', 13, 10.6],
     ],
     scatter: [['flower', 150], ['tuft', 90], ['pad', 30]],
     folk: [
-      { id: 'mats', look: 'mats', x: -8, z: -9.4, f: -1.4, talk: (S) => (S.has('potion') ? 'matsCure' : day(S) ? 'mats2' : S.f.final ? 'mats3' : S.f.matsu ? 'mats1' : 'mats0') },
-      { id: 'kuro', look: 'shogun', x: -12.2, z: -9, f: 1.4, job: 'sit', talk: (S) => (S.f.final === 'four' ? 'kuroFour' : S.f.final === 'keeper' ? 'kuroKeep' : S.f.final ? 'kuroNight' : S.heard('kuroR') ? 'kuroR1' : 'kuroR') },
-      { id: 'old', look: 'old', x: -6.6, z: 1.8, f: -1, job: 'sweep', when: (S) => S.lit('rooms'), talk: (S) => (S.heard('oldR') ? 'oldR1' : 'oldR') },
-      { id: 'tomoe', look: 'tomoe', x: -13.6, z: -2, f: 0.6, when: (S) => S.f.tomoe === 'alive' && S.lit('rooms'), talk: (S) => (S.f.final ? 'tomoeEnd' : 'tomoeR') },
-      { id: 'ito', look: 'ito', x: -6.4, z: -2, f: -0.6, when: (S) => S.f.ito === 'alive' && S.lit('rooms'), talk: (S) => (S.f.final ? 'itoEnd3' : 'itoR') },
-      { id: 'shizu', look: 'shizu', x: -13.4, z: -11.4, f: 0.5, when: awake, talk: (S) => (S.f.final === 'four' ? 'shizuDay' : 'shizuKeep') },
+      { id: 'mats', look: 'mats', x: 1.9, z: -8.8, f: -1.4, talk: (S) => (S.has('potion') ? 'matsCure' : day(S) ? 'mats2' : S.f.final ? 'mats3' : S.f.matsu ? 'mats1' : 'mats0') },
+      { id: 'kuro', look: 'shogun', x: -2.2, z: -8.6, f: 1.4, job: 'sit', talk: (S) => (S.f.final === 'four' ? 'kuroFour' : S.f.final === 'keeper' ? 'kuroKeep' : S.f.final ? 'kuroNight' : S.heard('kuroR') ? 'kuroR1' : 'kuroR') },
+      { id: 'old', look: 'old', x: 3.6, z: 1.6, f: -1, job: 'sweep', when: (S) => S.lit('rooms'), talk: (S) => (S.heard('oldR') ? 'oldR1' : 'oldR') },
+      { id: 'tomoe', look: 'tomoe', x: -6, z: -1.8, f: 0.6, when: (S) => S.f.tomoe === 'alive' && S.lit('rooms'), talk: (S) => (S.f.final ? 'tomoeEnd' : 'tomoeR') },
+      { id: 'ito', look: 'ito', x: 2.2, z: -1.9, f: -0.6, when: (S) => S.f.ito === 'alive' && S.lit('rooms'), talk: (S) => (S.f.final ? 'itoEnd3' : 'itoR') },
+      { id: 'shizu', look: 'shizu', x: -3.4, z: -9.7, f: 0.5, when: awake, talk: (S) => (S.f.final === 'four' ? 'shizuDay' : 'shizuKeep') },
     ],
-    camps: {},
+    camps: {}, views: { roomsIn: [1, -3, 24, 0.62], chamberIn: [0, -7, 13, 0.66] },   // на что смотрит камера, пока это говорят: сперва дом, потом девочка в постели
     marks: [
-      { id: 'bed', x: -10, z: -9.8, look: 'bed', talk: 'shizu0', r: 2.2, solid: [[0, 0, 0.8, 1.4]], when: (S) => !awake(S) }, { id: 'bedEmpty', x: -10, z: -9.8, look: 'futon', r: -1, when: awake },
-      { id: 'sword', x: -7.4, z: -11.6, look: 'sword', solid: [[0, 0, 0.8, 0.2]], talk: 'choose', when: (S) => S.has('dawn') && S.lit('rooms') },
-      { id: 'winShut', x: -13.4, z: -13.1, face: 0, look: 'winShut', talk: 'windowShut', when: (S) => !S.f.final }, { id: 'winOpen', x: -13.4, z: -13.1, face: 0, look: 'winOpen', talk: 'windowOpen', when: day }, { id: 'winNight', x: -13.4, z: -13.1, face: 0, look: 'winNight', talk: 'windowNight', when: (S) => S.f.final === 'night' },
+      { id: 'bed', x: 0, z: -9.2, look: 'bed', talk: 'shizu0', r: 2.2, solid: [[0, 0, 0.8, 1.4]], when: (S) => !awake(S) }, { id: 'bedEmpty', x: 0, z: -9.2, look: 'futon', r: -1, when: awake },
+      { id: 'sword', x: 2.8, z: -10.4, look: 'sword', solid: [[0, 0, 0.8, 0.2]], talk: 'choose', when: (S) => S.has('dawn') && S.lit('rooms') },
+      { id: 'winShut', x: -3.4, z: -11.1, face: 0, look: 'winShut', talk: 'windowShut', when: (S) => !S.f.final }, { id: 'winOpen', x: -3.4, z: -11.1, face: 0, look: 'winOpen', talk: 'windowOpen', when: day }, { id: 'winNight', x: -3.4, z: -11.1, face: 0, look: 'winNight', talk: 'windowNight', when: (S) => S.f.final === 'night' },
     ],
     enter: (S) => { if (S.q('dawn') === 0) S.say('roomsIn'); },
-    step: (S, w, us) => { if (!S.heard('chamberIn') && !S.f.final && us.some((h) => h.x > -19.6 && h.x < -0.4 && h.z > -13 && h.z < -1.6)) S.say('chamberIn'); },   // порог дома переступили впервые
+    step: (S, w, us) => { if (!S.heard('chamberIn') && !S.f.final && us.some((h) => Math.abs(h.x) < 7.4 && h.z > -11.4 && h.z < -1.4)) S.say('chamberIn'); },   // порог дома переступили впервые
   },
 };

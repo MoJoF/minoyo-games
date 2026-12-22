@@ -410,6 +410,7 @@ function start() {
       if (far) { const who = (talk.who || '').toLowerCase(), name = (mate.name || FOES[mate.kind].name).split(',')[0].toLowerCase(); if (who) cam.lead = who === name ? FAR : NEAR; heroes = [{ rx: lerp(h.rx, mate.rx, cam.lead), rz: lerp(h.rz, mate.rz, cam.lead) }]; k *= 0.35; }   // камера плавно едет к той, кто говорит
     } else if (!talk) cam.pairId = 0;
     cam.pair = lerp(cam.pair || 0, mate ? 1 : 0, 1 - Math.exp(-3 * dt)); if (talk) cam.over = lerp(cam.over || 0, mate && gap > 6 ? 1 : 0, 1 - Math.exp(-5 * dt)); const chat = CHAT.map((v, i) => lerp(v, OVER[i], cam.over || 0));
+    const view = tale && talk && built.P?.views?.[g.world.scene]; if (view) { cam.view = view; heroes = [{ rx: view[0], rz: view[1] }]; k *= 0.3; } cam.show = lerp(cam.show || 0, view ? 1 : 0, 1 - Math.exp(-2.2 * dt));   // место показывает себя само: views в places*.js
     const x = heroes.reduce((s, e) => s + e.rx, 0) / heroes.length, z = heroes.reduce((s, e) => s + e.rz, 0) / heroes.length;
     const title = ['title', 'menu', 'online', 'couch', 'move'].includes(g.mode), base = inStory() ? 0.8 : 0.72;   // base — обычный наклон, cam.tilt — насколько его сдвинул игрок
     if (g.mode === 'select') {
@@ -418,7 +419,7 @@ function start() {
     cam.x = lerp(cam.x, x, k); cam.z = lerp(cam.z, z, k);
     }
     if (foe && !couch) { cam.x = lerp(cam.x, lerp(x, foe.rx, 0.32), k); cam.z = lerp(cam.z, lerp(z, foe.rz, rival.length ? 0.5 : 0.32), k); }
-    cam.in = lerp(cam.in || 0, open.length && !foe && heroes.every((h) => homeAt(built, h.rx, h.rz)) ? 1 : 0, 1 - Math.exp(-3.5 * dt));   // под крышей камера ближе
+    cam.in = lerp(cam.in || 0, open.length && !foe && heroes.every((h) => homeAt(built, h.rx, h.rz)) ? 1 : 0, 1 - Math.exp(-3.5 * dt)); cam.hall = lerp(cam.hall || 0, cam.in > 0.5 && open.some((h) => h.H.wide) ? 1 : 0, 1 - Math.exp(-3.5 * dt));   // под крышей камера ближе, а в большом доме ещё и ниже: видны дальняя стена и балки
     const roll = g.mode === 'book' ? 0 : Math.abs(input.zoom) < 0.01 ? input.zoom : input.zoom * (1 - Math.exp(-14 * dt)); input.zoom -= roll;   // колесо крутят щелчками, а камера едет плавно
     if (title) cam.yaw += dt * 0.12;
     else if (g.mode === 'play' && !talk) {   // за общим столом камеру ведёт любой; в разговоре она стоит сама
@@ -435,10 +436,11 @@ function start() {
     // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
     const c = g.card || { x: 0, y: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
     const half = Math.max((pick ? 1.12 : 0.84) / (1 - c.y), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
-    const pitch = pick ? 0.08 : title ? 0.6 : lerp(clamp(base + cam.tilt, ...TILT), chat[0], cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist * (1 - 0.25 * cam.in), Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), chat[1], cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
-    let yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw; if (cam.pair > 0.01 && !pick && !title) yaw = lerpAng(yaw, cam.side, cam.pair);
+    const pitch = pick ? 0.08 : title ? 0.6 : lerp(clamp(base + cam.tilt - 0.14 * (cam.hall || 0), ...TILT), chat[0], cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist * (1 - 0.25 * cam.in), Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), chat[1], cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
+    const seenOf = (v, i) => (cam.show > 0.005 && cam.view ? lerp(v, cam.view[i], cam.show) : v);
+    let yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw; if (cam.pair > 0.01 && !pick && !title) yaw = lerpAng(yaw, cam.side, cam.pair); if (cam.show > 0.01 && !title) yaw = lerpAng(yaw, 0, cam.show);
     cam.look = yaw; const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.08 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
-    cam.eye = [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d]; cam.at = at;
+    const low = seenOf(pitch, 3), away = seenOf(d, 2); cam.eye = [at[0] + Math.sin(yaw) * Math.cos(low) * away, at[1] + Math.sin(low) * away, at[2] + Math.cos(yaw) * Math.cos(low) * away]; cam.at = at;
     let lens = fov; if (show && show.cam) { const j = show.shake || 0; cam.eye = show.cam.eye; cam.at = show.cam.at.map((v) => v + rnd(-j, j)); lens = show.cam.fov; cam.tan = Math.tan(lens / 2); }
     cam.vp = mat4Mul(perspective(lens, cam.aspect, show ? show.solo || 0.4 : 1, 90), lookAt(cam.eye, cam.at, [0, 1, 0]));
   }
@@ -780,7 +782,7 @@ function start() {
     for (const l of built.lights) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
     const wicks = P0 && W0.tale && P0.marks.find((q) => q.look === 'wicks'); if (wicks) { const on = burns(W0, wicks), many = on > 4; for (let i = 0; i < on; i += many ? 3 : 1) { const [x, z, y] = wickAt(i, wicks.x, wicks.z, wicks.h); flare(x, y + 0.7, z, 1.1, many ? [1, 0.7, 0.35] : [0.4, 0.7, 1], 0.5); } }   // зал ста свечей
     if (P0 && P0.candle && W0.ember > 0) { const c = bearer(W0) || hero; lights.push([c.rx, 2.2, c.rz, 9 * fl, 6.2 * fl, 3 * fl]); flare(c.rx, 1.3, c.rz, 2.6, [1, 0.75, 0.4], 0.5 * fl); }   // свеча в руке
-    for (const h of open) { const k = (built.lit ? 1.5 : 2.3) * fl; lights.push([h.fire[0], 2, h.fire[1], k, k * 0.68, k * 0.4]); flare(h.fire[0], 0.6, h.fire[1], 1.6, [1, 0.65, 0.3], 0.45 * fl); }   // очаг
+    for (const h of open) { const k = (built.lit ? 1.5 : 2.3) * fl; lights.push([h.fire[0], 2, h.fire[1], k, k * 0.68, k * 0.4]); flare(h.fire[0], 0.6, h.fire[1], 1.6, [1, 0.65, 0.3], 0.45 * fl); for (const q of h.lamps) lights.push([q[0], 1.4, q[1], 1.5 * fl, 1.05 * fl, 0.6 * fl]); }   // очаг, а в большом доме и лампы
     if (built.place) lights.sort((p, q) => Math.hypot(p[0] - cam.x, p[2] - cam.z) - Math.hypot(q[0] - cam.x, q[2] - cam.z));
     const near = g.mode === 'select' || !!(show && show.fine), W = g.world, P = built.P, land = built.place ? { span: built.land.span, grass: P.grass, bloom: P.bloom, trail: P.trail, cover: P.cover } : null;
     if (g.dawn && (g.dawn[2] += run * (6 + g.dawn[2] * 0.7)) > 90) g.dawn = null;   // свет расходится от фонаря всё быстрее
