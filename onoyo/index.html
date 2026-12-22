@@ -16,6 +16,15 @@
 <body>
 <canvas id="game" tabindex="0" aria-label="Onoyo — игра в ASCII-графике"></canvas>
 <p id="fail" hidden>Для игры нужен браузер с поддержкой WebGL 2.</p>
+<form id="net" hidden autocomplete="off">
+  <h1>Игра по сети</h1>
+  <label>Имя <input id="net-name" maxlength="16" placeholder="как тебя зовут"></label>
+  <button type="button" id="net-create">Создать комнату</button>
+  <label>Код друга <input id="net-code" maxlength="5" placeholder="AB3CD" autocapitalize="characters" spellcheck="false"></label>
+  <button type="submit" id="net-join">Войти по коду</button>
+  <p id="net-text" role="status"></p>
+  <button type="button" id="net-back" class="quiet">Назад</button>
+</form>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

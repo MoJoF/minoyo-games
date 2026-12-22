@@ -3,6 +3,7 @@
 import { add, sub, mul, cross, norm, dot, mix3, lerp, smooth, clamp, mat4Mul, root, apply, angDiff, TAU } from './math.js';
 import { IAI, ULTS, FOE, BLAST, LEAP, HOOK } from './sim.js';
 import { HEROES } from './heroes.js';
+import { ACTS, FOES } from './foes.js';
 
 // Местные оси: +z — вперёд, +y — вверх, правая рука — на −x.
 // h — правая кисть, b — направление клинка, tw — поворот корпуса, ln — наклон, dy — присед, l — левая рука на рукояти
@@ -22,6 +23,7 @@ const SWINGS = [
   [[0, K([-0.2, 1.5, 0.1], [-0.2, 0.9, -0.2], -0.2, 0, 0)], [0.2, K([-0.05, 1.86, -0.08], [0, 0.45, -0.9], -0.1, -0.2, -0.04)], [0.27, K([-0.02, 1.4, 0.62], [0, 0.5, 0.86], 0, 0.25, 0.14)], [0.33, K([0, 0.82, 0.6], [0, -0.32, 0.95], 0, 0.5, 0.32)], [0.62, K([0, 0.84, 0.54], [0, -0.3, 0.95], 0, 0.42, 0.28)]],
 ];
 const FOE_CUT = [[0, RAISE], [0.05, K([-0.05, 1.45, 0.55], [0, 0.5, 0.86], 0, 0.2, 0.1)], [0.13, K([0.2, 0.86, 0.5], [0.4, -0.4, 0.82], 0.4, 0.45, 0.24)], [0.3, K([0.22, 0.86, 0.45], [0.5, -0.4, 0.75], 0.4, 0.4, 0.2)]];
+const FOE_BACK = [[0, K([0.34, 1.2, 0.2], [0.9, 0.3, -0.3], 0.65, 0.1, 0.1)], [0.05, K([0.2, 1.2, 0.5], [0.6, 0.1, 0.8], 0.3, 0.2, 0.12)], [0.13, K([-0.42, 1.2, 0.36], [-0.92, 0.2, 0.3], -0.6, 0.25, 0.16)], [0.3, K([-0.46, 1.2, 0.2], [-0.95, 0.25, -0.1], -0.65, 0.2, 0.14)]];
 const SHEATHED = K([0.2, 0.98, 0.16], [0.42, -0.12, -0.9], 0.75, 0.42, 0.34);
 const DRAWN = K([-0.5, 1.2, 0.34], [-0.96, 0.18, 0.2], -0.8, 0.32, 0.3, 0);
 
@@ -122,10 +124,31 @@ function spring(S, goal, w, dt, z = 1) {
   return S.x;
 }
 
+// Лучник: левая рука держит лук, правая тянет тетиву. Боссы: замах над головой, сбоку, руки к небу
+const BOW = K([-0.24, 1.02, 0.24], [0.1, 0.3, 0.95], -0.3, 0.02, 0.03, 0), CASTING = K([-0.34, 1.72, 0.16], [-0.2, 0.96, 0.1], 0, -0.14, -0.02, 0), RAM = K([-0.3, 1.0, -0.3], [-0.2, 0.2, -1], 0.2, 0.62, 0.2, 0);
+const OVER = [[0, S0()], [0.5, K([-0.24, 1.72, -0.06], [-0.05, 0.6, -0.8], -0.3, -0.2, 0.02)], [0.76, K([-0.2, 1.78, -0.1], [0, 0.45, -0.9], -0.35, -0.26, 0)], [0.87, K([0, 0.95, 0.6], [0.02, -0.35, 0.94], 0.2, 0.5, 0.3)], [1.2, K([0, 0.92, 0.55], [0.05, -0.4, 0.92], 0.2, 0.44, 0.28)], [1.75, S0()]];
+const SIDE = [[0, S0()], [0.42, K([-0.52, 1.24, -0.16], [-0.8, 0.2, -0.56], -0.95, 0.02, 0.12)], [0.56, K([-0.5, 1.22, -0.18], [-0.75, 0.2, -0.62], -1, 0.02, 0.14)], [0.64, K([0, 1.12, 0.62], [0.1, 0, 1], 0, 0.2, 0.18)], [0.74, K([0.46, 1.08, 0.26], [0.95, 0, 0.1], 0.85, 0.2, 0.16)], [1.35, S0()]];
+function S0() { return K([-0.2, 1.0, 0.36], [0.1, 0.62, 0.78], -0.15, 0.08, 0.06); }
+/** Поза босса в приёме: руки и клинок идут по тем же мгновениям, что и урон. */
+function actPose(e, r) {
+  const A = ACTS[e.act], t = e.t; r.k = 34;
+  switch (A.pose) {
+    case 'over': r.pose = track(OVER, t); r.blade = t > A.at - 0.08 && t < A.at + 0.12; break;
+    case 'side': { const k = 0.6 / A.at; r.pose = track(SIDE, t * k); r.blade = t > A.at - 0.04 && t < A.at + 0.16; break; }
+    case 'combo': { const n = t < 0.75 ? 0 : t < 1.2 ? 1 : 2, at = [0.5, 0.95, 1.5][n]; r.pose = track(SWINGS[n % 2], Math.max(0, t - at + 0.14)); r.blade = t > at - 0.04 && t < at + 0.16; r.k = 50; break; }
+    case 'charge': r.pose = RAM; r.k = 16; break;
+    case 'iai': r.pose = t < 0.8 ? SHEATHED : DRAWN; r.k = t < 0.8 ? 20 : 44; r.blade = t > 0.78 && t < 1.1; r.long = 0.3; break;
+    default: r.pose = t < A.dur - 0.35 ? CASTING : S0(); r.k = 14; r.left = t < A.dur - 0.35 ? [0.42, 1.66 + 0.05 * Math.sin(t * 9), 0.2] : null;
+  }
+}
 /** Целевая поза по состоянию: поза, скорость перехода, доп. поворот, падение, светится ли след клинка. */
 function target(e, speed) {
-  const t = e.t, S = STANCE[e.kind], r = { pose: S.idle, left: null, k: 14, spin: 0, fall: 0, blade: false };
+  const t = e.t, S = STANCE[e.kind] || STANCE.swordsman, r = { pose: S.idle, left: null, k: 14, spin: 0, fall: 0, blade: false };
+  if (e.kind === 'archer') { r.pose = BOW; r.left = [0.2, 1.05, 0.34]; }
   switch (e.st) {
+    case 'act': actPose(e, r); break;
+    case 'draw': { const q = smooth(t / 0.55); r.pose = K([lerp(0, -0.24, q), 1.42, lerp(0.5, 0.06, q)], [0, 0, 1], -0.7 * q, 0, 0.05, 0); r.left = [0.08, 1.4, 0.62]; r.k = 22; break; }
+    case 'slip': r.pose = K([-0.34, 0.95, 0], [-0.3, 0, -1], 0, 0.5, 0.36, 0); r.k = 26; break;
     case 'move': r.pose = blend(S.walk, S.run, clamp((speed - 3.6) / 2.4, 0, 1)); r.k = 11; break;
     case 'block': r.pose = S.block; r.k = 34; break;
     case 'attack': {
@@ -141,8 +164,8 @@ function target(e, speed) {
     case 'hurt': r.pose = HURT; r.k = 26; break;
     case 'stagger': r.pose = STAGGER; r.k = 20; break;
     case 'wind': r.pose = RAISE; r.k = e.chain ? 18 : 9; break;
-    case 'strike': r.pose = track(FOE_CUT, t); r.k = 60; r.blade = t < FOE.strike + 0.04; break;
-    case 'rest': r.pose = blend(FOE_CUT[3][1], S.idle, smooth(t / FOE.rest)); break;
+    case 'strike': r.pose = track(e.chain % 2 ? FOE_BACK : FOE_CUT, t); r.k = 60; r.blade = t < FOE.strike + 0.04; break;
+    case 'rest': if (e.kind !== 'archer') r.pose = blend(FOE_CUT[3][1], S.idle, smooth(t / FOES[e.kind].rest)); break;
     case 'dead': r.pose = DOWN; r.k = 9; r.fall = smooth(t / 0.5); break;
     default:
   }
@@ -152,7 +175,13 @@ function target(e, speed) {
 const LOOKS = {
   luna: { hero: true, trail: [0.6, 0.7, 1.2] }, aurora: { hero: true, trail: [0.95, 0.45, 1.2], from: 0.9, len: 1.75 },
   reya: { hero: true, trail: [0.15, 0.9, 1.3], from: 0.15, len: 0.95 }, yaomi: { hero: true, trail: [1.25, 0.3, 0.45] },
-  swordsman: { top: [0.2, 0.27, 0.5], trim: [0.55, 0.5, 0.42], skirt: [0.3, 0.29, 0.36], skin: [0.76, 0.58, 0.46], hair: [0.12, 0.1, 0.12], blade: [0.9, 0.8, 0.72], trail: [1.1, 0.35, 0.2], hero: false, weapon: 'katana' },
+  swordsman: { top: [0.2, 0.27, 0.5], trim: [0.55, 0.5, 0.42], skirt: [0.3, 0.29, 0.36], skin: [0.76, 0.58, 0.46], blade: [0.9, 0.8, 0.72], trail: [1.1, 0.35, 0.2], hat: 'straw', len: 1.12 },
+  archer: { top: [0.2, 0.42, 0.24], trim: [0.6, 0.5, 0.3], skirt: [0.22, 0.27, 0.2], skin: [0.76, 0.58, 0.46], blade: [0.9, 0.8, 0.72], trail: [0.6, 1, 0.4], hat: 'wide', weapon: 'bow' },
+  assassin: { top: [0.17, 0.14, 0.24], trim: [0.62, 0.1, 0.2], skirt: [0.13, 0.12, 0.18], skin: [0.7, 0.54, 0.44], blade: [0.75, 0.95, 0.8], trail: [0.4, 1.1, 0.6], hat: 'hood', weapon: 'twin', len: 0.62, slim: 0.88 },
+  ronin: { top: [0.42, 0.13, 0.12], trim: [0.75, 0.62, 0.35], skirt: [0.2, 0.17, 0.2], skin: [0.74, 0.55, 0.43], blade: [0.95, 0.88, 0.8], trail: [1.2, 0.5, 0.2], hat: 'kabuto', len: 1.5, wide: 1.16, pads: true },
+  oni: { top: [0.78, 0.13, 0.1], trim: [0.86, 0.68, 0.28], skirt: [0.5, 0.36, 0.16], skin: [0.85, 0.17, 0.12], blade: [0.42, 0.34, 0.32], trail: [1.4, 0.4, 0.15], hat: 'oni', weapon: 'club', len: 1.3, wide: 1.34, bare: true },
+  kitsune: { top: [0.93, 0.9, 0.95], trim: [0.9, 0.3, 0.2], skirt: [0.88, 0.24, 0.2], skin: [0.95, 0.8, 0.72], blade: [0.6, 0.95, 1], trail: [0.4, 0.9, 1.4], hat: 'fox', weapon: 'fan', len: 0.62, slim: 0.9 },
+  shogun: { top: [0.14, 0.12, 0.2], trim: [0.85, 0.64, 0.22], skirt: [0.2, 0.1, 0.16], skin: [0.62, 0.56, 0.62], blade: [0.75, 0.6, 1], trail: [0.75, 0.35, 1.5], hat: 'crown', len: 1.45, wide: 1.2, pads: true, cape: [0.5, 0.05, 0.12] },
 };
 
 const M4 = new Float32Array(16);
@@ -218,38 +247,75 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
     return [side * (0.13 + 0.03 * idle * deep) + sx * s, (L.hero ? 0.032 : 0.07) + lift, (side < 0 ? 0.2 : -0.24) * idle * deep + sz * s];
   };
   if (L.hero) { drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed, time, close, x, z, f, frozen, fly, sway: sway + (show ? show.hip : 0), pose: show }); return; }
+  const F = FOES[e.kind], size = (F.scale || 1) * (e.elite ? 1.22 : 1); if (size !== 1) for (let i = 0; i < 12; i++) R[i] *= size;
+  const fat = L.wide || L.slim || 1, gold = [1, 0.78, 0.3];
   for (const side of [-1, 1]) {
-    const a = add(hips, [side * 0.1, 0, 0]), [knee, end] = joint(a, foot(side), 0.46, 0.46, [side * 0.15, 0, 1]);
-    bone(batch, R, 'tap', knee, add(a, [0, 0.06, 0]), 0.34, 0.36, L.skirt);
-    bone(batch, R, 'tap', add(end, [0, 0.02, 0]), add(knee, [0, 0.05, 0]), 0.36, 0.38, L.skirt);
-    bone(batch, R, 'box', add(end, [0, -0.02, -0.08]), add(end, [0, -0.02, 0.15]), 0.12, 0.1, L.trim);
+    const a = add(hips, [side * 0.1 * fat, 0, 0]), [knee, end] = joint(a, foot(side), 0.46, 0.46, [side * 0.15, 0, 1]);
+    bone(batch, R, 'tap', knee, add(a, [0, 0.06, 0]), 0.34 * fat, 0.36 * fat, L.skirt);
+    bone(batch, R, 'tap', add(end, [0, 0.02, 0]), add(knee, [0, 0.05, 0]), 0.36 * fat, 0.38 * fat, L.bare ? L.skin : L.skirt);
+    bone(batch, R, 'box', add(end, [0, -0.02, -0.08]), add(end, [0, -0.02, 0.15]), 0.12 * fat, 0.1, L.trim);
   }
 
   // корпус
   const chest = add(hips, [0, 0.5 * Math.cos(p.ln) + breath, 0.5 * Math.sin(p.ln)]), ct = Math.cos(p.tw), st = Math.sin(p.tw);
   const turn = (v) => [v[0] * ct + v[2] * st, v[1], -v[0] * st + v[2] * ct];
-  bone(batch, R, 'tap', chest, sub(hips, [0, 0.04, 0]), 0.46, 0.32, L.top); bone(batch, R, 'cyl', add(hips, [0, 0.02, 0]), add(hips, [0, 0.16, 0.02]), 0.36, 0.3, L.trim);
-  const head = add(chest, [0, 0.24, 0.05 + p.ln * 0.1]);
-  bone(batch, R, 'cyl', chest, head, 0.12, 0.12, L.skin);
-  ball(batch, R, head, 0.27, 0.31, 0.28, L.skin, 0.12);
-
-  bone(batch, R, 'cone', add(head, [0, 0.05, 0]), add(head, [0, 0.27, -0.01]), 0.74, 0.74, [0.72, 0.58, 0.32]);   // соломенная шляпа
+  bone(batch, R, 'tap', chest, sub(hips, [0, 0.04, 0]), 0.46 * fat, 0.32 * fat, L.bare ? L.skin : L.top); bone(batch, R, 'cyl', add(hips, [0, 0.02, 0]), add(hips, [0, 0.16, 0.02]), 0.36 * fat, 0.3 * fat, L.trim);
+  if (L.pads) for (const side of [-1, 1]) bone(batch, R, 'tap', add(chest, turn([side * 0.36 * fat, -0.2, 0])), add(chest, turn([side * 0.2 * fat, 0.07, 0])), 0.32, 0.36, L.top, 0.05);
+  if (L.pads) bone(batch, R, 'box', add(chest, turn([0, -0.26, 0.15 * fat])), add(chest, turn([0, 0, 0.16 * fat])), 0.3, 0.06, L.trim, 0.1);
+  if (L.cape) { const w = 0.5 + Math.min(0.5, speed * 0.08); for (const s of [-0.16, 0, 0.16]) bone(batch, R, 'box', add(chest, turn([s * 1.3, 0.02, -0.17])), add(hips, turn([s * 2 + 0.05 * Math.sin(time * 3 + s * 9), -0.62, -0.2 - w * 0.6 + 0.06 * Math.sin(time * 4 + s * 7)])), 0.24, 0.04, L.cape, 0.12); }
+  const head = add(chest, [0, 0.24, 0.05 + p.ln * 0.1]), H = (x, y, z) => add(head, turn([x, y, z]));
+  bone(batch, R, 'cyl', chest, head, 0.12 * fat, 0.12 * fat, L.skin);
+  ball(batch, R, head, 0.27, 0.31, 0.28, L.hat === 'hood' ? L.top : L.skin, 0.12);
+  headgear(batch, R, L, H, e, time, gold);
 
   // руки: правая держит меч, левая — на рукояти или в противоход
   const hand = p.h, blade = p.b, grip = add(hand, mul(blade, -0.17));
-  const loose = add(chest, turn([0.3, -0.42, 0.06 - Math.sin(vis.phase) * stride * 0.9]));
+  const loose = add(chest, turn([0.3, -0.42, 0.06 - Math.sin(vis.phase) * stride * 0.9])); let left = loose;
   for (const side of [-1, 1]) {
-    const a = add(chest, turn([side * 0.22, -0.06, 0])), goal = side < 0 ? hand : leftHand(vis, T, mix3(loose, grip, p.l), frozen);
+    const a = add(chest, turn([side * 0.22 * fat, -0.06, 0])), goal = side < 0 ? hand : leftHand(vis, T, mix3(loose, grip, L.weapon === 'twin' || L.weapon === 'fan' ? 0 : p.l), frozen);
     const [elbow, end] = joint(a, goal, 0.3, 0.3, [side * 0.8, -0.6, -0.3]);
-    bone(batch, R, 'cyl', a, elbow, 0.15, 0.15, L.top); bone(batch, R, 'tap', end, elbow, 0.21, 0.19, L.top);
-    ball(batch, R, end, 0.11, 0.11, 0.11, L.skin, 0.1);
-    if (side < 0) vis.hand = end; else vis.left = apply(R, end);
+    bone(batch, R, 'cyl', a, elbow, 0.15 * fat, 0.15 * fat, L.bare ? L.skin : L.top); bone(batch, R, 'tap', end, elbow, 0.21 * (L.bare ? 0.8 : fat), 0.19 * (L.bare ? 0.8 : fat), L.bare ? L.skin : L.top);
+    ball(batch, R, end, 0.11 * fat, 0.11 * fat, 0.11 * fat, L.skin, 0.1);
+    if (side < 0) vis.hand = end; else { left = end; vis.left = apply(R, end); }
   }
-  const o = vis.hand, on = (t) => add(o, mul(blade, t)), flash = e.st === 'wind' && e.t > 0.2 ? 0.5 + 0.5 * Math.sin(e.t * 40) : 0;
-  const steel = flash ? [1, 0.5, 0.3] : L.blade, glow = 0.7 + flash * 0.3, brass = [0.85, 0.65, 0.25];
-  bone(batch, R, 'cyl', on(-0.22), on(0.08), 0.055, 0.055, L.trim); bone(batch, R, 'cyl', on(0.08), on(0.12), 0.17, 0.17, brass);
-  bone(batch, R, 'box', on(0.12), on(1.12), 0.055, 0.055, steel, glow);
-  leaveTrail(vis, T, frozen, time, L, apply(R, on(0.3)), apply(R, on(1.2)));
+  const o = vis.hand, on = (t) => add(o, mul(blade, t)), warn = e.st === 'wind' || e.st === 'draw' || (e.st === 'act' && e.t < ACTS[e.act].at), flash = warn && e.t > 0.2 ? 0.5 + 0.5 * Math.sin(e.t * 40) : 0;
+  const steel = flash ? [1, 0.5, 0.3] : e.psn > 0 ? [0.4, 1, 0.5] : L.blade, glow = 0.7 + flash * 0.3, brass = [0.85, 0.65, 0.25], len = L.len || 1.12;
+  if (L.weapon === 'bow') {   // лук в левой руке, стрела на тетиве, пока целится
+    const c = left, up = 0.62, tip = (s) => add(c, [0, s * up, -0.16]), mid = e.st === 'draw' ? o : add(c, [0, 0, -0.16]);
+    for (const s of [-1, 1]) { bone(batch, R, 'cyl', c, add(c, [0, s * up * 0.55, 0.05]), 0.05, 0.05, [0.62, 0.34, 0.16], 0.2); bone(batch, R, 'cyl', add(c, [0, s * up * 0.55, 0.05]), tip(s), 0.045, 0.045, [0.62, 0.34, 0.16], 0.2); bone(batch, R, 'cyl', tip(s), mid, 0.018, 0.018, [0.95, 0.95, 0.85], 0.7); }
+    if (e.st === 'draw') bone(batch, R, 'cyl', mid, add(c, [0, 0, 0.25]), 0.035, 0.035, steel, glow);
+    vis.trail = []; return;
+  }
+  if (L.weapon === 'club') {   // канабо с шипами
+    bone(batch, R, 'cyl', on(-0.3), on(0.3), 0.07, 0.07, L.trim); bone(batch, R, 'tap', on(len), on(0.25), 0.3, 0.3, steel, flash * 0.6);
+    for (let i = 0; i < 9; i++) { const c = on(0.5 + (i % 3) * 0.3), q = i * 2.09; ball(batch, R, add(c, [Math.cos(q) * 0.13, Math.sin(q) * 0.1, Math.sin(q) * 0.13]), 0.09, 0.09, 0.09, gold, 0.25); }
+  } else if (L.weapon === 'fan') {   // веер, вокруг — огни
+    const sx = norm(cross(blade, [0, 0, 1])); for (let i = -3; i <= 3; i++) bone(batch, R, 'box', o, add(o, add(mul(blade, len * Math.cos(i * 0.2)), mul(sx, len * Math.sin(i * 0.2)))), 0.1, 0.02, i % 2 ? [1, 0.95, 0.9] : [0.95, 0.3, 0.2], 0.4);
+    for (let i = 0; i < 3 + (e.rage ? 3 : 0); i++) { const q = time * 1.8 + i * TAU / (3 + (e.rage ? 3 : 0)); ball(batch, R, [Math.sin(q) * 0.95, 1.25 + 0.18 * Math.sin(time * 3 + i), Math.cos(q) * 0.95], 0.17, 0.24, 0.17, [0.4, 0.85, 1], 1); }
+  } else {
+    for (const [g, dir] of L.weapon === 'twin' ? [[o, blade], [left, norm([-blade[0], blade[1], blade[2]])]] : [[o, blade]]) {
+      const q = (t) => add(g, mul(dir, t)); bone(batch, R, 'cyl', q(-0.22), q(0.08), 0.055, 0.055, L.trim); bone(batch, R, 'cyl', q(0.08), q(0.12), 0.17, 0.17, brass);
+      bone(batch, R, 'box', q(0.12), q(len), 0.055 * (len > 1.3 ? 1.3 : 1), 0.055, steel, glow);
+    }
+  }
+  leaveTrail(vis, T, frozen, time, L, apply(R, on(0.3)), apply(R, on(len + 0.08)));
+}
+/** Шляпы, рога, шлемы и маски: по ним врагов различают издалека. */
+function headgear(batch, R, L, H, e, time, gold) {
+  const straw = e.elite ? [0.95, 0.3, 0.2] : [0.72, 0.58, 0.32], eyes = (c) => { for (const s of [-1, 1]) ball(batch, R, H(s * 0.06, 0.02, 0.125), 0.05, 0.035, 0.04, c, 1); };
+  switch (L.hat) {
+    case 'wide': bone(batch, R, 'cone', H(0, 0.09, 0), H(0, 0.2, -0.01), 0.92, 0.92, e.elite ? straw : [0.4, 0.5, 0.26]); break;
+    case 'hood': ball(batch, R, H(0, 0.03, -0.02), 0.32, 0.36, 0.33, L.top); bone(batch, R, 'box', H(-0.12, 0, 0.12), H(0.12, 0, 0.12), 0.06, 0.05, L.skin, 0.2); eyes([1, 0.3, 0.25]);
+      for (const s of [0, 1]) bone(batch, R, 'box', H(0.02, 0.04, -0.14), H(0.08 + s * 0.08, -0.08 - s * 0.1, -0.5 - 0.08 * Math.sin(time * 5 + s)), 0.07, 0.02, L.trim, 0.2); break;
+    case 'kabuto': bone(batch, R, 'tap', H(0, 0.02, -0.01), H(0, 0.24, -0.01), 0.42, 0.42, [0.22, 0.19, 0.22]); bone(batch, R, 'tap', H(0, -0.1, -0.05), H(0, 0.1, -0.03), 0.5, 0.44, [0.3, 0.12, 0.12]); for (const s of [-1, 1]) bone(batch, R, 'cone', H(s * 0.06, 0.16, 0.14), H(s * 0.3, 0.42, 0.12), 0.07, 0.04, e.elite ? [1, 0.35, 0.2] : gold, 0.35); break;
+    case 'oni': bone(batch, R, 'sph', H(0, 0.02, -0.16), H(0, 0.24, -0.04), 0.42, 0.4, [0.12, 0.08, 0.08]); for (const s of [-1, 1]) { bone(batch, R, 'cone', H(s * 0.08, 0.12, 0.07), H(s * 0.17, 0.4, 0.1), 0.1, 0.1, [0.95, 0.88, 0.7], 0.2); bone(batch, R, 'cone', H(s * 0.06, -0.1, 0.13), H(s * 0.07, 0, 0.17), 0.04, 0.04, [1, 0.95, 0.8], 0.4); } eyes([1, 0.9, 0.3]); break;
+    case 'fox': bone(batch, R, 'tap', H(0, -0.5, -0.2), H(0, 0.15, -0.05), 0.42, 0.2, [0.97, 0.93, 0.9]); ball(batch, R, H(0, 0.05, -0.02), 0.31, 0.31, 0.31, [0.97, 0.93, 0.9]); ball(batch, R, H(0, -0.01, 0.05), 0.22, 0.25, 0.22, L.skin, 0.15);
+      for (const s of [-1, 1]) { bone(batch, R, 'cone', H(s * 0.09, 0.12, 0), H(s * 0.14, 0.36, 0), 0.13, 0.08, [0.97, 0.93, 0.9]); bone(batch, R, 'cone', H(s * 0.095, 0.14, 0.02), H(s * 0.14, 0.3, 0.02), 0.07, 0.06, [1, 0.45, 0.4], 0.2); } eyes([0.3, 0.9, 1]);
+      for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.42 + 0.1 * Math.sin(time * 2 + i), b = [Math.sin(a) * 0.55, 0.95, -0.35], c = [Math.sin(a) * 1.05, 1.35 + 0.35 * Math.cos(a) + 0.06 * Math.sin(time * 2.6 + i), -0.62]; bone(batch, R, 'tap', b, [Math.sin(a) * 0.05, 0.9, -0.1], 0.3, 0.3, [0.95, 0.9, 0.88], 0.1); bone(batch, R, 'cone', b, c, 0.32, 0.32, [1, 0.62, 0.4], 0.25); } break;
+    case 'crown': bone(batch, R, 'tap', H(0, 0.02, -0.01), H(0, 0.24, -0.01), 0.42, 0.42, [0.12, 0.1, 0.16]); bone(batch, R, 'tap', H(0, -0.12, -0.05), H(0, 0.1, -0.03), 0.54, 0.46, [0.16, 0.12, 0.2]); ball(batch, R, H(0, -0.03, 0.06), 0.24, 0.24, 0.2, [0.08, 0.07, 0.1]); eyes([0.8, 0.4, 1]);
+      for (const s of [-1, 1]) { bone(batch, R, 'tap', H(s * 0.05, 0.14, 0.15), H(s * 0.24, 0.3, 0.13), 0.09, 0.03, gold, 0.5); bone(batch, R, 'cone', H(s * 0.24, 0.3, 0.13), H(s * 0.2, 0.58, 0.1), 0.08, 0.03, gold, 0.5); } ball(batch, R, H(0, 0.2, 0.16), 0.12, 0.12, 0.04, [1, 0.3, 0.2], 0.9); break;
+    default: bone(batch, R, 'cone', H(0, 0.05, 0), H(0, 0.27, -0.01), 0.74, 0.74, straw);
+  }
 }
 
 /** Левая рука: переход между «держит рукоять» и своим движением — весом, а не скачком. */

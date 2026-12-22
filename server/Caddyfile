@@ -16,6 +16,11 @@
 		reverse_proxy monopoly:8084
 	}
 
+	# Onoyo: /onoyo/ws → onoyo:8085/ws
+	handle_path /onoyo/* {
+		reverse_proxy onoyo:8085
+	}
+
 	# Всё остальное — Supermarket Paradise
 	handle {
 		reverse_proxy game:8081

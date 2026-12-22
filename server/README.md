@@ -10,6 +10,7 @@
 | `arkanoid` | `arkanoid/`    | `wss://market.aurora-friend.store/arkanoid/ws`  |
 | `capture`  | `capture/`     | `wss://market.aurora-friend.store/capture/ws`   |
 | `monopoly` | `monopoly/`    | `wss://market.aurora-friend.store/monopoly/ws`  |
+| `onoyo`    | `onoyo/`       | `wss://market.aurora-friend.store/onoyo/ws`     |
 
 Наружу открыты только порты 80 и 443 (Caddy). Серверы игр доступны только через него.
 
@@ -51,12 +52,13 @@ sh ~/minoyo-games/server/update.sh ab51399    # откат на коммит
 ## Полезные команды
 
 ```sh
-docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, monopoly, caddy)
+docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, monopoly, onoyo, caddy)
 docker compose restart game
 docker compose ps
 curl https://market.aurora-friend.store/arkanoid/   # arkanoid-server ok: rooms …, connections …
 curl https://market.aurora-friend.store/capture/    # capture-server ok: rooms …, players …, connections …
 curl https://market.aurora-friend.store/monopoly/   # monopoly-server ok: rooms …, connections …
+curl https://market.aurora-friend.store/onoyo/      # onoyo-server ok: rooms …, connections …
 ```
 
 ## Резервные копии магазинов
@@ -77,6 +79,7 @@ curl https://market.aurora-friend.store/monopoly/   # monopoly-server ok: rooms 
 | `ARKANOID_ORIGINS` | Арканоид    | То же для арканоида; `*.домен` — все поддомены   |
 | `CAPTURE_ORIGINS`  | The Capture | То же для Capture; `http://localhost:*` — любой порт |
 | `MONOPOLY_ORIGINS` | Монополия  | То же для Монополии; `http://localhost:*` — любой порт |
+| `ONOYO_ORIGINS`    | Onoyo       | То же, что для арканоида                         |
 
 ## Новый сервер игры
 

@@ -46,8 +46,6 @@ export function root(x, y, z, yaw, pitch = 0) {
   return new Float32Array([c, 0, -s, 0, s * sp, cp, c * sp, 0, s * cp, -sp, c * cp, 0, x, y, z, 1]);
 }
 
-/** Генератор случайных чисел с зерном: партия повторяема, это нужно для сети. */
-export function makeRng(seed) {
-  let s = seed >>> 0;
-  return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
+/** Следующее случайное число из состояния o.rs. Состояние — обычное число, поэтому мир можно сохранить и передать. */
+export function rand(o) { let t = o.rs = (o.rs + 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+export function makeRng(seed) { const o = { rs: seed >>> 0 }; return () => rand(o); }

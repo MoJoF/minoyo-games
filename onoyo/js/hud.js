@@ -3,8 +3,11 @@ import { HEROES, HERO_IDS } from './heroes.js';
 import { drawTitle } from './title.js';
 import { clamp } from './math.js';
 import { touchLayout } from './input.js';
+import { FOES } from './foes.js';
+import { BOONS } from './boons.js';
+import { LAST, placeOf } from './run.js';
+import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock, drawList, drawCouch, drawRoom, drawBoons, drawStory, drawEnd } from './menu.js';
 
-const INK = [232, 222, 206], DIM = [140, 134, 142], RED = [240, 70, 84], GOLD = [250, 200, 96], BLUE = [130, 205, 255], PINK = [255, 150, 190];
 const bar = (v, n) => { const k = Math.round(clamp(v, 0, 1) * n); return '#'.repeat(k) + '.'.repeat(n - k); };
 
 const EJECT = window.self !== window.top ? 38 : 0;   // в консоли на главной слева вверху кнопка «извлечь картридж»
@@ -21,65 +24,86 @@ export function drawHud(R, g) {
   };
   const at = (p, dy = 0) => { const s = g.project(p); return s && [s[0] * W, s[1] * H + dy]; };
 
+  const C = { ui, g, W, H, ux, uy, mid, box };
+  if (g.note) mid(H - 2, ` ${g.note} `, PINK, 0.85);
   if (g.mode === 'title') {
     const bw = Math.min(W - 4, 88), y = H < 34 ? 0 : Math.floor(H * 0.1), yy = y + drawTitle(ui, Math.floor((W - bw) / 2), y, bw, g.titleT);
     if (Math.sin(g.time * 4) > -0.5) mid(Math.max(H - 13, yy + 1), g.touch ? '>>  коснись экрана — начать  <<' : '>>  ENTER, клик или A — начать  <<', GOLD, 0.7);
     help(mid, Math.max(H - 10, yy + 3), g);
     return;
   }
-  if (g.mode === 'select') { drawSelect(ui, g, { W, H, ux, uy, mid, box, at }); return; }
+  if (g.mode === 'menu') {
+    const bw = Math.min(W - 4, 88), y = H < 44 ? -1 : 2 + drawTitle(ui, Math.floor((W - bw) / 2), 1, bw, 9), R = g.rec;
+    const rows = [['Run', '', 'ЗАБЕГ — три главы, три босса'], ['Waves', '', 'бесконечные волны'], ['Couch', '', 'вместе на одном экране'], ['Online', '', 'игра по сети'], ['KeyG', 'G', `размер символов: ${g.detailName}`, DIM], ['KeyM', 'M', `звук: ${g.muted ? 'выкл' : 'вкл'}`, DIM]];
+    if (g.canFull) rows.push(['Full', 'O', `на весь экран: ${g.full ? 'да' : 'нет'}`, DIM]); rows.push(['Backspace', '', 'к списку игр', DIM]);
+    drawList(C, 'O N O Y O', rows, [R.wins ? `побед: ${R.wins}, лучшее время ${clock(R.time)}` : R.depth ? `рекорд забега: комната ${R.depth} из ${LAST}` : 'верни рассвет', ''], y); return;
+  }
+  if (g.mode === 'couch') { drawCouch(C); return; }
+  if (g.mode === 'online') { mid(1, g.linking ? ' соединяюсь… ' : ' ИГРА ПО СЕТИ ', GOLD, 0.8); return; }
+  if (g.mode === 'select') { drawSelect(ui, g, { W, H, ux, uy, mid, box, at }); if (g.room) { const side = W * ux > H * uy * 1.2; drawRoom(C, X0 + 1, side ? Y0 : 1 + Math.max(3, Math.ceil(40 / uy)) + 1, side ? Math.floor(W * 0.42) : W - 4); } return; }
 
   if (g.cine && g.mode === 'play') {   // сцена ульты: только её название
     const s = g.cine.name, n = Math.floor(clamp((g.cine.t - 0.12) * 40, 0, s.length)); if (s) mid(Math.floor(H * 0.905) - 2, `- = ${s.slice(0, n).padEnd(s.length)} = -`, g.cine.color.map((v) => 120 + v * 135), 0.7);
     return;
   }
 
-  // враги: полоса здоровья и знак замаха
+  const chat = w.phase === 'story' || w.phase === 'boon', heroes = w.ents.filter((e) => e.player !== undefined), h = heroes.find((e) => e.player === g.me) || heroes[0]; if (!h) return;
+  // враги: полоса здоровья и знак замаха; полоса босса — отдельно
+  let boss = null;
   for (const e of w.ents) {
-    if (e.player !== undefined || e.hp <= 0) continue;
-    const p = at([e.rx, 2.25, e.rz]); if (!p) continue;
-    if (e.hp < e.maxHp) ui.text(p[0] - 4, p[1], '[' + bar(e.hp / e.maxHp, 6) + ']', e.st === 'stagger' ? GOLD : RED, 0.5);
-    if (e.st === 'wind') ui.text(p[0] - 1, p[1] - 1, '!!!', e.t % 0.16 < 0.08 ? GOLD : RED);
-    if (e.st === 'stagger') ui.text(p[0] - 3, p[1] - 1, '* * *', GOLD);
+    if (e.player !== undefined || e.hp <= 0 || chat) continue;
+    const F = FOES[e.kind], p = at([e.rx, 2.25 * (F.scale || 1) * (e.elite ? 1.15 : 1), e.rz]); if (F.boss) boss = e; if (!p) continue;
+    if (e.hp < e.maxHp && !F.boss) ui.text(p[0] - 4, p[1], '[' + bar(e.hp / e.maxHp, 6) + ']', e.st === 'stagger' ? GOLD : e.psn > 0 ? [120, 235, 130] : RED, 0.5);
+    if (e.elite) ui.text(p[0] - 3, p[1] + 1, 'ЭЛИТА', GOLD, 0.4);
+    if (e.st === 'wind' || e.st === 'draw') ui.text(p[0] - 1, p[1] - 1, e.st === 'draw' ? '-->' : '!!!', e.t % 0.16 < 0.08 ? GOLD : RED);
+    if (e.st === 'stagger') ui.text(p[0] - 3, p[1] - 1, F.boss ? '* ОТКРЫТ *' : '* * *', GOLD);
   }
   for (const n of g.numbers) { const p = at([n.x, 1.7 + n.age * 1.8, n.z]); if (p) ui.text(p[0] - n.s.length / 2, p[1], n.s, n.age > 0.5 ? DIM : n.c); }
+  // кто есть кто
+  if (heroes.length > 1) for (const e of heroes) { const p = at([e.rx, 2.2, e.rz]); if (p && (g.mine.length > 1 || e.player !== g.me)) { const s = g.names[e.player] || `П${e.player + 1}`; ui.text(p[0] - s.length / 2, p[1], s, SEAT[e.player], 0.35); if (e.hp <= 0) ui.text(p[0] - 4, p[1] + 1, 'повержена', DIM); } }
+  if (chat && !w.over) { if (g.mode !== 'pause') { if (w.phase === 'story') drawStory(C); else drawBoons(C); if (w.phase === 'boon' && H > 34) build(h); } } else if (!w.over || w.overT < 1) panels();
 
-  const h = w.ents.find((e) => e.player === 0), hp = h.hp / h.maxHp, hero = HEROES[h.kind];
-  const X = X0, Y = Y0; box(X, Y, 36, 5);
-  ui.text(X + 2, Y, ` ${hero.name.toUpperCase()} `, hero.color); ui.text(X + 2, Y + 1, 'ЖИЗНЬ', DIM); ui.text(X + 8, Y + 1, '[' + bar(hp, 20) + ']', hp < 0.3 && g.time % 0.5 < 0.25 ? GOLD : RED); ui.text(X + 31, Y + 1, String(h.hp).padStart(3), INK);
-  const full = h.ult >= 100;
-  ui.text(X + 2, Y + 2, 'УЛЬТА', DIM); ui.text(X + 8, Y + 2, '[' + bar(h.ult / 100, 20) + ']', full && g.time % 0.4 < 0.2 ? INK : GOLD); if (full) ui.text(X + 31, Y + 2, g.touch ? '***' : g.pad ? '[Y]' : '[R]', GOLD);
-  ui.text(X + 2, Y + 3, hero.skillName, DIM); ui.text(X + 8, Y + 3, '[' + bar(1 - h.cd / hero.skillCd, 20) + ']', BLUE); ui.text(X + 31, Y + 3, h.cd > 0 ? h.cd.toFixed(1).padStart(3) : g.touch ? '***' : g.pad ? '[B]' : '[F]', h.cd > 0 ? DIM : BLUE);
-
-  const info = [`ВОЛНА ${w.wave}`, `повержено ${w.kills}`, `рекорд: волна ${g.best}`];
-  if (g.showFps) info.push(`${g.fps} FPS`);
-  const edge = W - 2 - (T ? Math.ceil((T.right + 58) / ux) : 0);   // справа сверху — кнопка паузы
-  info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow ? Y + 5 : Y) + i, s, i ? DIM : GOLD, 0.5));
-  if (T && g.mode === 'play' && !w.over) drawTouch(ui, T, g, h, ux, uy);
-  if (g.waveMsg > 0 && w.wave) mid(Math.floor(H * 0.24), `- - =  ВОЛНА ${w.wave}  = - -`, GOLD, 0.55);
-  if (g.hint > 0 && g.mode === 'play') help(mid, g.touch ? Math.floor(H * 0.3) : H - 7, g);
+  /** Собранные дары — столбиком под полосами. */
+  function build(e) { let y = Y0; if (!Object.keys(e.boons).length) return; ui.text(X0, y++, 'ДАРЫ', DIM, 0.6); for (const id in e.boons) if (y < H * 0.45 && !narrow) ui.text(X0, y++, BOONS[id].name + (e.boons[id] > 1 ? ' ' + 'I'.repeat(e.boons[id]) : ''), BOONS[id].rare ? GOLD : INK, 0.6); }
+  function small(e, X, Y, bw) {   // краткая полоса: общий экран и подруги по сети
+    const H1 = HEROES[e.kind], n = bw - 9, name = (g.names[e.player] || `П${e.player + 1}`).slice(0, 10);
+    ui.text(X, Y, `${name} ${H1.name}`, SEAT[e.player], 0.6); ui.text(X, Y + 1, '[' + bar(e.hp / e.maxHp, n) + ']' + String(e.hp).padStart(4), e.hp / e.maxHp < 0.3 ? GOLD : RED, 0.6);
+    ui.text(X, Y + 2, '[' + bar(e.ult / 100, Math.floor(n / 2)) + ']', GOLD, 0.6); ui.text(X + 2 + Math.floor(n / 2), Y + 2, '[' + bar(1 - e.cd / (HEROES[e.kind].skillCd * e.m.cd), Math.ceil(n / 2) - 2) + ']', BLUE, 0.6);
+  }
+  function panels() {
+    const X = X0, Y = Y0, couch = g.mine.length > 1; let low = Y + 5;
+    if (couch) { const cw = Math.min(30, Math.floor((W - 24) / heroes.length)); if (cw >= 18) heroes.forEach((e, i) => small(e, X + i * (cw + 1), Y, cw)); else heroes.forEach((e, i) => small(e, X + (i % 2) * 24, Y + (i >> 1) * 4, 22)); low = cw >= 18 ? Y + 4 : Y + 8; }
+    else {
+      const hp = h.hp / h.maxHp, hero = HEROES[h.kind]; box(X, Y, 36, 5);
+      ui.text(X + 2, Y, ` ${hero.name.toUpperCase()} `, hero.color); ui.text(X + 2, Y + 1, 'ЖИЗНЬ', DIM); ui.text(X + 8, Y + 1, '[' + bar(hp, 20) + ']', hp < 0.3 && g.time % 0.5 < 0.25 ? GOLD : RED); ui.text(X + 31, Y + 1, String(h.hp).padStart(3), INK);
+      const full = h.ult >= 100;
+      ui.text(X + 2, Y + 2, 'УЛЬТА', DIM); ui.text(X + 8, Y + 2, '[' + bar(h.ult / 100, 20) + ']', full && g.time % 0.4 < 0.2 ? INK : GOLD); if (full) ui.text(X + 31, Y + 2, g.touch ? '***' : g.pad ? '[Y]' : '[R]', GOLD);
+      ui.text(X + 2, Y + 3, hero.skillName, DIM); ui.text(X + 8, Y + 3, '[' + bar(1 - h.cd / (hero.skillCd * h.m.cd), 20) + ']', BLUE); ui.text(X + 31, Y + 3, h.cd > 0 ? h.cd.toFixed(1).padStart(3) : g.touch ? '***' : g.pad ? '[B]' : '[F]', h.cd > 0 ? DIM : BLUE);
+    }
+    const run = w.mode === 'run', P = run && placeOf(w.depth), info = run ? [`ГЛАВА ${P.c + 1}, КОМНАТА ${w.depth}/${LAST}`, `${clock(w.time)}   повержено ${w.kills}`] : [`ВОЛНА ${w.wave}`, `повержено ${w.kills}`, `рекорд: волна ${g.best}`];
+    if (g.room) info.push(g.solo ? 'без связи' : `${g.room.code}   ${g.ping()} мс`); if (g.showFps) info.push(`${g.fps} FPS`);
+    const edge = W - 2 - (T ? Math.ceil((T.right + 58) / ux) : 0);   // справа сверху — кнопка паузы
+    info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow ? low : Y) + i, s, i ? DIM : GOLD, 0.5)); if (narrow) low += info.length;
+    if (!couch) for (const e of heroes) if (e !== h) { small(e, X + 1, low, 26); low += 4; }
+    if (boss) {
+      const n = Math.min(60, Math.floor(T && !narrow ? (W * ux - 440) / ux : W - 6)), F = FOES[boss.kind], y = narrow ? low + 1 : H - 3, hp = boss.hp / boss.maxHp;
+      mid(y, ` ${F.name} `, boss.rage ? RED : INK, 0.6); mid(y + 1, '[' + bar(hp, n) + ']', boss.st === 'stagger' ? GOLD : RED, 0.6);
+    }
+    if (T && g.mode === 'play' && !w.over) drawTouch(ui, T, g, h, ux, uy);
+    if (g.sign && g.signT > 0) { const y = Math.floor(H * 0.24); mid(y, `- - =  ${g.sign[0]}  = - -`, GOLD, 0.55); if (g.sign[1]) mid(y + 1, g.sign[1], INK, 0.55); }
+    if (g.hint > 0 && g.mode === 'play') help(mid, g.touch ? Math.floor(H * 0.34) : H - 7, g);
+  }
 
   if (g.mode === 'pause') {
-    // строки меню нажимаются пальцем и мышью: зоны собираются в g.taps
-    const rows = [['Escape', 'ESC', 'продолжить'], ['Enter', 'ENTER', 'начать заново'], ['KeyH', 'H', 'сменить героиню'], ['KeyG', 'G', `размер символов: ${g.detailName}`], ['KeyM', 'M', `звук: ${g.muted ? 'выкл' : 'вкл'}`], ['KeyV', 'V', `счётчик кадров: ${g.showFps ? 'вкл' : 'выкл'}`]];
+    const rows = [['Escape', 'ESC', 'продолжить'], ...(g.room && !g.host ? [] : [['Restart', '', 'начать заново']]), ...(g.room ? [] : [['KeyH', 'H', g.seats.length ? 'к общему столу' : 'сменить героиню']]), ['KeyG', 'G', `размер символов: ${g.detailName}`], ['KeyM', 'M', `звук: ${g.muted ? 'выкл' : 'вкл'}`], ['KeyV', 'V', `счётчик кадров: ${g.showFps ? 'вкл' : 'выкл'}`]];
     if (g.canFull) rows.push(['Full', 'O', `на весь экран: ${g.full ? 'да' : 'нет'}`]);
-    rows.push(['Backspace', 'BACKSPACE', 'к списку игр']);
-    const gap = T && H >= rows.length * 3 + 5 ? 3 : 2, bh = rows.length * gap + 5, x = Math.floor((W - 46) / 2), y = Math.max(0, Math.floor((H - bh) / 2));
-    box(x, y, 46, bh, 0.88); mid(y + 1, 'ПАУЗА', GOLD);
-    rows.forEach(([key, name, s], i) => {
-      const yy = y + 4 + i * gap; mid(yy, T ? `[  ${s}  ]` : `${name} — ${s}`, key === 'Backspace' ? DIM : INK);
-      g.taps.push({ x: x * ux, y: (yy + 0.5 - gap / 2) * uy, w: 46 * ux, h: gap * uy, key });
-    });
+    rows.push(['Quit', '', g.room ? 'выйти из комнаты' : 'в главное меню', DIM]);
+    const got = Object.entries(h.boons).map(([id, n]) => BOONS[id].name + (n > 1 ? ` ${n}` : '')).join(', ');
+    drawList(C, g.room ? 'МЕНЮ — бой идёт' : 'ПАУЗА', rows, got && H > 28 ? [...wrap(got, 44).slice(0, 4), ''] : ['']);
   }
-  if (w.over && w.overT > 1) {
-    const y = Math.floor(H / 2) - 5; box((W - 46) / 2, y, 46, 9, 0.85);
-    mid(y + 2, 'ПУТЬ ПРЕРВАН', RED); mid(y + 4, `волна ${w.wave}, повержено врагов: ${w.kills}`, INK);
-    mid(y + 6, g.touch ? 'коснись — ещё раз' : g.pad ? 'START — ещё раз' : 'ENTER или клик — ещё раз', GOLD);
-  }
+  if (w.over && w.overT > 1 && g.mode !== 'pause') drawEnd(C);
 }
 
-/** Разбивка на строки не длиннее n. */
-function wrap(s, n) { const out = ['']; for (const w of s.split(' ')) { const l = out[out.length - 1]; if (l && l.length + w.length + 1 > n) out.push(w); else out[out.length - 1] = l ? l + ' ' + w : w; } return out; }
 /** Выбор героини: она во весь рост, рядом карточка, сверху вкладки с именами. */
 function drawSelect(ui, g, { W, H, ux, uy, box }) {
   const h = HEROES[HERO_IDS[g.pick]], side = W * ux > H * uy * 1.2, bw = side ? Math.min(54, Math.floor(W * 0.5)) : Math.min(W - 2, 60), L0 = side ? W - bw - (W > 110 ? 4 : 1) : Math.floor((W - bw) / 2), L = L0 + 3;
@@ -98,7 +122,7 @@ function drawSelect(ui, g, { W, H, ux, uy, box }) {
   ui.text(L, y, ` ${h.name.toUpperCase()} — ${h.role} `, h.color); ui.text(L, y + 1, `«${h.motto}»`, DIM);
   ['сила', 'стойк.', 'скор.', 'дальн.'].forEach((s, i) => { const X = L + (i % 2) * Math.floor((bw - 6) / 2), Y = y + 2 + (i >> 1); ui.text(X, Y, s, DIM); ui.text(X + 8, Y, '#'.repeat(h.stats[i]) + '.'.repeat(5 - h.stats[i]), h.color); });
   rows.forEach(([a, b], i) => { ui.text(L, y + 5 + i, a, DIM); ui.text(L + 8, y + 5 + i, b, INK); });
-  const go = g.touch ? '[    в бой    ]' : g.pad ? '< > выбор    A — в бой' : 'A / D — выбор    ENTER — в бой';
+  const wait = g.room && !g.host && !g.room.busy, act = wait ? 'ждём хозяина комнаты' : g.room && !g.host ? 'войти в бой' : g.room ? (g.kind === 'run' ? 'начать забег' : 'начать волны') : 'в бой', go = g.touch ? `[    ${act}    ]` : g.pad ? `< > выбор    ${wait ? '' : 'A — '}${act}` : `A / D — выбор    ${wait ? '' : 'ENTER — '}${act}`;
   ui.text(L0 + Math.floor((bw - go.length) / 2), y + bh - 2, go, GOLD);
   g.taps.push({ x: L0 * ux, y: y * uy, w: bw * ux, h: bh * uy, key: 'Enter' });
 }

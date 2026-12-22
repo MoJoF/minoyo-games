@@ -38,20 +38,41 @@ const SFX = {
   crack: () => { tone('sine', 100, 30, 0.8, 0.6); hiss(5000, 1200, 2, 0.6, 0.25); }, choir: () => { for (const f of [330, 415, 494, 659, 988]) tone('sine', f, f * 1.004, 0.1, 1.3); }, fall: () => { hiss(6000, 300, 0.8, 0.6, 0.65); tone('sawtooth', 900, 60, 0.14, 0.62); },
   impact: () => { tone('sine', 120, 22, 1, 1.1); hiss(3000, 120, 0.5, 0.9, 0.9); for (let i = 0; i < 7; i++) tone('triangle', 1800 + Math.random() * 3000, 1500, 0.06, 0.35, 0.1 + Math.random() * 0.4); },
   roar: () => { for (const f of [62, 71, 93]) tone('sawtooth', f * 1.7, f * 0.8, 0.26, 1); hiss(500, 160, 0.8, 0.7, 1); }, bite: () => { tone('square', 160, 40, 0.4, 0.14); hiss(2400, 200, 0.9, 0.8, 0.16); }, claw: () => { for (let i = 0; i < 4; i++) hiss(1500, 8500, 1.5, 0.45, 0.14, i * 0.018); },
-  shot: (e) => { tone('triangle', e.kind === 'blast' ? 240 : 420, 90, 0.3, 0.1); hiss(2600, 900, 1.4, 0.3, 0.1); },
+  shot: (e) => {
+    if (e.kind === 'fire') { hiss(900, 300, 0.9, 0.16, 0.2); return; } if (e.kind === 'arrow') { hiss(3000, 5200, 3, 0.35, 0.14); tone('triangle', 330, 150, 0.16, 0.09); return; } if (e.kind === 'dark' || e.kind === 'petal') { hiss(700, 4200, 1.4, 0.4, 0.22); return; }
+    tone('triangle', e.kind === 'blast' ? 240 : 420, 90, 0.3, 0.1); hiss(2600, 900, 1.4, 0.3, 0.1); },
   chip: () => hiss(2200, 900, 3, 0.12, 0.05),
   boom: () => { tone('sine', 130, 34, 0.8, 0.5); hiss(1800, 160, 0.6, 0.6, 0.4); },
   leap: () => hiss(300, 1700, 1, 0.35, 0.35), slam: () => { tone('sine', 110, 30, 0.85, 0.5); hiss(1400, 150, 0.7, 0.55, 0.35); },
   hook: () => { hiss(1200, 4200, 4, 0.3, 0.16); tone('square', 700, 1500, 0.04, 0.12); },
   execute: () => { tone('sawtooth', 150, 45, 0.3, 0.4); tone('triangle', 3400, 3300, 0.14, 0.7); },
+  draw: () => tone('triangle', 180, 420, 0.1, 0.5), blink: () => { hiss(6000, 700, 1.5, 0.4, 0.3); tone('sine', 900, 220, 0.18, 0.3); },
+  burst: () => { tone('sine', 95, 30, 0.7, 0.4); hiss(1600, 200, 0.6, 0.45, 0.3); }, spark: () => { hiss(5000, 9000, 2, 0.4, 0.09); tone('square', 1500, 300, 0.06, 0.09); },
+  phoenix: () => { for (const [i, f] of [440, 587, 880].entries()) tone('triangle', f, f * 1.5, 0.2, 0.9, i * 0.09); hiss(500, 5000, 1, 0.5, 0.8); },
+  boon: () => { for (const [i, f] of [440, 587.33, 880].entries()) tone('triangle', f, f, 0.16, 0.7, i * 0.07); }, clear: (e) => { for (const [i, f] of (e.boss ? [293.66, 440, 587.33, 880] : [440, 587.33]).entries()) tone('triangle', f, f * 0.998, 0.18, 1.4, i * 0.14); },
+  won: () => { for (const [i, f] of [293.66, 349.23, 440, 587.33, 698.46, 880].entries()) tone('triangle', f, f, 0.16, 2.2, i * 0.2); }, over: () => { tone('sine', 146.8, 73, 0.4, 2.4); tone('triangle', 220, 207, 0.12, 2, 0.3); },
+  pick: () => tone('triangle', 700, 690, 0.08, 0.08),
   warn: () => tone('triangle', 1250, 1240, 0.05, 0.14),
   wave: () => { tone('sine', 82, 60, 0.7, 0.9); tone('sine', 82, 60, 0.6, 0.9, 0.35); },
   die: (e) => { hiss(900, 120, 0.7, 0.45, 0.4); if (e.hero) tone('sine', 110, 40, 0.7, 1.6); },
 };
 export function play(e) { if (ctx && !muted && SFX[e.type]) SFX[e.type](e); }
 
-export function musicTick() {
+/** Барабаны тайко: тихо в бою, во весь голос с боссом. */
+const DRUM = { battle: 'x...x...x...x.x.', boss: 'X.xxX.x.X.xxXxxx' }; let nextBeat = 0, beat = 0;
+function drums(mood) {
+  const bar = DRUM[mood]; if (!bar) { nextBeat = 0; return; }
+  if (nextBeat < ctx.currentTime - 0.5) nextBeat = ctx.currentTime + 0.1;
+  while (nextBeat < ctx.currentTime + 0.2) {
+    const c = bar[beat++ % bar.length], at = Math.max(0, nextBeat - ctx.currentTime), v = mood === 'boss' ? 1 : 0.55;
+    if (c === 'X') { tone('sine', 92, 46, 0.42 * v, 0.42, at); hiss(700, 200, 0.8, 0.14 * v, 0.08, at); } else if (c === 'x') tone('sine', 128, 74, 0.2 * v, 0.2, at);
+    nextBeat += mood === 'boss' ? 0.155 : 0.21;
+  }
+}
+/** mood — '' (покой), 'battle' или 'boss'. */
+export function musicTick(mood = '') {
   if (!ctx || ctx.state !== 'running') return;
+  drums(mood);
   if (nextNote < ctx.currentTime - 1) nextNote = ctx.currentTime + 0.1;
   while (nextNote < ctx.currentTime + 0.2) {
     noteI += Math.floor(Math.random() * 5) - 2; noteI = Math.max(0, Math.min(SCALE.length - 1, noteI));

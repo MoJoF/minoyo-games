@@ -77,7 +77,7 @@ export function createCine(cast, sound) {
   return {
     /** Состояние сцены на этот кадр или null. project — точка мира → доля экрана. */
     update(w, e, v, asp, project) {
-      if (e && e.st === 'ult' && (!C || C.e !== e || e.t < C.t)) C = { e, t: -1, glass: null, cuts: 0, center: [0, 0], f: e.f };
+      if (e && e.st === 'ult' && (!C || C.e !== e || e.t < C.t - 0.3)) C = { e, t: -1, glass: null, cuts: 0, center: [0, 0], f: e.f };
       if (!C) return null;
       const k = C.e.kind, U = ULTS[k], on = C.e.st === 'ult', was = C.t, sky = k === 'luna' || k === 'aurora';
       let t = on ? C.e.t : C.t + 1 / 60; if (sky && !C.glass) t = Math.min(t, U.hit - 0.02); C.t = Math.max(t, was);   // снимок для осколков нужен ещё до удара, даже если кадры редкие

@@ -1,10 +1,15 @@
 // Сборка: цикл игры, камера, эффекты. Логика — в sim.js, картинка — в gl.js и models.js.
 import { createRenderer } from './gl.js';
 import { createInput } from './input.js';
-import { newWorld, step, STEP, isPlayer, HOOK } from './sim.js';
+import { newWorld, step, STEP, isPlayer, HOOK, addHero, dropHero } from './sim.js';
 import { HEROES, HERO_IDS } from './heroes.js';
 import { botInput } from './bot.js';
-import { buildLevel, LIGHTS } from './level.js';
+import { buildLevel, roomOf } from './level.js';
+import { FOES } from './foes.js';
+import { LAST, placeOf, lineOf } from './run.js';
+import { createNet } from './net.js';
+import { createHost, createGuest } from './coop.js';
+import { SEAT } from './menu.js';
 import { drawFighter } from './models.js';
 import { createCast } from './cast.js';
 import { createCine } from './cine.js';
@@ -13,7 +18,7 @@ import { CUT } from './title.js';
 import { play, startAudio, musicTick, toggleMute, isMuted } from './audio.js';
 import { perspective, lookAt, mat4Mul, lerp, lerpAng, clamp, norm, sub, cross, root } from './math.js';
 
-const FOV = 0.55, DETAIL = [['крупные', 74], ['средние', 100], ['мелкие', 135]];
+const FOV = 0.55, DETAIL = [['крупные', 52], ['средние', 68], ['мелкие', 92]];
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
 const store = { get(k, d) { try { return localStorage.getItem('onoyo.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('onoyo.' + k, v); } catch { /* хранилище закрыто */ } } };
@@ -24,45 +29,116 @@ function start() {
   const input = createInput(canvas);
   let detail = clamp(+store.get('detail', 1) | 0, 0, 2);
   const g = {
-    mode: 'title', world: newWorld(1, HERO_IDS), time: 0, titleT: 0, pick: clamp(HERO_IDS.indexOf(store.get('hero', 'yaomi')), 0, 3), fps: 60, best: +store.get('best', 0) || 0, numbers: [], waveMsg: 0, hint: 0, pad: false,
+    mode: 'title', world: newWorld(1, HERO_IDS), time: 0, titleT: 0, pick: clamp(HERO_IDS.indexOf(store.get('hero', 'yaomi')), 0, 3), fps: 60, best: +store.get('best', 0) || 0, numbers: [], hint: 0, pad: false,
     touch: false, stick: null, held: input.held, taps: [], canFull: !!document.fullscreenEnabled, full: false,
+    kind: 'run', me: 0, mine: [0], seats: [], devs: ['kb'], names: [], flags: [{}, {}, {}, {}], choice: [0, 0, 0, 0], cur: 0, rows: [], room: null, host: false, solo: false, linking: false, note: '', noteT: 0, sign: null, signT: 0, pads: 0, fresh: false,
+    rec: { depth: 0, wins: 0, time: 0, runs: 0, ...JSON.parse(store.get('run', '{}')) }, ping: () => net.rtt,
     showFps: store.get('fps', '1') === '1', muted: false, detailName: DETAIL[detail][0], project,
   };
   const cam = { x: 0, z: 4, yaw: 0.5, dist: 15, shake: 0, vp: null, eye: null, aspect: 1 };
-  const rings = [], glows = [];
-  const parts = [], vis = new Map(), trail = new Float32Array(7 * 6 * 900), flash = [0, 0, 0, 0];
+  const rings = [], glows = [], bolts = [];
+  const parts = [], vis = new Map(), trail = new Float32Array(7 * 6 * 1900), flash = [0, 0, 0, 0];
   input.onFirst = startAudio;
   const cast = createCast(R), cine = createCine(cast, (type, n) => { if (g.mode === 'play') play({ type, n }); });
+  let star = null;   // чья ульта сейчас на экране
+  let host = null, guest = null;   // роль в игре по сети
+  let last = performance.now(), acc = 0, fpsT = 0, fpsN = 0, seen = '', done = false;
   let show = null, fineNow = null, still = 0;   // сцена ульты на этот кадр, мелкие ли сейчас символы, время замершего мира
 
-  // неподвижный мир — один раз
-  buildLevel((shape, x, y, z, sx, sy, sz, c, em, rot = 0, tilt = 0) => {
-    const m = root(x, y, z, rot);
-    if (tilt) m.set(mat4Mul(m, new Float32Array([Math.cos(tilt), -Math.sin(tilt), 0, 0, Math.sin(tilt), Math.cos(tilt), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])));
-    for (let i = 0; i < 3; i++) { m[i] *= sx; m[4 + i] *= sy; m[8 + i] *= sz; }
-    R.still.batch.push(shape, m, c, em);
-  });
-  R.still.upload();
+  // неподвижный мир комнаты: собирается заново, когда комната сменилась
+  let built = null;
+  function build(room) {
+    if (built === room) return; built = room; R.still.batch.clear();
+    buildLevel((shape, x, y, z, sx, sy, sz, c, em, rot = 0, tilt = 0) => {
+      const m = root(x, y, z, rot);
+      if (tilt) m.set(mat4Mul(m, new Float32Array([Math.cos(tilt), -Math.sin(tilt), 0, 0, Math.sin(tilt), Math.cos(tilt), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])));
+      for (let i = 0; i < 3; i++) { m[i] *= sx; m[4 + i] *= sy; m[8 + i] *= sz; }
+      R.still.batch.push(shape, m, c, em);
+    }, room);
+    R.still.upload();
+  }
 
   // вблизи символы мельче: видны лицо и узоры
-  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(f ? [120, 155, 195][detail] : DETAIL[detail][1], f); };
+  let soft = 0, slow = 0;   // насколько снижена чёткость на слабом устройстве
+  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(Math.round((f ? [84, 108, 140][detail] : DETAIL[detail][1]) * [1, 0.84, 0.7][soft])); };
   addEventListener('resize', () => resize()); resize();
-  document.addEventListener('visibilitychange', () => { if (document.hidden && g.mode === 'play' && !g.world.over) g.mode = 'pause'; });
-  addEventListener('blur', () => { if (g.mode === 'play' && !g.world.over) g.mode = 'pause'; });
+  const halt = () => { if (g.mode === 'play' && !g.world.over && !g.room) g.mode = 'pause'; };   // по сети бой без спроса не останавливается
+  document.addEventListener('visibilitychange', () => { if (document.hidden) halt(); keepAlive(document.hidden && !!host); }); addEventListener('blur', halt);
+  // хозяин комнаты свернул игру: кадров нет, но бой у гостей идти должен
+  let worker = null;
+  function keepAlive(on) {
+    if (worker) { worker.terminate(); worker = null; } if (!on) return;
+    try { worker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' }))); } catch { return; }
+    let was = performance.now(); worker.onmessage = () => { const now = performance.now(); if (host && live()) advance(Math.min(0.25, (now - was) / 1000)); was = now; last = now; };
+  }
 
-  function fresh(mode, world) { g.world = world; g.mode = mode; g.numbers = []; vis.clear(); parts.length = rings.length = glows.length = 0; acc = 0; input.takeOnce(); cine.reset(); show = null; resize(); }
+  function fresh(mode, world) {
+    g.world = world; g.mode = mode; g.numbers = []; vis.clear(); parts.length = rings.length = glows.length = bolts.length = 0; acc = 0; input.takeOnce(); cine.reset(); show = null; g.cur = 0; g.sign = null; seen = ''; done = false;
+    g.flags = [{}, {}, {}, {}]; g.choice = [0, 0, 0, 0]; resize();
+  }
   /** Заставка: четверо сражаются сами. */
-  function toTitle(keep) { fresh('title', newWorld((Math.random() * 1e9) | 0, HERO_IDS)); if (!keep) g.titleT = 0; }
+  function toTitle(keep) { fresh(keep && g.mode !== 'play' ? g.mode : 'title', newWorld((Math.random() * 1e9) | 0, HERO_IDS)); if (!keep) g.titleT = 0; }
+  function toMenu() { leaveRoom(); g.seats = []; input.split = false; g.me = 0; g.mine = [0]; g.names = []; fresh('menu', newWorld((Math.random() * 1e9) | 0, HERO_IDS)); }
   function toSelect() {
-    fresh('select', newWorld(1, HERO_IDS));
-    g.world.ents.forEach((e, i) => { e.x = e.px = 0; e.z = e.pz = 3.4; e.f = e.pf = 0; e.show = true; });
-    cam.yaw = 0;
+    fresh('select', newWorld(1, HERO_IDS)); g.mine = [g.me];
+    g.world.ents.forEach((e) => { e.x = e.px = 0; e.z = e.pz = 3.4; e.f = e.pf = 0; e.show = true; });
+    cam.yaw = 0; if (g.room) tellPick();
   }
+  const enterPlay = (world) => { fresh('play', world); cam.yaw = 0; cam.dist = g.seats.length ? 16 : 13; g.hint = 9; const h = world.ents.find((e) => e.player === g.me); if (h) { cam.x = h.x; cam.z = h.z; } };
+  const seed = () => (Math.random() * 1e9) | 0;
   function begin() {
-    store.set('hero', HERO_IDS[g.pick]); cam.yaw = 0.5;
-    g.world = newWorld((Math.random() * 1e9) | 0, [HERO_IDS[g.pick]]); g.mode = 'play'; cine.reset(); show = null; resize(); g.numbers = []; g.hint = 9; g.waveMsg = 0;
-    vis.clear(); parts.length = rings.length = glows.length = 0; acc = 0; input.takeOnce();
+    if (g.seats.length) { g.mine = g.seats.map((s, i) => i); g.me = 0; enterPlay(newWorld(seed(), g.seats.map((s) => HERO_IDS[s.hero]), g.kind)); return; }
+    store.set('hero', HERO_IDS[g.pick]);
+    if (!g.room) { enterPlay(newWorld(seed(), [HERO_IDS[g.pick]], g.kind)); return; }
+    if (!g.host) return;
+    const heroes = []; for (const p of g.room.players) heroes[p.slot] = g.room.picks[p.slot] || null; for (let i = 0; i < heroes.length; i++) heroes[i] ||= null;
+    host = createHost(); g.room.busy = true; guest = null; enterPlay(newWorld(seed(), heroes, g.kind)); net.say({ k: 'go', kind: g.kind, w: JSON.parse(JSON.stringify(g.world)) }); tellRoom();
   }
+
+  // ---------------------------------------------------------------- игра по сети
+  const form = document.getElementById('net'), field = (id) => document.getElementById('net-' + id);
+  const say = (t) => { g.note = t; g.noteT = 4; field('text').textContent = t; };
+  const linking = (on) => { g.linking = on; for (const b of form.querySelectorAll('button')) b.disabled = on && b.id !== 'net-back'; };
+  function toOnline(code = '') { fresh('online', g.world.ents.length > 3 ? g.world : newWorld(seed(), HERO_IDS)); form.hidden = false; field('name').value ||= store.get('name', ''); if (code) field('code').value = code; field('text').textContent = ''; if (!g.touch) field(field('name').value ? 'code' : 'name').focus(); }
+  function enterRoom(code) { startAudio(); const name = field('name').value.trim(); store.set('name', name); linking(true); field('text').textContent = 'соединяюсь…'; net.enter(name, code); }
+  field('create').onclick = () => enterRoom('');
+  form.onsubmit = (e) => { e.preventDefault(); const c = field('code').value.trim().toUpperCase(); if (c.length === 5) enterRoom(c); else field('text').textContent = 'в коде пять знаков'; };
+  field('back').onclick = () => { form.hidden = true; toMenu(); }; form.onkeydown = (e) => { if (e.key === 'Escape') field('back').onclick(); };
+  function leaveRoom() { form.hidden = true; linking(false); net.leave(); g.room = null; g.host = g.solo = false; host = guest = null; keepAlive(false); }
+  const tellRoom = (to) => net.say({ k: 'l', picks: g.room.picks, kind: g.kind, busy: g.room.busy && !g.world.over }, to);
+  function tellPick(go = false) { const h = HERO_IDS[g.pick]; if (g.solo) return; g.room.picks[g.me] = h; if (g.host) tellRoom(); else net.say({ k: 'h', hero: h, go }); }
+  const seat = (id) => g.room.players.find((p) => p.id === id)?.slot;
+  /** Связь пропала или все ушли: бой продолжается без остальных. */
+  function goSolo() { g.solo = true; g.room.players = g.room.players.filter((p) => p.slot === g.me); for (const e of [...g.world.ents]) if (isPlayer(e) && e.player !== g.me) dropHero(g.world, e.player); host = guest = null; g.host = true; }
+  const net = createNet({
+    room(old) {
+      const first = !g.room || g.room.code !== net.room, me = net.players.find((p) => p.id === net.you);
+      g.room = { code: net.room, you: net.you, host: net.host, players: net.players, picks: first ? {} : g.room.picks, busy: first ? false : g.room.busy }; g.me = me.slot; g.names = []; for (const p of net.players) g.names[p.slot] = p.name;
+      const was = g.host; g.host = net.isHost; for (const i in g.room.picks) if (!net.players.some((p) => p.slot === +i)) delete g.room.picks[i];
+      if (first) { form.hidden = true; canvas.focus(); linking(false); g.solo = false; g.seats = []; input.split = false; toSelect(); return; }
+      if (g.host && !was && old !== net.host) { say('хозяин ушёл — теперь комнату ведёшь ты'); guest = null; if (live()) host = createHost(); else g.room.busy = false; }
+      if (g.host) { if (host) for (let i = 0; i < 4; i++) if (!g.names[i]) { host.forget(i); if (g.world.ents.some((e) => e.player === i)) dropHero(g.world, i); } tellRoom(); } else if (g.mode === 'select') tellPick();
+    },
+    msg(from, d) {
+      const i = seat(from); if (!g.room || !d || i === undefined) return;
+      if (g.host) {
+        if (d.k === 'i' && host) host.receive(i, d);
+        if (d.k === 'h' && HERO_IDS.includes(d.hero)) {
+          g.room.picks[i] = d.hero;
+          if (d.go && host && live() && !g.world.over && !g.world.ents.some((e) => e.player === i)) { host.forget(i); addHero(g.world, i, d.hero, (i - 1.5) * 1.5); net.say({ k: 'go', kind: g.kind, w: JSON.parse(JSON.stringify(g.world)) }, from); }
+          tellRoom();
+        }
+      } else if (from === net.host) {
+        if (d.k === 'l') { g.room.picks = { ...d.picks }; g.room.busy = d.busy; g.kind = d.kind; }
+        if (d.k === 'go' && d.w.ents.some((e) => e.player === g.me)) { guest = createGuest(g.me); g.kind = d.kind; g.mine = [g.me]; enterPlay(d.w); }
+        if (d.k === 's' && guest && live()) for (const e of guest.apply(g.world, d)) onEvent(e);
+        if (d.k === 'back' && g.mode !== 'select') { guest = null; g.room.busy = false; toSelect(); }
+      }
+    },
+    close() { if (live()) { goSolo(); say('связь потеряна — дальше без остальных'); } else { g.room = null; toMenu(); say('связь потеряна'); } },
+    error(t) { linking(false); say(t); },
+  });
+  const live = () => g.mode === 'play' || (g.mode === 'pause' && !!g.room);   // по сети пауза — только меню поверх боя
 
   // ---------------------------------------------------------------- частицы и события боя
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -70,7 +146,7 @@ function start() {
     for (let i = 0; i < n && parts.length < 420; i++) { const a = rnd(0, 6.28), u = rnd(-0.2, 1), s = rnd(0.3, 1) * sp; parts.push({ x, y, z, vx: Math.sin(a) * s, vy: u * s, vz: Math.cos(a) * s, c, life: life * rnd(0.6, 1), age: 0, size, grav }); }
   }
   const number = (e, s, c) => g.numbers.push({ x: e.x + rnd(-0.3, 0.3), z: e.z, s: String(s), c, age: 0 });
-  const PETAL = [1, 0.55, 0.72], SPARK = [1, 0.85, 0.45];
+  const SPARK = [1, 0.85, 0.45];
   const ring = (x, z, r, c, life = 0.45, n = 44) => rings.push({ x, z, r, c, life, age: 0, n });
   const glow = (x, z, c, life) => glows.push({ x, z, c, life, age: 0 });
   const TINT = { yaomi: [1, 0.2, 0.28], luna: [0.65, 0.75, 1], aurora: [0.8, 0.45, 1], reya: [0.15, 0.85, 1] };
@@ -78,6 +154,8 @@ function start() {
     if (g.mode === 'play') play(e);
     switch (e.type) {
       case 'hit':
+        if (e.soft) { number(e, e.dmg, [150, 235, 140]); burst(e.x, 1.1, e.z, 4, [0.6, 0.9, 0.5], 3, 0.3, 0.06); break; }
+        if (e.guard) number(e, 'защита', [150, 150, 165]); if (e.crit) number(e, 'КРИТ', [255, 150, 60]);
         number(e, e.dmg, e.hero ? [255, 80, 90] : e.heavy ? [255, 205, 90] : [240, 235, 225]);
         burst(e.x, 1.1, e.z, e.heavy ? 16 : 9, e.hero ? [0.9, 0.1, 0.15] : [0.85, 0.16, 0.2], e.heavy ? 6 : 4.5, 0.5);
         cam.shake = Math.max(cam.shake, e.hero ? 0.28 : e.heavy ? 0.2 : 0.09);
@@ -92,11 +170,17 @@ function start() {
       case 'shot': burst(e.x, 1.25, e.z, 3, [0.7, 0.8, 1], 2.5, 0.2, 0.05, 1); break;
       case 'chip': burst(e.x, 1.1, e.z, 4, SPARK, 3, 0.25, 0.05); break;
       case 'boom': burst(e.x, 0.9, e.z, 46, [1, 0.7, 0.35], 9, 0.7, 0.12, 5); ring(e.x, e.z, 2.6, [0.7, 0.8, 1]); glow(e.x, e.z, [1, 0.6, 0.3], 0.5); cam.shake = 0.3; break;
-      case 'slam': burst(e.x, 0.2, e.z, 40, TINT.aurora, 8, 0.7, 0.11, 7); ring(e.x, e.z, 2.7, TINT.aurora); glow(e.x, e.z, TINT.aurora, 0.5); cam.shake = 0.34; break;
+      case 'slam': { const c = e.foe ? [1, 0.4, 0.2] : TINT.aurora; burst(e.x, 0.2, e.z, 40, c, 8, 0.7, 0.11, 7); ring(e.x, e.z, 2.7, c); glow(e.x, e.z, c, 0.5); cam.shake = e.foe ? 0.5 : 0.34; break; }
+      case 'burst': burst(e.x, 0.3, e.z, 22, [1, 0.55, 0.25], 7, 0.6, 0.12, 5); glow(e.x, e.z, [1, 0.5, 0.25], 0.35); cam.shake = Math.max(cam.shake, 0.16); break;
+      case 'roar': cam.shake = Math.max(cam.shake, e.big ? 0.6 : 0.25); if (e.big) ring(e.x, e.z, 7, [1, 0.35, 0.3], 0.8, 70); break;
+      case 'blink': burst(e.x, 1, e.z, 34, [0.4, 0.8, 1], 6, 0.7, 0.11, 1); break;
+      case 'spark': bolts.push({ a: [e.x, 1.1, e.z], b: [e.tx, 1.1, e.tz], age: 0 }); break;
+      case 'phoenix': number(e, 'ФЕНИКС', [255, 190, 90]); burst(e.x, 0.8, e.z, 60, [1, 0.6, 0.2], 8, 1.2, 0.13, -2); ring(e.x, e.z, 4, [1, 0.6, 0.2], 0.8, 60); flash.splice(0, 4, 1, 0.6, 0.2, 0.5); break;
+      case 'clear': ring(0, 0, 11, [1, 0.8, 0.4], 1.1, 90); break;
+      case 'won': flash.splice(0, 4, 1, 0.9, 0.7, 1); break;
       case 'execute': number(e, 'ДОБИВАНИЕ', [255, 170, 80]); burst(e.x, 1.1, e.z, 30, [1, 0.3, 0.12], 8, 0.6); cam.shake = 0.3; flash.splice(0, 4, 1, 0.4, 0.15, 0.25); break;
       case 'die': burst(e.x, 0.9, e.z, 26, [0.5, 0.12, 0.2], 4, 1, 0.1, 3); break;
       case 'spawn': burst(e.x, 0.2, e.z, 18, [0.35, 0.3, 0.45], 3, 0.9, 0.16, -1); break;
-      case 'wave': g.waveMsg = 2; if (e.n > g.best && g.mode === 'play') { g.best = e.n; store.set('best', e.n); } break;
       default:
     }
   }
@@ -104,26 +188,35 @@ function start() {
 
   // ---------------------------------------------------------------- камера
   function updateCamera(dt) {
-    const heroes = g.world.ents.filter(isPlayer), k = 1 - Math.exp(-7 * dt);
+    const all = g.world.ents.filter(isPlayer), k = 1 - Math.exp(-7 * dt), up = all.filter((e) => e.hp > 0), own = up.find((e) => e.player === g.me), couch = g.mine.length > 1 || g.mode === 'title' || g.mode === 'menu' || g.mode === 'online' || g.mode === 'couch';
+    // общий экран — середина всех; иначе своя героиня, а если пала — та, что ещё сражается
+    let heroes = couch ? (up.length ? up : all) : [own || up[0] || all.find((e) => e.player === g.me) || all[0]], near = 0; if (!heroes[0]) return;
+    const talk = g.world.phase === 'story' && lineOf(g.world.scene, g.world.line, 'yaomi'), boss = talk && talk.who && talk.who !== 'hero' && g.world.ents.find((e) => FOES[e.kind]?.boss);
+    if (talk) { near = 1; if (boss) heroes = [boss]; } cam.near = lerp(cam.near || 0, near, 1 - Math.exp(-4 * dt)); cam.face = lerp(cam.face || 0, talk && !boss ? 1 : 0, 1 - Math.exp(-3 * dt));   // говорит героиня — смотрим ей в лицо
+    let far = 0; if (g.mine.length > 1) for (const a of heroes) for (const b of heroes) far = Math.max(far, Math.hypot(a.rx - b.rx, a.rz - b.rz)); cam.far = lerp(cam.far || 0, far, 1 - Math.exp(-3 * dt));
+    const foe = !talk && live() && g.world.ents.find((e) => FOES[e.kind]?.boss && e.hp > 0), big = foe ? Math.min(14, Math.hypot(foe.rx - heroes[0].rx, foe.rz - heroes[0].rz)) : 0; cam.boss = lerp(cam.boss || 0, big, 1 - Math.exp(-3 * dt));   // босса держим в кадре
     const x = heroes.reduce((s, e) => s + e.rx, 0) / heroes.length, z = heroes.reduce((s, e) => s + e.rz, 0) / heroes.length;
+    const title = ['title', 'menu', 'online', 'couch'].includes(g.mode);
     if (g.mode === 'select') {
       cam.x = 0; cam.z = 3.4; cam.yaw = Math.sin(g.time * 0.5) * 0.06; cam.dist = 15;
     } else {
     cam.x = lerp(cam.x, x, k); cam.z = lerp(cam.z, z, k);
     }
-    if (g.mode === 'title') cam.yaw += dt * 0.12;
+    if (foe && !couch) { cam.x = lerp(cam.x, lerp(x, foe.rx, 0.32), k); cam.z = lerp(cam.z, lerp(z, foe.rz, 0.32), k); }
+    if (title) cam.yaw += dt * 0.12;
     else if (g.mode === 'play') cam.yaw += input.turn * dt * 2.2 - input.drag * 0.006;
     cam.dist = clamp(cam.dist + input.zoom * 1.2, 11, 26); input.zoom = 0; input.drag = 0;
     cam.shake *= Math.exp(-9 * dt);
-    const pick = g.mode === 'select', title = g.mode === 'title';
+    const pick = g.mode === 'select';
     cam.aspect = R.size.w / R.size.h;
     // на высоком экране отдаляемся по ширине, чтобы было видно врагов по бокам
     const fov = cam.aspect < 1 ? 2 * Math.atan(Math.tan(FOV / 2) / Math.max(0.55, cam.aspect)) : FOV; cam.tan = Math.tan(fov / 2);
     // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
-    const c = g.card || { x: 0, y: 0 }, half = Math.max(1.42 / (1 - c.y), 0.9 / cam.aspect);
-    const pitch = pick ? 0.08 : title ? 0.6 : 0.72, d = pick ? half / cam.tan : title ? 17 : cam.dist, s = g.mode === 'pause' ? 0 : title ? cam.shake * 0.3 : cam.shake;
-    const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.2 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
-    cam.eye = [at[0] + Math.sin(cam.yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(cam.yaw) * Math.cos(pitch) * d]; cam.at = at;
+    const c = g.card || { x: 0, y: 0 }, half = Math.max(0.84 / (1 - c.y), 0.62 / cam.aspect);
+    const pitch = pick ? 0.08 : title ? 0.6 : lerp(0.72, 0.42, cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist, Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), 8.5, cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
+    const yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw;
+    const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.5 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
+    cam.eye = [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d]; cam.at = at;
     let lens = fov; if (show && show.cam) { const j = show.shake || 0; cam.eye = show.cam.eye; cam.at = show.cam.at.map((v) => v + rnd(-j, j)); lens = show.cam.fov; cam.tan = Math.tan(lens / 2); }
     cam.vp = mat4Mul(perspective(lens, cam.aspect, show ? show.solo || 0.4 : 1, 90), lookAt(cam.eye, cam.at, [0, 1, 0]));
   }
@@ -141,53 +234,125 @@ function start() {
     const t = (cam.eye[1] - 0.9) / -d[1], x = cam.eye[0] + d[0] * t - h.x, z = cam.eye[2] + d[2] * t - h.z;
     return Math.hypot(x, z) > 0.2 ? Math.atan2(x, z) : null;
   }
-  function command() {
-    const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), { lx, ly } = input;
-    return { mx: c * lx - s * ly, mz: -s * lx - c * ly, aim: mouseAim(g.world.ents.find((e) => e.player === 0)), run: input.run, block: input.block, ...input.takeOnce() };
+  /** Команда игрока i на этот шаг: с его устройства плюс выбор на экранах. */
+  function command(i) {
+    const dev = g.seats.length ? g.seats[i].dev : 'kb', d = dev === 'kb' ? input : input.pads.get(dev), f = g.flags[i]; g.flags[i] = {};
+    const press = !d ? {} : dev === 'kb' ? input.takeOnce() : input.takePad(d), ph = g.world.phase;
+    if (!d || g.mode !== 'play' || (ph !== 'fight' && ph !== 'clear')) return { mx: 0, mz: 0, aim: null, run: false, block: false, ...f };
+    const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), { lx, ly } = d, h = g.world.ents.find((e) => e.player === i);
+    return { mx: c * lx - s * ly, mz: -s * lx - c * ly, aim: dev === 'kb' && h ? mouseAim(h) : null, run: d.run, block: d.block, ...press, ...f };
   }
+  /** Один шаг боя: дома, хозяином или гостем. */
+  function tick() {
+    const w = g.world; let ev;
+    if (guest) ev = guest.step(w, command(g.me), (m) => net.say(m));
+    else if (host) { const my = [g.me, command(g.me)]; ev = host.step(w, my); const m = host.snap(w, my); if (m) net.say(m); }
+    else { const I = []; for (const i of g.mine) I[i] = command(i); step(w, I); ev = w.events.slice(); w.events.length = 0; }
+    for (const e of ev) onEvent(e);
+    // вывески и рекорды — по состоянию мира, чтобы у гостей они не терялись
+    const key = `${w.depth}|${w.wave}|${w.phase}`;
+    if (key !== seen && w.phase === 'fight') { const p = w.mode === 'run' && placeOf(w.depth), old = seen.split('|'); g.signT = 2.2;
+      if (!p) { g.sign = w.wave ? [`ВОЛНА ${w.wave}`] : null; if (w.wave > g.best) { g.best = w.wave; g.fresh = true; store.set('best', w.wave); } }
+      else if (p.kind === 'boss') g.sign = [FOES[p.chapter.boss].name, p.chapter.name.toLowerCase()]; else if (old[0] !== String(w.depth) || old[2] === 'story') g.sign = [`${p.chapter.name.toUpperCase()}`, p.kind === 'elite' ? `комната ${w.depth}: здесь ждёт сильный враг` : `комната ${w.depth} из ${LAST}`]; }
+    seen = key;
+    if (w.over && !done) { done = true; if (host) tellRoom(); if (w.mode === 'run') { const q = g.rec; g.fresh = w.won ? !q.wins || w.time < q.time : w.depth > q.depth; q.runs++; q.depth = Math.max(q.depth, w.depth); if (w.won) { q.wins++; q.time = q.time ? Math.min(q.time, w.time) : w.time; } store.set('run', JSON.stringify(q)); } }
+  }
+  function advance(dt) { acc += dt; while (acc >= STEP) { acc -= STEP; tick(); if (!live()) { acc = 0; break; } } if (guest) guest.smooth(dt); }
 
   // ---------------------------------------------------------------- меню и клавиши
-  function menuKeys() {
-    const ui = input.takeUi(), has = (...k) => k.some((x) => ui.has(x));
-    if (ui.has('Click') && input.tap) for (const z of g.taps) if (input.tap.x >= z.x && input.tap.x < z.x + z.w && input.tap.y >= z.y && input.tap.y < z.y + z.h) ui.add(z.key);
-    if (g.mode === 'title') { if (has('Enter', 'Click', 'Pad0', 'Pad9')) toSelect(); return; }
-    if (g.mode === 'select') {
-      if (has('KeyA', 'ArrowLeft', 'Pad14')) g.pick = (g.pick + 3) % 4;
-      if (has('KeyD', 'ArrowRight', 'Pad15')) g.pick = (g.pick + 1) % 4;
-      for (let i = 0; i < 4; i++) if (has('Pick' + i, 'Digit' + (i + 1))) g.pick = i;
-      if (has('Escape', 'Pad1')) toTitle(); else if (has('Enter', 'Pad0', 'Pad9')) begin();
-      return;
-    }
-    if (g.world.over) { if (g.world.overT > 1 && has('KeyH', 'Pad3')) toSelect(); else if (g.world.overT > 1 && has('Enter', 'Click', 'Pad9', 'Pad0')) begin(); return; }
-    if (has('Escape', 'KeyP', 'Pad9')) { g.mode = g.mode === 'play' ? 'pause' : 'play'; input.takeOnce(); return; }
-    if (has('KeyG')) { detail = (detail + 1) % 3; g.detailName = DETAIL[detail][0]; store.set('detail', detail); resize(); }
+  const PREV = ['KeyA', 'ArrowLeft', 'KeyW', 'ArrowUp', 'Pad14', 'Pad12'], NEXT = ['KeyD', 'ArrowRight', 'KeyS', 'ArrowDown', 'Pad15', 'Pad13'], OK = ['Enter', 'Space', 'Pad0'];
+  function settings(has) {
+    if (has('KeyG')) { detail = (detail + 1) % 3; soft = slow = 0; g.detailName = DETAIL[detail][0]; store.set('detail', detail); resize(); }
     if (has('KeyM')) toggleMute();
     if (has('KeyV')) { g.showFps = !g.showFps; store.set('fps', g.showFps ? '1' : '0'); }
     if (has('Full', 'KeyO') && g.canFull) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
-    if (g.mode === 'pause') { if (has('Enter')) begin(); if (has('KeyH')) toSelect(); if (has('Backspace')) location.href = '/'; input.takeOnce(); }
+  }
+  /** Строка списка: стрелки, ENTER, A или нажатие. Возвращает её ключ. */
+  function choose(ui, has, tapped) {
+    const n = g.rows.length || 1; if (has('KeyW', 'ArrowUp', 'Pad12')) { g.cur = (g.cur + n - 1) % n; play({ type: 'pick' }); } if (has('KeyS', 'ArrowDown', 'Pad13')) { g.cur = (g.cur + 1) % n; play({ type: 'pick' }); }
+    const key = tapped && g.rows.includes(tapped) ? tapped : has(...OK) ? g.rows[g.cur] : null; if (key) { ui.add(key); play({ type: 'pick' }); } return key;
+  }
+  function couchKeys(ui) {   // общий стол: у каждого устройства свои нажатия
+    const each = [['kb', ui], ...[...input.pads].map(([i, p]) => [i, p.ui])];
+    for (const [dev, u] of each) {
+      const has = (...k) => k.some((x) => u.has(x)), i = g.seats.findIndex((s) => s.dev === dev), s = g.seats[i], ok = has(...OK, 'Pad9') || (dev === 'kb' && [0, 1, 2, 3].some((n) => u.has('Seat' + n)));
+      if (has('Escape', 'Pad1')) { if (!s) { for (const p of input.pads.values()) p.ui.clear(); toMenu(); return; } if (s.ready) s.ready = false; else g.seats.splice(i, 1); }
+      else if (!s) { if (ok && g.seats.length < 4) g.seats.push({ dev, hero: (g.pick + g.seats.length) % 4, ready: false }); }
+      else { if (!s.ready && has(...PREV)) s.hero = (s.hero + 3) % 4; if (!s.ready && has(...NEXT)) s.hero = (s.hero + 1) % 4; if (ok) s.ready = !s.ready; }
+      if (dev !== 'kb') u.clear();
+    }
+    if (g.seats.length > 1 && g.seats.every((s) => s.ready)) { if ((g.allT = (g.allT || 0) + 1) > 30) { g.allT = 0; g.kind = 'run'; begin(); } } else g.allT = 0;
+  }
+  function menuKeys() {
+    const ui = input.takeUi(), has = (...k) => k.some((x) => ui.has(x)), split = g.seats.length > 0 || g.mode === 'couch'; let tapped = null; input.split = split;
+    if (ui.has('Click') && input.tap) for (const z of g.taps) if (input.tap.x >= z.x && input.tap.x < z.x + z.w && input.tap.y >= z.y && input.tap.y < z.y + z.h) { ui.add(z.key); tapped = z.key; }
+    if (g.mode === 'title') { if (has('Enter', 'Click', 'Pad0', 'Pad9')) { g.mode = 'menu'; g.cur = 0; } return; }
+    if (g.mode === 'online') { if (has('Escape', 'Pad1')) toMenu(); return; }
+    if (g.mode === 'couch') { couchKeys(ui); return; }
+    if (g.mode === 'menu') {
+      settings((...k) => k.some((x) => ui.has(x) && x !== tapped)); const key = choose(ui, has, tapped);
+      if (key === 'Run' || key === 'Waves') { g.kind = key === 'Run' ? 'run' : 'waves'; toSelect(); } else if (key === 'Couch') { g.mode = 'couch'; g.seats = []; } else if (key === 'Online') toOnline(); else if (key === 'Backspace') location.href = '/'; else if (key) settings((...k) => k.includes(key));
+      else if (has('Escape', 'Pad1')) toTitle(); return;
+    }
+    if (g.mode === 'select') {
+      const was = g.pick;
+      if (has('KeyA', 'ArrowLeft', 'Pad14')) g.pick = (g.pick + 3) % 4;
+      if (has('KeyD', 'ArrowRight', 'Pad15')) g.pick = (g.pick + 1) % 4;
+      for (let i = 0; i < 4; i++) if (has('Pick' + i, 'Digit' + (i + 1))) g.pick = i;
+      if (g.room && was !== g.pick) tellPick();
+      if (g.room && has('KeyC')) { const l = `${location.origin}/onoyo/?room=${g.room.code}`; (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => say('ссылка скопирована'), () => say(`код комнаты: ${g.room.code}`)); }
+      if (has('Escape', 'Pad1')) toMenu(); else if (has('Enter', 'Space', 'Pad0', 'Pad9')) { if (g.room && !g.host) { if (g.room.busy) tellPick(true); } else begin(); }
+      return;
+    }
+    // геймпады общего экрана: пауза с любого, остальное — каждому своё
+    const mineUi = (i) => { const d = g.seats.length ? g.seats[i].dev : 'kb'; return d === 'kb' ? ui : input.pads.get(d)?.ui || new Set(); };
+    if (g.seats.length) for (const s of g.seats) { if (s.dev === 'kb') continue; const p = input.pads.get(s.dev); if (!p) { if (g.mode === 'play' && !g.world.over) { g.mode = 'pause'; say('геймпад отключился'); } continue; } if (p.ui.has('Pad9')) ui.add('Pad9'); if (g.mode === 'pause' || g.world.over) for (const k of p.ui) ui.add(k); }
+    const clear = () => { for (const p of input.pads.values()) p.ui.clear(); }, w = g.world, leave = () => { if (g.room && g.host && !g.solo) { g.room.busy = false; host = null; net.say({ k: 'back' }); toSelect(); tellRoom(); } else if (g.room) toMenu(); else if (g.seats.length) { for (const s of g.seats) s.ready = false; fresh('couch', newWorld(seed(), HERO_IDS)); } else toSelect(); };
+    if (w.over && g.mode === 'play') {
+      if (w.overT > 1) { const key = choose(ui, has, tapped); if (key === 'Quit' || has('Escape')) toMenu(); else if (g.room && !g.host) { /* решает хозяин */ } else if (has('KeyH', 'Pad3')) leave(); else if (key === 'Enter' || has('Pad9')) { if (g.solo) toMenu(); else begin(); } }
+      clear(); return;
+    }
+    if (g.mode === 'pause') {
+      settings((...k) => k.some((x) => ui.has(x) && x !== tapped)); const key = choose(ui, has, tapped);
+      if (key === 'Escape' || has('Escape', 'KeyP', 'Pad9', 'Pad1')) g.mode = 'play'; else if (key === 'Restart') begin(); else if (key === 'KeyH' || has('KeyH')) { if (!g.room) leave(); } else if (key === 'Quit') toMenu(); else if (key) settings((...k) => k.includes(key));
+      input.takeOnce(); clear(); return;
+    }
+    if (w.phase === 'story') { for (const i of g.mine) { const u = mineUi(i), h = (...k) => k.some((x) => u.has(x)); if (h('Escape', 'Pad1')) g.flags[i].skip = true; else if (h(...OK, 'KeyF', 'KeyJ', 'Click')) g.flags[i].next = true; } clear(); return; }
+    if (w.phase === 'boon') {
+      for (const i of g.mine) {
+        const e = w.ents.find((q) => q.player === i), u = mineUi(i), h = (...k) => k.some((x) => u.has(x)); if (!e || !e.offer) { g.choice[i] = 0; continue; } const n = e.offer.length;
+        if (h(...PREV)) g.choice[i] = (g.choice[i] + n - 1) % n; if (h(...NEXT)) g.choice[i] = (g.choice[i] + 1) % n;
+        for (let k = 0; k < n; k++) if (h('Digit' + (k + 1)) || (g.mine.length === 1 && h('Boon' + k))) { g.choice[i] = k; g.flags[i].pick = k + 1; }
+        if (h(...OK)) g.flags[i].pick = g.choice[i] + 1;
+      }
+      clear(); if (!has('Escape', 'KeyP', 'Pad9')) return;
+    }
+    clear(); if (has('Escape', 'KeyP', 'Pad9')) { g.mode = 'pause'; g.cur = 0; input.takeOnce(); return; }
+    settings(has);
   }
 
   // ---------------------------------------------------------------- кадр
-  let last = performance.now(), acc = 0, fpsT = 0, fpsN = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fpsT += dt; fpsN++; if (fpsT > 0.5) { g.fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
-    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; menuKeys(); input.playing = g.mode === 'play' && !g.world.over; g.muted = isMuted(); musicTick();
-    const run = g.mode === 'pause' ? 0 : dt; g.time += run;
+    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; menuKeys(); const ph = g.world.phase; input.playing = g.mode === 'play' && !g.world.over && (ph === 'fight' || ph === 'clear'); g.muted = isMuted(); g.pads = input.pads.size;
+    if (g.seats.length) g.touch = false; musicTick(g.mode !== 'play' || g.world.over || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.mode === 'run' ? 'battle' : '');
+    if (g.noteT > 0 && (g.noteT -= dt) <= 0) g.note = '';
+    if (g.mode === 'play' && !document.hidden && dt < 0.09) { slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 4 && soft < 2) { soft++; slow = 0; resize(); } }   // не тянет — символы крупнее
+    const run = g.mode === 'pause' && !g.room ? 0 : dt; g.time += run;
 
-    if (g.mode === 'play') {
-      acc += dt;
-      while (acc >= STEP) { step(g.world, [command()]); acc -= STEP; for (const e of g.world.events) onEvent(e); g.world.events.length = 0; }
-    } else if (g.mode === 'title') {
+    if (live()) {
+      advance(dt);
+    } else if (['title', 'menu', 'online', 'couch'].includes(g.mode)) {
       g.titleT += dt; acc += dt;
-      if (g.titleT > CUT.at && g.titleT - dt <= CUT.at) { flash.splice(0, 4, 1, 1, 1, 0.75); cam.shake = 0.6; }
+      if (g.mode === 'title' && g.titleT > CUT.at && g.titleT - dt <= CUT.at) { flash.splice(0, 4, 1, 1, 1, 0.75); cam.shake = 0.6; }
       while (acc >= STEP) { step(g.world, g.world.ents.filter(isPlayer).map((h) => botInput(g.world, h, false))); acc -= STEP; for (const e of g.world.events) onEvent(e); g.world.events.length = 0; }
       if (g.world.over || g.world.wave > 9) toTitle(true);
     } else if (g.mode === 'select') { acc = 0; for (const e of g.world.ents) { e.t += dt; e.f = e.pf = Math.sin(g.time * 0.7) * 0.22; } }
     const a = clamp(acc / STEP, 0, 1);
-    for (const e of g.world.ents) { e.rx = lerp(e.px, e.x, a); e.rz = lerp(e.pz, e.z, a); e.rf = lerpAng(e.pf, e.f, a); }
-    const lead = g.world.ents.find((e) => e.player === 0);
-    show = g.mode === 'play' ? cine.update(g.world, lead, vis.get(lead.id), R.size.w / R.size.h, project) : g.mode === 'pause' ? show && { ...show, snap: false } : null;
+    for (const e of g.world.ents) { const o = guest && guest.off.get(e.id); e.rx = lerp(e.px, e.x, a) + (o ? o[0] : 0); e.rz = lerp(e.pz, e.z, a) + (o ? o[1] : 0); e.rf = lerpAng(e.pf, e.f, a); }
+    const own = g.world.ents.find((e) => e.player === g.me) || g.world.ents.find(isPlayer) || g.world.ents[0], lead = g.world.ents.find((e) => isPlayer(e) && e.st === 'ult') || (star && g.world.ents.includes(star) ? star : own); star = lead; build(roomOf(g.world.room));
+    show = live() ? cine.update(g.world, lead, vis.get(lead.id), R.size.w / R.size.h, project) : g.mode === 'pause' ? show && { ...show, snap: false } : null;
     g.cine = show && show.past < 0 ? show : null; resize(false);
     updateCamera(dt);
     const calm = show && show.freeze ? 0 : run; still += calm; cast.figs.length = 0;   // пока время стоит, мир не движется
@@ -218,10 +383,31 @@ function start() {
       b.push('box', new Float32Array([sx[0] * w, sx[1] * w, sx[2] * w, 0, v[0], v[1], v[2], 0, sz[0] * w, sz[1] * w, sz[2] * w, 0, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, 1]), c, em);
     };
     for (const s of g.world.shots) {
-      const x = lerp(s.px, s.x, a), z = lerp(s.pz, s.z, a), dx = Math.sin(s.f), dz = Math.cos(s.f), big = s.kind === 'blast';
-      seg([x - dx * 1.5, 1.28, z - dz * 1.5], [x - dx * 0.4, 1.28, z - dz * 0.4], 0.05, big ? [1, 0.5, 0.2] : [0.4, 0.5, 0.9], 1);
-      seg([x - dx * 0.4, 1.28, z - dz * 0.4], [x + dx * 0.35, 1.28, z + dz * 0.35], big ? 0.17 : 0.09, big ? [1, 0.8, 0.4] : [0.85, 0.92, 1], 1);
+      const x = lerp(s.px, s.x, a), z = lerp(s.pz, s.z, a), dx = Math.sin(s.f), dz = Math.cos(s.f), big = s.kind === 'blast', q = (k, y = 1.28) => [x + dx * k, y, z + dz * k];
+      if (s.kind === 'arrow') { seg(q(-0.7), q(0.2), 0.05, [0.8, 0.65, 0.4], 0.7); seg(q(0.2), q(0.45), 0.1, s.back ? [0.5, 0.9, 1] : [1, 0.5, 0.3], 1); seg(q(-1.6), q(-0.7), 0.03, s.back ? [0.4, 0.8, 1] : [0.9, 0.3, 0.2], 1); }
+      else if (s.kind === 'fire') { const p = 0.3 + 0.06 * Math.sin(g.time * 30 + s.id); cube(x, 1.1, z, p, [1, 0.75, 0.35], 1); cube(x - dx * 0.25, 1.15, z - dz * 0.25, p * 0.8, [1, 0.4, 0.15], 1); cube(x - dx * 0.5, 1.2, z - dz * 0.5, p * 0.5, [0.9, 0.2, 0.15], 1); }
+      else if (s.kind === 'dark' || s.kind === 'petal') { const c = s.kind === 'dark' ? [0.72, 0.4, 1] : [1, 0.45, 0.55]; for (let i = -3; i < 3; i++) { const A = s.f + i * 0.36, B = A + 0.36, r = (s.r || 0.8) * 1.15; seg([x - dx * 0.5 + Math.sin(A) * r, 1.1, z - dz * 0.5 + Math.cos(A) * r], [x - dx * 0.5 + Math.sin(B) * r, 1.1, z - dz * 0.5 + Math.cos(B) * r], 0.16 - Math.abs(i + 0.5) * 0.035, c, 1); } }
+      else {
+        seg(q(-1.5), q(-0.4), 0.05, big ? [1, 0.5, 0.2] : [0.4, 0.5, 0.9], 1);
+        seg(q(-0.4), q(0.35), big ? 0.17 : 0.09, big ? [1, 0.8, 0.4] : [0.85, 0.92, 1], 1);
+      }
     }
+    // опасные места: круг и полоса наливаются светом к мигу удара, кольцо бежит по земле
+    const danger = [1, 0.26, 0.14], quad = (p, q, r, s, k) => { tri(p, q, r, danger, k); tri(p, r, s, danger, k); };
+    for (const q of g.world.zones) {
+      if (q.k === 'ring') { const n = Math.min(80, Math.ceil(q.r * 9)); for (let i = 0; i < n; i++) { const f = i / n * 6.283; cube(q.x + Math.sin(f) * q.r, 0.2 + 0.12 * Math.sin(i * 2.4 + g.time * 20), q.z + Math.cos(f) * q.r, 0.26, i % 3 ? [1, 0.4, 0.2] : [1, 0.8, 0.4], 1); } continue; }
+      const k = clamp(q.t / q.at, 0, 1), al = 0.16 + 0.1 * k + (k > 0.75 ? 0.2 : 0);
+      if (q.k === 'blast') {
+        const P = (r, i) => { const f = i / 24 * 6.283; return [q.x + Math.sin(f) * r, 0.07, q.z + Math.cos(f) * r]; }, c = [q.x, 0.07, q.z];
+        for (let i = 0; i < 24; i++) { tri(c, P(q.r, i), P(q.r, i + 1), danger, al); tri(c, P(q.r * k, i), P(q.r * k, i + 1), danger, 0.2); quad(P(q.r - 0.14, i), P(q.r, i), P(q.r, i + 1), P(q.r - 0.14, i + 1), 0.8); }
+      } else {
+        const F = [Math.sin(q.f), Math.cos(q.f)], P = (l, s) => [q.x + F[0] * l + F[1] * s, 0.07, q.z + F[1] * l - F[0] * s];
+        quad(P(0, -q.w), P(0, q.w), P(q.len, q.w), P(q.len, -q.w), al); quad(P(0, -q.w), P(0, q.w), P(q.len * k, q.w), P(q.len * k, -q.w), 0.25); for (const s of [-1, 1]) quad(P(0, s * q.w), P(0, s * (q.w - 0.12)), P(q.len, s * (q.w - 0.12)), P(q.len, s * q.w), 0.8);
+      }
+    }
+    // свои метки под ногами, когда героинь несколько
+    const team = g.world.ents.filter(isPlayer); if (team.length > 1 && live() && !show) for (const e of team) { const c = SEAT[e.player].map((v) => v / 255); for (let i = 0; i < 16; i++) { const f = i / 16 * 6.283, h = f + 0.25; tri([e.rx + Math.sin(f) * 0.62, 0.06, e.rz + Math.cos(f) * 0.62], [e.rx + Math.sin(h) * 0.62, 0.06, e.rz + Math.cos(h) * 0.62], [e.rx + Math.sin(f + 0.12) * 0.46, 0.06, e.rz + Math.cos(f + 0.12) * 0.46], c, 0.9); } }
+    for (let i = bolts.length - 1; i >= 0; i--) { const q = bolts[i]; if ((q.age += calm) > 0.16) { bolts.splice(i, 1); continue; } let p = q.a; for (let k = 1; k <= 5; k++) { const n = k === 5 ? q.b : [lerp(q.a[0], q.b[0], k / 5) + rnd(-0.3, 0.3), 1.1 + rnd(-0.3, 0.3), lerp(q.a[2], q.b[2], k / 5) + rnd(-0.3, 0.3)]; seg(p, n, 0.07, [0.7, 0.9, 1], 1); p = n; } }
     for (const e of g.world.ents) if (e.st === 'hook' && !e.done && vis.get(e.id).left) {
       const k = Math.min(1, e.t / HOOK.throw), l = vis.get(e.id).left, q = [lerp(l[0], e.hx, k), lerp(l[1], 1.2, k), lerp(l[2], e.hz, k)]; seg(l, q, 0.045, [0.3, 0.85, 1], 0.9); cube(q[0], q[1], q[2], 0.2, [0.5, 1, 1], 1);
     }
@@ -239,20 +425,21 @@ function start() {
     for (const p of petals) {
       p.y -= calm * 0.55; p.x += calm * (0.5 + Math.sin(g.time * 1.3 + p.s) * 0.7); p.z += calm * Math.cos(g.time + p.s) * 0.5;
       if (p.y < 0.03) { p.y = rnd(4, 7); p.x = rnd(-14, 12); p.z = rnd(-14, 14); }
-      if (g.mode !== 'select' || p.z < 1) cube(p.x, p.y, p.z, 0.085, PETAL, 0.55);   // у самой камеры лепесток закрыл бы экран
+      if (g.mode !== 'select' || p.z < 1) cube(p.x, p.y, p.z, 0.085, built.T.petal, 0.55);   // у самой камеры лепесток закрыл бы экран
     }
     for (let i = g.numbers.length - 1; i >= 0; i--) if ((g.numbers[i].age += calm) > 0.8) g.numbers.splice(i, 1);
-    g.waveMsg -= run; g.hint -= run; flash[3] *= Math.exp(-7 * dt);
+    g.signT -= run; g.hint -= run; flash[3] *= Math.exp(-7 * dt);
 
-    const hero = g.world.ents.find((e) => e.player === 0), hs = project([hero.rx, 1, hero.rz]), fl = 0.92 + 0.08 * Math.sin(g.time * 9) * Math.sin(g.time * 5.3);
+    const hero = own, hs = project([hero.rx, 1, hero.rz]), fl = 0.92 + 0.08 * Math.sin(g.time * 9) * Math.sin(g.time * 5.3);
     drawHud(R, g);
     const lights = glows.slice(-2).map((q) => { const k = 3 * (1 - q.age / q.life); return [q.x, 1.6, q.z, q.c[0] * k, q.c[1] * k, q.c[2] * k]; });
     if (g.mode === 'select') { const c = HEROES[HERO_IDS[g.pick]].color; lights.push([-1.6, 2.4, 4.4, c[0] / 420, c[1] / 420, c[2] / 420]); }
-    for (const l of LIGHTS) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
+    for (const l of built.lights) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
     const near = g.mode === 'select' || !!(show && show.fine);
-    R.render({ close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, fine: near ? [0.88, 0.6, 1.3] : show && show.freeze ? [0.72, 0.5, 1.3] : [0.45, 0.5, 1.15], world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : null, focus: near ? cam.at : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: show && show.flash ? show.flash : flash, time: g.time });
+    R.render({ close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: ['yard', 'grove', 'castle'].indexOf(built.theme), stones: built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: show && show.flash ? show.flash : flash, time: g.time });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__onoyo = { g, cam, input, toTitle, cast };   // для проверок
+  const code = new URLSearchParams(location.search).get('room'); if (code) toOnline(code.toUpperCase().slice(0, 5));   // пришли по ссылке друга
+  window.__onoyo = { g, cam, input, toTitle, toMenu, enterPlay, newWorld, cast, net };   // для проверок
 }

@@ -3,3 +3,15 @@ html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; ove
 #game { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #fail { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; color: #e8d9c8; font: 18px monospace; text-align: center; }
 #fail[hidden] { display: none; }
+#net { position: fixed; inset: 0; margin: auto; box-sizing: border-box; width: min(360px, calc(100vw - 24px)); height: fit-content; max-height: calc(100dvh - 16px); overflow: auto; display: grid; gap: 10px; padding: 18px 20px; background: rgba(8, 7, 14, 0.94); border: 2px solid #963c48; color: #e8dece; font: 16px/1.3 ui-monospace, Menlo, Consolas, monospace; }
+#net[hidden] { display: none; }
+#net h1 { margin: 0; font-size: 18px; color: #fac860; text-align: center; }
+#net label { display: grid; gap: 4px; color: #a8a2aa; }
+#net input { font: inherit; font-size: 18px; color: #fff; background: #15121d; border: 1px solid #5a4a5a; border-radius: 0; padding: 8px 10px; min-width: 0; }
+#net-code { text-transform: uppercase; letter-spacing: 0.3em; }
+#net button { font: inherit; color: #0b0910; background: #fac860; border: 0; border-radius: 0; padding: 11px; cursor: pointer; }
+#net button.quiet { color: #a8a2aa; background: transparent; }
+#net button:disabled { opacity: 0.5; }
+#net :focus-visible { outline: 2px solid #82cdff; outline-offset: 2px; }
+#net p { margin: 0; min-height: 1.3em; color: #ff96be; font-size: 14px; }
+@media (max-height: 420px) { #net { width: min(620px, calc(100vw - 24px)); grid-template-columns: 1fr 1fr; padding: 10px 16px; gap: 8px 14px; align-items: end; } #net h1, #net p { grid-column: 1 / -1; } #net button.quiet { grid-column: 1 / -1; padding: 6px; } }
