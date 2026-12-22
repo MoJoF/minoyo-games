@@ -1,25 +1,26 @@
 // Ввод: клавиатура, мышь, касания и геймпад сводятся к одному набору команд.
-const PRESS = { KeyJ: 'atk', Space: 'dodge', KeyF: 'skill', KeyR: 'ult' };
+const PRESS = { KeyJ: 'atk', Space: 'dodge', KeyF: 'skill', KeyR: 'ult', Enter: 'use', KeyE: 'use', KeyC: 'swap', KeyH: 'heal' };
 // стик и крестовина в меню: влево и вправо
-const PADS = { 2: 'atk', 0: 'dodge', 1: 'skill', 3: 'ult' };   // X, A, B, Y
+const PADS = { 2: 'atk', 0: 'dodge', 1: 'skill', 3: 'ult', 7: 'swap', 12: 'heal' };   // X, A, B, Y, RT, крестовина вверх
 
 /** Кнопки на экране: центр и радиус в пикселях страницы, отсчёт от правого нижнего угла. */
 const BUTTONS = [
   { id: 'atk', label: 'УДАР', dx: 72, dy: 84, r: 45 }, { id: 'dodge', label: 'РЫВОК', dx: 168, dy: 62, r: 34 },
   { id: 'block', label: 'БЛОК', dx: 60, dy: 184, r: 34 }, { id: 'skill', label: 'ПРИЁМ', dx: 152, dy: 148, r: 34 }, { id: 'ult', label: 'УЛЬТА', dx: 138, dy: 232, r: 34 },
 ];
-export function touchLayout(W, H) {
+/** story — мы в истории: справа вверху ещё карта; swap — рядом есть напарница. */
+export function touchLayout(W, H, { story = false, swap = false } = {}) {
   const css = getComputedStyle(document.documentElement), inset = (k) => parseFloat(css.getPropertyValue(k)) || 0;
   const t = inset('--st'), r = inset('--sr'), b = inset('--sb'), l = inset('--sl');
   return {
     top: t, left: l, right: r, stick: { x: l + 92, y: H - b - 104, r: 52 },
-    buttons: [...BUTTONS.map((k) => ({ ...k, x: W - r - k.dx, y: H - b - k.dy })), { id: 'pause', label: 'II', x: W - r - 32, y: t + 30, r: 24 }],
+    buttons: [...BUTTONS.map((k) => ({ ...k, x: W - r - k.dx, y: H - b - k.dy })), { id: 'pause', label: 'II', x: W - r - 32, y: t + 30, r: 24 }, ...(story ? [{ id: 'book', label: 'КАРТА', x: W - r - 98, y: t + 30, r: 27 }, { id: 'heal', label: 'РИС', x: l + 60, y: H - b - 208, r: 29 }] : []), ...(swap ? [{ id: 'swap', label: 'СМЕНА', x: W - r - 218, y: H - b - 210, r: 29 }] : [])],
   };
 }
 
 export function createInput(canvas) {
   const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, right: false };
-  const inp = { keys, mouse, turn: 0, zoom: 0, drag: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false };
+  const inp = { keys, mouse, turn: 0, zoom: 0, drag: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false, near: false, story: false, mate: false };   // near — рядом есть с чем поговорить: E и «удар» делают это
   const fingers = new Map(); let hold = 0;
   let prev = [], dragging = false, lastX = 0;
   const wake = () => { if (inp.onFirst) inp.onFirst(); };
@@ -47,11 +48,11 @@ export function createInput(canvas) {
     e.preventDefault(); inp.touch = true; inp.pad = false;
     const x = e.clientX, y = e.clientY, f = { role: 'tap', x, y }; fingers.set(e.pointerId, f);
     if (!inp.playing) return;
-    const L = touchLayout(canvas.clientWidth, canvas.clientHeight);
+    const L = touchLayout(canvas.clientWidth, canvas.clientHeight, { story: inp.story, swap: inp.mate });
     const b = L.buttons.map((k) => [Math.hypot(k.x - x, k.y - y) - k.r, k]).sort((a, c) => a[0] - c[0])[0];
     if (b[0] < 9) {
       f.role = 'button'; f.id = b[1].id; inp.held.add(f.id);
-      if (f.id === 'pause') ui.add('Escape'); else if (f.id !== 'block') once.add(f.id);
+      if (f.id === 'pause') ui.add('Escape'); else if (f.id === 'book') ui.add('Tab'); else if (f.id === 'atk' && inp.near) { once.add('use'); f.id = 'use'; } else if (f.id !== 'block') once.add(f.id);
       hold = performance.now() + 260;
     } else if (x < canvas.clientWidth * 0.46 && !inp.stick) { f.role = 'stick'; inp.stick = { x, y, dx: 0, dy: 0 }; }
     else f.role = 'camera';
@@ -90,7 +91,7 @@ export function createInput(canvas) {
     const k = (...c) => c.some((x) => keys.has(x));
     let x = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), y = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    inp.turn = (k('KeyE') ? 1 : 0) - (k('KeyQ') ? 1 : 0);
+    inp.turn = (k('KeyE') && !inp.near ? 1 : 0) - (k('KeyQ') ? 1 : 0);
     inp.run = k('ShiftLeft', 'ShiftRight'); inp.block = k('KeyK') || mouse.right || inp.held.has('block');
     if (inp.stick) {
       const d = Math.hypot(inp.stick.dx, inp.stick.dy);
@@ -125,10 +126,11 @@ export function createInput(canvas) {
     }
     inp.lx = x; inp.ly = y;
   };
+  /** Нажатия одного геймпада. */
+  const press = (set, near) => { const r = {}; for (const k of ['atk', 'dodge', 'skill', 'ult', 'use', 'swap', 'heal']) r[k] = set.has(k); if (near && r.dodge) { r.use = true; r.dodge = false; } set.clear(); return r; };   // рядом с жителем «уворот» на геймпаде — это разговор
+  inp.takePad = (p, near = false) => press(p.once, near);
   /** Нажатия для логики: каждое срабатывает ровно один раз, даже если кадр короче шага. */
-  /** Нажатия и меню одного геймпада. */
-  inp.takePad = (p) => { const r = { atk: p.once.has('atk'), dodge: p.once.has('dodge'), skill: p.once.has('skill'), ult: p.once.has('ult') }; p.once.clear(); return r; };
-  inp.takeOnce = () => { const r = { atk: once.has('atk'), dodge: once.has('dodge'), skill: once.has('skill'), ult: once.has('ult') }; once.clear(); return r; };
+  inp.takeOnce = () => press(once, inp.pad && inp.near);
   inp.takeUi = () => { const r = new Set(ui); ui.clear(); return r; };
   return inp;
 }

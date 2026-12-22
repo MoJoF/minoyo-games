@@ -22,7 +22,7 @@ function play(mode, lag, steps, eachStep = () => {}) {
 test('команда переживает упаковку, чужие числа не ломают мир', () => {
   const c = unpack(pack({ mx: 0.6, mz: -0.8, aim: 1.234, run: true, block: false, atk: true, dodge: false, skill: false, ult: true, next: false, skip: false, pick: 2 }));
   assert.deepEqual([c.mx, c.mz, c.aim, c.run, c.atk, c.ult, c.block, c.pick], [0.6, -0.8, 1.234, true, true, true, false, 2]);
-  for (const bad of [null, 'x', [1e9, NaN, 'q', {}, 99], [null, undefined]]) { const b = unpack(bad); assert.ok(Math.hypot(b.mx, b.mz) <= 1.0001 && b.pick <= 3); }
+  for (const bad of [null, 'x', [1e9, NaN, 'q', {}, 99], [null, undefined]]) { const b = unpack(bad); assert.ok(Math.hypot(b.mx, b.mz) <= 1.0001 && b.pick <= 6); }
   const h = createHost(); for (const d of [{}, { s: 1 }, { s: 'a', c: [] }, { s: 1, c: 'zz' }, { s: 1, c: [null, 5, {}] }]) h.receive(1, d); const w = newWorld(1, ['yaomi', 'luna']); for (let i = 0; i < 10; i++) h.step(w, [0, unpack([])]);
 });
 test('гость с задержкой 130 мс видит тот же бой, свою героиню почти не дёргает', () => {

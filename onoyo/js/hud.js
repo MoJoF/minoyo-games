@@ -6,7 +6,12 @@ import { touchLayout } from './input.js';
 import { FOES, ACTS } from './foes.js';
 import { BOONS } from './boons.js';
 import { LAST, placeOf } from './run.js';
-import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock, drawList, drawCouch, drawRoom, drawBoons, drawStory, drawEnd } from './menu.js';
+import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock, drawList, drawCouch, drawRoom, drawBoons, drawStory, drawWords, drawEnd, menuPage } from './menu.js';
+import { PLACES } from './places.js';
+import { QUESTS } from './tale.js';
+import { RICE } from './sim.js';
+import { tale, taskOf, mainOf, talkOf, pal } from './story.js';
+import { drawBook } from './journal.js';
 
 const bar = (v, n) => { const k = Math.round(clamp(v, 0, 1) * n); return '#'.repeat(k) + '.'.repeat(n - k); };
 
@@ -16,7 +21,7 @@ export function drawHud(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, w = g.world;
   ui.clear(); g.taps = [];
   const ux = size.uw / size.dpr, uy = size.uh / size.dpr;   // размер знака в пикселях страницы
-  const T = g.touch ? touchLayout(W * ux, size.h / size.dpr) : null;
+  const T = g.touch ? touchLayout(W * ux, size.h / size.dpr, { story: w.mode === 'story', swap: !!(w.mode === 'story' && pal(w) && g.me === w.lead) }) : null, tour = w.mode === 'story';
   const X0 = 1 + Math.ceil(((T ? T.left : 0) + EJECT) / ux), Y0 = 1 + (T ? Math.ceil(T.top / uy) : 0), narrow = W < 62;
   const mid = (y, s, c = INK, bg = 0) => ui.text((W - s.length) / 2, y, s, c, bg);
   const box = (x, y, bw, bh, bg = 0.75) => {
@@ -24,7 +29,7 @@ export function drawHud(R, g) {
   };
   const at = (p, dy = 0) => { const s = g.project(p); return s && [s[0] * W, s[1] * H + dy]; };
 
-  const C = { ui, g, W, H, ux, uy, mid, box };
+  const C = { ui, g, W, H, ux, uy, mid, box, top: T ? Math.ceil(T.top / uy) : EJECT ? Math.ceil(EJECT / uy) : 0 };
   if (g.note) mid(H - 2, ` ${g.note} `, PINK, 0.85);
   if (g.mode === 'title') {
     const bw = Math.min(W - 4, 88), y = H < 34 ? 0 : Math.floor(H * 0.1), yy = y + drawTitle(ui, Math.floor((W - bw) / 2), y, bw, g.titleT);
@@ -33,11 +38,10 @@ export function drawHud(R, g) {
     return;
   }
   if (g.mode === 'menu') {
-    const bw = Math.min(W - 4, 88), y = H < 44 ? -1 : 2 + drawTitle(ui, Math.floor((W - bw) / 2), 1, bw, 9), R = g.rec;
-    const rows = [['Run', '', 'ЗАБЕГ — три главы, три босса'], ['Waves', '', 'бесконечные волны'], ['Couch', '', 'вместе на одном экране'], ['Online', '', 'игра по сети'], ['KeyG', 'G', `размер символов: ${g.detailName}`, DIM], ['KeyM', 'M', `звук: ${g.muted ? 'выкл' : 'вкл'}`, DIM]];
-    if (g.canFull) rows.push(['Full', 'O', `на весь экран: ${g.full ? 'да' : 'нет'}`, DIM]); rows.push(['Backspace', '', 'к списку игр', DIM]);
-    drawList(C, 'O N O Y O', rows, [R.wins ? `побед: ${R.wins}, лучшее время ${clock(R.time)}` : R.depth ? `рекорд забега: комната ${R.depth} из ${LAST}` : 'верни рассвет', ''], y); return;
+    const bw = Math.min(W - 4, 88), y = H < 44 ? -1 : 2 + drawTitle(ui, Math.floor((W - bw) / 2), 1, bw, 9), M = menuPage(g);
+    drawList(C, M.title, M.rows, M.head, y); return;
   }
+  if (g.mode === 'book') { drawBook(C); return; }
   if (g.mode === 'couch') { drawCouch(C); return; }
   if (g.mode === 'online') { mid(1, g.linking ? ' соединяюсь… ' : ' ИГРА ПО СЕТИ ', GOLD, 0.8); return; }
   if (g.mode === 'select') { drawSelect(ui, g, { W, H, ux, uy, mid, box, at }); if (g.room) { const side = W * ux > H * uy * 1.2; drawRoom(C, X0 + 1, side ? Y0 : 1 + Math.max(3, Math.ceil(40 / uy)) + 1, side ? Math.floor(W * 0.42) : W - 4); } return; }
@@ -47,11 +51,11 @@ export function drawHud(R, g) {
     return;
   }
 
-  const chat = w.phase === 'story' || w.phase === 'boon', heroes = w.ents.filter((e) => e.player !== undefined), h = heroes.find((e) => e.player === g.me) || heroes[0]; if (!h) return;
+  const chat = w.phase === 'story' || w.phase === 'boon' || (tour && w.phase === 'travel'), heroes = w.ents.filter((e) => e.player !== undefined), h = heroes.find((e) => e.player === g.me) || heroes[0]; if (!h) return;
   // враги: полоса здоровья и знак замаха; полоса босса — отдельно
   let boss = null;
   for (const e of w.ents) {
-    if (e.player !== undefined || e.hp <= 0 || chat) continue;
+    if (e.player !== undefined || e.hp <= 0 || chat || e.mask || e.kneel || (e.sleep && FOES[e.kind].boss)) continue;
     const F = FOES[e.kind], p = at([e.rx, 2.25 * (F.scale || 1) * (e.elite ? 1.15 : 1), e.rz]); if (F.boss) boss = e; if (!p) continue;
     if (e.hp < e.maxHp && !F.boss) ui.text(p[0] - 4, p[1], '[' + bar(e.hp / e.maxHp, 6) + ']', e.st === 'stagger' ? GOLD : e.psn > 0 ? [120, 235, 130] : RED, 0.5);
     if (e.elite) ui.text(p[0] - 3, p[1] + 1, 'ЭЛИТА', GOLD, 0.4);
@@ -60,31 +64,50 @@ export function drawHud(R, g) {
     if (e.st === 'stagger') ui.text(p[0] - 3, p[1] - 1, F.boss ? '* ОТКРЫТ *' : '* * *', GOLD);
   }
   for (const n of g.numbers) { const p = at([n.x, 1.7 + n.age * 1.8, n.z]); if (p) ui.text(p[0] - n.s.length / 2, p[1], n.s, n.age > 0.5 ? DIM : n.c); }
+  if (tour && !chat && g.mode === 'play') world();
+  /** Подсказки мира: у кого есть новое слово и что можно сделать рядом. */
+  function world() {
+    const S = tale(w); for (const o of w.folk) { if (w.tale.heard[talkOf(w, o)] || Math.hypot(o.x - h.x, o.z - h.z) > 16) continue; const p = at([o.rx, 2.35, o.rz]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.45); }
+    for (const e of heroes) if (g.mine.includes(e.player) && e.hint) { const p = at([e.hint.x, e.hint.k === 'folk' ? 2.7 : e.hint.k === 'lamp' ? 1.4 : 1.9, e.hint.z]), s = ` ${g.touch ? '' : g.pad || (g.seats[e.player] && g.seats[e.player].dev !== 'kb') ? '[A] ' : '[E] '}${e.hint.label} `; if (p) ui.text(clamp(p[0] - s.length / 2, 1, W - s.length - 1), clamp(p[1], Y0 + 8, H - 6), s, INK, 0.75); }
+    for (const e of heroes) if (e.hp <= 0 && e.lift > 0) { const p = at([e.rx, 1.4, e.rz]); if (p) ui.text(p[0] - 5, p[1], '[' + bar(e.lift / 2, 8) + ']', [150, 235, 140], 0.6); }
+  }
   // кто есть кто
-  if (heroes.length > 1) for (const e of heroes) { const p = at([e.rx, 2.2, e.rz]); if (p && (g.mine.length > 1 || e.player !== g.me)) { const s = g.names[e.player] || `П${e.player + 1}`; ui.text(p[0] - s.length / 2, p[1], s, SEAT[e.player], 0.35); if (e.hp <= 0) ui.text(p[0] - 4, p[1] + 1, 'повержена', DIM); } }
-  if (chat && !w.over) { if (g.mode !== 'pause') { if (w.phase === 'story') drawStory(C); else drawBoons(C); if (w.phase === 'boon' && H > 34) build(h); } } else if (!w.over || w.overT < 1) panels();
+  if (heroes.length > 1 && !(tour && chat)) for (const e of heroes) { const p = at([e.rx, 2.2, e.rz]); if (p && !e.friend && (g.mine.length > 1 || e.player !== g.me)) { const s = g.names[e.player] || `П${e.player + 1}`; ui.text(p[0] - s.length / 2, p[1], s, SEAT[e.player], 0.35); if (e.hp <= 0) ui.text(p[0] - 4, p[1] + 1, 'повержена', DIM); } }
+  if (chat && !w.over) { if (g.mode !== 'pause') { if (tour) { if (w.phase === 'story') drawWords(C); } else if (w.phase === 'story') drawStory(C); else drawBoons(C); if (w.phase === 'boon' && H > 34) build(h); } } else if (!w.over || w.overT < 1) panels();
 
   /** Собранные дары — столбиком под полосами. */
   function build(e) { let y = Y0; if (!Object.keys(e.boons).length) return; ui.text(X0, y++, 'ДАРЫ', DIM, 0.6); for (const id in e.boons) if (y < H * 0.45 && !narrow) ui.text(X0, y++, BOONS[id].name + (e.boons[id] > 1 ? ' ' + 'I'.repeat(e.boons[id]) : ''), BOONS[id].rare ? GOLD : INK, 0.6); }
   function small(e, X, Y, bw) {   // краткая полоса: общий экран и подруги по сети
     const H1 = HEROES[e.kind], n = bw - 9, name = (g.names[e.player] || `П${e.player + 1}`).slice(0, 10);
-    ui.text(X, Y, `${name} ${H1.name}`, SEAT[e.player], 0.6); ui.text(X, Y + 1, '[' + bar(e.hp / e.maxHp, n) + ']' + String(e.hp).padStart(4), e.hp / e.maxHp < 0.3 ? GOLD : RED, 0.6);
+    ui.text(X, Y, e.friend ? H1.name : `${name} ${H1.name}`, SEAT[e.player], 0.6); if (e.pips) ui.text(X, Y + 1, e.hp > 0 ? lives(e, 3) : 'повержена', RED, 0.6); else ui.text(X, Y + 1, '[' + bar(e.hp / e.maxHp, n) + ']' + String(e.hp).padStart(4), e.hp / e.maxHp < 0.3 ? GOLD : RED, 0.6);
     ui.text(X, Y + 2, '[' + bar(e.ult / 100, Math.floor(n / 2)) + ']', GOLD, 0.6); ui.text(X + 2 + Math.floor(n / 2), Y + 2, '[' + bar(1 - e.cd / (HEROES[e.kind].skillCd * e.m.cd), Math.ceil(n / 2) - 2) + ']', BLUE, 0.6);
+  }
+  /** Жизни делениями: полное — [#], потерянное — [ ]. */
+  function lives(e, n = 4) { let s = ''; for (let i = 0; i < e.maxHp; i++) s += (i < e.hp ? (n > 3 ? '[##' : '[#') : n > 3 ? '[  ' : '[ ') + ']'; return s; }
+  /** Место, главное дело и новости пути. */
+  function route(X, Y, edge, low) {
+    const S = tale(w), P = PLACES[w.tale.place], id = g.track && S.q(g.track) >= 0 ? g.track : mainOf(S) || Object.keys(QUESTS).find((q) => S.q(q) >= 0), room = narrow ? W - 4 : Math.min(38, Math.floor(W * 0.36)), task = id && !w.arena ? wrap(taskOf(S, id), room).slice(0, 3) : [], out = [[P.name, S.lit(w.tale.place) ? GOLD : INK], ...task.map((s) => [s, DIM])];
+    if (g.room) out.push([g.solo ? 'без связи' : `${g.room.code}   ${g.ping()} мс`, DIM]); if (g.showFps) out.push([`${g.fps} FPS`, DIM]);
+    out.forEach(([s, c], i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow ? low : Y) + i, s, c, 0.5));
+    let y = Math.floor(H * (T && narrow ? 0.29 : T ? 0.62 : 0.76)); for (const q of g.toasts) { const k = q.t < 3.6 ? 1 : 1 - (q.t - 3.6) / 0.6, c = q.c.map((v) => v * k), n = Math.floor(q.t * 60); mid(y++, ` ${q.text.slice(0, n)} `, c, 0.6 * k); if (q.sub) for (const s of wrap(q.sub, W - 6)) mid(y++, ` ${s} `, DIM.map((v) => v * k), 0.6 * k); }
+    return narrow ? low + out.length : low;
   }
   function panels() {
     const X = X0, Y = Y0, couch = g.mine.length > 1; let low = Y + 5;
     if (couch) { const cw = Math.min(30, Math.floor((W - 24) / heroes.length)); if (cw >= 18) heroes.forEach((e, i) => small(e, X + i * (cw + 1), Y, cw)); else heroes.forEach((e, i) => small(e, X + (i % 2) * 24, Y + (i >> 1) * 4, 22)); low = cw >= 18 ? Y + 4 : Y + 8; }
     else {
-      const hp = h.hp / h.maxHp, hero = HEROES[h.kind]; box(X, Y, 36, 5);
-      ui.text(X + 2, Y, ` ${hero.name.toUpperCase()} `, hero.color); ui.text(X + 2, Y + 1, 'ЖИЗНЬ', DIM); ui.text(X + 8, Y + 1, '[' + bar(hp, 20) + ']', hp < 0.3 && g.time % 0.5 < 0.25 ? GOLD : RED); ui.text(X + 31, Y + 1, String(h.hp).padStart(3), INK);
+      const hp = h.hp / h.maxHp, hero = HEROES[h.kind]; box(X, Y, 36, tour ? 6 : 5); if (tour) low++;
+      ui.text(X + 2, Y, ` ${hero.name.toUpperCase()} `, hero.color); ui.text(X + 2, Y + 1, 'ЖИЗНЬ', DIM);
+      if (tour) { const s = lives(h, h.maxHp > 6 ? 3 : 4); ui.text(X + 8, Y + 1, s, h.grace > 0 && g.time % 0.2 < 0.1 ? INK : h.hp === 1 && g.time % 0.5 < 0.25 ? GOLD : RED); ui.text(X + 2, Y + 4, 'РИС', DIM); for (let i = 0; i < RICE; i++) ui.text(X + 8 + i * 4, Y + 4, i < h.rice ? '/#\\' : ' . ', i < h.rice ? [240, 235, 225] : DIM); if (h.rice && h.hp < h.maxHp) ui.text(X + 31, Y + 4, g.touch ? '***' : g.pad ? '[^]' : '[H]', [150, 235, 140]); }
+      else ui.text(X + 8, Y + 1, '[' + bar(hp, 20) + ']', hp < 0.3 && g.time % 0.5 < 0.25 ? GOLD : RED); if (!tour) ui.text(X + 31, Y + 1, String(h.hp).padStart(3), INK);
       const full = h.ult >= 100;
       ui.text(X + 2, Y + 2, 'УЛЬТА', DIM); ui.text(X + 8, Y + 2, '[' + bar(h.ult / 100, 20) + ']', full && g.time % 0.4 < 0.2 ? INK : GOLD); if (full) ui.text(X + 31, Y + 2, g.touch ? '***' : g.pad ? '[Y]' : '[R]', GOLD);
       ui.text(X + 2, Y + 3, hero.skillName, DIM); ui.text(X + 8, Y + 3, '[' + bar(1 - h.cd / (hero.skillCd * h.m.cd), 20) + ']', BLUE); ui.text(X + 31, Y + 3, h.cd > 0 ? h.cd.toFixed(1).padStart(3) : g.touch ? '***' : g.pad ? '[B]' : '[F]', h.cd > 0 ? DIM : BLUE);
     }
     const run = w.mode === 'run', P = run && placeOf(w.depth), info = run ? [`ГЛАВА ${P.c + 1}, КОМНАТА ${w.depth}/${LAST}`, `${clock(w.time)}   повержено ${w.kills}`] : [`ВОЛНА ${w.wave}`, `повержено ${w.kills}`, `рекорд: волна ${g.best}`];
-    if (g.room) info.push(g.solo ? 'без связи' : `${g.room.code}   ${g.ping()} мс`); if (g.showFps) info.push(`${g.fps} FPS`);
-    const edge = W - 2 - (T ? Math.ceil((T.right + 58) / ux) : 0);   // справа сверху — кнопка паузы
-    info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow ? low : Y) + i, s, i ? DIM : GOLD, 0.5)); if (narrow) low += info.length;
+    if (tour) info.length = 0; else if (g.room) info.push(g.solo ? 'без связи' : `${g.room.code}   ${g.ping()} мс`); if (g.showFps && !tour) info.push(`${g.fps} FPS`);
+    const edge = W - 2 - (T ? Math.ceil((T.right + (tour ? 130 : 58)) / ux) : 0);   // справа сверху — кнопка паузы
+    info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow ? low : Y) + i, s, i ? DIM : GOLD, 0.5)); if (narrow) low += info.length; if (tour) low = route(X, Y, edge, low);
     if (!couch) for (const e of heroes) if (e !== h) { small(e, X + 1, low, 26); low += 4; }
     if (boss) {
       const n = Math.min(60, Math.floor(T && !narrow ? (W * ux - 440) / ux : W - 6)), F = FOES[boss.kind], y = narrow ? low + 1 : H - 3, hp = boss.hp / boss.maxHp;
@@ -96,9 +119,8 @@ export function drawHud(R, g) {
   }
 
   if (g.mode === 'pause') {
-    const rows = [['Escape', 'ESC', 'продолжить'], ...(g.room && !g.host ? [] : [['Restart', '', 'начать заново']]), ...(g.room ? [] : [['KeyH', 'H', g.seats.length ? 'к общему столу' : 'сменить героиню']]), ['KeyG', 'G', `размер символов: ${g.detailName}`], ['KeyM', 'M', `звук: ${g.muted ? 'выкл' : 'вкл'}`], ['KeyV', 'V', `счётчик кадров: ${g.showFps ? 'вкл' : 'выкл'}`]];
-    if (g.canFull) rows.push(['Full', 'O', `на весь экран: ${g.full ? 'да' : 'нет'}`]);
-    rows.push(['Quit', '', g.room ? 'выйти из комнаты' : 'в главное меню', DIM]);
+    if (g.page !== 'pause') { const M = menuPage(g); drawList(C, M.title, M.rows, M.head); return; }
+    const rows = [['Escape', 'ESC', 'продолжить'], ...(tour ? [['Tab', 'TAB', 'задания и карта']] : g.room && !g.host ? [] : [['Restart', '', 'начать заново']]), ...(g.room || tour ? [] : [['KeyH', 'H', g.seats.length ? 'к общему столу' : 'сменить героиню']]), ['settings', '', 'настройки'], ['Quit', '', g.room ? 'выйти из комнаты' : tour ? 'сохранить и выйти' : 'в главное меню', DIM]];
     const got = Object.entries(h.boons).map(([id, n]) => BOONS[id].name + (n > 1 ? ` ${n}` : '')).join(', ');
     drawList(C, g.room ? 'МЕНЮ — бой идёт' : 'ПАУЗА', rows, got && H > 28 ? [...wrap(got, 44).slice(0, 4), ''] : ['']);
   }
@@ -148,8 +170,9 @@ function drawTouch(ui, T, g, h, ux, uy) {
     if (k.id === 'atk') c = RED;
     if (k.id === 'skill') { c = h.cd > 0 ? DIM : BLUE; sub = '***'; if (h.cd > 0) sub = h.cd < 9.95 ? h.cd.toFixed(1) : `${Math.ceil(h.cd)}с`; }
     if (k.id === 'ult') { c = h.ult >= 100 ? (g.time % 0.4 < 0.2 ? INK : GOLD) : DIM; sub = '***'; if (h.ult < 100) sub = String(Math.floor(h.ult)).padStart(2, '0') + '%'; }
-    if (k.id === 'pause') c = DIM;
-    ring(ui, k.x, k.y, k.r, k.id === 'skill' ? HEROES[h.kind].skillName : k.label, g.held.has(k.id) ? GOLD : c, ux, uy, g.held.has(k.id) ? 0.85 : 0.5, sub);
+    if (k.id === 'pause' || k.id === 'book') c = DIM; if (k.id === 'heal') { sub = `×${h.rice}`; c = h.rice && h.hp < h.maxHp ? [150, 235, 140] : DIM; } if (k.id === 'swap') c = PINK;
+    const use = k.id === 'atk' && h.hint, on = g.held.has(k.id) || (use && g.held.has('use')); if (use) c = GOLD;
+    ring(ui, k.x, k.y, k.r, use ? (h.hint.k === 'folk' ? 'СЛОВО' : h.hint.k === 'lamp' ? 'ОГОНЬ' : 'ВЗЯТЬ') : k.id === 'skill' ? HEROES[h.kind].skillName : k.label, on ? GOLD : c, ux, uy, on ? 0.85 : 0.5, sub);
   }
 }
 

@@ -1,0 +1,274 @@
+// Ход истории: места и переходы, жители и находки, лагеря врагов, напарница, задания, сохранение. Всё состояние — w.tale, обычный объект.
+import { angDiff, clamp, lerpAng, rand } from './math.js';
+import { STEP, RICE, addHero, alive, dirTo, dist, isPlayer, newWorld, phase, revive, set, steer } from './sim.js';
+import { roomOf } from './level.js';
+import { PLACES } from './places.js';
+import { QUESTS, ITEMS, TALKS, PAGES, wordOf } from './tale.js';
+import { FOES, spawnFoe } from './foes.js';
+import { BOONS, giveBoon, has } from './boons.js';
+import { botInput } from './bot.js';
+
+const OUT = 0.55, TRIP = 1.15, SIGHT = 8.5, LEASH = 26;   // переход: когда сменить место и сколько он длится; когда враг замечает и когда отстаёт
+const WAY = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+const blank = () => ({ v: 1, place: 'estate', spot: null, lit: {}, q: {}, f: {}, items: {}, pages: [], got: {}, camps: {}, heard: {}, boons: [], party: ['yaomi'], mem: [], seen: {}, trod: {}, lives: 5, rice: 3, time: 0, kills: 0 });
+/** События истории: by −1 — их видят все, и гостям комнаты их пересказывает хозяин. */
+const emit = (w, type, data) => w.events.push({ type, ...data, by: -1 });
+
+/**
+ * Новая история или продолжение: saved — то, что вернул saveOf.
+ * Историю ведёт Яоми на месте lead; mates — кто играет рядом: [, 'reya'] — на месте 1 Рэя. lives — сколько жизней в начале.
+ */
+export function newStory(seed, saved = null, { lead = 0, mates = [], lives = 5, couch = false } = {}) {
+  const w = newWorld(seed, [], 'story'); w.tale = saved ? { ...blank(), ...JSON.parse(JSON.stringify(saved)) } : { ...blank(), lives }; w.crumbs = []; w.folk = []; w.live = {}; w.later = []; w.arena = null; w.trip = null; w.lead = lead; w.couch = couch; w.quiet = 1;
+  hero(w, lead, 'yaomi'); mates.forEach((k, i) => { if (k && i !== lead) hero(w, i, k); }); company(w); w.kills = w.tale.kills; enter(w, w.tale.place, null);
+  if (!saved) say(w, 'wake'); meetMates(w); return w;
+}
+/** Второй игрок — попутчица без имени: сюжет узнаёт о ней один раз. */
+function meetMates(w) { if (humans(w).length > 1 && !w.tale.heard.mate) w.later.push({ id: 'mate', t: 1.5 }); }
+/** Игрок сел на место i посреди пути. */
+export function joinStory(w, i, kind) {
+  const p = pal(w); if (p && p.player === i) w.ents = w.ents.filter((e) => e !== p);
+  const l = leadOf(w), e = hero(w, i, MATES.includes(kind) ? kind : MATES[0]); e.x = e.px = l.x - Math.sin(l.f) * 1.4; e.z = e.pz = l.z - Math.cos(l.f) * 1.4; e.f = e.pf = l.f; company(w); meetMates(w); return e;
+}
+export const MATES = ['reya', 'aurora'];   // кем играют попутчицы: Луну и саму Яоми ведёт сюжет
+/** Луна идёт рядом сама, если для неё есть место. */
+function company(w, at = null) { if (!w.tale.party.includes('luna') || pal(w)) return null; const i = [0, 1, 2, 3].find((n) => !w.ents.some((e) => e.player === n)); if (i === undefined) return null; const l = leadOf(w), e = hero(w, i, 'luna'); e.friend = true; e.x = e.px = at ? at.x : l.x + 1.3; e.z = e.pz = at ? at.z : l.z; e.f = e.pf = at ? at.f : l.f; return e; }
+export const saveOf = (w) => JSON.stringify(w.tale);
+/** Сохранение годится, если место в нём настоящее. */
+export function readSave(text) { try { const t = JSON.parse(text); return t && t.v === 1 && PLACES[t.place] && t.party?.length ? t : null; } catch { return null; } }
+const fits = (e, id) => BOONS[id] && (!BOONS[id].hero || BOONS[id].hero === e.kind) && has(e, id) < BOONS[id].max;
+function hero(w, i, kind) { const e = addHero(w, i, kind); e.friend = false; e.pips = true; e.maxHp = w.tale.lives; e.rice = w.tale.rice; for (const id of w.tale.boons) if (fits(e, id)) giveBoon(e, id); e.hp = e.maxHp; return e; }
+export const leadOf = (w) => w.ents.find((e) => e.player === w.lead);
+export const pal = (w) => w.ents.find((e) => e.friend);
+/** Героини, которыми кто-то играет. */
+const humans = (w) => w.ents.filter((e) => isPlayer(e) && !e.friend);
+
+// ---------------------------------------------------------------- состояние для разговоров и мест
+const NEED = { gate: 3, diary: 6, steel: 3, bells: 3, bolts: 3, straw: 3, flowers: 3, fox: 4 }, helpers = new WeakMap();
+/** Обёртка над состоянием: ею пользуются tale.js и places.js. */
+export function tale(w) {
+  let S = helpers.get(w); if (S && S.T === w.tale) return S;
+  const T = w.tale, sum = (l) => l.reduce((n, k) => n + (T.f[k] ? 1 : 0), 0);
+  S = {
+    T, f: T.f, q: (id) => T.q[id], has: (id) => (T.items[id] || 0) > 0, lit: (id) => !!T.lit[id], heard: (id) => !!T.heard[id], party: (k) => T.party.includes(k), campOf: (id) => T.camps[id] || 0,
+    by(id, fresh, steps, done) { const q = T.q[id]; return q === undefined ? fresh : q === -1 ? done : steps[Math.min(q, steps.length - 1)]; },
+    give(id, n = 1) { T.items[id] = (T.items[id] || 0) + n; if (id === 'oil') T.f.hadOil = 1; emit(w, 'item', { id, n }); },
+    take(id, n = 1) { T.items[id] = Math.max(0, (T.items[id] || 0) - n); },
+    begin(id) { if (T.q[id] === undefined) S.to(id, 0); },
+    to(id, n) { const was = T.q[id]; if (was === -1 || was === n) return; T.q[id] = n; emit(w, 'quest', { id, what: was === undefined ? 'new' : 'step' }); },
+    end(id, boons = []) { if (T.q[id] === -1) return; T.q[id] = -1; T.mem.push(id); emit(w, 'quest', { id, what: 'done', boons }); for (const b of boons) S.boon(b); },
+    boon(id) { T.boons.push(id); emit(w, 'gift', { id }); for (const e of w.ents) if (isPlayer(e) && fits(e, id)) giveBoon(e, id); },
+    count: (id) => ({ gate: sum(['clueBar', 'clueTrack', 'clueNote']), diary: T.pages.length, steel: T.items.iron || 0, bells: sum(['bell0', 'bell1', 'bell2']), bolts: T.items.bolt || 0, straw: ['straw1', 'straw2', 'straw3'].filter((c) => T.camps[c] === 2).length, flowers: ['poppy', 'lotus', 'iris'].filter((c) => T.items[c]).length, fox: sum(['well_haru', 'well_natsu', 'well_aki', 'well_fuyu']) }[id] || 0),
+    camp(id) { T.camps[id] = 1; spawnCamp(w, id); },
+    join(kind) { if (T.party.includes(kind)) return; T.party.push(kind); company(w, w.folk.find((o) => o.kind === kind)); emit(w, 'join', { kind }); },
+    /** Чем кончился поединок с боссом: он побеждён насмерть или ушёл сам. */
+    fell(dead) { const e = w.ents.find((o) => o.kneel); if (e) { T.camps[e.camp] = 2; delete w.live[e.camp]; if (dead) { e.yields = e.kneel = false; e.hp = 0; set(e, 'dead'); emit(w, 'die', { x: e.x, z: e.z }); } else w.ents = w.ents.filter((o) => o !== e); } },
+    say(id) { w.later.push({ id, t: 0.5 }); }, syncPages() {},
+  };
+  helpers.set(w, S); return S;
+}
+/** Чем занято задание сейчас. */
+export function taskOf(S, id) { const q = S.q(id); return q === undefined || q < 0 ? '' : QUESTS[id].steps[q].replace('{n}', Math.min(S.count(id), NEED[id] || 99)); }
+/** Главное задание, которое сейчас открыто. */
+export const mainOf = (S) => Object.keys(QUESTS).find((id) => QUESTS[id].main && S.q(id) >= 0) || null;
+/** Задания, которые двигаются сами, когда всё нужное уже сделано, — в каком бы порядке игрок ни пришёл. */
+function settle(w, S) {
+  const { T } = S, on = (id, step) => T.q[id] === step;
+  if (on('lamp', 2) && S.campOf('oil') === 2) S.to('lamp', 3); if (on('lamp', 3) && T.lit.village) S.to('lamp', 4);
+  if (on('bolts', 1) && S.count('bolts') >= 3) S.to('bolts', 2); if (on('bolts', 4) && T.lit.garden) S.to('bolts', 5);
+  if (on('broom', 0) && S.has('paper')) S.to('broom', 1);
+  for (const id of ['gate', 'diary', 'steel', 'straw', 'flowers']) if (on(id, 0) && S.count(id) >= NEED[id]) S.to(id, 1);
+}
+
+// ---------------------------------------------------------------- место
+/** Войти в место: from — откуда пришли, at — точное место (туман, фонарь). */
+function enter(w, id, from, at = null) {
+  const T = w.tale, P = PLACES[id], S = tale(w), [hx, hz] = P.half; T.place = id; w.room = { place: id, theme: id, s: 0, boss: false, lit: !!T.lit[id] };
+  const heroes = w.ents.filter(isPlayer), door = from && P.exits.find((e) => e.to === from), out = door && WAY[door.side]; w.ents = heroes; w.shots = []; w.zones = []; w.arena = null; w.live = {}; w.quiet = 1;
+  let x, z, f = Math.PI; if (door) { x = out[0] ? out[0] * (hx + 1.6) : door.at; z = out[1] ? out[1] * (hz + 1.6) : door.at; f = Math.atan2(-out[0], -out[1]); } else [x, z] = at || (T.spot?.place === id ? [T.spot.x, T.spot.z] : P.start || [P.lantern[0], P.lantern[1] + 3.4]);
+  if (!at && !from && !T.seen.estate) f = -Math.PI / 2;
+  const first = leadOf(w); let n1 = 0; heroes.forEach((h) => { const i = h === first ? 0 : ++n1, s = i ? 1.3 : 0, k = i === 2 ? -1 : i === 3 ? 0 : 1; h.hint = null; h.x = h.px = x + Math.cos(f) * s * k - Math.sin(f) * s * (i === 3 ? 1.8 : 1); h.z = h.pz = z - Math.sin(f) * s * k - Math.cos(f) * s * (i === 3 ? 1.8 : 1); h.f = h.pf = f; if (has(h, 'calm')) h.ult = Math.max(h.ult, 40); if (!alive(h)) revive(h, 0.4); });
+  w.crumbs = [[x, z]]; if (T.seen[id] === undefined) { T.seen[id] = 1; emit(w, 'place', { id, first: true }); } else emit(w, 'place', { id });
+  if (P.enter) P.enter(S);
+  const n = w.events.length; for (const c in P.camps || {}) { const C = P.camps[c]; if (C.duel && T.camps[c] === 1) T.camps[c] = 0; if (T.camps[c] === 2 && C.once) continue; if (T.camps[c] === 1 || (C.when ? C.when(S) && !T.lit[id] : !T.lit[id] || C.once)) spawnCamp(w, c); }
+  w.events = w.events.filter((e, i) => i < n || e.type !== 'spawn');   // те, кто уже здесь, не появляются из-под земли
+  people(w, S); emit(w, 'save', {});
+}
+function spawnCamp(w, id) {
+  const T = w.tale, P = PLACES[T.place], C = P.camps?.[id]; if (!C || w.live[id]) return;
+  const k = (C.k || 1) * (1 + 0.05 * T.mem.length) * (1 + 0.4 * (humans(w).length - 1)), room = roomOf(w.room); w.live[id] = true;
+  C.foes.forEach((kind, i) => {
+    let x = C.x, z = C.z; if (C.foes.length > 1) for (let t = 0; t < 14; t++) { const a = i / C.foes.length * 6.283 + rand(w) * 0.9, r = 1.5 + rand(w) * 1.6; x = C.x + Math.sin(a) * r; z = C.z + Math.cos(a) * r; if (!room.wet(x, z) && !room.colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.6)) break; }
+    const e = spawnFoe(w, kind, k, false, [x, z]); e.home = [x, z]; e.look = rand(w) * 6.28; e.camp = id; e.sleep = !C.duel; if (C.mask) { e.mask = C.mask; e.look = e.f = e.pf = rand(w) - 0.5; } if (C.duel || C.arena) e.yields = true; if (C.duel) { e.wait = 1.2; e.duel = true; }
+  });
+}
+/** Кто из жителей сейчас здесь. */
+function people(w, S) {
+  const P = PLACES[w.tale.place], keep = w.folk.filter((o) => o.at === w.tale.place && P.folk[o.def] && (!P.folk[o.def].when || P.folk[o.def].when(S)));
+  P.folk.forEach((F, def) => { if (keep.some((o) => o.def === def) || (F.when && !F.when(S))) return; keep.push({ id: w.nextId++, def, at: w.tale.place, who: F.id, kind: F.look, name: F.name, folk: true, x: F.x, z: F.z, px: F.x, pz: F.z, f: F.f || 0, pf: F.f || 0, vx: 0, vz: 0, hp: 1, maxHp: 1, st: 'idle', t: rand(w) * 9, stop: 0, r: 0.4, leg: 0, job: F.job }); });
+  w.folk = keep;
+}
+export const talkOf = (w, o) => PLACES[w.tale.place].folk[o.def].talk(tale(w));
+
+function stepFolk(w, S) {
+  const P = PLACES[w.tale.place], l = leadOf(w), chat = w.phase === 'story';
+  for (const o of w.folk) {
+    const F = P.folk[o.def]; o.px = o.x; o.pz = o.z; o.pf = o.f; o.t += STEP; let goal = null, v = 0; const d = dist(o, l), near = d < 3.4;
+    if (F.home && S.f.roku === 1) { if (S.q('ferry') === 1) { goal = F.home; v = 2.6; } else if (Math.hypot(F.home[0] - o.x, F.home[1] - o.z) < 5) S.to('ferry', 1); else if (d > 2.6) { goal = follow(w, o, l); v = Math.min(5, 1.6 + d * 0.7); } }
+    else if (F.walk && !near && !chat) { goal = F.walk[o.leg % F.walk.length]; v = F.fast ? 3.2 : 1.2; if (Math.hypot(goal[0] - o.x, goal[1] - o.z) < 0.4) { o.leg++; if (!F.fast) o.rest = 3; } if (o.rest > 0) { o.rest -= STEP; v = 0; } }
+    if (goal && Math.hypot(goal[0] - o.x, goal[1] - o.z) < 0.3) v = 0;
+    if (goal && v) { const a = Math.atan2(goal[0] - o.x, goal[1] - o.z); o.f = lerpAng(o.f, a, 0.12); steer(o, Math.sin(a) * v, Math.cos(a) * v, 8); } else { steer(o, 0, 0, 10); o.f = lerpAng(o.f, near && !(F.job && F.job !== 'sweep' && !chat) ? dirTo(o, l) : F.f || 0, 0.08); }
+    o.x += o.vx * STEP; o.z += o.vz * STEP;
+  }
+}
+/** Куда идти следом: по чужим шагам, поэтому не упирается в воду и стены. */
+function follow(w, e, l) {
+  const C = w.crumbs; if (C.length < 3) return [l.x, l.z]; let best = 0, m = 1e9; for (let i = 0; i < C.length; i++) { const d = Math.hypot(C[i][0] - e.x, C[i][1] - e.z); if (d <= m) { m = d; best = i; } } return C[Math.min(C.length - 1, best + 2)];
+}
+
+// ---------------------------------------------------------------- разговор и переход
+function say(w, id) { w.scene = id; w.line = 0; phase(w, 'story'); w.tale.heard[id] = 1; for (const h of w.ents) h.hint = null; flow(w); }
+/** Выполняет действия между репликами и останавливается на следующей реплике; если их нет — разговор окончен. */
+function flow(w) {
+  for (;;) { const s = TALKS[w.scene]?.[w.line]; if (typeof s !== 'function') break; const go = s(tale(w)); if (go) { w.scene = go; w.line = 0; w.tale.heard[go] = 1; } else w.line++; }
+  if (w.scene && wordOf(w.scene, w.line)) return;
+  w.scene = null; phase(w, 'fight'); settle(w, tale(w)); people(w, tale(w)); emit(w, 'save', {});
+}
+/** Пока говорят или переходят в другое место, бой стоит. */
+export function stepTalk(w, inputs) {
+  const S = tale(w), I = w.ghost ? [] : humans(w).map((h) => inputs[h.player] || {}); w.phaseT += STEP; for (const e of w.ents) e.t += STEP; stepFolk(w, S);
+  if (w.phase === 'travel') {
+    const [dx, dz] = WAY[w.trip.dir], sp = 5.6, heroes = w.ents.filter(isPlayer);
+    if (w.ghost && w.phaseT >= OUT && !w.trip.done) return;   // у гостя новое место откроет снимок хозяина
+    if (!w.trip.done && w.phaseT >= OUT) { const t = w.trip; t.done = true; enter(w, t.to, t.at ? null : t.from, t.at); w.phase = 'travel'; }
+    const a = Math.atan2(dx, dz); for (const h of heroes) { if (alive(h) && h.st !== 'move') set(h, 'move'); h.vx = dx * sp; h.vz = dz * sp; h.x += h.vx * STEP; h.z += h.vz * STEP; h.f = lerpAng(h.f, a, 0.2); }
+    if (w.phaseT >= TRIP && !w.ghost) { const t = w.trip; w.trip = null; phase(w, 'fight'); if (t.say) { if (w.tale.heard[t.say]) emit(w, 'lost', {}); else say(w, t.say); } }
+    return;
+  }
+  if (w.ghost) return; const l = wordOf(w.scene, w.line), any = (k) => I.some((i) => i[k]); if (!l) { flow(w); return; }
+  if (l.ask) { const n = I.map((i) => i.pick).find((v) => v); if (n >= 1 && n <= l.ask.length && w.phaseT > 0.3) { const go = l.ask[n - 1][1]; w.phaseT = 0; if (go) { w.scene = go; w.line = 0; w.tale.heard[go] = 1; } else w.line = 1e6; flow(w); } return; }
+  if (any('skip')) { do { w.line++; flow(w); } while (w.phase === 'story' && !wordOf(w.scene, w.line).ask); w.phaseT = 0; } else if (any('next') && w.phaseT > 0.2) { w.phaseT = 0; w.line++; flow(w); }
+}
+function travel(w, trip) { w.trip = trip; phase(w, 'travel'); for (const h of w.ents) h.hint = null; emit(w, 'go', {}); }
+
+// ---------------------------------------------------------------- шаг истории
+const awake = (w, r = 99, l = leadOf(w)) => w.ents.some((e) => !isPlayer(e) && alive(e) && !e.sleep && !e.kneel && dist(e, l) < r);
+/** Ввод на этот шаг: смена героини и напарница, которая ходит сама. */
+export function storyInputs(w, inputs) {
+  const me = inputs[w.lead] || {}; if (me.swap && pal(w) && !w.ghost) swap(w); const p = pal(w); if (!p) return inputs;
+  if (!w.ghost) w.auto = friendInput(w, p, leadOf(w)); const I = inputs.slice(); I[p.player] = w.auto; return I;
+}
+function swap(w) { const a = leadOf(w), b = pal(w); if (!alive(b) || ['ult', 'iai', 'leap', 'hook'].includes(a.st)) return; [a.player, b.player] = [b.player, a.player]; a.friend = true; b.friend = false; a.buf = b.buf = null; w.ents.sort((p, q) => (p.player ?? 9) - (q.player ?? 9)); emit(w, 'swap', { x: b.x, z: b.z, kind: b.kind }); }
+function friendInput(w, h, l) {
+  const none = { mx: 0, mz: 0, aim: null, run: false, block: false }, d = dist(h, l); if (!alive(h)) return none;
+  if (d > 24) { h.x = h.px = l.x - Math.sin(l.f) * 2; h.z = h.pz = l.z - Math.cos(l.f) * 2; return none; }
+  const duel = w.ents.some((e) => e.duel && alive(e)), foes = duel ? [] : w.ents.filter((e) => !isPlayer(e) && alive(e) && !e.sleep && !e.kneel && dist(e, l) < 13);
+  if (foes.length && d < 15) return { ...botInput({ ...w, ents: [...w.ents.filter(isPlayer), ...foes] }, h, false), ult: false };
+  if (d < 2.7) return none; const [x, z] = follow(w, h, l), a = Math.atan2(x - h.x, z - h.z), v = d > 5 ? 1 : clamp((d - 2) / 2, 0.35, 1); return { ...none, mx: Math.sin(a) * v, mz: Math.cos(a) * v, run: d > 5 };
+}
+
+export function stepStory(w, inputs) {
+  const T = w.tale, S = tale(w), P = PLACES[T.place], l = leadOf(w), p = pal(w), us = humans(w); if (!l) return; T.time += STEP; T.kills = w.kills; T.rice = l.rice; w.phaseT += STEP;
+  const last = w.crumbs[w.crumbs.length - 1]; if (Math.hypot(last[0] - l.x, last[1] - l.z) > 0.6) { w.crumbs.push([l.x, l.z]); if (w.crumbs.length > 70) w.crumbs.shift(); }
+  stepFolk(w, S);
+  for (const h of w.ents) if (isPlayer(h)) for (const o of w.folk) { const d = dist(h, o); if (d < 0.85 && d > 0.01 && o.who !== 'roku') { h.x = o.x + (h.x - o.x) / d * 0.85; h.z = o.z + (h.z - o.z) / d * 0.85; } }
+
+  // на общем экране далеко друг от друга не разойтись
+  if (w.couch) for (const h of us) { const d = dist(h, l); if (h === l || d < 14) continue; if (d > 18) { h.x = h.px = l.x - Math.sin(l.f) * 1.4; h.z = h.pz = l.z - Math.cos(l.f) * 1.4; } else if (dist({ x: h.px, z: h.pz }, l) < d) { h.x = h.px; h.z = h.pz; } }
+  if (w.ghost) { for (const h of us) h.hint = !awake(w, 9, h) && w.quiet > 0.7 ? around(w, S, P, h) : null; return; }   // у гостя историю ведёт хозяин
+  for (const h of us) { const c = Math.floor((h.x + 60) / 6) * 32 + Math.floor((h.z + 60) / 6), t = T.trod[T.place] ||= []; if (!t.includes(c)) t.push(c); }
+
+  // павшую поднимает подруга, если постоит рядом; одна Яоми передаёт бой Луне; пали все — назад к последнему огню
+  for (const h of us) if (!alive(h)) { const by = w.ents.find((e) => isPlayer(e) && alive(e) && dist(e, h) < 1.7); h.lift = by ? (h.lift || 0) + STEP : 0; if (h.lift > 2) { h.lift = 0; revive(h, 0.4); h.grace = 1.5; emit(w, 'lift', { x: h.x, z: h.z }); } }
+  if (!us.some(alive)) {
+    if (p && alive(p)) { if (l.t > 0.8) { [l.player, p.player] = [p.player, l.player]; l.friend = true; p.friend = false; w.ents.sort((a, b) => (a.player ?? 9) - (b.player ?? 9)); } return; }
+    if (!w.down) { w.down = 1; emit(w, 'over', {}); } w.down += STEP; if (w.down < 3.2) return;
+    w.down = 0; for (const h of w.ents) if (isPlayer(h)) { revive(h, 1); h.risen = false; h.cd = 0; h.rice = RICE; } const home = T.spot || { place: T.place }; enter(w, home.place, null); emit(w, 'back', {}); return;
+  }
+  const calm = !awake(w); w.quiet = us.some((h) => awake(w, 12, h)) ? 0 : w.quiet + STEP;
+  if (calm) for (const h of w.ents) if (isPlayer(h)) { if (!alive(h)) { if (h.t > 3) revive(h, 0.2); } else if (h.friend && (h.ease = (h.ease || 0) + STEP / 6) >= 1) { h.ease = 0; h.hp = Math.min(h.maxHp, h.hp + 1); } }
+
+  camps(w, S, P, us.filter(alive)); if (w.phase !== 'fight') return;
+  for (const q of w.later) q.t -= STEP; const due = w.later.find((q) => q.t <= 0); if (due && calm) { w.later = w.later.filter((q) => q !== due); say(w, due.id); return; }
+  settle(w, S); people(w, S);
+
+  // выходы: у края места дорога уходит дальше
+  const [hx, hz] = P.half; if (!w.arena) for (const l of us) for (const E of P.exits) {
+    if (!alive(l)) continue; const [dx, dz] = WAY[E.side], over = dx ? dx * l.x - hx : dz * l.z - hz, side = Math.abs((dx ? l.z : l.x) - E.at); if (over < -0.95 || side > E.w + 0.6) continue;
+    const no = E.lock && E.lock(S); if (no) { l.x -= dx * 1.6; l.z -= dz * 1.6; say(w, no); return; }
+    if (us.some((h) => alive(h) && awake(w, 7, h))) { if (!(w.warn > w.time)) { w.warn = w.time + 3; emit(w, 'note', { text: 'сначала закончи бой' }); } continue; }
+    travel(w, { to: E.to, from: T.place, dir: E.side }); return;
+  }
+  if (P.fog && us.some((h) => h.z < P.fogLine) && P.fog(S)) { travel(w, { to: T.place, at: P.fogBack, dir: 'n', say: 'fogBack' }); return; }
+
+  for (const h of us) h.hint = alive(h) && w.quiet > 0.7 ? around(w, S, P, h) : null;
+  for (const h of us) if (h.hint && (inputs[h.player] || {}).use && ['idle', 'move', 'block'].includes(h.st)) { use(w, S, P, h, h.hint); return; }
+}
+
+function camps(w, S, P, us) {
+  const T = w.tale;
+  for (const id in w.live) {
+    const C = P.camps[id], team = w.ents.filter((e) => e.camp === id), up = team.filter(alive);
+    if (up.some((e) => e.kneel)) continue;   // побеждена и ждёт решения
+    if (C.arena && !w.arena && up.length && us.some((h) => h.z < C.line)) {   // за воротами — один на один
+      const [x, z, h] = C.arena; w.arena = { x0: x - h, x1: x + h, z0: z - h, z1: z + h }; for (const e of up) { e.sleep = false; e.wait = 0.8; } const l = us.find((h) => h.z < C.line); let n = 0; for (const h of w.ents) if (isPlayer(h) && h !== l) { if (!alive(h)) revive(h, 0.4); h.x = h.px = l.x + [1.4, -1.4, 2.8][n]; h.z = h.pz = l.z + 0.6; n++; }
+      const t = C.intro(S); if (!T.heard[t]) { say(w, t); return; }
+    }
+    const give = up.find((e) => e.yields && !e.kneel && e.hp <= (e.duel ? e.maxHp * 0.25 : 1));
+    if (give) {
+      w.zones = []; w.shots = []; w.arena = null; emit(w, 'clear', { boss: true });
+      if (give.duel) { w.ents = w.ents.filter((e) => e !== give); finish(w, S, id, C); return; }
+      give.kneel = true; give.hid = give.up = false; give.vx = give.vz = 0; set(give, 'stagger'); for (const e of w.ents) if (!isPlayer(e) && e !== give && alive(e)) { e.hp = 0; set(e, 'dead'); } w.later.push({ id: C.outro, t: 1.2 }); return;
+    }
+    if (!up.length) { finish(w, S, id, C); return; }
+    if (C.arena || C.duel) continue;
+    const see = C.sight || SIGHT, far = (e) => Math.min(...w.ents.filter((h) => isPlayer(h) && alive(h)).map((h) => dist(h, e)));
+    if (up.some((e) => e.sleep && (e.wake || far(e) < see))) { for (const e of up) if (e.sleep) { e.sleep = e.wake = false; e.wait = 0.3 + rand(w) * 0.8; if (e.mask) { e.mask = ''; set(e, 'spawn'); emit(w, 'spawn', { x: e.x, z: e.z }); } } emit(w, 'alarm', { x: up[0].x, z: up[0].z }); }
+    else if (up.some((e) => !e.sleep) && up.every((e) => far(e) > 15 || Math.hypot(e.x - e.home[0], e.z - e.home[1]) > LEASH)) for (const e of up) { e.sleep = true; e.hp = e.maxHp; }
+  }
+}
+function finish(w, S, id, C) { delete w.live[id]; S.T.camps[id] = 2; if (C.foes.length > 1 && rand(w) < 0.5 && humans(w).some((h) => h.rice < RICE)) { for (const h of humans(w)) h.rice = Math.min(RICE, h.rice + 1); emit(w, 'rice', { x: C.x, z: C.z }); } emit(w, 'clear', { x: C.x, z: C.z }); if (C.done) C.done(S); settle(w, S); emit(w, 'save', {}); }
+
+/** С чем можно что-то сделать прямо сейчас: ближайшее из того, что рядом. */
+function around(w, S, P, l) {
+  let best = null, m = 1e9; const T = w.tale, on = (k, i, x, z, r, label) => { const d = Math.hypot(x - l.x, z - l.z); if (d < r && d < m) { m = d; best = { k, i, x, z, label }; } };
+  w.folk.forEach((o, i) => on('folk', i, o.x, o.z, 2.6, `поговорить: ${o.name}`));
+  P.marks.forEach((q, i) => { if (seen(w, q)) on('mark', i, q.x, q.z, q.r || 2.2, q.label); });
+  on('lamp', 0, ...P.lantern, 3.4, T.lit[T.place] ? 'отдохнуть у огня' : S.has('oil') ? 'зажечь большой фонарь' : 'осмотреть большой фонарь'); return best;
+}
+/** Видна ли находка: взятое исчезает, колокол и могила молчат после своего часа. */
+export function seen(w, q) { const S = tale(w), T = w.tale; if (T.got[q.id] || (q.when && !q.when(S)) || (q.bell !== undefined && T.f['bell' + q.bell])) return false; return !(q.grave !== undefined && (S.q('graves') === -1 || q.grave < (T.f.graves || 0))); }
+/** Горит ли огонь на могиле. */
+export const burns = (w, q) => q.grave !== undefined && (tale(w).q('graves') === -1 || q.grave < (w.tale.f.graves || 0));
+
+function use(w, S, P, l, h) {
+  const T = w.tale; l.f = Math.atan2(h.x - l.x, h.z - l.z); l.vx = l.vz = 0;
+  if (h.k === 'folk') { w.with = w.folk[h.i].id; say(w, talkOf(w, w.folk[h.i])); return; }
+  w.with = 0;
+  if (h.k === 'lamp') { kindle(w, S, P, l); return; }
+  const m = P.marks[h.i];
+  if (m.page) { T.pages.push(m.page); T.got[m.id] = 1; S.begin('diary'); settle(w, S); say(w, 'page:' + m.page); return; }
+  if (m.item) { T.got[m.id] = 1; S.give(m.item); settle(w, S); emit(w, 'save', {}); return; }
+  if (m.clue) { T.f[m.id] = 1; T.got[m.id] = 1; settle(w, S); }
+  if (m.grave !== undefined) {
+    S.begin('graves'); if (m.grave !== (T.f.graves || 0)) { T.f.graves = 0; say(w, 'graveWrong'); return; }
+    T.f.graves = m.grave + 1; emit(w, 'kindle', { x: m.x, z: m.z }); if (T.f.graves === 4) w.later.push({ id: 'graveDone', t: 1 }); return;
+  }
+  if (m.bell !== undefined) {
+    if (!S.party('luna')) { say(w, 'bellAlone'); return; } if (S.q('bells') === undefined) { say(w, 'bellLater'); return; } if (S.q('bells') === 0) S.to('bells', 1);
+    T.f['bell' + m.bell] = 1; emit(w, 'bell', { x: m.x, z: m.z, n: S.count('bells') }); if (S.count('bells') === 3) { S.to('bells', 2); w.later.push({ id: 'bellLast', t: 1.6 }); } else if (!T.heard.bell) w.later.push({ id: 'bell', t: 1.6 }); return;
+  }
+  if (m.talk) say(w, m.talk);
+}
+/** Большой фонарь: зажечь — и место оживает; у горящего можно отдохнуть. */
+function kindle(w, S, P, l) {
+  const T = w.tale, id = T.place, home = () => { T.spot = { place: id, x: P.lantern[0], z: P.lantern[1] + 3.2 }; for (const h of w.ents) if (isPlayer(h)) { if (!alive(h)) revive(h, 1); h.hp = h.maxHp; h.risen = false; h.rice = RICE; } };
+  if (T.lit[id]) { home(); emit(w, 'rest', { x: P.lantern[0], z: P.lantern[1] }); emit(w, 'save', {}); return; }
+  if (!S.has('oil')) { say(w, T.f.hadOil ? 'noOil1' : 'noOil'); return; }
+  const kept = (id !== 'village' && !T.lit.village && S.campOf('oil') === 2 ? 1 : 0) + (id !== 'garden' && !T.lit.garden && T.f.gardenOil ? 1 : 0); if (T.items.oil <= kept) { say(w, 'oilKept'); return; }
+  S.take('oil'); T.lit[id] = 1; w.room = { ...w.room, lit: true }; home(); emit(w, 'lit', { id, x: P.lantern[0], z: P.lantern[1] });
+  for (const c in w.live) if (!P.camps[c].once) { for (const e of w.ents) if (e.camp === c && alive(e)) { e.hp = 0; set(e, 'dead'); emit(w, 'smoke', { x: e.x, z: e.z }); } delete w.live[c]; }   // тени не выносят света
+  settle(w, S); people(w, S); w.later.push({ id: 'lit_' + id, t: 2.6 }); emit(w, 'save', {});
+}
+export const isBoss = (e) => !!FOES[e.kind]?.boss;
+export { ITEMS, PAGES, angDiff };

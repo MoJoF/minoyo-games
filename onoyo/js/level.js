@@ -1,5 +1,7 @@
 // Двор храма: размеры и препятствия (для логики) и вид (для отрисовки).
 import { makeRng, TAU } from './math.js';
+import { placeRoom } from './places.js';
+import { buildPlace } from './scenery.js';
 
 export const HALF = 13;                       // двор — квадрат от −HALF до HALF
 export const COLLIDERS = [                    // круглые препятствия {x, z, r, k — что это}
@@ -19,7 +21,8 @@ export const THEMES = {
 
 /** Комната по зерну: всегда одна и та же для того же зерна, поэтому по сети передаётся только зерно. */
 const rooms = new Map();
-export function roomOf({ s, theme, boss }) {
+export function roomOf({ s, theme, boss, place, lit }) {
+  if (place) return placeRoom(place, lit);   // место истории: размеры и земля у каждого свои
   const key = `${s}|${theme}|${boss}`; let r = rooms.get(key); if (r) return r;
   let list = COLLIDERS;
   if (s) {
@@ -36,12 +39,13 @@ export function roomOf({ s, theme, boss }) {
       for (let i = 0, n = 0; i < 90 && n < m; i++) { const k = big[n % 3]; if (add(k, (rnd() - 0.5) * 22, (rnd() - 0.5) * 22, k === 'pillar' ? 0.7 : k === 'tree' ? 0.8 : 0.8 + rnd() * 0.5)) n++; }
     }
   }
-  r = { s, theme, boss, T: THEMES[theme], colliders: list, lights: list.filter((c) => c.k === 'lamp' || c.k === 'fire').map((l) => [l.x, 1.5, l.z, ...THEMES[theme].light]) };
+  r = { s, theme, boss, T: THEMES[theme], b: { x0: -HALF, x1: HALF, z0: -HALF, z1: HALF }, boxes: [], wet: null, colliders: list, lights: list.filter((c) => c.k === 'lamp' || c.k === 'fire').map((l) => [l.x, 1.5, l.z, ...THEMES[theme].light]) };
   if (rooms.size > 40) rooms.clear(); rooms.set(key, r); return r;
 }
 
 /** Собирает неподвижный мир комнаты: put(форма, x, y, z, sx, sy, sz, цвет, свечение, поворот). */
 export function buildLevel(put, room = roomOf({ s: 0, theme: 'yard' })) {
+  if (room.place) { buildPlace(put, room); return; }
   const rnd = makeRng(7 + room.s), { wall, tile, wood, stone } = room.T, of = (...k) => room.colliders.filter((c) => k.includes(c.k)), glow = room.T.light;
   put('box', 0, -0.5, 0, 80, 1, 80, [1, 1, 1], 2);            // земля: узор рисует шейдер
 
