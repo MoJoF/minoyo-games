@@ -111,11 +111,22 @@ test('павшую подругу поднимают после комнаты, 
   addHero(w, 1, 'reya'); for (let i = 0; i < 60; i++) step(w, inp({})); assert.equal(w.depth, 2); assert.equal(w.ents.filter(isPlayer).length, 2);
 });
 
-test('номера героинь на экране выбора: времена по порядку, номер кончается до повтора, оружие не улетает из руки', () => {
+test('номера героинь на экране выбора: времена по порядку, номер кончается до повтора и возвращается в ту же позу', () => {
+  const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, msg), turn = (a, b, msg) => { const n = (a - b) / (2 * Math.PI); near(n, Math.round(n), msg); };
   for (const [kind, S] of Object.entries(SHOW)) {
-    for (const k of ['keys', 'left', 'look', 'turn']) if (S[k]) for (let i = 1; i < S[k].length; i++) assert.ok(S[k][i][0] > S[k][i - 1][0], `${kind} ${k} ${i}`);
-    const end = S.keys.at(-1)[0]; assert.ok(end < LOOP - 4, kind); for (const [a, b, n] of S.twirl) assert.ok(b > a && b < end && Number.isInteger(n), kind);
-    for (const [t] of S.cues) assert.equal(cuesAt(kind, t - 0.001, t).length >= 1, true); assert.equal(tossOf(S, 0), 0); assert.equal(tossOf(S, end), 0); assert.equal(dropOf(S, end), 0);
+    const end = S.keys.at(-1)[0]; assert.ok(end < LOOP - 4, kind);
+    for (const k of ['keys', 'left', 'look', 'body', 'elbow']) {
+      for (let i = 1; i < S[k].length; i++) assert.ok(S[k][i][0] > S[k][i - 1][0], `${kind} ${k} ${i}`);
+      const [t0, first] = S[k][0], [t1, last] = S[k].at(-1); assert.equal(t0, 0); assert.equal(t1, end, `${kind} ${k}`);
+      if (k === 'keys') assert.deepEqual(first, last); else first.forEach((v, i) => (k === 'body' && i === 2 ? turn : near)(v, last[i], `${kind} ${k} возвращается`));
+    }
+    for (const [i, foot] of S.feet.entries()) {   // шаги одной ноги не накладываются, стопа приходит туда, откуда ушла, и туда же, куда повернулось тело
+      for (let j = 1; j < foot.length; j++) { assert.ok(foot[j][1] > foot[j][0] && foot[j][0] >= (foot[j - 1][1] && j > 1 ? foot[j - 1][1] : 0) - 1e-9, `${kind} шаг ${i}:${j}`); assert.ok(foot[j][1] <= end); }
+      const a = foot[0], z = foot.at(-1).slice(2); [0, 1, 3].forEach((k) => near(a[k], z[k], `${kind} стопа ${i}`)); near(z[2] - a[2], S.body.at(-1)[1][2] - S.body[0][1][2], `${kind} разворот стопы ${i}`);
+    }
+    for (const [a, b, n] of S.twirl) assert.ok(b > a && b < end && Number.isInteger(n), kind);
+    for (const [t] of S.cues) assert.equal(cuesAt(kind, t - 0.001, t).length >= 1, true);
+    assert.equal(tossOf(S, 0), 0); assert.equal(tossOf(S, end), 0); assert.equal(dropOf(S, 0), 0); assert.equal(dropOf(S, end), 0);
   }
-  assert.equal(inSaya(0, SHOW.yaomi), 1); assert.equal(inSaya(1.2, SHOW.yaomi), 0); assert.equal(inSaya(3, SHOW.yaomi), 1);
+  const Y = SHOW.yaomi; assert.equal(inSaya(0, Y), 1); assert.equal(inSaya((Y.out + Y.into) / 2, Y), 0); assert.equal(inSaya(Y.click, Y), 1);
 });

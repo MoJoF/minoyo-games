@@ -234,6 +234,7 @@ const neck = (S, skin) => S.tube([[0, 0.04, 0, 0.05, 0.045], [0, 0.1, 0.004, 0.0
 /** Спущенная с плеч накидка вокруг груди. */
 const drape = (S, c) => { S.tube([[0, -0.035, 0, 0.188, 0.098], [0, -0.07, 0.004, 0.214, 0.128], [0, -0.13, 0.008, 0.212, 0.14], [0, -0.2, 0.006, 0.178, 0.126]], c, { n: 72, m: 18, cap: false, bump: (u, v) => 0.018 * Math.sin(v * 16 + Math.cos(u * TAU) * 3) }); };
 
+const STOCK = [0.5, 0.2, 0.34];   // чулки темнее кожи, но не сливаются с ночью: иначе шагов не видно
 function yaomi() {
   const M = parts(NAMES), skin = [1, 0.85, 0.79], c = [0.87, 0.88, 0.95], tip = [0.98, 0.72, 0.78];
   // голова
@@ -267,7 +268,7 @@ function yaomi() {
     arm(M[a], skin); M[a].tube([[0, 0.13, 0, 0.056], [0, 0.2, 0, 0.068], [0, 0.32, 0, 0.066]], (u, v) => (v < 0.12 ? GOLD : v < 0.3 ? CRIMSON : COAL), { m: 14, n: 24, cap: false });
     hand(M[f], skin); sleeve(M[f], { drop: 0.25, w: 0.088, w0: 0.066, c: (u, v) => (v > 0.95 ? CRIMSON : (v > 0.86 && v < 0.89) ? GOLD : (() => { const du = Math.abs(((u + 0.5) % 1) - 0.5) * 6, dv = Math.abs(v - 0.62) * 3; const q = Math.max(du, dv); return (q > 0.32 && q < 0.42) || Math.abs(du + dv - 0.5) < 0.05 ? GOLD : mix3(COAL, [0.3, 0.16, 0.22], v); })()), n: 64, m: 40 }); ruffle(M[f], 0.262, 0.09, 0.255, [0.93, 0.14, 0.24]);
   }
-  for (const s of ['R', 'L']) leg(M['thigh' + s], M['shin' + s], skin, (v) => (v > 0.58 ? COAL : v > 0.54 ? CRIMSON : null), () => COAL, [0.72, 0.09, 0.15], { heel: 1 });
+  for (const s of ['R', 'L']) leg(M['thigh' + s], M['shin' + s], skin, (v) => (v > 0.58 ? STOCK : v > 0.54 ? GOLD : null), (v) => (v > 0.9 ? GOLD : STOCK), [0.92, 0.14, 0.2], { heel: 1 });
   katana(M.weapon, { grip: [0.75, 0.1, 0.18], wrap: SNOW, guard: GOLD, blade: (v) => mix3([0.95, 0.85, 0.98], [1, 0.22, 0.28], smooth(v * 1.3)), hamon: (v) => mix3([1, 1, 1], [1, 0.6, 0.6], v), len: 1.16 }, M.blade);
   return M;
 }
@@ -363,7 +364,7 @@ function reya() {
     M[a].tube([[0, -0.04, 0, 0.045], [0, 0.0, 0, 0.072], [0, 0.12, 0, 0.078], [0, 0.24, 0, 0.074], [0, 0.33, 0, 0.066]], (u, v) => (ink(u, v * 1.4, s) ? INKY : v > 0.42 && v < 0.5 ? INKY : v > 0.4 && v < 0.52 ? CYAN : SNOW), { n: 48, m: 36, bump: (u, v) => 0.05 * Math.sin(v * 22 + u * 9) });
     hand(M[f], skin); sleeve(M[f], { drop: 0.1, w: 0.078, w0: 0.074, y1: 0.26, c: (u, v) => (v > 0.95 ? CYAN : v > 0.76 ? INKY : ink(u, v * 1.3, s + 3) ? INKY : SNOW), n: 56, m: 36, sway: 0.1 });
   }
-  const pants = [0.17, 0.18, 0.27]; for (const s of ['R', 'L']) leg(M['thigh' + s], M['shin' + s], skin, (v) => (v > 0.4 && v < 0.44 ? SILVER : pants), (v) => (v > 0.42 && v < 0.46 ? CYAN : v > 0.44 ? INKY : pants), INKY, { heel: 1, boot: true, wide: 1.32 });
+  const pants = [0.3, 0.33, 0.52]; for (const s of ['R', 'L']) leg(M['thigh' + s], M['shin' + s], skin, (v) => (v > 0.4 && v < 0.44 ? SILVER : pants), (v) => (v > 0.42 && v < 0.46 ? CYAN : v > 0.44 ? INKY : pants), INKY, { heel: 1, boot: true, wide: 1.32 });
   katana(M.weapon, { grip: SNOW, wrap: INKY, guard: SILVER, blade: (v) => mix3([0.75, 0.95, 1], [0.15, 0.75, 1], v), hamon: () => [0.95, 1, 1], len: 0.98 });
   return M;
 }

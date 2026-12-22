@@ -110,7 +110,7 @@ function drawSelect(ui, g, { W, H, ux, uy, box }) {
   const h = HEROES[HERO_IDS[g.pick]], side = W * ux > H * uy * 1.2, bw = side ? Math.min(54, Math.floor(W * 0.5)) : Math.min(W - 2, 60), L0 = side ? W - bw - (W > 110 ? 4 : 1) : Math.floor((W - bw) / 2), L = L0 + 3;
   const rows = [], add = (a, b) => wrap(b, bw - 13).forEach((s, i) => rows.push([i ? '' : a, s]));
   add('приём', `${h.skillName.toLowerCase()} — ${h.skillText}`); add('ульта', h.ultText); add('дар', h.trait);
-  const tabH = Math.max(3, Math.ceil(40 / uy)), bh = rows.length + 8, y = side ? Math.max(tabH, Math.floor((H - bh + tabH) / 2)) : H - bh - 2;
+  const tabH = Math.max(3, Math.ceil(40 / uy)), bh = rows.length + (g.touch ? 10 : 8), y = side ? Math.max(tabH, Math.floor((H - bh + tabH) / 2)) : H - bh - 2;
   g.card = side ? { x: (W - L0) / W, y: 0 } : { x: 0, y: (H - y) / H };
   // вкладки: над карточкой или вверху экрана
   const ty = side ? y - tabH : 1, tw = bw / 4;
@@ -123,19 +123,21 @@ function drawSelect(ui, g, { W, H, ux, uy, box }) {
   ui.text(L, y, ` ${h.name.toUpperCase()} — ${h.role} `, h.color); ui.text(L, y + 1, `«${h.motto}»`, DIM);
   ['сила', 'стойк.', 'скор.', 'дальн.'].forEach((s, i) => { const X = L + (i % 2) * Math.floor((bw - 6) / 2), Y = y + 2 + (i >> 1); ui.text(X, Y, s, DIM); ui.text(X + 8, Y, '#'.repeat(h.stats[i]) + '.'.repeat(5 - h.stats[i]), h.color); });
   rows.forEach(([a, b], i) => { ui.text(L, y + 5 + i, a, DIM); ui.text(L + 8, y + 5 + i, b, INK); });
-  const wait = g.room && !g.host && !g.room.busy, act = wait ? 'ждём хозяина комнаты' : g.room && !g.host ? 'войти в бой' : g.room ? (g.kind === 'run' ? 'начать забег' : 'начать волны') : 'в бой', go = g.touch ? `[    ${act}    ]` : g.pad ? `< > выбор    ${wait ? '' : 'A — '}${act}` : `A / D — выбор    ${wait ? '' : 'ENTER — '}${act}`;
-  ui.text(L0 + Math.floor((bw - go.length) / 2), y + bh - 2, go, GOLD);
+  const wait = g.room && !g.host && !g.room.busy, act = wait ? 'ждём хозяина комнаты' : g.room && !g.host ? 'войти в бой' : g.room ? (g.kind === 'run' ? 'начать забег' : 'начать волны') : 'в бой', go = g.touch ? `|    ${act}    |` : g.pad ? `< > выбор    ${wait ? '' : 'A — '}${act}` : `A / D — выбор    ${wait ? '' : 'ENTER — '}${act}`;
+  const gx = L0 + Math.floor((bw - go.length) / 2), gy = y + bh - (g.touch ? 3 : 2), edge = `+${'-'.repeat(go.length - 2)}+`; ui.text(gx, gy, go, GOLD);
+  if (g.touch) { ui.text(gx, gy - 1, edge, GOLD); ui.text(gx, gy + 1, edge, GOLD); }
   g.taps.push({ x: L0 * ux, y: y * uy, w: bw * ux, h: bh * uy, key: 'Enter' });
 }
 
-/** Кольцо из символов с подписью; fill — насколько темнее фон внутри. */
+/** Кольцо из символов с подписью; fill — насколько темнее фон внутри. Кольцо встаёт вокруг подписи, а не подпись — куда попадёт по сетке: иначе она то выше, то ниже середины. */
 function ring(ui, x, y, r, label, color, ux, uy, fill, sub = '') {
+  const n = label.length, h = sub ? 2 : 1, L = Math.round(x / ux - n / 2), row = Math.round(y / uy - h / 2); x = (L + n / 2) * ux; y = (row + h / 2) * uy;
   for (let j = Math.floor((y - r) / uy); j <= Math.ceil((y + r) / uy); j++) for (let i = Math.floor((x - r) / ux); i <= Math.ceil((x + r) / ux); i++) {
     const d = Math.hypot((i + 0.5) * ux - x, (j + 0.5) * uy - y);
     if (Math.abs(d - r + uy * 0.3) < uy * 0.42) ui.text(i, j, '*', color, fill); else if (d < r) ui.text(i, j, ' ', color, fill);
   }
-  if (label) ui.text(x / ux - label.length / 2, y / uy - 0.5 - (sub ? 0.5 : 0), label, color, fill);
-  if (sub) ui.text(x / ux - sub.length / 2, y / uy + 0.5, sub, color, fill);
+  if (label) ui.text(L, row, label, color, fill);
+  if (sub) ui.text(L + (n - sub.length) / 2, row + 1, sub, color, fill);
 }
 function drawTouch(ui, T, g, h, ux, uy) {
   const s = g.stick, b = s || T.stick;
@@ -144,8 +146,8 @@ function drawTouch(ui, T, g, h, ux, uy) {
   for (const k of T.buttons) {
     let c = INK, sub = '';
     if (k.id === 'atk') c = RED;
-    if (k.id === 'skill') { c = h.cd > 0 ? DIM : BLUE; if (h.cd > 0) sub = h.cd.toFixed(1); }
-    if (k.id === 'ult') { c = h.ult >= 100 ? (g.time % 0.4 < 0.2 ? INK : GOLD) : DIM; if (h.ult < 100) sub = Math.floor(h.ult) + '%'; }
+    if (k.id === 'skill') { c = h.cd > 0 ? DIM : BLUE; sub = '***'; if (h.cd > 0) sub = h.cd < 9.95 ? h.cd.toFixed(1) : `${Math.ceil(h.cd)}с`; }
+    if (k.id === 'ult') { c = h.ult >= 100 ? (g.time % 0.4 < 0.2 ? INK : GOLD) : DIM; sub = '***'; if (h.ult < 100) sub = String(Math.floor(h.ult)).padStart(2, '0') + '%'; }
     if (k.id === 'pause') c = DIM;
     ring(ui, k.x, k.y, k.r, k.id === 'skill' ? HEROES[h.kind].skillName : k.label, g.held.has(k.id) ? GOLD : c, ux, uy, g.held.has(k.id) ? 0.85 : 0.5, sub);
   }

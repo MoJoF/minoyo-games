@@ -32,9 +32,14 @@
     position: fixed; z-index: 2147483647; display: none; cursor: pointer;
     top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 9px 14px;
     background: #141030; color: #ffd166; border: 2px solid #ffd166; box-shadow: 0 0 12px rgba(255,209,102,.45), 3px 3px 0 #000;
-    font: bold 13px/1.2 monospace; white-space: nowrap;
+    font: bold 13px/1.2 monospace; white-space: nowrap; border-radius: 0; -webkit-appearance: none; appearance: none;
   }
   #update.on { display: block; }
+  #version {   /* под картриджем с игрой не видно: игра лежит выше */
+    position: fixed; z-index: 1; right: max(4px, env(safe-area-inset-right)); bottom: max(2px, calc(env(safe-area-inset-bottom) - 14px)); padding: 8px; cursor: pointer;
+    background: none; border: 0; border-radius: 0; color: #7d77a8; font: 11px/1.2 monospace; -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
+  }
+  #version:hover, #version:focus-visible { color: #62e5ed; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   noscript { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; color: #f4f0ff; font: 16px/1.5 monospace; text-align: center; }
   noscript a { color: #ffd166; }
@@ -43,6 +48,7 @@
 <body>
 <canvas id="screen" tabindex="0" aria-label="Minoyo Games: игровая приставка. Стрелки — выбор картриджа, Enter — вставить, M — музыка."></canvas>
 <button id="update" type="button" title="Игра запустится заново в новой версии">Вышло обновление — обновить</button>
+<button id="version" type="button" title="Проверить, нет ли обновления"></button>
 <button id="eject" type="button" title="Извлечь картридж (в меню)" aria-label="Извлечь картридж и вернуться в меню">
   <svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#f4f0ff" d="M4 1h2v1h1v1h1v1h1v2H1V4h1V3h1V2h1zM1 7h8v2H1z"/></svg>
 </button>
@@ -1737,16 +1743,29 @@ const Install = (() => {
 /* ================================================================
    ОБНОВЛЕНИЕ: телефон не открывает приложение заново, а достаёт из фона
    старую страницу. Поэтому при возвращении (и раз в 15 минут) сверяем
-   загруженные файлы с сайтом. В меню страница обновляется сама, посреди
-   игры — только по кнопке или когда картридж извлекут.
+   загруженные файлы с сайтом. Нашли новое — показываем кнопку: в меню она
+   через несколько секунд нажмётся сама, посреди игры — только по нажатию
+   или когда картридж извлекут. Если приложение открыли заново, новая версия
+   грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
+/* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
+const NEWS = { id: '22.12-2', date: '22.12', lines: ['Onoyo: героини двигаются плавно', 'и поворачиваются, кнопки ровнее'] };
 const Update = (() => {
-  const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update';
-  const btn = document.getElementById('update');
+  const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
+  const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;
+  ver.textContent = label;
   const home = location.pathname, seen = new Map();   // путь → отпечаток того, что сейчас запущено
-  let last = 0, homeNew = false, gameNew = false, tries = 0, hide = 0, wait = 0;
+  let last = 0, homeNew = false, gameNew = false, tries = 0, hide = 0, wait = 0, alive = Date.now();
+  /* открыли заново уже новую версию — сказать об этом */
+  try {
+    const was = localStorage.getItem(SEEN), before = 'serviceWorker' in navigator && navigator.serviceWorker.controller;   // уже открывали раньше
+    if (was !== NEWS.id && (was || before)) Install.toast = { lines: ['Обновлено, ' + label, ...NEWS.lines], until: T + 12 };
+    localStorage.setItem(SEEN, NEWS.id);
+  } catch (e) { /* ignore */ }
   if (!('serviceWorker' in navigator) || !('caches' in window) || !window.crypto || !crypto.subtle || location.protocol === 'file:') return { game() {} };
 
+  /* сразу после пробуждения телефона запрос может повиснуть навсегда — ждём не дольше 8 секунд */
+  const load = u => { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); return fetch(u, { cache: 'no-cache', signal: c.signal }).then(print).finally(() => clearTimeout(t)); };
   const print = async res => {
     if (!res || !res.ok) throw new Error('нет файла');
     return new Uint8Array(await crypto.subtle.digest('SHA-1', await res.arrayBuffer())).join();
@@ -1762,57 +1781,69 @@ const Update = (() => {
   /* service worker кладёт в кэш ровно то, что отдал странице, — это и есть запущенная версия */
   const remember = files => Promise.all(files.map(async u => {
     if (seen.has(u)) return;
-    try { seen.set(u, await print(await caches.match(u, { ignoreSearch: true }) || await fetch(u, { cache: 'no-cache' }))); } catch (e) { /* без сети запомним позже */ }
+    try { const c = await caches.match(u, { ignoreSearch: true }); seen.set(u, await (c ? print(c) : load(u))); } catch (e) { /* без сети запомним позже */ }
   }));
 
-  async function check() {
-    if (document.hidden || navigator.onLine === false || Date.now() - last < GAP) { offer(); return; }
-    last = Date.now();
+  /* true — всё свежее, false — есть новое, null — проверить не вышло или рано */
+  async function check(force = false) {
+    if (document.hidden || navigator.onLine === false || (Date.now() - last < GAP && force !== true)) { offer(); return null; }
+    last = Date.now(); let ok = null;
     try {
       navigator.serviceWorker.getRegistration().then(g => g && g.update()).catch(() => {});
       const from = iframe, files = gameFiles();
       await remember([home, ...files]);
-      const fresh = async u => seen.has(u) && await print(await fetch(u, { cache: 'no-cache' })) !== seen.get(u);
+      const fresh = async u => seen.has(u) && await load(u) !== seen.get(u);
       if (await fresh(home)) homeNew = true;
       if ((await Promise.all(files.map(fresh))).includes(true) && iframe === from) gameNew = true;
-      tries = 0;
+      tries = 0; ok = !homeNew && !gameNew;
     } catch (e) {   // сразу после пробуждения сети может ещё не быть
-      last = 0; if (++tries < 4) setTimeout(check, 5000);
+      last = 0; if (++tries < 4) setTimeout(() => check(), 5000);
     }
-    offer();
+    offer(); return ok;
   }
 
   function offer() {
-    if (mode === 'game' && (homeNew || gameNew)) {
-      btn.classList.add('on'); clearTimeout(hide); hide = setTimeout(() => btn.classList.remove('on'), 15000);
-    }
-    if (homeNew) apply();
+    if (!homeNew && !(mode === 'game' && gameNew)) return;
+    btn.classList.add('on'); clearTimeout(hide);
+    if (mode === 'game') hide = setTimeout(() => btn.classList.remove('on'), 15000);
+    if (homeNew && !wait) wait = setTimeout(apply, SOON);
   }
   /* само — только из меню и не чаще раза в минуту, чтобы сбой не превратился в бесконечную перезагрузку */
-  function apply() {
-    clearTimeout(wait);
-    if ((mode !== 'menu' && mode !== 'title') || drag) { wait = setTimeout(apply, 1000); return; }
+  function apply(now = false) {
+    clearTimeout(wait); wait = 0;
+    if (now !== true && ((mode !== 'menu' && mode !== 'title') || drag)) { wait = setTimeout(apply, 1000); return; }
     let was = null; try { was = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { /* ignore */ }
-    if (was && Date.now() - was.at < 60e3) return;
-    try { sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), sel: mode === 'menu' ? sel : -1, fresh: true })); } catch (e) { return; }
+    if (now !== true && was && Date.now() - was.at < 60e3) return;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), sel: mode === 'menu' ? sel : -1, fresh: true })); } catch (e) { if (now !== true) return; }
     location.reload();
   }
   btn.addEventListener('click', () => {
-    if (mode !== 'game') return;
+    if (mode !== 'game') { apply(true); return; }
     history.replaceState(null, '', home + '#' + GAMES[current].id);
     location.reload();
   });
+  /* «версия …» внизу меню: нажатие проверяет обновление сразу */
+  ver.addEventListener('click', async () => {
+    if (ver.disabled) return;
+    ver.disabled = true; ver.textContent = 'проверяю…';
+    const ok = await check(true);
+    ver.textContent = ok ? label + ' — последняя' : ok === false ? 'есть новая версия' : 'нет связи с сайтом'; ver.disabled = false;
+    setTimeout(() => { ver.textContent = label; }, 5000);
+  });
 
-  addEventListener('load', () => setTimeout(() => remember([home]), 2500));
-  document.addEventListener('visibilitychange', check);
+  addEventListener('load', () => { setTimeout(() => remember([home]), 2500); setTimeout(() => check(), 20e3); });   // вторая — на случай, если при плохой связи открылась сохранённая копия
+  document.addEventListener('visibilitychange', () => check());
   addEventListener('pageshow', e => { if (e.persisted) check(); });
-  addEventListener('online', check);
-  setInterval(check, EVERY);
+  addEventListener('focus', () => check());
+  addEventListener('online', () => check());
+  setInterval(() => check(), EVERY);
+  /* iPhone, доставая приложение из фона, не всегда сообщает об этом странице: видим по часам, что она спала */
+  setInterval(() => { const n = Date.now(); if (n - alive > 20e3) check(); alive = n; }, 3000);
 
   return {
     /* картридж вставили (true) или извлекли (false): у новой игры всё начинается заново */
     game(on) {
-      gameNew = false; btn.classList.remove('on');
+      gameNew = false; if (!homeNew) btn.classList.remove('on');
       for (const u of [...seen.keys()]) if (u !== home) seen.delete(u);
       if (on) { const f = iframe; setTimeout(() => { if (iframe === f) remember(gameFiles()); }, 2500); }
     },
@@ -1823,7 +1854,7 @@ const Update = (() => {
         if (!was || !was.fresh) return;
         sessionStorage.setItem(KEY, JSON.stringify({ at: was.at }));
         if (was.sel >= 0 && was.sel < GAMES.length) { skipTitle(); sel = was.sel; }
-        Install.toast = { lines: ['Обновлено до новой версии'], until: T + 4 };
+        if (!Install.toast) Install.toast = { lines: ['Обновлено, ' + label], until: T + 8 };
       } catch (e) { /* ignore */ }
     },
   };
