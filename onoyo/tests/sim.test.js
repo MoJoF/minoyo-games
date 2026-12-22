@@ -1,14 +1,16 @@
 // node --test onoyo/tests/ — проверка логики боя без браузера
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newWorld, step, isPlayer, IAI, FOE, STEP } from '../js/sim.js';
+import { newWorld, step, isPlayer, FOE, STEP } from '../js/sim.js';
+import { HEROES, HERO_IDS } from '../js/heroes.js';
+import { botInput } from '../js/bot.js';
 import { HALF } from '../js/level.js';
 
 const idle = { mx: 0, mz: 0, aim: null, run: false, block: false, atk: false, dodge: false, skill: false, ult: false };
 const hero = (w) => w.ents.find(isPlayer), foe = (w) => w.ents.find((e) => !isPlayer(e));
 /** Мир с одним мечником прямо перед героиней. */
-function duel() {
-  const w = newWorld(3);
+function duel(kind = 'yaomi') {
+  const w = newWorld(3, [kind]);
   while (!foe(w)) step(w, [idle]);
   const h = hero(w), f = foe(w);
   h.x = 0; h.z = 4; h.f = 0; f.x = 0; f.z = 5.6; f.f = Math.PI; f.st = 'idle'; f.wait = 99; f.t = 0;
@@ -44,26 +46,52 @@ test('ранний блок пропускает малую часть урон�
 });
 test('иайдо проходит сквозь врага и перезаряжается; ульта требует полной шкалы', () => {
   const { w, h, f } = duel(); f.hp = f.maxHp = 500; tap(w, 'skill'); run(w, 0.7);
-  assert.ok(f.hp < 500); assert.ok(h.z > 6.5); assert.ok(h.cd > 0 && h.cd < IAI.cd);
+  assert.ok(f.hp < 500); assert.ok(h.z > 6.5); assert.ok(h.cd > 0 && h.cd < HEROES.yaomi.skillCd);
   const hp = f.hp; tap(w, 'skill'); run(w, 0.7); assert.equal(f.hp, hp);
   tap(w, 'ult'); assert.notEqual(h.st, 'ult'); h.ult = 100; tap(w, 'ult'); assert.equal(h.st, 'ult'); assert.equal(h.ult, 0);
 });
-test('бот играет 3 минуты: мир цел и повторяется при том же зерне', () => {
-  const play = (n) => {
-    const w = newWorld(11, n);
-    for (let i = 0; i < 60 * 180; i++) {
-      const inp = w.ents.filter(isPlayer).map((h) => {
-        const f = w.ents.filter((e) => !isPlayer(e) && e.hp > 0).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
-        if (!f) return idle;
-        const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
-        return { ...idle, mx: d > 1.6 ? dx / d : 0, mz: d > 1.6 ? dz / d : 0, aim: Math.atan2(dx, dz), run: true, atk: d < 2.3 && i % 9 === 0, dodge: f.st === 'wind' && f.t > 0.5 && i % 4 === 0, skill: d < 4 && i % 50 === 0, ult: true };
-      });
-      step(w, inp); w.events.length = 0;
+test('Луна: болт летит через двор, взрыв ранит рядом стоящих, ливень бьёт по площади', () => {
+  const { w, h, f } = duel('luna'); f.hp = f.maxHp = 500; f.z = 12; f.st = 'hurt'; f.t = -9;
+  tap(w, 'atk'); let ev = run(w, 0.5); assert.equal(ev.filter((e) => e.type === 'hit').length, 1);
+  tap(w, 'skill'); ev = run(w, 0.7); assert.ok(ev.some((e) => e.type === 'boom')); assert.ok(h.z < 3.5, 'отскок');
+  h.ult = 100; tap(w, 'ult'); ev = run(w, 3.2); assert.ok(ev.filter((e) => e.type === 'hit').length >= 8); assert.equal(w.zones.length, 0);
+});
+test('Аврора: копьё достаёт дальше катаны, прыжок накрывает площадь, сияние открывает врагов', () => {
+  for (const [kind, n] of [['yaomi', 0], ['aurora', 1]]) {
+    const { w, h, f } = duel(kind); f.z = h.z + 3.5; f.st = 'hurt'; f.t = -9; h.f = 0;
+    HEROES[kind].combo[0].lunge = 0; step(w, [{ ...idle, atk: true, aim: 0 }]);
+    assert.equal(run(w, 0.4).filter((e) => e.type === 'hit').length, n, kind);
+  }
+  const { w, h, f } = duel('aurora'); f.hp = f.maxHp = 900; f.z = 9.5; f.st = 'hurt'; f.t = -9;
+  tap(w, 'skill'); const ev = run(w, 0.8); assert.ok(ev.some((e) => e.type === 'slam')); assert.ok(f.hp < 900 && h.z > 7);
+  h.ult = 100; tap(w, 'ult'); const waves = []; for (let i = 0; i < 110; i++) { step(w, [idle]); waves.push(...w.events.filter((e) => e.type === 'nova')); w.events.length = 0; }
+  assert.equal(waves.length, 3);
+});
+test('Рэя: крюк притягивает и открывает врага, добивание сильнее, ульта бьёт из тени', () => {
+  const { w, h, f } = duel('reya'); f.hp = f.maxHp = 900; f.z = 11; f.st = 'hurt'; f.t = -9;
+  tap(w, 'skill'); run(w, 0.62); assert.equal(f.st, 'stagger'); assert.ok(f.z - h.z < 2.6);
+  const hp = f.hp; run(w, 0.3); tap(w, 'atk'); const ev = run(w, 0.25);
+  assert.ok(ev.some((e) => e.type === 'execute')); assert.ok(hp - f.hp >= 26, `добивание ${hp - f.hp}`);
+  h.ult = 100; tap(w, 'ult'); assert.equal(run(w, 2.2).filter((e) => e.type === 'blink').length, 7); assert.notEqual(h.st, 'shadow');
+});
+test('каждая героиня рано или поздно возвращается к свободному управлению', () => {
+  for (const kind of HERO_IDS) for (const what of ['atk', 'skill', 'ult', 'dodge']) {
+    const w = newWorld(5, [kind]); w.waveT = 99; hero(w).ult = 100; tap(w, what); assert.notEqual(hero(w).st, 'idle', kind + what);
+    run(w, 2.5); assert.equal(hero(w).st, 'idle', kind + what); assert.ok(Math.abs(hero(w).z) <= HALF);
+  }
+});
+test('бот играет за каждую и вчетвером: мир цел и повторяется при том же зерне', () => {
+  const play = (heroes, sec) => {
+    const w = newWorld(11, heroes);
+    for (let i = 0; i < 60 * sec && !w.over; i++) {
+      step(w, w.ents.filter(isPlayer).map((h) => botInput(w, h))); w.events.length = 0;
       for (const e of w.ents) { assert.ok([e.x, e.z, e.f, e.vx, e.vz, e.hp].every(Number.isFinite), JSON.stringify(e)); assert.ok(Math.abs(e.x) <= HALF && Math.abs(e.z) <= HALF); }
     }
     return w;
   };
-  const a = play(1), b = play(1), c = play(2);
-  assert.ok(a.wave >= 3, `волна ${a.wave}`); assert.deepEqual([a.wave, a.kills, JSON.stringify(a.ents)], [b.wave, b.kills, JSON.stringify(b.ents)]);
-  assert.ok(c.wave >= 3); console.log('волны бота:', a.wave, c.wave);
+  const waves = {};
+  for (const k of HERO_IDS) { waves[k] = play([k], 180).wave; assert.ok(waves[k] >= 3, `${k}: волна ${waves[k]}`); }
+  const a = play(HERO_IDS, 90), b = play(HERO_IDS, 90); waves['вчетвером за 90 с'] = a.wave;
+  assert.ok(a.wave >= 4); assert.equal(JSON.stringify([a.ents, a.shots, a.zones]), JSON.stringify([b.ents, b.shots, b.zones]));
+  console.log('волны бота:', JSON.stringify(waves));
 });
