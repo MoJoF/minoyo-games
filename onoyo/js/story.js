@@ -77,8 +77,8 @@ export function tale(w) {
   };
   helpers.set(w, S); return S;
 }
-/** Чем занято задание сейчас. */
-export function taskOf(S, id) { const q = S.q(id); return q === undefined || q < 0 ? '' : QUESTS[id].steps[q].replace('{n}', Math.min(S.count(id), NEED[id] || 99)); }
+/** Чем занято задание сейчас. Страницы отца: когда уже ясно, что ворота открыл он, вместо «найди» — «узнай зачем». */
+export function taskOf(S, id) { const q = S.q(id), Q = QUESTS[id]; return q === undefined || q < 0 ? '' : (Q.why && q === 0 && S.q('gate') === -1 ? Q.why : Q.steps[q]).replace('{n}', Math.min(S.count(id), NEED[id] || 99)); }
 /** Главное задание, которое сейчас открыто. */
 export const mainOf = (S) => Object.keys(QUESTS).find((id) => QUESTS[id].main && S.q(id) >= 0) || null;
 /** Задания, которые двигаются сами, когда всё нужное уже сделано, — в каком бы порядке игрок ни пришёл. */
@@ -159,7 +159,7 @@ function flow(w) {
   const S = tale(w), out = (c) => c && (typeof c === 'function' ? !c(S) : c[0] === '!' ? S.near(c.slice(1)) : c[0] === '=' ? !S.plays(c.slice(1)) : !S.near(c));
   for (;;) { const s = TALKS[w.scene]?.[w.line]; if (Array.isArray(s) && out(s[2])) { w.line++; continue; } if (typeof s !== 'function') break; const go = s(tale(w)); if (go) { w.scene = go; w.line = 0; w.tale.heard[go] = 1; } else w.line++; }
   if (w.scene && wordOf(w.scene, w.line)) return;
-  w.scene = null; phase(w, 'fight'); settle(w, tale(w)); people(w, tale(w)); emit(w, 'save', {});
+  w.scene = null; w.with = 0; phase(w, 'fight'); settle(w, tale(w)); people(w, tale(w)); emit(w, 'save', {});
 }
 /** Пока говорят или переходят в другое место, бой стоит. */
 export function stepTalk(w, inputs) {

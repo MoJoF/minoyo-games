@@ -4,7 +4,8 @@ import { QUESTS, ITEMS, PAGES, ACTS } from './tale.js';
 import { blot } from './tale3.js';
 import { BOONS } from './boons.js';
 import { roomOf } from './level.js';
-import { leadOf, tale, taskOf } from './story.js';
+import { leadOf, tale, taskOf, talkOf } from './story.js';
+import { devices } from './hints.js';
 import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock } from './menu.js';
 import { TEXT } from './text.js';
 
@@ -25,7 +26,7 @@ export function drawBook(C) {
   const { ui, g, W, H, ux, uy, box } = C, w = g.world, S = tale(w), T = w.tale, bw = Math.min(W, 92), x = Math.floor((W - bw) / 2), y0 = C.top || 0, head = g.touch ? 3 : 2, bh = H - y0;
   box(x, y0, bw, bh, 0.94); const tw = (bw - 4) / TABS.length;
   TABS.forEach((s, i) => { const on = i === g.tab, t = on ? `[ ${s} ]` : s; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
-  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, close = g.touch ? J.closeTouch : g.pad ? J.closePad : J.close;
+  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, close = J.close[devices(g)];
   ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
   const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy };
   if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else list(V, g.tab ? memory(V) : quests(V));
@@ -73,21 +74,50 @@ function world({ ui, T, L, IW, top, rows }) {
 }
 
 const SIGN = { boards: ['=', PATH], roof: ['+', WOOD], store: ['#', WOOD], lodge: ['#', WOOD], crate: ['=', PATH], net: ['=', PATH], pier: ['=', WOOD], menhir: ['0', INK], cairn: ['8', PATH], drift: ['~', [190, 205, 235]], pyre: ['*', RED], stage: ['=', RED], screen: ['|', GOLD], viewer: ['u', DIM], drum: ['0', RED], poster: ['?', GOLD], wall: ['#', WOOD], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD] };
+/** Где уже проходили: на карте видно всё, что рядом с этими клетками. */
+function knows(T) { const trod = (T.trod[T.place] || []).map((c) => [Math.floor(c / 32) * 6 - 57, (c % 32) * 6 - 57]); return (x, z) => trod.some(([a, b]) => Math.abs(a - x) < 11 && Math.abs(b - z) < 11); }
+/** Что под ногами в точке: знак и цвет; null — просто земля. */
+function soil({ span, map }, x, z) {
+  const N = Math.sqrt(map.length / 4), a = Math.floor((x / span + 1) / 2 * N), b = Math.floor((z / span + 1) / 2 * N); if (a < 0 || b < 0 || a >= N || b >= N) return null;
+  const o = (b * N + a) * 4; return map[o + 1] > 128 ? ['~', WATER] : map[o] > 128 ? ['.', PATH] : map[o + 2] > 128 ? ['"', [150, 170, 80]] : map[o + 3] > 128 ? [',', PINK] : null;
+}
+/** Есть ли жителю что сказать нового. */
+const fresh = (w, o) => { const t = talkOf(w, o); return t && !w.tale.heard[t]; };
+
+/** Карта в углу: то, что вокруг героини, повёрнуто вместе с камерой; буква на рамке — где север. view — [x, z, поворот камеры]. */
+export function drawMini({ ui, g, box }, x0, y0, mw, mh) {
+  const w = g.world, T = w.tale, P = PLACES[T.place], room = roomOf(w.room), known = knows(T), [cx, cz, yaw] = g.view, rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw), k = 1.9, q = k * 1.85, U = (mw - 3) / 2, V = (mh - 3) / 2, [hx, hz] = P.half;
+  const X = x0 + 1 + U, Y = y0 + 1 + V, put = (x, z, s, c, always = false) => { const dx = x - cx, dz = z - cz, u = Math.round((dx * rx + dz * rz) / k), v = Math.round((dx * fx + dz * fz) / q); if (Math.abs(u) <= U && Math.abs(v) <= V && (always || known(x, z))) ui.text(X + u, Y - v, s, c); };
+  box(x0, y0, mw, mh);
+  for (let v = -V; v <= V; v++) for (let u = -U; u <= U; u++) {
+    const x = cx + rx * u * k + fx * v * q, z = cz + rz * u * k + fz * v * q; if (Math.abs(x) > hx || Math.abs(z) > hz) continue;
+    const s = known(x, z) ? soil(room.land, x, z) : (u + v * 3) % 7 ? null : ['.', [60, 54, 66]]; if (s) ui.text(X + u, Y - v, s[0], s[1]);
+  }
+  const R = Math.max(U * k, V * q) * 1.3, close = (x, z, r = 0) => Math.hypot(x - cx, z - cz) < R + r;
+  for (const [kind, x, z] of room.props) { const s = SIGN[kind]; if (s && close(x, z)) put(x, z, s[0], s[1]); }
+  for (const c of room.boxes) if ((c.hx > k || c.hz > k) && close(c.x, c.z, c.hx + c.hz)) for (let a = -c.hx; a <= c.hx; a += k * 0.9) for (let b = -c.hz; b <= c.hz; b += k * 0.9) if (close(c.x + a, c.z + b)) put(c.x + a, c.z + b, '#', WOOD);
+  put(...P.lantern, '*', T.lit[T.place] ? GOLD : BLUE);
+  for (const e of P.exits) { const n = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[e.side], u = n[0] * rx + n[1] * rz, v = n[0] * fx + n[1] * fz; put(n[0] ? n[0] * (hx - 0.6) : e.at, n[1] ? n[1] * (hz - 0.6) : e.at, Math.abs(u) > Math.abs(v) ? (u > 0 ? '>' : '<') : v > 0 ? '^' : 'v', GOLD); }
+  for (const o of w.folk) put(o.x, o.z, 'o', fresh(w, o) ? GOLD : [150, 235, 140]);
+  for (const e of w.ents) if (e.player === undefined && e.hp > 0 && !e.sleep && !e.mask && !e.kneel) put(e.x, e.z, 'x', RED, true);   // тех, кто спит или притаился, карта не выдаёт
+  for (const h of w.ents) if (h.player !== undefined) put(h.x, h.z, '@', h.player === w.lead ? INK : SEAT[h.player], true);
+  const nu = -rz, nv = -fz, m = Math.min((U + 1) / Math.max(1e-6, Math.abs(nu)), (V + 1) / Math.max(1e-6, Math.abs(nv)) ); ui.text(X + Math.round(nu * m), Y - Math.round(nv * m), TEXT.hud.north, INK);   // от середины к рамке, туда, где север
+  const s = TEXT.hud.map[devices(g)]; if (s) ui.text(x0 + Math.floor((mw - s.length - 2) / 2), y0 + mh, ` ${s} `, DIM, 0.92);
+}
 /** План места: видно то, рядом с чем уже проходили. */
 function place({ ui, w, T, L, IW, top, rows }) {
-  const id = T.place, P = PLACES[id], room = roomOf(w.room), [hx, hz] = P.half, H2 = rows - 2, k = Math.max(hx * 2 / (IW - 2), hz * 2 / H2 / 2.05), cw = Math.min(IW - 2, Math.round(hx * 2 / k)), ch = Math.min(H2, Math.round(hz * 2 / (k * 2.05))), X = L + Math.floor((IW - cw) / 2), Y = top + 1, trod = T.trod[id] || [], { span, map } = room.land, N = Math.sqrt(map.length / 4);
-  const known = (x, z) => trod.some((c) => { const a = Math.floor(c / 32) * 6 - 57, b = (c % 32) * 6 - 57; return Math.abs(a - x) < 11 && Math.abs(b - z) < 11; }), col = (x) => X + Math.floor((x + hx) / (hx * 2) * cw), row = (z) => Y + Math.floor((z + hz) / (hz * 2) * ch), put = (x, z, s, c) => { if (Math.abs(x) <= hx && Math.abs(z) <= hz && known(x, z)) ui.text(Math.min(X + cw - 1, col(x)), Math.min(Y + ch - 1, row(z)), s, c, 0.94); };
+  const id = T.place, P = PLACES[id], room = roomOf(w.room), [hx, hz] = P.half, H2 = rows - 2, k = Math.max(hx * 2 / (IW - 2), hz * 2 / H2 / 2.05), cw = Math.min(IW - 2, Math.round(hx * 2 / k)), ch = Math.min(H2, Math.round(hz * 2 / (k * 2.05))), X = L + Math.floor((IW - cw) / 2), Y = top + 1;
+  const known = knows(T), col = (x) => X + Math.floor((x + hx) / (hx * 2) * cw), row = (z) => Y + Math.floor((z + hz) / (hz * 2) * ch), put = (x, z, s, c) => { if (Math.abs(x) <= hx && Math.abs(z) <= hz && known(x, z)) ui.text(Math.min(X + cw - 1, col(x)), Math.min(Y + ch - 1, row(z)), s, c, 0.94); };
   ui.text(L + Math.floor((IW - P.name.length) / 2), top, P.name, T.lit[id] ? GOLD : INK);
   for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
     const x = ((i + 0.5) / cw * 2 - 1) * hx, z = ((j + 0.5) / ch * 2 - 1) * hz; if (!known(x, z)) { if ((i + j * 3) % 7 === 0) ui.text(X + i, Y + j, '.', [46, 42, 52]); continue; }
-    const o = (Math.floor((z / span + 1) / 2 * N) * N + Math.floor((x / span + 1) / 2 * N)) * 4, on = (q) => map[o + q] > 128;
-    if (on(1)) ui.text(X + i, Y + j, '~', WATER); else if (on(0)) ui.text(X + i, Y + j, '.', PATH); else if (on(2)) ui.text(X + i, Y + j, '"', [150, 170, 80]); else if (on(3)) ui.text(X + i, Y + j, ',', PINK); else if ((i * 7 + j * 13) % 11 === 0) ui.text(X + i, Y + j, ',', [70, 100, 70]);
+    const s = soil(room.land, x, z); if (s) ui.text(X + i, Y + j, s[0], s[1]); else if ((i * 7 + j * 13) % 11 === 0) ui.text(X + i, Y + j, ',', [70, 100, 70]);
   }
   for (const [kind, x, z] of room.props) { const s = SIGN[kind]; if (s) put(x, z, s[0], s[1]); }
   for (const c of room.boxes) if (c.hx * 2 > k * 1.5 || c.hz * 2 > k * 3) for (let a = -c.hx; a <= c.hx; a += k) for (let b = -c.hz; b <= c.hz; b += k * 2) put(c.x + a, c.z + b, '#', WOOD);
   put(P.lantern[0], P.lantern[1], '*', T.lit[id] ? GOLD : BLUE);
-  for (const o of w.folk) if (known(o.x, o.z)) put(o.x, o.z, 'o', [150, 235, 140]);
+  for (const o of w.folk) if (known(o.x, o.z)) put(o.x, o.z, 'o', fresh(w, o) ? GOLD : [150, 235, 140]);
   for (const e of P.exits) { const x = e.side === 'e' ? hx - 0.1 : e.side === 'w' ? -hx : e.at, z = e.side === 's' ? hz - 0.1 : e.side === 'n' ? -hz : e.at, s = { n: '^', s: 'v', w: '<', e: '>' }[e.side]; if (known(x, z)) ui.text(Math.min(X + cw - 1, col(x)), Math.min(Y + ch - 1, row(z)), s, GOLD, 0.94); }
   for (const h of w.ents) if (h.player !== undefined) ui.text(col(h.x), row(h.z), '@', h.player === w.lead ? INK : SEAT[h.player], 0.94);
-  const note = IW > 60 ? J.legend : J.legendShort; ui.text(L + Math.floor((IW - note.length) / 2), top + rows - 1, note, DIM);
+  const note = IW >= J.legend.length ? J.legend : J.legendShort; ui.text(L + Math.floor((IW - note.length) / 2), top + rows - 1, note, DIM);
 }

@@ -22,17 +22,19 @@ export function touchLayout(W, H, { story = false, swap = false } = {}) {
 
 export function createInput(canvas) {
   const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, right: false };
-  const inp = { keys, mouse, turn: 0, zoom: 0, drag: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false, near: false, story: false, mate: false };   // near — рядом есть с чем поговорить: E и «удар» делают это
+  const inp = { keys, mouse, turn: 0, tilt: 0, zoom: 0, drag: 0, lift: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false, near: false, busy: false, story: false, mate: false };   // near — рядом есть с чем поговорить: E и «удар» делают это; busy — идёт разговор
   const fingers = new Map(); let hold = 0;
-  let prev = [], dragging = false, lastX = 0;
+  let prev = [], dragging = false, lastX = 0, lastY = 0, rest = null, eTurn = false, eAt = 0;   // eTurn — E нажата не у предмета и не в разговоре, значит поворачивает камеру; eAt — когда
   const wake = () => { if (inp.onFirst) inp.onFirst(); };
+  /** Камеру ведут рукой: вбок — поворот, вверх и вниз — наклон. Вели почти ровно вбок — наклон не трогаем. */
+  const swing = (dx, dy, k = 1) => { inp.drag += dx * k; if (Math.abs(dy) > Math.abs(dx) * 0.5) inp.lift += dy * k; };
 
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;   // печатают код комнаты
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
-    wake(); inp.pad = inp.touch = false; keys.add(e.code); ui.add(e.code);
+    wake(); inp.pad = inp.touch = false; keys.add(e.code); ui.add(e.code); if (e.code === 'KeyE') { eTurn = !inp.near && !inp.busy; eAt = performance.now(); }
     if (PRESS[e.code]) once.add(PRESS[e.code]);
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -61,7 +63,7 @@ export function createInput(canvas) {
   };
   const moveTouch = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
-    if (f.role === 'camera') { inp.drag += (e.clientX - f.x) * 1.4; f.x = e.clientX; }
+    if (f.role === 'camera') { swing(e.clientX - f.x, e.clientY - f.y, 1.4); f.x = e.clientX; f.y = e.clientY; }
     if (f.role === 'stick' && inp.stick) {
       const s = inp.stick; let dx = e.clientX - s.x, dy = e.clientY - s.y; const d = Math.hypot(dx, dy);
       if (d > 52) { s.x += dx * (1 - 52 / d); s.y += dy * (1 - 52 / d); dx *= 52 / d; dy *= 52 / d; }   // стик тянется за пальцем
@@ -73,15 +75,16 @@ export function createInput(canvas) {
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') { moveTouch(e); return; }
     inp.touch = false;
-    mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true; inp.pad = false;
-    if (dragging) { inp.drag += e.clientX - lastX; lastX = e.clientX; }
+    if (inp.pad) { rest ||= [e.clientX, e.clientY]; if (Math.hypot(e.clientX - rest[0], e.clientY - rest[1]) > 12) inp.pad = false; }   // мышь задели, пока играют геймпадом, — это ещё не смена управления
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true;
+    if (dragging) { swing(e.clientX - lastX, e.clientY - lastY); lastX = e.clientX; lastY = e.clientY; }
   });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') { startTouch(e); return; }
     inp.touch = false; inp.tap = { x: e.clientX, y: e.clientY };
     wake(); canvas.focus(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true; inp.pad = false;
     if (e.button === 0) { once.add('atk'); ui.add('Click'); }
-    if (e.button === 1) { dragging = true; lastX = e.clientX; e.preventDefault(); }
+    if (e.button === 1) { dragging = true; lastX = e.clientX; lastY = e.clientY; e.preventDefault(); }
     if (e.button === 2) mouse.right = true;
   });
   addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') return; if (e.button === 2) mouse.right = false; if (e.button === 1) dragging = false; });
@@ -93,7 +96,7 @@ export function createInput(canvas) {
     const k = (...c) => c.some((x) => keys.has(x));
     let x = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), y = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    inp.turn = (k('KeyE') && !inp.near ? 1 : 0) - (k('KeyQ') ? 1 : 0);
+    inp.turn = (k('KeyE') && eTurn && (!inp.story || performance.now() - eAt > 200) ? 1 : 0) - (k('KeyQ') ? 1 : 0); inp.tilt = (k('KeyX') ? 1 : 0) - (k('KeyZ') ? 1 : 0);
     inp.run = k('ShiftLeft', 'ShiftRight'); inp.block = k('KeyK') || mouse.right || inp.held.has('block');
     if (inp.stick) {
       const d = Math.hypot(inp.stick.dx, inp.stick.dy);
@@ -106,7 +109,7 @@ export function createInput(canvas) {
     for (const g of all) {
       const p = inp.pads.get(g.index) || { once: new Set(), ui: new Set(), prev: [], ax: 0, ay: 0 }; inp.pads.set(g.index, p);
       const m = Math.hypot(g.axes[0], g.axes[1]), s = m < 0.2 ? 0 : Math.min(1, (m - 0.2) / 0.75) / m, now = g.buttons.map((b) => b.pressed);
-      p.lx = g.axes[0] * s; p.ly = -g.axes[1] * s; p.run = m > 0.85; p.block = !!(now[4] || now[6]); p.turn = Math.abs(g.axes[2] || 0) > 0.25 ? g.axes[2] : 0;
+      p.lx = g.axes[0] * s; p.ly = -g.axes[1] * s; p.run = m > 0.85; p.block = !!(now[4] || now[6]); p.turn = Math.abs(g.axes[2] || 0) > 0.25 ? g.axes[2] : 0; p.tilt = Math.abs(g.axes[3] || 0) > 0.35 ? -g.axes[3] : 0;
       now.forEach((d, i) => { if (d && !p.prev[i]) { wake(); p.ui.add('Pad' + i); if (PADS[i]) p.once.add(PADS[i]); if (i === 5) p.once.add('atk'); } }); p.prev = now;
       const ax = Math.abs(g.axes[0]) > 0.6 ? Math.sign(g.axes[0]) : 0, ay = Math.abs(g.axes[1]) > 0.6 ? Math.sign(g.axes[1]) : 0;
       if (ax && ax !== p.ax) p.ui.add(ax < 0 ? 'Pad14' : 'Pad15'); if (ay && ay !== p.ay) p.ui.add(ay < 0 ? 'Pad12' : 'Pad13'); p.ax = ax; p.ay = ay;
@@ -114,11 +117,11 @@ export function createInput(canvas) {
     const gp = inp.split ? null : navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected && g.mapping === 'standard') : null;
     if (gp) {
       const dead = (a, b) => { const m = Math.hypot(a, b); if (m < 0.2) return [0, 0]; const s = Math.min(1, (m - 0.2) / 0.75) / m; return [a * s, b * s]; };
-      const [gx, gy] = dead(gp.axes[0], gp.axes[1]), [rx] = dead(gp.axes[2] || 0, 0), now = gp.buttons.map((b) => b.pressed);
-      if (gx || gy || rx || now.some(Boolean)) { inp.pad = true; inp.touch = false; }
+      const [gx, gy] = dead(gp.axes[0], gp.axes[1]), [rx] = dead(gp.axes[2] || 0, 0), [ry] = dead(Math.abs(gp.axes[3] || 0) > 0.35 ? gp.axes[3] : 0, 0), now = gp.buttons.map((b) => b.pressed);
+      if (gx || gy || rx || ry || now.some(Boolean)) { inp.pad = true; inp.touch = false; rest = null; }
       if (inp.pad) {
         if (gx || gy) { x = gx; y = -gy; inp.run = Math.hypot(gx, gy) > 0.85; }
-        if (rx) inp.turn = rx;
+        if (rx) inp.turn = rx; if (ry) inp.tilt = -ry;
         inp.block ||= now[4] || now[6];
       }
       now.forEach((d, i) => { if (d && !prev[i]) { wake(); ui.add('Pad' + i); if (PADS[i]) once.add(PADS[i]); if (i === 5) once.add('atk'); } });
@@ -126,6 +129,7 @@ export function createInput(canvas) {
       const side = Math.abs(gp.axes[0]) > 0.6 ? Math.sign(gp.axes[0]) : 0; if (side && side !== inp.side) ui.add(side < 0 ? 'Pad14' : 'Pad15'); inp.side = side;
       const vert = Math.abs(gp.axes[1]) > 0.6 ? Math.sign(gp.axes[1]) : 0; if (vert && vert !== inp.vert) ui.add(vert < 0 ? 'Pad12' : 'Pad13'); inp.vert = vert;
     }
+    if (!all.length) inp.pad = false;   // геймпад выдернули — подсказки снова от клавиш
     inp.lx = x; inp.ly = y;
   };
   /** Нажатия одного геймпада. */

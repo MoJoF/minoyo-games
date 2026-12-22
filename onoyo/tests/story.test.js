@@ -101,6 +101,14 @@ test('спящие враги не видят издалека, замаскир
   const w = newStory(3); read(w); w.tale.q.ash = -1; go(w, 'village'); go(w, 'plain'); tale(w).camp('straw1'); const s = w.ents.find((e) => e.mask); put(w, s.x - 6, s.z); run(w, 0.3); assert.ok(s.sleep); put(w, s.x - 2.5, s.z); run(w, 0.1); assert.ok(!s.sleep && !s.mask);
   const o = w.ents.find((e) => e.camp === 'oil'); assert.ok(o.sleep); put(w, o.x, o.z + 7); run(w, 0.1); assert.ok(w.ents.filter((e) => e.camp === 'oil').every((e) => !e.sleep), 'поднимается весь стан');
 });
+test('кто открыл ворота и зачем: журнал не выдаёт ответ раньше времени, Гэн отвечает по делу', () => {
+  const start = () => { const w = newStory(5); read(w); const S = tale(w); Object.assign(S.T.q, { ash: -1, gate: 1, diary: 0 }); return [w, S]; };
+  const talk = (w, id) => { const said = [], o = w.folk.find((f) => f.who === 'gen'); put(w, o.x, o.z + 1.5); run(w, 0.1); run(w, STEP, { use: true }); assert.equal(w.phase, 'story'); for (let i = 0; i < 60 && w.phase === 'story'; i++) { const l = wordOf(w.scene, w.line); said.push(l.text); run(w, 0.4); run(w, STEP, l.ask ? { pick: id } : { next: true }); } return said.join(' '); };
+  let [w, S] = start(); assert.match(taskOf(S, 'diary'), /^Найди страницы/); let s = talk(w, 4); assert.equal(S.q('gate'), -1); assert.match(s, /Но зачем\?/); assert.match(s, /Соберите их все/); assert.doesNotMatch(s, /Теперь я хотя бы знаю/); assert.match(taskOf(S, 'diary'), /^Узнай, зачем отец открыл ворота.* 0 из 6$/);
+  S.T.q.diary = 1; assert.equal(taskOf(S, 'diary'), 'Прочти страницы Гэну');
+  [w, S] = start(); S.T.q.diary = -1; s = talk(w, 4); assert.equal(S.q('gate'), -1); assert.match(s, /Теперь я хотя бы знаю/); assert.doesNotMatch(s, /Соберите их все|Но зачем/);
+});
+
 test('дары истории не выпадают в забеге, все награды существуют', () => {
   for (const id of ['saya', 'tsuba']) assert.ok(BOONS[id].story); assert.ok(MAIN.length >= 5); const w = newStory(1), S = tale(w); assert.equal(taskOf(S, 'ash'), ''); read(w); assert.ok(taskOf(S, 'ash').length > 5); for (const o of w.folk) assert.ok(TALKS[talkOf(w, o)]);
 });

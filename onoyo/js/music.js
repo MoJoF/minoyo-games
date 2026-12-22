@@ -38,6 +38,11 @@ export function themeOf(mood, place, lit) {
   const [id, key] = HOME[place] || ['ash', -3]; return lit && (id === 'ash' || id === 'mist') ? ['road', key] : [id, key];
 }
 
+/** Все темы, какие бывают: [тема, на сколько полутонов выше]. По ним заранее готовятся струны. */
+export function themes() {
+  const all = new Map(); for (const mood of ['', 'battle', 'boss']) for (const place of ['', ...Object.keys(HOME)]) for (const lit of [false, true]) { const t = themeOf(mood, place, lit); all.set(String(t), t); } return [...all.values()];
+}
+
 const LONGEST = 4, bars = (sec) => Math.max(LONGEST, ...Object.values(sec).map((b) => b.length));
 /** Что начинается в такте n: [{ s: доля, part, kind, vol, midi | hit, len }]. Без браузера, поэтому ноты можно проверить тестом. */
 export function barOf(piece, n, key = 0) {
@@ -52,11 +57,12 @@ export function barOf(piece, n, key = 0) {
 }
 export const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
-/** Проигрыватель. io: { ctx, out, wet, drum(kind), string(kind, midi) → [буфер, скорость] }. Темы сменяются плавно, бой начинается сразу. */
+/** Проигрыватель. io: { ctx, out, wet, drum(kind) → буфер, string(kind, midi) → [буфер, скорость] }. Пока буфера нет, нота пропускается. Темы сменяются плавно, бой начинается сразу. */
 export function createMusic({ ctx, out, wet, drum, string, noise }) {
-  let cur = null, away = 0;
+  let cur = null, away = 0; const left = new Map();   // на каком такте прервали спокойную тему: вернёмся — продолжится
   const human = (v) => v * (0.82 + Math.random() * 0.3);
   function hit(L, t, buf, rate, vol, pan = 0, sent = 0.25) {
+    if (!buf) return;   // эта нота ещё не готова
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); let end = g; if (pan && ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = pan; g.connect(end); } end.connect(L.dry); if (sent) { const w = ctx.createGain(); w.gain.value = sent; end.connect(w); w.connect(L.wet); } s.start(t);
   }
   /** Бамбуковая флейта: чистый тон, подъезд снизу, дыхание и дрожь к концу ноты. */
@@ -82,16 +88,16 @@ export function createMusic({ ctx, out, wet, drum, string, noise }) {
     L.bar++; L.next += beat * 16;
   }
   function start(id, key, wait, rise) {
-    const L = { id, key, bar: 0, next: ctx.currentTime + wait, dry: ctx.createGain(), wet: ctx.createGain() }; for (const [n, to] of [[L.dry, out], [L.wet, wet]]) { n.gain.setValueAtTime(rise ? 0.0001 : 1, ctx.currentTime); if (rise) n.gain.linearRampToValueAtTime(1, ctx.currentTime + wait + rise); n.connect(to); } return L;
+    const L = { id, key, bar: left.get(id + key) || 0, next: ctx.currentTime + wait, dry: ctx.createGain(), wet: ctx.createGain() }; for (const [n, to] of [[L.dry, out], [L.wet, wet]]) { n.gain.setValueAtTime(rise ? 0.0001 : 1, ctx.currentTime); if (rise) n.gain.linearRampToValueAtTime(1, ctx.currentTime + wait + rise); n.connect(to); } return L;
   }
   function stop(L, tau) { for (const n of [L.dry, L.wet]) { n.gain.cancelScheduledValues(ctx.currentTime); n.gain.setTargetAtTime(0, ctx.currentTime, tau); setTimeout(() => n.disconnect(), tau * 7000 + 200); } }
   return {
-    get now() { return cur && cur.id; },
+    get now() { return cur && cur.id; }, get bar() { return cur ? cur.bar : 0; },
     tick(mood, place, lit) {
       const now = ctx.currentTime, [id, key] = themeOf(mood, place, lit), F = !!PIECES[id].fight, was = cur && PIECES[cur.id].fight;
       if (!cur || cur.id !== id || cur.key !== key) {
         if (cur && was && !F && (away ||= now) && now - away < 2.4) { /* бой только что кончился: ещё доигрываем */ } else {
-          const old = cur; if (old) { stop(old, F ? 0.12 : was ? 0.9 : 0.8); if (was && !F) hit({ dry: out, wet }, now + 0.02, drum('don'), 0.94, 0.5, 0, 0.5); }
+          const old = cur; if (old) { if (!was) left.set(old.id + old.key, old.bar - old.bar % 4); stop(old, F ? 0.12 : was ? 0.9 : 0.8); if (was && !F) hit({ dry: out, wet }, now + 0.02, drum('don'), 0.94, 0.5, 0, 0.5); }
           cur = start(id, key, F ? 0.06 : old ? 1.6 : 0.4, F ? 0 : 1.5); away = 0; if (F && !was) { hit(cur, now + 0.02, drum('cho'), 1, 0.4, 0, 0.4); }
         }
       } else away = 0;

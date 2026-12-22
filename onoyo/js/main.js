@@ -12,8 +12,9 @@ import { createHost, createGuest } from './coop.js';
 import { SEAT } from './menu.js';
 import { drawFighter, airOf } from './models.js';
 import { newStory, joinStory, saveOf, readSave, leadOf, pal, seen as inSight, burns, talkOf, galeOf, MATES } from './story.js';
-import { PLACES, LAND } from './places.js';
-import { ITEMS, QUESTS, wordOf } from './tale.js';
+import { PLACES, LAND, keepSurvey } from './places.js';
+import { order } from './forge.js';
+import { ITEMS, QUESTS, TALKS, wordOf } from './tale.js';
 import { drawMark, drawThreads, goat, scarecrow } from './scenery.js';
 import { bookKeys } from './journal.js';
 import { BOONS } from './boons.js';
@@ -22,11 +23,14 @@ import { createCast } from './cast.js';
 import { createCine } from './cine.js';
 import { drawHud } from './hud.js';
 import { CUT } from './title.js';
-import { play, step as stepSound, listen, startAudio, musicTick, nowPlaying, toggleMute, isMuted, setVolume, volume } from './audio.js';
+import { play, step as stepSound, listen, prepare, startAudio, musicTick, nowPlaying, toggleMute, isMuted, setVolume, volume } from './audio.js';
 import { underfoot } from './ground.js';
 import { TEXT } from './text.js';
+import { deviceOf } from './hints.js';
 import { perspective, lookAt, mat4Mul, lerp, lerpAng, clamp, norm, sub, cross, root } from './math.js';
 
+const TILT = [0.3, 1.4];   // наклон камеры в радианах: самый низкий, почти с земли, и самый высокий, почти сверху
+const CHAT = [0.42, 8.5];   // камера в разговоре: наклон и расстояние
 const FOV = 0.55, DETAIL = [['big', 52, 84], ['middle', 68, 108], ['small', 92, 140], ['huge', 40, 68]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя, строк в бою, строк на крупном плане
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
@@ -45,12 +49,13 @@ function start() {
     kind: 'run', me: 0, mine: [0], seats: [], devs: ['kb'], names: [], flags: [{}, {}, {}, {}], choice: [0, 0, 0, 0], cur: 0, rows: [], room: null, host: false, solo: false, linking: false, note: '', noteT: 0, sign: null, signT: 0, pads: 0, fresh: false,
     rec: { depth: 0, wins: 0, time: 0, runs: 0, ...JSON.parse(store.get('run', '{}')) }, ping: () => net.rtt,
     page: 'home', lives: 5, anew: false, together: false, track: null, tab: 0, scroll: 0, ask: 0, toasts: [], saved: null, dawn: null, volume, trod: null,
-    showFps: store.get('fps', '1') === '1', muted: false, detailName: SIZES[DETAIL[detail][0]], project,
+    showFps: store.get('fps', '1') === '1', showMap: store.get('map', '1') === '1', view: [0, 0, 0], muted: false, detailName: SIZES[DETAIL[detail][0]], project,
   };
-  const cam = { x: 0, z: 4, yaw: 0.5, dist: 15, shake: 0, vp: null, eye: null, aspect: 1 };
+  let tilted = +store.get('tilt', 0) || 0;   // наклон, который игрок выбрал в прошлый раз
+  const cam = { x: 0, z: 4, yaw: 0.5, tilt: tilted, dist: 15, shake: 0, vp: null, eye: null, aspect: 1 };
   const rings = [], glows = [], bolts = [];
   const parts = [], vis = new Map(), trail = new Float32Array(7 * 6 * 1900), flash = [0, 0, 0, 0];
-  input.onFirst = startAudio; setVolume('sfx', +store.get('sfx', 0.8)); setVolume('music', +store.get('music', 0.8)); g.saved = readSave(store.get('story', ''));
+  prepare(); order('lands', keepSurvey, () => {}); input.onFirst = startAudio; setVolume('sfx', +store.get('sfx', 0.8)); setVolume('music', +store.get('music', 0.8)); g.saved = readSave(store.get('story', ''));
   const cast = createCast(R), cine = createCine(cast, (type, n) => { if (g.mode === 'play') play({ type, n }); });
   let star = null;   // чья ульта сейчас на экране
   let host = null, guest = null;   // роль в игре по сети
@@ -96,7 +101,7 @@ function start() {
   }
 
   function fresh(mode, world) {
-    g.world = world; g.mode = mode; g.numbers = []; vis.clear(); parts.length = rings.length = glows.length = bolts.length = 0; acc = 0; input.takeOnce(); cine.reset(); show = null; g.cur = 0; g.sign = null; seen = ''; done = false;
+    g.world = world; g.mode = mode; g.numbers = []; vis.clear(); parts.length = rings.length = glows.length = bolts.length = 0; acc = 0; drop(); cine.reset(); show = null; g.cur = 0; g.sign = null; seen = ''; done = false;
     g.flags = [{}, {}, {}, {}]; g.choice = [0, 0, 0, 0]; g.toasts = []; g.dawn = null; g.ask = 0; resize();
   }
   /** Заставка: четверо сражаются сами. */
@@ -124,7 +129,7 @@ function start() {
       case 'item': toast(NEWS.item(ITEMS[e.id], e.n), INK); break;
       case 'quest': { const q = QUESTS[e.id]; if (e.what === 'new') toast(NEWS[q.main ? 'main' : 'side'](q.name), GOLD); else if (e.what === 'done') toast(NEWS.done(q.name), [150, 235, 140]); g.track = e.what === 'done' ? null : e.id; break; }
       case 'gift': { const b = BOONS[e.id]; toast(b.hero && b.hero !== 'yaomi' ? NEWS.boonOf(b.name, HEROES[b.hero].name) : NEWS.boon(b.name), [255, 190, 90], b.tale || b.text); break; }
-      case 'join': toast(NEWS.join(HEROES[e.kind].name), HEROES[e.kind].color, g.touch ? NEWS.swapTouch : g.pad ? NEWS.swapPad : NEWS.swap); break;
+      case 'join': toast(NEWS.join(HEROES[e.kind].name), HEROES[e.kind].color, () => NEWS.swap[deviceOf(g, g.world.lead)]); break;
       case 'jingle': toast(NEWS.jingle, [255, 150, 190]); for (const k of [1, 2]) ring(e.x, e.z, 3 * k, [1, 0.5, 0.7], 0.5 + k * 0.2, 40); cam.shake = 0.2; break;
       case 'creak': toast(NEWS.creak, [255, 200, 130]); for (const k of [1, 2, 3]) ring(e.x, e.z, 2.4 * k, [1, 0.75, 0.4], 0.4 + k * 0.2, 36); cam.shake = 0.15; break;
       case 'shine': if (e.final !== 'night') { flash.splice(0, 4, 1, 0.85, 0.5, 1); burst(l.x, 2.4, l.z, 90, [1, 0.8, 0.45], 8, 2.4, 0.12, 1); cam.shake = 0.3; } break;
@@ -274,24 +279,40 @@ function start() {
   const petals = Array.from({ length: 70 }, () => ({ x: rnd(-14, 14), y: rnd(0, 7), z: rnd(-14, 14), s: rnd(0, 6.28) }));
 
   // ---------------------------------------------------------------- камера
-  /** Откуда смотреть на разговор: сбоку, не через стену дома и поближе к тому, как камера стояла. */
+  /** Сколько деталей построек и деревьев стоит между точками p и q. Смотрим на то, что нарисовано: крыша ворот ходить не мешает, а кадр закрывает. */
+  function between(p, q) {
+    const v = sub(q, p); let n = 0;
+    for (const [, m, , em] of stock) {
+      if (em === 2) continue; let a = 0, b = 1;   // em 2 — земля
+      for (let k = 0; k < 3 && a <= b; k++) { const half = (Math.abs(m[k]) + Math.abs(m[4 + k]) + Math.abs(m[8 + k])) / 2, lo = m[12 + k] - half - p[k], hi = m[12 + k] + half - p[k]; if (Math.abs(v[k]) < 1e-6) { if (lo > 0 || hi < 0) a = 2; } else { const s = lo / v[k], t = hi / v[k]; a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t)); } }
+      if (a <= b) n++;
+    }
+    return n;
+  }
+  /** Откуда смотреть на разговор: сбоку, чтобы никто и ничто не закрывало обеих, и поближе к тому, как камера стояла. */
   function sideOf(h, o) {
-    const a = Math.atan2(o.rx - h.rx, o.rz - h.rz), x = (h.rx + o.rx) / 2, z = (h.rz + o.rz) / 2, off = (p) => Math.abs(Math.atan2(Math.sin(p - cam.yaw), Math.cos(p - cam.yaw))), wall = (p) => { let n = 0; for (let s = 1; s < 9; s += 0.5) { const X = x + Math.sin(p) * s, Z = z + Math.cos(p) * s; if (built.boxes.some((c) => !c.low && Math.abs(c.x - X) < c.hx + 0.9 && Math.abs(c.z - Z) < c.hz + 0.9) || built.colliders.some((c) => !c.low && c.r > 0.7 && Math.hypot(c.x - X, c.z - Z) < c.r + 0.3)) n++; } return n; };
-    let best = a + 1.25, m = 1e9; for (const k of [1.25, 0.85, 1.7, 0.5, 2.2]) for (const s of [-1, 1]) { const p = a + s * k, v = wall(p) * 2 + off(p) + Math.abs(k - 1.25) * 1.5; if (v < m) { m = v; best = p; } } return best;
+    const a = Math.atan2(o.rx - h.rx, o.rz - h.rz), x = (h.rx + o.rx) / 2, z = (h.rz + o.rz) / 2, c = Math.cos(CHAT[0]) * CHAT[1], y = 0.8 + Math.sin(CHAT[0]) * CHAT[1];
+    let best = a + 1.25, m = 1e9; for (const k of [1.25, 0.85, 1.7, 0.5, 2.2]) for (const s of [-1, 1]) { const p = a + s * k, eye = [x + Math.sin(p) * c, y, z + Math.cos(p) * c], shut = [h, o].reduce((n, e) => n + Math.min(4, between(eye, [e.rx, 1.4, e.rz])) + Math.min(4, between(eye, [e.rx, 0.5, e.rz])), 0), v = shut * 1.5 + Math.abs(Math.atan2(Math.sin(p - cam.yaw), Math.cos(p - cam.yaw))) + Math.abs(k - 1.25) * 1.5; if (v < m) { m = v; best = p; cam.shut = shut > 0; } } return best;   // shut — совсем свободного места нет: тогда помеха перед ними прозрачна
+  }
+  /** С кем говорит героиня h: житель или босс, который участвует в разговоре и стоит рядом. У предмета собеседника нет. */
+  function partner(h) {
+    const w = g.world, says = new Set((TALKS[w.scene] || []).map((l) => (Array.isArray(l) ? l[0] : l.who || '').toLowerCase())), near = (o, r) => Math.hypot(o.rx - h.rx, o.rz - h.rz) < r;
+    return w.folk.find((o) => (o.id === w.with || says.has(o.name.toLowerCase())) && near(o, 7)) || w.ents.find((e) => FOES[e.kind]?.boss && says.has(FOES[e.kind].name.split(',')[0].toLowerCase()) && near(e, 22));
   }
   function updateCamera(dt) {
     const all = g.world.ents.filter(isPlayer), k = 1 - Math.exp(-7 * dt), up = all.filter((e) => e.hp > 0), own = up.find((e) => e.player === g.me), couch = g.mine.length > 1 || g.mode === 'title' || g.mode === 'menu' || g.mode === 'online' || g.mode === 'couch';
     // общий экран — середина всех; иначе своя героиня, а если пала — та, что ещё сражается
     let heroes = couch ? (up.length ? up : all) : [own || up[0] || all.find((e) => e.player === g.me) || all[0]], near = 0; if (!heroes[0]) return;
     const tale = inStory(), talk = g.world.phase === 'story' && (tale ? wordOf(g.world.scene, g.world.line) : lineOf(g.world.scene, g.world.line, 'yaomi')), boss = !tale && talk && talk.who && talk.who !== 'hero' && g.world.ents.find((e) => FOES[e.kind]?.boss);
-    const mate = tale && talk && (g.world.folk.find((o) => o.id === g.world.with) || g.world.ents.find((e) => FOES[e.kind]?.boss));   // с кем говорит героиня: в кадре обе
-    if (talk) { near = 1; if (boss) heroes = [boss]; } cam.near = lerp(cam.near || 0, near, 1 - Math.exp(-4 * dt)); cam.face = lerp(cam.face || 0, talk && !boss && !mate ? 1 : 0, 1 - Math.exp(-3 * dt));   // говорит героиня — смотрим ей в лицо
+    let mate = null, gap = 1e9; if (tale && talk) for (const h of heroes) { const o = partner(h), d = o ? Math.hypot(o.rx - h.rx, o.rz - h.rz) : 1e9; if (d < gap) { gap = d; mate = o; heroes = [h]; } }   // в кадре обе: собеседник и та, кто к нему ближе
+    const alone = tale && talk && !mate && g.world.scene !== 'wake';   // осматривает предмет или думает вслух: камера остаётся, где стояла, и лишь немного приближается
+    if (talk) { near = alone ? 0.4 : 1; if (boss) heroes = [boss]; } cam.near = lerp(cam.near || 0, near, 1 - Math.exp(-4 * dt)); cam.face = lerp(cam.face || 0, talk && !boss && !mate && !alone ? 1 : 0, 1 - Math.exp(-3 * dt));   // говорит героиня — смотрим ей в лицо
     let far = 0; if (g.mine.length > 1) for (const a of heroes) for (const b of heroes) far = Math.max(far, Math.hypot(a.rx - b.rx, a.rz - b.rz)); cam.far = lerp(cam.far || 0, far, 1 - Math.exp(-3 * dt));
     const foe = !talk && live() && g.world.ents.find((e) => FOES[e.kind]?.boss && e.hp > 0 && !e.sleep), big = foe ? Math.min(14, Math.hypot(foe.rx - heroes[0].rx, foe.rz - heroes[0].rz)) : 0; cam.boss = lerp(cam.boss || 0, big, 1 - Math.exp(-3 * dt));   // босса держим в кадре
     if (mate) { const h = heroes[0]; heroes = [h, mate]; if (cam.pairId !== mate.id) cam.side = sideOf(h, mate); cam.pairId = mate.id; } else if (!talk) cam.pairId = 0;
     cam.pair = lerp(cam.pair || 0, mate ? 1 : 0, 1 - Math.exp(-3 * dt));
     const x = heroes.reduce((s, e) => s + e.rx, 0) / heroes.length, z = heroes.reduce((s, e) => s + e.rz, 0) / heroes.length;
-    const title = ['title', 'menu', 'online', 'couch'].includes(g.mode);
+    const title = ['title', 'menu', 'online', 'couch'].includes(g.mode), base = inStory() ? 0.8 : 0.72;   // base — обычный наклон, cam.tilt — насколько его сдвинул игрок
     if (g.mode === 'select') {
       cam.x = 0; cam.z = 3.4; cam.yaw = Math.sin(g.time * 0.5) * 0.06; cam.dist = 15;
     } else {
@@ -299,8 +320,12 @@ function start() {
     }
     if (foe && !couch) { cam.x = lerp(cam.x, lerp(x, foe.rx, 0.32), k); cam.z = lerp(cam.z, lerp(z, foe.rz, 0.32), k); }
     if (title) cam.yaw += dt * 0.12;
-    else if (g.mode === 'play') cam.yaw += input.turn * dt * 2.2 - input.drag * 0.006;
-    cam.dist = clamp(cam.dist + input.zoom * 1.2, 11, inStory() ? 32 : 26); input.zoom = 0; input.drag = 0;
+    else if (g.mode === 'play' && !talk) {   // за общим столом камеру ведёт любой; в разговоре она стоит сама
+      let turn = input.turn, tilt = input.tilt; for (const s of g.seats) { const p = input.pads.get(s.dev); if (p) { turn += p.turn; tilt += p.tilt; } }
+      cam.yaw += clamp(turn, -1, 1) * dt * 2.2 - input.drag * 0.006; cam.tilt = clamp(cam.tilt + clamp(tilt, -1, 1) * dt * 1.1 + input.lift * 0.004, TILT[0] - base, TILT[1] - base);
+      if (!tilt && !input.lift && Math.abs(cam.tilt - tilted) > 0.005) store.set('tilt', (tilted = cam.tilt).toFixed(3));
+    }
+    cam.dist = clamp(cam.dist + input.zoom * 1.2, 11, inStory() ? 32 : 26); input.zoom = input.drag = input.lift = 0;
     cam.shake *= Math.exp(-9 * dt);
     const pick = g.mode === 'select';
     cam.aspect = R.size.w / R.size.h;
@@ -309,7 +334,7 @@ function start() {
     // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
     const c = g.card || { x: 0, y: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
     const half = Math.max((pick ? 1.12 : 0.84) / (1 - c.y), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
-    const pitch = pick ? 0.08 : title ? 0.6 : lerp(inStory() ? 0.8 : 0.72, 0.42, cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist, Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), 8.5, cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
+    const pitch = pick ? 0.08 : title ? 0.6 : lerp(clamp(base + cam.tilt, ...TILT), CHAT[0], cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist, Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), CHAT[1], cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
     let yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw; if (cam.pair > 0.01 && !pick && !title) yaw = lerpAng(yaw, cam.side, cam.pair);
     const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.08 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
     cam.eye = [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d]; cam.at = at;
@@ -361,6 +386,7 @@ function start() {
   function settings(has) {
     if (has('KeyG')) { detail = (detail + 1) % DETAIL.length; soft = slow = 0; g.detailName = SIZES[DETAIL[detail][0]]; store.set('detail', detail); resize(); }
     if (has('KeyM')) toggleMute();
+    if (has('KeyN')) { g.showMap = !g.showMap; store.set('map', g.showMap ? '1' : '0'); }
     if (has('KeyV')) { g.showFps = !g.showFps; store.set('fps', g.showFps ? '1' : '0'); }
     if (has('Full', 'KeyO') && g.canFull) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
   }
@@ -394,7 +420,9 @@ function start() {
     const n = g.rows.length || 1; if (has('KeyW', 'ArrowUp', 'Pad12')) { g.cur = (g.cur + n - 1) % n; play({ type: 'pick' }); } if (has('KeyS', 'ArrowDown', 'Pad13')) { g.cur = (g.cur + 1) % n; play({ type: 'pick' }); }
     const key = tapped && g.rows.includes(tapped) ? tapped : has(...OK) ? g.rows[g.cur] : null; if (key) { ui.add(key); play({ type: 'pick' }); } return key;
   }
-  function openBook() { g.mode = 'book'; g.scroll = 0; g.cur = 0; input.takeOnce(); play({ type: 'page' }); }
+  /** Забыть нажатия, сделанные в паузе и журнале: иначе кнопка, которой их закрыли, сработает в бою. */
+  const drop = () => { input.takeOnce(); for (const p of input.pads.values()) p.once.clear(); };
+  function openBook() { g.mode = 'book'; g.scroll = 0; g.cur = 0; drop(); play({ type: 'page' }); }
   function couchKeys(ui) {   // общий стол: у каждого устройства свои нажатия
     const tale = g.kind === 'story', each = [['kb', ui], ...[...input.pads].map(([i, p]) => [i, p.ui])];
     for (const [dev, u] of each) {
@@ -413,16 +441,16 @@ function start() {
     if (g.mode === 'online') { if (has('Escape', 'Pad1')) toMenu('friends'); return; }
     if (g.mode === 'couch') { couchKeys(ui); return; }
     if (g.mode === 'menu') { menuPages(ui, has, tapped); return; }
-    if (g.mode === 'book') { if (bookKeys(g, has, tapped)) { g.mode = 'play'; input.takeOnce(); } return; }
+    if (g.mode === 'book') { for (const s of g.seats) { const p = input.pads.get(s.dev); if (p) { for (const k of p.ui) ui.add(k); p.ui.clear(); } } if (bookKeys(g, has, tapped)) { g.mode = 'play'; drop(); } return; }
     if (g.mode === 'select') {
       const was = g.pick;
       if (has('KeyA', 'ArrowLeft', 'Pad14')) g.pick = (g.pick + 3) % 4;
       if (has('KeyD', 'ArrowRight', 'Pad15')) g.pick = (g.pick + 1) % 4;
       for (let i = 0; i < 4; i++) if (has('Pick' + i, 'Digit' + (i + 1))) g.pick = i;
-      if (g.room && g.host && !g.room.busy && has('KeyX')) { const M = ['story', 'run', 'waves']; g.kind = M[(M.indexOf(g.kind) + 1) % 3]; g.anew = false; if (!may(g.pick)) g.pick = [0, 1, 2, 3].find(may); tellPick(); play({ type: 'pick' }); }
+      if (g.room && g.host && !g.room.busy && has('KeyX', 'Pad2')) { const M = ['story', 'run', 'waves']; g.kind = M[(M.indexOf(g.kind) + 1) % 3]; g.anew = false; if (!may(g.pick)) g.pick = [0, 1, 2, 3].find(may); tellPick(); play({ type: 'pick' }); }
       if (!may(g.pick)) { const d = g.pick === (was + 3) % 4 ? 3 : 1; for (let k = 0; k < 4 && !may(g.pick); k++) g.pick = (g.pick + d) % 4; }
       if (g.room && was !== g.pick) tellPick();
-      if (g.room && has('KeyC')) { const l = `${location.origin}/onoyo/?room=${g.room.code}`; (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => say(TEXT.net.copied), () => say(TEXT.net.code(g.room.code))); }
+      if (g.room && has('KeyC', 'Pad3')) { const l = `${location.origin}/onoyo/?room=${g.room.code}`; (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => say(TEXT.net.copied), () => say(TEXT.net.code(g.room.code))); }
       if (has('Escape', 'Pad1')) toMenu(g.room ? 'friends' : 'fight'); else if (has('Enter', 'Space', 'Pad0', 'Pad9')) { if (g.room && !g.host) { if (g.room.busy) tellPick(true); } else begin(); }
       return;
     }
@@ -435,10 +463,10 @@ function start() {
       clear(); return;
     }
     if (g.mode === 'pause') {
-      if (g.page !== 'pause') { menuPages(ui, has, tapped); input.takeOnce(); clear(); return; }
+      if (g.page !== 'pause') { menuPages(ui, has, tapped); drop(); clear(); return; }
       settings((...k) => k.some((x) => ui.has(x) && x !== tapped)); const key = choose(ui, has, tapped);
-      if (key === 'Escape' || has('Escape', 'KeyP', 'Pad9', 'Pad1')) g.mode = 'play'; else if (key === 'settings') page('settings'); else if (key === 'Tab') openBook(); else if (key === 'Restart') begin(); else if (key === 'KeyH' || has('KeyH')) { if (!g.room) leave(); } else if (key === 'Quit') toMenu(); else if (key) settings((...k) => k.includes(key));
-      input.takeOnce(); clear(); return;
+      if (key === 'Escape' || has('Escape', 'KeyP', 'Pad9', 'Pad1')) g.mode = 'play'; else if (key === 'settings') page('settings'); else if (inStory() && (key === 'Tab' || has('Tab', 'Pad8'))) openBook(); else if (key === 'Restart') begin(); else if (key === 'KeyH' || has('KeyH')) { if (!g.room) leave(); } else if (key === 'Quit') toMenu(); else if (key) settings((...k) => k.includes(key));
+      drop(); clear(); return;
     }
     if (w.mode === 'story' && w.phase === 'story') {
       const l = wordOf(w.scene, w.line), at = `${w.scene}|${w.line}`; if (g.asked !== at) { g.asked = at; g.ask = 0; }
@@ -459,7 +487,7 @@ function start() {
       clear(); if (!has('Escape', 'KeyP', 'Pad9')) return;
     }
     for (const s of g.seats) if (s.dev !== 'kb' && mineUi(g.seats.indexOf(s)).has('Pad8')) ui.add('Pad8');
-    clear(); if (has('Escape', 'KeyP', 'Pad9')) { pause(); input.takeOnce(); return; }
+    clear(); if (has('Escape', 'KeyP', 'Pad9')) { pause(); drop(); return; }
     if (inStory() && has('Tab', 'Pad8')) { openBook(); return; }
     settings((k, ...r) => has(k, ...r));
   }
@@ -469,8 +497,9 @@ function start() {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fpsT += dt; fpsN++; if (fpsT > 0.5) { g.fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
     input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; menuKeys(); const ph = g.world.phase; input.playing = g.mode === 'play' && !g.world.over && (ph === 'fight' || ph === 'clear'); g.muted = isMuted(); g.pads = input.pads.size;
-    { const h = inStory() && g.world.ents.find((e) => e.player === g.me); input.near = !!(h && h.hint && live()); input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
-    listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; if (inStory() && live()) musicTick(g.world.phase !== 'fight' ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.place, !!built?.lit); else musicTick(g.mode !== 'play' || g.world.over || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
+    { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = inStory() && g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(h && h.hint && live()); input.busy = ph === 'story'; input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
+    listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
+    if (inStory() && on) musicTick(g.world.phase !== 'fight' ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.place, !!built?.lit); else musicTick(!on || g.world.over || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
     if (g.noteT > 0 && (g.noteT -= dt) <= 0) g.note = '';
     if (g.mode === 'play' && !document.hidden && dt < 0.09) { slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 4 && soft < 2) { soft++; slow = 0; resize(); } }   // не тянет — символы крупнее
     const run = (g.mode === 'pause' || g.mode === 'book') && !g.room ? 0 : dt; g.time += run; for (const q of g.toasts) q.t += dt; g.toasts = g.toasts.filter((q) => q.t < 4.2);
@@ -592,7 +621,7 @@ function start() {
     g.signT -= run; g.hint -= run; flash[3] *= Math.exp(-7 * dt);
 
     const hero = own, hs = project([hero.rx, 1, hero.rz]), fl = 0.92 + 0.08 * Math.sin(g.time * 9) * Math.sin(g.time * 5.3);
-    drawHud(R, g);
+    g.view = [cam.x, cam.z, cam.yaw]; drawHud(R, g);
     const lights = glows.slice(-2).map((q) => { const k = 3 * (1 - q.age / q.life); return [q.x, 1.6, q.z, q.c[0] * k, q.c[1] * k, q.c[2] * k]; });
     if (g.mode === 'select') { const c = HEROES[HERO_IDS[g.pick]].color; lights.push([-1.6, 2.4, 4.4, c[0] / 420, c[1] / 420, c[2] / 420]); }
     for (const l of built.lights) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
@@ -602,10 +631,10 @@ function start() {
     { const up = inStory() && ['keeper', 'four'].includes(W.tale.f.final) ? 1 : 0; morn = clamp(morn + Math.sign(up - morn) * dt * (W.phase === 'story' ? 0.22 : 0.9), 0, 1); if (Math.abs(up - morn) < 0.02) morn = up; }   // солнце поднимается не сразу
     const dawn = !built.place ? null : morn > 0 && !g.dawn ? [cam.x, cam.z, built.lit || morn >= 1 ? 999 : 0] : g.dawn || [cam.x, cam.z, built.lit ? 999 : 0], fog = P && P.mist ? [P.mist[0], P.mist[1], P.mist[2], P.mist[3] * (built.lit ? 0.35 : 1)] : null;
     let veil = 0; if (built.place) { if (W.phase === 'travel') veil = W.phaseT < 0.55 ? W.phaseT / 0.55 : 1 - (W.phaseT - 0.55) / 0.6; else if (W.down > 2) veil = clamp((W.down - 2) / 1.1, 0, 1); else if (W.phase === 'fight' && W.phaseT < 0.4 && W.time < 1) veil = 1 - W.phaseT / 0.4; }
-    R.render({ bright: 0.35 + g.bright * 0.85, close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: built.place ? P.ground : ['yard', 'grove', 'castle'].indexOf(built.theme), land, dawn, fog, morn: built.place ? morn : 0, stones: built.place ? null : built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs || cam.pair > 0.4 ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: veil > 0.02 ? [0.004, 0.004, 0.012, veil * veil * 4] : show && show.flash ? show.flash : flash, time: g.time });
+    R.render({ bright: 0.35 + g.bright * 0.85, close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: built.place ? P.ground : ['yard', 'grove', 'castle'].indexOf(built.theme), land, dawn, fog, morn: built.place ? morn : 0, stones: built.place ? null : built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs || (cam.pair > 0.4 && !cam.shut) ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: veil > 0.02 ? [0.004, 0.004, 0.012, veil * veil * 4] : show && show.flash ? show.flash : flash, time: g.time });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   const code = new URLSearchParams(location.search).get('room'); if (code) toOnline(code.toUpperCase().slice(0, 5));   // пришли по ссылке друга
-  window.__onoyo = { R, g, cam, input, toTitle, toMenu, enterPlay, newWorld, newStory, toStory, cast, net, nowPlaying };   // для проверок
+  window.__onoyo = { R, g, cam, input, toTitle, toMenu, enterPlay, newWorld, newStory, toStory, cast, net, nowPlaying, sideOf, between };   // для проверок
 }

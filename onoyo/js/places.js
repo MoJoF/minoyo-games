@@ -204,13 +204,22 @@ function layers(L, x, z) {
   for (const [a, c, r] of L.bloom || []) b = Math.max(b, r - Math.hypot(x - a, z - c) + wob * 2);
   return [p, w, f, b, shore];
 }
-/** Карта земли места: байты для видеокарты и быстрый вопрос «здесь вода?». */
-function landOf(P) {
-  const span = Math.max(...P.half) + 16, map = new Uint8Array(LAND * LAND * 4), wetAt = new Float32Array(LAND * LAND), shoreAt = new Float32Array(LAND * LAND);
+const spanOf = (P) => Math.max(...P.half) + 16;
+/** Обмер земли места: байты для видеокарты, глубина воды и расстояние до берега. Это до 100 мс счёта, поэтому обычно всё готовит фоновый поток. */
+export function survey(id) {
+  const P = PLACES[id], span = spanOf(P), map = new Uint8Array(LAND * LAND * 4), wetAt = new Float32Array(LAND * LAND), shoreAt = new Float32Array(LAND * LAND);
   for (let j = 0; j < LAND; j++) for (let i = 0; i < LAND; i++) {
     const q = layers(P.land, ((i + 0.5) / LAND * 2 - 1) * span, ((j + 0.5) / LAND * 2 - 1) * span), o = j * LAND + i; wetAt[o] = clamp(q[1], -REACH, REACH); shoreAt[o] = clamp(q[4], -REACH, REACH);
     for (let k = 0; k < 4; k++) map[o * 4 + k] = Math.round(clamp(q[k] / REACH * 0.5 + 0.5, 0, 1) * 255);
   }
+  return { map, wetAt, shoreAt };
+}
+const surveys = new Map();
+/** Принимает обмер из фонового потока. */
+export const keepSurvey = (id, s) => { surveys.set(id, s); };
+/** Карта земли места и быстрый вопрос «здесь вода?». */
+function landOf(id) {
+  const span = spanOf(PLACES[id]), { map, wetAt, shoreAt } = surveys.get(id) || survey(id); surveys.delete(id);
   const smoothly = (at) => (x, z) => {   // между точками карты — плавно
     const u = clamp((x / span + 1) / 2 * LAND - 0.5, 0, LAND - 1.001), v = clamp((z / span + 1) / 2 * LAND - 0.5, 0, LAND - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * LAND + i;
     return (at[o] * (1 - a) + at[o + 1] * a) * (1 - b) + (at[o + LAND] * (1 - a) + at[o + LAND + 1] * a) * b;
@@ -222,7 +231,7 @@ function landOf(P) {
 const ready = new Map();
 export function placeRoom(id, lit) {
   const key = id + (lit ? '+' : ''); if (ready.has(key)) return ready.get(key);
-  const P = PLACES[id], other = ready.get(id + (lit ? '' : '+')), [hx, hz] = P.half, land = other ? other.land : landOf(P), colliders = [], boxes = [], props = [...P.props, ['beacon', ...P.lantern]];
+  const P = PLACES[id], other = ready.get(id + (lit ? '' : '+')), [hx, hz] = P.half, land = other ? other.land : landOf(id), colliders = [], boxes = [], props = [...P.props, ['beacon', ...P.lantern]];
   for (const p of props) for (const c of solidOf(p)) (c.r ? colliders : boxes).push(c);
   // трава, камыш и цветы — на своих местах при каждом входе
   const rnd = makeRng(11 + id.length * 77), scatter = other ? other.scatter : [];

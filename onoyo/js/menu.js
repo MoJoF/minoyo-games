@@ -5,6 +5,8 @@ import { LAST, SCENES, lineOf } from './run.js';
 import { PLACES } from './places.js';
 import { wordOf } from './tale.js';
 import { TEXT } from './text.js';
+import { deviceOf, devices, button } from './hints.js';
+import { clamp } from './math.js';
 
 export const INK = [232, 222, 206], DIM = [162, 155, 160], RED = [240, 70, 84], GOLD = [250, 200, 96], BLUE = [130, 205, 255], PINK = [255, 150, 190];
 export const SEAT = [[255, 120, 140], [130, 205, 255], [150, 235, 140], [250, 200, 96]];   // цвета игроков
@@ -16,7 +18,7 @@ const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const lampsOf = (T) => Object.keys(PLACES).filter((id) => T.lit[id]).length;
 /** Что на каком экране меню: заголовок, строки над списком и сам список. Пояснение (пятое) видно, когда есть место; ползунок — { v, key }. */
 export function menuPage(g) {
-  const T = g.saved, R = g.rec, X = TEXT.menu, back = ['Back', 'ESC', X.back, DIM], way = T && [X.way(PLACES[T.place].name, clock(T.time)), X.done(lampsOf(T), Object.keys(PLACES).length, T.mem.length)];
+  const T = g.saved, R = g.rec, X = TEXT.menu, back = ['Back', 'back', X.back, DIM], way = T && [X.way(PLACES[T.place].name, clock(T.time)), X.done(lampsOf(T), Object.keys(PLACES).length, T.mem.length)];
   const list = (P, rows) => [...rows.map(([key, id]) => [key, '', P[id], null, P[id + 'Note']]), back];   // строка и её пояснение лежат в text.js рядом
   switch (g.page) {
     case 'story': return { title: X.story.title, head: [...way, ''], rows: list(X.story, [['Go', 'go'], ['Anew', 'anew']]) };
@@ -24,19 +26,20 @@ export function menuPage(g) {
     case 'anew': return { title: X.anew.title, head: T ? [X.anew.erase, way[0], ''] : [X.anew.head, ''], rows: list(X.anew, [['Five', 'five'], ['Three', 'three']]) };
     case 'fight': return { title: X.fight.title, head: [R.wins ? X.fight.wins(R.wins, clock(R.time)) : R.depth ? X.fight.depth(R.depth, LAST) : X.fight.fresh, g.best ? X.fight.best(g.best) : ''], rows: list(X.fight, [['Run', 'run'], ['Waves', 'waves']]) };
     case 'friends': return { title: X.friends.title, head: [X.friends.head, ''], rows: list(X.friends, [['CouchTale', 'couchTale'], ['OnlineTale', 'onlineTale'], ['Couch', 'couch'], ['Online', 'online']]) };
-    case 'settings': { const N = X.settings; return { title: N.title, head: g.muted ? [N.muted, ''] : [''], rows: [['sfx', '', { v: g.volume('sfx'), name: N.sfx }], ['music', '', { v: g.volume('music'), name: N.music }], ['bright', '', { v: g.bright, name: N.bright }], ['KeyG', 'G', N.size(g.detailName)], ...(g.canFull ? [['Full', 'O', N.full(g.full)]] : []), ['KeyV', 'V', N.fps(g.showFps)], ['keys', '', N.keys], back] }; }
-    case 'keys': return { title: X.keys.title, head: keysOf(g), rows: [back] };
+    case 'settings': { const N = X.settings; return { title: N.title, head: g.muted ? [N.muted, ''] : [''], rows: [['sfx', '', { v: g.volume('sfx'), name: N.sfx }], ['music', '', { v: g.volume('music'), name: N.music }], ['bright', '', { v: g.bright, name: N.bright }], ['KeyG', 'size', N.size(g.detailName)], ...(g.canFull ? [['Full', 'full', N.full(g.full)]] : []), ['KeyN', 'map', N.map(g.showMap)], ['KeyV', 'fps', N.fps(g.showFps)], ['keys', '', N.keys], back] }; }
+    case 'keys': return { title: X.keys.title, head: keysOf(devices(g)), rows: [back] };
     default: { const N = X.main; return { title: N.title, head: [''], rows: [['story', '', N.story, null, T ? N.storyGo(PLACES[T.place].name) : N.storyNote], ['fight', '', N.fight, null, N.fightNote], ['friends', '', N.friends, null, N.friendsNote], ['settings', '', N.settings, null, N.settingsNote], ['Backspace', '', N.exit, DIM]] }; }
   }
 }
-/** Управление: строки «что — чем». */
-export function keysOf({ pad, touch }) {
-  const K = TEXT.menu.keys; return ['', ...K[touch ? 'touch' : pad ? 'pad' : 'keyboard'].map(([a, b]) => a + ' ' + '.'.repeat(Math.max(2, 40 - a.length - b.length)) + ' ' + b), '', K.parry, ''];
+/** Управление: строки «что — чем». Для двух устройств сразу — тремя столбцами. */
+export function keysOf(dev) {
+  const K = TEXT.menu.keys; if (dev === 'both') return ['', ...[K.bothHead, ...K.both].map(([a, k, p]) => `${(a && a + ' ').padEnd(19, a ? '.' : ' ')} ${k.padEnd(18)}${p.padEnd(16)}`), '', K.parry, ''];
+  return ['', ...K[dev].map(([a, b]) => a + ' ' + '.'.repeat(Math.max(2, 40 - a.length - b.length)) + ' ' + b), '', K.parry, ''];
 }
 
-/** Список строк с нажатием: rows — [клавиша, имя клавиши, текст, цвет, пояснение]; выбранная помечена. head — строки над списком. */
+/** Список строк с нажатием: rows — [клавиша, её имя в TEXT.buttons, текст, цвет, пояснение]; выбранная помечена. head — строки над списком. */
 export function drawList(C, title, rows, head = [], y0 = -1) {
-  const { ui, g, W, H, ux, uy, mid, box } = C, bw = Math.min(W - 2, 50), notes = rows.some((r) => r[4]), gap = Math.max(1, Math.min(notes ? (g.touch ? 4 : 3) : g.touch ? 3 : 2, Math.floor((H - 5 - head.length) / rows.length))), bh = rows.length * gap + 4 + head.length, x = Math.floor((W - bw) / 2);
+  const { ui, g, W, H, ux, uy, mid, box } = C, dev = devices(g), bw = Math.min(W - 2, clamp(Math.max(...head.map((s) => s.length)) + 6, 50, 60)), notes = rows.some((r) => r[4]), gap = Math.max(1, Math.min(notes ? (g.touch ? 4 : 3) : g.touch ? 3 : 2, Math.floor((H - 5 - head.length) / rows.length))), bh = rows.length * gap + 4 + head.length, x = Math.floor((W - bw) / 2);
   const y = y0 >= 0 && y0 + bh <= H ? y0 : Math.max(0, Math.floor((H - bh) / 2));
   box(x, y, bw, bh, 0.88); mid(y + 1, title, GOLD); head.forEach((s, i) => mid(y + 2 + i, cut(s, bw - 4), DIM));
   g.cur = Math.min(g.cur || 0, rows.length - 1); g.rows = rows.map((r) => r[0]);
@@ -47,7 +50,7 @@ export function drawList(C, title, rows, head = [], y0 = -1) {
       for (const [k, sign] of [[0, '-'], [1, '+']]) g.taps.push({ x: (x + k * bw / 2) * ux, y: (yy + 0.5 - gap / 2) * uy, w: bw / 2 * ux, h: gap * uy, key: key + sign }); return;
     }
     const t = g.touch ? `[  ${s}  ]` : on ? `>> ${s} <<` : s;
-    mid(yy, cut(t, bw - 4), on ? GOLD : c || INK); if (name && !g.touch && !g.pad && bw > 46) ui.text(x + bw - 3 - name.length, yy, name, [124, 118, 128]);
+    mid(yy, cut(t, bw - 4), on ? GOLD : c || INK); const b = button(name, dev); if (b && x + bw - 3 - b.length > (W + t.length) / 2 + 1) ui.text(x + bw - 3 - b.length, yy, b, [124, 118, 128]);
     g.taps.push({ x: x * ux, y: (yy + 0.5 - (gap > 2 && note ? 1 : gap / 2)) * uy, w: bw * ux, h: gap * uy, key });
   });
   return y + bh;
@@ -55,17 +58,17 @@ export function drawList(C, title, rows, head = [], y0 = -1) {
 
 /** Общий стол: каждый садится со своим геймпадом или клавиатурой и выбирает героиню. */
 export function drawCouch(C) {
-  const { ui, g, W, H, ux, uy, mid, box } = C, N = TEXT.couch, S = g.seats, n = 4, two = W < 100, cw = Math.min(30, Math.floor((W - 2) / (two ? 2 : n))), cols = two ? 2 : n, x0 = Math.floor((W - cw * cols) / 2), bh = 7, y0 = Math.max(4, Math.floor(H / 2 - (two ? bh : bh / 2)));
+  const { ui, g, W, H, ux, uy, mid, box } = C, N = TEXT.couch, S = g.seats, n = 4, two = W < 100, cw = Math.min(30, Math.floor((W - 2) / (two ? 2 : n))), cols = two ? 2 : n, kb = S.some((s) => s.dev === 'kb'), idle = g.pads - S.filter((s) => s.dev !== 'kb').length, sit = N.sit[kb ? 'pad' : S.length && !idle ? 'keyboard' : 'both'], x0 = Math.floor((W - cw * cols) / 2), bh = 7, y0 = Math.max(4, Math.floor(H / 2 - (two ? bh : bh / 2)));
   mid(y0 - 3, ` ${g.kind === 'story' ? N.titleStory : N.title} `, GOLD, 0.8);
   for (let i = 0; i < n; i++) {
     const s = S[i], x = x0 + (i % cols) * cw, y = y0 + (two && i > 1 ? bh : 0); box(x, y, cw - 1, bh, 0.85); const put = (dy, t, c) => ui.text(x + (cw - 1 - t.length) / 2, y + dy, t, c);
-    if (!s) { put(2, N.seat(i + 1), DIM); put(4, N.sit, DIM); continue; }
-    const h = HEROES[HERO_IDS[s.hero]]; put(0, ` ${TEXT.player(i + 1)} ${s.dev === 'kb' ? N.keyboard : N.pad} `, SEAT[i]); put(2, s.ready ? h.name.toUpperCase() : `< ${h.name.toUpperCase()} >`, h.color); put(3, g.kind === 'story' ? (i ? N.mate : N.lead) : h.role, DIM); put(5, s.ready ? N.ready : N.choose, s.ready ? GOLD : INK);
+    if (!s) { put(2, N.seat(i + 1), DIM); put(4, sit, DIM); continue; }
+    const h = HEROES[HERO_IDS[s.hero]], dev = deviceOf(g, i), fixed = g.kind === 'story' && !i; put(0, ` ${TEXT.player(i + 1)} ${s.dev === 'kb' ? N.keyboard : N.pad} `, SEAT[i]); put(2, s.ready || fixed ? h.name.toUpperCase() : `< ${h.name.toUpperCase()} >`, h.color); put(3, g.kind === 'story' ? (i ? N.mate : N.lead) : h.role, DIM); if (!s.ready && !fixed) put(4, N.turn[dev], DIM); put(5, s.ready ? N.ready : N.choose[dev], s.ready ? GOLD : INK);
     g.taps.push({ x: x * ux, y: y * uy, w: cw * ux, h: bh * uy, key: 'Seat' + i });
   }
   const y = y0 + bh * (two ? 2 : 1) + 1;
   mid(y, ` ${S.length < 2 ? (g.pads ? N.few : N.noPads) : S.every((s) => s.ready) ? N.go : g.kind === 'story' ? N.waitStory : N.wait} `, PINK, 0.8);
-  mid(y + 2, g.touch ? N.backTouch : N.back, DIM, 0.8); g.taps.push({ x: 0, y: (y + 1) * uy, w: W * ux, h: 3 * uy, key: 'Escape' });
+  mid(y + 2, N.back[g.touch ? 'touch' : g.pads ? 'both' : 'keyboard'], DIM, 0.8); g.taps.push({ x: 0, y: (y + 1) * uy, w: W * ux, h: 3 * uy, key: 'Escape' });
 }
 
 /** Кто в комнате: рядом с выбором героини. */
@@ -73,8 +76,8 @@ export function drawRoom(C, x, y, w) {
   const { ui, g } = C, N = TEXT.net, R = g.room, side = [N.room(R.code), GOLD];
   ui.text(x, y, side[0], side[1], 0.8); let yy = y + 1;
   for (const p of R.players) { const h = R.picks[p.slot]; ui.text(x, yy++, cut(`${p.id === R.host ? '*' : ' '} ${p.name}${p.id === R.you ? N.you : ''} — ${h ? HEROES[h].name : '…'}`, w), SEAT[p.slot], 0.8); }
-  const kind = N.kinds[g.kind], lead = g.host && !R.busy; ui.text(x, yy, cut(lead ? (g.touch ? N.modeTouch(kind) : N.modeKey(kind)) : N.mode(kind), w), lead ? PINK : DIM, 0.8); if (lead) g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2 * C.uy, key: 'KeyX' }); yy += g.touch ? 2 : 1;
-  ui.text(x, yy, cut(R.players.length < 4 ? (g.touch ? N.copyTouch : N.copy) : N.full, w), DIM, 0.8); g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2.2 * C.uy, key: 'KeyC' });
+  const kind = N.kinds[g.kind], lead = g.host && !R.busy; ui.text(x, yy, cut(lead ? N.change[deviceOf(g)](kind) : N.mode(kind), w), lead ? PINK : DIM, 0.8); if (lead) g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2 * C.uy, key: 'KeyX' }); yy += g.touch ? 2 : 1;
+  ui.text(x, yy, cut(R.players.length < 4 ? N.copy[deviceOf(g)] : N.full, w), DIM, 0.8); g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2.2 * C.uy, key: 'KeyC' });
   return yy + 1;
 }
 
@@ -84,7 +87,7 @@ export function drawBoons(C) {
   const slim = H < 26, ch = slim ? 5 : 6, top = Math.max(2, Math.floor((H - ch * 3 - 4) / 2));
   mid(top - 1, ` ${N.title} `, GOLD, 0.8);
   mine.forEach((h, k) => {
-    const x = x0 + k * (cw + 1), at = g.choice[h.player] || 0; if (n > 1) ui.text(x + 1, top, `${TEXT.player(h.player + 1)} ${HEROES[h.kind].name}`, SEAT[h.player], 0.8);
+    const x = x0 + k * (cw + 1), at = g.choice[h.player] || 0; if (n > 1) { ui.text(x + 1, top, `${TEXT.player(h.player + 1)} ${HEROES[h.kind].name}`, SEAT[h.player], 0.8); if (h.offer) { const s = cut(N[deviceOf(g, h.player)], cw - 2); ui.text(x + (cw - s.length) / 2, Math.min(H - 1, top + 2 + ch * 3), s, DIM, 0.8); } }
     if (!h.offer) { box(x, top + 1, cw, 3, 0.85); ui.text(x + 2, top + 2, N.waiting, DIM); return; }
     h.offer.forEach((id, i) => {
       const b = BOONS[id], y = top + 1 + i * ch, on = i === at, c = b.rare ? GOLD : b.hero ? HEROES[b.hero].color : INK, lv = has(h, id), lines = wrap(b.text, cw - 6).slice(0, ch - 3), y1 = y + 1 + Math.floor((ch - 3 - lines.length) / 2); box(x, y, cw, ch, on ? 0.95 : 0.8);
@@ -94,7 +97,7 @@ export function drawBoons(C) {
     });
   });
   const wait = w.ents.filter((e) => e.player !== undefined && e.offer && !g.mine.includes(e.player)).map((e) => HEROES[e.kind].name);
-  mid(Math.min(H - 1, top + 2 + ch * 3), wait.length && !mine.some((h) => h.offer) ? ` ${N.others(wait.join(', '))} ` : ` ${g.touch ? N.touch : g.pad ? N.pad : N.keyboard} `, DIM, 0.8);
+  if (n < 2) mid(Math.min(H - 1, top + 2 + ch * 3), wait.length && !mine.some((h) => h.offer) ? ` ${N.others(wait.join(', '))} ` : ` ${N[deviceOf(g, g.me)]} `, DIM, 0.8);
 }
 
 /** Разговор: кто говорит и что; буквы набегают. */
@@ -103,9 +106,9 @@ export function drawStory(C) {
   const bw = Math.min(W - 2, 76), x = Math.floor((W - bw) / 2), rows = wrap(l.text, bw - 6), bh = Math.max(3, rows.length) + 4, y = H - bh - (H > 30 ? 3 : 0), hero = l.who === 'hero', who = hero ? HEROES[me.kind].name : l.who;
   box(x, y, bw, bh, 0.9); if (who) ui.text(x + 3, y, ` ${who.toUpperCase()} `, hero ? HEROES[me.kind].color : RED);
   let n = Math.floor(w.phaseT * 60); rows.forEach((s, i) => { ui.text(x + 3, y + 2 + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; });
-  const t = TEXT.words[g.touch ? 'nextTouch' : g.pad ? 'nextPad' : 'next']; ui.text(x + bw - 3 - t.length, y + bh - 1, ` ${t} `, DIM);
+  const t = TEXT.words.next[devices(g)]; ui.text(x + bw - 3 - t.length, y + bh - 1, ` ${t} `, DIM);
   ui.text(x + 3, y + bh - 1, ` ${w.line + 1}/${SCENES[w.scene].length} `, DIM);
-  if (g.touch) { ui.text(x + bw - 16, y - 2, TEXT.words.skipTouch, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * C.ux, y: (y - 3) * C.uy, w: 18 * C.ux, h: 3 * C.uy, key: 'Escape' }); }
+  if (g.touch) { ui.text(x + bw - 16, y - 2, TEXT.words.skip, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * C.ux, y: (y - 3) * C.uy, w: 18 * C.ux, h: 3 * C.uy, key: 'Escape' }); }
 }
 
 /** Разговор в истории: реплика, ответы на выбор или листок из дневника. */
@@ -115,8 +118,8 @@ export function drawWords(C) {
   const hero = l.who === 'hero', who = hero ? HEROES.yaomi.name : l.who, own = Object.values(HEROES).find((h) => h.name === who), c = own ? own.color : l.page ? GOLD : PINK; box(x, y, bw, bh, 0.92); if (who) ui.text(x + 3, y, ` ${who.toUpperCase()} `, c);
   let n = Math.floor(w.phaseT * 70); rows.forEach((s, i) => { ui.text(x + 3, y + 2 + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; });
   let yy = y + 3 + Math.max(2, rows.length); ask.forEach((a, k) => { const on = g.ask === k && !g.touch; a.forEach((s, j) => ui.text(x + 5, yy + j, (j ? '   ' : on ? '>> ' : `${k + 1}. `) + s, on ? GOLD : INK)); g.taps.push({ x: x * ux, y: (yy - gap / 2) * uy, w: bw * ux, h: (a.length + gap) * uy, key: 'Ask' + k }); yy += a.length + gap; });
-  const t = TEXT.words[(n2 ? 'ask' : 'next') + (g.touch ? 'Touch' : g.pad ? 'Pad' : '')]; ui.text(x + bw - 4 - t.length, y + bh - 1, ` ${t} `, DIM);
-  if (g.touch && !n2) { ui.text(x + bw - 16, y - 2, TEXT.words.skipTouch, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * ux, y: (y - 3) * uy, w: 18 * ux, h: 3 * uy, key: 'Escape' }); }
+  const t = TEXT.words[n2 ? 'ask' : 'next'][devices(g)]; ui.text(x + bw - 4 - t.length, y + bh - 1, ` ${t} `, DIM);
+  if (g.touch && !n2) { ui.text(x + bw - 16, y - 2, TEXT.words.skip, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * ux, y: (y - 3) * uy, w: 18 * ux, h: 3 * uy, key: 'Escape' }); }
 }
 
 /** Итоги забега. */
@@ -126,5 +129,5 @@ export function drawEnd(C) {
   const head = run ? [w.won ? N.wonHead : N.room(w.depth, LAST), N.run(clock(w.time), w.kills, w.parries)] : [N.waves(w.wave, w.kills, w.parries)];
   head.push(g.fresh ? N.record : !run ? N.bestWave(g.best) : R.wins ? N.bestWins(R.wins, clock(R.time)) : N.bestRoom(R.depth));
   if (got && H > 24) head.push('', ...wrap(N.boons(got), 44).slice(0, 5)); head.push('');
-  const guest = g.room && !g.host; drawList(C, w.won ? N.won : N.lost, guest ? [['Quit', 'ESC', P.leave]] : [['Enter', '', N.again], ['KeyH', 'H', g.seats.length ? P.couch : P.hero], ['Quit', 'ESC', N.menu]], guest ? [...head, N.guest] : head);
+  const guest = g.room && !g.host; drawList(C, w.won ? N.won : N.lost, guest ? [['Quit', 'leave', P.leave]] : [['Enter', '', N.again], ['KeyH', 'otherEnd', g.seats.length ? P.couch : P.hero], ['Quit', 'leave', N.menu]], guest ? [...head, N.guest] : head);
 }

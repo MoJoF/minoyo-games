@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RATE, CLANG, swing, flesh, deathblow, fallen, footstep, SURFACES, STEPS, DRUMS, drum, pluck, hall } from '../js/synth.js';
 import { PIECES, barOf, themeOf, hz } from '../js/music.js';
+import { supplies, nearest } from '../js/forge.js';
+import { setup, play, step, sounds, used } from '../js/audio.js';
 import { underfoot } from '../js/ground.js';
 import { PLACES, placeRoom } from '../js/places.js';
 import { roomOf } from '../js/level.js';
@@ -36,4 +38,13 @@ test('под ногами всегда известная земля, и в ра
   const known = new Set(SURFACES), met = new Set();
   for (const id in PLACES) { const R = placeRoom(id, 0), [hx, hz2] = PLACES[id].half; for (let x = -hx; x <= hx; x += 1.5) for (let z = -hz2; z <= hz2; z += 1.5) { const s = underfoot(R, x, z); assert.ok(known.has(s), `${id} ${x} ${z}: ${s}`); met.add(s); } }
   for (const s of ['water', 'grass', 'stone', 'wood', 'snow', 'dirt']) assert.ok(met.has(s), `нигде нет: ${s}`); for (const theme of ['yard', 'grove', 'castle']) assert.ok(known.has(underfoot(roomOf({ s: 1, theme }), 0, 0)), theme);
+});
+
+test('всё, что звучит, готовится заранее: иначе в бою пропадали бы кадры', () => {
+  const list = new Set(supplies().map(String)), node = () => new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'getChannelData' ? () => new Float32Array(9) : node()), set: () => true, apply: () => node() });
+  for (const p of ['', ...Object.keys(PLACES)]) for (const lit of [false, true]) for (const mood of ['', 'battle', 'boss']) { const [id, key] = themeOf(mood, p, lit); for (let n = 0; n < 32; n++) for (const e of barOf(id, n, key)) if (['koto', 'shami', 'biwa'].includes(e.kind)) assert.ok(list.has(`string,0,${e.kind},${nearest(e.midi)}`), `${id}, ${p}: нет ноты ${e.midi}`); }
+  let t = 0; setup(new Proxy({}, { get: (_, k) => (k === 'state' ? 'running' : k === 'currentTime' ? t : k === 'sampleRate' ? RATE : node()) }));   // звуковая карта понарошку
+  for (let i = 0; i < 24; i++) for (const type of sounds) for (const who of [undefined, 'yaomi', 'aurora', 'reya']) { t += 1; play({ type, n: i % 6, heavy: i % 2, soft: i % 5 === 4, guard: i % 7 === 6, boss: i % 3 === 0, hero: i % 4 === 0, broke: i % 2, final: 'night', kind: 'fire' }, who); }
+  for (let i = 0; i < 24; i++) for (const s of SURFACES) for (const run of [false, true]) step(s, { x: 0, z: 0, run });
+  assert.ok(used().length > 100, `сыграно кусков: ${used().length}`); for (const k of used()) assert.ok(list.has(k), `не готовится заранее: ${k}`);
 });

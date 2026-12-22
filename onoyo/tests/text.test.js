@@ -10,6 +10,7 @@ import { BOONS } from '../js/boons.js';
 import { HEROES, HERO_IDS } from '../js/heroes.js';
 import { FOES } from '../js/foes.js';
 import { CHAPTERS, SCENES } from '../js/run.js';
+import { deviceOf, devices, button } from '../js/hints.js';
 
 const read = (f) => readFileSync(new URL('../js/' + f, import.meta.url), 'utf8').replace(/\r/g, '');
 /** Все строки объекта: [путь, строка]; у текстов со вставками подставляем числа. */
@@ -24,6 +25,8 @@ test('короткие подписи влезают на своё место', 
   const short = (o, n, at) => { for (const [p, s] of lines(o, at)) assert.ok(s.length <= n, `${p}: «${s}» длиннее ${n} знаков`); }, { life, ult, rice } = TEXT.hud, { seconds, ...touch } = TEXT.touch;
   short({ life, ult, rice }, 5, 'hud'); short(touch, 5, 'touch'); short(TEXT.select.stats, 7, 'select.stats'); short(HERO_IDS.map((k) => TEXT.heroes[k].skill), 6, 'heroes.skill'); short([TEXT.menu.settings.sfx, TEXT.menu.settings.music, TEXT.menu.settings.bright], 8, 'settings');
   for (const set of ['touch', 'pad', 'keyboard']) for (const [a, b] of TEXT.menu.keys[set]) assert.ok(a.length + b.length <= 38, `управление: «${a} — ${b}»`);
+  for (const [a, k, p] of TEXT.menu.keys.both) assert.ok(a.length <= 17 && k.length <= 17 && p.length <= 16, `управление: «${a} — ${k} — ${p}»`);
+  short(TEXT.hud.map, 23, 'hud.map'); assert.equal(TEXT.hud.north.length, 1); for (const id in TEXT.buttons) short(TEXT.buttons[id], 5, `buttons.${id}`); short([TEXT.couch.sit, TEXT.couch.turn, TEXT.couch.choose], 26, 'couch');
 });
 
 test('у всего, что есть в игре, есть слова, и лишних слов нет', () => {
@@ -44,6 +47,18 @@ test('разговоры сшиты с делами: звёздочки, усл�
     for (const l of TEXT.talks[id]) { if (Array.isArray(l) && l[2]) assert.ok(WHEN[l[2]] || /^[!=]?(luna|reya|aurora)$/.test(l[2]), `${id}: условия «${l[2]}» игра не знает`); for (const [, to] of l.ask || []) assert.ok(to === null || TEXT.talks[to] || DO[to], `${id}: ответ ведёт в никуда — ${to}`); }
   }
   const used = new Set(Object.values(TEXT.talks).flat().map((l) => l[2])); for (const c in WHEN) assert.ok(used.has(c), `условие «${c}» нигде не нужно`);
+});
+
+test('подсказки: у каждого устройства свои кнопки, вместе — обе', () => {
+  const kb = { dev: 'kb' }, pad = { dev: 0 }, who = (o) => ({ seats: [], touch: false, pad: false, ...o });
+  assert.equal(devices(who({})), 'keyboard'); assert.equal(devices(who({ pad: true })), 'pad'); assert.equal(devices(who({ touch: true })), 'touch');
+  for (const seats of [[kb, pad], [pad, kb], [pad, { dev: 1 }, kb]]) assert.equal(devices(who({ seats })), 'both'); assert.equal(devices(who({ seats: [pad, { dev: 1 }] })), 'pad');
+  const g = who({ seats: [kb, pad], pad: true }); assert.equal(deviceOf(g, 0), 'keyboard'); assert.equal(deviceOf(g, 1), 'pad');   // кто что трогал последним, за столом не важно
+  assert.equal(button('use', 'keyboard'), 'E'); assert.equal(button('use', 'pad'), 'A'); assert.equal(button('use', 'both'), 'E / A'); assert.equal(button('size', 'pad'), ''); assert.equal(button('size', 'both'), 'G'); assert.equal(button('', 'both'), '');
+  // каждая подсказка знает оба устройства, а чужих кнопок не называет
+  const alien = { keyboard: /\b(START|BACK|RT|LB|RB)\b|(^|\s)[ABY] —/, pad: /\b(ENTER|ESC|TAB|SHIFT|WASD)\b|ПРОБЕЛ|клик/ }; let n = 0;
+  (function walk(o, at) { if (!o || typeof o !== 'object') return; if (o.keyboard && o.pad && at !== 'TEXT.couch') { n++; for (const k of ['keyboard', 'pad']) for (const [p, s] of lines(o[k], `${at}.${k}`)) assert.ok(!alien[k].test(s), `${p}: «${s}»`); } for (const k in o) walk(o[k], `${at}.${k}`); })({ ...TEXT, talks: 0 }, 'TEXT');
+  assert.ok(n >= 12, `подсказок найдено ${n}`); for (const o of [TEXT.title.start, TEXT.words.next, TEXT.words.ask, TEXT.journal.close, TEXT.menu.keys, TEXT.help, TEXT.toast.swap, TEXT.boonPick, TEXT.net.copy, TEXT.net.change]) assert.ok(o.touch); for (const o of [TEXT.words.next, TEXT.words.ask, TEXT.journal.close, TEXT.menu.keys, TEXT.couch.back]) assert.ok(o.both);
 });
 
 test('в остальных файлах слов нет', () => {
