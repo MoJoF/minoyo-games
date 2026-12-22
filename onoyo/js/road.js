@@ -3,6 +3,7 @@ import { TEXT } from './text.js';
 import { lerpAng, rand } from './math.js';
 import { STEP, RICE, alive, dist, isPlayer } from './sim.js';
 import { BOONS } from './boons.js';
+import { HEROES } from './heroes.js';
 import { CART, GOALS, REGION, SOUP, SPOTS, eventAt } from './spots.js';
 import { leadOf } from './story.js';
 
@@ -116,6 +117,17 @@ export function roadTalks() {
     out['poor:' + who] = [{ who: name, text: D.poor, purse: true }];
     for (let a = 1; a < 7; a++) for (let b = 1; b < 7; b++) for (const k of ['w', 'l']) out[`roll:${who}:${a}${b}${k}`] = [{ who: name, text: up(seedText(a, b)) + D[k === 'w' ? 'win' : 'lose'][(a * 7 + b) % 3], purse: true, ask: [[D.again, id], [D.leave, null]] }];
   }
+  return out;
+}
+
+/** Меню у горящего фонаря: кого оставить, кого позвать. На каждый расклад — своя готовая страница, поэтому гостья сети видит то же самое. */
+export function fireTalks() {
+  const out = {}, F = TEXT.fire, K = ['luna', 'reya', 'aurora'];
+  for (const a of 'ws-') for (const b of 'ws-') for (const c of 'ws-') {
+    const code = a + b + c, on = [...code].filter((q) => q === 'w').length, off = [...code].filter((q) => q === 's').length; if (!on && !off) continue;
+    out['fire:' + code] = [{ who: F.title, text: on ? F.text : F.alone, fire: true, ask: [[F.go, null], ...K.flatMap((k, i) => (code[i] === '-' ? [] : [[(code[i] === 'w' ? F.leave : F.call)(HEROES[k].name), `${code[i] === 'w' ? 'fireOff' : 'fireOn'}:${k}`]])), ...(on > 1 ? [[F.leaveAll, 'fireOff:all']] : []), ...(off > 1 ? [[F.callAll, 'fireOn:all']] : [])] }];
+  }
+  for (const k of [...K, 'all']) { out['fireOff:' + k] = [(S) => { S.bring(k, false); return S.fire(); }]; out['fireOn:' + k] = [(S) => { S.bring(k, true); return S.fire(); }]; }
   return out;
 }
 

@@ -4,24 +4,30 @@ import { QUESTS, ITEMS, PAGES, ACTS, STUBS, SAGAS } from './tale.js';
 import { blot } from './tale3.js';
 import { BOONS, freshMods } from './boons.js';
 import { HEROES } from './heroes.js';
+import { clamp } from './math.js';
 import { roomOf } from './level.js';
 import { leadOf, tale, taskOf, talkOf } from './story.js';
 import { devices } from './hints.js';
-import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock } from './menu.js';
+import { INK, DIM, RED, GOLD, BLUE, PINK, TRACK, SEAT, wrap, clock } from './menu.js';
 import { TEXT } from './text.js';
 import { asksOf, goalIn, pinsOf } from './road.js';
-import { whereOf, whereText } from './where.js';
+import { aimsOf, pin, pinned, whereOf, whereText } from './where.js';
 
 const J = TEXT.journal;
 export const TABS = J.tabs;
 const PIN = { '?': BLUE, '!': GOLD, '+': [96, 92, 104] }, GREEN = [120, 200, 110], WATER = [80, 130, 215], PATH = [170, 150, 118], WOOD = [190, 120, 80];
 const lit = (T) => Object.keys(PLACES).filter((id) => T.lit[id]).length;
 
-/** Клавиши дневника. Возвращает true, когда его закрыли. */
+/** Клавиши дневника. Возвращает true, когда его закрыли, 'pin' — когда выбрали, за каким заданием следить, 'move' — когда перешли к другому. */
 export function bookKeys(g, has, tapped) {
   if (has('Escape', 'Tab', 'Pad1', 'Pad8', 'Pad9')) return true;
   const n = TABS.length, was = g.tab; if (has('KeyA', 'ArrowLeft', 'Pad14')) g.tab = (g.tab + n - 1) % n; if (has('KeyD', 'ArrowRight', 'Pad15')) g.tab = (g.tab + 1) % n;
   for (let i = 0; i < n; i++) if (tapped === 'Tab' + i || has('Digit' + (i + 1))) g.tab = i; if (was !== g.tab) g.scroll = 0;
+  if (g.tab === 0 && g.tasks?.length) {   // задания: вверх и вниз — от одного к другому, выбор — следить или перестать
+    const at = g.tasks.indexOf(g.task), hit = tapped && tapped.startsWith('Pin:') && tapped.slice(4), up = has('KeyW', 'ArrowUp', 'Pad12'), down = has('KeyS', 'ArrowDown', 'Pad13');
+    if (hit || (!tapped && at >= 0 && has('Enter', 'Space', 'KeyE', 'Pad0'))) { g.task = hit || g.task; pin(g, g.world, g.task); return 'pin'; }
+    const to = at + (down ? 1 : up ? -1 : 0); if (to !== at && g.tasks[to]) { g.task = g.tasks[to]; g.seek = true; return 'move'; } if (up && !to) return false;
+  }
   if (has('KeyW', 'ArrowUp', 'Pad12') || tapped === 'Up') g.scroll = Math.max(0, g.scroll - 3); if (has('KeyS', 'ArrowDown', 'Pad13') || tapped === 'Down') g.scroll = Math.min(g.scrollMax || 0, g.scroll + 3); return false;
 }
 
@@ -36,23 +42,27 @@ export function drawBook(C) {
 }
 /** Длинный список с прокруткой: строки [отступ, текст, цвет]. */
 function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
-  const out = []; for (const [pad, s, c] of all) wrap(s, IW - pad).forEach((q, i) => out.push([pad + (i && pad === 0 ? 2 : 0), q, c]));
-  g.scrollMax = Math.max(0, out.length - rows); g.scroll = Math.min(g.scroll, g.scrollMax); out.slice(g.scroll, g.scroll + rows).forEach(([pad, s, c], i) => ui.text(L + pad, top + i, s, c));
+  const out = []; for (const [pad, s, c, id] of all) wrap(s, IW - pad).forEach((q, i) => out.push([pad + (i && pad === 0 ? 2 : 0), q, c, id]));
+  g.scrollMax = Math.max(0, out.length - rows); g.scroll = Math.min(g.scroll, g.scrollMax);
+  if (g.seek) { g.seek = false; const mine = out.map((q, i) => (q[3] === g.task ? i : -1)).filter((i) => i >= 0), a = g.task === g.tasks[0] ? 0 : mine[0], b = mine.at(-1); if (mine.length) g.scroll = clamp(g.scroll, Math.min(b + 2 - rows, a), a); g.scroll = clamp(g.scroll, 0, g.scrollMax); }   // выбранное задание всегда на виду
+  for (let i = g.scroll, a; i < Math.min(out.length, g.scroll + rows); i++) { const id = out[i][3]; if (!id) continue; for (a = i; i + 1 < Math.min(out.length, g.scroll + rows) && out[i + 1][3] === id; i++); g.taps.push({ x: (L - 1) * ux, y: (top + a - g.scroll) * uy, w: (IW + 2) * ux, h: (i - a + 1) * uy, key: 'Pin:' + id }); }
+  out.slice(g.scroll, g.scroll + rows).forEach(([pad, s, c], i) => ui.text(L + pad, top + i, s, c));
   if (!g.scrollMax) return; const X = L + IW - (g.touch ? 6 : 1), tap = (yy, key) => g.taps.push({ x: (X - 3) * ux, y: (yy - 1) * uy, w: 12 * ux, h: 3 * uy, key });
   if (g.scroll > 0) { ui.text(X, top, g.touch ? '[ ^ ]' : '^', GOLD, 0.9); tap(top, 'Up'); } if (g.scroll < g.scrollMax) { ui.text(X, top + rows - 1, g.touch ? '[ v ]' : 'v', GOLD, 0.9); tap(top + rows - 1, 'Down'); }
 }
-function quests({ S, T }) {
-  const ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
-  const where = (id, pad) => { const at = whereOf(S, id); return at.length ? [[pad, whereText(at), at[0].here ? GREEN : PATH]] : []; };   // зелёным — если есть дело прямо здесь
-  const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.sagas[k], GOLD]); for (const id of mine) out.push([2, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE], [4, taskOf(S, id), INK], ...where(id, 4)); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
+function quests({ g, w, S, T }) {
+  const follow = pinned(g, w), pad = g.touch ? 4 : 7, ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
+  const order = [], add = (id, name, c) => { order.push(id); const at = whereOf(S, id); out.push([() => (g.touch || g.task === id ? 0 : 3), () => (!g.touch && g.task === id ? '>> ' : '') + (follow === id ? '(!) ' : '( ) ') + name, follow === id ? TRACK : c, id], [pad, taskOf(S, id), INK, id]); if (at.length) out.push([pad, whereText(at), at[0].here ? GREEN : PATH, id]); };   // зелёным — если есть дело прямо здесь
+  if (on.length) out.push([0, J.track[devices(g)], DIM], [0, '', DIM]);
+  const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.sagas[k], GOLD]); for (const id of mine) add(id, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
   if (area) saga(area);   // сначала — то, что делают здесь
   out.push([0, J.goal, PINK], [0, ['saya', 'tsuba', 'dawn'].map((k, i) => `${S.has(k) ? '[#]' : '[ ]'} ${J.parts[i]}`).join('   '), INK], [0, '', DIM]);
-  for (const id of main) out.push([0, QUESTS[id].name.toUpperCase(), GOLD], [2, taskOf(S, id), INK], ...where(id, 2), [0, '', DIM]);
+  for (const id of main) { add(id, QUESTS[id].name.toUpperCase(), GOLD); out.push([0, '', DIM]); }
   for (const k of rest) saga(k);
   if (S.f.final && !main.length) out.push([0, J.finals[S.f.final], GOLD], [2, J.after, INK], [0, '', DIM]);
-  if (side.length) { out.push([0, J.side, BLUE]); for (const id of side) out.push([2, QUESTS[id].name, BLUE], [4, taskOf(S, id), INK], ...where(id, 4)); out.push([0, '', DIM]); }
+  if (side.length) { out.push([0, J.side, BLUE]); for (const id of side) add(id, QUESTS[id].name, BLUE); out.push([0, '', DIM]); }
   if (done.length) { out.push([0, J.done(done.length, ids.length), DIM]); for (const id of done) out.push([2, QUESTS[id].name, DIM]); }
-  return out;
+  g.tasks = order; if (!order.includes(g.task)) g.task = follow || order[0]; const now = (v) => (typeof v === 'function' ? v() : v); return out.map(([p, s, ...q]) => [now(p), now(s), ...q]);
 }
 /** Дары: сначала — что они дают вместе, потом каждый по отдельности. Сумму считаем той же меркой, что и бой: on из boons.js. */
 function gifts({ T, w }) {
@@ -74,7 +84,8 @@ function memory({ T }) {
 }
 
 /** Карта мира: места клетками, дороги между ними. Где не была — вопрос. */
-function world({ ui, T, L, IW, top, rows: all }) {
+function world({ ui, g, w, S, T, L, IW, top, rows: all }) {
+  const follow = pinned(g, w), goal = follow ? whereOf(S, follow).map((p) => p.id) : [];   // куда зовёт выбранное задание
   const area = PLACES[T.place].area, ids = Object.keys(PLACES).filter((k) => PLACES[k].area === area), has = (a) => Object.keys(PLACES).filter((k) => PLACES[k].area === a), known2 = [undefined, ...Object.keys(SAGAS)].filter((a) => a === area || has(a).some((k) => T.seen[k]));   // у каждого края своя карта: видна та, где Яоми сейчас
   let foot = known2.length > 1 ? known2.map((a) => J.area(J.areas[a || 'home'], has(a).filter((k) => T.lit[k]).length, has(a).length)) : []; const line = foot.join('   '); if (line && line.length <= IW) foot = [line];   // не влезло в строку — каждая земля своей строкой
   foot.forEach((s, i) => ui.text(L + Math.max(0, Math.floor((IW - s.length) / 2)), top + all - foot.length + i, s, DIM)); const rows = all - (foot.length ? foot.length + 1 : 0);
@@ -88,7 +99,7 @@ function world({ ui, T, L, IW, top, rows: all }) {
   for (const id of ids) {
     if (!T.seen[id] && !near(id)) continue; const [x, y] = at(id), known = T.seen[id], here = T.place === id, c = here ? GOLD : known ? INK : DIM, names = known ? wrap(PLACES[id].name, bw - 2) : ['?'];
     for (let i = 0; i < bh; i++) ui.text(x, y + i, i === 0 || i === bh - 1 ? '+' + (here ? '=' : '-').repeat(bw - 2) + '+' : '|' + ' '.repeat(bw - 2) + '|', T.lit[id] ? GOLD : here ? INK : [110, 80, 90], 0.96);
-    const asks = asksOf(T, id), marks = [...(goalIn(T, id) ? [['!', GOLD]] : []), ...(asks ? [[`?${asks}`, BLUE]] : [])]; let mx = x + bw - 2; for (const [s, k] of marks.reverse()) { mx -= s.length + 1; ui.text(mx, y, ` ${s} `, k, 0.96); }   // вопросы и заказы видны прямо на карте мира
+    const asks = asksOf(T, id), marks = [...(goal.includes(id) ? [['!', TRACK]] : goalIn(T, id) ? [['!', GOLD]] : []), ...(asks ? [[`?${asks}`, BLUE]] : [])]; let mx = x + bw - 2; for (const [s, k] of marks.reverse()) { mx -= s.length + 1; ui.text(mx, y, ` ${s} `, k, 0.96); }   // вопросы и заказы видны прямо на карте мира
     const note = here ? J.here : T.lit[id] ? J.lit : J.dark; if (known && bh <= 4) ui.text(x + Math.floor((bw - note.length - 2) / 2), y + bh - 1, ` ${note} `, T.lit[id] || here ? GOLD : DIM, 0.96);   // тесно — подпись встаёт на рамку
     const rows2 = [...names, ...(known && bh > 4 ? [note] : [])].slice(0, bh - 2), y1 = y + 1 + Math.floor((bh - 2 - rows2.length) / 2); rows2.forEach((s, i) => ui.text(x + Math.floor((bw - s.length) / 2), y1 + i, s, i < names.length ? c : T.lit[id] ? GOLD : DIM));
   }
@@ -120,6 +131,9 @@ export function drawMini({ ui, g, box }, x0, y0, mw, mh) {
   put(...P.lantern, '*', T.lit[T.place] ? GOLD : BLUE);
   for (const e of P.exits) { const n = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[e.side], u = n[0] * rx + n[1] * rz, v = n[0] * fx + n[1] * fz; put(n[0] ? n[0] * (hx - 0.6) : e.at, n[1] ? n[1] * (hz - 0.6) : e.at, Math.abs(u) > Math.abs(v) ? (u > 0 ? '>' : '<') : v > 0 ? '^' : 'v', GOLD); }
   for (const [x, z, s] of pinsOf(w)) put(x, z, s, PIN[s], s !== '+');
+  const follow = pinned(g, w); if (follow && !w.arena) for (const [x, z] of aimsOf(w, follow)) {   // цель выбранного задания видна всегда: если она дальше карты — на краю, с той стороны
+    const dx = x - cx, dz = z - cz, u = (dx * rx + dz * rz) / k, v = (dx * fx + dz * fz) / q, m = Math.max(1, Math.abs(u) / U, Math.abs(v) / V); ui.text(X + Math.round(u / m), Y - Math.round(v / m), '!', TRACK);
+  }
   for (const o of w.folk) put(o.x, o.z, 'o', fresh(w, o) ? GOLD : [150, 235, 140]);
   if (w.cart) put(w.cart.x, w.cart.z, 'M', GOLD, true);
   for (const e of w.ents) if (e.player === undefined && e.hp > 0 && !e.sleep && !e.mask && !e.kneel) put(e.x, e.z, 'x', RED, true);   // тех, кто спит или притаился, карта не выдаёт
@@ -128,7 +142,7 @@ export function drawMini({ ui, g, box }, x0, y0, mw, mh) {
   const s = TEXT.hud.map[devices(g)]; if (s) ui.text(x0 + Math.floor((mw - s.length - 2) / 2), y0 + mh, ` ${s} `, DIM, 0.92);
 }
 /** План места: видно то, рядом с чем уже проходили. */
-function place({ ui, w, T, L, IW, top, rows }) {
+function place({ ui, g, w, T, L, IW, top, rows }) {
   const id = T.place, P = PLACES[id], room = roomOf(w.room), [hx, hz] = P.half, H2 = rows - 2, k = Math.max(hx * 2 / (IW - 2), hz * 2 / H2 / 2.05), cw = Math.min(IW - 2, Math.round(hx * 2 / k)), ch = Math.min(H2, Math.round(hz * 2 / (k * 2.05))), X = L + Math.floor((IW - cw) / 2), Y = top + 1;
   const known = knows(T), col = (x) => X + Math.floor((x + hx) / (hx * 2) * cw), row = (z) => Y + Math.floor((z + hz) / (hz * 2) * ch), put = (x, z, s, c) => { if (Math.abs(x) <= hx && Math.abs(z) <= hz && known(x, z)) ui.text(Math.min(X + cw - 1, col(x)), Math.min(Y + ch - 1, row(z)), s, c, 0.94); };
   ui.text(L + Math.floor((IW - P.name.length) / 2), top, P.name, T.lit[id] ? GOLD : INK);
@@ -142,7 +156,9 @@ function place({ ui, w, T, L, IW, top, rows }) {
   for (const o of w.folk) if (known(o.x, o.z)) put(o.x, o.z, 'o', fresh(w, o) ? GOLD : [150, 235, 140]);
   for (const [x, z, s] of pinsOf(w)) if (s !== '+' || known(x, z)) ui.text(Math.min(X + cw - 1, col(x)), Math.min(Y + ch - 1, row(z)), s, PIN[s], 0.94);
   if (w.cart) ui.text(col(w.cart.x), row(w.cart.z), 'M', GOLD, 0.94);
+  const follow = pinned(g, w), aims = follow ? aimsOf(w, follow) : [];
   for (const e of P.exits) { const x = e.side === 'e' ? hx - 0.1 : e.side === 'w' ? -hx : e.at, z = e.side === 's' ? hz - 0.1 : e.side === 'n' ? -hz : e.at, s = { n: '^', s: 'v', w: '<', e: '>' }[e.side]; if (known(x, z)) ui.text(Math.min(X + cw - 1, col(x)), Math.min(Y + ch - 1, row(z)), s, GOLD, 0.94); }
+  for (const [x, z] of aims) ui.text(clamp(col(x), X, X + cw - 1), clamp(row(z), Y, Y + ch - 1), '!', TRACK, 0.94);
   for (const h of w.ents) if (h.player !== undefined) ui.text(col(h.x), row(h.z), '@', h.player === w.lead ? INK : SEAT[h.player], 0.94);
   const note = IW >= J.legend.length ? J.legend : J.legendShort; ui.text(L + Math.floor((IW - note.length) / 2), top + rows - 1, note, DIM);
 }

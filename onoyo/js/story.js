@@ -14,7 +14,7 @@ import { ROAD, driver, roadOf, stepRoad, tailStep } from './road.js';
 
 const OUT = 0.55, TRIP = 1.15, SIGHT = 8.5, LEASH = 26, WISE = 36;   // WISE — после скольких заданий враги больше не крепнут; переход: когда сменить место и сколько он длится; когда враг замечает и когда отстаёт
 const WAY = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
-const blank = () => ({ v: 1, place: 'estate', spot: null, lit: {}, q: {}, f: {}, items: {}, pages: [], got: {}, camps: {}, heard: {}, boons: [], party: ['yaomi'], stay: [], mem: [], seen: {}, trod: {}, poi: {}, tail: '', dice: 0, lives: 5, rice: 3, time: 0, kills: 0 });
+const blank = () => ({ v: 1, place: 'estate', spot: null, lit: {}, q: {}, f: {}, items: {}, pages: [], got: {}, camps: {}, heard: {}, boons: [], party: ['yaomi'], stay: [], mem: [], seen: {}, trod: {}, poi: {}, tail: '', pin: '', dice: 0, lives: 5, rice: 3, time: 0, kills: 0 });
 /** События истории: by −1 — их видят все, и гостям комнаты их пересказывает хозяин. */
 const emit = (w, type, data) => w.events.push({ type, ...data, by: -1 });
 
@@ -44,14 +44,15 @@ function company(w, at = null) {
   }
   return came;
 }
-/** Попросить подругу остаться у огня или позвать с собой: страница «Отряд» в паузе. Посреди боя не меняем. */
+/** Попросить подругу остаться у огня или позвать с собой: меню у фонаря и страница «Отряд» в паузе. Посреди боя не меняем. */
 export function bring(w, kind, on) {
   const T = w.tale; if (w.ghost || !T.party.includes(kind) || kind === 'yaomi' || awake(w, 16)) return false; if (on === !T.stay.includes(kind)) return true;
-  if (on) { tale(w).call(kind); return true; } T.stay.push(kind); if (leadOf(w).kind === kind) swap(w, 'yaomi'); w.ents = w.ents.filter((e) => !(e.friend && e.kind === kind)); people(w, tale(w)); return true;
+  if (on) { tale(w).call(kind); people(w, tale(w)); return true; } T.stay.push(kind); if (leadOf(w).kind === kind) swap(w, 'yaomi'); const e = w.ents.find((q) => q.friend && q.kind === kind); w.ents = w.ents.filter((q) => q !== e); people(w, tale(w), e); return true;
 }
 export const saveOf = (w) => JSON.stringify(w.tale);
 /** Сохранение годится, если место в нём настоящее. */
 export function readSave(text) { try { const t = JSON.parse(text); return t && t.v === 1 && PLACES[t.place] && t.party?.length ? t : null; } catch { return null; } }
+const MATES3 = ['luna', 'reya', 'aurora'], where = (w, k) => (w.ents.some((e) => e.kind === k && (e.friend || e.player === w.lead)) ? 'w' : w.ents.some((e) => isPlayer(e) && e.kind === k) || !w.tale.stay.includes(k) || !w.tale.party.includes(k) ? '-' : 's');
 const fits = (e, id) => BOONS[id] && (!BOONS[id].hero || BOONS[id].hero === e.kind) && has(e, id) < BOONS[id].max;
 function hero(w, i, kind) { const e = addHero(w, i, kind); e.friend = false; e.pips = true; e.maxHp = w.tale.lives; e.rice = w.tale.rice; for (const id of w.tale.boons) if (fits(e, id)) giveBoon(e, id); e.hp = e.maxHp; return e; }
 export const leadOf = (w) => w.ents.find((e) => e.player === w.lead);
@@ -77,7 +78,7 @@ export function tale(w) {
     take(id, n = 1) { T.items[id] = Math.max(0, (T.items[id] || 0) - n); },
     begin(id) { if (T.q[id] === undefined) S.to(id, 0); },
     to(id, n) { const was = T.q[id]; if (was === -1 || was === n) return; T.q[id] = n; emit(w, 'quest', { id, what: was === undefined ? 'new' : 'step' }); },
-    end(id, boons = []) { if (T.q[id] === -1) return; T.q[id] = -1; T.mem.push(id); emit(w, 'quest', { id, what: 'done', boons }); for (const b of boons) S.boon(b); },
+    end(id, boons = []) { if (T.q[id] === -1) return; T.q[id] = -1; if (T.pin === id) T.pin = ''; T.mem.push(id); emit(w, 'quest', { id, what: 'done', boons }); for (const b of boons) S.boon(b); },
     boon(id) { T.boons.push(id); emit(w, 'gift', { id }); for (const e of w.ents) if (isPlayer(e) && fits(e, id)) giveBoon(e, id); },
     /** Собрано всё, что просило задание. */
     full: (id) => S.count(id) >= need(id),
@@ -89,6 +90,10 @@ export function tale(w) {
     ambush(id, x, z) { spawnCamp(w, id, [x, z]); for (const e of w.ents) if (e.camp === id && alive(e)) { e.sleep = false; e.wait = 0.9; } },
     join(kind) { if (T.party.includes(kind)) return; T.party.push(kind); S.call(kind); },
     call(kind) { T.stay = T.stay.filter((k) => k !== kind); if (company(w, w.folk.find((o) => o.kind === kind)).includes(kind)) emit(w, 'join', { kind }); },
+    /** Кто где, для меню у огня: w — идёт рядом, s — ждёт, - — ещё не встретили или за неё играет другой. Меню незачем — null. */
+    fire() { const code = MATES3.map((k) => where(w, k)).join(''); return code === '---' ? null : 'fire:' + code; },
+    /** Оставить у огня или позвать: одну или 'all' — всех. */
+    bring(kind, on) { for (const k of kind === 'all' ? MATES3 : [kind]) if (where(w, k) === (on ? 's' : 'w') && !bring(w, k, on)) { emit(w, 'note', { text: TEXT.toast.fight }); break; } },
     rest(x, z) { T.spot = { place: T.place, x, z }; },
     /** Чем кончился поединок с боссом: он побеждён насмерть или ушёл сам. */
     fell(dead) { const e = w.ents.find((o) => o.kneel); if (e) { T.camps[e.camp] = 2; delete w.live[e.camp]; if (dead) { e.yields = e.kneel = false; e.hp = 0; set(e, 'dead'); emit(w, 'die', { x: e.x, z: e.z }); } else w.ents = w.ents.filter((o) => o !== e); } },
@@ -147,12 +152,13 @@ function crowd(id) {
   const list = [...P.folk, ...['luna', 'reya', 'aurora'].slice(0, spots.length).map((k, i) => ({ id: 'rest_' + k, name: HEROES[k].name, look: k, x: spots[i][0], z: spots[i][1], f: Math.atan2(X - spots[i][0], Z - spots[i][1]), when: (S) => S.lit(id) && S.party(k) && !S.near(k), talk: (S) => { const t = `rest_${k}_${id}`; return TALKS[t] && !S.heard(t) ? t : 'rest_' + k; } })), ...TAILS.map((F) => ({ ...F, name: TEXT.people[F.id] }))];
   crowds.set(id, list); return list;
 }
-/** Кто из жителей сейчас здесь. */
-function people(w, S) {
+/** Кто из жителей сейчас здесь. left — подруга, которую только что попросили остаться: к огню она идёт сама. */
+function people(w, S, left = null) {
   const P = { folk: crowd(w.tale.place) }, keep = w.folk.filter((o) => o.at === w.tale.place && P.folk[o.def] && (!P.folk[o.def].when || P.folk[o.def].when(S)));
   P.folk.forEach((F, def) => {
     if (keep.some((o) => o.def === def) || (F.when && !F.when(S))) return; const was = (F.come || F.tail) && w.folk.find((o) => o.at === w.tale.place && o.who === F.id), l = leadOf(w), [x, z, f] = was ? [was.x, was.z, was.f] : F.tail ? [l.x - Math.sin(l.f) * 1.7, l.z - Math.cos(l.f) * 1.7, l.f] : [F.x, F.z, F.f || 0];   // коза, Мию и щенок не прыгают на новое место, а идут туда сами
-    keep.push({ id: w.nextId++, def, at: w.tale.place, who: F.id, kind: F.look, name: F.name, critter: F.critter, beast: F.beast, back: !!(was && F.come), folk: true, x, z, px: x, pz: z, f, pf: f, vx: 0, vz: 0, hp: 1, maxHp: 1, st: 'idle', t: rand(w) * 9, stop: 0, r: F.r || 0.4, leg: 0, job: F.job });
+    const walks = left && F.id === 'rest_' + left.kind && Math.hypot(F.x - left.x, F.z - left.z) < 9, a = walks ? { x: left.x, z: left.z, f: left.f } : { x, z, f };
+    keep.push({ id: w.nextId++, def, at: w.tale.place, who: F.id, kind: F.look, name: F.name, critter: F.critter, beast: F.beast, back: !!((was && F.come) || walks), folk: true, ...a, px: a.x, pz: a.z, pf: a.f, vx: 0, vz: 0, hp: 1, maxHp: 1, st: 'idle', t: rand(w) * 9, stop: 0, r: F.r || 0.4, leg: 0, job: F.job });
   });
   w.folk = keep;
 }
@@ -344,7 +350,7 @@ function around(w, S, P, l) {
      m = d; best = { k, i, x, z, label }; } };
   w.folk.forEach((o, i) => flees(w, o) || on('folk', i, o.x, o.z, 2.6, TEXT.near.talk(o.name)));
   P.marks.forEach((m, i) => { if (!seen(w, m)) return; const q = shown(w, m); on('mark', i, q.x, q.z, q.r || 2.2, q.shut ? TEXT.near.bud : q.label); });
-  on('lamp', 0, ...P.lantern, 3.4, T.lit[T.place] ? TEXT.near.rest : S.has('oil') ? TEXT.near.light : TEXT.near.lamp); return best;
+  on('lamp', 0, ...P.lantern, 3.4, T.lit[T.place] ? (S.fire() ? TEXT.near.fire : TEXT.near.rest) : S.has('oil') ? TEXT.near.light : TEXT.near.lamp); return best;
 }
 /** Улики, которые не уносят: столбы с именами, засов, следы, лодка. Прочла — они стоят, где стояли. */
 const STAYS = new Set(['post', 'bar', 'track', 'hearth', 'portrait', 'dial', 'hull', 'steel']);
@@ -421,7 +427,7 @@ function strikeIron(w, S, m, l) {
 /** Большой фонарь: зажечь — и место оживает; у горящего можно отдохнуть. */
 function kindle(w, S, P, l) {
   const T = w.tale, id = T.place, home = () => { T.spot = { place: id, x: P.lantern[0], z: P.lantern[1] + 3.2 }; for (const h of w.ents) if (isPlayer(h)) { if (!alive(h)) revive(h, 1); h.hp = h.maxHp; h.risen = false; h.rice = RICE; } };
-  if (T.lit[id]) { home(); emit(w, 'rest', { x: P.lantern[0], z: P.lantern[1] }); emit(w, 'save', {}); const mind = pals(w).map((p) => `rest_${p.kind}_${id}`).find((t) => TALKS[t] && !S.heard(t)); if (mind) S.say(mind); return; }   // на привале подруга скажет, что думает об этом месте
+  if (T.lit[id]) { home(); emit(w, 'rest', { x: P.lantern[0], z: P.lantern[1] }); emit(w, 'save', {}); const mind = pals(w).map((p) => `rest_${p.kind}_${id}`).find((t) => TALKS[t] && !S.heard(t)), menu = S.fire(); if (mind) S.say(mind); else if (menu) say(w, menu); return; }   // на привале подруга скажет, что думает об этом месте, а потом — меню: кого оставить у огня
   const shut = P.shut && P.shut(S); if (shut) { say(w, shut); return; }
   if (!S.has('oil')) { say(w, T.f.hadOil ? 'noOil1' : 'noOil'); return; }
   const kept = (id !== 'village' && !T.lit.village && S.campOf('oil') === 2 ? 1 : 0) + (id !== 'garden' && !T.lit.garden && T.f.gardenOil ? 1 : 0); if (T.items.oil <= kept) { say(w, 'oilKept'); return; }

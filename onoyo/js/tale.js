@@ -6,7 +6,7 @@ import { do3, WHEN } from './tale3.js';
 import { INN } from './inn.js';
 import { NOON } from './noon.js';
 import { WILDS } from './wilds.js';
-import { ROAD, roadTalks } from './road.js';
+import { ROAD, roadTalks, fireTalks } from './road.js';
 
 /** Главный путь, по порядку. Остальные задания — просьбы. */
 export const MAIN = ['ash', 'lamp', 'bolts', 'bells', 'gatekeeper', 'chains', 'name', 'wind', 'knots', 'curtain', 'gates', 'city', 'castle', 'dawn'];
@@ -75,7 +75,7 @@ export const DO = {
   ...DO2, ...do3(['ash', 'lamp', 'bolts', 'gatekeeper', 'curtain'].map((id) => QUESTS[id].mem)),
   ...INN.deeds, ...NOON.deeds, ...WILDS.deeds, ...ROAD.deeds,
 };
-for (const id in TEXT.talks) { const m = id.match(/^(rest_[a-z]+)_/); if (m) DO[id] = () => m[1]; }   // сначала мысль о месте, потом «идём?»
+for (const id in TEXT.talks) { const m = id.match(/^(rest_[a-z]+)_/); if (m) DO[id] = (S) => (S.near(m[1].slice(5)) ? S.fire() : m[1]); }   // сначала мысль о месте, потом: ждёт у огня — «идём?», идёт рядом — меню привала
 
 /** Сшивает слова с делами. */
 function bind(id) {
@@ -88,6 +88,6 @@ function bind(id) {
   return out;
 }
 export const TALKS = Object.fromEntries([...new Set([...Object.keys(TEXT.talks), ...Object.keys(DO)])].map((id) => [id, bind(id)]));
-Object.assign(TALKS, roadTalks());   // доски объявлений, лавки и кости: их разговоры собираются из списков
+Object.assign(TALKS, roadTalks(), fireTalks());   // меню у огня, доски объявлений, лавки и кости: их разговоры собираются из списков
 /** Реплика i разговора id: { who, text, ask } или null, если разговор кончился. */
 export function wordOf(id, i) { if (id?.startsWith('page:')) return i ? null : { who: ACTS.includes(id.slice(5)) ? TEXT.story.fromPlay : STUBS.includes(id.slice(5)) ? TEXT.story.fromStub : TEXT.story.fromDiary, text: PAGES[id.slice(5)], page: true }; const l = TALKS[id]?.[i]; if (!l || typeof l === 'function') return null; return Array.isArray(l) ? { who: l[0], text: l[1] } : l; }

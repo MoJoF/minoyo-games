@@ -1,6 +1,9 @@
-// Где делается каждый шаг каждого задания. Отсюда дневник и строка задания вверху экрана берут место и сторону, куда идти. Названия мест и слова — в text.js.
+// Где делается каждый шаг каждого задания. Отсюда дневник и строка задания вверху экрана берут место и сторону, куда идти, а метка выбранного задания — точку. Названия мест и слова — в text.js.
 import { PLACES } from './places.js';
 import { TEXT } from './text.js';
+import { alive } from './sim.js';
+import { seen, shown, tale } from './story.js';
+import { SOUP } from './spots.js';
 
 /** Задание → шаги. Шаг — место или { место: что там собрать }; собранное (T.got, T.f, 'q:задание' — выполнено) из подсказки пропадает. */
 export const WHERE = {
@@ -28,24 +31,69 @@ export const WHERE = {
   ribbon: ['plain', 'village'], convoy: ['plain', 'plain'], pock: ['plain', 'plain'], pup: ['pass', 'snow'], cats: ['town', 'town'], soup: ['harbor', 'harbor'], vigil: ['inn'], fencer: ['quay'], debt: ['town', 'town'],
 };
 
+/**
+ * Кто или что двигает каждый шаг: сюда ставится метка задания, за которым игрок следит. Слова через пробел: имя жителя или находки, «@» — отряд или поединок, «*» — большой фонарь,
+ * «=» — цели другого задания, «x,z» — точка. «имя?пометка» — пока такой пометки нет в T.f. Пустая строка — точки нет, шаг делается на ходу.
+ */
+export const AIM = {
+  ash: ['gen', '@loot', 'gen'], lamp: ['saburo', 'tsune', '@oil', '*', 'saburo'], bolts: ['luna', 'bolt1 bolt2 bolt3', 'luna', 'hoshi', '* @patrol', 'hoshi'], bells: ['bell0 bell1 bell2', 'bell0 bell1 bell2', ''], gatekeeper: ['@tomoe', '@tomoe', 'broom'],
+  gate: ['clueBar clueTrack clueNote', 'gen'], diary: ['pageEstate pageVillage pagePlain pageSwamp pageGarden pageHollow', 'gen'], steel: ['ironPlain ironSwamp ironHollow', 'tetsu', 'anvil'],
+  fox: ['haru?well_haru natsu?well_natsu aki?well_aki fuyu?well_fuyu', 'mitsu'], crane: ['rin', 'mitsu'], ferry: ['-24.4,22', 'roku'], graves: ['grave0 grave1 grave2 grave3'], duel: ['jiro @jiro', 'jiro @jiro'], straw: ['@straw1 @straw2 @straw3', 'goro'],
+  broom: ['shinji', 'old'], flowers: ['poppy lotus iris', 'kiku'], letter: ['fuyu'],
+  chains: ['kanji', 'kanji', 'reya'], name: ['@ship', 'reya'], wind: ['aurora', 'aurora', '0,-43'], knots: ['una?una post0 post1 post2 post3 post4 post5', 'una', 'aurora', 'siver'], curtain: ['@ito', '@ito', '@ito', '* oilStage', 'old'],
+  nets: ['goro?net_goro tsune?net_tsune ole?net_ole', 'sen'], crew: ['bosun cook cabin', 'isao'], goat: ['goat 16,30', 'den'], embers: ['coal fire0 fire1 fire2', 'maren'], masks: ['mask0 mask1 mask2', 'zen'],
+  whose: ['kadzu?home_kadzu yuki?home_yuki torvin?home_torvin', 'prom'], script: ['act1 act2 act3 act4', 'prom'],
+  gates: ['tomoe gateBar'], city: ['seiji', 'yasu?pw_bird mon?pw_air riku?pw_call', 'seiji'], castle: ['@kuro', '@kuro', '@kuro'], dawn: ['*', '*', 'sword'],
+  evening: ['riku', 'heizo', 'tami'], cure: ['herbPass herbGarden herbHollow', 'gem', 'mats'], names: ['chest', 'bunta'],
+  invite: ['cho', 'aoya', 'aoya'], miller: ['soske', 'riichi', 'sluice0 sluice1 sluice2 sluice3', 'soske'], bride: ['onayo', 'candleStand', 'candleStand veil0 veil1 veil2', 'dress dressOpen', 'onayo'], hangman: ['toda', 'sabu?wit_sabu monk?wit_monk widow?wit_widow', 'toda'],
+  hundred: ['=miller =bride =hangman', 'kinue', 'aoya'], hide: ['hideMill hideBride hideCross', 'cho'], stubs: ['stub1 stub2 stub3 stub4 stub5', 'kinue'],
+  noon: ['sigure', 'sigure', 'hagu'], sleepers: ['jin?sl_jin kohei?sl_kohei maru?sl_maru', 'hagu'], mirrors: ['takuma', 'mir0 mir1 mir2 mir3 mir4', ''], shadow: ['akari', 'clPortrait clDial clHull', 'akari'], lastlight: ['dusk', 'dusk', '@kage @hagu dusk'],
+  relics: ['relicFlute relicBowl relicPoem', 'sono'], lullaby: ['takuma?lu_takuma seki?lu_seki sono?lu_sono', 'yui'], teapot: ['fumio', 'seki'],
+  tub: ['@source', 'boulder', 'yume'], towels: ['towel0 towel1 towel2', 'macaque', 'zenkichi'], nameless: ['steel0 steel1 steel2', 'steelKeep'], whowon: ['hei?won_hei bun?won_bun', 'hei bun'], kite: ['scrapPlain scrapSprings scrapSwords', 'kid', ''],
+  cats: ['cat0 cat1 cat2 cat3 cat4', 'jinbei'], debt: ['otoki', 'matabei'], vigil: ['thirdDoor @knock0 @knock1 @knock2'], fencer: ['genba @genba'], pock: ['@pockCamp', 'oren'], convoy: ['tobei', '17.6,9.4'], soup: ['nami', 'nami'],
+  ribbon: ['miyu -2,-30', '-25,6'], pup: ['pup', '9.6,11.4'],
+};
+
 const SHIP = { harbor: 'quay', quay: 'harbor' };   // между гаванью и островом возит Сигурэ
-/** Дороги из места, где сейчас Яоми: { место: [сколько переходов, в какую сторону первый] }. Сначала — по открытым дорогам, потом — через закрытые: сторона та же. */
+/** Дороги из места, где сейчас Яоми: { место: [сколько переходов, в какую сторону первый, куда он ведёт] }. Сначала — по открытым дорогам, потом — через закрытые: сторона та же. */
 function roads(S) {
   const out = { [S.T.place]: [0, ''] };
   for (const free of [true, false]) {
     const line = Object.keys(out).sort((a, b) => out[a][0] - out[b][0]);
     for (const id of line) {
       const ways = PLACES[id].exits.filter((e) => !free || !e.lock || !e.lock(S)).map((e) => [e.to, e.side]); if (SHIP[id] && (!free || S.q('noon') === -1 || S.q('noon') >= 1)) ways.push([SHIP[id], 'boat']);
-      for (const [to, side] of ways) if (!out[to]) { out[to] = [out[id][0] + 1, out[id][1] || side]; line.push(to); }
+      for (const [to, side] of ways) if (!out[to]) { out[to] = [out[id][0] + 1, out[id][1] || side, out[id][2] || to]; line.push(to); }
     }
   }
   return out;
 }
-/** Места, где сейчас есть дело по заданию: ближние — первыми. [{ id, name, here, way }], way — сторона первого перехода: n, s, w, e, boat или '' — уже здесь. */
+/** Места, где сейчас есть дело по заданию: ближние — первыми. [{ id, name, here, way, via }], way — сторона первого перехода: n, s, w, e, boat или '' — уже здесь, via — место за ним. */
 export function whereOf(S, quest) {
   const step = WHERE[quest]?.[S.q(quest)]; if (!step) return []; const T = S.T, got = (k) => (k.startsWith('q:') ? T.q[k.slice(2)] === -1 : !!(T.got[k] || T.f[k]));
   const all = typeof step === 'string' ? [step] : Object.keys(step).filter((id) => ![step[id]].flat().every(got)), way = roads(S);
-  return all.map((id) => ({ id, name: PLACES[id].name, here: id === T.place, way: way[id]?.[1] || '', far: way[id]?.[0] ?? 99 })).sort((a, b) => a.far - b.far);
+  return all.map((id) => ({ id, name: PLACES[id].name, here: id === T.place, way: way[id]?.[1] || '', via: way[id]?.[2] || '', far: way[id]?.[0] ?? 99 })).sort((a, b) => a.far - b.far);
 }
 /** Строка для дневника: «Где: Болото Каппы (ты здесь), Туманная низина (на север)». */
 export const whereText = (list) => TEXT.journal.where(list.map((p) => TEXT.journal.spot(p.name, p.here ? '' : TEXT.journal.ways[p.way])).join(', '));
+
+/** Задание, за которым следит этот экран, или ''. Выбор хозяина хранится в самой истории, гость сети может выбрать своё. */
+export function pinned(g, w) { const id = w.ghost && g.pin !== undefined ? g.pin : w.tale.pin; return id && w.tale.q[id] >= 0 ? id : ''; }
+/** Следить за заданием; если за ним уже следят — перестать. */
+export function pin(g, w, id) { const to = pinned(g, w) === id ? '' : id; if (w.ghost) g.pin = to; else w.tale.pin = to; }
+
+const WAYS = { n: (P, e) => [e.at, 0.6 - P.half[1]], s: (P, e) => [e.at, P.half[1] - 0.6], w: (P, e) => [0.6 - P.half[0], e.at], e: (P, e) => [P.half[0] - 0.6, e.at] };
+/** Точки, куда вести по заданию здесь и сейчас: [x, z]. Если его делают в другом месте — выход, с которого начинается дорога туда. */
+export function aimsOf(w, quest) {
+  const S = tale(w), T = w.tale, P = PLACES[T.place], spots = whereOf(S, quest), out = [], here = spots.some((p) => p.here); let oil = false;
+  for (const word of (AIM[quest]?.[S.q(quest)] || '').split(' ').filter(Boolean)) {
+    const [id, flag] = word.split('?'); if (id[0] === '=') { if (S.q(id.slice(1)) >= 0) out.push(...aimsOf(w, id.slice(1))); continue; } if (!here || (flag && T.f[flag])) continue;
+    if (id === '*') { oil = !T.lit[T.place]; continue; } if (id.includes(',')) { out.push(id.split(',').map(Number)); continue; }
+    if (id[0] === '@') { const c = id.slice(1), C = P.camps?.[c], e = w.ents.find((q) => q.camp === c && alive(q)); if (C && (e || T.camps[c] !== 2)) out.push(e && (e.kneel || !e.sleep) ? [e.x, e.z] : [C.x, C.z]); continue; }
+    for (const o of w.folk) if (o.who === id) out.push([o.x, o.z]);
+    for (const m of P.marks) if (m.id === id && seen(w, m) && !(m.clue && T.f[m.id]) && !(m.ember && w.ember > 0) && !(m.hearth !== undefined && !(w.ember > 0))) { const q = shown(w, m); out.push([q.x, q.z]); }
+  }
+  if (quest === 'soup' && w.race) out.splice(0, 9, SOUP.pts[w.race.i]);
+  if (oil && (S.has('oil') || !out.length)) out.splice(0, 9, P.lantern);   // масло уже есть — к фонарю, нет — сначала за ним
+  const far = !out.length && spots.find((p) => !p.here); if (!far) return out; if (far.way === 'boat') { const o = w.folk.find((q) => q.who === 'sigure'); return o ? [[o.x, o.z]] : out; }
+  const E = P.exits.find((e) => e.to === far.via); return E ? [WAYS[E.side](P, E)] : out;
+}

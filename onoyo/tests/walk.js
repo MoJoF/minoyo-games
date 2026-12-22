@@ -1,9 +1,10 @@
 // Помощники для проверок истории: дойти, заговорить, победить, дочитать. Сами проверки — в файлах *.test.js
 import assert from 'node:assert/strict';
 import { step, STEP, isPlayer, alive, set } from '../js/sim.js';
-import { HEAT, leadOf, seen, shown } from '../js/story.js';
+import { HEAT, leadOf, seen, shown, tale } from '../js/story.js';
 import { PLACES } from '../js/places.js';
 import { wordOf } from '../js/tale.js';
+import { aimsOf } from '../js/where.js';
 
 export const idle = { mx: 0, mz: 0, aim: null, run: false, block: false };
 export const run = (w, sec, inp = {}) => { const ev = []; for (let t = 0; t < sec; t += STEP) { step(w, [{ ...idle, ...inp }]); ev.push(...w.events); w.events.length = 0; } return ev; };
@@ -16,10 +17,15 @@ export const settle = (w, sec = 1) => { run(w, sec); if (w.phase === 'story') re
 export const put = (w, x, z) => { for (const l of w.ents) if (l === leadOf(w) || l.friend) { l.x = l.px = x + (l.friend ? 0.9 : 0); l.z = l.pz = z; l.vx = l.vz = 0; if (l.st !== 'idle' && alive(l)) set(l, 'idle'); } };   // подруга — рядом: издалека она будит чужие отряды
 /** Победить всех, кто не спит и спит рядом. */
 export function beat(w, camp) { for (const e of w.ents) if (!isPlayer(e) && alive(e) && (!camp || e.camp === camp)) e.hp = e.yields ? 1 : 0; for (const e of w.ents) if (!isPlayer(e) && e.hp <= 0) set(e, 'dead'); run(w, 1); }
+/** Метка задания не врёт: если дело сдвинуло задание, метка перед этим стояла здесь же. */
+function guided(w, find) {
+  const S = tale(w), T = w.tale, h = leadOf(w).hint, was = Object.keys(T.q).filter((id) => T.q[id] >= 0).map((id) => [id, T.q[id], S.count(id) || 0, aimsOf(w, id)]);
+  return () => { for (const [id, q, n, aims] of was) if ((T.q[id] !== q || (S.count(id) || 0) > n) && !aims.some(([x, z]) => Math.hypot(x - h.x, z - h.z) < 3)) assert.fail(`метка «${id}», шаг ${q}: дело сделано в ${T.place} у ${find}, а она вела в ${JSON.stringify(aims)}`); };
+}
 export function act(w, find, answers) {
   const P = PLACES[w.tale.place], o = w.folk.find((f) => f.who === find), found = P.marks.find((q) => q.id === find && seen(w, q)), m = found && shown(w, found), at = o || m || (find === 'lamp' ? { x: P.lantern[0], z: P.lantern[1] } : null); assert.ok(at, `здесь нет ${find}`);
   for (const a of [0, 1.6, 3.1, 4.7]) { for (const e of w.ents) if (!isPlayer(e) && alive(e) && !e.kneel) e.sleep = true; w.quiet = 1; put(w, at.x + Math.sin(a) * 1.5, at.z + Math.cos(a) * 1.5); run(w, 0.1); const q = leadOf(w).hint; if (q && Math.hypot(q.x - at.x, q.z - at.z) < 0.6) break; }
-  assert.ok(leadOf(w).hint, `рядом с ${find} есть что сделать`); run(w, STEP, { use: true }); if (w.phase === 'story') read(w, answers);
+  assert.ok(leadOf(w).hint, `рядом с ${find} есть что сделать`); const led = guided(w, find); run(w, STEP, { use: true }); if (w.phase === 'story') read(w, answers); led();
 }
 export function go(w, to) {
   const E = PLACES[w.tale.place].exits.find((e) => e.to === to), [hx, hz] = PLACES[w.tale.place].half; assert.ok(E, `из ${w.tale.place} есть дорога в ${to}`); for (const e of w.ents) if (!isPlayer(e)) e.sleep = true;

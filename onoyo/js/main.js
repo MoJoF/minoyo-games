@@ -35,7 +35,7 @@ const NOON = 1.7;   // полдень на острове ярче утра до
 const CHAT = [0.42, 8.5], OVER = [0.28, 9.6], NEAR = 0.1, FAR = 0.96;   // OVER — собеседник далеко, смотрим из-за плеча; NEAR и FAR — куда, когда говорит героиня и когда он
 // Свечение снарядов: цвет, размер, сила
 const SHINE = { fire: [[1, 0.5, 0.14], 1.7, 0.85], wisp: [[0.4, 0.75, 1], 1.5, 0.7], thunder: [[0.6, 0.75, 1], 2, 0.7], dark: [[0.6, 0.3, 1], 1.8, 0.5], petal: [[1, 0.4, 0.55], 1.6, 0.4], wind: [[1, 0.8, 0.4], 1.6, 0.35], arrow: [[1, 0.55, 0.3], 0.7, 0.35], shot: [[0.6, 0.75, 1], 0.8, 0.4] };
-const FOV = 0.55, DETAIL = [['big', 84, 108], ['middle', 116, 140], ['small', 140, 170], ['huge', 60, 84]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя, строк в бою, строк на крупном плане
+const FOV = 0.55, DETAIL = [['big', 1.4], ['middle', 1], ['small', 0.75]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя и во сколько раз символы крупнее средних
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
 const store = { get(k, d) { try { return localStorage.getItem('onoyo.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('onoyo.' + k, v); } catch { /* хранилище закрыто */ } } };
@@ -46,7 +46,7 @@ if (!R) { canvas.hidden = true; document.getElementById('fail').hidden = false; 
 
 function start() {
   const input = createInput(canvas);
-  let detail = clamp(+store.get('detail', 1) | 0, 0, DETAIL.length - 1);
+  let detail = +store.get('detail', 1) | 0; if (!DETAIL[detail]) detail = 0;   // раньше были ещё «очень крупные» — вместо них просто крупные
   const g = {
     mode: 'title', world: newWorld(1, HERO_IDS), time: 0, titleT: 0, pick: clamp(HERO_IDS.indexOf(store.get('hero', 'yaomi')), 0, 3), fps: 60, best: +store.get('best', 0) || 0, numbers: [], hint: 0, pad: false,
     touch: false, stick: null, held: input.held, taps: [], canFull: !!document.fullscreenEnabled, full: false,
@@ -98,7 +98,7 @@ function start() {
   g.bright = clamp(+store.get('bright', 0.7), 0, 1);   // яркость картинки, 0…1
   let morn = 0;   // сколько в мире утра, 0…1
   let soft = 0, slow = 0;   // насколько снижена чёткость на слабом устройстве
-  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(Math.round((f ? DETAIL[detail][2] : DETAIL[detail][1]) * [1, 0.84, 0.7][soft])); };
+  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(DETAIL[detail][1], f, [1, 0.84, 0.7][soft]); };
   addEventListener('resize', () => resize()); resize();
   /** Пауза всегда открывает свою страницу: иначе на экране осталось бы прошлое меню, а его «продолжить» грузит сохранение. */
   const pause = () => { g.mode = 'pause'; g.page = 'pause'; g.cur = 0; };
@@ -129,7 +129,7 @@ function start() {
   // ---------------------------------------------------------------- история
   const inStory = () => g.world.mode === 'story';
   /** Начать историю: saved — откуда продолжить. */
-  function toStory(saved = null, o = {}) { g.kind = 'story'; g.track = null; const w = newStory(seed(), saved, { lives: g.lives, ...o }); enterPlay(w); g.hint = saved ? 0 : 16; if (g.seats.length < 2) cam.dist = 19; for (const e of w.events) onEvent(e); w.events.length = 0; }
+  function toStory(saved = null, o = {}) { g.kind = 'story'; g.track = null; g.pin = undefined; const w = newStory(seed(), saved, { lives: g.lives, ...o }); enterPlay(w); g.hint = saved ? 0 : 16; if (g.seats.length < 2) cam.dist = 19; for (const e of w.events) onEvent(e); w.events.length = 0; }
   function keep() { if (inStory() && !guest && (g.mode === 'play' || g.mode === 'pause' || g.mode === 'book')) { const s = saveOf(g.world); store.set('story', s); g.saved = readSave(s); } }
   const toast = (text, c, sub = '') => { g.toasts.push({ text, c, sub, t: 0 }); if (g.toasts.length > 4) g.toasts.shift(); };
   /** События истории: вывески, подсказки, свет. */
@@ -217,7 +217,7 @@ function start() {
       } else if (from === net.host) {
         if (d.k === 'l') { g.room.picks = { ...d.picks }; g.room.busy = d.busy; g.kind = d.kind; if (g.room.rejoin && !d.busy && g.mode !== 'select') { guest = null; toSelect(); } if (g.mode === 'select' && !may(g.pick)) { g.pick = [0, 1, 2, 3].find(may); tellPick(); } }
         if (d.k === 'go' || d.k === 's') heard = performance.now();
-        if (d.k === 'go' && d.w.ents.some((e) => e.player === g.me)) { g.room.rejoin = false; guest = createGuest(g.me); g.kind = d.kind; g.mine = [g.me]; if (d.kind === 'story') Object.assign(d.w, { ghost: true, crumbs: [], live: {}, later: [], events: [] }); enterPlay(d.w); }
+        if (d.k === 'go' && d.w.ents.some((e) => e.player === g.me)) { g.room.rejoin = false; guest = createGuest(g.me); g.pin = undefined; g.kind = d.kind; g.mine = [g.me]; if (d.kind === 'story') Object.assign(d.w, { ghost: true, crumbs: [], live: {}, later: [], events: [] }); enterPlay(d.w); }
         if (d.k === 's' && guest && live()) for (const e of guest.apply(g.world, d)) onEvent(e);
         if (d.k === 'back' && g.mode !== 'select') { guest = null; g.room.busy = false; toSelect(); }
       }
@@ -482,8 +482,14 @@ function start() {
     const key = tapped && g.rows.includes(tapped) ? tapped : has(...OK) ? g.rows[g.cur] : null; if (key) { ui.add(key); play({ type: 'pick' }); } return key;
   }
   /** Забыть нажатия, сделанные в паузе и журнале: иначе кнопка, которой их закрыли, сработает в бою. */
+  /** Вид курсора: сами рисунки — в style.css. Меняем, только когда он стал другим. */
+  let cursor = '';
+  function pointer() {
+    const m = input.mouse, live = g.mode === 'play' && !g.world.over && g.world.phase === 'fight', to = live && (m.swing || m.mid) ? 'turn' : g.taps.some((z) => m.x >= z.x && m.x < z.x + z.w && m.y >= z.y && m.y < z.y + z.h) ? 'gold' : live ? 'aim' : 'blade';
+    if (to !== cursor) canvas.dataset.cursor = cursor = to;
+  }
   const drop = () => { input.takeOnce(); for (const p of input.pads.values()) p.once.clear(); };
-  function openBook() { g.mode = 'book'; g.scroll = 0; g.cur = 0; drop(); play({ type: 'page' }); }
+  function openBook() { g.mode = 'book'; g.scroll = 0; g.cur = 0; g.task = null; g.seek = true; drop(); play({ type: 'page' }); }
   function couchKeys(ui) {   // общий стол: у каждого устройства свои нажатия
     const tale = g.kind === 'story', each = [['kb', ui], ...[...input.pads].map(([i, p]) => [i, p.ui])];
     for (const [dev, u] of each) {
@@ -502,7 +508,7 @@ function start() {
     if (g.mode === 'online') { if (has('Escape', 'Pad1')) toMenu('friends'); return; }
     if (g.mode === 'couch') { couchKeys(ui); return; }
     if (g.mode === 'menu') { menuPages(ui, has, tapped); return; }
-    if (g.mode === 'book') { for (const s of g.seats) { const p = input.pads.get(s.dev); if (p) { for (const k of p.ui) ui.add(k); p.ui.clear(); } } if (bookKeys(g, has, tapped)) { g.mode = 'play'; drop(); } return; }
+    if (g.mode === 'book') { for (const s of g.seats) { const p = input.pads.get(s.dev); if (p) { for (const k of p.ui) ui.add(k); p.ui.clear(); } } const did = bookKeys(g, has, tapped); if (did === true) { g.mode = 'play'; drop(); } else if (did) { play({ type: 'pick' }); if (did === 'pin') keep(); } return; }
     if (g.mode === 'select') {
       const was = g.pick;
       if (has('KeyA', 'ArrowLeft', 'Pad14')) g.pick = (g.pick + 3) % 4;
@@ -530,11 +536,11 @@ function start() {
       drop(); clear(); return;
     }
     if (w.mode === 'story' && w.phase === 'story') {
-      const l = wordOf(w.scene, w.line), at = `${w.scene}|${w.line}`; if (g.asked !== at) { const was = /^(?:note|take|took):[a-z]+(\d)/.exec(g.asked || ''); g.asked = at; g.ask = l && l.board && was ? +was[1] : 0; }   // вернулась к доске — на тот же листок
+      const l = wordOf(w.scene, w.line), at = `${w.scene}|${w.line}`; if (g.asked !== at) { const was = /^(?:note|take|took):[a-z]+(\d)/.exec(g.asked || ''); const stay = l && l.fire && /^fire:/.test(g.asked || ''); g.asked = at; g.ask = stay ? Math.min(g.ask, l.ask.length - 1) : l && l.board && was ? +was[1] : 0; }   // вернулась к доске — на тот же листок
       for (const i of g.mine) {
         const u = mineUi(i), h = (...k) => k.some((x) => u.has(x)), n = l && l.ask ? l.ask.length : 0, cols = l && l.board ? g.cols || 1 : 1;
         if (n && l.board) { const to = (d) => { const k = clamp(g.ask + d, 0, n - 1); if (k !== g.ask) { g.ask = k; play({ type: 'pick' }); } }; if (h('KeyA', 'ArrowLeft', 'Pad14')) to(-1); if (h('KeyD', 'ArrowRight', 'Pad15')) to(1); if (h('KeyW', 'ArrowUp', 'Pad12')) to(-cols); if (h('KeyS', 'ArrowDown', 'Pad13')) to(cols); if (h('Escape', 'Pad1')) g.flags[i].pick = n; for (let k = 0; k < n; k++) if (h('Digit' + (k + 1), 'Ask' + k)) g.flags[i].pick = k + 1; if (h(...OK, 'KeyE')) g.flags[i].pick = g.ask + 1; }
-        else if (n) { if (h('KeyW', 'ArrowUp', 'Pad12')) { g.ask = (g.ask + n - 1) % n; play({ type: 'pick' }); } if (h('KeyS', 'ArrowDown', 'Pad13')) { g.ask = (g.ask + 1) % n; play({ type: 'pick' }); } for (let k = 0; k < n; k++) if (h('Digit' + (k + 1), 'Ask' + k)) g.flags[i].pick = k + 1; if (h(...OK, 'KeyE')) g.flags[i].pick = g.ask + 1; } else if (h('Escape', 'Pad1')) g.flags[i].skip = true; else if (h(...OK, 'KeyE', 'KeyF', 'KeyJ', 'Click')) g.flags[i].next = true;
+        else if (n) { if (l.fire && h('Escape', 'Pad1')) g.flags[i].pick = 1; if (h('KeyW', 'ArrowUp', 'Pad12')) { g.ask = (g.ask + n - 1) % n; play({ type: 'pick' }); } if (h('KeyS', 'ArrowDown', 'Pad13')) { g.ask = (g.ask + 1) % n; play({ type: 'pick' }); } for (let k = 0; k < n; k++) if (h('Digit' + (k + 1), 'Ask' + k)) g.flags[i].pick = k + 1; if (h(...OK, 'KeyE')) g.flags[i].pick = g.ask + 1; } else if (h('Escape', 'Pad1')) g.flags[i].skip = true; else if (h(...OK, 'KeyE', 'KeyF', 'KeyJ', 'Click')) g.flags[i].next = true;
       }
       clear(); return;
     }
@@ -707,7 +713,7 @@ function start() {
     g.signT -= run; g.hint -= run; flash[3] *= Math.exp(-7 * dt);
 
     const hero = own, solid = g.mode === 'select' || (show && show.cam) || (cam.pair > 0.4 && !cam.shut), fl = 0.92 + 0.08 * Math.sin(g.time * 9) * Math.sin(g.time * 5.3);
-    g.view = [cam.x, cam.z, cam.yaw]; drawHud(R, g);
+    g.view = [cam.x, cam.z, cam.yaw]; drawHud(R, g); pointer();
     const P0 = built.P, W0 = g.world, lights = glows.slice(-2).map((q) => { const k = 3 * (1 - q.age / q.life); return [q.x, 1.6, q.z, q.c[0] * k, q.c[1] * k, q.c[2] * k]; });
     for (const s of g.world.shots) if (s.kind === 'fire' || s.kind === 'thunder' || s.kind === 'blast') { const c = (SHINE[s.kind] || SHINE.fire)[0]; lights.push([lerp(s.px, s.x, a), 1.1, lerp(s.pz, s.z, a), c[0] * 1.6, c[1] * 1.6, c[2] * 1.6]); }
     for (const q of glows) flare(q.x, 1.2, q.z, 2.6, q.c, 0.7 * (1 - q.age / q.life)); for (const l of built.lights) if (Math.hypot(l[0] - cam.x, l[2] - cam.z) < 26) { const s = Math.hypot(l[3], l[4], l[5]); if (s > 0.5) flare(l[0], l[1], l[2], 1 + s * 0.55, [l[3] / s, l[4] / s, l[5] / s], 0.5 * fl); }

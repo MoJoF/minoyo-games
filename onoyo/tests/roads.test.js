@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { step, STEP, RICE, isPlayer, alive } from '../js/sim.js';
 import { newStory, saveOf, readSave, tale, leadOf, seen, taskOf } from '../js/story.js';
 import { PLACES, placeRoom } from '../js/places.js';
-import { QUESTS, TALKS } from '../js/tale.js';
+import { QUESTS, TALKS, wordOf } from '../js/tale.js';
 import { TEXT } from '../js/text.js';
 import { homeAt } from '../js/homes.js';
 import { solidOf } from '../js/scenery.js';
@@ -12,6 +12,8 @@ import { BOONS } from '../js/boons.js';
 import { createHost, createGuest } from '../js/coop.js';
 import { CART, GOALS, NOTICE, POOL, REGION, SOUP, SPOTS, eventAt } from '../js/spots.js';
 import { ROAD, asksOf, pinsOf, unread } from '../js/road.js';
+import { AIM, WHERE, aimsOf, pin, pinned, whereOf } from '../js/where.js';
+import { bookKeys, drawBook } from '../js/journal.js';
 import { idle, put, act, read, run, beat, go, flood } from './walk.js';
 
 /** Яоми в месте place; врагов нет, встреч ещё не было. */
@@ -139,4 +141,72 @@ test('Госпожа Облако доходит до костра сама и �
 test('никто из жителей не стоит в стене', () => {
   for (const id in PLACES) { const sol = PLACES[id].props.filter(([k]) => k !== 'tub').flatMap((p) => solidOf(p).map((c) => [p[0], c]));   // в бочке с водой сидеть можно
     for (const f of PLACES[id].folk) for (const [x, z] of f.walk || [[f.x, f.z]]) for (const [k, c] of sol) assert.ok(c.r ? Math.hypot(c.x - x, c.z - z) > c.r : Math.abs(c.x - x) > c.hx || Math.abs(c.z - z) > c.hz, `${id}: ${f.id} стоит внутри «${k}»`); }
+});
+
+/** Отряд у горящего фонаря деревни: мысли о месте уже сказаны, дальше — только меню. */
+function camped(more = {}) {
+  const heard = Object.fromEntries(Object.keys(TALKS).filter((id) => /^rest_[a-z]+_/.test(id)).map((id) => [id, 1])), w = there('village', { party: ['yaomi', 'luna', 'reya', 'aurora'], lit: { village: 1 }, heard, ...more }); run(w, 0.3); return w;
+}
+const at = (w, k) => [w.ents.filter((e) => e.kind === k).length, w.folk.filter((o) => o.who === 'rest_' + k).length], pick = (w, re) => { const l = wordOf(w.scene, w.line), n = l.ask.findIndex(([t]) => re.test(t)); assert.ok(n >= 0, `${w.scene}: есть ответ ${re}`); run(w, 0.4); run(w, STEP, { pick: n + 1 }); }, open = (w) => { put(w, PLACES.village.lantern[0] + 1.5, PLACES.village.lantern[1] + 1.5); run(w, 0.1); assert.equal(leadOf(w).hint.label, TEXT.near.fire); run(w, STEP, { use: true }); };
+test('фонарь: E открывает меню привала — кого-то оставить, кого-то позвать', () => {
+  const w = camped(), F = TEXT.fire; leadOf(w).hp = 1; open(w); assert.equal(w.scene, 'fire:www'); assert.ok(leadOf(w).hp > 1, 'отдых как раньше'); assert.equal(wordOf(w.scene, 0).ask[0][0], F.go, 'первая строка — в путь');
+  pick(w, /^Луна: пусть/); assert.equal(w.scene, 'fire:sww', 'меню осталось открытым'); assert.deepEqual(w.tale.stay, ['luna']); assert.deepEqual(at(w, 'luna'), [0, 1]);
+  pick(w, /^Рэя: пусть/); assert.equal(w.scene, 'fire:ssw'); pick(w, /^Луна: идём/); assert.equal(w.scene, 'fire:wsw'); assert.deepEqual(at(w, 'luna'), [1, 0]); assert.deepEqual(at(w, 'reya'), [0, 1]);
+  pick(w, new RegExp(F.go)); assert.equal(w.phase, 'fight'); run(w, 8); const o = w.folk.find((q) => q.who === 'rest_reya'); assert.ok(o && Math.hypot(o.x - PLACES.village.lantern[0], o.z - PLACES.village.lantern[1]) < 6, 'сидит у огня');
+  assert.deepEqual(w.ents.filter((e) => e.friend).map((e) => e.kind).sort(), ['aurora', 'luna']);
+  const again = newStory(5, readSave(saveOf(w))); run(again, 0.3); assert.deepEqual(again.tale.stay, ['reya']); assert.deepEqual(at(again, 'reya'), [0, 1]);
+  open(w); pick(w, new RegExp(F.leaveAll)); assert.equal(w.scene, 'fire:sss'); assert.equal(wordOf(w.scene, 0).text, F.alone); assert.equal(w.ents.filter((e) => e.friend).length, 0); pick(w, new RegExp(F.callAll)); assert.equal(w.scene, 'fire:www'); for (const k of ['luna', 'reya', 'aurora']) assert.deepEqual(at(w, k), [1, 0], k);
+});
+
+test('фонарь: оставили ту, кем играют, — управление у Яоми; одна — просто отдых; чужую героиню не оставить', () => {
+  const w = camped(); for (let i = 0; i < 4 && leadOf(w).kind !== 'reya'; i++) { run(w, STEP, { swap: true }); run(w, 1.5); } assert.equal(leadOf(w).kind, 'reya'); open(w); assert.equal(w.scene, 'fire:www'); pick(w, /^Рэя: пусть/); assert.equal(leadOf(w).kind, 'yaomi'); assert.deepEqual(at(w, 'reya'), [0, 1]); assert.equal(w.scene, 'fire:wsw');
+  const solo = there('village', { lit: { village: 1 } }); put(solo, PLACES.village.lantern[0] + 1.5, PLACES.village.lantern[1] + 1.5); run(solo, 0.1); assert.equal(leadOf(solo).hint.label, TEXT.near.rest); run(solo, STEP, { use: true }); assert.equal(solo.phase, 'fight');
+  const duo = camped({}); const l = duo.ents.find((e) => e.kind === 'luna'); l.friend = false; run(duo, 0.1); open(duo); assert.equal(duo.scene, 'fire:-ww', 'Луной играет человек');
+});
+
+test('фонарь: сначала мысль подруги о месте, потом меню; все разговоры меню настоящие', () => {
+  const w = camped({ heard: {} }); open(w); run(w, 0.7); assert.match(w.scene, /^rest_[a-z]+_village$/); for (let i = 0; i < 40 && !/^fire:/.test(w.scene || ''); i++) { run(w, 0.4); run(w, STEP, { next: true }); } assert.equal(w.scene, 'fire:www');
+  const menus = Object.keys(TALKS).filter((id) => id.startsWith('fire:')); assert.equal(menus.length, 26); for (const id of menus) for (const [t, to] of TALKS[id][0].ask) { assert.ok(t.length <= 40, t); assert.ok(to === null || TALKS[to], to); }
+});
+
+test('фонарь по сети: гость видит меню, и та, за кого он играет, в нём не числится', () => {
+  const w = camped({}), host = createHost(), guest = createGuest(1), l = w.ents.find((e) => e.kind === 'reya'), my = (inp) => [0, { ...idle, ...inp }]; l.friend = false; const copy = JSON.parse(JSON.stringify(w)); copy.ghost = true; copy.events = [];
+  const net = (inp) => { host.step(w, my(inp)); const m = host.snap(w, my(inp)); if (m) guest.apply(copy, JSON.parse(JSON.stringify(m))); copy.ghost = true; };
+  put(w, PLACES.village.lantern[0] + 1.5, PLACES.village.lantern[1] + 1.5); for (let i = 0; i < 10; i++) net({}); net({ use: true }); for (let i = 0; i < 30; i++) net({}); assert.equal(w.scene, 'fire:w-w'); assert.equal(copy.scene, 'fire:w-w'); assert.ok(wordOf(copy.scene, copy.line).ask.length === 4);
+  net({ pick: 2 }); for (let i = 0; i < 30; i++) net({}); assert.equal(copy.scene, 'fire:s-w'); assert.deepEqual(copy.tale.stay, ['luna']); assert.ok(copy.folk.some((o) => o.who === 'rest_luna')); assert.ok(!copy.ents.some((e) => e.kind === 'luna'));
+});
+
+test('метка задания: у каждого шага есть цель, и она стоит там, где его делают', () => {
+  for (const id in QUESTS) {
+    assert.equal(AIM[id]?.length, QUESTS[id].steps.length, `${id}: цели всех шагов`);
+    AIM[id].forEach((line, i) => { const words = line.split(' ').filter(Boolean), at = WHERE[id][i], places = typeof at === 'string' ? [at] : Object.keys(at), used = new Set(); if (!words.length || line.includes('=')) return;
+      for (const place of places) { const P = PLACES[place], ids = [...P.folk, ...P.marks, { id: 'miyu' }, { id: 'pup' }].map((o) => o.id), mine = words.filter((word) => { const [k] = word.split('?'); return k === '*' || k.includes(',') || (k[0] === '@' ? !!P.camps?.[k.slice(1)] : ids.includes(k)); }); assert.ok(mine.length, `${id} ${i}: в ${place} некуда вести`); mine.forEach((word) => used.add(word)); }
+      assert.deepEqual(words.filter((word) => !used.has(word)), [], `${id} ${i}: лишние имена`); });
+  }
+});
+
+test('метка задания: из любого места ведёт к выходу, а выходы — до цели', () => {
+  const ends = { n: (P, e) => [e.at, -P.half[1]], s: (P, e) => [e.at, P.half[1]], w: (P, e) => [-P.half[0], e.at], e: (P, e) => [P.half[0], e.at] };
+  for (const [from, id, to] of [['theatre', 'steel', 'village'], ['snow', 'fox', 'village'], ['mill', 'crane', 'plain'], ['springs', 'letter', 'village'], ['salt', 'noon', 'quay'], ['tea', 'lastlight', 'cape']]) {
+    let place = from, n = 0; for (; place !== to && n < 9; n++) { const w = there(place, { q: { [id]: id === 'noon' ? 2 : id === 'steel' ? 1 : 0 }, f: { part2: 1, tomoe: 'alive' } }), P = PLACES[place], aims = aimsOf(w, id); assert.equal(aims.length, 1, `${id} из ${place}`); const [x, z] = aims[0], E = P.exits.find((e) => Math.hypot(ends[e.side](P, e)[0] - x, ends[e.side](P, e)[1] - z) < 1); assert.ok(E, `${id}: в ${place} метка у выхода`); place = E.to; }
+    assert.equal(place, to, `${id}: дошли за ${n}`);
+  }
+  const sea = there('harbor', { q: { noon: 1, sleepers: 0 } }); run(sea, 0.1); assert.deepEqual(aimsOf(sea, 'sleepers')[0], [6.8, 23], 'на остров — к лодке Сигурэ');
+});
+
+test('дневник: задание выбирают клавишами или касанием, выбор живёт в сохранении и кончается вместе с заданием', () => {
+  const w = there('village', { q: { lamp: -1, bolts: 0, steel: 0, straw: 0, letter: 0 }, items: { letter: 1 } }), g = { tab: 0, scroll: 0, scrollMax: 0, world: w, seats: [], touch: false, taps: [], task: null, seek: true }, rows = [];
+  const draw = (H = 60) => { g.taps = []; rows.length = 0; drawBook({ ui: { text: (x, y, s) => rows.push(s) }, g, W: 100, H, ux: 10, uy: 20, box() {} }); }, press = (...k) => { const r = bookKeys(g, (...q) => q.some((x) => k.includes(x)), null); draw(); return r; }, on = () => rows.filter((s) => s.includes('(!)'));
+  draw(); assert.deepEqual(g.tasks.length, 4); assert.equal(on().length, 0, 'пока ни за чем не следим'); assert.equal(pinned(g, w), '');
+  assert.equal(press('KeyS'), 'move'); assert.equal(press('ArrowDown'), 'move'); assert.equal(g.task, g.tasks[2]); assert.equal(press('Enter'), 'pin'); assert.equal(w.tale.pin, g.tasks[2]); assert.equal(on().length, 1); assert.ok(on()[0].includes(QUESTS[g.tasks[2]].name));
+  assert.equal(press('KeyE'), 'pin'); assert.equal(w.tale.pin, '', 'второй раз — перестать'); press('KeyW'); press('Pad0'); assert.equal(w.tale.pin, g.tasks[1]);
+  g.touch = true; draw(); const zone = g.taps.find((t) => t.key === 'Pin:letter'); assert.ok(zone && zone.h >= 40, 'касанием — по всему заданию'); assert.equal(bookKeys(g, () => false, 'Pin:letter'), 'pin'); assert.equal(w.tale.pin, 'letter');
+  const again = newStory(5, readSave(saveOf(w))); assert.equal(pinned({}, again), 'letter'); run(w, 0.1); act(w, 'fuyu'); assert.equal(w.tale.q.letter, -1); assert.equal(w.tale.pin, '', 'сделано — следить больше не за чем');
+  g.touch = false; g.task = g.tasks[0]; for (let i = 0; i < 2; i++) { bookKeys(g, (...q) => q.includes('KeyS'), null); draw(16); assert.ok(rows.some((s) => s.startsWith('>> ')), 'выбранное не уходит за край'); }
+  assert.equal(bookKeys(g, (...q) => q.includes('Escape'), null), true);
+});
+
+test('метка по сети: гость видит выбор хозяина, пока не выберет своё', () => {
+  const w = there('village', { q: { steel: 0, straw: 0 } }), ghost = { tale: JSON.parse(saveOf(w)), ghost: true }, g = {}; pin({}, w, 'steel'); ghost.tale.pin = w.tale.pin; assert.equal(pinned(g, ghost), 'steel');
+  pin(g, ghost, 'straw'); assert.equal(pinned(g, ghost), 'straw'); assert.equal(ghost.tale.pin, 'steel', 'выбор хозяина не тронут'); pin(g, ghost, 'straw'); assert.equal(pinned(g, ghost), '');
 });

@@ -8,7 +8,7 @@ import { TEXT } from './text.js';
 import { deviceOf, devices, button } from './hints.js';
 import { clamp } from './math.js';
 
-export const INK = [232, 222, 206], DIM = [162, 155, 160], RED = [240, 70, 84], GOLD = [250, 200, 96], BLUE = [130, 205, 255], PINK = [255, 150, 190];
+export const INK = [232, 222, 206], DIM = [162, 155, 160], RED = [240, 70, 84], GOLD = [250, 200, 96], BLUE = [130, 205, 255], PINK = [255, 150, 190], TRACK = [255, 120, 175];   // TRACK — всё, что касается задания, за которым следит игрок
 export const SEAT = [[255, 120, 140], [130, 205, 255], [150, 235, 140], [250, 200, 96]];   // цвета игроков
 /** Разбивка на строки не длиннее n. */
 export function wrap(s, n) { const out = ['']; for (const w of s.split(' ')) { const l = out[out.length - 1]; if (l && l.length + w.length + 1 > n) out.push(w); else out[out.length - 1] = l ? l + ' ' + w : w; } return out; }
@@ -123,7 +123,7 @@ export function drawWords(C) {
   const sheet = l.page || l.note, bw = Math.min(W - 2, sheet ? 56 : 76), x = Math.floor((W - bw) / 2), rows = wrap(l.text, bw - 6), ask = (l.ask || []).map(([t]) => wrap(t, bw - 10)), gap = g.touch && H > 30 ? 1 : 0, n2 = ask.reduce((s, a) => s + a.length + gap, 0), bh = Math.max(2, rows.length) + 4 + (n2 ? n2 + 1 : 0), y = sheet ? Math.floor((H - bh) / 2) : H - bh - (H > 30 ? 2 : 0);
   const hero = l.who === 'hero', who = l.note || (hero ? HEROES.yaomi.name : l.who), own = Object.values(HEROES).find((h) => h.name === who), c = own ? own.color : sheet ? GOLD : PINK; box(x, y, bw, bh, 0.92); if (who) ui.text(x + 3, y, ` ${who.toUpperCase()} `, c);
   if (l.note) { const s = `— ${l.who}`; ui.text(x + bw - 4 - s.length, y + 2 + rows.length, s, DIM); } if (l.purse) { const s = ` ${TEXT.trade.purse(w.tale.items.mon || 0)} `; ui.text(x + bw - 3 - s.length, y, s, GOLD); }
-  let n = Math.floor(w.phaseT * 70); rows.forEach((s, i) => { ui.text(x + 3, y + 2 + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; });
+  let n = l.fire ? 999 : Math.floor(w.phaseT * 70); rows.forEach((s, i) => { ui.text(x + 3, y + 2 + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; });
   let yy = y + 3 + Math.max(2, rows.length); ask.forEach((a, k) => { const on = g.ask === k && !g.touch; a.forEach((s, j) => ui.text(x + 5, yy + j, (j ? '   ' : on ? '>> ' : `${k + 1}. `) + s, on ? GOLD : INK)); g.taps.push({ x: x * ux, y: (yy - gap / 2) * uy, w: bw * ux, h: (a.length + gap) * uy, key: 'Ask' + k }); yy += a.length + gap; });
   const t = TEXT.words[n2 ? 'ask' : 'next'][devices(g)]; ui.text(x + bw - 4 - t.length, y + bh - 1, ` ${t} `, DIM);
   if (g.touch && !n2) { ui.text(x + bw - 16, y - 2, TEXT.words.skip, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * ux, y: (y - 3) * uy, w: 18 * ux, h: 3 * uy, key: 'Escape' }); }

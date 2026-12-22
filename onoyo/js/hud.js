@@ -7,13 +7,13 @@ import { FOES, ACTS } from './foes.js';
 import { BOONS } from './boons.js';
 import { LAST, placeOf } from './run.js';
 import { TEXT } from './text.js';
-import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock, drawList, drawCouch, drawRoom, drawBoons, drawStory, drawWords, drawEnd, menuPage, lives } from './menu.js';
+import { INK, DIM, RED, GOLD, BLUE, PINK, TRACK, SEAT, wrap, clock, drawList, drawCouch, drawRoom, drawBoons, drawStory, drawWords, drawEnd, menuPage, lives } from './menu.js';
 import { PLACES } from './places.js';
 import { QUESTS } from './tale.js';
 import { RICE } from './sim.js';
 import { tale, bearer, taskOf, mainOf, talkOf, pal, galeOf, covered, inGale, onFloor, shaded, seen, shown } from './story.js';
 import { drawBook, drawMini } from './journal.js';
-import { whereOf } from './where.js';
+import { aimsOf, pinned, whereOf } from './where.js';
 import { homeAt } from './homes.js';
 import { roomOf } from './level.js';
 import { BAGS, pinsOf, unread, warmth } from './road.js';
@@ -80,11 +80,19 @@ export function drawHud(R, g) {
   if (tour && !chat && g.mode === 'play') world();
   /** Строка над героиней; если там её имя — ещё выше. */
   function above(e, s, c) { const p = at([e.rx, 2.5, e.rz]), q = named(e) && at([e.rx, 2.2, e.rz]); if (!p) return; const x = clamp(p[0] - s.length / 2, 1, W - s.length - 1); let y = Math.round(q ? Math.min(p[1], q[1] - 1) : p[1]); while (signs.some(([a, b, n]) => b === y && a < x + s.length && x < a + n)) y--; signs.push([x, y, s.length]); ui.text(x, y, s, c, BACK); }
+  /** Метка выбранного задания: над целью — сколько до неё метров; ближайшая видна и за краем экрана — на краю, стрелкой в её сторону. */
+  function aim([x, z, d], i) {
+    if (d < 2.6) return; const p = at([x, 3, z]), lo = Y0 + 8, hi = Math.max(lo + 2, Math.min(H - 14, T ? Math.floor(H * 0.5) : H)), far = HUD.metres(Math.round(d));
+    if (p && p[0] > 3 && p[0] < W - 4 && p[1] > lo && p[1] < H - 4) { const s = i ? ' ! ' : ` ! ${far} `; ui.text(Math.round(clamp(p[0] - 1.5, 1, W - s.length - 1)), Math.round(p[1]), s, TRACK, BACK); return; }
+    if (i) return; const yaw = g.view[2], dx = x - h.x, dz = z - h.z, right = dx * Math.cos(yaw) - dz * Math.sin(yaw), ahead = -dx * Math.sin(yaw) - dz * Math.cos(yaw), u = right / ux, v = ahead / uy, rx = T && !narrow ? W * 0.22 : W / 2 - 2, ry = (hi - lo) / 2, k = Math.max(Math.abs(u) / rx, Math.abs(v) / ry);   // вправо и вперёд от камеры, в знаках
+    const s = Math.abs(ahead) > Math.abs(right) ? ` ${ahead > 0 ? '^' : 'v'} ! ${far} ` : right > 0 ? ` ! ${far} > ` : ` < ! ${far} `; ui.text(Math.round(clamp(W / 2 + u / k - s.length / 2, 1, W - s.length - 1)), Math.round((lo + hi) / 2 - v / k), s, TRACK, BACK);
+  }
   /** Подсказки мира: у кого есть новое слово и что можно сделать рядом. */
   function world() {
-    const S = tale(w), room = roomOf(w.room), mine = homeAt(room, h.x, h.z), pins = pinsOf(w).filter((q) => q[2] !== '+');
+    const S = tale(w), room = roomOf(w.room), mine = homeAt(room, h.x, h.z), follow = !w.arena && pinned(g, w), aims = follow ? aimsOf(w, follow).map(([x, z]) => [x, z, Math.hypot(x - h.x, z - h.z)]).sort((a, b) => a[2] - b[2]) : [], near = (x, z, r) => aims.some(([a, b]) => Math.hypot(a - x, b - z) < r), pins = pinsOf(w).filter((q) => q[2] !== '+' && !(q[2] === '!' && near(q[0], q[1], 3)));
+    aims.forEach(aim);
     for (const o of w.folk) {   // в закрытом доме жителя не видно: звёздочка ждёт над дверью
-      if (w.tale.heard[talkOf(w, o)] || (w.cart && o.who === 'tobei') || Math.hypot(o.x - h.x, o.z - h.z) > 16 || pins.some(([x, z]) => Math.hypot(o.x - x, o.z - z) < 1.5)) continue; const H = homeAt(room, o.x, o.z), p = at(H && H !== mine ? [H.gate[0], 3.1, H.gate[1]] : [o.rx, o.critter ? 1.3 : 2.35, o.rz]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.8);
+      if (w.tale.heard[talkOf(w, o)] || (w.cart && o.who === 'tobei') || Math.hypot(o.x - h.x, o.z - h.z) > 16 || near(o.x, o.z, 1.5) || pins.some(([x, z]) => Math.hypot(o.x - x, o.z - z) < 1.5)) continue; const H = homeAt(room, o.x, o.z), p = at(H && H !== mine ? [H.gate[0], 3.1, H.gate[1]] : [o.rx, o.critter ? 1.3 : 2.35, o.rz]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.8);
     }
     for (const [x, z, s] of pins) { const d = Math.hypot(x - h.x, z - h.z), p = d < 26 && d > 2.6 && at([x, 3, z]); if (p) ui.text(p[0] - 1, p[1], ` ${s} `, s === '!' ? GOLD : BLUE, BACK); }
     const N = NOTICE[w.tale.place]; if (N && unread(w.tale, w.tale.place)) { const d = Math.hypot(N[0] - h.x, N[1] - h.z), p = d < 26 && d > 2.6 && at([N[0], 3.3, N[1]]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.8); }
@@ -117,7 +125,7 @@ export function drawHud(R, g) {
   function line(e, X, Y) { const s = HEROES[e.kind].name.padEnd(7), l = lives(e, 20, 3); ui.text(X, Y, s, HEROES[e.kind].color, BACK); ui.text(X + 7, Y, e.hp > 0 ? l : HUD.down.padEnd(l.length), RED, BACK); ui.text(X + 7 + l.length, Y, ` ${bar(e.ult / 100, 5)} `, GOLD, BACK); }
   /** Место, главное дело и новости пути. */
   function route(X, Y, edge, low, wideTo) {
-    const S = tale(w), P = PLACES[w.tale.place], id = g.track && S.q(g.track) >= 0 ? g.track : mainOf(S) || Object.keys(QUESTS).find((q) => S.q(q) >= 0), room = narrow ? W - 4 : Math.min(38, Math.floor(W * 0.36)), task = id && !w.arena ? wrap(taskOf(S, id), room).slice(0, 3) : [], at = task.length ? whereOf(S, id)[0] : null, far = at && !at.here ? wrap(HUD.where(at.name, TEXT.journal.ways[at.way]), room) : [], out = [[P.name, S.lit(w.tale.place) ? GOLD : INK], ...task.map((s) => [s, DIM]), ...far.map((s) => [s, [170, 150, 118]])];
+    const S = tale(w), P = PLACES[w.tale.place], follow = pinned(g, w), id = follow || (g.track && S.q(g.track) >= 0) ? follow || g.track : mainOf(S) || Object.keys(QUESTS).find((q) => S.q(q) >= 0), room = narrow ? W - 4 : Math.min(38, Math.floor(W * 0.36)), task = id && !w.arena ? wrap(taskOf(S, id), room).slice(0, 3) : [], at = task.length ? whereOf(S, id)[0] : null, far = at && !at.here ? wrap(HUD.where(at.name, TEXT.journal.ways[at.way]), room) : [], out = [[P.name, S.lit(w.tale.place) ? GOLD : INK], ...(follow && task.length ? [[`! ${QUESTS[id].name}`, TRACK]] : []), ...task.map((s) => [s, DIM]), ...far.map((s) => [s, [170, 150, 118]])];
     if (g.room) out.push([g.solo ? TEXT.net.solo : TEXT.net.ping(g.room.code, g.ping()), DIM]); if (g.showFps) out.push([HUD.fps(g.fps), DIM]);
     const wide = Math.max(...out.map(([s]) => s.length)); if (wideTo > edge - wide - 2) Y = low;   // за общим столом полосы занимают весь верх
     out.forEach(([s, c], i) => ui.text(narrow ? X : edge - wide - 1, (narrow ? low : Y) + i, ` ${narrow ? s.padEnd(wide) : s.padStart(wide)} `, c, BACK));
