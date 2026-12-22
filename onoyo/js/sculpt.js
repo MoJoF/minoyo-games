@@ -3,13 +3,30 @@
 import { add, sub, mul, cross, norm, mix3, dot, lerp, clamp, smooth, TAU } from './math.js';
 
 export const VERT = 14;
-export const CLOTH = 0, SKIN = 1, HAIR = 2, FACE = 3, METAL = 4;
+export const CLOTH = 0, SKIN = 1, HAIR = 2, FACE = 3, METAL = 4, FINE = 5;   // FINE — тонкие пряди без обводки
+const PX = 460;   // точек узора на метр
+class Atlas {
+  constructor() { this.w = 2048; this.h = 2048; this.d = new Uint8Array(this.w * this.h * 4); this.x = this.y = this.row = 0; }
+  put(w, h, at) {
+    const G = 4, W = w + G * 2, H = h + G * 2; if (this.x + W > this.w) { this.x = 0; this.y += this.row; this.row = 0; } if (this.y + H > this.h) return null;
+    const X = this.x + G, Y = this.y + G; this.x += W; this.row = Math.max(this.row, H);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const c = at(i / (w - 1), j / (h - 1)), o = ((Y + j) * this.w + X + i) * 4; for (let k = 0; k < 3; k++) this.d[o + k] = clamp(c[k], 0, 1) * 255; this.d[o + 3] = 255; }
+    for (let j = -G; j < h + G; j++) for (let i = -G; i < w + G; i++) if (i < 0 || j < 0 || i >= w || j >= h) { const s = ((Y + clamp(j, 0, h - 1)) * this.w + X + clamp(i, 0, w - 1)) * 4, o = ((Y + j) * this.w + X + i) * 4; this.d.copyWithin(o, s, s + 4); }
+    return (u, v) => [(X + 0.5 + u * (w - 1)) / this.w, (Y + 0.5 + v * (h - 1)) / this.h];
+  }
+}
+/** Складки ткани: сходящие на нет штрихи тени и света вдоль куска. U, V — размеры куска в метрах. */
+function creases(seed, U, V) {
+  const n = Math.round(clamp(U * V * 90, 4, 34)), L = Array.from({ length: n }, (_, i) => ({ u: hash(seed + i * 3.1), v: hash(seed + i * 7.7), l: 0.05 + 0.13 * hash(seed + i * 1.9), a: (hash(seed + i * 5.3) - 0.5) * 1.1, w: 0.004 + 0.007 * hash(seed + i * 2.3) }));
+  return (u, v) => { let k = 1; for (const q of L) { let x = u - q.u; x = (x - Math.round(x)) * U; const y = (v - q.v) * V, s = Math.sin(q.a), c = Math.cos(q.a), t = (x * s + y * c) / q.l; if (t < -1 || t > 1) continue; const o = x * c - y * s + 0.012 * t * t, w = q.w * (1 - t * t); if (o > -w && o < w * 0.35) k = Math.min(k, 0.76); else if (o >= w * 0.35 && o < w * 0.9) k = Math.max(k, 1.09); } return k * (1 - 0.035 * (Math.sin(u * U * 2600) * Math.sin(v * V * 2600))); };
+}
 const cat = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 /** Точка на плавной кривой через pts; лишние координаты (радиусы) сглаживаются так же. */
 function curve(pts, t) {
   const n = pts.length - 1, x = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(x)), P = (k) => pts[clamp(k, 0, n)];
   return P(i).map((_, k) => cat(P(i - 1)[k], P(i)[k], P(i + 1)[k], P(i + 2)[k], x - i));
 }
+let ATLAS = null;   // ткани вблизи: узор и складки запекаются в общую картинку, а не в вершины
 let LOD = [1, 1];   // густота сетки: поперёк и вдоль
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
@@ -26,7 +43,14 @@ class Sculpt {
     }
     if (wrap) for (let j = 0; j <= nv; j++) { const a = j * W, s = add(n[a], n[a + nu]); n[a] = s; n[a + nu] = s; }
     let side = 0; if (center) q.forEach((x, i) => { side += dot(n[i], sub(x.p, center(Math.floor(i / W) / nv))); });
-    q.forEach((x, i) => { const m = mul(norm(n[i]), side < 0 ? -1 : 1), uv = x.uv || [0, 0]; this.v.push(x.p[0], x.p[1], x.p[2], m[0], m[1], m[2], x.c[0], x.c[1], x.c[2], x.e || 0, uv[0], uv[1], x.s || 0, kind); });
+    // узор — в картинку
+    let map = null;
+    if (ATLAS && kind === CLOTH && nu * nv >= 40) {
+      const len = (a, b) => Math.hypot(...sub(q[a].p, q[b].p)); let U = 0, V = 0;
+      for (let j = 0; j <= nv; j++) { let s = 0; for (let i = 0; i < nu; i++) s += len(j * W + i, j * W + i + 1); U = Math.max(U, s); } for (let j = 0; j < nv; j++) V += len(j * W + (nu >> 2), (j + 1) * W + (nu >> 2));
+      if (U * V > 0.006) { const big = V > 0.8 && U > 4, k = big ? 0.5 : 1, w = Math.round(clamp(U * PX * k, 24, 1000)), h = Math.round(clamp(V * PX * k, 24, 640)), fold = big ? () => 1 : creases(ATLAS.x + ATLAS.y * 0.37, U, V); map = ATLAS.put(w, h, (u, v) => mul(f(u, v).c, fold(u, v))); if (map) kind = CLOTH + 8; }
+    }
+    q.forEach((x, i) => { const m = mul(norm(n[i]), side < 0 ? -1 : 1), uv = map ? map(i % W / nu, Math.floor(i / W) / nv) : x.uv || [0, 0]; this.v.push(x.p[0], x.p[1], x.p[2], m[0], m[1], m[2], x.c[0], x.c[1], x.c[2], x.e || 0, uv[0], uv[1], x.s || 0, kind); });
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * W + i; this.i.push(base + a, base + a + 1, base + a + W + 1, base + a, base + a + W + 1, base + a + W); }
     return this;
   }
@@ -46,7 +70,7 @@ class Sculpt {
     return this.grid(n, m, (u, v) => { const a = u * TAU, b = v * Math.PI; return { p: [p[0] + Math.sin(b) * Math.sin(a) * R[0], p[1] + Math.cos(b) * R[1], p[2] + Math.sin(b) * Math.cos(a) * R[2]], c: col(u, v), e: em, s, uv: [u, v] }; }, { wrap: true, center: () => p, kind });
   }
   /** Прядь или лента: плоское сечение, к концу сходит на нет. */
-  strand(pts, w, c, { tip = c, thick = 0.4, out = null, sway = [0, 0], kind = HAIR, em = 0, seed = 0, blunt = 0.55, end = 0, n = 8, m = 10 } = {}) {
+  strand(pts, w, c, { tip = c, thick = 0.4, out = null, sway = [0, 0], kind = HAIR, em = 0, seed = 0, blunt = 0.55, end = 0, n = 10, m = 12 } = {}) {
     const mid = curve(pts, 0.4), o = out || norm([mid[0], 0, mid[2] || 0.01]);
     return this.grid(n, m, (u, v) => {
       const P = curve(pts, v), d = norm(sub(curve(pts, Math.min(1, v + 0.03)), curve(pts, Math.max(0, v - 0.03)))), S = norm(cross(d, o)), O = cross(S, d), a = u * TAU;
@@ -89,43 +113,60 @@ const bodyAt = (y) => { let i = 0; while (i < PROFILE.length - 2 && PROFILE[i + 
 /** Слой одежды по телу от y0 до y1, на расстоянии off. */
 const layer = (S, y0, y1, off, c, o = {}) => S.tube(Array.from({ length: 11 }, (_, i) => { const y = lerp(y0, y1, i / 10), b = bodyAt(y), g = typeof off === 'function' ? off(i / 10) : off; return [0, y, b[3], b[1] + g, b[2] + g]; }), c, { n: 36, m: 20, cap: false, ...o });
 
+// Профиль лица снизу от глаз: [доля пути к подбородку, полуширина, середина по глубине, полуглубина].
+// Скулы узкие, челюсть сходится мягкой линией к маленькому подбородку, низ уходит назад к шее.
+const JAW = [[0, 0.137, 0, 0.15], [0.2, 0.1345, 0.002, 0.148], [0.4, 0.124, 0.008, 0.142], [0.58, 0.104, 0.022, 0.127], [0.74, 0.08, 0.044, 0.102], [0.87, 0.057, 0.066, 0.075], [1, 0.04, 0.082, 0.052]];
+const jawAt = (t) => {
+  let i = 0; while (i < JAW.length - 2 && JAW[i + 1][0] < t) i++; const a = JAW[Math.max(0, i - 1)], b = JAW[i], c = JAW[i + 1], d = JAW[Math.min(JAW.length - 1, i + 2)], u = clamp((t - b[0]) / (c[0] - b[0]), 0, 1), w = c[0] - b[0];
+  return [1, 2, 3].map((k) => { const m = (c[k] - a[k]) / (c[0] - a[0] || 1) * w, n = (d[k] - b[k]) / (d[0] - b[0] || 1) * w, u2 = u * u, u3 = u2 * u; return b[k] * (2 * u3 - 3 * u2 + 1) + m * (u3 - 2 * u2 + u) + c[k] * (3 * u2 - 2 * u3) + n * (u3 - u2); });
+};
+const CHIN = 0.18;
 function faceMesh(S) {
-  const skin = [1, 1, 1];
-  S.grid(40, 30, (u, v) => {
-    const a = (u - 0.5) * TAU, b = v * Math.PI; let x = Math.sin(b) * Math.sin(a), y = Math.cos(b), z = Math.sin(b) * Math.cos(a);
-    const t = clamp((-0.08 - y) / 0.92, 0, 1), jaw = 1 - 0.36 * Math.pow(t, 2.3) - 0.1 * t; x *= 0.15 * jaw; const front = z > 0 ? 1 : 0.95;
-    y = y * (y < 0 ? 0.176 : 0.19); z = (z > 0 ? Math.pow(z, 0.86) : z) * 0.152 * front * (1 - 0.22 * t) + 0.012 * t;
-    // скулы, глазницы, носик
-    const f = z > 0.05 ? 1 : 0; z -= f * 0.008 * Math.exp(-(((Math.abs(x) - 0.066) / 0.035) ** 2) - ((y + 0.02) / 0.03) ** 2);
-    z += f * 0.017 * Math.exp(-((x / 0.012) ** 2) - ((y + 0.072) / 0.018) ** 2);
-    return { p: [x, y, z], c: skin, uv: z > 0.0 ? [x / 0.36 + 0.5, y / 0.42 + 0.5] : [0.03, 0.03] };
-  }, { wrap: false, center: () => [0, 0, 0], kind: FACE });
+  const row = (v) => { const y = Math.cos(v * Math.PI); if (y >= 0) { const r = Math.sqrt(Math.max(0, 1 - y * y)); return [y * 0.19, 0.137 * r, 0, 0.15 * r]; } const t = -y, r = Math.sqrt(Math.max(0, 1 - t ** 9)), [w, z, d] = jawAt(t); return [y * CHIN, w * r, z, d * r]; };
+  S.grid(56, 44, (u, v) => {
+    const a = (u - 0.5) * TAU, [y, W, Z, D] = row(v), cs = Math.cos(a), x = W * Math.sin(a); let z = Z + D * (cs > 0 ? Math.pow(cs, 0.8) : cs);
+    const f = cs > 0.3 ? 1 : 0;
+    z -= f * 0.006 * Math.exp(-(((Math.abs(x) - 0.062) / 0.034) ** 2) - ((y + 0.036) / 0.026) ** 2);   // глазницы
+    z += f * (0.013 * Math.exp(-((x / 0.0105) ** 2) - ((y + 0.092) / 0.014) ** 2) + 0.004 * Math.exp(-((x / 0.02) ** 2) - ((y + 0.128) / 0.012) ** 2));   // кончик носа, губы
+    return { p: [x, y, z], c: [1, 1, 1], uv: cs > 0 ? [x / 0.36 + 0.5, y / 0.42 + 0.5] : [0.03, 0.03] };
+  }, { wrap: false, center: (v) => { const q = row(v); return [0, q[0] * 0.9, q[2]]; }, kind: FACE });
 }
 
 /** Причёска: шапка с прядями, чёлка, пряди у лица, длинные волосы. */
 function hair(S, h) {
-  const { c, tip } = h, C = [0, 0.018, -0.014];
+  const { c, tip } = h, C = [0, 0.018, -0.014]; h = { ...h, side: h.side.map(([x, ...q]) => [x * 0.9, ...q]) };
   S.grid(72, 16, (u, v) => {
     const a = u * TAU, side = Math.abs(Math.sin(a)), front = Math.cos(a), lim = front > 0 ? lerp(1.32, 1.85, smooth((side - 0.45) / 0.5)) : lerp(1.85, 2.25, -front), b = v * lim;
     const g = 1 + 0.018 * Math.cos(a * 26) * smooth(v * 2) + 0.012 * Math.cos(a * 11 + 1), k = 0.9 + 0.1 * Math.cos(a * 26);
-    return { p: [C[0] + Math.sin(b) * Math.sin(a) * 0.172 * g, C[1] + Math.cos(b) * 0.192 * g, C[2] + Math.sin(b) * Math.cos(a) * 0.178 * g], c: mul(c, k), uv: [u, v] };
+    return { p: [C[0] + Math.sin(b) * Math.sin(a) * 0.164 * g, C[1] + Math.cos(b) * 0.192 * g, C[2] + Math.sin(b) * Math.cos(a) * 0.178 * g], c: mul(c, k), uv: [u * 9, v] };
   }, { wrap: true, center: () => C, kind: HAIR });
+  const near = LOD[0] === 1;
   // чёлка: [x внизу, y внизу, ширина, цвет]
   h.bangs.forEach(([x, y, w, col], i) => {
     const o = norm([x * 3, 0.1, 0.5]), z = 0.168 - x * x * 3.2, z1 = 0.176 - x * x * 3;
     S.strand([[x * 0.25, 0.206, 0.03], [x * 0.62, 0.178, 0.112], [x * 0.92, 0.1, z1], [x, (y + 0.1) / 2 - 0.01, z + 0.007], [x * 1.04 + (i % 2 ? 0.006 : -0.006), y, z]], w, col || c, { tip: col || mix3(c, tip, 0.25), out: o, thick: 0.3, seed: i * 1.7, blunt: 0.5, sway: [0, 0.02], em: col ? 0.25 : 0 });
   });
+  if (near) {
+    // тонкие прядки поверх чёлки и между её локонами
+    for (let i = 0; i < 26; i++) {
+      const x = -0.145 + 0.29 * (i + 0.6 * hash(i * 2.7)) / 26, b = h.bangs[Math.min(h.bangs.length - 1, Math.floor((x + 0.145) / 0.29 * h.bangs.length))], y = b[1] + 0.035 - 0.06 * hash(i * 4.1), z = 0.171 - x * x * 3.1, w = 0.007 + 0.012 * hash(i * 9.3), cx = x + 0.03 * (hash(i * 6.7) - 0.5);
+      S.strand([[x * 0.25, 0.209, 0.03], [x * 0.64, 0.181, 0.114], [x * 0.94, 0.1, z + 0.009], [x, (y + 0.1) / 2, z + 0.014], [cx, y, z + 0.006]], w, mul(b[3] || c, 0.94 + 0.12 * hash(i)), { tip: b[3] || tip, out: norm([x * 3, 0.1, 0.5]), thick: 0.35, kind: FINE, seed: i, sway: [0, 0.035], n: 6, m: 12, em: b[3] ? 0.2 : 0 });
+    }
+    // выбившиеся волоски
+    for (let i = 0; i < 16; i++) { const a = hash(i * 3.3) * TAU, X = Math.sin(a), Z = Math.cos(a), l = 0.05 + 0.09 * hash(i * 8.1), o = 0.006 + 0.012 * hash(i * 2.2); S.strand([[X * 0.06, 0.204, Z * 0.06 - 0.014], [X * 0.13, 0.19 + o * 0.5, Z * 0.13 - 0.014], [X * (0.175 + o), 0.12 + o * 0.4, Z * (0.175 + o) - 0.014], [X * (0.18 + o * 1.7), 0.1 - l, Z * (0.18 + o) - 0.014]], 0.0035, c, { tip, out: [X, 0.3, Z], thick: 0.6, kind: FINE, n: 4, m: 12, sway: [0, 0.09] }); }
+    for (const s of [-1, 1]) h.side.forEach(([x, len, w, zz = 0.09, curl = 0], i) => { for (let j = 0; j < 3; j++) { const q = hash(i * 3 + j + s), l = len * (0.7 + 0.5 * q), o = (j - 1) * w * 0.42; S.strand([[s * 0.1, 0.172, 0.05 + o], [s * 0.153, 0.08, 0.08 + o], [s * (x + 0.012), -0.04, zz + o * 1.3], [s * (x + 0.012 - 0.02 * q), -0.04 - l * 0.5, zz + 0.012 + o], [s * (x - 0.02 + curl + 0.03 * q), -0.04 - l, zz + 0.03 + o * 2]], w * (0.2 + 0.15 * q), mul(c, 0.96 + 0.08 * q), { tip, out: [s, 0, 0.6], thick: 0.5, kind: FINE, seed: j, sway: [0, l * 0.55], n: 6, m: 14 }); } });
+  }
   // пряди у лица
   for (const s of [-1, 1]) h.side.forEach(([x, len, w, zz = 0.09, curl = 0], i) => {
-    S.strand([[s * 0.1, 0.17, 0.05], [s * 0.158, 0.08, 0.08], [s * x, -0.04, zz], [s * (x - 0.004), -0.04 - len * 0.5, zz + 0.012], [s * (x - 0.02 + curl), -0.04 - len, zz + 0.03]], w, c, { tip, out: [s, 0, 0.6], thick: 0.45, seed: i * 2.1 + s, sway: [0, len * 0.5], blunt: 0.4 });
+    S.strand([[s * 0.1, 0.17, 0.05], [s * 0.15, 0.08, 0.08], [s * x, -0.04, zz], [s * (x - 0.004), -0.04 - len * 0.5, zz + 0.012], [s * (x - 0.02 + curl), -0.04 - len, zz + 0.03]], w, c, { tip, out: [s, 0, 0.6], thick: 0.45, seed: i * 2.1 + s, sway: [0, len * 0.5], blunt: 0.4 });
   });
   // длинные волосы: два слоя по дуге затылка
-  const N = h.back.n;
-  for (let l = 0; l < 2; l++) for (let i = 0; i < N; i++) {
+  const N = near ? Math.round(h.back.n * 1.75) : h.back.n, slim = near ? 0.68 : 1, layers = near ? 3 : 2;
+  for (let l = 0; l < layers; l++) for (let i = 0; i < N; i++) {
     const q = (i + (l ? 0.5 : 0)) / (N - 1) * 2 - 1; if (Math.abs(q) > 1) continue;
-    const a = q * 1.75 + Math.PI, L = h.back.len * (0.86 + 0.2 * hash(i * 3 + l * 11)) * (l ? 0.92 : 1), r = l ? 0.165 : 0.135, X = Math.sin(a), Z = Math.cos(a), sp = h.back.spread, wv = h.back.wave * (hash(i + l * 7) - 0.5);
+    const a = q * 1.75 + Math.PI + (hash(i * 5 + l) - 0.5) * 0.08, L = h.back.len * (0.86 + 0.2 * hash(i * 3 + l * 11)) * [1, 0.92, 0.8][l], r = [0.135, 0.16, 0.176][l], X = Math.sin(a), Z = Math.cos(a), sp = h.back.spread, wv = h.back.wave * (hash(i + l * 7) - 0.5);
     const pts = [[X * 0.1, 0.13, Z * 0.11 - 0.02], [X * r, 0.0, Z * r - 0.02], [X * (r + sp * 0.25) + wv, -0.06 - L * 0.32, Z * (r + 0.02) - 0.03], [X * (r + sp * 0.65) - wv, -0.06 - L * 0.66, Z * (r + 0.05 + sp * 0.15) - 0.04], [X * (r + sp) + wv * 1.6, -0.06 - L, Z * (r + 0.05 + sp * 0.3) - 0.02]];
-    S.strand(pts, h.back.w, mul(c, l ? 1 : 0.82), { tip: mul(tip, l ? 1 : 0.85), out: [X, 0, Z], thick: 0.42, seed: i * 1.3 + l, sway: [0, Math.min(1, L)], blunt: 0.7, m: 14 });
+    S.strand(pts, h.back.w * slim * (l === 2 ? 0.55 : 1) * (0.75 + 0.5 * hash(i * 11 + l)), mul(c, l ? 0.95 + 0.1 * hash(i * 2 + l) : 0.78), { tip: mul(tip, l ? 1 : 0.85), out: [X, 0, Z], thick: 0.42, seed: i * 1.3 + l, sway: [0, Math.min(1, L)], blunt: 0.7, m: 14 });
   }
 }
 
@@ -136,8 +177,9 @@ function blooms(base, u, v, list, asp = 1) {
   let c = base;
   for (const [a, b, r, col, n = 5] of list) {
     let du = u - a; du -= Math.round(du); du *= asp; const dv = v - b, d = Math.hypot(du, dv) / r; if (d > 1.15) continue;
-    const t = Math.atan2(du, dv), edge = 0.72 + 0.28 * Math.abs(Math.cos(t * n / 2));
-    if (d < edge) c = d < 0.2 ? [1, 0.92, 0.6] : d < 0.42 ? mix3(col, [1, 1, 1], 0.6) : d > edge - 0.14 ? mul(col, 0.72) : col;
+    const t = Math.atan2(du, dv) + a * 9, w = Math.abs(Math.cos(t * n / 2)), edge = 0.7 + 0.3 * Math.pow(w, 0.6) - (w > 0.985 ? 0.07 : 0); if (d > edge) { if (d < edge + 0.05) c = mul(c, 0.72); continue; }
+    const vein = Math.abs(Math.sin(t * n * 2.5)) < 0.13 && d > 0.3 && d < edge - 0.14, st = d > 0.26 && d < 0.36 && Math.cos(t * n * 2) > 0.72;
+    c = d > edge - 0.07 ? mix3(col, [1, 0.92, 0.7], 0.75) : d < 0.17 ? [1, 0.82, 0.35] : st ? [1, 0.93, 0.6] : w < 0.16 && d > 0.24 ? mul(col, 0.55) : mul(mix3(mix3(col, [1, 1, 1], 0.72), col, smooth((d - 0.12) / 0.62)), vein ? 0.84 : 1);
   }
   return c;
 }
@@ -165,6 +207,7 @@ function leg(thigh, shin, skin, t, s, shoe, { heel = 0, boot = false, wide = 1 }
   shin.tube([[0, -0.02, 0, 0.044 * wide, 0.046 * wide], [0, 0.1, -0.008, 0.046 * wide, 0.05 * wide], [0, 0.26, -0.004, 0.036 * wide, 0.037 * wide], [0, 0.4, 0, 0.027 * (boot ? 1.3 : 1), 0.029 * (boot ? 1.3 : 1)], [0, 0.45, 0, 0.03, 0.034]], (u, v) => s(v) || skin, { kind: SKIN, m: 26 });
   // стопа: носок вперёд (−z в местных осях голени)
   shin.tube([[0, 0.41, 0.03, 0.028, 0.03], [0, 0.445, -0.01, 0.034, 0.03], [0, 0.465, -0.07, 0.036, 0.022], [0, 0.472, -0.125, 0.026, 0.014]], shoe, { ref: [0, -1, 0], m: 10 });
+  for (const y of boot ? [0.3, 0.345, 0.39] : [0.425]) { const r = boot ? 0.045 : 0.037; shin.tube([[0, y, 0, r * wide ** 0.5, r * 1.06 * wide ** 0.5], [0, y + 0.011, 0, r * wide ** 0.5, r * 1.06 * wide ** 0.5]], mul(shoe, 0.62), { n: 20, m: 3, cap: false }); shin.ball([0, y + 0.006, -r * 1.12 * wide ** 0.5], [0.009, 0.009, 0.005], [0.95, 0.85, 0.6], { kind: METAL, n: 8, m: 6 }); }
   if (heel) shin.tube([[0, 0.485, 0.045, 0.04, 0.012], [0, 0.488, -0.05, 0.044, 0.012], [0, 0.488, -0.14, 0.036, 0.012]], mul(shoe, 0.55), { ref: [0, -1, 0], m: 6 });
 }
 
@@ -181,16 +224,11 @@ function crescent(S, p, r, a, c, { k = 0.36, em = 0.9, span = 2.05, d = 0.1, pla
   const [X, Y] = plane || [[1, 0, 0], [0, 1, 0]], N = cross(X, Y);
   S.grid(8, 36, (u, v) => { const f = a + lerp(-span, span, v), w = r * k * Math.pow(Math.max(0, Math.cos((v - 0.5) * Math.PI)), 0.8) * 0.5, t = u * TAU, R = r - w * 0.4 + Math.cos(t) * w; return { p: add(p, add(add(mul(X, Math.cos(f) * R), mul(Y, Math.sin(f) * R)), mul(N, Math.sin(t) * w * d * 4))), c: typeof c === 'function' ? c(u, v) : c, e: em, uv: [u, v] }; }, { wrap: true, center: (v) => { const f = a + lerp(-span, span, v); return add(p, add(mul(X, Math.cos(f) * r * 0.93), mul(Y, Math.sin(f) * r * 0.93))); }, kind });
 }
-function umbrella(S, { cloth, ring, flowers, rib, asp = 5 }) {
-  // плоскость z = 0, центр в начале, смотрит на +z; изнутри видны спицы
-  S.grid(96, 26, (u, v) => { const a = u * TAU, r = v * 0.98, sag = 1 - 0.02 * Math.abs(Math.sin(a * 9)) * v; let c = v > 0.96 ? mul(cloth, 0.55) : v > 0.56 && v < 0.64 ? ring : v < 0.3 ? mul(cloth, 0.6 + v) : cloth; c = blooms(c, u, v, flowers, asp); return { p: [Math.sin(a) * r * sag, Math.cos(a) * r * sag, -0.26 + 0.26 * v * v], c: mul(c, 0.92 + 0.08 * Math.cos(a * 18)), e: 0.18, uv: [u, v] }; }, { wrap: true });
-  for (let i = 0; i < 18; i++) { const a = i / 18 * TAU, P = (r, z) => [Math.sin(a) * r, Math.cos(a) * r, z]; S.tube([[...P(0.03, -0.235), 0.006], [...P(0.5, -0.17), 0.006], [...P(0.99, 0.006), 0.004]], rib, { n: 5, m: 6, ref: [0.3, 0.2, 1] }); S.tube([[...P(0.03, -0.06), 0.004], [...P(0.45, -0.18), 0.004]], mul(rib, 1.2), { n: 4, m: 2, ref: [0.3, 0.2, 1] }); }
-  S.tube([[0, 0, -0.3, 0.014], [0, 0, 0.45, 0.014]], mul(rib, 0.8), { n: 8, m: 2, ref: [0, 1, 0] }); S.ball([0, 0, -0.06], 0.03, GOLD, { kind: METAL });
-}
 
 // ---------------------------------------------------------------- героини
 const parts = (names) => Object.fromEntries(names.map((n) => [n, new Sculpt()]));
-const NAMES = ['head', 'torso', 'hips', 'armR', 'armL', 'foreR', 'foreL', 'thighR', 'thighL', 'shinR', 'shinL', 'weapon', 'prop'];
+const NAMES = ['head', 'torso', 'hips', 'armR', 'armL', 'foreR', 'foreL', 'thighR', 'thighL', 'shinR', 'shinL', 'weapon'];
+const chestSkin = (skin) => (u, v) => { const x = Math.abs(((u + 0.5) % 1) - 0.5), y = 0.1 - v * 0.22, l = Math.abs(y - 0.036 - x * 0.13), k = x > 0.02 && x < 0.17 ? clamp(1 - l / 0.005, 0, 1) : 0, pit = Math.exp(-((x / 0.016) ** 2) - ((y - 0.045) / 0.012) ** 2); return mix3(skin, [0.86, 0.52, 0.5], Math.max(k * 0.65, pit * 0.6)); };
 const neck = (S, skin) => S.tube([[0, 0.04, 0, 0.05, 0.045], [0, 0.1, 0.004, 0.036, 0.036], [0, 0.21, 0.035, 0.036, 0.038]], skin, { kind: SKIN });
 /** Спущенная с плеч накидка вокруг груди. */
 const drape = (S, c) => { S.tube([[0, -0.035, 0, 0.188, 0.098], [0, -0.07, 0.004, 0.214, 0.128], [0, -0.13, 0.008, 0.212, 0.14], [0, -0.2, 0.006, 0.178, 0.126]], c, { n: 72, m: 18, cap: false, bump: (u, v) => 0.018 * Math.sin(v * 16 + Math.cos(u * TAU) * 3) }); };
@@ -210,7 +248,7 @@ function yaomi() {
   H.ball([-0.211, -0.155, 0.055], 0.02, [0.72, 0.42, 0.95], { em: 0.3, s: 0.2, kind: METAL }); H.tube([[-0.211, -0.17, 0.055, 0.009], [-0.213, -0.2, 0.055, 0.02], [-0.216, -0.3, 0.055, 0.028]], (u) => mul([0.95, 0.16, 0.16], 0.75 + 0.25 * Math.cos(u * TAU * 9)), { n: 27, m: 6, sway: (v) => 0.2 + v * 0.15 });
   for (const [x, y] of [[-0.235, -0.06], [-0.18, -0.08], [-0.232, -0.13], [-0.186, -0.15]]) H.strand([[x, y, 0.05], [x + 0.008, y - 0.03, 0.053], [x, y - 0.06, 0.05]], 0.034, SNOW, { kind: CLOTH, out: [0, 0, 1], thick: 0.1, sway: [0.15, 0.25], end: 0.7 });
   // корпус: чёрный лиф, накидка с золотом, бант с помпоном
-  const T = M.torso; neck(T, skin); layer(T, 0.1, -0.12, 0, skin, { kind: SKIN }); layer(T, -0.055, -0.46, 0.008, (u, v) => (Math.abs(((u + 0.5) % 1) - 0.5) < 0.012 ? CRIMSON : COAL));
+  const T = M.torso; neck(T, skin); layer(T, 0.1, -0.12, 0, chestSkin(skin), { kind: SKIN, n: 90, m: 60 }); layer(T, -0.055, -0.46, 0.008, (u, v) => (Math.abs(((u + 0.5) % 1) - 0.5) < 0.012 ? CRIMSON : COAL));
   for (const s of [-1, 1]) { T.strand([[s * 0.055, 0.1, 0.0], [s * 0.05, 0.05, 0.062], [s * 0.028, -0.03, 0.098], [0, -0.1, 0.122]], 0.042, COAL, { kind: CLOTH, out: [0, 0.3, 1], thick: 0.2, end: 1, blunt: 1 }); T.strand([[s * 0.075, 0.085, 0.01], [s * 0.066, 0.04, 0.068], [s * 0.04, -0.035, 0.1], [0, -0.11, 0.122]], 0.02, CRIMSON, { kind: CLOTH, out: [0, 0.3, 1], thick: 0.3, end: 1, blunt: 1 }); }
   drape(T, (u, v) => { if (v < 0.07 || v > 0.95) return GOLD; if (v < 0.16) return COAL; const l = Math.abs(((u * 8 + v * 1.6) % 1) - 0.5), k = Math.abs(((u * 8 - v * 1.6 + 8) % 1) - 0.5); return l < 0.04 || (k < 0.04 && v > 0.5) ? GOLD : hash(Math.floor(u * 90) + Math.floor(v * 14) * 91) > 0.965 ? GOLD : mix3(CRIMSON, WINE, v * 0.6); });
   T.bow([0, -0.15, 0.152], 0.12, [0.92, 0.14, 0.24], { tail: 0.2 }); T.ball([0, -0.135, 0.178], 0.036, (u, v) => mul([1, 0.97, 0.88], 0.9 + 0.1 * Math.sin(u * 60) * Math.sin(v * 40)), { n: 18, m: 12 }); for (const s of [-1, 1]) T.tube([[0, -0.12, 0.165, 0.007], [s * 0.05, -0.06, 0.15, 0.007], [s * 0.06, -0.1, 0.16, 0.007], [0, -0.13, 0.17, 0.007]], (u, v) => mul(CRIMSON, Math.sin(v * 70) > 0 ? 1.1 : 0.7), { n: 6, m: 30 });
@@ -229,7 +267,6 @@ function yaomi() {
   }
   for (const s of ['R', 'L']) leg(M['thigh' + s], M['shin' + s], skin, (v) => (v > 0.58 ? COAL : v > 0.54 ? CRIMSON : null), () => COAL, [0.72, 0.09, 0.15], { heel: 1 });
   katana(M.weapon, { grip: [0.75, 0.1, 0.18], wrap: SNOW, guard: GOLD, blade: (v) => mix3([0.95, 0.85, 0.98], [1, 0.22, 0.28], smooth(v * 1.3)), hamon: (v) => mix3([1, 1, 1], [1, 0.6, 0.6], v), len: 1.16 });
-  umbrella(M.prop, { cloth: [0.62, 0.1, 0.32], ring: [0.95, 0.8, 0.88], rib: [0.4, 0.12, 0.2], flowers: scatter(16, [[0.95, 0.65, 0.35], [0.85, 0.35, 0.45]], 0.05, 0.075, 3).map((f) => [f[0], 0.66 + f[1] * 0.27, f[2], f[3], f[4]]), asp: 4.6 });
   return M;
 }
 
@@ -263,8 +300,6 @@ function luna() {
   crescent(W, [0, 0.13, -0.02], 0.36, Math.PI / 2, (u, v) => mix3([0.55, 0.7, 1], [1, 1, 1], 0.5 + 0.5 * Math.cos(u * TAU)), { k: 0.24, em: 0.55, d: 0.16, span: 1.75, kind: METAL }); crescent(W, [0, 0.27, -0.02], 0.2, Math.PI / 2, SILVER, { k: 0.2, em: 0.35, d: 0.2, span: 1.9, kind: METAL });
   for (const s of [-1, 1]) { W.tube([[s * 0.34, 0.08, -0.02, 0.004], [0, -0.03, -0.03, 0.004]], [0.8, 0.92, 1], { n: 5, m: 2, em: 0.9 }); W.flower([s * 0.13, 0.43, -0.02], [0, 0, -1], 0.04, SILVER, [0.5, 0.7, 1], 4); }
   W.tube([[0, -0.02, -0.035, 0.009], [0, 0.55, -0.035, 0.009]], [0.75, 0.9, 1], { n: 6, m: 3, em: 0.95 }); W.tube([[0, 0.55, -0.035, 0.026], [0, 0.68, -0.035, 0.001]], [0.9, 0.97, 1], { n: 4, m: 3, em: 1 });
-  crescent(M.prop, [0, 0, 0], 0.86, 0.55, (u, v) => mul(mix3([0.62, 0.72, 1], [0.95, 0.97, 1], 0.5 + 0.5 * Math.cos(u * TAU)), 0.9 + 0.1 * Math.sin(v * 40 + u * 20)), { k: 0.42, em: 0.8, d: 0.04 });
-  for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 0.35 + hash(i) * 0.9, s = 0.012 + hash(i + 5) * 0.02, p = [Math.cos(a) * r, Math.sin(a) * r, 0.1]; for (const d of [[1, 0, 0], [0, 1, 0]]) M.prop.tube([[...add(p, mul(d, -s * 2)), 0.001], [...p, s * 0.35], [...add(p, mul(d, s * 2)), 0.001]], [0.9, 0.95, 1], { n: 4, m: 4, em: 1, ref: [0.1, 0.1, 1] }); }
   return M;
 }
 
@@ -278,7 +313,7 @@ function aurora() {
   for (const [x, l] of [[-0.05, 0.5], [0.06, 0.62], [0.11, 0.42]]) H.strand([[x, -0.06, -0.21], [x * 1.4, -0.06 - l * 0.35, -0.24], [x * 1.9 + 0.02, -0.06 - l * 0.7, -0.22], [x * 2.6 + 0.04, -0.06 - l, -0.24]], 0.06, c, { tip, out: [0, 0, -1], sway: [0, l] });
   const F = (p, n, r, k, h, q) => H.flower(p, n, r, k, h, q); F([0.17, 0.085, -0.01], [1, 0.3, 0.3], 0.052, [0.95, 0.18, 0.32]); F([0.182, 0.01, -0.035], [1, 0, 0.1], 0.044, [1, 0.95, 0.98], [1, 0.6, 0.4], 6); F([0.142, 0.145, -0.035], [0.8, 0.7, 0], 0.044, [1, 0.6, 0.75]); F([0.15, 0.03, -0.115], [0.9, 0.1, -0.6], 0.046, MAGENTA); F([0.17, -0.05, -0.075], [1, -0.3, -0.2], 0.034, [0.4, 0.6, 1]); F([0.12, 0.11, -0.12], [0.7, 0.6, -0.6], 0.036, VIOLET);
   for (const [z, l] of [[-0.02, 0.17], [-0.05, 0.22], [-0.08, 0.14]]) { H.chain([[0.19, -0.03, z], [0.2, -0.03 - l / 2, z], [0.198, -0.03 - l, z]], GOLD, 0.005); H.flower([0.198, -0.035 - l, z], [1, 0, 0.3], 0.018, [1, 0.6, 0.8]); }
-  const T = M.torso; neck(T, skin); layer(T, 0.1, -0.12, 0, skin, { kind: SKIN }); layer(T, -0.06, -0.46, 0.008, (u, v) => mix3(TEAL, [0.1, 0.4, 0.75], v));
+  const T = M.torso; neck(T, skin); layer(T, 0.1, -0.12, 0, chestSkin(skin), { kind: SKIN, n: 90, m: 60 }); layer(T, -0.06, -0.46, 0.008, (u, v) => mix3(TEAL, [0.1, 0.4, 0.75], v));
   const list = scatter(22, [MAGENTA, VIOLET, TEAL, [0.98, 0.55, 0.75], NAVY], 0.1, 0.17, 1);
   drape(T, (u, v) => (v < 0.06 ? SNOW : v < 0.1 ? MAGENTA : v > 0.95 ? NAVY : blooms(mix3(TEAL, SNOW, smooth((v - 0.15) * 2.4 + 0.25 * Math.sin(u * TAU * 3))), u, v, list, 5)));
   T.strand([[-0.02, -0.05, 0.12], [0.02, -0.12, 0.15], [0.0, -0.2, 0.14]], 0.05, SNOW, { kind: CLOTH, out: [0, 0, 1], thick: 0.15, end: 1 });
@@ -300,7 +335,6 @@ function aurora() {
   W.flower([0, 1.04, 0.0], [0, 1, 0], 0.085, [0.16, 0.16, 0.32], GOLD, 6); W.flower([0, 1.02, 0.0], [0, -1, 0], 0.06, MAGENTA, GOLD, 5);
   W.grid(12, 30, (u, v) => { const a = u * TAU, y = lerp(1.05, 1.78, v), w = 0.042 * (v > 0.82 ? Math.pow((1 - v) / 0.18, 0.7) : 0.82 + 0.18 * Math.sin(v * 5)); return { p: [Math.sin(a) * 0.011 * (1 - v * 0.5), y, Math.cos(a) * w - 0.03 * v * v], c: Math.abs(Math.cos(a)) > 0.62 + 0.1 * Math.sin(v * 40) ? [0.95, 1, 1] : mix3([0.15, 0.6, 0.98], [0.5, 0.85, 1], v), e: 0.5, uv: [u, v] }; }, { wrap: true, center: (v) => [0, lerp(1.05, 1.78, v), -0.03 * v * v], kind: METAL });
   for (const [q, x] of [[MAGENTA, 0.02], [TEAL, -0.02]]) W.strand([[x, 0.98, 0], [x * 3, 0.88, 0.05], [x * 2, 0.74, 0.04], [x * 4, 0.6, 0.07]], 0.04, q, { kind: CLOTH, out: [0, 0, 1], thick: 0.1, end: 0.8, sway: [0, 0.3] });
-  umbrella(M.prop, { cloth: [0.36, 0.14, 0.62], ring: [0.42, 0.17, 0.7], rib: [0.14, 0.08, 0.25], flowers: scatter(64, [[0.85, 0.6, 0.98], [0.95, 0.7, 0.95], [0.65, 0.42, 0.9]], 0.045, 0.085, 8).map((f) => [f[0], 0.2 + f[1] * 0.78, f[2], f[3], f[4]]), asp: 4.2 });
   return M;
 }
 
@@ -358,16 +392,16 @@ export function dragonParts() {
 
 const MAKE = { yaomi, luna, aurora, reya };
 /** Части героини; far — облегчённые сетки для боя. */
-export function heroParts(kind, far) { LOD = far ? [0.6, 0.5] : [1, 1]; const M = MAKE[kind](), out = {}; for (const n of NAMES) if (M[n].v.length) out[n] = M[n].done(); LOD = [1, 1]; return out; }
+export function heroParts(kind, far) { LOD = far ? [0.6, 0.5] : [1, 1]; ATLAS = far ? null : new Atlas(); const M = MAKE[kind](), out = {}; for (const n of NAMES) if (M[n].v.length) out[n] = M[n].done(); if (ATLAS) out.atlas = { v: ATLAS.d, w: ATLAS.w, h: ATLAS.h }; ATLAS = null; LOD = [1, 1]; return out; }
 
 // ---------------------------------------------------------------- лица
 const FACES = {
-  yaomi: { skin: '#ffdcd0', shade: '#f0a8a4', iris: ['#4a0008', '#d60f1c', '#ff7a4a'], ring: '#3a0008', lash: '#3a1a26', brow: '#8f7f90', glow: '#ff3030', tilt: 0.0035, lid: 0.9, mouth: '#b5444f', liner: '#c82a3c' },
-  luna: { skin: '#ffe4dd', shade: '#e8b0bc', iris: ['#3a4a86', '#7f9be0', '#d6e6ff'], ring: '#2c3768', lash: '#3c3a55', brow: '#b4b4cf', glow: '#a8c8ff', tilt: -0.002, lid: 0.94, mouth: '#c46a78' },
-  aurora: { skin: '#ffe1d8', shade: '#eaa9b8', iris: ['#38207e', '#7e5fe0', '#d7b6ff'], ring: '#2a1760', lash: '#392747', brow: '#ab9cba', glow: '#c08aff', tilt: 0, lid: 0.92, mouth: '#c25370' },
-  reya: { skin: '#fbdfd8', shade: '#d9a2b2', iris: ['#00506e', '#0cb9e6', '#b8fbff'], ring: '#003a55', lash: '#1c2030', brow: '#8b97ad', glow: '#35f0ff', tilt: 0.005, lid: 0.86, mouth: '#a8505c' },
+  yaomi: { skin: '#ffdcd0', shade: '#f0a8a4', iris: ['#4a0008', '#d60f1c', '#ff7a4a'], ring: '#3a0008', lash: '#4a1a24', warm: '#8a2f38', brow: '#8f7f90', glow: '#ff3030', tilt: 0.0035, lid: 0.9, mouth: '#b5444f', liner: '#c82a3c' },
+  luna: { skin: '#ffe4dd', shade: '#e8b0bc', iris: ['#3a4a86', '#7f9be0', '#d6e6ff'], ring: '#2c3768', lash: '#3d3450', warm: '#6b5a86', brow: '#b4b4cf', glow: '#a8c8ff', tilt: -0.0015, lid: 0.94, mouth: '#c46a78' },
+  aurora: { skin: '#ffe1d8', shade: '#eaa9b8', iris: ['#38207e', '#7e5fe0', '#d7b6ff'], ring: '#2a1760', lash: '#43264a', warm: '#7e4a80', brow: '#ab9cba', glow: '#c08aff', tilt: 0, lid: 0.92, mouth: '#c25370' },
+  reya: { skin: '#fbdfd8', shade: '#d9a2b2', iris: ['#00506e', '#0cb9e6', '#b8fbff'], ring: '#003a55', lash: '#2a2434', warm: '#4f4660', brow: '#8b97ad', glow: '#35f0ff', tilt: 0.005, lid: 0.86, mouth: '#a8505c' },
 };
-export const FACE_SIZE = 512;
+export const FACE_SIZE = 1024;
 /** Лицо в трёх видах рядом: обычное, глаза закрыты, взгляд для ульты. */
 export function paintFace(kind) {
   const F = FACES[kind], N = FACE_SIZE, cv = document.createElement('canvas'); cv.width = N * 3; cv.height = N; const x = cv.getContext('2d');
@@ -375,36 +409,52 @@ export function paintFace(kind) {
     x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = F.skin; x.fillRect(f * N, 0, N, N);
     x.save(); x.beginPath(); x.rect(f * N, 0, N, N); x.clip(); x.setTransform(N / 0.36, 0, 0, -N / 0.42, f * N + N / 2, N / 2); x.lineCap = x.lineJoin = 'round';
     const soft = (cx, cy, r, c, a) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, c); g.addColorStop(1, c + '00'); x.globalAlpha = a; x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2); x.globalAlpha = 1; };
-    let g = x.createLinearGradient(0, 0.1, 0, 0.0); g.addColorStop(0, F.shade); g.addColorStop(1, F.shade + '00'); x.globalAlpha = 0.75; x.fillStyle = g; x.fillRect(-0.18, 0, 0.36, 0.21); x.globalAlpha = 1;   // тень от чёлки
-    for (const s of [-1, 1]) { soft(s * 0.088, -0.078, 0.036, '#ff7f86', 0.5); x.strokeStyle = '#f0707a'; x.lineWidth = 0.0016; x.globalAlpha = 0.55; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(s * (0.079 + i * 0.008), -0.082); x.lineTo(s * (0.083 + i * 0.008), -0.073); x.stroke(); } x.globalAlpha = 1; }
-    soft(0.004, -0.088, 0.012, F.shade, 0.9); x.fillStyle = '#ffffff'; x.globalAlpha = 0.6; x.beginPath(); x.ellipse(-0.001, -0.071, 0.0025, 0.004, 0, 0, 7); x.fill(); x.globalAlpha = 1;
-    // рот
-    x.strokeStyle = F.mouth; x.lineWidth = 0.0032; x.beginPath(); x.moveTo(-0.018, -0.1165); x.quadraticCurveTo(-0.009, -0.1215, 0, -0.119); x.quadraticCurveTo(0.009, -0.1215, 0.018, -0.1165); x.stroke(); soft(0, -0.131, 0.012, F.mouth, 0.35);
-    if (f === 2) { x.fillStyle = '#7a1f30'; x.beginPath(); x.moveTo(-0.013, -0.118); x.quadraticCurveTo(0, -0.121, 0.013, -0.118); x.quadraticCurveTo(0, -0.134, -0.013, -0.118); x.fill(); }
+    let g = x.createLinearGradient(0, 0.12, 0, -0.01); g.addColorStop(0, F.shade); g.addColorStop(1, F.shade + '00'); x.globalAlpha = 0.42; x.fillStyle = g; x.fillRect(-0.18, -0.01, 0.36, 0.22); x.globalAlpha = 1;
+    for (const s of [-1, 1]) { soft(s * 0.142, -0.06, 0.045, F.shade, 0.5); soft(s * 0.08, -0.084, 0.03, '#ff9a94', 0.28); }
+    soft(0, -0.19, 0.03, F.shade, 0.35);
+    // нос — только тёплое пятнышко и точка тени
+    x.fillStyle = F.shade; x.globalAlpha = 0.5; x.beginPath(); x.moveTo(0.0005, -0.0765); x.quadraticCurveTo(0.0075, -0.084, 0.0065, -0.092); x.quadraticCurveTo(0.002, -0.0965, -0.0025, -0.0935); x.quadraticCurveTo(0.0005, -0.086, 0.0005, -0.0765); x.fill();
+    x.fillStyle = F.mouth; x.globalAlpha = 0.55; x.beginPath(); x.ellipse(0.001, -0.0955, 0.0022, 0.0008, 0, 0, 7); x.fill(); x.globalAlpha = 1;
+    // рот: тонкая спокойная улыбка, уголки темнее
+    soft(0, -0.1325, 0.011, F.mouth, 0.22); soft(0, -0.1425, 0.009, F.shade, 0.55); x.strokeStyle = F.mouth; x.lineWidth = 0.0014; x.globalAlpha = 0.75; x.beginPath(); x.moveTo(-0.0145, -0.1268); x.quadraticCurveTo(-0.006, -0.1318, 0.0005, -0.1308); x.quadraticCurveTo(0.007, -0.1318, 0.0145, -0.1268); x.stroke();
+    x.globalAlpha = 1; x.lineWidth = 0.002; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(s * 0.0152, -0.1262); x.lineTo(s * 0.0112, -0.129); x.stroke(); }
+    const spike = (a, b, c, d, w) => { const l = Math.hypot(c - a, d - b), nx = -(d - b) / l * w, ny = (c - a) / l * w; x.beginPath(); x.moveTo(a + nx, b + ny); x.quadraticCurveTo((a + c) / 2 + nx, (b + d) / 2 + ny * 0.2, c, d); x.quadraticCurveTo((a + c) / 2 - nx * 0.4, (b + d) / 2 - ny, a - nx, b - ny); x.fill(); };
     for (const s of [-1, 1]) {
-      x.save(); x.translate(s * 0.0665, -0.028); x.scale(s, 1); const open = f === 2 ? 0.8 : F.lid, up = (k) => k * open;
-      const lid = () => { x.moveTo(-0.034, -0.008); x.bezierCurveTo(-0.03, up(0.028), -0.008, up(0.046), 0.012, up(0.041)); x.bezierCurveTo(0.028, up(0.036), 0.036, up(0.02) + F.tilt, 0.04, up(0.004) + F.tilt); };
+      x.save(); x.translate(s * 0.0625, -0.037); x.scale(s, 1); const T = F.tilt, o = f === 2 ? 0.9 : F.lid, up = (k) => k * o;
       if (f === 1) {
-        x.strokeStyle = F.lash; x.lineWidth = 0.0062; x.beginPath(); x.moveTo(-0.033, -0.01); x.quadraticCurveTo(0.004, -0.034, 0.039, -0.006); x.stroke(); x.lineWidth = 0.003; for (const [a, b, c, d] of [[0.028, -0.016, 0.037, -0.024], [0.034, -0.011, 0.045, -0.015], [0.018, -0.02, 0.024, -0.03]]) { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); }
+        x.fillStyle = F.lash; x.beginPath(); x.moveTo(-0.036, -0.0075); x.bezierCurveTo(-0.018, -0.0215, 0.018, -0.0225, 0.044, -0.004 + T); x.bezierCurveTo(0.02, -0.0165, -0.016, -0.0165, -0.036, -0.0075); x.fill();
+        for (const [a, b, c, d] of [[0.036, -0.0095, 0.049, -0.0145], [0.03, -0.0135, 0.041, -0.0215], [0.021, -0.0168, 0.028, -0.025]]) spike(a, b, c, d, 0.0015);
+        x.strokeStyle = F.lash; x.globalAlpha = 0.35; x.lineWidth = 0.001; x.beginPath(); x.moveTo(-0.022, 0.004); x.quadraticCurveTo(0.006, 0.0, 0.032, 0.008); x.stroke(); x.globalAlpha = 1;
       } else {
-        soft(0.004, 0.03, 0.045, F.shade, 0.55);
-        x.save(); x.beginPath(); lid(); x.bezierCurveTo(0.038, -0.026, 0.02, -0.0365, 0.002, -0.037); x.bezierCurveTo(-0.018, -0.0365, -0.03, -0.025, -0.034, -0.008); x.fillStyle = '#fbfaff'; x.fill(); x.clip();
-        const ix = 0.002, iy = 0.0005, rx = 0.0255, ry = 0.0365; g = x.createLinearGradient(0, iy + ry, 0, iy - ry); g.addColorStop(0, F.iris[0]); g.addColorStop(0.5, F.iris[1]); g.addColorStop(1, F.iris[2]);
-        x.fillStyle = F.ring; x.beginPath(); x.ellipse(ix, iy, rx, ry, 0, 0, 7); x.fill(); x.fillStyle = g; x.beginPath(); x.ellipse(ix, iy, rx - 0.0028, ry - 0.0032, 0, 0, 7); x.fill();
-        x.strokeStyle = F.iris[2]; x.lineWidth = 0.0009; x.globalAlpha = 0.45; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; x.beginPath(); x.moveTo(ix + Math.cos(a) * 0.011, iy + Math.sin(a) * 0.017); x.lineTo(ix + Math.cos(a) * 0.02, iy + Math.sin(a) * 0.029); x.stroke(); } x.globalAlpha = 1;
-        x.fillStyle = F.ring; x.beginPath(); x.ellipse(ix, iy + 0.002, f === 2 ? 0.0065 : 0.0095, f === 2 ? 0.0165 : 0.0155, 0, 0, 7); x.fill();
-        soft(ix, iy - 0.021, 0.018, F.iris[2], 0.95); if (f === 2) soft(ix, iy, 0.034, F.glow, 0.75);
-        x.fillStyle = '#201020'; x.globalAlpha = 0.32; x.beginPath(); lid(); x.lineTo(0.05, up(0.012)); x.bezierCurveTo(0.028, up(0.022), -0.01, up(0.032), -0.034, -0.014); x.fill(); x.globalAlpha = 1;
-        x.fillStyle = '#fff'; x.beginPath(); x.ellipse(ix - s * 0.0095, iy + 0.0145, 0.0072, 0.0092, 0.3 * s, 0, 7); x.fill(); x.beginPath(); x.ellipse(ix + s * 0.0095, iy - 0.0165, 0.0036, 0.0045, 0, 0, 7); x.fill();
+        // миндалевидный глаз: верхнее веко пологое и тяжёлое, внешний угол чуть опущен
+        const lid = () => { x.moveTo(-0.036, -0.0085); x.bezierCurveTo(-0.0305, up(0.012), -0.013, up(0.0225), 0.004, up(0.0225)); x.bezierCurveTo(0.02, up(0.0222), 0.032, up(0.012) + T, 0.0395, -0.003 + T); };
+        soft(0.004, 0.026, 0.038, F.shade, 0.5);
+        x.save(); x.beginPath(); lid(); x.bezierCurveTo(0.036, -0.0165, 0.021, -0.0262, 0.003, -0.0265); x.bezierCurveTo(-0.014, -0.0265, -0.029, -0.0195, -0.036, -0.0085); x.fillStyle = '#fdfbff'; x.fill(); x.clip();
+        soft(0.042, 0, 0.022, '#b9a9c9', 0.5); soft(-0.036, -0.009, 0.01, '#f0a0a0', 0.6);
+        const ix = 0.002, iy = -0.0015, rx = 0.0208, ry = 0.0252, oval = (a, b, dx = 0, dy = 0) => { x.beginPath(); x.ellipse(ix + dx, iy + dy, a, b, 0, 0, 7); };
+        g = x.createLinearGradient(0, iy + ry, 0, iy - ry); g.addColorStop(0, F.ring); g.addColorStop(0.36, F.iris[0]); g.addColorStop(0.64, F.iris[1]); g.addColorStop(1, F.iris[2]);
+        x.fillStyle = F.ring; oval(rx, ry); x.fill(); x.fillStyle = g; oval(rx - 0.0014, ry - 0.0015); x.fill();
+        for (let i = 0; i < 84; i++) { const a = i / 84 * 6.283, q = hash(i * 1.7 + s), hi = Math.sin(a) > 0; x.strokeStyle = i % 3 ? F.iris[2] : F.iris[0]; x.globalAlpha = (hi ? 0.12 : 0.45) * (0.4 + 0.6 * q); x.lineWidth = 0.0004 + 0.0005 * q; const r0 = 0.42 + 0.16 * q, r1 = 0.7 + 0.2 * hash(i * 3.1); x.beginPath(); x.moveTo(ix + Math.cos(a) * rx * r0, iy + Math.sin(a) * ry * r0); x.lineTo(ix + Math.cos(a) * rx * r1, iy + Math.sin(a) * ry * r1); x.stroke(); }
+        // зрачок, свет снизу, светлая дуга по нижнему краю
+        x.globalAlpha = 0.92; x.fillStyle = F.ring; oval(rx * (f === 2 ? 0.3 : 0.38), ry * 0.42, 0, 0.002); x.fill(); x.globalAlpha = 1; soft(ix, iy + 0.002, 0.011, F.ring, 0.6); soft(ix, iy - 0.018, 0.0115, F.iris[2], 0.85);
+        x.strokeStyle = '#ffffff'; x.globalAlpha = 0.55; x.lineWidth = 0.0013; x.beginPath(); x.ellipse(ix, iy, rx * 0.78, ry * 0.8, 0, -2.2, -0.94); x.stroke(); x.globalAlpha = 1;
+        if (f === 2) { soft(ix, iy, 0.026, F.glow, 0.5); x.strokeStyle = F.glow; x.globalAlpha = 0.85; x.lineWidth = 0.001; oval(rx * 0.86, ry * 0.86); x.stroke(); x.globalAlpha = 1; }
+        // тень века
+        x.fillStyle = '#2a1830'; x.globalAlpha = 0.3; x.beginPath(); lid(); x.bezierCurveTo(0.03, up(0.004) + T, 0.02, up(0.0145), 0.004, up(0.0148)); x.bezierCurveTo(-0.013, up(0.0148), -0.027, up(0.006), -0.036, -0.0085); x.fill(); x.globalAlpha = 1;
+        x.fillStyle = '#fff'; x.beginPath(); x.ellipse(ix - s * 0.0085, iy + 0.0098, 0.005, 0.0058, 0.3 * s, 0, 7); x.fill(); x.beginPath(); x.ellipse(ix + s * 0.0085, iy - 0.0105, 0.0022, 0.0029, 0, 0, 7); x.fill(); x.globalAlpha = 0.8; x.beginPath(); x.arc(ix + s * 0.0045, iy + 0.0085, 0.0012, 0, 7); x.fill(); x.globalAlpha = 1;
         x.restore();
-        // верхние ресницы со стрелкой, нижние, складка века
-        x.fillStyle = F.lash; x.beginPath(); lid(); x.lineTo(0.0515, up(0.014) + F.tilt); x.bezierCurveTo(0.036, up(0.045) + F.tilt, 0.02, up(0.052), 0.008, up(0.0525)); x.bezierCurveTo(-0.014, up(0.053), -0.032, up(0.033), -0.0365, -0.01); x.closePath(); x.fill();
-        x.strokeStyle = F.lash; x.lineWidth = 0.0026; for (const [a, b, c, d] of [[0.036, 0.026, 0.05, 0.034], [0.028, 0.036, 0.039, 0.047]]) { x.beginPath(); x.moveTo(a, up(b)); x.lineTo(c, up(d)); x.stroke(); }
-        if (F.liner) { x.strokeStyle = F.liner; x.lineWidth = 0.003; x.beginPath(); x.moveTo(0.037, -0.004); x.quadraticCurveTo(0.034, -0.022, 0.02, -0.0335); x.stroke(); }
-        x.strokeStyle = F.lash; x.lineWidth = 0.0019; x.globalAlpha = 0.75; x.beginPath(); x.moveTo(0.037, -0.012); x.quadraticCurveTo(0.026, -0.034, 0.004, -0.0375); x.stroke(); x.globalAlpha = 0.45; x.beginPath(); x.moveTo(-0.022, up(0.052)); x.quadraticCurveTo(0.008, up(0.07), 0.037, up(0.044)); x.stroke(); x.globalAlpha = 1;
+        // верхние ресницы: тяжёлая линия, к внешнему углу шире и заострена
+        g = x.createLinearGradient(-0.038, 0, 0.05, 0); g.addColorStop(0, F.lash); g.addColorStop(0.45, F.warm); g.addColorStop(0.75, F.lash); g.addColorStop(1, F.lash); x.fillStyle = g; x.beginPath(); lid(); x.lineTo(0.043, -0.0065 + T); x.quadraticCurveTo(0.049, 0.0, 0.0565, 0.0075 + T * 1.5); x.bezierCurveTo(0.044, up(0.0165) + T, 0.026, up(0.0295), 0.005, up(0.0288)); x.bezierCurveTo(-0.015, up(0.0288), -0.0325, up(0.0165), -0.0395, -0.0105); x.closePath(); x.fill();
+        x.fillStyle = F.lash; for (const [a, b, c, d] of [[0.04, 0.008, 0.0555, 0.0165], [0.033, 0.0155, 0.0465, 0.0265], [-0.0285, 0.0135, -0.0385, 0.0165]]) spike(a, up(b) + T * 0.5, c, up(d) + T, 0.0019);
+        // нижнее веко: густо у внешнего угла, дальше едва заметно
+        x.beginPath(); x.moveTo(0.0425, -0.0055 + T); x.bezierCurveTo(0.038, -0.0185, 0.03, -0.0238, 0.0165, -0.0265); x.bezierCurveTo(0.027, -0.0222, 0.034, -0.0155, 0.0385, -0.004 + T); x.fill(); spike(0.033, -0.0195, 0.041, -0.0255, 0.0011);
+        x.strokeStyle = F.lash; x.globalAlpha = 0.4; x.lineWidth = 0.0009; x.beginPath(); x.moveTo(0.017, -0.0265); x.quadraticCurveTo(-0.012, -0.029, -0.029, -0.0185); x.stroke(); x.globalAlpha = 1;
+        if (F.liner) { x.fillStyle = F.liner; x.globalAlpha = 0.8; x.beginPath(); x.moveTo(0.0425, -0.003); x.quadraticCurveTo(0.04, -0.018, 0.027, -0.0245); x.quadraticCurveTo(0.042, -0.0185, 0.0515, 0.001); x.fill(); x.globalAlpha = 1; }
+        // складка века
+        x.globalAlpha = 0.6; x.strokeStyle = F.lash; x.lineWidth = 0.001; x.beginPath(); x.moveTo(-0.024, up(0.0275)); x.bezierCurveTo(-0.01, up(0.0375), 0.017, up(0.0385), 0.035, up(0.026)); x.stroke(); x.globalAlpha = 1;
       }
-      // бровь
-      const dn = f === 2 ? -0.013 : 0, yb = 0.068; x.fillStyle = F.brow; x.beginPath(); x.moveTo(-0.03, yb + dn); x.quadraticCurveTo(0.006, yb + 0.019, 0.044, yb + 0.004); x.quadraticCurveTo(0.006, yb + 0.012, -0.029, yb - 0.006 + dn); x.closePath(); x.fill(); x.restore();
+      // бровь: тонкий мазок, к вискам сходит на нет
+      const dn = f === 2 ? -0.007 : 0; x.fillStyle = F.brow; x.globalAlpha = 0.85; x.beginPath(); x.moveTo(-0.031, 0.0435 + dn); x.bezierCurveTo(-0.012, 0.0505 + dn * 0.6, 0.02, 0.0555, 0.0475, 0.0415); x.bezierCurveTo(0.02, 0.0515, -0.012, 0.0455 + dn * 0.6, -0.0295, 0.039 + dn); x.closePath(); x.fill(); x.globalAlpha = 1; x.restore();
     }
     x.restore();
   }
