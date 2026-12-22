@@ -27,6 +27,11 @@ export function drawHud(R, g) {
   }
   if (g.mode === 'select') { drawSelect(ui, g, { W, H, ux, uy, mid, box, at }); return; }
 
+  if (g.cine && g.mode === 'play') {   // сцена ульты: только её название
+    const s = g.cine.name, n = Math.floor(clamp((g.cine.t - 0.12) * 40, 0, s.length)); if (s) mid(Math.floor(H * 0.905) - 2, `- = ${s.slice(0, n).padEnd(s.length)} = -`, g.cine.color.map((v) => 120 + v * 135), 0.7);
+    return;
+  }
+
   // враги: полоса здоровья и знак замаха
   for (const e of w.ents) {
     if (e.player !== undefined || e.hp <= 0) continue;
@@ -71,25 +76,29 @@ export function drawHud(R, g) {
   }
 }
 
-/** Выбор героини: четверо стоят в ряд, внизу — карточка выбранной. */
-function drawSelect(ui, g, { W, H, ux, uy, mid, box, at }) {
-  const h = HEROES[HERO_IDS[g.pick]], bw = Math.min(W - 2, 60), bh = 11, x = Math.floor((W - bw) / 2), y = H - bh - (H < 34 ? 0 : 2);
-  mid(H < 34 ? 0 : 2, '- - =  ВЫБЕРИ ГЕРОИНЮ  = - -', GOLD, 0.6);
-  for (const e of g.world.ents) {
-    const i = e.player, p = at([e.rx, 2.3, e.rz]), f = at([e.rx, 0, e.rz]); if (!p || !f) continue;
-    p[1] = Math.max(p[1], H < 34 ? 1 : 4); const s = HEROES[e.kind].name, on = i === g.pick;
-    ui.text(p[0] - (s.length + (on ? 4 : 0)) / 2, p[1], on ? `> ${s} <` : s, on ? HEROES[e.kind].color : DIM, 0.5);
-    const half = Math.max(5, 44 / 2 / ux); g.taps.push({ x: (p[0] - half) * ux, y: p[1] * uy, w: half * 2 * ux, h: Math.max(20, (Math.min(f[1], y) - p[1]) * uy), key: 'Pick' + i });
-  }
-  box(x, y, bw, bh, 0.85);
-  const L = x + 3, line = (k, a, b, c = INK) => { ui.text(L, y + k, a, DIM); ui.text(L + 8, y + k, b.slice(0, bw - 13), c); };
-  ui.text(L, y, ` ${h.name.toUpperCase()} — ${h.role} `, h.color);
-  ui.text(L, y + 1, `«${h.motto}»`, DIM);
+/** Разбивка на строки не длиннее n. */
+function wrap(s, n) { const out = ['']; for (const w of s.split(' ')) { const l = out[out.length - 1]; if (l && l.length + w.length + 1 > n) out.push(w); else out[out.length - 1] = l ? l + ' ' + w : w; } return out; }
+/** Выбор героини: она во весь рост, рядом карточка, сверху вкладки с именами. */
+function drawSelect(ui, g, { W, H, ux, uy, box }) {
+  const h = HEROES[HERO_IDS[g.pick]], side = W * ux > H * uy * 1.2, bw = side ? Math.min(54, Math.floor(W * 0.5)) : Math.min(W - 2, 60), L0 = side ? W - bw - (W > 110 ? 4 : 1) : Math.floor((W - bw) / 2), L = L0 + 3;
+  const rows = [], add = (a, b) => wrap(b, bw - 13).forEach((s, i) => rows.push([i ? '' : a, s]));
+  add('приём', `${h.skillName.toLowerCase()} — ${h.skillText}`); add('ульта', h.ultText); add('дар', h.trait);
+  const tabH = Math.max(3, Math.ceil(40 / uy)), bh = rows.length + 8, y = side ? Math.max(tabH, Math.floor((H - bh + tabH) / 2)) : H - bh - 2;
+  g.card = side ? { x: (W - L0) / W, y: 0 } : { x: 0, y: (H - y) / H };
+  // вкладки: над карточкой или вверху экрана
+  const ty = side ? y - tabH : 1, tw = bw / 4;
+  HERO_IDS.forEach((id, i) => {
+    const s = HEROES[id].name, on = i === g.pick, x = L0 + tw * i;
+    ui.text(Math.floor(x + (tw - s.length - 4) / 2), ty + Math.floor(tabH / 2), on ? `[ ${s} ]` : `  ${s}  `, on ? HEROES[id].color : DIM, 0.75);
+    g.taps.push({ x: x * ux, y: ty * uy, w: tw * ux, h: tabH * uy, key: 'Pick' + i });
+  });
+  box(L0, y, bw, bh, 0.85);
+  ui.text(L, y, ` ${h.name.toUpperCase()} — ${h.role} `, h.color); ui.text(L, y + 1, `«${h.motto}»`, DIM);
   ['сила', 'стойк.', 'скор.', 'дальн.'].forEach((s, i) => { const X = L + (i % 2) * Math.floor((bw - 6) / 2), Y = y + 2 + (i >> 1); ui.text(X, Y, s, DIM); ui.text(X + 8, Y, '#'.repeat(h.stats[i]) + '.'.repeat(5 - h.stats[i]), h.color); });
-  const fit = (s) => (s.length <= bw - 13 ? s : s.split(' — ')[0]);
-  line(5, 'приём', fit(`${h.skillName.toLowerCase()} — ${h.skillText}`).length < 14 ? h.skillText : `${h.skillName.toLowerCase()} — ${h.skillText}`); line(6, 'ульта', fit(h.ultText)); line(7, 'дар', h.trait);
-  mid(y + 9, g.touch ? '[    в бой    ]' : g.pad ? 'влево / вправо — выбор    A — в бой' : 'A / D или клик — выбор    ENTER — в бой', GOLD);
-  g.taps.push({ x: x * ux, y: y * uy, w: bw * ux, h: bh * uy, key: 'Enter' });
+  rows.forEach(([a, b], i) => { ui.text(L, y + 5 + i, a, DIM); ui.text(L + 8, y + 5 + i, b, INK); });
+  const go = g.touch ? '[    в бой    ]' : g.pad ? '< > выбор    A — в бой' : 'A / D — выбор    ENTER — в бой';
+  ui.text(L0 + Math.floor((bw - go.length) / 2), y + bh - 2, go, GOLD);
+  g.taps.push({ x: L0 * ux, y: y * uy, w: bw * ux, h: bh * uy, key: 'Enter' });
 }
 
 /** Кольцо из символов с подписью; fill — насколько темнее фон внутри. */
