@@ -7,7 +7,7 @@ import { HEROES } from './heroes.js';
 import { clamp } from './math.js';
 import { roomOf } from './level.js';
 import { leadOf, tale, taskOf, talkOf } from './story.js';
-import { devices } from './hints.js';
+import { hint } from './hints.js';
 import { INK, DIM, RED, GOLD, BLUE, DLC, PINK, TRACK, SEAT, wrap, clock } from './menu.js';
 import { TEXT } from './text.js';
 import { asksOf, goalIn, pinsOf } from './road.js';
@@ -48,7 +48,7 @@ export function drawBook(C) {
   const { ui, g, W, H, ux, uy, box } = C, w = g.world, S = tale(w), T = w.tale, bw = Math.min(W, 92), x = Math.floor((W - bw) / 2), y0 = C.top || 0, head = g.touch ? 3 : 2, bh = H - y0;
   box(x, y0, bw, bh, 0.94); const tw = (bw - 4) / TABS.length;
   TABS.forEach((s, i) => { const on = i === g.tab, t = !on || tw < s.length + 2 ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : g.over === 'Tab' + i ? INK : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
-  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, dev = devices(g), more = g.bar ? J.scroll[dev] : '', close = J.close[dev] + (J.close[dev].length + more.length + 6 <= bw ? more : '');
+  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, more = g.bar ? hint(J.scroll, g) : '', shut = hint(J.close, g), close = shut + (shut.length + more.length + 6 <= bw ? more : '');
   ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, g.over === 'Escape' ? GOLD : INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
   const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy }; g.bar = null; g.shown = []; g.page0 = rows;
   if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else list(V, g.tab === 3 ? gifts(V) : g.tab === 4 ? memory(V) : g.tab ? words(V) : quests(V));
@@ -68,7 +68,7 @@ function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
 function quests({ g, w, S, T }) {
   const follow = pinned(g, w), pad = g.touch ? 4 : 7, ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
   const order = [], add = (id, name, c) => { order.push(id); const at = whereOf(S, id); out.push([() => (g.touch || g.task === id ? 0 : 3), () => (!g.touch && g.task === id ? '>> ' : '') + (follow === id ? '(!) ' : '( ) ') + name, follow === id ? TRACK : c, id], [pad, taskOf(S, id), INK, id]); if (at.length) out.push([pad, whereText(at), at[0].here ? GREEN : PATH, id]); };   // зелёным — если есть дело прямо здесь
-  if (on.length) out.push([0, J.track[devices(g)], DIM], [0, '', DIM]);
+  if (on.length) out.push([0, hint(J.track, g), DIM], [0, '', DIM]);
   const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.dlc(J.sagas[k]), DLC]); for (const id of mine) add(id, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
   if (area) saga(area);   // сначала — то, что делают здесь
   out.push([0, J.goal, PINK], [0, ['saya', 'tsuba', 'dawn'].map((k, i) => `${S.has(k) ? '[#]' : '[ ]'} ${J.parts[i]}`).join('   '), INK], [0, '', DIM]);

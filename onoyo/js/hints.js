@@ -5,5 +5,27 @@ import { TEXT } from './text.js';
 export function deviceOf(g, i = 0) { const s = g.seats[i]; return s ? (s.dev === 'kb' ? 'keyboard' : 'pad') : g.touch ? 'touch' : g.pad ? 'pad' : 'keyboard'; }
 /** Чем играют все за этим экраном; 'both' — сидят и с клавиатурой, и с геймпадом. */
 export function devices(g) { const D = new Set(g.seats.map((s, i) => deviceOf(g, i))); return D.size > 1 ? 'both' : D.size ? [...D][0] : deviceOf(g); }
+
+export const BRANDS = ['auto', 'xbox', 'ps4', 'ps5'];
+/** Чей это геймпад — по имени, которое сообщает браузер. 054c — номер Sony, 05c4, 09cc и 0ba0 — DualShock 4. */
+export function brandOf(id = '') {
+  if (!/054c|dualsense|dualshock|playstation|\bps[345]\b/i.test(id)) return 'xbox';
+  return /05c4|09cc|0ba0|dualshock|ps4/i.test(id) ? 'ps4' : 'ps5';
+}
+/** Как зовутся кнопки у игрока i; без i — на общих подсказках: по первому геймпаду за столом. */
+export function brand(g, i) {
+  if (g.brand && g.brand !== 'auto') return g.brand; const s = i === undefined ? g.seats.find((q) => q.dev !== 'kb') : g.seats[i];
+  return (g.brands && g.brands[s ? s.dev : 'last']) || 'xbox';
+}
+/** Вместо {A}, {LB}, {START} — имена кнопок с этого геймпада. Годятся и строка, и список строк. */
+export function named(o, br = 'xbox') { return typeof o === 'string' ? o.replace(/\{([A-Z]+)\}/g, (all, k) => TEXT.padNames[br][k] || all) : Array.isArray(o) ? o.map((q) => named(q, br)) : o; }
+/** Подсказка из набора { keyboard, pad, touch, both }: для игрока i, а без i — для всех за этим экраном. Функция получает more. */
+export function hint(set, g, i, ...more) { const s = set[i === undefined ? devices(g) : deviceOf(g, i)]; return named(typeof s === 'function' ? s(...more) : s, brand(g, i)); }
+
 /** Имя кнопки на устройстве: 'E', 'A' или 'E / A'. Пусто — нажимать там нечего. */
-export function button(id, dev) { const [k, p] = TEXT.buttons[id] || ['', '']; return dev === 'both' ? [...new Set([k, p])].filter(Boolean).join(' / ') : dev === 'pad' ? p : dev === 'keyboard' ? k : ''; }
+export function button(id, dev, br = 'xbox') { const [k, p] = named(TEXT.buttons[id] || ['', ''], br); return dev === 'both' ? [...new Set([k, p])].filter(Boolean).join(' / ') : dev === 'pad' ? p : dev === 'keyboard' ? k : ''; }
+/** Одна кнопка для нескольких игроков рядом, list — их места: имена через косую, клавиатура первой, телефону — ничего. */
+export function buttons(id, g, list) {
+  const got = list.map((i) => [deviceOf(g, i), i]).filter(([d]) => d !== 'touch').sort((a, b) => (b[0] === 'keyboard') - (a[0] === 'keyboard'));
+  return [...new Set(got.map(([d, i]) => button(id, d, brand(g, i))))].filter(Boolean).join(' / ');
+}

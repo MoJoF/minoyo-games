@@ -8,7 +8,9 @@ const SHADOW = 2048;
 
 // Символы интерфейса и сцены. Сцена берёт только первые SCENE_N (латиница и знаки).
 const SCENE_CHARS = ' .\'`,:;-_~"^!|/\\()<>+=*?iltrcvxzjsoneuyaLJTYVXCZUOKNHEFPDS57342690&%$#@MWQB8';
-const UI_CHARS = SCENE_CHARS + '[]{}ABGIRbdfghkmpqw1АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя—«»·×…';
+const UI_CHARS = SCENE_CHARS + '[]{}ABGIRbdfghkmpqw1АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя—«»·×…✕○□△';
+// Кнопки PlayStation рисуем сами: в шрифтах эти знаки разной величины, а то и вовсе нет. Точки — в долях от половины знака
+const SIGNS = { '✕': [[-1, -1, 1, 1], [1, -1, -1, 1]], '□': [[-0.92, -0.92, 0.92, -0.92, 0.92, 0.92, -0.92, 0.92, -0.92, -0.92]], '△': [[0, -1.05, 1.08, 0.86, -1.08, 0.86, 0, -1.05]], '○': [Array.from({ length: 50 }, (_, i) => (i % 2 ? Math.cos : Math.sin)((i >> 1) / 24 * 6.2832) * 1.04)] };
 const FONT = 'Consolas, "DejaVu Sans Mono", Menlo, "Liberation Mono", monospace';
 const COLS = 16;
 // Ровные участки без деталей — по классической шкале яркости, от пустоты к плотному
@@ -426,7 +428,12 @@ export function createRenderer(canvas) {
     const m = x.measureText('Н'), tall = m.actualBoundingBoxAscent || px * 0.7, base = Math.round((ch + tall) / 2);
     [...chars].forEach((s, i) => {
       const X = (i % COLS) * cw, Y = Math.floor(i / COLS) * ch;
-      x.save(); x.beginPath(); x.rect(X, Y, cw, ch); x.clip(); x.fillText(s, X + cw / 2, Y + base); x.restore();
+      x.save(); x.beginPath(); x.rect(X, Y, cw, ch); x.clip();
+      if (SIGNS[s]) {
+        const k = Math.min(cw * 0.4, tall * 0.46); x.translate(X + cw / 2, Y + base - tall / 2); x.strokeStyle = '#fff'; x.lineWidth = Math.max(1, px * 0.11); x.lineJoin = x.lineCap = 'round'; x.beginPath();
+        for (const l of SIGNS[s]) for (let j = 0; j < l.length; j += 2) x[j ? 'lineTo' : 'moveTo'](l[j] * k, l[j + 1] * k); x.stroke();
+      } else x.fillText(s, X + cw / 2, Y + base);
+      x.restore();
     });
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c);

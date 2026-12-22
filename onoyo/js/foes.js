@@ -28,6 +28,7 @@ export const FOES = {
   year: { boss: true, hp: 1700, heft: 0, r: 0.75, scale: 1.55, speed: 3.7, keep: 3.4, poise: 2, rage: [0.5], help: 'swordsman', ward: (e) => (e.gone?.includes('toku') ? 1 : 0.72) },
   // Гэн с метлой: разминка у усадьбы, spar.js. Медленный замах для начала и обычный, как у мечника
   broom: { ...FOE, hp: 1, heft: 0, wind: 0.95, rest: 0.5, chain: 0, again: 0, speed: 3, keep: 2.4 }, broomfast: { ...FOE, hp: 1, heft: 0, rest: 0.4, chain: 2, again: 0.6, speed: 4.4, keep: 2.6 },
+  straw: { hp: 900, heft: 0 },   // соломенное чучело: стоит и терпит, school.js
   // ребятня из Мисоки: в снежки с ними играет snowball.js
   snowkid: { hp: 1, heft: 0, speed: 4.4, keep: 8, scale: 0.7 },
   // редкие гости: могут встретиться вместо обычной элиты
@@ -65,10 +66,12 @@ const cut = (w, e, reach, arc, dmg, push = 5, near = 1, min = 0) => { for (const
 export function stepFoe(w, e) {
   if (e.kind === 'caster' && ['hurt', 'stagger', 'dead'].includes(e.st) && w.zones.some((q) => q.owner === e.id)) w.zones = w.zones.filter((q) => q.owner !== e.id);   // сбили — круги гаснут
   if (e.st === 'dead') { damp(e, 6); return; }
+  if (e.kind === 'straw') { damp(e, 20); if (e.st !== 'idle' && e.t > 0.5) set(e, 'idle'); return; }
   if (e.sleep) { rest(w, e); return; }
   const F = FOES[e.kind], p = near(w, e), d = p ? dist(e, p) : 99, a = p ? dirTo(e, p) : e.f, fx = Math.sin(e.f), fz = Math.cos(e.f);
   if (F.boss) { stepBoss(w, e, F, p, d, a); return; }
   if (e.slip > 0) e.slip -= STEP;
+  if (e.calm) { damp(e, 9); e.f = lerpAng(e.f, a, 0.08); if (e.st !== 'idle') set(e, 'idle'); return; }   // стоит и смотрит
   switch (e.st) {
     case 'spawn': damp(e, 10); if (e.t > 0.7) set(e, 'idle'); return;
     case 'hurt': damp(e, 8); if (e.t > 0.34) { set(e, 'idle'); e.wait = Math.min(e.wait, 0.35); } return;
