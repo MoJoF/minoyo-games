@@ -24,9 +24,19 @@ body {
   margin: 0;
   overflow-x: hidden;
   overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   background:
     radial-gradient(ellipse at 50% 12%, rgba(52, 94, 110, 0.16), transparent 46rem),
     #0b1018;
+}
+
+input,
+textarea,
+.net-room-code {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button,
