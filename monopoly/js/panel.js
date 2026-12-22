@@ -15,6 +15,13 @@ export function playerStatus(p) {
   const team = teams && p.team != null ? 'К' + (p.team + 1) + ' · ' : '';
   return { text: team + (p.bot ? 'Бот · ' : '') + 'Собств.: ' + cnt + (p.outCards > 0 ? ' · Карт: ' + p.outCards : ''), color: '#8fa3c7', lock: false };
 }
+/* своя карточка в сетевой партии: карандаш у имени, нажатие меняет имя */
+function drawRename(c, i, card, nameX, nameY, nameW) {
+  if (!canRename(i)) return;
+  drawIcon(c, 'pencil', nameX + nameW + 14, nameY, 18, '#93c5fd');
+  hitAreas.push({ ...card, act: 'netRename', value: i });
+}
+const canRename = i => net.started && net.seat === i;
 export const isActivePlayer = (p, i) => i === current && !p.bankrupt && phase !== 'setup' && !gameOver;
 
 /* кольцо таймера хода вокруг фишки активного игрока */
@@ -220,7 +227,9 @@ export function drawPlayers(c) {
       c.beginPath(); c.arc(x + dotR + 12, y + 62, dotR, 0, Math.PI * 2);
       c.fillStyle = p.color; c.fill(); c.lineWidth = 2.2; c.strokeStyle = '#ffffff'; c.stroke();
       tokenTexture(c, p.id, x + dotR + 12, y + 62, dotR - 2);
-      txt(c, ellipsis(c, p.bot ? '🤖 ' + p.name : p.name, nameFs, 800, maxW), x + tx, y + 33, nameFs, 800, '#f1f5f9', 'start');
+      const nm = ellipsis(c, p.bot ? '🤖 ' + p.name : p.name, nameFs, 800, maxW - (canRename(i) ? 20 : 0));
+      txt(c, nm, x + tx, y + 33, nameFs, 800, '#f1f5f9', 'start');
+      drawRename(c, i, { x, y, w, h }, x + tx, y + 33, mw(c, nm, nameFs, 800));
       txt(c, fmt(p.money), x + tx, y + 68, fitSize(c, fmt(p.money), moneyFs, 900, maxW), 900, '#ffd166', 'start');
       const st = playerStatus(p);
       if (st.lock) {
@@ -251,7 +260,9 @@ export function drawPlayers(c) {
       tokenTexture(c, p.id, x + 32, y + h / 2, 16.5);
       const moneyW = mw(c, fmt(p.money), moneyFs, 900);
       const statusMax = Math.max(60, w - 60 - 16 - moneyW - 14 - 60);
-      txt(c, ellipsis(c, p.name, nameFs, 800, statusMax + 40), x + 60, y + 21, nameFs, 800, '#f1f5f9', 'start');
+      const nm = ellipsis(c, p.name, nameFs, 800, statusMax + 40 - (canRename(i) ? 20 : 0));
+      txt(c, nm, x + 60, y + 21, nameFs, 800, '#f1f5f9', 'start');
+      drawRename(c, i, { x, y, w, h }, x + 60, y + 21, mw(c, nm, nameFs, 800));
       const st = playerStatus(p);
       if (st.lock) {
         drawIcon(c, 'lock', x + 60 + 8.5, y + 46, 17, st.color);

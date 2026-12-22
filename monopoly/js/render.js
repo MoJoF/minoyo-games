@@ -11,7 +11,7 @@ import { Sfx, ensureMusic, toggleMusic } from './audio.js';
 import { onAction, openCellInfo, resolveModal } from './turn.js';
 import { confirmRestart, startGame } from './setup.js';
 import { openField } from './field.js';
-import { netAction, openNetModal } from './net.js';
+import { netAction, netOwnName, netRename, openNetModal, saveNetName } from './net.js';
 import { openTrade, tradeAct } from './trade.js';
 import { debtAct } from './debt.js';
 import { achSave, skinsUnlocked } from './achv.js';
@@ -143,8 +143,15 @@ export function handleHit(h) {
       openField(h, net.name, {
         max: 16,
         onInput: v => { net.name = v; invalidate(); },
-        onClose: v => { net.name = (v || '').trim() || 'Игрок'; invalidate(); },
+        onClose: v => {
+          const name = (v || '').trim();
+          if (name) saveNetName(name); else net.name = 'Игрок';
+          invalidate();
+        },
       });
+      break;
+    case 'netRename':
+      openField({ x: h.x, y: h.y, w: h.w, h: Math.min(h.h, 60) }, netOwnName(), { max: 16, onClose: netRename });
       break;
     case 'restart': confirmRestart(); break;
     case 'music': toggleMusic(); break;

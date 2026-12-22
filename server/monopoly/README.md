@@ -39,11 +39,12 @@ cargo test
 ## Протокол (JSON, поле `t`)
 
 Клиент → сервер: `hello {v}`, `create {name}`, `join {code,name}`, `leave`,
+`rename {name}` (сменить своё имя в комнате, в том числе посреди партии),
 `start {names}` (хост), `reset` (хост), `state {s}` (хост), `intent {k,v}` (игрок),
 `match {name}` (подбор игры), `unmatch` (выйти из очереди подбора), `ping`.
 
 Сервер → клиент: `welcome {id,v}`, `opened {code,seat}`, `joined {code,seat}`,
-`fail {reason}` (`no-room`, `full`, `bad-name`), `roster {players,started,count}`,
+`fail {reason}` (`no-room`, `full`, `bad-name`, `name-taken`), `roster {players,started,count}`,
 `started {names,count}`, `state {s}`, `intent {from,k,v}` (хосту), `closed {reason}`, `pong`.
 
 Намерения `intent.k`: `action` (бросок и ходы), `modal` (ответ в модальном окне),
@@ -51,7 +52,8 @@ cargo test
 `trade` (обмен).
 
 Места (seat): хост — 0, остальные — по порядку входа (до 6). Вернувшийся игрок
-занимает своё место по имени. Если хост вышел — комната закрывается (`closed`).
+занимает своё место по имени (после `rename` — по новому), поэтому сменить имя на уже
+занятое в комнате нельзя. Если хост вышел — комната закрывается (`closed`).
 Игроки сверх числа партии — наблюдатели (`spectator` в `roster`), им можно смотреть,
 но нельзя слать `intent`. Подбор игры (`match`) собирает комнату из желающих:
 когда в очереди набирается двое (до 6), создаётся комната, первый в очереди — хост.

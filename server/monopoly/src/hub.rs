@@ -322,6 +322,27 @@ impl Hub {
         info!("комната {}: игрок {} ({name}) вошёл ({online} на связи)", room.code, seat + 1);
     }
 
+    /// rename { name } — сменить своё имя в комнате (в лобби или посреди партии).
+    /// Успех — новый roster всем; отказ — fail { reason: bad-name | name-taken }.
+    pub fn rename(&mut self, id: u64, name: Option<&Value>) {
+        let Some(code) = self.room_of.get(&id).cloned() else { return };
+        let Some(room) = self.rooms.get_mut(&code) else { return };
+        let Some(seat) = seat_of(room, id) else { return };
+        let Some(name) = clean_name(name, None) else {
+            send(&self.conns, id, json!({ "t": "fail", "reason": "bad-name" }));
+            return;
+        };
+        // Имена отключившихся тоже заняты: по имени игрок возвращается на своё место.
+        let wanted = name.to_lowercase();
+        if room.names.iter().enumerate().any(|(i, n)| i != seat && n.to_lowercase() == wanted) {
+            send(&self.conns, id, json!({ "t": "fail", "reason": "name-taken" }));
+            return;
+        }
+        room.names[seat] = name.clone();
+        broadcast_roster(&self.conns, room);
+        info!("комната {code}: игрок {} теперь {name}", seat + 1);
+    }
+
     /// start { names } — хост: начать игру для 2..6 игроков; started { names, count } всем.
     pub fn start(&mut self, id: u64, names: Option<&Value>) {
         let Some(code) = self.room_of.get(&id).cloned() else { return };

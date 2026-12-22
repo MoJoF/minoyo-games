@@ -11,6 +11,8 @@ import { onAction, resolveModal } from './turn.js';
 import { tradeOfferFlow } from './trade.js';
 import { debtIntent } from './debt.js';
 import { openSetup, startGame } from './setup.js';
+import { closeField } from './field.js';
+import { fxToast } from './fx.js';
 import { invalidate, updateUI } from './state.js';
 /* ---------------------------- network: connection ---------------------------- */
 export function serverUrl() {
@@ -31,11 +33,51 @@ export function netSend(msg) {
   }
 }
 
+/* ---------------------------- network: player name ---------------------------- */
+const NAME_KEY = 'monopolyNetName';
+function loadNetName() {
+  try { return (localStorage.getItem(NAME_KEY) || '').trim().slice(0, 16); } catch (e) { return ''; }
+}
+export function saveNetName(v) {
+  net.name = v;
+  try { localStorage.setItem(NAME_KEY, v); } catch (e) { /* ignore */ }
+}
+/* своё имя, каким его знает комната */
+export function netOwnName() {
+  const r = net.roster.find(p => p.seat === net.seat);
+  return r ? r.name : net.name;
+}
+/* имя меняется, только когда сервер подтвердит его новым составом комнаты */
+export function netRename(v) {
+  const name = (v || '').trim();
+  if (!net.role || !name || name === netOwnName()) return;
+  net.renaming = true;
+  if (activeModal && activeModal.type === 'net') activeModal.errText = null;
+  netSend({ t: 'rename', name });
+}
+function netApplyRoster(list) {
+  const before = netOwnName();
+  net.roster = list;
+  const own = netOwnName();
+  if (net.renaming && own !== before) {
+    net.renaming = false;
+    saveNetName(own);
+  }
+  /* посреди партии имена живут в состоянии хоста: обновляем и рассылаем снимком */
+  if (net.role !== 'host' || !net.started) return;
+  for (const r of list) {
+    const p = players[r.seat];
+    if (!p || !r.connected || !r.name || p.name === r.name) continue;
+    addLog(`${p.name} теперь играет под именем ${r.name}.`, '#93c5fd');
+    p.name = r.name;
+  }
+}
+
 export function netDrop() {
   const ws = net.ws;
   net.ws = null;
   net.role = null; net.code = null; net.seat = -1;
-  net.roster = []; net.started = false; net.conn = false;
+  net.roster = []; net.started = false; net.conn = false; net.renaming = false;
   if (ws) { try { ws.close(); } catch (e) { /* ignore */ } }
 }
 
@@ -72,7 +114,7 @@ export function netConnect(onOpen) {
     net.ws = null;
     net.conn = false;
     const role = net.role, started = net.started;
-    net.role = null; net.code = null; net.seat = -1; net.roster = []; net.started = false;
+    net.role = null; net.code = null; net.seat = -1; net.roster = []; net.started = false; net.renaming = false;
     const m = activeModal;
     if (role === 'host') {
       if (started) addLog('Связь с сервером потеряна — игра продолжается локально.', '#fcd34d');
@@ -116,20 +158,26 @@ export function netMessage(m) {
       const text = m.reason === 'no-room' ? 'Комната с таким кодом не найдена'
         : m.reason === 'full' ? 'В комнате уже 6 игроков'
         : m.reason === 'bad-name' ? 'Проверьте имя игрока'
+        : m.reason === 'name-taken' ? 'Это имя уже занято в комнате'
         : 'Ошибка входа в комнату';
       const cm = activeModal;
-      if (cm && cm.type === 'net') { cm.mode = cm.prevMode || 'menu'; cm.errText = text; }
+      if (net.role) {   /* отказ уже внутри комнаты (смена имени): остаёмся на месте */
+        net.renaming = false;
+        if (cm && cm.type === 'net') cm.errText = text;
+        else fxToast(text, '#fca5a5');
+      } else if (cm && cm.type === 'net') { cm.mode = cm.prevMode || 'menu'; cm.errText = text; }
       invalidate();
       break;
     }
 
     case 'roster':
-      net.roster = m.players || [];
+      netApplyRoster(m.players || []);
       invalidate();
       break;
 
     case 'started':
       net.started = true;
+      closeField();
       if (m.names && m.names.length >= 2 && m.names.length <= 6) startGame(m.names.length, m.names);
       if (activeModal && activeModal.type === 'net') activeModal = null;
       invalidate();
@@ -144,6 +192,7 @@ export function netMessage(m) {
       break;
 
     case 'closed':
+      closeField();
       netDrop();
       addLog('Комната закрыта — хост вышел из игры.', '#f87171');
       openSetup();
@@ -328,7 +377,7 @@ export function netHostIntent(m) {
 /* ---------------------------- network: lobby actions ---------------------------- */
 export function openNetModal() {
   ensureMusic();
-  if (!net.name) net.name = setupNames[0] || 'Игрок';
+  if (!net.name) net.name = loadNetName() || setupNames[0] || 'Игрок';
   activeModal = { type: 'net', mode: net.code ? 'lobby' : 'menu', errText: null };
   invalidate();
 }
@@ -436,6 +485,7 @@ export function drawNetModal(c) {
   if (m.mode === 'menu') {
     items.push({ k: 'text', t: 'Играйте вместе по коду комнаты.' });
     items.push({ k: 'text', t: 'Хост ведёт партию — все видят одно поле.', small: true });
+    items.push({ k: 'row', act: 'netName', value: 'name', label: 'Имя: ' + (net.name || '—') });
     items.push({ k: 'btn', label: 'Создать комнату', value: 'create', fill: 'grad:gold', color: '#1f2937', stroke: 'rgba(255,255,255,.4)' });
     items.push({ k: 'btn', label: 'Войти по коду', value: 'joinMode', fill: '#334155', color: '#e2e8f0' });
     items.push({ k: 'btn', label: 'Найти игру с любыми', value: 'match', fill: '#0f766e', color: '#ffffff' });
@@ -454,7 +504,8 @@ export function drawNetModal(c) {
     items.push({ k: 'btn', label: 'Отмена', value: 'back', fill: '#24324d', color: '#94a3b8' });
   } else {
     items.push({ k: 'code', t: net.code || '' });
-    items.push({ k: 'text', t: net.role === 'host' ? 'Поделитесь кодом с друзьями.' : 'Вы в комнате. Ждём начала игры.', small: true });
+    if (m.errText) items.push({ k: 'text', t: m.errText, small: true, color: '#fca5a5' });
+    else items.push({ k: 'text', t: (net.role === 'host' ? 'Поделитесь кодом с друзьями.' : 'Ждём начала игры.') + ' Своё имя можно сменить — нажмите на него.', small: true });
     for (const r of net.roster) items.push({ k: 'roster', r });
     if (net.role === 'host') {
       const conn = net.roster.filter(p => p.connected).length;
@@ -496,7 +547,7 @@ export function drawNetModal(c) {
   let cy = y + titleH + 24;
   for (const it of items) {
     if (it.k === 'text') {
-      txt(c, it.t, cx, cy + lineH / 2, fitSize(c, it.t, it.small ? 23 : 26, 600, innerW), 600, it.small ? '#94a3b8' : '#cbd5e1');
+      txt(c, it.t, cx, cy + lineH / 2, fitSize(c, it.t, it.small ? 23 : 26, 600, innerW), 600, it.color || (it.small ? '#94a3b8' : '#cbd5e1'));
       cy += lineH + 4;
     } else if (it.k === 'err') {
       txt(c, it.t, cx, cy + 18, fitSize(c, it.t, 24, 700, innerW), 700, '#fca5a5');
@@ -511,7 +562,13 @@ export function drawNetModal(c) {
       c.beginPath(); c.arc(x + pad + 28, cy + rosterH / 2, 14, 0, Math.PI * 2);
       c.fillStyle = PCOLORS[r.seat] || '#64748b';
       c.fill(); c.lineWidth = 2; c.strokeStyle = '#ffffff'; c.stroke();
-      txt(c, ellipsis(c, r.name, 25, 700, innerW - 170), x + pad + 52, cy + rosterH / 2, 25, 700, '#f1f5f9', 'start');
+      const own = r.seat === net.seat;
+      const nm = ellipsis(c, r.name, 25, 700, innerW - (own ? 205 : 170));
+      txt(c, nm, x + pad + 52, cy + rosterH / 2, 25, 700, '#f1f5f9', 'start');
+      if (own) {
+        drawIcon(c, 'pencil', x + pad + 52 + mw(c, nm, 25, 700) + 22, cy + rosterH / 2, 24, '#93c5fd');
+        hitAreas.push({ x: x + pad, y: cy, w: innerW, h: rosterH, act: 'netRename', value: r.seat });
+      }
       const st = !r.connected ? 'не в сети' : (r.seat === 0 ? 'хост' : 'на связи');
       txt(c, st, x + pad + innerW - 16, cy + rosterH / 2, 22, 600, r.connected ? '#86efac' : '#64748b', 'end');
       cy += rosterH + 8;
