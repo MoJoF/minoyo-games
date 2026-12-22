@@ -1,12 +1,14 @@
 // Места истории: размеры, земля, постройки, жители, лагеря, находки и выходы. Север — это −z, восток — +x.
 // Как выглядят постройки — scenery.js, как всё это оживает — story.js. S — состояние истории (см. tale.js).
 import { clamp, makeRng, TAU } from './math.js';
+import { SUMMER } from './festdraw.js';
 import { solidOf } from './scenery.js';
 import { PLACES2 } from './places2.js';
 import { PLACES3, called } from './places3.js';
 import { INN } from './inn.js';
 import { NOON } from './noon.js';
 import { WILDS } from './wilds.js';
+import { FEST, VISIT } from './fest.js';
 import { ENDS, FEAST, GUESTS, MISOKA, SNOWED, WHITE } from './misoka.js';
 import { settleHomes, homesOf } from './homes.js';
 import { ASKS, settleSpots } from './spots.js';
@@ -188,8 +190,9 @@ export const PLACES = {
   },
 };
 /** Всё, что живёт рядом с главным путём: два крупных дополнения и новые уголки. У каждого свои места, дела и просьбы. */
-export const EXTRA = [INN, NOON, WILDS, MISOKA];
+export const EXTRA = [INN, NOON, WILDS, MISOKA, FEST];
 Object.assign(PLACES, PLACES2, PLACES3, ...EXTRA.map((X) => X.places));
+for (const id in VISIT) { const V = VISIT[id], P = PLACES[id]; P.folk.push(...(V.folk || [])); P.marks.push(...(V.marks || [])); P.camps = { ...P.camps, ...V.camps }; }   // что летнее дополнение ставит в старых местах
 for (const id in PLACES) { settleHomes(id, PLACES[id], ASKS); settleSpots(id, PLACES[id]); }
 // Названия мест, имена жителей и подписи находок — из text.js
 for (const id in PLACES) {
@@ -243,11 +246,11 @@ function landOf(id) {
 }
 
 /** Комната-место: границы, препятствия, свет. lit — горит ли большой фонарь. */
-const ready = new Map();
-/** white — место засыпало снегом (WHITE в misoka.js): земля та же, а вещей больше. */
-export function placeRoom(id, lit, white = false) {
-  const mark = white ? '*' : '', key = id + mark + (lit ? '+' : ''); if (ready.has(key)) return ready.get(key);
-  const other = ready.get(id + mark + (lit ? '' : '+')), P = other ? other.P : white ? { ...PLACES[id], ...SNOWED, props: [...PLACES[id].props, ...WHITE[id]] } : PLACES[id], same = other || ready.get(id) || ready.get(id + '+'), [hx, hz] = P.half, land = same ? same.land : landOf(id), colliders = [], boxes = [], props = [...P.props, ['beacon', ...P.lantern]];
+const ready = new Map(), ground = new Map();
+/** white — место засыпало снегом (WHITE в misoka.js): земля та же, а вещей больше. grow — что уже построили (P.grow): Тёплый луг растёт по ходу истории. */
+export function placeRoom(id, lit, white = false, grow = '') {
+  const mark = (white ? '*' : '') + (grow ? '/' + grow : ''), key = id + mark + (lit ? '+' : ''); if (ready.has(key)) return ready.get(key);
+  const other = ready.get(id + mark + (lit ? '' : '+')), P = other ? other.P : white ? { ...PLACES[id], ...SNOWED, props: [...PLACES[id].props, ...WHITE[id]] } : grow ? { ...PLACES[id], props: [...PLACES[id].props, ...PLACES[id].build(grow)] } : PLACES[id], same = other || ready.get(id) || ready.get(id + '+') || (grow && ground.get(id)), [hx, hz] = P.half, land = same ? same.land || same : landOf(id), colliders = [], boxes = [], props = [...P.props, ['beacon', ...P.lantern]];
   for (const p of props) for (const c of solidOf(p)) (c.r ? colliders : boxes).push(c);
   // трава, камыш и цветы — на своих местах при каждом входе
   const rnd = makeRng(11 + id.length * 77), scatter = other ? other.scatter : [];
@@ -260,6 +263,8 @@ export function placeRoom(id, lit, white = false) {
   for (const [k, x, z] of props) {
     if (k === 'beacon' && lit) lights.push([x, 3.4, z, 2.6, 1.7, 0.75]); else if (k === 'campfire' || k === 'forge') lights.push([k === 'forge' ? x - 2.2 : x, 1, z + (k === 'forge' ? 0.6 : 0), 1.3, 0.6, 0.2]); else if (k === 'lamp') lights.push(lit ? [x, 1.5, z, 1.1, 0.72, 0.34] : [x, 1.5, z, 0.16, 0.18, 0.3]);
   }
+  for (const p of props) lights.push(...SUMMER.light(...p));
   const r = { place: id, theme: id, P, lit: !!lit, s: 0, half: [hx, hz], b: { x0: -hx, x1: hx, z0: -hz, z1: hz }, colliders, boxes, props, homes: homesOf(props), scatter, land, wet: (x, z) => land.deep(x, z) > 0 && land.shore(x, z) > WADE, lights, T: { petal: lit ? P.airLit : P.air, tint: P.tint } };
+  if (grow) { ground.set(id, land); for (const k of ready.keys()) if (k.startsWith(id + '/') && k !== id + mark && k !== id + mark + '+') ready.delete(k); }   // прежние ступени луга больше не понадобятся
   ready.set(key, r); return r;
 }

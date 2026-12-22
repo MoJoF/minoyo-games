@@ -7,7 +7,7 @@ import { HEROES } from './heroes.js';
 import { clamp } from './math.js';
 import { roomOf } from './level.js';
 import { leadOf, tale, taskOf, talkOf } from './story.js';
-import { devices } from './hints.js';
+import { hint } from './hints.js';
 import { INK, DIM, RED, GOLD, BLUE, DLC, PINK, TRACK, SEAT, wrap, clock } from './menu.js';
 import { TEXT } from './text.js';
 import { asksOf, goalIn, pinsOf } from './road.js';
@@ -35,7 +35,7 @@ export function bookKeys(g, has, tapped) {
 
 /** Прокрутка раз в кадр: колесо, ползунок справа, палец по списку, правый стик. inp — ввод из input.js. */
 export function bookRoll(g, inp, dt) {
-  const max = g.tab === 1 || g.tab === 2 ? 0 : g.scrollMax || 0, b = g.bar, m = inp.mouse; let by = 0; inp.swipes = max > 0;
+  const max = g.mode !== 'menu' && (g.tab === 1 || g.tab === 2) ? 0 : g.scrollMax || 0, b = g.bar, m = inp.mouse; let by = 0; inp.swipes = max > 0;
   const roll = Math.abs(inp.zoom) < 0.02 ? inp.zoom : inp.zoom * (1 - Math.exp(-20 * dt)); inp.zoom -= roll; by += roll * 4;   // щелчок колеса — четыре строки, и едут они по одной
   let tilt = inp.tilt || 0; for (const s of g.seats || []) tilt += inp.pads.get(s.dev)?.tilt || 0; by -= clamp(tilt, -1, 1) * dt * 26;
   if (b) by -= (inp.swipe || 0) / b.uy; inp.swipe = 0; if (!max) { g.rest = 0; g.grab = null; return; }
@@ -48,13 +48,13 @@ export function drawBook(C) {
   const { ui, g, W, H, ux, uy, box } = C, w = g.world, S = tale(w), T = w.tale, bw = Math.min(W, 92), x = Math.floor((W - bw) / 2), y0 = C.top || 0, head = g.touch ? 3 : 2, bh = H - y0;
   box(x, y0, bw, bh, 0.94); const tw = (bw - 4) / TABS.length;
   TABS.forEach((s, i) => { const on = i === g.tab, t = !on || tw < s.length + 2 ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : g.over === 'Tab' + i ? INK : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
-  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, dev = devices(g), more = g.bar ? J.scroll[dev] : '', close = J.close[dev] + (J.close[dev].length + more.length + 6 <= bw ? more : '');
+  const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, more = g.bar ? hint(J.scroll, g) : '', shut = hint(J.close, g), close = shut + (shut.length + more.length + 6 <= bw ? more : '');
   ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, g.over === 'Escape' ? GOLD : INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
   const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy }; g.bar = null; g.shown = []; g.page0 = rows;
-  if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else list(V, g.tab === 3 ? gifts(V) : g.tab === 4 ? memory(V) : g.tab ? words(V) : quests(V));
+  if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else scrolled(V, g.tab === 3 ? gifts(V) : g.tab === 4 ? memory(V) : g.tab ? words(V) : quests(V));
 }
 /** Длинный список с прокруткой: строки [отступ, текст, цвет]. */
-function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
+export function scrolled({ ui, g, L, IW, top, rows, ux, uy }, all) {
   const out = []; for (const [pad, s, c, id] of all) wrap(s, IW - pad).forEach((q, i) => out.push([pad + (i && pad === 0 ? 2 : 0), q, c, id]));
   g.scrollMax = Math.max(0, out.length - rows); g.scroll = Math.min(g.scroll, g.scrollMax);
   if (g.seek) { g.seek = false; const mine = out.map((q, i) => (q[3] === g.task ? i : -1)).filter((i) => i >= 0), a = g.task === g.tasks[0] ? 0 : mine[0], b = mine.at(-1); if (mine.length) g.scroll = clamp(g.scroll, Math.min(b + 2 - rows, a), a); g.scroll = clamp(g.scroll, 0, g.scrollMax); }   // выбранное задание всегда на виду
@@ -68,7 +68,7 @@ function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
 function quests({ g, w, S, T }) {
   const follow = pinned(g, w), pad = g.touch ? 4 : 7, ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
   const order = [], add = (id, name, c) => { order.push(id); const at = whereOf(S, id); out.push([() => (g.touch || g.task === id ? 0 : 3), () => (!g.touch && g.task === id ? '>> ' : '') + (follow === id ? '(!) ' : '( ) ') + name, follow === id ? TRACK : c, id], [pad, taskOf(S, id), INK, id]); if (at.length) out.push([pad, whereText(at), at[0].here ? GREEN : PATH, id]); };   // зелёным — если есть дело прямо здесь
-  if (on.length) out.push([0, J.track[devices(g)], DIM], [0, '', DIM]);
+  if (on.length) out.push([0, hint(J.track, g), DIM], [0, '', DIM]);
   const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.dlc(J.sagas[k]), DLC]); for (const id of mine) add(id, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
   if (area) saga(area);   // сначала — то, что делают здесь
   out.push([0, J.goal, PINK], [0, ['saya', 'tsuba', 'dawn'].map((k, i) => `${S.has(k) ? '[#]' : '[ ]'} ${J.parts[i]}`).join('   '), INK], [0, '', DIM]);

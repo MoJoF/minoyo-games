@@ -52,7 +52,7 @@ test('жители не сидят у вражеских лагерей (в до
 
 test('масла хватает на все фонари, и одна банка про запас', () => {
   const src = ['places', 'places2', 'places3', 'inn', 'noon', 'wilds', 'tale', 'tale2', 'tale3', 'misoka'].map((f) => readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8')).join('\n');
-  const free = ['misoka', 'peak'];   // эти два фонаря зажигают без масла: один горит сам, другой загорается с рассветом
+  const free = ['misoka', 'peak', 'meadow', 'den'];   // эти фонари зажигают без масла: в Мисоке огонь не гас, на перевале загорается с рассветом, на Тёплом лугу и в лагере Гомбэя — сам, по ходу истории
   let n = -2; for (const m of src.matchAll(/give\('oil'(?:, (\d))?\)/g)) n += +(m[1] || 1); n += (src.match(/item: 'oil'/g) || []).length;   // −2: у Ито масло дают обе развязки, а в святилище Мисоки его ещё надо вытянуть
   const need = Object.keys(PLACES).length - free.length; assert.ok(n > need, `масла ${n}, фонарей ${need}`);
 });

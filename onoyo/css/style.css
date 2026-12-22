@@ -27,4 +27,18 @@ input { user-select: text; -webkit-user-select: text; }
 #move textarea { font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #fff; background: #15121d; border: 1px solid #5a4a5a; border-radius: 0; padding: 8px 10px; min-width: 0; resize: none; word-break: break-all; }
 :is(#net, #move) p { margin: 0; min-height: 1.3em; color: #ff96be; font-size: 14px; }
 #move p.how { color: #a8a2aa; }
-@media (max-height: 420px) { :is(#net, #move) { width: min(620px, calc(100vw - 24px)); grid-template-columns: 1fr 1fr; padding: 10px 16px; gap: 8px 14px; align-items: end; } :is(#net, #move) h1, :is(#net, #move) p { grid-column: 1 / -1; } :is(#net, #move) button.quiet { grid-column: 1 / -1; padding: 6px; } }
+/* карта памяти слева, рядом — что с ней делать */
+#move { grid-template-columns: 118px 1fr; }
+#move > * { grid-column: 1 / -1; }
+#move > #move-pic { grid-column: 1; width: 100%; height: auto; transition: opacity 0.3s; }
+#move > #move-pic:not([src]) { visibility: hidden; }
+#move > #move-how { grid-column: 2; align-self: center; }
+#move > #move-pic[hidden] { display: none; }
+#move > #move-pic[hidden] + #move-how { grid-column: 1 / -1; }
+#move button[hidden] { display: none; }
+#move details[open] { display: grid; gap: 8px; }
+#move details textarea { box-sizing: border-box; width: 100%; }
+#move details button { background: #a8823c; width: 100%; }
+#move summary { color: #a8a2aa; font-size: 14px; cursor: var(--cursor-gold); }
+@media (max-height: 420px) { :is(#net, #move) { width: min(620px, calc(100vw - 24px)); grid-template-columns: 1fr 1fr; padding: 10px 16px; gap: 8px 14px; align-items: end; } :is(#net, #move) h1, :is(#net, #move) p { grid-column: 1 / -1; } :is(#net, #move) button.quiet { grid-column: 1 / -1; padding: 6px; }
+  #move { grid-template-columns: 170px 1fr 1fr; align-items: start; } #move > *, #move > p { grid-column: 2 / -1; } #move > h1 { grid-column: 1 / -1; } #move > #move-pic { grid-row: 2 / span 7; grid-column: 1; } #move > #move-how { grid-column: 2 / -1; } #move > #move-save { grid-column: 2; } #move > #move-pick { grid-column: 3; } #move > button.quiet { grid-column: 2 / -1; } }

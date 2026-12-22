@@ -129,7 +129,7 @@ test('после развязки снег лежит и дома: ничего 
 
 test('ни один разговор Мисоки не потерян: каждый кто-нибудь да скажет', () => {
   const file = (f) => readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8'), text = file('text'), from = text.lastIndexOf('Дополнение «Лишняя чашка»'); assert.ok(from > 0);
-  const ids = [...text.slice(from).matchAll(/^    (\w+): \[/gm)].map((m) => m[1]).filter((id) => TEXT.talks[id]), said = new Set([...(file('misoka') + file('places') + file('homes')).matchAll(/'(\w+)'/g)].map((m) => m[1])); assert.ok(ids.length > 180, `${ids.length} разговоров`);
+  const ids = [...text.slice(from, text.indexOf('«ВСЕ СМОТРЯТ ВВЕРХ»', from)).matchAll(/^    (\w+): \[/gm)].map((m) => m[1]).filter((id) => TEXT.talks[id]), said = new Set([...(file('misoka') + file('places') + file('homes')).matchAll(/'(\w+)'/g)].map((m) => m[1])); assert.ok(ids.length > 180, `${ids.length} разговоров`);
   for (const t of Object.values(TEXT.talks)) for (const l of t) for (const [, to] of l.ask || []) said.add(to);
   for (const id of ['densi', 'kima', 'tokuzo', 'tise', 'kama', 'sawa']) for (const k of ['0', '1', '2', 'Cup']) said.add(id + k); for (const id of ['kyubei', 'shinta', 'toku', 'yohei', 'shino']) said.add(id + 'House'); for (let i = 0; i < 8; i++) for (const k of ['fate', 'mk', 'gift', 'urchin']) said.add(k + i); for (const id of ['snowWon', 'snowMore', 'snowLost']) said.add(id); for (const g of GUESTS) said.add('whiteHome').add('fs_' + g.id).add(`fs_${g.id}2`);
   assert.deepEqual(ids.filter((id) => !/_(let|self|open|tell|hush|pay)$/.test(id) && !said.has(id)), [], 'этого никто не говорит');

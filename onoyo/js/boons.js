@@ -52,6 +52,14 @@ export const BOONS = {
   debtfree: { story: true, max: 1, on: (m) => { m.speed += 0.05; } },
   mitten: { story: true, max: 1, on: (m) => { m.take *= 0.94; } },
 
+  // «Все смотрят вверх»
+  summer: { story: true, max: 1, on: (m, e) => { BOONS.heart.on(m, e); m.ult += 0.2; } },
+  sweet: { story: true, max: 1, on: (m) => { m.leech += 2; } },
+  hooks: { story: true, max: 1, on: (m) => { m.take *= 0.95; } },
+  wish: { story: true, max: 1, on: (m) => { m.cd *= 0.92; } },
+  goldfish: { story: true, max: 1, on: (m) => { m.crit += 0.08; } },
+  goatpath: { story: true, max: 1, on: (m) => { m.speed += 0.05; } },
+
   iai2: { hero: 'yaomi', max: 1 },
   petal: { hero: 'yaomi', max: 1 },
   edge: { hero: 'yaomi', max: 2, on: (m) => { m.fin += 0.8; } },

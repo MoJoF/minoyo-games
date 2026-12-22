@@ -17,7 +17,7 @@ const places = {
     scatter: [['fern', 180], ['reed', 60]],
     folk: [
       { id: 'yume', look: 'yume', x: 4.6, z: 7, f: -0.6, talk: (S) => S.by('tub', 'yume0', ['yume1', 'yume1', 'yume2'], 'yume3') },
-      { id: 'zenkichi', look: 'zenkichi', x: 17.6, z: 11.4, f: -1.2, talk: (S) => S.by('towels', 'zen_a', ['zen_b', 'zen_c', 'zen_d'], 'zen_e') },
+      { id: 'zenkichi', look: 'zenkichi', x: 17.6, z: 11.4, f: -1.2, when: (S) => !(S.q('towels') === -1 && (S.q('sal') === -1 || S.q('sal') >= 2)), talk: (S) => S.by('towels', 'zen_a', ['zen_b', 'zen_c', 'zen_d'], 'zen_e') },
     ],
     camps: { source: { x: -19, z: -13, foes: ['ronin', 'spear', 'archer'], once: true, done: (S) => { S.give('oil'); S.f.source = 1; } }, pine: { x: 17, z: -20, foes: ['assassin', 'assassin'] } },
     marks: [

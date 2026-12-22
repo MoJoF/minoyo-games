@@ -9,6 +9,8 @@ import { CHAPTERS, LAST, SCENES, placeOf } from './run.js';
 import { stepStory, stepTalk, storyInputs, tale } from './story.js';
 import { tolled } from './misoka.js';
 import { judged } from './spar.js';
+import { openSchool, stepSchool, taught } from './school.js';
+import { busy } from './festplay.js';
 import { TOSS, splat, stepKid, toss } from './snowball.js';
 
 export const STEP = 1 / 60;
@@ -33,7 +35,7 @@ const blankInput = () => ({ mx: 0, mz: 0, aim: null, run: false, block: false, a
 
 /**
  * heroes — кто играет: ['yaomi'], ['luna', 'reya']; null — пустое место.
- * mode: 'waves' — бесконечные волны во дворе, 'run' — забег по главам; историю начинает newStory из story.js.
+ * mode: 'waves' — бесконечные волны во дворе, 'run' — забег по главам, 'school' — обучение; историю начинает newStory из story.js.
  */
 export function newWorld(seed = 1, heroes = ['yaomi'], mode = 'waves') {
   const w = {
@@ -41,7 +43,7 @@ export function newWorld(seed = 1, heroes = ['yaomi'], mode = 'waves') {
     phase: 'fight', phaseT: 0, scene: null, line: 0, left: 0, wave: 0, waveT: 1.2, kills: 0, parries: 0, over: false, won: false, overT: 0, events: [],
   };
   heroes.forEach((k, i) => { if (k) addHero(w, i, k, (i - (heroes.length - 1) / 2) * 1.5); });
-  if (mode === 'run') { enterRoom(w, 1); talk(w, 'start'); }
+  if (mode === 'run') { enterRoom(w, 1); talk(w, 'start'); } if (mode === 'school') openSchool(w);
   return w;
 }
 /** Героиня на месте i; можно звать и посреди игры. */
@@ -87,12 +89,12 @@ export function step(w, inputs) {
   for (const e of w.ents) { e.px = e.x; e.pz = e.z; e.pf = e.f; }
   if (w.mode === 'run' && w.phase !== 'fight' && w.phase !== 'clear') { stepPause(w, inputs); return; }
   if (w.mode === 'story') { if (w.phase !== 'fight') { stepTalk(w, inputs); return; } inputs = storyInputs(w, inputs); }
-  const halt = w.ents.some((e) => e.st === 'ult' && !e.fin);   // время остановлено: двигается только та, что его остановила
+  const halt = w.ents.some((e) => e.st === 'ult' && !e.fin), held = w.mode === 'story' && busy(w);   // held — идёт игра праздника: кнопки заняты ею, а не боем. Время остановлено: двигается только та, что его остановила
   for (const e of w.ents) {
     if (halt && !(e.st === 'ult' && !e.fin)) { if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
     if (e.stop > 0) { e.stop -= STEP; if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
     e.t += STEP;
-    if (isPlayer(e)) stepPlayer(w, e, inputs[e.player] || blankInput());
+    if (isPlayer(e)) stepPlayer(w, e, held ? blankInput() : inputs[e.player] || blankInput());
     else if (e.kind === 'snowkid') stepKid(w, e); else { stepFoe(w, e); if (e.psn > 0) poison(w, e); }
     e.x += e.vx * STEP; e.z += e.vz * STEP;
   }
@@ -102,6 +104,7 @@ export function step(w, inputs) {
   collide(w);
   w.ents = w.ents.filter((e) => !(e.st === 'dead' && !isPlayer(e) && e.t > 2.4 && !(w.mode === 'run' && FOES[e.kind].boss)));
   if (w.mode === 'story') { stepStory(w, inputs); return; }
+  if (w.school) { stepSchool(w, inputs); return; }
   if (fallen(w)) return;
   if (w.mode === 'run') stepRun(w); else stepWaves(w);
 }
@@ -428,7 +431,7 @@ function balk(w, src, close, at) {
 /** Попадание: один раз за замах; учитывает уворот, блок и парирование. by — снаряд или зона, если бьёт не сам боец. Возвращает, чем кончилось. */
 export function strike(w, src, o, dmg, push, by = src) {
   if (o.spar) { if (by.hit.includes(o.id)) return null; by.hit.push(o.id); emit(w, 'block', { x: (by.x + o.x) / 2, z: (by.z + o.z) / 2, a: dirTo(by, o) }, src); return 'block'; }   // Гэн на разминке подставляет метлу
-  const how = land(w, src, o, dmg, push, by); if (src.spar && how) judged(w, o, how); return how;
+  const how = land(w, src, o, dmg, push, by); if (src.spar && how) (w.school ? taught : judged)(w, o, how); return how;
 }
 function land(w, src, o, dmg, push, by) {
   if (by.hit.includes(o.id) || !alive(o)) return null;
