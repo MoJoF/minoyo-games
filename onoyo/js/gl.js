@@ -3,7 +3,7 @@ import { mat4Mul, ortho, lookAt, norm } from './math.js';
 
 const FLOATS = 20;      // на экземпляр: матрица 16 + цвет 3 + свечение
 const SHAPES = ['box', 'sph', 'cyl', 'cone', 'tap'];
-const SHADOW = 1024;
+const SHADOW = 2048;
 
 // Символы интерфейса и сцены. Сцена берёт только первые SCENE_N (латиница и знаки).
 const SCENE_CHARS = ' .\'`,:;-_~"^!|/\\()<>+=*?iltrcvxzjsoneuyaLJTYVXCZUOKNHEFPDS57342690&%$#@MWQB8';
@@ -84,20 +84,32 @@ void main(){
 const FS_TOON = HEAD + `
 in vec3 vW; in vec3 vN; in vec4 vC; in vec4 vE; in float vD; in vec3 vL; out vec4 o;
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir; uniform vec3 uEye; uniform float uLine; uniform vec2 uDepth;
-uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN; uniform sampler2D uFace; uniform float uFrame; uniform vec4 uRim; uniform float uKey; uniform vec4 uTint;
+uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN; uniform sampler2D uFace; uniform sampler2D uCloth; uniform vec3 uBias; uniform float uFrame; uniform vec4 uRim; uniform float uKey; uniform vec4 uTint;
 void main(){
-  vec3 V = normalize(uEye-vW), N = normalize(vN); int kind = int(vE.w+.5); vec3 c = vC.rgb; float em = vC.a, dep = clamp((vD-uDepth.x)/uDepth.y,0.,1.);
-  if (uLine > 0.) { if (dot(N,V) > 0. || kind == 3) discard; o = vec4(mix(c*c*.3, uTint.rgb*.4, uTint.a), dep); return; }
+  vec3 V = normalize(uEye-vW), N = normalize(vN); int kind = int(vE.w+.5); vec3 c = vC.rgb; bool fine = kind == 5; if (fine) kind = 2; if (kind >= 8) { kind -= 8; c = texture(uCloth, vE.xy).rgb; } float em = vC.a, dep = clamp((vD-uDepth.x)/uDepth.y,0.,1.);
+  if (uLine > 0.) { if (dot(N,V) > 0. || kind == 3 || fine) discard; o = vec4(mix(kind==1?c*vec3(.55,.28,.3):kind==2?c*vec3(.42,.38,.54):c*c*.34, uTint.rgb*.4, uTint.a), dep); return; }
   if (dot(N,V) < 0.) N = -N;
   if (kind == 3) c = texture(uFace, vec2((vE.x+uFrame)/3., vE.y)).rgb;
-  vec4 sp4 = uSun*vec4(vW+N*.04,1.); vec3 sp = sp4.xyz*.5+.5; float sh = 1.;
-  if (all(greaterThan(sp,vec3(0.))) && all(lessThan(sp,vec3(1.)))) sh = texture(uShadow, vec3(sp.xy, sp.z-.002)); if (kind == 3) sh = 1.;   // на лице тень от волос нарисована
-  vec3 L = normalize(uSunDir*.55+V*.45+vec3(-.25,.25,0.)); float d = dot(N,L)*.5+.5; bool soft = kind == 1 || kind == 3; if (kind == 3) d = min(1., d+.1);
-  float lit = smoothstep(soft?.5:.58, soft?.6:.65, d*(.8+.2*sh)), deep = smoothstep(.3,.36,d);
-  vec3 cold = kind == 3 ? vec3(.97,.82,.83) : soft ? vec3(.93,.71,.74) : vec3(.66,.62,.82); vec3 k = c*mix(cold*mix(.72,1.,deep), vec3(1.), lit);
-  if (kind == 2) { float h = dot(N, normalize(V+vec3(0.,1.05,0.))); float z = .012*sin(vL.x*190.)+.008*sin(vL.x*77.+1.); k += (vec3(1.)-k)*.5*smoothstep(.9,.93,h+z)*(1.-smoothstep(.965,.985,h+z)); }
-  if (kind == 4) { vec3 r = reflect(-V,N); k *= .72+.5*smoothstep(-.1,.7,r.y); k += .55*smoothstep(.86,.93,dot(N,normalize(L+V))); }
-  float rim = pow(1.-max(dot(N,V),0.),3.); k += uRim.rgb*smoothstep(.3,.62,rim)*uRim.a;
+  // резкая тень вблизи: чёлка на лице, рукава и складки на платье
+  vec4 sp4 = uSun*vec4(vW+N*uBias.x,1.); vec3 sp = sp4.xyz*.5+.5; float sh = 1.;
+  if (all(greaterThan(sp,vec3(0.))) && all(lessThan(sp,vec3(1.)))) { sh = 0.; for (int i=0;i<4;i++) sh += texture(uShadow, vec3(sp.xy+vec2(float(i&1)-.5,float(i>>1)-.5)*uBias.z, sp.z-uBias.y)); sh *= .25; }
+  if (kind == 3) { sh = 1.; N = normalize(N+V*1.6); }   // лицо освещено ровно: рваная тень на нём портит рисунок
+  bool soft = kind == 1 || kind == 3;
+  if (kind == 2) { float u = vE.x*6.283, w = vE.y; N = normalize(N + .16*vec3(sin(u*11.+w*5.),0.,cos(u*11.+w*5.))); }
+  vec3 L = normalize(uSunDir*.55+V*.45+vec3(-.25,.25,0.)); float d = dot(N,L)*.5+.5; if (kind == 3) d = min(1., d+.12);
+  float form = smoothstep(soft?.5:.56, soft?.56:.62, d), shd = smoothstep(.35,.65,sh), lit = form*mix(1.,shd,kind==3?.85:1.), deep = smoothstep(.3,.37,d)*mix(.75,1.,shd);
+  vec3 cold = kind == 3 ? vec3(.93,.74,.77) : soft ? vec3(.95,.79,.8) : kind == 2 ? vec3(.68,.64,.84) : vec3(.62,.58,.8); vec3 k = c*mix(cold*mix(.74,1.,deep), vec3(1.02,1.,.98), lit);
+  if (soft) { float e = smoothstep(.46,.53,d)*(1.-smoothstep(.55,.64,d)) + (1.-abs(shd*2.-1.))*.8; k = mix(k, c*vec3(1.02,.78,.73), .35*clamp(e,0.,1.)); }   // тёплая кромка тени на коже
+  if (kind == 2) {
+    float u = vE.x*6.283, w = vE.y, f = sin(u*19.+3.*sin(w*4.))*.5+sin(u*43.+w*6.)*.3+sin(u*7.)*.2;
+    k *= 1.-.2*smoothstep(.45,.8,f); k *= mix(.9,1.06,smoothstep(0.,.9,w));                           // отдельные волоски, корни темнее
+    float h = dot(N, normalize(V+vec3(0.,1.05,0.))), z = .02*f+.01*sin(u*5.);
+    k += (vec3(1.)-k)*.62*smoothstep(.9,.925,h+z)*(1.-smoothstep(.95,.965,h+z))*(.45+.55*lit); k += (vec3(1.)-k)*.3*smoothstep(.975,.985,h+z*1.6);
+  }
+  if (kind == 0) { float s = pow(max(dot(N,normalize(L+V)),0.),26.); k += c*.22*smoothstep(.35,.6,s)*lit; }        // шёлк
+  if (kind == 1) k += vec3(.1,.08,.07)*smoothstep(.55,.75,pow(max(dot(N,normalize(L+V)),0.),18.))*lit;
+  if (kind == 4) { vec3 r = reflect(-V,N); k *= .66+.55*smoothstep(-.1,.7,r.y)-.2*smoothstep(-.28,-.2,r.y)*(1.-smoothstep(-.1,0.,r.y)); k += .6*smoothstep(.86,.93,dot(N,normalize(L+V))); }
+  float rim = pow(1.-max(dot(N,V),0.),3.); k += uRim.rgb*smoothstep(.34,.5,rim)*uRim.a*(kind==3?.4:1.);
   vec3 pl = vec3(0.); for (int i=0;i<uLN;i++){ vec3 q = uLP[i]-vW; float d2 = dot(q,q); pl += uLC[i]/(1.+d2*.5)*(.3+.7*max(dot(N,q/sqrt(d2)),0.)); }
   k = k*uKey + c*min(pl,vec3(1.2))*.3; k = mix(k, c*1.12, em); k = mix(k, uTint.rgb, uTint.a);
   o = vec4(min(k,vec3(1.)), dep);
@@ -263,6 +275,10 @@ export function createRenderer(canvas) {
     const t = texture(gl.LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t;
   }
+  function clothTexture({ v, w, h }) {
+    const t = texture(gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, v); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 2);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t;
+  }
   const figs = [];   // что рисовать сетками в этом кадре: { mesh, m, sway, face, frame, rim, key, tint, line, shadow }
 
   const size = { w: 0, h: 0, cw: 8, ch: 14, cols: 0, rows: 0, uw: 10, uh: 18, uc: 0, ur: 0, dpr: 1 };
@@ -345,9 +361,9 @@ export function createRenderer(canvas) {
 
   /** frame: { vp, target, hole, lights, trail (Float32Array), trailN, flash, time } */
   function render(frame) {
-    const s = size, t = frame.target;
+    const s = size, t = frame.focus || frame.target, ty = frame.focus ? t[1] : 0;
     live.upload();
-    const sun = mat4Mul(ortho(15, 1, 70), lookAt([t[0] + sunDir[0] * 35, sunDir[1] * 35, t[2] + sunDir[2] * 35], [t[0], 0, t[2]], [0, 1, 0]));
+    const sun = mat4Mul(ortho(frame.focus ? 2.3 : 15, 1, 70), lookAt([t[0] + sunDir[0] * 35, ty + sunDir[1] * 35, t[2] + sunDir[2] * 35], [t[0], ty, t[2]], [0, 1, 0]));
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.shadow); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -371,11 +387,12 @@ export function createRenderer(canvas) {
     if (figs.length) {
       const q = P.toon.u; gl.useProgram(P.toon.p); gl.uniformMatrix4fv(q.uVP, false, frame.vp); gl.uniformMatrix4fv(q.uSun, false, sun); gl.uniform3fv(q.uSunDir, sunDir); gl.uniform3fv(q.uEye, frame.eye);
       gl.uniform3fv(q.uLP, lp); gl.uniform3fv(q.uLC, lc); gl.uniform1i(q.uLN, n); gl.uniform2f(q.uDepth, ...near); gl.uniform1f(q.uTime, frame.time); bind(0, T.shadow, q.uShadow);
-      gl.activeTexture(gl.TEXTURE1); gl.uniform1i(q.uFace, 1);
+      gl.uniform1i(q.uFace, 1); gl.uniform1i(q.uCloth, 6); gl.uniform3fv(q.uBias, frame.focus ? [0.006, 0.00016, 1.3 / SHADOW] : [0.04, 0.002, 1 / SHADOW]);
       for (const line of [0, 1]) for (const f of figs) {
         if (line && !f.line) continue;
         gl.uniform1f(q.uLine, line ? f.line : 0); gl.uniformMatrix4fv(q.uM, false, f.m); gl.uniform3fv(q.uSway, f.sway || [0, 0, 0]); gl.uniform4fv(q.uRim, f.rim || [0.6, 0.7, 1, 0.35]); gl.uniform1f(q.uKey, f.key ?? 1); gl.uniform4fv(q.uTint, f.tint || [0, 0, 0, 0]);
-        if (f.face) { gl.bindTexture(gl.TEXTURE_2D, f.face); gl.uniform1f(q.uFrame, f.frame || 0); }
+        if (f.cloth) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, f.cloth); }
+        if (f.face) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, f.face); gl.uniform1f(q.uFrame, f.frame || 0); }
         gl.bindVertexArray(f.mesh.vao); gl.drawElements(gl.TRIANGLES, f.mesh.n, gl.UNSIGNED_INT, 0);
       }
     }
@@ -408,5 +425,5 @@ export function createRenderer(canvas) {
     }
   }
 
-  return { gl, size, ui, resize, render, still, live: live.batch, mesh, faceTexture, figs };
+  return { gl, size, ui, resize, render, still, live: live.batch, mesh, faceTexture, clothTexture, figs };
 }

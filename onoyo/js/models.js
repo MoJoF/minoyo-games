@@ -201,10 +201,11 @@ function drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed,
   const put = (name, o, y, hint) => {
     if (!M || !M[name]) return; const m = frame(R, o, y, hint), W = vis.wind, r = R;   // ветер из осей тела — в оси части
     const w = [r[0] * W[0] + r[4] * W[1] + r[8] * W[2], r[1] * W[0] + r[5] * W[1] + r[9] * W[2], r[2] * W[0] + r[6] * W[1] + r[10] * W[2]];
-    cast.figs.push({ mesh: M[name], m, sway: [m[0] * w[0] + m[1] * w[1] + m[2] * w[2], m[4] * w[0] + m[5] * w[1] + m[6] * w[2], m[8] * w[0] + m[9] * w[1] + m[10] * w[2]], face: name === 'head' ? cast.face(e.kind) : null, frame: stare ? 2 : blink ? 1 : 0, rim: RIM[e.kind], line: close ? 0.0011 : 0, key: close ? 1 : 1.08 });
+    cast.figs.push({ mesh: M[name], m, sway: [m[0] * w[0] + m[1] * w[1] + m[2] * w[2], m[4] * w[0] + m[5] * w[1] + m[6] * w[2], m[8] * w[0] + m[9] * w[1] + m[10] * w[2]], face: name === 'head' ? cast.face(e.kind) : null, cloth: M.atlas, frame: stare ? 2 : blink ? 1 : 0, rim: RIM[e.kind], line: close ? 0.00085 : 0, key: close ? 1 : 1.08 });
   };
+  // в длинном кимоно ноги в полёте вытянуты: согнутые колени проткнули бы юбку
   for (const side of [-1, 1]) {
-    const a = add(hips, turn([side * 0.075, -0.02, 0])), [knee, end] = joint(a, foot(side), 0.46, 0.46, [side * 0.12, 0, 1]), S = side < 0 ? 'R' : 'L';
+    const a = add(hips, turn([side * 0.075, -0.02, 0])), long = e.kind === 'aurora' && airOf(e) > 0.2, [knee, end] = joint(a, long ? add(a, turn([side * -0.01, -0.905, -0.05])) : foot(side), 0.46, 0.46, [side * 0.12, 0, 1]), S = side < 0 ? 'R' : 'L';
     put('thigh' + S, a, sub(knee, a), [0, 0, -1]); put('shin' + S, knee, sub(end, knee), [side * -0.12, 0.25, -1]);
   }
   const mid = turn([0, 0, 1]);
