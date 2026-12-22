@@ -10,6 +10,7 @@ import { known, sheetOf } from './boards.js';
 import { TEXT } from './text.js';
 import { deviceOf, devices, button, brand, hint, named } from './hints.js';
 import { clamp } from './math.js';
+import { drawShell } from './festhud.js';
 
 export const INK = [232, 222, 206], DIM = [162, 155, 160], RED = [240, 70, 84], GOLD = [250, 200, 96], BLUE = [130, 205, 255], PINK = [255, 150, 190], TRACK = [255, 120, 175], DLC = [192, 160, 255];   // TRACK — всё, что касается задания, за которым следит игрок
 export const SEAT = [[255, 120, 140], [130, 205, 255], [150, 235, 140], [250, 200, 96]];   // цвета игроков
@@ -137,6 +138,7 @@ export function drawWords(C) {
   let n = l.fire ? 999 : Math.floor(w.phaseT * 70); rows.forEach((s, i) => { ui.text(x + 3, y + 2 + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; });
   let yy = y + 3 + Math.max(2, rows.length); if (card.length) { card.forEach(([s, c], i) => ui.text(x + 3, yy + i, s, c)); yy += card.length + 1; }
   ask.forEach((a, k) => { const on = g.ask === k && !g.touch; a.forEach((s, j) => (s.s ? ui.text(x + 8, yy + j, s.s, on ? [190, 214, 160] : DIM) : ui.text(x + 5, yy + j, (j ? '   ' : on ? '>> ' : `${k + 1}. `) + s, on ? GOLD : INK))); g.taps.push({ x: x * ux, y: (yy - gap / 2) * uy, w: bw * ux, h: (a.length + gap) * uy, key: 'Ask' + k }); yy += a.length + gap; });
+  if (l.shell && y > 11) { const h = Math.min(21, y - 1), w1 = Math.min(bw, Math.round(h * 2.1)); drawShell(C, l.shell, Math.floor((W - w1) / 2), y - h, w1, h); }   // каким выйдет заряд
   const t = hint(TEXT.words[n2 ? 'ask' : 'next'], g); ui.text(x + bw - 4 - t.length, y + bh - 1, ` ${t} `, DIM);
   if (g.touch && !n2) { ui.text(x + bw - 16, y - 2, TEXT.words.skip, DIM, 0.7); g.taps.push({ x: (x + bw - 18) * ux, y: (y - 3) * uy, w: 18 * ux, h: 3 * uy, key: 'Escape' }); }
 }

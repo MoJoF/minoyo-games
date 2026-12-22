@@ -34,7 +34,7 @@ in vec3 vL; in vec2 vG; uniform float uRound; in vec3 vW; in vec3 vN; in vec4 vC
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir;
 uniform float uBoost; uniform vec2 uDepth; uniform vec4 uWorld; uniform vec3 uEye; uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN;
 uniform vec3 uHole[4]; uniform vec3 uRes; uniform float uTime; uniform int uTheme; uniform vec2 uCalm; uniform vec3 uStones[14]; uniform int uStoneN;
-uniform sampler2D uLand; uniform float uSpan; uniform vec3 uGrass; uniform vec3 uBloom; uniform vec3 uTrail; uniform vec3 uDawn; uniform vec4 uFog; uniform float uMorn;
+uniform sampler2D uLand; uniform float uSpan; uniform vec3 uGrass; uniform vec3 uBloom; uniform vec3 uTrail; uniform vec3 uDawn; uniform vec4 uFog; uniform float uMorn; uniform vec3 uBurst;
 // Случайность берётся из готовой картинки 256×256: считать её на каждую точку вчетверо дороже
 uniform sampler2D uNoise; uniform float uRush; uniform sampler2D uTrace; uniform float uSnow;
 float h2(vec2 p){ return texelFetch(uNoise, ivec2(floor(p)) & 255, 0).r; }
@@ -151,6 +151,7 @@ void main(){
   for (int i=0;i<uLN;i++){ vec3 L = uLP[i]-vW; float d2 = dot(L,L); if (d2 > 60.) continue;
     float at = 1./(1.+d2*.42); light += uLC[i]*at*(.35+.65*max(dot(N,L/sqrt(d2)),0.))*2.6; }
   if (uTheme > 2) light += vec3(.2,.2,.24)*(flr ? 1. : .6) + uMorn*(vec3(.5,.42,.3)*(N.y*.4+.6) + vec3(.5,.36,.16)*max(dot(N,normalize(vec3(.8,.5,.2))),0.));   // утро: тёплый свет с востока   // в тени видно, где тропа и трава
+  light += uBurst * (.45 + .75*max(dot(N,normalize(vec3(0.,.75,-.66))),0.));   // салют над лугом
   light += uBoost * (vec3(.42,.42,.5) + vec3(.7,.75,.9)*pow(1.-max(dot(N,normalize(uEye-vW)),0.),2.));   // бойцы заметнее фона
   vec3 c = mix(base*light, base*1.15, em);
   c = c/(1.+c*.25);
@@ -187,7 +188,7 @@ void main(){
 const FS_TOON = HEAD + `
 in vec3 vW; in vec3 vN; in vec4 vC; in vec4 vE; in float vD; in vec3 vL; out vec4 o;
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir; uniform vec3 uEye; uniform float uLine; uniform vec2 uDepth;
-uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN; uniform sampler2D uFace; uniform sampler2D uCloth; uniform vec3 uBias; uniform float uFrame; uniform vec4 uRim; uniform float uKey; uniform vec4 uTint;
+uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN; uniform sampler2D uFace; uniform sampler2D uCloth; uniform vec3 uBias; uniform float uFrame; uniform vec4 uRim; uniform float uKey; uniform vec4 uTint; uniform vec3 uBurst;
 void main(){
   vec3 V = normalize(uEye-vW), N = normalize(vN); int kind = int(vE.w+.5); vec3 c = vC.rgb; bool fine = kind == 5; if (fine) kind = 2; if (kind >= 8) { kind -= 8; c = texture(uCloth, vE.xy).rgb; } float em = vC.a, dep = clamp((vD-uDepth.x)/uDepth.y,0.,1.);
   if (uLine > 0.) { if (dot(N,V) > 0. || fine) discard; if (kind == 3) c = vec3(1.,.82,.78); o = vec4(mix(kind==1||kind==3?c*vec3(.66,.34,.33):kind==2?c*vec3(.42,.38,.54):c*c*.34, uTint.rgb*.4, uTint.a), dep); return; }
@@ -214,7 +215,7 @@ void main(){
   if (kind == 4) { vec3 r = reflect(-V,N); k *= .66+.55*smoothstep(-.1,.7,r.y)-.2*smoothstep(-.28,-.2,r.y)*(1.-smoothstep(-.1,0.,r.y)); k += .6*smoothstep(.86,.93,dot(N,normalize(L+V))); }
   float rim = pow(1.-max(dot(N,V),0.),3.); k += uRim.rgb*smoothstep(.34,.5,rim)*uRim.a*(kind==3?.4:1.);
   vec3 pl = vec3(0.); for (int i=0;i<uLN;i++){ vec3 q = uLP[i]-vW; float d2 = dot(q,q); pl += uLC[i]/(1.+d2*.5)*(.3+.7*max(dot(N,q/sqrt(d2)),0.)); }
-  k = k*uKey + c*min(pl,vec3(1.2))*.3; k = mix(k, c*1.12, em); k = mix(k, uTint.rgb, uTint.a);
+  k = k*uKey + c*min(pl,vec3(1.2))*.3 + (c*.55+.12)*min(uBurst,vec3(1.6))*(.25+.75*max(dot(N,normalize(vec3(0.,.55,-.83))),0.)); k = mix(k, c*1.12, em); k = mix(k, uTint.rgb, uTint.a);
   o = vec4(pow(clamp(k,0.,1.),vec3(kind==3?1.25:.7)), dep);   // тёмная ткань тоже должна дать знак, а на лице важнее контраст глаз
 }`;
 const VS_MESHSHADOW = HEAD + BONES + 'uniform mat4 uVP; void main(){ gl_Position = uVP*bones()*vec4(cloth(),1.); }';
@@ -546,7 +547,7 @@ export function createRenderer(canvas) {
     gl.uniform3fv(u.uEye, frame.eye); bind(0, T.shadow, u.uShadow);
     const near = frame.close ? [Math.max(0.1, frame.close - 1.2), 2.4] : [4, 46];   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform2f(u.uDepth, ...near); gl.uniform4fv(u.uWorld, frame.world || [0, 0, 0, 0]);
-    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); bind(7, T.land, u.uLand); bind(8, T.noise, u.uNoise); bind(9, T.trace, u.uTrace); gl.uniform1f(u.uSnow, frame.land?.cover || 0); gl.uniform1f(u.uTime, frame.time); gl.uniform1f(u.uRush, frame.rush || 0); gl.uniform3fv(u.uDawn, frame.dawn || [0, 0, 0]); gl.uniform4fv(u.uFog, frame.fog || [0, 0, 0, 0]); gl.uniform1f(u.uMorn, frame.morn || 0); if (frame.land) { gl.uniform1f(u.uSpan, frame.land.span); gl.uniform3fv(u.uGrass, frame.land.grass); gl.uniform3fv(u.uBloom, frame.land.bloom); gl.uniform3fv(u.uTrail, frame.land.trail); } gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
+    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); bind(7, T.land, u.uLand); bind(8, T.noise, u.uNoise); bind(9, T.trace, u.uTrace); gl.uniform1f(u.uSnow, frame.land?.cover || 0); gl.uniform1f(u.uTime, frame.time); gl.uniform3fv(u.uBurst, frame.burst || [0, 0, 0]); gl.uniform1f(u.uRush, frame.rush || 0); gl.uniform3fv(u.uDawn, frame.dawn || [0, 0, 0]); gl.uniform4fv(u.uFog, frame.fog || [0, 0, 0, 0]); gl.uniform1f(u.uMorn, frame.morn || 0); if (frame.land) { gl.uniform1f(u.uSpan, frame.land.span); gl.uniform3fv(u.uGrass, frame.land.grass); gl.uniform3fv(u.uBloom, frame.land.bloom); gl.uniform3fv(u.uTrail, frame.land.trail); } gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
     gl.uniform2fv(u.uCalm, frame.calm || (frame.land ? [1, 1.05] : [0.6, 0.55])); gl.uniform1f(u.uBoost, 0); still.draw(u.uRound); gl.uniform1f(u.uBoost, 1); live.draw(u.uRound);
 
     if (figs.length) {
@@ -555,7 +556,7 @@ export function createRenderer(canvas) {
       gl.uniform1i(q.uFace, 1); gl.uniform1i(q.uCloth, 6); gl.uniform3fv(q.uBias, frame.focus ? [0.006, 0.00016, 1.3 / shade] : [0.04, 0.002, 1 / shade]);
       for (const line of [0, 1]) for (const f of figs) {
         if (line && !f.line) continue;
-        gl.uniform1f(q.uLine, line ? f.line : 0); rig(q, f); gl.uniform4fv(q.uRim, f.rim || [0.6, 0.7, 1, 0.35]); gl.uniform1f(q.uKey, f.key ?? 1); gl.uniform4fv(q.uTint, f.tint || [0, 0, 0, 0]);
+        gl.uniform1f(q.uLine, line ? f.line : 0); rig(q, f); gl.uniform4fv(q.uRim, f.rim || [0.6, 0.7, 1, 0.35]); gl.uniform1f(q.uKey, f.key ?? 1); gl.uniform4fv(q.uTint, f.tint || [0, 0, 0, 0]); gl.uniform3fv(q.uBurst, frame.burst || [0, 0, 0]);
         if (f.cloth) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, f.cloth); }
         if (f.face) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, f.face); gl.uniform1f(q.uFrame, f.frame || 0); }
         gl.bindVertexArray(f.mesh.vao); gl.drawElements(gl.TRIANGLES, f.mesh.n, gl.UNSIGNED_INT, 0);

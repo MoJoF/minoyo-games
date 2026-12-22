@@ -22,6 +22,8 @@ import { unread } from './boards.js';
 import { dip, stillness } from './chores.js';
 import { NOTICE } from './spots.js';
 import { TOLL } from './misoka.js';
+import { drawFestHud } from './festhud.js';
+import { HANDS, busy } from './festplay.js';
 import { MARKS } from './snowball.js';
 import { BLOWS } from './spar.js';
 import { LESSONS, lesson } from './school.js';
@@ -34,7 +36,7 @@ const EJECT = window.self !== window.top ? 38 : 0;   // в консоли на �
 
 export function drawHud(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, ux = size.uw / size.dpr, uy = size.uh / size.dpr; ui.clear(); g.taps = []; drawAll(R, g); if (!g.feat) return;
-  drawMedal({ ui, g, W, H, ux, uy }, g.touch && g.mode === 'play' && !g.cine && g.world.phase !== 'story' ? touchLayout(W * ux, size.h / size.dpr, {}) : null, g.mode === 'play' && g.world.phase === 'story');   // поверх всего
+  drawMedal({ ui, g, W, H, ux, uy }, g.touch && g.mode === 'play' && !g.cine && g.world.phase !== 'story' ? touchLayout(W * ux, size.h / size.dpr, {}) : null, g.mode === 'play' && (g.world.phase === 'story' || (g.world.mode === 'story' && busy(g.world))));   // поверх всего
 }
 function drawAll(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, w = g.world;
@@ -66,6 +68,10 @@ function drawAll(R, g) {
   if (g.mode === 'online') { mid(1, ` ${g.linking ? TEXT.net.linking : TEXT.net.title} `, GOLD, 0.8); return; }
   if (g.mode === 'select') { drawSelect(ui, g, { W, H, ux, uy, mid, box, at }); if (g.room) { const side = W * ux > H * uy * 1.2; drawRoom(C, X0 + 1, side ? Y0 : 1 + Math.max(3, Math.ceil(40 / uy)) + 1, side ? Math.floor(W * 0.42) : W - 4); } return; }
 
+  if (g.watch && g.mode === 'play') {   // салют: на экране небо и одна строчка внизу
+    const F = TEXT.fest.show, s = g.watch.line === undefined ? '' : F[g.watch.line] || ''; if (s) wrap(s, Math.min(W - 4, 60)).forEach((r, i, L) => mid(H - 3 - L.length + i, ` ${r} `, INK, 0.8)); if (w.show.kind === 'final' && w.show.t > 4) mid(H - 2, hint(F.skip, g), DIM); return;
+  }
+  if (tour && g.mode === 'play' && w.phase !== 'story' && drawFestHud({ ...C, at })) return;
   if (g.cine && g.mode === 'play') {   // сцена ульты: только её название
     const s = g.cine.name, n = Math.floor(clamp((g.cine.t - 0.12) * 40, 0, s.length)); if (s) mid(Math.floor(H * 0.905) - 2, `- = ${s.slice(0, n).padEnd(s.length)} = -`, g.cine.color.map((v) => 120 + v * 135), 0.7);
     return;
@@ -120,6 +126,7 @@ function drawAll(R, g) {
     if (w.race) above(h, ` ${HUD.soup(bar(warmth(w), 10))} `, warmth(w) < 0.3 && g.time % 0.3 < 0.15 ? INK : [255, 170, 90]);
     if (w.rod) above(h, ` ${dip(w.rod) === 1 ? HUD.rodPull : HUD.rod} `, dip(w.rod) === 1 ? (g.time % 0.2 < 0.1 ? INK : GOLD) : DIM);
     if (w.still && w.still.t > 0) above(h, ` ${HUD.still(bar(stillness(w), 12))} `, [170, 215, 255]);
+    for (const e of heroes) if (w.carry?.[e.player]) above(e, ` ${HUD.flies(w.carry[e.player], HANDS)} `, [200, 255, 120]);
     if (!w.still) asks();
     const G = galeOf(w); if (G && (G.blow || G.warn)) for (const e of heroes) if (!e.friend && e.hp > 0 && inGale(G, e) && !covered(w, e)) above(e, ` ${HUD.gale} `, g.time % 0.3 < 0.15 ? INK : [150, 200, 255]);
     for (const e of heroes) if (!e.friend && e.hp > 0 && onFloor(w, e) && w.quiet > 0) { const loud = Math.hypot(e.vx, e.vz) > HEROES[e.kind].walk * e.m.speed * 1.25; above(e, ` ${loud ? HUD.hush : HUD.floor} `, loud ? (g.time % 0.3 < 0.15 ? INK : RED) : DIM); }

@@ -10,6 +10,7 @@ import { stepStory, stepTalk, storyInputs, tale } from './story.js';
 import { tolled } from './misoka.js';
 import { judged } from './spar.js';
 import { openSchool, stepSchool, taught } from './school.js';
+import { busy } from './festplay.js';
 import { TOSS, splat, stepKid, toss } from './snowball.js';
 
 export const STEP = 1 / 60;
@@ -88,12 +89,12 @@ export function step(w, inputs) {
   for (const e of w.ents) { e.px = e.x; e.pz = e.z; e.pf = e.f; }
   if (w.mode === 'run' && w.phase !== 'fight' && w.phase !== 'clear') { stepPause(w, inputs); return; }
   if (w.mode === 'story') { if (w.phase !== 'fight') { stepTalk(w, inputs); return; } inputs = storyInputs(w, inputs); }
-  const halt = w.ents.some((e) => e.st === 'ult' && !e.fin);   // время остановлено: двигается только та, что его остановила
+  const halt = w.ents.some((e) => e.st === 'ult' && !e.fin), held = w.mode === 'story' && busy(w);   // held — идёт игра праздника: кнопки заняты ею, а не боем. Время остановлено: двигается только та, что его остановила
   for (const e of w.ents) {
     if (halt && !(e.st === 'ult' && !e.fin)) { if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
     if (e.stop > 0) { e.stop -= STEP; if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
     e.t += STEP;
-    if (isPlayer(e)) stepPlayer(w, e, inputs[e.player] || blankInput());
+    if (isPlayer(e)) stepPlayer(w, e, held ? blankInput() : inputs[e.player] || blankInput());
     else if (e.kind === 'snowkid') stepKid(w, e); else { stepFoe(w, e); if (e.psn > 0) poison(w, e); }
     e.x += e.vx * STEP; e.z += e.vz * STEP;
   }

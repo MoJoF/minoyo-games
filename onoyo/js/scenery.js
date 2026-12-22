@@ -3,6 +3,7 @@
 import { makeRng, TAU } from './math.js';
 import { wallsOf } from './homes.js';
 import { drawInside, thingsOf } from './indoor.js';
+import { SUMMER, drawFest, ram } from './festdraw.js';
 import { WINTER, drawSleigh, festive, gift, horse, longTable } from './winter.js';
 
 const C = {
@@ -55,7 +56,7 @@ export function solidOf([k, x, z, a, b, c]) {
     case 'straw': return [ring(x, z, 0.3)]; case 'goose': return [{ ...ring(x, z, 0.3), low: true }];
     // дороги: доска объявлений, алтарь, дверь без дома
     case 'notice': return [Math.abs(Math.sin(a)) > 0.5 ? box(x, z, 0.5, 2.8) : box(x, z, 2.8, 0.5)]; case 'jizo': return [ring(x, z, 0.6)]; case 'door': return [box(x, z, 2.2, 0.5)];
-    default: return WINTER.solid[k] ? WINTER.solid[k](x, z, a, b, c) : [];
+    default: { const F = WINTER.solid[k] || SUMMER.solid[k]; return F ? F(x, z, a, b, c) : []; }
   }
 }
 
@@ -300,7 +301,7 @@ export function goat(put, x, z, rot, step = 0, down = 0, c = [0.94, 0.94, 0.92])
 }
 /** Прочая живность: лиса, щенок с варежкой, корова. step — фаза шага. */
 export function critter(put, kind, x, z, rot, step = 0, time = 0) {
-  if (kind === 'horse') { horse(put, x, z, rot, step, time); return; } if (kind === 'shade') { strayShade(put, x, z, rot, step, time); return; }
+  if (kind === 'horse') { horse(put, x, z, rot, step, time); return; } if (kind === 'shade') { strayShade(put, x, z, rot, step, time); return; } if (kind === 'ram') { ram(put, x, z, rot, step, time); return; }
   const p = turned(put, x, z, rot), leg = (s, t, h, w, c) => p('box', s, h / 2, t + Math.sin(step + (s * t > 0 ? 0 : 3.14)) * h * 0.24, w, h, w, c, 0.06);
   if (kind === 'cow') {
     const c = [0.5, 0.34, 0.24], w = [0.94, 0.92, 0.86]; p('sph', 0, 1.12, 0, 1.1, 1.1, 2.1, c, 0.08); p('sph', 0.3, 1.24, 0.3, 0.66, 0.8, 0.8, w, 0.08); p('sph', -0.34, 1.1, -0.5, 0.6, 0.76, 0.7, w, 0.08); p('sph', 0, 1.36, 1.14, 0.54, 0.6, 0.76, c, 0.1); p('sph', 0, 1.22, 1.5, 0.4, 0.34, 0.32, [0.92, 0.7, 0.66], 0.14);
@@ -345,7 +346,7 @@ export function wickAt(i, x, z, h) {
 /** Меч, воткнутый в землю. */
 function blade(put, x, z, s, a, tilt) { put('box', x, 0.5 * s, z, 0.09, 1 * s, 0.03, [0.62, 0.66, 0.76], 0.12, a, tilt); const k = Math.sin(tilt) * s; put('cyl', x - k * Math.cos(a), 1.04 * s, z + k * Math.sin(a), 0.24, 0.05, 0.24, [0.6, 0.46, 0.2], 0.1, a, tilt); put('box', x - k * 1.25 * Math.cos(a), 1.26 * s, z + k * 1.25 * Math.sin(a), 0.07, 0.42 * s, 0.07, [0.26, 0.14, 0.16], 0, a, tilt); }
 
-Object.assign(DRAW, WINTER.draw);
+Object.assign(DRAW, WINTER.draw, SUMMER.draw);
 
 const SMALL = {
   katana(put, x, z, s, a) { blade(put, x, z, s * 1.1, a, Math.sin(a * 5) * 0.32); },
@@ -358,7 +359,7 @@ const SMALL = {
   fern(put, x, z, s, a, P) { for (let i = 0; i < 4; i++) put('cone', x + Math.cos(a + i * 1.57) * 0.22, 0.2, z + Math.sin(a + i * 1.57) * 0.22, 0.16, 0.7 * s, 0.06, tone(P.grass, 1.1), 0, -a - i * 1.57, 0.9); },
 };
 const RIM = { estate: ['pine', 'dead', 'pine'], village: ['bamboo', 'maple', 'pine'], plain: ['pine', 'rock', 'maple'], garden: ['wisteria', 'pine', 'cherry'], hollow: ['crag', 'pine', 'crag'], temple: ['pine', 'cherry', 'pine'], harbor: ['pine', 'rock', 'maple'], pass: ['crag', 'crag', 'pine'], snow: ['pine', 'crag', 'pine'], theatre: ['bamboo', 'maple', 'pine'], town: ['pine', 'maple', 'pine'], castle: ['pine', 'crag', 'pine'], rooms: ['bamboo', 'cherry', 'pine'],
-  inn: ['pine', 'dead', 'bamboo'], mill: ['willow', 'dead', 'pine'], bride: ['bamboo', 'cherry', 'pine'], cross: ['willow', 'dead', 'willow'], quay: ['pine', 'rock', 'maple'], tea: ['pine', 'bamboo', 'cherry'], salt: ['rock', 'crag', 'rock'], palace: ['cherry', 'pine', 'cherry'], cape: ['rock', 'pine', 'rock'], springs: ['pine', 'crag', 'maple'], swords: ['dead', 'rock', 'pine'], misoka: ['spruce', 'spruce', 'spruce'], slope: ['spruce', 'crag', 'spruce'], stairs: ['spruce', 'spruce', 'crag'], peak: ['crag', 'crag', 'spruce'] };
+  inn: ['pine', 'dead', 'bamboo'], mill: ['willow', 'dead', 'pine'], bride: ['bamboo', 'cherry', 'pine'], cross: ['willow', 'dead', 'willow'], quay: ['pine', 'rock', 'maple'], tea: ['pine', 'bamboo', 'cherry'], salt: ['rock', 'crag', 'rock'], palace: ['cherry', 'pine', 'cherry'], cape: ['rock', 'pine', 'rock'], springs: ['pine', 'crag', 'maple'], swords: ['dead', 'rock', 'pine'], meadow: ['willow', 'maple', 'pine'], den: ['pine', 'maple', 'pine'], misoka: ['spruce', 'spruce', 'spruce'], slope: ['spruce', 'crag', 'spruce'], stairs: ['spruce', 'spruce', 'crag'], peak: ['crag', 'crag', 'spruce'] };
 
 /** Собирает место целиком. */
 export function buildPlace(put, room) {
@@ -485,6 +486,6 @@ export function drawMark(put, m, time, on, who) {
       if (m.grave === 0) { put('sph', x + 0.5, 0.22, z + 0.3, 0.24, 0.3, 0.2, [0.9, 0.5, 0.5], 0.2); put('sph', x + 0.5, 0.45, z + 0.3, 0.2, 0.2, 0.2, C.paper, 0.2); } else if (m.grave === 1) put('box', x + 0.5, 0.3, z + 0.3, 0.26, 0.36, 0.26, C.paper, 0.2); else if (m.grave === 2) put('box', x + 0.45, 0.3, z + 0.35, 0.34, 0.12, 0.04, [0.9, 0.7, 0.3], 0.3, 0.4); else put('cyl', x + 0.5, 1.1, z, 0.07, 2.2, 0.07, C.wood, 0.1, 0, 0.12);
       break;
     }
-    default:
+    default: drawFest(put, m, time, on, who, up, glint);
   }
 }

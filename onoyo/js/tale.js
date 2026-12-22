@@ -7,13 +7,14 @@ import { INN } from './inn.js';
 import { NOON } from './noon.js';
 import { WILDS } from './wilds.js';
 import { MISOKA } from './misoka.js';
+import { FEST, festTalk, isFest } from './fest.js';
 import { ROAD, roadTalks, fireTalks, fireTalk } from './road.js';
 import { sheetsTalk } from './boards.js';
 
 /** Главный путь, по порядку. Остальные задания — просьбы. */
 export const MAIN = ['ash', 'lamp', 'bolts', 'bells', 'gatekeeper', 'chains', 'name', 'wind', 'knots', 'curtain', 'gates', 'city', 'castle', 'dawn'];
 /** Крупные дополнения: у каждого своя земля, свой путь и свои просьбы. saga — к какому дополнению относится задание. */
-export const SAGAS = { inn: INN, noon: NOON, misoka: MISOKA };
+export const SAGAS = { inn: INN, noon: NOON, misoka: MISOKA, fest: FEST };
 const sagaOf = (id) => Object.keys(SAGAS).find((k) => SAGAS[k].main.includes(id) || SAGAS[k].side.includes(id));
 /** steps — что делать на каждом шаге, {n} — сколько сделано; mem — воспоминание, которое останется в журнале. */
 export const QUESTS = Object.fromEntries(Object.entries(TEXT.quests).map(([id, q]) => [id, { ...q, ...(MAIN.includes(id) ? { main: true } : {}), ...(sagaOf(id) ? { saga: sagaOf(id), main: SAGAS[sagaOf(id)].main.includes(id) } : {}) }]));
@@ -76,7 +77,7 @@ export const DO = {
   tomoeSpare: (S) => { S.f.tomoe = 'alive'; S.fell(false); S.give('saya'); S.to('gatekeeper', 2); S.boon('saya'); },
   tomoeKill: (S) => { S.f.tomoe = 'dead'; S.fell(true); S.give('saya'); S.to('gatekeeper', 2); S.boon('saya'); S.boon('storm'); },
   ...DO2, ...do3(['ash', 'lamp', 'bolts', 'gatekeeper', 'curtain'].map((id) => QUESTS[id].mem)),
-  ...INN.deeds, ...NOON.deeds, ...WILDS.deeds, ...MISOKA.deeds, ...ROAD.deeds,
+  ...INN.deeds, ...NOON.deeds, ...WILDS.deeds, ...MISOKA.deeds, ...FEST.deeds, ...ROAD.deeds,
 };
 for (const id in TEXT.talks) { const m = id.match(/^(rest_[a-z]+)_/); if (m) DO[id] = (S) => (S.near(m[1].slice(5)) ? S.fire() : m[1]); }   // сначала мысль о месте, потом: ждёт у огня — «идём?», идёт рядом — меню привала
 
@@ -93,6 +94,6 @@ function bind(id) {
 export const TALKS = Object.fromEntries([...new Set([...Object.keys(TEXT.talks), ...Object.keys(DO)])].map((id) => [id, bind(id)]));
 Object.assign(TALKS, roadTalks(), fireTalks());   // меню у огня, доски объявлений, лавки и кости: их разговоры собираются из списков
 /** Разговор по имени. Меню у фонаря складываются на ходу: в их имени сказано, что в них есть. */
-export const talkAt = (id) => TALKS[id] || (/^sheets:/.test(id || '') ? sheetsTalk(id) : /^(fire|ways|way|again):/.test(id || '') ? fireTalk(id) : undefined);
+export const talkAt = (id) => TALKS[id] || (/^sheets:/.test(id || '') ? sheetsTalk(id) : /^(fire|ways|way|again):/.test(id || '') ? fireTalk(id) : isFest(id) ? festTalk(id) : undefined);
 /** Реплика i разговора id: { who, text, ask } или null, если разговор кончился. */
 export function wordOf(id, i) { if (id?.startsWith('page:')) return i ? null : { who: ACTS.includes(id.slice(5)) ? TEXT.story.fromPlay : STUBS.includes(id.slice(5)) ? TEXT.story.fromStub : TEXT.story.fromDiary, text: PAGES[id.slice(5)], page: true }; const l = talkAt(id)?.[i]; if (!l || typeof l === 'function') return null; return Array.isArray(l) ? { who: l[0], text: l[1] } : l; }

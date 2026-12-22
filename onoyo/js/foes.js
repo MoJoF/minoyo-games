@@ -26,6 +26,8 @@ export const FOES = {
   hagu: { boss: true, hp: 1600, heft: 0, r: 0.55, scale: 1.2, speed: 4.3, keep: 3.4, poise: 3, rage: [0.6], help: 'spear', quick: 0.45 },
   // Старый Год: семь шуб — семь приёмов. Чьё имя назвали, та шуба падает, и её приёма больше нет (e.gone). ward — во сколько раз слабее по нему бьют: О-Току прикрывает остальных
   year: { boss: true, hp: 1700, heft: 0, r: 0.75, scale: 1.55, speed: 3.7, keep: 3.4, poise: 2, rage: [0.5], help: 'swordsman', ward: (e) => (e.gone?.includes('toku') ? 1 : 0.72) },
+  // Гомбэй с молотом для моти: бьёт в такт, как по барабану, и сам от этого устаёт. tires — после скольких приёмов переводит дух
+  gombei: { boss: true, hp: 1250, heft: 0, r: 0.72, scale: 1.34, speed: 3.4, keep: 3, poise: 3, rage: [0.5], help: 'swordsman', tires: 4 },
   // Гэн с метлой: разминка у усадьбы, spar.js. Медленный замах для начала и обычный, как у мечника
   broom: { ...FOE, hp: 1, heft: 0, wind: 0.95, rest: 0.5, chain: 0, again: 0, speed: 3, keep: 2.4 }, broomfast: { ...FOE, hp: 1, heft: 0, rest: 0.4, chain: 2, again: 0.6, speed: 4.4, keep: 2.6 },
   straw: { hp: 900, heft: 0 },   // соломенное чучело: стоит и терпит, school.js
@@ -353,12 +355,29 @@ export const ACTS = {
   lull: { dur: 2.9, pose: 'cast', at: 0.4, coat: 'toku', when: (d) => d > 1.5, run(w, e, on) {   // колыбельная: медленные круги, их можно переступить рывком или отбить
     damp(e, 10); for (const t of e.rage ? [0.4, 1.1, 1.8] : [0.4, 1.3]) if (on(t)) zone(w, 'ring', e.x, e.z, mine(e, { v: 5.2, max: 11, r: 0, dmg: harm(w, e, 10), push: 3 }));
   } },
+  // --- Гомбэй: каждый удар молота ложится в такт праздничного барабана
+  pound: { dur: 2.55, pose: 'pound', at: 0.7, hits: [0.7, 1.28, 1.86], when: (d) => d < 6.5, run(w, e, on, a) {   // дон, дон, дон: шаг вперёд — удар
+    damp(e, 9); for (const [i, t] of [0.7, 1.28, 1.86].entries()) {
+      if (e.t > t - 0.5 && e.t < t - 0.3) e.f = lerpAng(e.f, a, 0.2);
+      if (on(t - 0.32)) { e.vx = Math.sin(e.f) * 9; e.vz = Math.cos(e.f) * 9; e.gx = e.x + Math.sin(e.f) * 2.9; e.gz = e.z + Math.cos(e.f) * 2.9; zone(w, 'blast', e.gx, e.gz, mine(e, { r: i === 2 ? 2.6 : 2, at: 0.32, dmg: harm(w, e, i === 2 ? 20 : 14), push: i === 2 ? 8 : 4 })); }
+      if (on(t + 0.02)) { emit(w, 'slam', { x: e.gx, z: e.gz, foe: true }); if (i === 2 || e.rage) zone(w, 'ring', e.gx, e.gz, mine(e, { v: 7, max: i === 2 ? 10 : 6, r: 0, dmg: harm(w, e, 12) })); }
+    }
+  } },
+  swipe: series([0.75, 1.33], 1.95, { pose: 'side2', when: (d) => d < 4.6, reach: 3.5, arc: 1.7, dmg: 15, last: 18, dash: 7 }),   // молотом вбок и обратно
+  dough: { dur: 2, pose: 'over', at: 0.75, when: (d) => d > 3, run(w, e, on, a) {   // шлёпает по тесту — летят комья
+    damp(e, 9); if (e.t < 0.6) e.f = lerpAng(e.f, a, 0.14); for (const [k, t] of (e.rage ? [0.75, 1.15, 1.5] : [0.75, 1.3]).entries()) if (on(t)) { emit(w, 'slam', { x: e.x + Math.sin(e.f) * 1.6, z: e.z + Math.cos(e.f) * 1.6, foe: true }); for (let i = -2; i <= 2; i++) shoot(w, e, e.f + i * 0.26 + (k % 2) * 0.13, 'dough', 9.5, harm(w, e, 11), 4, { r: 0.42 }); }
+  } },
+  belly: { dur: 1.8, pose: 'vault', at: 0.92, when: (d) => d > 3.6, run(w, e, on, a) {   // прыжок пузом вперёд, тяжёлый и честный
+    if (e.t < 0.4) e.f = lerpAng(e.f, a, 0.2); if (on(0.4)) { const h = near(w, e) || e; [e.gx, e.gz] = inside(w, h.x, h.z); zone(w, 'blast', e.gx, e.gz, mine(e, { r: 2.6, at: 0.54, dmg: harm(w, e, 19), push: 9 })); emit(w, 'leap', { x: e.x, z: e.z }); }
+    fly(e, 0.4, 0.92); if (on(0.94)) { emit(w, 'slam', { x: e.x, z: e.z, foe: true }); if (e.rage) zone(w, 'ring', e.x, e.z, mine(e, { v: 7, max: 9, r: 0, dmg: harm(w, e, 12) })); }
+  } },
+  huff: { dur: 2.6, pose: 'huff', at: 9, never: true, when: () => false, run(w, e, on) { damp(e, 10); if (on(0.1)) emit(w, 'huff', { x: e.x, z: e.z }); } },   // выдохся: опёрся на молот и дышит
   // --- перелом боя: рёв, свита
   roar: { dur: 1.4, pose: 'cast', at: 0.4, never: true, when: () => false, run(w, e, on) {
     damp(e, 10); if (on(0.4)) { emit(w, 'roar', { x: e.x, z: e.z, big: true }); zone(w, 'ring', e.x, e.z, mine(e, { v: 9, max: 7, r: 0, dmg: 6, push: 12 })); helpers(w, e, FOES[e.kind].help, FOES[e.kind].help === 'ronin' ? 1 : 2); }
   } },
 };
-export const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'], ao: ['wisps', 'trail', 'snuff', 'fold', 'smoke'], kage: ['combo', 'sink', 'cross', 'iaido', 'crescent'], hagu: ['reap', 'lunge', 'charge', 'glare', 'halo', 'rain'], year: ['sack', 'pins', 'mallet', 'plank', 'pounce', 'third', 'allhome', 'lull'] };
+export const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'], ao: ['wisps', 'trail', 'snuff', 'fold', 'smoke'], kage: ['combo', 'sink', 'cross', 'iaido', 'crescent'], hagu: ['reap', 'lunge', 'charge', 'glare', 'halo', 'rain'], year: ['sack', 'pins', 'mallet', 'plank', 'pounce', 'third', 'allhome', 'lull'], gombei: ['pound', 'swipe', 'dough', 'belly'] };
 
 function stepBoss(w, e, F, p, d, a) {
   if (e.st !== 'act') { e.hid = e.up = false; e.cl = e.grab = 0; }
@@ -374,8 +393,9 @@ function stepBoss(w, e, F, p, d, a) {
   e.f = lerpAng(e.f, a, 0.1); e.wait -= STEP;
   if (!p) { steer(e, 0, 0, 8); return; }
   if (e.hp < e.maxHp * (F.rage[e.rage] || 0)) { e.rage++; begin('roar'); return; }
+  if (F.tires && e.wait <= 0 && (e.toil || 0) >= F.tires) { e.toil = 0; begin('huff'); return; }
   if (e.wait <= 0) {
-    const fit = BOOK[e.kind].filter((k) => (k !== e.act || k === 'sack') && (ACTS[k].rage || 0) <= e.rage && !(ACTS[k].coat && e.gone?.includes(ACTS[k].coat)) && ACTS[k].when(d)); if (fit.length) { begin(fit[Math.floor(rand(w) * fit.length)]); return; }
+    const fit = BOOK[e.kind].filter((k) => (k !== e.act || k === 'sack') && (ACTS[k].rage || 0) <= e.rage && !(ACTS[k].coat && e.gone?.includes(ACTS[k].coat)) && ACTS[k].when(d)); if (fit.length) { e.toil = (e.toil || 0) + 1; begin(fit[Math.floor(rand(w) * fit.length)]); return; }
   }
   go(e, a, e.wait <= 0 ? F.speed : clamp(d - F.keep, -1, 1) * F.speed * 0.7, 1.2);
 }

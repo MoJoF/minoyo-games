@@ -108,6 +108,7 @@ function spring(S, goal, w, dt, z = 1) {
 // Лучник: левая рука держит лук, правая тянет тетиву. Боссы: замах над головой, сбоку, руки к небу
 const BOW = K([-0.24, 1.02, 0.24], [0.1, 0.3, 0.95], -0.3, 0.02, 0.03, 0), CASTING = K([-0.34, 1.72, 0.16], [-0.2, 0.96, 0.1], 0, -0.14, -0.02, 0), RAM = K([-0.3, 1.0, -0.3], [-0.2, 0.2, -1], 0.2, 0.62, 0.2, 0);
 const OVER = [[0, S0()], [0.5, K([-0.24, 1.72, -0.06], [-0.05, 0.6, -0.8], -0.3, -0.2, 0.02)], [0.76, K([-0.2, 1.78, -0.1], [0, 0.45, -0.9], -0.35, -0.26, 0)], [0.87, K([0, 0.95, 0.6], [0.02, -0.35, 0.94], 0.2, 0.5, 0.3)], [1.2, K([0, 0.92, 0.55], [0.05, -0.4, 0.92], 0.2, 0.44, 0.28)], [1.75, S0()]];
+const BACKHAND = [[0, K([0.46, 1.08, 0.26], [0.95, 0, 0.1], 0.85, 0.2, 0.16)], [0.2, K([0.5, 1.2, 0.02], [0.9, 0.2, -0.3], 1, 0.06, 0.12)], [0.3, K([0.06, 1.1, 0.62], [-0.1, 0, 1], 0, 0.2, 0.18)], [0.4, K([-0.46, 1.06, 0.24], [-0.95, 0, 0.1], -0.85, 0.2, 0.16)], [0.8, S0()]];   // тот же взмах, но обратно
 const SIDE = [[0, S0()], [0.42, K([-0.52, 1.24, -0.16], [-0.8, 0.2, -0.56], -0.95, 0.02, 0.12)], [0.56, K([-0.5, 1.22, -0.18], [-0.75, 0.2, -0.62], -1, 0.02, 0.14)], [0.64, K([0, 1.12, 0.62], [0.1, 0, 1], 0, 0.2, 0.18)], [0.74, K([0.46, 1.08, 0.26], [0.95, 0, 0.1], 0.85, 0.2, 0.16)], [1.35, S0()]];
 // Нагината: два встречных взмаха, выпад с возвратом, древко вокруг себя, прыжок с опорой. Цепь: раскрутка над головой и бросок
 const REAP = [[0, S0()], [0.4, K([-0.46, 1.2, -0.12], [-0.85, 0.15, -0.5], -0.95, 0.02, 0.12)], [0.55, K([-0.46, 1.18, -0.16], [-0.8, 0.12, -0.58], -1, 0.02, 0.14)], [0.65, K([0, 1.08, 0.52], [0.05, -0.05, 1], 0, 0.2, 0.18)], [0.75, K([0.36, 1.08, 0.24], [0.95, 0, 0.2], 0.8, 0.18, 0.16)], [1.08, K([0.38, 1.24, 0.08], [0.9, 0.2, -0.4], 0.95, 0.04, 0.12)], [1.2, K([0, 1.1, 0.54], [-0.05, 0.02, 1], 0, 0.2, 0.18)], [1.3, K([-0.42, 1.08, 0.24], [-0.95, -0.02, 0.25], -0.8, 0.2, 0.16)], [1.7, S0()]];
@@ -120,6 +121,12 @@ function actPose(e, r) {
   const A = ACTS[e.act], t = e.t; r.k = 34;
   switch (A.pose) {
     case 'over': r.pose = track(OVER, t); r.blade = t > A.at - 0.08 && t < A.at + 0.12; break;
+    case 'pound': {   // молот поднимается и падает в такт; корпус отвечает каждому удару
+      const H = A.hits, n = H.findIndex((q) => t < q + 0.12), at = H[n < 0 ? 2 : n], d = t - at; r.k = n >= 0 && d > -0.09 ? 54 : 24; r.blade = d > -0.09 && d < 0.1;
+      r.pose = n < 0 && d > 0.32 ? S0() : d > -0.09 ? OVER[3][1] : n % 2 ? K([-0.34, 1.7, -0.14], [-0.3, 0.55, -0.78], -0.42, -0.24, 0.06) : OVER[2][1]; break;
+    }
+    case 'side2': { const back = t > 1, q = back ? t - 1.33 : t - 0.75; r.k = 40; r.blade = q > -0.06 && q < 0.15; r.pose = t > 1.7 ? S0() : back ? track(BACKHAND, q + 0.3) : track(SIDE, q + 0.6); break; }
+    case 'huff': { const q = Math.sin(t * 5.2) * 0.05, up = smooth((t - 2.2) / 0.35), P = K([-0.04, 0.86 + q * 0.5, 0.52], [0, -0.98, 0.16], 0, 0.52 + q, 0.26, 0); r.pose = blend(P, S0(), up); r.k = 12; r.left = up > 0 ? null : [0.1, 0.94 + q * 0.5, 0.5]; break; }   // опёрся на молот
     case 'side': { const k = 0.6 / A.at; r.pose = track(SIDE, t * k); r.blade = t > A.at - 0.04 && t < A.at + 0.16; break; }
     case 'hits': case 'thrust': case 'ichi': {   // замах начинается, как только прошёл предыдущий удар
       const H = A.hits, n = H.findIndex((q) => t < q + 0.16), i = n < 0 ? H.length - 1 : n, at = H[i], keys = A.pose === 'thrust' ? STAB : A.pose === 'ichi' ? ICHI : SWINGS[i === H.length - 1 && i > 3 ? 2 : i % 2], hit = A.pose === 'thrust' ? 0.16 : A.pose === 'ichi' ? 0.28 : keys === SWINGS[2] ? 0.28 : 0.14;
@@ -145,6 +152,7 @@ function target(e, speed) {
   const t = e.t, S = STANCE[e.kind] || STANCE.swordsman, r = { pose: S.idle, left: null, k: 14, spin: 0, fall: 0, blade: false };
   if (e.kind === 'archer') { r.pose = BOW; r.left = [0.2, 1.05, 0.34]; }
   const look = LOOKS[e.as || e.kind]; if (look.folk) { folkPose(e, look, speed, r); return r; }
+  if (e.deed) { deedPose(e.deed, r); return r; }
   switch (e.st) {
     case 'act': actPose(e, r); break;
     case 'draw': { const q = smooth(t / 0.55); r.pose = K([lerp(0, -0.24, q), 1.42, lerp(0.5, 0.06, q)], [0, 0, 1], -0.7 * q, 0, 0.05, 0); r.left = [0.08, 1.4, 0.62]; r.k = 22; break; }
@@ -177,6 +185,17 @@ function target(e, speed) {
   return r;
 }
 
+/** Руки за делом праздника: тесто, ковш, палочка, соус, полотенце и барабан. Оружие в это время убрано. */
+function deedPose({ k, t, flash = 0, n = 0 }, r) {
+  const q = Math.sin(t * 9.8), hit = smooth(flash / 0.2); r.k = 20;
+  if (k === 'roll') { const p = flash > 0 ? 0 : 0.06 + 0.05 * q; r.k = 30; r.pose = K([-0.13, 1.02 + p, 0.5], [0, -0.7, 0.7], 0.08 * q, 0.34 - p, 0.07, 0); r.left = [0.13, 1.02 + p * 0.6, 0.52]; }
+  else if (k === 'boil') { r.pose = K([-0.2, 1.1 + 0.06 * Math.sin(t * 5), 0.42], [0, -0.7, 0.7], -0.3, 0.2, 0.04, 0); r.left = [0.24, 0.98, 0.24]; }
+  else if (k === 'pick' || k === 'top') { const a = k === 'pick' ? (n % 3 - 1) * 0.16 : 0.12 * Math.sin(t * 2.4); r.pose = K([-0.1 + a, flash > 0 ? 1.02 : 1.2, 0.46], [0, -0.8, 0.6], a, 0.2, 0.03, 0); r.left = [0.18, 1.1, 0.36]; }
+  else if (k === 'goat') { r.pose = K([-0.3 + 0.24 * q, 1.62, 0.3], [0.3 * q, 0.8, 0.4], 0.25 * q, 0.1, 0.04, 0); r.left = [0.28, 1.1, 0.3]; r.k = 34; }
+  else if (k === 'drum') { const R = [-0.24, 1.62 - 0.3 * (n % 2 ? 0 : hit), 0.12 + 0.36 * (n % 2 ? 0 : hit)], L = [0.24, 1.62 - 0.3 * (n % 2 ? hit : 0), 0.12 + 0.36 * (n % 2 ? hit : 0)]; r.k = 44; r.pose = K(R, [0, 0.5, 0.86], (n % 2 ? -0.24 : 0.24) * hit, 0.02 + 0.14 * hit, 0.12 + 0.05 * hit, 0); r.left = L; }
+  else { r.pose = K([-0.07, 1.02, 0.28], [0, -0.6, 0.8], 0, 0.04, 0.02, 0); r.left = [0.07, 1.02, 0.3]; r.k = 12; }
+}
+
 // Жители истории: у каждого свои руки — кто метёт, кто кланяется рису, кто просто слушает
 function folkPose(e, L, speed, r) {
   const t = e.t, bent = L.bent || 0, step = Math.min(1, speed) * Math.sin(t * 7) * 0.2; r.k = 9; r.pose = K([-0.29, 0.86, 0.1 + step], [0, -1, 0.15], 0, 0.03 + bent, 0.02 + bent * 0.2, 0); r.left = [0.29, 0.86, 0.1 - step];
@@ -187,7 +206,10 @@ function folkPose(e, L, speed, r) {
   else if (e.job === 'sweep' && speed < 0.3 && !e.talking) { const q = Math.sin(t * 2.3); r.pose = K([-0.12, 1.12, 0.34], [q * 0.4, -0.9, 0.5], q * 0.35, 0.16 + bent, 0.05, 0); r.left = [0.06 + q * 0.06, 0.88, 0.46]; }
   else if (e.job === 'plant' && !e.talking) { const q = 0.5 + 0.5 * Math.sin(t * 1.6); r.pose = K([-0.14, 0.42 + q * 0.16, 0.56], [0, -1, 0.3], 0, 0.62 + q * 0.2, 0.16, 0); r.left = [0.18, 0.6, 0.44]; }
   else if (e.job === 'smith' && !e.talking) { const q = (t % 1.15) / 1.15, up = q < 0.6 ? smooth(q / 0.6) : 1 - smooth((q - 0.6) / 0.12); r.k = 22; r.pose = K([-0.24, 0.92 + up * 0.7, 0.5 - up * 0.45], [0, 0.35 + up * 0.5, 0.9 - up], 0.1 - up * 0.25, 0.3 - up * 0.3, 0.08, 0); r.left = [0.16, 0.9, 0.5]; }
-  else if (e.job === 'sleep') { r.pose = K([-0.1, 1.2, 0.3], [0, -1, 0.2], 0, 0, 0, 0); r.left = [0.12, 1.16, 0.3]; }
+  else if (e.job === 'dance') {   // круговой танец: два хлопка, шаг, руки вверх; сбились — руки у живота, смеются
+    const q = t % 4, a = q < 1 ? smooth(q) : q < 3 ? 1 : 1 - smooth(q - 3), clap = q > 0.7 && q < 2 ? Math.abs(Math.sin((q - 0.7) * 4.8)) : 1, side = Math.sin(t * Math.PI / 2) * 0.3; r.k = 16;
+    if (e.trip) { const s = Math.sin(t * 9) * 0.05; r.pose = K([-0.12, 1 + s, 0.26], [0, 0.4, 0.9], s, 0.3 + s, 0.06, 0); r.left = [0.12, 1 + s, 0.26]; } else { const x = 0.06 + 0.24 * clap, y = 0.95 + a * 0.62; r.pose = K([-x + side * 0.3, y, 0.34], [0, 0.6, 0.8], side, -0.04 * a, 0.04 + 0.04 * Math.abs(Math.sin(t * Math.PI)), 0); r.left = [x + side * 0.3, y, 0.34]; }
+  } else if (e.job === 'sleep') { r.pose = K([-0.1, 1.2, 0.3], [0, -1, 0.2], 0, 0, 0, 0); r.left = [0.12, 1.16, 0.3]; }
   else if (e.job === 'sit') { r.pose = K([-0.24, 0.62, 0.3], [0, -1, 0.2], 0, 0.28, 0.46, 0); r.left = [0.24, 0.62, 0.3]; }
   else if (e.talking) { const q = Math.sin(t * 2.6), v = Math.sin(t * 1.7 + 1); r.pose = K([-0.24, 1.08 + q * 0.09, 0.34], [0, 0.4, 0.9], v * 0.1, 0.05 + bent, 0.02, 0); r.left = [0.26, 0.98 + v * 0.07, 0.26]; if (L.weapon === 'cane' || L.weapon === 'broom') { r.pose = K([-0.3, 0.95, 0.3], [0, -1, 0.02], v * 0.08, 0.06 + bent, 0.04, 0); } }
 }
@@ -261,6 +283,12 @@ const LOOKS = {
   sawa: folk([0.44, 0.6, 0.54], [0.3, 0.42, 0.4], [0.98, 0.9, 0.76], 'bun', { robe: true }), momo: folk([1, 0.7, 0.76], [0.86, 0.46, 0.54], [1, 0.95, 0.86], 'tails', { robe: true, slim: 0.86, scale: 0.56 }),
   shino: folk(COATS.shino, tone(COATS.shino, 0.7), [0.9, 0.92, 1], 'bun', { robe: true, hair: gray, slim: 0.94 }), kyubei: folk(COATS.kyubei, tone(COATS.kyubei, 0.6), [0.95, 0.9, 0.8], 'bald', { hair: gray, bent: 0.1, wide: 1.16, skin: tan }), shinta: folk(COATS.shinta, tone(COATS.shinta, 0.6), [0.95, 0.92, 0.84], 'knot', { slim: 0.88, scale: 0.76 }), ryuhei: folk(COATS.ryuhei, tone(COATS.ryuhei, 0.6), [0.95, 0.92, 0.84], 'knot', { slim: 0.96 }),
   yasuti: folk(COATS.yasuti, tone(COATS.yasuti, 0.6), [0.92, 0.84, 0.6], 'knot', { wide: 1.08, skin: tan }), toku: folk(COATS.toku, tone(COATS.toku, 0.72), [0.92, 0.4, 0.36], 'scarf', { robe: true, slim: 0.9, cloth: [0.92, 0.42, 0.36] }), yohei: folk(COATS.yohei, tone(COATS.yohei, 0.66), [0.86, 0.72, 0.44], 'knot', { wide: 1.22, skin: tan }),
+  // «Все смотрят вверх»: луг одет в летнее, шайка — во что нашла
+  nacu: folk([1, 0.6, 0.2], [0.2, 0.42, 0.62], [0.98, 0.96, 0.86], 'tails', { slim: 0.92, scale: 0.9, hair: [0.34, 0.2, 0.14] }), toyo: folk([0.62, 0.72, 0.5], [0.44, 0.5, 0.38], [0.98, 0.72, 0.76], 'scarf', { robe: true, bent: 0.24, slim: 0.92, hair: [0.92, 0.92, 0.94], cloth: [0.98, 0.94, 0.9] }),
+  sota: folk([0.24, 0.6, 0.74], [0.2, 0.32, 0.46], [0.98, 0.9, 0.6], 'knot', { slim: 0.88, scale: 0.62 }), genta: folk([0.26, 0.3, 0.42], [0.2, 0.22, 0.32], [0.86, 0.86, 0.84], 'knot', { wide: 1.14, pads: true }), ei: folk([0.5, 0.56, 0.7], [0.36, 0.42, 0.56], [0.94, 0.94, 0.9], 'scarf', { robe: true, slim: 0.9, weapon: 'broom', cloth: [0.86, 0.9, 0.98] }),
+  gonta: folk([0.6, 0.36, 0.22], [0.3, 0.26, 0.26], [0.96, 0.8, 0.4], 'band', { wide: 1.3, skin: tan }), teppei: folk([0.34, 0.5, 0.3], [0.24, 0.28, 0.24], [0.96, 0.86, 0.6], 'straw', { slim: 0.86, scale: 1.06, skin: tan }), shizo: folk([0.3, 0.28, 0.38], [0.22, 0.2, 0.28], [0.7, 0.72, 0.8], 'long', { slim: 0.94, bent: 0.06 }),
+  kota: folk([0.98, 0.7, 0.3], [0.36, 0.34, 0.5], [0.96, 0.96, 0.9], 'knot', { slim: 0.88, scale: 0.56 }), joiner: folk([0.66, 0.5, 0.3], [0.3, 0.26, 0.24], [0.96, 0.94, 0.86], 'band', { wide: 1.12, skin: tan }), saya: folk([0.98, 0.56, 0.62], [0.8, 0.36, 0.46], [0.98, 0.94, 0.8], 'tails', { robe: true, slim: 0.86, scale: 0.56 }), botan: folk([0.7, 0.2, 0.42], [0.46, 0.14, 0.32], [0.98, 0.8, 0.5], 'bun', { robe: true, wide: 1.16 }),
+  lady: folk([0.32, 0.26, 0.5], [0.24, 0.18, 0.38], [0.94, 0.8, 0.5], 'wide', { robe: true, slim: 0.88 }), twins: folk([0.36, 0.7, 0.64], [0.26, 0.46, 0.46], [0.98, 0.9, 0.6], 'knot', { slim: 0.86, scale: 0.54 }),
   ...Object.fromEntries([[0.86, 0.2, 0.16], [0.2, 0.42, 0.72], [0.92, 0.6, 0.2], [0.3, 0.56, 0.36], [0.62, 0.3, 0.62], [0.9, 0.86, 0.8], [0.95, 0.95, 1]].map((c, i) => ['maskman' + i, folk([0.62, 0.52, 0.3], [0.52, 0.43, 0.25], [0.8, 0.7, 0.44], 'demon', { robe: true, wide: 1 + ((i * 3) % 5) * 0.07, cloth: c, pads: true })])),
   luna: { hero: true, trail: [0.6, 0.7, 1.2] }, aurora: { hero: true, trail: [0.95, 0.45, 1.2], from: 0.9, len: 1.75 },
   reya: { hero: true, trail: [0.15, 0.9, 1.3], from: 0.15, len: 0.95 }, yaomi: { hero: true, trail: [1.25, 0.3, 0.45] },
@@ -278,6 +306,7 @@ const LOOKS = {
   kage: { top: [0.05, 0.045, 0.08], trim: [1, 0.7, 0.26], skirt: [0.045, 0.04, 0.07], skin: [0.07, 0.06, 0.1], blade: [1, 0.86, 0.5], trail: [1.5, 1, 0.4], hat: 'knot', hair: [0.05, 0.04, 0.07], len: 1.4, wide: 1.06, robe: true },
   hagu: { top: [0.92, 0.86, 0.72], trim: [0.96, 0.7, 0.24], skirt: [0.48, 0.4, 0.32], skin: [0.8, 0.6, 0.46], blade: [1, 0.95, 0.8], trail: [1.5, 1.2, 0.5], hat: 'kabuto', weapon: 'pole', len: 1.6, wide: 1.14, pads: true, cape: [0.86, 0.5, 0.14] },
   year: { top: [0.34, 0.32, 0.42], trim: [0.86, 0.9, 1], skirt: [0.26, 0.25, 0.34], skin: [0.06, 0.07, 0.12], blade: [0.76, 0.86, 1], trail: [0.7, 0.9, 1.5], hat: 'none', weapon: 'club', len: 1.2, wide: 1.4, robe: true },   // Старый Год: семь шуб, а под ними никого
+  gombei: { top: [0.8, 0.44, 0.16], trim: [0.98, 0.9, 0.7], skirt: [0.3, 0.3, 0.42], skin: [0.8, 0.58, 0.44], blade: [0.72, 0.52, 0.32], trail: [1.4, 1.1, 0.7], hat: 'band', hair: [0.16, 0.12, 0.12], weapon: 'mallet', len: 1.25, wide: 1.46, bare: true },   // Гомбэй: молот для моти и чужой фартук
   shogun: { top: [0.14, 0.12, 0.2], trim: [0.85, 0.64, 0.22], skirt: [0.2, 0.1, 0.16], skin: [0.62, 0.56, 0.62], blade: [0.75, 0.6, 1], trail: [0.75, 0.35, 1.5], hat: 'crown', len: 1.45, wide: 1.2, pads: true, cape: [0.5, 0.05, 0.12] },
 };
 
@@ -387,7 +416,7 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
     Object.entries(COATS).forEach(([id, c], i) => { if (e.gone?.includes(id)) return; const q = i / 7 * TAU + 0.4, s = Math.sin(q), k = Math.cos(q), w = 0.34 + 0.05 * Math.sin(time * 2.2 + i * 1.7) + Math.min(0.2, speed * 0.03); bone(batch, R, 'tap', add(hips, [s * (0.16 + w), -0.66, k * (0.14 + w)]), add(chest, turn([s * 0.26, 0.1, k * 0.2])), 0.44, 0.14, c, 0.16, [s, 0, k]); ball(batch, R, add(chest, turn([s * 0.3, 0.1, k * 0.24])), 0.3, 0.2, 0.3, [0.92, 0.94, 1], 0.2); });
     const b = 0.04 * Math.sin(time * 4); ball(batch, R, add(chest, turn([0.1, 0.24 + b, -0.56])), 0.9, 1 + b, 0.8, [0.56, 0.46, 0.34], 0.05); for (let i = 0; i < 4; i++) ball(batch, R, add(chest, turn([0.1 + Math.sin(time * 1.3 + i * 1.6) * 0.32, 0.2 + Math.cos(time * 1.1 + i * 2) * 0.34, -0.86])), 0.26, 0.26, 0.2, [0.4, 0.32, 0.26]); ball(batch, R, add(chest, turn([0.02, 0.76, -0.4])), 0.3, 0.26, 0.3, [0.9, 0.2, 0.18], 0.3);
   }
-  const head = add(chest, [0, 0.24, 0.05 + p.ln * 0.1]), H = (x, y, z) => add(head, turn([x, y, z]));
+  const back = e.gaze || 0, head = add(chest, [0, 0.24, 0.05 + p.ln * 0.1 - back * 0.07]), H = (x, y, z) => add(head, turn([x, y * Math.cos(back) + z * Math.sin(back), z * Math.cos(back) - y * Math.sin(back)]));   // gaze — запрокинула голову: смотрит в небо
   bone(batch, R, 'cyl', chest, head, 0.12 * fat, 0.12 * fat, L.skin);
   ball(batch, R, head, lie ? 0.36 : 0.27, lie ? 0.38 : 0.31, lie ? 0.34 : 0.28, L.hat === 'hood' ? L.top : L.skin, lie ? 0.35 : 0.12);
   headgear(batch, R, L, H, e, time, gold); if (lie && L.hat !== 'bald') { ball(batch, R, add(head, [0, 0.1, -0.05]), 0.66, 0.5, 0.2, L.hair, 0.04); for (const s of [-1, 1]) { ball(batch, R, H(s * 0.1, -0.05, 0.16), 0.08, 0.06, 0.04, [1, 0.5, 0.46], 0.4); ball(batch, R, H(s * 0.075, 0.03, 0.17), 0.09, 0.025, 0.04, [0.06, 0.04, 0.06]); } }   // волосы на подушке, румянец
@@ -414,6 +443,9 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   if (L.weapon === 'club') {   // канабо с шипами
     bone(batch, R, 'cyl', on(-0.3), on(0.3), 0.07, 0.07, L.trim); bone(batch, R, 'tap', on(len), on(0.25), 0.3, 0.3, steel, flash * 0.6);
     for (let i = 0; i < 9; i++) { const c = on(0.5 + (i % 3) * 0.3), q = i * 2.09; ball(batch, R, add(c, [Math.cos(q) * 0.13, Math.sin(q) * 0.1, Math.sin(q) * 0.13]), 0.09, 0.09, 0.09, gold, 0.25); }
+  } else if (L.weapon === 'mallet') {   // молот для моти: колода на длинной ручке, на обухе прилип рис
+    const side = norm(cross(blade, Math.abs(blade[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), up = norm(cross(side, blade)), c = on(len), a = add(c, mul(up, 0.5)), z = add(c, mul(up, -0.5)), hot = flash * 0.6; bone(batch, R, 'cyl', on(-0.4), c, 0.075, 0.075, [0.62, 0.46, 0.28], 0.1); bone(batch, R, 'cyl', a, z, 0.42, 0.42, steel, 0.1 + hot);
+    for (const s of [-0.34, 0.34]) bone(batch, R, 'cyl', add(c, mul(up, s - 0.05)), add(c, mul(up, s + 0.05)), 0.46, 0.46, L.trim, 0.15 + hot); for (const [m, r] of [[a, 0.3], [z, 0.34]]) ball(batch, R, m, r, r * 0.9, r, [0.98, 0.96, 0.92], 0.35);
   } else if (L.weapon === 'pole') pole(on, 1.05, len, L.trim);
   else if (L.weapon === 'kusari') {   // серп в правой руке, цепь с гирей — от левой
     const side = norm(cross(blade, [0, 1, 0.01])), up = norm(cross(side, blade)); bone(batch, R, 'cyl', on(-0.16), on(0.42), 0.06, 0.06, L.trim); let q = on(0.42);
@@ -541,7 +573,7 @@ function drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed,
   if (S0) { const need = feet.map((q, i) => { const a = at(H, [i ? 0.075 : -0.075, -0.02, 0]); return a[1] - q.p[1] - Math.sqrt(Math.max(0.2, 0.908 ** 2 - (a[0] - q.p[0]) ** 2 - (a[2] - q.p[2]) ** 2)); }), d = Math.max(0, Math.min(...need)); sp.low = lerp(sp.low ?? d, d, 1 - Math.exp(-14 * frozen)); hips = H.o = add(H.o, [0, -Math.max(sp.low, d * 0.6), 0]); }
   const ln = p.ln, spine = norm([Math.sin(side), Math.cos(ln), Math.sin(ln)]), waist = add(H.o, mul(H.y, 0.17)), C = axes(add(waist, mul(norm(add(H.y, mul(spine, 1.4))), 0.33 + breath)), spine, mid), chest = C.o;
   const nod = Math.sin(time * 0.7 + e.id * 2) * 0.03 * (1 - vis.move), look = S0 ? 0.02 + gaze[2] : ln * 0.35, nape = at(C, [0, 0.185, 0.026]);
-  const N = axes(nape, norm([spine[0] * 0.45 + gaze[0] + nod * 0.6, 1, look]), [Math.sin(vis.lag) * 0.35 + nod + gaze[1], 0, 1]); N.o = add(nape, mul(N.y, 0.13)); const head = N.o;
+  const N = axes(nape, norm([spine[0] * 0.45 + gaze[0] + nod * 0.6, 1, look - (e.gaze || 0) * 0.9]), [Math.sin(vis.lag) * 0.35 + nod + gaze[1], 0, 1]); N.o = add(nape, mul(N.y, 0.13)); const head = N.o;
   // ветер: волосы и полы отстают от движения, на ульте взлетают, при обороте — разлетаются
   const whirl = sp.spinV || 0, drag = (key, l, k) => { if (!S0) return [0, 0, 0]; const q = [l[0] * cs + l[2] * sn, l[1], l[2] * cs - l[0] * sn], o = sp[key] || q, v = frozen ? mul(sub(q, o), -k / frozen) : [0, 0, 0], [vx, vz] = local(v[0], v[2]); sp[key] = q; return [vx, v[1], vz].map((n) => clamp(n, -0.4, 0.4)); };   // скорость считается на полу, а не в крутящихся осях тела
   const lift = e.st === 'ult' ? 0.42 + 0.07 * Math.sin(time * 3.4) + 0.03 * Math.sin(time * 5.3 + 1) : 0, back = Math.min(0.62, speed * 0.085), turnRate = clamp((vis.lag - p.tw) * 0.5 - (S0 ? 0 : whirl * 0.035), -0.45, 0.45), wind = [Math.sin(time * 1.6 + e.id) * 0.035 + Math.sin(time * 2.7) * 0.012 + Math.sin(vis.phase) * 0.04 * vis.move + turnRate, back * 0.3 + lift, -back - lift * 0.35];
@@ -582,19 +614,19 @@ function drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed,
     const w = spring(sp['w' + S] ||= {}, [...hy, ...hz], 18, frozen, 0.75), W = axes(end, w.slice(0, 3), w.slice(3));
     put('arm' + S, A, { b: matOf(R, bent(A, dn, elbow), -0.3), join: [-99, -98, 0.2, 0.4] });
     put('fore' + S, F, { a: matOf(R, bent(F, up, elbow)), b: matOf(R, W, -0.3), join: [-0.08, 0.08, 0.27, 0.32], wrist: true });
-    if (k < 0) vis.hand = end; else vis.left = apply(R, end);
+    if (k < 0) { vis.hand = end; vis.fist = apply(R, end); } else vis.left = apply(R, end);
   }
   const gone = e.kind === 'aurora' && e.st === 'ult' && e.t > 2.6 && e.t < ULTS.aurora.hit;   // копьё брошено в небо
   let hint = e.kind === 'luna' ? [0, -1, S0 ? 1 : 0.05] : [0, -1, 0.6], way = blade, from = vis.hand;
   if (S0) { const s = vis.showT; for (const [a, b, n, k] of S0.twirl) if (s > a && s < b) { const q = ease((s - a) / (b - a)) * n * TAU; way = spinV(way, k, q); hint = spinV(hint, k, q); } from = add(from, [0, tossOf(S0, s), 0]); }
   if (M && M.saya) {   // ножны у пояса: клинок уходит в устье и укорачивается ровно настолько, насколько вошёл
     const mouth = at(H, [0.17, 0, 0.06]), rest = norm(sub(at(H, [0.11, -0.32, -0.94]), H.o)), w = S0 ? inSaya(s0, S0) : e.st === 'ult' ? smooth((e.t - 2.22) / 0.14) : e.st === 'iai' && e.t < IAI.wind ? 1 : 0;
-    const stow = S0 ? Math.max(1 - smooth((s0 - S0.grab) / 0.18), smooth((s0 - S0.click - 0.12) / 0.2)) : 0, gap = sub(mouth, from), d = Math.hypot(...gap);
+    const stow = S0 ? Math.max(1 - smooth((s0 - S0.grab) / 0.18), smooth((s0 - S0.click - 0.12) / 0.2)) : e.deed ? 1 : 0, gap = sub(mouth, from), d = Math.hypot(...gap);
     let dir = rest; if (w > 0) { way = norm(mix3(way, norm(gap), w)); dir = norm(mix3(rest, way, w)); }
     let k = lerp(1, clamp((d - 0.11) / 1.05, 0.02, 1), w); if (stow > 0) { way = norm(mix3(way, rest, stow)); dir = norm(mix3(dir, rest, stow)); from = mix3(from, sub(mouth, mul(rest, 0.115)), stow); k = lerp(k, 0.02, stow); }   // рука отпустила рукоять — меч висит сам
     put('saya', axes(mouth, dir, [0, -1, 0.6])); put('blade', axes(add(from, mul(way, 0.11 * (1 - k))), way, hint), { long: k }); vis.mouth = apply(R, sub(mouth, mul(dir, 0.1)));
   }
-  if (!gone) put('weapon', axes(from, way, hint));
+  if (!gone && !(e.deed && e.kind !== 'yaomi')) put('weapon', axes(from, way, hint));
   const on = (t) => apply(R, add(from, mul(way, t)));
   vis.head = apply(R, head); vis.tip = on(L.len || 1.2);
   leaveTrail(vis, T, frozen, time, L, on(L.from ?? 0.3), vis.tip);

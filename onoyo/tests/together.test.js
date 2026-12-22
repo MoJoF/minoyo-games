@@ -8,7 +8,7 @@ import { botInput } from '../js/bot.js';
 import { PLACES, placeRoom } from '../js/places.js';
 import { roomOf } from '../js/level.js';
 import { clearWay, freeAt, pathTo, wayTo } from '../js/way.js';
-import { flood } from './walk.js';
+import { flood, settle, act } from './walk.js';
 
 const idle = { mx: 0, mz: 0, aim: null, run: false, block: false };
 const run = (w, sec, ...inp) => { const ev = []; for (let t = 0; t < sec; t += STEP) { step(w, [0, 1, 2, 3].map((i) => ({ ...idle, ...inp[i] }))); ev.push(...w.events); w.events.length = 0; } return ev; };
@@ -77,6 +77,16 @@ test('героиня, за которую играет подруга, счит�
   const w = newStory(5, null, { mates: [null, 'reya'] }), S = tale(w); assert.ok(S.plays('reya') && !S.plays('luna')); assert.ok(S.near('reya'));
 });
 
+test('двойник: пока идут её задания, она житель; потом при друге исчезает, без друга идёт рядом', () => {
+  const SET = { reya: ['harbor', { ash: -1, chains: -1, name: 1 }, { bill: 1 }, {}, 'reya', ['yaomi']], aurora: ['snow', { ash: -1, chains: -1, name: -1, wind: -1, knots: 3 }, {}, { circle: 2 }, 'siver', ['yaomi', 'reya']] };
+  for (const who in SET) for (const pals of [true, false]) {
+    const [place, q, items, camps, talk, party] = SET[who], F = PLACES[place].folk.find((o) => o.id === who && !o.flee), T = { ...newStory(5).tale, place, q, items, camps, party, heard: { mate: 'estate' }, lit: { estate: 1, [place]: 1 }, spot: { place, x: F.x + 1.6, z: F.z } };
+    const w = newStory(5, T, pals ? { mates: [null, 'aurora', 'reya'], couch: true } : {}), twin = () => w.folk.some((f) => f.who === who), mine = () => w.ents.filter((e) => isPlayer(e) && e.kind === who), name = `${who}, ${pals ? 'за неё играет друг' : 'одна'}`;
+    settle(w, 2); assert.ok(twin(), `${name}: до конца заданий стоит на месте`); assert.equal(mine().length, pals ? 1 : 0, name); act(w, talk, []); settle(w, 1);
+    assert.ok(w.tale.party.includes(who), name); assert.ok(!twin(), `${name}: двойник исчез`); assert.equal(mine().length, 1, `${name}: она одна`); assert.equal(!!mine()[0].friend, !pals, name);
+    if (pals) { dropHero(w, mine()[0].player); run(w, 1); assert.equal(mine().length, 1, `${name}: друг вышел, она осталась`); assert.ok(mine()[0].friend, name); }
+  }
+});
 test('подруги обходят дома, камни и воду: не застревают и не кружат', () => {
   let seed = 5, stuck = 0, spin = 0, all = 0, hops = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const place of ['plain', 'estate', 'swamp', 'village', 'tea', 'harbor']) {

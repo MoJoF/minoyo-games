@@ -12,7 +12,7 @@ const emit = (w, type, data) => w.events.push({ type, ...data, by: -1 }), loud =
 
 /** Слова жителей по заданию с доски: пока дело на этом шаге, они важнее обычного разговора. [задание, шаг, разговор, говорится ли один раз] */
 const WORDS = {
-  kenta: [['roof', 1, 'roofKenta']], tetsu: [['roof', 2, 'roofTetsu']], nobu: [['roof', 3, 'roofNobu']], kihei: [['roof', 4, 'roofKihei']],
+  kenta: [['roof', 1, 'roofKenta']], tetsu: [['roof', 2, 'roofTetsu'], ['sal', 1, 'tetsuGold', true]], zenkichi: [['sal', 0, 'zenSal']], nobu: [['roof', 3, 'roofNobu']], kihei: [['roof', 4, 'roofKihei']],
   oren: [['hens', 0, 'orenHens0', true], ['hens', 1, 'orenHens1']], umizo: [['fish', 0, 'umizoFish0', true], ['fish', 1, 'umizoFish1']],
   bjorn: [['quiet', 0, (S) => (S.heard('hushGo') ? 'bjornAgain' : 'bjornHush')]], kinue: [['wet', 2, (S) => (S.f.wet === 'in' ? 'kinueWetIn' : 'kinueWetSummer')]],
 };

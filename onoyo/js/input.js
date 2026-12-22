@@ -23,7 +23,7 @@ export function touchLayout(W, H, { story = false, swap = false, rice = story } 
 
 export function createInput(canvas) {
   const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, left: false, fresh: false, right: false, mid: false, swing: false };   // swing — правую держат и ведут: крутится камера; mid — держат колесо: камера тоже крутится
-  const inp = { keys, mouse, turn: 0, tilt: 0, zoom: 0, drag: 0, lift: 0, swipe: 0, swipes: false, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), brands: {}, split: false, near: false, war: false, rice: false, story: false, mate: false };   // swipes — открыт длинный список: палец его прокручивает, swipe — на сколько точек; near — рядом есть с чем поговорить: E и «удар» делают это; war — враг близко: правая кнопка ещё и блок
+  const inp = { keys, mouse, turn: 0, tilt: 0, zoom: 0, drag: 0, lift: 0, swipe: 0, swipes: false, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), brands: {}, split: false, near: false, glide: false, war: false, rice: false, story: false, mate: false };   // swipes — открыт длинный список: палец его прокручивает, swipe — на сколько точек; glide — ведём сачок: палец в любом месте — стик, короткое касание — «поднять»; near — рядом есть с чем поговорить: E и «удар» делают это; war — враг близко: правая кнопка ещё и блок
   const fingers = new Map(); let hold = 0;
   let prev = [], down = 0, lastX = 0, lastY = 0, rest = null;
   const wake = () => { if (inp.onFirst) inp.onFirst(); };
@@ -53,7 +53,7 @@ export function createInput(canvas) {
   const endTouch = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
     fingers.delete(e.pointerId);
-    if (f.role === 'stick') inp.stick = null;
+    if (f.role === 'stick') { inp.stick = null; if (f.tap && e.type === 'pointerup' && Math.hypot(e.clientX - f.tap[0], e.clientY - f.tap[1]) < 14 && performance.now() - f.tap[2] < 320) f.role = 'tap'; }
     if (f.role === 'button') hands();
     if (f.role === 'tap' && e.type === 'pointerup') { inp.tap = { x: e.clientX, y: e.clientY }; ui.add('Click'); }
     wake();   // звук на телефоне разрешён только после отпускания пальца
@@ -61,6 +61,7 @@ export function createInput(canvas) {
   const startTouch = (e) => {
     e.preventDefault(); inp.touch = true; inp.pad = false;
     const x = e.clientX, y = e.clientY, f = { role: 'tap', x, y }; fingers.set(e.pointerId, f);
+    if (inp.glide && !inp.stick) { f.role = 'stick'; f.tap = [x, y, performance.now()]; inp.stick = { x, y, dx: 0, dy: 0 }; return; }
     if (!inp.playing) return;
     const L = touchLayout(canvas.clientWidth, canvas.clientHeight, { story: inp.story, swap: inp.mate, rice: inp.rice });
     const b = L.buttons.map((k) => [Math.hypot(k.x - x, k.y - y) - k.r, k]).sort((a, c) => a[0] - c[0])[0];

@@ -4,6 +4,7 @@ import { TEXT } from './text.js';
 import { alive } from './sim.js';
 import { seen, shown, tale } from './story.js';
 import { SOUP } from './spots.js';
+import { KIN } from './fest.js';
 
 /** Задание → шаги. Шаг — место или { место: что там собрать }; собранное (T.got, T.f, 'q:задание' — выполнено) из подсказки пропадает. */
 export const WHERE = {
@@ -32,6 +33,9 @@ export const WHERE = {
   roof: Array(6).fill('village'), hens: ['plain', 'plain'], fish: ['harbor', 'harbor'], quiet: ['snow'], wall: ['town', 'town', 'town'], wet: ['inn', 'inn', 'inn'], stray: ['quay', 'salt'],
   // «Лишняя чашка»
   sled: ['village', 'village', 'misoka', 'misoka'], cups: ['misoka', 'stairs'], mask12: ['slope', 'misoka', 'misoka'], bean: ['misoka', 'stairs', 'peak'], oldyear: ['peak', 'peak', 'peak'], names7: ['misoka'], bells108: ['stairs'], fortune: ['misoka'], barrel: ['misoka', 'misoka'], table: ['estate', 'estate', 'estate'], snowball: ['misoka'],
+  // «Все смотрят вверх»
+  list: ['plain', 'plain', 'meadow', 'meadow'], hauls: [{ plain: 'haul1', hollow: 'haul2', swamp: 'haul3' }, 'den'], dango: ['meadow', 'meadow', 'meadow'], lamps: ['meadow', 'meadow', 'meadow'], drum: ['meadow', 'meadow'], sal: ['springs', { village: 'salGold', swamp: 'salGreen', springs: 'salBlue' }, 'meadow', 'meadow'], lookup: ['meadow', 'meadow', 'meadow', 'meadow'],
+  fmasks: [{ meadow: ['fmFox', 'fmOni', 'fmGoat'], den: 'fmCat', springs: 'fmZen' }, 'meadow'], wishes: [{ meadow: ['wish0', 'wish1', 'wish2'], den: 'pillow' }], koi: ['meadow'], rings: ['meadow', 'meadow', 'meadow'], scraps: [{ meadow: ['scrap0', 'scrap1', 'scrap2'], den: 'scrap3' }, 'meadow'],
 };
 
 const ROUND7 = 'densi?nm_shino kima?nm_kyubei tokuzo?nm_shinta tise?nm_ryuhei kama?nm_yasuti toshi?nm_toku sawa?nm_yohei';   // семь домов Мисоки, пока имя не узнано
@@ -59,10 +63,12 @@ export const AIM = {
   ribbon: ['miyu -2,-30', '-25,6'], pup: ['pup', '9.6,11.4'],
   sled: ['toshi sleigh', 'toshi sleigh', 'densi?met_densi kima?met_kima tokuzo?met_tokuzo tise?met_tise kama?met_kama sawa?met_sawa', 'toshi'], cups: [`${ROUND7}`, 'megen'], mask12: ['clHooks clTrail', '', 'yohei'], bean: ['sudzu', '0,-26', '0,-45'], oldyear: ['toshi', '@year', '@year'],
   names7: [`${ROUND7}`], bells108: ['megen'], fortune: ['omiPine'], barrel: ['debtBarrel', 'zenpati'], snowball: ['tama'], table: ['feastBox', 'gen?sat_gen saburo?sat_saburo rin?sat_rin mitsu?sat_mitsu tomoe?sat_tomoe ito?sat_ito tetsu?sat_tetsu den?sat_den sudzu?sat_sudzu toshi?sat_toshi jiro?sat_jiro', 'feastCup'],
+  list: ['nacu festCart', 'nacu festCart', 'fsPodium fsPole fsHouse', 'nacu'], hauls: ['@haul1 @haul2 @haul3', '@gombei'], dango: ['toyo counter', 'toyo counter', 'toyo counter'], lamps: ['nacu', 'rowPost0 rowPost1 rowPost2 rowPost3 rowPost4', 'nacu'], drum: ['nacu', 'bigDrum'], sal: ['zenkichi', 'tetsu?salGold salGreen salBlue', 'zenkichi', 'zenTable'], lookup: ['nacu', KIN.map((o) => `${o.id}?gu_${o.id}`).join(' '), 'nacu', 'zenkichi fuse'],
+  fmasks: ['fmFox fmOni fmCat fmZen goat?fmGoat', 'maskStall'], wishes: ['genta?wish0 ei?wish2 pillow toyo?wish1'], koi: ['fishTub'], rings: ['ringStall gombei', 'rgRing rgPeg rgPrize', 'gombei ringStall'], scraps: ['scrap0 scrap1 scrap2 scrap3', 'nacu'],
 };
 
-/** Куда не ведут дороги: { место: [куда, чем, у кого садиться, можно ли уже] }. Между гаванью и островом возит Сигурэ, между деревней и Мисокой — сани. */
-const sea = (S) => S.q('noon') === -1 || S.q('noon') >= 1, snow = (S) => S.q('sled') === -1 || S.q('sled') >= 1, SHIP = { harbor: ['quay', 'boat', 'sigure', sea], quay: ['harbor', 'boat', 'sigure', sea], village: ['misoka', 'sleigh', 'sleigh', snow], misoka: ['village', 'sleigh', 'sleigh', snow] };
+/** Куда не ведут дороги: { место: [куда, чем, у кого садиться, можно ли уже] }. Между гаванью и островом возит Сигурэ, между деревней и Мисокой — сани, между равниной и Тёплым лугом — тележка. */
+const sea = (S) => S.q('noon') === -1 || S.q('noon') >= 1, snow = (S) => S.q('sled') === -1 || S.q('sled') >= 1, cart = (S) => S.q('list') === -1 || S.q('list') >= 1, SHIP = { harbor: ['quay', 'boat', 'sigure', sea], quay: ['harbor', 'boat', 'sigure', sea], village: ['misoka', 'sleigh', 'sleigh', snow], misoka: ['village', 'sleigh', 'sleigh', snow], plain: ['meadow', 'cart', 'festCart', cart], meadow: ['plain', 'cart', 'festCart', cart] };
 /** Дороги из места, где сейчас Яоми: { место: [сколько переходов, в какую сторону первый, куда он ведёт] }. Сначала — по открытым дорогам, потом — через закрытые: сторона та же. */
 function roads(S) {
   const out = { [S.T.place]: [0, ''] };
@@ -75,7 +81,7 @@ function roads(S) {
   }
   return out;
 }
-/** Места, где сейчас есть дело по заданию: ближние — первыми. [{ id, name, here, way, via }], way — сторона первого перехода: n, s, w, e, boat, sleigh или '' — уже здесь, via — место за ним. */
+/** Места, где сейчас есть дело по заданию: ближние — первыми. [{ id, name, here, way, via }], way — сторона первого перехода: n, s, w, e, boat, sleigh, cart или '' — уже здесь, via — место за ним. */
 export function whereOf(S, quest) {
   const step = WHERE[quest]?.[S.q(quest)]; if (!step) return []; const T = S.T, got = (k) => (k.startsWith('q:') ? T.q[k.slice(2)] === -1 : !!(T.got[k] || T.f[k]));
   const all = typeof step === 'string' ? [step] : Object.keys(step).filter((id) => ![step[id]].flat().every(got)), way = roads(S);
@@ -103,6 +109,6 @@ export function aimsOf(w, quest) {
   if (quest === 'hens' && w.hens) out.splice(0, 9, ...w.hens.map((o) => [o.x, o.z]));
   if (quest === 'soup' && w.race) out.splice(0, 9, SOUP.pts[w.race.i]);
   if (oil && (S.has('oil') || !out.length)) out.splice(0, 9, P.lantern);   // масло уже есть — к фонарю, нет — сначала за ним
-  const far = !out.length && spots.find((p) => !p.here); if (!far) return out; if (far.way === 'boat' || far.way === 'sleigh') { const by = SHIP[T.place]?.[2], o = w.folk.find((q) => q.who === by) || P.marks.find((m) => m.id === by && seen(w, m)); return o ? [[o.x, o.z]] : out; }
+  const far = !out.length && spots.find((p) => !p.here); if (!far) return out; if (far.way === SHIP[T.place]?.[1]) { const by = SHIP[T.place]?.[2], o = w.folk.find((q) => q.who === by) || P.marks.find((m) => m.id === by && seen(w, m)); return o ? [[o.x, o.z]] : out; }
   const E = P.exits.find((e) => e.to === far.via); return E ? [WAYS[E.side](P, E)] : out;
 }

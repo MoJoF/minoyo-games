@@ -1,6 +1,6 @@
 // Звук: общая сборка. Клинки, удары и шаги — готовые куски из synth.js, музыка — в music.js, остальное звучит на месте. Файлов нет.
 import { RATE, STEPS } from './synth.js';
-import { createMusic } from './music.js';
+import { createMusic, MODES, hz } from './music.js';
 import { forge, supplies, nearest, order } from './forge.js';
 
 let ctx = null, out = null, noise = null, muted = false, dest = null, reverb = null, ducker = null, music = null, row = 0, rowT = -9;
@@ -61,6 +61,8 @@ function hiss(f0, f1, q, vol, dur, at = 0) {
   const t = ctx.currentTime + at, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(); s.buffer = noise; b.type = 'bandpass'; b.Q.value = q;
   b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur); s.connect(b); b.connect(env(t, vol, dur)); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
 }
+/** Мелодия кругового танца: ступени лада по половинкам доли, восемь тактов. Доли отсчитывает сама игра: festplay.js. */
+const DANCE = '5.7.8.7.5.4.3...5.7.8.a.9.8.7...8.a.9.8.7.8.7.5.4.5.7.5.3.4.3...';
 const SFX = {
   // клинки: взмах тем тяжелее, чем больше оружие; парирования подряд звенят всё выше
   swing: (e, who) => { const w = who === 'aurora' ? 1 : who === 'reya' ? 0.45 : who ? 0 : 0.7; sample('swing', 4, { vol: (who ? 0.42 : 0.3) * (e.n === 2 ? 1.2 : 1), rate: 0.95 + (e.n || 0) * 0.04, wet: 0.08 }, w); },
@@ -109,6 +111,16 @@ const SFX = {
   eat: () => { for (const d of [0, 0.17, 0.34]) hiss(1400, 700, 2, 0.12, 0.07, d); }, heal: () => { for (const [i, f] of [523.25, 659.25, 880].entries()) tone('sine', f, f, 0.12, 0.5, i * 0.07); }, rice: () => SFX.item(), lift: () => { for (const [i, f] of [293.66, 440, 587.33, 880].entries()) tone('triangle', f, f, 0.13, 0.6, i * 0.08); },
   hen: (e) => { const f = 620 + Math.random() * 160; for (let i = 0; i < (e.got ? 5 : 3); i++) tone('sawtooth', f * (i === (e.got ? 4 : 2) ? 1.5 : 1), f * 0.7, 0.07, i === (e.got ? 4 : 2) ? 0.22 : 0.07, i * 0.1); hiss(1800, 900, 2, 0.08, 0.2); },   // кудахчет, а пойманная возмущается дольше
   plop: (e) => { tone('sine', e.big ? 300 : 420, e.big ? 90 : 160, 0.2, 0.16); hiss(900, 2600, 1, e.big ? 0.4 : 0.16, e.big ? 0.5 : 0.2, 0.04); }, bite: (e) => { if (e.deep) { tone('sine', 520, 130, 0.3, 0.2); hiss(700, 2400, 1, 0.3, 0.3); tone('triangle', 1180, 1170, 0.12, 0.14, 0.05); } else tone('sine', 460, 320, 0.1, 0.1); },
+  // праздник: барабан и мелодия танца, домик с данго, лавки, светлячки и салют
+  taiko: (e) => { sample('drum', 1, { vol: e.good ? 0.95 : 0.6, rate: e.good ? 1 : 0.84, wet: 0.3 }, 'don'); if (!e.good) tone('square', 170, 120, 0.05, 0.12, 0.03); },
+  tick: (e) => { const k = (e.n || 0) - 8, c = DANCE[k]; if (k % 2 === 0) sample('drum', 1, { vol: k < 0 ? 0.5 : 0.16, wet: 0.1 }, k % 8 ? 'ka' : 'ton'); if (k < 0 || !c || c === '.') return; const d = parseInt(c, 36), f = hz(64 + MODES.yo[d % 5] + 12 * Math.floor(d / 5)); tone('sine', f * 0.97, f, 0.13, 0.36); tone('triangle', f * 2, f * 2, 0.035, 0.22); tone('triangle', f / 2, f / 2, 0.12, 0.3); },
+  clack: () => { for (const i of [0, 1, 2]) tone('square', 640 - i * 90, 470, 0.09 - i * 0.02, 0.05, i * 0.085); }, thud: () => { tone('sine', 150, 55, 0.3, 0.12); hiss(500, 200, 0.8, 0.12, 0.08); }, serve: () => { for (const [i, f] of [880, 1318.5].entries()) tone('triangle', f, f, 0.12, 0.4, i * 0.09); },
+  rip: () => { hiss(2600, 900, 2.4, 0.4, 0.2); hiss(5200, 1500, 1.6, 0.2, 0.12, 0.05); }, toss: () => hiss(700, 1700, 1.3, 0.24, 0.2), shy: () => { tone('sine', 1300, 520, 0.05, 0.4); hiss(4000, 1200, 2, 0.07, 0.3); }, glow: () => { for (const [i, f] of [1318.5, 1760, 2093].entries()) tone('sine', f, f * 1.01, 0.05, 0.5, i * 0.06); },
+  lamps: (e) => { for (const [i, f] of (e.full ? [440, 587.33, 739.99, 880, 1174.66] : [587.33, 739.99]).entries()) tone('triangle', f, f, 0.11, e.full ? 1.2 : 0.5, i * 0.08); hiss(400, 2600, 1, e.full ? 0.2 : 0.1, 0.4); },
+  knead: (e) => { hiss(600, 180, 0.8, 0.34, 0.1); tone('sine', e.good ? 190 : 120, e.good ? 90 : 80, 0.34, 0.12); if (e.good) tone('triangle', 784, 780, 0.06, 0.14, 0.03); }, oops: () => { tone('triangle', 330, 311, 0.12, 0.12); tone('triangle', 247, 208, 0.12, 0.24, 0.11); }, shoo: () => hiss(900, 3000, 1.1, 0.34, 0.15),
+  baa: (e) => { const f = e.goat ? 430 : 230; for (let i = 0; i < 7; i++) tone('sawtooth', f * (1 + 0.05 * (i % 2)), f * 0.94, 0.075 - i * 0.007, 0.075, i * 0.066); }, huff: () => { for (const i of [0, 0.62, 1.24]) { hiss(420, 900, 1, 0.24, 0.28, i); hiss(900, 340, 1, 0.3, 0.3, i + 0.28); } },
+  whistle: () => { tone('sine', 620, 2300, 0.045, 1.5); hiss(1400, 5200, 5, 0.05, 1.5); }, fizz: () => { hiss(5200, 800, 1.2, 0.2, 1.1); tone('sine', 420, 120, 0.06, 0.8); },
+  salute: (e) => { const k = Math.min(1.3, 0.55 + 0.4 * (e.n || 1)); tone('sine', 92, 27, 0.85 * k, 0.95, 0.04); hiss(1100, 90, 0.6, 0.62 * k, 0.9, 0.04); hiss(260, 90, 0.7, 0.3 * k, 2.2, 0.3); duck(0.5, 0.4); }, crackle: (e) => { for (let i = 0; i < 9 * (e.n || 1); i++) hiss(3200 + Math.random() * 4200, 2200, 4, 0.05 + Math.random() * 0.07, 0.035, Math.random() * 1.1); },
   coin: () => { for (const i of [0, 1, 2]) tone('triangle', 2700 - i * 260, 2600 - i * 260, 0.05, 0.16, i * 0.06); }, spot: () => { for (const [i, f] of [392, 587.33, 783.99].entries()) tone('sine', f, f, 0.12, 0.9, i * 0.1); },
   gift: () => SFX.boon(), join: () => SFX.won(), rest: () => { for (const [i, f] of [349.23, 440, 587.33].entries()) tone('sine', f, f, 0.14, 1.6, i * 0.16); }, kindle: () => { hiss(400, 3000, 1, 0.3, 0.4); tone('sine', 660, 880, 0.12, 0.9); },
   lit: () => { hiss(200, 5000, 0.7, 0.6, 1.2); for (const [i, f] of [146.8, 220, 293.66, 440, 587.33, 698.46, 880].entries()) tone('triangle', f, f, 0.15, 3 - i * 0.2, 0.25 + i * 0.13); },
@@ -145,6 +157,7 @@ export function step(surface, { x, z, run = false, vol = 1, heavy = false }) {
 const AROUND = {
   town: () => { for (const i of [0, 0.5]) sample('drum', 1, { vol: 0.05, at: i, wet: 0.8 }, 'cho'); hiss(300, 620, 0.8, 0.04, 2.2, 0.4); }, castle: () => { hiss(160, 380, 1.1, 0.09, 3.2); if (Math.random() < 0.4) tone('sine', 1700, 2300, 0.012, 0.12, 1.2); }, rooms: () => { for (const i of [0, 1.1]) tone('sine', 1250, 780, 0.03, 0.07, i); },
   harbor: () => { hiss(260, 520, 0.6, 0.08, 2.6); if (Math.random() < 0.3) tone('sine', 196, 194, 0.05, 2.4, 0.8); }, pass: () => hiss(240, 900, 1.6, 0.08, 2.8), snow: () => { for (const i of [0, 0.3, 0.7]) tone('sine', 1760 + Math.random() * 900, 1750, 0.014, 0.5, i); }, theatre: () => { for (let i = 0; i < 4; i++) tone('triangle', 2300 + i * 340, 2280, 0.018, 0.4, i * 0.11); },
+  meadow: () => { if (Math.random() < 0.5) { const f = 3900 + Math.random() * 500; for (let i = 0; i < 7; i++) tone('triangle', f, f * 0.98, 0.012, 0.05, i * 0.07); } else for (const i of [0, 0.58, 0.87]) sample('drum', 1, { vol: 0.04, at: i, wet: 0.9 }, 'ton'); }, den: () => { for (let i = 0; i < 3; i++) hiss(1800 + Math.random() * 1500, 900, 3, 0.05, 0.05, Math.random() * 0.6); },
   misoka: () => { if (Math.random() < 0.5) for (let i = 0; i < 6; i++) tone('triangle', 3100 + (i % 2) * 420, 3080, 0.012, 0.22, i * 0.16); else sample('drum', 1, { vol: 0.07, wet: 0.9 }, 'don'); }, slope: () => { hiss(200, 700, 1.4, 0.06, 2.6); if (Math.random() < 0.3) tone('sine', 420, 380, 0.02, 0.5, 0.9); }, stairs: () => tone('sine', 110, 109, 0.09, 4.5), peak: () => hiss(240, 1100, 1.8, 0.1, 3.2),
   estate: () => hiss(300, 700, 0.6, 0.05, 2.4), plain: () => hiss(420, 1500, 0.7, 0.07, 1.8), hollow: () => hiss(180, 420, 1.2, 0.09, 3), temple: () => tone('sine', 98, 97, 0.08, 4), garden: () => { tone('sine', 1500 + Math.random() * 900, 900, 0.03, 0.09); tone('sine', 1900, 1200, 0.02, 0.07, 0.12); },
   swamp: () => { const f = 130 + Math.random() * 90; for (let i = 0; i < 3; i++) tone('square', f, f * 0.8, 0.025, 0.07, i * 0.13); }, village: () => { for (const i of [0, 0.42]) { tone('triangle', 1650, 1600, 0.02, 0.25, i); hiss(3000, 1500, 3, 0.03, 0.04, i); } },

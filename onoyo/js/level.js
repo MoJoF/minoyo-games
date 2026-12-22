@@ -21,8 +21,8 @@ export const THEMES = {
 
 /** Комната по зерну: всегда одна и та же для того же зерна, поэтому по сети передаётся только зерно. */
 const rooms = new Map();
-export function roomOf({ s, theme, boss, place, lit, white }) {
-  if (place) return placeRoom(place, lit, white);   // место истории: размеры и земля у каждого свои
+export function roomOf({ s, theme, boss, place, lit, white, grow }) {
+  if (place) return placeRoom(place, lit, white, grow);   // место истории: размеры и земля у каждого свои
   const key = `${s}|${theme}|${boss}`; let r = rooms.get(key); if (r) return r;
   let list = COLLIDERS;
   if (s) {
