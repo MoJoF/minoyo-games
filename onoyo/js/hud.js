@@ -3,7 +3,7 @@ import { HEROES, HERO_IDS } from './heroes.js';
 import { drawTitle } from './title.js';
 import { clamp } from './math.js';
 import { touchLayout } from './input.js';
-import { FOES } from './foes.js';
+import { FOES, ACTS } from './foes.js';
 import { BOONS } from './boons.js';
 import { LAST, placeOf } from './run.js';
 import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock, drawList, drawCouch, drawRoom, drawBoons, drawStory, drawEnd } from './menu.js';
@@ -56,6 +56,7 @@ export function drawHud(R, g) {
     if (e.hp < e.maxHp && !F.boss) ui.text(p[0] - 4, p[1], '[' + bar(e.hp / e.maxHp, 6) + ']', e.st === 'stagger' ? GOLD : e.psn > 0 ? [120, 235, 130] : RED, 0.5);
     if (e.elite) ui.text(p[0] - 3, p[1] + 1, 'ЭЛИТА', GOLD, 0.4);
     if (e.st === 'wind' || e.st === 'draw') ui.text(p[0] - 1, p[1] - 1, e.st === 'draw' ? '-->' : '!!!', e.t % 0.16 < 0.08 ? GOLD : RED);
+    if (e.st === 'act' && !e.hid && ACTS[e.act].hits && ACTS[e.act].hits.some((t) => e.t > t - 0.34 && e.t < t)) ui.text(p[0] - 1, p[1] - 1, '!!!', e.t % 0.16 < 0.08 ? GOLD : RED);   // этот удар можно отбить
     if (e.st === 'stagger') ui.text(p[0] - 3, p[1] - 1, F.boss ? '* ОТКРЫТ *' : '* * *', GOLD);
   }
   for (const n of g.numbers) { const p = at([n.x, 1.7 + n.age * 1.8, n.z]); if (p) ui.text(p[0] - n.s.length / 2, p[1], n.s, n.age > 0.5 ? DIM : n.c); }
@@ -87,7 +88,7 @@ export function drawHud(R, g) {
     if (!couch) for (const e of heroes) if (e !== h) { small(e, X + 1, low, 26); low += 4; }
     if (boss) {
       const n = Math.min(60, Math.floor(T && !narrow ? (W * ux - 440) / ux : W - 6)), F = FOES[boss.kind], y = narrow ? low + 1 : H - 3, hp = boss.hp / boss.maxHp;
-      mid(y, ` ${F.name} `, boss.rage ? RED : INK, 0.6); mid(y + 1, '[' + bar(hp, n) + ']', boss.st === 'stagger' ? GOLD : RED, 0.6);
+      const hold = F.poise - (boss.poise || 0); mid(y, ` ${F.name}   стойка ${'#'.repeat(hold)}${'.'.repeat(F.poise - hold)} `, boss.rage ? RED : INK, 0.6); mid(y + 1, '[' + bar(hp, n) + ']', boss.st === 'stagger' ? GOLD : RED, 0.6);
     }
     if (T && g.mode === 'play' && !w.over) drawTouch(ui, T, g, h, ux, uy);
     if (g.sign && g.signT > 0) { const y = Math.floor(H * 0.24); mid(y, `- - =  ${g.sign[0]}  = - -`, GOLD, 0.55); if (g.sign[1]) mid(y + 1, g.sign[1], INK, 0.55); }

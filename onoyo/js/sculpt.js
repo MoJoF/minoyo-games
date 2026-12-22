@@ -211,11 +211,12 @@ function leg(thigh, shin, skin, t, s, shoe, { heel = 0, boot = false, wide = 1 }
   if (heel) shin.tube([[0, 0.485, 0.045, 0.04, 0.012], [0, 0.488, -0.05, 0.044, 0.012], [0, 0.488, -0.14, 0.036, 0.012]], mul(shoe, 0.55), { ref: [0, -1, 0], m: 6 });
 }
 
-const katana = (S, { grip, wrap, guard, blade, len = 1.05, hamon, em = 0.35 }) => {
+/** Рукоять в S, клинок в E: у Яоми он отдельно, потому что уходит в ножны. */
+const katana = (S, { grip, wrap, guard, blade, len = 1.05, hamon, em = 0.35 }, E = S) => {
   S.tube([[0, -0.24, 0, 0.018, 0.024], [0, 0.07, 0, 0.018, 0.024]], (u, v) => { const a = (v * 9) % 1, b = Math.abs(((u * 2) % 1) - 0.5) * 2; return Math.abs(a - b * 0.5) < 0.17 || Math.abs(1 - a - b * 0.5) < 0.17 ? wrap : grip; }, { n: 16, m: 54 });
   S.ball([0, -0.245, 0], [0.022, 0.016, 0.027], guard, { kind: METAL }); S.tube([[0, 0.07, 0, 0.05, 0.058], [0, 0.086, 0, 0.05, 0.058]], (u) => (Math.cos(u * TAU * 8) > 0.5 ? mul(guard, 0.6) : guard), { n: 32, m: 2, kind: METAL });
   S.tube([[0, 0.085, 0, 0.012, 0.022], [0, 0.12, 0, 0.012, 0.022]], mul(guard, 0.85), { m: 2, kind: METAL });
-  S.grid(12, 34, (u, v) => { const a = u * TAU, y = lerp(0.11, len, v), z = -0.055 * v * v, q = v > 0.93 ? (1 - v) / 0.07 : 1; return { p: [Math.sin(a) * 0.0075 * q, y, z + Math.cos(a) * 0.021 * q - (1 - q) * 0.018], c: Math.cos(a) > 0.35 + 0.18 * Math.sin(v * 60) ? hamon(v) : blade(v), e: em + (Math.cos(a) > 0.4 ? 0.4 : 0), uv: [u, v] }; }, { wrap: true, center: (v) => [0, lerp(0.11, len, v), -0.055 * v * v], kind: METAL });
+  E.grid(12, 34, (u, v) => { const a = u * TAU, y = lerp(0.11, len, v), z = -0.055 * v * v, q = v > 0.93 ? (1 - v) / 0.07 : 1; return { p: [Math.sin(a) * 0.0075 * q, y, z + Math.cos(a) * 0.021 * q - (1 - q) * 0.018], c: Math.cos(a) > 0.35 + 0.18 * Math.sin(v * 60) ? hamon(v) : blade(v), e: em + (Math.cos(a) > 0.4 ? 0.4 : 0), uv: [u, v] }; }, { wrap: true, center: (v) => [0, lerp(0.11, len, v), -0.055 * v * v], kind: METAL });
 };
 const sheath = (S, p, q, c, wrap) => { const d = sub(q, p); S.tube([0, 0.33, 0.66, 1].map((t) => [...add(add(p, mul(d, t)), [0, -0.03 * Math.sin(t * 3.1), 0]), 0.017, 0.026]), (u, v) => (v < 0.05 || v > 0.94 ? GOLD : v > 0.1 && v < 0.2 && Math.sin(v * 300) > 0 ? wrap : c), { n: 12, m: 40, ref: [0, 1, 0] }); };
 const hilt = (S, p, q, grip, wrap, guard) => { S.tube([[...p, 0.05, 0.05], [...add(p, mul(norm(sub(q, p)), 0.014)), 0.05, 0.05]], guard, { n: 20, m: 2, kind: METAL, ref: [0, 1, 0] }); S.tube([[...p, 0.018, 0.024], [...q, 0.018, 0.024]], (u, v) => (Math.abs(((v * 6) % 1) - Math.abs(((u * 2) % 1) - 0.5)) < 0.2 ? wrap : grip), { n: 14, m: 36, ref: [0, 1, 0] }); };
@@ -227,7 +228,7 @@ function crescent(S, p, r, a, c, { k = 0.36, em = 0.9, span = 2.05, d = 0.1, pla
 
 // ---------------------------------------------------------------- героини
 const parts = (names) => Object.fromEntries(names.map((n) => [n, new Sculpt()]));
-const NAMES = ['head', 'torso', 'hips', 'armR', 'armL', 'foreR', 'foreL', 'thighR', 'thighL', 'shinR', 'shinL', 'weapon'];
+const NAMES = ['head', 'torso', 'hips', 'armR', 'armL', 'foreR', 'foreL', 'thighR', 'thighL', 'shinR', 'shinL', 'weapon', 'blade', 'saya'];
 const chestSkin = (skin) => (u, v) => { const x = Math.abs(((u + 0.5) % 1) - 0.5), y = 0.1 - v * 0.22, l = Math.abs(y - 0.036 - x * 0.13), k = x > 0.02 && x < 0.17 ? clamp(1 - l / 0.005, 0, 1) : 0, pit = Math.exp(-((x / 0.016) ** 2) - ((y - 0.045) / 0.012) ** 2); return mix3(skin, [0.86, 0.52, 0.5], Math.max(k * 0.65, pit * 0.6)); };
 const neck = (S, skin) => S.tube([[0, 0.04, 0, 0.05, 0.045], [0, 0.1, 0.004, 0.036, 0.036], [0, 0.21, 0.035, 0.036, 0.038]], skin, { kind: SKIN });
 /** Спущенная с плеч накидка вокруг груди. */
@@ -260,13 +261,14 @@ function yaomi() {
   B.skirt(0.05, -0.52, [0.142, 0.118], [0.24, 0.285], (a, v) => { let b = ((a + 0.5) % 1) - 0.5, base = mix3(CRIMSON, WINE, v * 0.55); if (Math.abs(b) > 0.085) return GOLD; const circ = [[0, 0.66, 0.09], [-0.045, 0.4, 0.07], [0.045, 0.28, 0.06]].some(([x, y, r]) => { const d = Math.hypot((b - x) * 2.6, v - y) / r; return d < 1 && (d > 0.8 || Math.abs(Math.abs((b - x) * 2.6) - Math.abs(v - y)) < 0.012); }); return circ || v > 0.965 || (v > 0.88 && v < 0.905) ? GOLD : base; }, { f: -0.095, t: 0.095, n: 30, m: 40 });
   for (const s of [-1, 1]) B.skirt(0.05, -0.74, [0.142, 0.12], [0.27, 0.31], (a, v) => { const b = Math.abs(a - 0.5); if (b < 0.015 || b > 0.205 || v > 0.97) return GOLD; const cl = Math.abs(((v * 5 + Math.floor(b * 30) * 0.37) % 1) - 0.5) < 0.09 && v > 0.45 && hash(Math.floor(v * 5) + s) > 0.3; return cl ? GOLD : mix3(CRIMSON, WINE, v * 0.7); }, { f: s > 0 ? 0.29 : 0.51, t: s > 0 ? 0.49 : 0.71, n: 30, m: 36, sway: 0.9, z: -0.06 });
   B.bow([0, 0.1, -0.12], 0.2, [0.9, 0.13, 0.22], { out: [0, 0, -1], tail: 0.5, sway: 0.7 });
-  sheath(B, [0.15, 0.06, 0.12], [0.24, -0.14, -0.62], [0.34, 0.05, 0.12], CRIMSON); hilt(B, [0.148, 0.065, 0.13], [0.11, 0.15, 0.36], [0.6, 0.5, 0.75], GOLD, GOLD); sheath(B, [0.17, 0.0, 0.06], [0.25, -0.24, -0.64], INKY, SNOW);
+  sheath(B, [0.15, 0.06, 0.12], [0.24, -0.14, -0.62], [0.34, 0.05, 0.12], CRIMSON); hilt(B, [0.148, 0.065, 0.13], [0.11, 0.15, 0.36], [0.6, 0.5, 0.75], GOLD, GOLD);
+  M.saya.tube([0, 0.25, 0.5, 0.75, 1].map((t) => [0, t * 1.06, -0.055 * t * t, 0.018, 0.028]), (u, v) => (v < 0.045 || v > 0.95 ? GOLD : v > 0.12 && v < 0.22 && Math.sin(v * 300) > 0 ? SNOW : INKY), { n: 14, m: 44 });
   for (const [a, f, s] of [['armR', 'foreR', -1], ['armL', 'foreL', 1]]) {
     arm(M[a], skin); M[a].tube([[0, 0.13, 0, 0.056], [0, 0.2, 0, 0.068], [0, 0.32, 0, 0.066]], (u, v) => (v < 0.12 ? GOLD : v < 0.3 ? CRIMSON : COAL), { m: 14, n: 24, cap: false });
     hand(M[f], skin); sleeve(M[f], { drop: 0.25, w: 0.088, w0: 0.066, c: (u, v) => (v > 0.95 ? CRIMSON : (v > 0.86 && v < 0.89) ? GOLD : (() => { const du = Math.abs(((u + 0.5) % 1) - 0.5) * 6, dv = Math.abs(v - 0.62) * 3; const q = Math.max(du, dv); return (q > 0.32 && q < 0.42) || Math.abs(du + dv - 0.5) < 0.05 ? GOLD : mix3(COAL, [0.3, 0.16, 0.22], v); })()), n: 64, m: 40 }); ruffle(M[f], 0.262, 0.09, 0.255, [0.93, 0.14, 0.24]);
   }
   for (const s of ['R', 'L']) leg(M['thigh' + s], M['shin' + s], skin, (v) => (v > 0.58 ? COAL : v > 0.54 ? CRIMSON : null), () => COAL, [0.72, 0.09, 0.15], { heel: 1 });
-  katana(M.weapon, { grip: [0.75, 0.1, 0.18], wrap: SNOW, guard: GOLD, blade: (v) => mix3([0.95, 0.85, 0.98], [1, 0.22, 0.28], smooth(v * 1.3)), hamon: (v) => mix3([1, 1, 1], [1, 0.6, 0.6], v), len: 1.16 });
+  katana(M.weapon, { grip: [0.75, 0.1, 0.18], wrap: SNOW, guard: GOLD, blade: (v) => mix3([0.95, 0.85, 0.98], [1, 0.22, 0.28], smooth(v * 1.3)), hamon: (v) => mix3([1, 1, 1], [1, 0.6, 0.6], v), len: 1.16 }, M.blade);
   return M;
 }
 
