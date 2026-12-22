@@ -24,7 +24,7 @@ export function createInput(canvas) {
   const keys = new Set(), once = new Set(), ui = new Set(), mouse = { x: 0, y: 0, used: false, right: false };
   const inp = { keys, mouse, turn: 0, tilt: 0, zoom: 0, drag: 0, lift: 0, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), split: false, near: false, busy: false, story: false, mate: false };   // near — рядом есть с чем поговорить: E и «удар» делают это; busy — идёт разговор
   const fingers = new Map(); let hold = 0;
-  let prev = [], dragging = false, lastX = 0, lastY = 0, rest = null, eTurn = false, eAt = 0;   // eTurn — E нажата не у предмета и не в разговоре, значит поворачивает камеру; eAt — когда
+  let prev = [], dragging = false, lastX = 0, lastY = 0, rest = null, eAt = 0;   // eAt — с какого мига удержание E поворачивает камеру
   const wake = () => { if (inp.onFirst) inp.onFirst(); };
   /** Камеру ведут рукой: вбок — поворот, вверх и вниз — наклон. Вели почти ровно вбок — наклон не трогаем. */
   const swing = (dx, dy, k = 1) => { inp.drag += dx * k; if (Math.abs(dy) > Math.abs(dx) * 0.5) inp.lift += dy * k; };
@@ -34,7 +34,7 @@ export function createInput(canvas) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
-    wake(); inp.pad = inp.touch = false; keys.add(e.code); ui.add(e.code); if (e.code === 'KeyE') { eTurn = !inp.near && !inp.busy; eAt = performance.now(); }
+    wake(); inp.pad = inp.touch = false; keys.add(e.code); ui.add(e.code); if (e.code === 'KeyE') eAt = inp.busy ? Infinity : performance.now() + (inp.near ? 350 : 0);   // у предмета короткое нажатие — действие, долгое — поворот
     if (PRESS[e.code]) once.add(PRESS[e.code]);
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -89,14 +89,14 @@ export function createInput(canvas) {
   });
   addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') return; if (e.button === 2) mouse.right = false; if (e.button === 1) dragging = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); inp.zoom += Math.sign(e.deltaY); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); inp.zoom += e.deltaMode ? Math.sign(e.deltaY) : Math.max(-1, Math.min(1, e.deltaY / 100)); }, { passive: false });
 
   /** Раз в кадр: оси и удержания. */
   inp.poll = () => {
     const k = (...c) => c.some((x) => keys.has(x));
     let x = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), y = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    inp.turn = (k('KeyE') && eTurn && (!inp.story || performance.now() - eAt > 200) ? 1 : 0) - (k('KeyQ') ? 1 : 0); inp.tilt = (k('KeyX') ? 1 : 0) - (k('KeyZ') ? 1 : 0);
+    inp.turn = (k('KeyE') && !inp.busy && performance.now() >= eAt ? 1 : 0) - (k('KeyQ') ? 1 : 0); inp.tilt = 0;
     inp.run = k('ShiftLeft', 'ShiftRight'); inp.block = k('KeyK') || mouse.right || inp.held.has('block');
     if (inp.stick) {
       const d = Math.hypot(inp.stick.dx, inp.stick.dy);

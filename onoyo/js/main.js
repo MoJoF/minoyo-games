@@ -31,7 +31,9 @@ import { perspective, lookAt, mat4Mul, lerp, lerpAng, clamp, norm, sub, cross, r
 
 const TILT = [0.3, 1.4];   // наклон камеры в радианах: самый низкий, почти с земли, и самый высокий, почти сверху
 const CHAT = [0.42, 8.5];   // камера в разговоре: наклон и расстояние
-const FOV = 0.55, DETAIL = [['big', 52, 84], ['middle', 68, 108], ['small', 92, 140], ['huge', 40, 68]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя, строк в бою, строк на крупном плане
+// Свечение снарядов: цвет, размер, сила
+const SHINE = { fire: [[1, 0.5, 0.14], 1.7, 0.85], thunder: [[0.6, 0.75, 1], 2, 0.7], dark: [[0.6, 0.3, 1], 1.8, 0.5], petal: [[1, 0.4, 0.55], 1.6, 0.4], wind: [[1, 0.8, 0.4], 1.6, 0.35], arrow: [[1, 0.55, 0.3], 0.7, 0.35], shot: [[0.6, 0.75, 1], 0.8, 0.4] };
+const FOV = 0.55, DETAIL = [['big', 84, 108], ['middle', 116, 140], ['small', 140, 170], ['huge', 60, 84]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя, строк в бою, строк на крупном плане
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
 const store = { get(k, d) { try { return localStorage.getItem('onoyo.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('onoyo.' + k, v); } catch { /* хранилище закрыто */ } } };
@@ -68,7 +70,8 @@ function start() {
     if (built !== room) { stock = []; shownAt = null; collect(room); built = room; if (room.land) R.setLand(room.land.map, LAND); }
     // большое место: на видеокарту идёт только то, что рядом с камерой
     if (shownAt && (!room.place || Math.hypot(cam.x - shownAt[0], cam.z - shownAt[1]) < 5)) return;
-    shownAt = [cam.x, cam.z]; const B = R.still.batch; B.clear(); for (const [shape, m, c, em] of stock) if (!room.place || em === 2 || Math.hypot(m[12] - cam.x, m[14] - cam.z) < 47) B.push(shape, m, c, em);
+    shownAt = [cam.x, cam.z]; const B = R.still.batch; B.clear(); for (const [shape, m, c, em] of stock) if (em !== 2 && (!room.place || Math.hypot(m[12] - cam.x, m[14] - cam.z) < 47)) B.push(shape, m, c, em);
+    for (const q of stock) if (q[3] === 2) B.push(...q);   // земля последней: см. SHAPES в gl.js
     R.still.upload();
   }
   const place3 = (x, y, z, sx, sy, sz, rot, tilt) => {
@@ -319,13 +322,14 @@ function start() {
     cam.x = lerp(cam.x, x, k); cam.z = lerp(cam.z, z, k);
     }
     if (foe && !couch) { cam.x = lerp(cam.x, lerp(x, foe.rx, 0.32), k); cam.z = lerp(cam.z, lerp(z, foe.rz, 0.32), k); }
+    const roll = Math.abs(input.zoom) < 0.01 ? input.zoom : input.zoom * (1 - Math.exp(-14 * dt)); input.zoom -= roll;   // колесо крутят щелчками, а камера едет плавно
     if (title) cam.yaw += dt * 0.12;
     else if (g.mode === 'play' && !talk) {   // за общим столом камеру ведёт любой; в разговоре она стоит сама
       let turn = input.turn, tilt = input.tilt; for (const s of g.seats) { const p = input.pads.get(s.dev); if (p) { turn += p.turn; tilt += p.tilt; } }
-      cam.yaw += clamp(turn, -1, 1) * dt * 2.2 - input.drag * 0.006; cam.tilt = clamp(cam.tilt + clamp(tilt, -1, 1) * dt * 1.1 + input.lift * 0.004, TILT[0] - base, TILT[1] - base);
-      if (!tilt && !input.lift && Math.abs(cam.tilt - tilted) > 0.005) store.set('tilt', (tilted = cam.tilt).toFixed(3));
+      cam.yaw += clamp(turn, -1, 1) * dt * 2.2 - input.drag * 0.006; cam.tilt = clamp(cam.tilt + clamp(tilt, -1, 1) * dt * 1.1 + input.lift * 0.004 + roll * 0.07, TILT[0] - base, TILT[1] - base);
+      if (!tilt && !input.lift && !roll && Math.abs(cam.tilt - tilted) > 0.005) store.set('tilt', (tilted = cam.tilt).toFixed(3));
     }
-    cam.dist = clamp(cam.dist + input.zoom * 1.2, 11, inStory() ? 32 : 26); input.zoom = input.drag = input.lift = 0;
+    cam.dist = clamp(cam.dist + roll * 1.2, 11, inStory() ? 32 : 26); input.drag = input.lift = 0;   // от себя — ближе и ниже, на себя — дальше и выше
     cam.shake *= Math.exp(-9 * dt);
     const pick = g.mode === 'select';
     cam.aspect = R.size.w / R.size.h;
@@ -501,7 +505,7 @@ function start() {
     listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
     if (inStory() && on) musicTick(g.world.phase !== 'fight' ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.place, !!built?.lit); else musicTick(!on || g.world.over || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
     if (g.noteT > 0 && (g.noteT -= dt) <= 0) g.note = '';
-    if (g.mode === 'play' && !document.hidden && dt < 0.09) { slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 4 && soft < 2) { soft++; slow = 0; resize(); } }   // не тянет — символы крупнее
+    if (g.mode === 'play' && !document.hidden && dt < 0.09) { slow = dt > 0.026 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 3 && soft < 2) { soft++; slow = 0; resize(); } }   // не тянет — символы крупнее
     const run = (g.mode === 'pause' || g.mode === 'book') && !g.room ? 0 : dt; g.time += run; for (const q of g.toasts) q.t += dt; g.toasts = g.toasts.filter((q) => q.t < 4.2);
 
     if (live()) {
@@ -555,8 +559,9 @@ function start() {
     };
     if (g.mode === 'select') { const e = g.world.ents.find((q) => q.player === g.pick), v = e && vis.get(e.id); if (v && v.showT !== undefined) { for (const c of cuesAt(e.kind, v.was, v.showT)) onCue(c, e, v); drawShow(e.kind, v.showT, v, [e.rx, e.rz], { tri, seg }, g.time); } }
     const links = (p, q, sag) => { const n = clamp(Math.ceil(Math.hypot(...sub(q, p)) / 0.32), 2, 60); let a0 = p; for (let i = 1; i <= n; i++) { const k = i / n, b0 = [lerp(p[0], q[0], k), lerp(p[1], q[1], k) - Math.sin(k * Math.PI) * sag, lerp(p[2], q[2], k)]; seg(a0, b0, i % 2 ? 0.07 : 0.045, i % 2 ? [1, 0.85, 0.7] : [0.75, 0.6, 0.65], 0.9); a0 = b0; } };
+    const flares = [], flare = (x, y, z, r, c, k = 0.5) => flares.push([x, y, z, r, c, k]);   // свечение вокруг огней: место, размер, цвет, сила
     for (const s of g.world.shots) {
-      const x = lerp(s.px, s.x, a), z = lerp(s.pz, s.z, a), dx = Math.sin(s.f), dz = Math.cos(s.f), big = s.kind === 'blast', q = (k, y = 1.28) => [x + dx * k, y, z + dz * k];
+      const x = lerp(s.px, s.x, a), z = lerp(s.pz, s.z, a), dx = Math.sin(s.f), dz = Math.cos(s.f), big = s.kind === 'blast', hot = SHINE[s.kind] || (big ? SHINE.fire : SHINE.shot); flare(x, 1.2, z, hot[1], hot[0], hot[2]); const q = (k, y = 1.28) => [x + dx * k, y, z + dz * k];
       if (s.kind === 'arrow') { seg(q(-0.7), q(0.2), 0.05, [0.8, 0.65, 0.4], 0.7); seg(q(0.2), q(0.45), 0.1, s.back ? [0.5, 0.9, 1] : [1, 0.5, 0.3], 1); seg(q(-1.6), q(-0.7), 0.03, s.back ? [0.4, 0.8, 1] : [0.9, 0.3, 0.2], 1); }
       else if (s.kind === 'fire') { const p = 0.3 + 0.06 * Math.sin(g.time * 30 + s.id); cube(x, 1.1, z, p, [1, 0.75, 0.35], 1); cube(x - dx * 0.25, 1.15, z - dz * 0.25, p * 0.8, [1, 0.4, 0.15], 1); cube(x - dx * 0.5, 1.2, z - dz * 0.5, p * 0.5, [0.9, 0.2, 0.15], 1); }
       else if (s.kind === 'thunder') { let p = q(-2.2, 1.9); for (let i = 1; i <= 7; i++) { const n = i === 7 ? q(0.5) : q(-2.2 + i * 0.38, 1.9 - i * 0.09 + rnd(-0.35, 0.35)); if (i < 7) { n[0] += rnd(-0.3, 0.3); n[2] += rnd(-0.3, 0.3); } seg(p, n, 0.13, s.back ? [0.5, 1, 1] : [0.8, 0.85, 1], 1); p = n; } cube(x, 1.28, z, 0.42 + rnd(0, 0.12), [1, 1, 0.85], 1); }
@@ -623,6 +628,8 @@ function start() {
     const hero = own, hs = project([hero.rx, 1, hero.rz]), fl = 0.92 + 0.08 * Math.sin(g.time * 9) * Math.sin(g.time * 5.3);
     g.view = [cam.x, cam.z, cam.yaw]; drawHud(R, g);
     const lights = glows.slice(-2).map((q) => { const k = 3 * (1 - q.age / q.life); return [q.x, 1.6, q.z, q.c[0] * k, q.c[1] * k, q.c[2] * k]; });
+    for (const s of g.world.shots) if (s.kind === 'fire' || s.kind === 'thunder' || s.kind === 'blast') { const c = (SHINE[s.kind] || SHINE.fire)[0]; lights.push([lerp(s.px, s.x, a), 1.1, lerp(s.pz, s.z, a), c[0] * 1.6, c[1] * 1.6, c[2] * 1.6]); }
+    for (const q of glows) flare(q.x, 1.2, q.z, 2.6, q.c, 0.7 * (1 - q.age / q.life)); for (const l of built.lights) if (Math.hypot(l[0] - cam.x, l[2] - cam.z) < 26) { const s = Math.hypot(l[3], l[4], l[5]); if (s > 0.5) flare(l[0], l[1], l[2], 1 + s * 0.55, [l[3] / s, l[4] / s, l[5] / s], 0.5 * fl); }
     if (g.mode === 'select') { const c = HEROES[HERO_IDS[g.pick]].color; lights.push([-1.6, 2.4, 4.4, c[0] / 420, c[1] / 420, c[2] / 420]); }
     for (const l of built.lights) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
     if (built.place) lights.sort((p, q) => Math.hypot(p[0] - cam.x, p[2] - cam.z) - Math.hypot(q[0] - cam.x, q[2] - cam.z));
@@ -631,7 +638,8 @@ function start() {
     { const up = inStory() && ['keeper', 'four'].includes(W.tale.f.final) ? 1 : 0; morn = clamp(morn + Math.sign(up - morn) * dt * (W.phase === 'story' ? 0.22 : 0.9), 0, 1); if (Math.abs(up - morn) < 0.02) morn = up; }   // солнце поднимается не сразу
     const dawn = !built.place ? null : morn > 0 && !g.dawn ? [cam.x, cam.z, built.lit || morn >= 1 ? 999 : 0] : g.dawn || [cam.x, cam.z, built.lit ? 999 : 0], fog = P && P.mist ? [P.mist[0], P.mist[1], P.mist[2], P.mist[3] * (built.lit ? 0.35 : 1)] : null;
     let veil = 0; if (built.place) { if (W.phase === 'travel') veil = W.phaseT < 0.55 ? W.phaseT / 0.55 : 1 - (W.phaseT - 0.55) / 0.6; else if (W.down > 2) veil = clamp((W.down - 2) / 1.1, 0, 1); else if (W.phase === 'fight' && W.phaseT < 0.4 && W.time < 1) veil = 1 - W.phaseT / 0.4; }
-    R.render({ bright: 0.35 + g.bright * 0.85, close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: built.place ? P.ground : ['yard', 'grove', 'castle'].indexOf(built.theme), land, dawn, fog, morn: built.place ? morn : 0, stones: built.place ? null : built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs || (cam.pair > 0.4 && !cam.shut) ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: veil > 0.02 ? [0.004, 0.004, 0.012, veil * veil * 4] : show && show.flash ? show.flash : flash, time: g.time });
+    { const [x, z, yaw] = g.view, was = cam.was || g.view, v = (Math.hypot(x - was[0], z - was[1]) + Math.abs(yaw - was[2]) * 9) / Math.max(dt, 0.004), k = clamp((v - 0.7) / 2.8, 0, 1); cam.was = g.view; cam.rush = lerp(cam.rush || 0, k, 1 - Math.exp(-(k > (cam.rush || 0) ? 14 : 4) * dt)); }   // быстро ли едет камера, 0…1
+    R.render({ flares, rush: near ? 0 : cam.rush * 0.76, bright: 0.35 + g.bright * 0.85, close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: built.place ? P.ground : ['yard', 'grove', 'castle'].indexOf(built.theme), land, dawn, fog, morn: built.place ? morn : 0, stones: built.place ? null : built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs || (cam.pair > 0.4 && !cam.shut) ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: veil > 0.02 ? [0.004, 0.004, 0.012, veil * veil * 4] : show && show.flash ? show.flash : flash, time: g.time });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
