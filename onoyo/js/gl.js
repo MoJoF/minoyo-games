@@ -8,7 +8,7 @@ const SHADOW = 2048;
 
 // Символы интерфейса и сцены. Сцена берёт только первые SCENE_N (латиница и знаки).
 const SCENE_CHARS = ' .\'`,:;-_~"^!|/\\()<>+=*?iltrcvxzjsoneuyaLJTYVXCZUOKNHEFPDS57342690&%$#@MWQB8';
-const UI_CHARS = SCENE_CHARS + '[]{}ABGIRbdfghkmpqw1АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя—«»·×';
+const UI_CHARS = SCENE_CHARS + '[]{}ABGIRbdfghkmpqw1АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя—«»·×…';
 const FONT = 'Consolas, "DejaVu Sans Mono", Menlo, "Liberation Mono", monospace';
 const COLS = 16;
 // Ровные участки без деталей — по классической шкале яркости, от пустоты к плотному
@@ -30,13 +30,37 @@ in vec3 vW; in vec3 vN; in vec4 vC; in float vD; out vec4 o;
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir;
 uniform float uBoost; uniform vec2 uDepth; uniform vec4 uWorld; uniform vec3 uEye; uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN;
 uniform vec4 uHole; uniform vec2 uRes; uniform float uTime; uniform int uTheme; uniform vec2 uCalm; uniform vec3 uStones[14]; uniform int uStoneN;
+uniform sampler2D uLand; uniform float uSpan; uniform vec3 uGrass; uniform vec3 uBloom; uniform vec3 uTrail; uniform vec3 uDawn; uniform vec4 uFog;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
 // Пол рисуется как в ASCII: пусто, поверх — тонкие линии и редкие знаки
 float ln(float d, float q){ float w = max(.05, q*.9); return 1.-smoothstep(w*.55, w, abs(d)); }
 float dots(vec2 p, float k, float rare){ vec2 c = floor(p*k), q = (fract(p*k)-.5)/k; float s = h2(c); return s < rare ? 1.-smoothstep(.05,.13,length(q+(.3/k)*(vec2(h2(c+7.),h2(c+3.))-.5))) : 0.; }
+float rows(float v, float per, float px){ return ln((abs(fract(v/per)-.5)-.5)*per, px); }
+// Земля мест истории: тропа, вода, поле и цветы — по карте расстояний до их краёв
+vec3 land(vec2 p){
+  vec2 fw = fwidth(p); float px = max(fw.x,fw.y), n = ns(p*.3)*.6 + ns(p*1.9)*.4; vec4 m = texture(uLand, p/uSpan*.5+.5)*8.-4.;
+  if (m.g > 0.) {
+    float v = p.y*.9 + sin(p.x*.55+uTime*.6)*.3, rip = rows(v,1.3,px)*step(.52, ns(vec2(p.x*.5+uTime*.35, floor(v/1.3)*5.1)));
+    return vec3(.04,.13,.3)*(.7+.6*n) + vec3(.22,.46,.86)*rip + vec3(.55,.75,1.)*dots(p+vec2(uTime*.1,0.),1.2,.06) + vec3(.42,.56,.62)*ln(m.g-.12,px);
+  }
+  vec3 c;
+  if (m.r > 0.) c = uTrail*(.22 + .2*n + .4*dots(p,2.3,.09) + .4*dots(p+4.,1.1,.05) + .85*ln(m.r-.06,px)*step(.38,h2(floor(p*1.5))));
+  else if (m.b > 0.) c = vec3(.05,.11,.12) + vec3(.34,.62,.3)*rows(p.x,1.15,px)*step(.4,fract(p.y*1.3+floor(p.x/1.15)*.5)) + vec3(.22,.4,.66)*dots(p,1.5,.16) + uTrail*ln(m.b-.15,px);
+  else if (uTheme == 11 || uTheme == 12) {   // снег: волны от ветра и редкие искры
+    float v = p.y + sin(p.x*.4)*.5 + ns(p*.22)*3.2, r = rows(v,1.5,px)*step(.5, ns(vec2(p.x*.32, floor(v/1.5)*3.7)));
+    return uGrass*(.17 + .1*n + .62*r) + uBloom*(.07*smoothstep(.1,1.4,m.a) + .75*dots(p,1.5,.05+.05*smoothstep(0.,1.,m.a)) + .3*dots(p+9.,2.3,.05));
+  }
+  else if (uTheme == 13) {   // мостовая: плиты вразбежку
+    float j = floor(p.y/1.5), x = p.x + 1.1*mod(j,2.), t = h2(vec2(floor(x/2.2), j));
+    c = uGrass*(.2 + .16*t + .08*n + .55*max(rows(p.y,1.5,px), rows(x,2.2,px))*step(.3, ns(p*.8)) + .5*dots(p,1.6,.07));
+  }
+  else { float g = smoothstep(.42,.66,ns(p*.16+7.)*.65+n*.35), bl = step(.5,fract(p.x*1.7+floor(p.y*1.1)*.37+sin(uTime*1.3+p.x*.4+p.y*.2)*.12)); c = uGrass*(.13 + .18*g + g*bl*.3*step(.35,h2(floor(p*vec2(1.7,1.1)))) + .7*dots(p,2.4,.26*smoothstep(.22,.7,n)+.04) + .6*dots(p+5.,1.2,.07)); }
+  return c + uBloom*(dots(p+3.,1.9,.42*smoothstep(0.,1.4,m.a)) + .1*smoothstep(.2,1.6,m.a))*step(m.r,0.);
+}
 vec3 ground(vec2 p){
+  if (uTheme > 2) return land(p);
   vec2 fw = fwidth(p); float px = max(fw.x,fw.y), n = ns(p*.6)*.6 + ns(p*2.3)*.4;
   if (max(abs(p.x),abs(p.y)) > 14.) return vec3(.2,.5,.26)*dots(p,1.6,.3);
   float d = 99.; for (int i=0;i<uStoneN;i++) d = min(d, length(p-uStones[i].xy)+1.2-uStones[i].z);
@@ -60,7 +84,7 @@ vec3 ground(vec2 p){
 }
 void main(){
   // всё, что заслоняет героиню от камеры, прозрачно
-  if (vD < uHole.z - 1.6 && vW.y > .7) {
+  if (uBoost < .5 && vD < uHole.z - .55 && vW.y > .7) {
     vec2 q = gl_FragCoord.xy/uRes*2.-1.; q -= uHole.xy; q.x *= uHole.w;
     if (dot(q,q) < .1) discard;
   }
@@ -72,10 +96,13 @@ void main(){
   vec3 light = vec3(.2,.22,.34) + vec3(.12,.12,.2)*(N.y*.5+.5) + vec3(.72,.8,1.05)*nl*sh;
   for (int i=0;i<uLN;i++){ vec3 L = uLP[i]-vW; float d2 = dot(L,L); if (d2 > 60.) continue;
     float at = 1./(1.+d2*.42); light += uLC[i]*at*(.35+.65*max(dot(N,L/sqrt(d2)),0.))*2.6; }
+  if (uTheme > 2) light += vec3(.2,.2,.24)*(flr ? 1. : .6);   // в тени видно, где тропа и трава
   light += uBoost * (vec3(.42,.42,.5) + vec3(.7,.75,.9)*pow(1.-max(dot(N,normalize(uEye-vW)),0.),2.));   // бойцы заметнее фона
   vec3 c = mix(base*light, base*1.15, em);
   c = c/(1.+c*.25);
-  float lum = dot(c,vec3(.35,.5,.15)); c = uWorld.a < 0. ? mix(c, uWorld.rgb*max(0.,1.-lum*3.2), -uWorld.a) : mix(c, uWorld.rgb*lum*1.6, uWorld.a);   // a < 0 — негатив
+  float lum = dot(c,vec3(.35,.5,.15)); c = uWorld.a < 0. ? mix(c, uWorld.rgb*max(0.,1.-lum*3.2), -uWorld.a) : mix(c, uWorld.rgb*lum*(uTheme > 2 ? 2.1 : 1.6), uWorld.a*(uDawn.z > 0. ? smoothstep(uDawn.z-2., uDawn.z+1., length(vW.xz-uDawn.xy)) : 1.));   // a < 0 — негатив; от зажжённого фонаря расходится цвет
+  if (uDawn.z > 0. && uDawn.z < 90.) { float w = length(vW.xz-uDawn.xy)-uDawn.z; c += vec3(1.,.72,.3)*exp(-w*w*.7)*(flr ? .55 : .8); }
+  if (uFog.a > 0.) c = mix(c, uFog.rgb*(.55+.9*ns(vW.xz*.22+vec2(uTime*.16,uTime*.05)+vW.y*.4)), 1.-exp(-max(0.,vD-9.)*uFog.a));
   o = vec4(pow(c, vec3(mix(.8,.6,uBoost))), clamp((vD-uDepth.x)/uDepth.y,0.,1.));
 }`;
 // Часть тела гнётся: у начала и конца (по местной оси y) вершины плавно переходят к соседним костям, подол идёт за бёдрами
@@ -243,7 +270,10 @@ export function createRenderer(canvas) {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     return t;
   };
-  const T = { scene: texture(gl.LINEAR), grid: texture(gl.NEAREST), atlas: texture(gl.NEAREST), shape: texture(gl.NEAREST), ui: texture(gl.NEAREST), ua: texture(gl.NEAREST), ub: texture(gl.NEAREST), shadow: texture(gl.LINEAR), snap: texture(gl.LINEAR) };
+  const T = { scene: texture(gl.LINEAR), grid: texture(gl.NEAREST), atlas: texture(gl.NEAREST), shape: texture(gl.NEAREST), ui: texture(gl.NEAREST), ua: texture(gl.NEAREST), ub: texture(gl.NEAREST), shadow: texture(gl.LINEAR), snap: texture(gl.LINEAR), land: texture(gl.LINEAR) };
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  /** Карта земли места: n × n точек по четыре слоя. */
+  const setLand = (map, n) => { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, T.land); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, map); };
   gl.bindTexture(gl.TEXTURE_2D, T.shadow);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW, SHADOW, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
@@ -272,7 +302,7 @@ export function createRenderer(canvas) {
       draw() { for (const s of SHAPES) if (batch.n[s]) { gl.bindVertexArray(g[s].vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, geo[s].n, batch.n[s]); } },
     };
   };
-  const still = makeSet(600, gl.STATIC_DRAW), live = makeSet(2600, gl.DYNAMIC_DRAW);
+  const still = makeSet(3600, gl.STATIC_DRAW), live = makeSet(2600, gl.DYNAMIC_DRAW);
   const trailVao = gl.createVertexArray(), trailBuf = gl.createBuffer(), emptyVao = gl.createVertexArray();
   gl.bindVertexArray(trailVao); gl.bindBuffer(gl.ARRAY_BUFFER, trailBuf);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
@@ -410,8 +440,8 @@ export function createRenderer(canvas) {
     gl.uniform3fv(u.uEye, frame.eye); bind(0, T.shadow, u.uShadow);
     const near = frame.close ? [Math.max(0.1, frame.close - 1.2), 2.4] : [4, 46];   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform2f(u.uDepth, ...near); gl.uniform4fv(u.uWorld, frame.world || [0, 0, 0, 0]);
-    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
-    gl.uniform2fv(u.uCalm, frame.calm || [0.6, 0.55]); gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
+    const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); bind(7, T.land, u.uLand); gl.uniform3fv(u.uDawn, frame.dawn || [0, 0, 0]); gl.uniform4fv(u.uFog, frame.fog || [0, 0, 0, 0]); if (frame.land) { gl.uniform1f(u.uSpan, frame.land.span); gl.uniform3fv(u.uGrass, frame.land.grass); gl.uniform3fv(u.uBloom, frame.land.bloom); gl.uniform3fv(u.uTrail, frame.land.trail); } gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
+    gl.uniform2fv(u.uCalm, frame.calm || (frame.land ? [1, 1.05] : [0.6, 0.55])); gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
 
     if (figs.length) {
       const q = P.toon.u; gl.useProgram(P.toon.p); gl.uniformMatrix4fv(q.uVP, false, frame.vp); gl.uniformMatrix4fv(q.uSun, false, sun); gl.uniform3fv(q.uSunDir, sunDir); gl.uniform3fv(q.uEye, frame.eye);
@@ -454,5 +484,5 @@ export function createRenderer(canvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  return { gl, size, ui, resize, render, still, live: live.batch, mesh, faceTexture, clothTexture, figs };
+  return { gl, size, ui, resize, render, still, live: live.batch, mesh, faceTexture, clothTexture, setLand, figs };
 }

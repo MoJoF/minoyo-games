@@ -1,7 +1,6 @@
 // Враги и боссы: числа и повадки. Урон, снаряды и опасные зоны — в sim.js.
 import { angDiff, clamp, lerpAng, rand } from './math.js';
-import { HALF } from './level.js';
-import { STEP, alive, damp, dirTo, dist, emit, foesOf, isPlayer, makeEnt, set, shoot, steer, strike, zone } from './sim.js';
+import { STEP, alive, damp, dirTo, dist, edges, emit, foesOf, inside, isPlayer, makeEnt, set, shoot, steer, strike, zone } from './sim.js';
 
 // Мечник: замах, удар, восстановление
 export const FOE = { wind: 0.62, wind2: 0.34, strike: 0.16, rest: 0.75, reach: 2.15, arc: 0.85, dmg: 13 };
@@ -25,10 +24,10 @@ export function spawnFoe(w, kind, k = 1, elite = false, at = null) {
   const F = FOES[kind], heroes = w.ents.filter(isPlayer), lead = heroes.find(alive) || heroes[0]; let x = 0, z = -6;
   if (at) [x, z] = at; else if (!F.boss) for (let i = 0; i < 12; i++) {
     const a = rand(w) * 6.28, d = kind === 'archer' ? 9.5 : 7.5;
-    x = clamp(lead.x + Math.sin(a) * d, -HALF + 1, HALF - 1); z = clamp(lead.z + Math.cos(a) * d, -HALF + 1, HALF - 1);
+    [x, z] = inside(w, lead.x + Math.sin(a) * d, lead.z + Math.cos(a) * d);
     if (heroes.every((h) => Math.hypot(x - h.x, z - h.z) > 4.8)) break;
   }
-  const crowd = 1 + (F.boss ? 0.95 : 0.4) * (heroes.length - 1), hp = Math.round(F.hp * k * crowd * (elite ? 2.6 : 1));
+  const crowd = 1 + (F.boss ? 0.95 : 0.4) * (w.mode === 'story' ? 0 : heroes.length - 1), hp = Math.round(F.hp * k * crowd * (elite ? 2.6 : 1));
   const e = makeEnt(w, kind, x, z, 0, hp, { wait: 0.6 + rand(w) * 1.2, side: rand(w) < 0.5 ? -1 : 1, chain: 0 });
   if (F.r) e.r = F.r; if (elite) { e.elite = true; e.r = 0.5; }
   if (F.boss) { e.wait = 1.2; e.act = ''; e.rage = 0; e.poise = 0; }
@@ -48,6 +47,7 @@ const cut = (w, e, reach, arc, dmg, push = 5, near = 1) => { for (const o of foe
 
 export function stepFoe(w, e) {
   if (e.st === 'dead') { damp(e, 6); return; }
+  if (e.sleep) { rest(w, e); return; }
   const F = FOES[e.kind], p = near(w, e), d = p ? dist(e, p) : 99, a = p ? dirTo(e, p) : e.f, fx = Math.sin(e.f), fz = Math.cos(e.f);
   if (F.boss) { stepBoss(w, e, F, p, d, a); return; }
   if (e.slip > 0) e.slip -= STEP;
@@ -99,13 +99,18 @@ export function stepFoe(w, e) {
   }
   go(e, a, clamp(d - F.keep, -1, 1) * 2.6, e.kind === 'assassin' ? 3 : 1.3);
 }
+/** Враг у своего лагеря: стоит, прохаживается, а замаскированный не шевелится. Просыпается сам лагерь — в story.js. */
+function rest(w, e) {
+  if (e.st !== 'idle' && e.st !== 'spawn') set(e, 'idle'); if (e.st === 'spawn' && e.t > 0.7) set(e, 'idle'); if (e.mask) { damp(e, 12); return; }
+  const d = Math.hypot(e.home[0] - e.x, e.home[1] - e.z); if (d > 0.8) { const a = Math.atan2(e.home[0] - e.x, e.home[1] - e.z), v = d > 6 ? 4.5 : 1.5; e.f = lerpAng(e.f, a, 0.08); steer(e, Math.sin(e.f) * v, Math.cos(e.f) * v, 6); } else { damp(e, 9); e.f = lerpAng(e.f, e.look + 0.7 * Math.sin(w.time * 0.6 + e.id), 0.03); }
+}
 function go(e, a, fwd, side) { steer(e, Math.sin(a) * fwd + Math.cos(a) * e.side * side, Math.cos(a) * fwd - Math.sin(a) * e.side * side, 7); }
 
 // ---------------------------------------------------------------- боссы
 // Приём: when — годится ли сейчас, dur — длительность, run — что происходит; on(t) — миг t наступил на этом шаге
 const mine = (e, more) => ({ owner: e.id, ...more });
 const pickHero = (w) => { const l = w.ents.filter((h) => isPlayer(h) && alive(h)); return l[Math.floor(rand(w) * l.length)]; };
-const helpers = (w, e, kind, n) => { for (let i = 0; i < n; i++) { const a = e.f + Math.PI / 2 + i * Math.PI; spawnFoe(w, kind, 1, false, [clamp(e.x + Math.sin(a) * 4, -12, 12), clamp(e.z + Math.cos(a) * 4, -12, 12)]); } };
+const helpers = (w, e, kind, n) => { for (let i = 0; i < n; i++) { const a = e.f + Math.PI / 2 + i * Math.PI; spawnFoe(w, kind, 1, false, inside(w, e.x + Math.sin(a) * 4, e.z + Math.cos(a) * 4)); } };
 /** Серия ударов: hits — мгновения, и каждый можно отбить. o: when, reach, arc, dmg, last — урон последнего, dash — рывок, near, more — что ещё в миг удара. */
 const series = (hits, dur, o) => ({
   dur, pose: 'hits', at: hits[0], hits, melee: true, ...o, run(w, e, on, a) {
@@ -128,7 +133,7 @@ export const ACTS = {
   } },
   vault: { dur: 1.7, pose: 'vault', at: 0.85, when: (d) => d > 4.2, run(w, e, on, a) {
     if (e.t < 0.35) e.f = lerpAng(e.f, a, 0.2);
-    if (on(0.35)) { const h = near(w, e) || e; e.gx = clamp(h.x, -12, 12); e.gz = clamp(h.z, -12, 12); zone(w, 'blast', e.gx, e.gz, mine(e, { r: 2.2, at: 0.52, dmg: harm(w, e, 19), push: 8 })); emit(w, 'leap', { x: e.x, z: e.z }); }
+    if (on(0.35)) { const h = near(w, e) || e; [e.gx, e.gz] = inside(w, h.x, h.z); zone(w, 'blast', e.gx, e.gz, mine(e, { r: 2.2, at: 0.52, dmg: harm(w, e, 19), push: 8 })); emit(w, 'leap', { x: e.x, z: e.z }); }
     fly(e, 0.35, 0.85);
     if (on(0.87)) { emit(w, 'slam', { x: e.x, z: e.z, foe: true }); if (e.rage) zone(w, 'ring', e.x, e.z, mine(e, { v: 7.5, max: 9, r: 0, dmg: harm(w, e, 12) })); }
   } },
@@ -163,7 +168,7 @@ export const ACTS = {
     damp(e, 10); e.hid = e.t > 0.3 && e.t < 0.78;
     if (on(0.3)) {
       emit(w, 'smoke', { x: e.x, z: e.z }); const h = pickHero(w) || e, s = h.f + Math.PI + (rand(w) - 0.5) * 1.2;
-      e.x = e.px = clamp(h.x + Math.sin(s) * 2, -12, 12); e.z = e.pz = clamp(h.z + Math.cos(s) * 2, -12, 12); zone(w, 'blast', e.x, e.z, mine(e, { r: 0.9, at: 0.48, dmg: 0, show: true }));
+      const [x, z] = inside(w, h.x + Math.sin(s) * 2, h.z + Math.cos(s) * 2); e.x = e.px = x; e.z = e.pz = z; zone(w, 'blast', e.x, e.z, mine(e, { r: 0.9, at: 0.48, dmg: 0, show: true }));
     }
     if (on(0.78)) { emit(w, 'smoke', { x: e.x, z: e.z }); emit(w, 'warn', { x: e.x, z: e.z }); }
     if (e.t > 0.3 && e.t < 0.9) e.f = a;
@@ -192,7 +197,7 @@ export const ACTS = {
     if (on(0.65)) { e.hit = []; zone(w, 'beam', e.x, e.z, mine(e, { f: e.f, len: 13, w: 0.9, at: 0.15, dmg: 0, show: true })); }
     if (e.t > 0.8 && e.t < 1.7) {
       e.vx = Math.sin(e.f) * 14; e.vz = Math.cos(e.f) * 14; cut(w, e, 1.25, 2, 18, 10);
-      const lim = HALF - e.r - 0.15; if (Math.abs(e.x) > lim || Math.abs(e.z) > lim) { set(e, 'stagger'); e.vx = e.vz = 0; emit(w, 'slam', { x: e.x, z: e.z, foe: true }); }   // врезался в стену — открыт
+      const b = edges(w), lim = e.r + 0.15; if (Math.min(e.x - b.x0, b.x1 - e.x, e.z - b.z0, b.z1 - e.z) < lim) { set(e, 'stagger'); e.vx = e.vz = 0; emit(w, 'slam', { x: e.x, z: e.z, foe: true }); }   // врезался в стену — открыт
     } else if (e.t >= 1.7) damp(e, 12);
   } },
   // --- Сирануи
@@ -203,13 +208,13 @@ export const ACTS = {
   } },
   rain: { dur: 2.4, pose: 'cast', at: 0.4, when: () => true, run(w, e, on) {
     damp(e, 6); const n = e.rage ? 8 : 5;
-    for (let i = 0; i < n; i++) if (on(0.35 + i * 1.5 / n)) { const h = pickHero(w); if (h) zone(w, 'blast', clamp(h.x + h.vx * 0.35, -12, 12), clamp(h.z + h.vz * 0.35, -12, 12), mine(e, { r: 1.7, at: 0.9, dmg: harm(w, e, 16), fire: true })); }
+    for (let i = 0; i < n; i++) if (on(0.35 + i * 1.5 / n)) { const h = pickHero(w); if (h) zone(w, 'blast', ...inside(w, h.x + h.vx * 0.35, h.z + h.vz * 0.35), mine(e, { r: 1.7, at: 0.9, dmg: harm(w, e, 16), fire: true })); }
   } },
   blink: { dur: 0.75, pose: 'cast', at: 0.3, when: (d) => d < 5, run(w, e, on) {
     damp(e, 12);
     if (on(0.3)) {
       zone(w, 'blast', e.x, e.z, mine(e, { r: 2.3, at: 0.55, dmg: harm(w, e, 15), fire: true })); emit(w, 'blink', { x: e.x, z: e.z });
-      let best = null, far = -1; for (let i = 0; i < 8; i++) { const x = (rand(w) - 0.5) * 21, z = (rand(w) - 0.5) * 21, q = Math.min(...w.ents.filter((h) => isPlayer(h) && alive(h)).map((h) => Math.hypot(h.x - x, h.z - z)), 9); if (q > far) { far = q; best = [x, z]; } }
+      let best = null, far = -1; for (let i = 0; i < 8; i++) { const [x, z] = w.mode === 'story' ? inside(w, e.x + (rand(w) - 0.5) * 16, e.z + (rand(w) - 0.5) * 16, 2.5) : [(rand(w) - 0.5) * 21, (rand(w) - 0.5) * 21], q = Math.min(...w.ents.filter((h) => isPlayer(h) && alive(h)).map((h) => Math.hypot(h.x - x, h.z - z)), 9); if (q > far) { far = q; best = [x, z]; } }
       e.x = e.px = best[0]; e.z = e.pz = best[1]; const p = near(w, e); if (p) e.f = e.pf = dirTo(e, p); emit(w, 'blink', { x: e.x, z: e.z });
     }
   } },
@@ -229,10 +234,10 @@ export const ACTS = {
   // молния с высоты: отбитая блоком в последний миг возвращается и открывает самого Куроно
   thunder: { dur: 2.2, pose: 'thunder', at: 0.95, rage: 2, hits: [0.95], when: (d) => d > 2.5, run(w, e, on, a) {
     e.f = lerpAng(e.f, a, 0.2); if (on(0.05)) emit(w, 'roar', { x: e.x, z: e.z });
-    if (on(0.3)) { e.gx = clamp(e.x - Math.sin(a) * 2.5, -11, 11); e.gz = clamp(e.z - Math.cos(a) * 2.5, -11, 11); }
+    if (on(0.3)) [e.gx, e.gz] = inside(w, e.x - Math.sin(a) * 2.5, e.z - Math.cos(a) * 2.5, 2);
     fly(e, 0.3, 1.25);
     if (on(0.95)) shoot(w, e, e.f, 'thunder', 17, harm(w, e, 24), 8, { r: 0.6 });
-    for (const [i, t] of [0.6, 1.1, 1.6].entries()) if (on(t)) { const h = pickHero(w), q = rand(w) * 6.28; if (h) zone(w, 'blast', clamp(h.x + Math.sin(q) * i * 1.4, -12, 12), clamp(h.z + Math.cos(q) * i * 1.4, -12, 12), mine(e, { r: 1.6, at: 0.9, dmg: harm(w, e, 16), bolt: true })); }
+    for (const [i, t] of [0.6, 1.1, 1.6].entries()) if (on(t)) { const h = pickHero(w), q = rand(w) * 6.28; if (h) zone(w, 'blast', ...inside(w, h.x + Math.sin(q) * i * 1.4, h.z + Math.cos(q) * i * 1.4), mine(e, { r: 1.6, at: 0.9, dmg: harm(w, e, 16), bolt: true })); }
   } },
   iaido: { dur: 1.45, pose: 'iai', at: 0.8, when: (d) => d > 3, run(w, e, on, a) {
     damp(e, 14);
@@ -247,7 +252,7 @@ export const ACTS = {
   } },
   night: { dur: 2.7, pose: 'cast', at: 0.4, rage: 1, when: () => true, run(w, e, on) {
     damp(e, 10); if (on(0.05)) emit(w, 'roar', { x: e.x, z: e.z });
-    for (const [n, t] of [[0, 0.4], [1, 1.2]]) if (on(t)) for (let i = 0; i < 9; i++) { const q = i * 0.698 + n * 0.35, r = i % 3 ? (n ? 8 : 6) : 3; zone(w, 'blast', clamp(e.x + Math.sin(q) * r, -12, 12), clamp(e.z + Math.cos(q) * r, -12, 12), mine(e, { r: 1.8, at: 1, dmg: harm(w, e, 17) })); }
+    for (const [n, t] of [[0, 0.4], [1, 1.2]]) if (on(t)) for (let i = 0; i < 9; i++) { const q = i * 0.698 + n * 0.35, r = i % 3 ? (n ? 8 : 6) : 3; zone(w, 'blast', ...inside(w, e.x + Math.sin(q) * r, e.z + Math.cos(q) * r), mine(e, { r: 1.8, at: 1, dmg: harm(w, e, 17) })); }
   } },
   // --- перелом боя: рёв, свита
   roar: { dur: 1.4, pose: 'cast', at: 0.4, never: true, when: () => false, run(w, e, on) {

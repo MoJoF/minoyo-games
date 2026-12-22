@@ -1,11 +1,12 @@
 // Логика боя: без отрисовки, звука и браузера. Один шаг — 1/60 с.
 // Состояние — обычные объекты, игроков может быть несколько: так его можно будет передавать по сети.
 import { angDiff, clamp, lerpAng, rand } from './math.js';
-import { HALF, roomOf } from './level.js';
+import { roomOf } from './level.js';
 import { HEROES } from './heroes.js';
 import { FOES, stepFoe, spawnFoe, budgetWave } from './foes.js';
 import { freshMods, giveBoon, has, offerFor } from './boons.js';
 import { CHAPTERS, LAST, SCENES, placeOf } from './run.js';
+import { stepStory, stepTalk, storyInputs } from './story.js';
 
 export const STEP = 1 / 60;
 
@@ -21,14 +22,15 @@ export const ULTS = {
 export const BLAST = { fire: 0.16, dur: 0.52, speed: 22, dmg: 34, radius: 2.5 };           // Луна: разрывной болт
 export const LEAP = { wind: 0.12, land: 0.52, dur: 0.82, range: 6.5, dmg: 38, radius: 2.5 };  // Аврора: прыжок
 export const HOOK = { throw: 0.16, max: 0.6, speed: 30, range: 9, dmg: 24 };                  // Рэя: крюк
+export const EAT = 0.6, RICE = 3, HEAVY = 20;   // история: сколько секунд есть, сколько онигири помещается, с какого урона удар стоит двух жизней
 const BOLT = { speed: 27, life: 0.52 }, GUEST = 0.34;   // GUEST — доля здоровья босса у редкого гостя
 export { FOE } from './foes.js';
 
-const blankInput = () => ({ mx: 0, mz: 0, aim: null, run: false, block: false, atk: false, dodge: false, skill: false, ult: false, next: false, skip: false, pick: 0 });
+const blankInput = () => ({ mx: 0, mz: 0, aim: null, run: false, block: false, atk: false, dodge: false, skill: false, ult: false, use: false, swap: false, heal: false, next: false, skip: false, pick: 0 });
 
 /**
  * heroes — кто играет: ['yaomi'], ['luna', 'reya']; null — пустое место.
- * mode: 'waves' — бесконечные волны во дворе, 'run' — забег по главам.
+ * mode: 'waves' — бесконечные волны во дворе, 'run' — забег по главам; историю начинает newStory из story.js.
  */
 export function newWorld(seed = 1, heroes = ['yaomi'], mode = 'waves') {
   const w = {
@@ -46,6 +48,9 @@ export function addHero(w, i, kind, x = 0) {
 }
 export function dropHero(w, i) { w.ents = w.ents.filter((e) => e.player !== i); }
 
+/** Где сейчас можно быть: весь двор, всё место или круг поединка с боссом. */
+export const edges = (w) => w.arena || roomOf(w.room).b;
+export const inside = (w, x, z, pad = 1) => { const b = edges(w); return [clamp(x, b.x0 + pad, b.x1 - pad), clamp(z, b.z0 + pad, b.z1 - pad)]; };
 export function makeEnt(w, kind, x, z, f, hp, more) {
   return { id: w.nextId++, kind, x, z, px: x, pz: z, f, pf: f, vx: 0, vz: 0, hp, maxHp: hp, st: 'idle', t: 0, stop: 0, hit: [], r: 0.42, ...more };
 }
@@ -78,6 +83,7 @@ export function step(w, inputs) {
   w.time += STEP;
   for (const e of w.ents) { e.px = e.x; e.pz = e.z; e.pf = e.f; }
   if (w.mode === 'run' && w.phase !== 'fight' && w.phase !== 'clear') { stepPause(w, inputs); return; }
+  if (w.mode === 'story') { if (w.phase !== 'fight') { stepTalk(w, inputs); return; } inputs = storyInputs(w, inputs); }
   const halt = w.ents.some((e) => e.st === 'ult' && !e.fin);   // время остановлено: двигается только та, что его остановила
   for (const e of w.ents) {
     if (halt && !(e.st === 'ult' && !e.fin)) { if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
@@ -92,6 +98,7 @@ export function step(w, inputs) {
   stepZones(w);
   collide(w);
   w.ents = w.ents.filter((e) => !(e.st === 'dead' && !isPlayer(e) && e.t > 2.4 && !(w.mode === 'run' && FOES[e.kind].boss)));
+  if (w.mode === 'story') { stepStory(w, inputs); return; }
   if (fallen(w)) return;
   if (w.mode === 'run') stepRun(w); else stepWaves(w);
 }
@@ -123,8 +130,8 @@ function stepWaves(w) {
 }
 
 // ---------------------------------------------------------------- забег
-const revive = (h, k) => { h.hp = Math.round(h.maxHp * k); set(h, 'idle'); h.fall = 0; };
-function phase(w, p) { w.phase = p; w.phaseT = 0; if (p !== 'fight' && p !== 'clear') for (const e of w.ents) if (isPlayer(e) && alive(e)) { set(e, 'idle'); e.vx = e.vz = 0; e.buf = null; } }
+export const revive = (h, k) => { h.hp = Math.max(1, Math.round(h.maxHp * k)); set(h, 'idle'); h.fall = 0; };
+export function phase(w, p) { w.phase = p; w.phaseT = 0; if (p !== 'fight' && p !== 'clear') for (const e of w.ents) if (isPlayer(e) && alive(e)) { set(e, 'idle'); e.vx = e.vz = 0; e.buf = null; } }
 function talk(w, id) { w.scene = id; w.line = 0; phase(w, 'story'); }
 /** Героини входят в комнату на глубине depth. */
 function enterRoom(w, depth) {
@@ -205,7 +212,7 @@ function aimAt(w, e, i) {
 }
 
 function stepPlayer(w, e, i) {
-  e.cd = Math.max(0, e.cd - STEP); if (e.echo > 0) e.echo -= STEP;
+  e.cd = Math.max(0, e.cd - STEP); if (e.echo > 0) e.echo -= STEP; if (e.grace > 0) e.grace -= STEP;
   buffer(e, i);
   if (e.bufT > 0 && (e.bufT -= STEP) <= 0) e.buf = null;
   const fx = Math.sin(e.f), fz = Math.cos(e.f);
@@ -215,6 +222,7 @@ function stepPlayer(w, e, i) {
   switch (e.st) {
     case 'dead': damp(e, 6); return;
     case 'hurt': damp(e, 9); if (e.t > 0.26) free(); return;
+    case 'eat': damp(e, 12); if (e.t >= EAT) { const n = Math.ceil(e.maxHp * 0.6); e.hp = Math.min(e.maxHp, e.hp + n); emit(w, 'heal', { x: e.x, z: e.z, n }, e); free(); } return;   // стоит и ест: сбить можно
     case 'dodge':
       if (e.t > DODGE.dur * 0.6) damp(e, 10);
       if (has(e, 'shade') && e.t < DODGE.safe) for (const o of foesOf(w, e)) if (dist(e, o) < 1.3 + o.r) strike(w, e, o, 14, 2);
@@ -235,9 +243,9 @@ function stepPlayer(w, e, i) {
     case 'iai':
       if (e.t < IAI.wind) damp(e, 16);
       else if (e.t < IAI.wind + IAI.dash) {
-        if (!e.dashed) { e.dashed = true; emit(w, 'iai', { x: e.x, z: e.z }, e); }
+        if (!e.dashed) { e.dashed = true; emit(w, 'iai', { x: e.x, z: e.z }, e); if (has(e, 'saya')) shoot(w, e, e.f, 'petal', 26, 22, 4, { pierce: true, r: 1, life: 0.6 }); }
         e.vx = fx * IAI.speed; e.vz = fz * IAI.speed;
-        for (const o of foesOf(w, e)) if (dist(e, o) < 1.7) strike(w, e, o, IAI.dmg, 5);
+        for (const o of foesOf(w, e)) if (dist(e, o) < 1.7) strike(w, e, o, IAI.dmg * (has(e, 'saya') ? 1.33 : 1), 5);
       } else damp(e, 22);
       if (e.t >= IAI.dur) free();
       return;
@@ -245,7 +253,7 @@ function stepPlayer(w, e, i) {
       const u = ULTS[e.kind]; damp(e, 20);
       if (e.t >= u.hit && !e.fin) {
         e.fin = true; emit(w, 'finale', { x: e.x, z: e.z, kind: e.kind }, e);
-        for (const o of foesOf(w, e)) { strike(w, e, o, u.dmg, u.push); if (alive(o)) set(o, 'stagger'); }
+        for (const o of foesOf(w, e)) if (w.mode !== 'story' || dist(e, o) < 17) { strike(w, e, o, u.dmg, u.push); if (alive(o)) set(o, 'stagger'); }
       }
       if (e.t >= u.dur) free();
       return;
@@ -281,6 +289,7 @@ function stepPlayer(w, e, i) {
 
   // idle, move, block — свободное управление
   if (tryMoves(w, e, i)) return;
+  if (i.heal && e.pips && e.rice > 0 && e.hp < e.maxHp) { e.rice--; set(e, 'eat'); emit(w, 'eat', { x: e.x, z: e.z }, e); return; }
   if (take(e, 'atk')) { startAttack(w, e, i, 0); return; }
   if (i.block) {
     if (e.st !== 'block') set(e, 'block');
@@ -307,7 +316,7 @@ function tryMoves(w, e, i) {
   }
   const H = HEROES[e.kind];
   if (e.buf === 'ult' && e.ult >= 100 && !w.ents.some((o) => o.st === 'ult')) {   // две сцены разом не идут
-    e.buf = null; e.ult = 0; aimAt(w, e, i); if (e.kind === 'reya' && Math.max(Math.abs(e.x), Math.abs(e.z)) > HALF - 4.5) e.f = Math.atan2(e.x, e.z);   // у стены — спиной ко двору, иначе камера окажется за оградой
+    e.buf = null; e.ult = 0; aimAt(w, e, i); if (e.kind === 'reya') { const b = edges(w); if (Math.min(e.x - b.x0, b.x1 - e.x, e.z - b.z0, b.z1 - e.z) < 4.5) e.f = Math.atan2(e.x - (b.x0 + b.x1) / 2, e.z - (b.z0 + b.z1) / 2); }   // у стены — спиной ко двору, иначе камера окажется за оградой
     e.pf = e.f; e.vx = e.vz = 0; set(e, 'ult'); e.fin = false;
     emit(w, 'ult', { x: e.x, z: e.z, kind: e.kind }, e);
     return true;
@@ -339,12 +348,12 @@ export function shoot(w, e, f, kind, speed, dmg, push, more = {}) {
   emit(w, 'shot', { x, z, kind, f }, e);
 }
 function stepShots(w) {
-  const walls = roomOf(w.room).colliders;
+  const { colliders, boxes, b } = roomOf(w.room);
   for (const s of w.shots) {
     s.px = s.x; s.pz = s.z; s.x += s.vx * STEP; s.z += s.vz * STEP; s.life -= STEP;
     const own = w.ents.find((e) => e.id === s.owner); if (!own && !s.foe) { s.life = 0; continue; }
     const src = own || s, wide = BLAST.radius * (own && has(own, 'cluster') ? 1.4 : 1);
-    let stop = s.life <= 0 || Math.abs(s.x) > HALF || Math.abs(s.z) > HALF || walls.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < c.r);
+    let stop = s.life <= 0 || s.x < b.x0 || s.x > b.x1 || s.z < b.z0 || s.z > b.z1 || colliders.some((c) => !c.low && Math.hypot(c.x - s.x, c.z - s.z) < c.r) || boxes.some((c) => !c.low && Math.abs(c.x - s.x) < c.hx && Math.abs(c.z - s.z) < c.hz);
     for (const o of w.ents) {
       if (stop || !alive(o) || isPlayer(o) !== !!s.foe || dist(s, o) >= o.r + (s.r || 0.3)) continue;
       if (s.kind === 'blast') { stop = true; continue; }
@@ -383,7 +392,7 @@ function swing(w, e, a) {
 
 /** Урон без замаха: яд, молния, шипы. */
 function wound(w, src, o, dmg) {
-  if (!alive(o)) return; dmg = Math.round(dmg); o.hp = Math.max(0, o.hp - dmg);
+  if (!alive(o)) return; dmg = Math.round(dmg); o.hp = Math.max(o.yields ? 1 : 0, o.hp - dmg);
   emit(w, 'hit', { x: o.x, z: o.z, a: 0, dmg, hero: isPlayer(o), soft: true }, src); if (o.hp <= 0) kill(w, src, o);
 }
 function kill(w, src, o) {
@@ -391,7 +400,7 @@ function kill(w, src, o) {
   if (isPlayer(o)) return;
   w.kills++;
   if (FOES[o.kind].boss) { w.zones = []; w.shots = w.shots.filter((s) => !s.foe); for (const e of w.ents) if (!isPlayer(e) && alive(e)) { e.hp = 0; set(e, 'dead'); } }   // со смертью босса исчезает и свита
-  if (src && isPlayer(src) && alive(src)) { src.hp = Math.min(src.maxHp, src.hp + src.m.leech); if (src.st === 'iai' && has(src, 'iai2')) src.cd = 0; }
+  if (src && isPlayer(src) && alive(src)) { if (src.pips) { src.sip = (src.sip || 0) + src.m.leech / 4; if (src.sip >= 8) { src.sip -= 8; src.hp = Math.min(src.maxHp, src.hp + 1); } } else src.hp = Math.min(src.maxHp, src.hp + src.m.leech); if (src.st === 'iai' && has(src, 'iai2')) src.cd = 0; }
 }
 function poison(w, e) {
   e.psn -= STEP; e.psnT = (e.psnT || 0) + STEP; if (e.psnT < 0.5) return;
@@ -403,6 +412,8 @@ export function strike(w, src, o, dmg, push, by = src) {
   if (by.hit.includes(o.id) || !alive(o)) return null;
   by.hit.push(o.id);
   const a = dirTo(by, o), at = { x: (by.x + o.x) / 2, z: (by.z + o.z) / 2, a }, hero = isPlayer(src), own = by === src;
+  if (o.sleep) { o.wake = true; dmg *= 1.5; at.sly = true; }   // застали врасплох
+  if (o.grace > 0) return null;   // после удара — миг передышки: одна ошибка не стоит всех жизней
   if (safe(o) || (o.hid && src.st !== 'ult')) { emit(w, 'evade', at, o); return 'evade'; }
   if (isPlayer(o)) {
     if (o.st === 'block' && !by.raw && Math.abs(angDiff(o.f, a + Math.PI)) < 1.4) {
@@ -414,19 +425,20 @@ export function strike(w, src, o, dmg, push, by = src) {
           if (!FOES[src.kind].boss) set(src, 'stagger'); else if ((src.poise = (src.poise || 0) + 1) >= FOES[src.kind].poise) { src.poise = 0; set(src, 'stagger'); }   // босса открывают несколько парирований
         }
         emit(w, 'parry', at, o); thorn();
+        if (has(o, 'tsuba')) { o.cd = 0; shoot(w, o, dirTo(o, src), 'petal', 24, 20, 4, { pierce: true, r: 1, life: 0.5 }); }
         if (has(o, 'mirror')) for (const q of foesOf(w, o)) if (dist(o, q) < 3) wound(w, o, q, 25);
         return 'parry';
       }
-      if (has(o, 'guard')) o.ult = Math.min(100, o.ult + 6); else o.hp = Math.max(1, o.hp - Math.ceil(dmg * 0.2 * o.m.take));
+      if (has(o, 'guard')) o.ult = Math.min(100, o.ult + 6); else if (o.pips) { if (dmg >= HEAVY) set(o, 'hurt'); } else o.hp = Math.max(1, o.hp - Math.ceil(dmg * 0.2 * o.m.take));
       o.vx += Math.sin(a) * 4; o.vz += Math.cos(a) * 4;
       emit(w, 'block', at, o); thorn();
       return 'block';
     }
-    dmg *= o.m.take;
+    dmg *= o.m.take * (o.friend ? 0.5 : 1); if (o.pips) { o.grace = 0.9; const base = dmg >= HEAVY * o.m.take ? 2 : 1; dmg = Math.floor(base * o.m.take * (o.friend ? 0.5 : 1) + rand(w)); }
   } else {
     const F = FOES[o.kind];
     if (hero) {
-      const m = src.m; dmg *= m.dmg; if (has(src, 'fury') && src.hp < src.maxHp / 3) dmg *= 1.4;
+      const m = src.m; dmg *= m.dmg * (src.friend ? 0.5 : 1); if (has(src, 'fury') && src.hp < src.maxHp / 3) dmg *= 1.4;
       if (src.echo > 0 && src.st !== 'dodge') { dmg *= 1.6; src.echo = 0; }
       if (F.boss || o.elite) dmg *= 1 + m.hunt;
       if (o.st === 'stagger') {
@@ -439,8 +451,8 @@ export function strike(w, src, o, dmg, push, by = src) {
     // ронин стоит в защите: спереди его почти не достать, пока он не ударил сам
     if (F.guard && ['idle'].includes(o.st) && src.st !== 'ult' && by.kind !== 'blast' && Math.abs(angDiff(o.f, a + Math.PI)) < 1) { dmg *= 0.35; push *= 0.3; at.guard = true; }
   }
-  dmg = Math.round(dmg * (0.9 + rand(w) * 0.2));
-  o.hp = Math.max(0, o.hp - dmg);
+  if (!o.pips) dmg = Math.round(dmg * (0.9 + rand(w) * 0.2));
+  o.hp = Math.max(o.yields ? 1 : 0, o.hp - dmg);   // yields — сдаётся, а не погибает
   const heft = isPlayer(o) ? 1 : FOES[o.kind].heft * (o.elite ? 0.6 : 1); if (heft > 0.2) { o.vx = Math.sin(a) * push * heft; o.vz = Math.cos(a) * push * heft; }
   if (own) src.stop = 0.045; o.stop = own ? (heft > 0.2 ? 0.07 : 0.02) : 0.03;
   if (hero && src.st !== 'ult' && (own || by.kind)) src.ult = Math.min(100, src.ult + dmg * 0.35 * src.m.ult);
@@ -450,7 +462,7 @@ export function strike(w, src, o, dmg, push, by = src) {
     for (const q of near) { emit(w, 'spark', { x: o.x, z: o.z, tx: q.x, tz: q.z }, src); wound(w, src, q, 12 * has(src, 'spark')); }
   }
   if (o.hp <= 0) {
-    if (isPlayer(o) && has(o, 'phoenix') && !o.risen) { o.risen = true; o.hp = Math.round(o.maxHp * 0.4); set(o, 'hurt'); emit(w, 'phoenix', { x: o.x, z: o.z }, o); return 'hit'; }
+    if (isPlayer(o) && has(o, 'phoenix') && !o.risen) { o.risen = true; o.grace = 2; o.hp = Math.max(1, Math.round(o.maxHp * 0.4)); set(o, 'hurt'); emit(w, 'phoenix', { x: o.x, z: o.z }, o); return 'hit'; }
     kill(w, src, o); return 'hit';
   }
   // уже начатый удар сбивают только сильные атаки, тяжёлых врагов — почти ничто
@@ -468,12 +480,18 @@ function collide(w) {
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.001, over = a.r + b.r + 0.16 - d;
     if (over > 0) { const k = over * 0.5 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
   }
-  const walls = roomOf(w.room).colliders;
+  const { colliders, boxes, wet } = roomOf(w.room), b = edges(w);
   for (const e of w.ents) {
-    for (const c of walls) {
+    for (const c of colliders) {
       const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz) || 0.001, r = c.r + e.r;
       if (d < r) { e.x = c.x + dx / d * r; e.z = c.z + dz / d * r; }
     }
-    e.x = clamp(e.x, -HALF + e.r, HALF - e.r); e.z = clamp(e.z, -HALF + e.r, HALF - e.r);
+    for (const c of boxes) {   // из прямоугольника — в ближайшую сторону
+      const dx = e.x - c.x, dz = e.z - c.z, ox = c.hx + e.r - Math.abs(dx), oz = c.hz + e.r - Math.abs(dz);
+      if (ox > 0 && oz > 0) { if (ox < oz) e.x += Math.sign(dx || 1) * ox; else e.z += Math.sign(dz || 1) * oz; }
+    }
+    // в воду не войти: шаг скользит вдоль берега
+    if (wet && !e.up && wet(e.x, e.z)) { if (!wet(e.x, e.pz)) e.z = e.pz; else if (!wet(e.px, e.z)) e.x = e.px; else { e.x = e.px; e.z = e.pz; } }
+    e.x = clamp(e.x, b.x0 + e.r, b.x1 - e.r); e.z = clamp(e.z, b.z0 + e.r, b.z1 - e.r);
   }
 }

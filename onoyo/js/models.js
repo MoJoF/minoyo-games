@@ -141,6 +141,7 @@ function actPose(e, r) {
 function target(e, speed) {
   const t = e.t, S = STANCE[e.kind] || STANCE.swordsman, r = { pose: S.idle, left: null, k: 14, spin: 0, fall: 0, blade: false };
   if (e.kind === 'archer') { r.pose = BOW; r.left = [0.2, 1.05, 0.34]; }
+  if (LOOKS[e.kind].folk) { folkPose(e, LOOKS[e.kind], speed, r); return r; }
   switch (e.st) {
     case 'act': actPose(e, r); break;
     case 'draw': { const q = smooth(t / 0.55); r.pose = K([lerp(0, -0.24, q), 1.42, lerp(0.5, 0.06, q)], [0, 0, 1], -0.7 * q, 0, 0.05, 0); r.left = [0.08, 1.4, 0.62]; r.k = 22; break; }
@@ -168,7 +169,33 @@ function target(e, speed) {
   return r;
 }
 
+// Жители истории: у каждого свои руки — кто метёт, кто кланяется рису, кто просто слушает
+function folkPose(e, L, speed, r) {
+  const t = e.t, bent = L.bent || 0, step = Math.min(1, speed) * Math.sin(t * 7) * 0.2; r.k = 9; r.pose = K([-0.29, 0.86, 0.1 + step], [0, -1, 0.15], 0, 0.03 + bent, 0.02 + bent * 0.2, 0); r.left = [0.29, 0.86, 0.1 - step];
+  if (L.weapon === 'cane') { r.pose = K([-0.3, 0.92, 0.3], [0, -1, 0.02], 0, 0.06 + bent, 0.04, 0); r.left = [0.24, 0.84, 0.14 - step]; }
+  if (e.job === 'sweep' && speed < 0.3 && !e.talking) { const q = Math.sin(t * 2.3); r.pose = K([-0.12, 1.12, 0.34], [q * 0.4, -0.9, 0.5], q * 0.35, 0.16 + bent, 0.05, 0); r.left = [0.06 + q * 0.06, 0.88, 0.46]; }
+  else if (e.job === 'plant' && !e.talking) { const q = 0.5 + 0.5 * Math.sin(t * 1.6); r.pose = K([-0.14, 0.42 + q * 0.16, 0.56], [0, -1, 0.3], 0, 0.62 + q * 0.2, 0.16, 0); r.left = [0.18, 0.6, 0.44]; }
+  else if (e.job === 'smith' && !e.talking) { const q = (t % 1.15) / 1.15, up = q < 0.6 ? smooth(q / 0.6) : 1 - smooth((q - 0.6) / 0.12); r.k = 22; r.pose = K([-0.24, 0.92 + up * 0.7, 0.5 - up * 0.45], [0, 0.35 + up * 0.5, 0.9 - up], 0.1 - up * 0.25, 0.3 - up * 0.3, 0.08, 0); r.left = [0.16, 0.9, 0.5]; }
+  else if (e.job === 'sit') { r.pose = K([-0.24, 0.62, 0.3], [0, -1, 0.2], 0, 0.28, 0.46, 0); r.left = [0.24, 0.62, 0.3]; }
+  else if (e.talking) { const q = Math.sin(t * 2.6), v = Math.sin(t * 1.7 + 1); r.pose = K([-0.24, 1.08 + q * 0.09, 0.34], [0, 0.4, 0.9], v * 0.1, 0.05 + bent, 0.02, 0); r.left = [0.26, 0.98 + v * 0.07, 0.26]; if (L.weapon === 'cane' || L.weapon === 'broom') { r.pose = K([-0.3, 0.95, 0.3], [0, -1, 0.02], v * 0.08, 0.06 + bent, 0.04, 0); } }
+}
+
+const skin = [0.86, 0.68, 0.56], tan = [0.74, 0.55, 0.42], black = [0.13, 0.11, 0.13], gray = [0.72, 0.72, 0.74];
+const folk = (top, skirt, trim, hat, more) => ({ folk: true, top, skirt, trim, hat, skin, hair: black, weapon: 'none', blade: [0.8, 0.8, 0.85], trail: [1, 1, 1], ...more });
 const LOOKS = {
+  gen: folk([0.34, 0.32, 0.3], [0.26, 0.25, 0.26], [0.6, 0.55, 0.42], 'bald', { hair: gray, bent: 0.22, weapon: 'cane', slim: 0.92 }), old: folk([0.4, 0.38, 0.34], [0.32, 0.3, 0.28], [0.7, 0.66, 0.56], 'wrap', { bent: 0.26, weapon: 'broom', slim: 0.9 }),
+  saburo: folk([0.18, 0.36, 0.5], [0.24, 0.26, 0.34], [0.86, 0.68, 0.3], 'knot', { wide: 1.2 }), man: folk([0.3, 0.4, 0.26], [0.24, 0.24, 0.22], [0.6, 0.5, 0.34], 'knot', { skin: tan }), shinji: folk([0.24, 0.2, 0.3], [0.2, 0.17, 0.24], [0.6, 0.2, 0.24], 'knot', { slim: 0.9 }),
+  tetsu: folk([0.42, 0.3, 0.22], [0.22, 0.2, 0.22], [0.9, 0.88, 0.8], 'band', { wide: 1.3, bare: true, skin: tan, weapon: 'hammer', hair: gray }), goro: folk([0.5, 0.42, 0.26], [0.34, 0.3, 0.2], [0.62, 0.5, 0.3], 'straw', { skin: tan, weapon: 'hoe' }), roku: folk([0.24, 0.4, 0.42], [0.3, 0.3, 0.28], [0.6, 0.55, 0.4], 'wide', { skin: tan, hair: gray, bent: 0.14, weapon: 'oar' }),
+  tsune: folk([0.62, 0.36, 0.2], [0.46, 0.26, 0.2], [0.92, 0.78, 0.4], 'bun', { robe: true, wide: 1.16, hair: gray }), kiku: folk([0.5, 0.36, 0.56], [0.4, 0.3, 0.48], [0.86, 0.82, 0.7], 'bun', { robe: true, bent: 0.2, hair: gray, slim: 0.9 }),
+  rin: folk([0.62, 0.56, 0.42], [0.4, 0.36, 0.3], [0.25, 0.42, 0.85], 'scarf', { cloth: [0.2, 0.42, 0.95], slim: 0.94 }), haru: folk([0.86, 0.5, 0.56], [0.7, 0.36, 0.44], [0.95, 0.9, 0.8], 'bun', { robe: true, slim: 0.92 }), natsu: folk([0.34, 0.56, 0.72], [0.26, 0.42, 0.6], [0.95, 0.9, 0.7], 'scarf', { robe: true, slim: 0.94, cloth: [0.95, 0.95, 0.9] }),
+  aki: folk([0.96, 0.56, 0.2], [0.84, 0.36, 0.16], [0.98, 0.95, 0.9], 'bun', { robe: true, slim: 0.9, hair: [0.55, 0.24, 0.12], fox: true }), fuyu: folk([0.78, 0.82, 0.9], [0.6, 0.64, 0.78], [0.36, 0.44, 0.7], 'long', { robe: true, slim: 0.9 }),
+  mitsu: folk([0.95, 0.74, 0.25], [0.86, 0.5, 0.2], [0.9, 0.3, 0.26], 'tails', { robe: true, slim: 0.86, scale: 0.64 }), kid: folk([0.35, 0.62, 0.42], [0.26, 0.42, 0.34], [0.9, 0.85, 0.6], 'knot', { slim: 0.9, scale: 0.6 }), hoshi: folk([0.55, 0.66, 1], [0.4, 0.5, 0.86], [1, 0.96, 0.8], 'tails', { robe: true, slim: 0.86, scale: 0.68, hair: [0.78, 0.82, 0.98] }),
+  kanji: folk([0.2, 0.28, 0.42], [0.2, 0.22, 0.3], [0.9, 0.86, 0.7], 'knot', { hair: gray, slim: 0.94 }), sen: folk([0.26, 0.5, 0.56], [0.2, 0.36, 0.42], [0.95, 0.6, 0.3], 'scarf', { cloth: [0.95, 0.55, 0.3], skin: tan }), isao: folk([0.14, 0.18, 0.32], [0.2, 0.2, 0.26], [0.95, 0.78, 0.36], 'band', { wide: 1.2, skin: tan, hair: gray }),
+  bosun: folk([0.7, 0.66, 0.58], [0.22, 0.24, 0.36], [0.8, 0.2, 0.18], 'band', { wide: 1.3, skin: tan, bare: true }), cook: folk([0.92, 0.9, 0.84], [0.4, 0.38, 0.36], [0.9, 0.5, 0.24], 'band', { wide: 1.34 }), cabin: folk([0.3, 0.46, 0.7], [0.24, 0.26, 0.34], [0.9, 0.9, 0.86], 'knot', { scale: 0.68, slim: 0.9 }), kadzu: folk([0.42, 0.56, 0.5], [0.26, 0.3, 0.3], [0.9, 0.7, 0.3], 'knot', { skin: tan }),
+  den: folk([0.56, 0.5, 0.42], [0.4, 0.34, 0.28], [0.8, 0.76, 0.66], 'wide', { weapon: 'cane', hair: gray, bent: 0.1 }), yuki: folk([0.86, 0.9, 1], [0.62, 0.7, 0.9], [0.95, 0.6, 0.5], 'long', { robe: true, slim: 0.9 }),
+  una: folk([0.36, 0.4, 0.62], [0.3, 0.32, 0.5], [0.95, 0.92, 0.86], 'bun', { robe: true, bent: 0.2, weapon: 'cane', hair: [0.92, 0.92, 0.96] }), maren: folk([0.62, 0.24, 0.22], [0.5, 0.2, 0.2], [0.95, 0.9, 0.8], 'scarf', { robe: true, wide: 1.16, cloth: [0.9, 0.86, 0.8] }), eila: folk([0.3, 0.5, 0.56], [0.24, 0.4, 0.48], [0.95, 0.92, 0.8], 'tails', { robe: true, slim: 0.92, hair: [0.86, 0.7, 0.4] }),
+  ole: folk([0.8, 0.36, 0.24], [0.3, 0.3, 0.4], [0.95, 0.95, 0.95], 'knot', { scale: 0.62, slim: 0.94, hair: [0.86, 0.72, 0.42] }), torvin: folk([0.42, 0.44, 0.5], [0.3, 0.32, 0.38], [0.8, 0.3, 0.26], 'bald', { wide: 1.2, hair: [0.9, 0.9, 0.94] }), siver: folk([0.5, 0.52, 0.66], [0.4, 0.42, 0.56], [0.75, 0.62, 0.4], 'long', { hair: [0.72, 0.66, 0.86] }), siver2: folk([0.44, 0.36, 0.66], [0.34, 0.3, 0.5], [0.95, 0.9, 0.7], 'long', { hair: [0.72, 0.66, 0.86] }),
+  prom: folk([0.14, 0.13, 0.16], [0.12, 0.11, 0.14], [0.5, 0.48, 0.52], 'band', { slim: 0.88, hair: black }), zen: folk([0.72, 0.4, 0.2], [0.5, 0.26, 0.22], [0.95, 0.84, 0.5], 'bald', { hair: gray, wide: 1.08 }),
   luna: { hero: true, trail: [0.6, 0.7, 1.2] }, aurora: { hero: true, trail: [0.95, 0.45, 1.2], from: 0.9, len: 1.75 },
   reya: { hero: true, trail: [0.15, 0.9, 1.3], from: 0.15, len: 0.95 }, yaomi: { hero: true, trail: [1.25, 0.3, 0.45] },
   swordsman: { top: [0.2, 0.27, 0.5], trim: [0.55, 0.5, 0.42], skirt: [0.3, 0.29, 0.36], skin: [0.76, 0.58, 0.46], blade: [0.9, 0.8, 0.72], trail: [1.1, 0.35, 0.2], hat: 'straw', len: 1.12 },
@@ -247,7 +274,7 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
     return [side * (0.13 + 0.03 * idle * deep) + sx * s, (L.hero ? 0.032 : 0.07) + lift, (side < 0 ? 0.2 : -0.24) * idle * deep + sz * s];
   };
   if (L.hero) { drawHero(cast, e, vis, { R, L, T, p, hips, foot, breath, stride, speed, time, close, x, z, f, frozen, fly, sway, pose: show, body }); return; }
-  const F = FOES[e.kind], size = (F.scale || 1) * (e.elite ? 1.22 : 1); if (size !== 1) for (let i = 0; i < 12; i++) R[i] *= size;
+  const F = FOES[e.kind] || {}, size = (F.scale || L.scale || 1) * (e.elite ? 1.22 : 1); if (size !== 1) for (let i = 0; i < 12; i++) R[i] *= size;
   if (e.hid) { vis.trail = []; vis.hand ||= [0, 1, 0]; return; }   // растворилась в дыму
   const fat = L.wide || L.slim || 1, gold = [1, 0.78, 0.3];
   for (const side of [-1, 1]) {
@@ -283,6 +310,7 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
     ball(batch, R, end, 0.11 * fat, 0.11 * fat, 0.11 * fat, L.skin, 0.1);
     if (side < 0) vis.hand = end; else { left = end; vis.left = apply(R, end); }
   }
+  if (L.folk) { tool(L.weapon, vis.hand, left, blade); vis.trail = []; return; }
   const o = vis.hand, on = (t) => add(o, mul(blade, t)), warn = e.st === 'wind' || e.st === 'draw' || (e.st === 'act' && (ACTS[e.act].hits ? ACTS[e.act].hits.some((q) => e.t > q - 0.32 && e.t < q) : e.t < ACTS[e.act].at)), flash = warn && (e.t > 0.2 || F.boss) ? 0.5 + 0.5 * Math.sin(e.t * 40) : 0;
   const steel = flash ? [1, 0.5, 0.3] : e.psn > 0 ? [0.4, 1, 0.5] : L.blade, glow = 0.7 + flash * 0.3, brass = [0.85, 0.65, 0.25], len = L.len || 1.12;
   if (L.weapon === 'bow') {   // лук в левой руке, стрела на тетиве, пока целится
@@ -312,6 +340,13 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   }
   const tip = e.act === 'spear' && e.st === 'act' ? 2.5 : len;
   leaveTrail(vis, T, frozen, time, L, apply(R, on(L.weapon === 'pole' || tip > 2 ? tip - 0.7 : 0.3)), apply(R, on(tip + 0.08)));
+  /** Что в руках у жителя. */
+  function tool(kind, h, l, d) {
+    const q = (t) => add(h, mul(d, t)), wood = [0.6, 0.46, 0.28];
+    if (kind === 'cane') bone(batch, R, 'cyl', q(-0.12), q(0.9), 0.05, 0.05, wood); else if (kind === 'hammer') { bone(batch, R, 'cyl', q(-0.1), q(0.5), 0.05, 0.05, wood); bone(batch, R, 'box', add(q(0.5), [-0.02, -0.14, 0]), add(q(0.5), [0.02, 0.14, 0]), 0.16, 0.16, [0.5, 0.52, 0.6], 0.2); }
+    else if (kind === 'broom') { const v = e.job === 'sweep' && !e.talking ? norm(sub(l, h)) : d, p = (t) => add(h, mul(v, t)); bone(batch, R, 'cyl', p(-0.4), p(0.9), 0.045, 0.045, wood); bone(batch, R, 'tap', p(1.24), p(0.82), 0.4, 0.2, [0.62, 0.5, 0.28]); }
+    else if (kind === 'hoe' || kind === 'oar') { const v = [0, 1, 0.04], p = (t) => add(h, mul(v, t)); bone(batch, R, 'cyl', p(-0.84), p(0.95), 0.05, 0.05, wood); bone(batch, R, 'box', p(0.92), add(p(kind === 'oar' ? 1.4 : 0.94), kind === 'oar' ? [0, 0, 0] : [0, -0.06, 0.32]), 0.2, 0.05, kind === 'oar' ? wood : [0.6, 0.62, 0.68], 0.15); }
+  }
   /** Древко с клинком: at — точка вдоль древка, back — сколько его за рукой, end — где остриё. */
   function pole(at, back, end, wood, calm) {
     bone(batch, R, 'cyl', at(-back), at(end - 0.6), 0.06, 0.06, wood, 0.15); bone(batch, R, 'cyl', at(end - 0.66), at(end - 0.56), 0.15, 0.15, brass, 0.3); bone(batch, R, 'cone', at(end - 0.7), at(end - 0.95), 0.16, 0.16, [1, 0.25, 0.2], 0.4);
@@ -321,7 +356,17 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
 /** Шляпы, рога, шлемы и маски: по ним врагов различают издалека. */
 function headgear(batch, R, L, H, e, time, gold) {
   const straw = e.elite ? [0.95, 0.3, 0.2] : [0.72, 0.58, 0.32], eyes = (c) => { for (const s of [-1, 1]) ball(batch, R, H(s * 0.06, 0.02, 0.125), 0.05, 0.035, 0.04, c, 1); };
+  if (L.folk && L.hat !== 'wrap') { for (const s of [-1, 1]) ball(batch, R, H(s * 0.055, 0.02, 0.13), 0.042, 0.055, 0.03, [0.06, 0.04, 0.06]); if (L.robe) for (const s of [-1, 1]) ball(batch, R, H(s * 0.09, -0.045, 0.11), 0.06, 0.04, 0.04, [1, 0.5, 0.5], 0.3); }
+  const cap = (k = 0) => { ball(batch, R, H(0, 0.05, -0.03), 0.31, 0.31 + k, 0.31, L.hair, 0.06); ball(batch, R, H(0, -0.015, 0.045), 0.23, 0.25, 0.21, L.skin, 0.12); };
   switch (L.hat) {
+    case 'bald': for (const s of [-1, 1]) ball(batch, R, H(s * 0.12, -0.01, -0.04), 0.1, 0.18, 0.2, L.hair, 0.1); bone(batch, R, 'cone', H(0, -0.12, 0.1), H(0, -0.36, 0.12), 0.18, 0.1, L.hair, 0.1); break;
+    case 'knot': ball(batch, R, H(0, 0.04, -0.05), 0.29, 0.27, 0.27, L.hair, 0.05); bone(batch, R, 'cyl', H(0, 0.17, -0.12), H(0, 0.2, 0.03), 0.08, 0.07, L.hair, 0.05); break;
+    case 'band': cap(); bone(batch, R, 'cyl', H(0, 0.05, 0), H(0, 0.1, 0), 0.32, 0.32, L.trim, 0.3); bone(batch, R, 'cone', H(0, -0.1, 0.1), H(0, -0.26, 0.12), 0.24, 0.14, L.hair, 0.05); break;
+    case 'bun': cap(); ball(batch, R, H(0, 0.22, -0.09), 0.17, 0.16, 0.17, L.hair, 0.06); bone(batch, R, 'cyl', H(-0.14, 0.24, -0.09), H(0.14, 0.2, -0.09), 0.03, 0.03, L.trim, 0.6); if (L.fox) for (const s of [-1, 1]) bone(batch, R, 'cone', H(s * 0.08, 0.13, 0), H(s * 0.12, 0.2, 0), 0.06, 0.05, L.hair, 0.1); break;
+    case 'long': cap(); bone(batch, R, 'tap', H(0, -0.5, -0.17), H(0, 0.12, -0.08), 0.3, 0.14, L.hair, 0.05); break;
+    case 'tails': cap(); for (const s of [-1, 1]) { ball(batch, R, H(s * 0.17, 0.1, -0.02), 0.07, 0.07, 0.07, L.trim, 0.5); const w = 0.03 * Math.sin(time * 3 + s); bone(batch, R, 'tap', H(s * 0.26, -0.2 + w, -0.05), H(s * 0.18, 0.08, -0.03), 0.09, 0.09, L.hair, 0.08); } break;
+    case 'scarf': cap(); bone(batch, R, 'sph', H(0, 0.02, -0.05), H(0, 0.23, -0.03), 0.35, 0.33, L.cloth, 0.12); bone(batch, R, 'cone', H(0, 0.03, -0.14), H(0, -0.14, -0.24), 0.16, 0.06, L.cloth, 0.1); break;
+    case 'wrap': ball(batch, R, H(0, 0.01, 0), 0.31, 0.34, 0.31, [0.85, 0.82, 0.74], 0.12); for (const y of [-0.08, 0.1]) bone(batch, R, 'cyl', H(0, y, 0.005), H(0.01, y + 0.035, 0.005), 0.33, 0.33, [0.7, 0.66, 0.58], 0.05); bone(batch, R, 'box', H(-0.09, 0.025, 0.15), H(0.09, 0.025, 0.15), 0.05, 0.03, [0.1, 0.07, 0.08]); bone(batch, R, 'cone', H(0, 0.12, 0), H(0, 0.28, -0.01), 0.7, 0.7, [0.6, 0.5, 0.3]); break;
     case 'wide': bone(batch, R, 'cone', H(0, 0.09, 0), H(0, 0.2, -0.01), 0.92, 0.92, e.elite ? straw : [0.4, 0.5, 0.26]); break;
     case 'hood': ball(batch, R, H(0, 0.03, -0.02), 0.32, 0.36, 0.33, L.top); bone(batch, R, 'box', H(-0.12, 0, 0.12), H(0.12, 0, 0.12), 0.06, 0.05, L.skin, 0.2); eyes([1, 0.3, 0.25]);
       for (const s of [0, 1]) bone(batch, R, 'box', H(0.02, 0.04, -0.14), H(0.08 + s * 0.08, -0.08 - s * 0.1, -0.5 - 0.08 * Math.sin(time * 5 + s)), 0.07, 0.02, L.trim, 0.2); break;
