@@ -18,7 +18,7 @@ import { CUT } from './title.js';
 import { play, startAudio, musicTick, toggleMute, isMuted } from './audio.js';
 import { perspective, lookAt, mat4Mul, lerp, lerpAng, clamp, norm, sub, cross, root } from './math.js';
 
-const FOV = 0.55, DETAIL = [['крупные', 74], ['средние', 100], ['мелкие', 135]];
+const FOV = 0.55, DETAIL = [['крупные', 52], ['средние', 68], ['мелкие', 92]];
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
 const store = { get(k, d) { try { return localStorage.getItem('onoyo.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('onoyo.' + k, v); } catch { /* хранилище закрыто */ } } };
@@ -60,7 +60,7 @@ function start() {
 
   // вблизи символы мельче: видны лицо и узоры
   let soft = 0, slow = 0;   // насколько снижена чёткость на слабом устройстве
-  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(Math.round((f ? [120, 155, 195][detail] : DETAIL[detail][1]) * [1, 0.84, 0.7][soft]), f); };
+  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(Math.round((f ? [84, 108, 140][detail] : DETAIL[detail][1]) * [1, 0.84, 0.7][soft])); };
   addEventListener('resize', () => resize()); resize();
   const halt = () => { if (g.mode === 'play' && !g.world.over && !g.room) g.mode = 'pause'; };   // по сети бой без спроса не останавливается
   document.addEventListener('visibilitychange', () => { if (document.hidden) halt(); keepAlive(document.hidden && !!host); }); addEventListener('blur', halt);
@@ -84,7 +84,7 @@ function start() {
     g.world.ents.forEach((e) => { e.x = e.px = 0; e.z = e.pz = 3.4; e.f = e.pf = 0; e.show = true; });
     cam.yaw = 0; if (g.room) tellPick();
   }
-  const enterPlay = (world) => { fresh('play', world); cam.yaw = 0; cam.dist = g.seats.length ? 17 : 15; g.hint = 9; const h = world.ents.find((e) => e.player === g.me); if (h) { cam.x = h.x; cam.z = h.z; } };
+  const enterPlay = (world) => { fresh('play', world); cam.yaw = 0; cam.dist = g.seats.length ? 16 : 13; g.hint = 9; const h = world.ents.find((e) => e.player === g.me); if (h) { cam.x = h.x; cam.z = h.z; } };
   const seed = () => (Math.random() * 1e9) | 0;
   function begin() {
     if (g.seats.length) { g.mine = g.seats.map((s, i) => i); g.me = 0; enterPlay(newWorld(seed(), g.seats.map((s) => HERO_IDS[s.hero]), g.kind)); return; }
@@ -212,10 +212,10 @@ function start() {
     // на высоком экране отдаляемся по ширине, чтобы было видно врагов по бокам
     const fov = cam.aspect < 1 ? 2 * Math.atan(Math.tan(FOV / 2) / Math.max(0.55, cam.aspect)) : FOV; cam.tan = Math.tan(fov / 2);
     // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
-    const c = g.card || { x: 0, y: 0 }, half = Math.max(1.42 / (1 - c.y), 0.9 / cam.aspect);
+    const c = g.card || { x: 0, y: 0 }, half = Math.max(0.84 / (1 - c.y), 0.62 / cam.aspect);
     const pitch = pick ? 0.08 : title ? 0.6 : lerp(0.72, 0.42, cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist, Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), 8.5, cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
     const yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw;
-    const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.2 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
+    const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.5 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
     cam.eye = [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d]; cam.at = at;
     let lens = fov; if (show && show.cam) { const j = show.shake || 0; cam.eye = show.cam.eye; cam.at = show.cam.at.map((v) => v + rnd(-j, j)); lens = show.cam.fov; cam.tan = Math.tan(lens / 2); }
     cam.vp = mat4Mul(perspective(lens, cam.aspect, show ? show.solo || 0.4 : 1, 90), lookAt(cam.eye, cam.at, [0, 1, 0]));
@@ -436,7 +436,7 @@ function start() {
     if (g.mode === 'select') { const c = HEROES[HERO_IDS[g.pick]].color; lights.push([-1.6, 2.4, 4.4, c[0] / 420, c[1] / 420, c[2] / 420]); }
     for (const l of built.lights) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
     const near = g.mode === 'select' || !!(show && show.fine);
-    R.render({ close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, fine: near ? [0.88, 0.6, 1.3] : show && show.freeze ? [0.72, 0.5, 1.3] : [0.45, 0.5, 1.15], world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: ['yard', 'grove', 'castle'].indexOf(built.theme), stones: built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: show && show.flash ? show.flash : flash, time: g.time });
+    R.render({ close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: ['yard', 'grove', 'castle'].indexOf(built.theme), stones: built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: show && show.flash ? show.flash : flash, time: g.time });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -1,4 +1,5 @@
-// Отрисовка: 3D-сцена → маленький буфер → подбор символа для каждой ячейки → экран.
+// Отрисовка: сцена считается в невидимый буфер, по нему для каждой ячейки подбирается символ.
+// На экран попадают только символы на чёрном: сам буфер не показывается нигде.
 import { mat4Mul, ortho, lookAt, norm } from './math.js';
 
 const FLOATS = 20;      // на экземпляр: матрица 16 + цвет 3 + свечение
@@ -28,37 +29,34 @@ const FS_SCENE = HEAD + `
 in vec3 vW; in vec3 vN; in vec4 vC; in float vD; out vec4 o;
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir;
 uniform float uBoost; uniform vec2 uDepth; uniform vec4 uWorld; uniform vec3 uEye; uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN;
-uniform vec4 uHole; uniform vec2 uRes; uniform float uTime; uniform int uTheme; uniform vec3 uStones[14]; uniform int uStoneN;
+uniform vec4 uHole; uniform vec2 uRes; uniform float uTime; uniform int uTheme; uniform vec2 uCalm; uniform vec3 uStones[14]; uniform int uStoneN;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
+// Пол рисуется как в ASCII: пусто, поверх — тонкие линии и редкие знаки
+float ln(float d, float q){ float w = max(.05, q*.9); return 1.-smoothstep(w*.55, w, abs(d)); }
+float dots(vec2 p, float k, float rare){ vec2 c = floor(p*k), q = (fract(p*k)-.5)/k; float s = h2(c); return s < rare ? 1.-smoothstep(.05,.13,length(q+(.3/k)*(vec2(h2(c+7.),h2(c+3.))-.5))) : 0.; }
 vec3 ground(vec2 p){
-  float n = ns(p*.6)*.6 + ns(p*2.3)*.4;
-  vec3 grass = mix(vec3(.05,.12,.08), vec3(.12,.24,.12), n);
-  if (max(abs(p.x),abs(p.y)) > 14.) return grass;
+  vec2 fw = fwidth(p); float px = max(fw.x,fw.y), n = ns(p*.6)*.6 + ns(p*2.3)*.4;
+  if (max(abs(p.x),abs(p.y)) > 14.) return vec3(.2,.5,.26)*dots(p,1.6,.3);
   float d = 99.; for (int i=0;i<uStoneN;i++) d = min(d, length(p-uStones[i].xy)+1.2-uStones[i].z);
-  if (uTheme == 1) {   // роща: мох, палая листва, тропа
-    float path = smoothstep(2.4,1.2,abs(p.x+sin(p.y*.45)*1.6)), leaf = step(.86, ns(p*5.)); vec3 moss = mix(vec3(.05,.13,.08), vec3(.13,.27,.13), n) * (.7+.5*ns(p*7.));
-    return mix(mix(moss, vec3(.34,.3,.12), leaf*.6), vec3(.24,.2,.15)*(.6+.6*n), path) * (.55+.45*smoothstep(.6,2.2,d));
+  if (uTheme == 1) {   // роща: трава пучками, палая листва, края тропы
+    float x = p.x+sin(p.y*.45)*1.6; bool path = abs(x) < 1.7;
+    return path ? vec3(.6,.5,.36)*dots(p,2.6,.16) : vec3(.24,.62,.3)*dots(p,2.4,.3*smoothstep(.25,.7,n)+.05) + vec3(.8,.62,.22)*dots(p+9.,1.3,.07) + vec3(.4,.36,.24)*ln(abs(x)-1.75,px)*step(.35,h2(floor(p.yy*2.)));
   }
-  if (uTheme == 2) {   // замок: чёрные доски и красная дорожка
-    vec2 t = vec2(p.x/.9, p.y/4.2+mod(floor(p.x/.9),2.)*.5), g = abs(fract(t)-.5); float seam = smoothstep(.5,.44,g.x)*smoothstep(.5,.485,g.y);
-    vec3 c = vec3(.17,.13,.17)*(.3+.7*seam)*(.7+.5*h2(floor(t))+.25*n);
-    if (abs(p.x) < 1.7) c = mix(vec3(.42,.05,.07), vec3(.62,.44,.14), step(1.45,abs(p.x)))*(.6+.4*n);
-    return c;
+  if (uTheme == 2) {   // замок: стыки досок и золотая кайма дорожки
+    if (abs(p.x) < 1.75) return vec3(.95,.7,.25)*ln(abs(p.x)-1.6,px) + vec3(.85,.12,.16)*dots(p,2.,.55);
+    float col = floor(p.x/1.8), y = p.y/4.2+mod(col,2.)*.5;
+    return vec3(.42,.32,.46)*max(ln((abs(fract(p.x/1.8)-.5)-.5)*1.8,px), ln((abs(fract(y)-.5)-.5)*4.2,px)) + vec3(.4,.3,.42)*dots(p,1.5,.1);
   }
-  // разровненный гравий: волны огибают камни сада
+  // дорожка из плит: только швы
+  if (abs(p.x) < 1.95 || (abs(p.y) < 1.45 && abs(p.x) < 8.)) {
+    bool alongZ = abs(p.x) < 1.95; vec2 q = alongZ ? p : p.yx; float row = floor(q.y/1.3), x = q.x/1.95+mod(row,2.)*.5;
+    return vec3(.52,.5,.56)*max(ln((abs(fract(q.y/1.3)-.5)-.5)*1.3,px), ln((abs(fract(x)-.5)-.5)*1.95,px)) + vec3(.5,.48,.52)*dots(p,1.8,.12);
+  }
+  // гравий: прерывистые волны граблей, огибающие камни
   float wave = d < 4. ? d : p.y + sin(p.x*.5)*.35;
-  float rake = smoothstep(.0,.5,abs(fract(wave*.8)-.5)*2.);
-  vec3 c = vec3(.15,.17,.24) * (.35 + .5*rake + .5*n);
-  // дорожка из плит
-  if (abs(p.x) < 1.9 || (abs(p.y) < 1.4 && abs(p.x) < 8.)) {
-    bool alongZ = abs(p.x) < 1.9; vec2 q = alongZ ? p : p.yx;
-    float row = floor(q.y/1.25); vec2 t = vec2(q.x/1.9 + mod(row,2.)*.5, q.y/1.25);
-    vec2 g = abs(fract(t)-.5); float seam = smoothstep(.5,.42,max(g.x,g.y));
-    c = vec3(.27,.255,.28) * (.25 + .75*seam) * (.6 + .5*h2(floor(t)) + .3*n);
-  }
-  return c;
+  return vec3(.3,.38,.62)*(ln((abs(fract(wave/1.7)-.5)-.5)*1.7,px)*step(.34,ns(p*1.1)) + .8*dots(p,2.1,.1));
 }
 void main(){
   // всё, что заслоняет героиню от камеры, прозрачно
@@ -67,7 +65,7 @@ void main(){
     if (dot(q,q) < .1) discard;
   }
   vec3 N = normalize(vN); vec3 base = vC.rgb; float em = vC.a;
-  if (em > 1.5) { base = ground(vW.xz); em = 0.; }
+  bool flr = em > 1.5; if (flr) { base = ground(vW.xz)*uCalm.x; em = 0.; } else if (uBoost < .5) base *= uCalm.y;   // пол и постройки тише бойцов
   vec4 s = uSun * vec4(vW + N*.05, 1.); vec3 sp = s.xyz*.5+.5; float sh = 1.;
   if (all(greaterThan(sp,vec3(0.))) && all(lessThan(sp,vec3(1.)))) sh = texture(uShadow, vec3(sp.xy, sp.z-.0015));
   float nl = max(dot(N,uSunDir),0.);
@@ -78,7 +76,7 @@ void main(){
   vec3 c = mix(base*light, base*1.15, em);
   c = c/(1.+c*.25);
   float lum = dot(c,vec3(.35,.5,.15)); c = uWorld.a < 0. ? mix(c, uWorld.rgb*max(0.,1.-lum*3.2), -uWorld.a) : mix(c, uWorld.rgb*lum*1.6, uWorld.a);   // a < 0 — негатив
-  o = vec4(pow(c, vec3(.8)), clamp((vD-uDepth.x)/uDepth.y,0.,1.));
+  o = vec4(pow(c, vec3(mix(.8,.6,uBoost))), clamp((vD-uDepth.x)/uDepth.y,0.,1.));
 }`;
 // Героини: мультяшный свет в две ступени, блик на волосах, кайма, контур вывернутой оболочкой
 const VS_TOON = HEAD + `
@@ -122,12 +120,12 @@ void main(){
   float rim = pow(1.-max(dot(N,V),0.),3.); k += uRim.rgb*smoothstep(.34,.5,rim)*uRim.a*(kind==3?.4:1.);
   vec3 pl = vec3(0.); for (int i=0;i<uLN;i++){ vec3 q = uLP[i]-vW; float d2 = dot(q,q); pl += uLC[i]/(1.+d2*.5)*(.3+.7*max(dot(N,q/sqrt(d2)),0.)); }
   k = k*uKey + c*min(pl,vec3(1.2))*.3; k = mix(k, c*1.12, em); k = mix(k, uTint.rgb, uTint.a);
-  o = vec4(min(k,vec3(1.)), dep);
+  o = vec4(pow(clamp(k,0.,1.),vec3(kind==3?1.25:.7)), dep);   // тёмная ткань тоже должна дать знак, а на лице важнее контраст глаз
 }`;
 const VS_MESHSHADOW = HEAD + 'layout(location=0) in vec3 aPos; uniform mat4 uVP; uniform mat4 uM; void main(){ gl_Position = uVP*uM*vec4(aPos,1.); }';
 // Осколки и линии разреза поверх готового кадра
 const VS_OVER = HEAD + 'layout(location=0) in vec4 aPU; layout(location=1) in vec4 aC; out vec2 vU; out vec4 vC; void main(){ vU=aPU.zw; vC=aC; gl_Position=vec4(aPU.xy,0.,1.); }';
-const FS_OVER = HEAD + 'uniform sampler2D uSnap; in vec2 vU; in vec4 vC; out vec4 o; void main(){ o = vec4(mix(vC.rgb, texture(uSnap,vU).rgb*vC.rgb, vC.a), 1.); }';
+const FS_OVER = HEAD + 'uniform sampler2D uSnap; in vec2 vU; in vec4 vC; out vec4 o; void main(){ o = vec4(mix(vC.rgb, texture(uSnap,vU).rgb*vC.rgb, vC.a), 0.); }';
 const VS_SHADOW = HEAD + 'layout(location=0) in vec3 aPos; layout(location=2) in mat4 iM; uniform mat4 uVP; void main(){ gl_Position = uVP*iM*vec4(aPos,1.); }';
 const FS_SHADOW = HEAD + 'void main(){}';
 const VS_TRI = HEAD + 'layout(location=0) in vec3 aPos; layout(location=1) in vec4 aCol; uniform mat4 uVP; out vec4 vC; out float vD; void main(){ gl_Position=uVP*vec4(aPos,1.); vC=aCol; vD=gl_Position.w; }';
@@ -135,14 +133,14 @@ const FS_TRI = HEAD + 'in vec4 vC; in float vD; out vec4 o; void main(){ o=vec4(
 const VS_FULL = HEAD + 'void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.); }';
 // Ячейка делится на 2×3 части; берём символ, чьи части по яркости ближе всего к картинке
 const FS_PICK = HEAD + `
-uniform sampler2D uScene; uniform sampler2D uShape; uniform ivec2 uCells; uniform int uN; uniform int uRamp[10]; uniform vec2 uEdge; out vec4 o;
+uniform sampler2D uScene; uniform sampler2D uShape; uniform ivec2 uCells; uniform int uN; uniform int uRamp[10]; uniform vec2 uEdge; uniform vec4 uFlash; out vec4 o;
 void main(){
   vec2 c = floor(gl_FragCoord.xy); float l[6]; float d[6]; vec3 col[6]; float near = 9., top = 0., low = 9.; vec3 sum = vec3(0.); float ws = 0.;
   for (int i=0;i<6;i++){ vec2 q = (vec2(float(i%2),float(i/2))+.5)/vec2(2.,3.);
-    vec4 s = texture(uScene,(c+q)/vec2(uCells)); col[i]=s.rgb; d[i]=s.a; near=min(near,s.a); }
+    vec4 s = texture(uScene,(c+q)/vec2(uCells)); vec2 v = (c+q)/vec2(uCells)-.5; s.rgb = mix(s.rgb, uFlash.rgb, min(1.,uFlash.a*(.35+dot(v,v)*1.6))); col[i]=s.rgb; d[i]=s.a; near=min(near,s.a); }
   for (int i=0;i<6;i++){ float dark = smoothstep(uEdge.x,uEdge.y,d[i]-near);   // контур: дальнее у края ближнего темнеет
     vec3 k = col[i]*(1.-.7*dark); l[i]=mix(dot(k,vec3(.3,.55,.15)),max(k.r,max(k.g,k.b)),.45); top=max(top,l[i]); low=min(low,l[i]); float w=l[i]*l[i]+.001; sum+=k*w; ws+=w; }
-  vec3 avg = sum/ws; float dens = pow(clamp(top*1.15,0.,1.),.8);
+  vec3 avg = sum/ws; avg = max(vec3(0.), mix(vec3(dot(avg,vec3(.3,.55,.15))), avg, 1.35)); float dens = pow(clamp(top*1.15,0.,1.),.8);
   vec3 a = vec3(0.), b = vec3(0.);
   for (int i=0;i<6;i++){ float v = pow(l[i]/max(top,.001),2.)*dens; if(i<3) a[i]=v; else b[i-3]=v; }
   float best = 1e9; int id = 0;
@@ -150,17 +148,16 @@ void main(){
     float e = dot(x,x)+dot(y,y); if (e<best){best=e;id=g;} }
   if (low > top*.72) id = uRamp[int(clamp(top*top*.6+top*.55,0.,.99)*10.)];
   float m = max(avg.r,max(avg.g,avg.b));
-  o = vec4(avg/max(m,.02)*mix(.16,1.,pow(clamp(m,0.,1.),.75))*step(.012,m), float(id)/255.);
+  if (top < .085) id = 0;
+  o = vec4(avg/max(m,.02)*mix(.34,1.,pow(clamp(m,0.,1.),.6)), float(id)/255.);
 }`;
 const FS_OUT = HEAD + `
-uniform sampler2D uGrid, uAtlas, uUA, uUB, uUI; uniform ivec2 uCell, uUCell, uUGrid; uniform vec2 uSize; uniform vec4 uFlash; uniform sampler2D uScene; uniform vec2 uFull; uniform vec3 uFine; out vec4 o;
+uniform sampler2D uGrid, uAtlas, uUA, uUB, uUI; uniform ivec2 uCell, uUCell, uUGrid; uniform vec2 uSize; out vec4 o;
 void main(){
   ivec2 p = ivec2(gl_FragCoord.xy), c = p/uCell; vec4 g = texelFetch(uGrid,c,0); int id = int(g.a*255.+.5);
   ivec2 q = p - c*uCell; q.y = uCell.y-1-q.y;
   float a = texelFetch(uAtlas, ivec2(id%16,id/16)*uCell+q, 0).a;
-  vec3 px = texture(uScene, gl_FragCoord.xy/uFull).rgb;
-  vec3 col = mix(mix(g.rgb*g.rgb*.36, px*uFine.y, uFine.x), mix(g.rgb*1.12, px*uFine.z, uFine.x), a);
-  vec2 v = gl_FragCoord.xy/uSize-.5; col *= 1.-dot(v,v)*.9; col = mix(col, uFlash.rgb, uFlash.a*(.35+dot(v,v)*1.6));
+  vec2 v = gl_FragCoord.xy/uSize-.5; vec3 col = mix(vec3(.012,.011,.022), g.rgb*(1.-dot(v,v)*.5), a);
   ivec2 t = ivec2(p.x, int(uSize.y)-1-p.y), u = t/uUCell;
   if (u.x<uUGrid.x && u.y<uUGrid.y) { vec4 A = texelFetch(uUA,u,0); vec4 B = texelFetch(uUB,u,0);
     int k = int(A.r*255.+.5)+int(A.g*255.+.5)*256; ivec2 r = t-u*uUCell;
@@ -324,13 +321,13 @@ export function createRenderer(canvas) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 2, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
   }
 
-  function resize(rows, fine) {
+  function resize(rows) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const s = size; s.w = w; s.h = h; s.dpr = dpr;
     // на маленьком экране символы не мельче читаемых: иначе вместо ASCII получится рябь
-    s.ch = Math.max(fine ? 8 : 7, Math.round(Math.min(h, w * 0.75) / rows), Math.round(600 / rows * dpr)); s.cw = Math.max(4, Math.round(s.ch * 0.58));
+    s.ch = Math.max(9 * (dpr > 1.5 ? 1.5 : 1), Math.round(Math.min(h, w * 0.75) / rows), Math.round(600 / rows * dpr)); s.cw = Math.max(4, Math.round(s.ch * 0.58));
     s.cols = Math.ceil(w / s.cw); s.rows = Math.ceil(h / s.ch);
     // буквы интерфейса — от 13 px, но в ширину всегда помещается 48 знаков
     s.uh = Math.max(10, Math.floor(Math.min(Math.max(Math.min(h / 40, w / 72 / 0.56), 13 * dpr), w / 48 / 0.56))); s.uw = Math.max(6, Math.floor(s.uh * 0.56));
@@ -393,7 +390,7 @@ export function createRenderer(canvas) {
     const near = frame.close ? [Math.max(0.1, frame.close - 1.2), 2.4] : [4, 46];   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform2f(u.uDepth, ...near); gl.uniform4fv(u.uWorld, frame.world || [0, 0, 0, 0]);
     const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
-    gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
+    gl.uniform2fv(u.uCalm, frame.calm || [0.6, 0.55]); gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
 
     if (figs.length) {
       const q = P.toon.u; gl.useProgram(P.toon.p); gl.uniformMatrix4fv(q.uVP, false, frame.vp); gl.uniformMatrix4fv(q.uSun, false, sun); gl.uniform3fv(q.uSunDir, sunDir); gl.uniform3fv(q.uEye, frame.eye);
@@ -415,25 +412,25 @@ export function createRenderer(canvas) {
       gl.drawArrays(gl.TRIANGLES, 0, frame.trailN); gl.disable(gl.BLEND); gl.depthMask(true);
     }
 
-    gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(emptyVao);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, F.grid); gl.viewport(0, 0, s.cols, s.rows); gl.useProgram(P.pick.p);
-    bind(0, T.scene, P.pick.u.uScene); bind(1, T.shape, P.pick.u.uShape);
-    gl.uniform2i(P.pick.u.uCells, s.cols, s.rows); gl.uniform1i(P.pick.u.uN, SCENE_CHARS.length); gl.uniform1iv(P.pick.u.uRamp, RAMP); gl.uniform2f(P.pick.u.uEdge, ...(frame.close ? [0.03, 0.08] : [0.012, 0.03])); gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); const o = P.out.u; gl.useProgram(P.out.p);
-    bind(0, T.grid, o.uGrid); bind(1, T.atlas, o.uAtlas); bind(4, T.ui, o.uUI);
-    bind(5, T.scene, o.uScene); gl.uniform2f(o.uFull, s.cols * s.cw, s.rows * s.ch); gl.uniform3fv(o.uFine, frame.fine || [0, 0, 0]);
-    bind(2, T.ua, o.uUA); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.uc, s.ur, gl.RGBA, gl.UNSIGNED_BYTE, ua);
-    bind(3, T.ub, o.uUB); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.uc, s.ur, gl.RGBA, gl.UNSIGNED_BYTE, ub);
-    gl.uniform2i(o.uCell, s.cw, s.ch); gl.uniform2i(o.uUCell, s.uw, s.uh); gl.uniform2i(o.uUGrid, s.uc, s.ur); gl.uniform2f(o.uSize, s.w, s.h);
-    gl.uniform4fv(o.uFlash, frame.flash); gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    if (frame.snap) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.snap); gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, s.w, s.h, 0); }
+    gl.disable(gl.DEPTH_TEST);
+    // осколки и разрезы ульты: снимок сцены рвётся на куски ещё до подбора символов
+    if (frame.snap) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.snap); gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 0, 0, s.cols * 4, s.rows * 6, 0); }
     if (frame.over) {   // { shards, lines } — Float32Array вершин [x, y, u, v, r, g, b, a]
       gl.useProgram(P.over.p); gl.bindVertexArray(overVao); bind(0, T.snap, P.over.u.uSnap); gl.bindBuffer(gl.ARRAY_BUFFER, overBuf);
       for (const [d, add] of [[frame.over.shards, false], [frame.over.lines, true]]) if (d.length) { if (add) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, d.length / 8); }
       gl.disable(gl.BLEND);
     }
+    gl.bindVertexArray(emptyVao);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F.grid); gl.viewport(0, 0, s.cols, s.rows); gl.useProgram(P.pick.p);
+    bind(0, T.scene, P.pick.u.uScene); bind(1, T.shape, P.pick.u.uShape);
+    gl.uniform2i(P.pick.u.uCells, s.cols, s.rows); gl.uniform1i(P.pick.u.uN, SCENE_CHARS.length); gl.uniform1iv(P.pick.u.uRamp, RAMP); gl.uniform2f(P.pick.u.uEdge, ...(frame.close ? [0.03, 0.08] : [0.012, 0.03])); gl.uniform4fv(P.pick.u.uFlash, frame.flash); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); const o = P.out.u; gl.useProgram(P.out.p);
+    bind(0, T.grid, o.uGrid); bind(1, T.atlas, o.uAtlas); bind(4, T.ui, o.uUI);
+    bind(2, T.ua, o.uUA); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.uc, s.ur, gl.RGBA, gl.UNSIGNED_BYTE, ua);
+    bind(3, T.ub, o.uUB); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.uc, s.ur, gl.RGBA, gl.UNSIGNED_BYTE, ub);
+    gl.uniform2i(o.uCell, s.cw, s.ch); gl.uniform2i(o.uUCell, s.uw, s.uh); gl.uniform2i(o.uUGrid, s.uc, s.ur); gl.uniform2f(o.uSize, s.w, s.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   return { gl, size, ui, resize, render, still, live: live.batch, mesh, faceTexture, clothTexture, figs };
