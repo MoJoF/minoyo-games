@@ -19,9 +19,9 @@ export const HEROES = {
     skillName: 'ВЗРЫВ', skillText: 'разрывной болт и отскок назад', ultText: 'Осколки луны — расстрелянная луна падает на врагов',
     trait: 'стреляет на ходу, третий выстрел — веером', stats: [3, 2, 3, 5],
     combo: [
-      { dur: 0.4, from: 0.09, to: 0.12, chain: 0.3, shot: { n: 1, spread: 0 }, dmg: 13, push: 2.5, lunge: 0 },
-      { dur: 0.4, from: 0.09, to: 0.12, chain: 0.3, shot: { n: 1, spread: 0 }, dmg: 13, push: 2.5, lunge: 0 },
-      { dur: 0.66, from: 0.2, to: 0.24, chain: 0.52, shot: { n: 3, spread: 0.2 }, dmg: 13, push: 5, lunge: 0 },
+      { dur: 0.4, from: 0.09, to: 0.12, chain: 0.3, shot: { n: 1, spread: 0 }, dmg: 11, push: 2.5, lunge: 0 },
+      { dur: 0.4, from: 0.09, to: 0.12, chain: 0.3, shot: { n: 1, spread: 0 }, dmg: 11, push: 2.5, lunge: 0 },
+      { dur: 0.66, from: 0.2, to: 0.24, chain: 0.52, shot: { n: 3, spread: 0.2 }, dmg: 10, push: 5, lunge: 0 },
     ],
   },
   aurora: {

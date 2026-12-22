@@ -1,8 +1,11 @@
 // Логика боя: без отрисовки, звука и браузера. Один шаг — 1/60 с.
 // Состояние — обычные объекты, игроков может быть несколько: так его можно будет передавать по сети.
-import { angDiff, clamp, lerpAng, makeRng } from './math.js';
-import { COLLIDERS, HALF } from './level.js';
+import { angDiff, clamp, lerpAng, rand } from './math.js';
+import { HALF, roomOf } from './level.js';
 import { HEROES } from './heroes.js';
+import { FOES, stepFoe, spawnFoe, budgetWave } from './foes.js';
+import { freshMods, giveBoon, has, offerFor } from './boons.js';
+import { CHAPTERS, LAST, SCENES, placeOf } from './run.js';
 
 export const STEP = 1 / 60;
 
@@ -19,31 +22,42 @@ export const BLAST = { fire: 0.16, dur: 0.52, speed: 22, dmg: 34, radius: 2.5 };
 export const LEAP = { wind: 0.12, land: 0.52, dur: 0.82, range: 6.5, dmg: 38, radius: 2.5 };  // Аврора: прыжок
 export const HOOK = { throw: 0.16, max: 0.6, speed: 30, range: 9, dmg: 24 };                  // Рэя: крюк
 const BOLT = { speed: 27, life: 0.52 };
-// Мечник: замах, удар, восстановление
-export const FOE = { wind: 0.62, wind2: 0.34, strike: 0.16, rest: 0.75, reach: 2.15, arc: 0.85, dmg: 13 };
+export { FOE } from './foes.js';
 
-const blankInput = () => ({ mx: 0, mz: 0, aim: null, run: false, block: false, atk: false, dodge: false, skill: false, ult: false });
+const blankInput = () => ({ mx: 0, mz: 0, aim: null, run: false, block: false, atk: false, dodge: false, skill: false, ult: false, next: false, skip: false, pick: 0 });
 
-/** heroes — кто играет: ['yaomi'], ['luna', 'reya'] и так далее. */
-export function newWorld(seed = 1, heroes = ['yaomi']) {
-  const w = { seed, rng: makeRng(seed), time: 0, nextId: 1, ents: [], shots: [], wave: 0, waveT: 1.2, kills: 0, over: false, overT: 0, events: [] };
-  for (let i = 0; i < heroes.length; i++) {
-    w.ents.push(makeEnt(w, heroes[i], (i - (heroes.length - 1) / 2) * 1.5, 5, Math.PI, HEROES[heroes[i]].hp, { player: i, ult: 0, cd: 0, buf: null, bufT: 0, combo: 0 }));
-  }
+/**
+ * heroes — кто играет: ['yaomi'], ['luna', 'reya']; null — пустое место.
+ * mode: 'waves' — бесконечные волны во дворе, 'run' — забег по главам.
+ */
+export function newWorld(seed = 1, heroes = ['yaomi'], mode = 'waves') {
+  const w = {
+    seed, rs: seed >>> 0, mode, time: 0, nextId: 1, ents: [], shots: [], zones: [], room: { s: 0, theme: 'yard', boss: false }, depth: 0,
+    phase: 'fight', phaseT: 0, scene: null, line: 0, left: 0, wave: 0, waveT: 1.2, kills: 0, parries: 0, over: false, won: false, overT: 0, events: [],
+  };
+  heroes.forEach((k, i) => { if (k) addHero(w, i, k, (i - (heroes.length - 1) / 2) * 1.5); });
+  if (mode === 'run') { enterRoom(w, 1); talk(w, 'start'); }
   return w;
 }
+/** Героиня на месте i; можно звать и посреди игры. */
+export function addHero(w, i, kind, x = 0) {
+  const e = makeEnt(w, kind, x, 5, Math.PI, HEROES[kind].hp, { player: i, ult: 0, cd: 0, buf: null, bufT: 0, combo: 0, m: freshMods(), boons: {}, offer: null, echo: 0, hits: 0 });
+  w.ents.push(e); w.ents.sort((a, b) => (a.player ?? 9) - (b.player ?? 9)); return e;
+}
+export function dropHero(w, i) { w.ents = w.ents.filter((e) => e.player !== i); }
 
-function makeEnt(w, kind, x, z, f, hp, more) {
+export function makeEnt(w, kind, x, z, f, hp, more) {
   return { id: w.nextId++, kind, x, z, px: x, pz: z, f, pf: f, vx: 0, vz: 0, hp, maxHp: hp, st: 'idle', t: 0, stop: 0, hit: [], r: 0.42, ...more };
 }
-const set = (e, st) => { e.st = st; e.t = 0; e.hit = []; };
-const emit = (w, type, data) => w.events.push({ type, ...data });
-const alive = (e) => e.hp > 0;
+export const set = (e, st) => { e.st = st; e.t = 0; e.hit = []; };
+/** by — место игрока, который вызвал событие: по сети своё показываем сразу, чужое — со слов хозяина комнаты. */
+export const emit = (w, type, data, src) => w.events.push({ type, ...data, by: src ? src.player : undefined });
+export const alive = (e) => e.hp > 0;
 export const isPlayer = (e) => e.player !== undefined;
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const dirTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
-const damp = (e, k) => { const m = Math.exp(-k * STEP); e.vx *= m; e.vz *= m; };
-const steer = (e, vx, vz, k) => { const m = 1 - Math.exp(-k * STEP); e.vx += (vx - e.vx) * m; e.vz += (vz - e.vz) * m; };
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const dirTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+export const damp = (e, k) => { const m = Math.exp(-k * STEP); e.vx *= m; e.vz *= m; };
+export const steer = (e, vx, vz, k) => { const m = 1 - Math.exp(-k * STEP); e.vx += (vx - e.vx) * m; e.vz += (vz - e.vz) * m; };
 
 /** Неуязвима: уворот, рывки и ульты. */
 function safe(e) {
@@ -53,55 +67,121 @@ function safe(e) {
     case 'leap': return e.t > LEAP.wind && e.t < LEAP.land + 0.12;
     case 'hook': return e.t > HOOK.throw;
     case 'ult': return true;
+    case 'slip': return e.t < 0.24;
     default: return false;
   }
 }
-const PASS = new Set(['iai', 'dodge', 'leap', 'hook', 'ult']);   // проходят сквозь бойцов
+const PASS = new Set(['iai', 'dodge', 'leap', 'hook', 'ult', 'slip']);   // проходят сквозь бойцов
 
 /** Один шаг мира. inputs[i] — ввод игрока i. */
 export function step(w, inputs) {
   w.time += STEP;
   for (const e of w.ents) { e.px = e.x; e.pz = e.z; e.pf = e.f; }
+  if (w.mode === 'run' && w.phase !== 'fight' && w.phase !== 'clear') { stepPause(w, inputs); return; }
   const halt = w.ents.some((e) => e.st === 'ult' && !e.fin);   // время остановлено: двигается только та, что его остановила
   for (const e of w.ents) {
     if (halt && !(e.st === 'ult' && !e.fin)) { if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
     if (e.stop > 0) { e.stop -= STEP; if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
     e.t += STEP;
     if (isPlayer(e)) stepPlayer(w, e, inputs[e.player] || blankInput());
-    else stepFoe(w, e);
+    else { stepFoe(w, e); if (e.psn > 0) poison(w, e); }
     e.x += e.vx * STEP; e.z += e.vz * STEP;
   }
   if (halt) return;
   stepShots(w);
+  stepZones(w);
   collide(w);
   w.ents = w.ents.filter((e) => !(e.st === 'dead' && !isPlayer(e) && e.t > 2.4));
-  stepWaves(w);
+  if (fallen(w)) return;
+  if (w.mode === 'run') stepRun(w); else stepWaves(w);
 }
 
-function stepWaves(w) {
+/** Все героини пали — конец. */
+function fallen(w) {
   const heroes = w.ents.filter(isPlayer);
-  if (heroes.every((e) => !alive(e))) {
-    if (!w.over) { w.over = true; emit(w, 'over', {}); }
-    w.overT += STEP;
-    return;
-  }
-  if (w.ents.some((e) => !isPlayer(e) && alive(e))) return;
+  if (heroes.some(alive)) return false;
+  if (!w.over) { w.over = true; emit(w, 'over', {}); }
+  w.overT += STEP;
+  return true;
+}
+const foesLeft = (w) => w.ents.some((e) => !isPlayer(e) && alive(e));
+
+function stepWaves(w) {
+  if (foesLeft(w)) return;
   w.waveT -= STEP;
   if (w.waveT > 0) return;
   w.wave++; w.waveT = 2.6;
-  if (w.wave > 1) for (const h of heroes) if (alive(h)) h.hp = Math.min(h.maxHp, h.hp + 25);
-  const n = Math.min(6 + heroes.length - 1, w.wave + heroes.length - 1), lead = heroes.find(alive);
-  for (let i = 0; i < n; i++) {
-    const a = w.rng() * 6.28;
-    let x = clamp(lead.x + Math.sin(a) * 7.5, -HALF + 1, HALF - 1), z = clamp(lead.z + Math.cos(a) * 7.5, -HALF + 1, HALF - 1);
-    if (Math.hypot(x - lead.x, z - lead.z) < 5) { x = -Math.sign(lead.x || 1) * 6; z = -Math.sign(lead.z || 1) * 6; }
-    const e = makeEnt(w, 'swordsman', x, z, 0, 46 + w.wave * 4, { wait: 0.6 + w.rng() * 1.2, side: w.rng() < 0.5 ? -1 : 1, chain: 0 });
-    e.f = e.pf = dirTo(e, lead);
-    set(e, 'spawn');
-    w.ents.push(e);
-    emit(w, 'spawn', { x, z });
+  const heroes = w.ents.filter(isPlayer), W = w.wave;
+  if (W > 1) for (const h of heroes) if (alive(h)) h.hp = Math.min(h.maxHp, h.hp + 25); else if (heroes.length > 1) revive(h, 0.4);
+  if (W % 10 === 0) spawnFoe(w, CHAPTERS[(W / 10 - 1) % 3].boss, 1 + (W - 10) * 0.03);
+  else {
+    const pool = ['swordsman', ...(W > 2 ? ['swordsman', 'archer'] : []), ...(W > 4 ? ['assassin'] : []), ...(W > 6 ? ['ronin'] : [])], n = Math.min(6 + heroes.length - 1, W + heroes.length - 1);
+    for (let i = 0; i < n; i++) spawnFoe(w, pool[Math.floor(rand(w) * pool.length)], (46 + W * 4) / 50);
   }
-  emit(w, 'wave', { n: w.wave });
+  emit(w, 'wave', { n: W });
+}
+
+// ---------------------------------------------------------------- забег
+const revive = (h, k) => { h.hp = Math.round(h.maxHp * k); set(h, 'idle'); h.fall = 0; };
+function phase(w, p) { w.phase = p; w.phaseT = 0; if (p !== 'fight' && p !== 'clear') for (const e of w.ents) if (isPlayer(e) && alive(e)) { set(e, 'idle'); e.vx = e.vz = 0; e.buf = null; } }
+function talk(w, id) { w.scene = id; w.line = 0; phase(w, 'story'); }
+/** Героини входят в комнату на глубине depth. */
+function enterRoom(w, depth) {
+  const p = placeOf(depth), heroes = w.ents.filter(isPlayer);
+  w.depth = depth; w.room = { s: 1 + Math.floor(rand(w) * 1e6), theme: p.chapter.theme, boss: p.kind === 'boss' };
+  w.ents = heroes; w.shots = []; w.zones = []; w.wave = 0; w.waveT = 1; w.left = p.kind === 'fight' ? 3 : 1;
+  heroes.forEach((h, i) => { h.x = h.px = (i - (heroes.length - 1) / 2) * 1.6; h.z = h.pz = 6; h.f = h.pf = Math.PI; if (has(h, 'calm')) h.ult = Math.max(h.ult, 40); });
+  phase(w, 'fight');
+  if (p.kind === 'boss') talk(w, p.chapter.boss + '0');
+}
+function stepRun(w) {
+  w.phaseT += STEP;
+  const p = placeOf(w.depth), heroes = w.ents.filter(isPlayer);
+  if (w.phase === 'clear') {
+    if (w.phaseT < (p.kind === 'boss' ? 2.6 : 1.5)) return;
+    for (const h of heroes) { if (alive(h)) h.hp = Math.min(h.maxHp, h.hp + Math.round(h.maxHp * (p.kind === 'boss' ? 0.5 : 0.14))); else revive(h, 0.4); }
+    if (w.depth >= LAST) { talk(w, 'end'); return; }
+    if (p.kind === 'boss') talk(w, p.chapter.boss + '1'); else offer(w);
+    return;
+  }
+  if (foesLeft(w)) return;
+  w.waveT -= STEP; if (w.waveT > 0) return;
+  if (w.left <= 0) { w.shots = w.shots.filter((s) => !s.foe); w.zones = []; phase(w, 'clear'); emit(w, 'clear', { boss: p.kind === 'boss' }); return; }
+  w.left--; w.wave++; w.waveT = 0.9;
+  const hp = 1 + 0.09 * (w.depth - 1);
+  if (p.kind === 'boss') spawnFoe(w, p.chapter.boss, 1);
+  else {
+    if (p.kind === 'elite') spawnFoe(w, p.chapter.elite, hp, true);
+    for (const k of budgetWave(w, p.chapter.pool, (p.kind === 'elite' ? 1.8 : 1.6) + w.depth * 0.45 + w.wave * 0.7)) spawnFoe(w, k, hp);
+  }
+  emit(w, 'wave', { n: w.wave, boss: p.kind === 'boss' ? p.chapter.boss : null });
+}
+function offer(w) {
+  const rich = placeOf(w.depth).kind !== 'fight';
+  for (const h of w.ents) if (isPlayer(h)) { h.offer = offerFor(h, () => rand(w), rich); h.offerT = 0; }
+  phase(w, 'boon');
+}
+/** Разговоры, выбор бонуса и переход: бой стоит. */
+function stepPause(w, inputs) {
+  w.phaseT += STEP;
+  for (const e of w.ents) e.t += STEP;
+  const heroes = w.ents.filter(isPlayer), I = (h) => inputs[h.player] || blankInput();
+  if (!heroes.length) { w.over = true; w.overT += STEP; return; }
+  if (w.phase === 'story') {
+    const all = heroes.some((h) => I(h).skip);
+    if (!all && !(w.phaseT > 0.25 && heroes.some((h) => I(h).next)) && w.phaseT < 25) return;
+    w.phaseT = 0; w.line = all ? SCENES[w.scene].length : w.line + 1;
+    if (w.line < SCENES[w.scene].length) return;
+    const was = w.scene; w.scene = null;
+    if (was === 'end') { w.over = w.won = true; phase(w, 'end'); emit(w, 'won', {}); } else if (was.endsWith('1')) offer(w); else { phase(w, 'fight'); w.waveT = 0.6; }
+  } else if (w.phase === 'boon') {
+    for (const h of heroes) {
+      if (!h.offer) continue;
+      const n = I(h).pick || (heroes.length > 1 && w.phaseT > 60 ? 1 : 0);   // в компании никто не ждёт ушедшего бесконечно
+      if (n >= 1 && n <= h.offer.length && w.phaseT > 0.3) { const id = h.offer[n - 1]; giveBoon(h, id); h.offer = null; emit(w, 'boon', { id }, h); }
+    }
+    if (heroes.every((h) => !h.offer)) phase(w, 'travel');
+  } else if (w.phase === 'travel') { if (w.phaseT > 0.7) enterRoom(w, w.depth + 1); } else w.overT += STEP;
 }
 
 // ---------------------------------------------------------------- игрок
@@ -126,7 +206,7 @@ function aimAt(w, e, i) {
 }
 
 function stepPlayer(w, e, i) {
-  e.cd = Math.max(0, e.cd - STEP);
+  e.cd = Math.max(0, e.cd - STEP); if (e.echo > 0) e.echo -= STEP;
   buffer(e, i);
   if (e.bufT > 0 && (e.bufT -= STEP) <= 0) e.buf = null;
   const fx = Math.sin(e.f), fz = Math.cos(e.f);
@@ -138,15 +218,16 @@ function stepPlayer(w, e, i) {
     case 'hurt': damp(e, 9); if (e.t > 0.26) free(); return;
     case 'dodge':
       if (e.t > DODGE.dur * 0.6) damp(e, 10);
+      if (has(e, 'shade') && e.t < DODGE.safe) for (const o of foesOf(w, e)) if (dist(e, o) < 1.3 + o.r) strike(w, e, o, 14, 2);
       if (e.t >= DODGE.dur) free();
       return;
     case 'attack': {
       const a = H.combo[e.combo];
       if (a.shot) {   // стрельба: можно медленно идти
         steer(e, i.mx * 2.4, i.mz * 2.4, 12);
-        if (e.t >= a.from && !e.fired) { e.fired = true; for (let k = 0; k < a.shot.n; k++) shoot(w, e, e.f + (k - (a.shot.n - 1) / 2) * a.shot.spread, 'bolt', BOLT.speed, a.dmg, a.push); }
+        if (e.t >= a.from && !e.fired) { e.fired = true; const n = a.shot.n > 1 ? a.shot.n + 2 * has(e, 'fan') : 1; for (let k = 0; k < n; k++) shoot(w, e, e.f + (k - (n - 1) / 2) * a.shot.spread, 'bolt', BOLT.speed, a.dmg, a.push, { pierce: !!has(e, 'pierce') }); }
       } else if (e.t < a.to) steer(e, fx * a.lunge, fz * a.lunge, 14); else damp(e, 14);
-      if (!a.shot && e.t >= a.from && e.t <= a.to) swing(w, e, a);
+      if (!a.shot && e.t >= a.from && e.t <= a.to) { swing(w, e, a); if (e.combo === 2 && has(e, 'petal') && !e.fired) { e.fired = true; shoot(w, e, e.f, 'petal', 17, 16, 4, { pierce: true, r: 0.8 }); } }
       if (e.t > a.to && tryMoves(w, e, i)) return;
       if (e.t > a.chain && take(e, 'atk')) { startAttack(w, e, i, (e.combo + 1) % H.combo.length); return; }
       if (e.t >= a.dur) free();
@@ -155,7 +236,7 @@ function stepPlayer(w, e, i) {
     case 'iai':
       if (e.t < IAI.wind) damp(e, 16);
       else if (e.t < IAI.wind + IAI.dash) {
-        if (!e.dashed) { e.dashed = true; emit(w, 'iai', { x: e.x, z: e.z }); }
+        if (!e.dashed) { e.dashed = true; emit(w, 'iai', { x: e.x, z: e.z }, e); }
         e.vx = fx * IAI.speed; e.vz = fz * IAI.speed;
         for (const o of foesOf(w, e)) if (dist(e, o) < 1.7) strike(w, e, o, IAI.dmg, 5);
       } else damp(e, 22);
@@ -164,7 +245,7 @@ function stepPlayer(w, e, i) {
     case 'ult': {
       const u = ULTS[e.kind]; damp(e, 20);
       if (e.t >= u.hit && !e.fin) {
-        e.fin = true; emit(w, 'finale', { x: e.x, z: e.z, kind: e.kind });
+        e.fin = true; emit(w, 'finale', { x: e.x, z: e.z, kind: e.kind }, e);
         for (const o of foesOf(w, e)) { strike(w, e, o, u.dmg, u.push); if (alive(o)) set(o, 'stagger'); }
       }
       if (e.t >= u.dur) free();
@@ -179,7 +260,7 @@ function stepPlayer(w, e, i) {
       if (e.t < LEAP.wind) damp(e, 14);
       else if (e.t < LEAP.land) { const s = e.leap / (LEAP.land - LEAP.wind); e.vx = fx * s; e.vz = fz * s; } else {
         damp(e, 30);
-        if (!e.fin) { e.fin = true; emit(w, 'slam', { x: e.x, z: e.z }); hitAround(w, e, LEAP.radius, LEAP.dmg, 7); }
+        if (!e.fin) { e.fin = true; emit(w, 'slam', { x: e.x, z: e.z }, e); hitAround(w, e, LEAP.radius, LEAP.dmg, 7); if (has(e, 'quake')) for (const o of foesOf(w, e)) if (!FOES[o.kind].boss && dist(e, o) < LEAP.radius + o.r) set(o, 'stagger'); }
       }
       if (e.t >= LEAP.dur) free();
       return;
@@ -190,7 +271,7 @@ function stepPlayer(w, e, i) {
       const to = { x: e.hx, z: e.hz }, left = dist(e, to);
       if (left < (o ? 1.45 : 0.6) || e.t > HOOK.max) {
         e.done = e.t; e.vx *= 0.15; e.vz *= 0.15;
-        if (o && left < 2.4) { strike(w, e, o, HOOK.dmg, 1.5); if (alive(o)) { set(o, 'stagger'); o.vx = o.vz = 0; } }
+        if (o && left < 2.4) { strike(w, e, o, HOOK.dmg, 1.5); if (alive(o) && !FOES[o.kind].boss) { set(o, 'stagger'); o.vx = o.vz = 0; } }
         return;
       }
       e.f = dirTo(e, to); e.vx = Math.sin(e.f) * HOOK.speed; e.vz = Math.cos(e.f) * HOOK.speed;
@@ -211,7 +292,7 @@ function stepPlayer(w, e, i) {
   const m = Math.min(1, Math.hypot(i.mx, i.mz));
   const next = m > 0.08 ? 'move' : 'idle';
   if (e.st !== next) set(e, next);
-  const sp = i.run ? H.run : H.walk;
+  const sp = (i.run ? H.run : H.walk) * e.m.speed;
   steer(e, i.mx * sp, i.mz * sp, 14);
   if (m > 0.08) e.f = lerpAng(e.f, Math.atan2(i.mx, i.mz), 0.24);
 }
@@ -221,28 +302,29 @@ function tryMoves(w, e, i) {
     const m = Math.hypot(i.mx, i.mz), a = m > 0.1 ? Math.atan2(i.mx, i.mz) : e.f + Math.PI;
     e.da = angDiff(e.f, a); set(e, 'dodge');
     e.vx = Math.sin(a) * DODGE.speed; e.vz = Math.cos(a) * DODGE.speed;
-    emit(w, 'dodge', { x: e.x, z: e.z });
+    if (has(e, 'echo')) e.echo = 1.4;
+    emit(w, 'dodge', { x: e.x, z: e.z }, e);
     return true;
   }
   const H = HEROES[e.kind];
-  if (e.buf === 'ult' && e.ult >= 100) {
+  if (e.buf === 'ult' && e.ult >= 100 && !w.ents.some((o) => o.st === 'ult')) {   // две сцены разом не идут
     e.buf = null; e.ult = 0; aimAt(w, e, i); if (e.kind === 'reya' && Math.max(Math.abs(e.x), Math.abs(e.z)) > HALF - 4.5) e.f = Math.atan2(e.x, e.z);   // у стены — спиной ко двору, иначе камера окажется за оградой
     e.pf = e.f; e.vx = e.vz = 0; set(e, 'ult'); e.fin = false;
-    emit(w, 'ult', { x: e.x, z: e.z, kind: e.kind });
+    emit(w, 'ult', { x: e.x, z: e.z, kind: e.kind }, e);
     return true;
   }
   if (e.buf === 'skill' && e.cd <= 0) {
-    e.buf = null; e.cd = H.skillCd; aimAt(w, e, i); set(e, H.skill); e.dashed = e.fired = e.fin = false; e.done = 0;
+    e.buf = null; e.cd = H.skillCd * e.m.cd; aimAt(w, e, i); set(e, H.skill); e.dashed = e.fired = e.fin = false; e.done = 0;
     if (H.skill === 'leap') { const o = target(w, e, LEAP.range, 0.7); if (o) e.f = dirTo(e, o); e.leap = o ? Math.max(0.6, dist(e, o) - 0.7) : 4.5; }
     if (H.skill === 'hook') { const o = target(w, e, HOOK.range, 0.7); e.goal = o ? o.id : 0; e.hx = o ? o.x : e.x + Math.sin(e.f) * 5.5; e.hz = o ? o.z : e.z + Math.cos(e.f) * 5.5; }
-    emit(w, H.skill === 'iai' ? 'sheathe' : H.skill, { x: e.x, z: e.z });
+    emit(w, H.skill === 'iai' ? 'sheathe' : H.skill, { x: e.x, z: e.z }, e);
     return true;
   }
   return false;
 }
-function startAttack(w, e, i, n) { aimAt(w, e, i); set(e, 'attack'); e.combo = n; e.fired = false; if (!HEROES[e.kind].combo[n].shot) emit(w, 'swing', { x: e.x, z: e.z, n }); }
+function startAttack(w, e, i, n) { aimAt(w, e, i); set(e, 'attack'); e.combo = n; e.fired = false; if (!HEROES[e.kind].combo[n].shot) emit(w, 'swing', { x: e.x, z: e.z, n }, e); }
 
-const foesOf = (w, e) => w.ents.filter((o) => alive(o) && isPlayer(o) !== isPlayer(e));
+export const foesOf = (w, e) => w.ents.filter((o) => alive(o) && isPlayer(o) !== isPlayer(e));
 const hitAround = (w, e, r, dmg, push) => { for (const o of foesOf(w, e)) if (dist(e, o) < r + o.r) strike(w, e, o, dmg, push); };
 /** Ближайший враг в конусе взгляда. */
 function target(w, e, range, cone) {
@@ -252,100 +334,129 @@ function target(w, e, range, cone) {
 }
 
 // ---------------------------------------------------------------- снаряды и зоны
-function shoot(w, e, f, kind, speed, dmg, push) {
-  const x = e.x + Math.sin(f) * 0.7, z = e.z + Math.cos(f) * 0.7;
-  w.shots.push({ id: w.nextId++, owner: e.id, kind, x, z, px: x, pz: z, f, vx: Math.sin(f) * speed, vz: Math.cos(f) * speed, dmg, push, life: BOLT.life, hit: [] });
-  emit(w, 'shot', { x, z, kind, f });
+export function shoot(w, e, f, kind, speed, dmg, push, more = {}) {
+  const x = e.x + Math.sin(f) * 0.7, z = e.z + Math.cos(f) * 0.7, foe = !isPlayer(e);
+  w.shots.push({ id: w.nextId++, owner: e.id, foe, kind, x, z, px: x, pz: z, f, vx: Math.sin(f) * speed, vz: Math.cos(f) * speed, dmg, push, life: foe ? 2.6 : BOLT.life, hit: [], ...more });
+  emit(w, 'shot', { x, z, kind, f }, e);
 }
 function stepShots(w) {
+  const walls = roomOf(w.room).colliders;
   for (const s of w.shots) {
     s.px = s.x; s.pz = s.z; s.x += s.vx * STEP; s.z += s.vz * STEP; s.life -= STEP;
-    const own = w.ents.find((e) => e.id === s.owner); if (!own) { s.life = 0; continue; }
-    let stop = s.life <= 0 || Math.abs(s.x) > HALF || Math.abs(s.z) > HALF || COLLIDERS.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < c.r);
-    for (const o of foesOf(w, own)) if (!stop && dist(s, o) < o.r + 0.3) { stop = true; if (s.kind === 'bolt') strike(w, own, o, s.dmg, s.push, s); }
+    const own = w.ents.find((e) => e.id === s.owner); if (!own && !s.foe) { s.life = 0; continue; }
+    const src = own || s, wide = BLAST.radius * (own && has(own, 'cluster') ? 1.4 : 1);
+    let stop = s.life <= 0 || Math.abs(s.x) > HALF || Math.abs(s.z) > HALF || walls.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < c.r);
+    for (const o of w.ents) {
+      if (stop || !alive(o) || isPlayer(o) !== !!s.foe || dist(s, o) >= o.r + (s.r || 0.3)) continue;
+      if (s.kind === 'blast') { stop = true; continue; }
+      const res = strike(w, src, o, s.dmg, s.push, s); if (!res || res === 'evade') continue;
+      if (res === 'parry') {   // отбитый снаряд летит обратно в того, кто стрелял
+        const f = own && alive(own) ? dirTo(s, own) : s.f + Math.PI, v = Math.hypot(s.vx, s.vz) * 1.3; Object.assign(s, { foe: false, owner: o.id, f, vx: Math.sin(f) * v, vz: Math.cos(f) * v, dmg: s.dmg * 2.5, hit: [], life: 1.2, back: true }); break;
+      }
+      if (!s.pierce) stop = true;
+    }
     if (!stop) continue;
-    if (s.kind === 'blast') { emit(w, 'boom', { x: s.x, z: s.z }); for (const o of foesOf(w, own)) if (dist(s, o) < BLAST.radius + o.r) strike(w, own, o, s.dmg, s.push, s); } else emit(w, 'chip', { x: s.x, z: s.z });
+    if (s.kind === 'blast') { emit(w, 'boom', { x: s.x, z: s.z }, src); for (const o of foesOf(w, own)) if (dist(s, o) < wide + o.r) strike(w, own, o, s.dmg * (has(own, 'cluster') ? 1.3 : 1), s.push, s); } else emit(w, 'chip', { x: s.x, z: s.z }, src);
     s.life = 0;
   }
   w.shots = w.shots.filter((s) => s.life > 0);
 }
+/** Опасные места на земле: круг с задержкой, расходящееся кольцо, полоса. Блок от них не спасает — только уйти или увернуться. */
+export function zone(w, k, x, z, more) { w.zones.push({ id: w.nextId++, k, x, z, t: 0, hit: [], raw: true, ...more }); }
+function stepZones(w) {
+  for (const q of w.zones) {
+    q.t += STEP;
+    const src = w.ents.find((e) => e.id === q.owner) || q;
+    if (q.k === 'ring') { q.r = q.v * q.t; if (q.r > q.max) { q.end = true; continue; } } else if (q.t < q.at) continue; else if (!q.end) { q.end = true; if (q.k === 'blast') emit(w, 'burst', { x: q.x, z: q.z, r: q.r }); }
+    for (const o of w.ents) {
+      if (!isPlayer(o) || !alive(o) || q.show) continue;
+      const d = dist(q, o), dx = o.x - q.x, dz = o.z - q.z, along = dx * Math.sin(q.f) + dz * Math.cos(q.f), side = Math.abs(dx * Math.cos(q.f) - dz * Math.sin(q.f));
+      if (q.k === 'ring' ? Math.abs(d - q.r) < 0.5 : q.k === 'beam' ? along > -0.5 && along < q.len && side < q.w + 0.3 : d < q.r + 0.2) strike(w, src, o, q.dmg, q.push || 5, q);
+    }
+  }
+  w.zones = w.zones.filter((q) => !q.end);
+}
 function swing(w, e, a) {
-  for (const o of foesOf(w, e)) {
-    if (dist(e, o) < a.reach + o.r && Math.abs(angDiff(e.f, dirTo(e, o))) < a.arc) strike(w, e, o, a.dmg, a.push);
-  }
+  const reach = a.reach * e.m.reach;
+  for (const o of foesOf(w, e)) if (dist(e, o) < reach + o.r && Math.abs(angDiff(e.f, dirTo(e, o))) < a.arc) strike(w, e, o, a.dmg, a.push);
 }
 
-/** Попадание: один раз за замах; учитывает уворот, блок и парирование. by — снаряд или зона, если бьёт не сам боец. */
-function strike(w, src, o, dmg, push, by = src) {
-  if (by.hit.includes(o.id) || !alive(o)) return;
+/** Урон без замаха: яд, молния, шипы. */
+function wound(w, src, o, dmg) {
+  if (!alive(o)) return; dmg = Math.round(dmg); o.hp = Math.max(0, o.hp - dmg);
+  emit(w, 'hit', { x: o.x, z: o.z, a: 0, dmg, hero: isPlayer(o), soft: true }, src); if (o.hp <= 0) kill(w, src, o);
+}
+function kill(w, src, o) {
+  set(o, 'dead'); emit(w, 'die', { x: o.x, z: o.z, hero: isPlayer(o), boss: !isPlayer(o) && !!FOES[o.kind].boss }, src);
+  if (isPlayer(o)) return;
+  w.kills++;
+  if (FOES[o.kind].boss) { w.zones = []; w.shots = w.shots.filter((s) => !s.foe); for (const e of w.ents) if (!isPlayer(e) && alive(e)) { e.hp = 0; set(e, 'dead'); } }   // со смертью босса исчезает и свита
+  if (src && isPlayer(src) && alive(src)) { src.hp = Math.min(src.maxHp, src.hp + src.m.leech); if (src.st === 'iai' && has(src, 'iai2')) src.cd = 0; }
+}
+function poison(w, e) {
+  e.psn -= STEP; e.psnT = (e.psnT || 0) + STEP; if (e.psnT < 0.5) return;
+  e.psnT = 0; wound(w, w.ents.find((q) => q.id === e.psnBy) || null, e, e.psnD);
+}
+
+/** Попадание: один раз за замах; учитывает уворот, блок и парирование. by — снаряд или зона, если бьёт не сам боец. Возвращает, чем кончилось. */
+export function strike(w, src, o, dmg, push, by = src) {
+  if (by.hit.includes(o.id) || !alive(o)) return null;
   by.hit.push(o.id);
-  const a = dirTo(by, o), at = { x: (by.x + o.x) / 2, z: (by.z + o.z) / 2, a };
+  const a = dirTo(by, o), at = { x: (by.x + o.x) / 2, z: (by.z + o.z) / 2, a }, hero = isPlayer(src), own = by === src;
+  if (safe(o)) { emit(w, 'evade', at, o); return 'evade'; }
   if (isPlayer(o)) {
-    if (safe(o)) { emit(w, 'evade', at); return; }
-    if (o.st === 'block' && Math.abs(angDiff(o.f, a + Math.PI)) < 1.4) {
+    if (o.st === 'block' && !by.raw && Math.abs(angDiff(o.f, a + Math.PI)) < 1.4) {
+      const thorn = () => { if (has(o, 'thorn') && own) wound(w, o, src, 12); };
       if (o.t <= HEROES[o.kind].parry) {
-        set(src, 'stagger'); src.vx = Math.sin(a) * -4; src.vz = Math.cos(a) * -4; src.stop = o.stop = 0.09;
-        o.ult = Math.min(100, o.ult + 18); o.t = 0;
-        emit(w, 'parry', at);
-        return;
+        w.parries++; o.ult = Math.min(100, o.ult + 18 * o.m.ult); o.t = 0; o.stop = 0.09;
+        if (own) {
+          src.stop = 0.09; src.vx = Math.sin(a) * -4; src.vz = Math.cos(a) * -4;
+          if (!FOES[src.kind].boss) set(src, 'stagger'); else if ((src.poise = (src.poise || 0) + 1) >= 3) { src.poise = 0; set(src, 'stagger'); }   // босса открывают три парирования
+        }
+        emit(w, 'parry', at, o); thorn();
+        if (has(o, 'mirror')) for (const q of foesOf(w, o)) if (dist(o, q) < 3) wound(w, o, q, 25);
+        return 'parry';
       }
-      o.hp = Math.max(1, o.hp - Math.ceil(dmg * 0.2));
+      if (has(o, 'guard')) o.ult = Math.min(100, o.ult + 6); else o.hp = Math.max(1, o.hp - Math.ceil(dmg * 0.2 * o.m.take));
       o.vx += Math.sin(a) * 4; o.vz += Math.cos(a) * 4;
-      emit(w, 'block', at);
-      return;
+      emit(w, 'block', at, o); thorn();
+      return 'block';
     }
-  } else if (o.st === 'stagger') { dmg *= HEROES[src.kind].finisher; if (HEROES[src.kind].finisher > 2 && src.st === 'attack') emit(w, 'execute', at); }
-  dmg = Math.round(dmg * (0.9 + w.rng() * 0.2));
-  o.hp = Math.max(0, o.hp - dmg);
-  o.vx = Math.sin(a) * push; o.vz = Math.cos(a) * push;
-  if (by === src) src.stop = 0.045; o.stop = by === src ? 0.07 : 0.03;
-  if (isPlayer(src) && src.st !== 'ult' && (by === src || by.kind)) src.ult = Math.min(100, src.ult + dmg * 0.35);
-  emit(w, 'hit', { ...at, x: o.x, z: o.z, dmg, hero: isPlayer(o), heavy: dmg >= 25 });
-  if (o.hp <= 0) { set(o, 'dead'); if (!isPlayer(o)) w.kills++; emit(w, 'die', { x: o.x, z: o.z, hero: isPlayer(o) }); return; }
-  // уже начатый удар мечника сбивают только сильные атаки
-  const armored = !isPlayer(o) && o.st === 'strike' && dmg < 25;
-  if (o.st !== 'stagger' && !armored) set(o, 'hurt');
-}
-
-// ---------------------------------------------------------------- мечник
-function stepFoe(w, e) {
-  if (e.st === 'dead') { damp(e, 6); return; }
-  let p = null;
-  for (const h of w.ents) if (isPlayer(h) && alive(h) && (!p || dist(e, h) < dist(e, p))) p = h;
-  const d = p ? dist(e, p) : 99, a = p ? dirTo(e, p) : e.f, fx = Math.sin(e.f), fz = Math.cos(e.f);
-  switch (e.st) {
-    case 'spawn': damp(e, 10); if (e.t > 0.7) set(e, 'idle'); return;
-    case 'hurt': damp(e, 8); if (e.t > 0.34) { set(e, 'idle'); e.wait = Math.min(e.wait, 0.35); } return;
-    case 'stagger': damp(e, 7); if (e.t > 1.3) { set(e, 'idle'); e.wait = 0.5; } return;
-    case 'wind': {
-      const need = e.chain ? FOE.wind2 : FOE.wind;
-      e.f = lerpAng(e.f, a, e.t < need * 0.75 ? 0.16 : 0.02);
-      steer(e, d > 1.7 ? fx * 2 : 0, d > 1.7 ? fz * 2 : 0, 8);
-      if (e.t >= need) { set(e, 'strike'); e.vx = fx * 6.5; e.vz = fz * 6.5; emit(w, 'swing', { x: e.x, z: e.z, n: 3 }); }
-      return;
-    }
-    case 'strike':
-      damp(e, 7);
-      if (e.t < FOE.strike) for (const o of foesOf(w, e)) if (dist(e, o) < FOE.reach + o.r && Math.abs(angDiff(e.f, dirTo(e, o))) < FOE.arc) strike(w, e, o, FOE.dmg, 5);
-      if (e.st === 'strike' && e.t > FOE.strike + 0.1) {
-        if (!e.chain && w.rng() < 0.4) { set(e, 'wind'); e.chain = 1; } else { set(e, 'rest'); e.chain = 0; }
+    dmg *= o.m.take;
+  } else {
+    const F = FOES[o.kind];
+    if (hero) {
+      const m = src.m; dmg *= m.dmg; if (has(src, 'fury') && src.hp < src.maxHp / 3) dmg *= 1.4;
+      if (src.echo > 0 && src.st !== 'dodge') { dmg *= 1.6; src.echo = 0; }
+      if (F.boss || o.elite) dmg *= 1 + m.hunt;
+      if (o.st === 'stagger') {
+        const fin = HEROES[src.kind].finisher + m.fin; dmg *= F.boss ? Math.min(fin, 1.8) : fin;
+        if (HEROES[src.kind].finisher > 2 && src.st === 'attack') { emit(w, 'execute', at, src); if (has(src, 'twin')) src.cd = 0; }
       }
-      return;
-    case 'rest': damp(e, 9); if (e.t > FOE.rest) { set(e, 'idle'); e.wait = 0.5 + w.rng() * 1.3; e.side = w.rng() < 0.5 ? -1 : 1; } return;
-    default:
+      if (m.crit && rand(w) < m.crit) { dmg *= 2; at.crit = true; }
+      if (has(src, 'venom')) { o.psn = 4; o.psnD = 2 * has(src, 'venom'); o.psnBy = src.id; }
+    }
+    // ронин стоит в защите: спереди его почти не достать, пока он не ударил сам
+    if (F.guard && ['idle'].includes(o.st) && src.st !== 'ult' && by.kind !== 'blast' && Math.abs(angDiff(o.f, a + Math.PI)) < 1) { dmg *= 0.35; push *= 0.3; at.guard = true; }
   }
-  // подходит, кружит на расстоянии и ждёт очереди: одновременно бьют не больше двух
-  e.f = lerpAng(e.f, a, 0.12);
-  e.wait -= STEP;
-  const busy = w.ents.filter((o) => o.st === 'wind' || o.st === 'strike').length;
-  if (!p) { steer(e, 0, 0, 8); return; }
-  if (e.wait <= 0 && busy < 2) {
-    if (d < 2.3) { set(e, 'wind'); e.chain = 0; emit(w, 'warn', { x: e.x, z: e.z }); return; }
-    steer(e, Math.sin(a) * 4.4, Math.cos(a) * 4.4, 7);
-    return;
+  dmg = Math.round(dmg * (0.9 + rand(w) * 0.2));
+  o.hp = Math.max(0, o.hp - dmg);
+  const heft = isPlayer(o) ? 1 : FOES[o.kind].heft * (o.elite ? 0.6 : 1); if (heft > 0.2) { o.vx = Math.sin(a) * push * heft; o.vz = Math.cos(a) * push * heft; }
+  if (own) src.stop = 0.045; o.stop = own ? (heft > 0.2 ? 0.07 : 0.02) : 0.03;
+  if (hero && src.st !== 'ult' && (own || by.kind)) src.ult = Math.min(100, src.ult + dmg * 0.35 * src.m.ult);
+  emit(w, 'hit', { ...at, x: o.x, z: o.z, dmg, hero: isPlayer(o), heavy: dmg >= 25 }, src);
+  if (hero && has(src, 'spark') && ++src.hits % 4 === 0) {
+    const near = foesOf(w, src).filter((q) => q !== o && dist(q, o) < 6).sort((p, q) => dist(p, o) - dist(q, o)).slice(0, 2);
+    for (const q of near) { emit(w, 'spark', { x: o.x, z: o.z, tx: q.x, tz: q.z }, src); wound(w, src, q, 12 * has(src, 'spark')); }
   }
-  const fwd = clamp(d - 3.7, -1, 1) * 2.6, sx = Math.cos(a) * e.side * 1.3, sz = -Math.sin(a) * e.side * 1.3;
-  steer(e, Math.sin(a) * fwd + sx, Math.cos(a) * fwd + sz, 7);
+  if (o.hp <= 0) {
+    if (isPlayer(o) && has(o, 'phoenix') && !o.risen) { o.risen = true; o.hp = Math.round(o.maxHp * 0.4); set(o, 'hurt'); emit(w, 'phoenix', { x: o.x, z: o.z }, o); return 'hit'; }
+    kill(w, src, o); return 'hit';
+  }
+  // уже начатый удар сбивают только сильные атаки, тяжёлых врагов — почти ничто
+  const F = !isPlayer(o) && FOES[o.kind], armored = F && (F.boss || at.guard || (dmg < 25 && (o.st === 'strike' || ((F.heavy || o.elite) && o.st !== 'idle'))));
+  if (o.st !== 'stagger' && !armored) set(o, 'hurt');
+  return 'hit';
 }
 
 // ---------------------------------------------------------------- столкновения
@@ -354,11 +465,12 @@ function collide(w) {
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
     if (PASS.has(a.st) || PASS.has(b.st)) continue;
-    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.001, over = 1.0 - d;
+    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.001, over = a.r + b.r + 0.16 - d;
     if (over > 0) { const k = over * 0.5 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
   }
+  const walls = roomOf(w.room).colliders;
   for (const e of w.ents) {
-    for (const c of COLLIDERS) {
+    for (const c of walls) {
       const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz) || 0.001, r = c.r + e.r;
       if (d < r) { e.x = c.x + dx / d * r; e.z = c.z + dz / d * r; }
     }
