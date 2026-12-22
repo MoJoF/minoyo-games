@@ -212,7 +212,7 @@ function aimAt(w, e, i) {
 }
 
 function stepPlayer(w, e, i) {
-  e.cd = Math.max(0, e.cd - STEP); if (e.echo > 0) e.echo -= STEP; if (e.grace > 0) e.grace -= STEP;
+  e.cd = Math.max(0, e.cd - STEP); if (e.echo > 0) e.echo -= STEP; if (e.dusk > 0) e.dusk -= STEP; if (e.grace > 0) e.grace -= STEP;
   buffer(e, i);
   if (e.bufT > 0 && (e.bufT -= STEP) <= 0) e.buf = null;
   const fx = Math.sin(e.f), fz = Math.cos(e.f);
@@ -426,6 +426,7 @@ export function strike(w, src, o, dmg, push, by = src) {
         }
         emit(w, 'parry', at, o); thorn();
         if (has(o, 'tsuba')) { o.cd = 0; shoot(w, o, dirTo(o, src), 'petal', 24, 20, 4, { pierce: true, r: 1, life: 0.5 }); }
+        if (has(o, 'sunset')) o.dusk = 1.6;
         if (has(o, 'mirror')) for (const q of foesOf(w, o)) if (dist(o, q) < 3) wound(w, o, q, 25);
         return 'parry';
       }
@@ -440,6 +441,7 @@ export function strike(w, src, o, dmg, push, by = src) {
     if (hero) {
       const m = src.m; dmg *= m.dmg * (src.friend ? 0.5 : 1); if (has(src, 'fury') && src.hp < src.maxHp / 3) dmg *= 1.4;
       if (src.echo > 0 && src.st !== 'dodge') { dmg *= 1.6; src.echo = 0; }
+      if (src.dusk > 0) { dmg *= 2; src.dusk = 0; }
       if (F.boss || o.elite) dmg *= 1 + m.hunt;
       if (o.st === 'stagger') {
         const fin = HEROES[src.kind].finisher + m.fin; dmg *= F.boss ? Math.min(fin, 1.8) : fin;

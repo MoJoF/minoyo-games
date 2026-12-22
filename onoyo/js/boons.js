@@ -27,6 +27,22 @@ export const BOONS = {
 
   dawn: { hero: 'yaomi', story: true, max: 1, on: (m) => { m.dmg += 0.2; m.ult += 0.5; } },
 
+  // за дополнения и новые просьбы
+  candle: { story: true, max: 1, on: (m, e) => { BOONS.heart.on(m, e); m.ult += 0.2; } },
+  river: { story: true, max: 1, on: (m) => { m.cd *= 0.9; } },
+  veil: { story: true, max: 1, on: (m) => { m.take *= 0.92; } },
+  verdict: { story: true, max: 1, on: (m) => { m.hunt += 0.15; } },
+  shell: { story: true, max: 1, on: (m) => { m.leech += 2; } },
+  calmsteel: { story: true, max: 1, on: (m) => { m.ult += 0.15; } },
+  yarn: { story: true, max: 1, on: (m) => { m.crit += 0.1; } },
+  sunset: { hero: 'yaomi', story: true, max: 1 },
+  noonlight: { story: true, max: 1, on: (m) => { m.ult += 0.35; } },
+  flute: { story: true, max: 1, on: (m) => { m.cd *= 0.85; } },
+  tea: { story: true, max: 1, on: (m) => { m.take *= 0.9; } },
+  steam: { story: true, max: 1, on: (m, e) => BOONS.heart.on(m, e) },
+  nameless: { story: true, max: 1, on: (m) => { m.dmg += 0.12; } },
+  kite: { story: true, max: 1, on: (m) => { m.speed += 0.06; } },
+
   iai2: { hero: 'yaomi', max: 1 },
   petal: { hero: 'yaomi', max: 1 },
   edge: { hero: 'yaomi', max: 2, on: (m) => { m.fin += 0.8; } },

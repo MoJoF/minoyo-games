@@ -67,6 +67,11 @@ vec3 land(vec2 p){
   else if (m.b > 0. && uTheme == 16) {   // циновки: полосы вразбежку и тёмная кайма
     float j = floor(p.y/1.8), x = p.x + 1.8*mod(j,2.); c = vec3(.2,.19,.12)*(.8+.5*n) + vec3(.5,.46,.26)*rows(p.y,.3,px)*.25 + vec3(.16,.34,.24)*max(rows(p.y,1.8,px), rows(x,3.6,px))*1.6;
   }
+  else if (m.b > 0. && uTheme == 18) {   // сухое русло: глина в трещинах, белёсая галька
+    vec2 q = p*.8, i = floor(q), f = fract(q); float a = 9., b = 9.; for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { vec2 g = vec2(float(x),float(y)), o = vec2(h2(i+g), h2(i+g+17.))*.8+.1; float d = length(g+o-f); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    c = vec3(.3,.25,.2)*(.5 + .4*n) - vec3(.1,.085,.07)*smoothstep(.1,.02,b-a) + vec3(.5,.48,.44)*dots(p,1.1,.12) + uTrail*.4*ln(m.b-.15,px);
+  }
+  else if (m.b > 0. && uTheme == 22) c = uGrass*(.16 + .2*n) + vec3(.3,.6,.24)*smoothstep(.35,.5,abs(fract(p.y/2.2)-.5))*(.5+.6*ns(p*3.))*.9 + vec3(.6,.8,.4)*dots(p,1.3,.05);   // чайные ряды
   else if (m.b > 0.) c = vec3(.05,.11,.12) + vec3(.34,.62,.3)*rows(p.x,1.15,px)*step(.4,fract(p.y*1.3+floor(p.x/1.15)*.5)) + vec3(.22,.4,.66)*dots(p,1.5,.16) + uTrail*ln(m.b-.15,px);
   else if (uTheme == 11 || uTheme == 12) {   // снег: волны от ветра и редкие искры
     float v = p.y + sin(p.x*.4)*.5 + ns(p*.22)*3.2, r = rows(v,1.5,px)*step(.5, ns(vec2(p.x*.32, floor(v/1.5)*3.7)));
@@ -75,6 +80,16 @@ vec3 land(vec2 p){
   else if (uTheme == 13 || uTheme == 14 || uTheme == 15) {   // мостовая: плиты вразбежку
     float j = floor(p.y/1.5), x = p.x + 1.1*mod(j,2.), t = h2(vec2(floor(x/2.2), j));
     c = uGrass*(.2 + .16*t + .08*n + .55*max(rows(p.y,1.5,px), rows(x,2.2,px))*step(.3, ns(p*.8)) + .5*dots(p,1.6,.07));
+  }
+  else if (uTheme == 21 || uTheme == 24) {   // белый камень острова: крупные плиты, солнце в стыках
+    float j = floor(p.y/2.1), x = p.x + 1.5*mod(j,2.), t = h2(vec2(floor(x/3.), j)); c = uGrass*(.46 + .16*t + .1*n + .4*max(rows(p.y,2.1,px), rows(x,3.,px))*step(.36, ns(p*.7)) + .3*dots(p,2.1,.05));
+  }
+  else if (uTheme == 23) {   // соль: корка в трещинах, искры
+    vec2 q = p*.62, i = floor(q), f = fract(q); float a = 9., b = 9.; for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { vec2 g = vec2(float(x),float(y)), o = vec2(h2(i+g), h2(i+g+17.))*.8+.1; float d = length(g+o-f); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    c = uGrass*(.36 + .12*n + .1*h2(floor(p*.62)) + .5*smoothstep(.09,.02,b-a)*(1.-.5*uRush)) + vec3(1.,.96,.85)*.5*dots(p,1.7,.045);
+  }
+  else if (uTheme == 19) {   // песок сада: ровные борозды от граблей, у камней — кругами
+    c = uGrass*(.3 + .1*n + .42*rows(p.y + sin(p.x*.22)*1.4, .62, px)*(1.-.6*uRush));
   }
   else { float g = smoothstep(.42,.66,ns(p*.16+7.)*.65+n*.35); c = meadow(p, uGrass*1.25, n)*(.8+.35*g); }
   return c + uBloom*(dots(p+3.,1.9,.42*smoothstep(0.,1.4,m.a))*(1.-.5*uRush) + .1*smoothstep(.2,1.6,m.a))*step(m.r,0.);
@@ -128,7 +143,7 @@ void main(){
   float lum = dot(c,vec3(.35,.5,.15)); c = uWorld.a < 0. ? mix(c, uWorld.rgb*max(0.,1.-lum*3.2), -uWorld.a) : mix(c, uWorld.rgb*lum*(uTheme > 2 ? 2.1 : 1.6), uWorld.a*.5*(uDawn.z > 0. ? smoothstep(uDawn.z-2., uDawn.z+1., length(vW.xz-uDawn.xy)) : 1.));   // a < 0 — негатив; от зажжённого фонаря расходится цвет
   if (uDawn.z > 0. && uDawn.z < 90.) { float w = length(vW.xz-uDawn.xy)-uDawn.z; c += vec3(1.,.72,.3)*exp(-w*w*.7)*(flr ? .55 : .8); }
   if (uFog.a > 0.) c = mix(c, uFog.rgb*(.55+.9*ns(vW.xz*.22+vec2(uTime*.16,uTime*.05)+vW.y*.4)), 1.-exp(-max(0.,vD-9.)*uFog.a));
-  if (flr) c *= uTheme > 2 ? .6 : .8;   // земля — фон: тише бойцов и построек
+  if (flr) c *= uTheme > 2 ? .6 + .3*clamp(uMorn-1.,0.,1.) : .8;   // земля — фон: тише бойцов и построек
   o = vec4(pow(c, vec3(mix(.8,.6,uBoost))), clamp((vD-uDepth.x)/uDepth.y,0.,1.));
 }`;
 // Часть тела гнётся: у начала и конца (по местной оси y) вершины плавно переходят к соседним костям, подол идёт за бёдрами

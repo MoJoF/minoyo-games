@@ -44,6 +44,10 @@ export function solidOf([k, x, z, a, b, c]) {
     case 'stage': return [box(x, z, a, 5)]; case 'screen': return [beam(x, z, a, 0.6, b)]; case 'viewer': return [{ ...ring(x, z, 0.5), low: true }]; case 'poster': return [ring(x, z, 0.35)];
     case 'garland': return b ? [ring(x, z - a / 2, 0.2), ring(x, z + a / 2, 0.2)] : [ring(x - a / 2, z, 0.2), ring(x + a / 2, z, 0.2)];
     case 'keep': return [box(x, z, a, b)]; case 'roof': return [-1, 1].flatMap((i) => [ring(x + i * a / 2, z - b / 2, 0.3), ring(x + i * a / 2, z + b / 2, 0.3)]);
+    // дополнения и новые уголки
+    case 'mill': return [box(x, z, 7, 6), { ...box(x + 5, z, 1.4, 5), low: true }]; case 'villa': return [box(x, z, a, b)]; case 'palace': return [box(x, z, a, b)]; case 'tower': return [ring(x, z, a)];
+    case 'awning': return [-1, 1].flatMap((i) => [ring(x + i * a / 2, z - b / 2, 0.22), ring(x + i * a / 2, z + b / 2, 0.22)]); case 'salt': return [{ ...ring(x, z, a * 0.8), low: true }];
+    case 'parasol': case 'cairnlit': return [ring(x, z, 0.3)]; case 'tub': return [{ ...ring(x, z, 1), low: true }]; case 'blades': return [{ ...ring(x, z, 0.8), low: true }]; case 'bench': return [{ ...box(x, z, a, 0.8), low: true }];
     case 'straw': return [ring(x, z, 0.3)]; case 'goose': return [{ ...ring(x, z, 0.3), low: true }];
     default: return [];
   }
@@ -197,6 +201,30 @@ const DRAW = {
     for (const j of [-1, 1]) put('box', x, 0.04, z + j * d / 2, w, 0.12, 0.24, C.dark); for (const i of [-1, 1]) put('box', x + i * w / 2, 0.04, z, 0.24, 0.12, d, C.dark); put('cyl', x + w * 0.32, 2.7, z - d * 0.3, 0.5, 0.66, 0.5, lit ? C.glow : [0.5, 0.42, 0.34], lit ? 0.95 : 0.3);
   },
   // --- деревья
+  // --- «Сотая свеча» и остров
+  mill(put, lit, rnd, x, z) {   // мельница: дом и колесо у восточной стены
+    DRAW.house(put, lit, rnd, x, z, 7, 6); const X = x + 4.9; put('cyl', X - 0.6, 2.1, z, 0.36, 2.2, 0.36, C.wood, 0, 0, 1.57); for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; put('box', X, 2.1 + Math.cos(q) * 2.1, z + Math.sin(q) * 2.1, 1.1, 0.14, 0.62, tone(C.wood, 1.3), 0, 0, 0); put('box', X, 2.1 + Math.cos(q) * 1.05, z + Math.sin(q) * 1.05, 0.12, Math.abs(Math.cos(q)) * 2 + 0.12, Math.abs(Math.sin(q)) * 2 + 0.12, C.wood); }
+    put('box', X, 0.12, z, 1.5, 0.24, 5.4, C.stone);
+  },
+  wicks(put, lit, rnd, x, z, h) { for (let i = 0; i < 100; i++) { const [a, b, y] = wickAt(i, x, z, h); put('cyl', a, y / 2, b, 0.1, y, 0.1, C.dark); put('cyl', a, y + 0.02, b, 0.44, 0.07, 0.44, C.bronze); put('cyl', a, y + 0.25, b, 0.22, 0.42, 0.22, C.paper, 0.16); } },
+  parasol(put, lit, rnd, x, z) { put('cyl', x, 1.5, z, 0.1, 3, 0.1, C.dark); put('cone', x, 2.9, z, 3.4, 0.8, 3.4, C.red, 0.12); put('cone', x, 3.02, z, 1.5, 0.62, 1.5, C.paper, 0.2); for (let i = 0; i < 8; i++) { const q = i / 8 * TAU; put('cyl', x + Math.sin(q) * 1.62, 2.44, z + Math.cos(q) * 1.62, 0.08, 0.22, 0.08, C.paper, 0.3); } },
+  bench(put, lit, rnd, x, z, len) { put('box', x, 0.42, z, len, 0.12, 0.9, tone(C.wood, 1.5)); put('box', x, 0.5, z, len * 0.8, 0.05, 0.94, C.red, 0.08); for (const s of [-1, 1]) put('box', x + s * len * 0.4, 0.2, z, 0.14, 0.42, 0.7, C.dark); },
+  tub(put, lit, rnd, x, z) { put('cyl', x, 0.5, z, 2, 1, 2, tone(C.wood, 1.4)); put('cyl', x, 0.98, z, 1.7, 0.08, 1.7, [0.4, 0.62, 0.8], 0.35); for (const y of [0.25, 0.75]) put('cyl', x, y, z, 2.06, 0.1, 2.06, C.iron); },
+  blades(put, lit, rnd, x, z) { for (let i = 0; i < 9; i++) { const q = i * 2.4, r = 0.3 + i * 0.08; blade(put, x + Math.sin(q) * r, z + Math.cos(q) * r, 1 + rnd() * 0.4, rnd() * 6, (rnd() - 0.5) * 0.7); } },
+  cairnlit(put, lit, rnd, x, z) { DRAW.cairn(put, lit, rnd, x, z); put('cyl', x, 1.62, z, 0.14, 0.3, 0.14, C.paper, 0.2); },
+  villa(put, lit, rnd, x, z, w, d) {   // белый дом острова: плоские тени, соломенно-золотая крыша, синие ставни
+    const p = turned(put, x, z, Math.PI / 2), white = [0.9, 0.88, 0.82]; put('box', x, 0.2, z, w + 0.6, 0.4, d + 0.8, [0.72, 0.7, 0.66]); put('box', x, 1.7, z, w, 2.8, d, white); put('box', x - w * 0.16, 1.3, z + d / 2 + 0.04, 1.4, 2, 0.1, [0.2, 0.36, 0.56]); put('box', x - w * 0.16, 2.5, z + d / 2 + 0.3, 2, 0.12, 0.7, [0.96, 0.66, 0.26], 0.1);
+    for (const s of [-1, 1]) { put('box', x + w * 0.25, 1.7, z + s * (d / 2 + 0.04), 1.3, 1, 0.1, lit ? C.glow : [0.24, 0.42, 0.62], lit ? 0.8 : 0.05); for (const i of [-1, 1]) put('box', x + w * 0.25 + i * 0.95, 1.7, z + s * (d / 2 + 0.08), 0.5, 1.1, 0.08, [0.2, 0.36, 0.56]); } gable(p, d, w, 3.05, d * 0.3, [0.86, 0.62, 0.3], 0.8);
+  },
+  palace(put, lit, rnd, x, z, w, d) {   // дворец Полудня: белые ярусы, золотые кромки, солнечный круг
+    const white = [0.94, 0.9, 0.82], gold = [1, 0.74, 0.3]; put('box', x, 0.4, z, w + 2.4, 0.8, d + 2.4, [0.74, 0.7, 0.64]); for (let i = 0; i < 3; i++) { const k = 1 - i * 0.26, y = 0.8 + i * 4; put('box', x, y + 1.6, z, w * k, 3.2, d * k, white); for (let j = 0, n = 9 - i * 2; j <= n; j++) put('box', x + (j / n - 0.5) * w * k, y + 1.6, z + d * k / 2 + 0.05, 0.24, 3.2, 0.2, gold, 0.12); for (const s of [-1, 1]) put('box', x + s * w * k * 0.27, y + 1.5, z + d * k / 2 + 0.04, w * k * 0.2, 1.8, 0.1, lit ? C.glow : [0.36, 0.56, 0.76], lit ? 0.9 : 0.12); put('box', x, y + 3.4, z, w * k + 2.6, 0.36, d * k + 2.6, [0.3, 0.46, 0.62]); put('box', x, y + 3.74, z, w * k + 1.2, 0.34, d * k + 1.2, gold, 0.1); }
+    put('cyl', x, 11.4, z + d * 0.26, 3, 0.2, 3, gold, 0.7, 0, 1.57);
+  },
+  tower(put, lit, rnd, x, z, r) { for (let i = 0; i < 6; i++) put('cyl', x, 1 + i * 2, z, r * 2 * (1 - i * 0.07), 2, r * 2 * (1 - i * 0.07), i % 2 ? [0.92, 0.88, 0.8] : [0.82, 0.76, 0.68]); put('cyl', x, 12.2, z, r * 2, 0.4, r * 2, C.wood); put('cyl', x, 13.2, z, r * 1.1, 1.7, r * 1.1, lit ? C.glow : [0.5, 0.7, 0.86], lit ? 1 : 0.4); put('cone', x, 14.7, z, r * 1.9, 1.4, r * 1.9, [0.3, 0.46, 0.62]); put('box', x, 1.2, z + r * 0.95, 1, 2.2, 0.3, C.dark); },
+  awning(put, lit, rnd, x, z, w, d) {   // навес: ткань на шестах, под ней тень
+    for (const s of [-1, 1]) for (const t of [-1, 1]) put('cyl', x + s * w / 2, 1.4, z + t * d / 2, 0.13, 2.8, 0.13, C.wood); const n = 5; for (let i = 0; i < n; i++) put('box', x + ((i + 0.5) / n - 0.5) * w, 2.74 - Math.sin((i + 0.5) / n * Math.PI) * 0.3, z, w / n + 0.05, 0.07, d + 0.5, i % 2 ? [0.95, 0.9, 0.8] : [0.26, 0.46, 0.66], 0.06); put('box', x, 0.03, z, w, 0.02, d, [0.1, 0.1, 0.16]);
+  },
+  salt(put, lit, rnd, x, z, r) { put('cone', x, r * 0.55, z, r * 2, r * 1.2, r * 2, [0.95, 0.95, 0.96], 0.1); put('cone', x + r * 0.7, r * 0.3, z + r * 0.4, r * 1.1, r * 0.66, r * 1.1, [0.88, 0.9, 0.94], 0.08); },
   cherry(put, lit, rnd, x, z) { put('cyl', x, 1.2, z, 0.6, 2.4, 0.6, C.bark, 0, 0, 0.08); for (let i = 0; i < 4; i++) put('cyl', x + Math.sin(i * 1.7) * 0.7, 2.7, z + Math.cos(i * 1.7) * 0.7, 0.2, 1.8, 0.2, C.bark, 0, i * 1.7 - 1.57, 0.8); if (lit) crown(put, rnd, x, 3.9, z, 2.3, 15, [0.96, 0.56, 0.7], 0.65, 0.16); else for (let i = 0; i < 7; i++) put('cyl', x + Math.sin(i * 2.4) * 1.4, 3.5, z + Math.cos(i * 2.4) * 1.4, 0.09, 1.7, 0.09, C.bark, 0, i * 2.4 - 1.57, 0.6 + rnd() * 0.5); },
   maple(put, lit, rnd, x, z) { put('cyl', x, 1.4, z, 0.5, 2.8, 0.5, C.bark); crown(put, rnd, x, 3.8, z, 2.1, 13, lit ? [0.95, 0.34, 0.12] : [0.34, 0.2, 0.18], 0.7, lit ? 0.12 : 0); },
   willow(put, lit, rnd, x, z) { put('cyl', x, 1.7, z, 0.6, 3.4, 0.6, C.bark, 0, rnd() * 6, 0.14); const c = lit ? [0.45, 0.7, 0.25] : [0.2, 0.32, 0.26]; crown(put, rnd, x, 4.1, z, 1.7, 8, c, 0.6); for (let i = 0; i < 18; i++) { const a = i * 2.4, r = 1 + rnd() * 1.3, h = 1.6 + rnd() * 1.4; put('cyl', x + Math.cos(a) * r, 3.9 - h / 2, z + Math.sin(a) * r, 0.12, h, 0.12, tone(c, 0.8 + rnd() * 0.5)); } },
@@ -218,7 +246,20 @@ export function drawThreads(put, list, time) { for (const [a, b, c, d] of list) 
 /** Пугало: крестовина, рогожа, шляпа. Под таким же прячутся чужие. */
 export function scarecrow(put, x, z, rot = 0, wide = true) { const p = turned(put, x, z, rot); p('cyl', 0, 0.9, 0, 0.12, 1.8, 0.12, C.wood); p('box', 0, 1.35, 0, 1.6, 0.12, 0.12, C.wood); p('tap', 0, 1.05, 0, 0.8, 0.9, 0.5, C.thatch); for (const s of [-1, 1]) p('box', s * 0.62, 1.15, 0, 0.36, 0.5, 0.12, [0.45, 0.4, 0.42]); p('sph', 0, 1.78, 0, 0.36, 0.4, 0.36, C.paper); if (wide) p('cone', 0, 2.04, 0, 1, 0.34, 1, C.thatch); }
 
+/** Свечи в том порядке, в каком горят: последние четыре — у входа в зал, их видно с порога. */
+const WICKS = [0, 99, 3, 96]; for (let i = 0; i < 100; i++) { const k = i * 37 % 100; if (!WICKS.includes(k)) WICKS.push(k); }
+/** Где стоит свеча i из ста: тремя рядами вокруг зала со стороной h, с проходом посреди южной стороны. Третье число — высота подставки. */
+export function wickAt(i, x, z, h) {
+  const n = WICKS[i], row = n % 3, H = h + 0.9 + row * 0.62, D = H - 4.4, L = H * 6 + D * 2; let s = Math.floor(n / 3) / 33 * L, a, b;
+  if (s < D) [a, b] = [-4.4 - s, H]; else if ((s -= D) < H * 2) [a, b] = [-H, H - s]; else if ((s -= H * 2) < H * 2) [a, b] = [-H + s, -H]; else if ((s -= H * 2) < H * 2) [a, b] = [H, -H + s]; else [a, b] = [H - (s - H * 2), H];
+  return [x + a, z + b, 0.5 + row * 0.36 + (n * 7 % 5) * 0.05];
+}
+/** Меч, воткнутый в землю. */
+function blade(put, x, z, s, a, tilt) { put('box', x, 0.5 * s, z, 0.09, 1 * s, 0.03, [0.62, 0.66, 0.76], 0.12, a, tilt); const k = Math.sin(tilt) * s; put('cyl', x - k * Math.cos(a), 1.04 * s, z + k * Math.sin(a), 0.24, 0.05, 0.24, [0.6, 0.46, 0.2], 0.1, a, tilt); put('box', x - k * 1.25 * Math.cos(a), 1.26 * s, z + k * 1.25 * Math.sin(a), 0.07, 0.42 * s, 0.07, [0.26, 0.14, 0.16], 0, a, tilt); }
+
 const SMALL = {
+  katana(put, x, z, s, a) { blade(put, x, z, s * 1.1, a, Math.sin(a * 5) * 0.32); },
+  bush(put, x, z, s, a, P) { put('sph', x, 0.3 * s, z, 1.1 * s, 0.8 * s, 1 * s, tone(P.grass, 0.8 + (a % 1) * 0.5)); },
   tuft(put, x, z, s, a, P) { for (const i of [-1, 0, 1]) put('cone', x + i * 0.13 * s, 0.32 * s, z, 0.1, 0.72 * s, 0.1, tone(P.grass, 1.25), 0, a + i, i * 0.28); },
   stalk(put, x, z, s, a) { put('cyl', x, 0.75 * s, z, 0.05, 1.5 * s, 0.05, [0.55, 0.5, 0.3], 0, a, 0.1); put('sph', x + 0.16 * Math.cos(a), 1.6 * s, z - 0.16 * Math.sin(a), 0.16, 0.6, 0.16, [0.88, 0.84, 0.72], 0.12, a, 0.25); },
   reed(put, x, z, s, a) { for (const i of [0, 1, 2]) put('cyl', x + Math.sin(a + i * 2) * 0.2, 0.6 * s, z + Math.cos(a + i * 2) * 0.2, 0.06, 1.3 * s + i * 0.2, 0.06, [0.28, 0.44, 0.24], 0, a, 0.08 * i); put('cyl', x + Math.sin(a) * 0.2, 1.25 * s, z + Math.cos(a) * 0.2, 0.13, 0.36, 0.13, [0.42, 0.26, 0.16]); },
@@ -226,7 +267,8 @@ const SMALL = {
   flower(put, x, z, s, a, P, lit) { put('cyl', x, 0.16, z, 0.04, 0.32, 0.04, P.grass); put('sph', x, 0.36, z, 0.2 * s, 0.16 * s, 0.2 * s, lit ? P.bloom : [0.34, 0.34, 0.4], lit ? 0.3 : 0); },
   fern(put, x, z, s, a, P) { for (let i = 0; i < 4; i++) put('cone', x + Math.cos(a + i * 1.57) * 0.22, 0.2, z + Math.sin(a + i * 1.57) * 0.22, 0.16, 0.7 * s, 0.06, tone(P.grass, 1.1), 0, -a - i * 1.57, 0.9); },
 };
-const RIM = { estate: ['pine', 'dead', 'pine'], village: ['bamboo', 'maple', 'pine'], plain: ['pine', 'rock', 'maple'], garden: ['wisteria', 'pine', 'cherry'], hollow: ['crag', 'pine', 'crag'], temple: ['pine', 'cherry', 'pine'], harbor: ['pine', 'rock', 'maple'], pass: ['crag', 'crag', 'pine'], snow: ['pine', 'crag', 'pine'], theatre: ['bamboo', 'maple', 'pine'], town: ['pine', 'maple', 'pine'], castle: ['pine', 'crag', 'pine'], rooms: ['bamboo', 'cherry', 'pine'] };
+const RIM = { estate: ['pine', 'dead', 'pine'], village: ['bamboo', 'maple', 'pine'], plain: ['pine', 'rock', 'maple'], garden: ['wisteria', 'pine', 'cherry'], hollow: ['crag', 'pine', 'crag'], temple: ['pine', 'cherry', 'pine'], harbor: ['pine', 'rock', 'maple'], pass: ['crag', 'crag', 'pine'], snow: ['pine', 'crag', 'pine'], theatre: ['bamboo', 'maple', 'pine'], town: ['pine', 'maple', 'pine'], castle: ['pine', 'crag', 'pine'], rooms: ['bamboo', 'cherry', 'pine'],
+  inn: ['pine', 'dead', 'bamboo'], mill: ['willow', 'dead', 'pine'], bride: ['bamboo', 'cherry', 'pine'], cross: ['willow', 'dead', 'willow'], quay: ['pine', 'rock', 'maple'], tea: ['pine', 'bamboo', 'cherry'], salt: ['rock', 'crag', 'rock'], palace: ['cherry', 'pine', 'cherry'], cape: ['rock', 'pine', 'rock'], springs: ['pine', 'crag', 'maple'], swords: ['dead', 'rock', 'pine'] };
 
 /** Собирает место целиком. */
 export function buildPlace(put, room) {
@@ -280,6 +322,34 @@ export function drawMark(put, m, time, on) {
     }
     case 'broom': put('cyl', x, 1, z, 0.07, 1.9, 0.07, C.rope, 0.1, 0, 0.1); put('tap', x - 0.1, 0.25, z, 0.46, 0.55, 0.26, C.thatch, 0.1); put('box', x + 0.7, 0.12, z + 0.3, 0.42, 0.2, 0.34, C.paper, 0.4 + glint * 0.4, 0.4); put('sph', x + 0.7, 0.28, z + 0.3, 0.26, 0.2, 0.24, C.stone); break;
     case 'stele': put('box', x, 0.9, z, 1.1, 1.8, 0.34, tone(C.stone, 1.1)); for (let i = 0; i < 5; i++) put('box', x - 0.32 + i * 0.16, 1.05, z + 0.19, 0.06, 1 - (i % 2) * 0.2, 0.03, [0.7, 0.8, 1], 0.4 + glint * 0.4); break;
+    // --- дополнения и новые уголки
+    case 'wicks': for (let i = 0; i < on; i++) { const [a, b, y] = wickAt(i, x, z, m.h), f = 0.03 * Math.sin(time * 9 + i * 1.7); put('cone', a + f, y + 0.68, b, 0.24, 0.48 + f, 0.24, on > 4 ? [1, 0.82, 0.46] : [0.62, 0.86, 1], 1); } break;
+    case 'candle': put('cyl', x, 0.45, z, 0.5, 0.9, 0.5, C.stone); put('cyl', x, 1.05, z, 0.16, 0.34, 0.16, C.paper, 0.3); put('cone', x, 1.36, z, 0.16, 0.34 + 0.04 * Math.sin(time * 9), 0.16, C.flame, 1); break;
+    case 'veil': put('cyl', x, 0.6, z, 0.16, 1.2, 0.16, C.wood); put('box', x, 1.5, z, 0.7, 0.8, 0.7, on ? [1, 0.86, 0.6] : [0.3, 0.3, 0.38], on ? 1 : 0.1); put('box', x, 1.96, z, 0.9, 0.1, 0.9, C.dark); if (!on) put('sph', x, 2.3 + up, z, 0.14, 0.14, 0.14, C.glow, glint); break;
+    case 'sluice': { for (const s of [-1, 1]) put('box', x + s * 0.7, 0.9, z, 0.22, 1.8, 0.22, C.wood); put('box', x, 1.8, z, 1.8, 0.2, 0.3, C.wood); put('box', x, on ? 1.35 : 0.6, z, 1.2, 0.9, 0.12, tone(C.wood, 1.6)); const c = [[0.95, 0.95, 1], [1, 0.42, 0.22], [0.36, 0.7, 0.4], [0.9, 0.8, 0.6]][m.turn]; put('box', x, on ? 1.42 : 0.68, z + 0.09, 0.5, 0.42, 0.06, c, 0.4 + glint * 0.4); if (on) put('box', x, 0.08, z, 1.1, 0.1, 1.4, [0.4, 0.7, 1], 0.7); break; }
+    case 'stream': { const L = m.to; for (let k = 0; k + 3 < L.length; k += 2) { const dx = L[k + 2] - L[k], dz = L[k + 3] - L[k + 1], len = Math.hypot(dx, dz), a = Math.atan2(dx, dz), n = Math.round(len / 1.1); put('box', L[k] + dx / 2, 0.03, L[k + 1] + dz / 2, m.w, 0.05, len + 1.4, [0.08, 0.2, 0.46], 0.3, a); for (let i = 0; i < n; i++) { const q = ((i + time * 0.9) % n) / n, s = Math.sin(i * 2.4 + k) * m.w * 0.4; put('box', L[k] + dx * q + Math.cos(a) * s, 0.07, L[k + 1] + dz * q - Math.sin(a) * s, m.w * (0.12 + 0.05 * (i % 4)), 0.03, 0.14, i % 3 ? [0.3, 0.56, 0.95] : [0.66, 0.86, 1], 0.7, a); } } break; }
+    case 'ghostfire': case 'glimmer': for (let i = 0; i < 4; i++) { const q = (time * 0.4 + i / 4) % 1; put('sph', x + Math.sin(i * 2 + time) * 0.14, 0.5 + q * 0.7, z + Math.cos(i * 2 + time) * 0.14, 0.22 * (1 - q), 0.3 * (1 - q), 0.22 * (1 - q), m.look === 'glimmer' ? [0.7, 0.9, 1] : [0.5, 0.8, 1], 1); } break;
+    case 'stub': put('cyl', x, 0.2, z, 0.2, 0.32, 0.2, C.paper, 0.35); put('cyl', x, 0.05, z, 0.5, 0.06, 0.5, C.bronze); put('cone', x, 0.5 + up * 0.3, z, 0.12, 0.26, 0.12, [0.62, 0.86, 1], glint); break;
+    case 'dress': put('box', x, 0.4, z, 1.5, 0.8, 0.9, [0.36, 0.14, 0.16], 0.1); put('tap', x, 1, z, 0.9, 0.5, 0.6, [0.98, 0.95, 0.95], 0.4 + glint * 0.3); put('sph', x + 0.3, 1.3, z, 0.24, 0.2, 0.24, [1, 0.3, 0.3], 0.5); break;
+    case 'mirror': { const q = m.face[on - 1], p = turned(put, x, z, q); put('cyl', x, 0.7, z, 0.2, 1.4, 0.2, C.wood); put('cyl', x, 0.1, z, 1, 0.2, 1, C.stone); p('cyl', 0, 1.9, 0, 1.5, 0.12, 1.5, [0.8, 0.92, 1], 0.55 + glint * 0.4, 0, 0); p('box', 0, 1.9, 0, 1.7, 1.7, 0.08, [0.8, 0.6, 0.26], 0.2); p('box', 0, 1.9, 0.07, 1.4, 1.4, 0.06, [0.75, 0.9, 1], 0.7 + glint * 0.3); break; }
+    case 'lens': put('cyl', x, 1, z, 0.9, 2, 0.9, C.stone); put('sph', x, 2.5, z, 1.3, 1.3, 0.5, on ? [1, 0.9, 0.5] : [0.4, 0.6, 0.8], on ? 1 : 0.35); break;
+    case 'sunstone': put('cone', x, 1.4, z, 1.2, 2.8, 1.2, [1, 0.84, 0.44], 0.75 + glint * 0.25); put('cyl', x, 0.14, z, 2, 0.28, 2, C.stone); break;
+    case 'portrait': for (const s of [-1, 1]) put('cyl', x + s * 0.7, 1.1, z, 0.1, 2.2, 0.1, C.wood); put('box', x, 1.5, z, 1.3, 1.7, 0.08, [0.96, 0.9, 0.76], 0.25 + glint * 0.2); put('sph', x, 1.8, z + 0.05, 0.4, 0.46, 0.08, [0.9, 0.7, 0.56], 0.3); put('tap', x, 1.2, z + 0.05, 0.8, 0.8, 0.08, [0.3, 0.44, 0.66], 0.2); break;
+    case 'dial': { put('cyl', x, 0.3, z, 2.4, 0.6, 2.4, C.stone); put('cone', x, 1, z, 0.3, 1, 0.3, [1, 0.74, 0.3], 0.5); put('box', x + 0.1, 0.62, z + 0.5, 0.12, 0.02, 0.8, [0.1, 0.1, 0.16]); put('box', x - 0.5, 0.63, z - 0.2, 0.9, 0.02, 0.12, [0.06, 0.05, 0.1], 0, 0.5 + 0.2 * Math.sin(time * 0.7)); break; }
+    case 'hull': { const p = turned(put, x, z, 0.6); for (let i = 0; i < 7; i++) { if (i === 3) continue; const k = i / 6 - 0.5; p('box', k * 3.6, 0.3 + k * k * 1.1, 0, 0.56, 0.12, 1.3 - k * k * 2.4, tone(C.wood, 1.3)); } p('box', 0.05, 0.4, 0, 0.3, 0.3, 0.6, C.dark, glint * 0.3); break; }
+    case 'flute': put('cyl', x, 0.6 + up, z, 0.1, 1, 0.1, [0.86, 0.7, 0.36], 0.4 + glint * 0.4, 0.6, 1.2); put('cyl', x, 0.18, z, 0.8, 0.36, 0.8, C.stone); break;
+    case 'bowl': put('cyl', x, 0.18, z, 0.8, 0.36, 0.8, C.stone); put('cone', x, 0.52, z, 0.5, -0.36, 0.5, [0.3, 0.5, 0.62], 0.3 + glint * 0.4); put('box', x + 0.08, 0.58, z, 0.05, 0.3, 0.4, [1, 0.8, 0.36], 0.7); break;
+    case 'dusk': {   // «Закат» на подставке: вокруг клинка — вечер
+      for (const s of [-1, 1]) put('box', x + s * 0.4, 0.5, z, 0.12, 1, 0.3, C.dark); put('box', x, 0.1, z, 1.3, 0.12, 0.5, C.wood); put('box', x + 0.14, 1.06, z, 1.1, 0.11, 0.11, [0.2, 0.16, 0.4], 0.35, 0, 0.03); put('cyl', x - 0.4, 1.05, z, 0.3, 0.07, 0.3, [1, 0.5, 0.3], 0.95, 0, 1.57); put('box', x - 0.66, 1.04, z, 0.42, 0.1, 0.1, [0.95, 0.6, 0.4], 0.35);
+      for (let i = 0; i < 9; i++) { const q = (time * 0.25 + i / 9) % 1, a = i * 2.4 + time * 0.4; put('sph', x + Math.sin(a) * (0.4 + q), 0.9 + q * 1.7, z + Math.cos(a) * (0.4 + q), 0.1 * (1 - q), 0.1 * (1 - q), 0.1 * (1 - q), i % 2 ? [1, 0.5, 0.3] : [0.6, 0.5, 1], 1); } break;
+    }
+    case 'steam': for (let i = 0; i < 7; i++) { const q = (time * 0.16 + i / 7) % 1, a = i * 2.4, r = 0.5 + q * (m.h || 1.4); put('sph', x + Math.sin(a + time * 0.2) * r, 0.2 + q * 2.6, z + Math.cos(a) * r, 0.7 * q + 0.2, 0.4 * q + 0.1, 0.7 * q + 0.2, [0.72, 0.78, 0.86], 0.24 * (1 - q)); } break;
+    case 'boulder': put('sph', x, 0.6, z, 2.2, 1.7, 2, tone(C.stone, 0.9)); put('sph', x + 0.6, 0.3, z + 0.7, 0.9, 0.7, 0.9, tone(C.stone, 1.2)); for (let i = 0; i < 3; i++) put('sph', x - 0.9 + i * 0.8, 0.2, z + 0.9, 0.16, 0.16, 0.16, [0.8, 0.9, 1], glint); break;
+    case 'towel': put('box', x, 0.5, z, 0.8, 0.06, 0.5, [0.96, 0.96, 1], 0.4 + glint * 0.3, 0.4, 0.2); for (let i = 0; i < 4; i++) put('box', x + 0.6 + i * 0.42, 0.03, z + (i % 2 ? 0.2 : -0.1), 0.18, 0.04, 0.26, [0.5, 0.4, 0.34], glint * 0.4); break;
+    case 'macaque': { const c = [0.62, 0.5, 0.44], b = 0.03 * Math.sin(time * 3); put('sph', x, 0.42 + b, z, 0.7, 0.74, 0.6, c, 0.1); put('sph', x, 0.94 + b, z + 0.12, 0.42, 0.4, 0.38, c, 0.1); put('sph', x, 0.92 + b, z + 0.28, 0.26, 0.26, 0.14, [0.95, 0.5, 0.44], 0.3); put('sph', x + 0.26, 0.5, z + 0.3, 0.34, 0.3, 0.34, [0.96, 0.96, 1], 0.35); put('sph', x + 0.28, 0.66, z + 0.36, 0.18, 0.18, 0.16, [0.95, 0.56, 0.5], 0.3); break; }
+    case 'steel': { const p = turned(put, x, z, x); p('box', 0, 0.7, 0, 0.13, 1.4, 0.05, [0.76, 0.84, 1], 0.3 + glint * 0.5, 0, 0.1); p('cyl', -0.14, 1.42, 0, 0.36, 0.06, 0.36, [1, 0.76, 0.34], 0.6, 0, 0.1); p('box', -0.18, 1.72, 0, 0.1, 0.56, 0.1, [0.5, 0.12, 0.16], 0.2, 0, 0.1); if (m.tie) p('box', -0.04, 1.6, 0.06, 0.34, 0.12, 0.05, m.tie, 0.7, 0, 0.5); break; }
+    case 'scrap': put('box', x, 0.9 + up, z, 0.8, 0.8, 0.03, m.tone || [1, 0.4, 0.3], 0.5 + glint * 0.3, time * 0.5, 0.78); put('box', x, 0.9 + up, z, 0.06, 1.2, 0.05, C.rope, 0.2, time * 0.5, 0.78); break;
+    case 'cradle': { const a = 0.12 * Math.sin(time * 2), p = turned(put, x, z, 0.4); p('box', 0, 0.45, 0, 1.2, 0.5, 0.7, tone(C.wood, 1.5), 0.05, 0, a); p('sph', -0.3, 0.76, 0, 0.32, 0.3, 0.32, [0.98, 0.8, 0.7], 0.3); p('sph', 0.16, 0.72, 0, 0.8, 0.3, 0.6, [0.6, 0.8, 0.95], 0.25); break; }
     case 'grave': {
       put('box', x, 0.14, z, 0.8, 0.28, 0.8, C.stone); put('box', x, 0.62, z, 0.4, 0.8, 0.26, tone(C.stone, 1.1)); if (on) { put('cone', x, 0.5, z + 0.55, 0.26, 0.5, 0.26, [0.5, 0.85, 1], 1); put('sph', x, 1.4 + up, z, 0.2, 0.26, 0.2, [0.6, 0.9, 1], 1); }
       if (m.grave === 0) { put('sph', x + 0.5, 0.22, z + 0.3, 0.24, 0.3, 0.2, [0.9, 0.5, 0.5], 0.2); put('sph', x + 0.5, 0.45, z + 0.3, 0.2, 0.2, 0.2, C.paper, 0.2); } else if (m.grave === 1) put('box', x + 0.5, 0.3, z + 0.3, 0.26, 0.36, 0.26, C.paper, 0.2); else if (m.grave === 2) put('box', x + 0.45, 0.3, z + 0.35, 0.34, 0.12, 0.04, [0.9, 0.7, 0.3], 0.3, 0.4); else put('cyl', x + 0.5, 1.1, z, 0.07, 2.2, 0.07, C.wood, 0.1, 0, 0.12);

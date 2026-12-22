@@ -30,6 +30,7 @@ export const PLACES2 = {
       { id: 'bosun', look: 'bosun', x: 4.4, z: -10.6, f: 0.2, job: 'sit', when: (S) => S.q('crew') !== undefined && !S.f.up_bosun, talk: () => 'bosun0' },
       { id: 'cook', look: 'cook', x: -12.4, z: 1.2, f: 0.4, when: (S) => S.q('crew') !== undefined && !S.f.up_cook, talk: () => 'cook0' },
       { id: 'cabin', look: 'cabin', x: -24.2, z: 6.6, f: 0.8, job: 'sit', when: (S) => S.q('crew') !== undefined && !S.f.up_cabin, talk: () => 'cabin0' },
+      { id: 'sigure', look: 'sigure', x: 6.8, z: 23, f: 3, when: (S) => S.q('noon') !== undefined, talk: (S) => (S.q('noon') === 0 ? 'sigure0' : S.f.noon ? 'sigure5' : 'sigure1') },
       { id: 'yoshi', look: 'man', x: -6, z: 11.4, f: 0, walk: [[-6, 11.4], [-14, 8], [10, 8.4]], when: (S) => S.lit('harbor'), talk: () => 'yoshi' },
     ],
     camps: {

@@ -200,6 +200,20 @@ const LOOKS = {
   riku: folk([0.86, 0.5, 0.24], [0.36, 0.3, 0.3], [0.95, 0.9, 0.7], 'knot', { scale: 0.64, slim: 0.9 }), tami: folk([0.92, 0.62, 0.42], [0.66, 0.36, 0.3], [0.98, 0.94, 0.86], 'bun', { robe: true, wide: 1.12 }), heizo: folk([0.3, 0.3, 0.34], [0.22, 0.22, 0.26], [0.95, 0.66, 0.26], 'band', { hair: gray, skin: tan, slim: 0.94 }),
   gem: folk([0.36, 0.44, 0.4], [0.28, 0.32, 0.3], [0.86, 0.86, 0.78], 'bald', { robe: true, bent: 0.14, slim: 0.9, hair: gray }), bunta: folk([0.28, 0.26, 0.4], [0.22, 0.2, 0.3], [0.9, 0.88, 0.82], 'knot', { slim: 0.88 }), mats: folk([0.76, 0.76, 0.84], [0.56, 0.56, 0.7], [0.62, 0.26, 0.34], 'bun', { robe: true, bent: 0.12, hair: gray }),
   shizu: folk([1, 0.62, 0.7], [0.9, 0.42, 0.52], [1, 0.92, 0.7], 'tails', { robe: true, slim: 0.86, scale: 0.62 }),
+  // «Сотая свеча»
+  cho: folk([0.24, 0.36, 0.62], [0.18, 0.24, 0.4], [0.9, 0.94, 1], 'knot', { scale: 0.6, slim: 0.88, skin: [0.8, 0.8, 0.86] }), aoya: folk([0.34, 0.46, 0.66], [0.22, 0.28, 0.44], [0.86, 0.94, 1], 'long', { robe: true, slim: 0.9, hair: [0.88, 0.92, 0.98], skin: [0.94, 0.9, 0.9], shut: true }),
+  kinue: folk([0.36, 0.3, 0.34], [0.26, 0.22, 0.28], [0.84, 0.8, 0.74], 'bun', { robe: true, bent: 0.24, slim: 0.88, hair: [0.92, 0.92, 0.94] }), soske: folk([0.6, 0.56, 0.48], [0.36, 0.34, 0.32], [0.9, 0.9, 0.86], 'band', { wide: 1.2, skin: tan, hair: gray }),
+  onayo: folk([0.96, 0.94, 0.92], [0.9, 0.86, 0.86], [0.86, 0.16, 0.2], 'bun', { robe: true, bent: 0.16, slim: 0.9, hair: [0.94, 0.94, 0.96] }), toda: folk([0.16, 0.15, 0.18], [0.12, 0.11, 0.14], [0.62, 0.12, 0.14], 'long', { wide: 1.12, hair: gray, bent: 0.06 }),
+  riichi: folk([0.5, 0.66, 0.7], [0.36, 0.48, 0.54], [0.86, 0.95, 1], 'knot', { scale: 0.7, slim: 0.86, skin: [0.72, 0.84, 0.92] }), sabu: folk([0.42, 0.5, 0.56], [0.3, 0.36, 0.42], [0.8, 0.9, 0.95], 'scarf', { slim: 0.9, skin: [0.7, 0.8, 0.88], cloth: [0.5, 0.6, 0.66] }),
+  monk: folk([0.62, 0.6, 0.5], [0.44, 0.44, 0.4], [0.86, 0.9, 0.9], 'bald', { robe: true, skin: [0.74, 0.82, 0.88], hair: [0.7, 0.8, 0.86] }), widow: folk([0.56, 0.62, 0.72], [0.4, 0.46, 0.56], [0.9, 0.95, 1], 'long', { robe: true, slim: 0.88, skin: [0.78, 0.86, 0.92] }),
+  // «Остров, где не садится солнце»
+  sigure: folk([0.3, 0.46, 0.72], [0.22, 0.32, 0.54], [0.98, 0.94, 0.84], 'wide', { robe: true, slim: 0.92 }), akari: folk([1, 0.94, 0.8], [0.98, 0.84, 0.56], [0.95, 0.5, 0.24], 'long', { robe: true, slim: 0.88 }),
+  jin: folk([0.94, 0.88, 0.74], [0.5, 0.42, 0.34], [0.9, 0.64, 0.24], 'straw', { skin: tan }), kohei: folk([0.92, 0.84, 0.7], [0.46, 0.4, 0.34], [0.9, 0.64, 0.24], 'band', { skin: tan, wide: 1.1 }), maru: folk([0.94, 0.88, 0.74], [0.5, 0.42, 0.34], [0.9, 0.64, 0.24], 'knot', { skin: tan, wide: 1.24 }),
+  takuma: folk([0.86, 0.9, 0.94], [0.56, 0.6, 0.66], [0.3, 0.5, 0.72], 'wide', { skin: tan, weapon: 'hoe', hair: gray }), yui: folk([0.98, 0.7, 0.62], [0.8, 0.46, 0.42], [1, 0.95, 0.86], 'tails', { robe: true, slim: 0.92 }), seki: folk([0.4, 0.62, 0.36], [0.28, 0.46, 0.28], [0.96, 0.94, 0.8], 'bun', { robe: true, bent: 0.16, hair: gray }),
+  tome: folk([0.72, 0.44, 0.3], [0.56, 0.32, 0.24], [0.96, 0.94, 0.8], 'bun', { robe: true, bent: 0.16, hair: gray }), fumio: folk([0.44, 0.38, 0.56], [0.32, 0.28, 0.44], [0.96, 0.94, 0.9], 'bald', { bent: 0.12, hair: gray, slim: 0.92 }), sono: folk([0.76, 0.8, 0.86], [0.56, 0.6, 0.7], [0.9, 0.5, 0.3], 'bun', { robe: true, slim: 0.94 }),
+  // источники и поле мечей
+  yume: folk([0.9, 0.5, 0.4], [0.7, 0.34, 0.32], [0.98, 0.95, 0.9], 'scarf', { robe: true, wide: 1.1, cloth: [0.98, 0.98, 1] }), zenkichi: folk([0.62, 0.46, 0.3], [0.5, 0.36, 0.24], [0.8, 0.66, 0.4], 'bald', { bare: true, wide: 1.3, skin: [0.95, 0.66, 0.56] }), gensai: folk([0.4, 0.42, 0.48], [0.28, 0.3, 0.36], [0.8, 0.8, 0.86], 'long', { bent: 0.18, weapon: 'cane', hair: [0.9, 0.9, 0.94] }),
+  hei: folk([0.24, 0.34, 0.56], [0.24, 0.24, 0.3], [0.8, 0.74, 0.6], 'straw', { skin: tan }), bun: folk([0.6, 0.24, 0.2], [0.28, 0.22, 0.22], [0.8, 0.74, 0.6], 'band', { skin: tan, wide: 1.12 }),
   luna: { hero: true, trail: [0.6, 0.7, 1.2] }, aurora: { hero: true, trail: [0.95, 0.45, 1.2], from: 0.9, len: 1.75 },
   reya: { hero: true, trail: [0.15, 0.9, 1.3], from: 0.15, len: 0.95 }, yaomi: { hero: true, trail: [1.25, 0.3, 0.45] },
   swordsman: { top: [0.2, 0.27, 0.5], trim: [0.55, 0.5, 0.42], skirt: [0.3, 0.29, 0.36], skin: [0.76, 0.58, 0.46], blade: [0.9, 0.8, 0.72], trail: [1.1, 0.35, 0.2], hat: 'straw', len: 1.12 },
@@ -210,8 +224,20 @@ const LOOKS = {
   ito: { top: [0.3, 0.26, 0.44], trim: [1, 0.32, 0.55], skirt: [0.2, 0.17, 0.32], skin: [0.96, 0.8, 0.74], blade: [0.95, 0.9, 1], trail: [1.4, 0.4, 0.8], hat: 'bells', hair: [0.5, 0.12, 0.26], weapon: 'kusari', len: 0.6, slim: 0.8, robe: true },
   oni: { top: [0.78, 0.13, 0.1], trim: [0.86, 0.68, 0.28], skirt: [0.5, 0.36, 0.16], skin: [0.85, 0.17, 0.12], blade: [0.42, 0.34, 0.32], trail: [1.4, 0.4, 0.15], hat: 'oni', weapon: 'club', len: 1.3, wide: 1.34, bare: true },
   kitsune: { top: [0.93, 0.9, 0.95], trim: [0.9, 0.3, 0.2], skirt: [0.88, 0.24, 0.2], skin: [0.95, 0.8, 0.72], blade: [0.6, 0.95, 1], trail: [0.4, 0.9, 1.4], hat: 'fox', weapon: 'fan', len: 0.62, slim: 0.9 },
+  ao: { top: [0.34, 0.5, 0.74], trim: [0.86, 0.96, 1], skirt: [0.2, 0.28, 0.46], skin: [0.94, 0.92, 0.94], blade: [0.6, 0.9, 1], trail: [0.4, 0.9, 1.5], hat: 'long', hair: [0.88, 0.94, 1], weapon: 'fan', len: 0.62, slim: 0.86, robe: true },
+  kage: { top: [0.05, 0.045, 0.08], trim: [1, 0.7, 0.26], skirt: [0.045, 0.04, 0.07], skin: [0.07, 0.06, 0.1], blade: [1, 0.86, 0.5], trail: [1.5, 1, 0.4], hat: 'knot', hair: [0.05, 0.04, 0.07], len: 1.4, wide: 1.06, robe: true },
+  hagu: { top: [0.92, 0.86, 0.72], trim: [0.96, 0.7, 0.24], skirt: [0.48, 0.4, 0.32], skin: [0.8, 0.6, 0.46], blade: [1, 0.95, 0.8], trail: [1.5, 1.2, 0.5], hat: 'kabuto', weapon: 'pole', len: 1.6, wide: 1.14, pads: true, cape: [0.86, 0.5, 0.14] },
   shogun: { top: [0.14, 0.12, 0.2], trim: [0.85, 0.64, 0.22], skirt: [0.2, 0.1, 0.16], skin: [0.62, 0.56, 0.62], blade: [0.75, 0.6, 1], trail: [0.75, 0.35, 1.5], hat: 'crown', len: 1.45, wide: 1.2, pads: true, cape: [0.5, 0.05, 0.12] },
 };
+
+LOOKS.aoyaSees = { ...LOOKS.aoya, shut: false };   // хозяин двора открыл глаза
+
+// В чужих краях обычные враги другого цвета: на постоялом дворе — бумажные тени, на острове — стража в солнечном
+const SKIN = { inn: [0.62, 0.8, 1], noon: [1, 0.84, 0.5] }, skins = new Map();
+function lookOf(e) {
+  const L = LOOKS[e.kind], to = SKIN[e.skin]; if (!to) return L; const k = e.kind + e.skin; let n = skins.get(k); if (n) return n;
+  n = { ...L }; for (const p of ['top', 'trim', 'skirt', 'skin', 'blade']) n[p] = L[p].map((v, i) => lerp(v, to[i], p === 'skin' ? 0.3 : p === 'skirt' ? 0.35 : 0.55)); n.trail = to.map((v) => v * 1.3); skins.set(k, n); return n;
+}
 
 const M4 = new Float32Array(16);
 /** Тело от точки a до точки b: ось y — вдоль, w и d — толщина. */
@@ -243,7 +269,7 @@ const RIM = { yaomi: [1, 0.45, 0.5, 0.4], luna: [0.65, 0.78, 1, 0.45], aurora: [
 
 /** Рисует бойца. vis — память отрисовки (плавность поз, шаг, след клинка). */
 export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = false) {
-  const L = LOOKS[e.kind], speed = Math.hypot(e.vx, e.vz), T = target(e, speed);
+  const L = lookOf(e), speed = Math.hypot(e.vx, e.vz), T = target(e, speed);
   const show = e.show ? SHOW[e.kind] : null; let body = null;
   if (show) {   // героиню только что выбрали — номер играется с начала, потом повторяется; первая и последняя позы совпадают
     if (!(time - vis.seen < 0.25)) { vis.sp = null; vis.trail = []; vis.showT = 0; vis.spin = undefined; } vis.seen = time;
@@ -360,7 +386,7 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
 /** Шляпы, рога, шлемы и маски: по ним врагов различают издалека. */
 function headgear(batch, R, L, H, e, time, gold) {
   const straw = e.elite ? [0.95, 0.3, 0.2] : [0.72, 0.58, 0.32], eyes = (c) => { for (const s of [-1, 1]) ball(batch, R, H(s * 0.06, 0.02, 0.125), 0.05, 0.035, 0.04, c, 1); };
-  if (L.folk && L.hat !== 'wrap') { for (const s of [-1, 1]) ball(batch, R, H(s * 0.055, 0.02, 0.13), 0.042, 0.055, 0.03, [0.06, 0.04, 0.06]); if (L.robe) for (const s of [-1, 1]) ball(batch, R, H(s * 0.09, -0.045, 0.11), 0.06, 0.04, 0.04, [1, 0.5, 0.5], 0.3); }
+  if (L.folk && L.hat !== 'wrap') { for (const s of [-1, 1]) ball(batch, R, H(s * 0.055, L.shut ? 0.005 : 0.02, 0.13), L.shut ? 0.07 : 0.042, L.shut ? 0.016 : 0.055, 0.03, [0.06, 0.04, 0.06]); if (L.robe) for (const s of [-1, 1]) ball(batch, R, H(s * 0.09, -0.045, 0.11), 0.06, 0.04, 0.04, [1, 0.5, 0.5], 0.3); }
   const cap = (k = 0) => { ball(batch, R, H(0, 0.05, -0.03), 0.31, 0.31 + k, 0.31, L.hair, 0.06); ball(batch, R, H(0, -0.015, 0.045), 0.23, 0.25, 0.21, L.skin, 0.12); };
   switch (L.hat) {
     case 'bald': for (const s of [-1, 1]) ball(batch, R, H(s * 0.12, -0.01, -0.04), 0.1, 0.18, 0.2, L.hair, 0.1); bone(batch, R, 'cone', H(0, -0.12, 0.1), H(0, -0.36, 0.12), 0.18, 0.1, L.hair, 0.1); break;

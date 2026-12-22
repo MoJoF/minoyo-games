@@ -15,6 +15,10 @@ export const FOES = {
   tomoe: { boss: true, hp: 1300, heft: 0, r: 0.5, scale: 1.18, speed: 3.9, keep: 3.7, poise: 3, rage: [0.5], help: 'swordsman' },
   ito: { boss: true, hp: 1450, heft: 0, r: 0.46, scale: 1.12, speed: 5, keep: 5, poise: 3, rage: [0.5], help: 'assassin' },
   shogun: { boss: true, hp: 2300, heft: 0, r: 0.6, scale: 1.3, speed: 4, keep: 3.2, poise: 5, rage: [0.65, 0.3], help: 'ronin' },
+  // дополнения: хозяин ста свечей, тень без человека и капитан полудня
+  ao: { boss: true, hp: 1450, heft: 0, r: 0.46, scale: 1.14, speed: 4.4, keep: 5, poise: 3, rage: [0.55], help: 'assassin' },
+  kage: { boss: true, hp: 1650, heft: 0, r: 0.5, scale: 1.2, speed: 4.4, keep: 3.4, poise: 4, rage: [0.5], help: 'swordsman' },
+  hagu: { boss: true, hp: 1700, heft: 0, r: 0.55, scale: 1.2, speed: 3.6, keep: 3.7, poise: 3, rage: [0.5], help: 'archer' },
   // редкие гости: могут встретиться вместо обычной элиты
   oni: { boss: true, poise: 3, rage: [0.5], help: 'swordsman', hp: 1300, heft: 0, r: 0.85, scale: 1.7, speed: 3.1, keep: 2.6 },
   kitsune: { boss: true, poise: 3, rage: [0.5], help: 'archer', hp: 1500, heft: 0, r: 0.5, scale: 1.12, speed: 4.4, keep: 7 },
@@ -32,7 +36,7 @@ export function spawnFoe(w, kind, k = 1, elite = false, at = null) {
   const crowd = 1 + (F.boss ? 0.95 : 0.4) * (w.mode === 'story' ? 0 : heroes.length - 1), hp = Math.round(F.hp * k * crowd * (elite ? 2.6 : 1));
   const e = makeEnt(w, kind, x, z, 0, hp, { wait: 0.6 + rand(w) * 1.2, side: rand(w) < 0.5 ? -1 : 1, chain: 0 });
   if (F.r) e.r = F.r; if (elite) { e.elite = true; e.r = 0.5; }
-  if (F.boss) { e.wait = 1.2; e.act = ''; e.rage = 0; e.poise = 0; }
+  if (F.boss) { e.wait = 1.2; e.act = ''; e.rage = 0; e.poise = 0; } else if (w.room.skin) e.skin = w.room.skin;   // в чужих краях и враги выглядят иначе
   e.f = e.pf = dirTo(e, lead); set(e, 'spawn'); w.ents.push(e);
   emit(w, 'spawn', { x, z, boss: !!F.boss }); return e;
 }
@@ -256,12 +260,44 @@ export const ACTS = {
     damp(e, 10); if (on(0.05)) emit(w, 'roar', { x: e.x, z: e.z });
     for (const [n, t] of [[0, 0.4], [1, 1.2]]) if (on(t)) for (let i = 0; i < 9; i++) { const q = i * 0.698 + n * 0.35, r = i % 3 ? (n ? 8 : 6) : 3; zone(w, 'blast', ...inside(w, e.x + Math.sin(q) * r, e.z + Math.cos(q) * r), mine(e, { r: 1.8, at: 1, dmg: harm(w, e, 17) })); }
   } },
+  // --- Аоя: синие огни кругами, дорожка свечей и миг, когда гаснет всё, кроме одной
+  wisps: { dur: 2, pose: 'cast', at: 0.5, when: (d) => d > 2.5, run(w, e, on) {
+    damp(e, 8); const n = e.rage ? 11 : 9; for (const [k, t] of [0.5, 1, 1.5].entries()) if (on(t) && (k < 2 || e.rage)) for (let i = 0; i < n; i++) shoot(w, e, e.f + (i + k / 2) / n * 6.283, 'wisp', 7.5, harm(w, e, 11), 4, { r: 0.35 });
+  } },
+  trail: { dur: 1.9, pose: 'cast', at: 0.4, when: (d) => d > 3, run(w, e, on, a) {
+    if (e.t < 0.35) e.f = lerpAng(e.f, a, 0.2); damp(e, 9);
+    for (let i = 0; i < 7; i++) if (on(0.35 + i * 0.11)) for (const s of e.rage ? [-0.42, 0, 0.42] : [0]) zone(w, 'blast', ...inside(w, e.x + Math.sin(e.f + s) * (2 + i * 1.7), e.z + Math.cos(e.f + s) * (2 + i * 1.7)), mine(e, { r: 1.2, at: 0.6, dmg: harm(w, e, 14), fire: true }));
+  } },
+  snuff: { dur: 3, pose: 'cast', at: 0.4, rage: 1, when: () => true, run(w, e, on) {   // цел только круг у последней свечи
+    damp(e, 10); if (on(0.05)) emit(w, 'roar', { x: e.x, z: e.z });
+    if (on(0.3)) { const h = pickHero(w), q = rand(w) * 6.28; if (h) zone(w, 'band', ...inside(w, h.x + Math.sin(q) * 4.6, h.z + Math.cos(q) * 4.6, 3), mine(e, { r0: 2.3, r: 26, at: 1.9, dmg: harm(w, e, 24), push: 5, wick: true })); }
+  } },
+  fold: series([0.5, 0.8, 1.15, 1.6], 2.1, { when: (d) => d < 4.6, reach: 2.3, arc: 1.2, dmg: 10, last: 17, dash: 9 }),
+  // --- Полуденная тень: уходит в землю и встаёт под ногами, режет место крест-накрест
+  sink: { dur: 2.3, pose: 'smoke', at: 1.5, when: (d) => d > 2, run(w, e, on, a) {
+    e.hid = e.t > 0.25 && e.t < 1.5; if (on(0.25)) emit(w, 'smoke', { x: e.x, z: e.z });
+    if (e.hid && e.t < 1.05) steer(e, Math.sin(a) * 7.6, Math.cos(a) * 7.6, 8); else damp(e, 16);
+    for (let i = 0; i < 6; i++) if (on(0.3 + i * 0.13)) zone(w, 'blast', e.x, e.z, mine(e, { r: 0.8, at: 0.3, dmg: 0, show: true }));   // бежит пятно на земле
+    if (on(1.05)) zone(w, 'blast', e.x, e.z, mine(e, { r: 2.3, at: 0.45, dmg: harm(w, e, 19), push: 8 }));
+    if (on(1.5)) { emit(w, 'smoke', { x: e.x, z: e.z }); emit(w, 'slam', { x: e.x, z: e.z, foe: true }); if (e.rage) zone(w, 'ring', e.x, e.z, mine(e, { v: 7.5, max: 9, r: 0, dmg: harm(w, e, 12) })); }
+  } },
+  cross: { dur: 2.1, pose: 'cast', at: 0.4, when: (d) => d > 1.5, run(w, e, on) {
+    damp(e, 9); for (const [k, t] of (e.rage ? [0.35, 0.95] : [0.35]).entries()) if (on(t)) { const h = pickHero(w), f0 = rand(w) * 1.57, n = e.rage ? 3 : 4; if (h) for (let i = 0; i < n; i++) { const f = f0 + i * Math.PI / n; zone(w, 'beam', h.x - Math.sin(f) * 11, h.z - Math.cos(f) * 11, mine(e, { f, len: 22, w: 0.55, at: 0.9 + k * 0.1, dmg: harm(w, e, 15), push: 4 })); } }
+  } },
+  // --- Хагу: зеркальный щит бросает лучи, полдень расходится кругами
+  glare: { dur: 2.7, pose: 'cast', at: 0.5, when: (d) => d > 3, run(w, e, on, a) {
+    damp(e, 9); if (e.t < 2) e.f = lerpAng(e.f, a, 0.12); for (let i = 0; i < (e.rage ? 4 : 3); i++) if (on(0.3 + i * 0.48)) { const h = pickHero(w); if (h) zone(w, 'beam', e.x, e.z, mine(e, { f: dirTo(e, h), len: 18, w: 0.8, at: 0.64, dmg: harm(w, e, 17), push: 6 })); }
+  } },
+  halo: { dur: 3, pose: 'cast', at: 0.4, when: (d) => d < 8, run(w, e, on) {   // круг за кругом: шагни туда, где уже погасло
+    damp(e, 10); if (on(0.02)) { emit(w, 'roar', { x: e.x, z: e.z }); e.again = rand(w) < 0.5 ? 1 : 0; }
+    for (let i = 0; i < 3; i++) if (on(0.2 + i * 0.55)) { const k = e.again ? 2 - i : i, o = mine(e, { at: 0.95, dmg: harm(w, e, 16), push: 5 }); if (k) zone(w, 'band', e.x, e.z, { ...o, r0: k * 2.9, r: (k + 1) * 2.9 }); else zone(w, 'blast', e.x, e.z, { ...o, r: 2.9 }); }
+  } },
   // --- перелом боя: рёв, свита
   roar: { dur: 1.4, pose: 'cast', at: 0.4, never: true, when: () => false, run(w, e, on) {
     damp(e, 10); if (on(0.4)) { emit(w, 'roar', { x: e.x, z: e.z, big: true }); zone(w, 'ring', e.x, e.z, mine(e, { v: 9, max: 7, r: 0, dmg: 6, push: 12 })); helpers(w, e, FOES[e.kind].help, FOES[e.kind].help === 'ronin' ? 1 : 2); }
   } },
 };
-const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'] };
+const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'], ao: ['wisps', 'trail', 'snuff', 'fold', 'smoke'], kage: ['combo', 'sink', 'cross', 'iaido', 'crescent'], hagu: ['lunge', 'charge', 'glare', 'halo', 'rain'] };
 
 function stepBoss(w, e, F, p, d, a) {
   if (e.st !== 'act') { e.hid = e.up = false; e.cl = e.grab = 0; }

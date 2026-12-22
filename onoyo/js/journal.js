@@ -1,6 +1,6 @@
 // Дневник пути: задания, карта мира, план места и память. Всё нарисовано символами из того, что героиня уже видела.
 import { PLACES } from './places.js';
-import { QUESTS, ITEMS, PAGES, ACTS } from './tale.js';
+import { QUESTS, ITEMS, PAGES, ACTS, STUBS, SAGAS } from './tale.js';
 import { blot } from './tale3.js';
 import { BOONS } from './boons.js';
 import { roomOf } from './level.js';
@@ -39,9 +39,12 @@ function list({ ui, g, L, IW, top, rows, ux, uy }, all) {
   if (g.scroll > 0) { ui.text(X, top, g.touch ? '[ ^ ]' : '^', GOLD, 0.9); tap(top, 'Up'); } if (g.scroll < g.scrollMax) { ui.text(X, top + rows - 1, g.touch ? '[ v ]' : 'v', GOLD, 0.9); tap(top + rows - 1, 'Down'); }
 }
 function quests({ S, T }) {
-  const ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main), side = on.filter((id) => !QUESTS[id].main), done = T.mem, out = [];
+  const ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
+  const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.sagas[k], GOLD]); for (const id of mine) out.push([2, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE], [4, taskOf(S, id), INK]); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
+  if (area) saga(area);   // сначала — то, что делают здесь
   out.push([0, J.goal, PINK], [0, ['saya', 'tsuba', 'dawn'].map((k, i) => `${S.has(k) ? '[#]' : '[ ]'} ${J.parts[i]}`).join('   '), INK], [0, '', DIM]);
   for (const id of main) out.push([0, QUESTS[id].name.toUpperCase(), GOLD], [2, taskOf(S, id), INK], [0, '', DIM]);
+  for (const k of rest) saga(k);
   if (S.f.final && !main.length) out.push([0, J.finals[S.f.final], GOLD], [2, J.after, INK], [0, '', DIM]);
   if (side.length) { out.push([0, J.side, BLUE]); for (const id of side) out.push([2, QUESTS[id].name, BLUE], [4, taskOf(S, id), INK]); out.push([0, '', DIM]); }
   if (done.length) { out.push([0, J.done(done.length, ids.length), DIM]); for (const id of done) out.push([2, QUESTS[id].name, DIM]); }
@@ -52,28 +55,32 @@ function memory({ T, w }) {
   out.push([0, J.way(clock(T.time), lit(T), Object.keys(PLACES).length, T.kills), DIM], [0, '', DIM]);
   out.push([0, J.things, GOLD], [2, things.length ? things.map((k) => ITEMS[k] + (T.items[k] > 1 ? ` ×${T.items[k]}` : '')).join(', ') : J.nothing, INK], [0, '', DIM]);
   if (gifts.length) { out.push([0, J.boons, GOLD]); for (const [id, n] of gifts) out.push([2, `${BOONS[id].name}${n > 1 ? ` ×${n}` : ''}: ${BOONS[id].tale || BOONS[id].text}`, INK]); out.push([0, '', DIM]); }
-  for (const [name, all] of [[J.diary, Object.keys(PAGES).filter((p) => !ACTS.includes(p))], [J.play, ACTS]]) { const mine = all.filter((p) => T.pages.includes(p)); if (mine.length) out.push([0, J.pages(name, mine.length, all.length), GOLD]); for (const p of mine) out.push([2, PAGES[p], INK], [0, '', DIM]); }
+  for (const [name, all] of [[J.diary, Object.keys(PAGES).filter((p) => !ACTS.includes(p) && !STUBS.includes(p))], [J.play, ACTS], [J.stubs, STUBS]]) { const mine = all.filter((p) => T.pages.includes(p)); if (mine.length) out.push([0, J.pages(name, mine.length, all.length), GOLD]); for (const p of mine) out.push([2, PAGES[p], INK], [0, '', DIM]); }
   if (T.mem.length) { out.push([0, J.memory, GOLD]); for (const id of T.mem) out.push([2, T.f.final === 'keeper' ? blot(QUESTS[id].mem, 9) : QUESTS[id].mem, T.f.final === 'keeper' ? DIM : INK], [0, '', DIM]); }
   return out;
 }
 
 /** Карта мира: места клетками, дороги между ними. Где не была — вопрос. */
-function world({ ui, T, L, IW, top, rows }) {
-  const ids = Object.keys(PLACES), cols = 1 + Math.max(...ids.map((k) => PLACES[k].map[0])), lines = 1 + Math.max(...ids.map((k) => PLACES[k].map[1])), cw = Math.floor(IW / cols), ch = Math.floor(rows / lines), bw = Math.min(cw - 3, 24), bh = Math.min(ch - 1, 6);
-  const at = (id) => { const [c, r] = PLACES[id].map; return [L + c * cw + Math.floor((cw - bw) / 2), top + r * ch]; }, near = (id) => PLACES[id].exits.some((e) => T.seen[e.to]);
+function world({ ui, T, L, IW, top, rows: all }) {
+  const area = PLACES[T.place].area, ids = Object.keys(PLACES).filter((k) => PLACES[k].area === area), has = (a) => Object.keys(PLACES).filter((k) => PLACES[k].area === a), known2 = [undefined, ...Object.keys(SAGAS)].filter((a) => a === area || has(a).some((k) => T.seen[k]));   // у каждого края своя карта: видна та, где Яоми сейчас
+  let foot = known2.length > 1 ? known2.map((a) => J.area(J.areas[a || 'home'], has(a).filter((k) => T.lit[k]).length, has(a).length)) : []; const line = foot.join('   '); if (line && line.length <= IW) foot = [line];   // не влезло в строку — каждая земля своей строкой
+  foot.forEach((s, i) => ui.text(L + Math.max(0, Math.floor((IW - s.length) / 2)), top + all - foot.length + i, s, DIM)); const rows = all - (foot.length ? foot.length + 1 : 0);
+  const cols = 1 + Math.max(...ids.map((k) => PLACES[k].map[0])), lines = 1 + Math.max(...ids.map((k) => PLACES[k].map[1])), cw = Math.floor(IW / cols), ch = Math.floor(rows / lines), bw = Math.min(cw - 3, 24), bh = Math.min(ch - 1, 6);
+  const at = (id) => { const [c, r] = PLACES[id].map; return [L + c * cw + Math.floor((cw - bw) / 2), top + r * ch]; }, near = (id) => PLACES[id].exits.some((e) => T.seen[e.to] && PLACES[e.to].area === area);
   for (const id of ids) for (const e of PLACES[id].exits) {
-    if (!T.seen[id] && !T.seen[e.to]) continue; const [x, y] = at(id), [X, Y] = at(e.to), c = T.lit[id] && T.lit[e.to] ? GOLD : PATH, mx = x + Math.floor(bw / 2), my = y + Math.floor(bh / 2), Mx = X + Math.floor(bw / 2), My = Y + Math.floor(bh / 2);
+    if (PLACES[e.to].area !== area || (!T.seen[id] && !T.seen[e.to])) continue; const [x, y] = at(id), [X, Y] = at(e.to), c = T.lit[id] && T.lit[e.to] ? GOLD : PATH, mx = x + Math.floor(bw / 2), my = y + Math.floor(bh / 2), Mx = X + Math.floor(bw / 2), My = Y + Math.floor(bh / 2);
     if (my === My) { for (let i = Math.min(mx, Mx) + 1; i < Math.max(mx, Mx); i++) ui.text(i, my, '-', c); } else if (mx === Mx) { for (let j = Math.min(my, My) + 1; j < Math.max(my, My); j++) ui.text(mx, j, '|', c); }
     else { const [a, b] = my < My ? [[mx, my], [Mx, My]] : [[Mx, My], [mx, my]]; for (let j = a[1] + 1; j <= b[1]; j++) ui.text(a[0], j, '|', c); for (let i = Math.min(a[0], b[0]); i <= Math.max(a[0], b[0]); i++) ui.text(i, b[1], '-', c); }
   }
   for (const id of ids) {
     if (!T.seen[id] && !near(id)) continue; const [x, y] = at(id), known = T.seen[id], here = T.place === id, c = here ? GOLD : known ? INK : DIM, names = known ? wrap(PLACES[id].name, bw - 2) : ['?'];
     for (let i = 0; i < bh; i++) ui.text(x, y + i, i === 0 || i === bh - 1 ? '+' + (here ? '=' : '-').repeat(bw - 2) + '+' : '|' + ' '.repeat(bw - 2) + '|', T.lit[id] ? GOLD : here ? INK : [110, 80, 90], 0.96);
-    const rows2 = [...names, ...(known && bh > 4 ? [here ? J.here : T.lit[id] ? J.lit : J.dark] : [])].slice(0, bh - 2), y1 = y + 1 + Math.floor((bh - 2 - rows2.length) / 2); rows2.forEach((s, i) => ui.text(x + Math.floor((bw - s.length) / 2), y1 + i, s, i < names.length ? c : T.lit[id] ? GOLD : DIM));
+    const note = here ? J.here : T.lit[id] ? J.lit : J.dark; if (known && bh <= 4) ui.text(x + Math.floor((bw - note.length - 2) / 2), y + bh - 1, ` ${note} `, T.lit[id] || here ? GOLD : DIM, 0.96);   // тесно — подпись встаёт на рамку
+    const rows2 = [...names, ...(known && bh > 4 ? [note] : [])].slice(0, bh - 2), y1 = y + 1 + Math.floor((bh - 2 - rows2.length) / 2); rows2.forEach((s, i) => ui.text(x + Math.floor((bw - s.length) / 2), y1 + i, s, i < names.length ? c : T.lit[id] ? GOLD : DIM));
   }
 }
 
-const SIGN = { boards: ['=', PATH], roof: ['+', WOOD], store: ['#', WOOD], lodge: ['#', WOOD], crate: ['=', PATH], net: ['=', PATH], pier: ['=', WOOD], menhir: ['0', INK], cairn: ['8', PATH], drift: ['~', [190, 205, 235]], pyre: ['*', RED], stage: ['=', RED], screen: ['|', GOLD], viewer: ['u', DIM], drum: ['0', RED], poster: ['?', GOLD], wall: ['#', WOOD], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD] };
+const SIGN = { boards: ['=', PATH], roof: ['+', WOOD], store: ['#', WOOD], lodge: ['#', WOOD], crate: ['=', PATH], net: ['=', PATH], pier: ['=', WOOD], menhir: ['0', INK], cairn: ['8', PATH], drift: ['~', [190, 205, 235]], pyre: ['*', RED], stage: ['=', RED], screen: ['|', GOLD], viewer: ['u', DIM], drum: ['0', RED], poster: ['?', GOLD], wall: ['#', WOOD], house: ['#', WOOD], hall: ['#', WOOD], forge: ['#', RED], shed: ['#', WOOD], hut: ['#', WOOD], ruin: ['%', DIM], pavilion: ['#', PINK], gate: ['=', RED], torii: ['=', RED], bridge: ['=', WOOD], dock: ['=', WOOD], well: ['0', BLUE], bell: ['0', GOLD], shrine: ['0', RED], tent: ['^', PATH], tentlow: ['^', PATH], campfire: ['*', RED], stoneman: ['8', INK], tomb: ['+', INK], rock: ['0', DIM], crag: ['^', DIM], lamp: [',', GOLD], cherry: ['*', PINK], wisteria: ['*', [190, 150, 255]], maple: ['*', RED], willow: ['*', GREEN], pine: ['^', GREEN], bamboo: ['|', GREEN], lone: ['*', GREEN], twisted: ['*', DIM], dead: ['Y', DIM], hedge: ['#', GREEN], stall: ['=', GOLD], boat: ['=', WOOD], mill: ['#', WOOD], villa: ['#', INK], palace: ['#', GOLD], tower: ['0', GOLD], awning: ['=', BLUE], parasol: ['o', RED], salt: ['^', INK], tub: ['0', WATER], blades: ['+', DIM], bench: ['=', PATH] };
 /** Где уже проходили: на карте видно всё, что рядом с этими клетками. */
 function knows(T) { const trod = (T.trod[T.place] || []).map((c) => [Math.floor(c / 32) * 6 - 57, (c % 32) * 6 - 57]); return (x, z) => trod.some(([a, b]) => Math.abs(a - x) < 11 && Math.abs(b - z) < 11); }
 /** Что под ногами в точке: знак и цвет; null — просто земля. */

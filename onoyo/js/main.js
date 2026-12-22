@@ -11,11 +11,11 @@ import { createNet } from './net.js';
 import { createHost, createGuest } from './coop.js';
 import { SEAT } from './menu.js';
 import { drawFighter, airOf } from './models.js';
-import { newStory, joinStory, saveOf, readSave, leadOf, pal, seen as inSight, burns, talkOf, galeOf, MATES } from './story.js';
+import { newStory, joinStory, saveOf, readSave, leadOf, pal, seen as inSight, burns, talkOf, galeOf, rayOf, tale, MATES } from './story.js';
 import { PLACES, LAND, keepSurvey } from './places.js';
 import { order } from './forge.js';
 import { ITEMS, QUESTS, TALKS, wordOf } from './tale.js';
-import { drawMark, drawThreads, goat, scarecrow } from './scenery.js';
+import { drawMark, drawThreads, goat, scarecrow, wickAt } from './scenery.js';
 import { bookKeys } from './journal.js';
 import { BOONS } from './boons.js';
 import { cuesAt, drawShow, wideAt } from './show.js';
@@ -30,9 +30,10 @@ import { deviceOf } from './hints.js';
 import { perspective, lookAt, mat4Mul, lerp, lerpAng, clamp, norm, sub, cross, root } from './math.js';
 
 const TILT = [0.3, 1.4];   // наклон камеры в радианах: самый низкий, почти с земли, и самый высокий, почти сверху
-const CHAT = [0.42, 8.5];   // камера в разговоре: наклон и расстояние
+const NOON = 1.7;   // полдень на острове ярче утра дома: выше единицы светлеет и земля
+const CHAT = [0.42, 8.5], OVER = [0.28, 9.6], NEAR = 0.1, FAR = 0.96;   // OVER — собеседник далеко, смотрим из-за плеча; NEAR и FAR — куда, когда говорит героиня и когда он
 // Свечение снарядов: цвет, размер, сила
-const SHINE = { fire: [[1, 0.5, 0.14], 1.7, 0.85], thunder: [[0.6, 0.75, 1], 2, 0.7], dark: [[0.6, 0.3, 1], 1.8, 0.5], petal: [[1, 0.4, 0.55], 1.6, 0.4], wind: [[1, 0.8, 0.4], 1.6, 0.35], arrow: [[1, 0.55, 0.3], 0.7, 0.35], shot: [[0.6, 0.75, 1], 0.8, 0.4] };
+const SHINE = { fire: [[1, 0.5, 0.14], 1.7, 0.85], wisp: [[0.4, 0.75, 1], 1.5, 0.7], thunder: [[0.6, 0.75, 1], 2, 0.7], dark: [[0.6, 0.3, 1], 1.8, 0.5], petal: [[1, 0.4, 0.55], 1.6, 0.4], wind: [[1, 0.8, 0.4], 1.6, 0.35], arrow: [[1, 0.55, 0.3], 0.7, 0.35], shot: [[0.6, 0.75, 1], 0.8, 0.4] };
 const FOV = 0.55, DETAIL = [['big', 84, 108], ['middle', 116, 140], ['small', 140, 170], ['huge', 60, 84]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя, строк в бою, строк на крупном плане
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
@@ -127,10 +128,10 @@ function start() {
   function storyEvent(e) {
     const w = g.world, GOLD = [250, 200, 96], INK = [232, 222, 206], l = leadOf(w);
     switch (e.type) {
-      case 'place': { const P = PLACES[e.id]; g.sign = [P.name, P.sub]; g.signT = 3.4; cam.x = l.x; cam.z = l.z; g.numbers = []; parts.length = rings.length = glows.length = bolts.length = 0; g.dawn = null; for (const p of petals) { p.x = cam.x + rnd(-14, 14); p.z = cam.z + rnd(-14, 14); } break; }
+      case 'place': { const P = PLACES[e.id]; if (g.area !== P.area) { g.area = P.area; g.track = null; } g.sign = [P.name, P.sub]; g.signT = 3.4; cam.x = l.x; cam.z = l.z; g.numbers = []; parts.length = rings.length = glows.length = bolts.length = 0; g.dawn = null; for (const p of petals) { p.x = cam.x + rnd(-14, 14); p.z = cam.z + rnd(-14, 14); } break; }
       case 'save': keep(); break;
       case 'item': toast(NEWS.item(ITEMS[e.id], e.n), INK); break;
-      case 'quest': { const q = QUESTS[e.id]; if (e.what === 'new') toast(NEWS[q.main ? 'main' : 'side'](q.name), GOLD); else if (e.what === 'done') toast(NEWS.done(q.name), [150, 235, 140]); g.track = e.what === 'done' ? null : e.id; break; }
+      case 'quest': { const q = QUESTS[e.id]; if (e.what === 'new') toast(NEWS[q.saga && q.main ? 'saga' : q.main ? 'main' : 'side'](q.name), GOLD); else if (e.what === 'done') toast(NEWS.done(q.name), [150, 235, 140]); if (e.what === 'done') g.track = null; else if (e.what !== 'new' || q.saga === PLACES[w.tale.place].area) g.track = e.id; break; }   // задание из чужих краёв не заслоняет здешнее
       case 'gift': { const b = BOONS[e.id]; toast(b.hero && b.hero !== 'yaomi' ? NEWS.boonOf(b.name, HEROES[b.hero].name) : NEWS.boon(b.name), [255, 190, 90], b.tale || b.text); break; }
       case 'join': toast(NEWS.join(HEROES[e.kind].name), HEROES[e.kind].color, () => NEWS.swap[deviceOf(g, g.world.lead)]); break;
       case 'jingle': toast(NEWS.jingle, [255, 150, 190]); for (const k of [1, 2]) ring(e.x, e.z, 3 * k, [1, 0.5, 0.7], 0.5 + k * 0.2, 40); cam.shake = 0.2; break;
@@ -145,6 +146,8 @@ function start() {
       case 'swap': ring(e.x, e.z, 1.6, TINT[e.kind], 0.4, 26); burst(e.x, 0.9, e.z, 18, TINT[e.kind], 3.5, 0.5, 0.08, 1); break;
       case 'rest': toast(NEWS.rest, GOLD); burst(e.x, 3.4, e.z, 40, [1, 0.75, 0.35], 4, 1.4, 0.1, 1); break;
       case 'kindle': burst(e.x, 0.6, e.z + 0.5, 26, [0.5, 0.85, 1], 2.6, 1, 0.08, -2); glow(e.x, e.z, [0.4, 0.7, 1], 0.8); break;
+      case 'turn': burst(e.x, 1.2, e.z, 16, [1, 0.85, 0.5], 2.2, 0.6, 0.07, 2); ring(e.x, e.z, 1.4, [1, 0.8, 0.5], 0.4, 24); break;
+      case 'scorch': toast(NEWS.scorch, [255, 200, 110]); burst(e.x, 1.4, e.z, 26, [1, 0.8, 0.35], 3, 0.7, 0.09, -1); cam.shake = 0.15; break;
       case 'bell': for (const k of [1, 2, 3]) ring(e.x, e.z, 5 * k, [0.7, 0.8, 1], 0.7 + k * 0.35, 40 + k * 20); cam.shake = 0.25; break;
       case 'lit': g.dawn = [e.x, e.z, 0.5]; flash.splice(0, 4, 1, 0.75, 0.35, 0.9); burst(e.x, 3.6, e.z, 90, [1, 0.75, 0.35], 9, 1.8, 0.13, 2); glow(e.x, e.z, [1, 0.7, 0.3], 1.6); cam.shake = 0.4; toast(NEWS.lit(PLACES[e.id].name), GOLD); break;
       default:
@@ -297,23 +300,31 @@ function start() {
     const a = Math.atan2(o.rx - h.rx, o.rz - h.rz), x = (h.rx + o.rx) / 2, z = (h.rz + o.rz) / 2, c = Math.cos(CHAT[0]) * CHAT[1], y = 0.8 + Math.sin(CHAT[0]) * CHAT[1];
     let best = a + 1.25, m = 1e9; for (const k of [1.25, 0.85, 1.7, 0.5, 2.2]) for (const s of [-1, 1]) { const p = a + s * k, eye = [x + Math.sin(p) * c, y, z + Math.cos(p) * c], shut = [h, o].reduce((n, e) => n + Math.min(4, between(eye, [e.rx, 1.4, e.rz])) + Math.min(4, between(eye, [e.rx, 0.5, e.rz])), 0), v = shut * 1.5 + Math.abs(Math.atan2(Math.sin(p - cam.yaw), Math.cos(p - cam.yaw))) + Math.abs(k - 1.25) * 1.5; if (v < m) { m = v; best = p; cam.shut = shut > 0; } } return best;   // shut — совсем свободного места нет: тогда помеха перед ними прозрачна
   }
+  /** Собеседник далеко — босс на другом конце двора. Смотрим из-за плеча героини на него: сбоку от середины не видно ни одной. */
+  function overOf(h, o) {
+    const a = Math.atan2(h.rx - o.rx, h.rz - o.rz), c = Math.cos(OVER[0]) * OVER[1], y = 0.8 + Math.sin(OVER[0]) * OVER[1]; let best = a + 0.4, m = 1e9;
+    for (const k of [0.4, 0.2, 0.7, 1]) for (const s of [-1, 1]) { const p = a + s * k; let v = Math.abs(k - 0.4) * 1.5; for (const t of [NEAR, FAR]) { const x = lerp(h.rx, o.rx, t), z = lerp(h.rz, o.rz, t), e = t === FAR ? o : h; v += Math.min(4, between([x + Math.sin(p) * c, y, z + Math.cos(p) * c], [e.rx, 1.2, e.rz])); } if (v < m) { m = v; best = p; } } cam.shut = m > 1; return best;
+  }
   /** С кем говорит героиня h: житель или босс, который участвует в разговоре и стоит рядом. У предмета собеседника нет. */
   function partner(h) {
     const w = g.world, says = new Set((TALKS[w.scene] || []).map((l) => (Array.isArray(l) ? l[0] : l.who || '').toLowerCase())), near = (o, r) => Math.hypot(o.rx - h.rx, o.rz - h.rz) < r;
-    return w.folk.find((o) => (o.id === w.with || says.has(o.name.toLowerCase())) && near(o, 7)) || w.ents.find((e) => FOES[e.kind]?.boss && says.has(FOES[e.kind].name.split(',')[0].toLowerCase()) && near(e, 22));
+    return w.folk.find((o) => (o.id === w.with || says.has(o.name.toLowerCase())) && near(o, 7)) || w.ents.find((e) => FOES[e.kind]?.boss && (w.arena || e.kneel || says.has(FOES[e.kind].name.split(',')[0].toLowerCase())) && near(e, 22));   // до боя и сразу после в кадре босс, даже если о нём говорит рассказчик
   }
   function updateCamera(dt) {
-    const all = g.world.ents.filter(isPlayer), k = 1 - Math.exp(-7 * dt), up = all.filter((e) => e.hp > 0), own = up.find((e) => e.player === g.me), couch = g.mine.length > 1 || g.mode === 'title' || g.mode === 'menu' || g.mode === 'online' || g.mode === 'couch';
+    const all = g.world.ents.filter(isPlayer), up = all.filter((e) => e.hp > 0), own = up.find((e) => e.player === g.me), couch = g.mine.length > 1 || g.mode === 'title' || g.mode === 'menu' || g.mode === 'online' || g.mode === 'couch';
     // общий экран — середина всех; иначе своя героиня, а если пала — та, что ещё сражается
-    let heroes = couch ? (up.length ? up : all) : [own || up[0] || all.find((e) => e.player === g.me) || all[0]], near = 0; if (!heroes[0]) return;
+    let k = 1 - Math.exp(-7 * dt), heroes = couch ? (up.length ? up : all) : [own || up[0] || all.find((e) => e.player === g.me) || all[0]], near = 0; if (!heroes[0]) return;
     const tale = inStory(), talk = g.world.phase === 'story' && (tale ? wordOf(g.world.scene, g.world.line) : lineOf(g.world.scene, g.world.line, 'yaomi')), boss = !tale && talk && talk.who && talk.who !== 'hero' && g.world.ents.find((e) => FOES[e.kind]?.boss);
     let mate = null, gap = 1e9; if (tale && talk) for (const h of heroes) { const o = partner(h), d = o ? Math.hypot(o.rx - h.rx, o.rz - h.rz) : 1e9; if (d < gap) { gap = d; mate = o; heroes = [h]; } }   // в кадре обе: собеседник и та, кто к нему ближе
     const alone = tale && talk && !mate && g.world.scene !== 'wake';   // осматривает предмет или думает вслух: камера остаётся, где стояла, и лишь немного приближается
     if (talk) { near = alone ? 0.4 : 1; if (boss) heroes = [boss]; } cam.near = lerp(cam.near || 0, near, 1 - Math.exp(-4 * dt)); cam.face = lerp(cam.face || 0, talk && !boss && !mate && !alone ? 1 : 0, 1 - Math.exp(-3 * dt));   // говорит героиня — смотрим ей в лицо
     let far = 0; if (g.mine.length > 1) for (const a of heroes) for (const b of heroes) far = Math.max(far, Math.hypot(a.rx - b.rx, a.rz - b.rz)); cam.far = lerp(cam.far || 0, far, 1 - Math.exp(-3 * dt));
     const foe = !talk && live() && g.world.ents.find((e) => FOES[e.kind]?.boss && e.hp > 0 && !e.sleep), big = foe ? Math.min(14, Math.hypot(foe.rx - heroes[0].rx, foe.rz - heroes[0].rz)) : 0; cam.boss = lerp(cam.boss || 0, big, 1 - Math.exp(-3 * dt));   // босса держим в кадре
-    if (mate) { const h = heroes[0]; heroes = [h, mate]; if (cam.pairId !== mate.id) cam.side = sideOf(h, mate); cam.pairId = mate.id; } else if (!talk) cam.pairId = 0;
-    cam.pair = lerp(cam.pair || 0, mate ? 1 : 0, 1 - Math.exp(-3 * dt));
+    if (mate) {
+      const h = heroes[0], far = gap > 6, id = mate.id + (far ? 'f' : ''); if (cam.pairId !== id) { cam.side = far ? overOf(h, mate) : sideOf(h, mate); cam.lead = FAR; } cam.pairId = id; heroes = [h, mate];
+      if (far) { const who = (talk.who || '').toLowerCase(), name = (mate.name || FOES[mate.kind].name).split(',')[0].toLowerCase(); if (who) cam.lead = who === name ? FAR : NEAR; heroes = [{ rx: lerp(h.rx, mate.rx, cam.lead), rz: lerp(h.rz, mate.rz, cam.lead) }]; k *= 0.35; }   // камера плавно едет к той, кто говорит
+    } else if (!talk) cam.pairId = 0;
+    cam.pair = lerp(cam.pair || 0, mate ? 1 : 0, 1 - Math.exp(-3 * dt)); if (talk) cam.over = lerp(cam.over || 0, mate && gap > 6 ? 1 : 0, 1 - Math.exp(-5 * dt)); const chat = CHAT.map((v, i) => lerp(v, OVER[i], cam.over || 0));
     const x = heroes.reduce((s, e) => s + e.rx, 0) / heroes.length, z = heroes.reduce((s, e) => s + e.rz, 0) / heroes.length;
     const title = ['title', 'menu', 'online', 'couch'].includes(g.mode), base = inStory() ? 0.8 : 0.72;   // base — обычный наклон, cam.tilt — насколько его сдвинул игрок
     if (g.mode === 'select') {
@@ -338,7 +349,7 @@ function start() {
     // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
     const c = g.card || { x: 0, y: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
     const half = Math.max((pick ? 1.12 : 0.84) / (1 - c.y), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
-    const pitch = pick ? 0.08 : title ? 0.6 : lerp(clamp(base + cam.tilt, ...TILT), CHAT[0], cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist, Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), CHAT[1], cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
+    const pitch = pick ? 0.08 : title ? 0.6 : lerp(clamp(base + cam.tilt, ...TILT), chat[0], cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist, Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), chat[1], cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
     let yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw; if (cam.pair > 0.01 && !pick && !title) yaw = lerpAng(yaw, cam.side, cam.pair);
     const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.08 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
     cam.eye = [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d]; cam.at = at;
@@ -541,11 +552,13 @@ function start() {
         for (const [pt, al] of [[p.a, 0.1 * k], [p.b, k], [q.b, k], [p.a, 0.1 * k], [q.b, k], [q.a, 0.1 * k]]) { trail.set([pt[0], pt[1], pt[2], c[0], c[1], c[2], al * 0.8], tn * 7); tn++; }
       }
     }
+    let ray = null;   // солнечный луч по зеркалам
     if (inStory() && !(show && show.solo)) {   // жители и находки
       const w = g.world, l = w.phase === 'story' && wordOf(w.scene, w.line);
       for (const o of w.folk) { ids.add(o.id); if (!vis.has(o.id)) vis.set(o.id, {}); if (Math.hypot(o.rx - cam.x, o.rz - cam.z) > 34) continue; if (o.kind === 'goat') { o.gait = (o.gait || 0) + run * Math.hypot(o.vx, o.vz) * 3; goat(putLive, o.rx, o.rz, o.rf, o.gait, w.tale.q.goat === 1 || w.tale.q.goat === -1 ? 1 : 0); continue; } o.talking = !!(l && w.with === o.id && l.who === o.name); drawFighter(b, o, vis.get(o.id), o.rx, o.rz, o.rf, run, g.time, cast, false); tread(o, vis.get(o.id), 0.4); }
       for (const q of PLACES[w.tale.place].marks) if (inSight(w, q) || burns(w, q)) drawMark(putLive, q, g.time, burns(w, q));
       const P = PLACES[w.tale.place]; if (P.threads && !built.lit) drawThreads(putLive, P.threads, g.time);
+      ray = P.rays && P.rays.when(tale(w)) ? rayOf(w.tale, P).pts : null;
     }
     const tri = (p, q, r, c, k) => { if (tn < trail.length / 7 - 3) for (const z of [p, q, r]) { trail.set([z[0], z[1], z[2], c[0], c[1], c[2], k], tn * 7); tn++; } };
     if (show) {
@@ -559,11 +572,12 @@ function start() {
     };
     if (g.mode === 'select') { const e = g.world.ents.find((q) => q.player === g.pick), v = e && vis.get(e.id); if (v && v.showT !== undefined) { for (const c of cuesAt(e.kind, v.was, v.showT)) onCue(c, e, v); drawShow(e.kind, v.showT, v, [e.rx, e.rz], { tri, seg }, g.time); } }
     const links = (p, q, sag) => { const n = clamp(Math.ceil(Math.hypot(...sub(q, p)) / 0.32), 2, 60); let a0 = p; for (let i = 1; i <= n; i++) { const k = i / n, b0 = [lerp(p[0], q[0], k), lerp(p[1], q[1], k) - Math.sin(k * Math.PI) * sag, lerp(p[2], q[2], k)]; seg(a0, b0, i % 2 ? 0.07 : 0.045, i % 2 ? [1, 0.85, 0.7] : [0.75, 0.6, 0.65], 0.9); a0 = b0; } };
+    if (ray) for (let i = 1; i < ray.length; i++) { const p = [ray[i - 1][0], 1.95, ray[i - 1][1]], q = [ray[i][0], 1.95, ray[i][1]], k = 0.12 + 0.03 * Math.sin(g.time * 6 + i); seg(p, q, k, [1, 0.92, 0.6], 1); const n = Math.round(Math.hypot(q[0] - p[0], q[2] - p[2]) / 3); for (let j = 0; j < n; j++) { const s = (j + g.time * 1.4 % 1) / n; cube(lerp(p[0], q[0], s), 1.95 + 0.1 * Math.sin(j * 2 + g.time * 5), lerp(p[2], q[2], s), 0.2, [1, 1, 0.85], 1); } }
     const flares = [], flare = (x, y, z, r, c, k = 0.5) => flares.push([x, y, z, r, c, k]);   // свечение вокруг огней: место, размер, цвет, сила
     for (const s of g.world.shots) {
       const x = lerp(s.px, s.x, a), z = lerp(s.pz, s.z, a), dx = Math.sin(s.f), dz = Math.cos(s.f), big = s.kind === 'blast', hot = SHINE[s.kind] || (big ? SHINE.fire : SHINE.shot); flare(x, 1.2, z, hot[1], hot[0], hot[2]); const q = (k, y = 1.28) => [x + dx * k, y, z + dz * k];
       if (s.kind === 'arrow') { seg(q(-0.7), q(0.2), 0.05, [0.8, 0.65, 0.4], 0.7); seg(q(0.2), q(0.45), 0.1, s.back ? [0.5, 0.9, 1] : [1, 0.5, 0.3], 1); seg(q(-1.6), q(-0.7), 0.03, s.back ? [0.4, 0.8, 1] : [0.9, 0.3, 0.2], 1); }
-      else if (s.kind === 'fire') { const p = 0.3 + 0.06 * Math.sin(g.time * 30 + s.id); cube(x, 1.1, z, p, [1, 0.75, 0.35], 1); cube(x - dx * 0.25, 1.15, z - dz * 0.25, p * 0.8, [1, 0.4, 0.15], 1); cube(x - dx * 0.5, 1.2, z - dz * 0.5, p * 0.5, [0.9, 0.2, 0.15], 1); }
+      else if (s.kind === 'fire' || s.kind === 'wisp') { const p = 0.3 + 0.06 * Math.sin(g.time * 30 + s.id), C = s.kind === 'fire' ? [[1, 0.75, 0.35], [1, 0.4, 0.15], [0.9, 0.2, 0.15]] : [[0.8, 0.95, 1], [0.35, 0.7, 1], [0.25, 0.4, 0.95]]; cube(x, 1.1, z, p, C[0], 1); cube(x - dx * 0.25, 1.15, z - dz * 0.25, p * 0.8, C[1], 1); cube(x - dx * 0.5, 1.2, z - dz * 0.5, p * 0.5, C[2], 1); }
       else if (s.kind === 'thunder') { let p = q(-2.2, 1.9); for (let i = 1; i <= 7; i++) { const n = i === 7 ? q(0.5) : q(-2.2 + i * 0.38, 1.9 - i * 0.09 + rnd(-0.35, 0.35)); if (i < 7) { n[0] += rnd(-0.3, 0.3); n[2] += rnd(-0.3, 0.3); } seg(p, n, 0.13, s.back ? [0.5, 1, 1] : [0.8, 0.85, 1], 1); p = n; } cube(x, 1.28, z, 0.42 + rnd(0, 0.12), [1, 1, 0.85], 1); }
       else if (s.kind === 'dark' || s.kind === 'petal' || s.kind === 'wind') { const c = s.kind === 'dark' ? [0.72, 0.4, 1] : s.kind === 'wind' ? [1, 0.85, 0.45] : [1, 0.45, 0.55]; for (let i = -3; i < 3; i++) { const A = s.f + i * 0.36, B = A + 0.36, r = (s.r || 0.8) * 1.15; seg([x - dx * 0.5 + Math.sin(A) * r, 1.1, z - dz * 0.5 + Math.cos(A) * r], [x - dx * 0.5 + Math.sin(B) * r, 1.1, z - dz * 0.5 + Math.cos(B) * r], 0.16 - Math.abs(i + 0.5) * 0.035, c, 1); } }
       else {
@@ -580,7 +594,7 @@ function start() {
         const P = (r, i) => { const f = i / 24 * 6.283; return [q.x + Math.sin(f) * r, 0.07, q.z + Math.cos(f) * r]; }, c = [q.x, 0.07, q.z];
         if (q.show) { for (let i = 0; i < 24; i += 2) quad(P(q.r - 0.2, i), P(q.r, i), P(q.r, i + 1), P(q.r - 0.2, i + 1), 0.7); continue; }
         for (let i = 0; i < 24; i++) { tri(c, P(q.r, i), P(q.r, i + 1), danger, al); tri(c, P(q.r * k, i), P(q.r * k, i + 1), danger, 0.2); quad(P(q.r - 0.14, i), P(q.r, i), P(q.r, i + 1), P(q.r - 0.14, i + 1), 0.8); }
-      } else if (q.k === 'band') {   // пояс: середина безопасна, свет бежит от внутреннего края к внешнему
+      } else if (q.k === 'band') { if (q.wick) { seg([q.x, 0, q.z], [q.x, 1, q.z], 0.14, [0.95, 0.86, 0.66], 0.5); cube(q.x, 1.25 + 0.06 * Math.sin(g.time * 11), q.z, 0.3, [1, 0.8, 0.4], 1); flare(q.x, 1.2, q.z, 2.6, [1, 0.75, 0.4], 0.9); }   // пояс: середина безопасна, свет бежит от внутреннего края к внешнему
         const P = (r, i) => { const f = i / 40 * 6.283; return [q.x + Math.sin(f) * r, 0.07, q.z + Math.cos(f) * r]; }, R1 = lerp(q.r0, q.r, k);
         for (let i = 0; i < 40; i++) { quad(P(q.r0, i), P(q.r, i), P(q.r, i + 1), P(q.r0, i + 1), al); quad(P(q.r0, i), P(R1, i), P(R1, i + 1), P(q.r0, i + 1), 0.18); for (const r of [q.r0, q.r - 0.14]) quad(P(r, i), P(r + 0.14, i), P(r + 0.14, i + 1), P(r, i + 1), 0.8); }
       } else {
@@ -627,19 +641,21 @@ function start() {
 
     const hero = own, hs = project([hero.rx, 1, hero.rz]), fl = 0.92 + 0.08 * Math.sin(g.time * 9) * Math.sin(g.time * 5.3);
     g.view = [cam.x, cam.z, cam.yaw]; drawHud(R, g);
-    const lights = glows.slice(-2).map((q) => { const k = 3 * (1 - q.age / q.life); return [q.x, 1.6, q.z, q.c[0] * k, q.c[1] * k, q.c[2] * k]; });
+    const P0 = built.P, W0 = g.world, lights = glows.slice(-2).map((q) => { const k = 3 * (1 - q.age / q.life); return [q.x, 1.6, q.z, q.c[0] * k, q.c[1] * k, q.c[2] * k]; });
     for (const s of g.world.shots) if (s.kind === 'fire' || s.kind === 'thunder' || s.kind === 'blast') { const c = (SHINE[s.kind] || SHINE.fire)[0]; lights.push([lerp(s.px, s.x, a), 1.1, lerp(s.pz, s.z, a), c[0] * 1.6, c[1] * 1.6, c[2] * 1.6]); }
     for (const q of glows) flare(q.x, 1.2, q.z, 2.6, q.c, 0.7 * (1 - q.age / q.life)); for (const l of built.lights) if (Math.hypot(l[0] - cam.x, l[2] - cam.z) < 26) { const s = Math.hypot(l[3], l[4], l[5]); if (s > 0.5) flare(l[0], l[1], l[2], 1 + s * 0.55, [l[3] / s, l[4] / s, l[5] / s], 0.5 * fl); }
     if (g.mode === 'select') { const c = HEROES[HERO_IDS[g.pick]].color; lights.push([-1.6, 2.4, 4.4, c[0] / 420, c[1] / 420, c[2] / 420]); }
     for (const l of built.lights) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
+    const wicks = P0 && W0.tale && P0.marks.find((q) => q.look === 'wicks'); if (wicks) { const on = burns(W0, wicks), many = on > 4; for (let i = 0; i < on; i += many ? 3 : 1) { const [x, z, y] = wickAt(i, wicks.x, wicks.z, wicks.h); flare(x, y + 0.7, z, 1.1, many ? [1, 0.7, 0.35] : [0.4, 0.7, 1], 0.5); } }   // зал ста свечей
+    if (P0 && P0.candle && W0.ember > 0) { lights.push([hero.rx, 2.2, hero.rz, 9 * fl, 6.2 * fl, 3 * fl]); flare(hero.rx, 1.3, hero.rz, 2.6, [1, 0.75, 0.4], 0.5 * fl); }   // свеча в руке
     if (built.place) lights.sort((p, q) => Math.hypot(p[0] - cam.x, p[2] - cam.z) - Math.hypot(q[0] - cam.x, q[2] - cam.z));
     const near = g.mode === 'select' || !!(show && show.fine), W = g.world, P = built.P, land = built.place ? { span: built.land.span, grass: P.grass, bloom: P.bloom, trail: P.trail } : null;
     if (g.dawn && (g.dawn[2] += run * (6 + g.dawn[2] * 0.7)) > 90) g.dawn = null;   // свет расходится от фонаря всё быстрее
-    { const up = inStory() && ['keeper', 'four'].includes(W.tale.f.final) ? 1 : 0; morn = clamp(morn + Math.sign(up - morn) * dt * (W.phase === 'story' ? 0.22 : 0.9), 0, 1); if (Math.abs(up - morn) < 0.02) morn = up; }   // солнце поднимается не сразу
-    const dawn = !built.place ? null : morn > 0 && !g.dawn ? [cam.x, cam.z, built.lit || morn >= 1 ? 999 : 0] : g.dawn || [cam.x, cam.z, built.lit ? 999 : 0], fog = P && P.mist ? [P.mist[0], P.mist[1], P.mist[2], P.mist[3] * (built.lit ? 0.35 : 1)] : null;
+    { const F = inStory() && W.tale.f, A = P && P.area, up = !F || A === 'inn' ? 0 : A === 'noon' && (!F.noon || F.noon === 'keep') ? 1 : ['keeper', 'four'].includes(F.final) ? 1 : 0; morn = clamp(morn + Math.sign(up - morn) * dt * (W.phase === 'story' ? 0.22 : 0.9), 0, 1); if (Math.abs(up - morn) < 0.02) morn = up; }   // солнце поднимается не сразу
+    const dawn = !built.place ? null : morn > 0 && !g.dawn ? [cam.x, cam.z, built.lit || morn >= 1 ? 999 : 0] : g.dawn || [cam.x, cam.z, built.lit ? 999 : 0], fog = P && P.mist ? [P.mist[0], P.mist[1], P.mist[2], P.mist[3] * (built.lit ? 0.35 : P.candle && W.ember > 0 ? 0.4 : 1)] : null;
     let veil = 0; if (built.place) { if (W.phase === 'travel') veil = W.phaseT < 0.55 ? W.phaseT / 0.55 : 1 - (W.phaseT - 0.55) / 0.6; else if (W.down > 2) veil = clamp((W.down - 2) / 1.1, 0, 1); else if (W.phase === 'fight' && W.phaseT < 0.4 && W.time < 1) veil = 1 - W.phaseT / 0.4; }
     { const [x, z, yaw] = g.view, was = cam.was || g.view, v = (Math.hypot(x - was[0], z - was[1]) + Math.abs(yaw - was[2]) * 9) / Math.max(dt, 0.004), k = clamp((v - 0.7) / 2.8, 0, 1); cam.was = g.view; cam.rush = lerp(cam.rush || 0, k, 1 - Math.exp(-(k > (cam.rush || 0) ? 14 : 4) * dt)); }   // быстро ли едет камера, 0…1
-    R.render({ flares, rush: near ? 0 : cam.rush * 0.76, bright: 0.35 + g.bright * 0.85, close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: built.place ? P.ground : ['yard', 'grove', 'castle'].indexOf(built.theme), land, dawn, fog, morn: built.place ? morn : 0, stones: built.place ? null : built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs || (cam.pair > 0.4 && !cam.shut) ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: veil > 0.02 ? [0.004, 0.004, 0.012, veil * veil * 4] : show && show.flash ? show.flash : flash, time: g.time });
+    R.render({ flares, rush: near ? 0 : cam.rush * 0.76, bright: 0.35 + g.bright * 0.85, close: near ? Math.hypot(...sub(cam.eye, cam.at)) : 0, world: show ? show.world : g.mode === 'select' ? [0.45, 0.42, 0.75, 0.5] : built.T.tint, theme: built.place ? P.ground : ['yard', 'grove', 'castle'].indexOf(built.theme), land, dawn, fog, morn: built.place ? morn * (P.area === 'noon' ? NOON : 1) : 0, stones: built.place ? null : built.colliders.map((c) => [c.x, c.z, c.r]), focus: near ? cam.at : null, calm: g.mode === 'select' ? [0.2, 0.2] : show && show.freeze ? [0.3, 0.3] : null, snap: !!(show && show.snap), over: show && show.over, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs ? hs[0] * 2 - 1 : 0, hs ? 1 - hs[1] * 2 : 0, g.mode === 'select' || (show && show.cam) || !hs || (cam.pair > 0.4 && !cam.shut) ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash: veil > 0.02 ? [0.004, 0.004, 0.012, veil * veil * 4] : show && show.flash ? show.flash : flash, time: g.time });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

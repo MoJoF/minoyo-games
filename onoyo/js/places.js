@@ -4,6 +4,9 @@ import { clamp, makeRng, TAU } from './math.js';
 import { solidOf } from './scenery.js';
 import { PLACES2 } from './places2.js';
 import { PLACES3, called } from './places3.js';
+import { INN } from './inn.js';
+import { NOON } from './noon.js';
+import { WILDS } from './wilds.js';
 import { TEXT } from './text.js';
 
 /** Где место стоит на карте мира: столбец и строка. */
@@ -52,7 +55,7 @@ export const PLACES = {
       { id: 'aki', look: 'aki', x: -8.2, z: 7, f: 0.6, when: (S) => S.q('fox') !== -1, talk: () => 'oaki' },
       { id: 'fuyu', look: 'fuyu', x: -6, z: 11.4, f: 3, talk: (S) => (S.q('fox') === 0 && !S.f.well_fuyu ? (S.q('letter') === -1 ? 'ofuyuFox' : 'ofuyu') : S.has('letter') ? 'ofuyu0' : S.q('letter') === -1 ? 'ofuyu1' : 'ofuyu') },
       { id: 'kenta', look: 'man', x: -20, z: 0.6, f: 0.4, walk: [[-20, 0.6], [-12, 3.6], [2, 6]], when: (S) => S.lit('village'), talk: () => 'kenta' },
-      { id: 'kid', look: 'kid', x: 3, z: 5, f: 0, walk: [[3, 5], [-4, 4], [-5, -3], [4, -5], [6, 1]], fast: true, when: (S) => S.lit('village'), talk: () => 'kid' },
+      { id: 'kid', look: 'kid', x: 3, z: 5, f: 0, walk: [[3, 5], [-4, 4], [-5, -3], [4, -5], [6, 1]], fast: true, when: (S) => S.lit('village'), talk: (S) => (!S.f.part1 ? 'kid' : S.by('kite', 'kite0', ['kite1', 'kite2'], 'kite3')) },
     ],
     marks: [{ id: 'pageVillage', x: 23.2, z: 17.4, look: 'page', page: 'village' }],
     enter: (S) => { if (S.q('lamp') === undefined && S.q('ash') === -1) S.begin('lamp'); },
@@ -86,17 +89,17 @@ export const PLACES = {
       road: { x: 21, z: -4, foes: ['swordsman', 'swordsman'] }, east: { x: 32, z: 4, foes: ['archer', 'swordsman', 'swordsman'] }, north: { x: -12, z: -20, foes: ['assassin', 'swordsman'] },
     },
     marks: [
-      { id: 'pagePlain', x: -35.6, z: -24.4, look: 'page', page: 'plain' }, { id: 'ironPlain', x: 32, z: 24, look: 'iron', item: 'iron' }, { id: 'poppy', x: -31, z: 27, look: 'poppy', item: 'poppy' },
+      { id: 'pagePlain', x: -35.6, z: -24.4, look: 'page', page: 'plain' }, { id: 'ironPlain', x: 32, z: 24, look: 'iron', item: 'iron' }, { id: 'poppy', x: -31, z: 27, look: 'poppy', item: 'poppy' }, { id: 'scrapPlain', x: -34.4, z: -23, look: 'scrap', talk: 'scrapPlain', clue: true, tone: [1, 0.4, 0.3], when: (S) => S.q('kite') === 0 },
       { id: 'broom', x: -14, z: 1.6, look: 'broom', talk: 'oldGone', when: (S) => S.q('gatekeeper') === 2 },
     ],
   },
   swamp: {
     map: [2, 4], half: [38, 36], ground: 6, tint: [0.3, 0.82, 0.66, 0.55],
     grass: [0.22, 0.42, 0.26], bloom: [0.85, 0.9, 0.7], trail: [0.44, 0.38, 0.26], air: [0.5, 0.9, 0.55], airLit: [0.75, 1, 0.5], lantern: [12, -9], flies: true, mist: [0.05, 0.1, 0.09, 0.022],
-    exits: [{ to: 'plain', side: 'n', at: -8, w: 4 }, { to: 'harbor', side: 'w', at: -22, w: 2.4, lock: (S) => (S.f.part1 ? null : 'seaShut') }],
+    exits: [{ to: 'plain', side: 'n', at: -8, w: 4 }, { to: 'harbor', side: 'w', at: -22, w: 2.4, lock: (S) => (S.f.part1 ? null : 'seaShut') }, { to: 'springs', side: 's', at: 4, w: 2 }],
     land: {
       flood: true, isles: [[-8, -32, 8, 6], [0, 3, 9, 7], [2, -15, 6, 5], [13, -9, 6, 5], [23, 4, 7, 6], [25, -21, 9, 7], [-14, -8, 6, 6], [-28, -22, 6, 5], [-19, 9, 6, 6], [-25, 24, 9, 7], [4, 28, 8, 5], [17, 17, 6, 5], [29, 27, 6, 6]],
-      ways: [[-8, -32, -14, -8], [-8, -32, 2, -15], [2, -15, 0, 3], [2, -15, 13, -9], [13, -9, 25, -21], [13, -9, 23, 4], [0, 3, -14, -8], [0, 3, 23, 4], [-14, -8, -28, -22], [-14, -8, -19, 9], [-19, 9, -25, 24], [0, 3, 4, 28], [4, 28, -25, 24], [23, 4, 17, 17], [17, 17, 4, 28], [17, 17, 29, 27], [-28, -22, -42, -22]], wayW: 1.5,
+      ways: [[-8, -32, -14, -8], [-8, -32, 2, -15], [2, -15, 0, 3], [2, -15, 13, -9], [13, -9, 25, -21], [13, -9, 23, 4], [0, 3, -14, -8], [0, 3, 23, 4], [-14, -8, -28, -22], [-14, -8, -19, 9], [-19, 9, -25, 24], [0, 3, 4, 28], [4, 28, -25, 24], [23, 4, 17, 17], [17, 17, 4, 28], [17, 17, 29, 27], [-28, -22, -42, -22], [4, 28, 4, 40]], wayW: 1.5,
     },
     props: [
       ['campfire', 1.6, 2], ['tentlow', -2.6, -0.6], ['hut', -28, 26.6, 7, 5], ['boat', -17.6, -4.4, 0.6], ['dock', -18.4, -8.6], ['lamp', -9.4, -26.4], ['lamp', -4.6, -26.8], ['shrine', 29.6, -24.6],
@@ -123,9 +126,9 @@ export const PLACES = {
   garden: {
     map: [1, 2], half: [36, 30], ground: 7, tint: [0.7, 0.46, 1.0, 0.55],
     grass: [0.24, 0.42, 0.3], bloom: [0.78, 0.52, 1], trail: [0.58, 0.56, 0.6], air: [0.62, 0.5, 0.8], airLit: [0.86, 0.6, 1], lantern: [0, 0],
-    exits: [{ to: 'village', side: 's', at: -4, w: 4 }, { to: 'hollow', side: 'e', at: -8, w: 4 }, { to: 'pass', side: 'w', at: 15, w: 3, lock: (S) => (S.q('wind') === undefined ? 'passShut' : null) }],
+    exits: [{ to: 'village', side: 's', at: -4, w: 4 }, { to: 'hollow', side: 'e', at: -8, w: 4 }, { to: 'pass', side: 'w', at: 15, w: 3, lock: (S) => (S.q('wind') === undefined ? 'passShut' : null) }, { to: 'inn', side: 'n', at: -3, w: 3, lock: (S) => (S.q('invite') === undefined || S.q('invite') === 0 ? 'innShut' : null) }],
     land: {
-      paths: [[[-4, 32, -4, 14, 0, 0, 8, -3, 22, -7, 38, -8], 2.1], [[0, 0, -10, -8, -17, -12], 1.7], [[-4, 14, -12, 13, -24, 15, -38, 15], 1.5], [[0, 0, 12, 10, 24, 8], 1.7], [[-17, -12, -28, -22], 1.3]], round: [[0, 0, 5]],
+      paths: [[[0, 0, -3, -12, -3, -32], 1.4], [[-4, 32, -4, 14, 0, 0, 8, -3, 22, -7, 38, -8], 2.1], [[0, 0, -10, -8, -17, -12], 1.7], [[-4, 14, -12, 13, -24, 15, -38, 15], 1.5], [[0, 0, 12, 10, 24, 8], 1.7], [[-17, -12, -28, -22], 1.3]], round: [[0, 0, 5]],
       ponds: [[13, -15, 9, 6], [-22, 3, 6, 8]], rivers: [[[13, -15, 12, -8, 16, 0, 18, 18, 14, 34], 1.5]], bridges: [[9, -4, 20, -6.6, 1.9], [12, 10, 22, 8.6, 1.7]], bloom: [[-27, -21, 7], [-10, 13, 6], [6, 20, 6], [28, -20, 7]],
     },
     props: [
@@ -136,6 +139,7 @@ export const PLACES = {
     scatter: [['flower', 260], ['pad', 50]],
     folk: [
       { id: 'hoshi', look: 'hoshi', x: -16.4, z: -11, f: 0.9, talk: (S) => (S.q('bolts') === -1 ? 'hoshi3' : S.party('luna') ? (S.lit('garden') ? 'hoshi2' : S.q('bolts') === 3 ? 'hoshi0' : 'hoshi1') : S.lit('garden') ? 'hoshiWait' : 'hoshiAlone') },
+      { id: 'cho', look: 'cho', x: -5.2, z: -25, f: 0.4, when: (S) => S.q('invite') === 0, talk: () => 'cho0' },
       { id: 'kiku', look: 'kiku', x: -9.4, z: 12.2, f: -0.8, talk: (S) => S.by('flowers', 'kiku0', ['kiku1', 'kiku2'], 'kiku3') },
     ],
     camps: { patrol: { x: 25, z: 8, foes: ['ronin', 'swordsman', 'swordsman', 'archer'], once: true, done: (S) => { S.give('oil'); S.f.gardenOil = 1; } }, shadow: { x: 8, z: 22, foes: ['assassin', 'assassin'] }, north: { x: 28, z: -19, foes: ['archer', 'swordsman', 'assassin'] } },
@@ -164,8 +168,8 @@ export const PLACES = {
   temple: {
     map: [2, 1], half: [24, 31], ground: 9, tint: [0.62, 0.6, 0.9, 0.42],
     grass: [0.28, 0.34, 0.3], bloom: [1, 0.55, 0.72], trail: [0.6, 0.56, 0.6], air: [0.9, 0.5, 0.6], airLit: [1, 0.55, 0.72], lantern: [0, -23],
-    exits: [{ to: 'hollow', side: 's', at: 0, w: 4 }, { to: 'town', side: 'w', at: -9, w: 2.4, lock: (S) => (S.f.gate ? null : !S.f.part2 ? 'gateShut' : S.f.tomoe === 'alive' ? 'gateAsk' : 'gateHeavy') }],
-    land: { paths: [[[0, 33, 0, 6], 2.6], [[0, 6, 0, -24], 3], [[0, -9, -26, -9], 1.8]], round: [[0, -8, 12]], bloom: [[-18, 14, 5], [18, 14, 5]] },
+    exits: [{ to: 'hollow', side: 's', at: 0, w: 4 }, { to: 'town', side: 'w', at: -9, w: 2.4, lock: (S) => (S.f.gate ? null : !S.f.part2 ? 'gateShut' : S.f.tomoe === 'alive' ? 'gateAsk' : 'gateHeavy') }, { to: 'swords', side: 'n', at: 17, w: 2.6, lock: (S) => (S.f.tomoe ? null : 'swordsShut') }],
+    land: { paths: [[[0, 33, 0, 6], 2.6], [[0, 6, 0, -24], 3], [[0, -9, -26, -9], 1.8], [[10, -14, 17, -22, 17, -33], 1.5]], round: [[0, -8, 12]], bloom: [[-18, 14, 5], [18, 14, 5]] },
     props: [
       ['torii', 0, 27, 0], ['torii', 0, 22.6, 0], ['torii', 0, 18.2, 0], ['torii', 0, 13.8, 0], ['gate', 0, 7.4, 8.5, 0], ['wall', -13, 7.4, 17, 0], ['wall', 13, 7.4, 17, 0], ['wall', -21.6, -19.6, 14, 1], ['gate', -21.6, -9, 6.6, 1], ['wall', -21.6, 1, 12.8, 1], ['wall', 21.6, -9.6, 34, 1], ['hall', 0, -28.6, 22, 6],
       ['lamp', -5, 24.8], ['lamp', 5, 24.8], ['lamp', -5, 15.8], ['lamp', 5, 15.8], ['lamp', -13.6, 3.6], ['lamp', 13.6, 3.6], ['lamp', -13.6, -19.6], ['lamp', 13.6, -19.6], ['cherry', -18.4, -16], ['cherry', 18.4, -14], ['cherry', -16, 14], ['maple', 16, 15], ['pine', -20, 25], ['pine', 19, 26], ['rock', 18, -2, 1.4], ['rock', -18.6, -3, 1.1], ['banner', -4, 6], ['banner', 4, 6],
@@ -176,11 +180,13 @@ export const PLACES = {
     enter: (S) => { if (S.q('bells') === 2) S.end('bells', ['spirit']); if (S.q('gatekeeper') === undefined) S.begin('gatekeeper'); },
   },
 };
-Object.assign(PLACES, PLACES2, PLACES3);
+/** Всё, что живёт рядом с главным путём: два крупных дополнения и новые уголки. У каждого свои места, дела и просьбы. */
+export const EXTRA = [INN, NOON, WILDS];
+Object.assign(PLACES, PLACES2, PLACES3, ...EXTRA.map((X) => X.places));
 // Названия мест, имена жителей и подписи находок — из text.js
 for (const id in PLACES) {
   const P = PLACES[id], T = TEXT.places[id]; P.name = T.name; P.sub = T.sub;
-  for (const o of P.folk) o.name = TEXT.people[o.nick || o.id]; for (const m of P.marks) m.label = T.marks[m.id] || '';
+  for (const o of P.folk) o.name = TEXT.people[o.nick || o.id]; for (const m of P.marks) { m.label = T.marks[m.id] || ''; if (m.aims) m.face = m.aims.map((to) => { const o = P.marks.find((q) => q.id === to), [x, z] = o ? [o.x, o.z] : P.rays.ends[to]; return Math.atan2(x - m.x, z - m.z); }); }   // куда смотрит зеркало в каждом положении
 }
 export const BACK = { e: 'w', w: 'e', n: 's', s: 'n' };
 
@@ -201,6 +207,7 @@ function layers(L, x, z) {
   const shore = w;   // до берега без мостов: рядом с мостом глубоко, хоть он и близко
   for (const [x1, z1, x2, z2, h] of L.bridges || []) { const d = h - segment(x, z, x1, z1, x2, z2); w = Math.min(w, -d); }
   for (const [a, c, hx, hz] of L.fields || []) f = Math.max(f, Math.min(hx - Math.abs(x - a), hz - Math.abs(z - c)));
+  for (const [pts, h] of L.beds || []) f = Math.max(f, h - line(x, z, pts) + wob);
   for (const [a, c, r] of L.bloom || []) b = Math.max(b, r - Math.hypot(x - a, z - c) + wob * 2);
   return [p, w, f, b, shore];
 }

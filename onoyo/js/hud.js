@@ -11,7 +11,7 @@ import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock, drawList, drawCouch
 import { PLACES } from './places.js';
 import { QUESTS } from './tale.js';
 import { RICE } from './sim.js';
-import { tale, taskOf, mainOf, talkOf, pal, galeOf, covered, inGale, onFloor } from './story.js';
+import { tale, taskOf, mainOf, talkOf, pal, galeOf, covered, inGale, onFloor, shaded } from './story.js';
 import { drawBook, drawMini } from './journal.js';
 import { deviceOf, devices, button } from './hints.js';
 
@@ -75,7 +75,8 @@ export function drawHud(R, g) {
     for (const { o, dev } of close.values()) { const p = at([o.x, o.k === 'folk' ? 2.7 : o.k === 'lamp' ? 1.4 : 1.9, o.z]), s = ` ${dev === 'touch' ? '' : `[${button('use', dev)}] `}${o.label} `; if (p) ui.text(clamp(p[0] - s.length / 2, 1, W - s.length - 1), clamp(p[1], Y0 + 8, H - 6), s, INK, BACK); }
     const G = galeOf(w); if (G && (G.blow || G.warn)) for (const e of heroes) if (!e.friend && e.hp > 0 && inGale(G, e) && !covered(w, e)) { const p = at([e.rx, 2.5, e.rz]); if (p) ui.text(p[0] - 8, p[1], ` ${HUD.gale} `, g.time % 0.3 < 0.15 ? INK : [150, 200, 255], BACK); }
     for (const e of heroes) if (!e.friend && e.hp > 0 && onFloor(w, e) && w.quiet > 0) { const p = at([e.rx, 2.5, e.rz]), loud = Math.hypot(e.vx, e.vz) > HEROES[e.kind].walk * e.m.speed * 1.25; if (p) ui.text(p[0] - 8, p[1], ` ${loud ? HUD.hush : HUD.floor} `, loud ? (g.time % 0.3 < 0.15 ? INK : RED) : DIM, BACK); }
-    if (w.ember > 0) { const p = at([h.rx, 2.5, h.rz]); if (p) ui.text(p[0] - 9, p[1], HUD.ember(bar(w.ember / 13, 10)), w.ember < 4 && g.time % 0.3 < 0.15 ? INK : [255, 140, 60], BACK); }
+    if (w.ember > 0) { const p = at([h.rx, 2.5, h.rz]); if (p) ui.text(p[0] - 9, p[1], HUD[PLACES[w.tale.place].candle ? 'candle' : 'ember'](bar(w.ember / (PLACES[w.tale.place].candle || 13), 10)), w.ember < 4 && g.time % 0.3 < 0.15 ? INK : [255, 140, 60], BACK); }
+    if (PLACES[w.tale.place].heat && !S.lit(w.tale.place)) for (const e of heroes) if (!e.friend && e.hp > 0 && (e.heat || 0) > 0.12) { const p = at([e.rx, 2.5, e.rz]), cool = shaded(w, e), s = ` ${cool ? HUD.shade : HUD.heat(bar(e.heat, 8))} `; if (p) ui.text(p[0] - s.length / 2, p[1], s, cool ? [150, 200, 255] : e.heat > 0.7 && g.time % 0.3 < 0.15 ? INK : [255, 200, 90], BACK); }
     for (const e of heroes) if (e.hp <= 0 && e.lift > 0) { const p = at([e.rx, 1.4, e.rz]); if (p) ui.text(p[0] - 5, p[1], '[' + bar(e.lift / 2, 8) + ']', [150, 235, 140], BACK); }
   }
   // кто есть кто
