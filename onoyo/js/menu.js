@@ -33,7 +33,7 @@ export function menuPage(g) {
     case 'anew': return { title: X.anew.title, head: T ? [X.anew.erase, way[0], ''] : [X.anew.head, ''], rows: [...list(X.anew, [['Five', 'five'], ['Three', 'three']]).slice(0, 2), ...(g.together ? [] : list(X.story, [['Slots', 'slots']]).slice(0, 1)), back] };
     case 'fight': return { title: X.fight.title, head: [R.wins ? X.fight.wins(R.wins, clock(R.time)) : R.depth ? X.fight.depth(R.depth, LAST) : X.fight.fresh, g.best ? X.fight.best(g.best) : ''], rows: list(X.fight, [['Run', 'run'], ['Waves', 'waves'], ['Learn', 'learn']]) };
     case 'friends': return { title: X.friends.title, head: [X.friends.head, ''], rows: list(X.friends, [['CouchTale', 'couchTale'], ['OnlineTale', 'onlineTale'], ['Couch', 'couch'], ['Online', 'online']]) };
-    case 'settings': { const N = X.settings; return { title: N.title, head: g.muted ? [N.muted, ''] : [''], rows: [['sfx', '', { v: g.volume('sfx'), name: N.sfx }], ['music', '', { v: g.volume('music'), name: N.music }], ['bright', '', { v: g.bright, name: N.bright }], ['KeyG', 'size', N.size(g.detailName)], ...(g.canShake() ? [['Shake', '', N.shake(g.shake)]] : []), ...(g.canFull ? [['Full', 'full', N.full(g.full)]] : []), ...(g.pads ? [['Pads', '', N.pads(N.padKinds[g.brand])]] : []), ['KeyN', 'map', N.map(g.showMap)], ['KeyV', 'fps', N.fps(g.showFps)], ['keys', '', N.keys], back] }; }
+    case 'settings': { const N = X.settings; return { title: N.title, head: g.muted ? [N.muted, ''] : [''], rows: [['sfx', '', { v: g.volume('sfx'), name: N.sfx }], ['music', '', { v: g.volume('music'), name: N.music }], ['bright', '', { v: g.bright, name: N.bright }], ['KeyG', 'size', N.size(g.detailName)], ...(g.canShake() ? [['Shake', '', N.shake(g.shake)]] : []), ...(g.canFull ? [['Full', 'full', N.full(g.full)]] : []), ...(g.pads ? [['Pads', '', N.pads(N.padKinds[g.brand])]] : []), ['KeyN', 'map', N.map(g.showMap)], ['Eco', '', N.eco(g.eco)], ['KeyV', 'fps', N.fps(g.showFps)], ['keys', '', N.keys], back] }; }
     case 'party': { const N = X.party, w = g.world; return { title: N.title, head: [N.head, ''], rows: [...w.tale.party.filter((k) => k !== 'yaomi').map((k) => { const e = w.ents.find((q) => q.kind === k && q.player !== undefined), own = e && !e.friend && e.player !== w.lead; return ['With:' + k, '', (own ? N.plays : e ? N.walks : N.waits)(HEROES[k].name), e ? HEROES[k].color : DIM]; }), back] }; }
     case 'keys': return { title: X.keys.title, head: keysOf(devices(g), brand(g)), rows: [...(g.mode === 'menu' ? [['Learn', '', X.fight.learn]] : []), back] };
     case 'first': return { title: X.first.title, head: [X.first.head, ''], rows: list(X.first, [['Learn', 'learn'], ['Straight', 'straight']]) };
@@ -46,21 +46,22 @@ export function keysOf(dev, br) {
   return ['', ...K[dev].map(([a, b]) => a + ' ' + '.'.repeat(Math.max(2, 40 - a.length - b.length)) + ' ' + b), '', K.parry, ''];
 }
 
-/** Список строк с нажатием: rows — [клавиша, её имя в TEXT.buttons, текст, цвет, пояснение]; выбранная помечена. head — строки над списком. */
+/** Список строк с нажатием: rows — [клавиша, её имя в TEXT.buttons, текст, цвет, пояснение]; выбранная помечена. head — строки над списком. Телефону лёжа длинный список — в два столбца: иначе в строку не попасть пальцем. */
 export function drawList(C, title, rows, head = [], y0 = -1) {
-  const { ui, g, W, H, ux, uy, mid, box } = C, dev = devices(g), bw = Math.min(W - 2, clamp(Math.max(...head.map((s) => s.length)) + 6, 50, 60)), notes = rows.some((r) => r[4]), gap = Math.max(1, Math.min(notes ? (g.touch ? 4 : 3) : g.touch ? 3 : 2, Math.floor((H - 5 - head.length) / rows.length))), bh = rows.length * gap + 4 + head.length, x = Math.floor((W - bw) / 2);
+  const { ui, g, W, H, ux, uy, mid, box } = C, dev = devices(g), notes = rows.some((r) => r[4]), two = g.touch && W >= 90 && rows.length > 7 && (H - 5 - head.length) / rows.length < 2, lines = two ? Math.ceil(rows.length / 2) : rows.length;
+  const bw = two ? Math.min(W - 2, 104) : Math.min(W - 2, clamp(Math.max(...head.map((s) => s.length)) + 6, 50, 60)), gap = Math.max(1, Math.min(notes ? (g.touch ? 4 : 3) : g.touch ? 3 : 2, Math.floor((H - 5 - head.length) / lines))), bh = lines * gap + 4 + head.length, x = Math.floor((W - bw) / 2), cw = two ? Math.floor(bw / 2) : bw;
   const y = y0 >= 0 && y0 + bh <= H ? y0 : Math.max(0, Math.floor((H - bh) / 2));
   box(x, y, bw, bh, 0.88); mid(y + 1, title, GOLD); head.forEach((s, i) => mid(y + 2 + i, cut(s, bw - 4), DIM));
   g.cur = Math.min(g.cur || 0, rows.length - 1); g.rows = rows.map((r) => r[0]);
   rows.forEach(([key, name, s, c, note], i) => {
-    const yy = y + 3 + head.length + i * gap, on = i === g.cur && !g.touch; if (note && gap > 2) mid(yy + 1, cut(note, bw - 4), on ? [200, 180, 140] : [134, 128, 138]);
+    const X = x + (two && i >= lines ? cw : 0), yy = y + 3 + head.length + (two ? i % lines : i) * gap, on = i === g.cur && !g.touch, put = (Y, t, col) => (two ? ui.text(X + (cw - t.length) / 2, Y, t, col) : mid(Y, t, col)); if (note && gap > 2) put(yy + 1, cut(note, cw - 4), on ? [200, 180, 140] : [134, 128, 138]);
     if (s.name) {   // ползунок: влево и вправо
-      const n = Math.round(s.v * 10), t = `${s.name.padEnd(8)}${g.touch ? '[ - ]' : on ? '<' : ' '} ${'#'.repeat(n)}${'.'.repeat(10 - n)} ${g.touch ? '[ + ]' : on ? '>' : ' '} ${String(n * 10).padStart(3)}%`; mid(yy, t, on ? GOLD : INK);
-      for (const [k, sign] of [[0, '-'], [1, '+']]) g.taps.push({ x: (x + k * bw / 2) * ux, y: (yy + 0.5 - gap / 2) * uy, w: bw / 2 * ux, h: gap * uy, key: key + sign }); return;
+      const n = Math.round(s.v * 10), t = `${s.name.padEnd(8)}${g.touch ? '[ - ]' : on ? '<' : ' '} ${'#'.repeat(n)}${'.'.repeat(10 - n)} ${g.touch ? '[ + ]' : on ? '>' : ' '} ${String(n * 10).padStart(3)}%`; put(yy, t, on ? GOLD : INK);
+      for (const [k, sign] of [[0, '-'], [1, '+']]) g.taps.push({ x: (X + k * cw / 2) * ux, y: (yy + 0.5 - gap / 2) * uy, w: cw / 2 * ux, h: gap * uy, key: key + sign }); return;
     }
     const t = g.touch ? `[  ${s}  ]` : on ? `>> ${s} <<` : s;
-    mid(yy, cut(t, bw - 4), on ? GOLD : c || INK); const b = button(name, dev, brand(g)); if (b && x + bw - 3 - b.length > (W + t.length) / 2 + 1) ui.text(x + bw - 3 - b.length, yy, b, [124, 118, 128]);
-    g.taps.push({ x: x * ux, y: (yy + 0.5 - (gap > 2 && note ? 1 : gap / 2)) * uy, w: bw * ux, h: gap * uy, key });
+    put(yy, cut(t, cw - 4), on ? GOLD : c || INK); const b = button(name, dev, brand(g)); if (b && x + bw - 3 - b.length > (W + t.length) / 2 + 1) ui.text(x + bw - 3 - b.length, yy, b, [124, 118, 128]);
+    g.taps.push({ x: X * ux, y: (yy + 0.5 - (gap > 2 && note ? 1 : gap / 2)) * uy, w: cw * ux, h: gap * uy, key });
   });
   return y + bh;
 }

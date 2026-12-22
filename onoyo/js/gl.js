@@ -4,7 +4,7 @@ import { mat4Mul, ortho, lookAt, norm } from './math.js';
 
 const FLOATS = 20;      // на экземпляр: матрица 16 + цвет 3 + свечение
 const SHAPES = ['sph', 'cyl', 'cone', 'tap', 'box'];   // в этом порядке и рисуются: земля — последний ящик, чтобы не считать её траву под домами и деревьями
-const SHADOW = 2048;
+const SHADOW = 2048;   // сторона карты теней на обычном устройстве; на слабом её уменьшает quality
 
 // Символы интерфейса и сцены. Сцена берёт только первые SCENE_N (латиница и знаки).
 const SCENE_CHARS = ' .\'`,:;-_~"^!|/\\()<>+=*?iltrcvxzjsoneuyaLJTYVXCZUOKNHEFPDS57342690&%$#@MWQB8';
@@ -357,7 +357,8 @@ export function createRenderer(canvas) {
   };
   { const d = new Uint8Array(65536); let v = 9; for (let i = 0; i < d.length; i++) { v = (Math.imul(v, 1664525) + 1013904223) >>> 0; d[i] = v >>> 24; } gl.bindTexture(gl.TEXTURE_2D, T.noise); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, d); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); }
   gl.bindTexture(gl.TEXTURE_2D, T.shadow);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW, SHADOW, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  let shade = SHADOW, every = 1, lamps = 8, age = 0, cast = null;   // сторона карты теней, раз во сколько кадров её рисуют, сколько огней считать; cast — откуда светило, когда рисовали в последний раз
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, shade, shade, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   const F = { scene: gl.createFramebuffer(), grid: gl.createFramebuffer(), grid2: gl.createFramebuffer(), air: gl.createFramebuffer(), shadow: gl.createFramebuffer() }, depth = gl.createRenderbuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, F.shadow);
@@ -455,6 +456,11 @@ export function createRenderer(canvas) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 2, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
   }
 
+  /** Облегчить картинку на слабом устройстве: тени грубее и не каждый кадр, меньше огней. */
+  function quality(o) {
+    every = o.every; lamps = o.lights; cast = null; if (o.shadow === shade) return; shade = o.shadow;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.shadow); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, shade, shade, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  }
   /** Размер символов: step — во сколько раз они крупнее средних, close — крупный план (символы мельче), soft — доля чёткости на слабом устройстве. */
   function resize(step = 1, close = false, soft = 1) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -513,25 +519,27 @@ export function createRenderer(canvas) {
   function render(frame) {
     const s = size, t = frame.focus || frame.target, ty = frame.focus ? t[1] : 0;
     live.upload();
-    const sun = mat4Mul(ortho(frame.focus ? 2.3 : 15, 1, 70), lookAt([t[0] + sunDir[0] * 35, ty + sunDir[1] * 35, t[2] + sunDir[2] * 35], [t[0], ty, t[2]], [0, 1, 0]));
+    const redo = !cast || !!frame.focus !== cast.focus || ++age >= every;   // тени из прошлого кадра годятся вместе с тем светом, при котором их рисовали
+    if (redo) { age = 0; cast = { focus: !!frame.focus }; cast.sun = mat4Mul(ortho(frame.focus ? 2.3 : 15, 1, 70), lookAt([t[0] + sunDir[0] * 35, ty + sunDir[1] * 35, t[2] + sunDir[2] * 35], [t[0], ty, t[2]], [0, 1, 0])); }
+    const sun = cast.sun;
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, F.shadow); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(P.shadow.p); gl.uniformMatrix4fv(P.shadow.u.uVP, false, sun); still.draw(null, still.batch.near || undefined); live.draw();
-    gl.useProgram(P.mshadow.p); gl.uniformMatrix4fv(P.mshadow.u.uVP, false, sun);
+    if (redo) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, F.shadow); gl.viewport(0, 0, shade, shade); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(P.shadow.p); gl.uniformMatrix4fv(P.shadow.u.uVP, false, sun); still.draw(null, still.batch.near || undefined); live.draw();
+    }
     const NONE = [-99, -98, 98, 99], REST = new Float32Array(12);
     const rig = (q, f) => {
       gl.uniformMatrix4fv(q.uM, false, f.m); gl.uniformMatrix4fv(q.uMA, false, f.a || f.m); gl.uniformMatrix4fv(q.uMB, false, f.b || f.m); gl.uniform4fv(q.uJoin, f.join || NONE); gl.uniform1f(q.uSkin, f.wrist ? 1 : 0);
       gl.uniform3fv(q.uLeg, f.legs || REST); gl.uniform3fv(q.uSway, f.sway || [0, 0, 0]); gl.uniform2fv(q.uFlare, f.flare || [0, 0]);
     };
-    gl.uniform1f(P.mshadow.u.uTime, frame.time);
-    for (const f of figs) if (f.shadow !== false) { rig(P.mshadow.u, f); gl.bindVertexArray(f.mesh.vao); gl.drawElements(gl.TRIANGLES, f.mesh.n, gl.UNSIGNED_INT, 0); }
+    if (redo) { gl.useProgram(P.mshadow.p); gl.uniformMatrix4fv(P.mshadow.u.uVP, false, sun); gl.uniform1f(P.mshadow.u.uTime, frame.time); for (const f of figs) if (f.shadow !== false) { rig(P.mshadow.u, f); gl.bindVertexArray(f.mesh.vao); gl.drawElements(gl.TRIANGLES, f.mesh.n, gl.UNSIGNED_INT, 0); } }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.scene); gl.viewport(0, 0, s.sw, s.sh);
     gl.clearColor(0.01, 0.01, 0.03, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const u = P.scene.u; gl.useProgram(P.scene.p);
     gl.uniformMatrix4fv(u.uVP, false, frame.vp); gl.uniformMatrix4fv(u.uSun, false, sun); gl.uniform3fv(u.uSunDir, sunDir);
-    const n = Math.min(8, frame.lights.length), lp = new Float32Array(24), lc = new Float32Array(24);
+    const n = Math.min(lamps, frame.lights.length), lp = new Float32Array(24), lc = new Float32Array(24);
     for (let i = 0; i < n; i++) { lp.set(frame.lights[i].slice(0, 3), i * 3); lc.set(frame.lights[i].slice(3, 6), i * 3); }
     gl.uniform3fv(u.uLP, lp); gl.uniform3fv(u.uLC, lc); gl.uniform1i(u.uLN, n);
     const holes = new Float32Array(12); frame.holes.slice(0, 4).forEach((q, i) => holes.set(q, i * 3)); gl.uniform3fv(u.uHole, holes); gl.uniform3f(u.uRes, s.sw, s.sh, frame.aspect);
@@ -544,7 +552,7 @@ export function createRenderer(canvas) {
     if (figs.length) {
       const q = P.toon.u; gl.useProgram(P.toon.p); gl.uniformMatrix4fv(q.uVP, false, frame.vp); gl.uniformMatrix4fv(q.uSun, false, sun); gl.uniform3fv(q.uSunDir, sunDir); gl.uniform3fv(q.uEye, frame.eye);
       gl.uniform3fv(q.uLP, lp); gl.uniform3fv(q.uLC, lc); gl.uniform1i(q.uLN, n); gl.uniform2f(q.uDepth, ...near); gl.uniform1f(q.uTime, frame.time); bind(0, T.shadow, q.uShadow);
-      gl.uniform1i(q.uFace, 1); gl.uniform1i(q.uCloth, 6); gl.uniform3fv(q.uBias, frame.focus ? [0.006, 0.00016, 1.3 / SHADOW] : [0.04, 0.002, 1 / SHADOW]);
+      gl.uniform1i(q.uFace, 1); gl.uniform1i(q.uCloth, 6); gl.uniform3fv(q.uBias, frame.focus ? [0.006, 0.00016, 1.3 / shade] : [0.04, 0.002, 1 / shade]);
       for (const line of [0, 1]) for (const f of figs) {
         if (line && !f.line) continue;
         gl.uniform1f(q.uLine, line ? f.line : 0); rig(q, f); gl.uniform4fv(q.uRim, f.rim || [0.6, 0.7, 1, 0.35]); gl.uniform1f(q.uKey, f.key ?? 1); gl.uniform4fv(q.uTint, f.tint || [0, 0, 0, 0]);
@@ -586,5 +594,5 @@ export function createRenderer(canvas) {
 
   /** Подобранные символы и цвета последнего кадра — для проверок. */
   const grid = () => { const d = new Uint8Array(size.cols * size.rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, turn ? F.grid2 : F.grid); gl.readPixels(0, 0, size.cols, size.rows, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return d; };
-  return { gl, size, ui, resize, render, grid, still, live: live.batch, mesh, faceTexture, clothTexture, setLand, setTrace, figs };
+  return { gl, size, ui, resize, quality, render, grid, still, live: live.batch, mesh, faceTexture, clothTexture, setLand, setTrace, figs };
 }

@@ -58,7 +58,7 @@ function start() {
     kind: 'run', me: 0, mine: [0], seats: [], devs: ['kb'], names: [], flags: [{}, {}, {}, {}], choice: [0, 0, 0, 0], cur: 0, rows: [], room: null, host: false, solo: false, linking: false, note: '', noteT: 0, sign: null, signT: 0, pads: 0, fresh: false,
     rec: { depth: 0, wins: 0, time: 0, runs: 0, ...JSON.parse(store.get('run', '{}')) }, ping: () => net.rtt,
     page: 'home', lives: 5, anew: false, together: false, track: null, tab: 0, scroll: 0, ask: 0, toasts: [], saved: null, dawn: null, volume, trod: null,
-    showFps: store.get('fps', '1') === '1', showMap: store.get('map', '1') === '1', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
+    showFps: store.get('fps', '1') === '1', eco: store.get('eco', '0') === '1', showMap: store.get('map', '1') === '1', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
   };
   let tilted = +store.get('tilt', 0) || 0;   // наклон, который игрок выбрал в прошлый раз
   const cam = { x: 0, z: 4, yaw: 0.5, tilt: tilted, dist: 15, shake: 0, vp: null, eye: null, aspect: 1 };
@@ -110,8 +110,12 @@ function start() {
   // вблизи символы мельче: видны лицо и узоры
   g.bright = clamp(+store.get('bright', 0.7), 0, 1);   // яркость картинки, 0…1
   let morn = 0;   // сколько в мире утра, 0…1
-  let soft = 0, slow = 0;   // насколько снижена чёткость на слабом устройстве
-  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(DETAIL[detail][1], f, [1, 0.84, 0.7][soft]); };
+  // Слабое устройство: soft — ступень облегчения, 0…3. Сначала проще тени, потом крупнее символы. Ступень помним неделю, потом пробуем картинку получше
+  const EASE = [{ sharp: 1, shadow: 2048, every: 1, lights: 8 }, { sharp: 1, shadow: 1024, every: 2, lights: 6 }, { sharp: 0.84, shadow: 1024, every: 2, lights: 6 }, { sharp: 0.7, shadow: 1024, every: 3, lights: 5 }], WEEK = 6048e5;
+  let [soft, since] = store.get('soft', '0,0').split(',').map(Number), slow = 0, warm = 0; if (!EASE[soft]) soft = 0; if (soft && Date.now() - since > WEEK) ease(soft - 1);
+  function ease(n) { soft = n; slow = 0; store.set('soft', `${n},${Date.now()}`); }
+  R.quality(EASE[soft]); g.soft = () => soft;
+  const resize = (force = true) => { const f = g.mode === 'select' || !!(show && show.freeze); if (force === false && f === fineNow) return; fineNow = f; R.resize(DETAIL[detail][1], f, EASE[soft].sharp); };
   addEventListener('resize', () => resize()); resize();
   /** Пауза всегда открывает свою страницу: иначе на экране осталось бы прошлое меню, а его «продолжить» грузит сохранение. */
   const pause = () => { g.mode = 'pause'; g.page = 'pause'; g.cur = 0; };
@@ -499,9 +503,10 @@ function start() {
   // ---------------------------------------------------------------- меню и клавиши
   const PREV = ['KeyA', 'ArrowLeft', 'KeyW', 'ArrowUp', 'Pad14', 'Pad12'], NEXT = ['KeyD', 'ArrowRight', 'KeyS', 'ArrowDown', 'Pad15', 'Pad13'], OK = ['Enter', 'Space', 'Pad0'];
   function settings(has) {
-    if (has('KeyG')) { detail = (detail + 1) % DETAIL.length; soft = slow = 0; g.detailName = SIZES[DETAIL[detail][0]]; store.set('detail', detail); resize(); }
+    if (has('KeyG')) { detail = (detail + 1) % DETAIL.length; ease(0); R.quality(EASE[0]); g.detailName = SIZES[DETAIL[detail][0]]; store.set('detail', detail); resize(); }
     if (has('KeyM')) toggleMute();
     if (has('KeyN')) { g.showMap = !g.showMap; store.set('map', g.showMap ? '1' : '0'); }
+    if (has('Eco')) { g.eco = !g.eco; store.set('eco', g.eco ? '1' : '0'); }
     if (has('KeyV')) { g.showFps = !g.showFps; store.set('fps', g.showFps ? '1' : '0'); }
     if (has('Pads')) { g.brand = BRANDS[(BRANDS.indexOf(g.brand) + 1) % BRANDS.length]; store.set('pads', g.brand); }
     if (has('Shake')) { g.shake = !g.shake; store.set('shake', g.shake ? '1' : '0'); if (g.shake) rumble(g.me, 0.7, 160); }
@@ -632,6 +637,7 @@ function start() {
 
   // ---------------------------------------------------------------- кадр
   function frame(now) {
+    if (g.eco && now - last < 29) { requestAnimationFrame(frame); return; }   // не больше 30 кадров в секунду: меньше греется и дольше держит заряд
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fpsT += dt; fpsN++; if (fpsT > 0.5) { g.fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
     input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book') bookRoll(g, input, dt); else input.swipes = false; menuKeys(); const ph = g.world.phase; input.playing = g.mode === 'play' && !g.world.over && (ph === 'fight' || ph === 'clear'); g.muted = isMuted(); g.pads = input.pads.size;
@@ -639,7 +645,7 @@ function start() {
     listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
     if (inStory() && on) musicTick(g.world.phase !== 'fight' || g.world.snow || g.world.spar ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.f.feastOn && g.world.tale.place === 'estate' ? 'misoka' : g.world.tale.place, !!built?.lit); else musicTick(!on || g.world.over || g.world.school || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
     if (g.noteT > 0 && (g.noteT -= dt) <= 0) g.note = '';
-    if (g.mode === 'play' && !document.hidden && dt < 0.09) { slow = dt > 0.026 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 3 && soft < 2) { soft++; slow = 0; resize(); } }   // не тянет — символы крупнее
+    if (g.mode === 'play' && !document.hidden && dt < 0.09 && (warm += dt) > 6) { slow = dt > (g.eco ? 0.042 : 0.026) ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 3 && soft < EASE.length - 1) { ease(soft + 1); R.quality(EASE[soft]); resize(); } }   // не тянет — картинка проще. Первые секунды не в счёт: в фоне ещё лепятся фигуры и готовятся звуки
     const run = (g.mode === 'pause' || g.mode === 'book') && !g.room ? 0 : dt; g.time += run; for (const q of g.toasts) q.t += dt; g.toasts = g.toasts.filter((q) => q.t < 4.2);
 
     if (live()) {
