@@ -28,11 +28,19 @@
 </form>
 <form id="move" hidden autocomplete="off">
   <h1 id="move-title"></h1>
+  <img id="move-pic" alt="" width="600" height="818">
   <p id="move-how" class="how"></p>
-  <button type="button" id="move-copy"></button>
-  <textarea id="move-code" rows="5" spellcheck="false" autocapitalize="off"></textarea>
-  <button type="submit" id="move-load"></button>
+  <button type="button" id="move-save"></button>
+  <button type="button" id="move-pick"></button>
+  <input type="file" id="move-file" hidden>
   <p id="move-text" role="status"></p>
+  <button type="button" id="move-swap" hidden></button>
+  <details id="move-old">
+    <summary id="move-by"></summary>
+    <textarea id="move-code" rows="3" spellcheck="false" autocapitalize="off"></textarea>
+    <button type="button" id="move-copy"></button>
+    <button type="submit" id="move-load"></button>
+  </details>
   <button type="button" id="move-back" class="quiet"></button>
 </form>
 <script type="module" src="js/main.js"></script>

@@ -21,7 +21,7 @@ export function lives(e, w, big = 4) {
 export const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
-const lampsOf = (T) => Object.keys(PLACES).filter((id) => T.lit[id]).length;
+export const lampsOf = (T) => Object.keys(PLACES).filter((id) => T.lit[id]).length;
 /** Что на каком экране меню: заголовок, строки над списком и сам список. Пояснение (пятое) видно, когда есть место; ползунок — { v, key }. */
 export function menuPage(g) {
   const T = g.saved, R = g.rec, X = TEXT.menu, back = ['Back', 'back', X.back, DIM], way = T && [X.way(PLACES[T.place].name, clock(T.time)), X.done(lampsOf(T), Object.keys(PLACES).length, T.mem.length)];

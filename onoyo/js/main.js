@@ -28,9 +28,10 @@ import { CUT } from './title.js';
 import { play, step as stepSound, listen, prepare, startAudio, musicTick, nowPlaying, toggleMute, isMuted, setVolume, volume } from './audio.js';
 import { underfoot } from './ground.js';
 import { homeAt } from './homes.js';
-import { clock } from './menu.js';
+import { clock, lampsOf } from './menu.js';
 import { bossName } from './road.js';
 import { SLOTS, fromCode, slotKey, toCode } from './saves.js';
+import { HEAVY, makeCard, unseal } from './card.js';
 import { TEXT } from './text.js';
 import { BRANDS, hint } from './hints.js';
 import { perspective, lookAt, mat4Mul, lerp, lerpAng, clamp, norm, sub, cross, root } from './math.js';
@@ -205,22 +206,38 @@ function start() {
   const form = document.getElementById('net'), field = (id) => document.getElementById('net-' + id);
   const say = (t) => { g.note = t; g.noteT = 4; field('text').textContent = t; };
   const linking = (on) => { g.linking = on; for (const b of form.querySelectorAll('button')) b.disabled = on && b.id !== 'net-back'; };
-  function toOnline(code = '') { keep(); fresh('online', g.world.ents.length > 3 ? g.world : newWorld(seed(), HERO_IDS)); form.hidden = false; field('name').value ||= store.get('name', ''); if (code) field('code').value = code; field('text').textContent = ''; if (!g.touch) field(field('name').value ? 'code' : 'name').focus(); }
+  function toOnline(code = '') { keep(); fresh('online', g.world.ents.length > 3 ? g.world : newWorld(seed(), HERO_IDS)); form.hidden = false; shield(form); field('name').value ||= store.get('name', ''); if (code) field('code').value = code; field('text').textContent = ''; if (!g.touch) field(field('name').value ? 'code' : 'name').focus(); }
   function enterRoom(code) { startAudio(); const name = field('name').value.trim(); store.set('name', name); linking(true); field('text').textContent = TEXT.net.linking; net.enter(name, code); }
   field('create').onclick = () => enterRoom('');
   form.onsubmit = (e) => { e.preventDefault(); const c = field('code').value.replace(/\s/g, '').toUpperCase(); if (c.length === 5) enterRoom(c); else field('text').textContent = TEXT.net.badCode; };
   field('back').onclick = () => { form.hidden = true; toMenu(); }; form.onkeydown = (e) => { if (e.key === 'Escape') field('back').onclick(); };
-  // перенос сохранения: окно поверх меню, пока оно открыто, клавиши игры молчат
-  const move = document.getElementById('move'), part = (id) => document.getElementById('move-' + id), told = (t) => { part('text').textContent = t; }; let sure = false;
-  function toMove() { g.mode = 'move'; move.hidden = false; part('code').value = ''; sure = false; told(''); part('copy').disabled = !g.saved; if (!g.saved) told(TEXT.move.none); if (!g.touch) part(g.saved ? 'copy' : 'code').focus(); }
+  /** Окно открылось под пальцем: тот же тап не должен нажать в нём кнопку. */
+  const shield = (el) => { if (!g.touch) return; el.style.pointerEvents = 'none'; setTimeout(() => { el.style.pointerEvents = ''; }, 400); };
+  // карта памяти: окно поверх меню, пока оно открыто, клавиши игры молчат
+  const move = document.getElementById('move'), part = (id) => document.getElementById('move-' + id), told = (t) => { part('text').textContent = t; }, APPLE = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let card = null, link = '', spare = null;   // card — готовый файл карты, spare — прочитанное сохранение, которому нет свободного места
+  function toMove() { g.mode = 'move'; move.hidden = false; shield(move); part('code').value = ''; part('old').open = false; told(g.saved ? '' : TEXT.move.none); print(); if (!g.touch) part(g.saved ? 'save' : 'pick').focus(); }
   function offMove() { move.hidden = true; g.mode = 'menu'; g.page = 'slots'; g.cur = g.slot; input.takeUi(); canvas.focus(); }
-  part('back').onclick = offMove; move.onkeydown = (e) => { if (e.key === 'Escape') offMove(); }; part('code').oninput = () => { sure = false; };
-  part('copy').onclick = async () => { const code = await toCode(store.get(slotKey(g.slot), '')); part('code').value = code; try { await navigator.clipboard.writeText(code); told(TEXT.move.copied); } catch { part('code').focus(); part('code').select(); told(TEXT.move.byHand); } };
-  move.onsubmit = async (e) => {
-    e.preventDefault(); const t = await fromCode(part('code').value); if (!t) { sure = false; told(TEXT.move.bad); return; }
-    const free = g.saved ? g.shelf.findIndex((s) => !s) : g.slot; if (free < 0 && !sure) { sure = true; told(TEXT.move.busy(g.slot + 1)); return; }   // свободного места нет: спрашиваем, прежде чем затереть
-    const to = free < 0 ? g.slot : free; store.set(slotKey(to), JSON.stringify(t)); shelve(to); sure = false; part('code').value = ''; part('copy').disabled = false; told(TEXT.move.done(to + 1, PLACES[t.place].name));
+  /** Готовим карту заранее: айфон открывает окно «поделиться» только сразу по нажатию. */
+  async function print() {
+    const T = g.saved, n = g.slot, day = new Date(); spare = null; part('swap').hidden = true; card = null; URL.revokeObjectURL(link); part('pic').removeAttribute('src'); part('copy').disabled = !T; part('save').disabled = true; part('pic').hidden = !T; if (!T) return;
+    const file = await makeCard(await toCode(store.get(slotKey(n), '')), [PLACES[T.place].name, TEXT.card.path(clock(T.time), lampsOf(T)), TEXT.card.day(n + 1, day.toLocaleDateString('ru-RU'))], `onoyo-${n + 1}-${T.place}-${[day.getFullYear(), day.getMonth() + 1, day.getDate()].map((k) => String(k).padStart(2, '0')).join('-')}.png`);
+    if (g.saved !== T) return; card = file; link = URL.createObjectURL(file); part('pic').src = link; part('pic').alt = PLACES[T.place].name; part('save').disabled = false; if (g.mode === 'move' && !g.touch && document.activeElement === document.body) part('save').focus();
+  }
+  part('back').onclick = offMove; move.onkeydown = (e) => { if (e.key === 'Escape') offMove(); };
+  part('save').onclick = async () => {
+    if (!card) return; if (APPLE && navigator.canShare?.({ files: [card] })) { try { await navigator.share({ files: [card] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = link; a.download = card.name; a.click(); told(TEXT.move.saved);
   };
+  function land(to, t) { store.set(slotKey(to), JSON.stringify(t)); shelve(to); part('code').value = ''; print(); told(g.shelf[to] ? TEXT.move.done(to + 1, PLACES[t.place].name) : TEXT.move.closed); }
+  /** Прочитанное сохранение ложится на свободное место; если такого нет — спрашиваем, прежде чем затереть. */
+  function take(t) { const free = g.saved ? g.shelf.findIndex((s) => !s) : g.slot; if (free >= 0) { land(free, t); return; } spare = t; part('swap').hidden = false; part('swap').textContent = TEXT.move.swap(g.slot + 1); told(TEXT.move.busy(g.slot + 1, PLACES[g.saved.place].name)); part('swap').focus(); }
+  part('swap').onclick = () => { if (spare) land(g.slot, spare); };
+  async function insert(file) { if (!file) return; spare = null; part('swap').hidden = true; const got = file.size > HEAVY ? { why: 'alien' } : unseal(new Uint8Array(await file.arrayBuffer())), t = got.code && await fromCode(got.code); if (t) take(t); else told(TEXT.move[got.why || 'old']); }
+  part('pick').onclick = () => part('file').click(); part('file').onchange = async () => { const f = part('file').files[0]; await insert(f); part('file').value = ''; };
+  addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); if (g.mode === 'move') insert(e.dataTransfer.files[0]); });   // файл можно бросить в окно; мимо окна — страница не должна уйти
+  part('copy').onclick = async () => { const code = await toCode(store.get(slotKey(g.slot), '')); part('code').value = code; try { await navigator.clipboard.writeText(code); told(TEXT.move.copied); } catch { part('code').focus(); part('code').select(); told(TEXT.move.byHand); } };
+  move.onsubmit = async (e) => { e.preventDefault(); const t = await fromCode(part('code').value); if (t) take(t); else told(TEXT.move.bad); };
   function leaveRoom() { form.hidden = true; linking(false); net.leave(); g.room = null; g.host = g.solo = false; host = guest = null; keepAlive(false); }
   const tellRoom = (to) => net.say({ k: 'l', picks: g.room.picks, kind: g.kind, busy: g.room.busy && !g.world.over }, to);
   function tellPick(go = false) { const h = HERO_IDS[g.pick]; if (g.solo) return; g.room.picks[g.me] = h; if (g.host) tellRoom(); else net.say({ k: 'h', hero: h, go }); }
