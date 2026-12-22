@@ -17,7 +17,9 @@ import { drawBook, drawCompass } from './journal.js';
 import { aimsOf, pinned, whereOf } from './where.js';
 import { homeAt } from './homes.js';
 import { roomOf } from './level.js';
-import { BAGS, pinsOf, unread, warmth } from './road.js';
+import { BAGS, pinsOf, warmth } from './road.js';
+import { unread } from './boards.js';
+import { dip, stillness } from './chores.js';
 import { NOTICE } from './spots.js';
 import { TOLL } from './misoka.js';
 import { MARKS } from './snowball.js';
@@ -32,7 +34,7 @@ const EJECT = window.self !== window.top ? 38 : 0;   // в консоли на �
 
 export function drawHud(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, ux = size.uw / size.dpr, uy = size.uh / size.dpr; ui.clear(); g.taps = []; drawAll(R, g); if (!g.feat) return;
-  drawMedal({ ui, g, W, H, ux, uy }, g.touch && g.mode === 'play' && !g.cine && g.world.phase !== 'story' ? touchLayout(W * ux, size.h / size.dpr, {}) : null);   // поверх всего
+  drawMedal({ ui, g, W, H, ux, uy }, g.touch && g.mode === 'play' && !g.cine && g.world.phase !== 'story' ? touchLayout(W * ux, size.h / size.dpr, {}) : null, g.mode === 'play' && g.world.phase === 'story');   // поверх всего
 }
 function drawAll(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, w = g.world;
@@ -110,13 +112,15 @@ function drawAll(R, g) {
       if (w.tale.heard[talkOf(w, o)] || (w.cart && o.who === 'tobei') || Math.hypot(o.x - h.x, o.z - h.z) > 16 || near(o.x, o.z, 1.5) || pins.some(([x, z]) => Math.hypot(o.x - x, o.z - z) < 1.5)) continue; const H = homeAt(room, o.x, o.z), p = at(H && H !== mine ? [H.gate[0], 3.1, H.gate[1]] : [o.rx, o.critter ? 1.3 : 2.35, o.rz]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.8);
     }
     for (const [x, z, s] of pins) { const d = Math.hypot(x - h.x, z - h.z), p = d < 26 && d > 2.6 && at([x, 3, z]); if (p) ui.text(p[0] - 1, p[1], ` ${s} `, s === '!' ? GOLD : BLUE, BACK); }
-    const N = NOTICE[w.tale.place]; if (N && unread(w.tale, w.tale.place)) { const d = Math.hypot(N[0] - h.x, N[1] - h.z), p = d < 26 && d > 2.6 && at([N[0], 3.3, N[1]]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.8); }
+    const N = NOTICE[w.tale.place]; if (N && unread(w, w.tale.place)) { const d = Math.hypot(N[0] - h.x, N[1] - h.z), p = d < 26 && d > 2.6 && at([N[0], 3.3, N[1]]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.8); }
     if (w.cart) { const c = w.cart, p = at([c.x, 2.5, c.z]), s = ` ${HUD.bags(c.bags, BAGS)} `, t = c.go ? '' : ` ${c.why ? HUD.cartFoes : HUD.cartStay} `; if (p) { ui.text(clamp(p[0] - s.length / 2, 1, W - s.length - 1), p[1] - 1, s, c.bags > 3 ? INK : RED, BACK); if (t) ui.text(clamp(p[0] - t.length / 2, 1, W - t.length - 1), p[1], t, DIM, BACK); } }
     if (w.spar) above(h, ` ${HUD.spar(w.spar.good, w.spar.n, BLOWS)} `, GOLD);
     if (w.toll) above(h, ` ${HUD.toll(w.toll.n, w.toll.miss, TOLL.miss)} `, w.toll.miss ? [255, 170, 90] : GOLD);
     if (w.snow) for (const e of w.ents) if (!e.out && e.marks !== undefined) { const kid = e.player === undefined, p = at([e.rx, kid ? 1.75 : 2.5, e.rz]), s = ` ${'o'.repeat(MARKS - e.marks)}${'.'.repeat(e.marks)} `; if (p) ui.text(p[0] - s.length / 2, p[1], s, kid ? [150, 200, 255] : GOLD, BACK); }   // снежки: сколько попаданий ещё можно пропустить
     if (w.race) above(h, ` ${HUD.soup(bar(warmth(w), 10))} `, warmth(w) < 0.3 && g.time % 0.3 < 0.15 ? INK : [255, 170, 90]);
-    asks();
+    if (w.rod) above(h, ` ${dip(w.rod) === 1 ? HUD.rodPull : HUD.rod} `, dip(w.rod) === 1 ? (g.time % 0.2 < 0.1 ? INK : GOLD) : DIM);
+    if (w.still && w.still.t > 0) above(h, ` ${HUD.still(bar(stillness(w), 12))} `, [170, 215, 255]);
+    if (!w.still) asks();
     const G = galeOf(w); if (G && (G.blow || G.warn)) for (const e of heroes) if (!e.friend && e.hp > 0 && inGale(G, e) && !covered(w, e)) above(e, ` ${HUD.gale} `, g.time % 0.3 < 0.15 ? INK : [150, 200, 255]);
     for (const e of heroes) if (!e.friend && e.hp > 0 && onFloor(w, e) && w.quiet > 0) { const loud = Math.hypot(e.vx, e.vz) > HEROES[e.kind].walk * e.m.speed * 1.25; above(e, ` ${loud ? HUD.hush : HUD.floor} `, loud ? (g.time % 0.3 < 0.15 ? INK : RED) : DIM); }
     if (w.ember > 0) above(bearer(w), HUD[PLACES[w.tale.place].candle ? 'candle' : 'ember'](bar(w.ember / (PLACES[w.tale.place].candle || 13), 10)), w.ember < 4 && g.time % 0.3 < 0.15 ? INK : [255, 140, 60]);

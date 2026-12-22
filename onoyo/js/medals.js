@@ -12,10 +12,10 @@ export const POP = { rise: 0.35, stay: 5, fall: 0.4 };   // выезжает, с
 export const POP_LIFE = POP.rise + POP.stay + POP.fall;
 
 /** Окошко «достижение»: g.feat = { id, t } или { many, t }. T — раскладка кнопок на экране: окошко встаёт так, чтобы их не закрыть. */
-export function drawMedal({ ui, g, W, H, ux, uy }, T) {
+export function drawMedal({ ui, g, W, H, ux, uy }, T, talk) {   // talk — внизу идёт разговор: окошко спускается сверху
   const f = g.feat; if (!f) return; const N = TEXT.feats, [name, how] = f.many ? [N.many(f.many), N.look] : N.list[f.id], kind = f.many ? 'many' : FEATS[f.id].kind;
   const bw = Math.min(W - 2, Math.max(N.got.length, name.length, how.length) + 12), k = Math.min(clamp(f.t / POP.rise, 0, 1), clamp((POP_LIFE - f.t) / POP.fall, 0, 1)), ease = 1 - (1 - k) ** 3, shine = f.t < 1.4 ? f.t / 1.4 * (bw + 10) - 5 : -99;
-  let x = W - bw - 1, y = H - Math.round(5 * ease), slide = 0, low = 0;   // low — без первой строки: пониже
+  let x = W - bw - 1, y = talk ? Math.round(5 * ease) - 5 : H - Math.round(5 * ease), slide = 0, low = 0;   // low — без первой строки: пониже
   if (T) {   // на телефоне в углу кнопки: лёжа окошко встаёт левее них, стоя — выше
     const own = T.buttons.filter((b) => !['pause', 'book', 'heal'].includes(b.id)), left = Math.floor(Math.min(...own.map((b) => b.x - b.r)) / ux), free = left - bw - 1, stick = Math.ceil((T.stick.x + T.stick.r) / ux);
     if (free >= stick) x = free; else { low = 1; y = Math.max(1, Math.floor(Math.min(...own.map((b) => b.y - b.r)) / uy) - 4); slide = Math.round((bw + 2) * (1 - ease)); }

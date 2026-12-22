@@ -6,6 +6,8 @@ import { BOONS } from './boons.js';
 import { HEROES } from './heroes.js';
 import { CART, GOALS, REGION, SOUP, SPOTS, eventAt } from './spots.js';
 import { leadOf } from './story.js';
+import { boardTalks, sheets } from './boards.js';
+import { CHORES, hush, stepChores } from './chores.js';
 
 const emit = (w, type, data) => w.events.push({ type, ...data, by: -1 }), NEAR = 24, awakeBy = (w, o, r) => w.ents.some((e) => !isPlayer(e) && alive(e) && !e.sleep && !e.kneel && dist(e, o) < r);
 /** Сколько вопросов места уже отмечено на карте и ещё не раскрыто. */
@@ -16,11 +18,9 @@ export const goalIn = (T, place) => goals(T).some(([at]) => at === place);
 /** Знаки на карте места, где сейчас героиня: [x, z, знак]. «?» — ещё не раскрыто, «!» — туда зовёт взятый заказ, «+» — уже раскрыто. */
 export function pinsOf(w) {
   const T = w.tale, out = []; for (const id in SPOTS) { const [at, x, z] = SPOTS[id]; if (at === T.place && T.poi[id]) out.push([x, z, T.poi[id] === 1 ? '?' : '+', id]); }
-  if (w.race) out.push([...SOUP.pts[w.race.i], '!', 'soup']); for (const [at, x, z] of goals(T)) if (at === T.place && !w.race && !(w.cart && at === 'plain' && x < -30)) { const i = out.findIndex(([a, b, s]) => s === '?' && Math.hypot(a - x, b - z) < 3); if (i >= 0) out.splice(i, 1); out.push([x, z, '!', '']); }
+  if (w.race) out.push([...SOUP.pts[w.race.i], '!', 'soup']); if (w.hens) for (const o of w.hens) out.push([o.x, o.z, '!', 'hens']); for (const [at, x, z] of goals(T)) if (at === T.place && !(w.hens && x === GOALS.hens[0][1]) && !w.race && !(w.cart && at === 'plain' && x < -30)) { const i = out.findIndex(([a, b, s]) => s === '?' && Math.hypot(a - x, b - z) < 3); if (i >= 0) out.splice(i, 1); out.push([x, z, '!', '']); }
   return out;
 }
-/** Есть ли на доске листок, который ещё не читали. */
-export const unread = (T, place) => TEXT.boards.list[place].notes.some((n, i) => !T.heard[`note:${place}${i}`] && !T.heard[`took:${place}${i}`]);
 /** Сколько ещё горячо: от 1 до 0. */
 export const warmth = (w) => w.race.t / SOUP.len;
 export const BAGS = CART.bags;
@@ -43,6 +43,8 @@ export function roadOf(w, S) {
     met() { const id = Object.keys(SPOTS).find((k) => SPOTS[k][0] === T.place && SPOTS[k][3] === 'event'); S.close(id); },
     /** Прочитана доска: вопросы её окрестностей появляются на карте. */
     readBoard(place) { if (T.f['map_' + place]) return; T.f['map_' + place] = 1; let n = 0; for (const id in SPOTS) if (REGION[place].includes(SPOTS[id][0]) && !T.poi[id] && SPOTS[id][3] !== 'dig') { T.poi[id] = 1; n++; } if (n) S.note('marked', n); },
+    /** Имена листков, которые сейчас видны на доске. */
+    sheets: (place) => sheets(w, place), hush() { hush(w, S); },
     /** Идёт следом за героиней через все места, пока не дойдёт до дома. */
     tail(id) { T.tail = id; },
     cart() { w.cart = { x: CART.way[0][0], z: CART.way[0][1], f: 1.6, leg: 1, bags: CART.bags, loss: 0, step: 0 }; },
@@ -54,17 +56,17 @@ export function roadOf(w, S) {
 
 /** Мию и щенок: шагают по следам; рядом бой — прячутся и ждут. Возвращает [куда, скорость]. */
 export function tailStep(w, o, l, follow) {
-  const d = dist(o, l); if (awakeBy(w, o, 11)) { o.hide = 1; return [null, 0]; } o.hide = 0; if (d > 26) { o.x = o.px = l.x - Math.sin(l.f) * 2; o.z = o.pz = l.z - Math.cos(l.f) * 2; return [null, 0]; }
-  return d > 2.2 ? [follow(w, o, l), Math.min(6.2, 1.8 + d * 0.8)] : [null, 0];
+  const d = dist(o, l), slow = o.who === 'stray'; if (!slow && awakeBy(w, o, 11)) { o.hide = 1; return [null, 0]; } o.hide = 0; if (d > 26) { o.x = o.px = l.x - Math.sin(l.f) * 2; o.z = o.pz = l.z - Math.cos(l.f) * 2; return [null, 0]; }
+  return d > 2.2 ? [follow(w, o, l), Math.min(slow ? 4.4 : 6.2, 1.8 + d * 0.8)] : [null, 0];
 }
-const HOME = { miyu: ['village', -25, 5.4, 'miyuHome0'], pup: ['snow', 9.6, 12, 'pupHome'] };
+const HOME = { stray: ['salt', -9, 4.6, 'strayHome'], miyu: ['village', -25, 5.4, 'miyuHome0'], pup: ['snow', 9.6, 12, 'pupHome'] };
 
 /** Каждый шаг у хозяина: кто рядом с вопросом, дошёл ли спутник, едет ли обоз, не остыл ли суп. */
 export function stepRoad(w, S, P, us) {
   const T = w.tale, l = leadOf(w); if (!us.length) return;
   for (const id in SPOTS) { const [at, x, z, kind, o] = SPOTS[id]; if (at === T.place && !T.poi[id] && (kind !== 'dig' || S.heard(o.note)) && (T.lit[at] || us.some((h) => Math.hypot(h.x - x, h.z - z) < NEAR))) T.poi[id] = 1; }
   if (T.tail && w.quiet > 0.7) { const [at, x, z, talk] = HOME[T.tail], o = w.folk.find((f) => f.who === T.tail); if (at === T.place && o && Math.hypot(l.x - x, l.z - z) < 4.5 && dist(o, l) < 7 && !w.later.some((q) => q.id === talk)) S.say(talk); }
-  if (w.cart) drive(w, S, us); if (w.race) run(w, S, us);
+  if (w.cart) drive(w, S, us); if (w.race) run(w, S, us); stepChores(w, S, us);
 }
 /** Обоз едет, пока рядом кто-то из своих и вокруг тихо. Засада стоит у телеги — таскает мешки: врагов надо уводить. */
 function drive(w, S, us) {
@@ -97,16 +99,9 @@ const GOODS = {
 export const goodText = (what) => TEXT.trade[what] || BOONS[what].tale || BOONS[what].text;
 /** Сколько такого уже есть у T и сколько можно всего (0 — сколько угодно). */
 export const goodHave = (T, what, h) => (what === 'rice' ? [h.rice, RICE] : what === 'oil' ? [T.items.oil || 0, 0] : [T.boons.filter((b) => b === what).length, BOONS[what].max]);
-/** Разговоры досок и лавок для TALKS: board:деревня, note:деревня0, shop:кто, good:кто:0, buy:кто:0, dice:кто… */
+/** Разговоры досок (boards.js), лавок и костей для TALKS: shop:кто, good:кто:0, buy:кто:0, dice:кто… */
 export function roadTalks() {
-  const out = {}, B = TEXT.boards, back = (to) => [[B.back, to]];
-  for (const place in B.list) {
-    const { title, notes } = B.list[place], id = 'board:' + place; out[id] = [(S) => S.readBoard(place), { who: '', text: title, board: place, ask: [...notes.map(([name], i) => [name, `note:${place}${i}`]), [B.leave, null]] }];
-    notes.forEach(([name, text, who, quest], i) => {
-      const key = `${place}${i}`, sheet = { who, text, note: name }; if (!quest) { out['note:' + key] = [{ ...sheet, ask: back(id) }]; return; }
-      out['note:' + key] = [(S) => (S.q(quest) !== undefined ? 'took:' + key : null), { ...sheet, ask: [[B.take, 'take:' + key], ...back(id)] }]; out['took:' + key] = [{ ...sheet, ask: back(id) }]; out['take:' + key] = [(S) => { S.begin(quest); return id; }];
-    });
-  }
+  const out = boardTalks();
   for (const who in TEXT.shops) {
     const { hello, goods } = TEXT.shops[who], name = TEXT.people[who], id = 'shop:' + who, N = TEXT.trade; out[id] = [{ who: name, text: hello, purse: true, ask: [...goods.map(([what, label, cost], i) => [N.price(label, cost), `good:${who}:${i}`, goodText(what)]), [N.leave, null]] }];
     goods.forEach(([what, label, cost, about], i) => {
@@ -152,25 +147,27 @@ export function fireTalks() {
   return out;
 }
 
+/** За героиней уже кто-то идёт. */
+const busy = (S, id) => !!S.T.tail && S.T.tail !== id;
 const event = (gift) => (S) => { S.met(); if (typeof gift === 'number') S.coin(gift); else if (gift) S.gift(...gift); }, jizo = (id, ...gift) => ({ [id]: [], [id + 'Give']: (S) => { if (!S.feed()) return 'jizoEmpty'; S.close(id); S.gift(...gift); } });
 const fight = (ev) => (S) => S.camp(`${ev}_${S.T.place}`), chest = (id) => (S) => { S.f['got_' + id] = 1; const o = SPOTS[id][4]; S.coin(o.mon); if (o.gift) S.gift(...o.gift); }, dig = (id) => (S) => { S.close(id); const o = SPOTS[id][4]; S.coin(o.mon); S.gift(...o.gift); };
 /** Набор для tale.js и story.js: сколько собрать, что считать, что сделать после разговоров. */
 export const ROAD = {
-  places: {}, need: { cats: 5, convoy: 1, pock: 1, ribbon: 1, pup: 1, soup: 1, vigil: 1, fencer: 1, debt: 1 },
-  count: { cats: (T, sum) => sum([0, 1, 2, 3, 4].map((i) => 'cat' + i)) },
-  auto(S) { if (S.q('pock') === 0 && S.campOf('pockCamp') === 2) S.to('pock', 1); if (S.q('cats') === 0 && S.full('cats')) S.to('cats', 1); },
+  places: {}, need: { ...CHORES.need, cats: 5, convoy: 1, pock: 1, ribbon: 1, pup: 1, soup: 1, vigil: 1, fencer: 1, debt: 1 },
+  count: { ...CHORES.count, cats: (T, sum) => sum([0, 1, 2, 3, 4].map((i) => 'cat' + i)) },
+  auto(S) { if (S.q('pock') === 0 && S.campOf('pockCamp') === 2) S.to('pock', 1); if (S.q('cats') === 0 && S.full('cats')) S.to('cats', 1); CHORES.auto(S); },
   deeds: {
-    ...Object.fromEntries(['pockCamp', 'tollCamp', 'wolfCamp', 'millCamp', 'leafCamp'].map((id) => ['loot_' + id, chest(id)])), digPlain: dig('digPlain'), digHarbor: dig('digHarbor'),
+    ...CHORES.deeds, ...Object.fromEntries(['pockCamp', 'tollCamp', 'wolfCamp', 'millCamp', 'leafCamp'].map((id) => ['loot_' + id, chest(id)])), digPlain: dig('digPlain'), digHarbor: dig('digHarbor'),
     ...jizo('jizoVillage', 'haste', 'heart'), ...jizo('jizoSwamp', 'leech', 'heart'), ...jizo('jizoTemple', 'spirit', 'heart'), ...jizo('jizoSnow', 'stone', 'heart'), ...jizo('jizoCross', 'crit', 'heart'), ...jizo('jizoSalt', 'haste', 'heart'),
     itamiGo: (S) => S.camp('duelHollow'), sanzoGo: (S) => S.camp('duelTown'), oikuGo: (S) => S.camp('duelSwords'),
     // «Красная лента»
-    sakuA: (S) => S.begin('ribbon'), miyuGo: (S) => { S.begin('ribbon'); S.to('ribbon', 1); S.tail('miyu'); S.close('miyuLost', true); S.camp('snatch'); }, miyuHome0: (S) => { S.tail(''); S.end('ribbon', []); S.coin(12); S.gift('heart', 'blade'); },
+    sakuA: (S) => S.begin('ribbon'), miyuGo: (S) => { if (busy(S, 'miyu')) return 'tailBusy'; S.begin('ribbon'); S.to('ribbon', 1); S.tail('miyu'); S.close('miyuLost', true); S.camp('snatch'); }, miyuHome0: (S) => { S.tail(''); S.end('ribbon', []); S.coin(12); S.gift('heart', 'blade'); },
     // «Обоз Тобэя»
     tobeiGo: (S) => { S.begin('convoy'); S.to('convoy', 1); S.close('tobeiCart', true); S.cart(); }, tobeiEnd: (S) => { S.end('convoy', []); S.coin(4 + 4 * S.f.bags); if (S.f.bags >= 5) S.gift('blade', 'heart'); return S.f.bags >= 5 ? 'tobeiAll' : 'tobeiFew'; }, tobeiAll: [], tobeiFew: [],
     // «Стан Рябого»
     orenPock: (S) => { S.end('pock', []); S.coin(25); S.gift('blade', 'crit'); },
     // «Лохматый»
-    sigridAsk: (S) => S.begin('pup'), pupFed: (S) => { if (!S.feed()) return 'pupEmpty'; S.begin('pup'); S.to('pup', 1); S.tail('pup'); S.close('pupLost', true); }, pupHome: (S) => { S.tail(''); S.end('pup', []); S.coin(10); S.gift('wind', 'heart'); },
+    sigridAsk: (S) => S.begin('pup'), pupFed: (S) => { if (busy(S, 'pup')) return 'tailBusy'; if (!S.feed()) return 'pupEmpty'; S.begin('pup'); S.to('pup', 1); S.tail('pup'); S.close('pupLost', true); }, pupHome: (S) => { S.tail(''); S.end('pup', []); S.coin(10); S.gift('wind', 'heart'); },
     // «Пять котов»
     jinbeiCats: (S) => { S.end('cats', []); S.coin(18); S.gift('echo', 'crit'); },
     // «Горячий суп»

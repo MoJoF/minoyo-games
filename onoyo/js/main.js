@@ -16,7 +16,7 @@ import { newStory, joinStory, saveOf, readSave, leadOf, bearer, pal, bring, seen
 import { PLACES, LAND, keepSurvey } from './places.js';
 import { order } from './forge.js';
 import { ITEMS, QUESTS, TALKS, wordOf } from './tale.js';
-import { critter, drawMark, drawThreads, goat, scarecrow, wagon, wickAt } from './scenery.js';
+import { critter, drawMark, hen, drawThreads, goat, scarecrow, wagon, wickAt } from './scenery.js';
 import { bookKeys, bookRoll } from './journal.js';
 import { createTracks, TRACK } from './tracks.js';
 import { BOONS } from './boons.js';
@@ -30,6 +30,8 @@ import { underfoot } from './ground.js';
 import { homeAt } from './homes.js';
 import { clock, lampsOf } from './menu.js';
 import { bossName } from './road.js';
+import { dip } from './chores.js';
+import { ROD } from './spots.js';
 import { SLOTS, fromCode, slotKey, toCode } from './saves.js';
 import { HEAVY, makeCard, unseal } from './card.js';
 import { openFeats, watch } from './feats.js';
@@ -182,6 +184,8 @@ function start() {
       case 'rest': toast(NEWS.rest, GOLD); burst(e.x, 3.4, e.z, 40, [1, 0.75, 0.35], 4, 1.4, 0.1, 1); break;
       case 'kindle': burst(e.x, 0.6, e.z + 0.5, 26, [0.5, 0.85, 1], 2.6, 1, 0.08, -2); glow(e.x, e.z, [0.4, 0.7, 1], 0.8); break;
       case 'forge': burst(e.x, 1, e.z, e.good ? 44 : 16, SPARK, e.good ? 9 : 5, 0.6, 0.08, 9); glow(e.x, e.z, [1, 0.6, 0.25], e.good ? 1 : 0.4); cam.shake = e.good ? 0.22 : 0.1; break;
+      case 'hen': burst(e.x, 0.5, e.z, e.got ? 22 : 8, [1, 0.96, 0.86], e.got ? 2.6 : 1.8, 1.1, 0.09, 1.2); break;   // перья
+      case 'plop': case 'bite': ring(e.x, e.z, e.big || e.deep ? 1.7 : 0.7, [0.6, 0.85, 1], 0.5, 24); burst(e.x, 0.1, e.z, e.big ? 40 : e.deep ? 18 : 5, [0.6, 0.85, 1], e.big ? 4 : 2, 0.6, 0.08, 7); break;
       case 'turn': burst(e.x, 1.2, e.z, 16, [1, 0.85, 0.5], 2.2, 0.6, 0.07, 2); ring(e.x, e.z, 1.4, [1, 0.8, 0.5], 0.4, 24); break;
       case 'scorch': toast(NEWS.scorch, [255, 200, 110]); burst(e.x, 1.4, e.z, 26, [1, 0.8, 0.35], 3, 0.7, 0.09, -1); cam.shake = 0.15; break;
       case 'bell': for (const k of [1, 2, 3]) ring(e.x, e.z, 5 * k, [0.7, 0.8, 1], 0.7 + k * 0.35, 40 + k * 20); cam.shake = 0.25; break;
@@ -645,7 +649,7 @@ function start() {
       drop(); clear(); return;
     }
     if (w.mode === 'story' && w.phase === 'story') {
-      const l = wordOf(w.scene, w.line), at = `${w.scene}|${w.line}`; if (g.asked !== at) { const was = /^(?:note|take|took):[a-z]+(\d)/.exec(g.asked || ''); const stay = l && l.fire && /^fire:/.test(g.asked || ''); g.asked = at; g.ask = stay ? Math.min(g.ask, l.ask.length - 1) : l && l.board && was ? +was[1] : 0; }   // вернулась к доске — на тот же листок
+      const l = wordOf(w.scene, w.line), at = `${w.scene}|${w.line}`; if (g.asked !== at) { const was = /^(?:note|take|took):([a-z]+\d+)/.exec(g.asked || ''); const stay = l && l.fire && /^fire:/.test(g.asked || ''); g.asked = at; g.ask = stay ? Math.min(g.ask, l.ask.length - 1) : l && l.board && was ? Math.max(0, l.sheets.indexOf(was[1])) : 0; }   // вернулась к доске — на тот же листок
       for (const i of g.mine) {
         const u = mineUi(i), h = (...k) => k.some((x) => u.has(x)), n = l && l.ask ? l.ask.length : 0, cols = l && l.board ? g.cols || 1 : 1;
         if (n && l.board) { const to = (d) => { const k = clamp(g.ask + d, 0, n - 1); if (k !== g.ask) { g.ask = k; play({ type: 'pick' }); } }; if (h('KeyA', 'ArrowLeft', 'Pad14')) to(-1); if (h('KeyD', 'ArrowRight', 'Pad15')) to(1); if (h('KeyW', 'ArrowUp', 'Pad12')) to(-cols); if (h('KeyS', 'ArrowDown', 'Pad13')) to(cols); if (h('Escape', 'Pad1')) g.flags[i].pick = n; for (let k = 0; k < n; k++) if (h('Digit' + (k + 1), 'Ask' + k)) g.flags[i].pick = k + 1; if (h(...OK, 'KeyE')) g.flags[i].pick = g.ask + 1; }
@@ -725,8 +729,9 @@ function start() {
           const v = vis.get(o.id); v.lie = v.lie === undefined ? (rests ? 1 : 0) : clamp(v.lie + (rests ? run : -run) * 1.4, 0, 1); goat(putLive, o.rx, o.rz, o.rf, o.gait, v.lie); continue;   // дошла до костра — ложится, а не проваливается
         }
         if (o.beast) critter(putLive, o.beast, o.rx - 2, o.rz - 0.5, 0.5, 0, g.time); o.talking = !!(l && w.with === o.id && l.who === o.name); drawFighter(b, o, vis.get(o.id), o.rx, o.rz, o.rf, run, g.time, cast, false); tread(o, vis.get(o.id), 0.4); }
-      for (const q of PLACES[w.tale.place].marks) if ((inSight(w, q) || burns(w, q)) && !under({ rx: q.x, rz: q.z })) drawMark(putLive, shown(w, q), g.time, q.clue ? !!w.tale.f[q.id] : burns(w, q), own);
+      for (const q of PLACES[w.tale.place].marks) if ((inSight(w, q) || burns(w, q)) && !under({ rx: q.x, rz: q.z }) && !(q.look === 'roofer' && open.some((h) => homeAt(built, -12, -10) === h))) drawMark(putLive, shown(w, q), g.time, q.clue ? !!w.tale.f[q.id] : burns(w, q), own);
       if (w.cart) { const c = w.cart, v = vis.get('cart') || {}; if (v.x === undefined || Math.hypot(c.x - v.x, c.z - v.z) > 3) Object.assign(v, c); const k = 1 - Math.exp(-9 * run); v.x += (c.x - v.x) * k; v.z += (c.z - v.z) * k; v.step += (c.step - v.step) * k; v.f = lerpAng(v.f, c.f, k); vis.set('cart', v); ids.add('cart'); wagon(putLive, v.x, v.z, v.f, v.step, c.bags); }
+      if (w.hens) for (const o of w.hens) { const id = 'hen' + o.i, v = vis.get(id) || { ...o }; ids.add(id); if (Math.hypot(o.x - v.x, o.z - v.z) > 3) Object.assign(v, o); const k = 1 - Math.exp(-14 * run); v.x += (o.x - v.x) * k; v.z += (o.z - v.z) * k; v.f = lerpAng(v.f, o.f, k); vis.set(id, v); hen(putLive, v.x, v.z, v.f, o.step, g.time, o.i, o.st); }
       const P = PLACES[w.tale.place]; if (P.threads && !built.lit) drawThreads(putLive, P.threads, g.time);
       ray = P.rays && P.rays.when(tale(w)) ? rayOf(w.tale, P).pts : null;
     }
@@ -787,6 +792,8 @@ function start() {
         const s = 0.75, u = [q[0], q[1] + s, q[2]], n = [q[0], q[1] - s * 1.3, q[2]], l = [q[0] - s * 0.8, q[1], q[2] + 0.1], r = [q[0] + s * 0.8, q[1], q[2] + 0.1], tone3 = [[1, 0.35, 0.28], [0.35, 0.7, 1], [1, 0.84, 0.3]]; tri(u, l, q, tone3[0], 0.95); tri(u, q, r, tone3[1], 0.95); tri(n, q, l, tone3[2], 0.95); tri(n, r, q, tone3[0], 0.95);
         let p = n; for (let i = 1; i <= 5; i++) { const t = [n[0] + Math.sin(g.time * 4 + i) * 0.14 * i, n[1] - i * 0.24, n[2] - i * 0.1]; seg(p, t, 0.05, tone3[i % 3], 0.9); p = t; }
       } else kiteAt = null;
+      // удочка на причале: леска от кончика и поплавок, который ныряет
+      if (w.rod) { const [fx, fz] = ROD.float, a = Math.atan2(fx - ROD.x, fz - ROD.z), d = dip(w.rod), y = 0.1 + 0.04 * Math.sin(g.time * 2.6) - d * 0.34, tip = [ROD.x + Math.sin(a) * 1.7, 2.5 - d * 0.5, ROD.z + Math.cos(a) * 1.7]; seg(tip, [fx, y + 0.16, fz], 0.035, [0.85, 0.92, 1], 0.7); seg([fx, y - 0.1, fz], [fx, y + 0.06, fz], 0.2, [0.95, 0.95, 0.95], 0.8); seg([fx, y + 0.06, fz], [fx, y + 0.26, fz], 0.16, [1, 0.25, 0.2], 1); band(fx, fz, 0.3 + (g.time * 0.5 % 1) * 0.5, 0.05, [0.6, 0.85, 1], 0.5 * (1 - g.time * 0.5 % 1)); }
     }
     // свои метки под ногами, когда героинь несколько
     const team = g.world.ents.filter((e) => isPlayer(e) && !e.friend); if (team.length > 1 && live() && !show) for (const e of team) { const c = SEAT[e.player].map((v) => v / 255); for (let i = 0; i < 16; i++) { const f = i / 16 * 6.283, h = f + 0.25; tri([e.rx + Math.sin(f) * 0.62, 0.06, e.rz + Math.cos(f) * 0.62], [e.rx + Math.sin(h) * 0.62, 0.06, e.rz + Math.cos(h) * 0.62], [e.rx + Math.sin(f + 0.12) * 0.46, 0.06, e.rz + Math.cos(f + 0.12) * 0.46], c, 0.9); } }

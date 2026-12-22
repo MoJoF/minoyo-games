@@ -12,7 +12,8 @@ import { solidOf } from '../js/scenery.js';
 import { BOONS } from '../js/boons.js';
 import { createHost, createGuest } from '../js/coop.js';
 import { CART, GOALS, NOTICE, POOL, REGION, SOUP, SPOTS, eventAt } from '../js/spots.js';
-import { ROAD, asksOf, goodHave, goodText, pinsOf, unread } from '../js/road.js';
+import { ROAD, asksOf, goodHave, goodText, pinsOf } from '../js/road.js';
+import { ROOM, sheetOf, sheets, unread } from '../js/boards.js';
 import { AIM, WHERE, aimsOf, pin, pinned, whereOf } from '../js/where.js';
 import { bookKeys, bookRoll, drawBook } from '../js/journal.js';
 import { idle, put, act, read, run, beat, go, flood } from './walk.js';
@@ -37,10 +38,11 @@ test('в дома можно войти, а говорить сквозь сте
 
 test('доски: каждый листок читается, заказ берётся один раз, на карте появляются вопросы', () => {
   const quests = new Set(); for (const place in NOTICE) {
-    const { notes, title } = TEXT.boards.list[place]; assert.ok(notes.length <= 8 && title.length < 100, place); const w = there(place), was = asksOf(w.tale, place); assert.ok(unread(w.tale, place));
-    act(w, 'board', notes.flatMap(([, , , q], i) => (q ? [i + 1, 2] : [i + 1, 1]))); assert.ok(!unread(w.tale, place), `${place}: всё прочитано`); assert.ok(asksOf(w.tale, place) >= was); for (const id in SPOTS) if (REGION[place].includes(SPOTS[id][0]) && SPOTS[id][3] !== 'dig') assert.ok(w.tale.poi[id], `${place}: ${id} на карте`);
+    const { title } = TEXT.boards.list[place]; assert.ok(title.length < 100, place); const w = there(place), was = asksOf(w.tale, place), notes = sheets(w, place).map(sheetOf); assert.ok(unread(w, place) && notes.length <= ROOM);
+    act(w, 'board', notes.flatMap(([, , , q], i) => (q ? [i + 1, 2] : [i + 1, 1]))); assert.ok(!unread(w, place), `${place}: всё прочитано`); assert.ok(asksOf(w.tale, place) >= was); for (const id in SPOTS) if (REGION[place].includes(SPOTS[id][0]) && SPOTS[id][3] !== 'dig') assert.ok(w.tale.poi[id], `${place}: ${id} на карте`);
     notes.forEach(([name, , who, q], i) => { assert.ok(name.length <= 26 && who, name); if (!q) return; assert.ok(QUESTS[q], q); quests.add(q); act(w, 'board', [i + 1, 1, notes.length + 1]); assert.equal(w.tale.q[q], 0, `${q} взято`); assert.ok(taskOf(tale(w), q)); act(w, 'board', [i + 1, 1, notes.length + 1]); assert.equal(w.tale.q[q], 0); assert.ok(GOALS[q] && GOALS[q].length === QUESTS[q].steps.length, `${q}: знаки на карте`); });
   }
+  for (const place in TEXT.boards.list) for (const [, , , q] of TEXT.boards.list[place].notes) if (q) quests.add(q);
   assert.deepEqual([...quests].sort(), Object.keys(ROAD.need).sort(), 'у каждого заказа есть доска');
   for (const list of [Object.keys(NOTICE)]) for (const a of list) for (const id in SPOTS) if (SPOTS[id][0] === a) assert.ok(REGION[a].includes(a));
 });

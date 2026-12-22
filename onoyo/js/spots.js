@@ -69,6 +69,7 @@ export const ASKS = {
   ...Object.fromEntries(['A', 'B'].map((k) => ['patron' + k, { nick: 'patron', look: k === 'A' ? 'patron' : 'patronB', when: (S) => S.lit('plain'), talk: () => 'patron' + k }])),
   tatsuo: { when: (S) => S.lit('harbor') && !S.heard('namiC'), talk: () => 'tatsuo0' }, tatsuoBed: { id: 'tatsuo', look: 'tatsuo', when: (S) => S.lit('harbor') && S.heard('namiC'), talk: () => 'tatsuo1' }, seji: { when: (S) => S.lit('town'), talk: () => 'seji0' },
   taro: { look: 'boyA', when: (S) => S.lit('town'), talk: () => 'taro0', walk: [[-0.34, -0.42], [0.42, -0.42], [0.42, 0.5], [-0.34, 0.5]] }, ken: { look: 'boyB', when: (S) => S.lit('town'), talk: () => 'ken0', walk: [[0.42, 0.5], [-0.34, 0.5], [-0.34, -0.42], [0.42, -0.42]] }, hearthCats: { when: (S) => S.q('cats') === -1 },
+  bjorn: { when: (S) => !S.f.hushOn },
   oren: { talk: (S) => (S.q('pock') === 1 ? 'orenPock' : chat('oren', 'plain')(S)) }, jinbei: { talk: (S) => (S.q('cats') === 1 ? 'jinbeiCats' : S.q('cats') === 0 && !S.heard('jinbeiAsk') ? 'jinbeiAsk' : chat('jinbei', 'town')(S)) },
   nami: { talk: (S) => (S.q('soup') === 0 ? 'namiSoup' : S.q('soup') === 1 ? 'namiAgain' : chat('nami', 'harbor')(S)) }, omine: { talk: (S) => (S.q('vigil') === 0 && !S.heard('omineDoor') ? 'omineDoor' : S.q('vigil') === -1 && !S.heard('omineThanks') ? 'omineThanks' : chat('omine', 'inn')(S)) },
   sigrid: { talk: (S) => (S.q('pup') === -1 && !S.heard('sigridPup') ? 'sigridPup' : S.q('pup') === undefined && S.heard('sigridA') && !S.heard('sigridAsk') ? 'sigridAsk' : chat('sigrid', 'snow')(S)) },
@@ -109,6 +110,15 @@ export function settleSpots(place, P) {
   if (place === 'pass') P.folk.push({ id: 'pup', look: 'pup', critter: true, x: -22, z: 38, f: 0.6, when: (S) => !(S.q('pup') >= 1 || S.q('pup') === -1), talk: () => 'pup0' });
   if (place === 'town') [[-33.6, 24.6], [24.6, 24], [12.6, 25.4], [33, 13.4], [-25.6, 8.6]].forEach(([x, z], i) => P.marks.push({ id: 'cat' + i, x, z, look: 'cat', coat: i, talk: 'cat' + i, clue: true, when: (S) => S.q('cats') === 0 }));
   if (place === 'inn') { P.props.push(['door', -22, -6]); P.marks.push({ id: 'thirdDoor', x: -22, z: -5, look: '', nick: 'door', talk: 'door0', r: 2.4, when: (S) => S.q('vigil') !== -1 && !S.f.knock }); [['swordsman', 'assassin'], ['spear', 'archer', 'swordsman'], ['ronin', 'caster']].forEach((foes, i) => { P.camps['knock' + i] = { x: -18 + i * 3, z: -2 - i * 5, foes, when: () => false, once: true, done: (S) => { S.f.knock = i + 1; if (i < 2) { S.note('knock' + (i + 1)); S.camp('knock' + (i + 1)); } else { S.close('thirdDoor', true); S.say('doorOpen'); } } }; }); }
+  // те, кто ждёт у заказов, которые появляются на досках позже (chores.js)
+  if (place === 'village') P.marks.push({ id: 'roofer', x: -9.8, z: -6.1, look: 'roofer', talk: (S) => ({ '-1': 'roofer2', 5: 'rooferEnd' })[S.q('roof')] || (S.q('roof') > 0 ? 'roofer1' : 'roofer0'), r: 2.4, when: (S) => S.lit('village') });
+  if (place === COOP.place) for (let i = 0; i < 5; i++) P.marks.push({ id: 'penhen' + i, x: COOP.pen[0] + [0, 1.1, -0.9, 0.5, 1.7][i], z: COOP.pen[1] + [0, 0.7, 0.9, -0.9, -0.5][i], look: 'hen', coat: i, r: -1, when: (S) => !!S.f['hen' + i] });
+  if (place === 'harbor') P.marks.push({ id: 'rod', x: ROD.x, z: ROD.z, look: 'rod', rod: true, float: ROD.float, r: 2, when: (S) => S.q('fish') !== undefined });
+  if (place === 'snow') P.folk.push({ id: 'bjorn', look: 'bjorn', x: HUSH.x + 2.5, z: HUSH.z, f: -Math.PI / 2, when: (S) => !!S.f.hushOn, talk: () => 'bjornB' }, { id: 'wolf', look: 'wolf', critter: true, x: HUSH.x + 1.3, z: HUSH.z - 3.4, f: 0, when: (S) => S.f.hushOn === 2 || S.q('quiet') === -1, talk: () => 'hushWolf' });
+  if (place === 'town') { P.folk.push({ id: 'naoki', look: 'naoki', x: 14, z: -25.2, f: Math.PI, talk: (S) => (S.f.wall ? (S.f.wall === 'tell' ? 'naokiTell' : 'naokiHush') : S.q('wall') === 2 ? 'naoki2' : S.q('wall') === 1 ? 'naoki1' : 'naoki0') }); P.marks.push({ id: 'wallGap', x: 17.6, z: -25.9, look: 'wallgap', talk: (S) => (S.f.wall ? 'wallGap2' : S.q('wall') === 2 ? 'wallGap1' : 'wallGap0'), r: 2.2, when: (S) => S.q('wall') !== undefined && S.q('wall') !== 0 }); }
+  if (place === 'inn') { [[9, 0.4], [3.4, 6.4], [-5.8, 9.4], [-9.6, 11.4]].forEach(([x, z], i) => P.marks.push({ id: 'wet' + i, nick: 'wetstep', x, z, look: 'wetstep', talk: 'wet' + i, clue: true, r: 2.2, when: (S) => S.q('wet') >= 0 && (!i || !!S.f['wet' + (i - 1)]) })); P.folk.push({ id: 'soak', look: 'soak', x: -13.4, z: 12.2, f: 1.4, when: (S) => S.q('wet') === 1 || S.q('wet') === 2, talk: (S) => (S.q('wet') === 1 ? 'soak0' : 'soak1') }, { id: 'soak', look: 'soak', x: 12.4, z: 10, f: -0.4, job: 'sit', when: (S) => S.q('wet') === -1, talk: () => 'soak1' }); }
+  if (place === 'quay') P.folk.push({ id: 'stray', look: 'shade', critter: true, x: -5, z: -18.6, f: 0.4, when: (S) => S.q('stray') !== undefined && S.q('stray') < 1 && S.q('stray') !== -1, talk: () => 'stray0' });
+  if (place === 'salt') { P.folk.push({ id: 'seigo', look: 'seigo', x: -9, z: 4.4, f: 0.3, job: 'sit', when: (S) => S.q('stray') !== -1, talk: () => 'seigo0' }, { id: 'seigo', look: 'seigo', x: -5.2, z: 9.4, f: 1.2, when: (S) => S.q('stray') === -1, talk: () => 'seigo1' }); P.marks.push({ id: 'ownshade', x: -4, z: 10, look: 'shade', r: -1, when: (S) => S.q('stray') === -1 }); }
   if (place === 'quay') P.camps.genba = { x: -27, z: 0, foes: ['ronin'], k: 2.8, when: () => false, duel: true, once: true, done: (S) => S.say('genbaWon') };
 }
 
@@ -116,7 +126,15 @@ export function settleSpots(place, P) {
 export const GOALS = {
   ribbon: [['plain', -2, -30], ['village', -25, 6]], convoy: [['plain', -36, 6], ['plain', 17.6, 9.4]], pock: [['plain', -7, 28], ['plain', 20, 9.4]], pup: [['pass', -22, 38], ['snow', 9.6, 11.4]],
   cats: [null, ['town', -19, -6]], soup: [['harbor', -15, -0.2], ['harbor', -15, -0.2]], vigil: [['inn', -22, -5]], fencer: [['quay', -28.2, -3.6]], debt: [['town', 24, 9], ['town', 24, 9]],
+  roof: [['village', -9.8, -6], ['village', -20, 0.6], ['village', 15, 14], ['village', -12, -22], ['village', -17, 17], ['village', -9.8, -6]], hens: [['plain', 22, 18], ['plain', 27, 11]], fish: [['harbor', 1.7, 23.4], ['harbor', 2.2, -14.6]], quiet: [['snow', 16, -5]],
+  wall: [['town', 14, -25], ['town', 17.6, -25.6], ['town', 14, -25]], wet: [['inn', 9, 0.4], ['inn', -13.4, 12.2], ['inn', 15.6, 12.6]], stray: [['quay', -5, -18.6], ['salt', -9, 4.6]],
 };
+/** Куры О-Рэн: где разбрелись, двор (середина и радиус), дальше которого не убегают, и куда их возвращают. */
+export const COOP = { place: 'plain', at: [[13.6, 17.4], [20.4, 16.2], [31.6, 17.6], [27.4, 25], [17.4, 26.6]], yard: [22, 18, 13], pen: [31, 12.6] };
+/** Удочка на среднем причале и её поплавок. */
+export const ROD = { x: 1.7, z: 23.4, float: [-1.7, 24.2] };
+/** Место на ветру, где молчат с Бьорном. */
+export const HUSH = { x: 8, z: -9.6 };
 /** Просьба О-Нами: куда нести суп и сколько секунд он горячий. */
 export const SOUP = { pts: [[-16, 7], [-1, -1.6], [6, 10.6], [18, 12]], len: 24 };
 /** Дорога обоза: от западных ворот равнины до чайной; raids — где ждёт засада (номер точки). */

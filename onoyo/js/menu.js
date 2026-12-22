@@ -6,6 +6,7 @@ import { LAST, SCENES, lineOf } from './run.js';
 import { PLACES } from './places.js';
 import { wordOf } from './tale.js';
 import { goodHave, goodText } from './road.js';
+import { known, sheetOf } from './boards.js';
 import { TEXT } from './text.js';
 import { deviceOf, devices, button, brand, hint, named } from './hints.js';
 import { clamp } from './math.js';
@@ -142,10 +143,10 @@ export function drawWords(C) {
 
 /** Доска объявлений: листки в ряд, у каждого заголовок, первые слова и отметка. Сколько листков в ряду — g.cols: по ним ходят стрелками. */
 function drawBoard(C, l) {
-  const { ui, g, W, H, ux, uy, box } = C, B = TEXT.boards, T = g.world.tale, notes = B.list[l.board].notes, n = notes.length, bw = Math.min(W - 2, 104), cols = bw >= 88 ? Math.min(4, Math.ceil(n / 2)) : bw >= 60 ? 3 : 2, lines = Math.ceil(n / cols), cw = Math.floor((bw - 3) / cols), head = wrap(l.text, bw - 8), room = H - 6 - head.length, ch = clamp(Math.floor(room / lines), 5, 9), bh = head.length + lines * ch + 5, x = Math.floor((W - bw) / 2), y = Math.max(0, Math.floor((H - bh) / 2));
+  const { ui, g, W, H, ux, uy, box } = C, B = TEXT.boards, T = g.world.tale, notes = l.sheets, n = notes.length, bw = Math.min(W - 2, 104), cols = bw >= 88 ? Math.min(4, Math.ceil(n / 2)) : bw >= 60 ? 3 : 2, lines = Math.ceil(n / cols), cw = Math.floor((bw - 3) / cols), head = wrap(l.text, bw - 8), room = H - 6 - head.length, ch = clamp(Math.floor(room / lines), 5, 9), bh = head.length + lines * ch + 5, x = Math.floor((W - bw) / 2), y = Math.max(0, Math.floor((H - bh) / 2));
   g.cols = cols; box(x, y, bw, bh, 0.93); head.forEach((s, i) => ui.text(x + Math.floor((bw - s.length) / 2), y + 1 + i, s, GOLD));
-  notes.forEach(([name, text, , quest], i) => {
-    const X = x + 2 + (i % cols) * cw + (Math.floor(i / cols) % 2), Y = y + 2 + head.length + Math.floor(i / cols) * ch + (ch > 6 ? i % 2 : 0), w1 = cw - 2, h1 = ch - 1 - (ch > 6 ? 1 : 0), on = g.ask === i && !g.touch, q = quest ? T.q[quest] : undefined, read = T.heard[`note:${l.board}${i}`] || T.heard[`took:${l.board}${i}`], paper = q === -1 ? [120, 112, 100] : on ? GOLD : [205, 186, 146];
+  notes.forEach((key, i) => {
+    const [name, text, , quest] = sheetOf(key), X = x + 2 + (i % cols) * cw + (Math.floor(i / cols) % 2), Y = y + 2 + head.length + Math.floor(i / cols) * ch + (ch > 6 ? i % 2 : 0), w1 = cw - 2, h1 = ch - 1 - (ch > 6 ? 1 : 0), on = g.ask === i && !g.touch, q = quest ? T.q[quest] : undefined, read = known(T, key), paper = q === -1 ? [120, 112, 100] : on ? GOLD : [205, 186, 146];
     for (let j = 0; j < h1; j++) ui.text(X, Y + j, j === 0 || j === h1 - 1 ? '+' + (on ? '=' : '-').repeat(w1 - 2) + '+' : (on ? '[' : '|') + ' '.repeat(w1 - 2) + (on ? ']' : '|'), paper, 0.6); ui.text(X + (w1 >> 1), Y, 'O', quest ? RED : BLUE);
     const mark = q === -1 ? B.done : q !== undefined ? B.taken : read ? '' : B.fresh, title = wrap(name, w1 - 4).slice(0, Math.max(1, h1 - 3)), left = h1 - 2 - title.length - (mark ? 1 : 0); title.forEach((s, j) => ui.text(X + 2, Y + 1 + j, s, q === -1 ? DIM : quest ? GOLD : INK));
     if (left > 0) wrap(text, w1 - 4).slice(0, left).forEach((s, j) => ui.text(X + 2, Y + 1 + title.length + j, s, [138, 130, 126])); if (mark) ui.text(X + w1 - 3 - mark.length, Y + h1 - 2, ` ${mark}`, q === -1 ? DIM : q !== undefined ? [150, 235, 140] : PINK);
