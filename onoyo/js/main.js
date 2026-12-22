@@ -120,6 +120,7 @@ function start() {
 
   // вблизи символы мельче: видны лицо и узоры
   g.bright = clamp(+store.get('bright', 0.7), 0, 1);   // яркость картинки, 0…1
+  g.sens = clamp(+store.get('sens', 0.5), 0, 1);   // как быстро правый стик ведёт камеру: 0.5 — обычно, 0 — вдвое медленнее, 1 — вдвое быстрее
   let morn = 0;   // сколько в мире утра, 0…1
   // Слабое устройство: soft — ступень облегчения, 0…3. Сначала проще тени, потом крупнее символы. Ступень помним неделю, потом пробуем картинку получше
   const EASE = [{ sharp: 1, shadow: 2048, every: 1, lights: 8 }, { sharp: 1, shadow: 1024, every: 2, lights: 6 }, { sharp: 0.84, shadow: 1024, every: 2, lights: 6 }, { sharp: 0.7, shadow: 1024, every: 3, lights: 5 }], WEEK = 6048e5;
@@ -481,7 +482,7 @@ function start() {
     if (title) cam.yaw += dt * 0.12;
     else if (g.mode === 'play' && !talk) {   // за общим столом камеру ведёт любой; в разговоре она стоит сама
       let turn = input.turn, tilt = input.tilt; for (const s of g.seats) { const p = input.pads.get(s.dev); if (p) { turn += p.turn; tilt += p.tilt; } }
-      const by = clamp(turn, -1, 1) * dt * 2.2 - input.drag * 0.006; cam.yaw += by; if (g.world.school) g.flags[0].look = (g.flags[0].look || 0) + Math.abs(by); cam.tilt = clamp(cam.tilt + clamp(tilt, -1, 1) * dt * 1.1 + input.lift * 0.004 + roll * 0.07, TILT[0] - base, TILT[1] - base);
+      const sens = 2 ** ((g.sens - 0.5) * 2), by = -clamp(turn, -1, 1) * dt * 2.2 * sens - input.drag * 0.006; cam.yaw += by; if (g.world.school) g.flags[0].look = (g.flags[0].look || 0) + Math.abs(by); cam.tilt = clamp(cam.tilt - clamp(tilt, -1, 1) * dt * 1.1 * sens + input.lift * 0.004 + roll * 0.07, TILT[0] - base, TILT[1] - base);
       if (!tilt && !input.lift && !roll && Math.abs(cam.tilt - tilted) > 0.005) store.set('tilt', (tilted = cam.tilt).toFixed(3));
     }
     cam.dist = clamp(cam.dist + roll * 1.2, 11, inStory() ? 32 : 26); input.drag = input.lift = 0;   // от себя — ближе и ниже, на себя — дальше и выше
@@ -560,9 +561,10 @@ function start() {
     if (has('Shake')) { g.shake = !g.shake; store.set('shake', g.shake ? '1' : '0'); if (g.shake) rumble(g.me, 0.7, 160); }
     if (has('Full', 'KeyO') && g.canFull) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
   }
-  /** Ползунок громкости или яркости под выбором: влево и вправо, на телефоне — нажатием на края. */
+  /** Ползунок громкости, яркости или стиков под выбором: влево и вправо, на телефоне — нажатием на края. */
   function slide(has, tapped) {
-    const key = g.rows[g.cur], at = tapped ? /^(sfx|music|bright)([-+])$/.exec(tapped) : ['sfx', 'music', 'bright'].includes(key) && [0, key, has('KeyA', 'ArrowLeft', 'Pad14') ? '-' : has('KeyD', 'ArrowRight', 'Pad15') ? '+' : '']; if (!at || !at[2]) return;
+    const key = g.rows[g.cur], at = tapped ? /^(sfx|music|bright|sens)([-+])$/.exec(tapped) : ['sfx', 'music', 'bright', 'sens'].includes(key) && [0, key, has('KeyA', 'ArrowLeft', 'Pad14') ? '-' : has('KeyD', 'ArrowRight', 'Pad15') ? '+' : '']; if (!at || !at[2]) return;
+    if (at[1] === 'sens') { g.sens = clamp(Math.round(g.sens * 10 + (at[2] === '+' ? 1 : -1)) / 10, 0, 1); store.set('sens', g.sens); play({ type: 'pick' }); return; }
     if (at[1] === 'bright') { g.bright = clamp(Math.round(g.bright * 10 + (at[2] === '+' ? 1 : -1)) / 10, 0, 1); store.set('bright', g.bright); play({ type: 'pick' }); return; }
     if (isMuted()) toggleMute(); setVolume(at[1], Math.round(volume(at[1]) * 10 + (at[2] === '+' ? 1 : -1)) / 10); store.set(at[1], volume(at[1])); play({ type: 'pick' });
   }
