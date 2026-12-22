@@ -592,7 +592,6 @@ function start() {
     if (key === 'CouchTale' || key === 'OnlineTale') { g.together = key === 'CouchTale' ? 'couch' : 'online'; if (g.saved) page('tale'); else page('anew'); return; }
     if (key === 'Couch') { g.kind = 'run'; g.mode = 'couch'; g.seats = []; return; }
     if (key === 'Online') { g.kind = 'run'; g.anew = false; toOnline(); return; }
-    if (key === 'Backspace') { location.href = '/'; return; }
     settings((...k) => k.includes(key));
   }
   /** Строка списка: стрелки, ENTER, A или нажатие. Возвращает её ключ. */
