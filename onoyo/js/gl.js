@@ -31,7 +31,7 @@ const FS_SCENE = HEAD + `
 in vec3 vL; in vec2 vG; uniform float uRound; in vec3 vW; in vec3 vN; in vec4 vC; in float vD; out vec4 o;
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir;
 uniform float uBoost; uniform vec2 uDepth; uniform vec4 uWorld; uniform vec3 uEye; uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN;
-uniform vec4 uHole; uniform vec2 uRes; uniform float uTime; uniform int uTheme; uniform vec2 uCalm; uniform vec3 uStones[14]; uniform int uStoneN;
+uniform vec3 uHole[4]; uniform vec3 uRes; uniform float uTime; uniform int uTheme; uniform vec2 uCalm; uniform vec3 uStones[14]; uniform int uStoneN;
 uniform sampler2D uLand; uniform float uSpan; uniform vec3 uGrass; uniform vec3 uBloom; uniform vec3 uTrail; uniform vec3 uDawn; uniform vec4 uFog; uniform float uMorn;
 // Случайность берётся из готовой картинки 256×256: считать её на каждую точку вчетверо дороже
 uniform sampler2D uNoise; uniform float uRush;
@@ -119,9 +119,9 @@ vec3 ground(vec2 p){
   return vec3(.26,.3,.44)*(.1+.2*n+.5*smoothstep(.3,.8,grit)) + vec3(.3,.38,.62)*(ln((abs(fract(wave/1.7)-.5)-.5)*1.7,px)*step(.34,ns(p*1.1)) + .8*dots(p,2.1,.1));
 }
 void main(){
-  // всё, что заслоняет героиню от камеры, прозрачно
-  if (uBoost < .5 && vD < uHole.z - .55 && vW.y > .7) {
-    vec2 q = gl_FragCoord.xy/uRes*2.-1.; q -= uHole.xy; q.x *= uHole.w;
+  // всё, что заслоняет героинь от камеры, прозрачно
+  if (uBoost < .5 && vW.y > .7) for (int i=0;i<4;i++) if (vD < uHole[i].z - .55) {
+    vec2 q = gl_FragCoord.xy/uRes.xy*2.-1.; q -= uHole[i].xy; q.x *= uRes.z;
     if (dot(q,q) < .085 + .05*ns(vW.xy*3.+vW.zz*2.)) discard;
   }
   vec3 N = normalize(vN); vec3 base = vC.rgb; float em = vC.a;
@@ -295,8 +295,10 @@ function geometry(shape) {
 
 /** Набор экземпляров фигур, который копится за кадр и отдаётся видеокарте разом. */
 class Batch {
-  constructor(cap) { this.cap = cap; this.data = {}; this.n = {}; for (const s of SHAPES) { this.data[s] = new Float32Array(cap * FLOATS); this.n[s] = 0; } }
-  clear() { for (const s of SHAPES) this.n[s] = 0; }
+  constructor(cap) { this.cap = cap; this.data = {}; this.n = {}; this.near = null; for (const s of SHAPES) { this.data[s] = new Float32Array(cap * FLOATS); this.n[s] = 0; } }
+  clear() { for (const s of SHAPES) this.n[s] = 0; this.near = null; }
+  /** Всё, что положено до этой отметки, отбрасывает тень; остальное — нет. */
+  mark() { this.near = { ...this.n }; }
   push(shape, m, c, em = 0) {
     const i = this.n[shape]; if (i >= this.cap) return;
     const d = this.data[shape], o = i * FLOATS; this.n[shape] = i + 1;
@@ -359,7 +361,7 @@ export function createRenderer(canvas) {
       batch,
       upload() { for (const s of SHAPES) if (batch.n[s]) { gl.bindBuffer(gl.ARRAY_BUFFER, g[s].buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data[s], 0, batch.n[s] * FLOATS); } },
       /** round — куда записать, круглая ли форма: у круглых и у прямых вещей разная фактура. */
-      draw(round) { for (const s of SHAPES) if (batch.n[s]) { if (round) gl.uniform1f(round, s === 'sph' || s === 'cone' ? 1 : 0); gl.bindVertexArray(g[s].vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, geo[s].n, batch.n[s]); } },
+      draw(round, n = batch.n) { for (const s of SHAPES) if (n[s]) { if (round) gl.uniform1f(round, s === 'sph' || s === 'cone' ? 1 : 0); gl.bindVertexArray(g[s].vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, geo[s].n, n[s]); } },
     };
   };
   const still = makeSet(3600, gl.STATIC_DRAW), live = makeSet(2600, gl.DYNAMIC_DRAW);
@@ -479,7 +481,7 @@ export function createRenderer(canvas) {
     for (const [x, y, z, r, c, k] of list) { const w = V[3] * x + V[7] * y + V[11] * z + V[15]; if (w < 0.5 || n > 23) continue; at.set([(V[0] * x + V[4] * y + V[8] * z + V[12]) / w, (V[1] * x + V[5] * y + V[9] * z + V[13]) / w, r * Math.hypot(V[1], V[5], V[9]) / w, 0], n * 4); col.set([c[0] * k, c[1] * k, c[2] * k], n * 3); n++; }
     gl.uniform1i(u.uFlareN, n); gl.uniform4fv(u.uFlare, at); gl.uniform3fv(u.uFlareC, col); gl.uniform1f(u.uWide, size.w / size.h);
   }
-  /** frame: { vp, target, hole, lights, trail (Float32Array), trailN, flash, time } */
+  /** frame: { vp, target, holes (до четырёх: место на экране и даль), aspect, lights, trail (Float32Array), trailN, flash, time } */
   function render(frame) {
     const s = size, t = frame.focus || frame.target, ty = frame.focus ? t[1] : 0;
     live.upload();
@@ -487,7 +489,7 @@ export function createRenderer(canvas) {
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.shadow); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(P.shadow.p); gl.uniformMatrix4fv(P.shadow.u.uVP, false, sun); still.draw(); live.draw();
+    gl.useProgram(P.shadow.p); gl.uniformMatrix4fv(P.shadow.u.uVP, false, sun); still.draw(null, still.batch.near || undefined); live.draw();
     gl.useProgram(P.mshadow.p); gl.uniformMatrix4fv(P.mshadow.u.uVP, false, sun);
     const NONE = [-99, -98, 98, 99], REST = new Float32Array(12);
     const rig = (q, f) => {
@@ -504,7 +506,7 @@ export function createRenderer(canvas) {
     const n = Math.min(8, frame.lights.length), lp = new Float32Array(24), lc = new Float32Array(24);
     for (let i = 0; i < n; i++) { lp.set(frame.lights[i].slice(0, 3), i * 3); lc.set(frame.lights[i].slice(3, 6), i * 3); }
     gl.uniform3fv(u.uLP, lp); gl.uniform3fv(u.uLC, lc); gl.uniform1i(u.uLN, n);
-    gl.uniform4fv(u.uHole, frame.hole); gl.uniform2f(u.uRes, s.sw, s.sh);
+    const holes = new Float32Array(12); frame.holes.slice(0, 4).forEach((q, i) => holes.set(q, i * 3)); gl.uniform3fv(u.uHole, holes); gl.uniform3f(u.uRes, s.sw, s.sh, frame.aspect);
     gl.uniform3fv(u.uEye, frame.eye); bind(0, T.shadow, u.uShadow);
     const near = frame.close ? [Math.max(0.1, frame.close - 1.2), 2.4] : [4, 46];   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform2f(u.uDepth, ...near); gl.uniform4fv(u.uWorld, frame.world || [0, 0, 0, 0]);

@@ -36,8 +36,8 @@ export const PLACES3 = {
       { id: 'old', look: 'old', x: -6.8, z: -5.4, f: 1, job: 'sweep', when: (S) => S.f.part2 && !S.lit('rooms') && !S.f.final, talk: (S) => (S.heard('oldC') ? 'oldC1' : 'oldC') },
     ],
     camps: {
-      post: { x: 28, z: -2, foes: ['ronin', 'archer', 'swordsman', 'assassin'], once: true, done: (S) => S.give('oil') },
-      west: { x: -31, z: 18, foes: ['ronin', 'swordsman', 'archer'] }, south: { x: 14, z: 25, foes: ['assassin', 'assassin', 'ronin'] },
+      post: { x: 28, z: -2, foes: ['ronin', 'caster', 'spear', 'assassin'], once: true, done: (S) => S.give('oil') },
+      west: { x: -31, z: 18, foes: ['spear', 'spear', 'archer'] }, south: { x: 14, z: 25, foes: ['assassin', 'assassin', 'ronin'] },
     },
     marks: [{ id: 'mapTown', x: -2.8, z: 12.6, look: '', talk: 'mapTown', r: 2 }],
     enter: (S) => { if (!S.heard('cityIn')) S.say('cityIn'); S.begin('city'); },
@@ -65,10 +65,10 @@ export const PLACES3 = {
     ],
     // каждый, кому помогли, снимает один лагерь
     camps: {
-      front: { x: -9, z: 24, foes: ['ronin', 'swordsman', 'swordsman'], when: (S) => S.q('duel') !== -1 }, gatehouse: { x: 8.4, z: 18, foes: ['ronin', 'ronin'], when: (S) => S.f.tomoe !== 'alive' },
+      front: { x: -9, z: 24, foes: ['ronin', 'spear', 'spear'], when: (S) => S.q('duel') !== -1 }, gatehouse: { x: 8.4, z: 18, foes: ['ronin', 'ronin'], when: (S) => S.f.tomoe !== 'alive' },
       archers: { x: -19, z: 21.6, foes: ['archer', 'archer', 'archer'], when: (S) => S.q('straw') !== -1 }, water: { x: -16, z: 31, foes: ['swordsman', 'assassin', 'swordsman'], when: (S) => S.q('crew') !== -1 },
-      hall: { x: 16, z: 0.4, foes: ['assassin', 'ronin', 'assassin'], when: (S) => S.f.ito !== 'alive' }, treasury: { x: 20, z: 26.4, foes: ['ronin', 'archer', 'assassin', 'swordsman'], once: true },
-      inner: { x: -20, z: -1.4, foes: ['ronin', 'assassin', 'archer'] }, alarm: { x: 0, z: 0, foes: ['swordsman', 'assassin'], when: () => false },
+      hall: { x: 16, z: 0.4, foes: ['assassin', 'ronin', 'assassin'], when: (S) => S.f.ito !== 'alive' }, treasury: { x: 20, z: 26.4, foes: ['ronin', 'caster', 'spear', 'swordsman'], once: true },
+      inner: { x: -20, z: -1.4, foes: ['ronin', 'assassin', 'caster'] }, alarm: { x: 0, z: 0, foes: ['swordsman', 'assassin'], when: () => false },
       kuro: { x: 0, z: -31, foes: ['shogun'], once: true, arena: [0, -25.4, 11.8], line: -14.6, k: 0.7, intro: () => 'kuroIn', outro: 'kuroOut' },
     },
     marks: [

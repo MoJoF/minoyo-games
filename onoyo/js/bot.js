@@ -17,8 +17,10 @@ export function botInput(w, h, ults = true) {
   inp.mx = dx * go; inp.mz = dz * go; inp.run = d > far + 2 || go < 0; inp.aim = Math.atan2(dx, dz);
   inp.atk = d < (h.kind === 'luna' ? 11 : far + 0.8) && tick % 9 === 0;
   const boss = FOES[f.kind].boss, W = FOES[f.kind].wind;
-  if (f.st === 'wind' && f.t > W - 0.14 && d < 3 && tick % 4 === 0) { if (h.id % 2) inp.dodge = true; else inp.block = true; }
-  if (f.st === 'wind' && f.t > W - 0.12 && d < 3 && h.id % 2 === 0) inp.block = true;
+  if (f.st === 'guard') { inp.atk = false; inp.block = true; }   // закрылся — ждём ответного удара
+  const D = (FOES[f.kind].reach || 2.15) + 0.9;
+  if (f.st === 'wind' && f.t > W - 0.14 && d < D && tick % 4 === 0) { if (h.id % 2) inp.dodge = true; else inp.block = true; }
+  if (f.st === 'wind' && f.t > W - 0.12 && d < D && h.id % 2 === 0) inp.block = true;
   if (boss && f.st === 'act' && d < 4.5 && ACTS[f.act].melee && f.t > ACTS[f.act].at - 0.1 && f.t < ACTS[f.act].dur - 0.4) { inp.block = true; inp.atk = false; }
   // стрелы и огонь — уворот в сторону, из опасного круга — бегом
   for (const s of w.shots) if (s.foe) { const x = h.x - s.x, z = h.z - s.z, along = (x * s.vx + z * s.vz) / Math.hypot(s.vx, s.vz), side = Math.abs(x * Math.cos(s.f) - z * Math.sin(s.f)); if (along > 0 && along < 2.4 && side < 0.8 && (tick + s.id) % 3 === 0) { inp.dodge = true; inp.mx = Math.cos(s.f); inp.mz = -Math.sin(s.f); } }

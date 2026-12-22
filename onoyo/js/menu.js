@@ -75,7 +75,7 @@ export function drawCouch(C) {
 export function drawRoom(C, x, y, w) {
   const { ui, g } = C, N = TEXT.net, R = g.room, side = [N.room(R.code), GOLD];
   ui.text(x, y, side[0], side[1], 0.8); let yy = y + 1;
-  for (const p of R.players) { const h = R.picks[p.slot]; ui.text(x, yy++, cut(`${p.id === R.host ? '*' : ' '} ${p.name}${p.id === R.you ? N.you : ''} — ${h ? HEROES[h].name : '…'}`, w), SEAT[p.slot], 0.8); }
+  for (const p of R.players) { const h = R.picks[p.slot]; ui.text(x, yy++, cut(`${p.id === R.host ? '*' : ' '} ${p.name}${p.id === R.you ? N.you : ''}${p.away ? N.away : ''} — ${h ? HEROES[h].name : '…'}`, w), SEAT[p.slot], 0.8); }
   const kind = N.kinds[g.kind], lead = g.host && !R.busy; ui.text(x, yy, cut(lead ? N.change[deviceOf(g)](kind) : N.mode(kind), w), lead ? PINK : DIM, 0.8); if (lead) g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2 * C.uy, key: 'KeyX' }); yy += g.touch ? 2 : 1;
   ui.text(x, yy, cut(R.players.length < 4 ? N.copy[deviceOf(g)] : N.full, w), DIM, 0.8); g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2.2 * C.uy, key: 'KeyC' });
   return yy + 1;

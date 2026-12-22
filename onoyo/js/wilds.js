@@ -19,7 +19,7 @@ const places = {
       { id: 'yume', look: 'yume', x: 4.6, z: 7, f: -0.6, talk: (S) => S.by('tub', 'yume0', ['yume1', 'yume1', 'yume2'], 'yume3') },
       { id: 'zenkichi', look: 'zenkichi', x: 17.6, z: 11.4, f: -1.2, talk: (S) => S.by('towels', 'zen_a', ['zen_b', 'zen_c', 'zen_d'], 'zen_e') },
     ],
-    camps: { source: { x: -19, z: -13, foes: ['ronin', 'swordsman', 'archer'], once: true, done: (S) => { S.give('oil'); S.f.source = 1; } }, pine: { x: 17, z: -20, foes: ['assassin', 'assassin'] } },
+    camps: { source: { x: -19, z: -13, foes: ['ronin', 'spear', 'archer'], once: true, done: (S) => { S.give('oil'); S.f.source = 1; } }, pine: { x: 17, z: -20, foes: ['assassin', 'assassin'] } },
     marks: [
       { id: 'boulder', x: -21.6, z: -16.6, look: 'boulder', talk: 'boulder0', when: (S) => S.q('tub') === 1 },
       ...[[-15, 6], [13, -4], [9, 18]].map(([x, z], i) => ({ id: 'steam' + i, x, z, look: 'steam', r: -1, h: 3.4, when: warm })),
@@ -45,7 +45,7 @@ const places = {
       { id: 'bun', look: 'bun', x: -15, z: 8.8, f: -1.4, job: 'sit', when: (S) => !done(S, 'whowon'), talk: (S) => (S.q('whowon') === 1 ? 'hei2' : S.f.won_bun ? 'bun1' : 'bun0') },
       { id: 'hei', look: 'hei', x: -18.4, z: 11, f: 0.6, when: (S) => done(S, 'whowon'), talk: () => 'hei3' }, { id: 'bun', look: 'bun', x: -15.8, z: 11.4, f: -0.6, when: (S) => done(S, 'whowon'), talk: () => 'bun3' },
     ],
-    camps: { grave: { x: -5, z: -21, foes: ['ronin', 'ronin'], once: true, done: (S) => S.give('oil') }, east: { x: 24, z: -10, foes: ['swordsman', 'archer', 'swordsman'] }, north: { x: -24, z: -14, foes: ['assassin', 'swordsman'] } },
+    camps: { grave: { x: -5, z: -21, foes: ['ronin', 'ronin'], once: true, done: (S) => S.give('oil') }, east: { x: 24, z: -10, foes: ['spear', 'caster', 'swordsman'] }, north: { x: -24, z: -14, foes: ['assassin', 'swordsman'] } },
     marks: [
       { id: 'steel0', x: 25.6, z: -15.4, look: 'steel', talk: 'steel0', clue: true, tie: [0.3, 0.6, 1], when: (S) => S.q('nameless') === 0 }, { id: 'steel1', x: -24.6, z: -18.6, look: 'steel', talk: 'steel1', clue: true, tie: [1, 0.3, 0.3], when: (S) => S.q('nameless') === 0 }, { id: 'steel2', x: -7, z: 22.6, look: 'steel', talk: 'steel2', clue: true, tie: [0.95, 0.95, 1], when: (S) => S.q('nameless') === 0 },
       { id: 'steelKeep', x: 6, z: -3.4, look: 'steel', talk: 'steelKeep', tie: [1, 0.8, 0.3], when: (S) => S.q('nameless') === 1 || S.f.sword === 'stay' },
@@ -77,6 +77,6 @@ export const WILDS = {
     wonNone: () => 'wonEnd', wonBoth: () => 'wonEnd', wonHome: () => 'wonEnd',
     wonEnd: (S) => S.end('whowon', ['cluster']),
     kite0: (S) => S.begin('kite'),
-    kite2: (S) => S.end('kite', ['kite']),
+    kite2: (S) => S.to('kite', 2), kiteUp: (S) => S.end('kite', ['kite']),
   },
 };

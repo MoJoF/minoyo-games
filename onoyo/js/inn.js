@@ -38,7 +38,7 @@ const places = {
       { id: 'lodger2', look: 'haru', x: 8.2, z: 19.4, f: -0.6, when: (S) => S.f.inn === 'tell', talk: () => 'lodger2' },
     ],
     camps: { ao: { x: 2, z: -18, foes: ['ao'], once: true, when: () => false, arena: [2, -14, 10.5], line: -4.4, streets: true, intro: () => 'aoIn', outro: 'aoOut' } },
-    marks: [
+    marks: [{ id: 'oilInn', x: -21, z: -17, look: 'oil', item: 'oil' },
       { id: 'wicks', x: 2, z: -14, h: 10.5, look: 'wicks', r: -1, glow: (S) => ({ tell: 100, blow: 0, stay: 1 })[S.f.inn] ?? 4 - S.count('hundred') },
       { id: 'register', x: -4.6, z: 1.4, look: 'stele', talk: 'register', r: 2 },
       { id: 'stub1', x: -24.6, z: -14.6, look: 'stub', page: 'stub1' }, { id: 'stub5', x: 25.8, z: -22.4, look: 'stub', page: 'stub5' },
@@ -63,7 +63,7 @@ const places = {
       { id: 'riichi', look: 'riichi', x: -5.4, z: 6, f: 0.8, job: 'sit', when: (S) => !S.f.water, talk: (S) => (S.heard('riichi0') ? 'riichi1' : 'riichi0') },
       { id: 'soske', look: 'soske', x: -8.6, z: 8, f: 1, when: (S) => done(S, 'miller'), talk: () => 'soske4' },
     ],
-    camps: { dry: { x: 7, z: -19, foes: ['swordsman', 'assassin', 'swordsman'] }, dam: { x: -19, z: -13, foes: ['ronin', 'archer'], once: true, done: (S) => S.give('oil') }, low: { x: 5, z: 20, foes: ['archer', 'swordsman'] } },
+    camps: { dry: { x: 7, z: -19, foes: ['swordsman', 'caster', 'swordsman'] }, dam: { x: -19, z: -13, foes: ['ronin', 'archer'], once: true, done: (S) => S.give('oil') }, low: { x: 5, z: 20, foes: ['archer', 'swordsman'] } },
     marks: [
       { id: 'sluice0', x: 6.4, z: 13.4, look: 'sluice', turn: 0 }, { id: 'sluice1', x: -17, z: 12.4, look: 'sluice', turn: 1 }, { id: 'sluice2', x: 3.6, z: -13.4, look: 'sluice', turn: 2 }, { id: 'sluice3', x: -15.4, z: -11, look: 'sluice', turn: 3 },
       { id: 'stream', x: -6, z: 0, look: 'stream', r: -1, w: 6.4, to: [-2, -30, -5, -14, -6, 0, -5, 14, -10, 30], when: (S) => S.f.water },
@@ -84,7 +84,7 @@ const places = {
       ['rock', 8, 17, 1.2], ['rock', 10.4, 18.4, 0.8], ['rock', 19, 14, 1], ['cherry', 15, 21], ['cherry', -22, 12.4], ['bamboo', 22, 25], ['pine', -23, 25], ['stoneman', 5, 21], ['lamp', -6, 17.4], ['lamp', -20, 17.4], ['lamp', 5, 11], ['lamp', -5, 11],
     ],
     folk: [{ id: 'onayo', look: 'onayo', x: 3.6, z: 15.4, f: -0.8, when: (S) => done(S, 'bride'), talk: () => 'onayo4' }],
-    camps: { maids: { x: 9, z: -13, foes: ['assassin', 'assassin'] }, porch: { x: 14, z: 24, foes: ['ronin', 'archer'], once: true, done: (S) => S.give('oil') }, alarm: { x: 0, z: 0, foes: ['assassin', 'swordsman'], when: () => false } },
+    camps: { maids: { x: 9, z: -13, foes: ['assassin', 'caster'] }, porch: { x: 14, z: 24, foes: ['ronin', 'archer'], once: true, done: (S) => S.give('oil') }, alarm: { x: 0, z: 0, foes: ['assassin', 'swordsman'], when: () => false } },
     marks: [
       { id: 'candleStand', x: 2.4, z: 11.6, look: 'candle', ember: 18, when: (S) => !S.lit('bride') || !S.f.dress },
       { id: 'veil0', x: -19.6, z: -1, look: 'veil', hearth: 3, talk: 'veil0' }, { id: 'veil1', x: 19.6, z: -7, look: 'veil', hearth: 4, talk: 'veil1' }, { id: 'veil2', x: -19.6, z: -13, look: 'veil', hearth: 5, talk: 'veil2' },
@@ -111,7 +111,7 @@ const places = {
       { id: 'widow', look: 'widow', x: 12.4, z: 3.6, f: -0.9, when: (S) => !done(S, 'hangman'), talk: (S) => (!S.q('hangman') ? 'shades' : 'widow0') },
       { id: 'toda', look: 'toda', x: 6.6, z: -7.6, f: 2.6, job: 'sit', when: (S) => done(S, 'hangman'), talk: () => 'toda4' },
     ],
-    camps: { crows: { x: -2, z: -18, foes: ['ronin', 'assassin', 'archer'], once: true, done: (S) => S.give('oil') }, west: { x: -17, z: -14.6, foes: ['swordsman', 'swordsman'] } },
+    camps: { crows: { x: -2, z: -18, foes: ['ronin', 'caster', 'spear'], once: true, done: (S) => S.give('oil') }, west: { x: -17, z: -14.6, foes: ['swordsman', 'swordsman'] } },
     marks: [spot('hideCross', 20.6, -19), { id: 'stub4', x: -21, z: 15.6, look: 'stub', page: 'stub4' }],
     enter: (S) => { if (!S.heard('crossIn')) S.say('crossIn'); },
   },

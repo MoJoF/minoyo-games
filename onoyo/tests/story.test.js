@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { step, STEP, isPlayer, alive, set } from '../js/sim.js';
-import { idle, run, read, settle, put, beat, act, go, flood } from './walk.js';
+import { idle, run, read, settle, put, beat, act, go, flood, forge } from './walk.js';
 import { newStory, joinStory, tale, leadOf, pal, saveOf, readSave, taskOf, mainOf, talkOf, seen, galeOf, covered } from '../js/story.js';
 import { PLACES, BACK, EXTRA, placeRoom } from '../js/places.js';
 import { QUESTS, ITEMS, PAGES, ACTS, TALKS, MAIN, wordOf } from '../js/tale.js';
@@ -58,7 +58,7 @@ function whole(mercy) {
   run(w, STEP, { swap: true }); assert.equal(leadOf(w).kind, 'luna'); run(w, STEP, { swap: true }); assert.equal(leadOf(w).kind, 'yaomi');
   go(w, 'plain'); go(w, 'village'); go(w, 'garden'); act(w, 'hoshi'); act(w, 'kiku'); beat(w, 'patrol'); act(w, 'lamp'); settle(w, 4); act(w, 'hoshi'); assert.equal(S().q('bolts'), -1); act(w, 'pageGarden');
   go(w, 'hollow'); put(w, 0, -29); run(w, 2.5); assert.equal(w.scene, 'fogBack'); read(w); assert.ok(leadOf(w).z > 20, 'туман вернул назад'); act(w, 'shinji', [mercy ? 2 : 1]); beat(w); for (const m of ['pageHollow', 'ironHollow', 'iris', 'oilHollow', 'bell0', 'bell1', 'bell2']) act(w, m), settle(w, 2); assert.equal(S().q('bells'), 2); act(w, 'lamp'); settle(w, 4);
-  go(w, 'garden'); act(w, 'kiku'); assert.equal(S().q('flowers'), -1); go(w, 'village'); act(w, 'fuyu'); act(w, 'tetsu'); go(w, 'plain'); act(w, 'old'); act(w, 'old'); assert.equal(S().q('broom'), -1); go(w, 'village'); go(w, 'estate'); act(w, 'gen'); assert.equal(S().q('diary'), -1);
+  go(w, 'garden'); act(w, 'kiku'); assert.equal(S().q('flowers'), -1); go(w, 'village'); act(w, 'fuyu'); act(w, 'tetsu'); assert.equal(S().q('steel'), 2); forge(w); assert.equal(S().q('steel'), -1); go(w, 'plain'); act(w, 'old'); act(w, 'old'); assert.equal(S().q('broom'), -1); go(w, 'village'); go(w, 'estate'); act(w, 'gen'); assert.equal(S().q('diary'), -1);
   go(w, 'village'); go(w, 'plain'); go(w, 'hollow'); go(w, 'temple'); put(w, 0, 1); run(w, 0.3); assert.equal(w.scene, 'tomoeIn'); read(w); assert.ok(w.arena); beat(w, 'tomoe'); run(w, 1.5); read(w, [mercy ? 1 : 2]); assert.equal(S().f.tomoe, mercy ? 'alive' : 'dead'); assert.ok(S().has('saya') && !w.arena);
   run(w, 3); assert.equal(w.folk.some((f) => f.who === 'tomoe'), mercy); act(w, 'oilTemple'); act(w, 'lamp'); settle(w, 4); go(w, 'hollow'); go(w, 'plain'); assert.ok(!w.folk.some((f) => f.who === 'old')); act(w, 'broom'); assert.ok(S().f.part1);
   return w;

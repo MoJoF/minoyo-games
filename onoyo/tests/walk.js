@@ -1,7 +1,7 @@
 // Помощники для проверок истории: дойти, заговорить, победить, дочитать. Сами проверки — в файлах *.test.js
 import assert from 'node:assert/strict';
 import { step, STEP, isPlayer, alive, set } from '../js/sim.js';
-import { leadOf, seen } from '../js/story.js';
+import { HEAT, leadOf, seen, shown } from '../js/story.js';
 import { PLACES } from '../js/places.js';
 import { wordOf } from '../js/tale.js';
 
@@ -17,7 +17,7 @@ export const put = (w, x, z) => { for (const l of w.ents) if (l === leadOf(w) ||
 /** Победить всех, кто не спит и спит рядом. */
 export function beat(w, camp) { for (const e of w.ents) if (!isPlayer(e) && alive(e) && (!camp || e.camp === camp)) e.hp = e.yields ? 1 : 0; for (const e of w.ents) if (!isPlayer(e) && e.hp <= 0) set(e, 'dead'); run(w, 1); }
 export function act(w, find, answers) {
-  const P = PLACES[w.tale.place], o = w.folk.find((f) => f.who === find), m = P.marks.find((q) => q.id === find && seen(w, q)), at = o || m || (find === 'lamp' ? { x: P.lantern[0], z: P.lantern[1] } : null); assert.ok(at, `здесь нет ${find}`);
+  const P = PLACES[w.tale.place], o = w.folk.find((f) => f.who === find), found = P.marks.find((q) => q.id === find && seen(w, q)), m = found && shown(w, found), at = o || m || (find === 'lamp' ? { x: P.lantern[0], z: P.lantern[1] } : null); assert.ok(at, `здесь нет ${find}`);
   for (const a of [0, 1.6, 3.1, 4.7]) { for (const e of w.ents) if (!isPlayer(e) && alive(e) && !e.kneel) e.sleep = true; w.quiet = 1; put(w, at.x + Math.sin(a) * 1.5, at.z + Math.cos(a) * 1.5); run(w, 0.1); const q = leadOf(w).hint; if (q && Math.hypot(q.x - at.x, q.z - at.z) < 0.6) break; }
   assert.ok(leadOf(w).hint, `рядом с ${find} есть что сделать`); run(w, STEP, { use: true }); if (w.phase === 'story') read(w, answers);
 }
@@ -25,6 +25,13 @@ export function go(w, to) {
   const E = PLACES[w.tale.place].exits.find((e) => e.to === to), [hx, hz] = PLACES[w.tale.place].half; assert.ok(E, `из ${w.tale.place} есть дорога в ${to}`); for (const e of w.ents) if (!isPlayer(e)) e.sleep = true;
   put(w, E.side === 'e' ? hx - 0.5 : E.side === 'w' ? -hx + 0.5 : E.at, E.side === 's' ? hz - 0.5 : E.side === 'n' ? -hz + 0.5 : E.at); run(w, 2); assert.equal(w.tale.place, to);
 }
+/** «Последний удар»: три удара в срок, сотый удержать. */
+export function forge(w) {
+  act(w, 'anvil'); assert.ok(w.beat, 'счёт пошёл'); for (let n = 0; n < 3; n++) { for (let i = 0; i < 200 && w.beat.t < HEAT; i++) step(w, [idle]); step(w, [{ ...idle, use: true }]); w.events.length = 0; assert.equal(w.beat.n, n + 1, 'удар вовремя'); }
+  settle(w, 4.5);
+}
+/** «Змей Дайки»: бегом туда и обратно по улице. */
+export function fly(w) { put(w, -14, 2.6); for (let i = 0; i < 60 * 9 && w.phase !== 'story'; i++) step(w, [{ ...idle, run: true, mx: Math.floor(i / 200) % 2 ? -1 : 1 }]); w.events.length = 0; read(w); }
 /** Куда можно дойти пешком от точки (x, z). */
 export function flood(R, x, z) {
   const q = 0.5, r = 0.42, key = (i, j) => i + ',' + j, free = (a, b) => a > R.b.x0 && a < R.b.x1 && b > R.b.z0 && b < R.b.z1 && !R.wet(a, b) && !R.colliders.some((c) => Math.hypot(c.x - a, c.z - b) < c.r + r) && !R.boxes.some((c) => Math.abs(c.x - a) < c.hx + r && Math.abs(c.z - b) < c.hz + r);

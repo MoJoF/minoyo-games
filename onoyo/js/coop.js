@@ -11,16 +11,19 @@ export function unpack(a) {
 }
 const still = (c) => { const r = { ...c, pick: 0 }; BITS.forEach((k, i) => { if (i > 1) r[k] = false; }); return r; };
 const blank = () => unpack([0, 0, null, 0, 0]);
-/** Короткие числа в снимке: втрое меньше текста. */
-const HOME = new Set(['events', 'crumbs', 'live', 'later']);   // это нужно только хозяину
-export const snapshot = (w, skip = '') => JSON.stringify(w, (k, v) => (HOME.has(k) || (k && skip && skip.includes(k + ';')) ? undefined : typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v));
+const HOME = ['events', 'crumbs', 'live', 'later'];   // это нужно только хозяину
+/** Мир для гостей: короткие числа втрое уменьшают текст. skip — какие части мира на этот раз не слать; убираем только их, а не одноимённое внутри бойцов и зон. */
+export const snapshot = (w, skip = []) => { const o = { ...w }; for (const k of [...HOME, ...skip]) delete o[k]; return JSON.stringify(o, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v)); };
+
+/** Что случилось в истории, гость сам не посчитает: об этом рассказывает хозяин. Удары чужих героинь — те, что с by. */
+const TOLD = new Set(['place', 'item', 'quest', 'gift', 'join', 'note', 'lost', 'back', 'over', 'alarm', 'jingle', 'creak', 'rice', 'lift', 'swap', 'rest', 'kindle', 'turn', 'bell', 'lit', 'shine', 'smoke', 'clear', 'go', 'forge']);
 
 /** Хозяин: очередь команд каждого гостя, одна команда на шаг. */
 export function createHost() {
   const q = new Map(); let n = 0, news = [], told = '';
   const of = (i) => { if (!q.has(i)) q.set(i, { list: [], last: blank(), ack: 0, quiet: 0 }); return q.get(i); };
   /** История меняется редко: её и жителей шлём, только когда есть что рассказать. */
-  const rare = (w) => { const key = JSON.stringify(w.tale, (k, v) => (['time', 'kills', 'trod', 'rice'].includes(k) ? undefined : v)) + w.folk.map((o) => o.id), same = key === told; told = key; return (same ? 'tale;' : '') + (same && n % 60 ? 'folk;' : ''); };
+  const rare = (w) => { const key = JSON.stringify(w.tale, (k, v) => (['time', 'kills', 'trod', 'rice'].includes(k) ? undefined : v)) + w.folk.map((o) => o.id), same = key === told; told = key; return !same ? [] : n % 60 ? ['tale', 'folk'] : ['tale']; };
   return {
     receive(i, d) {
       const p = of(i); if (!Array.isArray(d.c) || !Number.isInteger(d.s)) return;
@@ -45,7 +48,7 @@ export function createHost() {
     snap(w, my) {
       if (++n % 4) return null;
       const a = {}, l = {}; for (const [i, p] of q) { a[i] = p.ack; l[i] = pack(still(p.last)); } l[my[0]] = pack(still(my[1]));
-      const e = news.filter((x) => x.by !== undefined); news = []; return { k: 's', a, l, e, w: JSON.parse(snapshot(w, w.tale ? rare(w) : '')) };
+      const e = news.filter((x) => x.by !== undefined || (w.tale && TOLD.has(x.type))); news = []; return { k: 's', a, l, e, w: JSON.parse(snapshot(w, w.tale ? rare(w) : [])) };
     },
   };
 }

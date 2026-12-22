@@ -56,7 +56,7 @@ const places = {
       { id: 'kohei', look: 'kohei', x: -22, z: 19, f: 0.6, job: 'sit', when: (S) => !dark(S), talk: (S) => (S.f.sl_kohei ? 'kohei1' : 'kohei0') },
       { id: 'kohei', look: 'kohei', x: 7.6, z: 12.4, f: -2, when: dark, talk: () => 'kohei2' },
     ],
-    camps: { rows: { x: -25, z: 2, foes: ['swordsman', 'archer', 'swordsman'], when: (S) => !dark(S) }, east: { x: 21.4, z: -0.6, foes: ['ronin'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) }, south: { x: 14, z: 27, foes: ['archer', 'assassin'], when: (S) => !dark(S) } },
+    camps: { rows: { x: -25, z: 2, foes: ['spear', 'archer', 'swordsman'], when: (S) => !dark(S) }, east: { x: 21.4, z: -0.6, foes: ['ronin'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) }, south: { x: 14, z: 27, foes: ['archer', 'assassin'], when: (S) => !dark(S) } },
     marks: [{ id: 'relicBowl', x: 27.4, z: 26, look: 'bowl', item: 'bowl' }],
     enter: (S) => { if (!S.heard('teaIn')) S.say('teaIn'); },
   },
@@ -78,7 +78,7 @@ const places = {
       { id: 'maru', look: 'maru', x: 25.6, z: 18.2, f: -2, job: 'sit', when: (S) => !dark(S), talk: (S) => (S.f.sl_maru ? 'maru1' : 'maru0') },
       { id: 'maru', look: 'maru', x: -17.4, z: 11, f: 0.6, when: dark, talk: () => 'maru2' },
     ],
-    camps: { pans: { x: 4, z: -20, foes: ['swordsman', 'archer', 'swordsman'], when: (S) => !dark(S) }, dunes: { x: 24, z: 0, foes: ['ronin', 'archer'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) } },
+    camps: { pans: { x: 4, z: -20, foes: ['swordsman', 'spear', 'caster'], when: (S) => !dark(S) }, dunes: { x: 24, z: 0, foes: ['ronin', 'archer'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) } },
     marks: [
       { id: 'sunstone', x: 32, z: -24, look: 'sunstone', r: -1 },
       { id: 'mir0', x: 20, z: -18, look: 'mirror', aims: ['sky0', 'mir1', 'mir2'], when: (S) => !S.f.lens }, { id: 'mir1', x: 6, z: -25.4, look: 'mirror', aims: ['sky1', 'mir2'], when: (S) => !S.f.lens },
@@ -104,7 +104,7 @@ const places = {
       { id: 'akari', look: 'akari', x: 2.6, z: -2.4, f: 0.2, when: (S) => !(S.f.way && !over(S)), talk: (S) => (S.f.noon === 'keep' ? 'akariKeep' : S.f.noon === 'set' ? 'akariSet' : S.f.noon === 'bye' ? 'akariBye' : S.q('shadow') === 0 ? 'akari0' : S.q('shadow') === 2 ? 'akari2' : S.q('shadow') === -1 ? 'akari3' : 'akari1') },
       { id: 'sono', look: 'sono', x: 9.6, z: 8.8, f: -0.9, talk: (S) => (line(S, 'sono') ? 'sonoLine' : S.by('relics', 'sono0', ['sono1', 'sono2'], over(S) ? 'sono4' : 'sono3')) },
     ],
-    camps: { guard: { x: 23, z: -1, foes: ['ronin', 'swordsman', 'archer'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) }, garden: { x: -23, z: 9, foes: ['assassin', 'swordsman'], when: (S) => !dark(S) } },
+    camps: { guard: { x: 23, z: -1, foes: ['ronin', 'spear', 'archer'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) }, garden: { x: -23, z: 9, foes: ['assassin', 'swordsman'], when: (S) => !dark(S) } },
     marks: [
       { id: 'clPortrait', x: 18.4, z: -6, look: 'portrait', talk: 'clPortrait', clue: true, when: (S) => S.q('shadow') >= 1 }, { id: 'clDial', x: -12, z: -2, look: 'dial', talk: 'clDial', clue: true, when: (S) => S.q('shadow') >= 1 }, { id: 'clHull', x: -13.4, z: 17.4, look: 'hull', talk: 'clHull', clue: true, when: (S) => S.q('shadow') >= 1 },
       { id: 'relicFlute', x: 25.6, z: 21.6, look: 'flute', item: 'pipeS' },
@@ -127,7 +127,7 @@ const places = {
       { id: 'akari', look: 'akari', x: -3, z: -16.6, f: 0.8, when: (S) => S.f.noon === 'bye' && !S.lit('cape'), talk: () => 'akariCape' },
     ],
     camps: {
-      path: { x: 14, z: 24, foes: ['ronin', 'archer', 'swordsman'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) },
+      path: { x: 14, z: 24, foes: ['ronin', 'caster', 'spear'], once: true, done: (S) => S.give('oil'), when: (S) => !dark(S) },
       kage: { x: 0, z: -22, foes: ['kage'], once: true, when: () => false, arena: [0, -14, 11], line: -3.2, intro: (S) => (S.f.way === 'bye' ? 'kageInBye' : 'kageIn'), outro: 'kageOut' },
       hagu: { x: 0, z: -7, foes: ['hagu'], once: true, when: () => false, arena: [0, -14, 11], line: -3.2, intro: () => 'haguIn', outro: 'haguOut' },
     },

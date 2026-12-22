@@ -45,6 +45,8 @@ export function readSave(text) { try { const t = JSON.parse(text); return t && t
 const fits = (e, id) => BOONS[id] && (!BOONS[id].hero || BOONS[id].hero === e.kind) && has(e, id) < BOONS[id].max;
 function hero(w, i, kind) { const e = addHero(w, i, kind); e.friend = false; e.pips = true; e.maxHp = w.tale.lives; e.rice = w.tale.rice; for (const id of w.tale.boons) if (fits(e, id)) giveBoon(e, id); e.hp = e.maxHp; return e; }
 export const leadOf = (w) => w.ents.find((e) => e.player === w.lead);
+/** У кого в руках свеча или уголь. */
+export const bearer = (w) => w.ents.find((e) => isPlayer(e) && !e.friend && e.player === w.bearer && e.hp > 0) || leadOf(w);
 export const pal = (w) => w.ents.find((e) => e.friend);
 /** Героини, которыми кто-то играет. */
 const humans = (w) => w.ents.filter((e) => isPlayer(e) && !e.friend);
@@ -101,7 +103,7 @@ function settle(w, S) {
 /** Войти в место: from — откуда пришли, at — точное место (туман, фонарь). */
 function enter(w, id, from, at = null) {
   const T = w.tale, P = PLACES[id], S = tale(w), [hx, hz] = P.half; T.place = id; w.room = { place: id, theme: id, s: 0, boss: false, lit: !!T.lit[id], ...(P.skin ? { skin: P.skin } : {}) };
-  const heroes = w.ents.filter(isPlayer), door = from && P.exits.find((e) => e.to === from), out = door && WAY[door.side]; w.ents = heroes; w.shots = []; w.zones = []; w.arena = null; w.live = {}; w.quiet = 1; w.ember = -1; w.rung = 0; for (const h of heroes) h.heat = 0;
+  const heroes = w.ents.filter(isPlayer), door = from && P.exits.find((e) => e.to === from), out = door && WAY[door.side]; w.ents = heroes; w.shots = []; w.zones = []; w.arena = null; w.live = {}; w.quiet = 1; w.ember = -1; w.rung = 0; w.beat = null; w.hush = {}; w.kite = 0; for (const h of heroes) h.heat = 0;
   let x, z, f = Math.PI; if (door) { x = out[0] ? out[0] * (hx + 1.6) : door.at; z = out[1] ? out[1] * (hz + 1.6) : door.at; f = Math.atan2(-out[0], -out[1]); } else [x, z] = at || (T.spot?.place === id ? [T.spot.x, T.spot.z] : P.start || [P.lantern[0], P.lantern[1] + 3.4]);
   if (!at && !from && !T.seen.estate) f = -Math.PI / 2;
   const first = leadOf(w); let n1 = 0; heroes.forEach((h) => { const i = h === first ? 0 : ++n1, s = i ? 1.3 : 0, k = i === 2 ? -1 : i === 3 ? 0 : 1; h.hint = null; h.inn = !!door; h.x = h.px = x + Math.cos(f) * s * k - Math.sin(f) * s * (i === 3 ? 1.8 : 1); h.z = h.pz = z - Math.sin(f) * s * k - Math.cos(f) * s * (i === 3 ? 1.8 : 1); h.f = h.pf = f; if (has(h, 'calm')) h.ult = Math.max(h.ult, 40); if (!alive(h)) revive(h, 0.4); });
@@ -207,8 +209,8 @@ export function stepStory(w, inputs) {
 
   // на общем экране далеко друг от друга не разойтись
   if (w.couch) for (const h of us) { const d = dist(h, l); if (h === l || d < 14) continue; if (d > 18) { h.x = h.px = l.x - Math.sin(l.f) * 1.4; h.z = h.pz = l.z - Math.cos(l.f) * 1.4; } else if (dist({ x: h.px, z: h.pz }, l) < d) { h.x = h.px; h.z = h.pz; } }
-  gale(w, P, us, p); if (w.ember > 0) w.ember = Math.max(0, w.ember - STEP); else if (w.ember === 0) { w.ember = -1; if (!w.ghost) burnt(w, P, l); }
-  if (P.heat && !T.lit[T.place]) heat(w, P, us); if (P.rays && !w.ghost) shineOn(w, S, P);
+  gale(w, P, us, p); if (w.ember > 0) w.ember = Math.max(0, w.ember - STEP); else if (w.ember === 0) { w.ember = -1; if (!w.ghost) burnt(w, P, bearer(w)); }
+  errands(w, S, P, us.filter(alive)); if (P.heat && !T.lit[T.place]) heat(w, P, us); if (P.rays && !w.ghost) shineOn(w, S, P);
   if (w.ghost) { for (const h of us) h.hint = !awake(w, 9, h) && w.quiet > 0.7 ? around(w, S, P, h) : null; return; }   // у гостя историю ведёт хозяин
   for (const h of us) { const c = Math.floor((h.x + 60) / 6) * 32 + Math.floor((h.z + 60) / 6), t = T.trod[T.place] ||= []; if (!t.includes(c)) t.push(c); }
 
@@ -284,6 +286,7 @@ function floors(w, us, inputs) {
 
 function camps(w, S, P, us) {
   const T = w.tale;
+  if (w.quiet < 1) for (const e of w.ents) { const k = isPlayer(e) || e.sleep || !alive(e) ? '' : e.st === 'guard' ? 'guard' : e.kind; if (TEXT.foeTips[k] && !T.f['tip_' + k] && (!w.warn || w.time > w.warn)) { T.f['tip_' + k] = 1; w.warn = w.time + 4; emit(w, 'note', { text: TEXT.foeTips[k] }); } }   // новый враг — короткая подсказка, по одной
   for (const id in w.live) {
     const C = P.camps[id], team = w.ents.filter((e) => e.camp === id), up = team.filter(alive);
     if (up.some((e) => e.kneel)) continue;   // побеждена и ждёт решения
@@ -312,7 +315,7 @@ function finish(w, S, id, C) { delete w.live[id]; S.T.camps[id] = 2; if (C.foes.
 function around(w, S, P, l) {
   let best = null, m = 1e9; const T = w.tale, on = (k, i, x, z, r, label) => { const d = Math.hypot(x - l.x, z - l.z); if (d < r && d < m) { m = d; best = { k, i, x, z, label }; } };
   w.folk.forEach((o, i) => flees(w, o) || on('folk', i, o.x, o.z, 2.6, TEXT.near.talk(o.name)));
-  P.marks.forEach((q, i) => { if (seen(w, q)) on('mark', i, q.x, q.z, q.r || 2.2, q.label); });
+  P.marks.forEach((m, i) => { if (!seen(w, m)) return; const q = shown(w, m); on('mark', i, q.x, q.z, q.r || 2.2, q.shut ? TEXT.near.bud : q.label); });
   on('lamp', 0, ...P.lantern, 3.4, T.lit[T.place] ? TEXT.near.rest : S.has('oil') ? TEXT.near.light : TEXT.near.lamp); return best;
 }
 /** Видна ли находка: взятое исчезает, колокол и могила молчат после своего часа. */
@@ -329,9 +332,11 @@ function use(w, S, P, l, h) {
   if (h.k === 'lamp') { kindle(w, S, P, l); return; }
   const m = P.marks[h.i];
   if (m.page) { T.pages.push(m.page); T.got[m.id] = 1; S.begin(ACTS.includes(m.page) ? 'script' : STUBS.includes(m.page) ? 'stubs' : 'diary'); settle(w, S); say(w, 'page:' + m.page); return; }
+  if (m.beat) { strikeIron(w, S, m, l); return; }
+  if (shown(w, m).shut) { emit(w, 'note', { text: TEXT.toast.bud }); return; }
   if (m.item) { T.got[m.id] = 1; S.give(m.item); settle(w, S); emit(w, 'save', {}); return; }
-  if (m.ember) { w.ember = m.ember; emit(w, 'kindle', { x: m.x, z: m.z }); return; }
-  if (m.hearth !== undefined) { if (!(w.ember > 0)) { say(w, P.candle ? 'candleNeed' : 'hearthCold'); return; } w.ember = -1; T.f['hearth' + m.hearth] = 1; emit(w, 'kindle', { x: m.x, z: m.z }); settle(w, S); emit(w, 'save', {}); if (m.talk) w.later.push({ id: m.talk, t: 0.7 }); return; }
+  if (m.ember) { w.ember = m.ember; w.bearer = l.player; emit(w, 'kindle', { x: m.x, z: m.z }); return; }
+  if (m.hearth !== undefined) { if (!(w.ember > 0)) { say(w, P.candle ? 'candleNeed' : 'hearthCold'); return; } if (dist(bearer(w), l) > 5) { emit(w, 'note', { text: P.candle ? TEXT.toast.candleFar : TEXT.toast.coalFar }); return; } w.ember = -1; T.f['hearth' + m.hearth] = 1; emit(w, 'kindle', { x: m.x, z: m.z }); settle(w, S); emit(w, 'save', {}); if (m.talk) w.later.push({ id: m.talk, t: 0.7 }); return; }
   if (m.aims) { T.f[m.id] = ((T.f[m.id] || 0) + 1) % m.aims.length; emit(w, 'turn', { x: m.x, z: m.z }); if (!S.heard('mirrorFirst') && TALKS.mirrorFirst) w.later.push({ id: 'mirrorFirst', t: 0.8 }); return; }
   if (m.turn !== undefined) {
     const O = P.order; if (m.turn !== (T.f[O.flag] || 0)) { T.f[O.flag] = 0; emit(w, 'turn', { x: m.x, z: m.z }); say(w, O.wrong); return; }
@@ -347,6 +352,41 @@ function use(w, S, P, l, h) {
     T.f['bell' + m.bell] = 1; emit(w, 'bell', { x: m.x, z: m.z, n: S.count('bells') }); if (S.count('bells') === 3) { S.to('bells', 2); w.later.push({ id: 'bellLast', t: 1.6 }); } else if (!T.heard.bell) w.later.push({ id: 'bell', t: 1.6 }); return;
   }
   if (m.talk) say(w, m.talk);
+}
+// ---------------------------------------------------------------- просьбы, в которых надо не только найти и принести
+/** Идёт бегом или рывком: пугливое такое слышит. */
+const loud = (h) => ['dodge', 'iai', 'leap', 'hook'].includes(h.st) || (h.st === 'move' && Math.hypot(h.vx, h.vz) > HEROES[h.kind].walk * h.m.speed * 1.25);
+const SHY = 6, SULK = 2.4, WATCH = 7.5, BLINK = 3.8, FLIGHT = 3.4;   // цветок слышит топот за SHY метров и молчит SULK секунд; маска видит на WATCH метров, моргает раз в BLINK; змею нужно FLIGHT секунд бега
+/** Находка такой, какая она сейчас: цветок от топота закрывается (shut), маска перелетает с места на место и то глядит (gaze 1), то отвернулась (0). */
+export function shown(w, q) {
+  if (q.calm) return w.hush[q.id] > 0 ? { ...q, shut: Math.min(1, w.hush[q.id] * 2) } : q; if (!q.spots) return q;
+  const [x, z] = q.spots[(w.tale.f['at_' + q.id] || 0) % q.spots.length], t = (w.time + q.face * 1.3) % BLINK; return { ...q, x, z, gaze: t < 0.25 ? 1 - t * 4 : clamp((t - 1.7) / 0.3, 0, 1) };
+}
+/** Каждый шаг: цветы, маски, наковальня, змей. У гостя сети идут только часы, решает хозяин. */
+function errands(w, S, P, us) {
+  for (const m of P.marks) {
+    if (m.calm && seen(w, m)) { w.hush[m.id] = Math.max(0, (w.hush[m.id] || 0) - STEP); if (us.some((h) => loud(h) && Math.hypot(h.x - m.x, h.z - m.z) < SHY)) { w.hush[m.id] = SULK; if (!w.ghost && !S.f.tip_bud) { S.f.tip_bud = 1; emit(w, 'note', { text: TEXT.toast.bud }); } } }
+    if (m.spots && !w.ghost && w.quiet > 0.7 && seen(w, m)) {
+      const q = shown(w, m); if (q.gaze < 1 || (w.time + m.face * 1.3) % BLINK < 2.3 || !us.some((h) => Math.hypot(h.vx, h.vz) > 0.9 && Math.hypot(h.x - q.x, h.z - q.z) < WATCH)) continue;
+      S.f['at_' + m.id] = ((S.f['at_' + m.id] || 0) + 1) % m.spots.length; const [x, z] = m.spots[S.f['at_' + m.id]]; for (const p of [q, { x, z }]) emit(w, 'smoke', { x: p.x, z: p.z }); emit(w, 'note', { text: S.f.tip_mask ? TEXT.toast.mask : TEXT.toast.maskFirst }); S.f.tip_mask = 1;
+    }
+  }
+  if (w.beat) {   // жар сходится к железу; три удара в срок, а сотый надо удержать
+    const B = w.beat; B.t += STEP; if (B.t > RING) { B.t = 0; if (B.n > 2 && !w.ghost && ++B.still > 1) { w.beat = null; S.say('tetsu4'); return; } }
+    if (!us.some((h) => Math.hypot(h.x - B.x, h.z - B.z) < 4)) w.beat = null;
+  }
+  if (w.tale.place === 'village' && S.q('kite') === 2) {   // змей поднимается, пока за ним бегут
+    const up = w.later.some((q) => q.id === 'kiteUp'), h = us.find(loud); if (h) w.kiter = h.player; w.kite = up ? 1 : clamp((w.kite || 0) + (h ? STEP / FLIGHT : -STEP / 1.3), 0, 1); if (w.kite >= 1 && !up && !w.ghost) S.say('kiteUp');
+  }
+}
+const RING = 1.5;
+/** Мгновение удара: жар сошёлся к железу. */
+export const HEAT = 1.1;
+/** Удар по наковальне: первый только начинает счёт. */
+function strikeIron(w, S, m, l) {
+  const B = w.beat, note = (k) => emit(w, 'note', { text: TEXT.toast[k] }); if (!B) { w.beat = { x: m.x, z: m.z, t: 0, n: 0, still: 0 }; note('beatGo'); return; }
+  if (B.t < 0.25) return; const off = B.t - HEAT, good = Math.abs(off) < 0.22, last = B.n > 2; l.buf = 'atk'; l.bufT = 0.26; emit(w, 'forge', { x: m.x, z: m.z, good: good && !last }); B.t = 0; B.still = 0;
+  if (last) { B.n = 0; note('beatHundred'); } else if (!good) note(off < 0 ? 'beatEarly' : 'beatLate'); else note(['beat97', 'beat98', 'beat99'][B.n++]);
 }
 /** Большой фонарь: зажечь — и место оживает; у горящего можно отдохнуть. */
 function kindle(w, S, P, l) {

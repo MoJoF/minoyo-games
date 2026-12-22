@@ -39,12 +39,14 @@ export function createInput(canvas) {
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => { fingers.clear(); inp.held.clear(); inp.stick = null; keys.clear(); mouse.right = false; dragging = false; });
+  /** Зажато ровно то, на чём лежат пальцы. */
+  const hands = () => { inp.held.clear(); for (const f of fingers.values()) if (f.role === 'button') inp.held.add(f.id); };
   // Касания: слева — стик под пальцем, справа — кнопки, мимо кнопок — поворот камеры
   const endTouch = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
     fingers.delete(e.pointerId);
     if (f.role === 'stick') inp.stick = null;
-    if (f.role === 'button') inp.held.delete(f.id);
+    if (f.role === 'button') hands();
     if (f.role === 'tap' && e.type === 'pointerup') { inp.tap = { x: e.clientX, y: e.clientY }; ui.add('Click'); }
     wake();   // звук на телефоне разрешён только после отпускания пальца
   };
@@ -55,8 +57,8 @@ export function createInput(canvas) {
     const L = touchLayout(canvas.clientWidth, canvas.clientHeight, { story: inp.story, swap: inp.mate });
     const b = L.buttons.map((k) => [Math.hypot(k.x - x, k.y - y) - k.r, k]).sort((a, c) => a[0] - c[0])[0];
     if (b[0] < 9) {
-      f.role = 'button'; f.id = b[1].id; inp.held.add(f.id);
-      if (f.id === 'pause') ui.add('Escape'); else if (f.id === 'book') ui.add('Tab'); else if (f.id === 'atk' && inp.near) { once.add('use'); f.id = 'use'; } else if (f.id !== 'block') once.add(f.id);
+      f.role = 'button'; f.id = b[1].id === 'atk' && inp.near ? 'use' : b[1].id; hands();   // рядом есть с кем поговорить — это уже не удар
+      if (f.id === 'pause') ui.add('Escape'); else if (f.id === 'book') ui.add('Tab'); else if (f.id !== 'block') once.add(f.id);
       hold = performance.now() + 260;
     } else if (x < canvas.clientWidth * 0.46 && !inp.stick) { f.role = 'stick'; inp.stick = { x, y, dx: 0, dy: 0 }; }
     else f.role = 'camera';

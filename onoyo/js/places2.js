@@ -34,8 +34,8 @@ export const PLACES2 = {
       { id: 'yoshi', look: 'man', x: -6, z: 11.4, f: 0, walk: [[-6, 11.4], [-14, 8], [10, 8.4]], when: (S) => S.lit('harbor'), talk: () => 'yoshi' },
     ],
     camps: {
-      ship: { x: 24, z: 23.6, foes: ['ronin', 'swordsman', 'archer', 'archer'], once: true, when: (S) => S.q('name') !== undefined, done: (S) => { S.give('bill'); S.give('oil'); } },
-      east: { x: 31, z: -18, foes: ['ronin', 'archer', 'swordsman'] }, alley: { x: -14, z: -13, foes: ['assassin', 'assassin'] }, west: { x: -29, z: -2, foes: ['swordsman', 'swordsman', 'assassin'] },
+      ship: { x: 24, z: 23.6, foes: ['ronin', 'spear', 'archer', 'archer'], once: true, when: (S) => S.q('name') !== undefined, done: (S) => { S.give('bill'); S.give('oil'); } },
+      east: { x: 31, z: -18, foes: ['ronin', 'caster', 'swordsman'] }, alley: { x: -14, z: -13, foes: ['assassin', 'assassin'] }, west: { x: -22.6, z: -4, foes: ['swordsman', 'swordsman', 'assassin'] },
     },
     marks: [{ id: 'act1', x: 38.4, z: -14, look: 'page', page: 'act1' }],
     enter: (S) => { if (S.q('chains') === 0) S.to('chains', 1); },
@@ -63,7 +63,7 @@ export const PLACES2 = {
       { id: 'goat', look: 'goat', x: -15.4, z: 24, f: 1.6, shy: [16, 30], r: 0.5, when: (S) => S.q('goat') !== 1 && S.q('goat') !== -1, talk: () => 'goat0' },
       { id: 'goat', look: 'goat', x: 15.2, z: 30.6, f: 0.8, r: 0.5, when: (S) => S.q('goat') === 1 || S.q('goat') === -1, talk: () => 'goat1' },
     ],
-    camps: { low: { x: -11, z: 30, foes: ['swordsman', 'archer', 'swordsman'] }, mid: { x: 10, z: 1.4, foes: ['assassin', 'assassin'] }, high: { x: -9, z: -13, foes: ['archer', 'archer'] }, top: { x: -10, z: -28, foes: ['ronin', 'archer', 'swordsman'] } },
+    camps: { low: { x: -6, z: 29, foes: ['spear', 'archer', 'swordsman'] }, mid: { x: 10, z: 1.4, foes: ['assassin', 'assassin'] }, high: { x: -9, z: -13, foes: ['archer', 'archer'] }, top: { x: -10, z: -28, foes: ['ronin', 'caster', 'spear'] } },
     marks: [{ id: 'herbPass', x: -12.4, z: -20.6, look: 'herb', item: 'herb', when: (S) => S.q('cure') === 0 }, { id: 'act2', x: 13, z: 7.4, look: 'page', page: 'act2' }],
     enter: (S) => { if (S.q('wind') === 0) S.to('wind', 1); },
   },
@@ -93,8 +93,8 @@ export const PLACES2 = {
       { id: 'siver', look: 'siver2', x: -4.6, z: 9.2, f: 3, when: (S) => S.f.siver, talk: () => 'siver5' },
     ],
     camps: {
-      circle: { x: 0, z: -20, foes: ['ronin', 'assassin', 'assassin', 'archer'], once: true, k: 1.1, when: (S) => S.q('knots') === 3 },
-      west: { x: -24, z: -16.4, foes: ['swordsman', 'archer', 'assassin'] }, east: { x: 24, z: -15, foes: ['swordsman', 'swordsman', 'archer'] }, south: { x: 20, z: 25, foes: ['assassin', 'ronin'] },
+      circle: { x: 0, z: -20, foes: ['ronin', 'assassin', 'caster', 'archer'], once: true, k: 1.1, when: (S) => S.q('knots') === 3 },
+      west: { x: -24, z: -16.4, foes: ['swordsman', 'archer', 'assassin'] }, east: { x: 24, z: -15, foes: ['spear', 'spear', 'archer'] }, south: { x: 20, z: 25, foes: ['assassin', 'ronin'] },
     },
     marks: [
       { id: 'post0', x: -17.8, z: 0, look: 'post', talk: 'post0', clue: true }, { id: 'post1', x: 18.4, z: -0.6, look: 'post', talk: 'post1', clue: true }, { id: 'post2', x: -12.6, z: 20.6, look: 'post', talk: 'post2', clue: true },
@@ -133,11 +133,11 @@ export const PLACES2 = {
     ],
     camps: {
       ito: { x: 0, z: -19, foes: ['ito'], once: true, arena: [0, -15, 13], line: -3.4, streets: true, k: 0.94, intro: () => 'itoIn', outro: 'itoOut' }, alarm: { x: 0, z: 18, foes: ['assassin', 'assassin'], when: () => false },
-      gate: { x: 18.4, z: 26, foes: ['swordsman', 'swordsman', 'archer'] }, west: { x: -28, z: 8, foes: ['ronin', 'assassin'] }, east: { x: 27, z: -2, foes: ['ronin', 'archer', 'assassin'] },
+      gate: { x: 19.6, z: 25.4, foes: ['spear', 'swordsman', 'caster'] }, west: { x: -28, z: 8, foes: ['ronin', 'assassin'] }, east: { x: 27, z: -2, foes: ['ronin', 'caster', 'assassin'] },
     },
-    marks: [
+    marks: [{ id: 'oilStage', x: 30, z: -29, look: 'oil', item: 'oil' },
       { id: 'sun', x: 0, z: -26, look: 'sun', r: -1, when: (S) => !S.f.ito },
-      { id: 'mask0', x: -31, z: 27.6, look: 'mask', item: 'mask', face: 0, when: (S) => S.q('masks') !== undefined }, { id: 'mask1', x: 28, z: -24, look: 'mask', item: 'mask', face: 1, when: (S) => S.q('masks') !== undefined }, { id: 'mask2', x: -30, z: -12, look: 'mask', item: 'mask', face: 2, when: (S) => S.q('masks') !== undefined },
+      { id: 'mask0', x: -31, z: 27.6, look: 'mask', item: 'mask', face: 0, spots: [[-31, 27.6], [-21, 32], [-28, 21.4]], when: (S) => S.q('masks') !== undefined }, { id: 'mask1', x: 28, z: -24, look: 'mask', item: 'mask', face: 1, spots: [[28, -24], [32.6, -13.4], [25.6, -30.6]], when: (S) => S.q('masks') !== undefined }, { id: 'mask2', x: -30, z: -12, look: 'mask', item: 'mask', face: 2, spots: [[-30, -12], [-27.4, -20.6], [-32, -4.4]], when: (S) => S.q('masks') !== undefined },
       { id: 'act4', x: 28.6, z: -16.4, look: 'page', page: 'act4' },
     ],
     enter: (S) => { if (S.q('curtain') === 0) { S.to('curtain', 1); S.say('stageIn'); } if (!S.lit('theatre')) S.rest(29, 26); },

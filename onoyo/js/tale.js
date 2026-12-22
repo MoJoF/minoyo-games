@@ -33,7 +33,7 @@ export const DO = {
   saburo2: (S) => { S.end('lamp', ['heart']); S.begin('bolts'); },
   tsune0: (S) => S.to('lamp', 2),
   tetsu0: (S) => S.begin('steel'),
-  tetsu2: (S) => { S.take('iron', 3); S.end('steel', ['blade', 'blade']); },
+  tetsu2: (S) => { S.take('iron', 3); S.to('steel', 2); }, tetsu4: (S) => S.end('steel', ['blade', 'blade']),
   mitsu0: (S) => { S.begin('crane'); S.give('crane'); },
   mitsu2: (S) => S.end('crane', ['leech']),
   mitsuFox: (S) => { S.begin('fox'); for (const id of WELL) if (S.f['well_' + id]) S.f['well_' + id] = 0; },

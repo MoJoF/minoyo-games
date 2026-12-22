@@ -5,20 +5,23 @@ import { STEP, alive, damp, dirTo, dist, edges, emit, foesOf, inside, isPlayer, 
 
 // Мечник: замах, удар, восстановление
 export const FOE = { wind: 0.62, wind2: 0.34, strike: 0.16, rest: 0.75, reach: 2.15, arc: 0.85, dmg: 13 };
-// heft — насколько отлетает от ударов, chain — сколько ударов в серии сверх первого, cost — цена в волне
+// wise — в истории закрывается после двух ударов подряд; heft — насколько отлетает от ударов, chain — сколько ударов в серии сверх первого, cost — цена в волне
 export const FOES = {
-  swordsman: { ...FOE, hp: 50, heft: 1, chain: 1, again: 0.4, speed: 4.4, keep: 3.7, cost: 1 },
+  swordsman: { ...FOE, wise: true, hp: 50, heft: 1, chain: 1, again: 0.4, speed: 4.4, keep: 3.7, cost: 1 },
   archer: { hp: 36, heft: 1.1, wind: 0.95, rest: 0.7, dmg: 12, speed: 4.2, keep: 8, cost: 1.4 },
   assassin: { hp: 40, heft: 1.2, wind: 0.36, wind2: 0.22, strike: 0.13, rest: 0.55, reach: 1.75, arc: 1, dmg: 9, chain: 1, again: 0.8, speed: 7, keep: 4.6, cost: 1.6 },
   ronin: { hp: 105, heft: 0.45, heavy: true, guard: true, wind: 0.78, wind2: 0.42, strike: 0.18, rest: 1.05, reach: 2.7, arc: 0.95, dmg: 18, chain: 2, again: 0.7, speed: 3.6, keep: 3.4, cost: 2.6 },
-  // боссы: poise — сколько парирований откроют, rage — при какой доле здоровья начинается новая фаза
+  // только в истории. Копейщик: min — ближе этого копьё не достаёт. Заклинатель: круги под ноги, сбить его — и они погаснут
+  spear: { hp: 48, heft: 0.8, wind: 0.8, wind2: 0.42, strike: 0.14, rest: 1, reach: 3.7, min: 1.5, arc: 0.24, dmg: 14, chain: 1, again: 0.4, speed: 4.2, keep: 4.6, cost: 1.6 },
+  caster: { hp: 36, heft: 1.1, wind: 0.9, rest: 1.2, dmg: 12, speed: 3.6, keep: 7.5, cost: 1.8 },
+  // боссы: quick — во сколько раз короче передышка между приёмами, poise — сколько парирований откроют, rage — при какой доле здоровья начинается новая фаза
   tomoe: { boss: true, hp: 1300, heft: 0, r: 0.5, scale: 1.18, speed: 3.9, keep: 3.7, poise: 3, rage: [0.5], help: 'swordsman' },
   ito: { boss: true, hp: 1450, heft: 0, r: 0.46, scale: 1.12, speed: 5, keep: 5, poise: 3, rage: [0.5], help: 'assassin' },
   shogun: { boss: true, hp: 2300, heft: 0, r: 0.6, scale: 1.3, speed: 4, keep: 3.2, poise: 5, rage: [0.65, 0.3], help: 'ronin' },
   // дополнения: хозяин ста свечей, тень без человека и капитан полудня
   ao: { boss: true, hp: 1450, heft: 0, r: 0.46, scale: 1.14, speed: 4.4, keep: 5, poise: 3, rage: [0.55], help: 'assassin' },
   kage: { boss: true, hp: 1650, heft: 0, r: 0.5, scale: 1.2, speed: 4.4, keep: 3.4, poise: 4, rage: [0.5], help: 'swordsman' },
-  hagu: { boss: true, hp: 1700, heft: 0, r: 0.55, scale: 1.2, speed: 3.6, keep: 3.7, poise: 3, rage: [0.5], help: 'archer' },
+  hagu: { boss: true, hp: 1600, heft: 0, r: 0.55, scale: 1.2, speed: 4.3, keep: 3.4, poise: 3, rage: [0.6], help: 'spear', quick: 0.45 },
   // редкие гости: могут встретиться вместо обычной элиты
   oni: { boss: true, poise: 3, rage: [0.5], help: 'swordsman', hp: 1300, heft: 0, r: 0.85, scale: 1.7, speed: 3.1, keep: 2.6 },
   kitsune: { boss: true, poise: 3, rage: [0.5], help: 'archer', hp: 1500, heft: 0, r: 0.5, scale: 1.12, speed: 4.4, keep: 7 },
@@ -49,9 +52,10 @@ export function budgetWave(w, pool, sum) {
 const near = (w, e) => { let p = null; for (const h of w.ents) if (isPlayer(h) && alive(h) && (!p || dist(e, h) < dist(e, p))) p = h; return p; };
 const harm = (w, e, dmg) => dmg * (e.elite ? 1.25 : 1) * (w.mode === 'run' ? 1 + 0.035 * (w.depth - 1) : 1);
 /** Удар дугой; near — доля урона вплотную: длинное древко вблизи бьёт слабее. */
-const cut = (w, e, reach, arc, dmg, push = 5, near = 1) => { for (const o of foesOf(w, e)) { const d = dist(e, o); if (d < reach + o.r && Math.abs(angDiff(e.f, dirTo(e, o))) < arc) strike(w, e, o, harm(w, e, dmg) * (d < 1.6 ? near : 1), push); } };
+const cut = (w, e, reach, arc, dmg, push = 5, near = 1, min = 0) => { for (const o of foesOf(w, e)) { const d = dist(e, o); if (d >= min && d < reach + o.r && Math.abs(angDiff(e.f, dirTo(e, o))) < arc) strike(w, e, o, harm(w, e, dmg) * (d < 1.6 ? near : 1), push); } };
 
 export function stepFoe(w, e) {
+  if (e.kind === 'caster' && ['hurt', 'stagger', 'dead'].includes(e.st) && w.zones.some((q) => q.owner === e.id)) w.zones = w.zones.filter((q) => q.owner !== e.id);   // сбили — круги гаснут
   if (e.st === 'dead') { damp(e, 6); return; }
   if (e.sleep) { rest(w, e); return; }
   const F = FOES[e.kind], p = near(w, e), d = p ? dist(e, p) : 99, a = p ? dirTo(e, p) : e.f, fx = Math.sin(e.f), fz = Math.cos(e.f);
@@ -62,6 +66,15 @@ export function stepFoe(w, e) {
     case 'hurt': damp(e, 8); if (e.t > 0.34) { set(e, 'idle'); e.wait = Math.min(e.wait, 0.35); } return;
     case 'stagger': damp(e, 7); if (e.t > 1.3) { set(e, 'idle'); e.wait = 0.5; } return;
     case 'slip': damp(e, 5); if (e.t > 0.32) { set(e, 'idle'); e.wait = 0.1; } return;
+    case 'guard':   // закрылся после двух ударов: спереди не пробить, обойти или сбить приёмом — можно. Сразу за этим — ответный удар
+      damp(e, 10); e.f = lerpAng(e.f, a, 0.05);
+      if (e.t > (e.rung ? 0.3 : 0.8)) { e.rung = false; if (d < F.reach + 0.6) { set(e, 'wind'); e.chain = F.chain; emit(w, 'warn', { x: e.x, z: e.z }); } else { set(e, 'idle'); e.wait = 0.3; } }
+      return;
+    case 'cast':   // заклинатель: круг ложится туда, куда бежит героиня
+      damp(e, 10); e.f = lerpAng(e.f, a, 0.1);
+      if (p) for (const t of [0.2, 0.85]) if (e.t >= t && e.t - STEP < t) zone(w, 'blast', p.x + p.vx * 0.3, p.z + p.vz * 0.3, { owner: e.id, r: 1.6, at: 1, dmg: harm(w, e, F.dmg) });
+      if (e.t > 1.9) set(e, 'rest');
+      return;
     case 'draw':   // лучник целится: до последней четверти секунды ведёт цель
       damp(e, 10); if (e.t < F.wind - 0.24) e.f = lerpAng(e.f, a, 0.2);
       if (e.t >= F.wind) { shoot(w, e, e.f, 'arrow', 17, harm(w, e, F.dmg), 4); set(e, 'rest'); }
@@ -70,12 +83,12 @@ export function stepFoe(w, e) {
       const need = e.chain ? F.wind2 : F.wind;
       e.f = lerpAng(e.f, a, e.t < need * 0.75 ? 0.16 : 0.02);
       const go = d > F.reach - 0.45 ? 2 : 0; steer(e, fx * go, fz * go, 8);
-      if (e.t >= need) { set(e, 'strike'); const s = e.kind === 'assassin' ? 9 : 6.5; e.vx = fx * s; e.vz = fz * s; emit(w, 'swing', { x: e.x, z: e.z, n: 3 }); }
+      if (e.t >= need) { set(e, 'strike'); const s = e.kind === 'assassin' ? 9 : e.kind === 'spear' ? 4 : 6.5; e.vx = fx * s; e.vz = fz * s; emit(w, 'swing', { x: e.x, z: e.z, n: 3 }); }
       return;
     }
     case 'strike':
       damp(e, 7);
-      if (e.t < F.strike) cut(w, e, F.reach, F.arc, F.dmg);
+      if (e.t < F.strike) cut(w, e, F.reach, F.arc, F.dmg, 5, 1, F.min);
       if (e.st === 'strike' && e.t > F.strike + 0.1) {
         if (e.chain < F.chain && rand(w) < F.again) { const n = e.chain + 1; set(e, 'wind'); e.chain = n; } else { set(e, 'rest'); e.chain = 0; }
       }
@@ -93,12 +106,18 @@ export function stepFoe(w, e) {
     if (e.wait <= 0 && drawing < 2 && d > 3 && d < 13) { set(e, 'draw'); emit(w, 'draw', { x: e.x, z: e.z }); return; }
     const fwd = clamp(d - F.keep, -1, 1) * F.speed * (d < 4 ? 1 : 0.7); go(e, a, fwd, 1.6); return;
   }
+  // вплотную копейщик и заклинатель бессильны: отскакивают, но не сразу и не подряд
+  if ((e.kind === 'spear' || e.kind === 'caster') && d < 2.1) { e.tight = (e.tight || 0) + STEP; if (e.tight > 0.55 && !(e.slip > 0)) { e.tight = 0; set(e, 'slip'); e.slip = 3; e.vx = -fx * 13; e.vz = -fz * 13; return; } } else e.tight = 0;
+  if (e.kind === 'caster') {
+    if (e.wait <= 0 && d > 2.4 && d < 12 && !w.ents.some((o) => o.st === 'cast')) { set(e, 'cast'); emit(w, 'chant', { x: e.x, z: e.z }); return; }
+    go(e, a, clamp(d - F.keep, -1, 1) * F.speed * (d < 5 ? 1 : 0.7), 1.2); return;
+  }
   // ассасин уходит от удара в последний миг, но не подряд
   if (e.kind === 'assassin' && !(e.slip > 0) && d < 3.4 && p.st === 'attack' && p.t < 0.05 && Math.abs(angDiff(p.f, a + Math.PI)) < 1 && rand(w) < 0.3) { set(e, 'slip'); e.slip = 2.2; const q = a + Math.PI / 2 * e.side; e.vx = Math.sin(q) * 10; e.vz = Math.cos(q) * 10; return; }
   // подходит, кружит на расстоянии и ждёт очереди: одновременно бьют не больше двух на одну героиню
   const busy = w.ents.filter((o) => o.st === 'wind' || o.st === 'strike').length;
   if (e.wait <= 0 && busy < 1 + w.ents.filter((o) => isPlayer(o) && alive(o)).length) {
-    if (d < F.reach + 0.15) { set(e, 'wind'); e.chain = 0; emit(w, 'warn', { x: e.x, z: e.z }); return; }
+    if (d < F.reach + 0.15 && d > (F.min || 0)) { set(e, 'wind'); e.chain = 0; emit(w, 'warn', { x: e.x, z: e.z }); return; }
     // ассасин заходит сбоку и со спины
     const flank = e.kind === 'assassin' && d > 2.6 && Math.abs(angDiff(p.f, a + Math.PI)) < 1.7 ? e.side * 0.75 : 0;
     steer(e, Math.sin(a + flank) * F.speed, Math.cos(a + flank) * F.speed, 7); return;
@@ -288,7 +307,8 @@ export const ACTS = {
   glare: { dur: 2.7, pose: 'cast', at: 0.5, when: (d) => d > 3, run(w, e, on, a) {
     damp(e, 9); if (e.t < 2) e.f = lerpAng(e.f, a, 0.12); for (let i = 0; i < (e.rage ? 4 : 3); i++) if (on(0.3 + i * 0.48)) { const h = pickHero(w); if (h) zone(w, 'beam', e.x, e.z, mine(e, { f: dirTo(e, h), len: 18, w: 0.8, at: 0.64, dmg: harm(w, e, 17), push: 6 })); }
   } },
-  halo: { dur: 3, pose: 'cast', at: 0.4, when: (d) => d < 8, run(w, e, on) {   // круг за кругом: шагни туда, где уже погасло
+  halo: { dur: 3, pose: 'cast', at: 0.4, when: (d) => d < 8, run(w, e, on, a) {   // круг за кругом: шагни туда, где уже погасло
+    if (e.rage && on(1.7)) { const h = pickHero(w); if (h) zone(w, 'beam', e.x, e.z, mine(e, { f: dirTo(e, h), len: 18, w: 0.8, at: 0.7, dmg: harm(w, e, 17), push: 6 })); }   // в ярости круги провожает луч
     damp(e, 10); if (on(0.02)) { emit(w, 'roar', { x: e.x, z: e.z }); e.again = rand(w) < 0.5 ? 1 : 0; }
     for (let i = 0; i < 3; i++) if (on(0.2 + i * 0.55)) { const k = e.again ? 2 - i : i, o = mine(e, { at: 0.95, dmg: harm(w, e, 16), push: 5 }); if (k) zone(w, 'band', e.x, e.z, { ...o, r0: k * 2.9, r: (k + 1) * 2.9 }); else zone(w, 'blast', e.x, e.z, { ...o, r: 2.9 }); }
   } },
@@ -297,15 +317,16 @@ export const ACTS = {
     damp(e, 10); if (on(0.4)) { emit(w, 'roar', { x: e.x, z: e.z, big: true }); zone(w, 'ring', e.x, e.z, mine(e, { v: 9, max: 7, r: 0, dmg: 6, push: 12 })); helpers(w, e, FOES[e.kind].help, FOES[e.kind].help === 'ronin' ? 1 : 2); }
   } },
 };
-const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'], ao: ['wisps', 'trail', 'snuff', 'fold', 'smoke'], kage: ['combo', 'sink', 'cross', 'iaido', 'crescent'], hagu: ['lunge', 'charge', 'glare', 'halo', 'rain'] };
+export const BOOK = { tomoe: ['reap', 'lunge', 'whirl', 'vault', 'gale'], ito: ['chain', 'wheel', 'sickle', 'smoke', 'web'], oni: ['slam', 'sweep', 'charge'], kitsune: ['fan', 'rain', 'blink', 'claw', 'spiral'], shogun: ['combo', 'flurry', 'ichi', 'iaido', 'crescent', 'spear', 'night', 'thunder'], ao: ['wisps', 'trail', 'snuff', 'fold', 'smoke'], kage: ['combo', 'sink', 'cross', 'iaido', 'crescent'], hagu: ['reap', 'lunge', 'charge', 'glare', 'halo', 'rain'] };
 
 function stepBoss(w, e, F, p, d, a) {
   if (e.st !== 'act') { e.hid = e.up = false; e.cl = e.grab = 0; }
   if (e.st === 'spawn') { damp(e, 10); if (e.t > 1) set(e, 'idle'); return; }
+  if (e.st === 'recoil') { damp(e, 7); if (e.t > 0.7) { set(e, 'idle'); e.wait = 0.25 + rand(w) * 0.3; } return; }   // приём сорван парированием
   if (e.st === 'stagger') { damp(e, 8); if (e.t > 2) { set(e, 'idle'); e.wait = 0.3; } return; }
   if (e.st === 'act') {
     const A = ACTS[e.act], was = e.tp || 0; e.tp = e.t; const on = (t) => was < t && e.t >= t; A.run(w, e, on, a);
-    if (e.st === 'act' && e.t >= A.dur) { set(e, 'idle'); e.wait = (e.rage ? 0.45 : 0.8) + rand(w) * 0.5; e.side = rand(w) < 0.5 ? -1 : 1; }
+    if (e.st === 'act' && e.t >= A.dur) { set(e, 'idle'); e.wait = ((e.rage ? 0.45 : 0.8) + rand(w) * 0.5) * (F.quick || 1); e.side = rand(w) < 0.5 ? -1 : 1; }
     return;
   }
   const begin = (act) => { set(e, 'act'); e.act = act; e.tp = 0; e.again = 0; if (ACTS[act].hits || act === 'slam' || act === 'charge') emit(w, 'warn', { x: e.x, z: e.z }); };

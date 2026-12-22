@@ -11,7 +11,7 @@ import { INK, DIM, RED, GOLD, BLUE, PINK, SEAT, wrap, clock, drawList, drawCouch
 import { PLACES } from './places.js';
 import { QUESTS } from './tale.js';
 import { RICE } from './sim.js';
-import { tale, taskOf, mainOf, talkOf, pal, galeOf, covered, inGale, onFloor, shaded } from './story.js';
+import { tale, bearer, taskOf, mainOf, talkOf, pal, galeOf, covered, inGale, onFloor, shaded, seen, shown } from './story.js';
 import { drawBook, drawMini } from './journal.js';
 import { deviceOf, devices, button } from './hints.js';
 
@@ -34,6 +34,7 @@ export function drawHud(R, g) {
 
   const C = { ui, g, W, H, ux, uy, mid, box, top: T ? Math.ceil(T.top / uy) : EJECT ? Math.ceil(EJECT / uy) : 0 };
   if (g.note) mid(H - 2, ` ${g.note} `, PINK, 0.85);
+  const stuck = g.room && g.frozen(); if (stuck) mid(g.mode === 'play' ? Math.floor(H * 0.3) : 0, ` ${TEXT.net[stuck]} `, INK, 0.9);
   if (g.mode === 'title') {
     const bw = Math.min(W - 4, 88), y = H < 34 ? 0 : Math.floor(H * 0.1), yy = y + drawTitle(ui, Math.floor((W - bw) / 2), y, bw, g.titleT);
     if (Math.sin(g.time * 4) > -0.5) mid(Math.max(H - 13, yy + 1), TEXT.title.start[devices(g)], GOLD, 0.7);
@@ -63,24 +64,32 @@ export function drawHud(R, g) {
     if (e.hp < e.maxHp && !F.boss) ui.text(p[0] - 4, p[1], '[' + bar(e.hp / e.maxHp, 6) + ']', e.st === 'stagger' ? GOLD : e.psn > 0 ? [120, 235, 130] : RED, 0.8);
     if (e.elite) ui.text(p[0] - 3, p[1] + 1, HUD.elite, GOLD, 0.8);
     if (e.st === 'wind' || e.st === 'draw') ui.text(p[0] - 1, p[1] - 1, e.st === 'draw' ? '-->' : '!!!', e.t % 0.16 < 0.08 ? GOLD : RED, 0.7);
+    if (e.st === 'guard') ui.text(p[0] - 2, p[1] - 1, '[==]', [150, 200, 255], 0.7); if (e.st === 'cast') ui.text(p[0] - 2, p[1] - 1, '~**~', e.t % 0.3 < 0.15 ? [255, 150, 240] : INK, 0.7);
     if (e.st === 'act' && !e.hid && ACTS[e.act].hits && ACTS[e.act].hits.some((t) => e.t > t - 0.34 && e.t < t)) ui.text(p[0] - 1, p[1] - 1, '!!!', e.t % 0.16 < 0.08 ? GOLD : RED, 0.7);   // этот удар можно отбить
+    if (e.st === 'recoil') ui.text(p[0] - HUD.balk.length / 2, p[1] - 1, HUD.balk, GOLD, 0.7);
     if (e.st === 'stagger') ui.text(p[0] - 3, p[1] - 1, F.boss ? HUD.open : '* * *', GOLD, 0.7);
   }
-  for (const n of g.numbers) { const p = at([n.x, 1.7 + n.age * 1.8, n.z]); if (p) ui.text(p[0] - n.s.length / 2, p[1], n.s, n.age > 0.5 ? DIM : n.c, 0.6); }
+  for (const n of g.numbers) { const p = at([n.x, 1.7 + n.age * 1.8, n.z]); if (p) ui.text(p[0] - n.s.length / 2, p[1] - n.up, n.s, n.age > 0.5 ? DIM : n.c, 0.6); }
+  const named = (e) => heroes.length > 1 && !e.friend && (g.mine.length > 1 || e.player !== g.me);   // над ней видно имя
+  const signs = [];   // занятые строками над головами места: [x, строка, длина]
   if (tour && !chat && g.mode === 'play') world();
+  /** Строка над героиней; если там её имя — ещё выше. */
+  function above(e, s, c) { const p = at([e.rx, 2.5, e.rz]), q = named(e) && at([e.rx, 2.2, e.rz]); if (!p) return; const x = clamp(p[0] - s.length / 2, 1, W - s.length - 1); let y = Math.round(q ? Math.min(p[1], q[1] - 1) : p[1]); while (signs.some(([a, b, n]) => b === y && a < x + s.length && x < a + n)) y--; signs.push([x, y, s.length]); ui.text(x, y, s, c, BACK); }
   /** Подсказки мира: у кого есть новое слово и что можно сделать рядом. */
   function world() {
     const S = tale(w); for (const o of w.folk) { if (w.tale.heard[talkOf(w, o)] || Math.hypot(o.x - h.x, o.z - h.z) > 16) continue; const p = at([o.rx, 2.35, o.rz]); if (p) ui.text(p[0] - 1, p[1], ' * ', GOLD, 0.8); }
     const close = new Map(); for (const e of heroes) if (g.mine.includes(e.player) && e.hint) { const at = `${e.hint.x}|${e.hint.z}`, was = close.get(at), dev = deviceOf(g, e.player); close.set(at, { o: e.hint, dev: was && was.dev !== dev ? 'both' : dev }); }   // двое у одного жителя — подсказка одна, кнопки обе
-    for (const { o, dev } of close.values()) { const p = at([o.x, o.k === 'folk' ? 2.7 : o.k === 'lamp' ? 1.4 : 1.9, o.z]), s = ` ${dev === 'touch' ? '' : `[${button('use', dev)}] `}${o.label} `; if (p) ui.text(clamp(p[0] - s.length / 2, 1, W - s.length - 1), clamp(p[1], Y0 + 8, H - 6), s, INK, BACK); }
-    const G = galeOf(w); if (G && (G.blow || G.warn)) for (const e of heroes) if (!e.friend && e.hp > 0 && inGale(G, e) && !covered(w, e)) { const p = at([e.rx, 2.5, e.rz]); if (p) ui.text(p[0] - 8, p[1], ` ${HUD.gale} `, g.time % 0.3 < 0.15 ? INK : [150, 200, 255], BACK); }
-    for (const e of heroes) if (!e.friend && e.hp > 0 && onFloor(w, e) && w.quiet > 0) { const p = at([e.rx, 2.5, e.rz]), loud = Math.hypot(e.vx, e.vz) > HEROES[e.kind].walk * e.m.speed * 1.25; if (p) ui.text(p[0] - 8, p[1], ` ${loud ? HUD.hush : HUD.floor} `, loud ? (g.time % 0.3 < 0.15 ? INK : RED) : DIM, BACK); }
-    if (w.ember > 0) { const p = at([h.rx, 2.5, h.rz]); if (p) ui.text(p[0] - 9, p[1], HUD[PLACES[w.tale.place].candle ? 'candle' : 'ember'](bar(w.ember / (PLACES[w.tale.place].candle || 13), 10)), w.ember < 4 && g.time % 0.3 < 0.15 ? INK : [255, 140, 60], BACK); }
-    if (PLACES[w.tale.place].heat && !S.lit(w.tale.place)) for (const e of heroes) if (!e.friend && e.hp > 0 && (e.heat || 0) > 0.12) { const p = at([e.rx, 2.5, e.rz]), cool = shaded(w, e), s = ` ${cool ? HUD.shade : HUD.heat(bar(e.heat, 8))} `; if (p) ui.text(p[0] - s.length / 2, p[1], s, cool ? [150, 200, 255] : e.heat > 0.7 && g.time % 0.3 < 0.15 ? INK : [255, 200, 90], BACK); }
+    for (const { o, dev } of close.values()) { const p = at([o.x, o.k === 'folk' ? 2.7 : o.k === 'lamp' ? 1.4 : 1.9, o.z]), s = ` ${dev === 'touch' ? '' : `[${button('use', dev)}] `}${o.label} `; if (p) { const x = clamp(p[0] - s.length / 2, 1, W - s.length - 1), y = Math.round(clamp(p[1], Y0 + 8, H - 6)); signs.push([x, y, s.length]); ui.text(x, y, s, INK, BACK); } }
+    const G = galeOf(w); if (G && (G.blow || G.warn)) for (const e of heroes) if (!e.friend && e.hp > 0 && inGale(G, e) && !covered(w, e)) above(e, ` ${HUD.gale} `, g.time % 0.3 < 0.15 ? INK : [150, 200, 255]);
+    for (const e of heroes) if (!e.friend && e.hp > 0 && onFloor(w, e) && w.quiet > 0) { const loud = Math.hypot(e.vx, e.vz) > HEROES[e.kind].walk * e.m.speed * 1.25; above(e, ` ${loud ? HUD.hush : HUD.floor} `, loud ? (g.time % 0.3 < 0.15 ? INK : RED) : DIM); }
+    if (w.ember > 0) above(bearer(w), HUD[PLACES[w.tale.place].candle ? 'candle' : 'ember'](bar(w.ember / (PLACES[w.tale.place].candle || 13), 10)), w.ember < 4 && g.time % 0.3 < 0.15 ? INK : [255, 140, 60]);
+    for (const m of PLACES[w.tale.place].marks) if (m.spots && w.quiet > 0.7 && seen(w, m)) { const q = shown(w, m), p = Math.hypot(q.x - h.x, q.z - h.z) < 13 && at([q.x, 2, q.z]); if (p) ui.text(p[0] - 3, p[1], q.gaze > 0.9 ? ' O_O ' : q.gaze > 0 ? ' o_o ' : ' -_- ', q.gaze > 0 ? RED : DIM, BACK); }   // «Три лица»: глядит маска или нет
+    if (w.kite > 0 && S.q('kite') === 2) { const e = heroes.find((q) => q.player === w.kiter); if (e) above(e, ` ${HUD.kite(bar(w.kite, 10))} `, w.kite > 0.8 ? GOLD : INK); }
+    if (PLACES[w.tale.place].heat && !S.lit(w.tale.place)) for (const e of heroes) if (!e.friend && e.hp > 0 && (e.heat || 0) > 0.12) { const cool = shaded(w, e); above(e, ` ${cool ? HUD.shade : HUD.heat(bar(e.heat, 8))} `, cool ? [150, 200, 255] : e.heat > 0.7 && g.time % 0.3 < 0.15 ? INK : [255, 200, 90]); }
     for (const e of heroes) if (e.hp <= 0 && e.lift > 0) { const p = at([e.rx, 1.4, e.rz]); if (p) ui.text(p[0] - 5, p[1], '[' + bar(e.lift / 2, 8) + ']', [150, 235, 140], BACK); }
   }
   // кто есть кто
-  if (heroes.length > 1 && !(tour && chat)) for (const e of heroes) { const p = at([e.rx, 2.2, e.rz]); if (p && !e.friend && (g.mine.length > 1 || e.player !== g.me)) { const s = g.names[e.player] || TEXT.player(e.player + 1); ui.text(p[0] - s.length / 2, p[1], s, SEAT[e.player], 0.8); if (e.hp <= 0) ui.text(p[0] - 4, p[1] + 1, HUD.down, DIM, 0.8); } }
+  if (heroes.length > 1 && !(tour && chat)) for (const e of heroes) { const p = at([e.rx, 2.2, e.rz]); if (p && named(e)) { const s = g.names[e.player] || TEXT.player(e.player + 1); ui.text(p[0] - s.length / 2, p[1], s, SEAT[e.player], 0.8); if (e.hp <= 0) ui.text(p[0] - 4, p[1] + 1, HUD.down, DIM, 0.8); } }
   if (chat && !w.over) { if (g.mode !== 'pause') { if (tour) { if (w.phase === 'story') drawWords(C); } else if (w.phase === 'story') drawStory(C); else drawBoons(C); if (w.phase === 'boon' && H > 34) build(h); } } else if (!w.over || w.overT < 1) panels();
 
   /** Собранные дары — столбиком под полосами. */
@@ -95,16 +104,17 @@ export function drawHud(R, g) {
   /** Жизни делениями: полное — [#], потерянное — [ ]. */
   function lives(e, n = 4) { let s = ''; for (let i = 0; i < e.maxHp; i++) s += (i < e.hp ? (n > 3 ? '[##' : '[#') : n > 3 ? '[  ' : '[ ') + ']'; return s; }
   /** Место, главное дело и новости пути. */
-  function route(X, Y, edge, low) {
+  function route(X, Y, edge, low, wideTo) {
     const S = tale(w), P = PLACES[w.tale.place], id = g.track && S.q(g.track) >= 0 ? g.track : mainOf(S) || Object.keys(QUESTS).find((q) => S.q(q) >= 0), room = narrow ? W - 4 : Math.min(38, Math.floor(W * 0.36)), task = id && !w.arena ? wrap(taskOf(S, id), room).slice(0, 3) : [], out = [[P.name, S.lit(w.tale.place) ? GOLD : INK], ...task.map((s) => [s, DIM])];
     if (g.room) out.push([g.solo ? TEXT.net.solo : TEXT.net.ping(g.room.code, g.ping()), DIM]); if (g.showFps) out.push([HUD.fps(g.fps), DIM]);
-    const wide = Math.max(...out.map(([s]) => s.length)); out.forEach(([s, c], i) => ui.text(narrow ? X : edge - wide - 1, (narrow ? low : Y) + i, ` ${narrow ? s.padEnd(wide) : s.padStart(wide)} `, c, BACK));
+    const wide = Math.max(...out.map(([s]) => s.length)); if (wideTo > edge - wide - 2) Y = low;   // за общим столом полосы занимают весь верх
+    out.forEach(([s, c], i) => ui.text(narrow ? X : edge - wide - 1, (narrow ? low : Y) + i, ` ${narrow ? s.padEnd(wide) : s.padStart(wide)} `, c, BACK));
     let y = Math.floor(H * (T && narrow ? 0.29 : T ? 0.62 : 0.76)); for (const q of g.toasts) { const k = q.t < 3.6 ? 1 : 1 - (q.t - 3.6) / 0.6, c = q.c.map((v) => v * k), n = Math.floor(q.t * 60); mid(y++, ` ${q.text.slice(0, n)} `, c, BACK * k); if (q.sub) for (const s of wrap(typeof q.sub === 'function' ? q.sub() : q.sub, W - 6)) mid(y++, ` ${s} `, DIM.map((v) => v * k), BACK * k); }
     return narrow ? low + out.length : low;
   }
   function panels() {
-    const X = X0, Y = Y0, couch = g.mine.length > 1; let low = Y + 5;
-    if (couch) { const cw = Math.min(30, Math.floor((W - 24) / heroes.length)); if (cw >= 18) heroes.forEach((e, i) => small(e, X + i * (cw + 1), Y, cw)); else heroes.forEach((e, i) => small(e, X + (i % 2) * 24, Y + (i >> 1) * 4, 22)); low = cw >= 18 ? Y + 4 : Y + 8; }
+    const X = X0, Y = Y0, couch = g.mine.length > 1; let low = Y + 5, wideTo = 0;
+    if (couch) { const cw = Math.min(30, Math.floor((W - 24) / heroes.length)); wideTo = X + (cw >= 18 ? heroes.length * (cw + 1) : 48); if (cw >= 18) heroes.forEach((e, i) => small(e, X + i * (cw + 1), Y, cw)); else heroes.forEach((e, i) => small(e, X + (i % 2) * 24, Y + (i >> 1) * 4, 22)); low = cw >= 18 ? Y + 4 : Y + 8; }
     else {
       const hp = h.hp / h.maxHp, hero = HEROES[h.kind], dev = deviceOf(g, g.me), key = (id) => (dev === 'touch' ? '***' : `[${button(id, dev)}]`); box(X, Y, 36, tour ? 6 : 5); if (tour) low++;
       ui.text(X + 2, Y, ` ${hero.name.toUpperCase()} `, hero.color); ui.text(X + 2, Y + 1, HUD.life, DIM);
@@ -117,7 +127,7 @@ export function drawHud(R, g) {
     const run = w.mode === 'run', P = run && placeOf(w.depth), info = run ? [HUD.chapter(P.c + 1, w.depth, LAST), HUD.runInfo(clock(w.time), w.kills)] : [HUD.wave(w.wave), HUD.kills(w.kills), HUD.best(g.best)];
     if (tour) info.length = 0; else if (g.room) info.push(g.solo ? TEXT.net.solo : TEXT.net.ping(g.room.code, g.ping())); if (g.showFps && !tour) info.push(HUD.fps(g.fps));
     const edge = W - 2 - (T ? Math.ceil((T.right + (tour ? 130 : 58)) / ux) : 0);   // справа сверху — кнопка паузы
-    info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow ? low : Y) + i, s, i ? DIM : GOLD, BACK)); if (narrow) low += info.length; if (tour) low = route(X, Y, edge, low);
+    info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow || wideTo > edge - s.length ? low : Y) + i, s, i ? DIM : GOLD, BACK)); if (narrow) low += info.length; if (tour) low = route(X, Y, edge, low, wideTo);
     if (!couch) for (const e of heroes) if (e !== h) { small(e, X + 1, low, 26); low += 4; }
     if (boss) {
       const n = Math.min(60, Math.floor(T && !narrow ? (W * ux - 440) / ux : W - 6)), F = FOES[boss.kind], y = narrow ? low + 1 : H - 3, hp = boss.hp / boss.maxHp;

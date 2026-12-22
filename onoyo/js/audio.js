@@ -65,7 +65,7 @@ const SFX = {
   // клинки: взмах тем тяжелее, чем больше оружие; парирования подряд звенят всё выше
   swing: (e, who) => { const w = who === 'aurora' ? 1 : who === 'reya' ? 0.45 : who ? 0 : 0.7; sample('swing', 4, { vol: (who ? 0.42 : 0.3) * (e.n === 2 ? 1.2 : 1), rate: 0.95 + (e.n || 0) * 0.04, wet: 0.08 }, w); },
   hit: (e) => {
-    if (e.soft) { sample('flesh', 5, { vol: 0.16, rate: 1.4 }, 0); return; } if (e.guard) { sample('scrape', 4, { vol: 0.55, wet: 0.2 }); return; }
+    if (e.soft) { sample('flesh', 5, { vol: 0.16, rate: 1.4 }, 0); return; } if (e.guard) { sample('scrape', 4, { vol: 0.55, wet: 0.2 }); return; } if (e.broke) SFX.broke();
     if (e.heavy || e.hero || e.crit) sample('flesh', 4, { vol: e.hero ? 0.85 : 0.75, rate: e.hero ? 0.82 : 1, wet: 0.12 }, 1); else sample('flesh', 5, { vol: 0.8, wet: 0.08 }, 0); },
   parry: (e) => { const t = ctx.currentTime; row = t - rowT < 2.4 ? Math.min(5, row + 1) : 0; rowT = t; sample('parry', 5, { vol: 0.72, rate: (e.shot ? 1.16 : 1) * (1 + row * 0.022), wet: 0.3 }); duck(0.45, 0.16); if (e.broke) SFX.broke(); },
   broke: () => { sample('broke', 1, { vol: 0.8, wet: 0.4, at: 0.03 }); duck(0.25, 0.5); },
@@ -93,7 +93,7 @@ const SFX = {
   leap: () => hiss(300, 1700, 1, 0.35, 0.35), slam: () => { tone('sine', 110, 30, 0.85, 0.5); hiss(1400, 150, 0.7, 0.55, 0.35); },
   hook: () => { hiss(1200, 4200, 4, 0.3, 0.16); tone('square', 700, 1500, 0.04, 0.12); },
   execute: () => { sample('death', 1, { vol: 0.95, wet: 0.25 }); duck(0.2, 0.45); },
-  draw: () => tone('triangle', 180, 420, 0.1, 0.5), blink: () => { hiss(6000, 700, 1.5, 0.4, 0.3); tone('sine', 900, 220, 0.18, 0.3); },
+  draw: () => tone('triangle', 180, 420, 0.1, 0.5), chant: () => { for (const [i, f] of [185, 196, 277.2].entries()) tone('triangle', f, f * 1.04, 0.13, 1.1, i * 0.14); hiss(900, 2600, 3, 0.1, 0.9); }, blink: () => { hiss(6000, 700, 1.5, 0.4, 0.3); tone('sine', 900, 220, 0.18, 0.3); },
   burst: () => { tone('sine', 95, 30, 0.7, 0.4); hiss(1600, 200, 0.6, 0.45, 0.3); }, spark: () => { hiss(5000, 9000, 2, 0.4, 0.09); tone('square', 1500, 300, 0.06, 0.09); },
   phoenix: () => { for (const [i, f] of [440, 587, 880].entries()) tone('triangle', f, f * 1.5, 0.2, 0.9, i * 0.09); hiss(500, 5000, 1, 0.5, 0.8); },
   boon: () => { for (const [i, f] of [440, 587.33, 880].entries()) tone('triangle', f, f, 0.16, 0.7, i * 0.07); }, clear: (e) => { for (const [i, f] of (e.boss ? [293.66, 440, 587.33, 880] : [440, 587.33]).entries()) tone('triangle', f, f * 0.998, 0.18, 1.4, i * 0.14); },
@@ -104,7 +104,7 @@ const SFX = {
   gift: () => SFX.boon(), join: () => SFX.won(), rest: () => { for (const [i, f] of [349.23, 440, 587.33].entries()) tone('sine', f, f, 0.14, 1.6, i * 0.16); }, kindle: () => { hiss(400, 3000, 1, 0.3, 0.4); tone('sine', 660, 880, 0.12, 0.9); },
   lit: () => { hiss(200, 5000, 0.7, 0.6, 1.2); for (const [i, f] of [146.8, 220, 293.66, 440, 587.33, 698.46, 880].entries()) tone('triangle', f, f, 0.15, 3 - i * 0.2, 0.25 + i * 0.13); },
   bell: (e) => { const f = 98 + e.n * 12; for (const [k, v, d] of [[1, 0.5, 5], [2.01, 0.24, 3.6], [2.76, 0.18, 2.6], [5.4, 0.08, 1.2]]) tone('sine', f * k, f * k * 0.997, v, d); hiss(900, 200, 0.8, 0.3, 0.1); },
-  turn: () => { tone('square', 150, 96, 0.16, 0.14); hiss(700, 260, 0.2, 0.22, 1.4); tone('triangle', 420, 520, 0.12, 0.16, 0.16); }, scorch: () => { hiss(2600, 900, 0.5, 0.3, 1.2); tone('sawtooth', 300, 140, 0.24, 0.08); },
+  forge: (e) => { sample('parry', 5, { vol: e.good ? 0.7 : 0.4, rate: e.good ? 0.66 : 0.92, wet: 0.35 }); if (e.good) tone('sine', 392, 389, 0.16, 1.4); }, turn: () => { tone('square', 150, 96, 0.16, 0.14); hiss(700, 260, 0.2, 0.22, 1.4); tone('triangle', 420, 520, 0.12, 0.16, 0.16); }, scorch: () => { hiss(2600, 900, 0.5, 0.3, 1.2); tone('sawtooth', 300, 140, 0.24, 0.08); },
   gale: () => { hiss(200, 1500, 0.8, 0.45, 2.4); hiss(500, 260, 1.4, 0.25, 2.2, 0.3); }, jingle: () => { for (let i = 0; i < 9; i++) tone('triangle', 2300 + Math.random() * 1500, 2200, 0.07, 0.3, i * 0.05); }, alarm: () => { tone('square', 620, 930, 0.07, 0.12); tone('square', 930, 920, 0.06, 0.14, 0.12); }, go: () => hiss(300, 900, 0.7, 0.2, 0.7), swap: () => { hiss(900, 4200, 1.4, 0.25, 0.16); tone('triangle', 1320, 1310, 0.08, 0.3); }, page: () => hiss(2500, 5200, 2, 0.22, 0.14), talk: () => tone('sine', 520, 505, 0.05, 0.05),
   warn: () => sample('glint', 3, { vol: 0.2, wet: 0.2 }),
   creak: () => { for (let i = 0; i < 6; i++) tone('sine', 1500 + Math.random() * 500, 2300 + Math.random() * 500, 0.09, 0.09, i * 0.1 + Math.random() * 0.03); sample('step', STEPS, { vol: 0.6 }, 'wood', 1); SFX.alarm(); },

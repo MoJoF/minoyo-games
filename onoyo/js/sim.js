@@ -292,7 +292,7 @@ function stepPlayer(w, e, i) {
   if (i.heal && e.pips && e.rice > 0 && e.hp < e.maxHp) { e.rice--; set(e, 'eat'); emit(w, 'eat', { x: e.x, z: e.z }, e); return; }
   if (take(e, 'atk')) { startAttack(w, e, i, 0); return; }
   if (i.block) {
-    if (e.st !== 'block') set(e, 'block');
+    if (e.st !== 'block') { e.hasty = !e.neat && w.time - (e.shield ?? -9) < 0.34; e.shield = w.time; e.neat = false; set(e, 'block'); }   // hasty — блок жмут наугад, раз за разом: точного парирования так почти не выйдет
     if (i.aim !== null) e.f = lerpAng(e.f, i.aim, 0.35); else if (i.mx || i.mz) e.f = lerpAng(e.f, Math.atan2(i.mx, i.mz), 0.12);
     steer(e, i.mx * 1.8, i.mz * 1.8, 12);
     return;
@@ -370,11 +370,11 @@ function stepShots(w) {
   }
   w.shots = w.shots.filter((s) => s.life > 0);
 }
-/** Опасные места на земле: круг с задержкой, расходящееся кольцо, полоса, пояс с безопасной серединой (r0). Блок от них не спасает — только уйти или увернуться. */
+/** Опасные места на земле: круг с задержкой, расходящееся кольцо, полоса, пояс с безопасной серединой (r0). Простой блок от них не спасает: уйти, увернуться или парировать в самый миг удара. */
 export function zone(w, k, x, z, more) { w.zones.push({ id: w.nextId++, k, x, z, t: 0, hit: [], raw: true, ...more }); }
 function stepZones(w) {
   for (const q of w.zones) {
-    q.t += STEP;
+    if (q.off) continue; q.t += STEP;
     const src = w.ents.find((e) => e.id === q.owner) || q;
     if (q.k === 'ring') { q.r = q.v * q.t; if (q.r > q.max) { q.end = true; continue; } } else if (q.t < q.at) continue; else if (!q.end) { q.end = true; if (q.k === 'blast' && !q.show) emit(w, q.bolt ? 'bolt' : 'burst', { x: q.x, z: q.z, r: q.r }); else if (q.chain) emit(w, 'lash', { x: q.x, z: q.z, f: q.f, len: q.len }); }
     for (const o of w.ents) {
@@ -407,6 +407,17 @@ function poison(w, e) {
   e.psnT = 0; wound(w, w.ents.find((q) => q.id === e.psnBy) || null, e, e.psnD);
 }
 
+/** Удар отбили: у обычного врага он выбивает стойку, у босса срывает весь приём, а несколько подряд открывают его надолго. close — отбит сам удар, а не снаряд. */
+function balk(w, src, close, at) {
+  const F = !isPlayer(src) && FOES[src.kind]; if (!F || !alive(src) || src.kneel) return;
+  if (!F.boss) { if (close) set(src, 'stagger'); return; }
+  if (w.time - (src.balked ?? -9) < 0.3 || src.st === 'stagger' || src.st === 'spawn') return; src.balked = w.time;   // залп, отбитый разом, — это один раз
+  for (const q of w.zones) if (q.owner === src.id) q.end = q.off = true;
+  if (src.st === 'act' && src.act === 'roar' && src.t < 0.45) return;   // рёв, с которого начинается ярость, не прервать
+  src.hid = src.up = false; src.cl = src.grab = 0; at.balk = true; if (!close || Math.hypot(src.vx, src.vz) > 5) src.vx = src.vz = 0;
+  if ((src.poise = (src.poise || 0) + 1) >= F.poise) { src.poise = 0; set(src, 'stagger'); at.broke = true; } else set(src, 'recoil');
+}
+
 /** Попадание: один раз за замах; учитывает уворот, блок и парирование. by — снаряд или зона, если бьёт не сам боец. Возвращает, чем кончилось. */
 export function strike(w, src, o, dmg, push, by = src) {
   if (by.hit.includes(o.id) || !alive(o)) return null;
@@ -416,14 +427,16 @@ export function strike(w, src, o, dmg, push, by = src) {
   if (o.grace > 0) return null;   // после удара — миг передышки: одна ошибка не стоит всех жизней
   if (safe(o) || (o.hid && src.st !== 'ult')) { emit(w, 'evade', at, o); return 'evade'; }
   if (isPlayer(o)) {
-    if (o.st === 'block' && !by.raw && Math.abs(angDiff(o.f, a + Math.PI)) < 1.4) {
+    // точное парирование отбивает всё, даже круги на земле и волны; простой блок — только то, что бьёт спереди
+    const faced = by.raw || Math.abs(angDiff(o.f, a + Math.PI)) < 1.4, exact = o.st === 'block' && faced && o.t <= HEROES[o.kind].parry * (o.hasty ? 0.35 : 1);
+    if (exact || (o.st === 'block' && !by.raw && faced)) {
       const thorn = () => { if (has(o, 'thorn') && own) wound(w, o, src, 12); };
-      if (o.t <= HEROES[o.kind].parry) {
-        w.parries++; o.ult = Math.min(100, o.ult + 18 * o.m.ult); o.t = 0; o.stop = 0.09;
+      if (exact) {
+        w.parries++; o.ult = Math.min(100, o.ult + 18 * o.m.ult); o.t = 0; o.stop = 0.09; o.neat = true; o.hasty = false;
         at.shot = !own; if (own) {
           src.stop = 0.09; src.vx = Math.sin(a) * -4; src.vz = Math.cos(a) * -4;
-          if (!FOES[src.kind].boss) set(src, 'stagger'); else if ((src.poise = (src.poise || 0) + 1) >= FOES[src.kind].poise) { src.poise = 0; set(src, 'stagger'); at.broke = true; }   // босса открывают несколько парирований
         }
+        balk(w, src, own || by.raw, at);
         emit(w, 'parry', at, o); thorn();
         if (has(o, 'tsuba')) { o.cd = 0; shoot(w, o, dirTo(o, src), 'petal', 24, 20, 4, { pierce: true, r: 1, life: 0.5 }); }
         if (has(o, 'sunset')) o.dusk = 1.6;
@@ -452,11 +465,13 @@ export function strike(w, src, o, dmg, push, by = src) {
     }
     // ронин стоит в защите: спереди его почти не достать, пока он не ударил сам
     if (F.guard && ['idle'].includes(o.st) && src.st !== 'ult' && by.kind !== 'blast' && Math.abs(angDiff(o.f, a + Math.PI)) < 1) { dmg *= 0.35; push *= 0.3; at.guard = true; }
+    // мечник закрылся: удары спереди отскакивают, приём героини сбивает защиту
+    if (o.st === 'guard' && Math.abs(angDiff(o.f, a + Math.PI)) < 1.2) { if (hero && (own ? src.st !== 'attack' : by.kind === 'blast')) at.broke = true; else { dmg *= 0.12; push *= 0.2; at.guard = true; o.rung = true; } }
   }
   if (!o.pips) dmg = Math.round(dmg * (0.9 + rand(w) * 0.2));
   o.hp = Math.max(o.yields ? 1 : 0, o.hp - dmg);   // yields — сдаётся, а не погибает
   const heft = isPlayer(o) ? 1 : FOES[o.kind].heft * (o.elite ? 0.6 : 1); if (heft > 0.2) { o.vx = Math.sin(a) * push * heft; o.vz = Math.cos(a) * push * heft; }
-  if (own) src.stop = 0.045; o.stop = own ? (heft > 0.2 ? 0.07 : 0.02) : 0.03;
+  if (own) src.stop = o.st === 'guard' && at.guard ? 0.12 : 0.045; o.stop = own ? (heft > 0.2 ? 0.07 : 0.02) : 0.03;
   if (hero && src.st !== 'ult' && (own || by.kind)) src.ult = Math.min(100, src.ult + dmg * 0.35 * src.m.ult);
   emit(w, 'hit', { ...at, x: o.x, z: o.z, dmg, hero: isPlayer(o), heavy: dmg >= 25 }, src);
   if (hero && has(src, 'spark') && ++src.hits % 4 === 0) {
@@ -469,6 +484,9 @@ export function strike(w, src, o, dmg, push, by = src) {
   }
   // уже начатый удар сбивают только сильные атаки, тяжёлых врагов — почти ничто
   const F = !isPlayer(o) && FOES[o.kind], armored = F && (F.boss || at.guard || (dmg < 25 && (o.st === 'strike' || ((F.heavy || o.elite) && o.st !== 'idle'))));
+  if (at.broke) { set(o, 'stagger'); return 'hit'; }
+  // два удара подряд в лицо — и мечник закрывается: одной кнопкой толпу не пройти
+  if (F && F.wise && hero && w.mode === 'story' && w.tale.place !== 'estate' && !o.sleep) { o.took = w.time - (o.tookT ?? -9) < 1.2 ? (o.took || 0) + 1 : 1; o.tookT = w.time; if (o.took > 1 && !armored && o.st !== 'stagger' && w.time > (o.shut || 0) && Math.abs(angDiff(o.f, a + Math.PI)) < 1.2) { o.took = 0; o.shut = w.time + 4; set(o, 'guard'); return 'hit'; } }
   if (o.st !== 'stagger' && !armored) set(o, 'hurt');
   return 'hit';
 }

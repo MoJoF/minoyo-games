@@ -10,7 +10,7 @@ import { TEXT } from '../js/text.js';
 import { INN } from '../js/inn.js';
 import { NOON } from '../js/noon.js';
 import { WILDS } from '../js/wilds.js';
-import { run, read, settle, put, beat, act, go } from './walk.js';
+import { run, read, settle, put, beat, act, go, fly } from './walk.js';
 
 const FIRST = ['ash', 'lamp', 'bolts', 'bells', 'gatekeeper'], SECOND = ['chains', 'name', 'wind', 'knots', 'curtain'];
 /** Начать там, где основная история уже дошла до конца первой или второй части. */
@@ -100,7 +100,7 @@ test('источники, поле мечей и змей Дайки прохо�
     act(w, 'zenkichi'); act(w, 'zenkichi'); beat(w); for (const i of [0, 1, 2]) act(w, 'towel' + i); assert.equal(S.q('towels'), 1); act(w, 'zenkichi'); beat(w); act(w, 'macaque', [other ? 2 : 1]); assert.equal(S.f.towel, other ? 'take' : 'give'); act(w, 'macaque1'); act(w, 'zenkichi'); assert.equal(S.q('towels'), -1); act(w, 'zenkichi'); act(w, 'scrapSprings'); lamp(w);
     w = copy(w); S = tale(w); for (const to of ['swamp', 'plain', 'hollow', 'temple']) go(w, to); go(w, 'swords'); settle(w, 1); act(w, 'gensai'); act(w, 'gensai'); beat(w); act(w, 'hei'); assert.equal(S.q('whowon'), 0); act(w, 'hei'); act(w, 'bun'); assert.equal(S.q('whowon'), 1); act(w, 'hei', [4]); assert.equal(S.q('whowon'), 1); act(w, 'bun', [other ? 2 : 1]); assert.equal(S.q('whowon'), -1); run(w, 0.2); act(w, 'hei'); act(w, 'bun');
     for (const i of [0, 1, 2]) act(w, 'steel' + i); assert.equal(S.q('nameless'), 1); act(w, 'gensai'); act(w, 'steelKeep', [3]); assert.equal(S.q('nameless'), 1); act(w, 'steelKeep', [other ? 1 : 2]); assert.equal(S.q('nameless'), -1); assert.ok(leadOf(w).boons[other ? 'nameless' : 'calmsteel']); act(w, 'gensai'); act(w, 'scrapSwords'); assert.equal(S.q('kite'), 1); lamp(w);
-    for (const to of ['temple', 'hollow', 'plain', 'village']) go(w, to); act(w, 'kid'); assert.equal(S.q('kite'), -1); act(w, 'kid'); assert.ok(leadOf(w).boons.kite); tidy(w, { side: [...Object.keys(WILDS.need), 'tub'] }, ['springs', 'swords']);
+    for (const to of ['temple', 'hollow', 'plain', 'village']) go(w, to); act(w, 'kid'); assert.equal(S.q('kite'), 2); fly(w); assert.equal(S.q('kite'), -1); act(w, 'kid'); assert.ok(leadOf(w).boons.kite); tidy(w, { side: [...Object.keys(WILDS.need), 'tub'] }, ['springs', 'swords']);
   }
   const w = from('temple', 1, { tomoe: undefined }); w.tale.camps.tomoe = 1; put(w, 17, -PLACES.temple.half[1] + 0.6); run(w, 0.2); if (w.scene !== 'swordsShut') assert.equal(w.scene, 'tomoeIn');
 });

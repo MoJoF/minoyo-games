@@ -28,6 +28,7 @@ const DRAWN = K([-0.5, 1.2, 0.34], [-0.96, 0.18, 0.2], -0.8, 0.32, 0.3, 0);
 // Луна: арбалет в двух руках. Аврора: копьё. Рэя: низкая стойка, короткий клинок
 const STANCE = {
   yaomi: { idle: IDLE, walk: WALK, run: RUN, block: BLOCK }, swordsman: { idle: IDLE, walk: WALK, run: RUN, block: BLOCK },
+  spear: { idle: K([-0.24, 1.0, 0.24], [0.12, 0.5, 0.86], -0.35, 0.08, 0.1), walk: K([-0.3, 0.95, 0.12], [0.16, 0.4, 0.9], -0.25, 0.1, 0.06), run: K([-0.36, 0.92, -0.05], [0.15, 0.25, 1], -0.2, 0.3, 0.06), block: BLOCK },
   luna: { idle: K([-0.18, 1.0, 0.28], [0.5, 0.42, 0.75], -0.2, 0.03, 0.03), walk: K([-0.16, 1.02, 0.28], [0.55, 0.3, 0.8], -0.15, 0.08, 0.03), run: K([-0.2, 1.0, 0.24], [0.75, 0.5, 0.4], -0.1, 0.28, 0.05), block: K([-0.3, 1.2, 0.42], [1, 0.12, 0.05], 0, 0, 0.1) },
   aurora: { idle: K([-0.24, 1.0, 0.24], [0.12, 0.72, 0.68], -0.3, 0.05, 0.07), walk: K([-0.3, 0.95, 0.12], [0.2, 0.5, 0.85], -0.2, 0.1, 0.04), run: K([-0.36, 0.92, -0.05], [0.15, 0.25, 1], -0.2, 0.3, 0.06), block: K([-0.36, 1.15, 0.4], [0.96, 0.28, 0], 0.05, 0, 0.12) },
   reya: { idle: K([-0.34, 0.92, 0.22], [0.35, 0.3, 0.88], -0.45, 0.24, 0.17, 0), walk: K([-0.36, 0.86, 0.02], [-0.15, -0.25, -0.95], 0, 0.22, 0.12, 0), run: K([-0.38, 0.95, -0.42], [-0.12, 0.05, -1], 0, 0.55, 0.16, 0), block: K([-0.2, 1.24, 0.42], [0.9, 0.42, 0.05], 0.15, 0.08, 0.16) },
@@ -160,9 +161,12 @@ function target(e, speed) {
     case 'dodge': r.pose = K([-0.34, 0.95, 0], [-0.3, 0, -1], 0, 0.5, 0.36, 0); r.k = 26; break;
     case 'hurt': r.pose = HURT; r.k = 26; break;
     case 'stagger': r.pose = STAGGER; r.k = 20; break;
-    case 'wind': r.pose = RAISE; r.k = e.chain ? 18 : 9; break;
-    case 'strike': r.pose = track(e.chain % 2 ? FOE_BACK : FOE_CUT, t); r.k = 60; r.blade = t < FOE.strike + 0.04; break;
-    case 'rest': if (e.kind !== 'archer') r.pose = blend(FOE_CUT[3][1], S.idle, smooth(t / FOES[e.kind].rest)); break;
+    case 'recoil': r.pose = t < 0.3 ? HURT : STAGGER; r.k = 30; break;
+    case 'guard': r.pose = S.block; r.k = 30; break;
+    case 'cast': { const q = Math.sin(t * 9) * 0.05; r.pose = K([-0.3, 1.5 + q, 0.26], [-0.2, 0.96, 0.1], 0, -0.1, 0.03, 0); r.left = [0.32, 1.5 - q, 0.3]; r.k = 14; break; }
+    case 'wind': r.pose = e.kind === 'spear' ? THRUST[1][1] : RAISE; r.k = e.chain ? 18 : 9; break;
+    case 'strike': if (e.kind === 'spear') { r.pose = track(THRUST, t + 0.14); r.k = 60; r.blade = t < 0.16; break; } r.pose = track(e.chain % 2 ? FOE_BACK : FOE_CUT, t); r.k = 60; r.blade = t < FOE.strike + 0.04; break;
+    case 'rest': if (e.kind !== 'archer' && e.kind !== 'caster') r.pose = blend(e.kind === 'spear' ? THRUST[4][1] : FOE_CUT[3][1], S.idle, smooth(t / FOES[e.kind].rest)); break;
     case 'dead': r.pose = DOWN; r.k = 9; r.fall = smooth(t / 0.5); break;
     default:
   }
@@ -220,6 +224,8 @@ const LOOKS = {
   archer: { top: [0.2, 0.42, 0.24], trim: [0.6, 0.5, 0.3], skirt: [0.22, 0.27, 0.2], skin: [0.76, 0.58, 0.46], blade: [0.9, 0.8, 0.72], trail: [0.6, 1, 0.4], hat: 'wide', weapon: 'bow' },
   assassin: { top: [0.17, 0.14, 0.24], trim: [0.62, 0.1, 0.2], skirt: [0.13, 0.12, 0.18], skin: [0.7, 0.54, 0.44], blade: [0.75, 0.95, 0.8], trail: [0.4, 1.1, 0.6], hat: 'hood', weapon: 'twin', len: 0.62, slim: 0.88 },
   ronin: { top: [0.42, 0.13, 0.12], trim: [0.75, 0.62, 0.35], skirt: [0.2, 0.17, 0.2], skin: [0.74, 0.55, 0.43], blade: [0.95, 0.88, 0.8], trail: [1.2, 0.5, 0.2], hat: 'kabuto', len: 1.5, wide: 1.16, pads: true },
+  spear: { top: [0.46, 0.34, 0.16], trim: [0.88, 0.8, 0.6], skirt: [0.3, 0.25, 0.2], skin: [0.76, 0.58, 0.46], blade: [0.95, 0.92, 0.82], trail: [1.2, 0.9, 0.35], hat: 'band', hair: [0.13, 0.11, 0.13], weapon: 'pole', len: 1.75 },
+  caster: { top: [0.48, 0.2, 0.46], trim: [0.96, 0.86, 0.56], skirt: [0.32, 0.15, 0.34], skin: [0.72, 0.58, 0.54], blade: [1, 0.55, 0.95], trail: [1.2, 0.4, 1.1], hat: 'wide', weapon: 'fan', len: 0.5, slim: 0.92, robe: true },
   tomoe: { top: [0.93, 0.7, 0.3], trim: [0.75, 0.16, 0.14], skirt: [0.62, 0.13, 0.13], skin: [0.95, 0.78, 0.68], blade: [0.95, 0.95, 0.9], trail: [1.4, 0.9, 0.3], hat: 'tail', hair: [0.2, 0.15, 0.2], weapon: 'pole', len: 1.9, slim: 0.84, pads: true, robe: true },
   ito: { top: [0.3, 0.26, 0.44], trim: [1, 0.32, 0.55], skirt: [0.2, 0.17, 0.32], skin: [0.96, 0.8, 0.74], blade: [0.95, 0.9, 1], trail: [1.4, 0.4, 0.8], hat: 'bells', hair: [0.5, 0.12, 0.26], weapon: 'kusari', len: 0.6, slim: 0.8, robe: true },
   oni: { top: [0.78, 0.13, 0.1], trim: [0.86, 0.68, 0.28], skirt: [0.5, 0.36, 0.16], skin: [0.85, 0.17, 0.12], blade: [0.42, 0.34, 0.32], trail: [1.4, 0.4, 0.15], hat: 'oni', weapon: 'club', len: 1.3, wide: 1.34, bare: true },

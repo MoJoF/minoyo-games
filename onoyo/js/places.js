@@ -47,7 +47,7 @@ export const PLACES = {
     folk: [
       { id: 'saburo', look: 'saburo', x: -6.4, z: -5.6, f: 0.6, talk: (S) => (S.q('lamp') === 4 ? 'saburo2' : S.q('lamp') === -1 ? (S.has('saya') ? 'saburo4' : 'saburo3') : S.q('lamp') > 0 ? 'saburo1' : 'saburo0') },
       { id: 'tsune', look: 'tsune', x: -16.6, z: 12.6, f: 2.6, talk: (S) => (S.has('catbell') ? 'tsuneBell' : S.lit('village') ? (S.heard('tsune2') ? 'tsune3' : 'tsune2') : S.q('lamp') > 1 ? 'tsune1' : 'tsune0') },
-      { id: 'tetsu', look: 'tetsu', x: 14.2, z: 9.8, f: 1.9, job: 'smith', talk: (S) => S.by('steel', 'tetsu0', ['tetsu1', 'tetsu2'], 'tetsu3') },
+      { id: 'tetsu', look: 'tetsu', x: 14.2, z: 9.8, f: 1.9, job: 'smith', talk: (S) => S.by('steel', 'tetsu0', ['tetsu1', 'tetsu2', 'tetsu2w'], 'tetsu3') },
       { id: 'mitsu', look: 'mitsu', x: 9.6, z: -8.6, f: 0.2, talk: (S) => (S.q('crane') === undefined ? 'mitsu0' : S.q('crane') === 0 ? 'mitsu1' : S.q('crane') === 1 ? 'mitsu2' : S.by('fox', 'mitsuFox', ['mitsuFox1', 'mitsuFox2'], 'mitsu3')) },
       { id: 'rin', look: 'rin', x: 11.4, z: -8.8, f: -0.3, when: (S) => S.f.rinHome, talk: (S) => (S.q('crane') === 1 ? 'mitsu2' : 'rin2') },
       { id: 'haru', look: 'haru', x: -9, z: 10.2, f: 2, talk: (S) => (S.q('fox') === -1 ? 'oharu1' : 'oharu') },
@@ -55,9 +55,9 @@ export const PLACES = {
       { id: 'aki', look: 'aki', x: -8.2, z: 7, f: 0.6, when: (S) => S.q('fox') !== -1, talk: () => 'oaki' },
       { id: 'fuyu', look: 'fuyu', x: -6, z: 11.4, f: 3, talk: (S) => (S.q('fox') === 0 && !S.f.well_fuyu ? (S.q('letter') === -1 ? 'ofuyuFox' : 'ofuyu') : S.has('letter') ? 'ofuyu0' : S.q('letter') === -1 ? 'ofuyu1' : 'ofuyu') },
       { id: 'kenta', look: 'man', x: -20, z: 0.6, f: 0.4, walk: [[-20, 0.6], [-12, 3.6], [2, 6]], when: (S) => S.lit('village'), talk: () => 'kenta' },
-      { id: 'kid', look: 'kid', x: 3, z: 5, f: 0, walk: [[3, 5], [-4, 4], [-5, -3], [4, -5], [6, 1]], fast: true, when: (S) => S.lit('village'), talk: (S) => (!S.f.part1 ? 'kid' : S.by('kite', 'kite0', ['kite1', 'kite2'], 'kite3')) },
+      { id: 'kid', look: 'kid', x: 3, z: 5, f: 0, walk: [[3, 5], [-4, 4], [-5, -3], [4, -5], [6, 1]], fast: true, when: (S) => S.lit('village'), talk: (S) => (!S.f.part1 ? 'kid' : S.by('kite', 'kite0', ['kite1', 'kite2', 'kite2w'], 'kite3')) },
     ],
-    marks: [{ id: 'pageVillage', x: 23.2, z: 17.4, look: 'page', page: 'village' }],
+    marks: [{ id: 'pageVillage', x: 23.2, z: 17.4, look: 'page', page: 'village' }, { id: 'anvil', x: 16.4, z: 13.8, look: 'anvil', beat: true, when: (S) => S.q('steel') === 2 }],
     enter: (S) => { if (S.q('lamp') === undefined && S.q('ash') === -1) S.begin('lamp'); },
   },
   plain: {
@@ -83,13 +83,13 @@ export const PLACES = {
       { id: 'jiro', look: 'ronin', x: 9.6, z: 6.4, f: -1.6, when: (S) => S.campOf('jiro') !== 1 && !(S.q('duel') === -1 && called(S)), talk: (S) => (S.q('duel') === 1 ? 'jiro1' : S.q('duel') === -1 ? 'jiro2' : 'jiro0') },
     ],
     camps: {
-      oil: { x: 30, z: -21, foes: ['ronin', 'swordsman', 'swordsman', 'archer'], once: true, done: (S) => { S.give('oil', 2); } },
+      oil: { x: 30, z: -21, foes: ['ronin', 'spear', 'swordsman', 'archer'], once: true, done: (S) => { S.give('oil', 2); } },
       jiro: { x: 9.6, z: 6.4, foes: ['ronin'], k: 2, when: () => false, duel: true, once: true, done: (S) => { S.to('duel', 1); S.say('jiro1'); } },
       straw1: { x: 27, z: 21, foes: ['swordsman'], mask: 'straw', sight: 3.2, when: () => false, once: true }, straw2: { x: 36, z: 22, foes: ['assassin'], mask: 'straw', sight: 3.2, when: () => false, once: true }, straw3: { x: 30, z: 24, foes: ['ronin'], mask: 'straw', sight: 3.2, when: () => false, once: true },
-      road: { x: 21, z: -4, foes: ['swordsman', 'swordsman'] }, east: { x: 32, z: 4, foes: ['archer', 'swordsman', 'swordsman'] }, north: { x: -12, z: -20, foes: ['assassin', 'swordsman'] },
+      road: { x: 21, z: -4, foes: ['swordsman', 'swordsman'] }, east: { x: 32, z: 4, foes: ['spear', 'swordsman', 'swordsman'] }, north: { x: -12, z: -20, foes: ['assassin', 'swordsman'] },
     },
     marks: [
-      { id: 'pagePlain', x: -35.6, z: -24.4, look: 'page', page: 'plain' }, { id: 'ironPlain', x: 32, z: 24, look: 'iron', item: 'iron' }, { id: 'poppy', x: -31, z: 27, look: 'poppy', item: 'poppy' }, { id: 'scrapPlain', x: -34.4, z: -23, look: 'scrap', talk: 'scrapPlain', clue: true, tone: [1, 0.4, 0.3], when: (S) => S.q('kite') === 0 },
+      { id: 'pagePlain', x: -35.6, z: -24.4, look: 'page', page: 'plain' }, { id: 'ironPlain', x: 32, z: 24, look: 'iron', item: 'iron' }, { id: 'poppy', x: -31, z: 27, look: 'poppy', item: 'poppy', calm: true }, { id: 'scrapPlain', x: -34.4, z: -23, look: 'scrap', talk: 'scrapPlain', clue: true, tone: [1, 0.4, 0.3], when: (S) => S.q('kite') === 0 },
       { id: 'broom', x: -14, z: 1.6, look: 'broom', talk: 'oldGone', when: (S) => S.q('gatekeeper') === 2 },
     ],
   },
@@ -114,11 +114,11 @@ export const PLACES = {
     ],
     camps: {
       knives: { x: -19, z: 10, foes: ['assassin', 'assassin'], once: true, when: (S) => S.q('ferry') !== -1 },
-      east: { x: 23, z: 5, foes: ['archer', 'archer', 'swordsman'] }, south: { x: 5, z: 27, foes: ['swordsman', 'assassin', 'swordsman'] }, deep: { x: 28, z: 25, foes: ['ronin'] },
+      east: { x: 23, z: 5, foes: ['archer', 'spear', 'swordsman'] }, south: { x: 7, z: 23, foes: ['swordsman', 'assassin', 'swordsman'] }, deep: { x: 28, z: 25, foes: ['caster', 'spear'] },
     },
     marks: [
       { id: 'bolt1', x: 3.4, z: -15.4, look: 'bolt', item: 'bolt', when: (S) => S.q('bolts') === 1 }, { id: 'bolt2', x: 25.4, z: 2.4, look: 'bolt', item: 'bolt', when: (S) => S.q('bolts') === 1 }, { id: 'bolt3', x: 6.6, z: 29.4, look: 'bolt', item: 'bolt', when: (S) => S.q('bolts') === 1 },
-      { id: 'pageSwamp', x: 30.4, z: 25.4, look: 'page', page: 'swamp' }, { id: 'ironSwamp', x: -29.4, z: -20.6, look: 'iron', item: 'iron' }, { id: 'lotus', x: 14.4, z: 18.4, look: 'lotus', item: 'lotus' },
+      { id: 'pageSwamp', x: 30.4, z: 25.4, look: 'page', page: 'swamp' }, { id: 'ironSwamp', x: -29.4, z: -20.6, look: 'iron', item: 'iron' }, { id: 'lotus', x: 14.4, z: 18.4, look: 'lotus', item: 'lotus', calm: true },
       { id: 'stone', x: 25, z: -17, look: 'stele', talk: 'stone0' },
       { id: 'grave0', x: 21, z: -22, look: 'grave', grave: 0 }, { id: 'grave2', x: 24, z: -24.4, look: 'grave', grave: 2 }, { id: 'grave1', x: 27, z: -22, look: 'grave', grave: 1 }, { id: 'grave3', x: 22.6, z: -19, look: 'grave', grave: 3 },
     ],
@@ -142,7 +142,7 @@ export const PLACES = {
       { id: 'cho', look: 'cho', x: -5.2, z: -25, f: 0.4, when: (S) => S.q('invite') === 0, talk: () => 'cho0' },
       { id: 'kiku', look: 'kiku', x: -9.4, z: 12.2, f: -0.8, talk: (S) => S.by('flowers', 'kiku0', ['kiku1', 'kiku2'], 'kiku3') },
     ],
-    camps: { patrol: { x: 25, z: 8, foes: ['ronin', 'swordsman', 'swordsman', 'archer'], once: true, done: (S) => { S.give('oil'); S.f.gardenOil = 1; } }, shadow: { x: 8, z: 22, foes: ['assassin', 'assassin'] }, north: { x: 28, z: -19, foes: ['archer', 'swordsman', 'assassin'] } },
+    camps: { patrol: { x: 25, z: 8, foes: ['ronin', 'spear', 'swordsman', 'archer'], once: true, done: (S) => { S.give('oil'); S.f.gardenOil = 1; } }, shadow: { x: 8, z: 22, foes: ['assassin', 'assassin'] }, north: { x: 28, z: -19, foes: ['archer', 'swordsman', 'assassin'] } },
     marks: [{ id: 'herbGarden', x: 32, z: 22, look: 'herb', item: 'herb', when: (S) => S.q('cure') === 0 }, { id: 'pageGarden', x: -28.6, z: -23, look: 'page', page: 'garden' }],
   },
   hollow: {
@@ -157,9 +157,9 @@ export const PLACES = {
     ],
     scatter: [['fern', 260]],
     folk: [{ id: 'shinji', look: 'shinji', x: 13, z: 22.6, f: -0.6, job: 'sit', talk: (S) => (S.q('letter') === undefined ? 'shinji0' : 'shinji1') }],
-    camps: { bellW: { x: -16, z: 4, foes: ['swordsman', 'ronin'] }, bellE: { x: 16, z: -5, foes: ['assassin', 'archer', 'assassin'] }, akagi: { x: -4, z: -20, foes: ['oni'], k: 0.42, once: true, sight: 10, done: (S) => S.boon('stone') }, south: { x: -6, z: 23, foes: ['swordsman', 'swordsman'] } },
+    camps: { bellW: { x: -16, z: 4, foes: ['caster', 'ronin'] }, bellE: { x: 16, z: -5, foes: ['assassin', 'archer', 'assassin'] }, akagi: { x: -4, z: -20, foes: ['oni'], k: 0.42, once: true, sight: 10, done: (S) => S.boon('stone') }, south: { x: -6, z: 23, foes: ['swordsman', 'swordsman'] } },
     marks: [
-      { id: 'herbHollow', x: -26, z: 18.6, look: 'herb', item: 'herb', when: (S) => S.q('cure') === 0 }, { id: 'pageHollow', x: 23.6, z: 28.6, look: 'page', page: 'hollow' }, { id: 'ironHollow', x: 21, z: -21.6, look: 'iron', item: 'iron' }, { id: 'iris', x: -23, z: -4.4, look: 'iris', item: 'iris' }, { id: 'oilHollow', x: -24, z: 29, look: 'oil', item: 'oil' },
+      { id: 'herbHollow', x: -26, z: 18.6, look: 'herb', item: 'herb', when: (S) => S.q('cure') === 0 }, { id: 'pageHollow', x: 23.6, z: 28.6, look: 'page', page: 'hollow' }, { id: 'ironHollow', x: 21, z: -21.6, look: 'iron', item: 'iron' }, { id: 'iris', x: -23, z: -4.4, look: 'iris', item: 'iris', calm: true }, { id: 'oilHollow', x: -24, z: 29, look: 'oil', item: 'oil' },
       { id: 'bell0', x: -18, z: 6, look: '', bell: 0, r: 2.6 }, { id: 'bell1', x: 18, z: -7, look: '', bell: 1, r: 2.6 }, { id: 'bell2', x: -5, z: -25, look: '', bell: 2, r: 2.6 },
     ],
     // пока колокола молчат, на север не пройти: туман возвращает к началу тропы
@@ -175,7 +175,7 @@ export const PLACES = {
       ['lamp', -5, 24.8], ['lamp', 5, 24.8], ['lamp', -5, 15.8], ['lamp', 5, 15.8], ['lamp', -13.6, 3.6], ['lamp', 13.6, 3.6], ['lamp', -13.6, -19.6], ['lamp', 13.6, -19.6], ['cherry', -18.4, -16], ['cherry', 18.4, -14], ['cherry', -16, 14], ['maple', 16, 15], ['pine', -20, 25], ['pine', 19, 26], ['rock', 18, -2, 1.4], ['rock', -18.6, -3, 1.1], ['banner', -4, 6], ['banner', 4, 6],
     ],
     folk: [{ id: 'tomoe', look: 'tomoe', x: 8, z: -19, f: -0.8, when: (S) => S.f.tomoe === 'alive' && !S.f.gate, talk: (S) => (S.q('gates') === 0 ? 'tomoeGate' : 'tomoe1') }],
-    camps: { tomoe: { x: 0, z: -14, foes: ['tomoe'], once: true, arena: [0, -7.4, 13], line: 1.5, intro: (S) => (S.party('luna') ? 'tomoeIn' : 'tomoeInSolo'), outro: 'tomoeOut' }, noise: { x: -13, z: -4, foes: ['ronin', 'swordsman', 'archer'], once: true, when: () => false } },
+    camps: { tomoe: { x: 0, z: -14, foes: ['tomoe'], once: true, arena: [0, -7.4, 13], line: 1.5, intro: (S) => (S.party('luna') ? 'tomoeIn' : 'tomoeInSolo'), outro: 'tomoeOut' }, noise: { x: -13, z: -4, foes: ['ronin', 'caster', 'spear'], once: true, when: () => false } },
     marks: [{ id: 'oilTemple', x: 11.6, z: -23.6, look: 'oil', item: 'oil', when: (S) => S.f.tomoe }, { id: 'gateBar', x: -20, z: -9, look: 'bar', talk: 'gateBar', r: 2.4, when: (S) => S.q('gates') === 0 && S.f.tomoe === 'dead' }],
     enter: (S) => { if (S.q('bells') === 2) S.end('bells', ['spirit']); if (S.q('gatekeeper') === undefined) S.begin('gatekeeper'); },
   },

@@ -4,17 +4,22 @@
 //! присылают ему управление. Здесь — комнаты с кодами приглашения (до 4 игроков),
 //! пересылка сообщений между хостом и гостями, передача роли хоста, если он ушёл,
 //! и защита: лимиты на размер и частоту сообщений, число комнат и подключений.
+//! Связь оборвалась без "leave" — место держится HOLD_SEAT: игрок возвращается на него
+//! по своему ключу, остальные всё это время видят его в списке с "away": true.
 //!
 //! Протокол — JSON в текстовых кадрах WebSocket.
 //! Клиент → сервер:
 //!   {"t":"create","name":"Вася"}            создать комнату
 //!   {"t":"join","room":"AB3CD","name":"Петя"} войти по коду
+//!   {"t":"resume","room":"AB3CD","key":"…","name":"Петя"}  вернуться на своё место после обрыва;
+//!                                            место уже не держат — войти заново
 //!   {"t":"leave"}                            выйти из комнаты
 //!   {"t":"send","to":2,"d":{…}}              хост: игроку 2 (без "to" — всем остальным);
 //!                                            гость: только хосту ("to" не нужен)
 //!   {"t":"ping"}                             → {"t":"pong"}
 //! Сервер → клиент:
-//!   {"t":"room","room":"AB3CD","you":1,"host":1,"players":[{"id":1,"name":"Вася","slot":0}],"max":4}
+//!   {"t":"room","room":"AB3CD","you":1,"key":"…","host":1,"max":4,
+//!    "players":[{"id":1,"name":"Вася","slot":0,"away":false}]}
 //!   {"t":"msg","from":1,"d":{…}}
 //!   {"t":"error","code":"not_found","text":"…"}
 //!   {"t":"left"}
@@ -24,7 +29,9 @@
 //! (пути к PEM; без них — обычный ws://, например за nginx), ALLOWED_ORIGINS
 //! (через запятую, можно «*.pages.dev»; пусто — любые), RUST_LOG.
 
+use std::collections::hash_map::RandomState;
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -35,6 +42,7 @@ use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use axum::serve::ListenerExt;
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -53,6 +61,7 @@ const ROOM_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const OUTBOX: usize = 512; // очередь исходящих на игрока; переполнилась — клиент не успевает
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
 const PING_EVERY: Duration = Duration::from_secs(15);
+const HOLD_SEAT: Duration = Duration::from_secs(20); // столько ждём игрока, у которого оборвалась связь
 // Ограничение частоты: хост шлёт снимки 15 раз в секунду, гости — команды 30 раз
 const RATE_PER_SEC: f64 = 120.0;
 const RATE_BURST: f64 = 240.0;
@@ -60,10 +69,20 @@ const RATE_BURST: f64 = 240.0;
 // --- Комнаты ---
 
 struct Player {
-    id: u64,
+    id: u64,     // не меняется, пока игрок в комнате
+    conn: u64,   // его нынешнее подключение; после обрыва — новое
+    key: String, // знает только он: по нему возвращаются на своё место
+    away: bool,  // связь оборвалась, место пока держим
     name: String,
     slot: u8,
     tx: mpsc::Sender<Message>,
+}
+
+/// Где сидит подключение: код комнаты и номер игрока в ней.
+#[derive(Clone)]
+struct Seat {
+    code: String,
+    id: u64,
 }
 
 struct Room {
@@ -74,8 +93,9 @@ struct Room {
 #[derive(Default)]
 struct Hub {
     rooms: HashMap<String, Room>,
-    room_of: HashMap<u64, String>,
+    room_of: HashMap<u64, Seat>, // по номеру подключения
     seed: u64,
+    secret: RandomState, // случайный при каждом запуске: ключи мест не угадать
 }
 
 impl Hub {
@@ -102,32 +122,75 @@ impl Hub {
         let players: Vec<_> = room
             .players
             .iter()
-            .map(|p| serde_json::json!({ "id": p.id, "name": p.name, "slot": p.slot }))
+            .map(|p| serde_json::json!({ "id": p.id, "name": p.name, "slot": p.slot, "away": p.away }))
             .collect();
         for p in &room.players {
             let msg = serde_json::json!({
-                "t": "room", "room": code, "you": p.id, "host": room.host,
+                "t": "room", "room": code, "you": p.id, "key": p.key, "host": room.host,
                 "players": players, "max": MAX_PLAYERS
             });
             let _ = p.tx.try_send(Message::Text(msg.to_string().into()));
         }
     }
 
-    /// Убирает игрока из комнаты. Ушёл хост — хостом становится следующий.
-    fn leave(&mut self, id: u64) {
-        let Some(code) = self.room_of.remove(&id) else { return };
-        let Some(room) = self.rooms.get_mut(&code) else { return };
-        room.players.retain(|p| p.id != id);
+    /// Игрок сам вышел из комнаты.
+    fn leave(&mut self, conn: u64) {
+        let Some(seat) = self.room_of.remove(&conn) else { return };
+        self.remove(&seat);
+    }
+
+    /// Убирает игрока из комнаты. Ушёл хост — хостом становится следующий, кто на связи.
+    fn remove(&mut self, seat: &Seat) {
+        let Some(room) = self.rooms.get_mut(&seat.code) else { return };
+        room.players.retain(|p| p.id != seat.id);
         if room.players.is_empty() {
-            self.rooms.remove(&code);
-            info!(room = %code, "комната закрыта");
+            self.rooms.remove(&seat.code);
+            info!(room = %seat.code, "комната закрыта");
             return;
         }
-        if room.host == id {
-            room.host = room.players[0].id;
-            info!(room = %code, host = room.host, "новый хост");
+        if room.host == seat.id {
+            room.host = room.players.iter().find(|p| !p.away).unwrap_or(&room.players[0]).id;
+            info!(room = %seat.code, host = room.host, "новый хост");
         }
-        self.broadcast_room(&code);
+        self.broadcast_room(&seat.code);
+    }
+
+    /// Связь оборвалась: место остаётся за игроком. Возвращает место, которое через HOLD_SEAT пора освободить.
+    fn lose(&mut self, conn: u64) -> Option<Seat> {
+        let seat = self.room_of.remove(&conn)?;
+        let p = self.rooms.get_mut(&seat.code)?.players.iter_mut().find(|p| p.id == seat.id && p.conn == conn)?;
+        p.away = true;
+        p.tx = mpsc::channel(1).0; // прежняя очередь закрывается, и её писатель завершается
+        self.broadcast_room(&seat.code);
+        Some(seat)
+    }
+
+    /// Время вышло: если игрок так и не вернулся, место свободно.
+    fn expire(&mut self, seat: &Seat, conn: u64) {
+        let gone = self.rooms.get(&seat.code).is_some_and(|r| r.players.iter().any(|p| p.id == seat.id && p.conn == conn && p.away));
+        if gone {
+            self.remove(seat);
+        }
+    }
+
+    /// Возвращение на своё место по ключу. false — такого места уже нет.
+    fn resume(&mut self, code: &str, key: &str, conn: u64, tx: &mpsc::Sender<Message>) -> bool {
+        let Some(room) = self.rooms.get_mut(code) else { return false };
+        let Some(p) = room.players.iter_mut().find(|p| !key.is_empty() && p.key == key) else { return false };
+        let _ = p.tx.try_send(Message::Close(None)); // старое подключение могло ещё не узнать об обрыве
+        let (old, id) = (p.conn, p.id);
+        p.conn = conn;
+        p.tx = tx.clone();
+        p.away = false;
+        self.room_of.remove(&old);
+        self.room_of.insert(conn, Seat { code: code.to_string(), id });
+        self.broadcast_room(code);
+        true
+    }
+
+    fn player(&self, conn: u64, name: String, tx: &mpsc::Sender<Message>) -> Player {
+        let key = format!("{:016x}", self.secret.hash_one((conn, self.seed)));
+        Player { id: conn, conn, key, away: false, name, slot: 0, tx: tx.clone() }
     }
 
     fn join(&mut self, code: &str, player: Player) -> Result<(), (&'static str, &'static str)> {
@@ -139,7 +202,7 @@ impl Hub {
         let slot = (0..MAX_PLAYERS as u8).find(|s| !used.contains(s)).unwrap_or(0);
         let id = player.id;
         room.players.push(Player { slot, ..player });
-        self.room_of.insert(id, code.to_string());
+        self.room_of.insert(id, Seat { code: code.to_string(), id });
         self.broadcast_room(code);
         Ok(())
     }
@@ -197,6 +260,8 @@ struct Incoming<'a> {
     name: Option<String>,
     #[serde(default)]
     room: Option<String>,
+    #[serde(default)]
+    key: Option<String>,
     #[serde(default)]
     to: Option<u64>,
     #[serde(borrow, default)]
@@ -272,7 +337,14 @@ async fn client(socket: WebSocket, app: Arc<App>) {
         }
     }
 
-    app.hub.lock().unwrap().leave(id);
+    let lost = app.hub.lock().unwrap().lose(id);
+    if let Some(seat) = lost {
+        let app = app.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(HOLD_SEAT).await;
+            app.hub.lock().unwrap().expire(&seat, id);
+        });
+    }
     drop(tx);
     let _ = writer.await;
     app.connections.fetch_sub(1, Ordering::Relaxed);
@@ -297,18 +369,23 @@ fn handle_text(app: &App, id: u64, tx: &mpsc::Sender<Message>, text: &Utf8Bytes)
             hub.rooms.insert(code.clone(), Room { host: id, players: Vec::new() });
             let name = clean_name(msg.name.as_deref().unwrap_or(""), id);
             info!(room = %code, %name, "комната создана");
-            let _ = hub.join(&code, Player { id, name, slot: 0, tx: tx.clone() });
+            let player = hub.player(id, name, tx);
+            let _ = hub.join(&code, player);
             true
         }
 
-        "join" => {
+        "join" | "resume" => {
             let code: String = msg.room.as_deref().unwrap_or("").trim().to_uppercase().chars().take(ROOM_CODE_LEN).collect();
-            if hub.room_of.get(&id) == Some(&code) {
+            if hub.room_of.get(&id).is_some_and(|s| s.code == code) {
                 return true;
             }
             hub.leave(id);
+            if msg.t == "resume" && hub.resume(&code, msg.key.as_deref().unwrap_or(""), id, tx) {
+                return true;
+            }
             let name = clean_name(msg.name.as_deref().unwrap_or(""), id);
-            match hub.join(&code, Player { id, name, slot: 0, tx: tx.clone() }) {
+            let player = hub.player(id, name, tx);
+            match hub.join(&code, player) {
                 Ok(()) => true,
                 Err((c, t)) => tx.try_send(error_msg(c, t)).is_ok(),
             }
@@ -321,13 +398,13 @@ fn handle_text(app: &App, id: u64, tx: &mpsc::Sender<Message>, text: &Utf8Bytes)
 
         "send" => {
             let Some(d) = msg.d else { return true };
-            let Some(code) = hub.room_of.get(&id) else { return true };
-            let Some(room) = hub.rooms.get(code) else { return true };
+            let Some(Seat { code, id }) = hub.room_of.get(&id).cloned() else { return true };
+            let Some(room) = hub.rooms.get(&code) else { return true };
             let out: Utf8Bytes = format!(r#"{{"t":"msg","from":{id},"d":{}}}"#, d.get()).into();
             let is_host = room.host == id;
             // Хост пишет всем или одному; гость — только хосту
             let targets = room.players.iter().filter(|p| {
-                p.id != id && if is_host { msg.to.is_none_or(|to| to == p.id) } else { p.id == room.host }
+                p.id != id && !p.away && if is_host { msg.to.is_none_or(|to| to == p.id) } else { p.id == room.host }
             });
             for p in targets {
                 if p.tx.try_send(Message::Text(out.clone())).is_err() {
@@ -422,15 +499,79 @@ async fn main() {
                 }
             });
             info!("слушаю wss://{addr}/ws");
-            axum_server::bind_rustls(addr, config)
+            // NoDelayAcceptor: короткие сообщения уходят сразу, а не копятся в ожидании соседних
+            axum_server::bind(addr)
+                .acceptor(axum_server::tls_rustls::RustlsAcceptor::new(config).acceptor(axum_server::accept::NoDelayAcceptor::new()))
                 .serve(router.into_make_service())
                 .await
                 .expect("сервер остановился с ошибкой");
         }
         _ => {
             info!("слушаю ws://{addr}/ws (без TLS)");
-            let listener = tokio::net::TcpListener::bind(addr).await.expect("порт занят или недоступен");
+            let listener = tokio::net::TcpListener::bind(addr).await.expect("порт занят или недоступен").tap_io(|tcp| {
+                let _ = tcp.set_nodelay(true);
+            });
             axum::serve(listener, router).await.expect("сервер остановился с ошибкой");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hub() -> Hub {
+        Hub { seed: 7, ..Default::default() }
+    }
+    fn enter(h: &mut Hub, code: &str, conn: u64) -> mpsc::Receiver<Message> {
+        let (tx, rx) = mpsc::channel(OUTBOX);
+        let p = h.player(conn, format!("и{conn}"), &tx);
+        h.join(code, p).unwrap();
+        rx
+    }
+    fn room(h: &mut Hub) -> String {
+        let code = h.new_code();
+        h.rooms.insert(code.clone(), Room { host: 1, players: Vec::new() });
+        code
+    }
+
+    #[test]
+    fn seat_waits_for_the_lost_player() {
+        let (mut h, (tx, _rx)) = (hub(), mpsc::channel(OUTBOX));
+        let code = room(&mut h);
+        let _a = enter(&mut h, &code, 1);
+        let _b = enter(&mut h, &code, 2);
+        let key = h.rooms[&code].players[0].key.clone();
+        let seat = h.lose(1).unwrap();
+        assert!(h.rooms[&code].players[0].away && h.rooms[&code].host == 1, "роль хоста не уходит сразу");
+        assert!(!h.resume(&code, "чужой ключ", 3, &tx) && !h.resume(&code, "", 3, &tx));
+        assert!(h.resume(&code, &key, 3, &tx));
+        h.expire(&seat, 1); // срок прежнего обрыва не выгоняет вернувшегося
+        let p = &h.rooms[&code].players[0];
+        assert!(p.id == 1 && p.conn == 3 && p.slot == 0 && !p.away);
+        assert_eq!(h.room_of[&3].id, 1);
+    }
+
+    #[test]
+    fn seat_is_freed_and_host_moves() {
+        let mut h = hub();
+        let code = room(&mut h);
+        let _a = enter(&mut h, &code, 1);
+        let _b = enter(&mut h, &code, 2);
+        let seat = h.lose(1).unwrap();
+        h.expire(&seat, 1);
+        assert!(h.rooms[&code].players.len() == 1 && h.rooms[&code].host == 2);
+        h.leave(2);
+        assert!(h.rooms.is_empty() && h.room_of.is_empty());
+    }
+
+    #[test]
+    fn keys_differ() {
+        let mut h = hub();
+        let code = room(&mut h);
+        let _a = enter(&mut h, &code, 1);
+        let _b = enter(&mut h, &code, 2);
+        let p = &h.rooms[&code].players;
+        assert!(p[0].key.len() == 16 && p[0].key != p[1].key);
     }
 }
