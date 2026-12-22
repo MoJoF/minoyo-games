@@ -40,22 +40,22 @@ function start() {
   });
   R.still.upload();
 
-  const resize = () => R.resize(DETAIL[detail][1]);
+  const resize = () => R.resize(DETAIL[g.mode === 'select' ? Math.min(2, detail + 1) : detail][1]);   // героиню вблизи рисуем мельче
   addEventListener('resize', resize); resize();
   document.addEventListener('visibilitychange', () => { if (document.hidden && g.mode === 'play' && !g.world.over) g.mode = 'pause'; });
   addEventListener('blur', () => { if (g.mode === 'play' && !g.world.over) g.mode = 'pause'; });
 
-  function fresh(mode, world) { g.world = world; g.mode = mode; g.numbers = []; vis.clear(); parts.length = rings.length = glows.length = 0; acc = 0; input.takeOnce(); }
+  function fresh(mode, world) { g.world = world; g.mode = mode; g.numbers = []; vis.clear(); parts.length = rings.length = glows.length = 0; acc = 0; input.takeOnce(); resize(); }
   /** Заставка: четверо сражаются сами. */
   function toTitle(keep) { fresh('title', newWorld((Math.random() * 1e9) | 0, HERO_IDS)); if (!keep) g.titleT = 0; }
   function toSelect() {
     fresh('select', newWorld(1, HERO_IDS));
-    g.world.ents.forEach((e, i) => { e.x = e.px = (i - 1.5) * 1.75; e.z = e.pz = 3.4; e.f = e.pf = 0; e.show = true; });
-    cam.x = (g.pick - 1.5) * 1.4; cam.z = 3.4; cam.yaw = 0;
+    g.world.ents.forEach((e, i) => { e.x = e.px = 0; e.z = e.pz = 3.4; e.f = e.pf = 0; e.show = true; });
+    cam.yaw = 0;
   }
   function begin() {
     store.set('hero', HERO_IDS[g.pick]); cam.yaw = 0.5;
-    g.world = newWorld((Math.random() * 1e9) | 0, [HERO_IDS[g.pick]]); g.mode = 'play'; g.numbers = []; g.hint = 9; g.waveMsg = 0;
+    g.world = newWorld((Math.random() * 1e9) | 0, [HERO_IDS[g.pick]]); g.mode = 'play'; resize(); g.numbers = []; g.hint = 9; g.waveMsg = 0;
     vis.clear(); parts.length = rings.length = glows.length = 0; acc = 0; input.takeOnce();
   }
 
@@ -68,7 +68,7 @@ function start() {
   const PETAL = [1, 0.55, 0.72], SPARK = [1, 0.85, 0.45];
   const ring = (x, z, r, c, life = 0.45, n = 44) => rings.push({ x, z, r, c, life, age: 0, n });
   const glow = (x, z, c, life) => glows.push({ x, z, c, life, age: 0 });
-  const TINT = { yaomi: [1, 0.2, 0.28], luna: [0.65, 0.75, 1], aurora: [0.3, 1, 0.7], reya: [1, 0.55, 0.2] };
+  const TINT = { yaomi: [1, 0.2, 0.28], luna: [0.65, 0.75, 1], aurora: [0.8, 0.45, 1], reya: [0.15, 0.85, 1] };
   function onEvent(e) {
     if (g.mode === 'play') play(e);
     switch (e.type) {
@@ -89,11 +89,11 @@ function start() {
       case 'shot': burst(e.x, 1.25, e.z, 3, [0.7, 0.8, 1], 2.5, 0.2, 0.05, 1); break;
       case 'chip': burst(e.x, 1.1, e.z, 4, SPARK, 3, 0.25, 0.05); break;
       case 'boom': burst(e.x, 0.9, e.z, 46, [1, 0.7, 0.35], 9, 0.7, 0.12, 5); ring(e.x, e.z, 2.6, [0.7, 0.8, 1]); glow(e.x, e.z, [1, 0.6, 0.3], 0.5); cam.shake = 0.3; break;
-      case 'slam': burst(e.x, 0.2, e.z, 40, [0.4, 0.9, 0.7], 8, 0.7, 0.11, 7); ring(e.x, e.z, 2.7, TINT.aurora); glow(e.x, e.z, TINT.aurora, 0.5); cam.shake = 0.34; break;
-      case 'nova': ring(e.x, e.z, e.r, [[0.3, 1, 0.7], [0.3, 0.8, 1], [0.75, 0.45, 1]][e.n - 1], 0.6, 70); glow(e.x, e.z, TINT.aurora, 0.6); cam.shake = 0.14 + e.n * 0.06; break;
+      case 'slam': burst(e.x, 0.2, e.z, 40, TINT.aurora, 8, 0.7, 0.11, 7); ring(e.x, e.z, 2.7, TINT.aurora); glow(e.x, e.z, TINT.aurora, 0.5); cam.shake = 0.34; break;
+      case 'nova': ring(e.x, e.z, e.r, [[0.2, 0.8, 1], [0.7, 0.4, 1], [1, 0.3, 0.75]][e.n - 1], 0.6, 70); glow(e.x, e.z, TINT.aurora, 0.6); cam.shake = 0.14 + e.n * 0.06; break;
       case 'rain': ring(e.x, e.z, RAIN.radius, TINT.luna, 0.8, 60); glow(e.x, e.z, TINT.luna, RAIN.len + 0.3); break;
       case 'drops': for (let i = 0; i < 5; i++) { const a = rnd(0, 6.28), r = Math.sqrt(Math.random()) * RAIN.radius; burst(e.x + Math.sin(a) * r, 0.1, e.z + Math.cos(a) * r, 2, TINT.luna, 2.5, 0.3, 0.06, 4); } break;
-      case 'blink': burst(e.x0, 0.9, e.z0, 12, [0.35, 0.28, 0.45], 2.5, 0.6, 0.16, -1); burst(e.x, 1, e.z, 6, TINT.reya, 5, 0.3, 0.07); cam.shake = Math.max(cam.shake, 0.1); break;
+      case 'blink': burst(e.x0, 0.9, e.z0, 12, [0.1, 0.3, 0.5], 2.5, 0.6, 0.16, -1); burst(e.x, 1, e.z, 6, TINT.reya, 5, 0.3, 0.07); cam.shake = Math.max(cam.shake, 0.1); break;
       case 'execute': number(e, 'ДОБИВАНИЕ', [255, 170, 80]); burst(e.x, 1.1, e.z, 30, [1, 0.3, 0.12], 8, 0.6); cam.shake = 0.3; flash.splice(0, 4, 1, 0.4, 0.15, 0.25); break;
       case 'die': burst(e.x, 0.9, e.z, 26, [0.5, 0.12, 0.2], 4, 1, 0.1, 3); break;
       case 'spawn': burst(e.x, 0.2, e.z, 18, [0.35, 0.3, 0.45], 3, 0.9, 0.16, -1); break;
@@ -108,7 +108,7 @@ function start() {
     const heroes = g.world.ents.filter(isPlayer), k = 1 - Math.exp(-7 * dt);
     const x = heroes.reduce((s, e) => s + e.rx, 0) / heroes.length, z = heroes.reduce((s, e) => s + e.rz, 0) / heroes.length;
     if (g.mode === 'select') {
-      cam.x = lerp(cam.x, (g.pick - 1.5) * (cam.aspect < 1 ? 1.75 : 0.55), k); cam.z = 3.4; cam.yaw = Math.sin(g.time * 0.5) * 0.1; cam.dist = 15;
+      cam.x = 0; cam.z = 3.4; cam.yaw = Math.sin(g.time * 0.5) * 0.06; cam.dist = 15;
     } else {
     cam.x = lerp(cam.x, x, k); cam.z = lerp(cam.z, z, k);
     }
@@ -117,12 +117,14 @@ function start() {
     cam.dist = clamp(cam.dist + input.zoom * 1.2, 11, 26); input.zoom = 0; input.drag = 0;
     cam.shake *= Math.exp(-9 * dt);
     const pick = g.mode === 'select', title = g.mode === 'title';
-    const pitch = pick ? 0.2 : title ? 0.6 : 0.82, d = pick ? (cam.aspect < 1 ? 7.5 : Math.max(8.2, 15.5 / cam.aspect)) : title ? 17 : cam.dist, s = g.mode === 'pause' ? 0 : title ? cam.shake * 0.3 : cam.shake;
-    const at = [cam.x + rnd(-s, s), (pick ? (R.size.ur < 34 ? 0.2 : 0.6) : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
-    cam.eye = [at[0] + Math.sin(cam.yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(cam.yaw) * Math.cos(pitch) * d];
-    cam.aspect = R.size.w / R.size.h; cam.at = at;
+    cam.aspect = R.size.w / R.size.h;
     // на высоком экране отдаляемся по ширине, чтобы было видно врагов по бокам
     const fov = cam.aspect < 1 ? 2 * Math.atan(Math.tan(FOV / 2) / Math.max(0.55, cam.aspect)) : FOV; cam.tan = Math.tan(fov / 2);
+    // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
+    const c = g.card || { x: 0, y: 0 }, half = Math.max(1.42 / (1 - c.y), 0.9 / cam.aspect);
+    const pitch = pick ? 0.08 : title ? 0.6 : 0.82, d = pick ? half / cam.tan : title ? 17 : cam.dist, s = g.mode === 'pause' ? 0 : title ? cam.shake * 0.3 : cam.shake;
+    const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.2 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
+    cam.eye = [at[0] + Math.sin(cam.yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(cam.yaw) * Math.cos(pitch) * d]; cam.at = at;
     cam.vp = mat4Mul(perspective(fov, cam.aspect, 1, 90), lookAt(cam.eye, at, [0, 1, 0]));
   }
   /** Точка мира → доля экрана [x, y] сверху-слева. */
@@ -181,7 +183,7 @@ function start() {
       if (g.titleT > CUT.at && g.titleT - dt <= CUT.at) { flash.splice(0, 4, 1, 1, 1, 0.75); cam.shake = 0.6; }
       while (acc >= STEP) { step(g.world, g.world.ents.filter(isPlayer).map((h) => botInput(g.world, h))); acc -= STEP; for (const e of g.world.events) onEvent(e); g.world.events.length = 0; }
       if (g.world.over || g.world.wave > 9) toTitle(true);
-    } else if (g.mode === 'select') { acc = 0; for (const e of g.world.ents) { e.t += dt; const z = e.player === g.pick ? 4.2 : 3.4; e.z = e.pz = lerp(e.z, z, 1 - Math.exp(-9 * dt)); } }
+    } else if (g.mode === 'select') { acc = 0; for (const e of g.world.ents) { e.t += dt; e.f = e.pf = Math.sin(g.time * 0.7) * 0.28; } }
     const a = clamp(acc / STEP, 0, 1);
     for (const e of g.world.ents) { e.rx = lerp(e.px, e.x, a); e.rz = lerp(e.pz, e.z, a); e.rf = lerpAng(e.pf, e.f, a); }
     updateCamera(dt);
@@ -193,6 +195,7 @@ function start() {
     let tn = 0;
     for (const e of g.world.ents) {
       ids.add(e.id); if (!vis.has(e.id)) vis.set(e.id, {});
+      if (g.mode === 'select' && e.player !== g.pick) continue;   // на экране выбора видна одна
       const v = vis.get(e.id); drawFighter(b, e, v, e.rx, e.rz, e.rf, run, g.time);
       for (let i = 1; i < v.trail.length && tn < trail.length / 7 - 6; i++) {
         const p = v.trail[i - 1], q = v.trail[i], k = i / v.trail.length, c = v.trailColor;
@@ -213,7 +216,7 @@ function start() {
       seg([x, y, z], [x + 0.15, y + 1.2, z], 0.06, [0.7, 0.8, 1], 1);
     }
     for (const e of g.world.ents) if (e.st === 'hook' && !e.done && vis.get(e.id).left) {
-      const k = Math.min(1, e.t / HOOK.throw), l = vis.get(e.id).left, q = [lerp(l[0], e.hx, k), lerp(l[1], 1.2, k), lerp(l[2], e.hz, k)]; seg(l, q, 0.045, [1, 0.75, 0.4], 0.9); cube(q[0], q[1], q[2], 0.2, [1, 0.6, 0.25], 1);
+      const k = Math.min(1, e.t / HOOK.throw), l = vis.get(e.id).left, q = [lerp(l[0], e.hx, k), lerp(l[1], 1.2, k), lerp(l[2], e.hz, k)]; seg(l, q, 0.045, [0.3, 0.85, 1], 0.9); cube(q[0], q[1], q[2], 0.2, [0.5, 1, 1], 1);
     }
     for (let i = rings.length - 1; i >= 0; i--) {
       const p = rings[i]; p.age += run; if (p.age > p.life) { rings.splice(i, 1); continue; }
@@ -229,7 +232,7 @@ function start() {
     for (const p of petals) {
       p.y -= run * 0.55; p.x += run * (0.5 + Math.sin(g.time * 1.3 + p.s) * 0.7); p.z += run * Math.cos(g.time + p.s) * 0.5;
       if (p.y < 0.03) { p.y = rnd(4, 7); p.x = rnd(-14, 12); p.z = rnd(-14, 14); }
-      if (g.mode !== 'select' || p.z < 5) cube(p.x, p.y, p.z, 0.085, PETAL, 0.55);   // у самой камеры лепесток закрыл бы экран
+      if (g.mode !== 'select' || p.z < 1) cube(p.x, p.y, p.z, 0.085, PETAL, 0.55);   // у самой камеры лепесток закрыл бы экран
     }
     for (let i = g.numbers.length - 1; i >= 0; i--) if ((g.numbers[i].age += run) > 0.8) g.numbers.splice(i, 1);
     g.waveMsg -= run; g.hint -= run; flash[3] *= Math.exp(-7 * dt);
@@ -237,9 +240,9 @@ function start() {
     const hero = g.world.ents.find((e) => e.player === 0), hs = project([hero.rx, 1, hero.rz]), fl = 0.92 + 0.08 * Math.sin(g.time * 9) * Math.sin(g.time * 5.3);
     drawHud(R, g);
     const lights = glows.slice(-2).map((q) => { const k = 3 * (1 - q.age / q.life); return [q.x, 1.6, q.z, q.c[0] * k, q.c[1] * k, q.c[2] * k]; });
-    if (g.mode === 'select') { const c = HEROES[HERO_IDS[g.pick]].color; lights.push([(g.pick - 1.5) * 1.75, 2.4, 6, c[0] / 200, c[1] / 200, c[2] / 200]); }
+    if (g.mode === 'select') { const c = HEROES[HERO_IDS[g.pick]].color; lights.push([-1.2, 2.4, 5.6, c[0] / 260, c[1] / 260, c[2] / 260]); }
     for (const l of LIGHTS) lights.push([l[0], l[1], l[2], l[3] * fl, l[4] * fl, l[5] * fl]);
-    R.render({ vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs[0] * 2 - 1, 1 - hs[1] * 2, g.mode === 'select' ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash, time: g.time });
+    R.render({ close: g.mode === 'select' ? Math.hypot(...sub(cam.eye, cam.at)) : 0, vp: cam.vp, eye: cam.eye, target: [cam.x, 0, cam.z], hole: [hs[0] * 2 - 1, 1 - hs[1] * 2, g.mode === 'select' ? 0 : hs[2], cam.aspect], lights, trail, trailN: tn, flash, time: g.time });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

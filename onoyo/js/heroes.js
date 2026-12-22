@@ -14,7 +14,7 @@ export const HEROES = {
     ],
   },
   luna: {
-    name: 'Луна', role: 'арбалетчица', motto: 'стрела полуночи', color: [165, 185, 255],
+    name: 'Луна', role: 'арбалетчица', motto: 'стрела полуночи', color: [185, 205, 255],
     hp: 80, walk: 4.2, run: 7, parry: 0.18, lock: 13, finisher: 1.8, skill: 'blast', skillCd: 6, ult: 'rain',
     skillName: 'ВЗРЫВ', skillText: 'разрывной болт и отскок назад', ultText: 'Лунный ливень — град болтов',
     trait: 'стреляет на ходу, третий выстрел — веером', stats: [3, 2, 3, 5],
@@ -25,7 +25,7 @@ export const HEROES = {
     ],
   },
   aurora: {
-    name: 'Аврора', role: 'копейщица', motto: 'копьё северного ветра', color: [110, 240, 190],
+    name: 'Аврора', role: 'копейщица', motto: 'копьё северного ветра', color: [225, 140, 255],
     hp: 125, walk: 3.9, run: 6.7, parry: 0.18, lock: 5.5, finisher: 1.8, skill: 'leap', skillCd: 6, ult: 'nova',
     skillName: 'ПРЫЖОК', skillText: 'удар копьём с высоты по площади', ultText: 'Северное сияние — три волны силы',
     trait: 'самая живучая, держит врагов на расстоянии', stats: [4, 5, 2, 4],
@@ -36,7 +36,7 @@ export const HEROES = {
     ],
   },
   reya: {
-    name: 'Рэя', role: 'шиноби', motto: 'тень без имени', color: [255, 165, 80],
+    name: 'Рэя', role: 'шиноби', motto: 'тень без имени', color: [90, 225, 255],
     hp: 85, walk: 4.7, run: 8.2, parry: 0.27, lock: 4.5, finisher: 3.4, skill: 'hook', skillCd: 4.5, ult: 'shadow',
     skillName: 'КРЮК', skillText: 'притягивается к врагу и открывает его', ultText: 'Танец теней — удары из ниоткуда',
     trait: 'легко парирует и добивает открытых врагов', stats: [3, 2, 5, 2],

@@ -27,7 +27,7 @@ void main(){
 const FS_SCENE = HEAD + `
 in vec3 vW; in vec3 vN; in vec4 vC; in float vD; out vec4 o;
 uniform mat4 uSun; uniform highp sampler2DShadow uShadow; uniform vec3 uSunDir;
-uniform float uBoost; uniform vec3 uEye; uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN;
+uniform float uBoost; uniform vec2 uDepth; uniform vec3 uEye; uniform vec3 uLP[8]; uniform vec3 uLC[8]; uniform int uLN;
 uniform vec4 uHole; uniform vec2 uRes; uniform float uTime;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -67,7 +67,7 @@ void main(){
   light += uBoost * (vec3(.42,.42,.5) + vec3(.7,.75,.9)*pow(1.-max(dot(N,normalize(uEye-vW)),0.),2.));   // бойцы заметнее фона
   vec3 c = mix(base*light, base*1.15, em);
   c = c/(1.+c*.25);
-  o = vec4(pow(c, vec3(.8)), clamp((vD-4.)/46.,0.,1.));
+  o = vec4(pow(c, vec3(.8)), clamp((vD-uDepth.x)/uDepth.y,0.,1.));
 }`;
 const VS_SHADOW = HEAD + 'layout(location=0) in vec3 aPos; layout(location=2) in mat4 iM; uniform mat4 uVP; void main(){ gl_Position = uVP*iM*vec4(aPos,1.); }';
 const FS_SHADOW = HEAD + 'void main(){}';
@@ -76,12 +76,12 @@ const FS_TRI = HEAD + 'in vec4 vC; in float vD; out vec4 o; void main(){ o=vec4(
 const VS_FULL = HEAD + 'void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.); }';
 // Ячейка делится на 2×3 части; берём символ, чьи части по яркости ближе всего к картинке
 const FS_PICK = HEAD + `
-uniform sampler2D uScene; uniform sampler2D uShape; uniform ivec2 uCells; uniform int uN; uniform int uRamp[10]; out vec4 o;
+uniform sampler2D uScene; uniform sampler2D uShape; uniform ivec2 uCells; uniform int uN; uniform int uRamp[10]; uniform vec2 uEdge; out vec4 o;
 void main(){
   vec2 c = floor(gl_FragCoord.xy); float l[6]; float d[6]; vec3 col[6]; float near = 9., top = 0., low = 9.; vec3 sum = vec3(0.); float ws = 0.;
   for (int i=0;i<6;i++){ vec2 q = (vec2(float(i%2),float(i/2))+.5)/vec2(2.,3.);
     vec4 s = texture(uScene,(c+q)/vec2(uCells)); col[i]=s.rgb; d[i]=s.a; near=min(near,s.a); }
-  for (int i=0;i<6;i++){ float dark = smoothstep(.012,.03,d[i]-near);   // контур: дальнее у края ближнего темнеет
+  for (int i=0;i<6;i++){ float dark = smoothstep(uEdge.x,uEdge.y,d[i]-near);   // контур: дальнее у края ближнего темнеет
     vec3 k = col[i]*(1.-.7*dark); l[i]=mix(dot(k,vec3(.3,.55,.15)),max(k.r,max(k.g,k.b)),.45); top=max(top,l[i]); low=min(low,l[i]); float w=l[i]*l[i]+.001; sum+=k*w; ws+=w; }
   vec3 avg = sum/ws; float dens = pow(clamp(top*1.15,0.,1.),.8);
   vec3 a = vec3(0.), b = vec3(0.);
@@ -306,6 +306,7 @@ export function createRenderer(canvas) {
     gl.uniform3fv(u.uLP, lp); gl.uniform3fv(u.uLC, lc); gl.uniform1i(u.uLN, n);
     gl.uniform4fv(u.uHole, frame.hole); gl.uniform2f(u.uRes, s.cols * 4, s.rows * 6);
     gl.uniform3fv(u.uEye, frame.eye); bind(0, T.shadow, u.uShadow);
+    gl.uniform2f(u.uDepth, ...(frame.close ? [frame.close - 1.2, 2.4] : [4, 46]));   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
 
     if (frame.trailN) {   // след клинка светится поверх сцены
@@ -318,7 +319,7 @@ export function createRenderer(canvas) {
     gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(emptyVao);
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.grid); gl.viewport(0, 0, s.cols, s.rows); gl.useProgram(P.pick.p);
     bind(0, T.scene, P.pick.u.uScene); bind(1, T.shape, P.pick.u.uShape);
-    gl.uniform2i(P.pick.u.uCells, s.cols, s.rows); gl.uniform1i(P.pick.u.uN, SCENE_CHARS.length); gl.uniform1iv(P.pick.u.uRamp, RAMP); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform2i(P.pick.u.uCells, s.cols, s.rows); gl.uniform1i(P.pick.u.uN, SCENE_CHARS.length); gl.uniform1iv(P.pick.u.uRamp, RAMP); gl.uniform2f(P.pick.u.uEdge, ...(frame.close ? [0.03, 0.08] : [0.012, 0.03])); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); const o = P.out.u; gl.useProgram(P.out.p);
     bind(0, T.grid, o.uGrid); bind(1, T.atlas, o.uAtlas); bind(4, T.ui, o.uUI);
