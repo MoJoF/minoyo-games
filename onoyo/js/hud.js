@@ -107,7 +107,7 @@ export function drawHud(R, g) {
     const run = w.mode === 'run', P = run && placeOf(w.depth), info = run ? [`ГЛАВА ${P.c + 1}, КОМНАТА ${w.depth}/${LAST}`, `${clock(w.time)}   повержено ${w.kills}`] : [`ВОЛНА ${w.wave}`, `повержено ${w.kills}`, `рекорд: волна ${g.best}`];
     if (tour) info.length = 0; else if (g.room) info.push(g.solo ? 'без связи' : `${g.room.code}   ${g.ping()} мс`); if (g.showFps && !tour) info.push(`${g.fps} FPS`);
     const edge = W - 2 - (T ? Math.ceil((T.right + (tour ? 130 : 58)) / ux) : 0);   // справа сверху — кнопка паузы
-    info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow ? low : Y) + i, s, i ? DIM : GOLD, 0.5)); if (narrow) low += info.length; if (tour) low = route(X, Y, edge, low);
+    info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow ? low : Y) + i, s, i ? DIM : GOLD, tour ? 0.75 : 0.5)); if (narrow) low += info.length; if (tour) low = route(X, Y, edge, low);
     if (!couch) for (const e of heroes) if (e !== h) { small(e, X + 1, low, 26); low += 4; }
     if (boss) {
       const n = Math.min(60, Math.floor(T && !narrow ? (W * ux - 440) / ux : W - 6)), F = FOES[boss.kind], y = narrow ? low + 1 : H - 3, hp = boss.hp / boss.maxHp;

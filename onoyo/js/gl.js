@@ -43,13 +43,13 @@ vec3 land(vec2 p){
   vec2 fw = fwidth(p); float px = max(fw.x,fw.y), n = ns(p*.3)*.6 + ns(p*1.9)*.4; vec4 m = texture(uLand, p/uSpan*.5+.5)*8.-4.;
   if (m.g > 0.) {
     float v = p.y*.9 + sin(p.x*.55+uTime*.6)*.3, rip = rows(v,1.3,px)*step(.52, ns(vec2(p.x*.5+uTime*.35, floor(v/1.3)*5.1)));
-    return vec3(.03,.09,.2)*(.75+.5*n) + vec3(.22,.46,.86)*rip + vec3(.55,.75,1.)*dots(p+vec2(uTime*.1,0.),1.2,.06) + vec3(.42,.56,.62)*ln(m.g-.12,px);
+    return vec3(.04,.13,.3)*(.7+.6*n) + vec3(.22,.46,.86)*rip + vec3(.55,.75,1.)*dots(p+vec2(uTime*.1,0.),1.2,.06) + vec3(.42,.56,.62)*ln(m.g-.12,px);
   }
   vec3 c;
-  if (m.r > 0.) c = uTrail*(.12 + .1*n + dots(p,2.3,.2) + dots(p+4.,1.1,.12) + .85*ln(m.r-.06,px)*step(.38,h2(floor(p*1.5))));
-  else if (m.b > 0.) c = vec3(.34,.62,.3)*rows(p.x,1.15,px)*step(.4,fract(p.y*1.3+floor(p.x/1.15)*.5)) + vec3(.22,.4,.66)*dots(p,1.5,.16) + uTrail*ln(m.b-.15,px);
-  else c = uGrass*(1.15*dots(p,2.4,.36*smoothstep(.22,.7,n)+.06) + .8*dots(p+5.,1.2,.1));
-  return c + uBloom*dots(p+3.,1.9,.3*smoothstep(0.,1.4,m.a))*step(m.r,0.);
+  if (m.r > 0.) c = uTrail*(.22 + .2*n + .4*dots(p,2.3,.09) + .4*dots(p+4.,1.1,.05) + .85*ln(m.r-.06,px)*step(.38,h2(floor(p*1.5))));
+  else if (m.b > 0.) c = vec3(.05,.11,.12) + vec3(.34,.62,.3)*rows(p.x,1.15,px)*step(.4,fract(p.y*1.3+floor(p.x/1.15)*.5)) + vec3(.22,.4,.66)*dots(p,1.5,.16) + uTrail*ln(m.b-.15,px);
+  else { float g = smoothstep(.42,.66,ns(p*.16+7.)*.65+n*.35), bl = step(.5,fract(p.x*1.7+floor(p.y*1.1)*.37+sin(uTime*1.3+p.x*.4+p.y*.2)*.12)); c = uGrass*(.13 + .18*g + g*bl*.3*step(.35,h2(floor(p*vec2(1.7,1.1)))) + .7*dots(p,2.4,.26*smoothstep(.22,.7,n)+.04) + .6*dots(p+5.,1.2,.07)); }
+  return c + uBloom*(dots(p+3.,1.9,.42*smoothstep(0.,1.4,m.a)) + .1*smoothstep(.2,1.6,m.a))*step(m.r,0.);
 }
 vec3 ground(vec2 p){
   if (uTheme > 2) return land(p);
@@ -76,7 +76,7 @@ vec3 ground(vec2 p){
 }
 void main(){
   // всё, что заслоняет героиню от камеры, прозрачно
-  if (vD < uHole.z - 1.6 && vW.y > .7) {
+  if (uBoost < .5 && vD < uHole.z - .55 && vW.y > .7) {
     vec2 q = gl_FragCoord.xy/uRes*2.-1.; q -= uHole.xy; q.x *= uHole.w;
     if (dot(q,q) < .1) discard;
   }
@@ -88,6 +88,7 @@ void main(){
   vec3 light = vec3(.2,.22,.34) + vec3(.12,.12,.2)*(N.y*.5+.5) + vec3(.72,.8,1.05)*nl*sh;
   for (int i=0;i<uLN;i++){ vec3 L = uLP[i]-vW; float d2 = dot(L,L); if (d2 > 60.) continue;
     float at = 1./(1.+d2*.42); light += uLC[i]*at*(.35+.65*max(dot(N,L/sqrt(d2)),0.))*2.6; }
+  if (uTheme > 2) light += vec3(.2,.2,.24)*(flr ? 1. : .6);   // в тени видно, где тропа и трава
   light += uBoost * (vec3(.42,.42,.5) + vec3(.7,.75,.9)*pow(1.-max(dot(N,normalize(uEye-vW)),0.),2.));   // бойцы заметнее фона
   vec3 c = mix(base*light, base*1.15, em);
   c = c/(1.+c*.25);
@@ -432,7 +433,7 @@ export function createRenderer(canvas) {
     const near = frame.close ? [Math.max(0.1, frame.close - 1.2), 2.4] : [4, 46];   // close — расстояние до героини вблизи: тоньше контуры
     gl.uniform2f(u.uDepth, ...near); gl.uniform4fv(u.uWorld, frame.world || [0, 0, 0, 0]);
     const st = frame.stones || []; gl.uniform1i(u.uTheme, frame.theme || 0); bind(7, T.land, u.uLand); gl.uniform3fv(u.uDawn, frame.dawn || [0, 0, 0]); gl.uniform4fv(u.uFog, frame.fog || [0, 0, 0, 0]); if (frame.land) { gl.uniform1f(u.uSpan, frame.land.span); gl.uniform3fv(u.uGrass, frame.land.grass); gl.uniform3fv(u.uBloom, frame.land.bloom); gl.uniform3fv(u.uTrail, frame.land.trail); } gl.uniform1i(u.uStoneN, Math.min(14, st.length)); if (st.length) gl.uniform3fv(u.uStones, st.slice(0, 14).flat());
-    gl.uniform2fv(u.uCalm, frame.calm || (frame.land ? [0.8, 0.8] : [0.6, 0.55])); gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
+    gl.uniform2fv(u.uCalm, frame.calm || (frame.land ? [1, 1.05] : [0.6, 0.55])); gl.uniform1f(u.uBoost, 0); still.draw(); gl.uniform1f(u.uBoost, 1); live.draw();
 
     if (figs.length) {
       const q = P.toon.u; gl.useProgram(P.toon.p); gl.uniformMatrix4fv(q.uVP, false, frame.vp); gl.uniformMatrix4fv(q.uSun, false, sun); gl.uniform3fv(q.uSunDir, sunDir); gl.uniform3fv(q.uEye, frame.eye);

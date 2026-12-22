@@ -6,7 +6,7 @@ import { solidOf } from './scenery.js';
 /** Где место стоит на карте мира: столбец и строка. */
 export const PLACES = {
   estate: {
-    name: 'Усадьба Асагири', sub: 'дом, который сгорел', map: [0, 2], half: [27, 21], ground: 3, tint: [0.55, 0.6, 0.8, 0.86],
+    name: 'Усадьба Асагири', sub: 'дом, который сгорел', map: [0, 2], half: [27, 21], ground: 3, tint: [0.66, 0.58, 0.78, 0.6],
     grass: [0.3, 0.34, 0.26], bloom: [0.9, 0.5, 0.62], trail: [0.56, 0.5, 0.44], air: [0.62, 0.6, 0.6], airLit: [1, 0.6, 0.74], lantern: [-1, -9], start: [21, 1.5],
     exits: [{ to: 'village', side: 'e', at: 1, w: 5, lock: (S) => (S.q('ash') === -1 ? null : 'homeFirst') }],
     land: { paths: [[[28, 1, 12, 1, 4, 1, -8, -1], 2.4], [[0, 0, -1, -9], 1.6]], bloom: [[-3, 11, 6]] },
@@ -25,7 +25,7 @@ export const PLACES = {
     ],
   },
   village: {
-    name: 'Деревня Оноё', sub: 'где все всё забыли', map: [1, 2], half: [36, 28], ground: 4, tint: [0.5, 0.58, 0.9, 0.82],
+    name: 'Деревня Оноё', sub: 'где все всё забыли', map: [1, 2], half: [36, 28], ground: 4, tint: [0.42, 0.56, 1.0, 0.6],
     grass: [0.3, 0.44, 0.24], bloom: [1, 0.72, 0.3], trail: [0.6, 0.5, 0.36], air: [0.45, 0.5, 0.7], airLit: [1, 0.72, 0.35], lantern: [0, 0],
     exits: [{ to: 'estate', side: 'w', at: 2, w: 4 }, { to: 'plain', side: 'e', at: -2, w: 3.4 }, { to: 'garden', side: 'n', at: 4, w: 4 }],
     land: {
@@ -55,7 +55,7 @@ export const PLACES = {
     enter: (S) => { if (S.q('lamp') === undefined && S.q('ash') === -1) S.begin('lamp'); },
   },
   plain: {
-    name: 'Серебряная равнина', sub: 'трава выше памяти', map: [2, 2], half: [44, 34], ground: 5, tint: [0.62, 0.66, 0.86, 0.78],
+    name: 'Серебряная равнина', sub: 'трава выше памяти', map: [2, 2], half: [44, 34], ground: 5, tint: [0.8, 0.74, 0.6, 0.52],
     grass: [0.5, 0.48, 0.28], bloom: [1, 0.24, 0.18], trail: [0.62, 0.53, 0.38], air: [0.8, 0.8, 0.85], airLit: [1, 0.86, 0.5], lantern: [-7, 3],
     exits: [{ to: 'village', side: 'w', at: 2, w: 4 }, { to: 'hollow', side: 'n', at: 20, w: 4 }, { to: 'swamp', side: 's', at: 14, w: 4 }],
     land: {
@@ -88,7 +88,7 @@ export const PLACES = {
     ],
   },
   swamp: {
-    name: 'Болото Каппы', sub: 'не верь тихой воде', map: [2, 3], half: [38, 36], ground: 6, tint: [0.42, 0.72, 0.7, 0.8],
+    name: 'Болото Каппы', sub: 'не верь тихой воде', map: [2, 3], half: [38, 36], ground: 6, tint: [0.3, 0.82, 0.66, 0.55],
     grass: [0.22, 0.42, 0.26], bloom: [0.85, 0.9, 0.7], trail: [0.44, 0.38, 0.26], air: [0.5, 0.9, 0.55], airLit: [0.75, 1, 0.5], lantern: [12, -9], flies: true, mist: [0.05, 0.1, 0.09, 0.022],
     exits: [{ to: 'plain', side: 'n', at: -8, w: 4 }],
     land: {
@@ -118,7 +118,7 @@ export const PLACES = {
     ],
   },
   garden: {
-    name: 'Сады Глициний', sub: 'здесь ждали весну', map: [1, 1], half: [36, 30], ground: 7, tint: [0.62, 0.52, 0.86, 0.78],
+    name: 'Сады Глициний', sub: 'здесь ждали весну', map: [1, 1], half: [36, 30], ground: 7, tint: [0.7, 0.46, 1.0, 0.55],
     grass: [0.24, 0.42, 0.3], bloom: [0.78, 0.52, 1], trail: [0.58, 0.56, 0.6], air: [0.62, 0.5, 0.8], airLit: [0.86, 0.6, 1], lantern: [0, 0],
     exits: [{ to: 'village', side: 's', at: -4, w: 4 }, { to: 'hollow', side: 'e', at: -8, w: 4 }],
     land: {
@@ -139,7 +139,7 @@ export const PLACES = {
     marks: [{ id: 'pageGarden', x: -28.6, z: -23, label: 'взять листок', look: 'page', page: 'garden' }],
   },
   hollow: {
-    name: 'Туманная низина', sub: 'все тропы ведут обратно', map: [2, 1], half: [32, 40], ground: 8, tint: [0.62, 0.68, 0.74, 0.86],
+    name: 'Туманная низина', sub: 'все тропы ведут обратно', map: [2, 1], half: [32, 40], ground: 8, tint: [0.5, 0.72, 0.82, 0.62],
     grass: [0.28, 0.36, 0.3], bloom: [0.45, 0.5, 1], trail: [0.46, 0.46, 0.44], air: [0.6, 0.64, 0.7], airLit: [0.6, 0.72, 1], lantern: [0, 9], mist: [0.13, 0.145, 0.17, 0.075],
     exits: [{ to: 'plain', side: 's', at: 0, w: 4 }, { to: 'garden', side: 'w', at: 22, w: 4 }, { to: 'temple', side: 'n', at: 0, w: 4 }],
     land: { paths: [[[0, 42, 1, 26, 0, 9, 3, -8, -2, -22, 0, -42], 2], [[-34, 22, -16, 24, 1, 26], 1.8], [[0, 9, -18, 6], 1.3], [[3, -8, 18, -7], 1.3]], rivers: [[[-34, -6, -22, -10, -14, -18, -18, -30, -34, -34], 1.8]], bloom: [[-22, -5, 5]] },
@@ -159,7 +159,7 @@ export const PLACES = {
     fog: (S) => S.q('bells') !== 2 && S.q('bells') !== -1, fogLine: -28, fogBack: [0, 33],
   },
   temple: {
-    name: 'Храм закрытых ворот', sub: 'сто ночей без рассвета', map: [2, 0], half: [24, 31], ground: 9, tint: [0.74, 0.5, 0.6, 0.78],
+    name: 'Храм закрытых ворот', sub: 'сто ночей без рассвета', map: [2, 0], half: [24, 31], ground: 9, tint: [0.62, 0.6, 0.9, 0.42],
     grass: [0.28, 0.34, 0.3], bloom: [1, 0.55, 0.72], trail: [0.6, 0.56, 0.6], air: [0.9, 0.5, 0.6], airLit: [1, 0.55, 0.72], lantern: [0, -23],
     exits: [{ to: 'hollow', side: 's', at: 0, w: 4 }],
     land: { paths: [[[0, 33, 0, 6], 2.6], [[0, 6, 0, -24], 3]], round: [[0, -8, 12]], bloom: [[-18, 14, 5], [18, 14, 5]] },

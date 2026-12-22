@@ -104,7 +104,7 @@ function start() {
   // ---------------------------------------------------------------- история
   const inStory = () => g.world.mode === 'story';
   /** Начать историю: saved — откуда продолжить. */
-  function toStory(saved = null, o = {}) { g.kind = 'story'; g.track = null; const w = newStory(seed(), saved, { lives: g.lives, ...o }); enterPlay(w); g.hint = saved ? 0 : 16; if (g.seats.length < 2) cam.dist = 21; for (const e of w.events) onEvent(e); w.events.length = 0; }
+  function toStory(saved = null, o = {}) { g.kind = 'story'; g.track = null; const w = newStory(seed(), saved, { lives: g.lives, ...o }); enterPlay(w); g.hint = saved ? 0 : 16; if (g.seats.length < 2) cam.dist = 19; for (const e of w.events) onEvent(e); w.events.length = 0; }
   function keep() { if (inStory() && !guest && (g.mode === 'play' || g.mode === 'pause' || g.mode === 'book')) { const s = saveOf(g.world); store.set('story', s); g.saved = readSave(s); } }
   const toast = (text, c, sub = '') => { g.toasts.push({ text, c, sub, t: 0 }); if (g.toasts.length > 4) g.toasts.shift(); };
   /** События истории: вывески, подсказки, свет. */
