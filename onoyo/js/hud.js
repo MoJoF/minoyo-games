@@ -27,6 +27,11 @@ export function drawHud(R, g) {
   }
   if (g.mode === 'select') { drawSelect(ui, g, { W, H, ux, uy, mid, box, at }); return; }
 
+  if (g.cine && g.mode === 'play') {   // сцена ульты: только её название
+    const s = g.cine.name, n = Math.floor(clamp((g.cine.t - 0.12) * 40, 0, s.length)); if (s) mid(Math.floor(H * 0.905) - 2, `- = ${s.slice(0, n).padEnd(s.length)} = -`, g.cine.color.map((v) => 120 + v * 135), 0.7);
+    return;
+  }
+
   // враги: полоса здоровья и знак замаха
   for (const e of w.ents) {
     if (e.player !== undefined || e.hp <= 0) continue;

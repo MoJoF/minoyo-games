@@ -1,7 +1,7 @@
 // Простой бот: играет за героинь на заставке и в проверках. Случайности нет — партия повторяема.
 import { HEROES } from './heroes.js';
 
-export function botInput(w, h) {
+export function botInput(w, h, ults = true) {
   const inp = { mx: 0, mz: 0, aim: null, run: false, block: false, atk: false, dodge: false, skill: false, ult: false };
   let f = null, d = 99, near = 0;
   for (const e of w.ents) {
@@ -18,6 +18,6 @@ export function botInput(w, h) {
   if (f.st === 'wind' && f.t > 0.48 && d < 3 && tick % 4 === 0) { if (h.id % 2) inp.dodge = true; else inp.block = true; }
   if (f.st === 'wind' && f.t > 0.5 && d < 3 && h.id % 2 === 0) inp.block = true;
   inp.skill = d < (HEROES[h.kind].skill === 'iai' ? 4 : 8) && tick % 50 === 0;
-  inp.ult = near >= 2 || (h.kind === 'luna' && d < 9);
+  inp.ult = ults && (near >= 2 || (h.kind === 'luna' && d < 9));
   return inp;
 }

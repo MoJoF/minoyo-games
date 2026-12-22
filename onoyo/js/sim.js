@@ -8,13 +8,16 @@ export const STEP = 1 / 60;
 
 export const DODGE = { dur: 0.36, safe: 0.26, speed: 11.5 };
 export const IAI = { wind: 0.2, dash: 0.14, dur: 0.66, speed: 34, dmg: 42 };
-export const ULT = { dur: 1.7, every: 0.2, radius: 3.5, dmg: 15, last: 45 };
+// Ульты: время мира стоит, пока играет сцена; в миг hit урон получают все враги во дворе
+export const ULTS = {
+  yaomi: { hit: 3.2, dur: 4.0, dmg: 140, push: 6 },
+  luna: { hit: 3.6, dur: 4.4, dmg: 130, push: 3 },
+  aurora: { hit: 3.3, dur: 4.2, dmg: 130, push: 9 },
+  reya: { hit: 3.4, dur: 4.2, dmg: 135, push: 5 },
+};
 export const BLAST = { fire: 0.16, dur: 0.52, speed: 22, dmg: 34, radius: 2.5 };           // Луна: разрывной болт
-export const RAIN = { dur: 0.75, open: 0.35, len: 2.3, every: 0.17, radius: 3.6, dmg: 14 };   // Луна: ливень болтов
 export const LEAP = { wind: 0.12, land: 0.52, dur: 0.82, range: 6.5, dmg: 38, radius: 2.5 };  // Аврора: прыжок
-export const NOVA = { dur: 1.75, waves: [[0.35, 2.7, 22], [0.8, 4.1, 22], [1.3, 5.6, 40]] };  // Аврора: [время, радиус, урон]
 export const HOOK = { throw: 0.16, max: 0.6, speed: 30, range: 9, dmg: 24 };                  // Рэя: крюк
-export const SHADOW = { n: 7, every: 0.17, dmg: 25, range: 9 };                               // Рэя: удары из тени
 const BOLT = { speed: 27, life: 0.52 };
 // Мечник: замах, удар, восстановление
 export const FOE = { wind: 0.62, wind2: 0.34, strike: 0.16, rest: 0.75, reach: 2.15, arc: 0.85, dmg: 13 };
@@ -23,7 +26,7 @@ const blankInput = () => ({ mx: 0, mz: 0, aim: null, run: false, block: false, a
 
 /** heroes — кто играет: ['yaomi'], ['luna', 'reya'] и так далее. */
 export function newWorld(seed = 1, heroes = ['yaomi']) {
-  const w = { seed, rng: makeRng(seed), time: 0, nextId: 1, ents: [], shots: [], zones: [], wave: 0, waveT: 1.2, kills: 0, over: false, overT: 0, events: [] };
+  const w = { seed, rng: makeRng(seed), time: 0, nextId: 1, ents: [], shots: [], wave: 0, waveT: 1.2, kills: 0, over: false, overT: 0, events: [] };
   for (let i = 0; i < heroes.length; i++) {
     w.ents.push(makeEnt(w, heroes[i], (i - (heroes.length - 1) / 2) * 1.5, 5, Math.PI, HEROES[heroes[i]].hp, { player: i, ult: 0, cd: 0, buf: null, bufT: 0, combo: 0 }));
   }
@@ -49,24 +52,27 @@ function safe(e) {
     case 'iai': return e.t > IAI.wind && e.t < IAI.wind + IAI.dash;
     case 'leap': return e.t > LEAP.wind && e.t < LEAP.land + 0.12;
     case 'hook': return e.t > HOOK.throw;
-    case 'ult': case 'rain': case 'nova': case 'shadow': return true;
+    case 'ult': return true;
     default: return false;
   }
 }
-const PASS = new Set(['iai', 'dodge', 'leap', 'hook', 'shadow']);   // проходят сквозь бойцов
+const PASS = new Set(['iai', 'dodge', 'leap', 'hook', 'ult']);   // проходят сквозь бойцов
 
 /** Один шаг мира. inputs[i] — ввод игрока i. */
 export function step(w, inputs) {
   w.time += STEP;
   for (const e of w.ents) { e.px = e.x; e.pz = e.z; e.pf = e.f; }
+  const halt = w.ents.some((e) => e.st === 'ult' && !e.fin);   // время остановлено: двигается только та, что его остановила
   for (const e of w.ents) {
+    if (halt && !(e.st === 'ult' && !e.fin)) { if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
     if (e.stop > 0) { e.stop -= STEP; if (isPlayer(e)) buffer(e, inputs[e.player] || blankInput()); continue; }
     e.t += STEP;
     if (isPlayer(e)) stepPlayer(w, e, inputs[e.player] || blankInput());
     else stepFoe(w, e);
     e.x += e.vx * STEP; e.z += e.vz * STEP;
   }
-  stepShots(w); stepZones(w);
+  if (halt) return;
+  stepShots(w);
   collide(w);
   w.ents = w.ents.filter((e) => !(e.st === 'dead' && !isPlayer(e) && e.t > 2.4));
   stepWaves(w);
@@ -156,22 +162,18 @@ function stepPlayer(w, e, i) {
       if (e.t >= IAI.dur) free();
       return;
     case 'ult': {
-      steer(e, i.mx * 4.5, i.mz * 4.5, 10);
-      const n = Math.floor(e.t / ULT.every), last = e.t > ULT.dur - 0.3;
-      if (n !== e.tick && !last) { e.tick = n; e.hit = []; emit(w, 'whirl', { x: e.x, z: e.z }); for (const o of foesOf(w, e)) if (dist(e, o) < ULT.radius) strike(w, e, o, ULT.dmg, -1.5); }
-      if (last && !e.fin) { e.fin = true; e.hit = []; emit(w, 'burst', { x: e.x, z: e.z }); for (const o of foesOf(w, e)) if (dist(e, o) < ULT.radius + 0.8) strike(w, e, o, ULT.last, 12); }
-      if (e.t >= ULT.dur) free();
+      const u = ULTS[e.kind]; damp(e, 20);
+      if (e.t >= u.hit && !e.fin) {
+        e.fin = true; emit(w, 'finale', { x: e.x, z: e.z, kind: e.kind });
+        for (const o of foesOf(w, e)) { strike(w, e, o, u.dmg, u.push); if (alive(o)) set(o, 'stagger'); }
+      }
+      if (e.t >= u.dur) free();
       return;
     }
     case 'blast':
       if (e.t < BLAST.fire) damp(e, 14);
       else if (!e.fired) { e.fired = true; shoot(w, e, e.f, 'blast', BLAST.speed, BLAST.dmg, 6); e.vx = fx * -10; e.vz = fz * -10; } else damp(e, 6);
       if (e.t >= BLAST.dur) free();
-      return;
-    case 'rain':
-      damp(e, 12);
-      if (e.t >= RAIN.open && !e.fired) { e.fired = true; w.zones.push({ id: w.nextId++, owner: e.id, x: e.hx, z: e.hz, t: 0, tick: -1, hit: [] }); emit(w, 'rain', { x: e.hx, z: e.hz }); }
-      if (e.t >= RAIN.dur) free();
       return;
     case 'leap':
       if (e.t < LEAP.wind) damp(e, 14);
@@ -181,16 +183,6 @@ function stepPlayer(w, e, i) {
       }
       if (e.t >= LEAP.dur) free();
       return;
-    case 'nova': {
-      steer(e, i.mx * 2, i.mz * 2, 10);
-      const v = NOVA.waves[e.tick];
-      if (v && e.t >= v[0]) {
-        e.tick++; e.hit = []; emit(w, 'nova', { x: e.x, z: e.z, r: v[1], n: e.tick }); hitAround(w, e, v[1], v[2], 5);
-        if (e.tick === NOVA.waves.length) for (const o of foesOf(w, e)) if (dist(e, o) < v[1]) set(o, 'stagger');
-      }
-      if (e.t >= NOVA.dur) free();
-      return;
-    }
     case 'hook': {
       if (e.t < HOOK.throw) { damp(e, 14); return; }
       if (e.done) { damp(e, 16); if (e.t > e.done + 0.24) free(); return; }
@@ -202,20 +194,6 @@ function stepPlayer(w, e, i) {
         return;
       }
       e.f = dirTo(e, to); e.vx = Math.sin(e.f) * HOOK.speed; e.vz = Math.cos(e.f) * HOOK.speed;
-      return;
-    }
-    case 'shadow': {
-      damp(e, 20);
-      const n = Math.floor(e.t / SHADOW.every);
-      if (n > e.tick && n < SHADOW.n) {
-        e.tick = n;
-        const list = foesOf(w, e).filter((o) => Math.hypot(o.x - e.hx, o.z - e.hz) < SHADOW.range);
-        if (!list.length) { free(); return; }
-        const o = list[n % list.length], a = o.f + (n % 2 ? 2.4 : -2.4), from = { x0: e.x, z0: e.z };
-        e.x = e.px = o.x + Math.sin(a) * 1.25; e.z = e.pz = o.z + Math.cos(a) * 1.25; e.vx = e.vz = 0; e.f = e.pf = dirTo(e, o); e.hit = [];
-        emit(w, 'blink', { ...from, x: e.x, z: e.z }); strike(w, e, o, n === SHADOW.n - 1 ? SHADOW.dmg * 1.8 : SHADOW.dmg, 1);
-      }
-      if (e.t >= SHADOW.n * SHADOW.every + 0.25) free();
       return;
     }
     default:
@@ -248,8 +226,8 @@ function tryMoves(w, e, i) {
   }
   const H = HEROES[e.kind];
   if (e.buf === 'ult' && e.ult >= 100) {
-    e.buf = null; e.ult = 0; aimAt(w, e, i); set(e, H.ult); e.fin = e.fired = false; e.tick = H.ult === 'nova' ? 0 : -1;
-    const o = H.ult === 'rain' && target(w, e, 11, 0.9); e.hx = o ? o.x : e.x + (H.ult === 'rain' ? Math.sin(e.f) * 5 : 0); e.hz = o ? o.z : e.z + (H.ult === 'rain' ? Math.cos(e.f) * 5 : 0);
+    e.buf = null; e.ult = 0; aimAt(w, e, i); if (e.kind === 'reya' && Math.max(Math.abs(e.x), Math.abs(e.z)) > HALF - 4.5) e.f = Math.atan2(e.x, e.z);   // у стены — спиной ко двору, иначе камера окажется за оградой
+    e.pf = e.f; e.vx = e.vz = 0; set(e, 'ult'); e.fin = false;
     emit(w, 'ult', { x: e.x, z: e.z, kind: e.kind });
     return true;
   }
@@ -291,16 +269,6 @@ function stepShots(w) {
   }
   w.shots = w.shots.filter((s) => s.life > 0);
 }
-function stepZones(w) {
-  for (const q of w.zones) {
-    q.t += STEP;
-    const n = Math.floor(q.t / RAIN.every), own = w.ents.find((e) => e.id === q.owner); if (n === q.tick || !own) continue;
-    q.tick = n; q.hit = [];
-    for (const o of foesOf(w, own)) if (dist(q, o) < RAIN.radius) strike(w, own, o, RAIN.dmg, 0.6, q);
-    emit(w, 'drops', { x: q.x, z: q.z });
-  }
-  w.zones = w.zones.filter((q) => q.t < RAIN.len);
-}
 function swing(w, e, a) {
   for (const o of foesOf(w, e)) {
     if (dist(e, o) < a.reach + o.r && Math.abs(angDiff(e.f, dirTo(e, o))) < a.arc) strike(w, e, o, a.dmg, a.push);
@@ -331,7 +299,7 @@ function strike(w, src, o, dmg, push, by = src) {
   o.hp = Math.max(0, o.hp - dmg);
   o.vx = Math.sin(a) * push; o.vz = Math.cos(a) * push;
   if (by === src) src.stop = 0.045; o.stop = by === src ? 0.07 : 0.03;
-  if (isPlayer(src) && src.st !== HEROES[src.kind].ult && (by === src || by.kind)) src.ult = Math.min(100, src.ult + dmg * 0.35);
+  if (isPlayer(src) && src.st !== 'ult' && (by === src || by.kind)) src.ult = Math.min(100, src.ult + dmg * 0.35);
   emit(w, 'hit', { ...at, x: o.x, z: o.z, dmg, hero: isPlayer(o), heavy: dmg >= 25 });
   if (o.hp <= 0) { set(o, 'dead'); if (!isPlayer(o)) w.kills++; emit(w, 'die', { x: o.x, z: o.z, hero: isPlayer(o) }); return; }
   // уже начатый удар мечника сбивают только сильные атаки
