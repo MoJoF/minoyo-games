@@ -5,8 +5,8 @@ import { recordEvent } from "./effects.js";
 import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, teamCap, timeLabel } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS } from "./modules.js";
-import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS, missionVersion } from "./missions.js";
-import { MODULE_REWARDS, PARTY_SIZE, isFullOpen, isMissionUnlocked, loadFullFights, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
+import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
+import { MODULE_REWARDS, PARTY_SIZE, isMissionUnlocked, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
 import { REWARD_TEXT, loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
 import { loadKillStats, worldQuestProgress } from "./worldquests.js";
 import { closeArt, galleryCount, renderGallery } from "./gallery.js";
@@ -15,7 +15,8 @@ import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { setSharpness, sharpness } from "./render.js";
 import { enemyArrows, setEnemyArrows } from "./alerts.js";
 import { setVsync, vsync } from "./vsync.js";
-import { renderTutorial, setTutorial, tutorialOn } from "./tutorial.js";
+import { fpsShown, setFpsShown } from "./fps.js";
+import { renderTutorial } from "./tutorial.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
 import { COUCH_MAX, PLAYER_COLORS, assignPad, cleanCouchName, couch, humanCap, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, updateCouchPlayer } from "./couch.js";
@@ -93,6 +94,7 @@ export const dom = {
   touchPauseButton: $("touchPauseButton"),
   gameStatus: $("gameStatus"),
   scoreChips: $("scoreChips"),
+  gameActions: document.querySelector(".game-actions"),
   toast: $("gameToast"),
   audioSettings: $("audioSettings"),
   pauseLoadout: $("pauseLoadout"),
@@ -106,8 +108,8 @@ export const dom = {
   enemyArrowsValue: $("enemyArrowsValue"),
   vsync: $("vsync"),
   vsyncValue: $("vsyncValue"),
-  tutorialSwitch: $("tutorialSwitch"),
-  tutorialSwitchValue: $("tutorialSwitchValue")
+  showFps: $("showFps"),
+  showFpsValue: $("showFpsValue")
 };
 
 // --- Громкость эффектов и музыки (в меню и на паузе) ---
@@ -122,12 +124,6 @@ function showVolume(kind, value) {
   dom[input].value = String(percent);
   dom[output].textContent = percent ? percent + "%" : TEXT.ui["showVolume.1"];
   dom[input].style.setProperty("--fill", percent + "%");
-}
-
-// Обучение выключается само, когда пройдено, — переключатель обновляется при каждом показе настроек
-function showTutorialSwitch() {
-  dom.tutorialSwitch.checked = tutorialOn();
-  dom.tutorialSwitchValue.textContent = TEXT.ui[dom.tutorialSwitch.checked ? "switch.on" : "switch.off"];
 }
 
 function initVolumeSliders() {
@@ -151,6 +147,13 @@ function initVolumeSliders() {
   };
   showVsync(vsync());
   dom.vsync.addEventListener("change", () => showVsync(setVsync(dom.vsync.checked)));
+  // Счётчик FPS в углу поля (fps.js)
+  const showFpsSwitch = (on) => {
+    dom.showFps.checked = on;
+    dom.showFpsValue.textContent = TEXT.ui[on ? "switch.on" : "switch.off"];
+  };
+  showFpsSwitch(fpsShown());
+  dom.showFps.addEventListener("change", () => showFpsSwitch(setFpsShown(dom.showFps.checked)));
   // Стрелки врагов у края экрана (alerts.js)
   const showArrows = (on) => {
     dom.enemyArrows.checked = on;
@@ -158,10 +161,6 @@ function initVolumeSliders() {
   };
   showArrows(enemyArrows());
   dom.enemyArrows.addEventListener("change", () => showArrows(setEnemyArrows(dom.enemyArrows.checked)));
-  dom.tutorialSwitch.addEventListener("change", () => {
-    setTutorial(dom.tutorialSwitch.checked);
-    showTutorialSwitch();
-  });
 }
 
 const SETTINGS_KEY = "capture.settings";
@@ -177,10 +176,6 @@ let goalsByMode = {};
 // Гость в комнате: условия, которые выбрал хост (только показываем и играем по ним).
 let roomGoals = null;
 let selectedMission = MISSIONS[0].id;
-// «Полный бой» — длинная версия миссии: выбор в меню (открывается после победы в обычной, campaign.js, isFullOpen).
-// У гостя комнаты — выбор хоста.
-let fullWanted = false;
-const fullFight = (missionId = selectedMission) => fullWanted && (net.isGuest() || isFullOpen(missionId));
 let missionResult = null;
 // Отряд для кампании: один или с друзьями; места 2–4 — бот-напарник или место для друга.
 let squad = { mode: "solo", slots: ["bot", "open", "open"] };
@@ -541,7 +536,6 @@ export function readMenuSettings() {
     daytime: dom.daytimeSelect.value,
     tab: menuTab,
     mission: selectedMission,
-    full: menuTab === "campaign" && fullFight(),
     squad: { mode: squad.mode, slots: squad.slots.slice() }
   };
   // Сетевой командный бой: состав — игроки комнаты и боты, которых хост поставил в команды.
@@ -588,7 +582,6 @@ function lobbySettings() {
   return {
     tab: menuTab,
     mission: selectedMission,
-    full: menuTab === "campaign" && fullFight(),
     mode: dom.modeSelect.value,
     lineup: dom.lineupSelect.value,
     difficulty: dom.difficultySelect.value,
@@ -780,7 +773,6 @@ export function applyRoomSettings(room) {
     selectedMission = settings.mission;
     viewWorld = null;
   }
-  fullWanted = Boolean(settings.full);
   if (MODES[settings.mode]) dom.modeSelect.value = settings.mode;
   // Условия победы хоста — отдельно от своих сохранённых.
   roomGoals = settings.goals && MODES[settings.mode] ? { mode: settings.mode, goals: settings.goals } : null;
@@ -1177,6 +1169,9 @@ function squadNote(room, campaign) {
 }
 
 // --- Кампания в меню ---
+// Очень длинное слово («Заводоуправление») шире карточки: разрешаем перенос по слогам, с дефисом
+const softHyphens = (text) => text.replace(/[а-яё]{12,}/gi, (word) =>
+  word.replace(/([а-яё]{2,}?[аеёиоуыэюя])(?=[бвгджзйклмнпрстфхцчшщ][аеёиоуыэюя][а-яё])/gi, "$1\u00AD"));
 const starText = (count) => "★".repeat(count) + "☆".repeat(3 - count);
 
 // Какой мир открыт в меню: по умолчанию тот, где выбранная миссия.
@@ -1220,7 +1215,6 @@ function renderCampaign() {
     button.setAttribute("aria-selected", String(active));
   }
   const sideProgress = loadSideProgress();
-  const fullDone = loadFullFights();
   const sideTotal = world.missions.reduce((sum, mission) => sum + (mission.side || []).length, 0);
   const sideDone = world.missions.reduce((sum, mission) => sum + sideDoneCount(mission, sideProgress), 0);
   const quests = worldQuestProgress(world);
@@ -1241,7 +1235,7 @@ function renderCampaign() {
     number.textContent = unlocked ? (mission.boss ? "☠" : mission.bonus ? "❄" : String(index + 1)) : "🔒";
     const title = document.createElement("span");
     title.className = "mission-title";
-    title.textContent = mission.title;
+    title.textContent = softHyphens(mission.title);
     const stars = document.createElement("span");
     stars.className = "mission-card-stars";
     stars.textContent = starText(progress[mission.id] || 0);
@@ -1251,13 +1245,6 @@ function renderCampaign() {
       side.className = "mission-card-side";
       side.textContent = " ◆ " + sideDoneCount(mission, sideProgress) + "/" + mission.side.length;
       stars.append(side);
-    }
-    if (fullDone[mission.id]) {
-      const full = document.createElement("span");
-      full.className = "mission-card-full";
-      full.textContent = " ⚔";
-      full.title = TEXT.ui["fullFight.done"];
-      stars.append(full);
     }
     card.append(number, title, stars);
     card.addEventListener("click", () => {
@@ -1284,7 +1271,7 @@ function renderCampaign() {
     storyButton.addEventListener("click", showMissionStory);
     head.append(storyButton);
   }
-  dom.missionBrief.replaceChildren(head, brief, goals, ...fightSwitch(mission, dom.missionBrief, renderCampaign));
+  dom.missionBrief.replaceChildren(head, brief, goals);
   const soon = UPCOMING_WORLDS.length ? TEXT.ui["renderCampaign.2"](UPCOMING_WORLDS.join(", ")) : "";
   const needs = world.dlc && world.missions[0] && MISSIONS.find((candidate) => candidate.id === world.missions[0].id);
   const gate = needs && needs.requires ? MISSIONS.find((candidate) => candidate.id === needs.requires) : null;
@@ -1337,7 +1324,6 @@ function applyMenuPage(guest) {
   dom.menuTabs[0].parentElement.hidden = page !== "friends";
   dom.nameField.hidden = page !== "settings" && page !== "friends"; // имя видят друзья
   dom.audioSettings.hidden = page !== "settings";
-  if (page === "settings") showTutorialSwitch();
   dom.squadPanel.hidden = page !== "friends";
   dom.campaignPanel.hidden = !plays || !campaign;
   dom.menuForm.hidden = !plays;
@@ -1485,11 +1471,15 @@ export function selectMission(missionId) {
 }
 
 // --- Окна ---
+const KICKER = dom.kicker.textContent; // строка над заголовком: название игры, на паузе в миссии — «Пауза»
+const RETRY = dom.retryButton.textContent; // «Ещё раз»; на паузе во время обучения — «Пропустить обучение»
+
 function showOverlay(kind, title, copy, primary, secondary) {
   const opened = dom.overlay.hidden || overlayKind !== kind; // новое окно, а не обновление открытого
   overlayKind = kind;
   dom.title.textContent = title;
   dom.copy.textContent = copy;
+  dom.kicker.textContent = KICKER;
   dom.title.hidden = false;
   dom.copy.hidden = false;
   dom.kicker.hidden = false;
@@ -1517,6 +1507,7 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.audioSettings.hidden = kind !== "menu" && kind !== "pause";
   dom.pauseLoadout.hidden = true;
   dom.retryButton.hidden = true;
+  dom.retryButton.textContent = RETRY;
   dom.primaryButton.textContent = primary;
   dom.secondaryButton.hidden = !secondary;
   dom.secondaryButton.textContent = secondary || "";
@@ -1545,15 +1536,20 @@ export function overlayState() {
   return dom.overlay.hidden ? null : overlayKind;
 }
 
+// Где миссия: «Мир 1 · Лес · Миссия 3 из 6» — в окне миссии и на паузе
+function missionPlace(mission) {
+  const world = WORLDS.find((candidate) => candidate.id === mission.world);
+  if (!world) return "";
+  const number = world.missions.findIndex((candidate) => candidate.id === mission.id) + 1;
+  return worldLabel(world) + " · " +
+    (mission.boss ? TEXT.ui["showMissionStory.1"] : TEXT.ui["showMissionStory.2"](number, world.missions.length));
+}
+
 // Окно сюжета выбранной миссии: история, задание и звёзды. Закрытые миссии сюда не попадают.
 function showMissionStory() {
   const mission = MISSIONS.find((candidate) => candidate.id === selectedMission);
   if (!mission || !isMissionUnlocked(mission.id)) return;
-  const world = WORLDS.find((candidate) => candidate.id === mission.world);
-  const number = world.missions.findIndex((candidate) => candidate.id === mission.id) + 1;
-  const where = worldLabel(world) + " · " +
-    (mission.boss ? TEXT.ui["showMissionStory.1"] : TEXT.ui["showMissionStory.2"](number, world.missions.length));
-  showOverlay("mission-story", mission.title, where, TEXT.ui["showMissionStory.3"], TEXT.ui["showMissionStory.4"]);
+  showOverlay("mission-story", mission.title, missionPlace(mission), TEXT.ui["showMissionStory.3"], TEXT.ui["showMissionStory.4"]);
   applyPrimary(TEXT.ui["showMissionStory.5"]);
   const story = (mission.story || []).map((text) => {
     const paragraph = document.createElement("p");
@@ -1579,44 +1575,17 @@ function showMissionStory() {
   const team = document.createElement("p");
   team.className = "mission-squad";
   team.textContent = TEXT.ui["showMissionStory.8"](squadSummary());
-  task.append(label, brief, goals, ...fightSwitch(mission, dom.missionStory, showMissionStory), team);
+  task.append(label, brief, goals, team);
   dom.missionStory.replaceChildren(...story, task);
   dom.primaryButton.focus({ preventScroll: true });
 }
 
-// Звёзды и доп. задания выбранной версии миссии (обычный или «Полный бой»)
+// Звёзды и доп. задания миссии
 function missionGoals(mission) {
   const goals = document.createElement("p");
   goals.className = "mission-goals";
-  const version = missionVersion(mission, fullFight(mission.id));
-  goals.textContent = starLabels(version).map((text) => "★ " + text).join("   ") + sideLine(version);
+  goals.textContent = starLabels(mission).map((text) => "★ " + text).join("   ") + sideLine(mission);
   return goals;
-}
-
-// Переключатель «Обычный бой / Полный бой» — в брифинге и в окне миссии; до первой победы его нет.
-// box и refresh — где он стоит и как перерисовать это место после выбора
-function fightSwitch(mission, box, refresh) {
-  const guest = net.isGuest();
-  if (guest ? !fullWanted : !isFullOpen(mission.id)) return [];
-  const row = document.createElement("div");
-  row.className = "fight-switch";
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", TEXT.ui["fullFight.label"]);
-  for (const full of [false, true]) {
-    const active = fullFight(mission.id) === full;
-    const choice = button(full ? TEXT.ui["fullFight.full"] : TEXT.ui["fullFight.short"], "fight-choice" + (active ? " active" : ""), () => {
-      fullWanted = full;
-      refresh();
-      const again = box.querySelector(".fight-choice.active");
-      if (again) again.focus({ preventScroll: true });
-    }, guest);
-    choice.setAttribute("aria-pressed", String(active));
-    row.append(choice);
-  }
-  const note = document.createElement("p");
-  note.className = "fight-note";
-  note.textContent = fullFight(mission.id) ? TEXT.ui["fullFight.fullNote"] : TEXT.ui["fullFight.shortNote"];
-  return [row, note];
 }
 
 // Доп. задания в брифинге: сколько их и сколько уже сделано. Какие именно — узнаешь в бою.
@@ -1902,7 +1871,7 @@ export function showMissionResult(info) {
     }, info.outroMusic || worldSong(info.world), dialogBackground(info.id, true));
     return;
   }
-  const title = info.success ? TEXT.ui[info.full ? "fullFight.won" : "showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
+  const title = info.success ? TEXT.ui["showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
   const copy = info.summary || TEXT.ui["showMissionResult.3"](info.reason, info.time, info.kills);
   // Проигрыш — «Ещё раз»; в миссии из сцен (финалы «Завода» и «Рождества») она начинает с той сцены, где проиграли (main.js)
   const primary = info.success ? (info.nextId ? TEXT.ui["showMissionResult.4"] : info.finale ? TEXT.ui["showMissionResult.5"] : TEXT.ui["showMissionResult.6"]) : TEXT.ui["showMissionResult.7"];
@@ -1956,14 +1925,6 @@ export function showMissionResult(info) {
     mark.className = "mission-star";
     mark.textContent = MODULES[id].icon;
     item.append(mark, TEXT.ui["fn.10"](MODULES[id].label));
-    return item;
-  }), ...(info.fullOpened ? [TEXT.ui["fullFight.opened"]] : []).map((text) => {
-    const item = document.createElement("li");
-    item.className = "world earned";
-    const mark = document.createElement("span");
-    mark.className = "mission-star";
-    mark.textContent = "⚔";
-    item.append(mark, text);
     return item;
   }), ...(info.worldQuests || []).map((title) => {
     const item = document.createElement("li");
@@ -2059,11 +2020,27 @@ export function showPause() {
     // Сетевой бой не останавливается: это меню поверх игры.
     showOverlay("pause", TEXT.ui["showPause.1"], TEXT.ui["showPause.2"], TEXT.ui["showPause.3"],
       net.isHost() ? TEXT.ui["showPause.4"] : TEXT.ui["showPause.5"]);
+    showPauseMission(TEXT.ui["showPause.2"]);
     renderPauseLoadout();
     return;
   }
   showOverlay("pause", TEXT.ui["showPause.6"], TEXT.ui["showPause.7"], TEXT.ui["showPause.8"], TEXT.ui["showPause.9"]);
+  showPauseMission();
+  // Обучение на «Опушке» (js/tutorial.js): пропустить можно и отсюда — с геймпада до карточки не дотянуться
+  if (game.tutorial) {
+    dom.retryButton.hidden = false;
+    dom.retryButton.textContent = TEXT.ui["showPause.skipTutorial"];
+  }
   renderPauseLoadout();
+}
+
+// Пауза в кампании: заголовок — название уровня, под ним — мир и номер миссии, «Пауза» — строкой выше
+function showPauseMission(note = "") {
+  const mission = game.mission && game.mission.def;
+  if (!mission) return;
+  dom.kicker.textContent = dom.title.textContent;
+  dom.title.textContent = mission.title;
+  dom.copy.textContent = [missionPlace(mission), note].filter(Boolean).join(". ");
 }
 
 // Окно открыто с геймпада — фокус сразу на главную кнопку, чтобы A сработало без лишнего нажатия
@@ -2177,6 +2154,36 @@ export function showResult() {
 }
 
 // --- Счёт ---
+// Плашки счёта — в один ряд и не под кнопками справа (раскладка .is-fullscreen). Место под кнопки берём по их
+// настоящей ширине (подписи разные), а если плашки не влезли — уменьшаем их, но не мельче CHIPS_MIN: тогда
+// остаются обычными и переносятся на вторую строку. offsetWidth не зависит от своего zoom — пересчёт не «гуляет».
+const CHIPS_MIN = 0.8;
+
+function fitChips() {
+  const row = dom.scoreChips;
+  const actions = dom.gameActions.offsetWidth;
+  if (actions) document.documentElement.style.setProperty("--actions", actions + "px");
+  const chips = [...row.children].filter((chip) => !chip.hidden);
+  let zoom = 1;
+  if (chips.length && document.documentElement.classList.contains("is-fullscreen")) {
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    const need = chips.reduce((sum, chip) => sum + chip.offsetWidth + gap, 0) + 4; // 4 — запас на округление
+    const fit = row.offsetWidth * (Number(row.style.zoom) || 1) / need;
+    if (fit < 1 && fit >= CHIPS_MIN) zoom = Math.floor(fit * 100) / 100;
+  }
+  const value = zoom < 1 ? String(zoom) : "";
+  if (row.style.zoom !== value) row.style.zoom = value;
+}
+
+// Срабатывает, когда меняется размер окна, кнопок или любой плашки (другой текст)
+const chipsObserver = window.ResizeObserver ? new ResizeObserver(fitChips) : null;
+
+function watchChips() {
+  if (!chipsObserver) return;
+  chipsObserver.disconnect();
+  for (const element of [dom.gameActions, dom.scoreChips, ...dom.scoreChips.children]) chipsObserver.observe(element);
+}
+
 // Участников много («каждый за себя» на 20 танков): вместо плашки на каждого — лидеры и своё место
 const CHIPS_MAX = 8;
 const LEADERS = 4;
@@ -2253,6 +2260,7 @@ export function renderScoreboard() {
     dom.scoreChips.appendChild(chip);
     timerValue = value;
   }
+  watchChips();
 }
 
 function formatTime(seconds) {
@@ -2277,6 +2285,7 @@ function updateMissionChips() {
       dom.scoreChips.appendChild(chip);
       return { chip, dot, value };
     });
+    watchChips();
   }
   chips.forEach((data, index) => {
     const { chip, dot, value } = missionChips[index];

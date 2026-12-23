@@ -86,6 +86,8 @@
           </div>
           <!-- Панель приказов ботам (компьютер): заполняет js/ui.js из TEXT.orders -->
           <div class="order-bar" id="orderBar" hidden></div>
+          <!-- Счётчик FPS (настройки, «Показывать FPS»): js/fps.js -->
+          <div class="fps-counter" id="fpsCounter" aria-hidden="true" hidden></div>
           <div class="overlay" id="overlay">
             <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogCopy">
               <div class="menu-home" id="menuHome" hidden>
@@ -248,15 +250,15 @@
                   <input type="checkbox" id="vsync" checked>
                   <output id="vsyncValue" for="vsync">вкл</output>
                 </label>
+                <label class="audio-row audio-row-switch" for="showFps" title="Сколько кадров в секунду рисует игра — в левом нижнем углу поля">
+                  <span>Показывать FPS</span>
+                  <input type="checkbox" id="showFps">
+                  <output id="showFpsValue" for="showFps">выкл</output>
+                </label>
                 <label class="audio-row audio-row-switch" for="enemyArrows" title="Маленькие стрелки у края экрана: где враги, которых не видно">
                   <span>Стрелки врагов</span>
                   <input type="checkbox" id="enemyArrows" checked>
                   <output id="enemyArrowsValue" for="enemyArrows">вкл</output>
-                </label>
-                <label class="audio-row audio-row-switch" for="tutorialSwitch" title="Подсказки по управлению в начале первой миссии «Опушка»">
-                  <span>Обучение на «Опушке»</span>
-                  <input type="checkbox" id="tutorialSwitch">
-                  <output id="tutorialSwitchValue" for="tutorialSwitch">выкл</output>
                 </label>
               </div>
 

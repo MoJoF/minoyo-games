@@ -3,7 +3,7 @@
 import { moduleKeys, startTutorial, updateTutorial } from "./tutorial.js";
 import { COVER_MAX_HEALTH, DEER_STAGGER, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
-import { CAST, MISSIONS, MISSION_BY_ID, WORLDS, missionVersion } from "./missions.js";
+import { CAST, MISSIONS, MISSION_BY_ID, WORLDS, missionForBattle } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
 import { MAX_PARTY, couchHumans } from "./couch.js";
 import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeBarricade, placeCart, plowTrees, topple, DOME, QUAD, dropQuad, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
@@ -46,7 +46,6 @@ import { gorgeGoal, lampGoal } from "./boss-winter.js";
 import { grantStrike, resetStrike, strikeLeft, updateStrike } from "./support.js";
 
 const PROGRESS_KEY = "capture.campaign";
-const FULL_KEY = "capture.full";
 const PLAYER_RESPAWN = 3;
 const ALLY_RESPAWN = 7;
 const FLAG_TOUCH = 16;
@@ -176,28 +175,6 @@ export function saveStars(missionId, stars) {
   } catch (error) {
     // Без хранилища прогресс живёт до перезагрузки страницы.
   }
-}
-
-// --- «Полный бой»: длинная версия миссии (missionVersion в missions.js). Открывается первой победой в обычной ---
-export function loadFullFights() {
-  try {
-    return JSON.parse(localStorage.getItem(FULL_KEY)) || {};
-  } catch (error) {
-    return {};
-  }
-}
-
-export function saveFullFight(missionId) {
-  try {
-    localStorage.setItem(FULL_KEY, JSON.stringify({ ...loadFullFights(), [missionId]: true }));
-  } catch (error) {
-    // Без хранилища отметки не остаётся — на игру это не влияет.
-  }
-}
-
-export function isFullOpen(missionId, progress = loadProgress()) {
-  const mission = MISSION_BY_ID[missionId];
-  return Boolean(mission && mission.hasFull) && (UNLOCK_ALL || (progress[missionId] || 0) > 0);
 }
 
 // ?unlock=all в адресе открывает все миссии всех миров (для проверки уровней). Звёзды не меняет и не сохраняется:
@@ -385,13 +362,12 @@ export function enterSceneGuest(index) {
 
 export function startMission(settings, missionId, sceneIndex = null, carry = null) {
   if (sceneIndex === null) {
-    const resume = resumeArmed && checkpoint && checkpoint.id === missionId && checkpoint.full === Boolean(settings.full) ? checkpoint : null;
+    const resume = resumeArmed && checkpoint && checkpoint.id === missionId ? checkpoint : null;
     resumeArmed = false;
     sceneIndex = resume ? resume.index : 0;
     carry = resume ? resume.carry : null;
   }
-  // full — «Полный бой», длинная версия миссии (missionVersion в missions.js)
-  const def = sceneDef(missionVersion(MISSION_BY_ID[missionId] || MISSIONS[0], Boolean(settings.full)), sceneIndex);
+  const def = sceneDef(missionForBattle(MISSION_BY_ID[missionId] || MISSIONS[0]), sceneIndex);
   // Миссия начинается (не следующая сцена) — с наградами за выполненные задания мира
   carry = carry || { ...emptyCarry(), perks: worldPerks(WORLDS.find((world) => world.id === def.world)) };
   resetGameState();
@@ -4873,7 +4849,7 @@ function finishMission(success, reason) {
   // Миссия из сцен: доп. задания и находка прошлых сцен — тоже в итогах
   const side = [...mission.carry.side, ...sideResults(mission)];
   const relic = mergeRelic(mission.carry.relic, relicResult(mission));
-  if (def.scenes) checkpoint = success ? null : { id: def.id, index: def.sceneIndex, carry: mission.carry, full: def.isFull };
+  if (def.scenes) checkpoint = success ? null : { id: def.id, index: def.sceneIndex, carry: mission.carry };
   // Задания мира: что было выполнено до этой миссии — чтобы показать новые в итогах
   const world = WORLDS.find((candidate) => candidate.id === def.world);
   const before = world ? worldQuestsDone(world) : [];
@@ -4885,7 +4861,6 @@ function finishMission(success, reason) {
     saveStars(def.id, count);
     saveSideDone(def.id, side.filter((quest) => quest.done).map((quest) => quest.id));
     if (relic && relic.found) saveRelic(def.id);
-    if (def.isFull) saveFullFight(def.id);
   }
   const worldQuests = world ? (world.quests || []).filter((quest) => !before.includes(quest.id) && worldQuestsDone(world).includes(quest.id)).map((quest) => quest.title) : [];
   playSound(success ? "victory" : "defeat");
@@ -4897,7 +4872,6 @@ function finishMission(success, reason) {
     stars,
     labels: starLabels(def),
     title: def.title,
-    full: def.isFull, // «Полный бой»: свой заголовок итогов
     time: formatClock(mission.baseTime + mission.time),
     kills: mission.kills,
     scene: def.scenes && !success ? def.sceneIndex : null, // «Ещё раз» — с этой сцены
@@ -4906,7 +4880,6 @@ function finishMission(success, reason) {
     world: def.world,
     killsByType: mission.killsByType,
     worldQuests,
-    fullOpened: firstWin && isFullOpen(def.id), // первая победа открыла «Полный бой»
     nextId: success ? nextMissionId(def.id) : null,
     finale: Boolean(success && def.finale),
     // Катсцена перед итогами (ui.js, playCutscene): финал DLC — всегда, сцена-диалог миссии — после первой победы

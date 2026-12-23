@@ -2,7 +2,7 @@
 // Только данные: «Лесной Дредноут» (forest-6), «Наковальня» (desert-6) и «Метель» (winter-6) — по три сцены в каждой.
 // Первая сцена — прежний бой (карта, волны, доп. задания и находка миссии), но босс не гибнет, а уходит на доле
 // прочности leave.at; дальше — свой вид и свои правила. Логика — js/boss-*.js, рисование — js/render-boss-*.js.
-// Зовёт missions.js: tools — его помощники (карты миров, враг e, только для «Полного боя» — more, точка p, CAST).
+// Зовёт missions.js: tools — его помощники (карты миров, враг e, точка p, CAST).
 import { TEXT } from "./texts.js";
 
 // Ничего лишнего, кроме того, что нужно движку от карты с видом сбоку (js/side.js)
@@ -15,7 +15,7 @@ function sideStage(spec) {
 }
 const ledge = (x, y, w) => ({ x, y, w });
 
-export function forestScenes(mission, { forestMap, themes, e, more, p, CAST }) {
+export function forestScenes(mission, { forestMap, themes, e, p, CAST }) {
   const text = (key) => TEXT["forest-6"][key];
   const talk = (index, music) => ({ lines: text("talk[" + index + "]"), music });
 
@@ -88,8 +88,7 @@ export function forestScenes(mission, { forestMap, themes, e, more, p, CAST }) {
     lair: LAIR
   };
 
-  mission.star3 = { type: "time", value: 420 };
-  mission.fullFight = { star3: { type: "time", value: 540 } };
+  mission.star3 = { type: "time", value: 540 };
   mission.scenes = [
     {
       map: mission.map, start: mission.start, respawn: mission.respawn, messages: mission.messages, waves: mission.waves,
@@ -103,8 +102,7 @@ export function forestScenes(mission, { forestMap, themes, e, more, p, CAST }) {
         { at: 4.5, from: CAST.gaika, text: text("ride.jump") }
       ],
       objective: {
-        type: "ride", chip: text("ride.chip"), firstBranch: 11, branchEvery: 7, firstLog: 14, logEvery: 4.4,
-        inFull: { branchEvery: 5.4, logEvery: 3.4 },
+        type: "ride", chip: text("ride.chip"), firstBranch: 11, branchEvery: 5.4, firstLog: 14, logEvery: 3.4,
         lines: {
           branch: { from: CAST.bor, text: text("ride.branch") },
           log: { from: CAST.gaika, text: text("ride.log") },
@@ -116,9 +114,9 @@ export function forestScenes(mission, { forestMap, themes, e, more, p, CAST }) {
       waves: [
         { at: 0, enemies: [e("scout", 660, 660, "guard", 420)] },
         { zone: { x: 940, y: 660, r: 260 }, enemies: [e("trooper", 1310, 510, "guard", 460), e("scout", 1590, 660, "guard", 420)] },
-        { zone: { x: 1990, y: 660, r: 260 }, enemies: [e("turret", 2500, 460, "guard", 520), e("shotgun", 2930, 660, "guard", 320), more("trooper", 2800, 530, "guard", 420)] },
-        { zone: { x: 3140, y: 660, r: 260 }, enemies: [e("torcher", 3560, 660, "guard", 380), more("trooper", 3340, 660, "guard", 420)] },
-        { zone: { x: 4200, y: 660, r: 260 }, from: CAST.bor, text: text("ride.near"), enemies: [e("turret", 4790, 510, "guard", 560), e("trooper", 4880, 660, "guard", 460), more("heavy", 5030, 660, "guard", 420)] },
+        { zone: { x: 1990, y: 660, r: 260 }, enemies: [e("turret", 2500, 460, "guard", 520), e("shotgun", 2930, 660, "guard", 320), e("trooper", 2800, 530, "guard", 420)] },
+        { zone: { x: 3140, y: 660, r: 260 }, enemies: [e("torcher", 3560, 660, "guard", 380), e("trooper", 3340, 660, "guard", 420)] },
+        { zone: { x: 4200, y: 660, r: 260 }, from: CAST.bor, text: text("ride.near"), enemies: [e("turret", 4790, 510, "guard", 560), e("trooper", 4880, 660, "guard", 460), e("heavy", 5030, 660, "guard", 420)] },
         { zone: { x: 5220, y: 660, r: 200 }, from: CAST.gaika, text: text("ride.vents"), enemies: [] }
       ]
     },
@@ -133,8 +131,8 @@ export function forestScenes(mission, { forestMap, themes, e, more, p, CAST }) {
         type: "lair", health: 0.55, chip: text("lair.chip"),
         lines: { cracked: { from: CAST.gaika, text: text("lair.cracked") }, bare: { from: CAST.bor, text: text("lair.bare") } },
         minions: [
-          { at: 0.42, text: text("lair.minions"), enemies: [e("scout", 700, 900, "hunt"), more("scout", 1600, 900, "hunt")] },
-          { at: 0.22, text: text("lair.minions"), enemies: [e("torcher", 700, 900, "hunt"), more("scout", 1600, 900, "hunt"), more("trooper", 1150, 560, "hunt")] }
+          { at: 0.42, text: text("lair.minions"), enemies: [e("scout", 700, 900, "hunt"), e("scout", 1600, 900, "hunt")] },
+          { at: 0.22, text: text("lair.minions"), enemies: [e("torcher", 700, 900, "hunt"), e("scout", 1600, 900, "hunt"), e("trooper", 1150, 560, "hunt")] }
         ],
         finale: { from: CAST.bor, text: text("lair.dying"), wreck: "forest", victory: text("lair.victory") }
       }
@@ -142,7 +140,7 @@ export function forestScenes(mission, { forestMap, themes, e, more, p, CAST }) {
   ];
 }
 
-export function desertScenes(mission, { themes, e, more, p, CAST }) {
+export function desertScenes(mission, { themes, e, p, CAST }) {
   const text = (key) => TEXT["desert-6"][key];
   const talk = (index, music) => ({ lines: text("talk[" + index + "]"), music });
 
@@ -199,8 +197,7 @@ export function desertScenes(mission, { themes, e, more, p, CAST }) {
     ].map((spot, id) => ({ ...spot, id }))
   };
 
-  mission.star3 = { type: "time", value: 480 };
-  mission.fullFight = { star3: { type: "time", value: 600 } };
+  mission.star3 = { type: "time", value: 600 };
   mission.scenes = [
     {
       map: mission.map, start: mission.start, respawn: mission.respawn, messages: mission.messages, waves: mission.waves,
@@ -225,10 +222,10 @@ export function desertScenes(mission, { themes, e, more, p, CAST }) {
       },
       waves: [
         { at: 0, enemies: [e("scout", 1000, 2770, "guard", 380)] },
-        { at: 0, enemies: [e("scout", 560, 2370, "guard", 460), more("trooper", 900, 2370, "guard", 420)] },
-        { at: 0, enemies: [e("turret", 1080, 1970, "guard", 520), more("shotgun", 960, 1970, "guard", 360)] },
-        { at: 0, enemies: [e("turret", 540, 1570, "guard", 560), more("trooper", 230, 1570, "guard", 420)] },
-        { at: 0, enemies: [e("trooper", 1090, 1170, "guard", 460), e("scout", 750, 1170, "guard", 360), more("torcher", 1200, 1170, "guard", 360)] },
+        { at: 0, enemies: [e("scout", 560, 2370, "guard", 460), e("trooper", 900, 2370, "guard", 420)] },
+        { at: 0, enemies: [e("turret", 1080, 1970, "guard", 520), e("shotgun", 960, 1970, "guard", 360)] },
+        { at: 0, enemies: [e("turret", 540, 1570, "guard", 560), e("trooper", 230, 1570, "guard", 420)] },
+        { at: 0, enemies: [e("trooper", 1090, 1170, "guard", 460), e("scout", 750, 1170, "guard", 360), e("torcher", 1200, 1170, "guard", 360)] },
         { at: 0, enemies: [e("heavy", 520, 770, "guard", 460), e("scout", 880, 770, "guard", 420)] }
       ]
     },
@@ -242,8 +239,8 @@ export function desertScenes(mission, { themes, e, more, p, CAST }) {
           aim: { from: CAST.bor, text: text("roof.aim") }, open: { from: CAST.gaika, text: text("roof.open") }, sweep: { from: CAST.soyka, text: text("roof.sweep") }
         },
         minions: [
-          { at: 0.4, text: text("roof.minions"), enemies: [e("scout", 260, 1040, "hunt"), more("scout", 1540, 1040, "hunt")] },
-          { at: 0.2, text: text("roof.minions"), enemies: [e("trooper", 260, 1040, "hunt"), more("scout", 1540, 1040, "hunt"), more("torcher", 1540, 600, "hunt")] }
+          { at: 0.4, text: text("roof.minions"), enemies: [e("scout", 260, 1040, "hunt"), e("scout", 1540, 1040, "hunt")] },
+          { at: 0.2, text: text("roof.minions"), enemies: [e("trooper", 260, 1040, "hunt"), e("scout", 1540, 1040, "hunt"), e("torcher", 1540, 600, "hunt")] }
         ],
         finale: { from: CAST.soyka, text: text("roof.dying"), wreck: "desert", victory: mission.objective.victory }
       }
@@ -251,7 +248,7 @@ export function desertScenes(mission, { themes, e, more, p, CAST }) {
   ];
 }
 
-export function winterScenes(mission, { winterMap, themes, e, more, p, CAST }) {
+export function winterScenes(mission, { winterMap, themes, e, p, CAST }) {
   const text = (key) => TEXT["winter-6"][key];
   const talk = (index, music) => ({ lines: text("talk[" + index + "]"), music });
 
@@ -279,8 +276,7 @@ export function winterScenes(mission, { winterMap, themes, e, more, p, CAST }) {
   };
 
   const ice = (at, y, gap) => ({ at, y, gap });
-  mission.star3 = { type: "time", value: 480 };
-  mission.fullFight = { star3: { type: "time", value: 600 } };
+  mission.star3 = { type: "time", value: 600 };
   mission.scenes = [
     {
       map: mission.map, start: mission.start, respawn: mission.respawn, allies: mission.allies, messages: mission.messages, waves: mission.waves,
@@ -303,10 +299,10 @@ export function winterScenes(mission, { winterMap, themes, e, more, p, CAST }) {
       },
       waves: [
         { at: 2, enemies: [e("drone", 1460, 250), e("drone", 1460, 600)] },
-        { at: 7, enemies: [e("scout", 1430, 425, "hunt"), more("drone", 1460, 200)] },
+        { at: 7, enemies: [e("scout", 1430, 425, "hunt"), e("drone", 1460, 200)] },
         { at: 14, enemies: [e("drone", 1460, 180), e("drone", 1460, 425), e("drone", 1460, 670)] },
-        { at: 19, enemies: [e("trooper", 1430, 260, "hunt"), more("scout", 1430, 620, "hunt")] },
-        { at: 25, enemies: [e("drone", 1460, 300), e("drone", 1460, 550), more("trooper", 1430, 425, "hunt")] }
+        { at: 19, enemies: [e("trooper", 1430, 260, "hunt"), e("scout", 1430, 620, "hunt")] },
+        { at: 25, enemies: [e("drone", 1460, 300), e("drone", 1460, 550), e("trooper", 1430, 425, "hunt")] }
       ]
     },
     {
@@ -323,7 +319,7 @@ export function winterScenes(mission, { winterMap, themes, e, more, p, CAST }) {
         },
         minions: [
           { at: 0.23, text: text("lake.minions"), enemies: [e("scout", 90, 700, "hunt"), e("scout", 1910, 700, "hunt")] },
-          { at: 0.12, text: text("lake.minions"), enemies: [e("trooper", 90, 700, "hunt"), e("scout", 1910, 700, "hunt"), more("trooper", 1000, 90, "hunt")] }
+          { at: 0.12, text: text("lake.minions"), enemies: [e("trooper", 90, 700, "hunt"), e("scout", 1910, 700, "hunt"), e("trooper", 1000, 90, "hunt")] }
         ],
         finale: { from: CAST.buryi, text: text("lake.dying"), wreck: "winter", victory: mission.objective.victory }
       }

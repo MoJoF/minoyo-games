@@ -22,8 +22,10 @@ import * as netplay from "./netplay.js";
 import { isRangeActive, rangeAction, startRange, stopRange } from "./range.js";
 import { bindGamepad, isMenuPad } from "./gamepad.js";
 import { TEXT } from "./texts.js";
+import { resetTutorial, skipTutorial } from "./tutorial.js";
 import { perfFrameEnd, perfFrameStart, perfMark } from "./perf.js";
 import { nextFrame } from "./vsync.js";
+import { countFrame } from "./fps.js";
 
 const soundButton = document.getElementById("soundButton");
 const touchSoundButton = document.getElementById("touchSoundButton");
@@ -227,6 +229,7 @@ function leaveMatch() {
 function backToMenu() {
   netplay.stopSession();
   clearCheckpoint(); // миссия из меню — с первой сцены
+  resetTutorial(); // и «Опушка» — с обучением
   if (isRangeActive()) {
     stopRange();
     // Убрать ?debug=weapons, чтобы перезагрузка открыла обычное меню
@@ -304,6 +307,12 @@ dom.primaryButton.addEventListener("click", () => {
 dom.retryButton.addEventListener("click", () => {
   playSound("click");
   if (!game.mission) return;
+  // На паузе эта кнопка — «Пропустить обучение»
+  if (overlayState() === "pause") {
+    skipTutorial();
+    togglePause();
+    return;
+  }
   if (net.isHost()) hostStart(game.mission.def.id);
   else if (!net.inRoom()) playMission(game.mission.def.id);
 });
@@ -440,6 +449,7 @@ let hudTimer = 0;
 
 function frame(timestamp) {
   perfFrameStart(timestamp); // счётчик кадров ?debug=perf (js/perf.js); без него — ничего не делает
+  countFrame(timestamp); // «Показывать FPS» (js/fps.js)
   if (!previousFrame) previousFrame = timestamp;
   // Не меньше нуля: при смене «Верт. синхронизации» метка нового кадра бывает чуть раньше прошлой
   const dt = Math.max(0, Math.min((timestamp - previousFrame) / 1000, 0.05));

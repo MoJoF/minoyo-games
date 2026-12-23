@@ -10,7 +10,7 @@ import { HULLS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
 import { applyLoadout, createActor } from "./match.js";
-import { MODULE_REWARDS, enterSceneGuest, isFullOpen, moduleLocked, placeResult, saveFullFight, saveStars } from "./campaign.js";
+import { MODULE_REWARDS, enterSceneGuest, moduleLocked, placeResult, saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
@@ -1157,13 +1157,10 @@ function applyEvent(event) {
     recordKills(info.world, info.killsByType);
     // Новые модули — по своему прогрессу гостя
     info.newModules = info.success ? Object.keys(MODULE_REWARDS).filter((id) => MODULE_REWARDS[id].mission === info.id && moduleLocked(id)) : [];
-    info.fullOpened = info.success && !isFullOpen(info.id);
     if (info.success) {
-      if (info.full) saveFullFight(info.id);
       saveStars(info.id, info.stars.filter(Boolean).length);
       saveSideDone(info.id, (info.side || []).filter((quest) => quest.done).map((quest) => quest.id));
       if (info.relic && info.relic.found) saveRelic(info.id);
-      info.fullOpened = info.fullOpened && isFullOpen(info.id);
     }
     info.worldQuests = world ? (world.quests || []).filter((quest) => !before.includes(quest.id) && worldQuestsDone(world).includes(quest.id)).map((quest) => quest.title) : [];
     playSound(info.success ? "victory" : "defeat");

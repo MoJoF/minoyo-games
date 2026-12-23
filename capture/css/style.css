@@ -573,6 +573,11 @@ a:focus-visible {
   flex: 1;
 }
 
+/* «Пропустить обучение» на паузе — в одну строку */
+#retryButton {
+  min-width: max-content;
+}
+
 .result-table {
   width: 100%;
   margin: 0 0 16px;
@@ -1098,6 +1103,39 @@ a:focus-visible {
   }
 }
 
+/* Счётчик FPS (js/fps.js): левый нижний угол, поверх окна паузы — видно сразу, как включил */
+.fps-counter {
+  position: absolute;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 4;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(10, 16, 24, 0.72);
+  color: #edf2f7;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.fps-counter[hidden] {
+  display: none;
+}
+
+/* Телефон и планшет: в самом углу, под кругом «Ехать» */
+@media (pointer: coarse) {
+  .fps-counter {
+    bottom: max(2px, env(safe-area-inset-bottom));
+    left: max(3px, env(safe-area-inset-left));
+    padding: 1px 4px;
+    border-radius: 5px;
+    font-size: 11px;
+  }
+}
+
 /* Приказы ботам внизу поля (компьютер): клавиша — что делает бот. На сенсорных экранах вместо неё кнопка 📣. */
 .order-bar {
   position: absolute;
@@ -1111,6 +1149,11 @@ a:focus-visible {
   gap: 4px 6px;
   line-height: 1.35;
   pointer-events: none;
+}
+
+.fps-on .order-bar {
+  right: calc(80px * var(--ui, 1));
+  left: calc(80px * var(--ui, 1));
 }
 
 .order-bar[hidden] {
@@ -2030,6 +2073,7 @@ kbd {
   display: grid;
   min-width: 0;
   grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
   align-items: center;
   gap: 2px 8px;
   padding: 8px 9px;
@@ -2075,13 +2119,12 @@ kbd {
   line-height: 1;
 }
 
+/* Название миссии видно целиком: длинное — в две строки */
 .mission-title {
-  overflow: hidden;
   font-size: 14px;
   font-weight: 800;
   line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .mission-card-stars {
@@ -2121,53 +2164,6 @@ kbd {
 .mission-goals {
   color: #ffd15f;
   font-size: 13px;
-}
-
-.mission-card-full {
-  color: #ff8a5c;
-  font-size: 13px;
-  line-height: 1.1;
-}
-
-/* Обычный бой / «Полный бой» — в брифинге и в окне миссии */
-.fight-switch {
-  display: flex;
-  gap: 6px;
-  margin: 8px 0 0;
-}
-
-.fight-choice {
-  flex: 1;
-  padding: 7px 10px;
-  border: 2px solid rgba(193, 214, 230, 0.2);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  color: #b9c6d2;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.fight-choice:hover:not(.active):not(:disabled) {
-  border-color: #69c5ff;
-}
-
-.fight-choice.active {
-  border-color: #ffd15f;
-  background: rgba(255, 209, 95, 0.12);
-  color: #ffe7a3;
-}
-
-.fight-choice:disabled {
-  cursor: default;
-}
-
-.mission-brief .fight-note,
-.mission-task .fight-note {
-  margin: 4px 0 0;
-  color: #93a1ae;
-  font-size: 12px;
 }
 
 .mission-brief-head {
@@ -2389,6 +2385,7 @@ kbd {
 
 .mission-chip .score-chip-name {
   flex: 0 1 auto;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -2603,6 +2600,7 @@ kbd {
 .controls,
 .overlay .dialog,
 .game-toast,
+.fps-counter,
 .range-panel {
   zoom: var(--ui, 1);
 }
@@ -2713,7 +2711,7 @@ kbd {
 
 .is-fullscreen .game-heading {
   position: fixed;
-  top: 12px;
+  top: 15px;
   right: 14px;
   z-index: 5;
   margin: 0;
@@ -2736,10 +2734,15 @@ kbd {
   box-shadow: none;
 }
 
-/* Справа от счёта — место под кнопки (они в том же ряду, поверх) */
+/* Справа от счёта — место под кнопки (они в том же ряду, поверх). Ширину кнопок ставит js/ui.js (fitChips):
+   она зависит от подписей — «Звук: выкл», «Обычный экран», «Продолжить» */
 .is-fullscreen .scoreboard {
   min-height: 62px;
-  padding-right: 400px;
+  padding-right: calc(var(--actions, 412px) + 26px);
+}
+
+.is-fullscreen .score-chips {
+  width: 100%;
 }
 
 .is-fullscreen .canvas-wrap {

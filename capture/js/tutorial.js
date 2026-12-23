@@ -1,20 +1,20 @@
 // --- ОБУЧЕНИЕ В ПЕРВОМ БОЮ («Опушка»): движение → огонь → укрытие → модуль ---
 // Карточка внизу поля говорит, что сделать, и сама переходит дальше, когда игрок это сделал. Идёт прямо в миссии:
-// бой не останавливается. Показывается один раз — пока «Опушка» не пройдена; снова включается в настройках.
+// бой не останавливается. Обучение — часть уровня: идёт каждый раз, когда «Опушку» запускают из меню. Не идёт
+// в сетевой игре и по «Ещё раз», если уже пройдено или пропущено (кнопка на карточке и на паузе).
 // Тексты — TEXT.tutorial (js/texts.js): в квадратных скобках — кнопки, [RT] — кнопка геймпада.
-import { loadProgress } from "./campaign.js";
 import { viewers } from "./couch.js";
 import { padLabel } from "./gamepad.js";
 import { controlsDevice } from "./input.js";
 import { PRACTICE_CRATES } from "./missions.js";
 import { MODULES } from "./modules.js";
+import { isGuest } from "./net.js";
 import { game } from "./state.js";
 import { playSound } from "./sound.js";
 import { TEXT } from "./texts.js";
 import { hasLineOfFire } from "./world.js";
 
 const MISSION = "forest-1";
-const KEY = "capture.tutorial";
 const COLOR = "#7dffb0";
 const DONE_TIME = 1.1; // сколько секунд висит «✓» перед следующим шагом
 const MOVE_ENOUGH = 200;
@@ -28,41 +28,22 @@ const STEPS = [
   { id: "module", limit: 40, done: (state) => state.moduleUsed }
 ];
 
-// --- Настройка ---
-let saved;
-function setting() {
-  if (saved === undefined) {
-    try {
-      saved = localStorage.getItem(KEY);
-    } catch (error) {
-      saved = null;
-    }
-  }
-  return saved;
-}
-export function tutorialOn() {
-  return setting() ? setting() === "on" : !loadProgress()[MISSION];
-}
-export function setTutorial(on) {
-  saved = on ? "on" : "off";
-  try {
-    localStorage.setItem(KEY, saved);
-  } catch (error) {
-    // Без хранилища — только до перезагрузки
-  }
-  return on;
+// Пройдено или пропущено: «Ещё раз» обучение не повторяет. Из меню уровень начинается заново — вместе с ним.
+let passed = false;
+export function resetTutorial() {
+  passed = false;
 }
 
 // --- Ход обучения (зовёт campaign.js) ---
 export function startTutorial(missionId, settings) {
   game.tutorial = null;
-  if (missionId !== MISSION || (settings.netHumans || []).length || !tutorialOn()) return;
+  if (missionId !== MISSION || passed || isGuest() || (settings.netHumans || []).length) return;
   game.tutorial = { step: 0, time: 0, doneFor: null, moved: 0, shots: 0, covered: 0, moduleUsed: false, x: null, y: null, recoil: 0, cooldown: 0 };
 }
 
 export function skipTutorial() {
   if (!game.tutorial) return;
-  setTutorial(false);
+  passed = true;
   release();
   game.tutorial = null;
 }

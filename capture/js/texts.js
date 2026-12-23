@@ -6185,9 +6185,12 @@ export const TEXT = {
   ui: {
     // Текст в интерфейсе · js/ui.js, showVolume()
     "showVolume.1": "выкл",
-    // Настройки: переключатель «Стрелки врагов»
+    // Настройки: переключатели «Верт. синхронизация», «Показывать FPS», «Стрелки врагов»
     "switch.on": "вкл",
     "switch.off": "выкл",
+    // Счётчик FPS в левом нижнем углу поля: пока считаем и само число кадров в секунду · js/fps.js
+    "fps.wait": "… FPS",
+    "fps.value": (fps) => fps + " FPS",
     // Текст в интерфейсе · js/ui.js, refreshMenuDetails()
     "refreshMenuDetails.1": "До победы",
     // Текст · js/ui.js, cleanName()
@@ -6484,15 +6487,6 @@ export const TEXT = {
     "showMissionResult.8": "В меню",
     // Главная кнопка окна · js/ui.js, showMissionResult()
     "showMissionResult.9": "Ждём хоста…",
-    // «Полный бой» — длинная версия миссии · js/ui.js, fightSwitch(), showMissionResult(), renderCampaign()
-    "fullFight.label": "Версия миссии",
-    "fullFight.short": "Обычный бой",
-    "fullFight.full": "⚔ Полный бой",
-    "fullFight.shortNote": "Короче: только главное, без лишних волн и доп. заданий.",
-    "fullFight.fullNote": "Длинная версия: больше врагов и волн, все доп. задания.",
-    "fullFight.done": "«Полный бой» пройден",
-    "fullFight.won": "Полный бой пройден!",
-    "fullFight.opened": "Открыт «Полный бой»: длинная версия этой миссии",
     // Награда задания мира · js/ui.js, renderWorldQuests(); perk ← REWARD_TEXT
     "renderWorldQuests.perk": (perk) => ". Награда в каждой миссии мира: " + perk,
     // Текст · js/ui.js
@@ -6567,6 +6561,8 @@ export const TEXT = {
     "showPause.8": "Продолжить",
     // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
     "showPause.9": "Выйти в меню",
+    // Кнопка на паузе, пока на «Опушке» идёт обучение · js/ui.js, showPause()
+    "showPause.skipTutorial": "Пропустить обучение",
     // Строка списка · js/ui.js, renderPauseLoadout()
     // вставки: number ← player.number
     "renderPauseLoadout.name": (number) => "Игрок " + number,
