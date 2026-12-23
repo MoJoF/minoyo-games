@@ -2644,21 +2644,25 @@ kbd {
   cursor: pointer;
 }
 
-.couch-name small {
-  display: block;
-  color: #8d9aa8;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.couch-name small.wait {
-  color: #ffc879;
-}
-
 .couch-player select {
   min-width: 0;
   padding: 4px 5px;
   font-size: 12px;
+}
+
+/* Геймпад игрока — под именем */
+.couch-player select.couch-pad {
+  width: 100%;
+  margin-top: 3px;
+  padding: 2px 4px;
+  color: #a9b6c3;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.couch-player select.couch-pad.wait {
+  border-color: #ffc879;
+  color: #ffc879;
 }
 
 .couch-note {

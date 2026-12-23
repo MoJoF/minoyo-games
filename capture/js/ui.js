@@ -15,7 +15,7 @@ import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { setSharpness, sharpness } from "./render.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
-import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, cleanCouchName, couch, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, stopWaiting, updateCouchPlayer } from "./couch.js";
+import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, assignPad, cleanCouchName, couch, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, updateCouchPlayer } from "./couch.js";
 import { connectedPadKinds, connectedPads, padInfo, padLabel, padLabelFor } from "./gamepad.js";
 import { TEXT } from "./texts.js";
 import { commandable } from "./orders.js";
@@ -950,14 +950,17 @@ function renderCouch() {
     dice.title = TEXT.ui["renderCouch.7"];
     nameLine.append(nameInput, dice);
     name.append(nameLine);
-    const padText = document.createElement("small");
+    // Геймпад игрока: сам нажал A — подставился его; здесь же можно выбрать другой (занятый — поменяются)
     const hasPad = player.pad !== null && pads.includes(player.pad);
-    const info = hasPad ? padInfo(player.pad) : null;
-    padText.textContent = info ? "🎮 " + info.kind + " · " + (player.pad + 1) + (info.standard ? "" : TEXT.ui["renderCouch.8"]) : "A/✕";
-    padText.className = hasPad ? "" : "wait";
+    const padSelect = couchSelect("p" + player.number + "-pad", [["", TEXT.ui["renderCouch.pad.wait"]], ...pads.map((index) => {
+      const info = padInfo(index);
+      return [String(index), "🎮 " + (index + 1) + " · " + info.kind + (info.standard ? "" : TEXT.ui["renderCouch.8"])];
+    })], hasPad ? String(player.pad) : "", (value) => assignPad(player, value === "" ? null : Number(value)), TEXT.ui["renderCouch.pad"](player.number));
+    padSelect.classList.add("couch-pad");
+    padSelect.classList.toggle("wait", !hasPad);
     // Огонёк: горит, пока трогаешь этот геймпад, — видно, что игроку достался именно он.
     if (hasPad) row.dataset.pad = String(player.pad);
-    name.append(padText);
+    name.append(padSelect);
     const key = "p" + player.number;
     const hull = couchSelect(key + "-hull", HULL_IDS.map((id) => [id, HULLS[id].label]), player.hull,
       (value) => updateCouchPlayer(player, { hull: value }), TEXT.ui["renderCouch.9"](player.number));
@@ -1001,6 +1004,11 @@ function renderCouch() {
   }
 }
 
+// Видна ли в меню панель игроков у экрана (A на свободном геймпаде — «я новый игрок», main.js)
+export function couchPanelOpen() {
+  return Boolean(dom.couchPanel && !dom.couchPanel.hidden);
+}
+
 // Огоньки «этот геймпад трогают» у игроков в меню.
 setInterval(() => {
   const panel = dom.couchPanel;
@@ -1022,10 +1030,7 @@ export function renderPadHints() {
 
 // Геймпад подключили или отключили — подписи «геймпад N» в меню.
 window.addEventListener("gamepadconnected", () => renderCouch());
-window.addEventListener("gamepaddisconnected", () => {
-  stopWaiting();
-  renderCouch();
-});
+window.addEventListener("gamepaddisconnected", () => renderCouch());
 
 function renderSquad() {
   renderCouch();

@@ -12,7 +12,7 @@ import { initAudio, isMusicEnabled, isSoundEnabled, onMusicChange, onSoundChange
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
-  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog, galleryBack, menuShoulder
+  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog, galleryBack, menuShoulder, couchPanelOpen
 } from "./ui.js";
 import { startDemo, updateDemo } from "./demo.js";
 import { artOpen, artStep, closeArt } from "./gallery.js";
@@ -20,7 +20,7 @@ import { updateEffects } from "./effects.js";
 import * as net from "./net.js";
 import * as netplay from "./netplay.js";
 import { isRangeActive, rangeAction, startRange, stopRange } from "./range.js";
-import { bindGamepad } from "./gamepad.js";
+import { bindGamepad, isMenuPad } from "./gamepad.js";
 import { TEXT } from "./texts.js";
 import { perfFrameEnd, perfFrameStart, perfMark } from "./perf.js";
 
@@ -383,7 +383,7 @@ bindGamepad({
   onPadA: (index) => {
     // Открыт арт галереи: A закрывает его, как Enter
     if (artOpen()) return closeArt();
-    return overlayState() === "menu" && claimPad(index);
+    return overlayState() === "menu" && couchPanelOpen() && claimPad(index, isMenuPad(index));
   },
   // Просмотр арта: влево/вправо — соседний арт; вверх/вниз ничего не делают (фокус под картинкой не бегает)
   onMenuStep: (dx) => {
