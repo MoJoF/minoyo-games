@@ -72,6 +72,7 @@
   <a href="/monopoly/">Монополия</a>
   <a href="/onoyo/">Onoyo</a>
 </noscript>
+<script src="/splash/splash.js"></script>
 <script>
 'use strict';
 
@@ -1328,9 +1329,18 @@ function powerOn() {
   if (mode !== 'title') return;
   Audio8.unlock();
   consoleOn = true; mode = 'intro'; intro = { t: 0 };
-  Audio8.setWanted(true);
-  sfx('power');
-  shake = 0.12;
+  withSplash(!Audio8.muted, () => {
+    Audio8.setWanted(true);
+    sfx('power');
+    shake = 0.12;
+  });
+}
+
+// Сначала заставка студии, потом then. Главная под ней стоит на паузе
+function withSplash(sound, then) {
+  if (!window.MinoyoSplash) { then(); return; }
+  running = false;
+  MinoyoSplash.play({ sound, done() { startLoop(); then(); } });
 }
 
 // Сразу в меню, без экрана включения (ссылка на игру, кнопки для экранного диктора)
@@ -2123,7 +2133,7 @@ const Install = (() => {
    грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
 /* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
-const NEWS = { id: '23.12-4', date: '23.12', lines: ['Теперь мы Minoyo Project', 'Игры и сохранения те же'] };
+const NEWS = { id: '23.12-5', date: '23.12', lines: ['Теперь мы Minoyo Project', 'И у нас своя заставка'] };
 const Update = (() => {
   const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
   const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;
@@ -2245,7 +2255,8 @@ startLoop();
     history.replaceState(null, '', location.pathname + location.search);
     skipTitle();
     sel = i;
-    setTimeout(() => launch(i), 500);
+    const go = () => setTimeout(() => launch(i), 500);
+    if (window.MinoyoSplash && !MinoyoSplash.seen()) withSplash(!Audio8.muted, go); else go();
   } else if (Update.back) Update.back();
 }
 </script>
