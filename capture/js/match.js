@@ -1,5 +1,5 @@
 // --- МАТЧ: сборка участников, игровой цикл, победа ---
-import { COVER_MAX_HEALTH, DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE, TEAM_NAMES, paletteSlot } from "./config.js";
+import { COVER_MAX_HEALTH, DEFAULT_STATUS, DIFFICULTY, HULLS, HULL_IDS, PALETTE, TEAM_NAMES, paletteSlot } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { MAPS } from "./maps.js";
 import { MODES, goalWord, modeWithGoals } from "./modes.js";
@@ -176,6 +176,13 @@ function netTeamRoster(settings) {
   return roster;
 }
 
+// Корпус бота: у «Ветеранов» чаще лёгкие, у «Новичков» — потяжелее (js/config.js, DIFFICULTY)
+function botHull(difficulty) {
+  const weights = (DIFFICULTY[difficulty] || DIFFICULTY.normal).hulls;
+  let roll = Math.random() * HULL_IDS.reduce((sum, id) => sum + weights[id], 0);
+  return HULL_IDS.find((id) => (roll -= weights[id]) < 0) || "medium";
+}
+
 export function startMatch(settings) {
   resetGameState();
   game.demo = Boolean(settings.demo);
@@ -224,7 +231,7 @@ export function startMatch(settings) {
       isBot: slot.isBot,
       team: slot.team,
       paletteIndex: paletteSlot(slot.team),
-      hullId: isPlayer ? settings.hull : human ? human.hull || "medium" : randomOf(HULL_IDS),
+      hullId: isPlayer ? settings.hull : human ? human.hull || "medium" : botHull(settings.difficulty),
       weaponId: isPlayer ? settings.weapon : human ? human.weapon || "smoke" : randomOf(WEAPON_IDS),
       moduleId: isPlayer ? settings.module : human ? human.module : randomOf(MODULE_IDS),
       difficulty: settings.difficulty,

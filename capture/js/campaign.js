@@ -21,7 +21,7 @@ import { streamAt, surfaceAt } from "./terrain.js";
 import { playSound } from "./sound.js";
 import { announce, closeCutscene, playCutscene, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
 import { explosion, floatText, jamWave, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } from "./effects.js";
-import { updateBot } from "./ai.js";
+import { bossPace, sightOf, updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
 import { setupGorn } from "./gorn.js";
 import { bellPass, setupPassFoe } from "./pass.js";
@@ -54,7 +54,6 @@ const END_DELAY = 1.6;
 const SCENE_FADE_OUT = 1.2;
 const SCENE_HOLD = 0.4;
 const SCENE_FADE_IN = 1;
-const HEALTH_SCALE = { easy: 0.8, normal: 1, hard: 1.25 };
 // Отряд: до 4 танков. Каждый лишний танк делает врагов крепче: живой друг на 30%, бот-напарник на 15%.
 export const PARTY_SIZE = 4;
 export const PARTY_HEALTH_STEP = { friend: 0.3, bot: 0.15 };
@@ -157,6 +156,54 @@ export const ENEMY_TYPES = {
   barkhanTrack: { name: TEXT["world:wastes"]["foe.track"], hull: "heavy", weapon: "smoke", health: 30, radius: 34, palette: 4 },
   rammer: { name: TEXT.campaign["ENEMY_TYPES.rammer.name"], hull: "heavy", weapon: "scatter", health: 7, speed: 95, rammer: true } // целится и разгоняется
 };
+
+// --- Состав врагов по сложности (идея автора, 23.12.2026) ---
+// Чем выше сложность, тем больше лёгких и сверхлёгких танков: прочности у них меньше, но попасть труднее, и бьют они с
+// ходу. У «Новичков» наоборот — машины потяжелее и неповоротливее. share — какая доля таких врагов меняется (по
+// счётчику, поровну на всю миссию), to — на кого, по очереди. Число врагов в миссии не меняется.
+const LINEUP = {
+  easy: {
+    runner: { share: 1, to: ["trooper"] },
+    wasp: { share: 1, to: ["trooper"] },
+    bomber: { share: 1, to: ["shotgun"] },
+    lancer: { share: 1, to: ["sniper"] },
+    trickster: { share: 1, to: ["tesla"] },
+    scout: { share: 0.6, to: ["trooper"] },
+    ricochet: { share: 0.5, to: ["trooper"] },
+    jumper: { share: 0.5, to: ["trooper"] }
+  },
+  normal: {
+    trooper: { share: 0.25, to: ["scout", "ricochet", "scout", "jumper"] },
+    scout: { share: 0.2, to: ["runner", "wasp"] }
+  },
+  hard: {
+    trooper: { share: 0.65, to: ["ricochet", "wasp", "runner", "lancer", "jumper"] },
+    scout: { share: 0.5, to: ["runner", "wasp"] },
+    shotgun: { share: 0.6, to: ["bomber"] },
+    tesla: { share: 0.5, to: ["trickster"] },
+    sniper: { share: 0.4, to: ["lancer"] },
+    heavy: { share: 0.35, to: ["lancer", "ricochet"] }
+  }
+};
+const MAX_WASPS = 3; // «Оводов» (сверхлёгкий с ракетами) в бою сразу — не больше: от стаи ракет не уйти
+
+// Кем выйдет враг на этой сложности. Не меняем: охрану колонн (follow), копии и миражи, врагов с именем и тех, на кого
+// завязана сцена (exact), цели охот («сбей громил») и DLC «Защитница Пустошей» (ждёт плана автора)
+function lineupType(spec) {
+  const mission = game.mission;
+  const rule = (LINEUP[game.settings.difficulty] || LINEUP.normal)[spec.type];
+  if (!rule || spec.exact || spec.follow || spec.disguise || spec.mirage || spec.name || mission.def.world === "wastes") return spec.type;
+  const plain = spec.type === "scout" || spec.type === "trooper"; // таких много, замену охота засчитает
+  if (!plain && (mission.def.side || []).some((quest) => quest.enemies && quest.enemies.includes(spec.type))) return spec.type;
+  const count = mission.lineup || (mission.lineup = { due: {}, used: 0 });
+  const due = (count.due[spec.type] ?? 0.5) + rule.share;
+  count.due[spec.type] = due >= 1 ? due - 1 : due;
+  if (due < 1) return spec.type;
+  const pick = () => rule.to[count.used++ % rule.to.length];
+  const type = pick();
+  if (type !== "wasp" || rule.to.length < 2) return type;
+  return game.actors.filter((actor) => actor.alive && !actor.dormant && actor.enemyType === "wasp").length < MAX_WASPS ? type : pick();
+}
 
 // --- Прогресс: лучшие звёзды за миссию ---
 export function loadProgress() {
@@ -704,7 +751,8 @@ function placeAt(actor, x, y) {
 
 // --- Враги ---
 function spawnEnemy(spec) {
-  const type = ENEMY_TYPES[spec.type] || ENEMY_TYPES.trooper;
+  const typeId = lineupType(spec);
+  const type = ENEMY_TYPES[typeId] || ENEMY_TYPES.trooper;
   enemyCounter += 1;
   // disguise — ложная копия (босс «Сбой»): имя, цвет и танк как у игрока
   const disguise = spec.disguise;
@@ -716,9 +764,11 @@ function spawnEnemy(spec) {
   });
   if (disguise) actor.maxHealth = actor.health = actor.renderHealth = 1.5;
   actor.disposable = true;
-  actor.enemyType = spec.type;
-  if (spec.as) actor.enemyAlias = spec.as; // заменил разведчика/стрелка — для охот засчитывается и за него
-  const scale = (HEALTH_SCALE[game.settings.difficulty] || 1) * game.mission.partyScale;
+  actor.enemyType = typeId;
+  // Кем он был до замены (VARIETY в missions.js и LINEUP) — охотам засчитывается и за них
+  actor.plannedType = spec.type;
+  actor.countsAs = [...new Set([typeId, spec.type, spec.as])].filter(Boolean);
+  const scale = game.mission.partyScale; // от сложности прочность не зависит (js/config.js, DIFFICULTY)
   if (type.health || scale !== 1 || spec.healthScale) {
     actor.maxHealth = Math.max(1, Math.round((type.health || actor.maxHealth) * scale * (spec.healthScale || 1)));
     actor.health = actor.maxHealth;
@@ -3252,7 +3302,7 @@ const OBJECTIVES = {
   // Охота на командира: сбить его, пока он не удрал из последнего укрытия.
   hunt(spec, mission) {
     const start = spec.hideouts ? spec.hideouts[0] : spec.routes[0][0];
-    const boss = spawnEnemy({ type: spec.commander.type, x: start.x, y: start.y, order: "guard", radius: 380 });
+    const boss = spawnEnemy({ type: spec.commander.type, exact: true, x: start.x, y: start.y, order: "guard", radius: 380 });
     boss.name = spec.commander.name;
     boss.maxHealth = scaledHealth(spec.commander.health);
     boss.health = boss.maxHealth;
@@ -3672,7 +3722,7 @@ function bossController(boss, dt) {
     controls.aimX = target.x;
     controls.aimY = target.y;
   }
-  state.timer -= dt;
+  state.timer -= state.mode === "advance" ? dt * bossPace() : dt; // между атаками — с темпом сложности
 
   if (state.mode === "advance") {
     if (distance > 330) {
@@ -3814,7 +3864,7 @@ function bossMine(boss, enraged) {
 
 // --- Пустыня: рудовозы, буря, форт «Наковальня» ---
 function scaledHealth(health) {
-  return Math.max(1, Math.round(health * (HEALTH_SCALE[game.settings.difficulty] || 1) * game.mission.partyScale));
+  return Math.max(1, Math.round(health * game.mission.partyScale));
 }
 
 // Рудовоз врага едет по маршруту не останавливаясь; за ним — своя охрана.
@@ -4039,7 +4089,7 @@ function fortController(fort, dt) {
   controls.aimX = target.x;
   controls.aimY = target.y;
   if (distance > 1500) return;
-  state.timer -= dt;
+  state.timer -= state.mode === "idle" ? dt * bossPace() : dt;
   if (state.mode === "idle") {
     if (state.timer > 0) return;
     state.cycle += 1;
@@ -4272,7 +4322,7 @@ function queenController(queen, dt) {
   controls.aimX = target.x;
   controls.aimY = target.y;
 
-  state.timer -= dt;
+  state.timer -= state.mode === "idle" ? dt * bossPace() : dt;
   if (state.mode === "idle") {
     if (state.timer > 0) return;
     state.cycle += 1;
@@ -4624,7 +4674,7 @@ function botGoal(actor) {
   if (order.type === "patrol") return patrolGoal(actor);
 
   if (order.type === "guard") {
-    const intruder = nearestTarget(actor, order.post, order.radius);
+    const intruder = nearestTarget(actor, order.post, order.radius * sightOf(actor));
     if (intruder) return { target: intruder, engage: true };
     // Обидчик рядом — отвечаем, даже если он стреляет издалека.
     const attacker = actor.lastAttacker;
@@ -4635,7 +4685,7 @@ function botGoal(actor) {
     return { target: order.post, hold: true, patrol: Math.min(180, order.radius * 0.35) };
   }
   if (order.type === "siege" && mission.objectiveActor && mission.objectiveActor.alive) {
-    const defender = nearestTarget(actor, actor, 350);
+    const defender = nearestTarget(actor, actor, 350 * sightOf(actor));
     if (defender && defender.kind === "tank") return { target: defender, engage: true };
     return { target: mission.objectiveActor, engage: true };
   }
@@ -4646,7 +4696,7 @@ function botGoal(actor) {
   }
   if (order.type === "follow" && order.follow.alive) {
     // Охрана рудовоза: едет рядом и бьёт тех, кто подъехал к нему.
-    const raider = nearestTarget(actor, order.follow, order.radius);
+    const raider = nearestTarget(actor, order.follow, order.radius * sightOf(actor));
     if (raider) return { target: raider, engage: true };
     return { target: order.follow, escort: true };
   }
@@ -4792,7 +4842,9 @@ function onMissionKill(killer, victim) {
   }
   if (victim.team === 1 && killer && killer.team === 0) {
     mission.kills += 1;
-    if (victim.enemyType) mission.killsByType[victim.enemyType] = (mission.killsByType[victim.enemyType] || 0) + 1;
+    // В счёт заданий мира — тот, кто стоял здесь по замыслу миссии: иначе на разной сложности задания шли бы по-разному
+    const type = victim.plannedType || victim.enemyType;
+    if (type) mission.killsByType[type] = (mission.killsByType[type] || 0) + 1;
     game.scores[0] += 1;
   }
   if (mission.ending || mission.transition) return;

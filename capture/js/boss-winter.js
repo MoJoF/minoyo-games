@@ -7,6 +7,7 @@
 //   зажжётся и сам поведёт луч за ней (lampAngle); продержал на свету — падает на лёд и открыта.
 // Шпили и лучи считаются по часам хоста (bossClock) — у всех на одних местах.
 import { game } from "./state.js";
+import { bossPace } from "./ai.js";
 import { damageActor, spawnBullet } from "./combat.js";
 import { explosion, shakeScreen, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
@@ -138,7 +139,7 @@ export function gorgeGoal(spec, mission, api) {
     const swarm = game.actors.filter((other) => other.alive && other.kind === "drone" && other.droneState && other.droneState.escort > 0 && other.droneState.queen === queen).length;
     queen.swarmed = swarm >= 3 && state.mode !== "tired";
     queen.damageScale = queen.swarmed ? 0.5 : state.mode === "tired" ? 1.3 : 0.8;
-    state.timer -= dt;
+    state.timer -= state.mode === "idle" ? dt * bossPace() : dt;
     if (target) {
       queen.aimX = Math.sign(target.x - queen.x) || -1;
       queen.aimY = 0;
@@ -423,7 +424,7 @@ export function lampGoal(spec, mission, api) {
     still(queen);
     if (!queen.alive || end.running()) return;
     queen.damageScale = state.mode === "down" ? 1.2 : DARK_SCALE;
-    state.timer -= dt;
+    state.timer -= state.mode === "idle" ? dt * bossPace() : dt;
     const target = nearestTank(queen.x, queen.y);
     if (target) {
       const dx = target.x - queen.x;

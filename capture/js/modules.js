@@ -918,11 +918,11 @@ export function updateMines(dt) {
 // Простые правила: рывок — уйти из-под огня или догнать (у ближнего оружия), щит — когда по нам бьют,
 // ремонт — когда враги не видят, мина — когда враг рядом или бот стоит на посту. Новые модули — ниже.
 
-// Летит ли в нас снаряд: близко, навстречу и почти по линии.
-function threatened(actor, within) {
+// Снаряд, который летит в нас: близко, навстречу и почти по линии (или ракета, наведённая на нас). Нет такого — null.
+export function incomingBullet(actor, within) {
   for (const bullet of game.bullets) {
     if (bullet.team === actor.team || bullet.lob) continue;
-    if (bullet.seekTarget === actor) return true;
+    if (bullet.seekTarget === actor) return bullet;
     const dx = actor.x - bullet.x;
     const dy = actor.y - bullet.y;
     const distance = Math.hypot(dx, dy);
@@ -930,9 +930,9 @@ function threatened(actor, within) {
     const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
     const along = (dx * bullet.vx + dy * bullet.vy) / speed;
     const across = Math.abs(dx * bullet.vy - dy * bullet.vx) / speed;
-    if (along > 0 && across < actor.radius + 10) return true;
+    if (along > 0 && across < actor.radius + 10) return bullet;
   }
-  return false;
+  return null;
 }
 
 export function botModule(actor, enemy, enemyDistance, weapon) {
@@ -976,7 +976,7 @@ export function botModule(actor, enemy, enemyDistance, weapon) {
     const mineAhead = game.mines.some((item) => item.team !== actor.team && item.arm <= 0 &&
       Math.hypot(item.x - actor.x, item.y - actor.y) < actor.radius + 70);
     // …или уйти из-под огня; застряли у ящика — перепрыгнуть
-    if (threatened(actor, 260) || mineAhead || (hurtRecently && enemy && Math.random() < 0.3) || ai.stuckTimer > 0.4) controls.module = true;
+    if (incomingBullet(actor, 260) || mineAhead || (hurtRecently && enemy && Math.random() < 0.3) || ai.stuckTimer > 0.4) controls.module = true;
   } else if (id === "hook") {
     if (!enemy || enemyDistance < 160 || enemyDistance > module.range - 10 || !hasLineOfFire(actor, enemy)) return;
     // Ближнему оружию — подтянуться к цели; дальнему — выдернуть лёгкий танк из-за угла

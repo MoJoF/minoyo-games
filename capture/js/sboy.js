@@ -9,6 +9,7 @@
 // Гайка — союзник весь бой (с первой секунды): чинит, латает плитки рядом с собой; подбитую — пересобирает (обычное
 // возвращение союзника). В 3-й фазе она «держит пол» — латает шире.
 import { game } from "./state.js";
+import { bossPace } from "./ai.js";
 import { damageActor, spawnBullet } from "./combat.js";
 import { pulseRing, shakeScreen, sparks } from "./effects.js";
 import { CAST } from "./missions.js";
@@ -288,7 +289,7 @@ function sboyController(boss, dt) {
   controls.aimX = target.x;
   controls.aimY = target.y;
   const base = Math.atan2(dy, dx);
-  state.timer -= dt;
+  state.timer -= state.mode === "idle" ? dt * bossPace() : dt;
   if (state.mode === "idle") {
     if (state.timer > 0) return;
     pickAttack(boss);

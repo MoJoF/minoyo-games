@@ -7,6 +7,7 @@
 // Сцена 3 (lairGoal) — вид сверху, овраг: Дредноут прячется в чаще (mode "hidden") и таранит из засады через всю поляну.
 //   Встань так, чтобы за тобой был камень, — врежется, броня треснет, можно бить. Камень разбивается (game.bossFx.gone).
 import { game } from "./state.js";
+import { bossPace } from "./ai.js";
 import { damageActor, plowTrees, spawnBullet, spawnShell } from "./combat.js";
 import { explosion, shakeScreen, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
@@ -323,7 +324,7 @@ export function lairGoal(spec, mission, api) {
     still(boss);
     if (!boss.alive || end.running()) return;
     const target = nearestTank(boss.x, boss.y);
-    state.timer -= dt;
+    state.timer -= state.mode === "hidden" ? dt * bossPace() : dt;
     for (const wave of spec.minions) {
       if (state.summoned.includes(wave.at) || boss.health > boss.maxHealth * wave.at) continue;
       state.summoned.push(wave.at);
