@@ -23,6 +23,7 @@ import { isRangeActive, rangeAction, startRange, stopRange } from "./range.js";
 import { bindGamepad, isMenuPad } from "./gamepad.js";
 import { TEXT } from "./texts.js";
 import { perfFrameEnd, perfFrameStart, perfMark } from "./perf.js";
+import { nextFrame } from "./vsync.js";
 
 const soundButton = document.getElementById("soundButton");
 const touchSoundButton = document.getElementById("touchSoundButton");
@@ -440,8 +441,10 @@ let hudTimer = 0;
 function frame(timestamp) {
   perfFrameStart(timestamp); // счётчик кадров ?debug=perf (js/perf.js); без него — ничего не делает
   if (!previousFrame) previousFrame = timestamp;
-  const dt = Math.min((timestamp - previousFrame) / 1000, 0.05);
+  // Не меньше нуля: при смене «Верт. синхронизации» метка нового кадра бывает чуть раньше прошлой
+  const dt = Math.max(0, Math.min((timestamp - previousFrame) / 1000, 0.05));
   previousFrame = timestamp;
+  const started = performance.now();
   // Главное меню — за ним бой ботов (в комнате друга, пока ждём боя, тоже)
   if (game.phase === "menu" && !game.demo && !isRangeActive()) startDemo();
   if (netplay.isNetGuest()) {
@@ -471,7 +474,7 @@ function frame(timestamp) {
   netplay.withOwnSmoothing(draw);
   perfMark("labels");
   perfFrameEnd();
-  requestAnimationFrame(frame);
+  nextFrame(frame, game.phase === "running", performance.now() - started); // js/vsync.js
 }
 
 initMenu();

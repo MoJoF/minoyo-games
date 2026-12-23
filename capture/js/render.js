@@ -34,6 +34,7 @@ import {
   drawSpires, drawWinterWreck, lampLights, queenLeaving
 } from "./render-boss-winter.js";
 import { toonFlame } from "./toon.js";
+import { vsync } from "./vsync.js";
 import { SIREN_CYCLE } from "./sound.js";
 import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
 import { drawFarProduction, drawRails } from "./render-factory.js";
@@ -57,7 +58,8 @@ import { UNDER, hasUnder, inLayer, layerOf } from "./layers.js";
 import { drawBarkhan, drawBarkhanTrack, drawMirror, drawTrainCar, drawTrainLoco, drawWastesHitsAir, drawWastesHitsGround } from "./render-wastes.js";
 
 const canvas = document.getElementById("battlefield");
-const screenCtx = canvas.getContext("2d");
+// Без вертикальной синхронизации (js/vsync.js) — самым коротким путём на экран
+const screenCtx = canvas.getContext("2d", vsync() ? undefined : { desynchronized: true });
 let ctx = screenCtx; // в «8 бит» мир рисуется в маленький холст (pixelPass), потом растягивается на экран
 const phoneLandscape = window.matchMedia("(pointer: coarse) and (orientation: landscape) and (max-height: 600px)");
 

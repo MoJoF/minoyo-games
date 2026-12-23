@@ -123,6 +123,7 @@ const PRECACHE = [
   '/capture/icons/icon-512.png',
   '/capture/icons/icon-maskable-512.png',
   '/capture/icons/apple-touch-icon.png',
+  '/capture/js/vsync.js',
   '/capture/js/wastes.js',
   '/capture/js/frames.js',
   '/capture/js/render-wastes.js',

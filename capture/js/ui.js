@@ -14,6 +14,7 @@ import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { setSharpness, sharpness } from "./render.js";
 import { enemyArrows, setEnemyArrows } from "./alerts.js";
+import { setVsync, vsync } from "./vsync.js";
 import { renderTutorial, setTutorial, tutorialOn } from "./tutorial.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
@@ -103,6 +104,8 @@ export const dom = {
   sharpnessValue: $("sharpnessValue"),
   enemyArrows: $("enemyArrows"),
   enemyArrowsValue: $("enemyArrowsValue"),
+  vsync: $("vsync"),
+  vsyncValue: $("vsyncValue"),
   tutorialSwitch: $("tutorialSwitch"),
   tutorialSwitchValue: $("tutorialSwitchValue")
 };
@@ -141,6 +144,13 @@ function initVolumeSliders() {
   };
   showSharpness(sharpness());
   dom.sharpness.addEventListener("input", () => showSharpness(setSharpness(Number(dom.sharpness.value))));
+  // Вертикальная синхронизация (vsync.js)
+  const showVsync = (on) => {
+    dom.vsync.checked = on;
+    dom.vsyncValue.textContent = TEXT.ui[on ? "switch.on" : "switch.off"];
+  };
+  showVsync(vsync());
+  dom.vsync.addEventListener("change", () => showVsync(setVsync(dom.vsync.checked)));
   // Стрелки врагов у края экрана (alerts.js)
   const showArrows = (on) => {
     dom.enemyArrows.checked = on;
