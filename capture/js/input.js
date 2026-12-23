@@ -5,6 +5,7 @@ import { hasLineOfFire } from "./world.js";
 import { inSideView } from "./side.js";
 import { weaponOf } from "./weapons.js";
 import { screenToWorld } from "./render.js";
+import { LIFT, volumeOn } from "./render-volume.js";
 import { pad, releasePad as releaseGamepad } from "./gamepad.js";
 import { STRIKE_ORDER, strikeAim, strikeLeft } from "./support.js";
 
@@ -96,6 +97,7 @@ export function readControls() {
   if (pad.jump && player && inSideView(player)) moveY = -1; // B на геймпаде — прыжок в виде сбоку (вверх)
   let aimX = player ? player.x + player.aimX * 100 : 0;
   let aimY = player ? player.y + player.aimY * 100 : 0;
+  let groundY = null; // курсор на земле — для приказов и артудара
   // Стик (сенсорный или правый на геймпаде) задаёт направление; доводка — как на телефоне.
   const stick = input.touchAimActive ? input.touchAim : pad.aimActive ? pad.aim : null;
   if (stick && player) {
@@ -116,7 +118,9 @@ export function readControls() {
   } else if (input.pointerClient && game.map) {
     const point = screenToWorld(input.pointerClient.x, input.pointerClient.y);
     aimX = point.x;
-    aimY = point.y;
+    groundY = point.y;
+    // Вид с объёмом: снаряды нарисованы на высоте ствола — целимся так, чтобы они шли через курсор (миномёт бьёт в землю)
+    aimY = point.y + (volumeOn() && player && !weaponOf(player).lob ? LIFT : 0);
   }
   const reload = input.reloadRequested || pad.reloadRequested;
   const module = input.moduleRequested || pad.moduleRequested;
@@ -129,7 +133,7 @@ export function readControls() {
   // Точка приказа: курсор мыши; без мыши — «Держать» тут, остальное — вперёд по башне
   const orderPoint = !order || !player ? null
     : order === STRIKE_ORDER && input.strikePoint ? input.strikePoint // прицел пальцем от 💥
-    : input.pointerClient && game.map && !stick && !pad.fire ? { x: aimX, y: aimY }
+    : input.pointerClient && game.map && !stick && !pad.fire ? { x: aimX, y: groundY ?? aimY }
     : orderPointAhead(player, order);
   input.orderRequested = null;
   input.strikePoint = null;

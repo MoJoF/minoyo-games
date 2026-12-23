@@ -1,7 +1,7 @@
 // --- ОТРИСОВКА: подсказки боя поверх мира, ночи и бури ---
 // Стрелки врагов у края экрана, дуга попадания вокруг танка, зоны удара и знак «!» над танком, которому пора уезжать.
 // Рисуется в координатах экрана (render.js, drawHud), после тьмы и мглы — чтобы их было видно всегда.
-import { HURT_TIME, enemyArrows, hurtMarks } from "./alerts.js";
+import { HURT_TIME, hurtMarks } from "./alerts.js";
 import { TOON_OUTLINE } from "./config.js";
 import { viewers } from "./couch.js";
 import { layerOf } from "./layers.js";
@@ -87,7 +87,7 @@ export function drawAlerts(ctx, camera, { viewW, viewH, unit, hidden, known }) {
   if (storm) drawShotGlints(ctx, me, sx, sy, unit, hidden);
   for (const actor of own) if (inDanger(actor, threats)) drawDangerSign(ctx, sx(actor.x), sy(actor.y) - (actor.radius + 44) * camera.zoom - 14 * unit, unit);
   for (const mark of hurtMarks()) drawHurtArc(ctx, mark, sx(mark.actor.x), sy(mark.actor.y), camera.zoom, unit);
-  if (enemyArrows() && own.length) drawEnemyArrows(ctx, me, own, { viewW, viewH, unit, sx, sy, hidden, known, storm });
+  if (own.length) drawEnemyArrows(ctx, me, own, { viewW, viewH, unit, sx, sy, hidden, known, storm });
   ctx.restore();
 }
 

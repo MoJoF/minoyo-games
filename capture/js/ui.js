@@ -13,7 +13,6 @@ import { closeArt, galleryCount, renderGallery } from "./gallery.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { setSharpness, sharpness } from "./render.js";
-import { enemyArrows, setEnemyArrows } from "./alerts.js";
 import { setVsync, vsync } from "./vsync.js";
 import { fpsShown, setFpsShown } from "./fps.js";
 import { renderTutorial } from "./tutorial.js";
@@ -104,8 +103,6 @@ export const dom = {
   musicVolumeValue: $("musicVolumeValue"),
   sharpness: $("sharpness"),
   sharpnessValue: $("sharpnessValue"),
-  enemyArrows: $("enemyArrows"),
-  enemyArrowsValue: $("enemyArrowsValue"),
   vsync: $("vsync"),
   vsyncValue: $("vsyncValue"),
   showFps: $("showFps"),
@@ -154,13 +151,6 @@ function initVolumeSliders() {
   };
   showFpsSwitch(fpsShown());
   dom.showFps.addEventListener("change", () => showFpsSwitch(setFpsShown(dom.showFps.checked)));
-  // Стрелки врагов у края экрана (alerts.js)
-  const showArrows = (on) => {
-    dom.enemyArrows.checked = on;
-    dom.enemyArrowsValue.textContent = TEXT.ui[on ? "switch.on" : "switch.off"];
-  };
-  showArrows(enemyArrows());
-  dom.enemyArrows.addEventListener("change", () => showArrows(setEnemyArrows(dom.enemyArrows.checked)));
 }
 
 const SETTINGS_KEY = "capture.settings";

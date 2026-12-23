@@ -1,5 +1,5 @@
 // --- ПОДСКАЗКИ БОЯ: откуда прилетело, кто за краем экрана, куда сейчас ударят ---
-// Здесь — учёт (попадания по своим танкам) и настройка; рисует js/render-alerts.js. На правила игры не влияет.
+// Здесь — учёт (попадания по своим танкам); рисует js/render-alerts.js. На правила игры не влияет.
 import { recordEvent } from "./effects.js";
 import { isViewer, viewers } from "./couch.js";
 import { game } from "./state.js";
@@ -40,27 +40,4 @@ export function hurtFromHost(netId, angle) {
 
 export function hurtMarks() {
   return marks.filter((mark) => mark.actor.alive && game.elapsed >= mark.at && game.elapsed - mark.at < HURT_TIME);
-}
-
-// --- Настройка «Стрелки врагов» (меню настроек и пауза) ---
-const ARROWS_KEY = "capture.enemyArrows";
-let arrows = null;
-export function enemyArrows() {
-  if (arrows === null) {
-    try {
-      arrows = localStorage.getItem(ARROWS_KEY) !== "off";
-    } catch (error) {
-      arrows = true;
-    }
-  }
-  return arrows;
-}
-export function setEnemyArrows(on) {
-  arrows = Boolean(on);
-  try {
-    localStorage.setItem(ARROWS_KEY, arrows ? "on" : "off");
-  } catch (error) {
-    // Без хранилища — только до перезагрузки
-  }
-  return arrows;
 }
