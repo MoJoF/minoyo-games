@@ -32,6 +32,12 @@ test('список управления и страница смены клав�
   for (const board of [0, 1]) { const P = menuPage({ page: 'bind', board, wait: null, seats: [], rec: {} }); assert.equal(P.rows.length, ACTS.length + 1); for (const [, , s] of P.rows) assert.ok(s.length <= 48, s); }
   bind(0, 'atk', 'KeyV'); const P = menuPage({ page: 'bind', board: 0, wait: 'atk', seats: [], rec: {} }); assert.ok(P.rows.some(([k]) => k === 'Factory')); assert.ok(P.rows.find(([k]) => k === 'Act:atk')[2].endsWith(TEXT.menu.keys.press)); back();
 });
+test('с автобегом подсказки меняются: клавиша бега теперь замедляет', () => {
+  const g = { seats: [], rec: {}, volume: () => 1, canShake: () => false }, row = (o) => menuPage({ ...g, page: 'settings', ...o }).rows.find(([k]) => k === 'AutoRun')[2]; assert.equal(row({}), 'автобег: нет'); assert.equal(row({ autoRun: true }), 'автобег: да, SHIFT — шаг');
+  for (const more of [{ pad: true }, { touch: true }, { seats: [{ dev: 'kb' }, { dev: 0 }] }]) assert.match(row({ autoRun: true, ...more }), /^автобег: да, .*шаг$/);
+  for (const d of ['keyboard', 'both']) { const L = keysOf(d, 'ps5', true); assert.ok(L.some((s) => /идти шагом .*SHIFT/.test(s)) && !L.some((s) => /бежать/.test(s)), d); for (const s of L) assert.ok(s.trimEnd().length <= 56, s); }
+  const P = (autoRun) => menuPage({ page: 'bind', board: 0, wait: null, autoRun, ...g }).rows.find(([k]) => k === 'Act:run')[2]; assert.match(P(false), /^бежать/); assert.match(P(true), /^идти шагом/); assert.equal(P(true).length, P(false).length);
+});
 test('в разговоре и за выбором у каждой половины клавиатуры свои нажатия', () => {
   const raw = new Set(['KeyW', 'KeyG', 'Space', 'ArrowDown', 'Enter', 'KeyK', 'Escape', 'Digit2']), a = seatKeys(raw, [0], true), b = seatKeys(raw, [1], true);
   assert.deepEqual([...a].sort(), ['ArrowUp', 'Digit2', 'Do:atk', 'Do:dodge', 'Escape', 'Space']); assert.deepEqual([...b].sort(), ['ArrowDown', 'Do:atk', 'Do:use', 'Enter']);

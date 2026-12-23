@@ -5,6 +5,7 @@ import { brandOf } from './hints.js';
 import { actOf, keyOf, taken } from './keys.js';
 
 const PRESS = ['atk', 'dodge', 'skill', 'ult', 'use', 'swap', 'heal'];   // что срабатывает от нажатия; ходьбу, бег и блок держат
+const FAR = 0.85, NEAR = 0.55;   // как далеко отклонить стик, чтобы побежать: обычно и с автобегом
 // стик и крестовина в меню: влево и вправо
 const PADS = { 2: 'atk', 0: 'dodge', 1: 'skill', 3: 'ult', 7: 'swap', 12: 'heal' };   // X, A, B, Y, RT, крестовина вверх
 
@@ -26,7 +27,7 @@ export function touchLayout(W, H, { story = false, swap = false, rice = story } 
 export function createInput(canvas) {
   const keys = new Set(), once = new Set(), ui = new Set(), boards = [0, 1].map(() => ({ once: new Set(), lx: 0, ly: 0, run: false, block: false }));
   // capture — ждём новую клавишу для действия: следующее нажатие уйдёт туда; tilt — правый стик вверх и вниз: листает длинные списки
-  const inp = { keys, boards, capture: null, tilt: 0, swipe: 0, swipes: false, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), brands: {}, split: false, near: false, glide: false, rice: false, story: false, mate: false };   // swipes — открыт длинный список: палец его прокручивает, swipe — на сколько точек; glide — ведём сачок: палец в любом месте — стик, короткое касание — «поднять»; near — рядом есть с чем поговорить: «удар» на телефоне делает это
+  const inp = { keys, boards, capture: null, tilt: 0, swipe: 0, swipes: false, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), brands: {}, split: false, near: false, glide: false, rice: false, story: false, mate: false, auto: false };   // auto — автобег: бежим всегда, а клавиша бега замедляет до шага; swipes — открыт длинный список: палец его прокручивает, swipe — на сколько точек; glide — ведём сачок: палец в любом месте — стик, короткое касание — «поднять»; near — рядом есть с чем поговорить: «удар» на телефоне делает это
   const fingers = new Map(); let hold = 0;
   let prev = [];
   const wake = () => { if (inp.onFirst) inp.onFirst(); };
@@ -85,15 +86,15 @@ export function createInput(canvas) {
 
   /** Раз в кадр: оси и удержания. */
   inp.poll = () => {
-    let x = 0, y = 0; inp.tilt = 0; inp.run = false; inp.block = inp.held.has('block');
+    let x = 0, y = 0, shift = false; const far = inp.auto ? NEAR : FAR; inp.tilt = 0; inp.block = inp.held.has('block');
     boards.forEach((b, n) => {
       const on = (a) => (keys.has(keyOf(n, a)) ? 1 : 0); b.lx = on('right') - on('left'); b.ly = on('up') - on('down'); const l = Math.hypot(b.lx, b.ly); if (l > 1) { b.lx /= l; b.ly /= l; }
-      b.run = !!on('run'); b.block = !!on('block'); x += b.lx; y += b.ly; inp.run ||= b.run; inp.block ||= b.block;
-    });
+      b.run = !!on('run') !== inp.auto; b.block = !!on('block'); x += b.lx; y += b.ly; shift ||= !!on('run'); inp.block ||= b.block;
+    }); inp.run = shift !== inp.auto;
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (inp.stick) {
       const d = Math.hypot(inp.stick.dx, inp.stick.dy);
-      if (d > 0.15) { x = inp.stick.dx; y = -inp.stick.dy; inp.run = d > 0.85; }
+      if (d > 0.15) { x = inp.stick.dx; y = -inp.stick.dy; inp.run = d > far; }
     }
     if (inp.held.has('atk') && performance.now() > hold) { once.add('atk'); hold = performance.now() + 120; }   // удержание продолжает серию
     // каждый геймпад сам по себе — для игры вместе на одном экране
@@ -103,7 +104,7 @@ export function createInput(canvas) {
       if (!inp.brands[g.index]) inp.brands[g.index] = brandOf(g.id);
       const p = inp.pads.get(g.index) || { once: new Set(), ui: new Set(), prev: [], ax: 0, ay: 0 }; inp.pads.set(g.index, p);
       const m = Math.hypot(g.axes[0], g.axes[1]), s = m < 0.2 ? 0 : Math.min(1, (m - 0.2) / 0.75) / m, now = g.buttons.map((b) => b.pressed);
-      p.lx = g.axes[0] * s; p.ly = -g.axes[1] * s; p.run = m > 0.85; p.block = !!(now[4] || now[6]); p.tilt = Math.abs(g.axes[3] || 0) > 0.35 ? -g.axes[3] : 0;
+      p.lx = g.axes[0] * s; p.ly = -g.axes[1] * s; p.run = m > far; p.block = !!(now[4] || now[6]); p.tilt = Math.abs(g.axes[3] || 0) > 0.35 ? -g.axes[3] : 0;
       now.forEach((d, i) => { if (d && !p.prev[i]) { wake(); p.ui.add('Pad' + i); if (PADS[i]) p.once.add(PADS[i]); if (i === 5) p.once.add('atk'); } }); p.prev = now;
       const ax = Math.abs(g.axes[0]) > 0.6 ? Math.sign(g.axes[0]) : 0, ay = Math.abs(g.axes[1]) > 0.6 ? Math.sign(g.axes[1]) : 0;
       if (ax && ax !== p.ax) p.ui.add(ax < 0 ? 'Pad14' : 'Pad15'); if (ay && ay !== p.ay) p.ui.add(ay < 0 ? 'Pad12' : 'Pad13'); p.ax = ax; p.ay = ay;
@@ -115,7 +116,7 @@ export function createInput(canvas) {
       const [gx, gy] = dead(gp.axes[0], gp.axes[1]), [ry] = dead(Math.abs(gp.axes[3] || 0) > 0.35 ? gp.axes[3] : 0, 0), now = gp.buttons.map((b) => b.pressed);
       if (gx || gy || ry || now.some(Boolean)) { inp.pad = true; inp.touch = false; }
       if (inp.pad) {
-        if (gx || gy) { x = gx; y = -gy; inp.run = Math.hypot(gx, gy) > 0.85; }
+        if (gx || gy) { x = gx; y = -gy; inp.run = Math.hypot(gx, gy) > far; }
         if (ry) inp.tilt = -ry;
         inp.block ||= now[4] || now[6];
       }

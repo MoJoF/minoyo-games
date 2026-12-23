@@ -68,7 +68,7 @@ function start() {
     rec: { depth: 0, wins: 0, time: 0, runs: 0, ...JSON.parse(store.get('run', '{}')) }, ping: () => net.rtt,
     feats: openFeats(store.get('feats', '')), feat: null, earned: [],   // достижения: запомненное, окошко на экране и очередь к нему
     page: 'home', lives: 5, anew: false, together: false, track: null, tab: 0, scroll: 0, ask: 0, toasts: [], saved: null, dawn: null, volume, trod: null,
-    showFps: store.get('fps', '1') === '1', eco: store.get('eco', '0') === '1', showMap: store.get('map', '1') === '1', hideGoal: store.get('goal', '1') === '0', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
+    showFps: store.get('fps', '1') === '1', eco: store.get('eco', '0') === '1', showMap: store.get('map', '1') === '1', hideGoal: store.get('goal', '1') === '0', autoRun: store.get('autorun', '0') === '1', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
   };
   loadKeys(store.get('keys', ''));
   const dodge = createDodge(), steers = [{}, {}, {}, {}];   // steers — от какого угла каждый игрок считает шаг, пока держит направление
@@ -166,7 +166,7 @@ function start() {
   function keep() { if (inStory() && !guest && (g.mode === 'play' || g.mode === 'pause' || g.mode === 'book')) { const s = saveOf(g.world); store.set(slotKey(g.slot), s); g.saved = g.shelf[g.slot] = readSave(s); } }
   /** Прочитать все места сохранений; i — какое выбрать. */
   function shelve(i = clamp(+store.get('slot', 0) | 0, 0, SLOTS - 1)) { g.slot = i; store.set('slot', i); g.shelf = Array.from({ length: SLOTS }, (_, k) => readSave(store.get(slotKey(k), ''))); g.saved = g.shelf[i]; }
-  const toast = (text, c, sub = '') => { g.toasts.push({ text, c, sub, t: 0 }); if (g.toasts.length > 4) g.toasts.shift(); };
+  const toast = (text, c = [232, 222, 206], sub = '') => { g.toasts.push({ text, c, sub, t: 0 }); if (g.toasts.length > 4) g.toasts.shift(); };
   /** События истории: вывески, подсказки, свет. */
   function storyEvent(e) {
     const w = g.world, GOLD = [250, 200, 96], INK = [232, 222, 206], l = leadOf(w);
@@ -551,6 +551,7 @@ function start() {
     if (has('KeyM')) toggleMute();
     if (has('KeyN')) { g.showMap = !g.showMap; store.set('map', g.showMap ? '1' : '0'); }
     if (has('Goal')) { g.hideGoal = !g.hideGoal; store.set('goal', g.hideGoal ? '0' : '1'); }
+    if (has('AutoRun')) { g.autoRun = !g.autoRun; store.set('autorun', g.autoRun ? '1' : '0'); }
     if (has('Eco')) { g.eco = !g.eco; store.set('eco', g.eco ? '1' : '0'); }
     if (has('KeyV')) { g.showFps = !g.showFps; store.set('fps', g.showFps ? '1' : '0'); }
     if (has('Pads')) { g.brand = BRANDS[(BRANDS.indexOf(g.brand) + 1) % BRANDS.length]; store.set('pads', g.brand); }
@@ -585,7 +586,7 @@ function start() {
     if (key === 'feats') { g.scroll = g.rest = input.swipe = 0; g.scrollMax = 0; }
     if (key.startsWith('Board:')) { g.board = +key.slice(6); page('bind'); return; } if (key.startsWith('Act:')) { askKey(key.slice(4)); return; } if (key === 'Factory') { factory(g.board); store.set('keys', saveKeys()); return; }
     if (['story', 'fight', 'friends', 'feats', 'settings', 'keys'].includes(key)) { g.together = false; page(key === 'story' && !g.saved ? 'anew' : key); return; }
-    if (key.startsWith('With:')) { const k = key.slice(5), w = g.world, e = w.ents.find((q) => isPlayer(q) && q.kind === k); if (!e || e.friend || e.player === w.lead) { if (!bring(w, k, !e)) toast(NEWS.fight); } return; }   // отряд: позвать или попросить подождать
+    if (key.startsWith('With:')) { const k = key.slice(5), w = g.world, e = w.ents.find((q) => isPlayer(q) && q.kind === k); if (!e || e.friend || e.player === w.lead) { if (!bring(w, k, !e)) toast(NEWS.busy, [255, 150, 190]); } return; }   // отряд: позвать или попросить подождать
     if (key === 'Anew') { page('anew'); return; }
     if (key === 'Slots') { shelve(); page('slots'); g.cur = g.slot; return; } if (key.startsWith('Slot:')) { shelve(+key.slice(5)); page(g.saved ? 'story' : 'anew'); return; } if (key === 'Move') { toMove(); return; }
     if (key === 'Learn') { toSchool(g.page === 'first'); return; } if (key === 'Straight') { store.set('taught', '1'); begin(); return; }
@@ -693,7 +694,7 @@ function start() {
     if (g.eco && now - last < 29) { requestAnimationFrame(frame); return; }   // не больше 30 кадров в секунду: меньше греется и дольше держит заряд
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fpsT += dt; fpsN++; if (fpsT > 0.5) { g.fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
-    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book' || (g.mode === 'menu' && g.page === 'feats')) bookRoll(g, input, dt); else input.swipes = false; listen(); const ph = g.world.phase; const game = inStory() && busy(g.world); input.playing = g.mode === 'play' && !g.world.over && !game && (ph === 'fight' || ph === 'clear'); input.glide = g.mode === 'play' && !!g.world.scoop && ph !== 'story'; g.muted = isMuted(); g.pads = input.pads.size;
+    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book' || (g.mode === 'menu' && g.page === 'feats')) bookRoll(g, input, dt); else input.swipes = false; listen(); const ph = g.world.phase; const game = inStory() && busy(g.world); input.playing = g.mode === 'play' && !g.world.over && !game && (ph === 'fight' || ph === 'clear'); input.glide = g.mode === 'play' && !!g.world.scoop && ph !== 'story'; input.auto = g.autoRun && !game; g.muted = isMuted(); g.pads = input.pads.size;
     { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(h && h.hint && live()); input.rice = inStory() || !!g.world.school; input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
     listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
     if (inStory() && on && (g.world.drum || g.world.show)) { /* барабан ведёт танец сам, а салют слушают в тишине */ } else if (inStory() && on) musicTick(g.world.phase !== 'fight' || g.world.snow || g.world.spar ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', ...songAt(g.world.tale)); else musicTick(!on || g.world.over || g.world.school || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');

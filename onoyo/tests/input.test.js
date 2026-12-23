@@ -40,6 +40,14 @@ test('один играет любой половиной клавиатуры',
     for (const a of ['atk', 'dodge', 'skill', 'ult', 'use', 'heal', 'swap']) { press(K[a]); free(K[a]); const c = inp.takeOnce(); assert.deepEqual(Object.keys(c).filter((k) => c[k]), [a], K[a]); }
   }
 });
+test('автобег: бежим сразу, SHIFT замедляет до шага, а стик слегка — это по-прежнему шаг', () => {
+  const [A, B] = FACTORY, go = (run, why) => { inp.poll(); assert.equal(inp.run, run, why); }, stick = (d) => { inp.stick = { dx: d, dy: 0 }; };
+  press(A.up); go(false, 'по умолчанию шаг'); stick(0.7); go(false, 'и на стике'); inp.stick = null;
+  inp.auto = true; go(true, 'бежит сама'); for (const K of [A, B]) { press(K.run); go(false, 'SHIFT — шаг'); free(K.run); go(true); } stick(0.7); go(true); stick(0.4); go(false, 'стик слегка'); inp.stick = null; free(A.up);
+  inp.split = true; press(B.run); inp.poll(); assert.ok(inp.boards[0].run && !inp.boards[1].run, 'за общим столом каждый замедляет себя'); free(B.run); inp.split = false;
+  navigator.getGamepads = () => [{ index: 0, id: '', connected: true, mapping: 'standard', axes: [tilt, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }]; let tilt = 0;
+  for (const [t, auto, run] of [[0.72, false, false], [1, false, true], [0.72, true, true], [0.45, true, false]]) { tilt = t; inp.auto = auto; go(run, `геймпад ${t}`); assert.equal(inp.pads.get(0).run, run); } delete navigator.getGamepads; inp.auto = false; inp.poll(); assert.ok(!inp.run && !inp.boards[0].run);
+});
 test('двое за одной клавиатурой друг другу не мешают', () => {
   const [A, B] = FACTORY; inp.split = true; press(A.right); press(A.atk); press(B.left); press(B.block); press(B.skill); inp.poll();
   assert.equal(inp.boards[0].lx, 1); assert.equal(inp.boards[1].lx, -1); assert.ok(!inp.boards[0].block && inp.boards[1].block);

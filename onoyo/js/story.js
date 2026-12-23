@@ -111,7 +111,7 @@ export function tale(w) {
     /** Разминка с Гэном. */
     spar(fast) { const o = w.folk.find((q) => q.who === 'gen'); if (!o || w.spar) return; T.f.sparOn = 1; startSpar(w, o, fast); people(w, S); },
     /** Оставить у огня или позвать: одну или 'all' — всех. */
-    bring(kind, on) { for (const k of kind === 'all' ? MATES3 : [kind]) if (where(w, k) === (on ? 's' : 'w') && !bring(w, k, on)) { emit(w, 'note', { text: TEXT.toast.fight }); break; } },
+    bring(kind, on) { for (const k of kind === 'all' ? MATES3 : [kind]) if (where(w, k) === (on ? 's' : 'w') && !bring(w, k, on)) { emit(w, 'note', { text: TEXT.toast.busy }); break; } },
     rest(x, z) { T.spot = { place: T.place, x, z }; },
     /** Чем кончился поединок с боссом: он побеждён насмерть или ушёл сам. */
     fell(dead) { const e = w.ents.find((o) => o.kneel); if (e) { T.camps[e.camp] = 2; delete w.live[e.camp]; if (dead) { e.yields = e.kneel = false; e.hp = 0; set(e, 'dead'); emit(w, 'die', { x: e.x, z: e.z }); } else w.ents = w.ents.filter((o) => o !== e); } },

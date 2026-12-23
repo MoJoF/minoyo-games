@@ -2,13 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { step, STEP, RICE, isPlayer, alive } from '../js/sim.js';
-import { newStory, saveOf, readSave, tale, leadOf, seen, taskOf } from '../js/story.js';
+import { newStory, saveOf, readSave, tale, leadOf, bring, seen, taskOf } from '../js/story.js';
 import { PLACES, placeRoom } from '../js/places.js';
 import { QUESTS, TALKS, wordOf } from '../js/tale.js';
 import { TEXT } from '../js/text.js';
 import { homeAt, within } from '../js/homes.js';
 import { SETS, SOFT, SOLID } from '../js/indoor.js';
 import { solidOf } from '../js/scenery.js';
+import { spawnFoe } from '../js/foes.js';
 import { BOONS } from '../js/boons.js';
 import { createHost, createGuest } from '../js/coop.js';
 import { CART, GOALS, NOTICE, POOL, REGION, SOUP, SPOTS, eventAt } from '../js/spots.js';
@@ -166,6 +167,12 @@ test('фонарь: оставили ту, кем играют, — управл
   const w = camped(); for (let i = 0; i < 4 && leadOf(w).kind !== 'reya'; i++) { run(w, STEP, { swap: true }); run(w, 1.5); } assert.equal(leadOf(w).kind, 'reya'); open(w); assert.equal(w.scene, 'fire:www'); pick(w, /^Рэя: пусть/); assert.equal(leadOf(w).kind, 'yaomi'); assert.deepEqual(at(w, 'reya'), [0, 1]); assert.equal(w.scene, 'fire:wsw');
   const solo = there('village', { lit: { village: 1 } }); put(solo, PLACES.village.lantern[0] + 1.5, PLACES.village.lantern[1] + 1.5); run(solo, 0.1); assert.equal(leadOf(solo).hint.label, TEXT.near.rest); run(solo, STEP, { use: true }); assert.equal(solo.phase, 'fight');
   const duo = camped({}); const l = duo.ents.find((e) => e.kind === 'luna'); l.friend = false; run(duo, 0.1); open(duo); assert.equal(duo.scene, 'fire:-ww', 'Луной играет человек');
+});
+
+test('посреди боя отряд не меняется: ни позвать, ни попросить подождать, а игра говорит почему', () => {
+  const w = camped({ stay: ['luna'] }), l = leadOf(w), foe = spawnFoe(w, 'ronin'); Object.assign(foe, { x: l.x + 5, z: l.z, sleep: false }); const was = JSON.stringify([w.tale.stay, at(w, 'luna'), at(w, 'reya')]);
+  assert.equal(bring(w, 'luna', true), false); assert.equal(bring(w, 'reya', false), false); w.events = []; tale(w).bring('luna', true); assert.deepEqual(w.events.filter((e) => e.type === 'note').map((e) => e.text), [TEXT.toast.busy]); assert.equal(JSON.stringify([w.tale.stay, at(w, 'luna'), at(w, 'reya')]), was);
+  w.ents = w.ents.filter((e) => e !== foe); assert.ok(bring(w, 'luna', true)); assert.ok(bring(w, 'reya', false)); assert.deepEqual(w.tale.stay, ['reya']); assert.deepEqual(at(w, 'luna'), [1, 0]);
 });
 
 test('фонарь: сначала мысль подруги о месте, потом меню; все разговоры меню настоящие', () => {

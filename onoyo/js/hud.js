@@ -229,7 +229,7 @@ function drawSelect(ui, g, { W, H, ux, uy, box }) {
 function drawSchool(C, w, X, Y, low, edge) {
   const { ui, g, W, H, mid, box } = C, N = TEXT.school, S = w.school, L = lesson(w);
   if (!L) { if (g.mode === 'play') drawList(C, N.end.title, [['Enter', '', g.after ? N.end.story : N.end.menu], ['Restart', '', N.end.again]], ['', ...wrap(`${N.who}: ${N.end.words}`, 44), '']); return low; }
-  const room = Math.min(g.touch ? 46 : 60, edge - X - 38), beside = room >= 44, bw = beside ? room : Math.min(W - 2, 60), x = beside ? Math.max(X + 38, Math.floor((W - bw) / 2)) : Math.floor((W - bw) / 2), top = beside ? Y : low + 1, rows = wrap(`${N.who}: ${N.words[L.id]}`, bw - 4), how = hint(N.how[L.id], g), n = Math.min(12, Math.max(1, Math.round(L.need))), done = Math.min(n, Math.floor(S.n / L.need * n + 0.001)), c = S.ok ? [150, 235, 140] : GOLD;
+  const room = Math.min(g.touch ? 46 : 60, edge - X - 38), beside = room >= 44, bw = beside ? room : Math.min(W - 2, 60), x = beside ? Math.max(X + 38, Math.floor((W - bw) / 2)) : Math.floor((W - bw) / 2), top = beside ? Y : low + 1, rows = wrap(`${N.who}: ${N.words[L.id]}`, bw - 4), how = L.id === 'run' && g.autoRun ? N.runAuto : hint(N.how[L.id], g), n = Math.min(12, Math.max(1, Math.round(L.need))), done = Math.min(n, Math.floor(S.n / L.need * n + 0.001)), c = S.ok ? [150, 235, 140] : GOLD;
   box(x, top, bw, rows.length + 4, 0.9); ui.text(x + 2, top, ` ${S.ok ? N.ok : N.head(S.i + 1, LESSONS.length)} `, c); if (n > 1) ui.text(x + bw - n - 5, top, ` [${'#'.repeat(done)}${'.'.repeat(n - done)}] `, c);
   rows.forEach((s, i) => ui.text(x + 2, top + 1 + i, s, INK)); const t = S.ok ? `* ${how} *` : `>> ${how} <<`; ui.text(x + Math.floor((bw - t.length) / 2), top + rows.length + 2, t, S.ok ? c : g.time % 0.9 < 0.6 ? GOLD : [200, 160, 80]);
   const s = hint(N.skip, g); if (!g.touch) mid(H - 1, ` ${s} `, DIM, 0.6); return beside ? low : top + rows.length + 4;
@@ -263,7 +263,7 @@ function drawTouch(ui, T, g, h, ux, uy) {
 
 /** Подсказка про управление с строки y; если дан низ — прижата к нему. */
 function help(mid, W, y, g, low = 0) {
-  const H = TEXT.help, dev = devices(g), B = g.seats.filter((s) => isKeys(s.dev)).map((s) => DEVS.indexOf(s.dev)), many = dev === 'both' || B.length > 1, titled = (t, L) => (many ? L.map((s, i) => (i ? s : `${t}:   ${s}`)) : L), fit = (s) => (s.length + 2 > W ? wrap(s, W - 2) : [s]), last = fit(H.parry).length;   // у каждой половины клавиатуры и у геймпада свои строки
+  const H = g.autoRun ? { ...TEXT.help, keyboard: [TEXT.help.auto, ...TEXT.help.keyboard.slice(1)] } : TEXT.help, dev = devices(g), B = g.seats.filter((s) => isKeys(s.dev)).map((s) => DEVS.indexOf(s.dev)), many = dev === 'both' || B.length > 1, titled = (t, L) => (many ? L.map((s, i) => (i ? s : `${t}:   ${s}`)) : L), fit = (s) => (s.length + 2 > W ? wrap(s, W - 2) : [s]), last = fit(H.parry).length;   // у каждой половины клавиатуры и у геймпада свои строки
   const own = dev === 'touch' ? H.touch : [...(dev === 'pad' ? [] : (B.length ? B : [0]).flatMap((n) => titled(TEXT.couch.halves[n], named(many ? H.keyboard.slice(0, 2) : H.keyboard, 'xbox', [n])))), ...(dev === 'keyboard' ? [] : titled(TEXT.couch.pad, named(H.pad, brand(g))))], rows = [...own, H.parry].flatMap(fit); if (low && !y) y = low - rows.length;
   rows.forEach((s, i) => mid(y + i, ' ' + s + ' ', i >= rows.length - last ? PINK : INK, BACK));
 }
