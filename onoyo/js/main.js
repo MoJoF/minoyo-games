@@ -13,7 +13,7 @@ import { createHost, createGuest } from './coop.js';
 import { SEAT } from './menu.js';
 import { COATS, drawFighter, airOf } from './models.js';
 import { newStory, joinStory, saveOf, readSave, leadOf, bearer, pal, bring, seen as inSight, shown, HEAT, burns, talkOf, galeOf, rayOf, tale, MATES } from './story.js';
-import { PLACES, LAND, keepSurvey, placeRoom } from './places.js';
+import { PLACES, LAND, keepSurvey, placeRoom, signOf } from './places.js';
 import { drawShells, drawStars, glowOf, haloOf, programOf, watchAt } from './sky.js';
 import { busy, startFest } from './festplay.js';
 import { crowdOf, deedOf, drawGames, markOf, sticksOf, swarm, viewOf, wearMask } from './festlive.js';
@@ -171,7 +171,7 @@ function start() {
   function storyEvent(e) {
     const w = g.world, GOLD = [250, 200, 96], INK = [232, 222, 206], l = leadOf(w);
     switch (e.type) {
-      case 'place': { const P = PLACES[e.id]; if (g.area !== P.area) { g.area = P.area; g.track = null; } g.sign = [P.name, P.sub]; g.signT = 3.4; cam.x = l.x; cam.z = l.z; settle(); g.numbers = []; parts.length = rings.length = glows.length = bolts.length = embers.length = 0; g.dawn = null; for (const p of petals) { p.x = cam.x + rnd(-14, 14); p.z = cam.z + rnd(-14, 14); } break; }
+      case 'place': { const P = PLACES[e.id]; if (g.area !== P.area) { g.area = P.area; g.track = null; } g.sign = signOf(w.tale, e.id); g.signT = 3.4; cam.x = l.x; cam.z = l.z; settle(); g.numbers = []; parts.length = rings.length = glows.length = bolts.length = embers.length = 0; g.dawn = null; for (const p of petals) { p.x = cam.x + rnd(-14, 14); p.z = cam.z + rnd(-14, 14); } break; }
       case 'save': keep(); break;
       case 'item': toast(e.id === 'mon' ? NEWS.coins(e.n) : NEWS.item(ITEMS[e.id], e.n), e.id === 'mon' ? GOLD : INK); break;
       case 'spot': toast(NEWS.found, [150, 210, 255]); break;
@@ -199,7 +199,7 @@ function start() {
       case 'bell': for (const k of [1, 2, 3]) ring(e.x, e.z, 5 * k, [0.7, 0.8, 1], 0.7 + k * 0.35, 40 + k * 20); cam.shake = 0.25; break;
       case 'trail': if (snowy()) tracks.trail(e.kind, e.pts); break;
       case 'call': ring(e.x, e.z, 4.5, COATS[e.id], 0.9, 60); burst(e.x, 1.6, e.z, 70, COATS[e.id], 6, 1.2, 0.14, 1); glow(e.x, e.z, [1, 0.9, 0.7], 1); flash.splice(0, 4, 0.9, 0.95, 1, 0.45); cam.shake = 0.3; break;
-      case 'lit': g.dawn = [e.x, e.z, 0.5]; flash.splice(0, 4, 1, 0.75, 0.35, 0.9); burst(e.x, 3.6, e.z, 90, [1, 0.75, 0.35], 9, 1.8, 0.13, 2); glow(e.x, e.z, [1, 0.7, 0.3], 1.6); cam.shake = 0.4; toast(NEWS.lit(PLACES[e.id].name), GOLD); break;
+      case 'lit': g.dawn = [e.x, e.z, 0.5]; flash.splice(0, 4, 1, 0.75, 0.35, 0.9); burst(e.x, 3.6, e.z, 90, [1, 0.75, 0.35], 9, 1.8, 0.13, 2); glow(e.x, e.z, [1, 0.7, 0.3], 1.6); cam.shake = 0.4; toast(NEWS.lit(PLACES[e.id].name), GOLD); g.sign = signOf(w.tale, e.id); g.signT = 4.2; break;
       default:
     }
   }
@@ -495,13 +495,13 @@ function start() {
     cam.aspect = R.size.w / R.size.h;
     // на высоком экране отдаляемся по ширине, чтобы было видно врагов по бокам
     const fov = cam.aspect < 1 ? 2 * Math.atan(Math.tan(FOV / 2) / Math.max(0.55, cam.aspect)) : FOV; cam.tan = Math.tan(fov / 2);
-    // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
-    const c = g.card || { x: 0, y: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
-    const half = Math.max((pick ? 1.12 : 0.84) / (1 - c.y), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
+    // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю занимают она и имена сверху
+    const c = g.card || { x: 0, y: 0, t: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
+    const half = Math.max((pick ? 1.12 : 0.84) / (1 - c.y - c.t), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
     const pitch = pick ? 0.08 : title ? 0.6 : lerp(base - 0.14 * (cam.hall || 0), chat[0], cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist * (1 - 0.25 * cam.in), Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), chat[1], cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
     const seenOf = (v, i) => (cam.show > 0.005 && cam.view ? lerp(v, cam.view[i], cam.show) : v);
     let yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw; if (cam.pair > 0.01 && !pick && !title) yaw = lerpAng(yaw, cam.side, cam.pair); if (cam.show > 0.01 && !title) yaw = lerpAng(yaw, cam.view?.[4] || 0, cam.show);
-    cam.look = yaw; const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.08 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
+    cam.look = yaw; const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.08 - (c.y - c.t) * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
     const low = seenOf(pitch, 3), away = seenOf(d, 2); cam.eye = [at[0] + Math.sin(yaw) * Math.cos(low) * away, at[1] + Math.sin(low) * away, at[2] + Math.cos(yaw) * Math.cos(low) * away]; cam.at = at;
     let lens = fov; if (show && show.cam) { const j = show.shake || 0; cam.eye = show.cam.eye; cam.at = show.cam.at.map((v) => v + rnd(-j, j)); lens = show.cam.fov; cam.tan = Math.tan(lens / 2); }
     if (sky) { cam.eye = sky.eye; cam.at = sky.at; lens = sky.fov; cam.tan = Math.tan(lens / 2); if (sky.far) { cam.x = sky.at[0]; cam.z = sky.eye[2]; } }

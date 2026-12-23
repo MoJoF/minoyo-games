@@ -12,6 +12,9 @@ test('углы есть только у настоящих мест, уголк�
   }
   assert.deepEqual(lookOf('нет такого', 0, 0), { yaw: 0, more: 0 });
 });
+test('у каждого места под открытым небом свой угол: новое место без него не останется', () => {
+  for (const id in PLACES) if (id !== 'rooms') assert.ok(LOOKS[id], `${id}: добавь угол в LOOKS`);   // rooms — дом: крыша снимается сама
+});
 test('дом закрыл героиню — камера обходит его, а без толку не дёргается', () => {
   const D = createDodge(), turn = (shut, n = 3) => { for (let i = 0; i < SIDES.length * n; i++) D.look(shut); return D.side; };
   assert.equal(turn(() => 0), 0); assert.equal(turn((s) => (s < 0.2 ? 2 : 0)), 0.3, 'к ближайшему свободному углу'); assert.equal(turn((s) => (s < 0.2 ? 2 : 0)), 0.3); assert.equal(turn(() => 0), 0, 'дорога чистая — обратно'); assert.equal(turn(() => 3), 0, 'закрыто отовсюду — стоим');

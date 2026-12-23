@@ -11,6 +11,7 @@ import { PLACES3 } from '../js/places3.js';
 import { BOONS } from '../js/boons.js';
 import { WILDS } from '../js/wilds.js';
 import { ROAD } from '../js/road.js';
+import { TEXT } from '../js/text.js';
 
 // основная линия и её просьбы: без дополнений и новых уголков, у них своя проверка — saga.test.js
 const BASE = Object.keys(QUESTS).filter((id) => !QUESTS[id].saga && !(id in WILDS.need) && !(id in ROAD.need) && id !== 'tub'), LAND = Object.keys(PLACES).filter((id) => !EXTRA.some((X) => X.places[id]));
@@ -81,9 +82,11 @@ test('спящие враги не видят издалека, замаскир
 test('кто открыл ворота и зачем: журнал не выдаёт ответ раньше времени, Гэн отвечает по делу', () => {
   const start = () => { const w = newStory(5); read(w); const S = tale(w); Object.assign(S.T.q, { ash: -1, gate: 1, diary: 0 }); return [w, S]; };
   const talk = (w, id) => { const said = [], o = w.folk.find((f) => f.who === 'gen'); put(w, o.x, o.z + 1.5); run(w, 0.1); run(w, STEP, { use: true }); assert.equal(w.phase, 'story'); for (let i = 0; i < 60 && w.phase === 'story'; i++) { const l = wordOf(w.scene, w.line); said.push(l.text); run(w, 0.4); run(w, STEP, l.ask ? { pick: id } : { next: true }); } return said.join(' '); };
-  let [w, S] = start(); assert.match(taskOf(S, 'diary'), /^Найди страницы/); let s = talk(w, 4); assert.equal(S.q('gate'), -1); assert.match(s, /Но зачем\?/); assert.match(s, /Соберите их все/); assert.doesNotMatch(s, /Теперь я хотя бы знаю/); assert.match(taskOf(S, 'diary'), /^Узнай, зачем отец открыл ворота.* 0 из 6$/);
+  // сверяем по условию, а не по словам: сами реплики можно править как угодно
+  const told = (s, cond) => { const L = TEXT.talks.gateYes.filter((l) => l[2] === cond); assert.ok(L.length, `в gateYes нет реплик «${cond}»`); return L.every((l) => s.includes(l[1])) || (assert.ok(!L.some((l) => s.includes(l[1]))), false); };
+  let [w, S] = start(); assert.match(taskOf(S, 'diary'), /^Найди страницы/); let s = talk(w, 4); assert.equal(S.q('gate'), -1); assert.deepEqual([told(s, 'если дневник не дочитан'), told(s, 'если дневник дочитан')], [true, false]); assert.match(taskOf(S, 'diary'), /^Узнай, зачем отец открыл ворота.* 0 из 6$/);
   S.T.q.diary = 1; assert.equal(taskOf(S, 'diary'), 'Прочти страницы Гэну');
-  [w, S] = start(); S.T.q.diary = -1; s = talk(w, 4); assert.equal(S.q('gate'), -1); assert.match(s, /Теперь я хотя бы знаю/); assert.doesNotMatch(s, /Соберите их все|Но зачем/);
+  [w, S] = start(); S.T.q.diary = -1; s = talk(w, 4); assert.equal(S.q('gate'), -1); assert.deepEqual([told(s, 'если дневник не дочитан'), told(s, 'если дневник дочитан')], [false, true]);
 });
 
 test('дары истории не выпадают в забеге, все награды существуют', () => {

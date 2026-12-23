@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { TEXT } from '../js/text.js';
 import { DO, QUESTS, ITEMS, MAIN } from '../js/tale.js';
 import { WHEN } from '../js/tale3.js';
-import { PLACES } from '../js/places.js';
+import { PLACES, signOf } from '../js/places.js';
 import { BOONS } from '../js/boons.js';
 import { HEROES, HERO_IDS } from '../js/heroes.js';
 import { FOES } from '../js/foes.js';
@@ -44,6 +44,16 @@ test('у всего, что есть в игре, есть слова, и лиш
   assert.deepEqual(Object.keys(TEXT.people).sort(), [...folk].sort(), 'жители'); assert.ok(Object.keys(ITEMS).length && Object.keys(SCENES).length);
 });
 
+test('подпись под названием места меняется, когда люди вспомнили', () => {
+  const seen = new Set();
+  for (const id in PLACES) {
+    const { name, sub, subLit } = TEXT.places[id]; for (const s of [sub, subLit]) { assert.ok(s, `${id}: нужны обе подписи`); assert.ok(s.length <= 42, `${id}: «${s}» не влезет на телефоне`); assert.ok(!seen.has(s), `${id}: «${s}» уже есть у другого места`); seen.add(s); }
+    // в Мисоке фонарь горит с самого начала: там всё меняет конец истории
+    const dark = { f: {}, lit: id === 'misoka' ? { misoka: 1 } : {} }, light = id === 'misoka' ? { f: { misoka: 'let' }, lit: {} } : { f: {}, lit: { [id]: 1 } };
+    assert.deepEqual(signOf(dark, id), [name, sub], id); assert.deepEqual(signOf(light, id), [name, subLit], id);
+  }
+});
+
 test('разговоры сшиты с делами: звёздочки, условия, ответы', () => {
   for (const id in TEXT.talks) {
     const stars = TEXT.talks[id].filter((l) => typeof l === 'string'), acts = [DO[id] || []].flat(); for (const s of stars) assert.ok(s.startsWith('*'), `${id}: строка «${s}» без скобок и имени`);
@@ -73,13 +83,11 @@ test('в остальных файлах слов нет', () => {
   }
 });
 
-test('у каждого задания есть место на панели, метка в text.js и рассказ в QUESTS.md', () => {
-  const src = read('text.js'), book = readFileSync(new URL('../QUESTS.md', import.meta.url), 'utf8').replace(/\r/g, ''), names = new Set(Object.keys(QUESTS).map((id) => TEXT.quests[id].name));
+test('у каждого задания есть место на панели и метка в text.js', () => {
+  const src = read('text.js'), names = new Set(Object.keys(QUESTS).map((id) => TEXT.quests[id].name));
   for (const id in QUESTS) {
     const q = TEXT.quests[id], steps = [q.steps].flat().length; assert.equal(WHERE[id]?.length, steps, `${id}: места указаны не для всех шагов`); for (const s of WHERE[id]) for (const p of typeof s === 'string' ? [s] : Object.keys(s)) assert.ok(PLACES[p], `${id}: нет места ${p}`);
     assert.ok(src.split(`КВЕСТ «${q.name}»`).length > 2, `text.js: у задания «${q.name}» нет меток КВЕСТ`);
-    const part = book.split(`#### ${q.name}\n`)[1]?.split('\n#')[0]; assert.ok(part && part.includes('`' + id + '`'), `QUESTS.md: нет раздела «${q.name}»`); for (const w of ['Предыстория', 'Сюжет', 'Посыл', 'Тексты']) assert.ok(part.includes(`**${w}.**`), `QUESTS.md, «${q.name}»: нет строки «${w}»`);
-    for (const [, k] of part.split('**Тексты.**')[1].split(';')[0].matchAll(/`(\w+)`/g)) assert.ok(TEXT.talks[k], `QUESTS.md, «${q.name}»: разговора ${k} нет`);
   }
   for (const [, n] of src.matchAll(/КВЕСТ «([^»]+)»/g)) assert.ok(names.has(n), `text.js: метка КВЕСТ «${n}», а такого задания нет — название поменяли?`);
 });

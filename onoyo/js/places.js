@@ -196,9 +196,11 @@ for (const id in VISIT) { const V = VISIT[id], P = PLACES[id]; P.folk.push(...(V
 for (const id in PLACES) { settleHomes(id, PLACES[id], ASKS); settleSpots(id, PLACES[id]); }
 // Названия мест, имена жителей и подписи находок — из text.js
 for (const id in PLACES) {
-  const P = PLACES[id], T = TEXT.places[id]; P.name = T.name; P.sub = T.sub;
+  const P = PLACES[id], T = TEXT.places[id]; P.name = T.name; P.sub = T.sub; P.subLit = T.subLit;
   for (const o of P.folk) o.name = TEXT.people[o.nick || o.id]; for (const m of P.marks) { m.label = T.marks[m.id] || TEXT.marks[m.nick || m.id.replace(/(^loot|^jizo|^dig|^cat).*$/, '$1')] || ''; if (m.aims) m.face = m.aims.map((to) => { const o = P.marks.find((q) => q.id === to), [x, z] = o ? [o.x, o.z] : P.rays.ends[to]; return Math.atan2(x - m.x, z - m.z); }); }   // куда смотрит зеркало в каждом положении
 }
+/** Что написать под названием места: пока здесь темно — одно, когда люди вспомнили — другое. В Мисоке фонарь горит всегда, там всё меняет конец истории. */
+export const signOf = (T, id) => [PLACES[id].name, (id === 'misoka' ? T.f.misoka : T.lit[id]) ? PLACES[id].subLit : PLACES[id].sub];
 export const BACK = { e: 'w', w: 'e', n: 's', s: 'n' };
 
 // ---------------------------------------------------------------- земля

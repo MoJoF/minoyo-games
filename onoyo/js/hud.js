@@ -205,7 +205,7 @@ function drawSelect(ui, g, { W, H, ux, uy, box }) {
   const rows = [], add = (a, b) => wrap(b, bw - 13).forEach((s, i) => rows.push([i ? '' : a, s]));
   add(SEL.skill, `${h.skillName.toLowerCase()} — ${h.skillText}`); add(SEL.ult, h.ultText); add(SEL.trait, h.trait);
   const tabH = Math.max(3, Math.ceil(40 / uy)), bh = rows.length + (g.touch ? 10 : 8), y = side ? Math.max(tabH, Math.floor((H - bh + tabH) / 2)) : H - bh - 2;
-  g.card = side ? { x: (W - L0) / W, y: 0 } : { x: 0, y: (H - y) / H };
+  g.card = side ? { x: (W - L0) / W, y: 0, t: 0 } : { x: 0, y: (H - y) / H, t: (1 + tabH) / H };   // t — сколько сверху занимают имена: на высоком экране они стоят над героиней
   // вкладки: над карточкой или вверху экрана
   const ty = side ? y - tabH : 1, tw = bw / 4;
   HERO_IDS.forEach((id, i) => {
