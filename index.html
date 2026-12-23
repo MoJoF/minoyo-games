@@ -362,6 +362,7 @@ function resize() {
   OX = Math.floor((BW - L.W) / 2); OY = Math.floor((BH - L.H) / 2);
   HY = OY + L.horizon;
   buildBackground();
+  if (NY) buildFestive();
   // звёзды
   const rnd = mulberry32(7);
   stars = [];
@@ -382,6 +383,183 @@ function resize() {
   if (!running) render();
 }
 
+/* ================================================================
+   НОВЫЙ ГОД: с 1 декабря по 14 января сайт сам наряжается, потом сам
+   возвращается к обычному виду. Здесь всё праздничное: зима вместо
+   неоновой сетки, снег, гирлянды, игрушки, ёлка со снеговиком. Мелодии —
+   рядом с обычной, у музыки. Чтобы убрать совсем: NY = false.
+   ================================================================ */
+const NY = (d => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 14))(new Date());
+const DIM = NY ? '#c3d2f2' : '#7d77a8';            // подсказки: на снегу обычный лиловый не читается
+const LAMPS = ['#ff5d73', '#ffd166', '#6fe3a1', '#5ec8ff', '#ff8fe0'];
+const SNOW = '#eef5ff', SNOW_LO = '#a9c0e8';
+let flakes = [], toys = [], fir = null;
+
+const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+function greeting() {
+  const now = new Date();
+  if (now.getMonth() === 0) return 'С Новым ' + now.getFullYear() + ' годом!';
+  const left = Math.ceil((new Date(now.getFullYear() + 1, 0, 1) - now) / 1000);
+  if (left > 86400) { const n = Math.ceil(left / 86400); return 'До Нового года ' + n + ' ' + plural(n, 'день', 'дня', 'дней'); }
+  return 'До Нового года ' + [left / 3600, left / 60 % 60, left % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
+}
+
+// ёлка ярусами: x — середина, base — низ кроны, h — высота, w — половина ширины внизу
+function drawFir(px, x, base, h, w, tiers, col, lit) {
+  for (let y = 0; y < h; y++) {
+    const p = y / h * tiers, k = Math.floor(p), f = p - k;
+    const half = Math.round(w * (0.12 + 0.88 * (k + f) / tiers) * (0.55 + 0.45 * f)), yy = base - h + y;
+    px(x - half, yy, half * 2 + 1, 1, col);
+    px(x - half, yy, Math.max(1, half >> 1), 1, lit);
+    if (f > 1 - 1.6 * tiers / h && half > 2) {      // снег на кончиках веток
+      px(x - half, yy, Math.ceil(half * 0.7), 1, SNOW); px(x + Math.round(half * 0.45), yy, half - Math.round(half * 0.45) + 1, 1, SNOW_LO);
+    }
+  }
+}
+
+function buildWinter(px) {
+  const rnd = mulberry32(2027);
+  const bands = (cols, y0, y1) => {
+    const bh = (y1 - y0) / cols.length;
+    for (let y = y0; y < y1; y++) {
+      const f = (y - y0) / bh, i = Math.min(cols.length - 1, Math.floor(f)), fr = f - i;
+      px(0, y, BW, 1, cols[i]);
+      if (i + 1 < cols.length && fr > 0.6) {
+        const step = fr > 0.82 ? 2 : 4;
+        for (let x = (y & 1) * (step / 2); x < BW; x += step) px(x, y, 1, 1, cols[i + 1]);
+      }
+    }
+  };
+  bands(['#040818', '#071028', '#0b1a3a', '#10264e', '#173463', '#214579', '#2f5a90'], 0, HY);
+  // северное сияние
+  for (let x = 0; x < BW; x += 2) {
+    const y = HY * 0.42 + Math.sin(x * 0.013) * 18 + Math.sin(x * 0.037 + 2) * 8, h = 34 + Math.sin(x * 0.09) * 12 + Math.sin(x * 0.31) * 6;
+    for (let i = 0; i < 6; i++) px(x, Math.round(y - h * i / 6), 2, Math.ceil(h / 6), 'rgba(' + (i > 3 ? '150,120,255,' : '90,235,180,') + (0.17 - i * 0.026).toFixed(3) + ')');
+  }
+  // луна
+  const mx = OX + (L.portrait ? 304 : 446), my = OY + (L.portrait ? 66 : 32);
+  for (const [r, c] of [[26, 'rgba(255,244,210,0.05)'], [19, 'rgba(255,244,210,0.08)'], [12, '#fff3cf']])
+    for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(r * r - dy * dy)); px(mx - w, my + dy, w * 2 + 1, 1, c); }
+  px(mx - 5, my - 4, 4, 3, '#ecd9a4'); px(mx + 2, my + 2, 5, 4, '#ecd9a4'); px(mx - 3, my + 6, 3, 2, '#ecd9a4');
+  // горы с белыми шапками
+  for (let x = 0; x < BW; x++) {
+    const h = Math.round(36 + Math.sin(x * 0.018) * 15 + Math.sin(x * 0.047 + 1.3) * 9 + Math.sin(x * 0.13 + 0.4) * 3);
+    px(x, HY - h, 1, h, '#1c3566'); px(x, HY - h, 1, Math.max(2, Math.round(h * 0.28 + Math.sin(x * 0.7) * 2)), '#9db7e2');
+  }
+  // лес
+  for (let x = -6; x < BW + 8; x += 7 + rnd() * 9) { const h = 13 + rnd() * 17; drawFir(px, Math.round(x), HY + 2, Math.round(h), Math.round(h * 0.34), 3, '#0c2b36', '#123a44'); }
+  // снежное поле и сугробы
+  bands(['#5673ad', '#4a669f', '#3e5890', '#334b80', '#293f70', '#203460'], HY, BH);
+  for (const [k, amp, c] of [[0.12, 3, '#6a88c0'], [0.3, 5, '#5a77b0'], [0.55, 7, '#4a659e'], [0.8, 8, '#3c558c']])
+    for (let x = 0; x < BW; x++) px(x, Math.round(HY + (BH - HY) * k + Math.sin(x * 0.017 + k * 20) * amp + Math.sin(x * 0.041 + k * 9) * amp * 0.4), 1, 2, c);
+}
+
+// зависит от размера экрана: снежинки, игрушки, картинка большой ёлки
+function buildFestive() {
+  const rnd = mulberry32(31);
+  flakes = Array.from({ length: Math.min(260, Math.round(BW * BH / 1500)) }, (_, i) => ({ x: rnd() * BW, y: rnd() * BH, v: 9 + rnd() * 20, p: rnd() * 6.28, big: i % 5 === 0 }));
+  const spots = L.portrait ? [[118, 12, 0], [150, 26, 1], [210, 16, 2], [244, 30, 3]] : [[186, 18, 0], [222, 30, 1], [262, 14, 3], [304, 27, 2], [346, 15, 0], [388, 29, 1], [500, 24, 3]];
+  const low = OY + (L.portrait ? 8 : 48);            // ниже — уже название или консоль
+  toys = spots.map(([x, len, kind], i) => ({ x: OX + x, len: Math.min(len + (OY >> 2), low - 14 - wireY(OX + x)), kind, note: i, swing: 0, p: i * 1.7 })).filter(t => t.len > 3);
+  const h = L.portrait ? 150 : 146, w = L.portrait ? 54 : 42;
+  fir = document.createElement('canvas'); fir.width = w * 2 + 8; fir.height = h + 12;
+  const g = fir.getContext('2d'), px = (x, y, ww, hh, c) => { g.fillStyle = c; g.fillRect(x, y, ww, hh); };
+  px(w, h - 2, 9, 14, '#5b3a2a'); px(w, h - 2, 3, 14, '#7a5139');
+  drawFir(px, w + 4, h, h, w, 5, '#14603f', '#1e7d50');
+  fir.h = h; fir.w = w;
+}
+
+const SAG = 84;
+const wireY = x => { const u = (((x - BW / 2) / SAG) % 1 + 1) % 1; return Math.round((OY < 12 ? 10 : 26) * u * (1 - u)) + (OY < 12 ? 0 : 1); };   // над названием мало места — висит туже
+// лампочки перемигиваются: горит то одна треть, то другая
+function lamp(x, y, i, w = 3, h = 4) {
+  const c = LAMPS[i % LAMPS.length], on = Math.sin(T * 2.4 + i * 2.1) > -0.35;
+  if (on) { b.globalAlpha *= 0.22; R(x - 2, y - 1, w + 4, h + 2, c); b.globalAlpha /= 0.22; }
+  R(x, y, w, h, on ? c : '#4a4466');
+  if (on) R(x, y, 1, 1, '#ffffff');
+}
+
+function drawSnow() {
+  for (const f of flakes) {
+    const y = (f.y + T * f.v) % (BH + 4) - 2, x = ((f.x + Math.sin(T * 0.7 + f.p) * 7 + T * 3) % BW + BW) % BW;
+    if (f.big) { R(x, y, 2, 2, '#ffffff'); } else R(x, y, 1, 1, '#c9dcff');
+  }
+  for (let i = 0; i < 26; i++) if (Math.sin(T * 1.6 + i * 2.7) > 0.8) R((i * 137.5) % BW, HY + 8 + (i * 71.3) % (BH - HY - 10), 1, 1, '#ffffff');   // искры на снегу
+}
+
+// гирлянда во всю ширину и игрушки на ней (в координатах всего экрана)
+function drawGarland() {
+  for (let x = 0; x < BW; x += 2) R(x, wireY(x), 2, 1, '#2f7a4d');
+  for (let x = 7, i = 0; x < BW; x += 14, i++) lamp(x - 1, wireY(x) + 1, i);
+  for (const t of toys) {
+    const y0 = wireY(t.x), x = Math.round(t.x + Math.sin(T * 1.3 + t.p) * 1.2 + Math.sin(T * 11) * t.swing * 5), y = y0 + t.len + 6;
+    for (let i = 0; i < t.len; i++) R(t.x + (x - t.x) * i / t.len, y0 + i, 1, 1, '#d8c07a');
+    R(x - 1, y - 7, 3, 2, '#ffd166');
+    if (t.kind === 3) {                              // звезда
+      for (const [dy, w] of [[-5, 0], [-4, 1], [-3, 1], [-2, 6], [-1, 4], [0, 3], [1, 3], [2, 4], [3, 4]]) R(x - w, y + dy, w * 2 + 1, 1, '#ffd166');
+      R(x - 1, y - 1, 3, 3, '#fff3cf'); R(x - 1, y + 2, 3, 2, 'rgba(0,0,0,0.28)');
+    } else {                                         // шар с пояском
+      const [c, lo] = [['#e8384f', '#a81f36'], ['#3f8fe0', '#2460a8'], ['#a05be0', '#6d35a8']][t.kind];
+      circle(x, y, 5, lo); circle(x - 1, y - 1, 4, c);
+      R(x - 5, y, 11, 2, '#fff3cf'); R(x - 3, y - 3, 2, 2, '#ffffff');
+    }
+  }
+}
+const toyAt = p => NY ? toys.findIndex(t => Math.abs(p.x + OX - t.x) < 9 && Math.abs(p.y + OY - wireY(t.x) - t.len - 5) < 10) : -1;
+function ringToy(i) { toys[i].swing = 1; sfx('bell', toys[i].note); }
+
+// снег, что лежит сверху: x — от края, y — верхняя грань, w — длина
+function snowCap(x, y, w, seed = 0) {
+  for (let i = 0; i < w; i += 2) {
+    const edge = Math.min(i, w - 2 - i), n = Math.sin((x + i) * 0.21 + seed) + Math.sin((x + i) * 0.077 + seed * 3);
+    const up = Math.max(1, Math.min(3 + Math.round(n * 0.8), 1 + (edge >> 1))), down = Math.max(0, Math.round(n * 1.4));
+    R(x + i, y - up, 2, up + 1 + down, SNOW); R(x + i, y + 1 + down, 2, 1, SNOW_LO);
+  }
+}
+
+// провисшая гирлянда вдоль полки картриджей
+function drawTrayLights() {
+  const t = L.tray, y = q => t.y + 6 + Math.round(Math.abs(Math.sin(q / 31 * Math.PI)) * 5);
+  for (let q = 0; q < t.w; q += 2) R(t.x + q, y(q), 2, 1, '#2f7a4d');
+  for (let q = 8, i = 0; q < t.w; q += 13, i++) lamp(t.x + q, y(q) + 1, i, 2, 3);
+}
+
+function drawGift(x, y, w, h, c, lo, band) {
+  R(x, y - h, w, h, c); R(x, y - 2, w, 2, lo); R(x + w - 2, y - h, 2, h, lo);
+  R(x - 1, y - h, w + 2, 3, lo); R(x + (w >> 1) - 1, y - h, 3, h, band); R(x, y - (h >> 1), w, 2, band);
+  const m = x + (w >> 1); R(m - 4, y - h - 3, 4, 3, band); R(m + 1, y - h - 3, 4, 3, band); R(m - 1, y - h - 1, 3, 2, '#ffffff');
+}
+function drawSnowman(x, y) {
+  circle(x, y - 13, 14, SNOW_LO); circle(x - 1, y - 14, 13, SNOW);
+  circle(x, y - 35, 10, SNOW_LO); circle(x - 1, y - 36, 9, SNOW);
+  R(x - 10, y - 28, 20, 4, '#e8384f'); R(x + 4, y - 25, 4, 11, '#e8384f'); R(x + 4, y - 16, 4, 2, '#ffd166');
+  R(x - 5, y - 39, 2, 3, '#1a1426'); R(x + 2, y - 39, 2, 3, '#1a1426'); R(x - 1, y - 35, 8, 2, '#ff9a3c'); R(x - 4, y - 32, 6, 1, '#1a1426');
+  R(x - 1, y - 20, 2, 2, '#1a1426'); R(x - 1, y - 13, 2, 2, '#1a1426');
+  for (let i = 0; i < 9; i++) { R(x - 14 - i, y - 21 - i, 2, 1, '#7a5139'); R(x + 13 + i, y - 21 - i + (Math.sin(T * 4) > 0 ? 0 : i >> 2), 2, 1, '#7a5139'); }   // правой машет
+  R(x - 11, y - 46, 22, 3, '#1f1a36'); R(x - 7, y - 57, 14, 11, '#2b2450'); R(x - 7, y - 49, 14, 3, '#e8384f');
+}
+// ёлка, подарки и снеговик: стоят, пока консоль не включили
+function drawTree() {
+  const wide = Math.min(OX, 60) >> 1, p = L.portrait;
+  const x = p ? 150 : 48 - wide, y = p ? 598 : 326, h = fir.h, w = fir.w;
+  R(x - w, y + 9, w * 2, 3, 'rgba(10,20,50,0.35)');
+  b.drawImage(fir, x - w - 4, y - h);
+  for (let k = 1, i = 0; k < 5; k++) {               // бусы по ярусам и шары
+    const yy = y - h + Math.round(h * (k + 0.62) / 5), half = Math.round(w * (0.12 + 0.176 * (k + 0.62)) * 0.8);
+    for (let q = -half; q <= half; q += 9, i++) lamp(x + q, yy + Math.round((q + half) / half * 4) - 4, i, 3, 3);
+    for (let j = 0; j < k; j++) { const bx = x - half + Math.round(half * 2 * (j + 0.5) / k), c = ['#e8384f', '#ffd166', '#5ec8ff'][(j + k) % 3]; circle(bx, yy + 9, 3, c); R(bx - 1, yy + 7, 1, 1, '#ffffff'); }
+  }
+  const s = Math.sin(T * 3) > 0 ? '#fff3cf' : '#ffd166';
+  b.globalAlpha *= 0.2; circle(x, y - h, 11, '#ffd166'); b.globalAlpha /= 0.2;
+  for (const [dy, q] of [[-7, 0], [-6, 0], [-5, 1], [-4, 1], [-3, 7], [-2, 5], [-1, 4], [0, 3], [1, 3], [2, 4], [3, 5]]) R(x - q, y - h + dy, q * 2 + 1, 1, s);
+  const gx = p ? x - 78 : x - 40, sx = p ? 262 : 592 + wide;
+  drawGift(gx, y + 16, 24, 18, '#5b7be0', '#3c55ad', '#ffd166');
+  drawGift(gx + 29, y + 20, 18, 13, '#e8384f', '#a81f36', '#ffffff');
+  drawGift(x + (p ? 28 : 18), y + 18, 22, 20, '#2fa866', '#1d7a48', '#ffd166');
+  R(sx - 16, y + 12, 34, 3, 'rgba(10,20,50,0.35)');
+  drawSnowman(sx, y + 14);
+}
+
 function mulberry32(a) {
   return () => {
     a |= 0; a = a + 0x6D2B79F5 | 0;
@@ -396,6 +574,7 @@ function buildBackground() {
   bg.width = BW; bg.height = BH;
   const g = bg.getContext('2d');
   const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  if (NY) { buildWinter(px); return; }
   // небо полосами с дизерингом
   const SKY = ['#060414', '#0a0722', '#100a30', '#170e40', '#201252', '#2a1664', '#381b78'];
   const bandH = HY / SKY.length;
@@ -505,13 +684,14 @@ function panel(r, title, accent) {
     R(x + 8, y - 5, tw + 8, 11, accent);
     R(x + 8, y + 5, tw + 8, 1, 'rgba(0,0,0,0.35)');
     text(title, x + 12, y - 3, '#140a26');
+    if (NY) snowCap(x + tw + 17, y, w - tw - 18, x);
   }
 }
 
 function logo() {
   const s = 'MINOYO GAMES', sc = 2, w = s.length * 12 - 2;
   const x0 = L.logo.align === 'center' ? L.logo.x - (w >> 1) : L.logo.x;
-  const cols = ['#ff5d73', '#ffb347', '#ffe066', '#6fe3a1', '#5ec8ff', '#a08bff'];
+  const cols = NY ? ['#ff5d73', '#ffe066', '#6fe3a1'] : ['#ff5d73', '#ffb347', '#ffe066', '#6fe3a1', '#5ec8ff', '#a08bff'];
   for (let i = 0; i < s.length; i++) {
     if (s[i] === ' ') continue;
     const dy = Math.round(Math.sin(T * 3 + i * 0.6) * 1.5);
@@ -519,8 +699,9 @@ function logo() {
     text(s[i], x0 + i * 12 - 2, L.logo.y + dy, 'rgba(98,229,237,0.16)', sc);
     text(s[i], x0 + i * 12 + 2, L.logo.y + dy, 'rgba(255,93,190,0.16)', sc);
     text(s[i], x0 + i * 12, L.logo.y + dy, cols[i % cols.length], sc, 'left', '#1a0f33');
+    if (NY) b.drawImage(atlas('#ffffff'), GI[s[i]] * 6, 0, 5, 1, x0 + i * 12, L.logo.y + dy - 1, 10, 2);   // снег на буквах
   }
-  text('Маленький мир больших игр', L.sub.x, L.sub.y, '#62e5ed', 1, L.sub.align);
+  text(NY ? greeting() : 'Маленький мир больших игр', L.sub.x, L.sub.y, NY ? '#ffe066' : '#62e5ed', 1, L.sub.align);
 }
 
 function drawMute() {
@@ -571,6 +752,7 @@ function drawOwner() {
   R(x - 1, y - 1, 38, 38, '#2b1d55');
   const blink = (T % 4.2) < 0.14;
   sprite(SPR_AVATAR, blink ? { ...PAL_AVATAR, k: PAL_AVATAR.s } : PAL_AVATAR, x, y, 3);
+  if (NY) sprite(['...rrrrrr...', '..rrrrrrrrr.', '.rrrrrrrr.ww', 'wwwwwwwwwwww'], { r: '#e8384f', w: '#ffffff' }, x, y - 6, 3);
   const tx = x + 46;
   text(OWNER.name, tx, y, '#ffffff', 2, 'left', '#3b2b72');
   text(OWNER.role, tx, y + 18, '#62e5ed');
@@ -774,6 +956,13 @@ function drawHandheld() {
   }
 }
 
+function consoleSnow() {
+  if (!NY) return;
+  const x0 = L.cx - HW / 2, y0 = L.hy;
+  snowCap(x0 + 16, y0 - 4, 36, 1); snowCap(x0 + HW - 52, y0 - 4, 36, 2);
+  snowCap(x0 + 54, y0, 22, 3); snowCap(x0 + HW - 76, y0, 22, 4);
+}
+
 /* ---------- задняя сторона: отсек картриджа и крышка ---------- */
 function drawHandheldBack() {
   const cx = L.cx, y0 = L.hy, x0 = cx - HW / 2;
@@ -831,6 +1020,7 @@ function drawConsoleScene(menuK) {
   b.translate(-ox, -oy);
   const sx = Math.cos(rot * Math.PI);        // 1 — лицо, -1 — зад
   if (sx >= 0) drawHandheld(); else drawHandheldBack();
+  consoleSnow();
   b = mainCtx;
   b.save();
   b.imageSmoothingEnabled = false;
@@ -849,7 +1039,7 @@ function drawBoot(x, y, w, h, t) {
     const dy = age < 0.2 ? Math.round((0.2 - age) * -40) : 0;
     text(s[i], sx + i * 12, y + 20 + dy, cols[i], 2, 'left', '#000000');
   }
-  if (t > 0.85) text('Games', x + (w >> 1), y + 42, '#9a94c8', 1, 'center');
+  if (t > 0.85) text(NY ? (new Date().getMonth() ? 'С наступающим!' : 'С Новым годом!') : 'Games', x + (w >> 1), y + 42, NY ? '#ffe066' : '#9a94c8', 1, 'center');
 }
 
 function drawScreen(x, y, w, h) {
@@ -934,6 +1124,7 @@ function update(dt) {
     const target = (mode === 'menu' && i === sel) ? 7 : 0;
     carts[i].lift += (target - carts[i].lift) * Math.min(1, dt * 14);
   }
+  for (const t of toys) t.swing *= Math.exp(-dt * 2.2);
   if (shake > 0) shake = Math.max(0, shake - dt);
   if (intro) {
     intro.t += dt;
@@ -1119,11 +1310,18 @@ function drawPowerButton() {
   R(bx, by + bh - 1, bw, 1, 'rgba(255,93,190,0.8)');
   R(bx, by, 1, bh, '#62e5ed');
   R(bx + bw - 1, by, 1, bh, 'rgba(255,93,190,0.8)');
-  R(bx + 2, by + 2, bw - 4, bh - 4, on ? '#2a2456' : '#1a1440');
-  text(label, bx + 14, by + 7, on ? '#ffffff' : '#62e5ed', sc);
+  if (NY) {                                          // леденцовая рамка
+    b.save(); b.beginPath(); b.rect(bx, by, bw, bh); b.clip();
+    R(bx, by, bw, bh, '#ffffff');
+    const run = Math.floor(T * 8) % 12;
+    for (let j = 0; j < bh; j++) for (let i = -24 + run - j % 12; i < bw; i += 12) if (j < 3 || j >= bh - 3) R(bx + i, by + j, 6, 1, '#e8384f'); else { if (i > -6 && i < 3) R(bx + i, by + j, Math.min(6, 3 - i), 1, '#e8384f'); if (i + 6 > bw - 3) R(bx + Math.max(i, bw - 3), by + j, 6, 1, '#e8384f'); }
+    b.restore();
+    R(bx + 3, by + 3, bw - 6, bh - 6, on ? '#2a5a48' : '#123a34');
+  } else R(bx + 2, by + 2, bw - 4, bh - 4, on ? '#2a2456' : '#1a1440');
+  text(label, bx + 14, by + 7, on || NY ? '#ffffff' : '#62e5ed', sc);
   hits.power = { x: bx, y: by, w: bw, h: bh };
   if (Pad.on) Pad.line([['A', 'включить консоль']], by + bh + 12);
-  else text('Музыка включится вместе с консолью', L.W / 2, by + bh + 12, '#7d77a8', 1, 'center');
+  else text((NY ? 'Новогодняя музыка' : 'Музыка') + ' включится вместе с консолью', L.W / 2, by + bh + 12, DIM, 1, 'center');
 }
 
 function powerOn() {
@@ -1146,7 +1344,7 @@ function render() {
   b.setTransform(1, 0, 0, 1, 0, 0);
   b.drawImage(bg, 0, 0);
   drawStars();
-  drawGrid();
+  if (NY) { drawSnow(); drawGarland(); } else drawGrid();
   b.save();
   const sx = shake > 0 ? (Math.random() * 3 | 0) - 1 : 0;
   const sy = shake > 0 ? (Math.random() * 3 | 0) - 1 : 0;
@@ -1154,11 +1352,13 @@ function render() {
   logo();
   // menuK: 0 — экран «Включить консоль», 1 — меню; между ними консоль отъезжает на своё место
   const menuK = mode === 'title' ? 0 : intro ? Math.max(0, Math.min(1, (intro.t - INTRO_BOOT) / INTRO_MOVE)) : 1;
+  if (NY && menuK < 1) { b.globalAlpha = 1 - Math.round(menuK * 4) / 4; drawTree(); b.globalAlpha = 1; }
   if (menuK > 0) {
   b.globalAlpha = Math.round(menuK * 4) / 4;
   drawOwner();
   drawInfo();
   drawTrayBack();
+  if (NY) drawTrayLights();
   GAMES.forEach((g, i) => {
     const c = carts[i];
     if (c.state !== 'shelf') return;
@@ -1170,7 +1370,7 @@ function render() {
     text('▲', h.x + CW / 2, L.tray.y + 23, '#ffd166', 1, 'center');
   }
   if (Pad.on) Pad.hints();
-  else text(coarse ? 'Тапни картридж или перетащи его в консоль' : '← → выбор   Enter вставить   M звук', L.W / 2, L.footer, '#7d77a8', 1, 'center');
+  else text(coarse ? 'Тапни картридж или перетащи его в консоль' : '← → выбор   Enter вставить   M звук', L.W / 2, L.footer, DIM, 1, 'center');
   b.globalAlpha = 1;
   }
   drawConsoleScene(menuK);
@@ -1376,6 +1576,7 @@ function overConsole(p) { return p.x > L.cx - HW / 2 - 10 && p.x < L.cx + HW / 2
 function hoverAt(p) {
   if (inRect(p, L.mute)) return 'mute';
   if (Install.visible && inRect(p, L.install)) return 'install';
+  if (toyAt(p) >= 0) return 'toy';
   if (mode === 'title') return inRect(p, hits.power) ? 'power' : null;
   if (mode === 'menu' && inRect(p, hits.btn)) return 'btn';
   if (mode === 'menu' && cartAt(p) >= 0) return 'cart';
@@ -1388,6 +1589,8 @@ cv.addEventListener('pointerdown', e => {
   const p = toDesign(e);
   if (inRect(p, L.mute)) { Audio8.toggle(); return; }
   if (Install.visible && inRect(p, L.install)) { Install.run(); return; }
+  const toy = toyAt(p);
+  if (toy >= 0) { ringToy(toy); return; }
   if (mode === 'title') { powerOn(); return; }
   if (mode !== 'menu') return;
   if (inRect(p, hits.btn)) { launch(sel); return; }
@@ -1487,7 +1690,7 @@ const Pad = (() => {
     let x = L.W / 2 - (items.reduce((n, [key, what]) => n + name(key).length + 1 + what.length, 0) + gap * (items.length - 1)) * 3;
     for (const [key, what] of items) {
       text(name(key), x, y, COLORS[key]); x += (name(key).length + 1) * 6;
-      text(what, x, y, '#a49dcf'); x += (what.length + gap) * 6;
+      text(what, x, y, NY ? DIM : '#a49dcf'); x += (what.length + gap) * 6;
     }
   }
   function hints() {
@@ -1556,6 +1759,35 @@ const Pad = (() => {
 /* ================================================================
    8-BIT МУЗЫКА И ЗВУКИ (Web Audio)
    ================================================================ */
+/* Новогодние мелодии. Обе народное достояние: «В лесу родилась ёлочка» (Л. Бекман, 1905)
+   и Jingle Bells (Дж. Пирпонт, 1857). Аккорды — по два на такт. */
+const YOLKA = [
+  'A5 - A5 - G5 - A5 - F5 - C5 - C5 - C5 -',
+  'A5 - A5 - A#5 - G5 - C6 - - - . . C6 -',
+  'D5 - D5 - A#5 - A#5 - A5 - G5 - F5 - C5 -',
+];
+const NY_LEAD = [
+  ...YOLKA, 'A5 - A5 - G5 - A5 - F5 - - - . . C5 -',
+  ...YOLKA, 'A5 - A5 - G5 - A5 - F5 - - - . . . .',
+  'C5 - A5 - G5 - F5 - C5 - - - - - C5 C5',
+  'C5 - A5 - G5 - F5 - D5 - - - . . D5 -',
+  'D5 - A#5 - A5 - G5 - E5 - - - . . . .',
+  'C6 - C6 - A#5 - G5 - A5 - - - . . C5 -',
+  'C5 - A5 - G5 - F5 - C5 - - - . . C5 -',
+  'C5 - A5 - G5 - F5 - D5 - - - . . D5 -',
+  'D5 - A#5 - A5 - G5 - C6 - C6 - C6 - C6 -',
+  'D6 - C6 - A#5 - G5 - F5 - - - C6 - - -',
+  'A5 - A5 - A5 - - - A5 - A5 - A5 - - -',
+  'A5 - C6 - F5 - - G5 A5 - - - - - - -',
+  'A#5 - A#5 - A#5 - - A#5 A#5 - A5 - A5 - A5 A5',
+  'A5 - G5 - G5 - A5 - G5 - - - C6 - - -',
+  'A5 - A5 - A5 - - - A5 - A5 - A5 - - -',
+  'A5 - C6 - F5 - - G5 A5 - - - - - - -',
+  'A#5 - A#5 - A#5 - - A#5 A#5 - A5 - A5 - A5 A5',
+  'C6 - C6 - A#5 - G5 - F5 - - - . . C5 -',
+];
+const NY_CHORDS = ('F F Gm C Bb F C F  F F Gm C Bb F C F ' +
+  'F F F Bb Gm C C F  F F F Bb Gm C C F  F F F F Bb F G C  F F F F Bb F C F').split(/\s+/);
 // Бодрая мажорная мелодия (C G Am F) — ярче и веселее прежней
 const LEAD = [
   'C5 E5 G5 - C6 - G5 - E5 G5 C6 - G5 - E5 -',
@@ -1576,14 +1808,14 @@ const LEAD = [
   'G5 - C6 - E6 - C6 - G5 - E5 - C5 - . . . .',
 ];
 const CHORDS = 'C G Am F C G F G C G Am F C G F C'.split(' ');
-const CHORD = { Am: [45, [0, 3, 7, 12]], F: [41, [0, 4, 7, 12]], C: [48, [0, 4, 7, 12]], G: [43, [0, 4, 7, 12]], E: [40, [0, 4, 7, 12]], Dm: [38, [0, 3, 7, 12]] };
+const CHORD = { Bb: [46, [0, 4, 7, 12]], Gm: [43, [0, 3, 7, 12]], Am: [45, [0, 3, 7, 12]], F: [41, [0, 4, 7, 12]], C: [48, [0, 4, 7, 12]], G: [43, [0, 4, 7, 12]], E: [40, [0, 4, 7, 12]], Dm: [38, [0, 3, 7, 12]] };
 
 const Audio8 = (() => {
-  const BPM = 132, SD = 60 / BPM / 4, STEPS = LEAD.length * 16;
+  const TUNE = NY ? NY_LEAD : LEAD, BPM = NY ? 108 : 132, SD = 60 / BPM / 4, STEPS = TUNE.length * 16;
   const midi = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); };
   const hz = m => 440 * Math.pow(2, (m - 69) / 12);
   const lead = new Array(STEPS).fill(null);
-  LEAD.forEach((bar, bi) => {
+  TUNE.forEach((bar, bi) => {
     const tk = bar.trim().split(/\s+/);
     tk.forEach((t, j) => {
       if (t === '-' || t === '.') return;
@@ -1676,7 +1908,32 @@ const Audio8 = (() => {
     noise(t, 0.03, vol * 0.45, 'lowpass', 700, dest);
   }
 
+  // колокольчик: чистый тон со звонкими обертонами, который сам затихает
+  function bell(f, t, dur, vol, dest) {
+    for (const [k, v] of [[1, 1], [2, 0.45], [3.01, 0.22], [5.4, 0.08]]) {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f * k;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur / Math.sqrt(k));
+      o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
+    }
+  }
+  function playFestive(s, t) {
+    const bar = s >> 4, i = s & 15, full = bar >= 4;     // первый куплет «Ёлочки» — одни колокольчики, потом вступают все
+    const [root, iv] = CHORD[NY_CHORDS[s >> 3]], n = lead[s];
+    if (n) {
+      bell(n.f, t, Math.max(0.5, n.len * SD * 1.6), 0.16, music);
+      if (full) tone(pulse25, n.f, t, n.len * SD * 0.9, 0.045, music);
+    }
+    if (i % 4 === 0) tone('triangle', hz(root + (i % 8 ? 7 : 0)), t, SD * 3.2, 0.24, music);
+    if (i % 4 === 2) for (const k of [0, 1, 2]) tone(pulse12, hz(root + 12 + iv[k]), t, SD * 1.4, 0.022, music);
+    if (i % 2 === 0) { noise(t, 0.07, i % 4 ? 0.035 : 0.065, 'highpass', 8200, music); if (full) bell(3520, t, 0.07, 0.012, music); }   // бубенцы
+    if (full && i % 8 === 0) kick(t, music, 0.36);
+    if (full && i % 8 === 4) noise(t, 0.1, 0.09, 'highpass', 1600, music);
+  }
+
   function playStep(s, t) {
+    if (NY) { playFestive(s, t); return; }
     const bar = s >> 4, i = s & 15;
     const [root, iv] = CHORD[CHORDS[bar]];
     const n = lead[s];
@@ -1726,6 +1983,7 @@ const Audio8 = (() => {
     const t = ac.currentTime + 0.005;
     switch (name) {
       case 'blip': tone('square', 988, t, 0.05, 0.06, fx); break;
+      case 'bell': bell(hz(77 + [0, 4, 7, 12, 16, 19, 24][arg % 7]), t, 1.4, 0.28, fx); break;   // игрушка на гирлянде
       case 'pick': tone('square', 523, t, 0.08, 0.07, fx, 1046); break;
       case 'whoosh': tone('triangle', 220, t, 0.35, 0.18, fx, 880); noise(t, 0.3, 0.05, 'bandpass', 2000, fx); break;
       case 'clunk': kick(t, fx, 0.7); noise(t, 0.09, 0.25, 'lowpass', 900, fx); tone('square', 120, t, 0.06, 0.06, fx, 60); break;
@@ -1865,11 +2123,11 @@ const Install = (() => {
    грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
 /* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
-const NEWS = { id: '23.12-2', date: '23.12', lines: ['Карта памяти — теперь', 'в Арканоиде, The Capture', 'и Supermarket Paradise'] };
+const NEWS = { id: '23.12-3', date: '23.12', lines: ['Повесили гирлянду, нарядили ёлку', 'Игрушки звенят, если их тронуть'] };
 const Update = (() => {
   const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
   const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;
-  ver.textContent = label;
+  ver.textContent = label; if (NY) ver.style.color = DIM;
   const home = location.pathname, seen = new Map();   // путь → отпечаток того, что сейчас запущено
   let last = 0, homeNew = false, gameNew = false, tries = 0, hide = 0, wait = 0, alive = Date.now();
   /* открыли заново уже новую версию — сказать об этом */
