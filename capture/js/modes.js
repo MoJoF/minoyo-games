@@ -111,7 +111,8 @@ export function dropFlag(actor) {
   flag.returnTimer = CTF_AUTO_RETURN;
   actor.carrying = null;
   playSound("flagDrop", actor);
-  announce(actor === game.player ? TEXT.modes["dropFlag.1"] : TEXT.modes["dropFlag.2"](actor.name));
+  // dropText — у «знамени» миссии свой текст (огонь, js/frames.js)
+  announce(flag.dropText ? flag.dropText : actor === game.player ? TEXT.modes["dropFlag.1"] : TEXT.modes["dropFlag.2"](actor.name));
 }
 
 function touchFlags(actor) {
@@ -198,6 +199,7 @@ export function createPoints() {
 
 export function updatePoints(dt) {
   for (const point of game.points) {
+    if (point.locked) continue; // запущенная насосная заперта (js/frames.js, stationsGoal)
     const counts = new Map();
     for (const actor of game.actors) {
       if (!actor.alive || actor.team < 0) continue; // нейтральный наёмник точку не берёт
@@ -303,7 +305,7 @@ export function pointGoal(actor) {
   // Каждый бот «закреплён» за своей точкой, но если она уже наша и спокойна — едет туда, где нужна помощь.
   const points = game.points;
   const preferred = points[(actor.ai ? actor.ai.pointPreference : 0) % points.length];
-  const needsHelp = (point) => point.owner !== actor.team || point.contested || point.progress < 1;
+  const needsHelp = (point) => !point.locked && (point.owner !== actor.team || point.contested || point.progress < 1);
   let point = preferred;
   if (!needsHelp(preferred)) {
     const nearest = points

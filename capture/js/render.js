@@ -3949,6 +3949,7 @@ function drawTrees(trees) {
 
 // --- Флаги, точки, бонусы ---
 function drawFlagBase(flag) {
+  if (game.map.torch) return; // «Звёзды на холмах»: огонь берут у костра или у звезды, круга базы нет
   const palette = game.teams[flag.team].palette;
   ctx.fillStyle = "rgba(12,21,18,.75)";
   ctx.beginPath();
@@ -3965,6 +3966,10 @@ function drawFlagShape(x, y, palette, scale = 1.5, wave = 0) {
   // На заводе крадут не знамя, а ключ-перфокарту
   if (game.map && game.map.theme.style === "factory") {
     drawKeyCard(ctx, x, y, scale / 1.5, game.elapsed);
+    return;
+  }
+  if (game.map && game.map.torch) {
+    drawTorch(x, y, scale);
     return;
   }
   const groundY = y + 8;
@@ -3997,6 +4002,59 @@ function drawFlagShape(x, y, palette, scale = 1.5, wave = 0) {
   ctx.stroke();
 }
 
+// Огонь для звёзд («Звёзды на холмах», js/frames.js): факел на древке, пламя колышется
+function drawTorch(x, y, scale = 1.5) {
+  const top = y - 14 * scale;
+  softGlow(x, top - 6 * scale, 34 * scale, "#ff9f43");
+  ctx.lineCap = "round";
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.lineWidth = 4 * scale + 3;
+  ctx.beginPath();
+  ctx.moveTo(x, y + 8);
+  ctx.lineTo(x, top);
+  ctx.stroke();
+  ctx.strokeStyle = "#9a6a3c";
+  ctx.lineWidth = 4 * scale;
+  ctx.stroke();
+  ctx.lineCap = "butt";
+  for (const [size, color] of [[1, "#ff5d3c"], [0.72, "#ff9f43"], [0.42, "#fff1a8"]]) {
+    const height = 20 * scale * size * (1 + 0.15 * Math.sin(game.elapsed * 13 + size * 5));
+    const width = 8 * scale * size;
+    const sway = Math.sin(game.elapsed * 8) * 3 * scale;
+    ctx.beginPath();
+    ctx.moveTo(x - width, top);
+    ctx.quadraticCurveTo(x - width, top - height * 0.6, x + sway, top - height);
+    ctx.quadraticCurveTo(x + width, top - height * 0.6, x + width, top);
+    ctx.quadraticCurveTo(x, top + width * 0.9, x - width, top);
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (size === 1) {
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = TOON_OUTLINE;
+      ctx.stroke();
+    }
+  }
+}
+
+// Сигнальная звезда на холме: тёмная — серая, зажжённая — золотая, мерцает
+function drawHillStar(point) {
+  const lit = point.owner === 0;
+  if (lit) softGlow(point.x, point.y, 95 + Math.sin(game.elapsed * 3 + point.x) * 10, "#ffd15f");
+  ctx.beginPath();
+  for (let index = 0; index < 10; index += 1) {
+    const angle = -Math.PI / 2 + index * Math.PI / 5;
+    const r = index % 2 ? 15 : 34;
+    ctx.lineTo(point.x + Math.cos(angle) * r, point.y + Math.sin(angle) * r);
+  }
+  ctx.closePath();
+  ctx.fillStyle = lit ? "#ffd15f" : "#7f8a9c";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = TOON_OUTLINE;
+  ctx.stroke();
+}
+
 function drawPoints() {
   for (const point of game.points) {
     const owner = point.owner >= 0 ? game.teams[point.owner].palette : null;
@@ -4017,7 +4075,8 @@ function drawPoints() {
       ctx.strokeStyle = capturing.color;
       ctx.stroke();
     }
-    toonCircle(point.x, point.y, 20, owner ? owner.color : "#d9e2e0");
+    if (game.map.torch) drawHillStar(point);
+    else toonCircle(point.x, point.y, 20, owner ? owner.color : "#d9e2e0");
     toonText(point.id, point.x, point.y + 8, 22, "#ffffff", 900);
   }
 }
@@ -8152,6 +8211,8 @@ function nightLights(camera) {
       if (obstacle.kind === "xmasTree") add(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, 420 + treeLit() * 380, 1);
     }
   }
+  // Огонь для звёзд в пути («Звёзды на холмах»)
+  if (game.map.torch) for (const flag of game.flags) add(flag.carrier ? flag.carrier.x : flag.x, flag.carrier ? flag.carrier.y : flag.y, 260, 0.9);
   // Огонь (горящий дом, UPDATE.md, U2) светит в темноте
   for (const fire of game.fires) add(fire.x, fire.y, fire.r * 4, 0.9);
   // Изба с затопленной печью (N1) — свет шире, чем у дома; сигнальная ракета (N2) — на всё поле

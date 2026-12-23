@@ -10,7 +10,7 @@ import { HULLS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
 import { applyLoadout, createActor } from "./match.js";
-import { MODULE_REWARDS, enterSceneGuest, moduleLocked, placeResult, saveStars } from "./campaign.js";
+import { MODULE_REWARDS, enterSceneGuest, isFullOpen, moduleLocked, placeResult, saveFullFight, saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";

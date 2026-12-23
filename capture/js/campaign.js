@@ -34,6 +34,7 @@ import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
 import { TEXT } from "./texts.js";
 import { barkhanObjective, reachObjective, trainObjective, updateWastes } from "./wastes.js";
+import { TRUCK_FRAMES, convoyGoal, operationGoal, pumpGoal, relayGoal, roundsGoal, stationsGoal, torchGoal } from "./frames.js";
 import { makePatrol, makeRoutePatrol, patrolGoal } from "./patrol.js";
 import { markBreakables } from "./breakables.js";
 import { clearPistonSlams, resetPistons, updatePistons } from "./pistons.js";
@@ -545,6 +546,18 @@ const WASTES_API = {
   complete: (reason) => completeMission(reason),
   fail: (reason) => failMission(reason),
   scaled: (health) => scaledHealth(health)
+};
+
+// Каркасы миссий (js/frames.js)
+const FRAMES_API = {
+  complete: (reason) => completeMission(reason),
+  scaled: (health) => scaledHealth(health),
+  createStructure: (...args) => createStructure(...args),
+  createTruck: (spec, id) => createTruck(spec, id),
+  updateRepair: (truck, dt) => updateRepair(truck, dt, game.mission),
+  fellBlocks: (x, y, radius) => fellBlocks(x, y, radius),
+  surfaceAt: (x, y) => surfaceAt(x, y),
+  returnFlag: (flag, message) => returnFlagHome(flag, message)
 };
 
 const SIDE_API = {
@@ -2782,36 +2795,38 @@ const OBJECTIVES = {
 
   // Довести грузовик до конца дороги.
   escort(spec, mission) {
-    const truck = createActor({
-      id: "truck", name: spec.truck.label, isBot: false, team: 0, paletteIndex: 0,
-      hullId: "heavy", weaponId: "smoke", difficulty: "normal", botIndex: 0
-    });
-    Object.assign(truck, {
-      kind: "truck", immovable: true, noRegen: true, radius: 26, scale: 1.3, damageScale: 0.35,
-      maxHealth: spec.truck.health, health: spec.truck.health, renderHealth: spec.truck.health,
-      baseSpeed: spec.truck.speed, routeIndex: 1, waiting: true
-    });
+    const truck = createTruck(spec.truck, "truck");
     truck.controller = (actor, dt) => updateTruck(actor, dt, spec, mission);
     if (spec.truck.jammer) Object.assign(truck, { jammer: spec.truck.jammer, jamCharge: 0 });
-    game.actors.push(truck);
     placeAt(truck, spec.route[0].x, spec.route[0].y);
     const end = spec.route[spec.route.length - 1];
-    game.zones = [{ x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: spec.endLabel || TEXT.campaign["escort.escort[0].label"] }];
+    const finish = { x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: spec.endLabel || TEXT.campaign["escort.escort[0].label"] };
+    // Свой порядок движения миссии: перебежки, лёд, ворота с пультами, мешки (js/frames.js, TRUCK_FRAMES)
+    const frame = spec.frame ? TRUCK_FRAMES[spec.frame](truck, spec, mission, FRAMES_API) : null;
+    truck.frame = frame;
+    const zones = () => [finish, ...(frame && frame.zones ? frame.zones() : [])];
+    game.zones = zones();
     mission.objectiveActor = truck;
     return {
       update(dt) {
         if (truck.jammer) updateJammer(truck, dt, mission);
         if (mission.repair) updateRepair(truck, dt, mission);
+        if (!frame || mission.ending) return;
+        if (frame.update) frame.update(dt);
+        mission.baseZones = zones();
       },
+      ...(frame && frame.items ? { items: frame.items } : {}),
       chips() {
+        const own = frame && (truck.waiting ? frame.wait && frame.wait(truck.waiting) : frame.moving && frame.moving());
         const progress = Math.round((truck.routeIndex - 1) / (spec.route.length - 1) * 100);
         return [
           { text: spec.truck.label + " " + Math.ceil(truck.health) + "/" + Math.ceil(truck.maxHealth), color: PALETTE[0].color },
-          { text: truck.waiting === "hold" ? mission.truckHold.chip : truck.waiting === "escort" ? TEXT.campaign["chips.chips[1].text"] : truck.waiting === "danger" ? TEXT.campaign["chips.chips[1].text#2"] : truck.waiting === "press" ? TEXT.campaign["chips.chips[1].text#3"] : truck.waiting === "blocked" ? TEXT.campaign["chips.blocked"] : TEXT.campaign["chips.chips[1].text#4"](progress), color: "#fff6c8" }
+          { text: own && truck.waiting !== "hold" ? own : truck.waiting === "hold" ? mission.truckHold.chip : truck.waiting === "escort" ? TEXT.campaign["chips.chips[1].text"] : truck.waiting === "danger" ? TEXT.campaign["chips.chips[1].text#2"] : truck.waiting === "press" ? TEXT.campaign["chips.chips[1].text#3"] : truck.waiting === "blocked" ? TEXT.campaign["chips.blocked"] : TEXT.campaign["chips.chips[1].text#4"](progress), color: "#fff6c8" },
+          ...(frame && frame.chips ? frame.chips() : [])
         ];
       },
       markers() {
-        const list = [{ x: end.x, y: end.y, color: "#fff6c8", label: "★" }];
+        const list = [{ x: end.x, y: end.y, color: "#fff6c8", label: "★" }, ...(frame && frame.markers ? frame.markers() : [])];
         if (truck.alive) list.push({ x: truck.x, y: truck.y, color: PALETTE[0].flag, label: "⛟" });
         return list;
       }
@@ -3220,6 +3235,14 @@ const OBJECTIVES = {
   reach: (spec, mission) => reachObjective(spec, mission, WASTES_API),
   train: (spec, mission) => trainObjective(spec, mission, WASTES_API),
   barkhan: (spec, mission) => barkhanObjective(spec, mission, WASTES_API),
+  // Каркасы основной кампании (js/frames.js): операция по шагам, колонна, насос, щитовые, насосные, раунды, огонь
+  operation: (spec, mission) => operationGoal(spec, mission, FRAMES_API),
+  convoy: (spec, mission) => convoyGoal(spec, mission, FRAMES_API),
+  pump: (spec, mission) => pumpGoal(spec, mission, FRAMES_API),
+  relay: (spec, mission) => relayGoal(spec, mission, FRAMES_API),
+  stations: (spec, mission) => stationsGoal(spec, mission, FRAMES_API),
+  rounds: (spec, mission) => roundsGoal(spec, mission, FRAMES_API),
+  torch: (spec, mission) => torchGoal(spec, mission, FRAMES_API),
 
   // Охота на командира: сбить его, пока он не удрал из последнего укрытия.
   hunt(spec, mission) {
@@ -3445,7 +3468,22 @@ function fellBlocks(x, y, radius) {
     x + radius > obstacle.x && x - radius < obstacle.x + obstacle.w && y + radius > obstacle.y && y - radius < obstacle.y + obstacle.h);
 }
 
-// Грузовик едет по точкам маршрута, только когда рядом кто-то из отряда.
+// Грузовик под охраной: стоит на поле, сам не стреляет и не чинится; ведут его updateTruck или задание (js/frames.js)
+function createTruck(spec, id) {
+  const truck = createActor({
+    id, name: spec.label, isBot: false, team: 0, paletteIndex: 0,
+    hullId: "heavy", weaponId: "smoke", difficulty: "normal", botIndex: 0
+  });
+  Object.assign(truck, {
+    kind: "truck", immovable: true, noRegen: true, radius: 26, scale: 1.3, damageScale: 0.35,
+    maxHealth: spec.health, health: spec.health, renderHealth: spec.health,
+    baseSpeed: spec.speed, routeIndex: 1, waiting: true
+  });
+  game.actors.push(truck);
+  return truck;
+}
+
+// Грузовик едет по точкам маршрута, только когда рядом кто-то из отряда (или как велит его порядок движения truck.frame).
 function updateTruck(truck, dt, spec, mission) {
   if (!truck.alive || truck.routeIndex >= spec.route.length) return;
   const escorted = game.actors.some((actor) => actor.alive && actor.team === 0 && actor.kind === "tank" &&
@@ -3453,7 +3491,7 @@ function updateTruck(truck, dt, spec, mission) {
   const danger = game.actors.some((actor) => actor.alive && actor.team === 1 &&
     Math.hypot(actor.x - truck.x, actor.y - truck.y) < 280);
   const previous = truck.waiting;
-  truck.waiting = !escorted ? "escort" : danger ? "danger" : false;
+  truck.waiting = truck.frame ? truck.frame.order(escorted, danger) : !escorted ? "escort" : danger ? "danger" : false;
   // Сани пропускают оленей (C2, fx.hold) — стоят, даже если все рядом
   if (mission.truckHold && mission.time < mission.truckHold.until) truck.waiting = "hold";
   // Лёд на речке (C3): сани выехали на лёд — скользят до другого берега быстрее и не останавливаются; лёд
@@ -3476,14 +3514,15 @@ function updateTruck(truck, dt, spec, mission) {
   if (game.map.streams && !mission.events.has("ford") && streamAt(truck.x, truck.y)) mission.events.add("ford");
   if (truck.waiting && truck.waiting !== previous && game.player.alive && mission.time - (truck.noticeAt || -99) > 6) {
     truck.noticeAt = mission.time;
-    announce(truck.waiting === "escort" ? TEXT.campaign["updateTruck.1"](spec.truck.label) : TEXT.campaign["updateTruck.2"](spec.truck.label));
+    const own = truck.frame && truck.frame.wait && truck.frame.wait(truck.waiting);
+    announce(own ? spec.truck.label + ": " + own : truck.waiting === "escort" ? TEXT.campaign["updateTruck.1"](spec.truck.label) : TEXT.campaign["updateTruck.2"](spec.truck.label));
   }
   if (truck.waiting) return;
   const target = spec.route[truck.routeIndex];
   const dx = target.x - truck.x;
   const dy = target.y - truck.y;
   const distance = Math.hypot(dx, dy);
-  const step = truck.baseSpeed * (onIce ? ICE_SLIDE : 1) * dt;
+  const step = truck.baseSpeed * (onIce ? ICE_SLIDE : 1) * (truck.pace || 1) * dt;
   // Завод: под пресс, который сейчас ударит, не въезжает — ждёт
   if (pressBlocks(truck.x + dx / (distance || 1) * (truck.radius + 30), truck.y + dy / (distance || 1) * (truck.radius + 30), truck.radius)) {
     truck.waiting = "press";

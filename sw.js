@@ -115,6 +115,7 @@ const PRECACHE = [
   '/capture/icons/icon-maskable-512.png',
   '/capture/icons/apple-touch-icon.png',
   '/capture/js/wastes.js',
+  '/capture/js/frames.js',
   '/capture/js/render-wastes.js',
 
   // Supermarket Paradise
