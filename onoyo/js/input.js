@@ -27,7 +27,7 @@ export function touchLayout(W, H, { story = false, swap = false, rice = story } 
 export function createInput(canvas) {
   const keys = new Set(), once = new Set(), ui = new Set(), boards = [0, 1].map(() => ({ once: new Set(), lx: 0, ly: 0, run: false, block: false }));
   // capture — ждём новую клавишу для действия: следующее нажатие уйдёт туда; tilt — правый стик вверх и вниз: листает длинные списки
-  const inp = { keys, boards, capture: null, tilt: 0, swipe: 0, swipes: false, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, pads: new Map(), brands: {}, split: false, near: false, glide: false, rice: false, story: false, mate: false, auto: false };   // auto — автобег: бежим всегда, а клавиша бега замедляет до шага; swipes — открыт длинный список: палец его прокручивает, swipe — на сколько точек; glide — ведём сачок: палец в любом месте — стик, короткое касание — «поднять»; near — рядом есть с чем поговорить: «удар» на телефоне делает это
+  const inp = { keys, boards, capture: null, tilt: 0, swipe: 0, swipes: false, pad: false, lx: 0, ly: 0, run: false, block: false, onFirst: null, playing: false, touch: matchMedia('(pointer: coarse)').matches, stick: null, held: new Set(), tap: null, finger: null, pads: new Map(), brands: {}, split: false, near: false, glide: false, rice: false, story: false, mate: false, auto: false };   // auto — автобег: бежим всегда, а клавиша бега замедляет до шага; swipes — открыт длинный список: палец его прокручивает, swipe — на сколько точек; glide — ведём сачок: палец в любом месте — стик, короткое касание — «поднять»; near — рядом есть с чем поговорить: «удар» на телефоне делает это
   const fingers = new Map(); let hold = 0;
   let prev = [];
   const wake = () => { if (inp.onFirst) inp.onFirst(); };
@@ -43,7 +43,7 @@ export function createInput(canvas) {
   addEventListener('keyup', (e) => { keys.delete(e.code); shifts(e); });
   /** Держали оба SHIFT, а Windows сказала только про один: когда не зажат никакой, отпускаем оба. */
   function shifts(e) { if (e.shiftKey === false && !/^Shift/.test(e.code)) { keys.delete('ShiftLeft'); keys.delete('ShiftRight'); } }
-  addEventListener('blur', () => { fingers.clear(); inp.held.clear(); inp.stick = null; keys.clear(); });
+  addEventListener('blur', () => { fingers.clear(); inp.finger = null; inp.held.clear(); inp.stick = null; keys.clear(); });
   /** Зажато ровно то, на чём лежат пальцы. */
   const hands = () => { inp.held.clear(); for (const f of fingers.values()) if (f.role === 'button') inp.held.add(f.id); };
   // Касания: слева — стик на одном месте, справа — кнопки
@@ -55,7 +55,7 @@ export function createInput(canvas) {
   };
   const endTouch = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
-    fingers.delete(e.pointerId);
+    fingers.delete(e.pointerId); inp.finger = null;
     if (f.role === 'stick') { inp.stick = null; if (f.tap && e.type === 'pointerup' && Math.hypot(e.clientX - f.tap[0], e.clientY - f.tap[1]) < 14 && performance.now() - f.tap[2] < 320) f.role = 'tap'; }
     if (f.role === 'button') hands();
     if (f.role === 'tap' && e.type === 'pointerup') { inp.tap = { x: e.clientX, y: e.clientY }; ui.add('Click'); }
@@ -63,7 +63,7 @@ export function createInput(canvas) {
   };
   const startTouch = (e) => {
     e.preventDefault(); inp.touch = true; inp.pad = false;
-    const x = e.clientX, y = e.clientY, f = { role: 'tap', x, y }; fingers.set(e.pointerId, f);
+    const x = e.clientX, y = e.clientY, f = { role: 'tap', x, y }; fingers.set(e.pointerId, f); inp.finger = { x, y };   // finger — где сейчас палец: кнопка под ним светится
     if (inp.glide && !inp.stick) { f.role = 'stick'; f.tap = [x, y, performance.now()]; inp.stick = { x, y, dx: 0, dy: 0, drift: true }; return; }
     if (!inp.playing) return;
     const L = touchLayout(canvas.clientWidth, canvas.clientHeight, { story: inp.story, swap: inp.mate, rice: inp.rice });
@@ -76,7 +76,7 @@ export function createInput(canvas) {
     else f.role = 'none';
   };
   const moveTouch = (e) => {
-    const f = fingers.get(e.pointerId); if (!f) return;
+    const f = fingers.get(e.pointerId); if (!f) return; inp.finger = { x: e.clientX, y: e.clientY };
     if ((f.role === 'tap' && inp.swipes && Math.abs(e.clientY - f.y) > 10) || f.role === 'swipe') { f.role = 'swipe'; inp.swipe += e.clientY - f.y; f.y = e.clientY; }   // повели — это прокрутка, а не нажатие
     if (f.role === 'stick' && inp.stick) lean(inp.stick, e.clientX, e.clientY);
   };
