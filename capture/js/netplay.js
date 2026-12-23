@@ -36,6 +36,7 @@ import { cleanCouchName, humanCap, couch, localControls } from "./couch.js";
 import { TEXT } from "./texts.js";
 import { applyBreakables, breakableSnapshot } from "./breakables.js";
 import { setPillarWalls } from "./anvil.js";
+import { syncBossWalls } from "./boss-common.js";
 import { ORDER_KINDS, cycleRecipient, issueOrder } from "./orders.js";
 import { STRIKE_ORDER, callStrike, strikeLeft } from "./support.js";
 
@@ -403,6 +404,8 @@ function buildCold() {
     ...breakableSnapshot(),
     boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0, boss.bossState.phase || 0] : null,
     storm: round2(game.storm || 0),
+    // Боссы сценами (js/boss-common.js): данные сцены как есть; времена в них — по часам хоста
+    bf: game.bossFx,
     dawn: round2(game.dawn || 0),
     scroll: game.scrollX == null ? null : round(game.scrollX),
     // Финал «Завода»: стена с измельчителем, провал пола, разделённый экран
@@ -919,6 +922,8 @@ function applyCold(cold) {
   applyHelpDroneList(cold.drones, guest.byId);
   for (const id of cold.gates || []) removeGate(id);
   game.storm = cold.storm || 0;
+  game.bossFx = cold.bf || null;
+  syncBossWalls();
   // Кто в подземелье: рисуем только свой слой (js/layers.js)
   const underground = new Set(cold.ug || []);
   for (const actor of game.actors) actor.layer = underground.has(actor.netId) ? 1 : 0;

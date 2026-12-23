@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v22';
+const VERSION = 'minoyo-v23';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -76,6 +76,11 @@ const PRECACHE = [
   '/capture/js/depot.js',
   '/capture/js/render-depot.js',
   '/capture/js/boiler.js',
+  '/capture/js/boss-common.js',
+  '/capture/js/boss-forest.js',
+  '/capture/js/boss-scenes.js',
+  '/capture/js/render-boss-forest.js',
+  '/capture/js/toon.js',
   '/capture/js/render-boiler.js',
   '/capture/js/render-forest.js',
   '/capture/js/terrain.js',

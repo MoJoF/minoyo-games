@@ -18,6 +18,7 @@ export const game = {
   mines: [], // мины-модули на земле
   gadgets: [], // устройства модулей: дым, турель, приманка, гарпун (js/modules.js)
   storm: 0, // песчаная буря 0…1 (кампания, мир «Пустыня»)
+  bossFx: null, // боссы сценами (js/boss-common.js): простые данные сцены — у гостя из снимка bf
   dawn: 0, // рассвет 0…1: ночная тьма тает («Зимовье», mission.dawn)
   scrollX: null, // бегущий экран («Конвейер», DLC «Сбой»): левее этой линии — завеса сбоя
   scrollY: null, // погоня сверху вниз (туннель финала «Завода»): выше этой линии — стена с измельчителем
@@ -140,6 +141,7 @@ export function resetGameState() {
     gadgets: [],
     unseated: [],
     storm: 0,
+    bossFx: null,
     dawn: 0,
     scrollX: null,
     scrollY: null,

@@ -339,6 +339,9 @@ function fireProjectile(actor) {
   if (!weapon.lob && isShotBlocked(x, y, 1)) {
     afterShot(actor);
     sparks(x, y, "#ffe3a0", 3);
+    // Стрелял в упор — ствол уже внутри: снаряд попадает в то, во что уткнулся (ящик, чужая постройка)
+    const target = weapon.snow ? null : getObstacleCollision(x, y, 1, true);
+    if (target) damageCover(target, weapon.coverDamage * (weapon.pellets || 1) * damageMultiplier(actor), x, y, actor, actor.team);
     return;
   }
   const multiplier = damageMultiplier(actor);

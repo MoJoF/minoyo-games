@@ -39,6 +39,8 @@ import { makePatrol, makeRoutePatrol, patrolGoal } from "./patrol.js";
 import { markBreakables } from "./breakables.js";
 import { clearPistonSlams, resetPistons, updatePistons } from "./pistons.js";
 import { attachHook, reachableHook, resetHooks } from "./hooks.js";
+import { bossRetreat } from "./boss-common.js";
+import { lairGoal, rideGoal, setupRollLog } from "./boss-forest.js";
 import { grantStrike, resetStrike, strikeLeft, updateStrike } from "./support.js";
 
 const PROGRESS_KEY = "capture.campaign";
@@ -91,6 +93,8 @@ export const ENEMY_TYPES = {
   gunner: { name: TEXT.campaign["ENEMY_TYPES.gunner.name"], hull: "heavy", weapon: "shredder", module: "shield" },  // раскручивает стволы — выманивай и бей, пока не раскрутил
   rocketTurret: { name: TEXT.campaign["ENEMY_TYPES.rocketTurret.name"], hull: "heavy", weapon: "hornet", health: 6, turret: true, palette: 5 }, // резкий манёвр сбивает захват
   boss: { name: TEXT.campaign["ENEMY_TYPES.boss.name"], hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" },
+  // «Лесной Дредноут», сцена 2 (js/boss-forest.js): бревно катится по крышам состава навстречу — разбить или перепрыгнуть
+  rollLog: { name: TEXT.campaign["ENEMY_TYPES.rollLog.name"], hull: "heavy", weapon: "smoke", health: 2, radius: 24, palette: 5, rollLog: true },
   // Пустыня
   howitzer: { name: TEXT.campaign["ENEMY_TYPES.howitzer.name"], hull: "heavy", weapon: "mortar", health: 6, turret: true, palette: 5 }, // бьёт навесом через скалы
   fort: { name: TEXT.campaign["ENEMY_TYPES.fort.name"], hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true },
@@ -267,7 +271,7 @@ function emptyCarry() {
 // Награды доп. заданий, которые остаются до конца миссии из сцен (perks): запасной танк, быстрый ремонт, дроны.
 // Остальные (ослабить гарнизон, сорвать волну, союзник, разведка) действуют только в своей сцене.
 const CARRY_REWARDS = {
-  life: true, regen: true,
+  life: true, regen: true, strike: true,
   droneMedic: "medic", droneGunner: "gunner", droneScout: "scout", droneInterceptor: "interceptor", droneShield: "shield"
 };
 
@@ -306,7 +310,10 @@ function sceneCarry(mission) {
     deaths: mission.carry.deaths + humans.reduce((sum, actor) => sum + (actor.deaths || 0), 0),
     side: [...mission.carry.side, ...sideResults(mission)],
     relic: mergeRelic(mission.carry.relic, relicResult(mission)),
-    perks: scenePerks(mission)
+    perks: scenePerks(mission),
+    // Боссы сценами (js/boss-common.js): ослабленный приём босса и спасённые союзники — для следующих сцен
+    bossDisarm: mission.bossDisarm || null,
+    allies: [...(mission.carry.allies || []), ...mission.side.filter((quest) => quest.done && quest.spec.type === "rescue").map((quest) => quest.spec)]
   };
 }
 
@@ -437,7 +444,8 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
     objectiveActor: null,
     side: [],
     killsByType: { ...carry.killsByType },
-    baseZones: []
+    baseZones: [],
+    bossDisarm: carry.bossDisarm || null
   };
   game.mission = mission;
   game.modeDef = buildModeDef(def);
@@ -495,6 +503,8 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   mission.objective = OBJECTIVES[def.objective.type](def.objective, mission);
   mission.side = createSideQuests(mission, SIDE_API);
   applyPerks(mission, carry.perks || []);
+  // Спасённые в прошлых сценах едут и в эту (def.bringAllies)
+  if (def.bringAllies) (carry.allies || []).forEach((ally, index) => spawnSideAlly({ ...ally, x: def.start.x + 70 + index * 60, y: def.start.y + 50 }));
   mission.baseZones = game.zones.slice();
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   stageWaves(mission);
@@ -560,6 +570,19 @@ const FRAMES_API = {
   returnFlag: (flag, message) => returnFlagHome(flag, message)
 };
 
+// Боссы сценами (js/boss-common.js, boss-forest.js, boss-desert.js, boss-winter.js)
+const BOSS_API = {
+  complete: (reason) => completeMission(reason),
+  scaled: (health) => scaledHealth(health),
+  createStructure: (...args) => createStructure(...args),
+  spawn: (spec) => spawnEnemy(spec),
+  say: (entry) => say(entry),
+  plow: (actor, x, y, reach) => plowTrees(actor, x, y, reach),
+  disarmed: (attack) => bossDisarmed(attack),
+  alive: () => enemiesAlive(),
+  tunnels: (spec, mission) => (spec.tunnels ? tunnelsOf(spec, mission) : null)
+};
+
 const SIDE_API = {
   spawnEnemy: (spec) => spawnEnemy(spec),
   createStructure: (...args) => createStructure(...args),
@@ -592,8 +615,9 @@ function weakenGarrison(mission) {
 }
 
 // «bossDisarm»: у босса уровня (уже вышел или ещё выйдет) пропадает одна атака до конца миссии.
-// attack — какая (spec.disarm задания): ram — таран Дредноута, ring — кольцо «Наковальни», drones — вызов роя
-// «Метели», whistle — гудок и разгон «Бубенчика», slag — кольца шлака «Горна» (js/gorn.js). Вместо неё босс берёт
+// attack — какая (spec.disarm задания). У трёх первых боссов приём не пропадает, а слабеет (и в следующих сценах боя —
+// js/boss-*.js): ram — таран Дредноута медленнее и без мин, ring — в кольце «Наковальни» вдвое меньше снарядов,
+// drones — «Метель» зовёт вдвое меньше дронов. Пропадают: whistle — гудок и разгон «Бубенчика», slag — кольца шлака «Горна» (js/gorn.js). Вместо неё босс берёт
 // одну из оставшихся атак.
 function disarmBoss(mission, attack) {
   mission.bossDisarm = attack;
@@ -745,6 +769,7 @@ function spawnEnemy(spec) {
   if (type.gorn) setupGorn(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive });
   if (type.sboy) setupSboy(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive, ally: spawnSideAlly });
   if (type.drone) setupDrone(actor, spec);
+  if (type.rollLog) setupRollLog(actor);
   if (type.cactus) Object.assign(actor, { kind: type.cactus, immovable: true, noRegen: true, controller: standStill });
   if (type.queen) setupQueen(actor);
   if (type.words) actor.words = type.words;
@@ -770,7 +795,7 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco || type.boiler) {
+  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco || type.boiler || type.rollLog) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
@@ -3332,10 +3357,12 @@ const OBJECTIVES = {
 
   // Победить босса. tunnels — второй путь (UPDATE.md §29, «Наковальня»): снести опоры под фортом и выбраться,
   // пока ходы рушатся (js/anvil.js)
+  // Боссы сценами: бой до ухода босса; состав лесовозов (вид сбоку); овраг (js/boss-common.js, js/boss-forest.js)
+  bossRetreat: (spec, mission) => bossRetreat(spec, mission, BOSS_API),
+  ride: (spec, mission) => rideGoal(spec, mission, BOSS_API),
+  lair: (spec, mission) => lairGoal(spec, mission, BOSS_API),
   boss(spec, mission) {
-    const tunnels = spec.tunnels ? anvilTunnels(spec.tunnels, mission, {
-      structure: createStructure, health: scaledHealth, say, fail: failMission, place: placeAt
-    }) : null;
+    const tunnels = tunnelsOf(spec, mission);
     return {
       update() {
         if (tunnels) tunnels.update();
@@ -3363,6 +3390,13 @@ const OBJECTIVES = {
     };
   }
 };
+
+// Туннели под «Наковальней» (js/anvil.js)
+function tunnelsOf(spec, mission) {
+  return spec.tunnels ? anvilTunnels(spec.tunnels, mission, {
+    structure: createStructure, health: scaledHealth, say, fail: failMission, place: placeAt
+  }) : null;
+}
 
 function returnFlagHome(flag, message) {
   flag.state = "home";
@@ -3634,7 +3668,7 @@ function bossController(boss, dt) {
     return;
   }
   const target = bossTarget(boss);
-  const enraged = boss.health <= boss.maxHealth / 2;
+  const enraged = boss.health <= boss.maxHealth * (boss.rageAt ?? 0.5);
 
   for (const threshold of [0.66, 0.33]) {
     if (boss.health / boss.maxHealth <= threshold && !state.summoned.includes(threshold)) {
@@ -3679,14 +3713,14 @@ function bossController(boss, dt) {
           state.barrageWarned = true;
           announce(TEXT.campaign["bossController.2"]);
         }
-      } else if (state.cycle % 2 === 1 || bossDisarmed("ram")) {
-        // Без горючего (доп. задание) тарана нет — вместо него залп
+      } else if (state.cycle % 2 === 1) {
         state.mode = "volley";
         state.shots = enraged ? 4 : 3;
         state.shotTimer = 0.35;
       } else {
         state.mode = "aim";
-        state.timer = enraged ? 0.75 : 1.05;
+        // Цистерны взорваны (доп. задание): горючего мало — дольше готовится, едет медленнее и без мин
+        state.timer = (enraged ? 0.75 : 1.05) + (bossDisarmed("ram") ? 0.55 : 0);
         playSound("railCharge", boss);
       }
     }
@@ -3750,10 +3784,10 @@ function bossController(boss, dt) {
     const beforeY = boss.y;
     // Таран валит деревья на пути (L1): арена у логова понемногу редеет
     plowTrees(boss, state.chargeX, state.chargeY, 10);
-    moveBody(boss, state.chargeX, state.chargeY, (enraged ? 640 : 560) * dt);
+    moveBody(boss, state.chargeX, state.chargeY, (enraged ? 640 : 560) * (bossDisarmed("ram") ? 0.7 : 1) * dt);
     // След из мин за тараном: ехать за ним по пятам опасно
     state.mineTimer -= dt;
-    if (state.mineTimer <= 0) {
+    if (state.mineTimer <= 0 && !bossDisarmed("ram")) {
       state.mineTimer = enraged ? 0.3 : 0.42;
       bossMine(boss, enraged);
     }
@@ -3982,7 +4016,7 @@ function fortController(fort, dt) {
   controls.moveY = 0;
   if (!fort.alive) return;
   const state = fort.bossState;
-  const enraged = fort.health <= fort.maxHealth / 2;
+  const enraged = fort.health <= fort.maxHealth * (fort.rageAt ?? 0.5);
   fort.domed = state.generators.some((generator) => generator.alive);
   if (!fort.domed && !state.exposed) {
     state.exposed = true;
@@ -3990,7 +4024,8 @@ function fortController(fort, dt) {
     playSound("shieldBreak", fort);
     announce(state.phase === 1 ? TEXT.campaign["fortController.1"] : TEXT.campaign["fortController.2"]);
   }
-  if (enraged && state.phase === 1 && state.exposed) {
+  // Бой сценами (js/boss-desert.js): второго купола нет — вместо него открываются ворота
+  if (enraged && state.phase === 1 && state.exposed && !game.mission.def.scenes) {
     raiseDome(fort);
     playSound("shieldUp", fort);
     announce(TEXT.campaign["fortController.3"]);
@@ -4027,8 +4062,7 @@ function fortController(fort, dt) {
       state.mode = "barrage";
       state.shots = enraged ? 6 : 4;
       state.shotTimer = 0.2;
-    } else if (pick === 2 || bossDisarmed("ring")) {
-      // Цистерны форта взорваны (доп. задание) — кольцо заряжать нечем, вместо него залп
+    } else if (pick === 2) {
       state.mode = "salvo";
       state.shots = enraged ? 4 : 3;
       state.shotTimer = 0.3;
@@ -4088,7 +4122,8 @@ function fortController(fort, dt) {
     if (state.shotTimer <= 0) {
       state.shotTimer = 0.5;
       state.shots -= 1;
-      const count = enraged ? 18 : 14;
+      // Цистерны форта взорваны (доп. задание) — снарядов в кольце вдвое меньше
+      const count = (enraged ? 18 : 14) / (bossDisarmed("ring") ? 2 : 1);
       const offset = state.shots * Math.PI / count;
       for (let index = 0; index < count; index += 1) {
         spawnBullet(fort, offset + index * Math.PI * 2 / count, { speed: 260, damage: 1, range: 1000, radius: 9, coverDamage: 1, knockback: 10 });
@@ -4211,7 +4246,7 @@ function queenController(queen, dt) {
   if (!queen.alive) return;
   const state = queen.bossState;
   const mission = game.mission;
-  const enraged = queen.health <= queen.maxHealth / 2;
+  const enraged = queen.health <= queen.maxHealth * (queen.rageAt ?? 0.5);
   const escorts = game.actors.filter((actor) => actor.alive && actor.kind === "drone" && actor.droneState.escort > 0 &&
     Math.hypot(actor.x - queen.x, actor.y - queen.y) < queen.radius + 110).length;
   const swarmed = escorts >= 3;
@@ -4256,8 +4291,7 @@ function queenController(queen, dt) {
     if (state.timer > 0) return;
     state.cycle += 1;
     const pick = state.cycle % 3;
-    // Цистерны станции взорваны (доп. задание) — рою нечем заправиться, новых дронов «Метель» не зовёт
-    if (pick === 1 && !bossDisarmed("drones") && dronesAlive() < (enraged ? 10 : 7)) {
+    if (pick === 1 && dronesAlive() < (enraged ? 10 : 7)) {
       state.mode = "call";
       state.timer = 1.2;
       playSound("railCharge", queen);
@@ -4272,7 +4306,8 @@ function queenController(queen, dt) {
     }
   } else if (state.mode === "call") {
     if (state.timer <= 0) {
-      const count = enraged ? 5 : 4;
+      // Цистерны станции взорваны (доп. задание) — рою нечем заправиться: дронов вдвое меньше
+      const count = Math.ceil((enraged ? 5 : 4) / (bossDisarmed("drones") ? 2 : 1));
       for (let index = 0; index < count; index += 1) {
         const angle = index * Math.PI * 2 / count;
         spawnEnemy({ type: "drone", x: queen.x + Math.cos(angle) * 70, y: queen.y + Math.sin(angle) * 70, escort: 5 + index * 1.2, queen });

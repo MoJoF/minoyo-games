@@ -26,6 +26,7 @@
 import { DIALOGS } from "./dialogs.js";
 import { TEXT } from "./texts.js";
 import { buildUnder } from "./under.js";
+import { forestScenes } from "./boss-scenes.js";
 
 export const CAST = {
   iskra: TEXT.cast.iskra, // героиня — водитель последнего исправного танка (это игрок); говорит в сценах (js/dialogs.js)
@@ -6183,6 +6184,13 @@ for (const world of WORLDS) {
   forest.objective.whistle.silence = 20;
   bubenets.side = Object.values(XMAS_SIDE).flat();
   bubenets.relic = plaza.relic;
+}
+
+// Боссы сценами (js/boss-scenes.js): первая сцена — бой миссии как есть, дальше — свои карты и правила.
+// После циклов выше: доп. задания и находка миссии уже на месте
+{
+  const tools = { forestMap, desertMap, winterMap, factoryMap, themes: { forest: FOREST_THEME, desert: DESERT_THEME, winter: WINTER_THEME, factory: FACTORY_THEME }, e, more, p, CAST };
+  forestScenes(dreadnought, tools);
 }
 
 // Туннель под заводом (финал «Завода», сцена 2): узкий проход сверху вниз между полосами лавы, ряды стен
