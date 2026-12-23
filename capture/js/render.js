@@ -13,7 +13,9 @@ import {
   drawHermetic, drawPresses, drawSlagBlob, drawWorkshop, floorFall, paintConcrete
 } from "./render-factory.js";
 import { PAD_RADIUS } from "./teleports.js";
-import { AVALANCHE_SETTLE, HILL_TOP, OASIS_EDGE, fordAt, stormHere, streamAt, surfaceAt } from "./terrain.js";
+import { tierOf, underDeck, upperOf } from "./heights.js";
+import { drawBridgeDeck, paintHeights, paintMinimapHeights } from "./render-heights.js";
+import { AVALANCHE_SETTLE, OASIS_EDGE, fordAt, stormHere, streamAt, surfaceAt } from "./terrain.js";
 import { drawGlitchTiles, drawSboyCore } from "./render-sim.js";
 import { drawCeilingSand, drawFortPit, drawPillar, drawPillarStumps, drawRockfallAir, drawRockfallGround, drawShaftRubble, fortSink } from "./render-anvil.js";
 import { drawGbWorld, GB_SHADES } from "./render-gb.js";
@@ -678,7 +680,6 @@ function buildGround() {
     g.ellipse(x, y, 3 + random() * 5, 2 + random() * 3, random() * Math.PI, 0, Math.PI * 2);
     g.fill();
   }
-  drawHills(g, map);
   paintCaves(g, map);
   drawIce(g, map);
   drawDrifts(g, map);
@@ -688,6 +689,7 @@ function buildGround() {
   drawStreams(g, map);
   drawFords(g, map);
   drawBridges(g, map);
+  paintHeights(g, map);
   drawDecor(g, map);
   drawLampPosts(g, map);
   drawCliffs(g, map);
@@ -706,8 +708,6 @@ function buildGround() {
   return groundCache;
 }
 
-// Холмы (свободный бой, js/arenas.js): свет слева сверху — освещённый склон светлее, теневой темнее;
-// горизонтали как на карте; ровная вершина светлее. Сам подъём и спуск — в js/terrain.js.
 // --- Подземелье (js/layers.js): тёмная скала, в ней ходы и залы. Кэш — в половинном разрешении (там темно) ---
 let underCache = null;
 let underKey = "";
@@ -881,35 +881,6 @@ function paintCaves(g, map) {
     g.strokeText("⬇", x, y - r * 1.02);
     g.fillText("⬇", x, y - r * 1.02);
   });
-}
-
-function drawHills(g, map) {
-  const winter = map.theme.style === "winter";
-  for (const hill of map.hills || []) {
-    const { x, y, r } = hill;
-    const shade = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
-    shade.addColorStop(0, winter ? "rgba(255,255,255,.35)" : "rgba(255,255,220,.22)");
-    shade.addColorStop(HILL_TOP, winter ? "rgba(255,255,255,.12)" : "rgba(255,255,220,.05)");
-    shade.addColorStop(0.8, winter ? "rgba(60,90,140,.1)" : "rgba(0,0,0,.1)");
-    shade.addColorStop(1, winter ? "rgba(60,90,140,.2)" : "rgba(0,0,0,.27)");
-    g.fillStyle = shade;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-    // Горизонтали: тёмная линия и светлая кромка над ней
-    for (const k of [1, 0.81, 0.62, HILL_TOP]) {
-      g.lineWidth = k === HILL_TOP ? 4 : 2.5;
-      g.strokeStyle = winter ? "rgba(70,100,150,.22)" : "rgba(20,40,15,.22)";
-      g.beginPath();
-      g.arc(x, y, r * k, 0, Math.PI * 2);
-      g.stroke();
-      g.strokeStyle = winter ? "rgba(255,255,255,.5)" : "rgba(230,245,190,.16)";
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.arc(x - 1.5, y - 2, r * k - 2, Math.PI * 0.9, Math.PI * 1.9);
-      g.stroke();
-    }
-  }
 }
 
 // --- Дороги и реки ---
@@ -4293,7 +4264,7 @@ function drawLockLaser(actor) {
   const target = laserTarget(actor, lock.range);
   const length = target
     ? Math.max(0, (target.x - originX) * actor.aimX + (target.y - originY) * actor.aimY)
-    : castRay(originX, originY, actor.aimX, actor.aimY, lock.range).distance;
+    : castRay(originX, originY, actor.aimX, actor.aimY, lock.range, tierOf(actor)).distance;
   ctx.save();
   ctx.lineCap = "round";
   ctx.beginPath();
@@ -4349,7 +4320,7 @@ function drawLaserSight(actor) {
   const tip = actor.radius + 14 * actor.scale;
   const originX = actor.x + actor.aimX * tip;
   const originY = actor.y + actor.aimY * tip;
-  const ray = castRay(originX, originY, actor.aimX, actor.aimY, weapon.range);
+  const ray = castRay(originX, originY, actor.aimX, actor.aimY, weapon.range, tierOf(actor));
   ctx.save();
   ctx.globalAlpha = 0.25 + progress * 0.55;
   ctx.strokeStyle = actor.palette.light;
@@ -5065,8 +5036,9 @@ function hiddenFromMe(actor) {
 }
 
 // Мины на земле: свои видно чётко, чужие — бледнее, но заметно (опасное видно заранее).
-function drawMines() {
-  for (const mine of game.mines) {
+function drawMines(skip = null, only = null) {
+  for (const mine of only || game.mines) {
+    if (skip && skip.has(mine)) continue;
     const mine0 = game.player && mine.team !== game.player.team;
     const armed = mine.arm <= 0;
     ctx.save();
@@ -7221,6 +7193,7 @@ function minimapBase(map, width, height) {
     g.fillStyle = "#c9a26a";
     for (const bridge of map.bridges) g.fillRect((bridge.x - 50) * scale, (bridge.y - 50) * scale, Math.max(3, 100 * scale), Math.max(3, 100 * scale));
   }
+  paintMinimapHeights(g, map, scale);
   for (const obstacle of game.obstacles) {
     if (obstacle.kind === "water") continue;
     g.fillStyle = obstacle.kind === "void" ? "#02040a" : obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
@@ -7475,8 +7448,9 @@ function drawRocket(bullet) {
   if (Math.random() < 0.5) game.effects.push({ type: "spark", x: bullet.x, y: bullet.y, vx: 0, vy: 0, life: 0.4, maxLife: 0.4, color: "rgba(200,200,200,.6)", size: 4 });
 }
 
-function drawBullets() {
-  for (const bullet of game.bullets) {
+function drawBullets(skip = null, only = null) {
+  for (const bullet of only || game.bullets) {
+    if (skip && skip.has(bullet)) continue;
     if (!onView(bullet.x, bullet.y, 120)) continue;
     if (bullet.kind === "shell") {
       drawShell(bullet);
@@ -8932,6 +8906,28 @@ function onView(x, y, reach) {
 }
 const actorOnView = (actor) => onView(actor.x, actor.y, Math.max(160, (actor.radius || 0) * 3, actor.width || 0, actor.height || 0));
 
+// Мосты верхнего яруса (js/heights.js): сначала всё, что под ними, потом настилы. Возвращает, что уже нарисовано
+function drawUnderBridges(hideUnits) {
+  const below = new Set();
+  const mines = game.mines.filter((mine) => underDeck(mine, 10));
+  const bullets = hideUnits ? [] : game.bullets.filter((bullet) => !bullet.lob && !bullet.high && underDeck(bullet));
+  const actors = hideUnits ? [] : game.actors.filter((actor) => actor.kind !== "drone" && underDeck(actor, (actor.radius || 20) + 12) && actorOnView(actor));
+  for (const item of [...mines, ...bullets, ...actors]) below.add(item);
+  drawMines(null, mines);
+  drawBullets(null, bullets);
+  for (const actor of actors) drawActor(actor);
+  const hidden = viewers().some((actor) => actor.alive && underDeck(actor, actor.radius));
+  for (const bridge of game.map.upper.bridges) {
+    const x = (bridge.a.x + bridge.b.x) / 2;
+    const y = (bridge.a.y + bridge.b.y) / 2;
+    const reach = Math.hypot(bridge.b.x - bridge.a.x, bridge.b.y - bridge.a.y) / 2 + 80;
+    if (!onView(x, y, reach)) continue;
+    const mine = hidden && viewers().some((actor) => actor.alive && underDeck(actor, actor.radius) && Math.hypot(actor.x - x, actor.y - y) < reach);
+    drawBridgeDeck(ctx, game.map, bridge, mine);
+  }
+  return below;
+}
+
 function drawWorld(camera, shakeX, shakeY) {
   view = { left: camera.x, top: camera.y, right: camera.x + camera.width, bottom: camera.y + camera.height };
   const under = game.activeLayer === UNDER;
@@ -9031,14 +9027,15 @@ function drawWorld(camera, shakeX, shakeY) {
     if (flag.state !== "carried" && !under) drawFlagShape(flag.x, flag.y, game.teams[flag.team].palette, 1.5, flag.team);
   }
   const hideUnits = perfOff("units"); // танки, лучи и снаряды выключены флажком счётчика кадров (?debug=perf)
+  const decked = game.map.upper && !under ? drawUnderBridges(hideUnits) : null;
   if (!hideUnits) drawBeams();
   for (const actor of game.actors) {
     if (actor.alive) drawLaserSight(actor);
   }
   for (const actor of viewers()) drawMortarRange(actor);
-  drawMines();
+  drawMines(decked);
   drawGadgets();
-  if (!hideUnits) drawBullets();
+  if (!hideUnits) drawBullets(decked);
   if (!under) {
     drawGuardian();
     drawDiamond();
@@ -9048,7 +9045,7 @@ function drawWorld(camera, shakeX, shakeY) {
   // Дроны и «Метель» летают — их рисуем поверх крон
   const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
   drawCouchRings();
-  if (!hideUnits) for (const actor of game.actors) if (!flying(actor) && actorOnView(actor)) drawActor(actor);
+  if (!hideUnits) for (const actor of game.actors) if (!flying(actor) && !(decked && decked.has(actor)) && actorOnView(actor)) drawActor(actor);
   if (perf.on) perfCount("actorsShown", game.actors.filter(actorOnView).length);
   drawDecoys();
   // Плиты прессов опускаются на танки — поверх них

@@ -4,6 +4,7 @@
 //   (состав, флаги, точки, бонусы, счёт, строка миссии) и события (эффекты, звуки, сообщения).
 // Гость: строит ту же карту у себя, но ничего не считает. Чужие танки плавно ведёт между снимками,
 //   свой танк двигает сразу по своему пульту (предсказание) и понемногу подтягивает к позиции у хоста.
+import { onBridge, settleTier, underDeck } from "./heights.js";
 import { inLayer, layerOf } from "./layers.js";
 import { HULLS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
@@ -341,7 +342,7 @@ function encodeHot() {
     view.setUint8(at, clamp(round(bullet.radius * 10), 0, 255)); at += 1;
     view.setUint8(at, (Math.max(0, PALETTE.indexOf(bullet.palette)) & 127) | (bullet.boosted ? 128 : 0)); at += 1;
     const kind = Math.max(0, BULLET_KINDS.indexOf(bullet.kind || ""));
-    view.setUint8(at, kind | (bullet.bounced ? 8 : 0) | (bullet.seekTarget ? 16 : 0) | (bullet.layer ? 64 : 0)); at += 1; // 64 — под землёй (js/layers.js)
+    view.setUint8(at, kind | (bullet.bounced ? 8 : 0) | (bullet.seekTarget ? 16 : 0) | (bullet.high ? 32 : 0) | (bullet.layer ? 64 : 0)); at += 1; // 32 — верхний ярус (js/heights.js), 64 — под землёй (js/layers.js)
     if (bullet.lob) {
       view.setUint16(at, clamp(round(bullet.targetX * POS_SCALE), 0, 65535)); at += 2;
       view.setUint16(at, clamp(round(bullet.targetY * POS_SCALE), 0, 65535)); at += 2;
@@ -385,6 +386,11 @@ function buildCold() {
     intel: game.mission && game.mission.intel ? 1 : 0,
     // Кто сейчас в подземелье (js/layers.js): netId
     ug: game.actors.filter((actor) => actor.layer === 1).map((actor) => actor.netId),
+    // Кто на мосту и кто под ним (js/heights.js): остальное гость видит по месту
+    ...(game.map.upper ? {
+      br: game.actors.filter((actor) => actor.alive && !actor.layer && onBridge(actor)).map((actor) => actor.netId),
+      bu: game.actors.filter((actor) => actor.alive && !actor.layer && underDeck(actor)).map((actor) => actor.netId)
+    } : {}),
     // Невидимки — ассасины команды (js/minibosses.js): netId
     cl: game.actors.filter((actor) => actor.cloaked).map((actor) => actor.netId),
     sk: game.mission ? strikeLeft() : null,
@@ -515,7 +521,7 @@ function buildCold() {
     diamond: game.diamond ? [round(game.diamond.x), round(game.diamond.y), game.diamond.radius] : null,
     companion: game.companion ? [round(game.companion.x), round(game.companion.y), round2(game.companion.aimX), round2(game.companion.aimY)] : null,
     kd: game.actors.filter((actor) => actor.kind === "tank").map((actor) => [actor.netId, actor.kills, actor.deaths]),
-    mines: game.mines.map((mine) => [round(mine.x), round(mine.y), mine.team, Math.max(0, PALETTE.indexOf(mine.palette)), mine.arm > 0 ? 1 : 0]),
+    mines: game.mines.map((mine) => [round(mine.x), round(mine.y), mine.team, Math.max(0, PALETTE.indexOf(mine.palette)), mine.arm > 0 ? 1 : 0, ...(mine.high ? [1] : [])]),
     gadgets: gadgetList(),
     rams: ramList()
   };
@@ -837,6 +843,7 @@ function decodeHot(bytes) {
     const bullet = { x, y, vx, vy, radius, palette, boosted: Boolean(tag & 128), kind: BULLET_KINDS[kindByte & 7] || undefined };
     if (kindByte & 8) bullet.bounced = true;
     if (kindByte & 16) bullet.seekTarget = true;
+    if (kindByte & 32) bullet.high = true;
     if (kindByte & 64) bullet.layer = 1;
     if (bullet.kind === "shell") {
       bullet.lob = true;
@@ -914,6 +921,7 @@ function applyCold(cold) {
   // Кто в подземелье: рисуем только свой слой (js/layers.js)
   const underground = new Set(cold.ug || []);
   for (const actor of game.actors) actor.layer = underground.has(actor.netId) ? 1 : 0;
+  if (game.map && game.map.upper) applyTiers(cold);
   const cloaked = new Set(cold.cl || []);
   for (const actor of game.actors) actor.cloaked = cloaked.has(actor.netId);
   if (game.mission) {
@@ -1065,7 +1073,7 @@ function applyCold(cold) {
     }
     if (changed) game.obstacleVersion += 1;
   }
-  game.mines = (cold.mines || []).map(([x, y, team, palette, arming]) => ({ x, y, team, palette: PALETTE[palette] || PALETTE[0], arm: arming ? 1 : 0 }));
+  game.mines = (cold.mines || []).map(([x, y, team, palette, arming, high]) => ({ x, y, team, palette: PALETTE[palette] || PALETTE[0], arm: arming ? 1 : 0, high: Boolean(high) }));
   applyGadgetList(cold.gadgets, byId);
   applyRamList(cold.rams, byId);
   if (Array.isArray(cold.scores)) game.scores = cold.scores;
@@ -1327,8 +1335,22 @@ function ownNetIds() {
   return [game.player, ...game.locals].filter(Boolean).map((actor) => actor.netId);
 }
 
+// Ярус на мосту помнит сам танк; хост поправляет, если ярусы разошлись два снимка подряд (например, гость только вошёл)
+function applyTiers(cold) {
+  const above = new Set(cold.br || []);
+  const below = new Set(cold.bu || []);
+  for (const actor of game.actors) {
+    const wrong = actor.high ? below.has(actor.netId) : above.has(actor.netId);
+    actor.tierDoubt = wrong ? (actor.tierDoubt || 0) + 1 : 0;
+    if (actor.tierDoubt < 2) continue;
+    actor.high = !actor.high;
+    actor.tierDoubt = 0;
+  }
+}
+
 function predictOwn(actor, controls, dt) {
   if (!actor.alive || game.phase !== "running") return;
+  settleTier(actor);
   // Босс «Сбой» поменял оси — как у хоста (combat.js, applyControls)
   if (game.inverted > 0) controls = { ...controls, moveX: -controls.moveX, moveY: -controls.moveY };
   const weapon = weaponOf(actor);
@@ -1543,7 +1565,10 @@ export function updateGuest(dt, controls) {
   guest.delay += (wanted - guest.delay) * Math.min(1, dt * (wanted > guest.delay ? 4 : 0.5));
   const renderTime = guest.clockOffset === null ? 0 : performance.now() - guest.clockOffset - guest.delay;
   for (const actor of game.actors) {
-    if (actor !== me) interpolate(actor, renderTime);
+    if (actor !== me) {
+      interpolate(actor, renderTime);
+      if (!actor.layer) settleTier(actor);
+    }
     if (actor.hitFlash > 0) actor.hitFlash = Math.max(0, actor.hitFlash - dt);
     if (actor.recoil > 0) actor.recoil = Math.max(0, actor.recoil - dt * 6);
     if (Number.isFinite(actor.respawnTimer) && actor.respawnTimer > 0 && !actor.alive) {

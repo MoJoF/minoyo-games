@@ -1,6 +1,7 @@
 // --- МИР: столкновения, линия огня, движение, поиск пути ---
 import { NAV_STEP } from "./config.js";
 import { game } from "./state.js";
+import { cliffHit, sameTier, settleTier, shotReaches, shotTier, tierAt, tierBlocks, tierOf, tierSwitchAt, upperOf } from "./heights.js";
 
 // Сетка-индекс препятствий: на больших лесных картах их сотни, а проверок — тысячи за кадр.
 // У карты с подземельем (js/layers.js) препятствия свои на каждом слое — и индекс у каждого слоя свой.
@@ -63,8 +64,10 @@ function carouselHit(carousel, x, y, radius) {
 }
 
 // shots: true — проверка для снаряда или линии огня; низкие препятствия (вода) снаряды перелетают.
-export function getObstacleCollision(x, y, radius, shots = false) {
+// high — на каком ярусе (js/heights.js); не сказано — по месту: на плато — верхний.
+export function getObstacleCollision(x, y, radius, shots = false, high = undefined) {
   if (!game.map) return null;
+  if (high === undefined) high = tierAt(x, y);
   const grid = obstacleBuckets();
   const rows = grid.length / bucketColumns;
   const left = Math.max(0, Math.floor((x - radius) / BUCKET));
@@ -73,14 +76,14 @@ export function getObstacleCollision(x, y, radius, shots = false) {
   const bottom = Math.min(rows - 1, Math.floor((y + radius) / BUCKET));
   for (let row = top; row <= bottom; row += 1) {
     for (let column = left; column <= right; column += 1) {
-      const hit = collideList(grid[row * bucketColumns + column], x, y, radius, shots);
+      const hit = collideList(grid[row * bucketColumns + column], x, y, radius, shots, high);
       if (hit) return hit;
     }
   }
   return null;
 }
 
-function collideList(list, x, y, radius, shots) {
+function collideList(list, x, y, radius, shots, high) {
   for (const obstacle of list) {
     if (shots && obstacle.low) {
       // Помост карусели снаряды перелетают, а лошадки — ловят
@@ -94,15 +97,16 @@ function collideList(list, x, y, radius, shots) {
     const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.h));
     const dx = x - nearestX;
     const dy = y - nearestY;
-    if (dx * dx + dy * dy < radius * radius) return obstacle;
+    if (dx * dx + dy * dy < radius * radius && sameTier(obstacle, high)) return obstacle;
   }
   return null;
 }
 
-export function isBlocked(x, y, radius) {
+export function isBlocked(x, y, radius, high = undefined) {
   const map = game.map;
   if (x - radius < 0 || x + radius > map.width || y - radius < 0 || y + radius > map.height) return true;
-  return getObstacleCollision(x, y, radius) !== null;
+  if (high === undefined) high = tierAt(x, y);
+  return tierBlocks(x, y, radius, high) !== null || getObstacleCollision(x, y, radius, false, high) !== null;
 }
 
 // То же для снаряда: вода не мешает.
@@ -123,26 +127,38 @@ export function hasLineOfFire(shooter, target) {
   const distance = Math.hypot(dx, dy);
   const start = (shooter.radius || 0) + 6;
   const end = distance - (target.radius || 0);
+  const upper = upperOf();
+  let high = tierOf(shooter);
   for (let travelled = start; travelled < end; travelled += 5) {
     const progress = travelled / distance;
     const x = shooter.x + dx * progress;
     const y = shooter.y + dy * progress;
     if (x < 2 || y < 2 || x > game.map.width - 2 || y > game.map.height - 2) return false;
+    if (upper) {
+      high = shotTier(high, x, y, travelled);
+      if (high === "cliff") return false;
+    }
     // Стена самого здания-цели не загораживает его (иначе по диагонали в угол не попасть)
-    const hit = getObstacleCollision(x, y, 2, true);
+    const hit = getObstacleCollision(x, y, 2, true, high);
     if (hit && hit.owner !== target) return false;
   }
-  return true;
+  return shotReaches(high, target);
 }
 
 // Сколько пролетит луч из точки в направлении (до стены или края карты), но не дальше maxDistance.
-export function castRay(originX, originY, directionX, directionY, maxDistance) {
+// high — ярус стрелка (js/heights.js).
+export function castRay(originX, originY, directionX, directionY, maxDistance, high = tierAt(originX, originY)) {
+  const upper = upperOf();
   for (let distance = 2; distance <= maxDistance; distance += 3) {
     const x = originX + directionX * distance;
     const y = originY + directionY * distance;
     const map = game.map;
     if (x < 0 || y < 0 || x > map.width || y > map.height) return { distance, obstacle: null };
-    const obstacle = getObstacleCollision(x, y, 2, true);
+    if (upper) {
+      high = shotTier(high, x, y, distance);
+      if (high === "cliff") return { distance, obstacle: cliffHit(x, y) };
+    }
+    const obstacle = getObstacleCollision(x, y, 2, true, high);
     if (obstacle) return { distance, obstacle };
   }
   return { distance: maxDistance, obstacle: null };
@@ -153,8 +169,10 @@ export function moveBody(body, dx, dy, distance) {
   if (!length || distance <= 0) return;
   const nextX = body.x + dx / length * distance;
   const nextY = body.y + dy / length * distance;
-  if (!isBlocked(nextX, body.y, body.radius)) body.x = nextX;
-  if (!isBlocked(body.x, nextY, body.radius)) body.y = nextY;
+  settleTier(body);
+  if (!isBlocked(nextX, body.y, body.radius, body.high)) body.x = nextX;
+  if (!isBlocked(body.x, nextY, body.radius, body.high)) body.y = nextY;
+  settleTier(body);
 }
 
 // --- Поиск пути: сетка свободных клеток кэшируется. Сломали укрытие, дом или дерево — пересчитываем только
@@ -195,26 +213,27 @@ function changedRects(entry) {
   return rects;
 }
 
-function fillGrid(grid, radius, left, top, right, bottom) {
+function fillGrid(grid, left, top, right, bottom) {
   for (let row = top; row <= bottom; row += 1) {
     for (let column = left; column <= right; column += 1) {
       const x = column * NAV_STEP + NAV_STEP / 2;
       const y = row * NAV_STEP + NAV_STEP / 2;
-      grid.open[row * grid.columns + column] = isBlocked(x, y, radius) ? 0 : 1;
+      grid.open[row * grid.columns + column] = isBlocked(x, y, grid.radius, grid.high) ? 0 : 1;
     }
   }
 }
 
-function navGrid(radius) {
+// high — сетка верхнего яруса (js/heights.js); у карт без ярусов — одна сетка
+function navGrid(radius, high = false) {
   const layer = game.activeLayer || 0;
   let entry = navCaches.get(layer);
   if (entry && entry.map === game.map && entry.version !== game.obstacleVersion) {
     const rects = changedRects(entry);
     if (rects) {
-      for (const [key, grid] of entry.cache) {
+      for (const grid of entry.cache.values()) {
         for (const rect of rects) {
-          const reach = key + NAV_STEP;
-          fillGrid(grid, key,
+          const reach = grid.radius + NAV_STEP;
+          fillGrid(grid,
             Math.max(0, Math.floor((rect.x - reach) / NAV_STEP)), Math.max(0, Math.floor((rect.y - reach) / NAV_STEP)),
             Math.min(grid.columns - 1, Math.floor((rect.x + rect.w + reach) / NAV_STEP)), Math.min(grid.rows - 1, Math.floor((rect.y + rect.h + reach) / NAV_STEP)));
         }
@@ -228,13 +247,14 @@ function navGrid(radius) {
     navCaches.set(layer, entry);
   }
   const navCache = entry.cache;
-  const key = Math.round(radius);
+  const size = Math.round(radius);
+  const key = high ? -size : size;
   let grid = navCache.get(key);
   if (!grid) {
     const columns = Math.ceil(game.map.width / NAV_STEP);
     const rows = Math.ceil(game.map.height / NAV_STEP);
-    grid = { columns, rows, open: new Uint8Array(columns * rows) };
-    fillGrid(grid, key, 0, 0, columns - 1, rows - 1);
+    grid = { columns, rows, radius: size, high: upperOf() ? high : undefined, open: new Uint8Array(columns * rows) };
+    fillGrid(grid, 0, 0, columns - 1, rows - 1);
     navCache.set(key, grid);
   }
   return grid;
@@ -269,7 +289,74 @@ const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], 
 let searchPrevious = null;
 let searchQueue = null;
 
-export function findPath(startX, startY, targetX, targetY, radius) {
+// Путь по двум ярусам: клетки нижнего, потом верхнего; из одного в другой — на съездах
+function findTierPath(startX, startY, targetX, targetY, radius, startHigh, targetHigh) {
+  const low = navGrid(radius, false);
+  const high = navGrid(radius, true);
+  const { columns, rows } = low;
+  const size = columns * rows;
+  if (!low.switches || low.switchMap !== game.map) {
+    low.switchMap = game.map;
+    low.switches = new Uint8Array(size);
+    for (let cell = 0; cell < size; cell += 1) {
+      low.switches[cell] = tierSwitchAt((cell % columns + 0.5) * NAV_STEP, (Math.floor(cell / columns) + 0.5) * NAV_STEP) ? 1 : 0;
+    }
+  }
+  const startCell = nearestOpenCell(startHigh ? high : low, startX, startY);
+  const goalCell = nearestOpenCell(targetHigh ? high : low, targetX, targetY);
+  if (startCell < 0 || goalCell < 0) return [];
+  const start = startCell + (startHigh ? size : 0);
+  const goal = goalCell + (targetHigh ? size : 0);
+  if (start === goal) return [];
+  if (!searchPrevious || searchPrevious.length < size * 2) {
+    searchPrevious = new Int32Array(size * 2);
+    searchQueue = new Int32Array(size * 2);
+  }
+  const previous = searchPrevious;
+  previous.fill(-2, 0, size * 2);
+  previous[start] = -1;
+  const queue = searchQueue;
+  let head = 0;
+  let tail = 0;
+  queue[tail++] = start;
+  while (head < tail && previous[goal] === -2) {
+    const current = queue[head++];
+    const above = current >= size;
+    const open = above ? high.open : low.open;
+    const base = above ? size : 0;
+    const cell = current - base;
+    const column = cell % columns;
+    const row = Math.floor(cell / columns);
+    if (low.switches[cell]) {
+      const other = cell + (above ? 0 : size);
+      if (previous[other] === -2 && (above ? low.open : high.open)[cell]) {
+        previous[other] = current;
+        queue[tail++] = other;
+      }
+    }
+    for (const [stepX, stepY] of DIRECTIONS) {
+      const nextColumn = column + stepX;
+      const nextRow = row + stepY;
+      if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue;
+      const nextCell = nextRow * columns + nextColumn;
+      if (!open[nextCell] || previous[nextCell + base] !== -2) continue;
+      if (stepX && stepY && (!open[row * columns + nextColumn] || !open[nextRow * columns + column])) continue;
+      previous[nextCell + base] = current;
+      queue[tail++] = nextCell + base;
+    }
+  }
+  if (previous[goal] === -2) return [];
+  const path = [];
+  for (let node = goal; node !== start; node = previous[node]) {
+    const cell = node % size;
+    path.push({ x: (cell % columns) * NAV_STEP + NAV_STEP / 2, y: Math.floor(cell / columns) * NAV_STEP + NAV_STEP / 2 });
+  }
+  path.reverse();
+  return path;
+}
+
+export function findPath(startX, startY, targetX, targetY, radius, startHigh = undefined, targetHigh = undefined) {
+  if (upperOf()) return findTierPath(startX, startY, targetX, targetY, radius, startHigh ?? tierAt(startX, startY), targetHigh ?? tierAt(targetX, targetY));
   const grid = navGrid(radius);
   const { columns, rows, open } = grid;
   const start = nearestOpenCell(grid, startX, startY);
@@ -318,7 +405,7 @@ export function pathWaypoint(body, target, dt, interval = 0.45) {
   body.pathTimer = (body.pathTimer || 0) - dt;
   const moved = !body.pathTarget || Math.hypot(body.pathTarget.x - target.x, body.pathTarget.y - target.y) > 30;
   if (body.pathTimer <= 0 || moved) {
-    body.path = findPath(body.x, body.y, target.x, target.y, body.radius);
+    body.path = findPath(body.x, body.y, target.x, target.y, body.radius, tierOf(body), tierOf(target));
     body.pathTarget = { x: target.x, y: target.y };
     body.pathTimer = interval;
   }

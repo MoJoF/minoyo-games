@@ -5,6 +5,7 @@ import {
 } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
+import { cliffHit, settleTier, shotReaches, shotTier, tierOf, upperOf } from "./heights.js";
 import { castRay, hasLineOfFire, isBlocked, isShotBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
@@ -47,6 +48,7 @@ export function applyControls(actor, dt) {
   const moveLength = Math.hypot(controls.moveX, controls.moveY);
   const beforeX = actor.x;
   const beforeY = actor.y;
+  settleTier(actor);
   // Босс «Сбой» поменял оси: у игроков движение наоборот (копия — пульт по сети приходит не каждый кадр)
   const drive = game.inverted > 0 && actor.human ? { ...controls, moveX: -controls.moveX, moveY: -controls.moveY } : controls;
   if (heldInAir(actor)) {
@@ -211,7 +213,7 @@ export function laserTarget(actor, range) {
   const tip = actor.radius + 14 * actor.scale;
   const originX = actor.x + actor.aimX * tip;
   const originY = actor.y + actor.aimY * tip;
-  const reach = castRay(originX, originY, actor.aimX, actor.aimY, range).distance;
+  const reach = castRay(originX, originY, actor.aimX, actor.aimY, range, tierOf(actor)).distance;
   let best = null;
   let bestAlong = Infinity;
   for (const other of game.actors) {
@@ -407,7 +409,7 @@ function fireFlame(actor) {
   const originY = actor.y + actor.aimY * tip;
   // До стены огонь не дальше, чем видно по оси конуса
   const range = weapon.range * reachBonus(actor);
-  const ray = castRay(originX, originY, actor.aimX, actor.aimY, range);
+  const ray = castRay(originX, originY, actor.aimX, actor.aimY, range, tierOf(actor));
   if (ray.obstacle && ray.obstacle.destructible) {
     damageCover(ray.obstacle, weapon.coverDamage * multiplier, originX + actor.aimX * ray.distance, originY + actor.aimY * ray.distance,
       actor, actor.team, true);
@@ -508,7 +510,7 @@ function fireMender(actor) {
     }
   } else {
     // Никого — луч в пустоту; упёрся в укрытие или объект (бочку, дом, дерево) — жжёт его
-    const ray = castRay(originX, originY, actor.aimX, actor.aimY, reach);
+    const ray = castRay(originX, originY, actor.aimX, actor.aimY, reach, tierOf(actor));
     const distance = ray.obstacle ? ray.distance : Math.min(ray.distance, reach * 0.6);
     const endX = originX + actor.aimX * distance;
     const endY = originY + actor.aimY * distance;
@@ -572,7 +574,7 @@ function teslaDischarge(actor, weapon, aimX, aimY, inBurst = false) {
   if (!hit.length) {
     // Никого рядом — разряд в пустоту (заряд всё равно тратится); упёрся в укрытие или объект — бьёт в него
     const reach = weapon.range * reachBonus(actor);
-    const ray = castRay(originX, originY, aimX, aimY, reach);
+    const ray = castRay(originX, originY, aimX, aimY, reach, tierOf(actor));
     const distance = ray.obstacle ? ray.distance : Math.min(ray.distance, reach * 0.6);
     const endX = originX + aimX * distance;
     const endY = originY + aimY * distance;
@@ -701,7 +703,7 @@ function fireBeam(actor) {
   const tip = actor.radius + 14 * actor.scale;
   const originX = actor.x + directionX * tip;
   const originY = actor.y + directionY * tip;
-  const ray = castRay(originX, originY, directionX, directionY, weapon.range * reachBonus(actor));
+  const ray = castRay(originX, originY, directionX, directionY, weapon.range * reachBonus(actor), tierOf(actor));
   const multiplier = damageMultiplier(actor);
   const endX = originX + directionX * ray.distance;
   const endY = originY + directionY * ray.distance;
@@ -716,6 +718,8 @@ function fireBeam(actor) {
     const hitRadius = target.radius + 2;
     if (along <= -hitRadius || across > hitRadius) return;
     const hitDistance = along - Math.sqrt(hitRadius * hitRadius - across * across);
+    // Ярусы (js/heights.js): луч с моста не задевает тех, кто под ним
+    if (upperOf() && !hasLineOfFire(actor, target)) return;
     if (hitDistance <= ray.distance) hits.push({ target, kind, distance: hitDistance });
   };
   for (const target of game.actors) {
@@ -1332,8 +1336,24 @@ function afterBounce(bullet) {
   playSound("bounce", bullet);
 }
 
+// Рикошет от скалы плато: отражаем от её круглой стены
+function bounceOffCliff(bullet, previousX, previousY, plateau) {
+  if (plateau) {
+    const length = Math.hypot(bullet.x - plateau.x, bullet.y - plateau.y) || 1;
+    const nx = (bullet.x - plateau.x) / length;
+    const ny = (bullet.y - plateau.y) / length;
+    const along = bullet.vx * nx + bullet.vy * ny;
+    bullet.vx -= 2 * along * nx;
+    bullet.vy -= 2 * along * ny;
+  }
+  bullet.x = previousX;
+  bullet.y = previousY;
+  afterBounce(bullet);
+}
+
 export function updateBullets(dt) {
   const survivors = [];
+  const upper = upperOf();
   for (const bullet of game.bullets) {
     if (bullet.lob) {
       bullet.age += dt;
@@ -1349,6 +1369,13 @@ export function updateBullets(dt) {
     const steps = Math.max(1, Math.ceil(speed * dt / 5));
     const stepTime = dt / steps;
     let hit = false;
+    // Ярусы карты (js/heights.js): снаряд летит на ярусе стрелка, у края плато меняет его
+    if (upper && bullet.high === undefined) {
+      // Стреляли не из танка (турель на поле, помощник) — ярус по месту
+      const near = bullet.owner && Math.hypot(bullet.owner.x - bullet.x, bullet.owner.y - bullet.y) < 130;
+      bullet.high = tierOf(near ? bullet.owner : bullet);
+      bullet.flown = 0;
+    }
     for (let step = 0; step < steps && !hit; step += 1) {
       const previousX = bullet.x;
       const previousY = bullet.y;
@@ -1372,7 +1399,21 @@ export function updateBullets(dt) {
         hit = true;
         break;
       }
-      const obstacle = getObstacleCollision(bullet.x, bullet.y, 2, true);
+      if (upper) {
+        bullet.flown += speed * stepTime;
+        const tier = shotTier(bullet.high, bullet.x, bullet.y, bullet.flown);
+        if (tier === "cliff") {
+          if (bullet.bounces > 0) {
+            bounceOffCliff(bullet, previousX, previousY, cliffHit(bullet.x, bullet.y).plateau);
+            continue;
+          }
+          sparks(bullet.x, bullet.y, "#cbb79a", 4, 130);
+          hit = true;
+          break;
+        }
+        bullet.high = tier;
+      }
+      const obstacle = getObstacleCollision(bullet.x, bullet.y, 2, true, bullet.high);
       if (obstacle) {
         // Снежок укрытия не ломает и не трясёт — просто рассыпается о них
         if (bullet.kind !== "snow") damageCover(obstacle, bullet.coverDamage, bullet.x, bullet.y, bullet.owner, bullet.team);
@@ -1390,6 +1431,7 @@ export function updateBullets(dt) {
         // Отскочивший рикошет задевает и самого стрелка — вполсилы.
         const self = bullet.bounced && target === bullet.owner;
         if (target.team === bullet.team && !self) continue;
+        if (upper && !shotReaches(bullet.high, target)) continue; // мост: снаряд прошёл над или под целью
         if (Math.hypot(target.x - bullet.x, target.y - bullet.y) < target.radius + bullet.radius) {
           let damage = bullet.damage;
           if (bullet.falloff) damage *= 1 - (1 - bullet.falloff) * Math.min(1, 1 - bullet.range / bullet.maxRange);
@@ -1610,6 +1652,8 @@ export function placeActor(actor) {
   actor.hullTarget = actor.hullAngle;
   actor.renderX = actor.x;
   actor.renderY = actor.y;
+  actor.high = false;
+  settleTier(actor);
 }
 
 export function respawnActor(actor) {
