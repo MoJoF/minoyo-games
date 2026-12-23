@@ -1,6 +1,6 @@
 // Звук: общая сборка. Клинки, удары и шаги — готовые куски из synth.js, музыка — в music.js, остальное звучит на месте. Файлов нет.
 import { RATE, STEPS } from './synth.js';
-import { createMusic, MODES, hz } from './music.js';
+import { createMusic, themeOf, PIECES, MODES, hz } from './music.js';
 import { forge, supplies, nearest, order } from './forge.js';
 
 let ctx = null, out = null, noise = null, muted = false, dest = null, reverb = null, ducker = null, music = null, row = 0, rowT = -9;
@@ -123,7 +123,7 @@ const SFX = {
   salute: (e) => { const k = Math.min(1.3, 0.55 + 0.4 * (e.n || 1)); tone('sine', 92, 27, 0.85 * k, 0.95, 0.04); hiss(1100, 90, 0.6, 0.62 * k, 0.9, 0.04); hiss(260, 90, 0.7, 0.3 * k, 2.2, 0.3); duck(0.5, 0.4); }, crackle: (e) => { for (let i = 0; i < 9 * (e.n || 1); i++) hiss(3200 + Math.random() * 4200, 2200, 4, 0.05 + Math.random() * 0.07, 0.035, Math.random() * 1.1); },
   coin: () => { for (const i of [0, 1, 2]) tone('triangle', 2700 - i * 260, 2600 - i * 260, 0.05, 0.16, i * 0.06); }, spot: () => { for (const [i, f] of [392, 587.33, 783.99].entries()) tone('sine', f, f, 0.12, 0.9, i * 0.1); },
   gift: () => SFX.boon(), join: () => SFX.won(), rest: () => { for (const [i, f] of [349.23, 440, 587.33].entries()) tone('sine', f, f, 0.14, 1.6, i * 0.16); }, kindle: () => { hiss(400, 3000, 1, 0.3, 0.4); tone('sine', 660, 880, 0.12, 0.9); },
-  lit: () => { hiss(200, 5000, 0.7, 0.6, 1.2); for (const [i, f] of [146.8, 220, 293.66, 440, 587.33, 698.46, 880].entries()) tone('triangle', f, f, 0.15, 3 - i * 0.2, 0.25 + i * 0.13); },
+  lit: (e) => { const [id, key] = themeOf('', e.id, true), k = 2 ** ((PIECES[id].root + key - 50) / 12); hiss(200, 5000, 0.7, 0.6, 1.2); for (const [i, f] of [146.8, 220, 293.66, 440, 587.33, 739.99, 880].entries()) tone('triangle', f * k, f * k, 0.15, 3 - i * 0.2, 0.25 + i * 0.13); },   // большой фонарь: светлое трезвучие в той же тональности, в какой сейчас вступит песня места
   bell: (e) => { const f = 98 + e.n * 12; for (const [k, v, d] of [[1, 0.5, 5], [2.01, 0.24, 3.6], [2.76, 0.18, 2.6], [5.4, 0.08, 1.2]]) tone('sine', f * k, f * k * 0.997, v, d); hiss(900, 200, 0.8, 0.3, 0.1); },
   forge: (e) => { sample('parry', 5, { vol: e.good ? 0.7 : 0.4, rate: e.good ? 0.66 : 0.92, wet: 0.35 }); if (e.good) tone('sine', 392, 389, 0.16, 1.4); }, turn: () => { tone('square', 150, 96, 0.16, 0.14); hiss(700, 260, 0.2, 0.22, 1.4); tone('triangle', 420, 520, 0.12, 0.16, 0.16); }, scorch: () => { hiss(2600, 900, 0.5, 0.3, 1.2); tone('sawtooth', 300, 140, 0.24, 0.08); },
   gale: () => { hiss(200, 1500, 0.8, 0.45, 2.4); hiss(500, 260, 1.4, 0.25, 2.2, 0.3); }, jingle: () => { for (let i = 0; i < 9; i++) tone('triangle', 2300 + Math.random() * 1500, 2200, 0.07, 0.3, i * 0.05); }, alarm: () => { tone('square', 620, 930, 0.07, 0.12); tone('square', 930, 920, 0.06, 0.14, 0.12); }, go: () => hiss(300, 900, 0.7, 0.2, 0.7), swap: () => { hiss(900, 4200, 1.4, 0.25, 0.16); tone('triangle', 1320, 1310, 0.08, 0.3); }, page: () => hiss(2500, 5200, 2, 0.22, 0.14), talk: () => tone('sine', 520, 505, 0.05, 0.05),

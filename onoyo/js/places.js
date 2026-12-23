@@ -201,6 +201,12 @@ for (const id in PLACES) {
 }
 /** Что написать под названием места: пока здесь темно — одно, когда люди вспомнили — другое. В Мисоке фонарь горит всегда, там всё меняет конец истории. */
 export const signOf = (T, id) => [PLACES[id].name, (id === 'misoka' ? T.f.misoka : T.lit[id]) ? PLACES[id].subLit : PLACES[id].sub];
+/** Тепло ли здесь: от этого зависит песня места. Обычно хватает большого фонаря, а в Мисоке, как и с подписью, всё решает конец истории.
+ *  На острове вечер приходит и сам, когда солнце отпустили. После рассвета светло везде, кроме земель, где всегда ночь. А если утра не будет, в дальних покоях снова только спят. */
+export function warmAt(T, id) {
+  const { misoka, noon, final } = T.f, { area } = PLACES[id]; if (id === 'misoka') return !!misoka; if (id === 'rooms' && final === 'night') return false;
+  return !!T.lit[id] || (area === 'noon' ? noon === 'set' || noon === 'bye' : area !== 'inn' && area !== 'misoka' && (final === 'keeper' || final === 'four'));
+}
 export const BACK = { e: 'w', w: 'e', n: 's', s: 'n' };
 
 // ---------------------------------------------------------------- земля

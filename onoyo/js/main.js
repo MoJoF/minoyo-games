@@ -13,7 +13,7 @@ import { createHost, createGuest } from './coop.js';
 import { SEAT } from './menu.js';
 import { COATS, drawFighter, airOf } from './models.js';
 import { newStory, joinStory, saveOf, readSave, leadOf, bearer, pal, bring, seen as inSight, shown, HEAT, burns, talkOf, galeOf, rayOf, tale, MATES } from './story.js';
-import { PLACES, LAND, keepSurvey, placeRoom, signOf } from './places.js';
+import { PLACES, LAND, keepSurvey, placeRoom, signOf, warmAt } from './places.js';
 import { drawShells, drawStars, glowOf, haloOf, programOf, watchAt } from './sky.js';
 import { busy, startFest } from './festplay.js';
 import { crowdOf, deedOf, drawGames, markOf, sticksOf, swarm, viewOf, wearMask } from './festlive.js';
@@ -686,6 +686,8 @@ function start() {
     settings((...k) => k.some((x) => ['KeyM', 'KeyN', 'KeyV'].includes(x) && has(x) && !taken(x)));   // в пути работают только звук, компас и счётчик кадров — и то, если клавишу не заняли делом
   }
 
+  /** Чья песня звучит и тепло ли здесь. За общим столом в усадьбе играют праздничную, из Мисоки. */
+  const songAt = (T) => (T.f.feastOn && T.place === 'estate' ? ['misoka', true] : [T.place, warmAt(T, T.place)]);
   // ---------------------------------------------------------------- кадр
   function frame(now) {
     if (g.eco && now - last < 29) { requestAnimationFrame(frame); return; }   // не больше 30 кадров в секунду: меньше греется и дольше держит заряд
@@ -694,7 +696,7 @@ function start() {
     input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book' || (g.mode === 'menu' && g.page === 'feats')) bookRoll(g, input, dt); else input.swipes = false; listen(); const ph = g.world.phase; const game = inStory() && busy(g.world); input.playing = g.mode === 'play' && !g.world.over && !game && (ph === 'fight' || ph === 'clear'); input.glide = g.mode === 'play' && !!g.world.scoop && ph !== 'story'; g.muted = isMuted(); g.pads = input.pads.size;
     { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(h && h.hint && live()); input.rice = inStory() || !!g.world.school; input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
     listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
-    if (inStory() && on && (g.world.drum || g.world.show)) { /* барабан ведёт танец сам, а салют слушают в тишине */ } else if (inStory() && on) musicTick(g.world.phase !== 'fight' || g.world.snow || g.world.spar ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.f.feastOn && g.world.tale.place === 'estate' ? 'misoka' : g.world.tale.place, !!built?.lit); else musicTick(!on || g.world.over || g.world.school || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
+    if (inStory() && on && (g.world.drum || g.world.show)) { /* барабан ведёт танец сам, а салют слушают в тишине */ } else if (inStory() && on) musicTick(g.world.phase !== 'fight' || g.world.snow || g.world.spar ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', ...songAt(g.world.tale)); else musicTick(!on || g.world.over || g.world.school || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
     if (g.noteT > 0 && (g.noteT -= dt) <= 0) g.note = '';
     medals(dt);
     if (g.mode === 'play' && !document.hidden && dt < 0.09 && (warm += dt) > 6) { slow = dt > (g.eco ? 0.042 : 0.026) ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 3 && soft < EASE.length - 1) { ease(soft + 1); R.quality(EASE[soft]); resize(); } }   // не тянет — картинка проще. Первые секунды не в счёт: в фоне ещё лепятся фигуры и готовятся звуки
