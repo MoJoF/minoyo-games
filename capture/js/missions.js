@@ -663,6 +663,9 @@ const e = (type, x, y, order, radius) => ({ type, x, y, ...(order ? { order } : 
 // Каждая миссия — несколько участков подряд: поляна, мост, деревня, застава… Волны по зонам
 // просыпаются, когда отряд доходит до участка, поэтому на поле одновременно не больше десятка врагов.
 
+// Ящики у дороги для первых пробных выстрелов (обучение, js/tutorial.js)
+export const PRACTICE_CRATES = [{ x: 566, y: 1050, w: 44, h: 44 }, { x: 566, y: 1222, w: 44, h: 44 }];
+
 // 1. Опушка: дорога на восток → мост через реку → деревня Берёзовка → застава.
 const edgeOfForest = {
   id: "forest-1",
@@ -699,7 +702,8 @@ const edgeOfForest = {
       { x: 1030, y: 1010, w: 64, h: 24 }, { x: 1170, y: 1250, w: 24, h: 64 }, { x: 900, y: 1260, w: 64, h: 24 },
       { x: 1880, y: 1010, w: 24, h: 60 }, { x: 1880, y: 1260, w: 24, h: 60 },
       { x: 2560, y: 1080, w: 60, h: 24 }, { x: 2600, y: 1300, w: 60, h: 24 }, { x: 2330, y: 1180, w: 24, h: 60 },
-      { x: 3300, y: 1080, w: 60, h: 24 }, { x: 3300, y: 1300, w: 60, h: 24 }, { x: 3450, y: 1190, w: 24, h: 60 }
+      { x: 3300, y: 1080, w: 60, h: 24 }, { x: 3300, y: 1300, w: 60, h: 24 }, { x: 3450, y: 1190, w: 24, h: 60 },
+      ...PRACTICE_CRATES
     ],
     rocks: [{ x: 700, y: 800, w: 90, h: 70 }, { x: 1250, y: 1600, w: 80, h: 90 }, { x: 3300, y: 700, w: 100, h: 80 }],
     // Бочки с топливом (UPDATE.md, U1): у поста за мостом, в Берёзовке у громилы и дробовика, на заставе у мортиры
@@ -712,9 +716,10 @@ const edgeOfForest = {
   objective: { type: "eliminate" },
   messages: [
     { at: 0.6, text: TEXT["forest-1"]["messages[0].text"] },
-    { at: 5, from: CAST.bor, text: TEXT["forest-1"]["messages[1].text"] },
+    // basics — основы управления: если только что шло обучение (js/tutorial.js), эти реплики не нужны
+    { at: 5, basics: true, from: CAST.bor, text: TEXT["forest-1"]["messages[1].text"] },
     { at: 12, from: CAST.gaika, text: TEXT["forest-1"]["messages[2].text"] },
-    { at: 24, from: CAST.gaika, text: TEXT["forest-1"]["messages[3].text"] }
+    { at: 24, basics: true, from: CAST.gaika, text: TEXT["forest-1"]["messages[3].text"] }
   ],
   waves: [
     // Опушка

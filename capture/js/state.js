@@ -23,6 +23,7 @@ export const game = {
   scrollY: null, // погоня сверху вниз (туннель финала «Завода»): выше этой линии — стена с измельчителем
   grinderSpin: 0, // измельчитель на стене: 1 — крутится, 0 — замер
   floorDrop: null, // провал пола под отрядом: { t — секунды с начала, holes: [[x, y], …] }
+  tutorial: null, // обучение в первом бою (js/tutorial.js)
   split: false, // экран разделён между игроками у одного экрана (render.js)
   cameraFocus: null, // сцена показывает точку { x, y, r }: камера переезжает к ней (render.js)
   lasers: [], // лазеры «Горна» по меткам: { x, y, r, warn — секунд до удара, life — сколько ещё горит луч }
@@ -125,6 +126,7 @@ export function resetGameState() {
     phase: "menu",
     modeDef: null,
     map: null,
+    tutorial: null,
     sandbox: false, // «Песочница» свободного боя — без мини-карты (match.js)
     elapsed: 0,
     timeLeft: Infinity,

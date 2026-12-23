@@ -14,6 +14,7 @@ import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { setSharpness, sharpness } from "./render.js";
 import { enemyArrows, setEnemyArrows } from "./alerts.js";
+import { renderTutorial, setTutorial, tutorialOn } from "./tutorial.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
 import { COUCH_MAX, PLAYER_COLORS, assignPad, cleanCouchName, couch, humanCap, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, updateCouchPlayer } from "./couch.js";
@@ -101,7 +102,9 @@ export const dom = {
   sharpness: $("sharpness"),
   sharpnessValue: $("sharpnessValue"),
   enemyArrows: $("enemyArrows"),
-  enemyArrowsValue: $("enemyArrowsValue")
+  enemyArrowsValue: $("enemyArrowsValue"),
+  tutorialSwitch: $("tutorialSwitch"),
+  tutorialSwitchValue: $("tutorialSwitchValue")
 };
 
 // --- Громкость эффектов и музыки (в меню и на паузе) ---
@@ -116,6 +119,12 @@ function showVolume(kind, value) {
   dom[input].value = String(percent);
   dom[output].textContent = percent ? percent + "%" : TEXT.ui["showVolume.1"];
   dom[input].style.setProperty("--fill", percent + "%");
+}
+
+// Обучение выключается само, когда пройдено, — переключатель обновляется при каждом показе настроек
+function showTutorialSwitch() {
+  dom.tutorialSwitch.checked = tutorialOn();
+  dom.tutorialSwitchValue.textContent = TEXT.ui[dom.tutorialSwitch.checked ? "switch.on" : "switch.off"];
 }
 
 function initVolumeSliders() {
@@ -139,6 +148,10 @@ function initVolumeSliders() {
   };
   showArrows(enemyArrows());
   dom.enemyArrows.addEventListener("change", () => showArrows(setEnemyArrows(dom.enemyArrows.checked)));
+  dom.tutorialSwitch.addEventListener("change", () => {
+    setTutorial(dom.tutorialSwitch.checked);
+    showTutorialSwitch();
+  });
 }
 
 const SETTINGS_KEY = "capture.settings";
@@ -1301,6 +1314,7 @@ function applyMenuPage(guest) {
   dom.menuTabs[0].parentElement.hidden = page !== "friends";
   dom.nameField.hidden = page !== "settings" && page !== "friends"; // имя видят друзья
   dom.audioSettings.hidden = page !== "settings";
+  if (page === "settings") showTutorialSwitch();
   dom.squadPanel.hidden = page !== "friends";
   dom.campaignPanel.hidden = !plays || !campaign;
   dom.menuForm.hidden = !plays;
@@ -2211,6 +2225,7 @@ function updateMissionChips() {
 }
 
 export function updateHud() {
+  renderTutorial(); // обучение в первом бою (js/tutorial.js)
   if (game.modeDef && game.modeDef.hudChips) updateMissionChips();
   else if (missionChips.length) missionChips = [];
   const limit = game.modeDef ? game.modeDef.scoreLimit : 0;

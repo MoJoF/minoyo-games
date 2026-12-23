@@ -78,6 +78,12 @@
             </div>
           </div>
           <div class="game-toast" id="gameToast" aria-hidden="true"></div>
+          <!-- Обучение в первом бою (js/tutorial.js): тексты — TEXT.tutorial -->
+          <div class="tutorial-card" id="tutorialCard" aria-live="polite" hidden>
+            <span class="tutorial-count" id="tutorialCount"></span>
+            <div class="tutorial-body"><strong id="tutorialTitle"></strong><p id="tutorialText"></p></div>
+            <button class="tutorial-skip" id="tutorialSkip" type="button"></button>
+          </div>
           <!-- Панель приказов ботам (компьютер): заполняет js/ui.js из TEXT.orders -->
           <div class="order-bar" id="orderBar" hidden></div>
           <div class="overlay" id="overlay">
@@ -241,6 +247,11 @@
                   <span>Стрелки врагов</span>
                   <input type="checkbox" id="enemyArrows" checked>
                   <output id="enemyArrowsValue" for="enemyArrows">вкл</output>
+                </label>
+                <label class="audio-row audio-row-switch" for="tutorialSwitch" title="Подсказки по управлению в начале первой миссии «Опушка»">
+                  <span>Обучение на «Опушке»</span>
+                  <input type="checkbox" id="tutorialSwitch">
+                  <output id="tutorialSwitchValue" for="tutorialSwitch">выкл</output>
                 </label>
               </div>
 

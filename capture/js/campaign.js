@@ -1,5 +1,6 @@
 // --- КАМПАНИЯ: миссии, волны врагов, цели, босс, звёзды ---
 // Миссия собирается в «режим» (как режимы в modes.js), поэтому бой, боты и отрисовка остаются общими.
+import { moduleKeys, startTutorial, updateTutorial } from "./tutorial.js";
 import { COVER_MAX_HEALTH, DEER_STAGGER, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
@@ -470,6 +471,7 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   stageWaves(mission);
   createPickups();
+  startTutorial(missionId, settings);
   game.timeLeft = Infinity;
   game.phase = "running";
   renderScoreboard();
@@ -4585,7 +4587,9 @@ function allyGoal(actor) {
 // --- Ход миссии ---
 // Сообщение миссии или волны; from — кто говорит по рации.
 function say(entry) {
-  announce(entry.from ? entry.from + ": " + entry.text : entry.text, undefined, Boolean(entry.urgent));
+  // Подсказка о кнопке модуля — под то, на чём сейчас играют (js/tutorial.js)
+  const text = typeof entry.text === "function" ? entry.text(moduleKeys()) : entry.text;
+  announce(entry.from ? entry.from + ": " + text : text, undefined, Boolean(entry.urgent));
 }
 
 function updateMission(dt) {
@@ -4593,10 +4597,13 @@ function updateMission(dt) {
   updateSceneFade(dt, mission);
   mission.time += dt;
   // Сцена уже уходит в затемнение — её реплики больше не звучат (иначе всплывут в следующей сцене)
+  const teaching = Boolean(game.tutorial);
+  if (teaching) mission.taught = true;
   for (const message of mission.transition ? [] : mission.messages) {
-    if (!message.shown && mission.time >= message.at) {
+    // Пока идёт обучение, в рации тихо: остальные реплики — после него
+    if (!message.shown && mission.time >= message.at && !(teaching && message.at > 1)) {
       message.shown = true;
-      say(message);
+      if (!(mission.taught && message.basics)) say(message);
     }
   }
   if (!mission.ending && !mission.transition) updateWaves(dt, mission);
@@ -4616,6 +4623,8 @@ function updateMission(dt) {
   openGates(mission);
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   game.zones = [...mission.baseZones, ...sideZones(mission)];
+  const taught = updateTutorial(dt); // обучение в первом бою (js/tutorial.js)
+  if (taught) say({ from: CAST.gaika, text: taught });
 
   // Подбитые враги исчезают с поля (взрыв остаётся эффектом).
   if (game.actors.some((actor) => actor.disposable && !actor.alive)) {

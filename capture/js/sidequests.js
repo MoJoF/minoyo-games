@@ -183,7 +183,7 @@ export function updateSideQuests(mission, api, dt = 0) {
       updateRelic(mission, quest);
       continue;
     }
-    if (!quest.revealed && mission.time >= quest.hintAt) {
+    if (!quest.revealed && mission.time >= quest.hintAt && !game.tutorial) {
       reveal(quest, spec.hint.from ? spec.hint.from + ": " + spec.hint.text : spec.hint.text);
     }
     if (!quest.revealed && spec.type !== "bounty" && spec.type !== "event") {

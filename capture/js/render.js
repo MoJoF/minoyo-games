@@ -1795,7 +1795,8 @@ function drawZones() {
     ctx.stroke();
     ctx.setLineDash([]);
     // top — подпись у верхнего края круга (лагерь наёмника: в центре стоит он сам)
-    toonText(zone.label, zone.x, zone.top ? zone.y - zone.r + 28 : zone.y + 7, 20, "#ffffff", 900);
+    // above — над кругом (обучение: в центре стоит ящик)
+    toonText(zone.label, zone.x, zone.above ? zone.y - zone.r - 9 : zone.top ? zone.y - zone.r + 28 : zone.y + 7, 20, "#ffffff", 900);
   }
 }
 

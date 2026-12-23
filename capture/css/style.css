@@ -987,6 +987,117 @@ a:focus-visible {
   transform: translate(-50%, 0);
 }
 
+/* Обучение в первом бою: карточка внизу поля */
+.tutorial-card {
+  position: absolute;
+  bottom: 52px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(560px, calc(100% - 24px));
+  padding: 10px 14px;
+  border: 3px solid #151722;
+  border-radius: 16px;
+  background: rgba(17, 24, 35, 0.93);
+  color: #edf2f7;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.tutorial-card[hidden] {
+  display: none;
+}
+
+.tutorial-card.done {
+  background: rgba(24, 74, 52, 0.95);
+}
+
+.tutorial-count {
+  flex: 0 0 auto;
+  min-width: 52px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: #7dffb0;
+  color: #10231a;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tutorial-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tutorial-body strong {
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.tutorial-body p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.tutorial-body kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #edf2f7;
+  color: #151722;
+  font: inherit;
+  font-weight: 900;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.tutorial-skip {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border: 1px solid rgba(193, 214, 230, 0.3);
+  border-radius: 9px;
+  background: transparent;
+  color: #c7d3de;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tutorial-skip:hover {
+  background: rgba(193, 214, 230, 0.12);
+}
+
+/* На телефоне карточка — внизу между джойстиками */
+@media (pointer: coarse) {
+  .tutorial-card {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 8px;
+    width: min(520px, calc(100% - 2 * var(--pad) - 76px));
+    padding: 7px 10px;
+  }
+
+  .tutorial-body strong {
+    font-size: 13px;
+  }
+
+  .tutorial-body p {
+    font-size: 12px;
+  }
+
+  .tutorial-skip {
+    min-height: 40px;
+  }
+}
+
 /* Приказы ботам внизу поля (компьютер): клавиша — что делает бот. На сенсорных экранах вместо неё кнопка 📣. */
 .order-bar {
   position: absolute;

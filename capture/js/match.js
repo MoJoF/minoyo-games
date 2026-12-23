@@ -324,6 +324,11 @@ export function updateMatch(dt, playerControls) {
         Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false });
         continue;
       }
+      // Обучение в первом бою: враги ещё не замечают игрока (js/tutorial.js)
+      if (actor.idling) {
+        Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false });
+        continue;
+      }
       if (actor.controller) actor.controller(actor, dt);
       else if (actor.isBot) updateBot(actor, dt);
     }
