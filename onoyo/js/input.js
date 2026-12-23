@@ -46,7 +46,13 @@ export function createInput(canvas) {
   addEventListener('blur', () => { fingers.clear(); inp.held.clear(); inp.stick = null; keys.clear(); });
   /** Зажато ровно то, на чём лежат пальцы. */
   const hands = () => { inp.held.clear(); for (const f of fingers.values()) if (f.role === 'button') inp.held.add(f.id); };
-  // Касания: слева — стик под пальцем, справа — кнопки
+  // Касания: слева — стик на одном месте, справа — кнопки
+  /** Куда палец отклонил стик. Стик стоит на месте; только в мини-играх, где он под пальцем (drift), основание тянется следом. */
+  const lean = (s, x, y) => {
+    let dx = x - s.x, dy = y - s.y; const d = Math.hypot(dx, dy);
+    if (d > 52) { if (s.drift) { s.x += dx * (1 - 52 / d); s.y += dy * (1 - 52 / d); } dx *= 52 / d; dy *= 52 / d; }
+    s.dx = dx / 52; s.dy = dy / 52;
+  };
   const endTouch = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
     fingers.delete(e.pointerId);
@@ -58,7 +64,7 @@ export function createInput(canvas) {
   const startTouch = (e) => {
     e.preventDefault(); inp.touch = true; inp.pad = false;
     const x = e.clientX, y = e.clientY, f = { role: 'tap', x, y }; fingers.set(e.pointerId, f);
-    if (inp.glide && !inp.stick) { f.role = 'stick'; f.tap = [x, y, performance.now()]; inp.stick = { x, y, dx: 0, dy: 0 }; return; }
+    if (inp.glide && !inp.stick) { f.role = 'stick'; f.tap = [x, y, performance.now()]; inp.stick = { x, y, dx: 0, dy: 0, drift: true }; return; }
     if (!inp.playing) return;
     const L = touchLayout(canvas.clientWidth, canvas.clientHeight, { story: inp.story, swap: inp.mate, rice: inp.rice });
     const b = L.buttons.map((k) => [Math.hypot(k.x - x, k.y - y) - k.r, k]).sort((a, c) => a[0] - c[0])[0];
@@ -66,17 +72,13 @@ export function createInput(canvas) {
       f.role = 'button'; f.id = b[1].id === 'atk' && inp.near ? 'use' : b[1].id; hands();   // рядом есть с кем поговорить — это уже не удар
       if (f.id === 'pause') ui.add('Escape'); else if (f.id === 'book') ui.add('Tab'); else if (f.id !== 'block') once.add(f.id);
       hold = performance.now() + 260;
-    } else if (x < canvas.clientWidth * 0.46 && !inp.stick) { f.role = 'stick'; inp.stick = { x, y, dx: 0, dy: 0 }; }
+    } else if (x < canvas.clientWidth * 0.46 && !inp.stick) { f.role = 'stick'; inp.stick = { x: L.stick.x, y: L.stick.y, dx: 0, dy: 0 }; lean(inp.stick, x, y); }   // можно попасть и мимо кольца: идём в сторону пальца от середины
     else f.role = 'none';
   };
   const moveTouch = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
     if ((f.role === 'tap' && inp.swipes && Math.abs(e.clientY - f.y) > 10) || f.role === 'swipe') { f.role = 'swipe'; inp.swipe += e.clientY - f.y; f.y = e.clientY; }   // повели — это прокрутка, а не нажатие
-    if (f.role === 'stick' && inp.stick) {
-      const s = inp.stick; let dx = e.clientX - s.x, dy = e.clientY - s.y; const d = Math.hypot(dx, dy);
-      if (d > 52) { s.x += dx * (1 - 52 / d); s.y += dy * (1 - 52 / d); dx *= 52 / d; dy *= 52 / d; }   // стик тянется за пальцем
-      s.dx = dx / 52; s.dy = dy / 52;
-    }
+    if (f.role === 'stick' && inp.stick) lean(inp.stick, e.clientX, e.clientY);
   };
   addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
 

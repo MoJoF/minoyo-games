@@ -28,6 +28,14 @@ test('два пальца на кнопках: отпустили один — �
   down('block', 1); down('atk', 2); step(0); up(2); assert.deepEqual([...inp.held], ['block']); down('block', 3); up(1); inp.poll(); assert.ok(inp.block); up(3, 'pointercancel'); inp.poll(); assert.ok(!inp.block);
 });
 
+test('стик стоит на месте: палец уходит далеко, а основание не едет следом', () => {
+  const S = touchLayout(800, 400, { story: true }).stick, go = (list, type, x, y) => { for (const f of list) f({ type, pointerType: 'touch', pointerId: 7, clientX: x, clientY: y, preventDefault() {} }); };
+  go(on.cv.pointerdown, 'pointerdown', S.x + 10, S.y); assert.ok(inp.stick.x === S.x && inp.stick.y === S.y, 'основание не под пальцем, а на своём месте');
+  go(on.cv.pointermove, 'pointermove', S.x + 200, S.y); inp.poll(); assert.ok(inp.stick.x === S.x && inp.lx > 0.99 && inp.run, 'вправо до упора — бег');
+  go(on.cv.pointermove, 'pointermove', S.x - 30, S.y); inp.poll(); assert.ok(inp.lx < -0.5 && !inp.run, 'назад через середину — сразу влево, шагом');
+  go(on.cv.pointermove, 'pointermove', S.x, S.y); inp.poll(); assert.equal(inp.lx, 0); go(on.win.pointerup, 'pointerup', S.x, S.y); assert.equal(inp.stick, null);
+});
+
 const key = (type, code, more = {}) => { for (const f of on.win[type]) f({ code, target: { tagName: 'CANVAS' }, preventDefault() {}, ...more }); }, press = (code) => key('keydown', code), free = (code) => key('keyup', code);
 test('мышь в игре не делает ничего', () => {
   inp.takeOnce(); inp.takeUi(); const e = { pointerType: 'mouse', pointerId: 9, button: 0, buttons: 3, clientX: 400, clientY: 200, preventDefault() {} };

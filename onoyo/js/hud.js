@@ -265,9 +265,9 @@ function ring(ui, x, y, r, label, color, ux, uy, fill, sub = '') {
 }
 /** Кнопки на экране. В пути видны только удар и подписи рывка и смены; спрятанные работают на своих местах и показываются под пальцем. */
 function drawTouch(ui, T, g, h, ux, uy, hot) {
-  const s = g.stick, b = s || T.stick, school = !!g.world.school;
-  if (s || school || g.hint > 0) ring(ui, b.x, b.y, 54, '', s ? INK : [105, 100, 112], ux, uy, 0.2);
-  if (s || school || g.hint > 0) ring(ui, b.x + (s ? s.dx * 40 : 0), b.y + (s ? s.dy * 40 : 0), 21, '', s ? PINK : DIM, ux, uy, 0.6);
+  const s = g.stick, b = s || T.stick;
+  ring(ui, b.x, b.y, 54, '', s ? INK : [105, 100, 112], ux, uy, s ? 0.2 : 0.1);   // стоит на месте, поэтому виден всегда, но бледно
+  if (s) ring(ui, b.x + (s ? s.dx * 40 : 0), b.y + (s ? s.dy * 40 : 0), 21, '', s ? PINK : DIM, ux, uy, 0.6);
   for (const k of T.buttons) {
     let c = INK, sub = '';
     if (k.id === 'atk') c = RED;
