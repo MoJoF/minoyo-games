@@ -34,6 +34,8 @@ const PRECACHE = [
   '/capture/js/couch.js',
   '/capture/js/factory-foes.js',
   '/capture/js/gorn.js',
+  '/capture/js/alerts.js',
+  '/capture/js/render-alerts.js',
   '/capture/js/heights.js',
   '/capture/js/render-heights.js',
   '/capture/js/render-sim.js',

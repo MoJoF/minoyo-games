@@ -13,6 +13,7 @@ import { closeArt, galleryCount, renderGallery } from "./gallery.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { setSharpness, sharpness } from "./render.js";
+import { enemyArrows, setEnemyArrows } from "./alerts.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
 import { COUCH_MAX, PLAYER_COLORS, assignPad, cleanCouchName, couch, humanCap, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, updateCouchPlayer } from "./couch.js";
@@ -98,7 +99,9 @@ export const dom = {
   musicVolume: $("musicVolume"),
   musicVolumeValue: $("musicVolumeValue"),
   sharpness: $("sharpness"),
-  sharpnessValue: $("sharpnessValue")
+  sharpnessValue: $("sharpnessValue"),
+  enemyArrows: $("enemyArrows"),
+  enemyArrowsValue: $("enemyArrowsValue")
 };
 
 // --- Громкость эффектов и музыки (в меню и на паузе) ---
@@ -129,6 +132,13 @@ function initVolumeSliders() {
   };
   showSharpness(sharpness());
   dom.sharpness.addEventListener("input", () => showSharpness(setSharpness(Number(dom.sharpness.value))));
+  // Стрелки врагов у края экрана (alerts.js)
+  const showArrows = (on) => {
+    dom.enemyArrows.checked = on;
+    dom.enemyArrowsValue.textContent = TEXT.ui[on ? "switch.on" : "switch.off"];
+  };
+  showArrows(enemyArrows());
+  dom.enemyArrows.addEventListener("change", () => showArrows(setEnemyArrows(dom.enemyArrows.checked)));
 }
 
 const SETTINGS_KEY = "capture.settings";

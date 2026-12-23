@@ -26,6 +26,7 @@ import { applyTeleportState, teleportState } from "./teleports.js";
 import { applyRiders, rideHook, riderList } from "./hooks.js";
 import { SLED_ZONE, onSled } from "./pass.js";
 import { blowWind } from "./boiler.js";
+import { hurtFromHost } from "./alerts.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, playCutscene, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
@@ -1124,6 +1125,8 @@ function applyEvent(event) {
       const local = game.locals.find((actor) => actor.netId === target);
       if (local) announce(local.name + ": " + event[1]);
     }
+  } else if (kind === "hurt") {
+    hurtFromHost(event[1], event[2]);
   } else if (kind === "beam") {
     const [, startX, startY, endX, endY, palette] = event;
     game.beams.push({ startX, startY, endX, endY, life: 0.18, maxLife: 0.18, palette: PALETTE[palette] || PALETTE[0] });

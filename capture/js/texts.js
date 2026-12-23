@@ -5924,6 +5924,9 @@ export const TEXT = {
   ui: {
     // Текст в интерфейсе · js/ui.js, showVolume()
     "showVolume.1": "выкл",
+    // Настройки: переключатель «Стрелки врагов»
+    "switch.on": "вкл",
+    "switch.off": "выкл",
     // Текст в интерфейсе · js/ui.js, refreshMenuDetails()
     "refreshMenuDetails.1": "До победы",
     // Текст · js/ui.js, cleanName()

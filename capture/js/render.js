@@ -34,6 +34,7 @@ import { controlsDevice } from "./input.js";
 import { TEXT } from "./texts.js";
 import { perf, perfCount, perfMark, perfOff } from "./perf.js";
 import { STRIKE_RADIUS, strikeAim } from "./support.js";
+import { drawAlerts } from "./render-alerts.js";
 import { drawPassBackdrop, drawPassFoe, drawPassFront, drawSleds, drawSnow } from "./render-pass.js";
 import { PASS_KINDS, tunnelAt } from "./pass.js";
 import { drawBelfry, drawDepotFloor } from "./render-depot.js";
@@ -7257,6 +7258,18 @@ function updateMinimapDock(camera, width, height) {
   return { x: margin + (rightX - margin) * t, y: margin };
 }
 
+// Кого из танков видно на мини-карте — и о ком подсказывают стрелки у края экрана
+function knownEnemies() {
+  const me = game.player;
+  // Награда «Разведданные» (доп. задание кампании): все враги на мини-карте до конца миссии — и в буре, и в дыму
+  if (!me || (game.mission && game.mission.intel)) return () => true;
+  // В буре враги на мини-карте видны только рядом — или возле «Сыча» отряда
+  const stormSight = stormHere(me.x, me.y) > 0.4 ? 420 : Infinity;
+  const scouted = scoutedBy(me.team);
+  return (actor) => (actor.team === me.team || Math.hypot(actor.x - me.x, actor.y - me.y) <= stormSight || Boolean(scouted && scouted(actor))) &&
+    !hiddenFromMe(actor);
+}
+
 function drawMinimap(camera) {
   const map = game.map;
   if (map.width <= camera.width + 1 && map.height <= camera.height + 1) return;
@@ -7305,16 +7318,9 @@ function drawMinimap(camera) {
     const position = flag.state === "carried" && flag.carrier ? flag.carrier : flag;
     dot(position.x, position.y, 4.5, game.teams[flag.team].palette.flag);
   }
-  // В буре враги на мини-карте видны только рядом — или возле «Сыча» отряда
-  const stormSight = stormHere(game.player.x, game.player.y) > 0.4 ? 420 : Infinity;
-  const scouted = scoutedBy(game.player.team);
-  // Награда «Разведданные» (доп. задание кампании): все враги на мини-карте до конца миссии — и в буре, и в дыму
-  const intel = Boolean(game.mission && game.mission.intel);
+  const known = knownEnemies();
   for (const actor of game.actors) {
-    if (!actor.alive || isViewer(actor)) continue;
-    if (!intel && actor.team !== game.player.team && Math.hypot(actor.x - game.player.x, actor.y - game.player.y) > stormSight &&
-      !(scouted && scouted(actor))) continue;
-    if (!intel && hiddenFromMe(actor)) continue;
+    if (!actor.alive || isViewer(actor) || !known(actor)) continue;
     const size = actor.kind === "fort" || actor.kind === "forge" || actor.kind === "keep" ? 6 : actor.kind === "boss" || actor.kind === "queen" || actor.kind === "sleigh" ? 5 : actor.kind === "drone" ? 2 : actor.kind === "tank" || actor.kind === "turret" || actor.kind === "snowman" ? 3 : 4.5;
     dot(actor.x, actor.y, size, actor.palette.color);
   }
@@ -7411,6 +7417,12 @@ function drawShell(bullet) {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = "rgba(255,106,77,.12)";
+  ctx.fill();
+  // Круг заливается от середины: дошёл до края — взрыв
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = "#ff6a4d";
+  ctx.beginPath();
+  ctx.arc(bullet.targetX, bullet.targetY, bullet.splash * t, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
   // Тень на земле и мина в воздухе (по дуге)
@@ -9189,6 +9201,8 @@ function drawHud(camera, pixel) {
   drawStorm(camera);
   drawScoutMarks(camera);
   drawLowHealth();
+  // Подсказки боя: стрелки врагов, откуда попали, куда сейчас ударят (js/render-alerts.js)
+  drawAlerts(ctx, camera, { viewW, viewH, unit: cssUnit, hidden: hiddenFromMe, known: knownEnemies() });
   drawOffscreenIndicators(camera);
   // Вид сбоку: высокая шахта на мини-карте только мешает — хватает «Подъём N%» и стрелки к выходу
   // Финал «Завода» (noMinimap у миссии) — без мини-карты во всех сценах; в ходах кампании (N1, «Наковальня») —

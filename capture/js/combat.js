@@ -1,4 +1,5 @@
 // --- БОЙ: движение танков, стрельба, снаряды, урон, гибель, возрождение, бонусы ---
+import { markHurt } from "./alerts.js";
 import {
   BUFF_DURATION, INVULNERABLE_AFTER_RESPAWN, PALETTE, PICKUPS, PICKUP_IDS, PICKUP_RADIUS, PICKUP_RESPAWN,
   REGEN_DELAY, REGEN_INTERVAL, FAST_REGEN_DELAY
@@ -1509,6 +1510,7 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
   victim.lastDamageAt = game.elapsed;
   victim.regenTimer = 0;
   victim.hitFlash = 0.12;
+  markHurt(victim, attacker, direction); // дуга «откуда попали» (js/alerts.js)
   if (attacker && attacker !== victim) victim.lastAttacker = attacker;
   if (game.modeDef.onDamage) game.modeDef.onDamage(victim, amount, attacker);
   const textColor = isViewer(attacker) ? "#fff6c8" : "#ffffff";

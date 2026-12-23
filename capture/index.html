@@ -221,7 +221,7 @@
 
               <div class="pause-loadout" id="pauseLoadout" aria-label="Снаряжение" hidden></div>
 
-              <div class="audio-settings" id="audioSettings" aria-label="Громкость и чёткость">
+              <div class="audio-settings" id="audioSettings" aria-label="Громкость, чёткость и подсказки">
                 <label class="audio-row" for="effectsVolume">
                   <span>Эффекты</span>
                   <input type="range" id="effectsVolume" min="0" max="100" step="5" value="100">
@@ -236,6 +236,11 @@
                   <span>Чёткость</span>
                   <input type="range" id="sharpness" min="50" max="100" step="25" value="100">
                   <output id="sharpnessValue" for="sharpness">100%</output>
+                </label>
+                <label class="audio-row audio-row-switch" for="enemyArrows" title="Маленькие стрелки у края экрана: где враги, которых не видно">
+                  <span>Стрелки врагов</span>
+                  <input type="checkbox" id="enemyArrows" checked>
+                  <output id="enemyArrowsValue" for="enemyArrows">вкл</output>
                 </label>
               </div>
 

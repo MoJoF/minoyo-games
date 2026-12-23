@@ -489,6 +489,19 @@ a:focus-visible {
   text-align: left;
 }
 
+.audio-row-switch {
+  grid-template-columns: minmax(0, 1fr) 22px 44px;
+  cursor: pointer;
+}
+
+.audio-row-switch input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
 .audio-row output {
   color: var(--muted);
   font-size: 13px;
