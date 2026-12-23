@@ -20,7 +20,7 @@ export function touchLayout(W, H, { story = false, swap = false, rice = story } 
   const t = inset('--st'), r = inset('--sr'), b = inset('--sb'), l = inset('--sl');
   return {
     top: t, left: l, right: r, stick: { x: l + 92, y: H - b - 104, r: 52 },
-    buttons: [...BUTTONS.map((k) => ({ ...k, x: W - r - k.dx, y: H - b - k.dy })), { id: 'pause', x: W - r - 32, y: t + 30, r: 24 }, ...(story ? [{ id: 'book', x: W - r - 98, y: t + 30, r: 27 }] : []), ...(rice ? [{ id: 'heal', x: l + 60, y: H - b - 208, r: 29 }] : []), ...(swap ? [{ id: 'swap', x: W - r - 218, y: H - b - 210, r: 29 }] : [])].map((k) => ({ ...k, label: TEXT.touch[k.id] })),
+    buttons: [...BUTTONS.map((k) => ({ ...k, x: W - r - k.dx, y: H - b - k.dy })), { id: 'pause', x: W - r - 32, y: t + 30, r: 24 }, ...(story ? [{ id: 'book', x: W - r - 102, y: t + 30, r: 30 }] : []), ...(rice ? [{ id: 'heal', x: l + 60, y: H - b - 208, r: 29 }] : []), ...(swap ? [{ id: 'swap', x: W - r - 218, y: H - b - 210, r: 29 }] : [])].map((k) => ({ ...k, label: TEXT.touch[k.id] })),
   };
 }
 

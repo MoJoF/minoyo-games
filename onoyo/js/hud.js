@@ -194,7 +194,7 @@ function drawAll(R, g) {
     }
     const run = w.mode === 'run', P = run && placeOf(w.depth), info = run ? [HUD.chapter(P.c + 1, w.depth, LAST), HUD.runInfo(clock(w.time), w.kills)] : [HUD.wave(w.wave), HUD.kills(w.kills), HUD.best(g.best)];
     if (tour || w.school) info.length = 0; else if (g.room) info.push(g.solo ? TEXT.net.solo : TEXT.net.ping(g.room.code, g.ping())); if (g.showFps && !tour) info.push(HUD.fps(g.fps));
-    const edge = W - 2 - (T ? Math.ceil((T.right + (tour ? 130 : 58)) / ux) : 0);   // справа сверху — кнопка паузы
+    const edge = W - 2 - (T ? Math.ceil((T.right + (tour ? 142 : 58)) / ux) : 0);   // справа сверху — кнопка паузы
     info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow || wideTo > edge - s.length ? low : Y) + i, s, i ? DIM : GOLD, BACK)); if (narrow) low += info.length; if (tour) low = route(X, Y, edge, low, wideTo);
     const crew = couch ? [] : heroes.filter((e) => e !== h && (!e.friend || e.hp < e.maxHp || (hot && !T))), brief = heroes.filter((e) => e !== h && e.friend).length > 1 || !!T; for (const e of crew) if (brief && e.friend) { line(e, X + 1, low++); } else { small(e, X + 1, low, 26); low += 4; }
     if (boss) {
