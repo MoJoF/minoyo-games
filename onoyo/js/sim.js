@@ -206,15 +206,23 @@ const take = (e, what) => { if (e.buf !== what) return false; e.buf = null; retu
 
 function aimAt(w, e, i) {
   if (i.aim !== null) { e.f = i.aim; return; }
-  // без мыши: в сторону движения, с притяжением к ближайшему врагу
-  const want = i.mx || i.mz ? Math.atan2(i.mx, i.mz) : e.f;
+  // в сторону движения, с притяжением к ближайшему врагу. Стоит на месте — годится любой, хоть за спиной, но тот, что спереди, важнее
+  const go = i.mx || i.mz, want = go ? Math.atan2(i.mx, i.mz) : e.f, wide = go ? 1.5 : 3.2, turn = go ? 1 : 0.6;
   const lock = w.snow ? 16 : HEROES[e.kind].lock; let best = null, score = lock;
   for (const o of w.ents) {
     if (isPlayer(o) || !alive(o) || o.out) continue;
     const d = dist(e, o), off = Math.abs(angDiff(want, dirTo(e, o)));
-    if (off < 1.5 && d + off < score) { best = o; score = d + off; }
+    if (off < wide && d + off * turn < score) { best = o; score = d + off * turn; }
   }
   e.f = best ? dirTo(e, best) : want;
+}
+
+/** От кого закрываться: тот, кто уже замахнулся, или летящий снаряд. Игрок ведёт в другую сторону — слушаемся его. Нет угрозы — null. */
+function menace(w, e, i) {
+  const go = i.mx || i.mz, want = go ? Math.atan2(i.mx, i.mz) : 0, fits = (o) => !go || Math.abs(angDiff(want, dirTo(e, o))) < 1.9; let best = null, m = 1e9;
+  for (const o of w.ents) { if (isPlayer(o) || !alive(o) || o.out || !['wind', 'strike'].includes(o.st)) continue; const d = dist(e, o); if (d < (FOES[o.kind]?.boss ? 16 : 7) && d < m && fits(o)) { m = d; best = o; } }
+  for (const s of w.shots) { if (!s.foe) continue; const d = dist(e, s); if (d < 7 && d - 2 < m && fits(s)) { m = d - 2; best = s; } }
+  return best && dirTo(e, best);
 }
 
 function stepPlayer(w, e, i) {
@@ -302,7 +310,7 @@ function stepPlayer(w, e, i) {
   if (take(e, 'atk')) { startAttack(w, e, i, 0); return; }
   if (i.block) {
     if (e.st !== 'block') { e.hasty = !e.neat && w.time - (e.shield ?? -9) < 0.34; e.shield = w.time; e.neat = false; set(e, 'block'); }   // hasty — блок жмут наугад, раз за разом: точного парирования так почти не выйдет
-    if (i.aim !== null) e.f = lerpAng(e.f, i.aim, 0.35); else if (i.mx || i.mz) e.f = lerpAng(e.f, Math.atan2(i.mx, i.mz), 0.12);
+    const by = i.aim ?? menace(w, e, i); if (by !== null) e.f = lerpAng(e.f, by, 0.35); else if (i.mx || i.mz) e.f = lerpAng(e.f, Math.atan2(i.mx, i.mz), 0.12);
     steer(e, i.mx * 1.8, i.mz * 1.8, 12);
     return;
   }

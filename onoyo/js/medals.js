@@ -37,5 +37,5 @@ export function drawMedals(C, y0 = 0) {
     lines.push([2, `${got ? '[#]' : '[ ]'} ${name}${P && P[0] ? `  ${N.count(...P)}` : ''}`, got ? GOLD : INK], [6, how, got ? [190, 176, 150] : DIM]);
   }
   g.bar = null; g.page0 = bh - 7; scrolled({ ui, g, L: x + 3, IW: bw - 6, top: y + 4, rows: bh - 7, ux, uy }, lines);
-  const shut = g.touch ? `[  ${TEXT.menu.back}  ]` : hint(N.close, g); mid(y + bh - 2, shut, g.over === 'Back' ? GOLD : INK); g.taps.push({ x: x * ux, y: (y + bh - 3) * uy, w: bw * ux, h: 3 * uy, key: 'Back' });
+  const shut = g.touch ? `[  ${TEXT.menu.back}  ]` : hint(N.close, g); mid(y + bh - 2, shut, INK); g.taps.push({ x: x * ux, y: (y + bh - 3) * uy, w: bw * ux, h: 3 * uy, key: 'Back' });
 }

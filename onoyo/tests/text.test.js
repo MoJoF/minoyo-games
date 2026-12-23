@@ -27,7 +27,7 @@ test('каждый знак есть в шрифте игры', () => {
 
 test('короткие подписи влезают на своё место', () => {
   const short = (o, n, at) => { for (const [p, s] of lines(o, at)) assert.ok(s.length <= n, `${p}: «${s}» длиннее ${n} знаков`); }, { life, ult, rice } = TEXT.hud, { seconds, ...touch } = TEXT.touch;
-  short({ life, ult, rice }, 5, 'hud'); short(touch, 5, 'touch'); short(TEXT.select.stats, 7, 'select.stats'); short(HERO_IDS.map((k) => TEXT.heroes[k].skill), 6, 'heroes.skill'); short([TEXT.menu.settings.sfx, TEXT.menu.settings.music, TEXT.menu.settings.bright, TEXT.menu.settings.sens], 8, 'settings');
+  short({ life, ult, rice }, 5, 'hud'); short(touch, 5, 'touch'); short(TEXT.select.stats, 7, 'select.stats'); short(HERO_IDS.map((k) => TEXT.heroes[k].skill), 6, 'heroes.skill'); short([TEXT.menu.settings.sfx, TEXT.menu.settings.music, TEXT.menu.settings.bright], 8, 'settings');
   for (const set of ['touch', 'pad', 'keyboard']) for (const [a, b] of TEXT.menu.keys[set]) assert.ok(a.length + b.length <= 38, `управление: «${a} — ${b}»`);
   for (const [a, k, p] of TEXT.menu.keys.both) assert.ok(a.length <= 17 && k.length <= 17 && p.length <= 16, `управление: «${a} — ${k} — ${p}»`);
   short(TEXT.hud.map, 23, 'hud.map'); assert.equal(TEXT.hud.compass.sides.length, 8); short(TEXT.hud.compass.sides, 2, 'hud.compass.sides'); for (const id in TEXT.buttons) short(TEXT.buttons[id], ['go', 'book'].includes(id) ? 7 : 5, `buttons.${id}`); short([TEXT.couch.sit, TEXT.couch.turn, TEXT.couch.choose], 26, 'couch');
@@ -60,7 +60,7 @@ test('подсказки: у каждого устройства свои кно
   const g = who({ seats: [kb, pad], pad: true }); assert.equal(deviceOf(g, 0), 'keyboard'); assert.equal(deviceOf(g, 1), 'pad');   // кто что трогал последним, за столом не важно
   assert.equal(button('use', 'keyboard'), 'E'); assert.equal(button('use', 'pad'), 'A'); assert.equal(button('use', 'both'), 'E / A'); assert.equal(button('size', 'pad'), ''); assert.equal(button('size', 'both'), 'G'); assert.equal(button('', 'both'), '');
   // каждая подсказка знает оба устройства, а чужих кнопок не называет
-  const alien = { keyboard: /\b(START|BACK|RT|LB|RB)\b|(^|\s)[ABY] —/, pad: /\b(ENTER|ESC|TAB|SHIFT|WASD|START|BACK|RT|LB|RB)\b|(^|\s)[ABXY] —|ПРОБЕЛ|клик/ }; let n = 0;   // в подсказках для геймпада имя кнопки — только меткой {A}, иначе на PlayStation оно останется чужим
+  const alien = { keyboard: /\b(START|BACK|RT|LB|RB)\b|(^|\s)[ABY] —/, pad: /\b(ENTER|ESC|TAB|SHIFT|WASD|START|BACK|RT|LB|RB)\b|(^|\s)[ABXY] —|ПРОБЕЛ|клик|\{[a-z]/ }; let n = 0;   // в подсказках для геймпада имя кнопки — только меткой {A}, иначе на PlayStation оно останется чужим
   (function walk(o, at) { if (!o || typeof o !== 'object') return; if (o.keyboard && o.pad && at !== 'TEXT.couch') { n++; for (const k of ['keyboard', 'pad']) for (const [p, s] of lines(o[k], `${at}.${k}`)) assert.ok(!alien[k].test(s), `${p}: «${s}»`); } for (const k in o) walk(o[k], `${at}.${k}`); })({ ...TEXT, talks: 0 }, 'TEXT');
   assert.ok(n >= 12, `подсказок найдено ${n}`); for (const o of [TEXT.title.start, TEXT.words.next, TEXT.words.ask, TEXT.journal.close, TEXT.menu.keys, TEXT.help, TEXT.toast.swap, TEXT.boonPick, TEXT.net.copy, TEXT.net.change]) assert.ok(o.touch); for (const o of [TEXT.words.next, TEXT.words.ask, TEXT.journal.close, TEXT.menu.keys, TEXT.couch.back]) assert.ok(o.both);
 });
@@ -100,7 +100,7 @@ test('кнопки геймпада зовутся так, как на нём н
   assert.deepEqual([xbox, ds5, ds4, '054c-0ce6-DualSense Wireless Controller', 'DUALSHOCK 4 Wireless Controller Extended Gamepad', ''].map(brandOf), ['xbox', 'ps5', 'ps4', 'ps5', 'ps4', 'xbox']);
   for (const b in TEXT.padNames) assert.deepEqual(Object.keys(TEXT.padNames[b]), Object.keys(TEXT.padNames.xbox), b);
   const g = { seats: [{ dev: 'kb' }, { dev: 0 }, { dev: 3 }], brands: { 0: 'ps5', 3: 'xbox', last: 'ps5' }, brand: 'auto' };
-  assert.equal(hint(TEXT.words.ask, g), 'ENTER / ✕ — ответить'); assert.equal(hint(TEXT.couch.choose, g, 1), '✕ — готова'); assert.equal(hint(TEXT.couch.choose, g, 2), 'A — готова'); assert.equal(hint(TEXT.couch.choose, g, 0), 'ENTER — готова');
+  assert.equal(hint(TEXT.words.ask, g), 'E / ✕ — ответить'); assert.equal(hint(TEXT.couch.choose, g, 1), '✕ — готова'); assert.equal(hint(TEXT.couch.choose, g, 2), 'A — готова'); assert.equal(hint(TEXT.couch.choose, g, 0), 'E — готова');
   assert.equal(buttons('use', g, [1, 0]), 'E / ✕'); assert.equal(buttons('use', g, [1, 2]), '✕ / A'); assert.equal(buttons('use', { seats: [], touch: true }, [0]), '');
   const solo = { seats: [], pad: true, brands: { last: 'ps4' }, brand: 'auto' }; assert.equal(hint(TEXT.hud.map, solo), 'SHARE — карта, задания'); assert.equal(brand({ ...solo, brand: 'xbox' }), 'xbox', 'выбрали в настройках сами'); assert.equal(hint(TEXT.net.change, solo, 0, 'забег'), '□ — режим: забег');
   assert.equal(button('go', 'pad', 'ps5'), 'OPTIONS'); for (const [at, s] of lines({ ...TEXT, page: {} }, 'TEXT')) assert.ok(!/\{[A-Z]+\}/.test(s), `${at}: кнопки «${s}» игра не знает`);

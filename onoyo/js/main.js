@@ -41,9 +41,10 @@ import { openFeats, watch } from './feats.js';
 import { POP_LIFE } from './medals.js';
 import { TEXT } from './text.js';
 import { BRANDS, hint } from './hints.js';
-import { perspective, lookAt, mat4Mul, lerp, lerpAng, clamp, norm, sub, cross, root } from './math.js';
+import { DEVS, bind, factory, isKeys, loadKeys, menuKeys, saveKeys, seatKeys, taken } from './keys.js';
+import { ahead, awayOf, battle, createDodge, heading, lookOf } from './camera.js';
+import { perspective, lookAt, mat4Mul, lerp, lerpAng, angDiff, clamp, norm, sub, cross, root } from './math.js';
 
-const TILT = [0.3, 1.4];   // наклон камеры в радианах: самый низкий, почти с земли, и самый высокий, почти сверху
 const NOON = 1.7;   // полдень на острове ярче утра дома: выше единицы светлеет и земля
 const CHAT = [0.42, 8.5], OVER = [0.28, 9.6], NEAR = 0.1, FAR = 0.96;   // OVER — собеседник далеко, смотрим из-за плеча; NEAR и FAR — куда, когда говорит героиня и когда он
 // Свечение снарядов: цвет, размер, сила
@@ -69,8 +70,9 @@ function start() {
     page: 'home', lives: 5, anew: false, together: false, track: null, tab: 0, scroll: 0, ask: 0, toasts: [], saved: null, dawn: null, volume, trod: null,
     showFps: store.get('fps', '1') === '1', eco: store.get('eco', '0') === '1', showMap: store.get('map', '1') === '1', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
   };
-  let tilted = +store.get('tilt', 0) || 0;   // наклон, который игрок выбрал в прошлый раз
-  const cam = { x: 0, z: 4, yaw: 0.5, tilt: tilted, dist: 15, shake: 0, vp: null, eye: null, aspect: 1 };
+  loadKeys(store.get('keys', ''));
+  const dodge = createDodge(), steers = [{}, {}, {}, {}];   // steers — от какого угла каждый игрок считает шаг, пока держит направление
+  const cam = { x: 0, z: 4, yaw: 0.5, dist: 15, fore: [0, 0], fight: { x: 0, z: 0, more: 0 }, shake: 0, vp: null, eye: null, aspect: 1 };
   const rings = [], glows = [], bolts = [];
   const parts = [], vis = new Map(), trail = new Float32Array(7 * 6 * 1900), flash = [0, 0, 0, 0];
   prepare(); order('lands', keepSurvey, () => {}); input.onFirst = startAudio; setVolume('sfx', +store.get('sfx', 0.8)); setVolume('music', +store.get('music', 0.8)); shelve();
@@ -120,7 +122,6 @@ function start() {
 
   // вблизи символы мельче: видны лицо и узоры
   g.bright = clamp(+store.get('bright', 0.7), 0, 1);   // яркость картинки, 0…1
-  g.sens = clamp(+store.get('sens', 0.5), 0, 1);   // как быстро правый стик ведёт камеру: 0.5 — обычно, 0 — вдвое медленнее, 1 — вдвое быстрее
   let morn = 0;   // сколько в мире утра, 0…1
   // Слабое устройство: soft — ступень облегчения, 0…3. Сначала проще тени, потом крупнее символы. Ступень помним неделю, потом пробуем картинку получше
   const EASE = [{ sharp: 1, shadow: 2048, every: 1, lights: 8 }, { sharp: 1, shadow: 1024, every: 2, lights: 6 }, { sharp: 0.84, shadow: 1024, every: 2, lights: 6 }, { sharp: 0.7, shadow: 1024, every: 3, lights: 5 }], WEEK = 6048e5;
@@ -154,12 +155,14 @@ function start() {
     g.world.ents.forEach((e) => { e.x = e.px = 0; e.z = e.pz = 3.4; e.f = e.pf = 0; e.show = true; });
     cam.yaw = 0; if (g.room) tellPick();
   }
-  const enterPlay = (world) => { fresh('play', world); cam.yaw = 0; cam.dist = g.seats.length ? 16 : 13; g.hint = 9; const h = world.ents.find((e) => e.player === g.me); if (h) { cam.x = h.x; cam.z = h.z; } };
+  const enterPlay = (world) => { fresh('play', world); g.hint = 9; const h = world.ents.find((e) => e.player === g.me); if (h) { cam.x = h.x; cam.z = h.z; } settle(); };
+  /** Поставить камеру сразу, без поворота: новое место или новый бой. */
+  const settle = () => { const L = lookOf(g.world.tale?.place, cam.x, cam.z); dodge.reset(); cam.yaw = L.yaw; cam.dist = awayOf(inStory()) + L.more; cam.fore = [0, 0]; cam.fight = { x: 0, z: 0, more: 0 }; for (const s of steers) s.on = false; };
   const seed = () => (Math.random() * 1e9) | 0;
   // ---------------------------------------------------------------- история
   const inStory = () => g.world.mode === 'story';
   /** Начать историю: saved — откуда продолжить. */
-  function toStory(saved = null, o = {}) { g.kind = 'story'; g.track = null; g.pin = undefined; const w = newStory(seed(), saved, { lives: g.lives, ...o }); enterPlay(w); g.hint = saved ? 0 : 16; if (g.seats.length < 2) cam.dist = 19; for (const e of w.events) onEvent(e); w.events.length = 0; }
+  function toStory(saved = null, o = {}) { g.kind = 'story'; g.track = null; g.pin = undefined; const w = newStory(seed(), saved, { lives: g.lives, ...o }); enterPlay(w); g.hint = saved ? 0 : 16; for (const e of w.events) onEvent(e); w.events.length = 0; }
   function keep() { if (inStory() && !guest && (g.mode === 'play' || g.mode === 'pause' || g.mode === 'book')) { const s = saveOf(g.world); store.set(slotKey(g.slot), s); g.saved = g.shelf[g.slot] = readSave(s); } }
   /** Прочитать все места сохранений; i — какое выбрать. */
   function shelve(i = clamp(+store.get('slot', 0) | 0, 0, SLOTS - 1)) { g.slot = i; store.set('slot', i); g.shelf = Array.from({ length: SLOTS }, (_, k) => readSave(store.get(slotKey(k), ''))); g.saved = g.shelf[i]; }
@@ -168,7 +171,7 @@ function start() {
   function storyEvent(e) {
     const w = g.world, GOLD = [250, 200, 96], INK = [232, 222, 206], l = leadOf(w);
     switch (e.type) {
-      case 'place': { const P = PLACES[e.id]; if (g.area !== P.area) { g.area = P.area; g.track = null; } g.sign = [P.name, P.sub]; g.signT = 3.4; cam.x = l.x; cam.z = l.z; g.numbers = []; parts.length = rings.length = glows.length = bolts.length = embers.length = 0; g.dawn = null; for (const p of petals) { p.x = cam.x + rnd(-14, 14); p.z = cam.z + rnd(-14, 14); } break; }
+      case 'place': { const P = PLACES[e.id]; if (g.area !== P.area) { g.area = P.area; g.track = null; } g.sign = [P.name, P.sub]; g.signT = 3.4; cam.x = l.x; cam.z = l.z; settle(); g.numbers = []; parts.length = rings.length = glows.length = bolts.length = embers.length = 0; g.dawn = null; for (const p of petals) { p.x = cam.x + rnd(-14, 14); p.z = cam.z + rnd(-14, 14); } break; }
       case 'save': keep(); break;
       case 'item': toast(e.id === 'mon' ? NEWS.coins(e.n) : NEWS.item(ITEMS[e.id], e.n), e.id === 'mon' ? GOLD : INK); break;
       case 'spot': toast(NEWS.found, [150, 210, 255]); break;
@@ -362,8 +365,8 @@ function start() {
   /** Дрожь в руках: геймпад того, кто играет на месте i, или телефон. power — сила от 0 до 1, ms — сколько длится. */
   function rumble(i, power, ms) {
     if (!g.shake || !g.mine.includes(i)) return; const dev = g.seats.length ? g.seats[i]?.dev : 'kb'; if (dev === undefined) return;
-    if (dev === 'kb' && !input.pad) { if (input.touch && navigator.vibrate) navigator.vibrate(Math.round(ms * (0.3 + 0.7 * power))); return; }
-    const pad = navigator.getGamepads && [...navigator.getGamepads()].find((p) => p && p.connected && (dev === 'kb' ? p.mapping === 'standard' : p.index === dev)), M = pad && pad.vibrationActuator; if (M && M.playEffect) M.playEffect('dual-rumble', { duration: ms, strongMagnitude: power, weakMagnitude: Math.min(1, power + 0.2) }).catch(() => {});
+    if (isKeys(dev) && !input.pad) { if (input.touch && navigator.vibrate) navigator.vibrate(Math.round(ms * (0.3 + 0.7 * power))); return; }
+    const pad = navigator.getGamepads && [...navigator.getGamepads()].find((p) => p && p.connected && (isKeys(dev) ? p.mapping === 'standard' : p.index === dev)), M = pad && pad.vibrationActuator; if (M && M.playEffect) M.playEffect('dual-rumble', { duration: ms, strongMagnitude: power, weakMagnitude: Math.min(1, power + 0.2) }).catch(() => {});
   }
   /** Чья героиня стоит в точке удара. */
   const struck = (e) => g.world.ents.filter((h) => isPlayer(h) && !h.friend).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0]?.player;
@@ -470,22 +473,23 @@ function start() {
     cam.pair = lerp(cam.pair || 0, mate ? 1 : 0, 1 - Math.exp(-3 * dt)); if (talk) cam.over = lerp(cam.over || 0, mate && gap > 6 ? 1 : 0, 1 - Math.exp(-5 * dt)); const chat = CHAT.map((v, i) => lerp(v, OVER[i], cam.over || 0));
     const view = (tale && talk && built.P?.views?.[g.world.scene]) || (tale && busy(g.world) && viewOf(g.world, R.size.w < R.size.h)); if (view) { cam.view = view; heroes = [{ rx: view[0], rz: view[1] }]; k *= 0.3; } cam.show = lerp(cam.show || 0, view ? 1 : 0, 1 - Math.exp(-2.2 * dt));   // место показывает себя само: views в places*.js
     const x = heroes.reduce((s, e) => s + e.rx, 0) / heroes.length, z = heroes.reduce((s, e) => s + e.rz, 0) / heroes.length;
-    const title = ['title', 'menu', 'online', 'couch', 'move'].includes(g.mode), base = inStory() ? 0.8 : 0.72;   // base — обычный наклон, cam.tilt — насколько его сдвинул игрок
+    const title = ['title', 'menu', 'online', 'couch', 'move'].includes(g.mode), base = inStory() ? 0.8 : 0.72;   // base — наклон
     if (g.mode === 'select') {
       cam.x = 0; cam.z = 3.4; cam.yaw = Math.sin(g.time * 0.5) * 0.06; cam.dist = 15;
     } else {
-    cam.x = lerp(cam.x, x, k); cam.z = lerp(cam.z, z, k);
+    // в пути смотрим чуть вперёд, в бою — ещё и на тех, кто рядом; пока место показывает себя или идёт разговор, ничего не сдвигаем
+    const free = live() && !talk && !view && !title, mid = { x, z }, go = free && !foe ? ahead(heroes.reduce((s, e) => s + e.vx, 0) / heroes.length, heroes.reduce((s, e) => s + e.vz, 0) / heroes.length, cam.yaw) : [0, 0], F = free && !foe ? battle(g.world.ents.filter((e) => FOES[e.kind] && e.hp > 0 && !e.sleep && !e.kneel && !e.spar), mid) : { x: 0, z: 0, more: 0 }, q = 1 - Math.exp(-2.2 * dt);
+    cam.fore = cam.fore.map((v, i) => lerp(v, go[i], q)); for (const a in F) cam.fight[a] = lerp(cam.fight[a], F[a], q);
+    cam.x = lerp(cam.x, x + cam.fore[0] + cam.fight.x, k); cam.z = lerp(cam.z, z + cam.fore[1] + cam.fight.z, k);
     }
     if (foe && !couch) { cam.x = lerp(cam.x, lerp(x, foe.rx, 0.32), k); cam.z = lerp(cam.z, lerp(z, foe.rz, rival.length ? 0.5 : 0.32), k); }
     cam.in = lerp(cam.in || 0, open.length && !foe && heroes.every((h) => homeAt(built, h.rx, h.rz)) ? 1 : 0, 1 - Math.exp(-3.5 * dt)); cam.hall = lerp(cam.hall || 0, cam.in > 0.5 && open.some((h) => h.H.wide) ? 1 : 0, 1 - Math.exp(-3.5 * dt));   // под крышей камера ближе, а в большом доме ещё и ниже: видны дальняя стена и балки
-    const roll = g.mode === 'book' || (g.mode === 'menu' && g.page === 'feats') ? 0 : Math.abs(input.zoom) < 0.01 ? input.zoom : input.zoom * (1 - Math.exp(-14 * dt)); input.zoom -= roll;   // колесо крутят щелчками, а камера едет плавно
-    if (title) cam.yaw += dt * 0.12;
-    else if (g.mode === 'play' && !talk) {   // за общим столом камеру ведёт любой; в разговоре она стоит сама
-      let turn = input.turn, tilt = input.tilt; for (const s of g.seats) { const p = input.pads.get(s.dev); if (p) { turn += p.turn; tilt += p.tilt; } }
-      const sens = 2 ** ((g.sens - 0.5) * 2), by = -clamp(turn, -1, 1) * dt * 2.2 * sens - input.drag * 0.006; cam.yaw += by; if (g.world.school) g.flags[0].look = (g.flags[0].look || 0) + Math.abs(by); cam.tilt = clamp(cam.tilt - clamp(tilt, -1, 1) * dt * 1.1 * sens + input.lift * 0.004 + roll * 0.07, TILT[0] - base, TILT[1] - base);
-      if (!tilt && !input.lift && !roll && Math.abs(cam.tilt - tilted) > 0.005) store.set('tilt', (tilted = cam.tilt).toFixed(3));
+    if (title) { cam.yaw += dt * 0.12; cam.dist = 15; }
+    else if (live() && !talk && !view) {   // угол и даль — у места (camera.js), а если героиню что-то закрыло — ещё и в обход; в разговоре камера стоит сама
+      const c = { x, z }, L = lookOf(g.world.tale?.place, c.x, c.z), tall = Math.sin(base) * cam.dist, wide = Math.cos(base) * cam.dist;
+      if (inStory() && cam.in < 0.5) dodge.look((s) => { const a = L.yaw + s, h = heroes[0]; return Math.max(...heroes.map((e) => between([h.rx + Math.sin(a) * wide, 0.8 + tall, h.rz + Math.cos(a) * wide], [e.rx, 1.3, e.rz]))); }); else dodge.reset();
+      const to = angDiff(cam.yaw, L.yaw + dodge.side), most = dt * 0.9; cam.yaw += clamp(to * (1 - Math.exp(-1.8 * dt)), -most, most); cam.dist = lerp(cam.dist, awayOf(inStory()) + L.more + cam.fight.more, 1 - Math.exp(-1.6 * dt));
     }
-    cam.dist = clamp(cam.dist + roll * 1.2, 11, inStory() ? 32 : 26); input.drag = input.lift = 0;   // от себя — ближе и ниже, на себя — дальше и выше
     cam.shake *= Math.exp(-9 * dt);
     const pick = g.mode === 'select';
     cam.aspect = R.size.w / R.size.h;
@@ -494,7 +498,7 @@ function start() {
     // выбор: героиня во весь рост; карточка справа (широкий экран) или снизу — g.card говорит, какую долю она занимает
     const c = g.card || { x: 0, y: 0 }, posed = pick && vis.get(g.world.ents.find((e) => e.player === g.pick)?.id), wide = posed ? wideAt(HERO_IDS[g.pick], posed.showT || 0) : 1; if (pick) cam.pull = lerp(cam.pull || wide, wide, 1 - Math.exp(-7 * dt)); else cam.pull = 0;
     const half = Math.max((pick ? 1.12 : 0.84) / (1 - c.y), 0.62 / cam.aspect) * (pick ? cam.pull : 1);
-    const pitch = pick ? 0.08 : title ? 0.6 : lerp(clamp(base + cam.tilt - 0.14 * (cam.hall || 0), ...TILT), chat[0], cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist * (1 - 0.25 * cam.in), Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), chat[1], cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
+    const pitch = pick ? 0.08 : title ? 0.6 : lerp(base - 0.14 * (cam.hall || 0), chat[0], cam.near), d = pick ? half / cam.tan : title ? 17 : lerp(Math.max(cam.dist * (1 - 0.25 * cam.in), Math.min(38, 9 + cam.far * 1.35), 12 + cam.boss * 0.85), chat[1], cam.near), s = g.mode === 'pause' && !g.room ? 0 : title ? cam.shake * 0.3 : cam.shake;
     const seenOf = (v, i) => (cam.show > 0.005 && cam.view ? lerp(v, cam.view[i], cam.show) : v);
     let yaw = cam.face > 0.01 && !pick && !title && heroes[0] ? lerpAng(cam.yaw, heroes[0].rf + 0.5, cam.face) : cam.yaw; if (cam.pair > 0.01 && !pick && !title) yaw = lerpAng(yaw, cam.side, cam.pair); if (cam.show > 0.01 && !title) yaw = lerpAng(yaw, cam.view?.[4] || 0, cam.show);
     cam.look = yaw; const at = [cam.x + (pick ? c.x * half * cam.aspect : 0) + rnd(-s, s), (pick ? 1.08 - c.y * half : title ? 1.6 : 0.8) + rnd(-s, s), cam.z + rnd(-s, s)];
@@ -510,25 +514,16 @@ function start() {
     const m = cam.vp, w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]; if (w <= 0) return null;
     return [(m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w * 0.5 + 0.5, 0.5 - (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w * 0.5, w];
   }
-  /** Угол от героини к точке земли под мышью. */
-  /** Грозит ли что-то героине: тогда правая кнопка мыши — ещё и блок, а не только камера. */
-  const threat = (w, h) => (w.mode !== 'story' ? w.phase === 'fight' : !!w.arena || w.quiet < 1 || w.shots.some((s) => s.foe) || w.ents.some((e) => !isPlayer(e) && e.hp > 0 && !e.sleep && !e.kneel && Math.hypot(e.x - h.x, e.z - h.z) < 20));
-  function mouseAim(h) {
-    if (input.pad || input.touch || !input.mouse.used || !cam.eye) return null;
-    const nx = input.mouse.x / canvas.clientWidth * 2 - 1, ny = 1 - input.mouse.y / canvas.clientHeight * 2;
-    const f = norm(sub(cam.at, cam.eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f), tx = nx * cam.tan * cam.aspect, ty = ny * cam.tan;
-    const d = [f[0] + r[0] * tx + u[0] * ty, f[1] + r[1] * tx + u[1] * ty, f[2] + r[2] * tx + u[2] * ty]; if (d[1] > -0.02) return null;
-    const t = (cam.eye[1] - 0.9) / -d[1], x = cam.eye[0] + d[0] * t - h.x, z = cam.eye[2] + d[2] * t - h.z;
-    return Math.hypot(x, z) > 0.2 ? Math.atan2(x, z) : null;
-  }
+  /** Устройство по имени места: половина клавиатуры или геймпад. Кто играет один — у того вся клавиатура, касания и геймпад сразу. */
+  const deviceAt = (dev) => (!isKeys(dev) ? input.pads.get(dev) : g.seats.length ? input.boards[DEVS.indexOf(dev)] : input);
   /** Команда игрока i на этот шаг: с его устройства плюс выбор на экранах. */
   function command(i) {
-    const dev = g.seats.length ? g.seats[i].dev : 'kb', d = dev === 'kb' ? input : input.pads.get(dev), f = g.flags[i]; g.flags[i] = {};
-    const me = g.world.ents.find((e) => e.player === i), press = !d ? {} : dev === 'kb' ? input.takeOnce() : input.takePad(d, !!(me && me.hint)), ph = g.world.phase;
+    const dev = g.seats.length ? g.seats[i].dev : 'kb', d = deviceAt(dev), f = g.flags[i]; g.flags[i] = {};
+    const me = g.world.ents.find((e) => e.player === i), press = !d ? {} : !isKeys(dev) ? input.takePad(d, !!(me && me.hint)) : g.seats.length ? input.takeBoard(DEVS.indexOf(dev)) : input.takeOnce(), ph = g.world.phase;
     if (!d || g.mode !== 'play' || (ph !== 'fight' && ph !== 'clear')) return { mx: 0, mz: 0, aim: null, run: false, block: false, ...f };
     if (inStory() && busy(g.world)) return { mx: d.lx, mz: -d.ly, aim: null, run: d.run, block: false, ...f };   // за прилавком и у барабана кнопки значат другое: menuKeys
-    const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), { lx, ly } = d, h = me;
-    return { mx: c * lx - s * ly, mz: -s * lx - c * ly, aim: dev === 'kb' && h ? (input.mouse.swing && !press.atk ? g.guard ?? null : (g.guard = mouseAim(h))) : null, run: d.run, block: d.block, ...press, ...f };
+    const { lx, ly } = d, yaw = heading(steers[i], lx, ly, cam.yaw), s = Math.sin(yaw), c = Math.cos(yaw);
+    return { mx: c * lx - s * ly, mz: -s * lx - c * ly, aim: null, run: d.run, block: d.block, ...press, ...f };
   }
   /** Один шаг боя: дома, хозяином или гостем. */
   function tick() {
@@ -561,25 +556,33 @@ function start() {
     if (has('Shake')) { g.shake = !g.shake; store.set('shake', g.shake ? '1' : '0'); if (g.shake) rumble(g.me, 0.7, 160); }
     if (has('Full', 'KeyO') && g.canFull) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
   }
-  /** Ползунок громкости, яркости или стиков под выбором: влево и вправо, на телефоне — нажатием на края. */
+  /** Ползунок громкости или яркости под выбором: влево и вправо, на телефоне — нажатием на края. */
   function slide(has, tapped) {
-    const key = g.rows[g.cur], at = tapped ? /^(sfx|music|bright|sens)([-+])$/.exec(tapped) : ['sfx', 'music', 'bright', 'sens'].includes(key) && [0, key, has('KeyA', 'ArrowLeft', 'Pad14') ? '-' : has('KeyD', 'ArrowRight', 'Pad15') ? '+' : '']; if (!at || !at[2]) return;
-    if (at[1] === 'sens') { g.sens = clamp(Math.round(g.sens * 10 + (at[2] === '+' ? 1 : -1)) / 10, 0, 1); store.set('sens', g.sens); play({ type: 'pick' }); return; }
+    const key = g.rows[g.cur], at = tapped ? /^(sfx|music|bright)([-+])$/.exec(tapped) : ['sfx', 'music', 'bright'].includes(key) && [0, key, has('KeyA', 'ArrowLeft', 'Pad14') ? '-' : has('KeyD', 'ArrowRight', 'Pad15') ? '+' : '']; if (!at || !at[2]) return;
     if (at[1] === 'bright') { g.bright = clamp(Math.round(g.bright * 10 + (at[2] === '+' ? 1 : -1)) / 10, 0, 1); store.set('bright', g.bright); play({ type: 'pick' }); return; }
     if (isMuted()) toggleMute(); setVolume(at[1], Math.round(volume(at[1]) * 10 + (at[2] === '+' ? 1 : -1)) / 10); store.set(at[1], volume(at[1])); play({ type: 'pick' });
   }
-  const UP = { slots: 'home', story: 'home', fight: 'home', friends: 'home', settings: 'home', feats: 'home', keys: 'settings', anew: 'home', first: 'anew', tale: 'friends' }, HOME = ['story', 'fight', 'friends', 'feats', 'settings'];
+  const UP = { slots: 'home', story: 'home', fight: 'home', friends: 'home', settings: 'home', feats: 'home', keys: 'settings', bind: 'keys', anew: 'home', first: 'anew', tale: 'friends' }, HOME = ['story', 'fight', 'friends', 'feats', 'settings'];
   const page = (p) => { g.from = g.page; g.page = p; g.cur = 0; };
+  /** Быстрые клавиши меню: M и O — на любом экране, остальные — только в настройках, где они написаны. Иначе удар на G менял бы символы. */
+  const hot = (ui, tapped) => (...k) => k.some((x) => ui.has(x) && x !== tapped && (!/^Key/.test(x) || x === 'KeyM' || x === 'KeyO' || g.page === 'settings'));
+  /** Ждём новую клавишу для действия g.wait. ESC — передумали. */
+  function askKey(act) {
+    g.wait = act; g.refused = false; const done = () => { g.wait = null; input.capture = null; input.takeUi(); drop(); play({ type: 'pick' }); };
+    input.capture = act && ((code) => { if (code === 'Escape') done(); else if (bind(g.board, act, code)) { store.set('keys', saveKeys()); done(); } else g.refused = true; });
+  }
   /** Экраны меню; settings и keys открываются и из паузы. */
   function menuPages(ui, has, tapped) {
+    if (g.wait) { if (has('Pad1', 'Click')) askKey(null); return; }
     if (g.page === 'feats') {   // список листают, выбирать в нём нечего
       const by = has('KeyW', 'ArrowUp', 'Pad12') || tapped === 'Up' ? -3 : has('KeyS', 'ArrowDown', 'Pad13') || tapped === 'Down' ? 3 : has('PageUp') ? -(g.page0 || 12) : has('PageDown') ? g.page0 || 12 : 0;
       if (by) { g.scroll = clamp(g.scroll + by, 0, g.scrollMax || 0); return; } if (tapped === 'Bar') return;
     }
-    slide(has, tapped); settings((...k) => k.some((x) => ui.has(x) && x !== tapped)); const key = choose(ui, has, tapped), back = key === 'Back' || has('Escape', 'Pad1');
-    if (back) { if (g.page === 'home') toTitle(); else { const was = g.page; page(g.mode === 'pause' && (was === 'settings' || was === 'party') ? 'pause' : was === 'anew' && g.together ? (g.saved ? 'tale' : 'friends') : was === 'slots' ? (g.saved ? 'story' : 'anew') : was === 'anew' && g.saved ? 'story' : UP[was]); g.cur = Math.max(0, HOME.indexOf(was)); } return; }
+    slide(has, tapped); settings(hot(ui, tapped)); const key = choose(ui, has, tapped), back = key === 'Back' || has('Escape', 'Pad1');
+    if (back) { if (g.page === 'home') toTitle(); else { const was = g.page; page(was === 'bind' ? 'keys' : g.mode === 'pause' && (was === 'settings' || was === 'party') ? 'pause' : was === 'anew' && g.together ? (g.saved ? 'tale' : 'friends') : was === 'slots' ? (g.saved ? 'story' : 'anew') : was === 'anew' && g.saved ? 'story' : UP[was]); g.cur = Math.max(0, HOME.indexOf(was)); } return; }
     if (!key) return;
-    if (key === 'feats') { g.scroll = g.rest = input.zoom = input.swipe = 0; g.scrollMax = 0; }
+    if (key === 'feats') { g.scroll = g.rest = input.swipe = 0; g.scrollMax = 0; }
+    if (key.startsWith('Board:')) { g.board = +key.slice(6); page('bind'); return; } if (key.startsWith('Act:')) { askKey(key.slice(4)); return; } if (key === 'Factory') { factory(g.board); store.set('keys', saveKeys()); return; }
     if (['story', 'fight', 'friends', 'feats', 'settings', 'keys'].includes(key)) { g.together = false; page(key === 'story' && !g.saved ? 'anew' : key); return; }
     if (key.startsWith('With:')) { const k = key.slice(5), w = g.world, e = w.ents.find((q) => isPlayer(q) && q.kind === k); if (!e || e.friend || e.player === w.lead) { if (!bring(w, k, !e)) toast(NEWS.fight); } return; }   // отряд: позвать или попросить подождать
     if (key === 'Anew') { page('anew'); return; }
@@ -599,37 +602,26 @@ function start() {
     const n = g.rows.length || 1; if (has('KeyW', 'ArrowUp', 'Pad12')) { g.cur = (g.cur + n - 1) % n; play({ type: 'pick' }); } if (has('KeyS', 'ArrowDown', 'Pad13')) { g.cur = (g.cur + 1) % n; play({ type: 'pick' }); }
     const key = tapped && g.rows.includes(tapped) ? tapped : has(...OK) ? g.rows[g.cur] : null; if (key) { ui.add(key); play({ type: 'pick' }); } return key;
   }
-  /** Строка под мышью становится выбранной. Взялись за стрелки — мышь молчит, пока её снова не сдвинут. */
-  let aimed = false, seenAt = '';
-  function hover(ui) {
-    const m = input.mouse, at = m.x + '|' + m.y, moved = at !== seenAt; seenAt = at; if (input.touch || input.pad || !m.used) { aimed = false; g.over = ''; return; }
-    if (moved || ui.has('Click')) aimed = true; else if (ui.size) aimed = false;
-    const z = aimed && g.taps.findLast((q) => m.x >= q.x && m.x < q.x + q.w && m.y >= q.y && m.y < q.y + q.h), key = g.over = z ? z.key : ''; if (!key) return;
-    const n = +(/\d+$/.exec(key)?.[0] ?? -1), row = g.rows.indexOf(key.replace(/[-+]$/, '')), pick = (o, k, v) => { if (o[k] === v) return; o[k] = v; if (moved) play({ type: 'pick' }); };
-    if (key.startsWith('Ask')) pick(g, 'ask', n); else if (key.startsWith('Boon')) { if (g.mine.length === 1) pick(g.choice, g.mine[0], n); } else if (key.startsWith('Pin:')) pick(g, 'task', key.slice(4)); else if (row >= 0 && g.mode !== 'book') pick(g, 'cur', row);
-  }
-  /** Вид курсора: сами рисунки — в style.css. Меняем, только когда он стал другим. */
-  let cursor = '';
-  function pointer() {
-    const m = input.mouse, live = g.mode === 'play' && !g.world.over && g.world.phase === 'fight', to = live && (m.swing || m.mid) ? 'turn' : g.taps.some((z) => m.x >= z.x && m.x < z.x + z.w && m.y >= z.y && m.y < z.y + z.h) ? 'gold' : live ? 'aim' : 'blade';
-    if (to !== cursor) canvas.dataset.cursor = cursor = to;
-  }
   /** Забыть нажатия, сделанные в паузе и журнале: иначе кнопка, которой их закрыли, сработает в бою. */
   const drop = () => { input.takeOnce(); for (const p of input.pads.values()) p.once.clear(); };
-  function openBook() { g.mode = 'book'; g.scroll = g.rest = input.zoom = input.swipe = 0; g.cur = 0; g.task = null; g.seek = true; drop(); play({ type: 'page' }); }
+  function openBook() { g.mode = 'book'; g.scroll = g.rest = input.swipe = 0; g.cur = 0; g.task = null; g.seek = true; drop(); play({ type: 'page' }); }
   function couchKeys(ui) {   // общий стол: у каждого устройства свои нажатия
-    const tale = g.kind === 'story', each = [['kb', ui], ...[...input.pads].map(([i, p]) => [i, p.ui])];
+    const tale = g.kind === 'story', each = [...DEVS.map((d, n) => [d, seatKeys(ui, [n], true)]), ...[...input.pads].map(([i, p]) => [i, p.ui])];
+    if (ui.has('Escape')) {   // ESC один на двоих: передумал тот, кто сел последним
+      const mine = g.seats.filter((s) => isKeys(s.dev)), s = mine.findLast((q) => q.ready) || mine.at(-1); if (!s) { for (const p of input.pads.values()) p.ui.clear(); toMenu('friends'); return; } if (s.ready) s.ready = false; else g.seats.splice(g.seats.indexOf(s), 1);
+    }
     for (const [dev, u] of each) {
-      const has = (...k) => k.some((x) => u.has(x)), i = g.seats.findIndex((s) => s.dev === dev), s = g.seats[i], ok = has(...OK, 'Pad9') || (dev === 'kb' && [0, 1, 2, 3].some((n) => u.has('Seat' + n)));
-      if (has('Escape', 'Pad1')) { if (!s) { for (const p of input.pads.values()) p.ui.clear(); toMenu('friends'); return; } if (s.ready) s.ready = false; else g.seats.splice(i, 1); }
+      const has = (...k) => k.some((x) => u.has(x)), i = g.seats.findIndex((s) => s.dev === dev), s = g.seats[i], ok = has(...OK, 'Do:use', 'Pad9') || (dev === 'kb' && [0, 1, 2, 3].some((n) => u.has('Seat' + n)));
+      if (has('Pad1')) { if (!s) { for (const p of input.pads.values()) p.ui.clear(); toMenu('friends'); return; } if (s.ready) s.ready = false; else g.seats.splice(i, 1); }
       else if (!s) { if (ok && g.seats.length < 4) g.seats.push({ dev, hero: tale ? (g.seats.length ? 1 + (g.seats.length % 2 ? 2 : 1) : 0) : (g.pick + g.seats.length) % 4, ready: false }); }
       else { const turn = has(...NEXT) ? 1 : has(...PREV) ? 3 : 0; if (!s.ready && turn && !(tale && i === 0)) do s.hero = (s.hero + turn) % 4; while (tale && !MATES.includes(HERO_IDS[s.hero])); if (ok) s.ready = !s.ready; }
-      if (dev !== 'kb') u.clear();
+      if (!isKeys(dev)) u.clear();
     }
     if (g.seats.length > 1 && g.seats.every((s) => s.ready)) { if ((g.allT = (g.allT || 0) + 1) > 30) { g.allT = 0; begin(); } } else g.allT = 0;
   }
-  function menuKeys() {
-    const ui = input.takeUi(), has = (...k) => k.some((x) => ui.has(x)), split = g.seats.length > 0 || g.mode === 'couch'; let tapped = null; input.split = split; hover(ui);
+  function listen() {
+    const raw = input.takeUi(), spare = ['KeyM', 'KeyO', ...(g.page === 'settings' ? ['KeyG', 'KeyN', 'KeyV'] : []), ...(g.mode === 'select' ? ['KeyC', 'KeyX'] : [])];
+    const ui = g.mode !== 'couch' && (g.mode !== 'play' || g.world.over || (g.world.school && !lesson(g.world))) ? menuKeys(raw, spare) : raw, has = (...k) => k.some((x) => ui.has(x)), split = g.seats.length > 0 || g.mode === 'couch'; let tapped = null; input.split = split;
     if (ui.has('Click') && input.tap) for (const z of g.taps) if (input.tap.x >= z.x && input.tap.x < z.x + z.w && input.tap.y >= z.y && input.tap.y < z.y + z.h) { ui.add(z.key); tapped = z.key; }
     if (g.mode === 'title') { if (has('Enter', 'Space', 'Click', 'Pad0', 'Pad9')) { g.mode = 'menu'; g.page = 'home'; g.cur = 0; } return; }
     if (g.mode === 'move') { if (has('Escape', 'Pad1')) offMove(); return; }
@@ -650,47 +642,47 @@ function start() {
       return;
     }
     // геймпады общего экрана: пауза с любого, остальное — каждому своё
-    const mineUi = (i) => { const d = g.seats.length ? g.seats[i].dev : 'kb'; return d === 'kb' ? ui : input.pads.get(d)?.ui || new Set(); };
-    if (g.seats.length) for (const s of g.seats) { if (s.dev === 'kb') continue; const p = input.pads.get(s.dev); if (!p) { if (g.mode === 'play' && !g.world.over) { pause(); say(TEXT.padLost); } continue; } if (p.ui.has('Pad9')) ui.add('Pad9'); if (g.mode === 'pause' || g.world.over) for (const k of p.ui) ui.add(k); }
+    const twin = g.seats.filter((s) => isKeys(s.dev)).length > 1, mineUi = (i) => { const d = g.seats.length ? g.seats[i].dev : 'kb'; return isKeys(d) ? seatKeys(ui, twin ? [DEVS.indexOf(d)] : [0, 1], twin) : input.pads.get(d)?.ui || new Set(); };
+    if (g.seats.length) for (const s of g.seats) { if (isKeys(s.dev)) continue; const p = input.pads.get(s.dev); if (!p) { if (g.mode === 'play' && !g.world.over) { pause(); say(TEXT.padLost); } continue; } if (p.ui.has('Pad9')) ui.add('Pad9'); if (g.mode === 'pause' || g.world.over) for (const k of p.ui) ui.add(k); }
     const clear = () => { for (const p of input.pads.values()) p.ui.clear(); }, w = g.world, leave = () => { if (g.room && g.host && !g.solo) { g.room.busy = false; host = null; net.say({ k: 'back' }); toSelect(); tellRoom(); } else if (g.room) toMenu(); else if (g.seats.length) { for (const s of g.seats) s.ready = false; fresh('couch', newWorld(seed(), HERO_IDS)); } else toSelect(); };
     if (w.school && !lesson(w) && g.mode === 'play') { const key = choose(ui, has, tapped); if (key === 'Enter' || has('Escape', 'Pad1')) leaveSchool(); else if (key === 'Restart') toSchool(g.after); clear(); drop(); return; }
     if (w.over && g.mode === 'play') {
-      if (w.overT > 1) { const key = choose(ui, has, tapped); if (key === 'Quit' || has('Escape')) toMenu(); else if (g.room && !g.host) { /* решает хозяин */ } else if (has('KeyH', 'Pad3')) leave(); else if (key === 'Enter' || has('Pad9')) { if (g.solo) toMenu(); else begin(); } }
+      if (w.overT > 1) { const key = choose(ui, has, tapped); if (key === 'Quit' || has('Escape')) toMenu(); else if (g.room && !g.host) { /* решает хозяин */ } else if (key === 'KeyH' || has('Pad3')) leave(); else if (key === 'Enter' || has('Pad9')) { if (g.solo) toMenu(); else begin(); } }
       clear(); return;
     }
     if (g.mode === 'pause') {
       if (g.page !== 'pause') { menuPages(ui, has, tapped); drop(); clear(); return; }
-      settings((...k) => k.some((x) => ui.has(x) && x !== tapped)); const key = choose(ui, has, tapped);
-      if (key === 'Escape' || has('Escape', 'KeyP', 'Pad9', 'Pad1')) g.mode = 'play'; else if (key === 'settings' || key === 'party') page(key); else if (inStory() && (key === 'Tab' || has('Tab', 'Pad8'))) openBook(); else if (key === 'Restart') begin(); else if (key === 'Skip') { w.school.skips = 1; nextLesson(w); g.mode = 'play'; } else if (key === 'Leave') leaveSchool(); else if (key === 'KeyH' || has('KeyH')) { if (!g.room) leave(); } else if (key === 'Quit') toMenu(); else if (key) settings((...k) => k.includes(key));
+      settings(hot(ui, tapped)); const key = choose(ui, has, tapped);
+      if (key === 'Escape' || has('Escape', 'Pad9', 'Pad1')) g.mode = 'play'; else if (key === 'settings' || key === 'party') page(key); else if (inStory() && (key === 'Tab' || has('Tab', 'Pad8'))) openBook(); else if (key === 'Restart') begin(); else if (key === 'Skip') { w.school.skips = 1; nextLesson(w); g.mode = 'play'; } else if (key === 'Leave') leaveSchool(); else if (key === 'KeyH') { if (!g.room) leave(); } else if (key === 'Quit') toMenu(); else if (key) settings((...k) => k.includes(key));
       drop(); clear(); return;
     }
     if (w.mode === 'story' && w.phase === 'story') {
       const l = wordOf(w.scene, w.line), at = `${w.scene}|${w.line}`; if (g.asked !== at) { const was = /^(?:note|take|took):([a-z]+\d+)/.exec(g.asked || ''); const stay = l && l.fire && /^fire:/.test(g.asked || ''); g.asked = at; g.ask = stay ? Math.min(g.ask, l.ask.length - 1) : l && l.board && was ? Math.max(0, l.sheets.indexOf(was[1])) : 0; }   // вернулась к доске — на тот же листок
       for (const i of g.mine) {
         const u = mineUi(i), h = (...k) => k.some((x) => u.has(x)), n = l && l.ask ? l.ask.length : 0, cols = l && l.board ? g.cols || 1 : 1;
-        if (n && l.board) { const to = (d) => { const k = clamp(g.ask + d, 0, n - 1); if (k !== g.ask) { g.ask = k; play({ type: 'pick' }); } }; if (h('KeyA', 'ArrowLeft', 'Pad14')) to(-1); if (h('KeyD', 'ArrowRight', 'Pad15')) to(1); if (h('KeyW', 'ArrowUp', 'Pad12')) to(-cols); if (h('KeyS', 'ArrowDown', 'Pad13')) to(cols); if (h('Escape', 'Pad1')) g.flags[i].pick = n; for (let k = 0; k < n; k++) if (h('Digit' + (k + 1), 'Ask' + k)) g.flags[i].pick = k + 1; if (h(...OK, 'KeyE')) g.flags[i].pick = g.ask + 1; }
-        else if (n) { if (l.fire && h('Escape', 'Pad1')) g.flags[i].pick = 1; if (h('KeyW', 'ArrowUp', 'Pad12')) { g.ask = (g.ask + n - 1) % n; play({ type: 'pick' }); } if (h('KeyS', 'ArrowDown', 'Pad13')) { g.ask = (g.ask + 1) % n; play({ type: 'pick' }); } for (let k = 0; k < n; k++) if (h('Digit' + (k + 1), 'Ask' + k)) g.flags[i].pick = k + 1; if (h(...OK, 'KeyE')) g.flags[i].pick = g.ask + 1; } else if (h('Escape', 'Pad1')) g.flags[i].skip = true; else if (h(...OK, 'KeyE', 'KeyF', 'KeyJ', 'Click')) g.flags[i].next = true;
+        if (n && l.board) { const to = (d) => { const k = clamp(g.ask + d, 0, n - 1); if (k !== g.ask) { g.ask = k; play({ type: 'pick' }); } }; if (h('KeyA', 'ArrowLeft', 'Pad14')) to(-1); if (h('KeyD', 'ArrowRight', 'Pad15')) to(1); if (h('KeyW', 'ArrowUp', 'Pad12')) to(-cols); if (h('KeyS', 'ArrowDown', 'Pad13')) to(cols); if (h('Escape', 'Pad1')) g.flags[i].pick = n; for (let k = 0; k < n; k++) if (h('Digit' + (k + 1), 'Ask' + k)) g.flags[i].pick = k + 1; if (h(...OK, 'Do:use')) g.flags[i].pick = g.ask + 1; }
+        else if (n) { if (l.fire && h('Escape', 'Pad1')) g.flags[i].pick = 1; if (h('KeyW', 'ArrowUp', 'Pad12')) { g.ask = (g.ask + n - 1) % n; play({ type: 'pick' }); } if (h('KeyS', 'ArrowDown', 'Pad13')) { g.ask = (g.ask + 1) % n; play({ type: 'pick' }); } for (let k = 0; k < n; k++) if (h('Digit' + (k + 1), 'Ask' + k)) g.flags[i].pick = k + 1; if (h(...OK, 'Do:use')) g.flags[i].pick = g.ask + 1; } else if (h('Escape', 'Pad1')) g.flags[i].skip = true; else if (h(...OK, 'Do:use', 'Do:atk', 'Click')) g.flags[i].next = true;
       }
       clear(); return;
     }
-    if (w.phase === 'story') { for (const i of g.mine) { const u = mineUi(i), h = (...k) => k.some((x) => u.has(x)); if (h('Escape', 'Pad1')) g.flags[i].skip = true; else if (h(...OK, 'KeyF', 'KeyJ', 'Click')) g.flags[i].next = true; } clear(); return; }
+    if (w.phase === 'story') { for (const i of g.mine) { const u = mineUi(i), h = (...k) => k.some((x) => u.has(x)); if (h('Escape', 'Pad1')) g.flags[i].skip = true; else if (h(...OK, 'Do:use', 'Do:atk', 'Click')) g.flags[i].next = true; } clear(); return; }
     if (inStory() && busy(w)) {   // игры праздника: удар, выбор из трёх и «уйти»
-      for (const i of g.mine) { const u = mineUi(i), h = (...k) => k.some((x) => u.has(x)), f = g.flags[i]; for (const [k, pad] of [[1, 'Pad2'], [2, 'Pad3'], [3, 'Pad1']]) if (h('Digit' + k, 'Numpad' + k, pad) || (i === g.mine[0] && has('Fest' + k))) f.pick = k; if (h('KeyQ', 'Pad4') || (i === g.mine[0] && has('Quit'))) f.skip = true; else if (h(...OK, 'KeyE', 'KeyF', 'KeyJ', 'Click')) f.next = true; }
-      clear(); if (has('Escape', 'KeyP', 'Pad9')) { pause(); drop(); } return;
+      for (const i of g.mine) { const u = mineUi(i), h = (...k) => k.some((x) => u.has(x)), f = g.flags[i]; second = twin && g.seats[i].dev === 'kb2'; for (const [k, pad, act] of [[1, 'Pad2', 'Do:dodge'], [2, 'Pad3', 'Do:atk'], [3, 'Pad1', 'Do:block']]) if (h('Digit' + k, 'Numpad' + k, pad) || (second && h(act)) || (i === g.mine[0] && has('Fest' + k))) f.pick = k; if (h('Do:heal', 'Pad4') || (i === g.mine[0] && has('Quit'))) f.skip = true; else if (h('Do:use', 'Click') || (!second && h(...OK, 'Do:atk'))) f.next = true; }   // цифры — у первого, поэтому второй выбирает уворотом, ударом и блоком
+      clear(); if (has('Escape', 'Pad9')) { pause(); drop(); } return;
     }
     if (w.phase === 'boon') {
       for (const i of g.mine) {
         const e = w.ents.find((q) => q.player === i), u = mineUi(i), h = (...k) => k.some((x) => u.has(x)); if (!e || !e.offer) { g.choice[i] = 0; continue; } const n = e.offer.length;
         if (h(...PREV)) g.choice[i] = (g.choice[i] + n - 1) % n; if (h(...NEXT)) g.choice[i] = (g.choice[i] + 1) % n;
         for (let k = 0; k < n; k++) if (h('Digit' + (k + 1)) || (g.mine.length === 1 && h('Boon' + k))) { g.choice[i] = k; g.flags[i].pick = k + 1; }
-        if (h(...OK)) g.flags[i].pick = g.choice[i] + 1;
+        if (h(...OK, 'Do:use')) g.flags[i].pick = g.choice[i] + 1;
       }
-      clear(); if (!has('Escape', 'KeyP', 'Pad9')) return;
+      clear(); if (!has('Escape', 'Pad9')) return;
     }
-    for (const s of g.seats) if (s.dev !== 'kb' && mineUi(g.seats.indexOf(s)).has('Pad8')) ui.add('Pad8');
-    clear(); if (has('Escape', 'KeyP', 'Pad9')) { pause(); drop(); return; }
+    for (const s of g.seats) if (!isKeys(s.dev) && mineUi(g.seats.indexOf(s)).has('Pad8')) ui.add('Pad8');
+    clear(); if (has('Escape', 'Pad9')) { pause(); drop(); return; }
     if (inStory() && has('Tab', 'Pad8')) { openBook(); return; }
-    settings((k, ...r) => has(k, ...r));
+    settings((...k) => k.some((x) => ['KeyM', 'KeyN', 'KeyV'].includes(x) && has(x) && !taken(x)));   // в пути работают только звук, компас и счётчик кадров — и то, если клавишу не заняли делом
   }
 
   // ---------------------------------------------------------------- кадр
@@ -698,8 +690,8 @@ function start() {
     if (g.eco && now - last < 29) { requestAnimationFrame(frame); return; }   // не больше 30 кадров в секунду: меньше греется и дольше держит заряд
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fpsT += dt; fpsN++; if (fpsT > 0.5) { g.fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
-    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book' || (g.mode === 'menu' && g.page === 'feats')) bookRoll(g, input, dt); else input.swipes = false; menuKeys(); const ph = g.world.phase; const game = inStory() && busy(g.world); input.playing = g.mode === 'play' && !g.world.over && !game && (ph === 'fight' || ph === 'clear'); input.glide = g.mode === 'play' && !!g.world.scoop && ph !== 'story'; g.muted = isMuted(); g.pads = input.pads.size;
-    { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(h && h.hint && live()); input.rice = inStory() || !!g.world.school; input.war = !!h && threat(g.world, h); input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
+    input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book' || (g.mode === 'menu' && g.page === 'feats')) bookRoll(g, input, dt); else input.swipes = false; listen(); const ph = g.world.phase; const game = inStory() && busy(g.world); input.playing = g.mode === 'play' && !g.world.over && !game && (ph === 'fight' || ph === 'clear'); input.glide = g.mode === 'play' && !!g.world.scoop && ph !== 'story'; g.muted = isMuted(); g.pads = input.pads.size;
+    { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(h && h.hint && live()); input.rice = inStory() || !!g.world.school; input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
     listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
     if (inStory() && on && (g.world.drum || g.world.show)) { /* барабан ведёт танец сам, а салют слушают в тишине */ } else if (inStory() && on) musicTick(g.world.phase !== 'fight' || g.world.snow || g.world.spar ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', g.world.tale.f.feastOn && g.world.tale.place === 'estate' ? 'misoka' : g.world.tale.place, !!built?.lit); else musicTick(!on || g.world.over || g.world.school || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
     if (g.noteT > 0 && (g.noteT -= dt) <= 0) g.note = '';
@@ -867,7 +859,7 @@ function start() {
     g.signT -= run; g.hint -= run; flash[3] *= Math.exp(-7 * dt);
 
     const hero = own, solid = g.mode === 'select' || !!sky || (show && show.cam) || (cam.pair > 0.4 && !cam.shut), fl = 0.92 + 0.08 * Math.sin(g.time * 9) * Math.sin(g.time * 5.3);
-    g.view = [cam.x, cam.z, cam.yaw]; drawHud(R, g); pointer();
+    g.view = [cam.x, cam.z, cam.yaw]; drawHud(R, g);
     const P0 = built.P, W0 = g.world, lights = glows.slice(-2).map((q) => { const k = 3 * (1 - q.age / q.life); return [q.x, 1.6, q.z, q.c[0] * k, q.c[1] * k, q.c[2] * k]; });
     for (const s of g.world.shots) if (s.kind === 'fire' || s.kind === 'thunder' || s.kind === 'blast') { const c = (SHINE[s.kind] || SHINE.fire)[0]; lights.push([lerp(s.px, s.x, a), 1.1, lerp(s.pz, s.z, a), c[0] * 1.6, c[1] * 1.6, c[2] * 1.6]); }
     for (const q of glows) flare(q.x, 1.2, q.z, 2.6, q.c, 0.7 * (1 - q.age / q.life)); for (const l of built.lights) if (Math.hypot(l[0] - cam.x, l[2] - cam.z) < 26) { const s = Math.hypot(l[3], l[4], l[5]); if (s > 0.5) flare(l[0], l[1], l[2], 1 + s * 0.55, [l[3] / s, l[4] / s, l[5] / s], 0.5 * fl); }

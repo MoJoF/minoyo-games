@@ -33,23 +33,20 @@ export function bookKeys(g, has, tapped) {
   if (has('KeyW', 'ArrowUp', 'Pad12') || tapped === 'Up') g.scroll = Math.max(0, g.scroll - 3); if (has('KeyS', 'ArrowDown', 'Pad13') || tapped === 'Down') g.scroll = Math.min(g.scrollMax || 0, g.scroll + 3); return false;
 }
 
-/** Прокрутка раз в кадр: колесо, ползунок справа, палец по списку, правый стик. inp — ввод из input.js. */
+/** Прокрутка раз в кадр: палец по списку и правый стик. inp — ввод из input.js. С клавиатуры листают в bookKeys. */
 export function bookRoll(g, inp, dt) {
-  const max = g.mode !== 'menu' && (g.tab === 1 || g.tab === 2) ? 0 : g.scrollMax || 0, b = g.bar, m = inp.mouse; let by = 0; inp.swipes = max > 0;
-  const roll = Math.abs(inp.zoom) < 0.02 ? inp.zoom : inp.zoom * (1 - Math.exp(-20 * dt)); inp.zoom -= roll; by += roll * 4;   // щелчок колеса — четыре строки, и едут они по одной
+  const max = g.mode !== 'menu' && (g.tab === 1 || g.tab === 2) ? 0 : g.scrollMax || 0, b = g.bar; let by = 0; inp.swipes = max > 0;
   let tilt = inp.tilt || 0; for (const s of g.seats || []) tilt += inp.pads.get(s.dev)?.tilt || 0; by -= clamp(tilt, -1, 1) * dt * 26;
-  if (b) by -= (inp.swipe || 0) / b.uy; inp.swipe = 0; if (!max) { g.rest = 0; g.grab = null; return; }
-  if (!m.left) g.grab = null; else if (b && !g.grab && m.fresh && m.x >= b.x && m.x < b.x + b.w && m.y >= b.y && m.y < b.y + b.h) { const at = (m.y - b.y) / b.uy - b.at; g.grab = { off: at >= 0 && at < b.size ? at : b.size / 2 }; } m.fresh = false;   // мимо ползунка — он прыгает под курсор
-  if (g.grab && b) { g.scroll = clamp(Math.round(((m.y - b.y) / b.uy - g.grab.off) / Math.max(1, b.n - b.size) * max), 0, max); g.rest = 0; return; }
+  if (b) by -= (inp.swipe || 0) / b.uy; inp.swipe = 0; if (!max) { g.rest = 0; return; }
   g.rest = (g.rest || 0) + by; const n = Math.trunc(g.rest + Math.sign(g.rest) * 1e-6); g.rest -= n; const to = clamp(g.scroll + n, 0, max); if (n && to === g.scroll) g.rest = 0; g.scroll = to;
 }
 
 export function drawBook(C) {
   const { ui, g, W, H, ux, uy, box } = C, w = g.world, S = tale(w), T = w.tale, bw = Math.min(W, 92), x = Math.floor((W - bw) / 2), y0 = C.top || 0, head = g.touch ? 3 : 2, bh = H - y0;
   box(x, y0, bw, bh, 0.94); const tw = (bw - 4) / TABS.length;
-  TABS.forEach((s, i) => { const on = i === g.tab, t = !on || tw < s.length + 2 ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : g.over === 'Tab' + i ? INK : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
+  TABS.forEach((s, i) => { const on = i === g.tab, t = !on || tw < s.length + 2 ? s : tw < 13 ? `[${s}]` : `[ ${s} ]`; ui.text(Math.round(x + 2 + tw * i + (tw - t.length) / 2), y0 + head - 1, t, on ? GOLD : DIM); g.taps.push({ x: (x + 2 + tw * i) * ux, y: y0 * uy, w: tw * ux, h: (head + 1) * uy, key: 'Tab' + i }); });
   const L = x + 3, IW = bw - 6, top = y0 + head + 1, rows = bh - head - 3, more = g.bar ? hint(J.scroll, g) : '', shut = hint(J.close, g), close = shut + (shut.length + more.length + 6 <= bw ? more : '');
-  ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, g.over === 'Escape' ? GOLD : INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
+  ui.text(x + Math.floor((bw - close.length - 2) / 2), y0 + bh - 1, ` ${close} `, INK); g.taps.push({ x: x * ux, y: (y0 + bh - 2) * uy, w: bw * ux, h: 2 * uy, key: 'Escape' });
   const V = { ui, g, w, S, T, L, IW, top, rows, ux, uy }; g.bar = null; g.shown = []; g.page0 = rows;
   if (g.tab === 1) world(V); else if (g.tab === 2) place(V); else scrolled(V, g.tab === 3 ? gifts(V) : g.tab === 4 ? memory(V) : g.tab ? words(V) : quests(V));
 }

@@ -1,4 +1,4 @@
-// Обучение управлению: двор храма, Гэн с метлой и соломенное чучело. Одиннадцать коротких уроков, каждый — одно действие.
+// Обучение управлению: двор храма, Гэн с метлой и соломенное чучело. Десять коротких уроков, каждый — одно действие.
 // w.school = { i — какой урок идёт, n — сколько уже сделано, ok — сколько секунд горит «верно», dodged, hit — чем кончился последний замах Гэна }.
 // Жизней здесь не отнимают, поэтому проиграть нельзя. Слова Гэна и подсказки — раздел school в text.js.
 import { STEP, emit, isPlayer, makeEnt, set } from './sim.js';
@@ -6,9 +6,9 @@ import { lerpAng } from './math.js';
 import { FOES } from './foes.js';
 import { TEXT } from './text.js';
 
-/** Уроки по порядку: сколько раз (метров, радиан) надо сделать; blow — Гэн бьёт метлой; key — какая кнопка на телефоне нужна. */
+/** Уроки по порядку: сколько раз (метров) надо сделать; blow — Гэн бьёт метлой; key — какая кнопка на телефоне нужна. */
 export const LESSONS = [
-  { id: 'go', need: 4 }, { id: 'run', need: 9 }, { id: 'look', need: 1.4 }, { id: 'hit', need: 3, key: 'atk' }, { id: 'skill', need: 1, key: 'skill' }, { id: 'ult', need: 1, key: 'ult' },
+  { id: 'go', need: 4 }, { id: 'run', need: 9 }, { id: 'hit', need: 3, key: 'atk' }, { id: 'skill', need: 1, key: 'skill' }, { id: 'ult', need: 1, key: 'ult' },
   { id: 'dodge', need: 2, blow: true, key: 'dodge' }, { id: 'block', need: 2, blow: true, key: 'block' }, { id: 'parry', need: 2, blow: true, key: 'block' }, { id: 'eat', need: 1, key: 'heal' }, { id: 'talk', need: 1, key: 'atk' },
 ];
 const GEN = [-2.7, 3.1], STRAW = [2.8, 2.8], REST = 1.25, CUE = 0.3;   // где стоят Гэн и чучело, сколько горит «верно», за сколько секунд до удара вспыхивает знак
@@ -36,12 +36,11 @@ export function stepSchool(w, inputs) {
   straw.hp = straw.maxHp; [straw.x, straw.z] = STRAW; if (!L) { gen.calm = true; return; }
   gen.calm = !L.blow || S.ok > 0; if (gen.calm && L.id !== 'talk') { gen.x += (GEN[0] - gen.x) * 0.03; gen.z += (GEN[1] - gen.z) * 0.03; }
   if (S.ok) { S.ok += STEP; if (S.ok > REST && !['ult', 'iai', 'eat'].includes(h.st)) nextLesson(w); return; }
-  if (h.st === 'block' && !gen.calm && (I.aim ?? null) === null && !I.mx && !I.mz) h.f = lerpAng(h.f, Math.atan2(gen.x - h.x, gen.z - h.z), 0.25);   // без мыши сама встаёт к Гэну лицом
+  if (h.st === 'block' && !gen.calm && (I.aim ?? null) === null && !I.mx && !I.mz) h.f = lerpAng(h.f, Math.atan2(gen.x - h.x, gen.z - h.z), 0.25);   // сама встаёт к Гэну лицом
   const v = Math.hypot(h.vx, h.vz), did = (st) => h.st === st && h.t <= STEP * 1.5;
   switch (L.id) {
     case 'go': if (h.st === 'move') S.n += v * STEP; break;
     case 'run': if (h.st === 'move' && I.run && v > 3) S.n += v * STEP; break;
-    case 'look': S.n += I.look || 0; break;
     case 'hit': if (did('attack')) S.n++; break;
     case 'skill': if (did('iai')) S.n++; break;
     case 'ult': h.ult = Math.max(h.ult, h.st === 'ult' ? 0 : 100); if (h.st === 'ult') S.n++; break;

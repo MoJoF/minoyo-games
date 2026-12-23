@@ -27,7 +27,8 @@ import { HANDS, busy } from './festplay.js';
 import { MARKS } from './snowball.js';
 import { BLOWS } from './spar.js';
 import { LESSONS, lesson } from './school.js';
-import { deviceOf, devices, button, buttons, brand, hint, named } from './hints.js';
+import { boardsOf, deviceOf, devices, button, buttons, brand, hint, named } from './hints.js';
+import { DEVS, isKeys } from './keys.js';
 
 const bar = (v, n) => { const k = Math.round(clamp(v, 0, 1) * n); return '#'.repeat(k) + '.'.repeat(n - k); };
 
@@ -144,9 +145,9 @@ function drawAll(R, g) {
   function small(e, X, Y, bw) {   // краткая полоса: общий экран и подруги по сети
     const H1 = HEROES[e.kind], n = bw - 9, name = (g.names[e.player] || TEXT.player(e.player + 1)).slice(0, 10);
     ui.text(X, Y, e.friend ? H1.name : `${name} ${H1.name}`, SEAT[e.player], BACK); if (e.pips) ui.text(X, Y + 1, e.hp > 0 ? lives(e, bw, 3) : HUD.down, RED, BACK); else ui.text(X, Y + 1, '[' + bar(e.hp / e.maxHp, n) + ']' + String(e.hp).padStart(4), e.hp / e.maxHp < 0.3 ? GOLD : RED, BACK);
-    const n1 = Math.floor(n / 2), n2 = Math.ceil(n / 2) - 2, dev = !e.friend && g.seats.length ? deviceOf(g, e.player) : '', key = (id, x, on, c) => { if (dev && on) ui.text(x, Y + 2, ` ${button(id, dev, brand(g, e.player))} `, c, BACK); };   // за общим столом у каждого свои кнопки: они встают посреди полной полосы
+    const n1 = Math.floor(n / 2), n2 = Math.ceil(n / 2) - 2, dev = !e.friend && g.seats.length ? deviceOf(g, e.player) : '', key = (id, x, on, c) => { if (dev && on) ui.text(x, Y + 2, ` ${button(id, dev, brand(g, e.player), boardsOf(g, e.player))} `, c, BACK); };   // за общим столом у каждого свои кнопки: они встают посреди полной полосы
     ui.text(X, Y + 2, '[' + bar(e.ult / 100, n1) + ']', GOLD, BACK); ui.text(X + 2 + n1, Y + 2, '[' + bar(1 - e.cd / (HEROES[e.kind].skillCd * e.m.cd), n2) + ']', BLUE, BACK);
-    if (e.hp > 0) { key('ult', X + 1 + ((n1 - 3) >> 1), e.ult >= 100, g.time % 0.4 < 0.2 ? INK : GOLD); key('skill', X + 3 + n1 + ((n2 - 3) >> 1), e.cd <= 0, INK); if (dev && tour && e.rice && e.hp < e.maxHp && lives(e, bw, 3).length + 5 <= bw) ui.text(X + lives(e, bw, 3).length + 1, Y + 1, `[${button('heal', dev, brand(g, e.player))}]`, [150, 235, 140], BACK); }
+    if (e.hp > 0) { key('ult', X + 1 + ((n1 - 3) >> 1), e.ult >= 100, g.time % 0.4 < 0.2 ? INK : GOLD); key('skill', X + 3 + n1 + ((n2 - 3) >> 1), e.cd <= 0, INK); if (dev && tour && e.rice && e.hp < e.maxHp && lives(e, bw, 3).length + 5 <= bw) ui.text(X + lives(e, bw, 3).length + 1, Y + 1, `[${button('heal', dev, brand(g, e.player), boardsOf(g, e.player))}]`, [150, 235, 140], BACK); }
   }
   /** Отряд из нескольких подруг: каждой одна строка — имя, жизни и ульта. */
   function line(e, X, Y) { const s = HEROES[e.kind].name.padEnd(7), l = lives(e, 20, 3); ui.text(X, Y, s, HEROES[e.kind].color, BACK); ui.text(X + 7, Y, e.hp > 0 ? l : HUD.down.padEnd(l.length), RED, BACK); ui.text(X + 7 + l.length, Y, ` ${bar(e.ult / 100, 5)} `, GOLD, BACK); }
@@ -163,7 +164,7 @@ function drawAll(R, g) {
     const X = X0, Y = Y0, couch = g.mine.length > 1; let low = Y + 5, wideTo = 0;
     if (couch) { const cw = Math.min(30, Math.floor((W - 24) / heroes.length)); wideTo = X + (cw >= 18 ? heroes.length * (cw + 1) : 48); if (cw >= 18) heroes.forEach((e, i) => small(e, X + i * (cw + 1), Y, cw)); else heroes.forEach((e, i) => small(e, X + (i % 2) * 24, Y + (i >> 1) * 4, 22)); low = cw >= 18 ? Y + 4 : Y + 8; }
     else {
-      const hp = h.hp / h.maxHp, hero = HEROES[h.kind], dev = deviceOf(g, g.me), key = (id) => (dev === 'touch' ? '***' : `[${button(id, dev, brand(g, g.me))}]`), rich = h.pips; box(X, Y, 36, rich ? 6 : 5); if (rich) low++;
+      const hp = h.hp / h.maxHp, hero = HEROES[h.kind], dev = deviceOf(g, g.me), key = (id) => (dev === 'touch' ? '***' : `[${button(id, dev, brand(g, g.me), boardsOf(g, g.me))}]`), rich = h.pips; box(X, Y, 36, rich ? 6 : 5); if (rich) low++;
       ui.text(X + 2, Y, ` ${hero.name.toUpperCase()} `, hero.color); ui.text(X + 2, Y + 1, HUD.life, DIM);
       if (rich) { const s = lives(h, 27); ui.text(X + 8, Y + 1, s, h.grace > 0 && g.time % 0.2 < 0.1 ? INK : h.hp === 1 && g.time % 0.5 < 0.25 ? GOLD : RED); ui.text(X + 2, Y + 4, HUD.rice, DIM); for (let i = 0; i < RICE; i++) ui.text(X + 8 + i * 4, Y + 4, i < h.rice ? '/#\\' : ' . ', i < h.rice ? [240, 235, 225] : DIM); if (h.rice && h.hp < h.maxHp) ui.text(X + 31, Y + 4, key('heal'), [150, 235, 140]); }
       else ui.text(X + 8, Y + 1, '[' + bar(hp, 20) + ']', hp < 0.3 && g.time % 0.5 < 0.25 ? GOLD : RED); if (!rich) ui.text(X + 31, Y + 1, String(h.hp).padStart(3), INK);
@@ -209,7 +210,7 @@ function drawSelect(ui, g, { W, H, ux, uy, box }) {
   const ty = side ? y - tabH : 1, tw = bw / 4;
   HERO_IDS.forEach((id, i) => {
     const s = HEROES[id].name, on = i === g.pick, x = L0 + tw * i;
-    ui.text(Math.floor(x + (tw - s.length - 4) / 2), ty + Math.floor(tabH / 2), on ? `[ ${s} ]` : `  ${s}  `, on ? HEROES[id].color : g.over === 'Pick' + i ? INK : DIM, BACK);
+    ui.text(Math.floor(x + (tw - s.length - 4) / 2), ty + Math.floor(tabH / 2), on ? `[ ${s} ]` : `  ${s}  `, on ? HEROES[id].color : DIM, BACK);
     g.taps.push({ x: x * ux, y: ty * uy, w: tw * ux, h: tabH * uy, key: 'Pick' + i });
   });
   box(L0, y, bw, bh, 0.85);
@@ -260,6 +261,7 @@ function drawTouch(ui, T, g, h, ux, uy) {
 
 /** Подсказка про управление с строки y; если дан низ — прижата к нему. */
 function help(mid, W, y, g, low = 0) {
-  const H = TEXT.help, dev = devices(g), head = (k) => H[k].map((s, i) => (i ? s : `${TEXT.couch[k]}:   ${s}`)), fit = (s) => (s.length + 2 > W ? wrap(s, W - 2) : [s]), last = fit(H.parry).length, rows = [...named(dev === 'both' ? [...head('keyboard'), ...head('pad')] : H[dev], brand(g)), H.parry].flatMap(fit); if (low && !y) y = low - rows.length;
+  const H = TEXT.help, dev = devices(g), B = g.seats.filter((s) => isKeys(s.dev)).map((s) => DEVS.indexOf(s.dev)), many = dev === 'both' || B.length > 1, titled = (t, L) => (many ? L.map((s, i) => (i ? s : `${t}:   ${s}`)) : L), fit = (s) => (s.length + 2 > W ? wrap(s, W - 2) : [s]), last = fit(H.parry).length;   // у каждой половины клавиатуры и у геймпада свои строки
+  const own = dev === 'touch' ? H.touch : [...(dev === 'pad' ? [] : (B.length ? B : [0]).flatMap((n) => titled(TEXT.couch.halves[n], named(many ? H.keyboard.slice(0, 2) : H.keyboard, 'xbox', [n])))), ...(dev === 'keyboard' ? [] : titled(TEXT.couch.pad, named(H.pad, brand(g))))], rows = [...own, H.parry].flatMap(fit); if (low && !y) y = low - rows.length;
   rows.forEach((s, i) => mid(y + i, ' ' + s + ' ', i >= rows.length - last ? PINK : INK, BACK));
 }

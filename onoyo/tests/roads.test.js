@@ -210,15 +210,14 @@ test('дневник: задание выбирают клавишами или 
   assert.equal(bookKeys(g, (...q) => q.includes('Escape'), null), true);
 });
 
-test('дневник: длинный список крутят колесом, ползунком, пальцем и правым стиком', () => {
-  const w = there('village', { q: Object.fromEntries(Object.keys(QUESTS).slice(0, 14).map((id) => [id, 0])) }), g = { tab: 0, scroll: 0, scrollMax: 0, world: w, seats: [], touch: false, taps: [], task: null, seek: true }, inp = { mouse: { x: 0, y: 0, left: false, fresh: false }, zoom: 0, swipe: 0, tilt: 0, pads: new Map() };
+test('дневник: длинный список листают клавишами, пальцем и правым стиком', () => {
+  const w = there('village', { q: Object.fromEntries(Object.keys(QUESTS).slice(0, 14).map((id) => [id, 0])) }), g = { tab: 0, scroll: 0, scrollMax: 0, world: w, seats: [], touch: false, taps: [], task: null, seek: true }, inp = { swipe: 0, tilt: 0, pads: new Map() };
   const draw = () => { g.taps = []; drawBook({ ui: { text() {} }, g, W: 100, H: 24, ux: 10, uy: 20, box() {} }); }, roll = (n = 40) => { for (let i = 0; i < n; i++) { bookRoll(g, inp, 1 / 60); draw(); } }, press = (...k) => bookKeys(g, (...q) => q.some((x) => k.includes(x)), null);
-  draw(); draw(); assert.ok(g.scrollMax > 20 && g.bar, 'список длиннее окна'); const first = g.task; inp.zoom = 2; roll(); assert.ok(g.scroll >= 7 && g.scroll <= 8, `два щелчка — ${g.scroll} строк`); assert.equal(g.task, first, 'колесо не меняет выбор');
-  inp.zoom = 20; roll(90); assert.equal(g.scroll, g.scrollMax, 'до самого низа, но не дальше'); inp.zoom = -1; roll(); assert.ok(g.scroll < g.scrollMax, 'назад — сразу');
-  const b = g.bar; Object.assign(inp.mouse, { x: b.x + 4, y: b.y + (b.at + 0.5) * b.uy, left: true, fresh: true }); roll(2); inp.mouse.y = b.y; roll(2); assert.equal(g.scroll, 0, 'ползунок утащили вверх'); inp.mouse.y = b.y + b.h + 50; roll(2); assert.equal(g.scroll, g.scrollMax, 'и вниз'); inp.mouse.left = false; inp.mouse.y = 0; roll(2); assert.equal(g.scroll, g.scrollMax, 'отпустили — стоит');
+  draw(); draw(); assert.ok(g.scrollMax > 20 && g.bar, 'список длиннее окна'); const first = g.task; inp.swipe = -160; roll(1); assert.equal(g.scroll, 8, 'палец на восемь строк вверх'); assert.equal(g.task, first, 'прокрутка не меняет выбор');
+  inp.swipe = -1e5; roll(1); assert.equal(g.scroll, g.scrollMax, 'до самого низа, но не дальше'); inp.swipe = 40; roll(1); assert.ok(g.scroll < g.scrollMax, 'назад — сразу'); inp.swipe = -1e5; roll(1);
   inp.swipe = 100; roll(1); assert.equal(g.scroll, g.scrollMax - 5, 'палец на пять строк вниз'); inp.tilt = 1; roll(60); inp.tilt = 0; assert.ok(g.scroll < g.scrollMax - 25, 'стик вверх'); press('Home'); assert.equal(g.scroll, 0); press('PageDown'); assert.ok(g.scroll > 10); press('End'); assert.equal(g.scroll, g.scrollMax); draw();
   g.scroll = Math.floor(g.scrollMax / 2); draw(); const seen = [...g.shown]; assert.ok(!seen.includes(g.task)); assert.equal(press('Enter'), false, 'невидимое не выбирается'); g.seek = false; assert.equal(press('KeyS'), 'move'); assert.equal(g.task, seen[0], 'дальше — от того, что на экране');
-  g.tab = 1; inp.zoom = 3; roll(); assert.equal(inp.swipes, false, 'на карте крутить нечего');
+  g.tab = 1; roll(); assert.equal(inp.swipes, false, 'на карте крутить нечего');
 });
 
 test('метка по сети: гость видит выбор хозяина, пока не выберет своё', () => {

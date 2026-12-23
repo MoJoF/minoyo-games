@@ -48,7 +48,7 @@ test('повтор босса: проиграла — очнулась у огн
 const yard = (more = {}) => there('estate', { q: { ash: -1, gate: 0 }, heard: { wake: 'estate', gen0: 'estate', gen2: 'estate', genIdle: 'estate' }, spot: { place: 'estate', x: 2.4, z: 4.8 }, ...more });
 const spar = (w, re) => { const o = w.folk.find((q) => q.who === 'gen'); assert.equal(talkOf(w, o), 'genSpar'); put(leadOf(w), o.x, o.z + 1.4); run(w, 0.1); run(w, STEP, { use: true }); run(w, 0.6); assert.equal(w.scene, 'genSpar'); pick(w, re); for (let i = 0; i < 40 && w.phase === 'story'; i++) run(w, 0.1, { next: true }); assert.ok(w.spar); };
 test('разминка с Гэном: кто ставит блок вовремя, тот отбивает; жизней не отнимают', () => {
-  for (const [re, kind] of [[/^Давай/, 'broom'], [/^Бей/, 'broomfast']]) {
+  for (const [re, kind] of [[/^Давай/, 'broom'], [/^Не сдерживайся/, 'broomfast']]) {
     const w = yard(); spar(w, re); const l = leadOf(w); assert.ok(!w.folk.some((o) => o.who === 'gen'), 'Гэн вышел во двор'); assert.ok(w.ents.some((e) => e.kind === kind)); let on = 0;
     const ev = run(w, 60, (o) => { if (!o.spar) return {}; const e = o.ents.find((q) => q.spar), need = (e.chain ? FOES[kind].wind2 : FOES[kind].wind); if (e.st === 'wind' && e.t > need - 0.09) on = 14; return { block: on-- > 0, aim: Math.atan2(e.x - l.x, e.z - l.z) }; });
     assert.equal(l.hp, l.maxHp); assert.ok(!w.spar && !w.ents.some((e) => e.spar)); assert.equal(w.tale.f.sparOn, 0); const good = ev.filter((e) => e.type === 'parry').length; assert.ok(good >= WELL, `${kind}: отбито ${good}`); if (kind === 'broom') assert.ok(ev.filter((e) => e.type === 'cue').length >= BLOWS - 1, 'знак перед ударом');
@@ -74,5 +74,5 @@ test('код переноса: туда и обратно то же самое; 
 
 test('журнал помнит беседы: место, слова и выбранный ответ; старое сохранение тоже годится', () => {
   const w = yard({ heard: { wake: 1, gen0: 1, genIdle: 'estate' } }); spar(w, /^Давай/); const out = [], ui = { text: (x, y, s) => out.push(String(s)) }, g = { tab: TABS.length - 1, scroll: 0, taps: [], seats: [], mine: [0], world: w, rows: [], view: [0, 0, 0], names: [], pin: undefined };
-  drawBook({ ui, g, W: 110, H: 60, ux: 8, uy: 14, top: 0, box: () => {} }); const all = out.join('\n'); assert.match(all, /УСАДЬБА АСАГИРИ/); assert.match(all, /Гэн: Разомнёмся/); assert.match(all, /> Давай, только не спеши/); assert.match(all, /РАНЬШЕ/); assert.ok(all.indexOf('Разомнёмся') < all.indexOf('Идите, госпожа'), 'сверху свежие');
+  drawBook({ ui, g, W: 110, H: 60, ux: 8, uy: 14, top: 0, box: () => {} }); const all = out.join('\n'); assert.match(all, /УСАДЬБА АСАГИРИ/); assert.match(all, /Гэн: Разомнёмся/); assert.match(all, /> Давай, только не сильно/); assert.match(all, /РАНЬШЕ/); assert.ok(all.indexOf('Разомнёмся') < all.indexOf('Идите, госпожа'), 'сверху свежие');
 });

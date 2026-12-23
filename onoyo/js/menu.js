@@ -7,7 +7,8 @@ import { wordOf } from './tale.js';
 import { goodHave, goodText } from './road.js';
 import { known, sheetOf } from './boards.js';
 import { TEXT } from './text.js';
-import { deviceOf, devices, button, brand, hint, named } from './hints.js';
+import { boardsOf, devices, button, brand, hint, named } from './hints.js';
+import { ACTS, DEVS, changed, isKeys, keyOf, nameOf } from './keys.js';
 import { clamp } from './math.js';
 import { drawShell } from './festhud.js';
 
@@ -35,17 +36,20 @@ export function menuPage(g) {
     case 'anew': return { title: X.anew.title, head: T ? [X.anew.erase, way[0], ''] : [''], rows: [...list(X.anew, [['Five', 'five'], ['Three', 'three']]).slice(0, 2), ...(g.together ? [] : list(X.story, [['Slots', 'slots']]).slice(0, 1)), back] };
     case 'fight': return { title: X.fight.title, head: [R.wins ? X.fight.wins(R.wins, clock(R.time)) : R.depth ? X.fight.depth(R.depth, LAST) : '', g.best ? X.fight.best(g.best) : ''], rows: list(X.fight, [['Run', 'run'], ['Waves', 'waves'], ['Learn', 'learn']]) };
     case 'friends': return { title: X.friends.title, head: [''], rows: list(X.friends, [['CouchTale', 'couchTale'], ['OnlineTale', 'onlineTale'], ['Couch', 'couch'], ['Online', 'online']]) };
-    case 'settings': { const N = X.settings; return { title: N.title, head: g.muted ? [N.muted, ''] : [''], rows: [['sfx', '', { v: g.volume('sfx'), name: N.sfx }], ['music', '', { v: g.volume('music'), name: N.music }], ['bright', '', { v: g.bright, name: N.bright }], ...(g.pads ? [['sens', '', { v: g.sens, name: N.sens }]] : []), ['KeyG', 'size', N.size(g.detailName)], ...(g.canShake() ? [['Shake', '', N.shake(g.shake)]] : []), ...(g.canFull ? [['Full', 'full', N.full(g.full)]] : []), ...(g.pads ? [['Pads', '', N.pads(N.padKinds[g.brand])]] : []), ['KeyN', 'map', N.map(g.showMap)], ['Eco', '', N.eco(g.eco)], ['KeyV', 'fps', N.fps(g.showFps)], ['keys', '', N.keys], back] }; }
+    case 'settings': { const N = X.settings; return { title: N.title, head: g.muted ? [N.muted, ''] : [''], rows: [['sfx', '', { v: g.volume('sfx'), name: N.sfx }], ['music', '', { v: g.volume('music'), name: N.music }], ['bright', '', { v: g.bright, name: N.bright }], ['KeyG', 'size', N.size(g.detailName)], ...(g.canShake() ? [['Shake', '', N.shake(g.shake)]] : []), ...(g.canFull ? [['Full', 'full', N.full(g.full)]] : []), ...(g.pads ? [['Pads', '', N.pads(N.padKinds[g.brand])]] : []), ['KeyN', 'map', N.map(g.showMap)], ['Eco', '', N.eco(g.eco)], ['KeyV', 'fps', N.fps(g.showFps)], ['keys', '', N.keys], back] }; }
     case 'party': { const N = X.party, w = g.world; return { title: N.title, head: [N.head, ''], rows: [...w.tale.party.filter((k) => k !== 'yaomi').map((k) => { const e = w.ents.find((q) => q.kind === k && q.player !== undefined), own = e && !e.friend && e.player !== w.lead; return ['With:' + k, '', (own ? N.plays : e ? N.walks : N.waits)(HEROES[k].name), e ? HEROES[k].color : DIM]; }), back] }; }
-    case 'keys': return { title: X.keys.title, head: keysOf(devices(g), brand(g)), rows: [...(g.mode === 'menu' ? [['Learn', '', X.fight.learn]] : []), back] };
+    case 'keys': return { title: X.keys.title, head: keysOf(devices(g), brand(g)), rows: [...(g.touch ? [] : X.keys.boards.map((s, n) => ['Board:' + n, '', s])), ...(g.mode === 'menu' ? [['Learn', '', X.fight.learn]] : []), back] };
+    case 'bind': { const N = X.keys, W1 = 34, row = (a) => { const s = g.wait === a ? N.press : nameOf(keyOf(g.board, a), true); return N.acts[a] + ' ' + '.'.repeat(Math.max(2, W1 - N.acts[a].length - s.length)) + ' ' + s; }; return { title: N.boards[g.board], head: [g.wait ? (g.refused ? N.refused : N.cancel) : N.swap, ''], rows: [...ACTS.map((a) => ['Act:' + a, '', row(a), g.wait === a ? PINK : null]), ...(changed(g.board) ? [['Factory', '', N.factory]] : []), back] }; }
     case 'first': return { title: X.first.title, head: [''], rows: list(X.first, [['Learn', 'learn'], ['Straight', 'straight']]) };
     default: { const N = X.main; return { title: N.title, head: [''], rows: [['story', '', N.story], ['fight', '', N.fight], ['friends', '', N.friends], ['feats', '', N.feats], ['settings', '', N.settings]] }; }
   }
 }
-/** Управление: строки «что — чем». Для двух устройств сразу — тремя столбцами. */
+/** Управление: строки «что — чем». У клавиатуры два столбца — первый и второй игрок; если рядом ещё и геймпад — клавиатура и геймпад. */
 export function keysOf(dev, br) {
-  const T = TEXT.menu.keys, K = { ...T, pad: named(T.pad, br), both: named(T.both, br) }; if (dev === 'both') return ['', ...[K.bothHead, ...K.both].map(([a, k, p]) => `${(a && a + ' ').padEnd(19, a ? '.' : ' ')} ${k.padEnd(18)}${p.padEnd(16)}`), '', K.parry, ''];
-  return ['', ...K[dev].map(([a, b]) => a + ' ' + '.'.repeat(Math.max(2, 40 - a.length - b.length)) + ' ' + b), '', K.parry, ''];
+  const T = TEXT.menu.keys, col = (L) => L.map(([a, k, p]) => `${(a && a + ' ').padEnd(19, a ? '.' : ' ')} ${k.padEnd(18)}${p.padEnd(16)}`);
+  if (dev === 'both') return ['', ...col([T.bothHead, ...T.both.map((r) => [r[0], named(r[1], br, [0]), named(r[2], br)])]), '', T.parry, ''];
+  if (dev === 'keyboard') return ['', ...col([T.keyHead, ...T.keyboard.map(([a, k]) => [a, named(k, br, [0], true), named(k, br, [1], true)])]), '', T.parry, ''];
+  return ['', ...named(T[dev], br).map(([a, b]) => a + ' ' + '.'.repeat(Math.max(2, 40 - a.length - b.length)) + ' ' + b), '', T.parry, ''];
 }
 
 /** Список строк с нажатием: rows — [клавиша, её имя в TEXT.buttons, текст, цвет]; выбранная помечена. head — строки над списком. Телефону лёжа длинный список — в два столбца: иначе в строку не попасть пальцем. */
@@ -62,7 +66,7 @@ export function drawList(C, title, rows, head = [], y0 = -1) {
       for (const [k, sign] of [[0, '-'], [1, '+']]) g.taps.push({ x: (X + k * cw / 2) * ux, y: (yy + 0.5 - gap / 2) * uy, w: cw / 2 * ux, h: gap * uy, key: key + sign }); return;
     }
     const t = g.touch ? `[  ${s}  ]` : on ? `>> ${s} <<` : s;
-    put(yy, cut(t, cw - 4), on ? GOLD : c || INK); const b = button(name, dev, brand(g)); if (b && x + bw - 3 - b.length > (W + t.length) / 2 + 1) ui.text(x + bw - 3 - b.length, yy, b, [124, 118, 128]);
+    put(yy, cut(t, cw - 4), on ? GOLD : c || INK); const b = button(name, dev, brand(g), boardsOf(g)); if (b && x + bw - 3 - b.length > (W + t.length) / 2 + 1) ui.text(x + bw - 3 - b.length, yy, b, [124, 118, 128]);
     g.taps.push({ x: X * ux, y: (yy + 0.5 - gap / 2) * uy, w: cw * ux, h: gap * uy, key });
   });
   return y + bh;
@@ -70,12 +74,12 @@ export function drawList(C, title, rows, head = [], y0 = -1) {
 
 /** Общий стол: каждый садится со своим геймпадом или клавиатурой и выбирает героиню. */
 export function drawCouch(C) {
-  const { ui, g, W, H, ux, uy, mid, box } = C, N = TEXT.couch, S = g.seats, n = 4, two = W < 100, cw = Math.min(30, Math.floor((W - 2) / (two ? 2 : n))), cols = two ? 2 : n, kb = S.some((s) => s.dev === 'kb'), idle = g.pads - S.filter((s) => s.dev !== 'kb').length, sit = named(N.sit[kb ? 'pad' : S.length && !idle ? 'keyboard' : 'both'], brand(g)), x0 = Math.floor((W - cw * cols) / 2), bh = 7, y0 = Math.max(4, Math.floor(H / 2 - (two ? bh : bh / 2)));
+  const { ui, g, W, H, ux, uy, mid, box } = C, N = TEXT.couch, S = g.seats, n = 4, two = W < 100, cw = Math.min(30, Math.floor((W - 2) / (two ? 2 : n))), cols = two ? 2 : n, free = [0, 1].filter((n) => !S.some((s) => s.dev === DEVS[n])), idle = g.pads - S.filter((s) => !isKeys(s.dev)).length, sit = named(N.sit[!free.length ? 'pad' : idle ? 'both' : 'keyboard'], brand(g), free), x0 = Math.floor((W - cw * cols) / 2), bh = 7, y0 = Math.max(4, Math.floor(H / 2 - (two ? bh : bh / 2)));
   mid(y0 - 3, ` ${g.kind === 'story' ? N.titleStory : N.title} `, GOLD, 0.8);
   for (let i = 0; i < n; i++) {
     const s = S[i], x = x0 + (i % cols) * cw, y = y0 + (two && i > 1 ? bh : 0); box(x, y, cw - 1, bh, 0.85); const put = (dy, t, c) => ui.text(x + (cw - 1 - t.length) / 2, y + dy, t, c);
     if (!s) { put(2, N.seat(i + 1), DIM); put(4, sit, DIM); continue; }
-    const h = HEROES[HERO_IDS[s.hero]], dev = deviceOf(g, i), fixed = g.kind === 'story' && !i; put(0, ` ${TEXT.player(i + 1)} ${s.dev === 'kb' ? N.keyboard : N.pad} `, SEAT[i]); put(2, s.ready || fixed ? h.name.toUpperCase() : `< ${h.name.toUpperCase()} >`, h.color); put(3, g.kind === 'story' ? (i ? N.mate : N.lead) : h.role, DIM); if (!s.ready && !fixed) put(4, N.turn[dev], DIM); put(5, s.ready ? N.ready : hint(N.choose, g, i), s.ready ? GOLD : INK);
+    const h = HEROES[HERO_IDS[s.hero]], fixed = g.kind === 'story' && !i; put(0, ` ${TEXT.player(i + 1)} ${isKeys(s.dev) ? N.halves[DEVS.indexOf(s.dev)] : N.pad} `, SEAT[i]); put(2, s.ready || fixed ? h.name.toUpperCase() : `< ${h.name.toUpperCase()} >`, h.color); put(3, g.kind === 'story' ? (i ? N.mate : N.lead) : h.role, DIM); if (!s.ready && !fixed) put(4, hint(N.turn, g, i), DIM); put(5, s.ready ? N.ready : hint(N.choose, g, i), s.ready ? GOLD : INK);
     g.taps.push({ x: x * ux, y: y * uy, w: cw * ux, h: bh * uy, key: 'Seat' + i });
   }
   const y = y0 + bh * (two ? 2 : 1) + 1;
@@ -88,8 +92,8 @@ export function drawRoom(C, x, y, w) {
   const { ui, g } = C, N = TEXT.net, R = g.room, side = [N.room(R.code), GOLD];
   ui.text(x, y, side[0], side[1], 0.8); let yy = y + 1;
   for (const p of R.players) { const h = R.picks[p.slot]; ui.text(x, yy++, cut(`${p.id === R.host ? '*' : ' '} ${p.name}${p.id === R.you ? N.you : ''}${p.away ? N.away : ''} — ${h ? HEROES[h].name : '…'}`, w), SEAT[p.slot], 0.8); }
-  const kind = N.kinds[g.kind], lead = g.host && !R.busy; ui.text(x, yy, cut(lead ? hint(N.change, g, 0, kind) : N.mode(kind), w), lead ? (g.over === 'KeyX' ? GOLD : PINK) : DIM, 0.8); if (lead) g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2 * C.uy, key: 'KeyX' }); yy += g.touch ? 2 : 1;
-  ui.text(x, yy, cut(R.players.length < 4 ? hint(N.copy, g, 0) : N.full, w), g.over === 'KeyC' ? GOLD : DIM, 0.8); g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2.2 * C.uy, key: 'KeyC' });
+  const kind = N.kinds[g.kind], lead = g.host && !R.busy; ui.text(x, yy, cut(lead ? hint(N.change, g, 0, kind) : N.mode(kind), w), lead ? PINK : DIM, 0.8); if (lead) g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2 * C.uy, key: 'KeyX' }); yy += g.touch ? 2 : 1;
+  ui.text(x, yy, cut(R.players.length < 4 ? hint(N.copy, g, 0) : N.full, w), DIM, 0.8); g.taps.push({ x: x * C.ux, y: (yy - 0.6) * C.uy, w: w * C.ux, h: 2.2 * C.uy, key: 'KeyC' });
   return yy + 1;
 }
 

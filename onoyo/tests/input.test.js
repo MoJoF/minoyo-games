@@ -1,7 +1,7 @@
-// Кнопки на экране телефона: что считается зажатым. Запуск из папки onoyo: node --test tests/
+// Кнопки на экране телефона и клавиатура: что считается зажатым, что нажатым. Запуск из папки onoyo: node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TEXT } from '../js/text.js';
+import { FACTORY } from '../js/keys.js';
 
 const on = { win: {}, cv: {} }, listen = (o) => (t, f) => { (o[t] ||= []).push(f); };
 let now = 0;
@@ -28,18 +28,27 @@ test('два пальца на кнопках: отпустили один — �
   down('block', 1); down('atk', 2); step(0); up(2); assert.deepEqual([...inp.held], ['block']); down('block', 3); up(1); inp.poll(); assert.ok(inp.block); up(3, 'pointercancel'); inp.poll(); assert.ok(!inp.block);
 });
 
-/** Мышь: кнопки приходят разом, как в браузере, — 1 левая, 2 правая, 4 колесо. */
-const mouse = (type, buttons, x = 0, y = 0) => { for (const f of (type === 'pointerup' ? on.win : on.cv)[type]) f({ type, pointerType: 'mouse', pointerId: 9, button: buttons & 2 ? 2 : 0, buttons, clientX: x, clientY: y, preventDefault() {} }); };
-test('правая кнопка мыши крутит камеру, а рядом с врагом ещё и держит блок', () => {
-  inp.war = false; inp.drag = inp.lift = 0; mouse('pointerdown', 2, 100, 100); inp.poll(); assert.ok(!inp.block, 'врагов нет — блок ни к чему'); mouse('pointermove', 2, 103, 100); assert.equal(inp.drag, 0, 'дрогнула рука — ещё не поворот');
-  mouse('pointermove', 2, 160, 100); assert.equal(inp.drag, 60); assert.ok(inp.mouse.swing); mouse('pointermove', 2, 160, 140); assert.equal(inp.lift, 40, 'вверх и вниз — наклон');
-  inp.war = true; inp.poll(); assert.ok(inp.block, 'враг близко — та же кнопка держит блок'); mouse('pointerup', 0); inp.poll(); assert.ok(!inp.block && !inp.mouse.swing); mouse('pointermove', 0, 300, 100); assert.equal(inp.drag, 60, 'отпустили — камера стоит');
+const key = (type, code, more = {}) => { for (const f of on.win[type]) f({ code, target: { tagName: 'CANVAS' }, preventDefault() {}, ...more }); }, press = (code) => key('keydown', code), free = (code) => key('keyup', code);
+test('мышь в игре не делает ничего', () => {
+  inp.takeOnce(); inp.takeUi(); const e = { pointerType: 'mouse', pointerId: 9, button: 0, buttons: 3, clientX: 400, clientY: 200, preventDefault() {} };
+  for (const f of on.cv.pointerdown) f({ ...e, type: 'pointerdown' }); for (const f of on.cv.pointermove) f({ ...e, type: 'pointermove', clientX: 700 }); inp.poll(); assert.ok(!inp.block && !inp.lx && !inp.ly); for (const f of on.win.pointerup) f({ ...e, type: 'pointerup', buttons: 0 });
+  assert.ok(!Object.values(inp.takeOnce()).some(Boolean)); assert.equal(inp.takeUi().size, 0); assert.ok(!on.cv.wheel, 'и колесо тоже');
 });
-test('правая зажата — левая всё равно бьёт, и наоборот', () => {
-  inp.takeOnce(); mouse('pointerdown', 2, 10, 10); mouse('pointermove', 3, 10, 10); assert.ok(inp.takeOnce().atk, 'удар при зажатой правой'); mouse('pointermove', 2, 10, 10); assert.ok(!inp.takeOnce().atk); inp.poll(); assert.ok(inp.block); mouse('pointerup', 0);
-  mouse('pointerdown', 1); assert.ok(inp.takeOnce().atk); mouse('pointermove', 3); inp.poll(); assert.ok(inp.block, 'блок при зажатой левой'); mouse('pointerup', 0); inp.poll(); assert.ok(!inp.block);
+test('один играет любой половиной клавиатуры', () => {
+  for (const K of FACTORY) {
+    press(K.up); press(K.run); press(K.block); inp.poll(); assert.ok(inp.ly === 1 && inp.run && inp.block); for (const a of ['up', 'run', 'block']) free(K[a]); inp.poll(); assert.ok(!inp.ly && !inp.run && !inp.block);
+    for (const a of ['atk', 'dodge', 'skill', 'ult', 'use', 'heal', 'swap']) { press(K[a]); free(K[a]); const c = inp.takeOnce(); assert.deepEqual(Object.keys(c).filter((k) => c[k]), [a], K[a]); }
+  }
 });
-test('Q — ульта, E — поговорить; камеру клавиши не крутят', () => {
-  const key = (code) => { for (const f of on.win.keydown) f({ code, target: { tagName: 'CANVAS' }, preventDefault() {} }); }; inp.takeOnce();
-  key('KeyQ'); inp.poll(); assert.ok(inp.takeOnce().ult); assert.equal(inp.turn, 0); key('KeyE'); inp.poll(); assert.ok(inp.takeOnce().use); assert.equal(inp.turn, 0); assert.equal(TEXT.buttons.ult[0], 'Q');
+test('двое за одной клавиатурой друг другу не мешают', () => {
+  const [A, B] = FACTORY; inp.split = true; press(A.right); press(A.atk); press(B.left); press(B.block); press(B.skill); inp.poll();
+  assert.equal(inp.boards[0].lx, 1); assert.equal(inp.boards[1].lx, -1); assert.ok(!inp.boards[0].block && inp.boards[1].block);
+  const a = inp.takeBoard(0), b = inp.takeBoard(1); assert.ok(a.atk && !a.skill && !b.atk && b.skill); assert.ok(!inp.takeBoard(0).atk, 'нажатие срабатывает один раз');
+  for (const c of [A.right, A.atk, B.left, B.block, B.skill]) free(c); inp.poll(); assert.ok(!inp.boards[0].lx && !inp.boards[1].lx); inp.split = false;
+});
+test('SHIFT не залипает, если система не сказала, что его отпустили', () => {
+  press('ShiftLeft'); press('ShiftRight'); inp.poll(); assert.ok(inp.boards[0].run && inp.boards[1].run); free('ShiftRight'); key('keydown', 'KeyW', { shiftKey: false }); inp.poll(); assert.ok(!inp.boards[0].run); free('KeyW');
+});
+test('пока ждём новую клавишу, нажатие уходит только туда', () => {
+  inp.takeOnce(); inp.takeUi(); const got = []; inp.capture = (c) => got.push(c); press('KeyG'); press('Escape'); inp.capture = null; assert.deepEqual(got, ['KeyG', 'Escape']); assert.ok(!inp.takeOnce().atk); assert.equal(inp.takeUi().size, 0);
 });

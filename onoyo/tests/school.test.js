@@ -11,7 +11,7 @@ const gen = (w) => w.ents.find((e) => e.spar), hero = (w) => w.ents.find(isPlaye
 const to = (a, b) => { const d = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { mx: (b.x - a.x) / d, mz: (b.z - a.z) / d }; };
 /** Как играет ученица: что делать на каждом шаге урока. */
 const DO = {
-  go: (w) => ({ mx: Math.sin(w.time), mz: -Math.cos(w.time) }), run: (w) => ({ mx: Math.sin(w.time), mz: Math.cos(w.time), run: true }), look: () => ({ look: 0.02 }),
+  go: (w) => ({ mx: Math.sin(w.time), mz: -Math.cos(w.time) }), run: (w) => ({ mx: Math.sin(w.time), mz: Math.cos(w.time), run: true }),
   hit: (w) => ({ atk: Math.round(w.time * 60) % 20 === 0 }), skill: () => ({ skill: true }), ult: () => ({ ult: true }), eat: () => ({ heal: true }),
   dodge: (w) => ({ dodge: gen(w).st === 'wind' && gen(w).t > 0.8 && gen(w).t < 0.83 }),
   block: () => ({ block: true }),
@@ -26,7 +26,7 @@ test('каждый урок проходится за двадцать секу�
   assert.equal(n, LESSONS.length); assert.ok(w.events.some((e) => e.type === 'schooled')); assert.ok(hero(w).hp > 0 && !w.over); for (let i = 0; i < 300; i++) step(w, [none()]); assert.equal(w.school.i, LESSONS.length);
 });
 test('чужим действием урок не пройти', () => {
-  for (const [id, by] of [['run', 'go'], ['look', 'go'], ['hit', 'block'], ['skill', 'hit'], ['dodge', 'block'], ['parry', 'block'], ['eat', 'go'], ['talk', 'hit'], ['block', 'go']]) { const w = open(id); assert.ok(!run(w, DO[by], 12).includes('learnt'), `«${id}» засчитан за «${by}»`); }
+  for (const [id, by] of [['run', 'go'], ['hit', 'block'], ['skill', 'hit'], ['dodge', 'block'], ['parry', 'block'], ['eat', 'go'], ['talk', 'hit'], ['block', 'go']]) { const w = open(id); assert.ok(!run(w, DO[by], 12).includes('learnt'), `«${id}» засчитан за «${by}»`); }
 });
 test('проиграть нельзя: метла жизней не отнимает, чучело не ломается', () => {
   const w = open('dodge'); run(w, none, 25); assert.equal(hero(w).hp, 5); assert.equal(w.school.n, 0); assert.equal(lesson(w).id, 'dodge');
