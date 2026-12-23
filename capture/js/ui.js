@@ -1063,7 +1063,7 @@ function battleTiles(open) {
 
 const chosenText = (select) => (select.selectedOptions[0] ? select.selectedOptions[0].textContent : "");
 const difficultyLabel = () => chosenText(dom.difficultySelect);
-// Кампания: «Сложность — враги бьют метко» (что меняется — config.js, DIFFICULTY)
+// Кампания: «Сложность тяжёлая — для настоящих танкистов» (что меняется — config.js, DIFFICULTY)
 const difficultyTitle = () => el("span", "", TEXT.ui["rules.difficulty"], el("small", "", TEXT.ui["mission.difficulty.notes"][dom.difficultySelect.value]));
 
 function mapSummary() {
