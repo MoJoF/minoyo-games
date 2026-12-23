@@ -11,6 +11,7 @@ import { hint } from './hints.js';
 import { INK, DIM, RED, GOLD, BLUE, DLC, PINK, TRACK, SEAT, wrap, clock } from './menu.js';
 import { TEXT } from './text.js';
 import { asksOf, goalIn, pinsOf } from './road.js';
+import { DUSK, GONE } from './dusk.js';
 import { aimsOf, led, pin, pinned, whereOf, whereText } from './where.js';
 
 const J = TEXT.journal;
@@ -63,8 +64,8 @@ export function scrolled({ ui, g, L, IW, top, rows, ux, uy }, all) {
   g.bar = { x: (X + 1.3 - wide) * ux, y: (top + 1) * uy, w: wide * ux, h: n * uy, uy, n, size, at };
 }
 function quests({ g, w, S, T }) {
-  const follow = pinned(g, w), pad = g.touch ? 4 : 7, ids = Object.keys(QUESTS), on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
-  const order = [], add = (id, name, c) => { order.push(id); const at = g.hideGoal ? [] : whereOf(S, id); out.push([() => (g.touch || g.task === id ? 0 : 3), () => (!g.touch && g.task === id ? '>> ' : '') + (follow === id ? '(!) ' : '( ) ') + name, follow === id ? TRACK : c, id], [pad, taskOf(S, id), INK, id]); if (at.length) out.push([pad, whereText(at), at[0].here ? GREEN : PATH, id]); };   // зелёным — если есть дело прямо здесь
+  const follow = pinned(g, w), pad = g.touch ? 4 : 7, ids = Object.keys(QUESTS).filter((id) => S.q(id) !== GONE), lost = Object.keys(QUESTS).length - ids.length, on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
+  const order = [], add = (id, name, c) => { order.push(id); const at = g.hideGoal ? [] : whereOf(S, id); out.push([() => (g.touch || g.task === id ? 0 : 3), () => (!g.touch && g.task === id ? '>> ' : '') + (follow === id ? '(!) ' : '( ) ') + name + (DUSK[id] ? J[DUSK[id].night ? 'night' : 'day'] : ''), follow === id ? TRACK : c, id], [pad, taskOf(S, id), INK, id]); if (at.length) out.push([pad, whereText(at), at[0].here ? GREEN : PATH, id]); };   // зелёным — если есть дело прямо здесь
   if (on.length) out.push([0, hint(J.track, g), DIM], [0, '', DIM]);
   const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.dlc(J.sagas[k]), DLC]); for (const id of mine) add(id, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
   if (area) saga(area);   // сначала — то, что делают здесь
@@ -74,6 +75,7 @@ function quests({ g, w, S, T }) {
   if (S.f.final && !main.length) out.push([0, J.finals[S.f.final], GOLD], [2, J.after, INK], [0, '', DIM]);
   if (side.length) { out.push([0, J.side, BLUE]); for (const id of side) add(id, QUESTS[id].name, BLUE); out.push([0, '', DIM]); }
   if (done.length) { out.push([0, J.done(done.length, ids.length), DIM]); for (const id of done) out.push([2, QUESTS[id].saga ? J.dlcOf(QUESTS[id].name, J.sagas[QUESTS[id].saga]) : QUESTS[id].name, DIM]); }
+  if (lost) out.push([0, '', DIM], [0, J.gone(lost), DIM]);
   g.tasks = order; if (!order.includes(g.task)) g.task = follow || order[0]; const now = (v) => (typeof v === 'function' ? v() : v); return out.map(([p, s, ...q]) => [now(p), now(s), ...q]);
 }
 /** Дары: сначала — что они дают вместе, потом каждый по отдельности. Сумму считаем той же меркой, что и бой: on из boons.js. */

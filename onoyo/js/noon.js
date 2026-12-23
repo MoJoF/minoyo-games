@@ -143,7 +143,7 @@ export const NOON = {
     sleepers: (T, sum) => sum(['sl_jin', 'sl_kohei', 'sl_maru']), shadow: (T, sum) => sum(['clPortrait', 'clDial', 'clHull']), relics: (T) => ['pipeS', 'bowl', 'poem'].filter((k) => T.items[k]).length, lullaby: (T, sum) => sum(['lu_takuma', 'lu_seki', 'lu_sono']),
   },
   auto(S) {
-    if (S.f.part2) S.begin('noon');
+    if (S.due('noon')) S.begin('noon');
     for (const [id, step] of [['sleepers', 0], ['shadow', 1], ['relics', 0], ['lullaby', 0]]) if (S.q(id) === step && S.full(id)) S.to(id, step + 1);
     if (S.f.lens && S.q('mirrors') === 1) S.to('mirrors', 2); if (S.f.pot && S.q('teapot') === 0) S.to('teapot', 1);
   },

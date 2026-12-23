@@ -13,6 +13,7 @@ import { CHAPTERS, SCENES } from '../js/run.js';
 import { brand, brandOf, button, buttons, deviceOf, devices, hint, named } from '../js/hints.js';
 import { newStory } from '../js/story.js';
 import { WHERE } from '../js/where.js';
+import { DUSK } from '../js/dusk.js';
 import { drawBook } from '../js/journal.js';
 import { layChoice, lives, wrap } from '../js/menu.js';
 
@@ -87,7 +88,7 @@ test('у каждого задания есть место на панели и 
   const src = read('text.js'), names = new Set(Object.keys(QUESTS).map((id) => TEXT.quests[id].name));
   for (const id in QUESTS) {
     const q = TEXT.quests[id], steps = [q.steps].flat().length; assert.equal(WHERE[id]?.length, steps, `${id}: места указаны не для всех шагов`); for (const s of WHERE[id]) for (const p of typeof s === 'string' ? [s] : Object.keys(s)) assert.ok(PLACES[p], `${id}: нет места ${p}`);
-    assert.ok(src.split(`КВЕСТ «${q.name}»`).length > 2, `text.js: у задания «${q.name}» нет меток КВЕСТ`);
+    assert.ok(src.split(`КВЕСТ «${q.name}»`).length > (DUSK[id] ? 1 : 2), `text.js: у задания «${q.name}» нет меток КВЕСТ`);
   }
   for (const [, n] of src.matchAll(/КВЕСТ «([^»]+)»/g)) assert.ok(names.has(n), `text.js: метка КВЕСТ «${n}», а такого задания нет — название поменяли?`);
 });

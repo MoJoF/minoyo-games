@@ -18,7 +18,7 @@ import { idle, run, read, settle, put, beat, act, flood, go } from './walk.js';
 
 /** Серебряная равнина с горящим фонарём: Нацу уже ищет помощников. */
 function start(more = {}, mates) {
-  const w = newStory(5); read(w); const T = JSON.parse(saveOf(w)); Object.assign(T, { place: 'plain', spot: null, lit: { estate: 1, village: 1, plain: 1, hollow: 1, swamp: 1, springs: 1 }, party: ['yaomi'], camps: {} }); T.q = { ash: -1, lamp: -1, bolts: 0 }; T.heard = { tetsu0: 1, goro0: 1, mitsu0: 1, zenkichi0: 1, den0: 1, yume0: 1, kiku0: 1, umizo0: 1 }; Object.assign(T.f, more); const v = newStory(5, readSave(JSON.stringify(T)), mates ? { mates } : undefined); run(v, 0.3); if (v.phase === 'story') read(v); return v;
+  const w = newStory(5); read(w); const T = JSON.parse(saveOf(w)); Object.assign(T, { place: 'plain', spot: null, lit: { estate: 1, village: 1, plain: 1, hollow: 1, swamp: 1, springs: 1 }, party: ['yaomi'], camps: {} }); T.q = { ash: -1, lamp: -1, bolts: -1, bells: 0 }; T.heard = { tetsu0: 1, goro0: 1, mitsu0: 1, zenkichi0: 1, den0: 1, yume0: 1, kiku0: 1, umizo0: 1 }; Object.assign(T.f, more); const v = newStory(5, readSave(JSON.stringify(T)), mates ? { mates } : undefined); run(v, 0.3); if (v.phase === 'story') read(v); return v;
 }
 const move = (w, place) => { const T = JSON.parse(saveOf(w)); T.place = place; T.spot = null; const v = newStory(9, readSave(JSON.stringify(T))); for (let i = 0; i < 3; i++) settle(v, 1); return v; };
 const props = (w) => roomOf(w.room).props;

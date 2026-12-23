@@ -12,6 +12,7 @@ import { FEST, VISIT } from './fest.js';
 import { ENDS, FEAST, GUESTS, MISOKA, SNOWED, WHITE } from './misoka.js';
 import { settleHomes, homesOf } from './homes.js';
 import { ASKS, settleSpots } from './spots.js';
+import { settleDusk } from './dusk.js';
 import { TEXT } from './text.js';
 
 /** Обычные разговоры Гэна: по тому, что Яоми уже узнала. За общим столом он продолжает их же. */
@@ -67,7 +68,7 @@ export const PLACES = {
       { id: 'kid', look: 'kid', x: 3, z: 5, f: 0, walk: [[3, 5], [-4, 4], [-5, -3], [4, -5], [6, 1]], fast: true, when: (S) => S.lit('village'), talk: (S) => (!S.f.part1 ? 'kid' : S.by('kite', 'kite0', ['kite1', 'kite2', 'kite2w'], 'kite3')) },
       { id: 'toshi', look: 'toshi', x: 5.4, z: 6.8, f: -0.6, when: (S) => S.lit('village') && (S.q('sled') === 0 || S.q('sled') === 1), talk: (S) => (S.q('sled') === 0 ? 'toshi0' : 'sleighAsk') },
     ],
-    marks: [{ id: 'pageVillage', x: 23.2, z: 17.4, look: 'page', page: 'village' }, { id: 'anvil', x: 16.4, z: 13.8, look: 'anvil', beat: true, when: (S) => S.q('steel') === 2 }, { id: 'sleigh', x: 2.6, z: 7.6, r: 2.9, look: 'sleigh', horse: true, solid: [[0, 0, 1.6, 0.75], [-3, 0, 1.1, 0.4]], when: (S) => S.lit('village'), talk: (S) => (S.q('sled') === 0 ? 'toshi0' : 'sleighAsk') }],
+    marks: [{ id: 'pageVillage', x: 23.2, z: 17.4, look: 'page', page: 'village' }, { id: 'anvil', x: 16.4, z: 13.8, look: 'anvil', beat: true, when: (S) => S.q('steel') === 2 }, { id: 'sleigh', x: 2.6, z: 7.6, r: 2.9, look: 'sleigh', horse: true, solid: [[0, 0, 1.6, 0.75], [-3, 0, 1.1, 0.4]], when: (S) => S.lit('village') && S.q('sled') !== undefined, talk: (S) => (S.q('sled') === 0 ? 'toshi0' : 'sleighAsk') }],
     enter: (S) => { if (S.q('lamp') === undefined && S.q('ash') === -1) S.begin('lamp'); },
   },
   plain: {
@@ -194,7 +195,7 @@ export const PLACES = {
 export const EXTRA = [INN, NOON, WILDS, MISOKA, FEST];
 Object.assign(PLACES, PLACES2, PLACES3, ...EXTRA.map((X) => X.places));
 for (const id in VISIT) { const V = VISIT[id], P = PLACES[id]; P.folk.push(...(V.folk || [])); P.marks.push(...(V.marks || [])); P.camps = { ...P.camps, ...V.camps }; }   // что летнее дополнение ставит в старых местах
-for (const id in PLACES) { settleHomes(id, PLACES[id], ASKS); settleSpots(id, PLACES[id]); }
+for (const id in PLACES) { settleHomes(id, PLACES[id], ASKS); settleSpots(id, PLACES[id]); settleDusk(id, PLACES[id]); }
 // Названия мест, имена жителей и подписи находок — из text.js
 for (const id in PLACES) {
   const P = PLACES[id], T = TEXT.places[id]; P.name = T.name; P.sub = T.sub; P.subLit = T.subLit;

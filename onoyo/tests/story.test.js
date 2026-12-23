@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { step, STEP, isPlayer, alive, set } from '../js/sim.js';
 import { idle, run, read, settle, put, beat, act, go, flood, forge } from './walk.js';
 import { newStory, joinStory, tale, leadOf, pal, pals, bring, saveOf, readSave, taskOf, mainOf, talkOf, seen, galeOf, covered } from '../js/story.js';
+import { DUSK } from '../js/dusk.js';
 import { PLACES, BACK, EXTRA, placeRoom } from '../js/places.js';
 import { QUESTS, ITEMS, PAGES, ACTS, TALKS, MAIN, wordOf } from '../js/tale.js';
 import { PLACES2 } from '../js/places2.js';
@@ -15,7 +16,7 @@ import { TEXT } from '../js/text.js';
 import { ADDONS, addonOf, rollOf, rollTime } from '../js/credits.js';
 
 // основная линия и её просьбы: без дополнений и новых уголков, у них своя проверка — saga.test.js
-const BASE = Object.keys(QUESTS).filter((id) => !QUESTS[id].saga && !(id in WILDS.need) && !(id in ROAD.need) && id !== 'tub'), LAND = Object.keys(PLACES).filter((id) => !EXTRA.some((X) => X.places[id]));
+const BASE = Object.keys(QUESTS).filter((id) => !QUESTS[id].saga && !(id in WILDS.need) && !(id in ROAD.need) && !DUSK[id] && id !== 'tub'), LAND = Object.keys(PLACES).filter((id) => !EXTRA.some((X) => X.places[id]));
 // что появляется во второй и в третьей части
 const QUESTS2 = ['chains', 'name', 'wind', 'knots', 'curtain', 'nets', 'crew', 'goat', 'embers', 'masks', 'whose', 'script'], QUESTS3 = ['gates', 'city', 'castle', 'dawn', 'evening', 'cure', 'names'];
 const ITEMS2 = ['bill', 'pipe', 'catbell', 'mitten', 'cord', 'mask', 'tsuba'], ITEMS3 = ['dango', 'ladder', 'herb', 'potion', 'scrolls', 'dawn'];
@@ -160,7 +161,7 @@ for (const mercy of [true, false]) test(`третья часть проходи�
     const v = newStory(8, readSave(back)); act(v, 'sword', [i + 1]); const Q = tale(v); assert.equal(Q.f.final, end); for (const id of BASE) assert.equal(Q.q(id), -1, `${end}: задание ${id}`); for (const id of LAND) assert.ok(Q.lit(id), `фонарь ${id}`); assert.ok(QUESTS[mainOf(Q)].saga, 'основной путь пройден, зовут дополнения'); assert.equal(Q.T.mem.length, BASE.length);
     for (const id of ITEMS3) assert.ok(id === 'dawn' || !Q.has(id), `${id} отдан`); const n = {}; for (const id of Q.T.boons) { n[id] = (n[id] || 0) + 1; assert.ok(n[id] <= BOONS[id].max, `дар ${id} выдан лишний раз`); }
     assert.equal(v.folk.some((o) => o.who === 'shizu'), end !== 'night', 'Сидзуку встаёт, если настало утро'); for (const o of [...v.folk]) act(v, o.who); act(v, end === 'night' ? 'winNight' : 'winOpen');
-    go(v, 'castle'); assert.ok(v.folk.every((o) => o.who.startsWith('rest_')), 'помощники вернулись домой'); go(v, 'town'); for (const o of [...v.folk]) act(v, o.who); for (const to of ['temple', 'hollow', 'plain']) go(v, to); assert.ok(v.folk.some((o) => o.who === 'jiro')); const g = v.folk.find((o) => o.who === 'goro'); assert.equal(talkOf(v, g), end + '_goro'); act(v, 'goro'); assert.equal(talkOf(v, g), 'goro3', 'потом говорит как обычно');
+    go(v, 'castle'); assert.ok(v.folk.every((o) => /^(rest|n|d)_/.test(o.who)), 'помощники вернулись домой'); go(v, 'town'); for (const o of [...v.folk]) act(v, o.who); for (const to of ['temple', 'hollow', 'plain']) go(v, to); assert.ok(v.folk.some((o) => o.who === 'jiro')); const g = v.folk.find((o) => o.who === 'goro'); assert.equal(talkOf(v, g), end + '_goro'); act(v, 'goro'); assert.equal(talkOf(v, g), 'goro3', 'потом говорит как обычно');
   }
   act(w, 'sword', [1]); assert.equal(S.f.final, ends[0]); act(w, 'sword', [ends.length]); assert.equal(S.f.final, 'night', 'последнюю страницу можно переписать');
 });

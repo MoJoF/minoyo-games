@@ -16,7 +16,7 @@ import { idle, run, read, settle, put, beat, act, flood, go } from './walk.js';
 
 /** Деревня с горящим фонарём: сани уже звенят. */
 function start(more = {}) {
-  const w = newStory(5); read(w); const T = JSON.parse(saveOf(w)); Object.assign(T, { place: 'village', spot: null, lit: { estate: 1, village: 1 }, party: ['yaomi'], camps: {} }); T.q = { ash: -1, lamp: -1, bolts: 0 }; Object.assign(T.f, more); const v = newStory(5, readSave(JSON.stringify(T))); run(v, 0.3); return v;
+  const w = newStory(5); read(w); const T = JSON.parse(saveOf(w)); Object.assign(T, { place: 'village', spot: null, lit: { estate: 1, village: 1 }, party: ['yaomi'], camps: {} }); T.q = { ash: -1, lamp: -1, bolts: 0, name: -1 }; Object.assign(T.f, more); const v = newStory(5, readSave(JSON.stringify(T))); run(v, 0.3); return v;
 }
 const copy = (w, seed = 8) => { const v = newStory(seed, readSave(saveOf(w))); run(v, 0.2); if (v.phase === 'story') read(v); return v; };
 const HOUSES = { densi: 3, kima: 2, tokuzo: 3, tise: 1, kama: 2, sawa: 3 };   // какой ответ — имя

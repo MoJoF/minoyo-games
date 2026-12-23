@@ -126,7 +126,7 @@ export const INN = {
   },
   /** Что двигается само. Приглашение приходит, когда дорога в сады уже знакома. */
   auto(S) {
-    if (S.f.part1) S.begin('invite'); if (S.q('miller') === 1 && S.heard('riichi0')) S.to('miller', 2); if (S.f.water && (S.q('miller') === 1 || S.q('miller') === 2)) S.to('miller', 3);
+    if (S.due('invite')) S.begin('invite'); if (S.q('miller') === 1 && S.heard('riichi0')) S.to('miller', 2); if (S.f.water && (S.q('miller') === 1 || S.q('miller') === 2)) S.to('miller', 3);
     if (S.q('bride') === 2 && S.full('bride')) S.to('bride', 3); if (S.f.dress && S.q('bride') >= 1) S.to('bride', 4);
     for (const [id, step] of [['hangman', 1], ['hundred', 0], ['hide', 0], ['stubs', 0]]) if (S.q(id) === step && S.full(id)) S.to(id, step + 1);
   },

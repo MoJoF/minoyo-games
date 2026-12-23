@@ -27,7 +27,7 @@ export const ULTS = {
 export const BLAST = { fire: 0.16, dur: 0.52, speed: 22, dmg: 34, radius: 2.5 };           // Луна: разрывной болт
 export const LEAP = { wind: 0.12, land: 0.52, dur: 0.82, range: 6.5, dmg: 38, radius: 2.5 };  // Аврора: прыжок
 export const HOOK = { throw: 0.16, max: 0.6, speed: 30, range: 9, dmg: 24 };                  // Рэя: крюк
-export const EAT = 0.6, RICE = 3, HEAVY = 20;   // история: сколько секунд есть, сколько онигири помещается, с какого урона удар стоит двух жизней
+export const EAT = 0.6, RICE = 3, HEAVY = 20;   // история: сколько секунд есть, сколько порций риса помещается, с какого урона удар стоит двух жизней
 const BOLT = { speed: 27, life: 0.52 }, GUEST = 0.34;   // GUEST — доля здоровья босса у редкого гостя
 export { FOE } from './foes.js';
 

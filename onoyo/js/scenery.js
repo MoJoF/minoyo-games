@@ -4,6 +4,7 @@ import { makeRng, TAU } from './math.js';
 import { wallsOf } from './homes.js';
 import { drawInside, thingsOf } from './indoor.js';
 import { SUMMER, drawFest, ram } from './festdraw.js';
+import { drawDusk } from './dusk.js';
 import { WINTER, drawSleigh, festive, gift, horse, longTable } from './winter.js';
 
 const C = {
@@ -381,6 +382,7 @@ export function buildPlace(put, room) {
 /** Находка или примета, с которой можно что-то сделать. on — для могил и фонарей: горит. */
 export function drawMark(put, m, time, on, who) {
   const { x, z } = m, up = 0.1 * Math.sin(time * 2.4 + x), glint = m.clue && on ? 0 : 0.55 + 0.45 * Math.sin(time * 4 + z);   // прочитанное больше не мерцает
+  if (m.dusk && drawDusk(put, m, time, up, glint)) return;
   switch (m.look) {
     case 'page': put('box', x, 0.7 + up, z, 0.42, 0.56, 0.03, C.paper, 0.9, time * 0.8, 0.12); for (const i of [-0.12, 0, 0.12]) put('box', x, 0.7 + up + i, z, 0.28, 0.04, 0.05, [0.3, 0.2, 0.2], 0.2, time * 0.8, 0.12); break;
     case 'iron': put('sph', x, 0.35, z, 0.8, 0.6, 0.66, [0.35, 0.42, 0.62], 0.3 + glint * 0.5, x); put('box', x, 0.5, z, 0.3, 0.3, 0.3, [0.7, 0.85, 1], glint, time * 0.4, 0.6); break;

@@ -21,6 +21,7 @@ import { roomOf } from './level.js';
 import { BAGS, pinsOf, warmth } from './road.js';
 import { unread } from './boards.js';
 import { dip, stillness } from './chores.js';
+import { GONE, haste, poise } from './dusk.js';
 import { NOTICE } from './spots.js';
 import { TOLL } from './misoka.js';
 import { drawFestHud } from './festhud.js';
@@ -82,7 +83,7 @@ function drawAll(R, g) {
     const F = TEXT.fest.show, s = g.watch.line === undefined ? '' : F[g.watch.line] || ''; if (s) wrap(s, Math.min(W - 4, 60)).forEach((r, i, L) => mid(H - 3 - L.length + i, ` ${r} `, INK, 0.8)); if (w.show.kind === 'final' && w.show.t > 4) mid(H - 2, hint(F.skip, g), DIM); return;
   }
   if (tour && g.mode === 'play' && w.phase !== 'story' && drawFestHud({ ...C, at })) return;
-  if (tour && g.mode === 'play' && w.phase === 'story') { const s = wordOf(w.scene, w.line)?.screen; if (s) { (s === 'roll' ? drawRoll : drawAddons)(C, Object.keys(QUESTS).length); return; } }   // после развязки: титры, потом дополнения
+  if (tour && g.mode === 'play' && w.phase === 'story') { const s = wordOf(w.scene, w.line)?.screen; if (s) { (s === 'roll' ? drawRoll : drawAddons)(C, Object.keys(QUESTS).filter((id) => w.tale.q[id] !== GONE).length); return; } }   // после развязки: титры, потом дополнения
   if (g.cine && g.mode === 'play') {   // сцена ульты: только её название
     const s = g.cine.name, n = Math.floor(clamp((g.cine.t - 0.12) * 40, 0, s.length)); if (s) mid(Math.floor(H * 0.905) - 2, `- = ${s.slice(0, n).padEnd(s.length)} = -`, g.cine.color.map((v) => 120 + v * 135), 0.7);
     return;
@@ -137,6 +138,8 @@ function drawAll(R, g) {
     if (w.race) above(h, ` ${HUD.soup(bar(warmth(w), 10))} `, warmth(w) < 0.3 && g.time % 0.3 < 0.15 ? INK : [255, 170, 90]);
     if (w.rod) above(h, ` ${dip(w.rod) === 1 ? HUD.rodPull : HUD.rod} `, dip(w.rod) === 1 ? (g.time % 0.2 < 0.1 ? INK : GOLD) : DIM);
     if (w.still && w.still.t > 0) above(h, ` ${HUD.still(bar(stillness(w), 12))} `, [170, 215, 255]);
+    if (w.rush) above(h, ` ${HUD.hurry(bar(haste(w), 10))} `, haste(w) < 0.3 && g.time % 0.3 < 0.15 ? INK : [255, 170, 90]);
+    if (w.sit && w.sit.t > 0) above(h, ` ${HUD.sit(bar(poise(w), 12))} `, [170, 215, 255]);
     for (const e of heroes) if (w.carry?.[e.player]) above(e, ` ${HUD.flies(w.carry[e.player], HANDS)} `, [200, 255, 120]);
     if (!w.still) asks();
     const G = galeOf(w); if (G && (G.blow || G.warn)) for (const e of heroes) if (!e.friend && e.hp > 0 && inGale(G, e) && !covered(w, e)) above(e, ` ${HUD.gale} `, g.time % 0.3 < 0.15 ? INK : [150, 200, 255]);

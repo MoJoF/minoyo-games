@@ -5,7 +5,7 @@ import { HEROES } from './heroes.js';
 import { roomOf } from './level.js';
 import { EXTRA, PLACES, placeRoom } from './places.js';
 import { HURRY, rollTime } from './credits.js';
-import { QUESTS, ITEMS, TALKS, PAGES, ACTS, STUBS, talkAt, wordOf } from './tale.js';
+import { CALLS, QUESTS, ITEMS, TALKS, PAGES, ACTS, STUBS, called, talkAt, wordOf } from './tale.js';
 import { SOME, WELL, clearSpar, startSpar, stepSpar } from './spar.js';
 import { FOES, spawnFoe } from './foes.js';
 import { BOONS, giveBoon, has } from './boons.js';
@@ -19,6 +19,7 @@ import { LOST, WHITE } from './misoka.js';
 import { clearSnow, snowBot, startSnow, stepSnow } from './snowball.js';
 import { isFest } from './fest.js';
 import { busy, clearFest, startFest, stepFest } from './festplay.js';
+import { DUSKS, askDusk, followers } from './dusk.js';
 
 const OUT = 0.55, TRIP = 1.15, SIGHT = 8.5, LEASH = 26, WISE = 36;   // WISE — после скольких заданий враги больше не крепнут; переход: когда сменить место и сколько он длится; когда враг замечает и когда отстаёт
 const WAY = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -31,7 +32,8 @@ const emit = (w, type, data) => w.events.push({ type, ...data, by: -1 });
  * Историю ведёт Яоми на месте lead; mates — кто играет рядом: [, 'reya'] — на месте 1 Рэя. lives — сколько жизней в начале.
  */
 export function newStory(seed, saved = null, { lead = 0, mates = [], lives = 5, couch = false } = {}) {
-  const w = newWorld(seed, [], 'story'); w.tale = saved ? { ...blank(), ...JSON.parse(JSON.stringify(saved)) } : { ...blank(), lives }; w.crumbs = []; w.folk = []; w.live = {}; w.later = []; w.arena = null; w.trip = null; w.lead = lead; w.couch = couch; w.quiet = 1; w.cart = w.race = w.hens = w.rod = w.still = null; clearFest(w); w.read = {}; w.tale.dice ||= (seed >>> 0) % 1e6 + 1;   // жребий случайных встреч: один на всю историю
+  const w = newWorld(seed, [], 'story'); w.tale = saved ? { ...blank(), ...JSON.parse(JSON.stringify(saved)) } : { ...blank(), lives }; w.crumbs = []; w.folk = []; w.live = {}; w.later = []; w.arena = null; w.trip = null; w.lead = lead; w.couch = couch; w.quiet = 1; w.cart = w.race = w.hens = w.rod = w.still = w.rush = w.sit = null; clearFest(w); w.read = {}; w.tale.dice ||= (seed >>> 0) % 1e6 + 1;   // жребий случайных встреч: один на всю историю
+  for (const id in CALLS) if (w.tale.q[id] === 0 && !called(w.tale, id)) { delete w.tale.q[id]; if (w.tale.pin === id) w.tale.pin = ''; }   // старое сохранение, где звали раньше времени: позовут снова, когда придёт пора
   hero(w, lead, 'yaomi'); mates.forEach((k, i) => { if (k && i !== lead) hero(w, i, k); }); company(w); w.kills = w.tale.kills; enter(w, w.tale.place, null);
   if (!saved) say(w, 'wake'); meetMates(w); return w;
 }
@@ -77,7 +79,7 @@ const humans = (w) => w.ents.filter((e) => isPlayer(e) && !e.friend);
 
 // ---------------------------------------------------------------- состояние для разговоров и мест
 const NEED = { gate: 3, diary: 6, steel: 3, bells: 3, bolts: 3, straw: 3, flowers: 3, fox: 4, knots: 6, nets: 3, crew: 3, embers: 3, masks: 3, whose: 3, script: 4, city: 3, cure: 3 }, helpers = new WeakMap(); for (const X of EXTRA) Object.assign(NEED, X.need);
-const packs = () => [...EXTRA, ROAD], need = (id) => NEED[id] || ROAD.need[id];   // дороги грузятся вместе с этим файлом, поэтому спрашиваем их уже в игре
+const packs = () => [...EXTRA, ROAD, DUSKS], need = (id) => NEED[id] || ROAD.need[id];   // дороги грузятся вместе с этим файлом, поэтому спрашиваем их уже в игре
 /** Обёртка над состоянием: ею пользуются tale.js и places.js. */
 export function tale(w) {
   let S = helpers.get(w); if (S && S.T === w.tale) return S;
@@ -88,8 +90,15 @@ export function tale(w) {
     give(id, n = 1) { T.items[id] = (T.items[id] || 0) + n; if (id === 'oil') T.f.hadOil = 1; emit(w, 'item', { id, n }); },
     take(id, n = 1) { T.items[id] = Math.max(0, (T.items[id] || 0) - n); },
     begin(id) { if (T.q[id] === undefined) S.to(id, 0); },
-    to(id, n) { const was = T.q[id]; if (was === -1 || was === n) return; T.q[id] = n; emit(w, 'quest', { id, what: was === undefined ? 'new' : 'step' }); },
-    end(id, boons = []) { if (T.q[id] === -1) return; T.q[id] = -1; if (T.pin === id) T.pin = ''; T.mem.push(id); emit(w, 'quest', { id, what: 'done', boons }); for (const b of boons) S.boon(b); },
+    /** Новое задание сразу становится тем, за которым следят. Взяла несколько разом — следим за первым, но главное важнее. Приглашение в дополнение (CALLS) приходит само, поэтому считается взятым после первого разговора. */
+    to(id, n) { const was = T.q[id]; if (was === -1 || was === n) return; T.q[id] = n; if (CALLS[id] ? !was && n : was === undefined && !(w.took?.t === w.time && T.pin === w.took.id && !(QUESTS[id].main && !QUESTS[T.pin].main))) { w.took = { id, t: w.time, was: T.pin }; T.pin = id; } emit(w, 'quest', { id, what: was === undefined ? 'new' : 'step' }); },
+    end(id, boons = []) { if (T.q[id] === -1) return; T.q[id] = -1; if (T.pin === id) T.pin = w.took?.id === id && w.took.t === w.time && T.q[w.took.was] >= 0 ? w.took.was : ''; T.mem.push(id); emit(w, 'quest', { id, what: 'done', boons }); for (const b of boons) S.boon(b); },
+    /** Пора ли звать в дополнение: главный путь дошёл до нужного места. */
+    due: (id) => called(T, id),
+    /** Ночная просьба ушла вместе с ночью: взять её уже нельзя, а начатую — не закончить. */
+    drop(id, gone) { if (T.q[id] >= 0) S.note('nightGone', QUESTS[id].name); T.q[id] = gone; if (T.pin === id) T.pin = ''; if (T.tail === id) T.tail = ''; if (w.rush?.id === id) w.rush = null; if (T.camps[id] === 1) { T.camps[id] = 0; if (w.live[id]) { delete w.live[id]; w.ents = w.ents.filter((e) => e.camp !== id); } } },
+    /** Большой фонарь — уже без вопроса. */
+    light() { kindle(w, S, PLACES[T.place], leadOf(w), true); },
     boon(id) { T.boons.push(id); emit(w, 'gift', { id }); for (const e of w.ents) if (isPlayer(e) && fits(e, id)) giveBoon(e, id); },
     /** Собрано всё, что просило задание. */
     full: (id) => S.count(id) >= need(id),
@@ -150,7 +159,7 @@ function settle(w, S) {
 /** Войти в место: from — откуда пришли, at — точное место (туман, фонарь). */
 function enter(w, id, from, at = null) {
   const T = w.tale, P = PLACES[id], S = tale(w), [hx, hz] = P.half; T.place = id; w.room = { place: id, theme: id, s: 0, boss: false, lit: !!T.lit[id], ...(P.skin ? { skin: P.skin } : {}), ...(WHITE[id] && T.f.misoka ? { white: true } : {}), ...(P.grow ? { grow: P.grow(S) } : {}) };
-  const heroes = w.ents.filter(isPlayer), door = from && P.exits.find((e) => e.to === from), out = door && WAY[door.side]; w.ents = heroes; w.shots = []; w.zones = []; w.arena = null; w.live = {}; w.quiet = 1; w.ember = -1; w.rung = 0; w.beat = null; w.hush = {}; w.kite = 0; w.cart = w.race = w.toll = w.hens = w.rod = w.still = null; w.read = {}; clearSnow(w); clearSpar(w); clearFest(w); T.f.snowOn = T.f.sparOn = T.f.hushOn = 0; w.again = w.trip?.again ? { id: w.trip.again, t: 0 } : null; w.tollT = undefined; for (const h of heroes) h.heat = 0;
+  const heroes = w.ents.filter(isPlayer), door = from && P.exits.find((e) => e.to === from), out = door && WAY[door.side]; w.ents = heroes; w.shots = []; w.zones = []; w.arena = null; w.live = {}; w.quiet = 1; w.ember = -1; w.rung = 0; w.beat = null; w.hush = {}; w.kite = 0; w.cart = w.race = w.toll = w.hens = w.rod = w.still = w.rush = w.sit = null; w.read = {}; clearSnow(w); clearSpar(w); clearFest(w); T.f.snowOn = T.f.sparOn = T.f.hushOn = 0; w.again = w.trip?.again ? { id: w.trip.again, t: 0 } : null; w.tollT = undefined; for (const h of heroes) h.heat = 0;
   let x, z, f = Math.PI; if (door) { x = out[0] ? out[0] * (hx + 1.6) : door.at; z = out[1] ? out[1] * (hz + 1.6) : door.at; f = Math.atan2(-out[0], -out[1]); } else [x, z] = at || (T.spot?.place === id ? [T.spot.x, T.spot.z] : P.start || [P.lantern[0], P.lantern[1] + 3.4]);
   if (!at && !from && !T.seen.estate) f = -Math.PI / 2;
   const first = leadOf(w); let n1 = 0; heroes.forEach((h) => { const i = h === first ? 0 : ++n1, s = i ? 1.3 : 0, k = i === 2 ? -1 : i === 3 ? 0 : 1; h.hint = null; h.inn = !!door; h.x = h.px = x + Math.cos(f) * s * k - Math.sin(f) * s * (i === 3 ? 1.8 : 1); h.z = h.pz = z - Math.sin(f) * s * k - Math.cos(f) * s * (i === 3 ? 1.8 : 1); h.f = h.pf = f; if (has(h, 'calm')) h.ult = Math.max(h.ult, 40); if (!alive(h)) revive(h, 0.4); });
@@ -172,7 +181,7 @@ function spawnCamp(w, id, at = null) {
 /** Все, кто бывает в месте: жители и подруги, которые ждут у зажжённого фонаря. */
 const crowds = new Map(), way = (...ids) => (S) => ids.find((id) => !S.heard(id)) || ids.at(-1);
 /** Те, кого ведут домой: они есть в каждом месте, пока идут следом. */
-const TAILS = [{ id: 'miyu', look: 'miyu', x: 0, z: 0, tail: true, when: (S) => S.T.tail === 'miyu', talk: way('miyuWay0', 'miyuWay1', 'miyuWay2') }, { id: 'pup', look: 'pup', critter: true, x: 0, z: 0, tail: true, when: (S) => S.T.tail === 'pup', talk: way('pupWay') }, { id: 'stray', look: 'shade', critter: true, x: 0, z: 0, tail: true, when: (S) => S.T.tail === 'stray', talk: way('strayWay0', 'strayWay1') }];
+const TAILS = [{ id: 'miyu', look: 'miyu', x: 0, z: 0, tail: true, when: (S) => S.T.tail === 'miyu', talk: way('miyuWay0', 'miyuWay1', 'miyuWay2') }, { id: 'pup', look: 'pup', critter: true, x: 0, z: 0, tail: true, when: (S) => S.T.tail === 'pup', talk: way('pupWay') }, { id: 'stray', look: 'shade', critter: true, x: 0, z: 0, tail: true, when: (S) => S.T.tail === 'stray', talk: way('strayWay0', 'strayWay1') }, ...followers];
 function crowd(id) {
   if (crowds.has(id)) return crowds.get(id); const P = PLACES[id], R = placeRoom(id, 1), [X, Z] = P.lantern, spots = [];
   for (let i = 0; i < 16 && spots.length < 3; i++) { const a = 2.5 + i * 0.7, x = X + Math.sin(a) * 2.7, z = Z + Math.cos(a) * 2.7; if (R.land.deep(x, z) < -0.5 && !R.colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.6) && !R.boxes.some((c) => Math.abs(c.x - x) < c.hx + 0.6 && Math.abs(c.z - z) < c.hz + 0.6) && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 1.7) && Math.abs(x) < P.half[0] - 1 && Math.abs(z) < P.half[1] - 1) spots.push([x, z]); }
@@ -231,7 +240,7 @@ function follow(w, e, l) {
 
 // ---------------------------------------------------------------- разговор и переход
 /** Что сказано, помним навсегда: по этому списку журнал собирает беседы, а место говорит, где это было. Меню у огня в счёт не идёт. */
-const hear = (w, id) => { if (/^(note|took):/.test(id)) (w.read ||= {})[id.slice(5)] = 1; if (!/^(fire|fireOn|fireOff|ways|way|again|road|sheets):/.test(id) && !/^(titles|addons)$/.test(id) && !isFest(id)) w.tale.heard[id] ||= w.tale.place; };
+const hear = (w, id) => { if (/^(note|took):/.test(id)) (w.read ||= {})[id.slice(5)] = 1; if (!/^(fire|fireOn|fireOff|ways|way|again|road|sheets|dusk):/.test(id) && !/^(titles|addons)$/.test(id) && !isFest(id)) w.tale.heard[id] ||= w.tale.place; };
 function say(w, id) { w.scene = id; w.line = 0; phase(w, 'story'); hear(w, id); for (const h of w.ents) h.hint = null; flow(w); }
 /** Выполняет действия между репликами и останавливается на следующей реплике; если их нет — разговор окончен. */
 function flow(w) {
@@ -418,7 +427,7 @@ function around(w, S, P, l) {
   const R = roomOf(w.room), here = homeAt(R, l.x, l.z); let best = null, m = 1e9; const T = w.tale, on = (k, i, x, z, r, label) => { const d = Math.hypot(x - l.x, z - l.z); if (d < r && d < m && homeAt(R, x, z) === here) {   // не сквозь стену
      m = d; best = { k, i, x, z, label }; } };
   w.folk.forEach((o, i) => flees(w, o) || on('folk', i, o.x, o.z, 2.6, TEXT.near[o.job === 'sleep' ? 'asleep' : 'talk'](o.name)));
-  P.marks.forEach((m, i) => { if (!seen(w, m)) return; const q = shown(w, m); on('mark', i, q.x, q.z, q.r || 2.2, q.shut ? TEXT.near.bud : q.label); });
+  P.marks.forEach((m, i) => { if (!seen(w, m)) return; const q = shown(w, m); on('mark', i, q.x, q.z, q.r || 2.2, q.shut ? (m.shy ? TEXT.near.shy : TEXT.near.bud) : q.label); });
   on('lamp', 0, ...P.lantern, 3.4, T.lit[T.place] ? (S.fire() ? TEXT.near.fire : TEXT.near.rest) : S.has('oil') ? TEXT.near.light : TEXT.near.lamp); return best;
 }
 /** Улики, которые не уносят: столбы с именами, засов, следы, лодка. Прочла — они стоят, где стояли. */
@@ -449,7 +458,7 @@ function use(w, S, P, l, h) {
   const m = P.marks[h.i];
   if (m.page) { T.pages.push(m.page); T.got[m.id] = 1; S.begin(ACTS.includes(m.page) ? 'script' : STUBS.includes(m.page) ? 'stubs' : 'diary'); settle(w, S); say(w, 'page:' + m.page); return; }
   if (m.beat) { strikeIron(w, S, m, l); return; } if (m.rod) { pullRod(w, S, l); return; }
-  if (shown(w, m).shut) { emit(w, 'note', { text: TEXT.toast.bud }); return; }
+  if (shown(w, m).shut) { emit(w, 'note', { text: m.shy ? TEXT.toast.shy : TEXT.toast.bud }); return; }
   if (m.item) { T.got[m.id] = 1; S.give(m.item); settle(w, S); emit(w, 'save', {}); return; }
   if (m.ember) { w.ember = m.ember; w.bearer = l.player; emit(w, 'kindle', { x: m.x, z: m.z }); return; }
   if (m.hearth !== undefined) { if (!(w.ember > 0)) { say(w, P.candle ? 'candleNeed' : 'hearthCold'); return; } if (dist(bearer(w), l) > 5) { emit(w, 'note', { text: P.candle ? TEXT.toast.candleFar : TEXT.toast.coalFar }); return; } w.ember = -1; T.f['hearth' + m.hearth] = 1; emit(w, 'kindle', { x: m.x, z: m.z }); settle(w, S); emit(w, 'save', {}); if (m.talk) w.later.push({ id: m.talk, t: 0.7 }); return; }
@@ -481,7 +490,7 @@ export function shown(w, q) {
 /** Каждый шаг: цветы, маски, наковальня, змей. У гостя сети идут только часы, решает хозяин. */
 function errands(w, S, P, us) {
   for (const m of P.marks) {
-    if (m.calm && seen(w, m)) { w.hush[m.id] = Math.max(0, (w.hush[m.id] || 0) - STEP); if (us.some((h) => loud(h) && Math.hypot(h.x - m.x, h.z - m.z) < SHY)) { w.hush[m.id] = SULK; if (!w.ghost && !S.f.tip_bud) { S.f.tip_bud = 1; emit(w, 'note', { text: TEXT.toast.bud }); } } }
+    if (m.calm && seen(w, m)) { w.hush[m.id] = Math.max(0, (w.hush[m.id] || 0) - STEP); if (us.some((h) => loud(h) && Math.hypot(h.x - m.x, h.z - m.z) < SHY)) { w.hush[m.id] = SULK; const tip = m.shy ? 'shy' : 'bud'; if (!w.ghost && !S.f['tip_' + tip]) { S.f['tip_' + tip] = 1; emit(w, 'note', { text: TEXT.toast[tip] }); } } }
     if (m.spots && !w.ghost && w.quiet > 0.7 && seen(w, m)) {
       const q = shown(w, m); if (q.gaze < 1 || (w.time + m.face * 1.3) % BLINK < 2.3 || !us.some((h) => Math.hypot(h.vx, h.vz) > 0.9 && Math.hypot(h.x - q.x, h.z - q.z) < WATCH)) continue;
       S.f['at_' + m.id] = ((S.f['at_' + m.id] || 0) + 1) % m.spots.length; const [x, z] = m.spots[S.f['at_' + m.id]]; for (const p of [q, { x, z }]) emit(w, 'smoke', { x: p.x, z: p.z }); emit(w, 'note', { text: S.f.tip_mask ? TEXT.toast.mask : TEXT.toast.maskFirst }); S.f.tip_mask = 1;
@@ -505,12 +514,13 @@ function strikeIron(w, S, m, l) {
   if (last) { B.n = 0; note('beatHundred'); } else if (!good) note(off < 0 ? 'beatEarly' : 'beatLate'); else note(['beat97', 'beat98', 'beat99'][B.n++]);
 }
 /** Большой фонарь: зажечь — и место оживает; у горящего можно отдохнуть. */
-function kindle(w, S, P, l) {
+function kindle(w, S, P, l, sure = false) {
   const T = w.tale, id = T.place, home = () => { T.spot = { place: id, x: P.lantern[0], z: P.lantern[1] + 3.2 }; for (const h of w.ents) if (isPlayer(h)) { if (!alive(h)) revive(h, 1); h.hp = h.maxHp; h.risen = false; h.rice = RICE; } };
   if (T.lit[id]) { home(); emit(w, 'rest', { x: P.lantern[0], z: P.lantern[1] }); emit(w, 'save', {}); const mind = pals(w).map((p) => `rest_${p.kind}_${id}`).find((t) => TALKS[t] && !S.heard(t)), menu = S.fire(); if (mind) S.say(mind); else if (menu) say(w, menu); return; }   // на привале подруга скажет, что думает об этом месте, а потом — меню: кого оставить у огня
   const shut = P.shut && P.shut(S); if (shut) { say(w, shut); return; }
   if (!S.has('oil')) { say(w, T.f.hadOil ? 'noOil1' : 'noOil'); return; }
   const kept = (id !== 'village' && !T.lit.village && S.campOf('oil') === 2 ? 1 : 0) + (id !== 'garden' && !T.lit.garden && T.f.gardenOil ? 1 : 0); if (T.items.oil <= kept) { say(w, 'oilKept'); return; }
+  const wait = !sure && askDusk(S, [id], 'lamp', 'light'); if (wait) { say(w, wait); return; }   // ночь здесь кончится насовсем: сначала спросим
   S.take('oil'); T.lit[id] = 1; w.room = { ...w.room, lit: true }; home(); emit(w, 'lit', { id, x: P.lantern[0], z: P.lantern[1] });
   for (const c in w.live) if (!P.camps[c].once) { for (const e of w.ents) if (e.camp === c && alive(e)) { e.hp = 0; set(e, 'dead'); emit(w, 'smoke', { x: e.x, z: e.z }); } delete w.live[c]; }   // тени не выносят света
   settle(w, S); people(w, S); w.later.push({ id: 'lit_' + id, t: 2.6 }); emit(w, 'save', {});

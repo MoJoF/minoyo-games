@@ -2,6 +2,7 @@
 // Здесь места, дела разговоров и всё, что двигает задания; слова — в text.js. Устройство мест — как в places.js.
 // S.f.nm_* — какие имена Яоми узнала; S.f.misoka — чем кончилось: 'let' (ушёл Тоси), 'self' (ушла она), 'open' (мешок развязали). S.f.mask — что сделали с двенадцатой маской: 'off' или 'home'.
 // tracks — следы, которые уже есть на снегу; cover — сколько снега на крышах и ветках; snowfall — густо ли он идёт.
+import { askDusk } from './dusk.js';
 
 /** Семеро, которых забыли: кто за каким словом прячется и кто его говорит. Порядок — в каком уходили. */
 export const LOST = ['shino', 'kyubei', 'shinta', 'ryuhei', 'yasuti', 'toku', 'yohei'];
@@ -123,7 +124,7 @@ const places = {
       ['icelamp', -2.6, 16], ['icelamp', 2.6, 16], ['icelamp', -2.6, 23], ['icelamp', 2.6, 23], ['spruce', -17, 20], ['spruce', 18, 21], ['spruce', -12, 25], ['spruce', 13, 25],
     ],
     folk: [
-      { id: 'toshi', look: 'toshi', x: 8.6, z: -11.6, f: -0.5, job: 'sit', when: (S) => EVE(S) && S.campOf('year') !== 1 && S.campOf('year') !== 2, talk: (S) => (S.q('oldyear') === 0 ? 'toshiPeak' : 'toshiPeak2') },
+      { id: 'toshi', look: 'toshi', x: 8.6, z: -11.6, f: -0.5, job: 'sit', when: (S) => EVE(S) && S.campOf('year') !== 1 && S.campOf('year') !== 2, talk: (S) => (S.q('oldyear') === 0 ? askDusk(S, ['misoka', 'peak'], 'year', 'toshiPeak') || 'toshiPeak' : 'toshiPeak2') },
     ],
     camps: { year: { x: 0, z: -14, foes: ['year'], once: true, when: () => false, arena: [0, -7, 12], line: 4.4, intro: () => 'yearIn', outro: 'yearOut' } },
     marks: [{ id: 'seats', x: -1.2, z: -11.6, look: '', talk: (S) => (over(S) ? 'seats_' + over(S) : 'seats'), r: 2.4, when: (S) => over(S) || S.campOf('year') === 0 }],
@@ -194,7 +195,7 @@ export const MISOKA = {
   need: { sled: 3, cups: 3, mask12: 2, names7: 7, table: 3 },
   count: { sled: (T, sum) => sum(['met_densi', 'met_kima', 'met_tokuzo', 'met_tise', 'met_kama', 'met_sawa']), cups: (T, sum) => Math.min(3, sum(LOST.map((k) => 'nm_' + k))), names7: (T, sum) => sum(LOST.map((k) => 'nm_' + k)), mask12: (T, sum) => sum(['clHooks', 'clTrail']), table: (T) => Math.min(3, Object.keys(T.f).filter((k) => k.startsWith('sat_')).length) },
   auto(S) {
-    if (S.lit('village')) S.begin('sled'); if (S.q('sled') === 2 && S.full('sled')) S.to('sled', 3);
+    if (S.due('sled')) S.begin('sled'); if (S.q('sled') === 2 && S.full('sled')) S.to('sled', 3);
     if (S.q('cups') === 0 && S.full('cups')) S.to('cups', 1); if (S.q('mask12') === 0 && S.full('mask12')) S.to('mask12', 1);
     if (S.q('names7') === 0 && S.full('names7')) S.end('names7', ['memory']);
     if (over(S)) S.begin('table'); if (S.q('table') === 1 && S.full('table')) S.to('table', 2);

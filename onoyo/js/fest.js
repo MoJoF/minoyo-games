@@ -4,6 +4,10 @@
 import { FULL, ROWS, STAND } from './festdraw.js';
 import { BREAKS, FORMS, TINTS, shellOf, shellsOf } from './sky.js';
 import { TEXT } from './text.js';
+import { askDusk } from './dusk.js';
+
+/** Фитиль: после салюта ночь на лугу и в лагере кончится, поэтому сначала вопрос. */
+const fuse = (S) => askDusk(S, ['meadow', 'den'], 'salute', 'fuseAsk') || 'fuseAsk';
 
 const done = (S, id) => S.q(id) === -1, past = (S, id, n = 0) => S.q(id) === -1 || S.q(id) >= n, eve = (S) => !!S.f.fest;
 const SUMMER = { area: 'fest', skin: 'fest', grass: [0.3, 0.5, 0.3], bloom: [0.5, 0.62, 1], trail: [0.82, 0.68, 0.48], air: [0.6, 0.8, 0.7], airLit: [1, 0.86, 0.5], scatter: [['tuft', 460], ['stalk', 60]] };
@@ -56,7 +60,7 @@ export const places = {
       { id: 'goro', look: 'goro', x: 22.6, z: 0.6, f: -0.8, when: (S) => S.q('dango') === 0, talk: () => 'goroRam' }, { id: 'goro', look: 'goro', x: 4.6, z: 6.8, f: -0.8, when: (S) => S.q('drum') === 0, talk: () => 'goroRam' },
       ...Object.entries(RAM).map(([k, [x, z, f]]) => ({ id: 'ram', look: 'ram', critter: true, x, z, f, when: (S) => S.f.ram === k, talk: () => 'ram_' + k })), { id: 'ram', look: 'ram', critter: true, x: 6.6, z: 8, f: -0.9, when: (S) => S.q('drum') === 0, talk: () => 'ram0' }, { id: 'ram', look: 'ram', critter: true, x: 21.8, z: -1.6, f: -0.6, when: (S) => past(S, 'dango') && !past(S, 'drum'), talk: () => 'ram0' },
       { id: 'zenkichi', look: 'zenkichi', x: -9.4, z: -13.2, f: 0.3, when: (S) => past(S, 'sal', 2) && S.q('lookup') !== 3, talk: (S) => (S.q('sal') === 2 ? 'zenTable0' : S.q('sal') === 3 ? 'zenTable1' : S.f.festDone ? 'zenAfter' : 'zenReady') },
-      { id: 'zenkichi', look: 'zenkichi', x: 1.8, z: -24.2, f: 0, when: (S) => S.q('lookup') === 3, talk: () => 'fuseAsk' },
+      { id: 'zenkichi', look: 'zenkichi', x: 1.8, z: -24.2, f: 0, when: (S) => S.q('lookup') === 3, talk: fuse },
       // шайка: если позвали — за лавкой с кольцами, если прогнали — у изгороди, «просто мимо»
       { id: 'gombei', look: 'gombei', x: -16.2, z: 10.4, f: 1.5, when: gang, talk: ringTalk }, { id: 'gonta', look: 'gonta', x: -16.6, z: 13.2, f: 1.2, when: gang, talk: () => 'gontaIn' }, { id: 'teppei', look: 'teppei', x: -20.6, z: 4.6, f: 0.6, when: gang, talk: () => 'teppeiIn' }, { id: 'shizo', look: 'shizo', x: 12.8, z: -9.4, f: 0.4, when: gang, talk: () => 'shizoIn' },
       { id: 'gombei', look: 'gombei', x: -30.6, z: 19.6, f: 1.4, when: shy, talk: () => 'gangShy' }, { id: 'gonta', look: 'gonta', x: -32, z: 21, f: 1.4, when: shy, talk: () => 'gangShy' }, { id: 'teppei', look: 'teppei', x: -32.2, z: 18.2, f: 1.4, when: shy, talk: () => 'gangShy' },
@@ -76,7 +80,7 @@ export const places = {
       { id: 'rgRing', x: -11.8, z: 12.6, r: 1.5, look: 'ringpile', talk: 'rgRing', clue: true, when: (S) => S.q('rings') === 1 }, { id: 'rgPeg', x: -12, z: 8.2, r: 1.5, look: 'thickpeg', talk: 'rgPeg', clue: true, when: (S) => S.q('rings') === 1 }, { id: 'rgPrize', x: -16.8, z: 7.8, r: 1.7, look: 'prize', talk: 'rgPrize', clue: true, when: (S) => S.q('rings') === 1 },
       { id: 'bamboo', x: 9.4, z: -9.6, r: 2.4, look: 'wishes', solid: [[0, 0, 0.4, 0.4]], talk: (S) => (S.q('wishes') === undefined ? 'wishRead' : done(S, 'wishes') ? 'wishAfter' : 'wishMore'), when: (S) => done(S, 'dango') },
       { id: 'zenTable', x: -9.4, z: -16.8, r: 2.2, look: '', talk: (S) => tableOf(S), when: (S) => past(S, 'sal', 3) },
-      { id: 'fuse', x: 0, z: -24.6, r: 2.4, look: 'fuse', talk: (S) => (S.q('lookup') === 3 ? 'fuseAsk' : S.f.festDone ? 'fuseMore' : 'fuseLook'), when: (S) => past(S, 'sal', 2) },
+      { id: 'fuse', x: 0, z: -24.6, r: 2.4, look: 'fuse', talk: (S) => (S.q('lookup') === 3 ? fuse(S) : S.f.festDone ? 'fuseMore' : 'fuseLook'), when: (S) => past(S, 'sal', 2) },
       // маски, которые унёс ветер
       { id: 'fmFox', x: 32.6, z: -4, r: 1.8, look: 'festmask', face: 'fox', talk: 'fmFox', when: (S) => S.q('fmasks') === 0 && !S.f.fmFox }, { id: 'fmOni', x: -19, z: -24.6, r: 2, look: 'festmask', face: 'oni', talk: 'fmOni', when: (S) => S.q('fmasks') === 0 && !S.f.fmOni },
       // обрывки списка: идти по следам козы, один ведёт к другому
@@ -157,7 +161,7 @@ export const FEST = {
     fmasks: (T, sum) => sum(Object.values(KEY)), wishes: (T, sum) => sum(WISHES), rings: (T, sum) => sum(['rgRing', 'rgPeg', 'rgPrize']), scraps: (T, sum) => sum(['scrap0', 'scrap1', 'scrap2', 'scrap3']),
   },
   auto(S) {
-    if (S.lit('plain')) S.begin('list'); if (S.q('list') === 2 && S.full('list')) S.to('list', 3); if (S.q('hauls') === 0 && S.full('hauls')) S.to('hauls', 1); if (S.q('lamps') === 1 && S.full('lamps')) S.to('lamps', 2); if (S.q('sal') === 1 && S.full('sal')) S.to('sal', 2);
+    if (S.due('list')) S.begin('list'); if (S.q('list') === 2 && S.full('list')) S.to('list', 3); if (S.q('hauls') === 0 && S.full('hauls')) S.to('hauls', 1); if (S.q('lamps') === 1 && S.full('lamps')) S.to('lamps', 2); if (S.q('sal') === 1 && S.full('sal')) S.to('sal', 2);
     if (S.q('lookup') === 1 && S.full('lookup')) S.to('lookup', 2); if (S.q('fmasks') === 0 && S.full('fmasks')) S.to('fmasks', 1); if (S.q('rings') === 1 && S.full('rings')) S.to('rings', 2); if (S.q('scraps') === 0 && S.full('scraps')) S.to('scraps', 1);
     if (S.f.festDone && S.f.fest && !['meadow', 'den'].includes(S.T.place)) S.f.fest = 0;   // гости расходятся, когда хозяйка уезжает
   },

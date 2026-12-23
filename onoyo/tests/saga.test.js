@@ -19,7 +19,7 @@ function from(place, part, more = {}) {
   T.q = { ...Object.fromEntries([...FIRST, ...(part > 1 ? SECOND : [])].map((id) => [id, -1])), [part > 1 ? 'gates' : 'chains']: 0 }; Object.assign(T.f, { part1: 1, tomoe: 'alive', ...(part > 1 ? { part2: 1, ito: 'alive' } : {}), ...more }); T.items.oil = 0; T.camps = { tomoe: 2, ito: 2 };
   const v = newStory(5, readSave(JSON.stringify(T))); run(v, 0.3); return v;
 }
-const locals = (w) => w.folk.filter((o) => !o.who.startsWith('rest_'));   // подруги у огня меняются местами, с ними отдельно
+const locals = (w) => w.folk.filter((o) => !/^(rest|n|d)_/.test(o.who));   // подруги у огня меняются местами, с ними отдельно; ночные и дневные просьбы — в dusk.test.js
 const copy = (w, seed = 8) => newStory(seed, readSave(saveOf(w))), oil = (w) => tale(w).give('oil');
 const lamp = (w) => { oil(w); act(w, 'lamp'); settle(w, 4); assert.ok(tale(w).lit(w.tale.place), `фонарь ${w.tale.place}`); };
 /** Дары не выданы лишний раз, прошедшие задания оставили воспоминание, отданные вещи отданы. */

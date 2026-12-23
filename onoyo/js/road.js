@@ -5,20 +5,21 @@ import { STEP, RICE, alive, dist, isPlayer } from './sim.js';
 import { BOONS } from './boons.js';
 import { HEROES } from './heroes.js';
 import { CART, GOALS, REGION, SOUP, SPOTS, eventAt } from './spots.js';
-import { leadOf } from './story.js';
+import { leadOf, tale } from './story.js';
 import { boardTalks, sheets } from './boards.js';
 import { CHORES, hush, stepChores } from './chores.js';
+import { duskAsks, duskPins, homes, hurry, rushTo, slow as frail, stepDusk } from './dusk.js';
 
 const emit = (w, type, data) => w.events.push({ type, ...data, by: -1 }), NEAR = 24, awakeBy = (w, o, r) => w.ents.some((e) => !isPlayer(e) && alive(e) && !e.sleep && !e.kneel && dist(e, o) < r);
 /** Сколько вопросов места уже отмечено на карте и ещё не раскрыто. */
-export const asksOf = (T, place) => Object.keys(SPOTS).filter((id) => SPOTS[id][0] === place && T.poi[id] === 1).length;
+export const asksOf = (T, place) => Object.keys(SPOTS).filter((id) => SPOTS[id][0] === place && T.poi[id] === 1).length + duskAsks(T, place);
 /** Куда зовут взятые заказы: [место, x, z]. */
 const goals = (T) => Object.keys(GOALS).map((id) => T.q[id] >= 0 && GOALS[id][T.q[id]]).filter(Boolean);
 export const goalIn = (T, place) => goals(T).some(([at]) => at === place);
 /** Знаки на карте места, где сейчас героиня: [x, z, знак]. «?» — ещё не раскрыто, «!» — туда зовёт взятый заказ, «+» — уже раскрыто. lead = false — подсказки о месте задания выключены: «!» остаётся только у бега с супом, без неё не узнать, к кому бежать дальше. */
 export function pinsOf(w, lead = true) {
   const T = w.tale, out = []; for (const id in SPOTS) { const [at, x, z] = SPOTS[id]; if (at === T.place && T.poi[id]) out.push([x, z, T.poi[id] === 1 ? '?' : '+', id]); }
-  if (w.race) out.push([...SOUP.pts[w.race.i], '!', 'soup']); if (!lead) return out; if (w.hens) for (const o of w.hens) out.push([o.x, o.z, '!', 'hens']); for (const [at, x, z] of goals(T)) if (at === T.place && !(w.hens && x === GOALS.hens[0][1]) && !w.race && !(w.cart && at === 'plain' && x < -30)) { const i = out.findIndex(([a, b, s]) => s === '?' && Math.hypot(a - x, b - z) < 3); if (i >= 0) out.splice(i, 1); out.push([x, z, '!', '']); }
+  out.push(...duskPins(tale(w))); if (w.race) out.push([...SOUP.pts[w.race.i], '!', 'soup']); if (w.rush) out.push([...rushTo(w), '!', w.rush.id]); if (!lead) return out; if (w.hens) for (const o of w.hens) out.push([o.x, o.z, '!', 'hens']); for (const [at, x, z] of goals(T)) if (at === T.place && !(w.hens && x === GOALS.hens[0][1]) && !w.race && !(w.cart && at === 'plain' && x < -30)) { const i = out.findIndex(([a, b, s]) => s === '?' && Math.hypot(a - x, b - z) < 3); if (i >= 0) out.splice(i, 1); out.push([x, z, '!', '']); }
   return out;
 }
 /** Сколько ещё горячо: от 1 до 0. */
@@ -33,7 +34,7 @@ export function roadOf(w, S) {
     purse: () => T.items.mon || 0,
     coin(n) { T.items.mon = (T.items.mon || 0) + n; emit(w, 'item', { id: 'mon', n }); },
     pay(n) { if (S.purse() < n) return false; T.items.mon -= n; emit(w, 'coin', {}); return true; },
-    /** Отдать один онигири; false — их нет. */
+    /** Отдать рис; false — его нет. */
     feed() { const h = leadOf(w); if (!(h.rice > 0)) return false; h.rice--; return true; },
     /** Первый дар из списка, который ещё есть куда взять; если все уже взяты до предела — монеты. */
     gift(...ids) { const id = ids.find((k) => T.boons.filter((b) => b === k).length < BOONS[k].max); if (id) w.tale && S.boon(id); else S.coin(20); },
@@ -49,6 +50,8 @@ export function roadOf(w, S) {
     tail(id) { T.tail = id; },
     cart() { w.cart = { x: CART.way[0][0], z: CART.way[0][1], f: 1.6, leg: 1, bags: CART.bags, loss: 0, step: 0 }; },
     race() { w.race = { i: 0, t: SOUP.len }; },
+    /** Дело на время: обежать все точки ночной или дневной просьбы. */
+    hurry(id) { hurry(w, S, id); },
     /** Выйти из дома во двор: поединку под крышей тесно. */
     move(x, z) { let n = 0; for (const h of w.ents) if (isPlayer(h)) { h.x = h.px = x + n * 1.2; h.z = h.pz = z + (n ? 1 : 0); n++; } w.crumbs = [[x, z]]; },
   });
@@ -57,16 +60,16 @@ export function roadOf(w, S) {
 /** Мию и щенок: шагают по следам; рядом бой — прячутся и ждут. Возвращает [куда, скорость]. */
 export function tailStep(w, o, l, follow) {
   const d = dist(o, l), slow = o.who === 'stray'; if (!slow && awakeBy(w, o, 11)) { o.hide = 1; return [null, 0]; } o.hide = 0; if (d > 26) { o.x = o.px = l.x - Math.sin(l.f) * 2; o.z = o.pz = l.z - Math.cos(l.f) * 2; return [null, 0]; }
-  return d > 2.2 ? [follow(w, o, l), Math.min(slow ? 4.4 : 6.2, 1.8 + d * 0.8)] : [null, 0];
+  return d > 2.2 ? [follow(w, o, l), Math.min(slow || frail(o.who) ? 4.4 : 6.2, 1.8 + d * 0.8)] : [null, 0];
 }
-const HOME = { stray: ['salt', -9, 4.6, 'strayHome'], miyu: ['village', -25, 5.4, 'miyuHome0'], pup: ['snow', 9.6, 12, 'pupHome'] };
+const HOME = { stray: ['salt', -9, 4.6, 'strayHome'], miyu: ['village', -25, 5.4, 'miyuHome0'], pup: ['snow', 9.6, 12, 'pupHome'], ...homes };
 
 /** Каждый шаг у хозяина: кто рядом с вопросом, дошёл ли спутник, едет ли обоз, не остыл ли суп. */
 export function stepRoad(w, S, P, us) {
   const T = w.tale, l = leadOf(w); if (!us.length) return;
   for (const id in SPOTS) { const [at, x, z, kind, o] = SPOTS[id]; if (at === T.place && !T.poi[id] && (kind !== 'dig' || S.heard(o.note)) && (T.lit[at] || us.some((h) => Math.hypot(h.x - x, h.z - z) < NEAR))) T.poi[id] = 1; }
   if (T.tail && w.quiet > 0.7) { const [at, x, z, talk] = HOME[T.tail], o = w.folk.find((f) => f.who === T.tail); if (at === T.place && o && Math.hypot(l.x - x, l.z - z) < 4.5 && dist(o, l) < 7 && !w.later.some((q) => q.id === talk)) S.say(talk); }
-  if (w.cart) drive(w, S, us); if (w.race) run(w, S, us); stepChores(w, S, us);
+  if (w.cart) drive(w, S, us); if (w.race) run(w, S, us); stepChores(w, S, us); stepDusk(w, S, us, emit);
 }
 /** Обоз едет, пока рядом кто-то из своих и вокруг тихо. Засада стоит у телеги — таскает мешки: врагов надо уводить. */
 function drive(w, S, us) {
@@ -90,7 +93,7 @@ export const driver = (w) => { const c = w.cart; return c && [c.x + Math.sin(c.f
 
 // ---------------------------------------------------------------- доски, лавки, кости: разговоры, которые собираются из списков
 const seedText = (a, b) => `${TEXT.dice.faces[a - 1]} ${TEXT.dice.and} ${TEXT.dice.faces[b - 1]}. ${(a + b) % 2 ? TEXT.dice.odd : TEXT.dice.even}! `, up = (s) => s[0].toUpperCase() + s.slice(1);
-/** Что купили: онигири, жизнь, масло или дар. false — некуда. */
+/** Что купили: рис, жизнь, масло или дар. false — некуда. */
 const GOODS = {
   rice: (S, w) => { const h = S.lead(); if (h.rice >= RICE) return false; h.rice++; return true; }, oil: (S) => { S.give('oil'); return true; },
   boon: (id) => (S) => { if (S.T.boons.filter((b) => b === id).length >= BOONS[id].max) return false; S.boon(id); return true; },

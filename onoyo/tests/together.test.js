@@ -24,7 +24,7 @@ test('удар снимает одну жизнь, тяжёлый — две, с
   strike(w, foe(h), h, 9, 1); assert.equal(h.hp, 4); strike(w, foe(h), h, 9, 1); assert.equal(h.hp, 4, 'второй удар подряд не считается');
   run(w, 1.2); strike(w, foe(h), h, 26, 1); assert.equal(h.hp, 2);
 });
-test('онигири лечит, их три; полную героиню не кормят; трудный путь — три жизни', () => {
+test('рис лечит, его три порции; полную героиню не кормят; трудный путь — три жизни', () => {
   const w = fresh(), h = leadOf(w); run(w, 0.2, { heal: true }); assert.equal(h.rice, 3, 'сытая не ест');
   h.hp = 1; run(w, STEP, { heal: true }); assert.equal(h.rice, 2); run(w, 0.8); assert.equal(h.hp, 4); h.hp = 1; h.rice = 0; run(w, 1, { heal: true }); assert.equal(h.hp, 1);
   const hard = fresh({ lives: 3 }); assert.equal(leadOf(hard).maxHp, 3); assert.equal(leadOf(newStory(1, readSave(saveOf(hard)))).maxHp, 3, 'сохранение помнит путь');

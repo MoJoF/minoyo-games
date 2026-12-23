@@ -19,6 +19,7 @@ import { busy, startFest } from './festplay.js';
 import { crowdOf, deedOf, drawGames, markOf, sticksOf, swarm, viewOf, wearMask } from './festlive.js';
 import { order } from './forge.js';
 import { ITEMS, QUESTS, TALKS, wordOf } from './tale.js';
+import { DUSK } from './dusk.js';
 import { critter, drawMark, hen, drawThreads, goat, scarecrow, wagon, wickAt, ROOFER } from './scenery.js';
 import { bookKeys, bookRoll } from './journal.js';
 import { createTracks, TRACK } from './tracks.js';
@@ -175,7 +176,7 @@ function start() {
       case 'save': keep(); break;
       case 'item': toast(e.id === 'mon' ? NEWS.coins(e.n) : NEWS.item(ITEMS[e.id], e.n), e.id === 'mon' ? GOLD : INK); break;
       case 'spot': toast(NEWS.found, [150, 210, 255]); break;
-      case 'quest': { const q = QUESTS[e.id], from = q.saga ? TEXT.journal.dlc(TEXT.journal.sagas[q.saga]) : ''; if (e.what === 'new') toast(NEWS[q.saga && q.main ? 'saga' : q.main ? 'main' : 'side'](q.name), GOLD, from); else if (e.what === 'done') toast(NEWS.done(q.name), [150, 235, 140], from); if (e.what === 'done') g.track = null; else if (e.what !== 'new' || q.saga === PLACES[w.tale.place].area) g.track = e.id; break; }   // задание из чужих краёв не заслоняет здешнее
+      case 'quest': { const q = QUESTS[e.id], from = q.saga ? TEXT.journal.dlc(TEXT.journal.sagas[q.saga]) : ''; if (e.what === 'new') toast(NEWS[q.saga && q.main ? 'saga' : q.main ? 'main' : 'side'](q.name), GOLD, from || (DUSK[e.id]?.night ? NEWS.night : '')); else if (e.what === 'done') toast(NEWS.done(q.name), [150, 235, 140], from); if (e.what === 'new') g.pin = undefined; if (e.what === 'done') g.track = null; else if (e.what !== 'new' || q.saga === PLACES[w.tale.place].area) g.track = e.id; break; }   // задание из чужих краёв не заслоняет здешнее
       case 'gift': { const b = BOONS[e.id]; toast(b.hero && b.hero !== 'yaomi' ? NEWS.boonOf(b.name, HEROES[b.hero].name) : NEWS.boon(b.name), [255, 190, 90], b.tale || b.text); break; }
       case 'join': toast(NEWS.join(HEROES[e.kind].name), HEROES[e.kind].color, () => hint(NEWS.swap, g, g.world.lead)); break;
       case 'jingle': toast(NEWS.jingle, [255, 150, 190]); for (const k of [1, 2]) ring(e.x, e.z, 3 * k, [1, 0.5, 0.7], 0.5 + k * 0.2, 40); cam.shake = 0.2; break;

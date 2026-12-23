@@ -5,6 +5,7 @@ import { alive } from './sim.js';
 import { seen, shown, tale } from './story.js';
 import { SOUP } from './spots.js';
 import { KIN } from './fest.js';
+import { duskAim, duskTo, duskWhere } from './dusk.js';
 
 /** Задание → шаги. Шаг — место или { место: что там собрать }; собранное (T.got, T.f, 'q:задание' — выполнено) из подсказки пропадает. */
 export const WHERE = {
@@ -66,6 +67,7 @@ export const AIM = {
   list: ['nacu festCart', 'nacu festCart', 'fsPodium fsPole fsHouse', 'nacu'], hauls: ['@haul1 @haul2 @haul3', '@gombei'], dango: ['toyo counter', 'toyo counter', 'toyo counter'], lamps: ['nacu', 'rowPost0 rowPost1 rowPost2 rowPost3 rowPost4', 'nacu'], drum: ['nacu', 'bigDrum'], sal: ['zenkichi', 'tetsu?salGold salGreen salBlue', 'zenkichi', 'zenTable'], lookup: ['nacu', KIN.map((o) => `${o.id}?gu_${o.id}`).join(' '), 'nacu', 'zenkichi fuse'],
   fmasks: ['fmFox fmOni fmCat fmZen goat?fmGoat', 'maskStall'], wishes: ['genta?wish0 ei?wish2 pillow toyo?wish1'], koi: ['fishTub'], rings: ['ringStall gombei', 'rgRing rgPeg rgPrize', 'gombei ringStall'], scraps: ['scrap0 scrap1 scrap2 scrap3', 'nacu'],
 };
+Object.assign(WHERE, duskWhere); Object.assign(AIM, duskAim);   // ночные и дневные просьбы: dusk.js
 
 /** Куда не ведут дороги: { место: [куда, чем, у кого садиться, можно ли уже] }. Между гаванью и островом возит Сигурэ, между деревней и Мисокой — сани, между равниной и Тёплым лугом — тележка. */
 const sea = (S) => S.q('noon') === -1 || S.q('noon') >= 1, snow = (S) => S.q('sled') === -1 || S.q('sled') >= 1, cart = (S) => S.q('list') === -1 || S.q('list') >= 1, SHIP = { harbor: ['quay', 'boat', 'sigure', sea], quay: ['harbor', 'boat', 'sigure', sea], village: ['misoka', 'sleigh', 'sleigh', snow], misoka: ['village', 'sleigh', 'sleigh', snow], plain: ['meadow', 'cart', 'festCart', cart], meadow: ['plain', 'cart', 'festCart', cart] };
@@ -109,6 +111,7 @@ export function aimsOf(w, quest) {
     for (const m of P.marks) if (m.id === id && seen(w, m) && !(m.clue && T.f[m.id]) && !(m.ember && w.ember > 0) && !(m.hearth !== undefined && !(w.ember > 0))) { const q = shown(w, m); out.push([q.x, q.z]); }
   }
   if (quest === 'hens' && w.hens) out.splice(0, 9, ...w.hens.map((o) => [o.x, o.z]));
+  const sure = duskTo(w, quest); if (sure) return sure;
   if (quest === 'soup' && w.race) out.splice(0, 9, SOUP.pts[w.race.i]);
   if (oil && (S.has('oil') || !out.length)) out.splice(0, 9, P.lantern);   // масло уже есть — к фонарю, нет — сначала за ним
   const far = !out.length && spots.find((p) => !p.here); if (!far) return out; if (far.way === SHIP[T.place]?.[1]) { const by = SHIP[T.place]?.[2], o = w.folk.find((q) => q.who === by) || P.marks.find((m) => m.id === by && seen(w, m)); return o ? [[o.x, o.z]] : out; }

@@ -50,7 +50,7 @@ test('доски: каждый листок читается, заказ бер�
 
 test('станы, алтари, поединки и клады: каждый вопрос раскрывается и что-то даёт', () => {
   for (const id of spotsOf('camp')) { const w = there(SPOTS[id][0]); tale(w).camp(id); put(w, SPOTS[id][1], SPOTS[id][2] + 12); run(w, 0.2); assert.equal(w.tale.poi[id], 1, `${id} замечен`); beat(w, id); assert.equal(w.tale.poi[id], 2, id); const was = purse(w); act(w, 'loot_' + id); assert.ok(purse(w) > was); assert.ok(!seen(w, PLACES[w.tale.place].marks.find((m) => m.id === 'loot_' + id)), 'сундук один раз'); }
-  for (const id of spotsOf('jizo')) { const w = there(SPOTS[id][0]); leadOf(w).rice = 0; act(w, id, [1]); assert.notEqual(w.tale.poi[id], 2, `${id}: без онигири не выйдет`); leadOf(w).rice = 2; act(w, id, [1]); assert.equal(w.tale.poi[id], 2, id); assert.equal(leadOf(w).rice, 1); assert.equal(w.tale.boons.length, 1); }
+  for (const id of spotsOf('jizo')) { const w = there(SPOTS[id][0]); leadOf(w).rice = 0; act(w, id, [1]); assert.notEqual(w.tale.poi[id], 2, `${id}: без риса не выйдет`); leadOf(w).rice = 2; act(w, id, [1]); assert.equal(w.tale.poi[id], 2, id); assert.equal(leadOf(w).rice, 1); assert.equal(w.tale.boons.length, 1); }
   for (const id of spotsOf('duel')) { const w = there(SPOTS[id][0]), { who } = SPOTS[id][4]; act(w, who, [2]); act(w, who, [1]); assert.equal(w.tale.camps[id], 1, `${id}: бой начался`); assert.ok(w.ents.some((e) => e.duel)); beat(w, id); later(w); assert.equal(w.tale.poi[id], 2, id); assert.equal(w.tale.boons.length, 1); act(w, who); }
   for (const id of spotsOf('dig')) { const [place, x, z, , o] = SPOTS[id], w = there(place), m = PLACES[place].marks.find((q) => q.id === id); put(w, x + 3, z); run(w, 0.1); assert.ok(!seen(w, m) && !w.tale.poi[id], 'пока не прочла, копать нечего'); w.tale.heard[o.note] = 1; run(w, 0.1); assert.equal(w.tale.poi[id], 1); act(w, id); assert.equal(w.tale.poi[id], 2); assert.equal(purse(w), o.mon); }
 });
@@ -73,7 +73,7 @@ test('«Красная лента»: Мию идёт следом из мест�
   const S = tale(w); assert.ok(PLACES.village.folk.some((f) => f.id === 'miyuHome' && f.when(S)) || w.folk.some((f) => f.who === 'miyuHome'), 'теперь живёт у себя');
 });
 
-test('«Лохматый»: щенок пойдёт за онигири и найдёт дорогу домой', () => {
+test('«Лохматый»: щенок пойдёт за рис и найдёт дорогу домой', () => {
   const w = there('pass'); leadOf(w).rice = 0; act(w, 'pup', [1]); assert.notEqual(w.tale.tail, 'pup'); leadOf(w).rice = 1; act(w, 'pup', [2]); act(w, 'pup', [1]); assert.equal(w.tale.tail, 'pup'); go(w, 'snow'); assert.ok(w.folk.some((o) => o.who === 'pup' && o.critter)); later(w); put(w, 9.6, 12.4); run(w, 2.5); if (w.phase === 'story') read(w); later(w); assert.equal(w.tale.q.pup, -1); assert.equal(w.tale.tail, '');
 });
 
@@ -86,7 +86,7 @@ function convoy(fight) {
 test('«Обоз Тобэя»: телега едет, пока рядом, мешки можно спасти, а можно и потерять', () => {
   const w = convoy(true); assert.equal(w.tale.q.convoy, -1); assert.equal(w.tale.f.bags, CART.bags); assert.ok(w.tale.heard.tobeiAll); assert.ok(purse(w) >= 28); assert.ok(w.folk.some((o) => o.who === 'tobei')); act(w, 'tobei');
   const v = there('plain'); act(v, 'tobei', [1]); const x = v.cart.x; put(v, -10, 20); run(v, 1); assert.ok(Math.abs(v.cart.x - x) < 0.1, 'без Яоми стоит'); go(v, 'village'); assert.equal(v.cart, null); go(v, 'plain'); assert.equal(v.tale.q.convoy, 1); act(v, 'tobei', [1]); assert.ok(v.cart, 'можно начать снова');
-  for (let i = 0; i < 600 && v.cart; i++) { const l = leadOf(v); l.hp = l.maxHp; l.grace = 9; l.x = l.px = v.cart.x + 3; l.z = l.pz = v.cart.z + 3; for (const e of v.ents) if (!isPlayer(e)) { e.x = v.cart.x + 1.4; e.z = v.cart.z; } run(v, 0.2); } later(v); assert.equal(v.tale.q.convoy, 1); assert.ok(v.tale.heard.tobeiFail, 'мешки утащили'); assert.ok(!v.cart);
+  for (let i = 0; i < 600 && v.cart; i++) { const l = leadOf(v); l.hp = l.maxHp; l.grace = 9; l.x = l.px = v.cart.x + 3; l.z = l.pz = v.cart.z + 3; for (const e of v.ents) if (!isPlayer(e)) { e.x = v.cart.x + 1.4; e.z = v.cart.z; } run(v, 0.2); } for (const e of v.ents) if (!isPlayer(e)) e.x += 30; later(v); assert.equal(v.tale.q.convoy, 1); assert.ok(v.tale.heard.tobeiFail, 'мешки утащили'); assert.ok(!v.cart);
 });
 
 test('«Горячий суп»: бегом успеть можно, шагом — нет', () => {
@@ -112,7 +112,7 @@ test('«Долг»: забрать, заплатить или соврать —
 test('лавки и кости: на что хватает — продадут, на что нет — нет', () => {
   for (const [who, place] of [['osugi', 'village'], ['zenbei', 'harbor'], ['hanna', 'snow'], ['matabei', 'town'], ['kaito', 'quay']]) {
     const { goods } = TEXT.shops[who]; for (const [what] of goods) assert.ok(['rice', 'oil'].includes(what) || BOONS[what], `${who}: ${what}`);
-    const w = there(place, { heard: { [who + 'A']: 1, [who + 'C']: 1 } }), leave = goods.length + 1; act(w, who, [1, 1, 2]); assert.equal(purse(w), 0, 'в кредит не дают'); w.tale.items.mon = 300; leadOf(w).rice = RICE; assert.deepEqual(goodHave(w.tale, 'rice', leadOf(w)), [RICE, RICE]); act(w, who, [1, 1, 2]); assert.equal(purse(w), 300, 'онигири уже полно'); leadOf(w).rice = 0;
+    const w = there(place, { heard: { [who + 'A']: 1, [who + 'C']: 1 } }), leave = goods.length + 1; act(w, who, [1, 1, 2]); assert.equal(purse(w), 0, 'в кредит не дают'); w.tale.items.mon = 300; leadOf(w).rice = RICE; assert.deepEqual(goodHave(w.tale, 'rice', leadOf(w)), [RICE, RICE]); act(w, who, [1, 1, 2]); assert.equal(purse(w), 300, 'рис уже полно'); leadOf(w).rice = 0;
     for (const [i, [what, , cost, about]] of goods.entries()) { const [card] = TALKS[`good:${who}:${i}`]; assert.ok(about.length > 20 && card.text === about && goodText(what).length > 5, `${who}: у товара ${what} нет описания`); assert.equal(card.ask[0][1], `buy:${who}:${i}`); const was = purse(w); act(w, who, [i + 1, 2, leave]); assert.equal(purse(w), was, 'посмотреть можно даром'); assert.ok(TALKS['shop:' + who][0].ask[i][2], 'польза видна прямо в списке'); assert.ok(cost > 0); }
     for (let i = 0; i < goods.length; i++) { const was = purse(w); act(w, who, [i + 1, 1, leave]); assert.equal(purse(w), was - goods[i][2], goods[i][1]); } assert.equal(leadOf(w).rice, 1);
   }
@@ -212,7 +212,7 @@ test('дневник: задание выбирают клавишами или 
   assert.equal(press('KeyS'), 'move'); assert.equal(press('ArrowDown'), 'move'); assert.equal(g.task, g.tasks[2]); assert.equal(press('Enter'), 'pin'); assert.equal(w.tale.pin, g.tasks[2]); assert.equal(on().length, 1); assert.ok(on()[0].includes(QUESTS[g.tasks[2]].name));
   assert.equal(press('KeyE'), 'pin'); assert.equal(w.tale.pin, '', 'второй раз — перестать'); press('KeyW'); press('Pad0'); assert.equal(w.tale.pin, g.tasks[1]);
   g.touch = true; draw(); const zone = g.taps.find((t) => t.key === 'Pin:letter'); assert.ok(zone && zone.h >= 40, 'касанием — по всему заданию'); assert.equal(bookKeys(g, () => false, 'Pin:letter'), 'pin'); assert.equal(w.tale.pin, 'letter');
-  const again = newStory(5, readSave(saveOf(w))); assert.equal(pinned({}, again), 'letter'); run(w, 0.1); act(w, 'fuyu'); assert.equal(w.tale.q.letter, -1); assert.equal(w.tale.pin, '', 'сделано — следить больше не за чем');
+  const again = newStory(5, readSave(saveOf(w))); assert.equal(pinned({}, again), 'letter'); run(w, 0.1); act(w, 'fuyu'); assert.equal(w.tale.q.letter, -1); assert.notEqual(w.tale.pin, 'letter', 'сделано — следить больше не за чем');
   g.touch = false; g.task = g.tasks[0]; for (let i = 0; i < 2; i++) { bookKeys(g, (...q) => q.includes('KeyS'), null); draw(16); assert.ok(rows.some((s) => s.startsWith('>> ')), 'выбранное не уходит за край'); }
   assert.equal(bookKeys(g, (...q) => q.includes('Escape'), null), true);
 });
@@ -247,7 +247,7 @@ test('вещи в домах твёрдые и стоят внутри стен'
     for (const c of solid) { assert.ok(Math.abs(c.x - x) + (c.r ?? c.hx) <= w / 2 + 0.02 && Math.abs(c.z - z) + (c.r ?? c.hz) <= d / 2 + 0.02, `${id}: в доме ${H.set} вещь торчит из стены`); }
     for (const q of PLACES[id].props) if (q !== p) for (const c of solidOf(q)) assert.ok(Math.abs(c.x - x) > w / 2 - 0.45 + (c.r ?? c.hx) || Math.abs(c.z - z) > d / 2 - 0.45 + (c.r ?? c.hz), `${id}: ${q[0]} снаружи торчит внутрь дома ${H.set}`);
   }
-  const w = there('village', { lit: { village: 1 } }), l = leadOf(w), c = w.blocks.filter((b) => Math.abs(b.z - 7.6) < 0.1); assert.equal(c.length, 2, 'сани и лошадь'); l.x = l.px = 2.6; l.z = l.pz = 10; run(w, 2, { mz: -1 }); assert.ok(l.z > 8.6, 'сквозь сани не пройти');
+  const w = there('village', { lit: { village: 1 }, q: { ash: -1, name: -1 } }); run(w, 0.2); if (w.phase === 'story') read(w); const l = leadOf(w), c = w.blocks.filter((b) => Math.abs(b.z - 7.6) < 0.1); assert.equal(c.length, 2, 'сани и лошадь'); l.x = l.px = 2.6; l.z = l.pz = 10; run(w, 2, { mz: -1 }); assert.ok(l.z > 8.6, 'сквозь сани не пройти');
 });
 
 test('подсказки, где задание, выключаются: ни метки, ни «Где: …», ни знаков на картах, а само задание видно', () => {

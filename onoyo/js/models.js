@@ -1,5 +1,6 @@
 // Фигуры людей из простых тел. Руки и ноги тянутся к целям (обратная кинематика),
 // поэтому удары — это ключевые положения кисти и клинка, а переходы между ними плавные.
+import { coats } from './dusk.js';
 import { add, sub, mul, cross, norm, dot, mix3, lerp, smooth, clamp, mat4Mul, root, apply, angDiff, TAU, K, ease, spinV } from './math.js';
 import { SHOW, LOOP, inSaya, dropOf, tossOf } from './show.js';
 import { IAI, ULTS, FOE, BLAST, LEAP, HOOK } from './sim.js';
@@ -314,6 +315,9 @@ const LOOKS = {
   shogun: { top: [0.14, 0.12, 0.2], trim: [0.85, 0.64, 0.22], skirt: [0.2, 0.1, 0.16], skin: [0.62, 0.56, 0.62], blade: [0.75, 0.6, 1], trail: [0.75, 0.35, 1.5], hat: 'crown', len: 1.45, wide: 1.2, pads: true, cape: [0.5, 0.05, 0.12] },
 };
 
+// Те, у кого ночные и дневные просьбы: фигуры знакомые, а наряд у каждого свой. Кто сам почти прозрачный или в маске, остаётся как есть
+const CLOTH = [[0.72, 0.3, 0.24], [0.26, 0.46, 0.6], [0.6, 0.56, 0.3], [0.44, 0.3, 0.54], [0.3, 0.52, 0.4], [0.84, 0.6, 0.34], [0.54, 0.34, 0.28], [0.34, 0.36, 0.56], [0.8, 0.5, 0.56], [0.42, 0.5, 0.26], [0.7, 0.66, 0.58]];
+for (const [id, like, n] of coats) { const L = LOOKS[like], c = CLOTH[n % CLOTH.length]; LOOKS[id] = ['noshade', 'toda', 'maskman5'].includes(like) ? L : { ...L, top: c, skirt: tone(CLOTH[(n * 4 + 2) % CLOTH.length], 0.6), trim: tone(CLOTH[(n * 7 + 5) % CLOTH.length], 1.3), ...(L.cloth ? { cloth: tone(CLOTH[(n * 5 + 3) % CLOTH.length], 1.3) } : {}) }; }
 LOOKS.snowkid = LOOKS.boyA;   // ребятня в снежках: у каждого свой облик — e.as
 LOOKS.aoyaSees = { ...LOOKS.aoya, shut: false };   // хозяин двора открыл глаза
 
