@@ -14,8 +14,8 @@ function posted(w, place, after) {
   const T = w.tale; if (!after) return true; if (after === 'fire') return !!T.lit[place]; if (after === 'dawn') return T.f.final === 'keeper' || T.f.final === 'four';
   return after.startsWith('note:') ? known(T, after.slice(5)) && !w.read?.[after.slice(5)] : T.q[after] === -1;
 }
-/** Какой листок ветер принёс на эту доску: у всех досок разные, и со временем до каждой долетят все. */
-const blown = (T, place) => { const N = B.wind.length, n = order.length, turn = Math.floor(T.mem.length / GUST); return 'wind' + (order.indexOf(place) + turn * n + Math.floor(turn * n / N)) % N; };
+/** Какой листок ветер принёс на эту доску. У каждой доски свои листки от ветра: прочитанный здесь не повиснет больше нигде. */
+const blown = (T, place) => { const n = order.length, turn = Math.floor(T.mem.length / GUST) % Math.floor(B.wind.length / n); return 'wind' + (order.indexOf(place) + turn * n); };
 /** Листки на доске, по порядку. Не помещаются — уходят сделанные, потом давно прочитанные, старые раньше. */
 export function sheets(w, place) {
   const T = w.tale, all = [...B.list[place].notes.flatMap((s, i) => (posted(w, place, s[4]?.after) ? [place + i] : [])), blown(T, place)];

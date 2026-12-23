@@ -41,10 +41,10 @@ test('ответ на листок появляется, когда вернёш
   const back = newStory(5, readSave(saveOf(w))); assert.ok(sheets(back, 'snow').includes('snow' + i), 'и после загрузки');
 });
 
-test('ветер меняет по листку на каждой доске, и повторы наступают нескоро', () => {
+test('ветер меняет по листку на каждой доске, и ни один листок не висит на двух досках', () => {
   const places = Object.keys(B.list), T = there('village').tale, blown = (n) => { T.mem = Array(n * GUST).fill('ash'); return places.map((p) => sheets({ tale: T }, p).at(-1)); }, seenOn = Object.fromEntries(places.map((p) => [p, new Set()])); let first = new Set();
   for (let n = 0; n < 6; n++) { const L = blown(n); for (const k of L) { assert.match(k, /^wind\d+$/); assert.ok(!first.has(k), `${k} уже был`); first.add(k); } } assert.equal(first.size, B.wind.length);
-  for (let n = 0; n < B.wind.length; n++) blown(n).forEach((k, i) => seenOn[places[i]].add(k)); for (const p of places) assert.equal(seenOn[p].size, B.wind.length, `${p}: долетели не все`);
+  for (let n = 0; n < B.wind.length; n++) blown(n).forEach((k, i) => seenOn[places[i]].add(k)); const flown = places.flatMap((p) => [...seenOn[p]]); assert.equal(new Set(flown).size, flown.length, 'листок побывал на двух досках'); assert.equal(flown.length, B.wind.length, 'долетели не все');
   const w = there('village'), k = sheets(w, 'village').at(-1); act(w, 'board', [sheets(w, 'village').length, 1, sheets(w, 'village').length + 1]); assert.ok(w.tale.heard['note:' + k], 'листок от ветра читается, и с него возвращаются к доске');
 });
 
