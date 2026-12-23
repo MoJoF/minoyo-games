@@ -3,31 +3,51 @@
 // Сбоку: лес, летящий навстречу, состав лесовозов, Дредноут во главе, пилы, огонь из труб, ветки, брёвна, дизели.
 import { TOON_OUTLINE } from "./config.js";
 import { BRANCH, branchX, rideDistance, sawX, ventPower } from "./boss-forest.js";
-import { drawStrip, seeded, strip, toonCircle, toonRect, toonShape } from "./toon.js";
+import { drawStrip, seeded, strip, toonCircle, toonFlame, toonRect, toonShape } from "./toon.js";
 
 // --- Лес, летящий навстречу ---
+// Ель: три пышных яруса с округлыми лапами, свет слева
 function fir(g, x, bottom, height, tones) {
-  const half = height * 0.26;
+  const half = height * 0.27;
   g.fillStyle = "#3d2b1c";
-  g.fillRect(x - height * 0.035, bottom - height * 0.16, height * 0.07, height * 0.16);
-  for (let tier = 0; tier < 3; tier += 1) {
-    const top = bottom - height + tier * height * 0.24;
-    const low = top + height * 0.4;
-    const w = half * (0.55 + tier * 0.24);
+  g.beginPath();
+  g.roundRect(x - height * 0.035, bottom - height * 0.18, height * 0.07, height * 0.19, height * 0.02);
+  g.fill();
+  for (let tier = 2; tier >= 0; tier -= 1) {
+    const top = bottom - height + tier * height * 0.22;
+    const low = top + height * 0.42;
+    const w = half * (0.6 + tier * 0.24);
+    const tip = Math.max(3, height * 0.022);
+    const lobes = 4;
+    const step = w * 2 / lobes;
+    const outline = () => {
+      g.beginPath();
+      g.moveTo(x - tip, top + tip);
+      g.quadraticCurveTo(x, top - tip, x + tip, top + tip);
+      g.quadraticCurveTo(x + w * 0.42, low - height * 0.16, x + w, low - step * 0.3);
+      for (let lobe = 0; lobe < lobes; lobe += 1) {
+        const from = x + w - lobe * step;
+        g.quadraticCurveTo(from - step * 0.1, low + step * 0.34, from - step * 0.55, low + step * 0.16);
+        g.quadraticCurveTo(from - step * 0.8, low + step * 0.3, from - step, low - (lobe === lobes - 1 ? step * 0.3 : -step * 0.06));
+      }
+      g.quadraticCurveTo(x - w * 0.42, low - height * 0.16, x - tip, top + tip);
+      g.closePath();
+    };
     g.fillStyle = tones[0];
-    g.beginPath();
-    g.moveTo(x, top);
-    g.lineTo(x + w, low);
-    g.lineTo(x - w, low);
-    g.closePath();
+    outline();
     g.fill();
+    g.save();
+    outline();
+    g.clip();
     g.fillStyle = tones[1];
     g.beginPath();
-    g.moveTo(x, top);
-    g.lineTo(x - w * 0.1, low);
-    g.lineTo(x - w, low);
-    g.closePath();
+    g.ellipse(x - w * 0.62, low - height * 0.1, w * 0.62, height * 0.3, 0.45, 0, Math.PI * 2);
     g.fill();
+    g.fillStyle = "rgba(0,0,0,.13)";
+    g.beginPath();
+    g.ellipse(x, low + step * 0.2, w * 1.1, height * 0.045, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
   }
 }
 const hills = () => strip("ride-hills", 1400, 260, 31, (g, random) => {
@@ -176,14 +196,16 @@ function drawHaulerNose(g, ride, fx, time, dist) {
       g.fill();
     }
   }
-  toonShape(g, [[x, base], [x, top], [x + w * 0.52, top], [x + w * 0.72, top + 74], [x + w, top + 120], [x + w, base]], "#5b4a86");
+  toonShape(g, [[x, base], [x, top], [x + w * 0.52, top], [x + w * 0.72, top + 74], [x + w, top + 120], [x + w, base]], "#5b4a86", 3, 34);
   toonRect(g, x + 14, top + 16, w * 0.42, 60, 8, "#463a6b", 0);
   for (let index = 0; index < 6; index += 1) toonCircle(g, x + 24 + index * (w * 0.36 / 5), top + 88, 4, "#e8e2ff", 2);
   // Кабина: жёлтые щели-глаза, без экипажа
-  toonShape(g, [[x + w * 0.5, top + 22], [x + w * 0.68, top + 78], [x + w * 0.5, top + 78]], "#22263a");
+  toonShape(g, [[x + w * 0.5, top + 22], [x + w * 0.68, top + 78], [x + w * 0.5, top + 78]], "#22263a", 3, 12);
   const glow = 0.6 + Math.sin(time * 6) * 0.3;
   g.fillStyle = "rgba(255,93,74," + glow + ")";
-  g.fillRect(x + w * 0.51, top + 52, w * 0.12, 10);
+  g.beginPath();
+  g.roundRect(x + w * 0.51, top + 52, w * 0.12, 10, 5);
+  g.fill();
   toonRect(g, x + 10, base - 74, w - 24, 20, 5, "#7a68ab");
   // Гусеница
   toonRect(g, x - 6, ride.groundY - 78, w + 14, 78, 34, "#2d323e");
@@ -203,17 +225,19 @@ function blade(g, x, y, r, angle) {
   g.translate(x, y);
   g.rotate(angle);
   g.beginPath();
-  const teeth = Math.max(10, Math.round(r / 3.4));
+  const teeth = Math.max(10, Math.round(r / 3.6));
   for (let index = 0; index < teeth; index += 1) {
     const a = index * Math.PI * 2 / teeth;
-    const b = a + Math.PI * 2 / teeth * 0.75;
-    g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    g.lineTo(Math.cos(b) * r * 0.82, Math.sin(b) * r * 0.82);
+    const next = Math.PI * 2 / teeth;
+    if (!index) g.moveTo(Math.cos(a) * r * 0.84, Math.sin(a) * r * 0.84);
+    g.quadraticCurveTo(Math.cos(a + next * 0.12) * r * 1.02, Math.sin(a + next * 0.12) * r * 1.02, Math.cos(a + next * 0.34) * r * 0.99, Math.sin(a + next * 0.34) * r * 0.99);
+    g.quadraticCurveTo(Math.cos(a + next * 0.6) * r * 0.8, Math.sin(a + next * 0.6) * r * 0.8, Math.cos(a + next) * r * 0.84, Math.sin(a + next) * r * 0.84);
   }
   g.closePath();
   g.fillStyle = "#cfd6e0";
   g.fill();
   g.lineWidth = 3;
+  g.lineJoin = "round";
   g.strokeStyle = TOON_OUTLINE;
   g.stroke();
   toonCircle(g, 0, 0, r * 0.42, "#8f99aa", 2.5);
@@ -226,7 +250,7 @@ function blade(g, x, y, r, angle) {
 export function drawRideWall(g, obstacle, time) {
   const { x, y, w, h, kind } = obstacle;
   if (kind === "rideDeck") {
-    toonRect(g, x, y, w, h, 6, "#8a6a45");
+    toonRect(g, x, y, w, h, 14, "#8a6a45");
     g.strokeStyle = "rgba(50,32,16,.55)";
     g.lineWidth = 2;
     g.beginPath();
@@ -237,7 +261,7 @@ export function drawRideWall(g, obstacle, time) {
     g.stroke();
     g.fillStyle = "rgba(255,226,170,.4)";
     g.fillRect(x + 4, y + 3, w - 8, 5);
-    toonRect(g, x - 2, y + h - 12, w + 4, 14, 4, "#5f6a7c");
+    toonRect(g, x - 2, y + h - 12, w + 4, 14, 7, "#5f6a7c");
     return true;
   }
   if (kind === "rideLogs") {
@@ -273,10 +297,10 @@ export function drawRideWall(g, obstacle, time) {
   }
   if (kind === "rideCab") return true; // рисует drawRideTrain
   if (kind === "gate") {
-    toonRect(g, x, y, w, h, 5, "#6a7488");
+    toonRect(g, x, y, w, h, 13, "#6a7488");
     g.save();
     g.beginPath();
-    g.rect(x + 3, y + 3, w - 6, h - 6);
+    g.roundRect(x + 3, y + 3, w - 6, h - 6, 10);
     g.clip();
     g.fillStyle = "#ffcf4a";
     for (let band = -2; band < h / 22 + 2; band += 1) {
@@ -297,7 +321,7 @@ export function drawRideWall(g, obstacle, time) {
 
 // Полки состава: стальные мостки с перилами (вместо голограмм «Тренажёра»)
 export function drawRideLedge(g, x, y, w) {
-  toonRect(g, x, y, w, 14, 4, "#7f8a9d", 2.5);
+  toonRect(g, x, y, w, 14, 7, "#7f8a9d", 2.5);
   g.fillStyle = "#ffcf4a";
   for (let mark = x + 8; mark < x + w - 14; mark += 28) g.fillRect(mark, y + 5, 14, 4);
   g.strokeStyle = "#4a5263";
@@ -330,20 +354,19 @@ export function drawTraps(g, map, view, time) {
     const power = ventPower(vent, time);
     if (power <= 0) continue;
     const height = vent.h * power;
-    for (const [tone, share, sway] of [["rgba(255,110,50,.85)", 1, 7], ["#ffb347", 0.76, 5], ["#fff0b0", 0.45, 3]]) {
-      g.fillStyle = tone;
-      g.beginPath();
-      g.moveTo(vent.x + vent.w * (0.5 - 0.5 * share), vent.y - 8);
-      for (let step = 1; step <= 5; step += 1) {
-        const k = step / 5;
-        g.lineTo(vent.x + vent.w * (0.5 - 0.5 * share * (1 - k * 0.5)) + Math.sin(time * 26 + step * 2) * sway, vent.y - 8 - height * share * k);
+    const middle = vent.x + vent.w / 2;
+    for (const [tone, share, lag] of [["rgba(255,110,50,.88)", 1, 0], ["#ffb347", 0.74, 0.12], ["#fff0b0", 0.42, 0.24]]) {
+      toonFlame(g, middle, vent.y - 8, (vent.w + 22) * share, height * share, time + lag, tone);
+    }
+    if (power >= 1) {
+      // Искры и отдельные язычки сверху
+      for (let spark = 0; spark < 4; spark += 1) {
+        const t = (time * 2.2 + spark / 4) % 1;
+        g.fillStyle = "rgba(255,190,90," + (1 - t) + ")";
+        g.beginPath();
+        g.arc(middle + Math.sin(time * 7 + spark * 2) * 16, vent.y - height * (0.7 + t * 0.6), 5 * (1 - t) + 1.5, 0, Math.PI * 2);
+        g.fill();
       }
-      for (let step = 5; step >= 0; step -= 1) {
-        const k = step / 5;
-        g.lineTo(vent.x + vent.w * (0.5 + 0.5 * share * (1 - k * 0.5)) + Math.sin(time * 24 + step * 3) * sway, vent.y - 8 - height * share * k);
-      }
-      g.closePath();
-      g.fill();
     }
   }
 }
@@ -424,8 +447,8 @@ export function drawDiesel(g, actor, time) {
   const hurt = 1 - actor.health / actor.maxHealth;
   g.save();
   g.translate(actor.x + Math.sin(time * 38) * (1 + hurt * 2), actor.y);
-  toonRect(g, -w / 2, -h / 2, w, h, 8, flashing ? "#ffffff" : "#c0453a");
-  toonRect(g, -w / 2 + 8, -h / 2 + 8, w - 16, h * 0.34, 5, flashing ? "#ffffff" : "#8f2f29", 2.5);
+  toonRect(g, -w / 2, -h / 2, w, h, 18, flashing ? "#ffffff" : "#c0453a");
+  toonRect(g, -w / 2 + 8, -h / 2 + 8, w - 16, h * 0.34, 11, flashing ? "#ffffff" : "#8f2f29", 2.5);
   // Вентилятор
   g.save();
   g.translate(0, h * 0.16);

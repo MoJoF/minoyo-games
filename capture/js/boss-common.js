@@ -88,7 +88,9 @@ export function patchUp(amount) {
 }
 
 export function returnTo(actor, spot) {
-  Object.assign(actor, { x: spot.x, y: spot.y - 4, renderX: spot.x, renderY: spot.y - 4, fallVel: 0, grounded: false, onLift: null });
+  // С запасом вверх: сдвинутый толчком танк мог запомнить точку чуть ниже полки
+  const y = spot.y - 14;
+  Object.assign(actor, { x: spot.x, y, renderX: spot.x, renderY: y, fallVel: 0, grounded: false, onLift: null });
 }
 
 // Точки возврата по ходу сцены: дошёл хоть один игрок — возрождение переезжает. passed(actor, точка) — дошёл ли

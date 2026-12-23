@@ -1528,7 +1528,11 @@ export function damageActor(victim, amount, attacker, direction, knockback = 0, 
     floatText(victim.x, victim.y - victim.radius - 8, "-" + formatDamage(Math.round(amount * 10) / 10), textColor);
     sparks(victim.x, victim.y, victim.palette.light, 5);
   }
-  if (direction && knockback && !victim.immovable && !victim.anchored) moveBody(victim, direction.x, direction.y, knockback);
+  if (direction && knockback && !victim.immovable && !victim.anchored) {
+    // Вид сбоку: попадание сверху не вдавливает стоящий танк в полку — иначе он провалится сквозь неё
+    const standing = victim.grounded && inSideView(victim) && direction.y > 0;
+    moveBody(victim, direction.x, standing ? 0 : direction.y, knockback);
+  }
   if (quiet) {
     // без звона и тряски на каждый тик
   } else if (isViewer(victim)) {

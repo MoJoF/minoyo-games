@@ -41,6 +41,7 @@ import { clearPistonSlams, resetPistons, updatePistons } from "./pistons.js";
 import { attachHook, reachableHook, resetHooks } from "./hooks.js";
 import { bossRetreat } from "./boss-common.js";
 import { lairGoal, rideGoal, setupRollLog } from "./boss-forest.js";
+import { roofGoal, setupMainGun, shaftGoal } from "./boss-desert.js";
 import { grantStrike, resetStrike, strikeLeft, updateStrike } from "./support.js";
 
 const PROGRESS_KEY = "capture.campaign";
@@ -98,6 +99,7 @@ export const ENEMY_TYPES = {
   // Пустыня
   howitzer: { name: TEXT.campaign["ENEMY_TYPES.howitzer.name"], hull: "heavy", weapon: "mortar", health: 6, turret: true, palette: 5 }, // бьёт навесом через скалы
   fort: { name: TEXT.campaign["ENEMY_TYPES.fort.name"], hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true },
+  mainGun: { name: TEXT.campaign["ENEMY_TYPES.fort.name"], hull: "heavy", weapon: "smoke", health: 80, radius: 84, palette: 4, mainGun: true }, // «Наковальня», сцена 3: главный калибр (js/boss-desert.js)
   // Зима
   drone: { name: TEXT.campaign["ENEMY_TYPES.drone.name"], hull: "light", weapon: "tweens", health: 1, radius: 13, speed: 230, drone: true },   // летит над всем и таранит
   // «Карманный» мир финала «Завода»: кактусы раннера — едут навстречу платформе (цель gornPocket), не стреляют
@@ -766,6 +768,7 @@ function spawnEnemy(spec) {
   }
   actor.order = { type: spec.order || (type.turret ? "guard" : "hunt"), post: { x: spec.x, y: spec.y }, radius: spec.radius || 520 };
   if (type.fort) setupFort(actor, spec);
+  if (type.mainGun) setupMainGun(actor, spec);
   if (type.gorn) setupGorn(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive });
   if (type.sboy) setupSboy(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive, ally: spawnSideAlly });
   if (type.drone) setupDrone(actor, spec);
@@ -795,7 +798,7 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco || type.boiler || type.rollLog) {
+  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco || type.boiler || type.rollLog || type.mainGun) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
@@ -3357,10 +3360,13 @@ const OBJECTIVES = {
 
   // Победить босса. tunnels — второй путь (UPDATE.md §29, «Наковальня»): снести опоры под фортом и выбраться,
   // пока ходы рушатся (js/anvil.js)
-  // Боссы сценами: бой до ухода босса; состав лесовозов (вид сбоку); овраг (js/boss-common.js, js/boss-forest.js)
+  // Боссы сценами (js/boss-common.js): бой до ухода босса. «Дредноут»: состав лесовозов (вид сбоку), овраг (js/boss-forest.js)
   bossRetreat: (spec, mission) => bossRetreat(spec, mission, BOSS_API),
   ride: (spec, mission) => rideGoal(spec, mission, BOSS_API),
   lair: (spec, mission) => lairGoal(spec, mission, BOSS_API),
+  // «Наковальня»: шахта молота (вид сбоку) и главный калибр на крыше (js/boss-desert.js)
+  shaft: (spec, mission) => shaftGoal(spec, mission, BOSS_API),
+  roof: (spec, mission) => roofGoal(spec, mission, BOSS_API),
   boss(spec, mission) {
     const tunnels = tunnelsOf(spec, mission);
     return {

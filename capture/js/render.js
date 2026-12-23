@@ -26,6 +26,9 @@ import {
   drawBranches, drawDiesel, drawDreadnought, drawForestWreck, drawLairGround, drawLurker, drawLurkerLeaves, drawRideBackdrop, drawRidePlatforms, drawRideTrain, drawRideWall,
   drawRollLog, drawTraps
 } from "./render-boss-forest.js";
+import {
+  drawDesertWreck, drawFortGate, drawGunBeam, drawMainGun, drawRoofGround, drawRoofWall, drawShaft, drawShaftBackdrop, drawShaftWall, drawSlag
+} from "./render-boss-desert.js";
 import { SIREN_CYCLE } from "./sound.js";
 import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
 import { drawFarProduction, drawRails } from "./render-factory.js";
@@ -3757,6 +3760,8 @@ function drawWalls(camera) {
     shown += 1;
     if (obstacle.owner || obstacle.kind === "water" || obstacle.kind === "cliff" || obstacle.kind === "void" || obstacle.kind === "caveRock" || obstacle.kind === "passBed") continue; // насыпь перевала рисует render-pass.js
     if (game.map.ride && drawRideWall(ctx, obstacle, factoryClock())) continue; // состав лесовозов (js/render-boss-forest.js)
+    if (game.map.shaft && drawShaftWall(ctx, obstacle)) continue; // шахта «Наковальни» (js/render-boss-desert.js)
+    if (game.map.roof && drawRoofWall(ctx, obstacle, factoryClock())) continue;
     if (obstacle.kind === "cactus") {
       drawCactus(obstacle);
       continue;
@@ -4539,6 +4544,10 @@ function drawActorBody(actor) {
     if (mode === "hidden") drawLurker(ctx, actor, game.elapsed);
     else drawDreadnought(ctx, actor, game.elapsed, mode);
     if (actor.burnTimer > 0) drawBurning(actor);
+    return;
+  }
+  if (actor.kind === "mainGun") {
+    drawMainGun(ctx, actor, game.elapsed, actor.bossState ? actor.bossState.mode : "");
     return;
   }
   if (actor.kind === "diesel") {
@@ -5527,6 +5536,13 @@ function drawKeep(actor) {
 }
 
 function drawFort(actor) {
+  drawFortBody(actor);
+  // Конец сцены 1 «Наковальни»: ворота открыты (js/boss-common.js, leave.how "gate")
+  const leave = game.bossFx && game.bossFx.leave;
+  if (leave && leave[0] === "gate") drawFortGate(ctx, actor, factoryClock() - leave[1]);
+}
+
+function drawFortBody(actor) {
   const r = actor.radius;
   const flashing = actor.hitFlash > 0;
   const palette = actor.palette;
@@ -7020,7 +7036,7 @@ function drawActorLabels() {
     // У депо «Бубенчик» уезжает за стену — без подписи
     if (game.pass && actor.kind === "passLoco" && game.pass.depot != null) continue;
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio" || actor.kind === "console" || actor.kind === "pillar" || actor.kind === "diesel";
-    const big = actor.kind === "boss" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep" || actor.kind === "passLoco" || actor.kind === "boiler";
+    const big = actor.kind === "boss" || actor.kind === "mainGun" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep" || actor.kind === "passLoco" || actor.kind === "boiler";
     const top = building ? actor.y - actor.height / 2 : actor.kind === "keep" ? actor.y - actor.radius * 1.5 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
       : actor.kind === "queen" ? actor.y - actor.radius - 30 : actor.y - actor.radius;
     const segments = Math.min(actor.maxHealth, 10);
@@ -7113,9 +7129,11 @@ function drawBossBar() {
   const height = 14 * cssUnit;
   const x = viewW / 2 - width / 2;
   const y = viewH - 34 * cssUnit;
-  const shielded = boss.domed || boss.swarmed;
+  // Главный калибр «Наковальни»: казённик открыт только после выстрела (js/boss-desert.js)
+  const shut = boss.kind === "mainGun" && boss.bossState && boss.bossState.mode !== "open";
+  const shielded = boss.domed || boss.swarmed || shut;
   toonMeter(x, y, width, height, boss.health / boss.maxHealth, shielded ? "#7fd8ff" : "#b28cff", 10);
-  toonText(boss.name.toUpperCase() + (boss.domed ? (boss.kind === "boss" ? TEXT.render["drawBossBar.hidden"] : boss.kind === "forge" ? TEXT.render["drawBossBar.1"] : TEXT.render["drawBossBar.2"]) : boss.swarmed ? (boss.kind === "sleigh" ? TEXT.render["drawBossBar.3"] : TEXT.render["drawBossBar.4"]) : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
+  toonText(boss.name.toUpperCase() + (shut ? TEXT.render["drawBossBar.shut"] : boss.domed ? (boss.kind === "boss" ? TEXT.render["drawBossBar.hidden"] : boss.kind === "forge" ? TEXT.render["drawBossBar.1"] : TEXT.render["drawBossBar.2"]) : boss.swarmed ? (boss.kind === "sleigh" ? TEXT.render["drawBossBar.3"] : TEXT.render["drawBossBar.4"]) : ""), viewW / 2, y - 7 * cssUnit, 16 * cssUnit, shielded ? "#bfefff" : "#e3d4ff", 900);
 }
 
 // Котёл «Бубенчика» (сцены 4 и 5 «Рождества»): вверху большая полоска его здоровья, мало — мигает
@@ -9033,9 +9051,12 @@ function drawBossGround(camera) {
     drawRideTrain(ctx, map, camera, bossFx, factoryClock());
   }
   if (map.lair) drawLairGround(ctx, map, bossFx);
+  if (map.shaft) drawShaftBackdrop(ctx, map, camera, bossFx, factoryClock());
+  if (map.roof) drawRoofGround(ctx, map, camera, bossFx, factoryClock());
   if (bossFx && bossFx.wreck) {
     const [kind, x, y, angle] = bossFx.wreck;
     if (kind === "forest") drawForestWreck(ctx, x, y, angle);
+    if (kind === "desert") drawDesertWreck(ctx, x, y);
   }
 }
 // Поверх крон: чаща, в которой прячется Дредноут
@@ -9137,6 +9158,8 @@ function drawWorld(camera, shakeX, shakeY) {
     // Состав лесовозов (js/boss-forest.js): свои мостки и кран, пилы и огонь из труб
     drawRidePlatforms(ctx, game.map, camera, factoryClock(), { liftTop, liftLeft, isSlideLift });
     drawTraps(ctx, game.map, camera, factoryClock());
+  } else if (game.map.shaft) {
+    drawShaft(ctx, game.map, camera, factoryClock());
   } else if ((game.map.ledges || game.map.lifts) && (game.map.side || game.map.sideSpans)) drawSideLedges(ctx, game.map, factoryClock(), camera);
   if (game.map.fall) {
     drawFallPortal(ctx, game.map.fall.portal, camera, factoryClock());
@@ -9162,6 +9185,9 @@ function drawWorld(camera, shakeX, shakeY) {
     drawDiamond();
   }
   drawBossTelegraph();
+  if (game.map.roof && game.boss && game.boss.alive && game.boss.bossState && ["aim", "lock", "lockSweep", "fire", "sweep"].includes(game.boss.bossState.mode)) {
+    drawGunBeam(ctx, game.boss, game.map, game.bossFx, game.elapsed, game.boss.bossState.mode);
+  }
   drawDomeLinks();
   // Дроны и «Метель» летают — их рисуем поверх крон
   const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
@@ -9203,6 +9229,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (!hideUnits) for (const actor of game.actors) if (flying(actor) && actorOnView(actor)) drawActor(actor);
   perfMark("canopy");
   if (game.map.ride) drawBranches(ctx, game.bossFx, camera, factoryClock());
+  if (game.map.shaft) drawSlag(ctx, game.map, camera, game.bossFx, factoryClock());
   if (!perfOff("effects")) drawEffects();
   // Обвал в ходах «Наковальни»: камни летят с потолка, сыплется песок
   if (!under && game.wastesHits.length) drawWastesHitsAir(ctx, game.wastesHits, game.elapsed);

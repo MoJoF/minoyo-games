@@ -27,10 +27,38 @@ export function toonCircle(g, x, y, r, fill, outline = 3) {
   }
 }
 
-export function toonShape(g, points, fill, outline = 3) {
+// Многоугольник со скруглёнными углами: r — радиус скругления (сам уменьшается на коротких сторонах)
+export function roundPath(g, points, r) {
+  const count = points.length;
+  const [lastX, lastY] = points[count - 1];
   g.beginPath();
-  points.forEach(([x, y], index) => (index ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.moveTo((lastX + points[0][0]) / 2, (lastY + points[0][1]) / 2);
+  for (let index = 0; index < count; index += 1) {
+    const [x, y] = points[index];
+    const [nextX, nextY] = points[(index + 1) % count];
+    const [beforeX, beforeY] = points[(index + count - 1) % count];
+    const room = Math.min(Math.hypot(x - beforeX, y - beforeY), Math.hypot(nextX - x, nextY - y)) / 2;
+    g.arcTo(x, y, nextX, nextY, Math.min(r, room));
+    g.lineTo((x + nextX) / 2, (y + nextY) / 2);
+  }
   g.closePath();
+}
+
+// Язык пламени от точки (x, y) вверх: округлый, качается; w — ширина у основания, h — высота
+export function toonFlame(g, x, y, w, h, time, fill) {
+  const sway = Math.sin(time * 9 + x) * w * 0.16;
+  const tip = Math.sin(time * 13 + x * 0.7) * w * 0.3;
+  g.fillStyle = fill;
+  g.beginPath();
+  g.moveTo(x - w / 2, y);
+  g.bezierCurveTo(x - w * 0.72, y - h * 0.4, x - w * 0.12 + sway, y - h * 0.55, x + tip, y - h);
+  g.bezierCurveTo(x + w * 0.2 + sway, y - h * 0.6, x + w * 0.74, y - h * 0.42, x + w / 2, y);
+  g.quadraticCurveTo(x, y + w * 0.22, x - w / 2, y);
+  g.fill();
+}
+
+export function toonShape(g, points, fill, outline = 3, r = 10) {
+  roundPath(g, points, r);
   g.fillStyle = fill;
   g.fill();
   if (outline) {

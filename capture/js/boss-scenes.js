@@ -141,3 +141,112 @@ export function forestScenes(mission, { forestMap, themes, e, more, p, CAST }) {
     }
   ];
 }
+
+export function desertScenes(mission, { themes, e, more, p, CAST }) {
+  const text = (key) => TEXT["desert-6"][key];
+  const talk = (index, music) => ({ lines: text("talk[" + index + "]"), music });
+
+  // --- Сцена 2: шахта молота ---
+  // Шесть этажей через 400: в середине — сплошной пол, по краям — решётки (снизу пролетают насквозь). Пружины по
+  // очереди справа и слева, поэтому на каждом этаже надо проехать под бойком (или обойти провал)
+  const FLOOR = [2800, 2400, 2000, 1600, 1200, 800];
+  const slab = (x1, x2, y) => ({ kind: "shaftFloor", x: x1, y, w: x2 - x1, h: 38 });
+  const right = (y, rise = 500) => ({ x: 1226, y, w: 150, rise });
+  const left = (y, rise = 500) => ({ x: 124, y, w: 150, rise });
+  const shaft = sideStage({
+    id: "desert-6-shaft", label: text("shaft.label"), width: 1500, height: 3000, viewHeight: 780, theme: themes.desert, noMinimap: true,
+    walls: [
+      { kind: "shaftWall", x: 0, y: 0, w: 80, h: 3000 }, { kind: "shaftWall", x: 1420, y: 0, w: 80, h: 3000 },
+      { kind: "shaftFloor", x: 80, y: 2800, w: 1340, h: 60 },
+      slab(380, 1140, FLOOR[1]), slab(380, 1140, FLOOR[2]), slab(380, 560, FLOOR[3]), slab(940, 1140, FLOOR[3]), slab(380, 1140, FLOOR[4]), slab(380, 1140, FLOOR[5]),
+      slab(80, 640, 390), slab(860, 1420, 390)
+    ],
+    ledges: [
+      ...FLOOR.slice(1).flatMap((y) => [ledge(80, y, 300), ledge(1140, y, 280)]),
+      ledge(660, FLOOR[3] - 30, 190)
+    ],
+    hammer: {
+      period: 3.6,
+      heads: [{ x: 750, y: FLOOR[0] }, { x: 750, y: FLOOR[1] }, { x: 750, y: FLOOR[2] }, { x: 530, y: FLOOR[4] }, { x: 980, y: FLOOR[4] }]
+    },
+    springs: [right(FLOOR[0]), left(FLOOR[1]), right(FLOOR[2]), left(FLOOR[3]), right(FLOOR[4]), { x: 675, y: FLOOR[5], w: 150, rise: 520 }],
+    hotPlates: [
+      { x: 930, y: FLOOR[1], w: 130 }, { x: 440, y: FLOOR[1], w: 130 }, { x: 400, y: FLOOR[2], w: 120 }, { x: 980, y: FLOOR[3], w: 120 },
+      { x: 400, y: FLOOR[3], w: 120 }, { x: 690, y: FLOOR[4], w: 130 }, { x: 940, y: FLOOR[5], w: 130 }, { x: 430, y: FLOOR[5], w: 130 }
+    ],
+    pickups: [p(1010, 2774), p(330, 1974), p(1180, 1574), p(330, 1174)],
+    shaft: {
+      floors: FLOOR.map((y, index) => ({ y, respawn: p(index === 0 ? 170 : index % 2 ? 1180 : 320, y - 24) })),
+      exit: { x: 750, y: 440, w: 110 }, slagFrom: 3040, slagDelay: 7, slagSpeed: 30, slagLag: 620
+    }
+  });
+
+  // --- Сцена 3: крыша ---
+  const deck = { x: 150, y: 130, w: 1500, h: 1010 };
+  const plate = (group, x, y, w = 150) => ({ group, x: x - w / 2, y: y - 30, w, h: 60 });
+  const roof = {
+    id: "desert-6-roof", label: text("roof.label"), width: 1800, height: 1270, viewHeight: 880, theme: themes.desert, guardian: null, bases: [], freeSpawns: [],
+    walls: [
+      { kind: "roofWall", x: 0, y: 0, w: 1800, h: deck.y + 26 }, { kind: "roofWall", x: 0, y: deck.y + deck.h - 26, w: 1800, h: 1270 - deck.y - deck.h + 26 },
+      { kind: "roofWall", x: 0, y: 0, w: deck.x + 26, h: 1270 }, { kind: "roofWall", x: deck.x + deck.w - 26, y: 0, w: 1800 - deck.x - deck.w + 26, h: 1270 }
+    ],
+    covers: [], points: [], roads: [], rivers: [], bridges: [], decor: [], pickups: [p(300, 1000), p(1500, 1000), p(900, 1050), p(900, 900)],
+    roof: { deck, gun: p(900, 340) },
+    plates: [
+      plate(0, 520, 680), plate(0, 900, 800), plate(0, 1280, 680),
+      plate(1, 370, 850), plate(1, 740, 620), plate(1, 1150, 920),
+      plate(2, 1430, 850), plate(2, 1060, 620), plate(2, 650, 920)
+    ].map((spot, id) => ({ ...spot, id }))
+  };
+
+  mission.star3 = { type: "time", value: 480 };
+  mission.fullFight = { star3: { type: "time", value: 600 } };
+  mission.scenes = [
+    {
+      map: mission.map, start: mission.start, respawn: mission.respawn, messages: mission.messages, waves: mission.waves,
+      side: mission.side, relic: mission.relic, fadeOut: "black", talk: talk(0, "desert"),
+      objective: {
+        type: "bossRetreat", tunnels: mission.objective.tunnels, victory: mission.objective.victory,
+        leave: { at: 0.55, how: "gate", exit: { x: 1700, y: 650, r: 95, label: text("leave.label") }, from: CAST.gaika, text: text("leave") }
+      }
+    },
+    {
+      map: shaft, start: p(170, 2776), respawn: [p(170, 2776)], bossMusic: true, noMinimap: true, fadeOut: "white", talk: talk(1, "desert"),
+      messages: [
+        { at: 0.8, text: text("shaft.goal") },
+        { at: 3.5, from: CAST.gaika, text: text("shaft.spring") }
+      ],
+      objective: {
+        type: "shaft", chip: text("shaft.chip"),
+        lines: {
+          slag: { from: CAST.bor, text: text("shaft.slag") },
+          floors: [null, { from: CAST.gaika, text: text("shaft.floor2") }, null, { from: CAST.soyka, text: text("shaft.floor4") }, null, { from: CAST.bor, text: text("shaft.floor6") }]
+        }
+      },
+      waves: [
+        { at: 0, enemies: [e("scout", 1000, 2770, "guard", 380)] },
+        { at: 0, enemies: [e("scout", 560, 2370, "guard", 460), more("trooper", 900, 2370, "guard", 420)] },
+        { at: 0, enemies: [e("turret", 1080, 1970, "guard", 520), more("shotgun", 960, 1970, "guard", 360)] },
+        { at: 0, enemies: [e("turret", 540, 1570, "guard", 560), more("trooper", 230, 1570, "guard", 420)] },
+        { at: 0, enemies: [e("trooper", 1090, 1170, "guard", 460), e("scout", 750, 1170, "guard", 360), more("torcher", 1200, 1170, "guard", 360)] },
+        { at: 0, enemies: [e("heavy", 520, 770, "guard", 460), e("scout", 880, 770, "guard", 420)] }
+      ]
+    },
+    {
+      map: roof, start: p(900, 1050), respawn: [p(900, 1050)], bossMusic: true, bringAllies: true,
+      messages: [{ at: 0.6, text: text("roof.goal") }],
+      waves: [],
+      objective: {
+        type: "roof", health: 0.55, chip: text("roof.chip"),
+        lines: {
+          aim: { from: CAST.bor, text: text("roof.aim") }, open: { from: CAST.gaika, text: text("roof.open") }, sweep: { from: CAST.soyka, text: text("roof.sweep") }
+        },
+        minions: [
+          { at: 0.4, text: text("roof.minions"), enemies: [e("scout", 260, 1040, "hunt"), e("scout", 1540, 1040, "hunt")] },
+          { at: 0.2, text: text("roof.minions"), enemies: [e("trooper", 260, 1040, "hunt"), e("scout", 1540, 1040, "hunt"), more("torcher", 1540, 600, "hunt")] }
+        ],
+        finale: { from: CAST.soyka, text: text("roof.dying"), wreck: "desert", victory: mission.objective.victory }
+      }
+    }
+  ];
+}
