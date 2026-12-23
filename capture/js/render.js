@@ -4818,20 +4818,21 @@ function drawActorBody(actor) {
     }
     drawTankTracks(actor.trackPhase);
     if (solid) {
-      sides(ctx, rect(-18, -13, 36, 26), actor.hullAngle, HULL, bodyColor);
+      sides(ctx, rect(-24, -13, 48, 26), actor.hullAngle, HULL, bodyColor);
       rise(ctx, actor.hullAngle, HULL);
     }
-    toonRect(-19, -14, 38, 28, 7, bodyColor);
+    const longer = solid ? 5 : 0; // в виде с объёмом корпус — во всю длину гусениц (48)
+    toonRect(-19 - longer, -14, 38 + longer * 2, 28, 7, bodyColor);
     if (actor.hullId === "ultralight" && !flashing) {
       // Сверхлёгкий: гоночная полоса вдоль корпуса и антикрыло сзади
-      toonRect(-17, -3, 34, 6, 2, "#fff3c4", 0);
-      toonRect(-26, -16, 6, 32, 2.5, palette.dark, 2.5);
+      toonRect(-17 - longer, -3, 34 + longer * 2, 6, 2, "#fff3c4", 0);
+      toonRect(-26 - longer, -16, 6, 32, 2.5, palette.dark, 2.5);
     }
     if (!flashing) {
-      toonRect(-15, -11, 30, 6, 3, palette.light, 0);
-      toonRect(-15, 6, 30, 4, 2, palette.dark, 0);
-      toonRect(14, -10, 3.5, 5, 1.5, "#fff3c4", 0);
-      toonRect(14, 5, 3.5, 5, 1.5, "#fff3c4", 0);
+      toonRect(-15 - longer, -11, 30 + longer * 2, 6, 3, palette.light, 0);
+      toonRect(-15 - longer, 6, 30 + longer * 2, 4, 2, palette.dark, 0);
+      toonRect(14 + longer, -10, 3.5, 5, 1.5, "#fff3c4", 0);
+      toonRect(14 + longer, 5, 3.5, 5, 1.5, "#fff3c4", 0);
     }
     if (actor.kind === "boss" && !flashing) {
       // Броневые листы с заклёпками.
@@ -4840,14 +4841,14 @@ function drawActorBody(actor) {
     }
     if (actor.badge === "ram") {
       // Таран: вилы погрузчика впереди и жёлто-чёрная полоса
-      toonRect(18, -13, 17, 5, 1.5, "#8a93a0", 2.5);
-      toonRect(18, 8, 17, 5, 1.5, "#8a93a0", 2.5);
-      toonRect(15, -15, 5, 30, 2, "#ffd36b", 2.5);
-      for (const y of [-11, -3, 5]) toonRect(15.5, y, 4, 4, 0, "#2a2f3c", 0);
+      toonRect(18 + longer, -13, 17, 5, 1.5, "#8a93a0", 2.5);
+      toonRect(18 + longer, 8, 17, 5, 1.5, "#8a93a0", 2.5);
+      toonRect(15 + longer, -15, 5, 30, 2, "#ffd36b", 2.5);
+      for (const y of [-11, -3, 5]) toonRect(15.5 + longer, y, 4, 4, 0, "#2a2f3c", 0);
     } else if (actor.badge === "repair") {
       // Ремонтник: оранжевая мигалка сзади
       const blink = Math.floor(game.elapsed * 4) % 2 === 0;
-      toonCircle(-14, 0, 5, blink ? "#ffb347" : "#8a5a1e", 2);
+      toonCircle(-14 - longer, 0, 5, blink ? "#ffb347" : "#8a5a1e", 2);
     }
   }
   ctx.restore();

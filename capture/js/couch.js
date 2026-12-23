@@ -10,6 +10,7 @@ import { WEAPONS, weaponOf } from "./weapons.js";
 import { MODULES } from "./modules.js";
 import { connectedPads, lastPadPress, padState, rumble, setPadOwnership } from "./gamepad.js";
 import { orderPointAhead, touchAimAssist } from "./input.js";
+import { autoAim } from "./autoaim.js";
 import { inSideView } from "./side.js";
 import { TEXT } from "./texts.js";
 
@@ -201,6 +202,11 @@ export function localControls(actor) {
       controls.aimX = target.x;
       controls.aimY = target.y;
     }
+  }
+  const auto = autoAim(actor, state.aimActive ? { x: actor.x + state.aim.x * 100, y: actor.y + state.aim.y * 100 } : null);
+  if (auto) {
+    controls.aimX = auto.x;
+    controls.aimY = auto.y;
   }
   controls.fire = state.fire;
   controls.reload = state.reloadRequested;

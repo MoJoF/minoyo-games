@@ -6,6 +6,7 @@ import { inSideView } from "./side.js";
 import { weaponOf } from "./weapons.js";
 import { screenToWorld } from "./render.js";
 import { LIFT, volumeOn } from "./render-volume.js";
+import { autoAim } from "./autoaim.js";
 import { pad, releasePad as releaseGamepad } from "./gamepad.js";
 import { STRIKE_ORDER, strikeAim, strikeLeft } from "./support.js";
 
@@ -140,6 +141,14 @@ export function readControls() {
   input.orderPickRequested = false;
   pad.orderRequested = null;
   pad.orderPickRequested = false;
+  // Автоприцел (настройки, js/autoaim.js) — после приказов: их точка остаётся под курсором
+  const wish = stick && player ? { x: player.x + stick.x * 100, y: player.y + stick.y * 100 }
+    : groundY !== null ? { x: aimX, y: aimY, point: true } : null;
+  const auto = autoAim(player, wish);
+  if (auto) {
+    aimX = auto.x;
+    aimY = auto.y;
+  }
   return { moveX, moveY, aimX, aimY, fire: input.mouseDown || input.touchAimActive || pad.fire, reload, module, order, orderPoint, orderPick };
 }
 

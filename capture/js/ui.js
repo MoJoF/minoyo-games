@@ -15,6 +15,7 @@ import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { setSharpness, sharpness } from "./render.js";
 import { setVsync, vsync } from "./vsync.js";
 import { fpsShown, setFpsShown } from "./fps.js";
+import { autoAimOn, setAutoAim } from "./autoaim.js";
 import { renderTutorial } from "./tutorial.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
@@ -106,7 +107,9 @@ export const dom = {
   vsync: $("vsync"),
   vsyncValue: $("vsyncValue"),
   showFps: $("showFps"),
-  showFpsValue: $("showFpsValue")
+  showFpsValue: $("showFpsValue"),
+  autoAim: $("autoAim"),
+  autoAimValue: $("autoAimValue")
 };
 
 // --- Громкость эффектов и музыки (в меню и на паузе) ---
@@ -151,6 +154,13 @@ function initVolumeSliders() {
   };
   showFpsSwitch(fpsShown());
   dom.showFps.addEventListener("change", () => showFpsSwitch(setFpsShown(dom.showFps.checked)));
+  // Автоприцел для всех пушек (autoaim.js)
+  const showAutoAim = (on) => {
+    dom.autoAim.checked = on;
+    dom.autoAimValue.textContent = TEXT.ui[on ? "switch.on" : "switch.off"];
+  };
+  showAutoAim(autoAimOn());
+  dom.autoAim.addEventListener("change", () => showAutoAim(setAutoAim(dom.autoAim.checked)));
 }
 
 const SETTINGS_KEY = "capture.settings";
