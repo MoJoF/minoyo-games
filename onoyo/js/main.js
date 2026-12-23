@@ -49,7 +49,7 @@ const NOON = 1.7;   // полдень на острове ярче утра до
 const CHAT = [0.42, 8.5], OVER = [0.28, 9.6], NEAR = 0.1, FAR = 0.96;   // OVER — собеседник далеко, смотрим из-за плеча; NEAR и FAR — куда, когда говорит героиня и когда он
 // Свечение снарядов: цвет, размер, сила
 const SHINE = { snow: [[0.7, 0.82, 1], 0.6, 0.16], fire: [[1, 0.5, 0.14], 1.7, 0.85], wisp: [[0.4, 0.75, 1], 1.5, 0.7], thunder: [[0.6, 0.75, 1], 2, 0.7], dark: [[0.6, 0.3, 1], 1.8, 0.5], petal: [[1, 0.4, 0.55], 1.6, 0.4], wind: [[1, 0.8, 0.4], 1.6, 0.35], arrow: [[1, 0.55, 0.3], 0.7, 0.35], shot: [[0.6, 0.75, 1], 0.8, 0.4] };
-const FOV = 0.55, DETAIL = [['big', 1.4], ['middle', 1], ['small', 0.75]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя и во сколько раз символы крупнее средних
+const FOV = 0.55, DETAIL = [['big', 1.4], ['middle', 1], ['small', 0.75], ['tiny', 0.5]], SIZES = TEXT.menu.settings.sizes, NEWS = TEXT.toast, POP = TEXT.pop;   // DETAIL: имя и во сколько раз символы крупнее средних
 const canvas = document.getElementById('game');
 const R = createRenderer(canvas);
 const store = { get(k, d) { try { return localStorage.getItem('onoyo.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('onoyo.' + k, v); } catch { /* хранилище закрыто */ } } };

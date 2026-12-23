@@ -464,12 +464,12 @@ export function createRenderer(canvas) {
   }
   /** Размер символов: step — во сколько раз они крупнее средних, close — крупный план (символы мельче), soft — доля чёткости на слабом устройстве. */
   function resize(step = 1, close = false, soft = 1) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, step < 0.6 && soft === 1 ? 3 : 2);   // очень мелкие на телефоне — во все точки экрана, иначе они размыты и рябят; слабому устройству это не по силам
     const w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const s = size; s.w = w; s.h = h; s.dpr = dpr;
     // средние — 116 строк на экран, но на маленьком экране не мельче читаемых: иначе вместо ASCII получится рябь. Остальные размеры — от средних, поэтому различаются всегда
-    const least = 8 * (dpr > 1.5 ? 1.5 : 1), usual = Math.max(least, Math.min(h, w * 0.75) / 116) * step;
+    const least = 8 * (dpr > 2 ? dpr * 0.75 : dpr > 1.5 ? 1.5 : 1), usual = Math.max(least, Math.min(h, w * 0.75) / 116) * step;
     s.ch = Math.round((close ? Math.max(least * Math.min(step, 1), usual / 1.2) : usual) / soft); s.cw = Math.max(4, Math.round(s.ch * 0.58));
     s.cols = Math.ceil(w / s.cw); s.rows = Math.ceil(h / s.ch);
     const k = s.ch < 12 ? 1 : 2; s.sw = s.cols * 2 * k; s.sh = s.rows * 3 * k;   // точек картинки на знак: мелким хватает 2×3, на вид разницы нет, а видеокарте вчетверо легче
