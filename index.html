@@ -41,18 +41,28 @@
     background: none; border: 0; border-radius: 0; color: #7d77a8; font: 11px/1.2 monospace; -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
   }
   #version:hover, #version:focus-visible { color: #62e5ed; }
+  /* Геймпад: «держи Back — к выбору игр» поверх открытой игры; полоска показывает, сколько ещё держать */
+  #padexit {
+    position: fixed; z-index: 2147483647; display: none; pointer-events: none; overflow: hidden;
+    top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 10px 16px 13px;
+    background: #141030; color: #f4f0ff; border: 2px solid #62e5ed; box-shadow: 0 0 12px rgba(98,229,237,.45), 3px 3px 0 #000;
+    font: bold 14px/1.2 monospace; white-space: nowrap;
+  }
+  #padexit.on { display: block; }
+  #padexit i { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #62e5ed; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   noscript { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; color: #f4f0ff; font: 16px/1.5 monospace; text-align: center; }
   noscript a { color: #ffd166; }
 </style>
 </head>
 <body>
-<canvas id="screen" tabindex="0" aria-label="Minoyo Games: игровая приставка. Стрелки — выбор картриджа, Enter — вставить, M — музыка."></canvas>
+<canvas id="screen" tabindex="0" aria-label="Minoyo Games: игровая приставка. Стрелки — выбор картриджа, Enter — вставить, M — музыка. Геймпад: стик — выбор, A — вставить."></canvas>
 <button id="update" type="button" title="Игра запустится заново в новой версии">Вышло обновление — обновить</button>
 <button id="version" type="button" title="Проверить, нет ли обновления"></button>
 <button id="eject" type="button" title="Извлечь картридж (в меню)" aria-label="Извлечь картридж и вернуться в меню">
   <svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#f4f0ff" d="M4 1h2v1h1v1h1v1h1v2H1V4h1V3h1V2h1zM1 7h8v2H1z"/></svg>
 </button>
+<div id="padexit" aria-hidden="true"><span></span><i></i></div>
 <nav class="sr" id="srnav" aria-label="Игры"></nav>
 <noscript>
   <p>MINOYO GAMES</p>
@@ -215,6 +225,11 @@ const FONT = {
   '♪': '..##.|..#.#|..#..|..#..|###..|###..|.....',
   '♥': '.....|.#.#.|#####|#####|.###.|..#..|.....',
   '★': '..#..|..#..|#####|.###.|.###.|#...#|.....',
+  // кнопки PlayStation
+  '✕': '.....|#...#|.#.#.|..#..|.#.#.|#...#|.....',
+  '○': '.....|.###.|#...#|#...#|#...#|.###.|.....',
+  '□': '.....|#####|#...#|#...#|#...#|#####|.....',
+  '△': '.....|..#..|..#..|.#.#.|#...#|#####|.....',
 };
 const ALIAS = { 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', '–': '-' };
 
@@ -1107,7 +1122,8 @@ function drawPowerButton() {
   R(bx + 2, by + 2, bw - 4, bh - 4, on ? '#2a2456' : '#1a1440');
   text(label, bx + 14, by + 7, on ? '#ffffff' : '#62e5ed', sc);
   hits.power = { x: bx, y: by, w: bw, h: bh };
-  text('Музыка включится вместе с консолью', L.W / 2, by + bh + 12, '#7d77a8', 1, 'center');
+  if (Pad.on) Pad.line([['A', 'включить консоль']], by + bh + 12);
+  else text('Музыка включится вместе с консолью', L.W / 2, by + bh + 12, '#7d77a8', 1, 'center');
 }
 
 function powerOn() {
@@ -1153,8 +1169,8 @@ function render() {
     const h = L.carts[sel];
     text('▲', h.x + CW / 2, L.tray.y + 23, '#ffd166', 1, 'center');
   }
-  const hint = coarse ? 'Тапни картридж или перетащи его в консоль' : '← → выбор   Enter вставить   M звук';
-  text(hint, L.W / 2, L.footer, '#7d77a8', 1, 'center');
+  if (Pad.on) Pad.hints();
+  else text(coarse ? 'Тапни картридж или перетащи его в консоль' : '← → выбор   Enter вставить   M звук', L.W / 2, L.footer, '#7d77a8', 1, 'center');
   b.globalAlpha = 1;
   }
   drawConsoleScene(menuK);
@@ -1368,6 +1384,7 @@ function hoverAt(p) {
 
 cv.addEventListener('pointerdown', e => {
   Audio8.unlock();
+  Pad.on = false;
   const p = toDesign(e);
   if (inRect(p, L.mute)) { Audio8.toggle(); return; }
   if (Install.visible && inRect(p, L.install)) { Install.run(); return; }
@@ -1424,19 +1441,117 @@ cv.addEventListener('pointerup', e => endDrag(e, false));
 cv.addEventListener('pointercancel', e => endDrag(e, true));
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
+// соседний картридж на витрине, по кругу
+function pick(step) { sel = (sel + step + GAMES.length) % GAMES.length; sfx('blip'); }
+
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  Pad.on = false;
   Audio8.unlock();
   if (e.code === 'KeyM') { Audio8.toggle(); return; }
   if (mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); powerOn(); return; }
   if (mode !== 'menu') return;
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA') { sel = (sel + GAMES.length - 1) % GAMES.length; sfx('blip'); e.preventDefault(); }
-  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { sel = (sel + 1) % GAMES.length; sfx('blip'); e.preventDefault(); }
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') { pick(-1); e.preventDefault(); }
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { pick(1); e.preventDefault(); }
   else if (e.code === 'Enter' || e.code === 'Space') { launch(sel); e.preventDefault(); }
   else if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (i < GAMES.length) { sel = i; sfx('blip'); } }
 });
 
 addEventListener('resize', resize);
+
+/* ================================================================
+   ГЕЙМПАД: приставкой можно управлять без мышки и клавиатуры.
+   Меню: стик, крестовина, LB / RB — выбор картриджа, A или Start — вставить, B — отменить вставку, X — звук,
+   Y — обновить или установить (когда есть что), Back — проверить обновление. В любой игре: держать Back — вынуть
+   картридж и вернуться сюда. Подписи кнопок — по виду геймпада: Xbox или PlayStation.
+   ================================================================ */
+const Pad = (() => {
+  const LABELS = {
+    xbox: { NAV: '← →', A: 'A', B: 'B', X: 'X', Y: 'Y', BACK: 'Back' },
+    ps: { NAV: '← →', A: '✕', B: '○', X: '□', Y: '△', BACK: 'Share' },
+  };
+  const COLORS = { NAV: '#f4f0ff', A: '#6fe3a1', B: '#ff8fa8', X: '#5ec8ff', Y: '#ffd166', BACK: '#f4f0ff' };
+  const HOLD = 0.9, FIRST = 0.38, NEXT = 0.16;   // секунды: держать Back; повтор, пока держат стик
+  const api = { on: false, hints, line };         // on — последним трогали геймпад: подсказки про него, а не про клавиатуру
+  const exit = document.getElementById('padexit'), update = document.getElementById('update');
+  const before = new Map();                       // номер геймпада → какие кнопки были нажаты в прошлый раз
+  let kind = 'xbox', dir = 0, wait = 0, held = 0, last = 0, wasGame = false, tip = 0;
+
+  const kindOf = pad => /045e|xbox|xinput/i.test(pad.id) ? 'xbox' : /054c|playstation|dualsense|dualshock|wireless controller|ps[345]/i.test(pad.id) ? 'ps' : 'xbox';
+  const name = key => LABELS[kind][key];
+  const canUpdate = () => update.classList.contains('on');
+
+  // строка подсказок посередине: [[кнопка, что делает], …]; кнопка — своим цветом
+  function line(items, y) {
+    const gap = L.portrait ? 2 : 3;
+    let x = L.W / 2 - (items.reduce((n, [key, what]) => n + name(key).length + 1 + what.length, 0) + gap * (items.length - 1)) * 3;
+    for (const [key, what] of items) {
+      text(name(key), x, y, COLORS[key]); x += (name(key).length + 1) * 6;
+      text(what, x, y, '#a49dcf'); x += (what.length + gap) * 6;
+    }
+  }
+  function hints() {
+    if (mode !== 'menu') { if (anim && !anim.out && anim.phase !== 'back' && anim.phase !== 'abort') line([['B', 'отмена']], L.footer); return; }
+    const items = [['NAV', 'выбор'], ['A', 'вставить'], ['X', 'звук']];
+    if (canUpdate()) items.push(['Y', 'обновить']);
+    else if (Install.visible) items.push(['Y', 'установить']);
+    if (!L.portrait) items.push(['BACK', 'проверить обновление']);
+    line(items, L.footer);
+  }
+
+  function showExit(share) {
+    exit.firstElementChild.textContent = 'Держи ' + name('BACK') + ' — к выбору игр';
+    exit.lastElementChild.style.width = Math.min(100, share * 100) + '%';
+    exit.classList.add('on');
+  }
+
+  function press(key) {
+    Audio8.unlock();
+    if (mode === 'title') { if (key === 'A' || key === 'START') powerOn(); return; }
+    if (key === 'X') { Audio8.toggle(); return; }
+    if (mode === 'busy') { if (key === 'B' && anim && !anim.out) ejectGame(); return; }
+    if (mode !== 'menu') return;
+    if (key === 'A' || key === 'START') launch(sel);
+    else if (key === 'Y' && canUpdate()) update.click();
+    else if (key === 'Y' && Install.visible) Install.run();
+    else if (key === 'BACK') document.getElementById('version').click();
+  }
+
+  const KEYS = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [9, 'START'], [8, 'BACK']];
+  function poll(now) {
+    const dt = Math.min(0.2, (now - last) / 1000); last = now;
+    const game = mode === 'game';
+    if (game !== wasGame) { wasGame = game; held = 0; tip = game && api.on ? 4 : 0; exit.classList.remove('on'); }
+    let step = 0, back = false;
+    for (const pad of navigator.getGamepads()) {
+      if (!pad || !pad.connected) continue;
+      const down = pad.buttons.map(b => b.pressed || b.value > 0.4), old = before.get(pad.index) || down.map(() => true);
+      before.set(pad.index, down);   // только что подключили: зажатое не считаем нажатием
+      const x = pad.axes[0] || 0;
+      if (down.some(Boolean) || Math.abs(x) > 0.5) { kind = kindOf(pad); api.on = true; }
+      if (down[8]) back = true;
+      if (game) continue;            // нажатия — самой игре, здесь только «держать Back»
+      step = step || (down[14] || down[4] || down[6] || x < -0.5 ? -1 : down[15] || down[5] || down[7] || x > 0.5 ? 1 : 0);
+      for (const [i, key] of KEYS) if (down[i] && !old[i]) press(key);
+    }
+    if (game) {
+      held = back ? held + dt : 0;
+      if (tip > 0) tip -= dt;
+      if (held > 0.25 || tip > 0) showExit(held / HOLD); else exit.classList.remove('on');
+      if (held >= HOLD) { exit.classList.remove('on'); held = 0; ejectGame(); }
+      return;
+    }
+    if (step !== dir) { dir = step; wait = FIRST; if (step && mode === 'menu') pick(step); }
+    else if (step && (wait -= dt) <= 0) { wait = NEXT; if (mode === 'menu') pick(step); }
+  }
+  // пока открыта игра, опрашиваем реже — не отнимаем время у неё
+  function loop(now = performance.now()) {
+    poll(now);
+    if (mode === 'game') setTimeout(loop, 80); else requestAnimationFrame(loop);
+  }
+  if (navigator.getGamepads) setTimeout(loop);   // после первого кадра: всё ниже по файлу уже объявлено
+  return api;
+})();
 
 /* ================================================================
    8-BIT МУЗЫКА И ЗВУКИ (Web Audio)
@@ -1750,7 +1865,7 @@ const Install = (() => {
    грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
 /* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
-const NEWS = { id: '22.12-19', date: '22.12', lines: ['Onoyo: летний фестиваль!', 'Данго, барабан и салют.', 'Начало: Серебряная равнина'] };
+const NEWS = { id: '23.12-1', date: '23.12', lines: ['The Capture: новое меню', 'Геймпад: всё без мышки —', 'и в игре, и на этом экране'] };
 const Update = (() => {
   const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
   const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;

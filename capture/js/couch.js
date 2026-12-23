@@ -129,12 +129,14 @@ export function joinFromMenu(byPad) {
 
 // Меню: A на геймпаде. Есть игрок без геймпада — свободный геймпад становится его. navigating — этим геймпадом сейчас
 // водят по меню (первый игрок): его A — обычное нажатие, если только нового игрока не ждём прямо сейчас.
+// Все с геймпадами — A на чужом для меню геймпаде сразу добавляет нового игрока.
 export function claimPad(index, navigating = false) {
   if (padTaken(index) || (navigating && !couch.waiting)) return false;
   const player = couch.players.find(lacksPad);
   if (!player) {
     couch.waiting = false;
-    return false;
+    // Друг взял свой геймпад и нажал A — сразу новый игрок, без кнопки «Игрок с геймпадом»
+    return Boolean(addCouchPlayer(index));
   }
   player.pad = index;
   couch.waiting = couch.waiting && couch.players.some(lacksPad);

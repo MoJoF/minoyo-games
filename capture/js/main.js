@@ -11,8 +11,8 @@ import { onFullscreenChange, toggleFullscreen, updateUiScale } from "./screen.js
 import { initAudio, isMusicEnabled, isSoundEnabled, onMusicChange, onSoundChange, playSound, setMusicEnabled, setSoundEnabled, updateFactoryHum, updateFallSound, updateSiren } from "./sound.js";
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
-  showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
-  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog, galleryBack, menuShoulder, couchPanelOpen
+  showMenu, showPause, updateHud, renderPadHints, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
+  showFinale, showMissionResult, openMenuPage, goBack, closePanel, menuPageName, cutscenePlaying, playMissionDialog, menuShoulder, menuSection, menuStart, menuKey, focusMenuKey, couchPanelOpen
 } from "./ui.js";
 import { startDemo, updateDemo } from "./demo.js";
 import { artOpen, artStep, closeArt } from "./gallery.js";
@@ -21,6 +21,7 @@ import * as net from "./net.js";
 import * as netplay from "./netplay.js";
 import { isRangeActive, rangeAction, startRange, stopRange } from "./range.js";
 import { bindGamepad, isMenuPad } from "./gamepad.js";
+import { closeKeyboard, eraseLetter, keyboardOpen, openKeyboard, switchLayout, typeSpace } from "./pad-keyboard.js";
 import { TEXT } from "./texts.js";
 import { resetTutorial, skipTutorial } from "./tutorial.js";
 import { perfFrameEnd, perfFrameStart, perfMark } from "./perf.js";
@@ -273,10 +274,9 @@ dom.primaryButton.addEventListener("click", () => {
   initAudio();
   playSound("click");
   const kind = overlayState();
+  if (closePanel()) return; // «Готово» на вложенном экране (карта, правила, танк…)
   if (kind === "pause") {
     togglePause();
-  } else if (kind === "gallery") {
-    galleryBack();
   } else if (kind === "menu" && menuPageName() === "settings") {
     openMenuPage("home");
   } else if (kind === "mission-result") {
@@ -319,9 +319,7 @@ dom.retryButton.addEventListener("click", () => {
 dom.secondaryButton.addEventListener("click", () => {
   playSound("click");
   const kind = overlayState();
-  if (kind === "mission-story") closeMissionStory();
-  else if (kind === "menu") menuBack();
-  else if (kind === "pause" && inNetMatch()) {
+  if (kind === "pause" && inNetMatch()) {
     if (net.isHost()) net.endGame();
     else net.leaveRoom();
   } else leaveMatch();
@@ -339,10 +337,8 @@ updateMusicButtons(isMusicEnabled());
 
 bindInput({
   onPause: () => {
+    if (goBack()) return; // открыт вложенный экран, окно истории, страница меню
     if (game.phase === "running" || game.phase === "paused") togglePause();
-    else if (overlayState() === "mission-story") closeMissionStory();
-    else if (overlayState() === "gallery") galleryBack();
-    else if (overlayState() === "menu") menuBack();
   },
   onToggleSound: toggleSound,
   onToggleMusic: toggleMusic,
@@ -368,15 +364,11 @@ bindGamepad({
   onPause: () => {
     if (cutscenePlaying()) return; // идёт диалог: A — дальше, B — пропустить; окно миссии под ним не трогаем
     if (game.phase === "running" || game.phase === "paused") togglePause();
-    else if (overlayState() === "mission-story") closeMissionStory();
   },
-  // B в меню: из паузы — обратно в бой, из окна миссии — к списку.
+  // B в меню: на шаг назад (вложенный экран → страница → заставка), из паузы — обратно в бой.
   onBack: () => {
-    const kind = overlayState();
-    if (kind === "pause") togglePause();
-    else if (kind === "mission-story") closeMissionStory();
-    else if (kind === "gallery") galleryBack();
-    else if (kind === "menu") menuBack();
+    if (closeKeyboard()) return;
+    if (!goBack() && overlayState() === "pause") togglePause();
   },
   onToggleSound: toggleSound,
   onFirstGesture: initAudio,
@@ -402,8 +394,27 @@ bindGamepad({
     return true;
   },
   onShoulder: (step) => {
-    if (artOpen()) artStep(step);
+    if (keyboardOpen()) switchLayout(step);
+    else if (artOpen()) artStep(step);
     else menuShoulder(step);
+  },
+  onSection: (step) => {
+    if (!keyboardOpen() && !artOpen()) menuSection(step);
+  },
+  // Start в меню — главная кнопка окна: «В бой», «Готово», «Продолжить»…
+  onMenuStart: () => {
+    if (closeKeyboard()) return;
+    if (!artOpen()) menuStart();
+  },
+  onMenuKey: (name) => {
+    if (keyboardOpen()) (name === "X" ? eraseLetter : typeSpace)();
+    else if (!artOpen()) menuKey(name);
+  },
+  onEditText: (input) => openKeyboard(input, focusMenuKey),
+  canFocus: () => !artOpen(),
+  // Держали Back: игра открыта сама по себе — уходим на главную; внутри консоли картридж вынимает она сама (/index.html)
+  onExit: () => {
+    if (window.parent === window) document.querySelector(".back-link").click();
   }
 });
 
@@ -476,6 +487,7 @@ function frame(timestamp) {
     updateHud();
   }
   document.body.classList.toggle("in-match", game.phase === "running" || game.phase === "paused");
+  document.body.classList.toggle("in-menu", overlayState() !== null); // под окном меню кнопки поля не нужны (css/menu.css)
   updateMusic();
   updateSiren();
   updateFactoryHum();

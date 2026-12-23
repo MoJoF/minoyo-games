@@ -1,7 +1,10 @@
 // --- ГЕЙМПАД (Xbox / PlayStation / любой со «стандартной» раскладкой) ---
 // В бою: левый стик и крестовина — ехать, правый стик — прицел, RT или RB — огонь, X или LB — перезарядка,
-// A или LT — модуль, Y + крестовина или B — приказ ботам, Y + A — артудар (награда доп. задания), нажать Y — кому приказ, Start — пауза, Back — звук. В меню: стик и крестовина переводят фокус, A — нажать, B — назад,
-// LB / RB — соседний мир кампании (или соседний арт в просмотре), правый стик — прокрутка длинного окна.
+// A или LT — модуль, Y + крестовина или B — приказ ботам, Y + A — артудар (награда доп. задания), нажать Y — кому приказ, Start — пауза, Back — звук.
+// В меню мышка не нужна: стик и крестовина переводят фокус, A — нажать, B — назад, Start — главная кнопка окна,
+// LB / RB — вкладки (миры, части танка, соседний арт), LT / RT — разделы (страницы меню или соседние вложенные экраны),
+// X и Y — кнопки окна с data-pad-key («Мой танк», «История»), правый стик — прокрутка, A на поле ввода — клавиатура
+// на экране (js/pad-keyboard.js). Держать Back — выйти к выбору игр (внутри консоли этим занимается сама консоль, /index.html).
 // Несколько геймпадов: свободный ведёт первого игрока, занятый (js/couch.js) — танк игрока у того же экрана.
 // Опрашиваем каждый кадр: у Gamepad API нет событий нажатий, только «подключён / отключён».
 
@@ -11,6 +14,7 @@ const DEADZONE = 0.22;
 const TRIGGER = 0.35;
 const REPEAT_FIRST = 0.38;
 const REPEAT_NEXT = 0.14;
+const EXIT_HOLD = 0.9; // сколько секунд держать Back, чтобы выйти к выбору игр
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 
 // Что прочитал опрос: readControls в input.js берёт отсюда.
@@ -37,11 +41,19 @@ let handlers = {
   onPadA: () => false, // меню: A на геймпаде; true — нажатие забрали (новый игрок взял геймпад)
   onMenuStep: () => false, // меню: направление (dx, dy); true — забрали (просмотр арта листает сам)
   onShoulder() {}, // меню: LB (-1) / RB (+1)
+  onSection() {}, // меню: LT (-1) / RT (+1)
+  onMenuStart() {}, // меню: Start — главная кнопка окна
+  onMenuKey() {}, // меню: "X" или "Y"
+  onEditText() {}, // меню: A на поле ввода
+  canFocus: () => true, // false — поверх меню открыт арт, фокус под ним не трогаем
+  onExit() {}, // Back держали EXIT_HOLD секунд
   onPadKind() {}, // сменился вид геймпада (Xbox / PlayStation) — перерисовать подсказки
 };
 let previous = []; // кнопки прошлого кадра по номеру геймпада
 let navHeld = null;
 let navTimer = 0;
+let focusTimer = 0;
+const backHeld = new Map(); // номер геймпада → сколько секунд держат Back
 let lastTime = 0;
 
 function deadzone(x, y) {
@@ -91,6 +103,7 @@ const lastInput = new Map(); // номер геймпада → когда по�
 
 export function padKind(gamepad) {
   const id = String((gamepad && gamepad.id) || "").toLowerCase();
+  if (/045e|xbox|xinput/.test(id)) return "xbox"; // «Xbox Wireless Controller» — тоже «wireless controller», но не PlayStation
   if (/054c|playstation|dualsense|dualshock|wireless controller|ps[345]/.test(id)) return "ps";
   return "xbox";
 }
@@ -153,17 +166,18 @@ function activePad() {
 function focusables() {
   const overlay = document.getElementById("overlay");
   if (!overlay || overlay.hidden) return [];
-  return [...overlay.querySelectorAll("button, select, input, summary, [tabindex]:not([tabindex='-1'])")].filter((element) =>
+  const root = overlay.querySelector(".pad-keyboard") || overlay; // открыта клавиатура — ходим только по ней
+  return [...root.querySelectorAll("button, select, input, summary, [tabindex]:not([tabindex='-1'])")].filter((element) =>
     !element.disabled && element.getClientRects().length && getComputedStyle(element).visibility !== "hidden");
 }
 
 // Фокуса в окне нет: выбранная миссия (или другой отмеченный элемент), иначе вверх — главная кнопка, иначе — первый сверху
 function startFocus(candidates, dy) {
-  const selected = candidates.find((element) => element.classList.contains("selected") || element.getAttribute("aria-selected") === "true");
+  const selected = candidates.find((element) => element.classList.contains("selected")) || candidates.find((element) => element.getAttribute("aria-selected") === "true");
   if (selected) return selected;
   const primary = document.getElementById("primaryButton");
   if (dy < 0 && candidates.includes(primary)) return primary;
-  return candidates[0];
+  return candidates.find((element) => !element.classList.contains("back-button")) || candidates[0];
 }
 
 function focusOn(element) {
@@ -207,7 +221,7 @@ function moveFocus(dx, dy) {
   if (best) focusOn(best);
 }
 
-// Список: влево/вправо — соседний вариант (как в меню консольных игр).
+// Список (геймпад игрока у экрана): A — следующий вариант. Влево/вправо — дальше по кнопкам, а то из списка не выйти.
 function stepSelect(select, step) {
   const options = [...select.options].filter((option) => !option.disabled);
   if (!options.length) return;
@@ -232,8 +246,7 @@ function navigate(dx, dy) {
   if (handlers.onMenuStep(dx, dy)) return;
   const current = document.activeElement;
   const focused = focusables().includes(current);
-  if (dx && focused && current instanceof HTMLSelectElement) stepSelect(current, dx);
-  else if (dx && focused && current instanceof HTMLInputElement && current.type === "range") stepRange(current, dx);
+  if (dx && focused && current instanceof HTMLInputElement && current.type === "range") stepRange(current, dx);
   else moveFocus(dx, dy);
 }
 
@@ -244,7 +257,7 @@ function activate() {
     return;
   }
   if (current instanceof HTMLSelectElement) stepSelect(current, 1);
-  else if (current instanceof HTMLInputElement && current.type !== "button" && current.type !== "checkbox") current.focus();
+  else if (current instanceof HTMLInputElement && (current.type === "text" || current.type === "search")) handlers.onEditText(current);
   else current.click();
 }
 
@@ -253,9 +266,33 @@ function scrollMenu(gamepad, dt) {
   const stick = deadzone(gamepad.axes[2] || 0, gamepad.axes[3] || 0);
   if (!stick.y) return;
   const current = document.activeElement;
-  let box = current && current.closest ? current.closest(".dialog") : null;
-  if (!box) box = document.querySelector(".overlay:not([hidden]) .dialog");
+  let box = current && current.closest ? current.closest(".dialog-body") : null;
+  if (!box) box = document.querySelector(".overlay:not([hidden]) .dialog-body");
   if (box) box.scrollTop += stick.y * 900 * dt;
+}
+
+// Фокус пропал (окно перерисовали, кнопка исчезла) — ставим его сами: на геймпаде рамку видно всегда
+function restoreFocus(dt) {
+  focusTimer -= dt;
+  if (focusTimer > 0 || !document.body.classList.contains("pad-nav") || !handlers.canFocus()) return;
+  focusTimer = 0.2;
+  const current = document.activeElement;
+  if (current && current !== document.body && current.getClientRects().length && !current.disabled) return;
+  const candidates = focusables();
+  if (candidates.length) focusOn(startFocus(candidates, 0));
+}
+
+// Back: коротко — звук, держать — выйти к выбору игр
+function readBack(gamepad, held, dt) {
+  const time = backHeld.get(gamepad.index);
+  if (held) {
+    if (time === undefined) backHeld.set(gamepad.index, 0);
+    else if (time < EXIT_HOLD && time + dt >= EXIT_HOLD) handlers.onExit();
+    backHeld.set(gamepad.index, (time || 0) + dt);
+  } else if (time !== undefined) {
+    backHeld.delete(gamepad.index);
+    if (time < 0.5) handlers.onToggleSound();
+  }
 }
 
 function menuDirection(gamepad) {
@@ -317,6 +354,8 @@ function poll(time) {
   const dt = lastTime ? Math.min(0.1, (time - lastTime) / 1000) : 0;
   lastTime = time;
   const pads = allPads();
+  // Подсказки «LB / RB» у вкладок и под окном меню — только пока геймпад подключён (menu.css)
+  if (document.body.classList.contains("pad-connected") !== pads.length > 0) document.body.classList.toggle("pad-connected", pads.length > 0);
   const main = pads.find((gamepad) => !padOwned(gamepad.index)) || null;
   if (!pads.length) {
     if (pad.connected) releasePad();
@@ -344,6 +383,7 @@ function poll(time) {
     previous[gamepad.index] = now;
     const sticks = (gamepad.axes || []).slice(0, 4).some((value) => Math.abs(value) > 0.4);
     if (now.some(Boolean) || sticks) lastInput.set(gamepad.index, performance.now());
+    if (sticks && inMenu) document.body.classList.add("pad-nav");
     if (now.some(Boolean)) {
       handlers.onFirstGesture();
       document.body.classList.add("pad-nav");
@@ -353,8 +393,11 @@ function poll(time) {
         handlers.onPadKind(kind);
       }
     }
-    if (justPressed(B.START)) handlers.onPause();
-    if (justPressed(B.BACK)) handlers.onToggleSound();
+    if (justPressed(B.START)) {
+      if (inMenu) handlers.onMenuStart();
+      else handlers.onPause();
+    }
+    readBack(gamepad, now[B.BACK], dt);
     if (inMenu) {
       const step = menuDirection(gamepad);
       if (step) menuPad = gamepad.index;
@@ -367,6 +410,10 @@ function poll(time) {
       if (justPressed(B.B)) handlers.onBack();
       if (justPressed(B.LB)) handlers.onShoulder(-1);
       if (justPressed(B.RB)) handlers.onShoulder(1);
+      if (justPressed(B.LT)) handlers.onSection(-1);
+      if (justPressed(B.RT)) handlers.onSection(1);
+      if (justPressed(B.X)) handlers.onMenuKey("X");
+      if (justPressed(B.Y)) handlers.onMenuKey("Y");
       scrollMenu(gamepad, dt);
       continue;
     }
@@ -385,6 +432,7 @@ function poll(time) {
   }
   if (inMenu) {
     releasePad();
+    restoreFocus(dt);
     for (const state of padStates.values()) releaseState(state);
     if (direction !== navHeld) {
       navHeld = direction;
