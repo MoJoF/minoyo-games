@@ -2472,6 +2472,24 @@ kbd {
   gap: 8px;
 }
 
+.perf-head b {
+  margin-right: auto;
+}
+
+/* Сводка: видна всегда, свёрнутая панель — только она и заголовок */
+.perf-panel .perf-summary {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.perf-panel.folded {
+  width: auto;
+}
+
+.perf-panel.folded > :not(.perf-head, .perf-summary) {
+  display: none;
+}
+
 .perf-panel canvas {
   display: block;
   width: 100%;

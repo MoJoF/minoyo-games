@@ -11,6 +11,7 @@
 // shadowBlur, мини-карту, землю — картинку всей карты, стены и укрытия, пунктирное кольцо замедления у задетых Шокером,
 // тряску экрана, танки с лучами и снарядами): пропали провалы с каким-то флажком — виноват этот слой. Время видеокарты из страницы не
 // измерить, поэтому так. Выключенное записывается в каждый провал (off).
+// Панель сворачивается кнопкой в заголовке (запоминается): остаётся сводка — FPS, танки, объекты уровня и всего.
 import { game } from "./state.js";
 import { TEXT } from "./texts.js";
 import { isSoundEnabled } from "./sound.js";
@@ -22,6 +23,15 @@ const MAX_SPIKES = 40;
 const OFF = ["night", "bulbs", "garlands", "effects", "shadows", "minimap", "ground", "walls", "rings", "shake", "units"];
 const off = new Set();
 const counts = {}; // за кадр: сколько источников света во тьме, огоньков (render.js, perfCount)
+// Всё, что посчитано в «всего объектов» (objectCounts), кроме танков и препятствий. Новый список предметов — дописать сюда.
+// Живое: появляется и исчезает в бою (game)
+const LIVE = ["bullets", "beams", "mines", "gadgets", "effects", "pickups", "flags", "points", "sideItems", "zones", "fires",
+  "debris", "trains", "wastesHits", "flares", "lasers", "teleports", "glitchTiles", "helpDrones", "derricks", "oreWrecks",
+  "avalanches", "deer", "villagers", "iceFx"];
+// Обстановка карты без столкновений (game.map); стены, укрытия и ворота уже есть среди препятствий
+const SCENERY = ["decor", "roads", "rivers", "streams", "cliffs", "bridges", "fords", "caves", "ice", "drifts", "beacons", "lamps",
+  "garlands", "ladles", "conveyors", "presses", "slides", "lifts", "ledges", "islands", "arches", "carts"];
+const FOLD_KEY = "capture.perfFolded";
 const PARTS = ["update", "misc", "ground", "walls", "units", "canopy", "effects", "night", "bulbs", "labels"];
 
 const frames = []; // { gap, js, parts }
@@ -33,9 +43,19 @@ let previous = 0;
 let panel = null;
 let graph = null;
 let text = null;
+let summary = null;
+let folded = loadFolded();
 let panelTimer = 0;
 let recentFrom = performance.now(); // с какого момента считать провалы «с этими флажками»
 const startedAt = performance.now();
+
+function loadFolded() {
+  try {
+    return localStorage.getItem(FOLD_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
 
 export function perfMark(part) {
   if (!perf.on) return;
@@ -144,7 +164,28 @@ function buildPanel() {
   });
   const head = document.createElement("div");
   head.className = "perf-head";
-  head.append(title, copy);
+  const fold = document.createElement("button");
+  fold.type = "button";
+  const showFold = () => {
+    panel.classList.toggle("folded", folded);
+    fold.textContent = folded ? TEXT.perf.unfold : TEXT.perf.fold;
+    fold.setAttribute("aria-expanded", String(!folded));
+  };
+  fold.addEventListener("click", () => {
+    folded = !folded;
+    try {
+      localStorage.setItem(FOLD_KEY, folded ? "on" : "off");
+    } catch {
+      // Без памяти браузера — до конца сеанса
+    }
+    showFold();
+    drawPanel();
+    fold.blur(); // иначе Пробел (модуль) сворачивал бы панель
+  });
+  showFold();
+  head.append(title, copy, fold);
+  summary = document.createElement("pre");
+  summary.className = "perf-summary";
   // Флажки «выключить слой»
   const toggles = document.createElement("div");
   toggles.className = "perf-off";
@@ -163,7 +204,7 @@ function buildPanel() {
     label.append(box, " " + TEXT.perf.off[layer]);
     toggles.append(label);
   }
-  panel.append(head, graph, toggles, text);
+  panel.append(head, summary, graph, toggles, text);
   wrap.append(panel);
   window.perfReport = perfReport; // из консоли: copy(JSON.stringify(perfReport()))
   if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) {
@@ -211,7 +252,19 @@ function pairsOf(list) {
 
 // Сколько чего в бою сейчас (и сколько на экране — счётчики из render.js)
 function objectCounts() {
+  const map = game.map || {};
+  const sum = (from, keys) => keys.reduce((total, key) => total + (Array.isArray(from[key]) ? from[key].length : 0), 0);
+  const alive = game.actors.filter((actor) => actor.alive);
+  // Препятствие с owner — тело турели или постройки: она уже посчитана среди actors
+  const solid = game.obstacles.filter((obstacle) => !obstacle.owner).length + (map.under ? sum(map.under, ["obstacles"]) : 0);
+  const scenery = sum(map, SCENERY);
+  const live = sum(game, LIVE);
   return {
+    total: alive.length + solid + scenery + live, // вообще всё
+    level: solid + scenery, // сам уровень: препятствия и обстановка
+    tanks: alive.filter((actor) => actor.kind === "tank").length, // живые танки
+    others: alive.filter((actor) => actor.kind !== "tank").length, // живые турели, постройки, дроны
+    scenery, live,
     actors: game.actors.length, actorsShown: counts.actorsShown || 0,
     bullets: game.bullets.length, beams: (game.beams || []).length, effects: game.effects.length,
     obstacles: game.obstacles.length, obstaclesShown: counts.obstaclesShown || 0,
@@ -221,6 +274,11 @@ function objectCounts() {
 }
 
 function drawPanel() {
+  const gaps = frames.map((frame) => frame.gap);
+  const fps = gaps.length ? 1000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
+  const objects = objectCounts();
+  summary.textContent = TEXT.perf.summary(Math.round(fps), objects);
+  if (folded) return; // свёрнута — график и подробности не нужны
   const g = graph.getContext("2d");
   g.clearRect(0, 0, graph.width, graph.height);
   // Линии 16.7 и 33.3 мс (60 и 30 кадров в секунду)
@@ -235,15 +293,13 @@ function drawPanel() {
     g.fillStyle = "rgba(105,197,255,.9)";
     g.fillRect(x, y(frame.js), 1, graph.height - y(frame.js));
   });
-  const gaps = frames.map((frame) => frame.gap);
-  const fps = gaps.length ? 1000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
   const js = frames.map((frame) => frame.js);
   const lines = [
-    TEXT.perf.fps(Math.round(fps), round(median(gaps)), round(Math.max(0, ...gaps))),
+    TEXT.perf.fps(round(median(gaps)), round(Math.max(0, ...gaps))),
     TEXT.perf.js(round(median(js)), round(Math.max(0, ...js))),
     // Части кадра — по две в строке, чтобы панель влезала на невысокое поле
     ...pairsOf(Object.entries(averages()).map(([part, ms]) => (TEXT.perf.parts[part] + " " + ms).padEnd(25))).map((pair) => " " + pair.join("").trimEnd()),
-    TEXT.perf.objects(objectCounts()),
+    TEXT.perf.objects(objects),
     TEXT.perf.spikes(spikes.length, spikePeriod()),
     TEXT.perf.recent(spikes.filter((spike) => spike.ts >= recentFrom).length, Math.round((performance.now() - recentFrom) / 1000)),
     ...spikes.slice(-3).reverse().map((spike) => TEXT.perf.spike(spike.at, spike.gap, spike.js, spike.outside,

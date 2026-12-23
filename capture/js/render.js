@@ -35,7 +35,7 @@ import {
 } from "./render-boss-winter.js";
 import { toonFlame } from "./toon.js";
 import {
-  EFFECTS_LIFT, HULL, LIFT, PLATE, TRACKS, TURRET, drawVolumeShadows, drawVolumeWorld, drum, fireLift, rect, rise, sides, volumeOn
+  EFFECTS_LIFT, HULL, LIFT, PLATE, TRACKS, drawVolumeShadows, drawVolumeWorld, fireLift, paintHull, paintTurret, rise, sides, volumeOn
 } from "./render-volume.js";
 import { vsync } from "./vsync.js";
 import { SIREN_CYCLE } from "./sound.js";
@@ -4248,6 +4248,21 @@ function drawTankTracks(phase) {
   }
 }
 
+// Навесное на корпусе: вилы тарана, мигалка ремонтника
+function drawTankBadge(actor) {
+  if (actor.badge === "ram") {
+    // Таран: вилы погрузчика впереди и жёлто-чёрная полоса
+    toonRect(18, -13, 17, 5, 1.5, "#8a93a0", 2.5);
+    toonRect(18, 8, 17, 5, 1.5, "#8a93a0", 2.5);
+    toonRect(15, -15, 5, 30, 2, "#ffd36b", 2.5);
+    for (const y of [-11, -3, 5]) toonRect(15.5, y, 4, 4, 0, "#2a2f3c", 0);
+  } else if (actor.badge === "repair") {
+    // Ремонтник: оранжевая мигалка сзади
+    const blink = Math.floor(game.elapsed * 4) % 2 === 0;
+    toonCircle(-14, 0, 5, blink ? "#ffb347" : "#8a5a1e", 2);
+  }
+}
+
 function drawTankBarrel(actor, bodyColor) {
   const recoil = actor.recoil * 4;
   if (actor.weaponId === "tweens") {
@@ -4786,7 +4801,8 @@ function drawActorBody(actor) {
 
   ctx.save();
   ctx.rotate(actor.hullAngle);
-  if (actor.kind === "turret") {
+  if (solid && actor.kind === "tank") paintHull(ctx, actor, bodyColor, flashing); // js/render-volume.js
+  else if (actor.kind === "turret") {
     // Турель: бетонная восьмиугольная плита вместо гусениц.
     if (solid) {
       const plate = Array.from({ length: 8 }, (_, index) => {
@@ -4812,64 +4828,56 @@ function drawActorBody(actor) {
     ctx.stroke();
     toonCircle(0, 0, 18, bodyColor);
   } else {
-    if (solid) {
-      for (const top of [-23, 12]) sides(ctx, rect(-24, top, 48, 11), actor.hullAngle, TRACKS, "#3a4154", true);
-      rise(ctx, actor.hullAngle, TRACKS);
-    }
     drawTankTracks(actor.trackPhase);
-    if (solid) {
-      sides(ctx, rect(-24, -13, 48, 26), actor.hullAngle, HULL, bodyColor);
-      rise(ctx, actor.hullAngle, HULL);
-    }
-    const longer = solid ? 5 : 0; // в виде с объёмом корпус — во всю длину гусениц (48)
-    toonRect(-19 - longer, -14, 38 + longer * 2, 28, 7, bodyColor);
+    toonRect(-19, -14, 38, 28, 7, bodyColor);
     if (actor.hullId === "ultralight" && !flashing) {
       // Сверхлёгкий: гоночная полоса вдоль корпуса и антикрыло сзади
-      toonRect(-17 - longer, -3, 34 + longer * 2, 6, 2, "#fff3c4", 0);
-      toonRect(-26 - longer, -16, 6, 32, 2.5, palette.dark, 2.5);
+      toonRect(-17, -3, 34, 6, 2, "#fff3c4", 0);
+      toonRect(-26, -16, 6, 32, 2.5, palette.dark, 2.5);
     }
     if (!flashing) {
-      toonRect(-15 - longer, -11, 30 + longer * 2, 6, 3, palette.light, 0);
-      toonRect(-15 - longer, 6, 30 + longer * 2, 4, 2, palette.dark, 0);
-      toonRect(14 + longer, -10, 3.5, 5, 1.5, "#fff3c4", 0);
-      toonRect(14 + longer, 5, 3.5, 5, 1.5, "#fff3c4", 0);
+      toonRect(-15, -11, 30, 6, 3, palette.light, 0);
+      toonRect(-15, 6, 30, 4, 2, palette.dark, 0);
+      toonRect(14, -10, 3.5, 5, 1.5, "#fff3c4", 0);
+      toonRect(14, 5, 3.5, 5, 1.5, "#fff3c4", 0);
     }
     if (actor.kind === "boss" && !flashing) {
       // Броневые листы с заклёпками.
       toonRect(-17, -15, 12, 30, 3, palette.dark, 2.5);
       for (const y of [-9, 0, 9]) toonCircle(-11, y, 1.8, "#e8e2ff", 0);
     }
-    if (actor.badge === "ram") {
-      // Таран: вилы погрузчика впереди и жёлто-чёрная полоса
-      toonRect(18 + longer, -13, 17, 5, 1.5, "#8a93a0", 2.5);
-      toonRect(18 + longer, 8, 17, 5, 1.5, "#8a93a0", 2.5);
-      toonRect(15 + longer, -15, 5, 30, 2, "#ffd36b", 2.5);
-      for (const y of [-11, -3, 5]) toonRect(15.5 + longer, y, 4, 4, 0, "#2a2f3c", 0);
-    } else if (actor.badge === "repair") {
-      // Ремонтник: оранжевая мигалка сзади
-      const blink = Math.floor(game.elapsed * 4) % 2 === 0;
-      toonCircle(-14 - longer, 0, 5, blink ? "#ffb347" : "#8a5a1e", 2);
-    }
+    drawTankBadge(actor);
   }
   ctx.restore();
 
-  if (solid) drum(ctx, 0, -deck, 12.5, TURRET, bodyColor);
-  ctx.save();
-  if (solid) ctx.translate(0, -deck - 2);
-  ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
-  if (actor.kind === "boss") {
-    const recoil = actor.recoil * 4;
-    for (const y of [-11, -2.5, 6]) toonRect(3 - recoil, y, 33, 6, 2.5, bodyColor);
-    toonRect(30 - recoil, -13, 9, 25, 3, TOON_OUTLINE, 0);
+  if (solid) {
+    if (actor.badge && actor.kind === "tank") {
+      ctx.save();
+      ctx.translate(0, -TRACKS);
+      ctx.rotate(actor.hullAngle);
+      ctx.translate(actor.badge === "ram" ? 5 : -5, 0);
+      drawTankBadge(actor);
+      ctx.restore();
+    }
+    ctx.translate(0, -deck);
+    paintTurret(ctx, actor, bodyColor, flashing, () => drawTankBarrel(actor, bodyColor));
+    ctx.translate(0, deck);
   } else {
-    drawTankBarrel(actor, bodyColor);
-  }
-  ctx.restore();
-  if (solid) ctx.translate(0, -deck - TURRET);
-  toonCircle(0, 0, 12.5, bodyColor);
-  if (!flashing) {
-    toonCircle(-3.5, -4, 5, palette.light, 0);
-    toonCircle(0, 0, 3.4, palette.dark, 0);
+    ctx.save();
+    ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
+    if (actor.kind === "boss") {
+      const recoil = actor.recoil * 4;
+      for (const y of [-11, -2.5, 6]) toonRect(3 - recoil, y, 33, 6, 2.5, bodyColor);
+      toonRect(30 - recoil, -13, 9, 25, 3, TOON_OUTLINE, 0);
+    } else {
+      drawTankBarrel(actor, bodyColor);
+    }
+    ctx.restore();
+    toonCircle(0, 0, 12.5, bodyColor);
+    if (!flashing) {
+      toonCircle(-3.5, -4, 5, palette.light, 0);
+      toonCircle(0, 0, 3.4, palette.dark, 0);
+    }
   }
   ctx.restore();
 

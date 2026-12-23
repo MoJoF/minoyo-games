@@ -19,11 +19,11 @@ const BARRICADE = 26;
 const EAVES = 30; // стены дома до крыши
 const RIDGE = 20; // конёк над стенами
 const CROWN = 27; // середина кроны над землёй
-export const TRACKS = 7; // гусеницы
+export const TRACKS = 8; // гусеницы
 export const HULL = 6; // корпус над гусеницами
 export const PLATE = 11; // плита турели
-export const TURRET = 7; // башня над корпусом
-export const LIFT = 15; // высота ствола: на ней летят снаряды и целится мышь
+const TURRET = 7; // башня над корпусом
+export const LIFT = 16; // высота ствола: на ней летят снаряды и целится мышь
 export const EFFECTS_LIFT = 12;
 
 const LIGHT = [0.5, 0.24]; // куда и насколько на единицу высоты ложится тень
@@ -85,32 +85,154 @@ export function rise(g, angle, height) {
   g.translate(...up(angle, height));
 }
 
-// Боковые грани тела с основанием points (по часовой стрелке): видны только обращённые к низу экрана
-export function sides(g, points, angle, height, color, wheels = false) {
+// Боковые грани тела: основание base, верх top (тех же вершин, по часовой стрелке) поднят на height. Верх меньше
+// основания — грани наклонные, тогда видно и дальние. Свет слева сверху: чем больше грань смотрит вверх, тем светлее
+function loft(g, base, top, angle, height, color, width = 2.5) {
   const [ux, uy] = up(angle, height);
   const sin = Math.sin(angle);
   const cos = Math.cos(angle);
-  for (let index = 0; index < points.length; index += 1) {
-    const [ax, ay] = points[index];
-    const [bx, by] = points[(index + 1) % points.length];
+  const faces = [];
+  for (let index = 0; index < base.length; index += 1) {
+    const [ax, ay] = base[index];
+    const [bx, by] = base[(index + 1) % base.length];
+    const [cx, cy] = [top[(index + 1) % base.length][0] + ux, top[(index + 1) % base.length][1] + uy];
+    const [dx, dy] = [top[index][0] + ux, top[index][1] + uy];
+    // Площадь на экране: не больше нуля — грань повёрнута от нас
+    const area = (cx - ax) * (dy - by) - (cy - ay) * (dx - bx);
+    if (area <= 2) continue;
     const length = Math.hypot(bx - ax, by - ay);
     const nx = (by - ay) / length;
     const ny = -(bx - ax) / length;
-    const facing = sin * nx + cos * ny;
-    if (facing <= 0.02) continue;
-    // Свет слева сверху: правые грани темнее левых
-    poly(g, [[ax, ay], [bx, by], [bx + ux, by + uy], [ax + ux, ay + uy]], shade(color, 0.62 - 0.16 * (cos * nx - sin * ny)), 2.5);
-    if (!wheels || length < 30 || facing < 0.45) continue;
-    g.fillStyle = "#69738c";
+    const side = cos * nx - sin * ny;
+    const toward = sin * nx + cos * ny;
+    const slope = Math.min(1, Math.hypot((top[index][0] - ax + top[(index + 1) % base.length][0] - bx) / 2, (top[index][1] - ay + top[(index + 1) % base.length][1] - by) / 2) / height);
+    faces.push({ toward, points: [[ax, ay], [bx, by], [cx, cy], [dx, dy]], light: 0.66 + 0.22 * slope - 0.14 * side - 0.08 * toward });
+  }
+  faces.sort((a, b) => a.toward - b.toward);
+  for (const face of faces) poly(g, face.points, shade(color, face.light), width);
+}
+export const sides = (g, points, angle, height, color) => loft(g, points, points, angle, height, color);
+const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+// --- Танк ---
+// Снизу вверх: гусеницы с катками, крылья над ними, корпус с наклонным лбом и мотором сзади, гранёная башня.
+const TRACK = 11; // ширина гусеницы
+function paintTrack(g, actor, y) {
+  const angle = actor.hullAngle;
+  const outer = y < 0 ? y : y + TRACK; // наружный край — там видны катки
+  const plan = [[-21, y], [21, y], [24, y + 3], [24, y + TRACK - 3], [21, y + TRACK], [-21, y + TRACK], [-24, y + TRACK - 3], [-24, y + 3]];
+  sides(g, plan, angle, TRACKS, "#454d62");
+  const facing = Math.cos(angle) * (y < 0 ? -1 : 1);
+  if (facing > 0.4) {
+    const [ux, uy] = up(angle, TRACKS * 0.42);
     for (let wheel = 0; wheel < 5; wheel += 1) {
-      const t = (wheel + 0.5) / 5;
       g.beginPath();
-      g.arc(ax + (bx - ax) * t + ux * 0.42, ay + (by - ay) * t + uy * 0.42, 2.3, 0, Math.PI * 2);
+      g.arc(-17 + wheel * 8.5 + ux, outer + uy, 2.6, 0, Math.PI * 2);
+      g.fillStyle = "#8e98b0";
       g.fill();
     }
   }
+  g.save();
+  rise(g, angle, TRACKS);
+  poly(g, plan, "#2e3342", 2.5);
+  // Траки: бегут по ходу
+  const treads = [];
+  const phase = (((actor.trackPhase || 0) % 6) + 6) % 6;
+  for (let x = -24 + phase; x < 23; x += 6) treads.push([x, y + 2.5, x, y + TRACK - 2.5]);
+  lines(g, "#59627a", 2, treads);
+  g.restore();
 }
-export const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+// Холст повёрнут по корпусу, начало — середина танка на земле
+export function paintHull(g, actor, color, flashing) {
+  const angle = actor.hullAngle;
+  const { light, dark } = actor.palette;
+  const heavy = actor.hullId === "heavy";
+  const racer = actor.hullId === "ultralight";
+  // Дальняя гусеница раньше ближней
+  const near = Math.cos(angle) >= 0 ? 12 : -23;
+  for (const y of [near === 12 ? -23 : 12, near]) paintTrack(g, actor, y);
+  g.save();
+  rise(g, angle, TRACKS);
+  // Крылья: у тяжёлого длинные с болтами, у гонщика их нет
+  const reach = heavy ? 21 : 15;
+  if (!racer) {
+    for (const y of [-22, 13]) {
+      box(g, -reach, y, reach * 2, 9, 2.5, flashing ? color : dark, 2);
+      if (heavy && !flashing) {
+        g.fillStyle = light;
+        for (const x of [-16, -5.5, 5.5, 16]) g.fillRect(x - 1, y + 3.5, 2, 2);
+      }
+    }
+  }
+  // Корпус длиной с гусеницы: лоб пологий, корма и борта круче
+  const base = [[-24, -13], [20, -13], [24, -9], [24, 9], [20, 13], [-24, 13]];
+  const deck = [[-21, -10.5], [9, -10.5], [12, -8], [12, 8], [9, 10.5], [-21, 10.5]];
+  loft(g, base, deck, angle, HULL, color);
+  rise(g, angle, HULL);
+  poly(g, deck, color, 2.5);
+  if (!flashing) {
+    // Светлая кромка, решётка мотора сзади
+    lines(g, light, 2, [[-19, -8.5, 8, -8.5]]);
+    box(g, -19.5, -6.5, 7, 13, 1.5, dark, 1.5);
+    lines(g, "rgba(10,14,22,.55)", 1.5, [[-17.5, -5, -17.5, 5], [-14.5, -5, -14.5, 5]]);
+    if (racer) {
+      lines(g, "#fff3c4", 5, [[-11, 0, 11, 0]]);
+      box(g, -27, -14, 5, 28, 2, dark, 2);
+    }
+    // Фары — на лбу, посередине склона
+    g.translate(...up(angle, -HULL * 0.5));
+    for (const y of [-8, 8]) {
+      g.beginPath();
+      g.arc(17.5, y, 2.6, 0, Math.PI * 2);
+      g.fillStyle = "#fff3c4";
+      g.fill();
+      outline(g, 1.5);
+    }
+  }
+  g.restore();
+}
+
+const HEAD = [[-14, -8], [-8.5, -12.5], [5.5, -12], [14, -6.5], [14, 6.5], [5.5, 12], [-8.5, 12.5], [-14, 8]];
+const HEAD_TOP = HEAD.map(([x, y]) => [x * 0.78 - 1, y * 0.78]);
+// Башня: начало — её середина на крыше корпуса, холст не повёрнут. barrel рисует ствол (render.js, drawTankBarrel)
+export function paintTurret(g, actor, color, flashing, barrel) {
+  const angle = Math.atan2(actor.aimY, actor.aimX);
+  const { light, dark } = actor.palette;
+  const gun = () => {
+    g.save();
+    g.translate(0, -2);
+    g.rotate(angle);
+    barrel();
+    g.restore();
+  };
+  // Тень башни на крыше
+  g.fillStyle = "rgba(0,0,0,.25)";
+  g.beginPath();
+  g.ellipse(3, 2, 13, 11, angle, 0, Math.PI * 2);
+  g.fill();
+  const away = actor.aimY < 0; // ствол смотрит от нас — башня его загораживает
+  if (away) gun();
+  g.save();
+  g.rotate(angle);
+  loft(g, HEAD, HEAD_TOP, angle, TURRET, color);
+  g.restore();
+  if (!away) gun();
+  g.save();
+  g.rotate(angle);
+  rise(g, angle, TURRET);
+  poly(g, HEAD_TOP, flashing ? color : shade(color, 1.1), 2.5);
+  if (!flashing) {
+    // Люк и блик на крыше
+    g.beginPath();
+    g.arc(-4, 0, 5.2, 0, Math.PI * 2);
+    g.fillStyle = light;
+    g.fill();
+    outline(g, 1.8);
+    lines(g, dark, 1.8, [[-6.2, 0, -1.8, 0]]);
+  }
+  g.restore();
+}
 
 // Стоячий цилиндр: бок от (x, y) на высоту height; крышку рисует вызвавший
 export function drum(g, x, y, r, height, color, width = 3) {
