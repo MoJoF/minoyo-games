@@ -310,6 +310,7 @@ export function lairGoal(spec, mission, api) {
     shakeScreen(15, boss);
     playSound("archFall", boss);
     go("stunned", STUN + (weak() ? 1.4 : 0));
+    patchUp(1.5);
     if (!state.rockSaid) {
       state.rockSaid = true;
       api.say({ ...lines.cracked, urgent: true });

@@ -161,6 +161,7 @@ export function shaftGoal(spec, mission, api) {
 export const BEAM = { half: 62, length: 1900 };
 const GUN = { aim: 2.5, lock: 0.75, fire: 0.75, sweep: 2.1, open: 4.4, guns: 2.6, arc: 0.62 };
 const CLOSED = 0.25; // пока казённик закрыт — столько урона проходит
+const OPENINGS = 3;  // за одно открытие снимается не больше 1/OPENINGS её прочности в этой сцене
 
 export function setupMainGun(gun, spec) {
   Object.assign(gun, { kind: "mainGun", immovable: true, noRegen: true, baseSpeed: 0, scale: gun.radius / 20, invulnerable: 0 });
@@ -223,6 +224,9 @@ export function roofGoal(spec, mission, api) {
   const angry = () => gun.health <= gun.maxHealth * spec.health * 0.6;
   const last = () => gun.health <= gun.maxHealth * spec.health * 0.4; // луч метёт по дуге
   const quick = () => (angry() ? 0.86 : 1);
+  let opened = 0;
+  const floorAfter = (count) => gun.maxHealth * spec.health * Math.max(0, 1 - count / OPENINGS);
+  gun.minHealth = floorAfter(1);
 
   function raise(group) {
     game.bossFx = { ...game.bossFx, up: group };
@@ -324,9 +328,10 @@ export function roofGoal(spec, mission, api) {
       if (state.mode === "sweep") state.angle += state.sweep * GUN.arc * 2 / GUN.sweep * dt;
       gun.recoil = Math.max(gun.recoil || 0, 0.6);
       point();
-      burn(state.mode === "sweep" ? 2 : 3);
+      burn(state.mode === "sweep" ? 1.5 : 2.5);
       if (state.timer <= 0) {
         go("open", GUN.open);
+        opened += 1;
         state.shotTimer = 1.9;
         state.shots = angry() ? 2 : 0;
         playSound("steamHiss", gun);
@@ -345,7 +350,11 @@ export function roofGoal(spec, mission, api) {
         for (let index = 0; index < 5; index += 1) spawnBullet(gun, base - 0.35 + index * 0.175, { speed: 400, damage: 1, range: 1100, radius: 8, coverDamage: 0, knockback: 8 });
         playSound("smokeShot", gun);
       }
+      // Набрала своё за это открытие — захлопывается раньше
+      if (gun.minHealth && gun.health <= gun.minHealth + 0.01) state.timer = Math.min(state.timer, 0.4);
       if (state.timer <= 0) {
+        gun.minHealth = floorAfter(opened + 1);
+        patchUp(1.5);
         go("guns", GUN.guns * quick());
         raise(-1);
         state.shots = state.cycle % 2 ? 3 : 2;

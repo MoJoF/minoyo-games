@@ -26,7 +26,7 @@
 import { DIALOGS } from "./dialogs.js";
 import { TEXT } from "./texts.js";
 import { buildUnder } from "./under.js";
-import { desertScenes, forestScenes } from "./boss-scenes.js";
+import { desertScenes, forestScenes, winterScenes } from "./boss-scenes.js";
 
 export const CAST = {
   iskra: TEXT.cast.iskra, // героиня — водитель последнего исправного танка (это игрок); говорит в сценах (js/dialogs.js)
@@ -6192,6 +6192,7 @@ for (const world of WORLDS) {
   const tools = { forestMap, desertMap, winterMap, factoryMap, themes: { forest: FOREST_THEME, desert: DESERT_THEME, winter: WINTER_THEME, factory: FACTORY_THEME }, e, more, p, CAST };
   forestScenes(dreadnought, tools);
   desertScenes(anvil, tools);
+  winterScenes(blizzard, tools);
 }
 
 // Туннель под заводом (финал «Завода», сцена 2): узкий проход сверху вниз между полосами лавы, ряды стен

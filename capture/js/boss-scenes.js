@@ -133,8 +133,8 @@ export function forestScenes(mission, { forestMap, themes, e, more, p, CAST }) {
         type: "lair", health: 0.55, chip: text("lair.chip"),
         lines: { cracked: { from: CAST.gaika, text: text("lair.cracked") }, bare: { from: CAST.bor, text: text("lair.bare") } },
         minions: [
-          { at: 0.42, text: text("lair.minions"), enemies: [e("scout", 700, 900, "hunt"), e("scout", 1600, 900, "hunt")] },
-          { at: 0.22, text: text("lair.minions"), enemies: [e("torcher", 700, 900, "hunt"), e("scout", 1600, 900, "hunt"), more("trooper", 1150, 560, "hunt")] }
+          { at: 0.42, text: text("lair.minions"), enemies: [e("scout", 700, 900, "hunt"), more("scout", 1600, 900, "hunt")] },
+          { at: 0.22, text: text("lair.minions"), enemies: [e("torcher", 700, 900, "hunt"), more("scout", 1600, 900, "hunt"), more("trooper", 1150, 560, "hunt")] }
         ],
         finale: { from: CAST.bor, text: text("lair.dying"), wreck: "forest", victory: text("lair.victory") }
       }
@@ -242,10 +242,90 @@ export function desertScenes(mission, { themes, e, more, p, CAST }) {
           aim: { from: CAST.bor, text: text("roof.aim") }, open: { from: CAST.gaika, text: text("roof.open") }, sweep: { from: CAST.soyka, text: text("roof.sweep") }
         },
         minions: [
-          { at: 0.4, text: text("roof.minions"), enemies: [e("scout", 260, 1040, "hunt"), e("scout", 1540, 1040, "hunt")] },
-          { at: 0.2, text: text("roof.minions"), enemies: [e("trooper", 260, 1040, "hunt"), e("scout", 1540, 1040, "hunt"), more("torcher", 1540, 600, "hunt")] }
+          { at: 0.4, text: text("roof.minions"), enemies: [e("scout", 260, 1040, "hunt"), more("scout", 1540, 1040, "hunt")] },
+          { at: 0.2, text: text("roof.minions"), enemies: [e("trooper", 260, 1040, "hunt"), more("scout", 1540, 1040, "hunt"), more("torcher", 1540, 600, "hunt")] }
         ],
         finale: { from: CAST.soyka, text: text("roof.dying"), wreck: "desert", victory: mission.objective.victory }
+      }
+    }
+  ];
+}
+
+export function winterScenes(mission, { winterMap, themes, e, more, p, CAST }) {
+  const text = (key) => TEXT["winter-6"][key];
+  const talk = (index, music) => ({ lines: text("talk[" + index + "]"), music });
+
+  // --- Сцена 2: ущелье. Весь экран — поле боя, кадр почти не едет: навстречу едут шпили и враги ---
+  const gorge = {
+    id: "winter-6-gorge", label: text("gorge.label"), width: 1500, height: 850, viewHeight: 1170, theme: themes.winter, air: true, noMinimap: true, guardian: null, bases: [], freeSpawns: [],
+    walls: [{ kind: "gorgeRim", x: -200, y: 0, w: 1900, h: 44 }, { kind: "gorgeRim", x: -200, y: 806, w: 1900, h: 44 }],
+    covers: [], points: [], roads: [], rivers: [], bridges: [], decor: [], pickups: [p(230, 200), p(230, 650), p(620, 425)]
+  };
+
+  // --- Сцена 3: ночное озеро с прожекторами ---
+  const lampPosts = [p(420, 380), p(1580, 380), p(420, 1020), p(1580, 1020)];
+  const lake = {
+    ...winterMap({
+      id: "winter-6-lake", label: text("lake.label"), width: 2000, height: 1400, seed: 271, density: 0.5,
+      clear: [{ x: 700, y: 700, r: 600 }, { x: 1300, y: 700, r: 600 }],
+      ice: [{ x: 1000, y: 700, rx: 480, ry: 330 }],
+      drifts: [{ x: 180, y: 700, rx: 120, ry: 170 }, { x: 1820, y: 700, rx: 120, ry: 170 }],
+      rocks: [{ x: 960, y: 250, w: 90, h: 70 }, { x: 960, y: 1090, w: 90, h: 70 }],
+      covers: [{ x: 640, y: 560, w: 60, h: 24 }, { x: 1300, y: 560, w: 60, h: 24 }, { x: 640, y: 820, w: 60, h: 24 }, { x: 1300, y: 820, w: 60, h: 24 }],
+      walls: lampPosts.map((spot, lamp) => ({ kind: "lampPost", lamp, x: spot.x - 15, y: spot.y - 15, w: 30, h: 30 })),
+      pickups: [p(1000, 160), p(1000, 1260), p(200, 700), p(1800, 700)]
+    }, { night: true }),
+    viewHeight: 900, lampPosts
+  };
+
+  const ice = (at, y, gap) => ({ at, y, gap });
+  mission.star3 = { type: "time", value: 480 };
+  mission.fullFight = { star3: { type: "time", value: 600 } };
+  mission.scenes = [
+    {
+      map: mission.map, start: mission.start, respawn: mission.respawn, allies: mission.allies, messages: mission.messages, waves: mission.waves,
+      side: mission.side, relic: mission.relic, fadeOut: "white", talk: talk(0, "winter"),
+      objective: { type: "bossRetreat", victory: mission.objective.victory, leave: { at: 0.6, how: "fly", from: CAST.gaika, text: text("leave") } }
+    },
+    {
+      map: gorge, start: p(260, 425), respawn: [p(230, 425)], allies: [], bossMusic: true, noMinimap: true, fadeOut: "black", talk: talk(1, "winter"), bringAllies: true,
+      messages: [
+        { at: 0.8, text: text("gorge.goal") },
+        { at: 4, from: CAST.gaika, text: text("gorge.spires") }
+      ],
+      objective: {
+        type: "gorge", health: 0.6, until: 0.33, bossAt: [31, 40], chip: text("gorge.chip"), tiredChip: text("gorge.tired"),
+        ice: [ice(4.5, 425, 330), ice(9, 270, 300), ice(12, 580, 300), ice(17.5, 330, 280), ice(20, 520, 280), ice(22.5, 330, 280), ice(28, 425, 300)],
+        lines: {
+          arrive: { from: CAST.bor, text: text("gorge.arrive") }, dash: { from: CAST.bor, text: text("gorge.dash") }, tired: { from: CAST.gaika, text: text("gorge.tiredSay") },
+          ice: { from: CAST.gaika, text: text("gorge.ice") }, fall: { from: CAST.buryi, text: text("gorge.fall") }
+        }
+      },
+      waves: [
+        { at: 2, enemies: [e("drone", 1460, 250), e("drone", 1460, 600)] },
+        { at: 7, enemies: [e("scout", 1430, 425, "hunt"), more("drone", 1460, 200)] },
+        { at: 14, enemies: [e("drone", 1460, 180), e("drone", 1460, 425), e("drone", 1460, 670)] },
+        { at: 19, enemies: [e("trooper", 1430, 260, "hunt"), more("scout", 1430, 620, "hunt")] },
+        { at: 25, enemies: [e("drone", 1460, 300), e("drone", 1460, 550), more("trooper", 1430, 425, "hunt")] }
+      ]
+    },
+    {
+      map: lake, start: p(1000, 1190), respawn: [p(1000, 1190)], allies: [], bossMusic: true, bringAllies: true,
+      messages: [
+        { at: 0.6, text: text("lake.goal") },
+        { at: 3, from: CAST.gaika, text: text("lake.hint") }
+      ],
+      waves: [],
+      objective: {
+        type: "lamps", health: 0.33, chip: text("lake.chip"),
+        lines: {
+          lit: { from: CAST.gaika, text: text("lake.lit") }, caught: { from: CAST.buryi, text: text("lake.caught") }, again: { from: CAST.gaika, text: text("lake.again") }
+        },
+        minions: [
+          { at: 0.23, text: text("lake.minions"), enemies: [e("scout", 90, 700, "hunt"), e("scout", 1910, 700, "hunt")] },
+          { at: 0.12, text: text("lake.minions"), enemies: [e("trooper", 90, 700, "hunt"), e("scout", 1910, 700, "hunt"), more("trooper", 1000, 90, "hunt")] }
+        ],
+        finale: { from: CAST.buryi, text: text("lake.dying"), wreck: "winter", victory: mission.objective.victory }
       }
     }
   ];

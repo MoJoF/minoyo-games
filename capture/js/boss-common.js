@@ -110,7 +110,7 @@ export function checkpointWatch(mission, points, passed) {
 const FINALE_TIME = 3.8;
 const FINALE_BLAST = 3.2;
 export function finale(spec, api) {
-  const state = { boss: null, at: 0, boom: 0, said: false, blown: false, done: false };
+  const state = { boss: null, at: 0, boom: 0, guard: 0, said: false, blown: false, done: false };
   return {
     running: () => Boolean(state.boss),
     // Последнее попадание: босс не исчезает, начинается сцена гибели (зовётся из onLethal цели)
@@ -141,7 +141,8 @@ export function finale(spec, api) {
       if (time > 0.4) {
         // Охрана без командира глохнет и взрывается вместе с ним
         const guard = game.actors.find((actor) => actor.team === 1 && actor.alive && actor !== boss && !actor.structure);
-        if (guard && Math.random() < 0.12) {
+        if (guard && mission.time >= state.guard) {
+          state.guard = mission.time + 0.05 + Math.random() * 0.2;
           guard.alive = false;
           explosion(guard.x, guard.y, guard.palette.color, 0.8);
         }
@@ -260,7 +261,7 @@ export function bossRetreat(spec, mission, api) {
         }
         game.cameraFocus = { x: boss.x, y: boss.y, r: 300, solo: true };
         if (length <= 10 || time > 4) finish();
-      } else if (leave.how === "fly" && time > 2.6) finish();
+      } else if (leave.how === "fly" && time > 3.1) finish();
     },
     chips() {
       const boss = game.boss;

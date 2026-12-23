@@ -42,6 +42,7 @@ import { attachHook, reachableHook, resetHooks } from "./hooks.js";
 import { bossRetreat } from "./boss-common.js";
 import { lairGoal, rideGoal, setupRollLog } from "./boss-forest.js";
 import { roofGoal, setupMainGun, shaftGoal } from "./boss-desert.js";
+import { gorgeGoal, lampGoal } from "./boss-winter.js";
 import { grantStrike, resetStrike, strikeLeft, updateStrike } from "./support.js";
 
 const PROGRESS_KEY = "capture.campaign";
@@ -3367,6 +3368,9 @@ const OBJECTIVES = {
   // «Наковальня»: шахта молота (вид сбоку) и главный калибр на крыше (js/boss-desert.js)
   shaft: (spec, mission) => shaftGoal(spec, mission, BOSS_API),
   roof: (spec, mission) => roofGoal(spec, mission, BOSS_API),
+  // «Метель»: погоня по ущелью и охота с прожекторами (js/boss-winter.js)
+  gorge: (spec, mission) => gorgeGoal(spec, mission, BOSS_API),
+  lamps: (spec, mission) => lampGoal(spec, mission, BOSS_API),
   boss(spec, mission) {
     const tunnels = tunnelsOf(spec, mission);
     return {
