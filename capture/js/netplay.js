@@ -4,12 +4,13 @@
 //   (состав, флаги, точки, бонусы, счёт, строка миссии) и события (эффекты, звуки, сообщения).
 // Гость: строит ту же карту у себя, но ничего не считает. Чужие танки плавно ведёт между снимками,
 //   свой танк двигает сразу по своему пульту (предсказание) и понемногу подтягивает к позиции у хоста.
+import { onBridge, settleTier, underDeck } from "./heights.js";
 import { inLayer, layerOf } from "./layers.js";
 import { HULLS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
 import { applyLoadout, createActor } from "./match.js";
-import { MODULE_REWARDS, enterSceneGuest, moduleLocked, placeResult, saveStars } from "./campaign.js";
+import { MODULE_REWARDS, enterSceneGuest, isFullOpen, moduleLocked, placeResult, saveFullFight, saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
 import { WEAPONS, weaponOf } from "./weapons.js";
 import { applyHelpDroneList, helpDroneList, moveHelpDrones } from "./helpdrones.js";
@@ -25,15 +26,17 @@ import { applyTeleportState, teleportState } from "./teleports.js";
 import { applyRiders, rideHook, riderList } from "./hooks.js";
 import { SLED_ZONE, onSled } from "./pass.js";
 import { blowWind } from "./boiler.js";
+import { hurtFromHost } from "./alerts.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, playCutscene, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
 import { DEFAULT_STATUS } from "./config.js";
 import { rumble } from "./gamepad.js";
-import { MAX_HUMANS, cleanCouchName, couch, localControls } from "./couch.js";
+import { cleanCouchName, humanCap, couch, localControls } from "./couch.js";
 import { TEXT } from "./texts.js";
 import { applyBreakables, breakableSnapshot } from "./breakables.js";
 import { setPillarWalls } from "./anvil.js";
+import { syncBossWalls } from "./boss-common.js";
 import { ORDER_KINDS, cycleRecipient, issueOrder } from "./orders.js";
 import { STRIKE_ORDER, callStrike, strikeLeft } from "./support.js";
 
@@ -87,7 +90,7 @@ const host = {
   lastCold: "",
   lastRoster: "",
   nextNetId: 1,
-  benched: [], // игроки у экрана друга, кому не хватило места (людей больше MAX_HUMANS)
+  benched: [], // игроки у экрана друга, кому не хватило места (людей больше humanCap)
   benchNotice: []
 };
 
@@ -115,7 +118,7 @@ export function rememberLoadout(playerId, loadout) {
 }
 
 // Живые друзья для старта боя: всё, что о них знает хост.
-export function netHumans() {
+export function netHumans(campaign = false) {
   const room = net.net.room;
   if (!room) return [];
   const guests = room.players.filter((player) => player.id !== net.net.you);
@@ -124,8 +127,8 @@ export function netHumans() {
     return { id: player.id, name: player.name, team: player.team, ...loadout };
   });
   // Игроки у экрана друга: хост ведёт их танки, пульты приходят от друга (поле l).
-  // Людей не больше MAX_HUMANS: сами друзья — всегда, их игроки у экрана — пока есть места.
-  let free = MAX_HUMANS - 1 - couch.players.length - mains.length;
+  // Людей не больше humanCap: сами друзья — всегда, их игроки у экрана — пока есть места.
+  let free = humanCap(campaign) - 1 - couch.players.length - mains.length;
   host.benched = [];
   const extras = [];
   for (const player of guests) {
@@ -341,7 +344,7 @@ function encodeHot() {
     view.setUint8(at, clamp(round(bullet.radius * 10), 0, 255)); at += 1;
     view.setUint8(at, (Math.max(0, PALETTE.indexOf(bullet.palette)) & 127) | (bullet.boosted ? 128 : 0)); at += 1;
     const kind = Math.max(0, BULLET_KINDS.indexOf(bullet.kind || ""));
-    view.setUint8(at, kind | (bullet.bounced ? 8 : 0) | (bullet.seekTarget ? 16 : 0) | (bullet.layer ? 64 : 0)); at += 1; // 64 — под землёй (js/layers.js)
+    view.setUint8(at, kind | (bullet.bounced ? 8 : 0) | (bullet.seekTarget ? 16 : 0) | (bullet.high ? 32 : 0) | (bullet.layer ? 64 : 0)); at += 1; // 32 — верхний ярус (js/heights.js), 64 — под землёй (js/layers.js)
     if (bullet.lob) {
       view.setUint16(at, clamp(round(bullet.targetX * POS_SCALE), 0, 65535)); at += 2;
       view.setUint16(at, clamp(round(bullet.targetY * POS_SCALE), 0, 65535)); at += 2;
@@ -385,6 +388,11 @@ function buildCold() {
     intel: game.mission && game.mission.intel ? 1 : 0,
     // Кто сейчас в подземелье (js/layers.js): netId
     ug: game.actors.filter((actor) => actor.layer === 1).map((actor) => actor.netId),
+    // Кто на мосту и кто под ним (js/heights.js): остальное гость видит по месту
+    ...(game.map.upper ? {
+      hb: game.actors.filter((actor) => actor.alive && !actor.layer && onBridge(actor)).map((actor) => actor.netId),
+      hu: game.actors.filter((actor) => actor.alive && !actor.layer && underDeck(actor)).map((actor) => actor.netId)
+    } : {}),
     // Невидимки — ассасины команды (js/minibosses.js): netId
     cl: game.actors.filter((actor) => actor.cloaked).map((actor) => actor.netId),
     sk: game.mission ? strikeLeft() : null,
@@ -396,6 +404,8 @@ function buildCold() {
     ...breakableSnapshot(),
     boss: boss ? [boss.netId, boss.bossState.mode, round2(boss.bossState.chargeX || 0), round2(boss.bossState.chargeY || 0), boss.domed ? 1 : 0, boss.swarmed ? 1 : 0, boss.bossState.phase || 0] : null,
     storm: round2(game.storm || 0),
+    // Боссы сценами (js/boss-common.js): данные сцены как есть; времена в них — по часам хоста
+    bf: game.bossFx,
     dawn: round2(game.dawn || 0),
     scroll: game.scrollX == null ? null : round(game.scrollX),
     // Финал «Завода»: стена с измельчителем, провал пола, разделённый экран
@@ -515,7 +525,7 @@ function buildCold() {
     diamond: game.diamond ? [round(game.diamond.x), round(game.diamond.y), game.diamond.radius] : null,
     companion: game.companion ? [round(game.companion.x), round(game.companion.y), round2(game.companion.aimX), round2(game.companion.aimY)] : null,
     kd: game.actors.filter((actor) => actor.kind === "tank").map((actor) => [actor.netId, actor.kills, actor.deaths]),
-    mines: game.mines.map((mine) => [round(mine.x), round(mine.y), mine.team, Math.max(0, PALETTE.indexOf(mine.palette)), mine.arm > 0 ? 1 : 0]),
+    mines: game.mines.map((mine) => [round(mine.x), round(mine.y), mine.team, Math.max(0, PALETTE.indexOf(mine.palette)), mine.arm > 0 ? 1 : 0, ...(mine.high ? [1] : [])]),
     gadgets: gadgetList(),
     rams: ramList()
   };
@@ -538,7 +548,7 @@ export function hostTick(dt) {
   // Кому из игроков у экрана друга не хватило места — скажем другу (номера танков уже есть)
   for (const human of host.benchNotice.splice(0)) {
     const friend = game.actors.find((actor) => actor.remote === human.id && !actor.remoteSub);
-    if (friend) announce(TEXT.netplay["hostTick.1"](human.name, MAX_HUMANS), friend);
+    if (friend) announce(TEXT.netplay["hostTick.1"](human.name, humanCap(Boolean(game.mission))), friend);
   }
 
   const message = {};
@@ -837,6 +847,7 @@ function decodeHot(bytes) {
     const bullet = { x, y, vx, vy, radius, palette, boosted: Boolean(tag & 128), kind: BULLET_KINDS[kindByte & 7] || undefined };
     if (kindByte & 8) bullet.bounced = true;
     if (kindByte & 16) bullet.seekTarget = true;
+    if (kindByte & 32) bullet.high = true;
     if (kindByte & 64) bullet.layer = 1;
     if (bullet.kind === "shell") {
       bullet.lob = true;
@@ -911,9 +922,12 @@ function applyCold(cold) {
   applyHelpDroneList(cold.drones, guest.byId);
   for (const id of cold.gates || []) removeGate(id);
   game.storm = cold.storm || 0;
+  game.bossFx = cold.bf || null;
+  syncBossWalls();
   // Кто в подземелье: рисуем только свой слой (js/layers.js)
   const underground = new Set(cold.ug || []);
   for (const actor of game.actors) actor.layer = underground.has(actor.netId) ? 1 : 0;
+  if (game.map && game.map.upper) applyTiers(cold);
   const cloaked = new Set(cold.cl || []);
   for (const actor of game.actors) actor.cloaked = cloaked.has(actor.netId);
   if (game.mission) {
@@ -1065,7 +1079,7 @@ function applyCold(cold) {
     }
     if (changed) game.obstacleVersion += 1;
   }
-  game.mines = (cold.mines || []).map(([x, y, team, palette, arming]) => ({ x, y, team, palette: PALETTE[palette] || PALETTE[0], arm: arming ? 1 : 0 }));
+  game.mines = (cold.mines || []).map(([x, y, team, palette, arming, high]) => ({ x, y, team, palette: PALETTE[palette] || PALETTE[0], arm: arming ? 1 : 0, high: Boolean(high) }));
   applyGadgetList(cold.gadgets, byId);
   applyRamList(cold.rams, byId);
   if (Array.isArray(cold.scores)) game.scores = cold.scores;
@@ -1116,6 +1130,8 @@ function applyEvent(event) {
       const local = game.locals.find((actor) => actor.netId === target);
       if (local) announce(local.name + ": " + event[1]);
     }
+  } else if (kind === "hurt") {
+    hurtFromHost(event[1], event[2]);
   } else if (kind === "beam") {
     const [, startX, startY, endX, endY, palette] = event;
     game.beams.push({ startX, startY, endX, endY, life: 0.18, maxLife: 0.18, palette: PALETTE[palette] || PALETTE[0] });
@@ -1141,10 +1157,13 @@ function applyEvent(event) {
     recordKills(info.world, info.killsByType);
     // Новые модули — по своему прогрессу гостя
     info.newModules = info.success ? Object.keys(MODULE_REWARDS).filter((id) => MODULE_REWARDS[id].mission === info.id && moduleLocked(id)) : [];
+    info.fullOpened = info.success && !isFullOpen(info.id);
     if (info.success) {
+      if (info.full) saveFullFight(info.id);
       saveStars(info.id, info.stars.filter(Boolean).length);
       saveSideDone(info.id, (info.side || []).filter((quest) => quest.done).map((quest) => quest.id));
       if (info.relic && info.relic.found) saveRelic(info.id);
+      info.fullOpened = info.fullOpened && isFullOpen(info.id);
     }
     info.worldQuests = world ? (world.quests || []).filter((quest) => !before.includes(quest.id) && worldQuestsDone(world).includes(quest.id)).map((quest) => quest.title) : [];
     playSound(info.success ? "victory" : "defeat");
@@ -1327,8 +1346,22 @@ function ownNetIds() {
   return [game.player, ...game.locals].filter(Boolean).map((actor) => actor.netId);
 }
 
+// Ярус на мосту помнит сам танк; хост поправляет, если ярусы разошлись два снимка подряд (например, гость только вошёл)
+function applyTiers(cold) {
+  const above = new Set(cold.hb || []);
+  const below = new Set(cold.hu || []);
+  for (const actor of game.actors) {
+    const wrong = actor.high ? below.has(actor.netId) : above.has(actor.netId);
+    actor.tierDoubt = wrong ? (actor.tierDoubt || 0) + 1 : 0;
+    if (actor.tierDoubt < 2) continue;
+    actor.high = !actor.high;
+    actor.tierDoubt = 0;
+  }
+}
+
 function predictOwn(actor, controls, dt) {
   if (!actor.alive || game.phase !== "running") return;
+  settleTier(actor);
   // Босс «Сбой» поменял оси — как у хоста (combat.js, applyControls)
   if (game.inverted > 0) controls = { ...controls, moveX: -controls.moveX, moveY: -controls.moveY };
   const weapon = weaponOf(actor);
@@ -1543,7 +1576,10 @@ export function updateGuest(dt, controls) {
   guest.delay += (wanted - guest.delay) * Math.min(1, dt * (wanted > guest.delay ? 4 : 0.5));
   const renderTime = guest.clockOffset === null ? 0 : performance.now() - guest.clockOffset - guest.delay;
   for (const actor of game.actors) {
-    if (actor !== me) interpolate(actor, renderTime);
+    if (actor !== me) {
+      interpolate(actor, renderTime);
+      if (!actor.layer) settleTier(actor);
+    }
     if (actor.hitFlash > 0) actor.hitFlash = Math.max(0, actor.hitFlash - dt);
     if (actor.recoil > 0) actor.recoil = Math.max(0, actor.recoil - dt * 6);
     if (Number.isFinite(actor.respawnTimer) && actor.respawnTimer > 0 && !actor.alive) {

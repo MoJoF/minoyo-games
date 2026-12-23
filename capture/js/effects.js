@@ -60,7 +60,7 @@ export function floatText(x, y, text, color) {
 
 export function explosion(x, y, color, scale = 1) {
   recordEvent(["boom", r1(x), r1(y), color, scale]);
-  add({ type: "scorch", x, y, life: 25, maxLife: 25, size: 28 * scale, rotation: Math.random() * Math.PI });
+  if (!(game.map && game.map.air)) add({ type: "scorch", x, y, life: 25, maxLife: 25, size: 28 * scale, rotation: Math.random() * Math.PI });
   add({ type: "ring", x, y, life: 0.45, maxLife: 0.45, size: 60 * scale, color: "#fff3c4" });
   add({ type: "blast", x, y, life: 0.35, maxLife: 0.35, size: 36 * scale });
   sparksFx(x, y, "#ffb347", Math.round(14 * scale), 260 * scale);

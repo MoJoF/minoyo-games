@@ -18,6 +18,8 @@ const factoryClock = () => (game.netClock != null ? game.netClock : game.elapsed
 export const GRAVITY = 2000;
 export const JUMP_SPEED = 920; // высота прыжка ≈ JUMP_SPEED² / (2 · GRAVITY) ≈ 210 пикс.
 const MAX_FALL = 1150;
+const MAX_RISE = 1700; // вверх с пружинной плиты (map.springs) — быстрее, чем падать
+const SPRING_WINDOW = 0.16; // столько после удара плита ещё подбрасывает (у гостя часы чуть расходятся)
 const COYOTE = 0.12; // ещё можно прыгнуть, только что съехав с края
 const BUFFER = 0.15; // прыжок, нажатый чуть до приземления, срабатывает при касании
 const STEP_UP = 9; // мелкие уступы танк переезжает сам
@@ -203,7 +205,23 @@ export function sideDrive(actor, controls, speed, dt) {
     actor.jumpedAt = time;
   }
 
-  actor.fallVel = Math.max(-MAX_FALL, Math.min(MAX_FALL, (actor.fallVel || 0) + GRAVITY * down * dt));
+  // Пружинные плиты («Наковальня», шахта, js/boss-desert.js): удар молота подбрасывает всех, кто на них стоит
+  if (actor.grounded && game.map.springs) {
+    const { period } = game.map.hammer;
+    const beat = Math.floor(time / period);
+    const spring = time - beat * period < SPRING_WINDOW && actor.sprungBeat !== beat && game.map.springs.find((plate) =>
+      actor.x > plate.x - 6 && actor.x < plate.x + plate.w + 6 && Math.abs(actor.y + actor.radius - plate.y) < 8);
+    if (spring) {
+      actor.sprungBeat = beat;
+      actor.fallVel = -Math.sqrt(2 * GRAVITY * spring.rise);
+      actor.grounded = false;
+      actor.onLift = null;
+      actor.jumpedAt = time;
+    }
+  }
+
+  const rise = game.map.springs ? MAX_RISE : MAX_FALL;
+  actor.fallVel = Math.max(-rise, Math.min(MAX_FALL, (actor.fallVel || 0) + GRAVITY * down * dt));
   const total = actor.fallVel * dt;
   const steps = Math.max(1, Math.ceil(Math.abs(total) / (actor.radius * 0.5)));
   const step = total / steps;

@@ -12,7 +12,7 @@ use serde_json::json;
 use tokio::sync::mpsc;
 use tracing::info;
 
-pub const MAX_PLAYERS: u8 = 8; // свободный бой — до 8 танков
+pub const MAX_PLAYERS: u8 = 20; // свободный бой — до 20 человек (capture/js/couch.js, MAX_HUMANS)
 pub const MIN_SEATS: u8 = 2;
 pub const DEFAULT_SEATS: u8 = 4; // кампания — отряд из 4 танков
 pub const MAX_TEAMS: u8 = 4; // «Флаги на четверых»
@@ -49,7 +49,7 @@ pub struct Conn {
 }
 
 pub struct Player {
-    /// Номер игрока в комнате, 1..=8. По нему адресуются сообщения.
+    /// Номер игрока в комнате, 1..=MAX_PLAYERS. По нему адресуются сообщения.
     pub id: u8,
     pub name: String,
     pub team: u8,
@@ -668,6 +668,29 @@ mod tests {
         hub.start(1).unwrap();
         let starts = drain(&mut rx2).into_iter().filter(|m| m["t"] == "start").count();
         assert_eq!(starts, 2);
+    }
+
+    #[test]
+    fn twenty_players_fit() {
+        let mut hub = Hub::new();
+        let (tx1, _rx1) = conn();
+        // Просят больше, чем можно, — мест ровно MAX_PLAYERS
+        let code = hub.create(1, tx1, "Хост", Some(99), None);
+        hub.set_lobby(1, None, Some(2), None, None).unwrap();
+        let mut rxs = Vec::new();
+        for cid in 2..=u64::from(MAX_PLAYERS) {
+            let (tx, rx) = conn();
+            rxs.push(rx);
+            hub.join(cid, tx, &code, "Игрок", None).unwrap();
+        }
+        let room = &hub.rooms[&code];
+        assert_eq!(room.players.len(), 20);
+        assert_eq!(room.team_counts(None), vec![10, 10]);
+        let mut ids: Vec<u8> = room.players.iter().map(|p| p.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, (1..=20).collect::<Vec<u8>>(), "номера не повторяются");
+        let (tx, _rx) = conn();
+        assert_eq!(hub.join(21, tx, &code, "Лишний", None).unwrap_err().0, "full");
     }
 
     #[test]

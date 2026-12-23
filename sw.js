@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v21';
+const VERSION = 'minoyo-v23';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -34,6 +34,11 @@ const PRECACHE = [
   '/capture/js/couch.js',
   '/capture/js/factory-foes.js',
   '/capture/js/gorn.js',
+  '/capture/js/alerts.js',
+  '/capture/js/tutorial.js',
+  '/capture/js/render-alerts.js',
+  '/capture/js/heights.js',
+  '/capture/js/render-heights.js',
   '/capture/js/render-sim.js',
   '/capture/js/demo.js',
   '/capture/js/side.js',
@@ -71,6 +76,15 @@ const PRECACHE = [
   '/capture/js/depot.js',
   '/capture/js/render-depot.js',
   '/capture/js/boiler.js',
+  '/capture/js/boss-common.js',
+  '/capture/js/boss-desert.js',
+  '/capture/js/boss-forest.js',
+  '/capture/js/boss-scenes.js',
+  '/capture/js/boss-winter.js',
+  '/capture/js/render-boss-desert.js',
+  '/capture/js/render-boss-forest.js',
+  '/capture/js/render-boss-winter.js',
+  '/capture/js/toon.js',
   '/capture/js/render-boiler.js',
   '/capture/js/render-forest.js',
   '/capture/js/terrain.js',
@@ -109,7 +123,9 @@ const PRECACHE = [
   '/capture/icons/icon-512.png',
   '/capture/icons/icon-maskable-512.png',
   '/capture/icons/apple-touch-icon.png',
+  '/capture/js/vsync.js',
   '/capture/js/wastes.js',
+  '/capture/js/frames.js',
   '/capture/js/render-wastes.js',
 
   // Supermarket Paradise

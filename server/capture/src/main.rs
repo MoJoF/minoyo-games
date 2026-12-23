@@ -8,7 +8,7 @@
 //!
 //! Протокол — JSON в текстовых кадрах WebSocket, снимки можно слать двоичными кадрами.
 //! Клиент → сервер:
-//!   {"t":"create","name":"Искра","seats":4,"settings":{…}}  создать комнату (seats 2–8, settings — что угодно до 4 КБ)
+//!   {"t":"create","name":"Искра","seats":4,"settings":{…}}  создать комнату (seats 2–20, settings — что угодно до 4 КБ)
 //!   {"t":"join","room":"AB3CD","name":"Ёж","token":"…"}     войти по коду; с token — вернуться на своё место
 //!   {"t":"leave"}                                            выйти из комнаты
 //!   {"t":"lobby","seats":3,"teams":2,"bots":[1,2],"settings":{…}}  хост: места, команды (0 — нет), ботов в командах
@@ -21,7 +21,7 @@
 //!   двоичный кадр [кому][данные]                             то же для снимков; кому = 0 — всем
 //!   {"t":"ping"}                                             → {"t":"pong"}
 //! Сервер → клиент:
-//!   {"t":"room","room":"AB3CD","you":2,"token":"…","host":1,"phase":"lobby","seats":4,"max":8,"teams":2,"bots":[1,2],
+//!   {"t":"room","room":"AB3CD","you":2,"token":"…","host":1,"phase":"lobby","seats":4,"max":20,"teams":2,"bots":[1,2],
 //!    "settings":{…},"players":[{"id":1,"name":"Искра","team":0,"ready":false,"away":false}]}
 //!   {"t":"start","seed":123}  {"t":"end","reason":"host"|"host_left"}
 //!   {"t":"msg","from":1,"d":{…}}   двоичный кадр [от кого][данные]

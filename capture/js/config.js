@@ -65,9 +65,24 @@ export const PALETTE = [
   { name: TEXT.config["PALETTE[5].name"], color: "#f08a3c", light: "#ffc79b", dark: "#bf5e1c", flag: "#ff9b4f", zone: "rgba(240,138,60,.09)" },
   { name: TEXT.config["PALETTE[6].name"], color: "#3cc7cf", light: "#a3f1f5", dark: "#24949b", flag: "#58e0e8", zone: "rgba(60,199,207,.09)" },
   { name: TEXT.config["PALETTE[7].name"], color: "#ec6fb4", light: "#ffbde0", dark: "#b8478a", flag: "#ff86c8", zone: "rgba(236,111,180,.09)" },
-  // Чёрный — танки «Чёрных» Колибри (DLC «Защитница Пустошей»); командам не достаётся (их не больше восьми)
-  { name: TEXT.config["PALETTE[8].name"], color: "#3b3f4a", light: "#8a90a0", dark: "#1e2027", flag: "#6c7386", zone: "rgba(60,64,74,.10)" }
+  // Чёрный — танки «Чёрных» Колибри (DLC «Защитница Пустошей»); командам не достаётся (paletteSlot)
+  { name: TEXT.config["PALETTE[8].name"], color: "#3b3f4a", light: "#8a90a0", dark: "#1e2027", flag: "#6c7386", zone: "rgba(60,64,74,.10)" },
+  // «Каждый за себя» на 20 танков: у каждого свой цвет
+  { name: TEXT.config["PALETTE[9].name"], color: "#a3cf3a", light: "#d9f28f", dark: "#74971f", flag: "#b6e24a", zone: "rgba(163,207,58,.09)" },
+  { name: TEXT.config["PALETTE[10].name"], color: "#a8714a", light: "#dcb394", dark: "#7a4d2e", flag: "#c0855a", zone: "rgba(168,113,74,.09)" },
+  { name: TEXT.config["PALETTE[11].name"], color: "#4a63e0", light: "#aab7ff", dark: "#2f43a8", flag: "#6078f5", zone: "rgba(74,99,224,.09)" },
+  { name: TEXT.config["PALETTE[12].name"], color: "#e8edf2", light: "#ffffff", dark: "#a9b4c0", flag: "#ffffff", zone: "rgba(232,237,242,.09)" },
+  { name: TEXT.config["PALETTE[13].name"], color: "#a33a5c", light: "#dd8fa8", dark: "#702340", flag: "#bd4a70", zone: "rgba(163,58,92,.09)" },
+  { name: TEXT.config["PALETTE[14].name"], color: "#1f8f7a", light: "#7fd3c3", dark: "#12604f", flag: "#2ba890", zone: "rgba(31,143,122,.09)" },
+  { name: TEXT.config["PALETTE[15].name"], color: "#c455d8", light: "#eab0f4", dark: "#8c33a0", flag: "#d96cec", zone: "rgba(196,85,216,.09)" },
+  { name: TEXT.config["PALETTE[16].name"], color: "#8a93a3", light: "#c6cdd8", dark: "#5d6675", flag: "#a0a9b9", zone: "rgba(138,147,163,.09)" },
+  { name: TEXT.config["PALETTE[17].name"], color: "#ffad8a", light: "#ffdccd", dark: "#cc7a56", flag: "#ffbf9f", zone: "rgba(255,173,138,.09)" },
+  { name: TEXT.config["PALETTE[18].name"], color: "#8f8f2f", light: "#cfcf80", dark: "#62621b", flag: "#a8a83c", zone: "rgba(143,143,47,.09)" },
+  { name: TEXT.config["PALETTE[19].name"], color: "#7fe0b8", light: "#c9f7e4", dark: "#4ba884", flag: "#97f0cb", zone: "rgba(127,224,184,.09)" },
+  { name: TEXT.config["PALETTE[20].name"], color: "#7a4fd0", light: "#b99cf5", dark: "#52319a", flag: "#8f63e6", zone: "rgba(122,79,208,.09)" }
 ];
+// Цвет команды (или танка, когда каждый сам за себя): чёрный пропускаем
+export const paletteSlot = (team) => (team < 8 ? team : team + 1) % PALETTE.length;
 
 // Корпуса: здоровье, скорость, размер.
 export const HULLS = {

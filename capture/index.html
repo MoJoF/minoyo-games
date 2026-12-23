@@ -78,6 +78,12 @@
             </div>
           </div>
           <div class="game-toast" id="gameToast" aria-hidden="true"></div>
+          <!-- Обучение в первом бою (js/tutorial.js): тексты — TEXT.tutorial -->
+          <div class="tutorial-card" id="tutorialCard" aria-live="polite" hidden>
+            <span class="tutorial-count" id="tutorialCount"></span>
+            <div class="tutorial-body"><strong id="tutorialTitle"></strong><p id="tutorialText"></p></div>
+            <button class="tutorial-skip" id="tutorialSkip" type="button"></button>
+          </div>
           <!-- Панель приказов ботам (компьютер): заполняет js/ui.js из TEXT.orders -->
           <div class="order-bar" id="orderBar" hidden></div>
           <div class="overlay" id="overlay">
@@ -221,7 +227,7 @@
 
               <div class="pause-loadout" id="pauseLoadout" aria-label="Снаряжение" hidden></div>
 
-              <div class="audio-settings" id="audioSettings" aria-label="Громкость и чёткость">
+              <div class="audio-settings" id="audioSettings" aria-label="Громкость, чёткость и подсказки">
                 <label class="audio-row" for="effectsVolume">
                   <span>Эффекты</span>
                   <input type="range" id="effectsVolume" min="0" max="100" step="5" value="100">
@@ -236,6 +242,21 @@
                   <span>Чёткость</span>
                   <input type="range" id="sharpness" min="50" max="100" step="25" value="100">
                   <output id="sharpnessValue" for="sharpness">100%</output>
+                </label>
+                <label class="audio-row audio-row-switch" for="vsync" title="Выключить — кадры не ждут экран: управление отзывчивее, но картинка может рваться и расходуется больше батареи">
+                  <span>Верт. синхронизация</span>
+                  <input type="checkbox" id="vsync" checked>
+                  <output id="vsyncValue" for="vsync">вкл</output>
+                </label>
+                <label class="audio-row audio-row-switch" for="enemyArrows" title="Маленькие стрелки у края экрана: где враги, которых не видно">
+                  <span>Стрелки врагов</span>
+                  <input type="checkbox" id="enemyArrows" checked>
+                  <output id="enemyArrowsValue" for="enemyArrows">вкл</output>
+                </label>
+                <label class="audio-row audio-row-switch" for="tutorialSwitch" title="Подсказки по управлению в начале первой миссии «Опушка»">
+                  <span>Обучение на «Опушке»</span>
+                  <input type="checkbox" id="tutorialSwitch">
+                  <output id="tutorialSwitchValue" for="tutorialSwitch">выкл</output>
                 </label>
               </div>
 

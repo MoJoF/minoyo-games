@@ -18,11 +18,13 @@ export const game = {
   mines: [], // мины-модули на земле
   gadgets: [], // устройства модулей: дым, турель, приманка, гарпун (js/modules.js)
   storm: 0, // песчаная буря 0…1 (кампания, мир «Пустыня»)
+  bossFx: null, // боссы сценами (js/boss-common.js): простые данные сцены — у гостя из снимка bf
   dawn: 0, // рассвет 0…1: ночная тьма тает («Зимовье», mission.dawn)
   scrollX: null, // бегущий экран («Конвейер», DLC «Сбой»): левее этой линии — завеса сбоя
   scrollY: null, // погоня сверху вниз (туннель финала «Завода»): выше этой линии — стена с измельчителем
   grinderSpin: 0, // измельчитель на стене: 1 — крутится, 0 — замер
   floorDrop: null, // провал пола под отрядом: { t — секунды с начала, holes: [[x, y], …] }
+  tutorial: null, // обучение в первом бою (js/tutorial.js)
   split: false, // экран разделён между игроками у одного экрана (render.js)
   cameraFocus: null, // сцена показывает точку { x, y, r }: камера переезжает к ней (render.js)
   lasers: [], // лазеры «Горна» по меткам: { x, y, r, warn — секунд до удара, life — сколько ещё горит луч }
@@ -125,6 +127,7 @@ export function resetGameState() {
     phase: "menu",
     modeDef: null,
     map: null,
+    tutorial: null,
     sandbox: false, // «Песочница» свободного боя — без мини-карты (match.js)
     elapsed: 0,
     timeLeft: Infinity,
@@ -138,6 +141,7 @@ export function resetGameState() {
     gadgets: [],
     unseated: [],
     storm: 0,
+    bossFx: null,
     dawn: 0,
     scrollX: null,
     scrollY: null,

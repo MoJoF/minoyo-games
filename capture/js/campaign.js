@@ -1,17 +1,18 @@
 // --- КАМПАНИЯ: миссии, волны врагов, цели, босс, звёзды ---
 // Миссия собирается в «режим» (как режимы в modes.js), поэтому бой, боты и отрисовка остаются общими.
+import { moduleKeys, startTutorial, updateTutorial } from "./tutorial.js";
 import { COVER_MAX_HEALTH, DEER_STAGGER, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
-import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
+import { CAST, MISSIONS, MISSION_BY_ID, WORLDS, missionVersion } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
-import { MAX_HUMANS, couchHumans } from "./couch.js";
+import { MAX_PARTY, couchHumans } from "./couch.js";
 import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeBarricade, placeCart, plowTrees, topple, DOME, QUAD, dropQuad, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
 import {
-  WEAKEN_SCALE, createSideQuests, relicResult, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
+  WEAKEN_SCALE, createSideQuests, relicResult, rewardsOf, saveRelic, saveSideDone, sideChips, sideItems, sideMarkers, sideOnKill, sideResults, sideZones, updateSideQuests
 } from "./sidequests.js";
-import { recordKills, worldQuestsDone } from "./worldquests.js";
+import { recordKills, worldPerks, worldQuestsDone } from "./worldquests.js";
 import { grantHelpDrone, updateHelpDrones } from "./helpdrones.js";
 import { openGates, pressBlocks, resetPresses, stopPresses, updatePresses } from "./factory.js";
 import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js";
@@ -33,13 +34,19 @@ import { resetTeleports, unlockTeleports, updateTeleports } from "./teleports.js
 import { resetGlitchTiles, setupSboy, updateGlitchFloor, updateGlitchTiles } from "./sboy.js";
 import { TEXT } from "./texts.js";
 import { barkhanObjective, reachObjective, trainObjective, updateWastes } from "./wastes.js";
+import { TRUCK_FRAMES, convoyGoal, operationGoal, pumpGoal, relayGoal, roundsGoal, stationsGoal, torchGoal } from "./frames.js";
 import { makePatrol, makeRoutePatrol, patrolGoal } from "./patrol.js";
 import { markBreakables } from "./breakables.js";
 import { clearPistonSlams, resetPistons, updatePistons } from "./pistons.js";
 import { attachHook, reachableHook, resetHooks } from "./hooks.js";
+import { bossRetreat } from "./boss-common.js";
+import { lairGoal, rideGoal, setupRollLog } from "./boss-forest.js";
+import { roofGoal, setupMainGun, shaftGoal } from "./boss-desert.js";
+import { gorgeGoal, lampGoal } from "./boss-winter.js";
 import { grantStrike, resetStrike, strikeLeft, updateStrike } from "./support.js";
 
 const PROGRESS_KEY = "capture.campaign";
+const FULL_KEY = "capture.full";
 const PLAYER_RESPAWN = 3;
 const ALLY_RESPAWN = 7;
 const FLAG_TOUCH = 16;
@@ -61,7 +68,7 @@ export function partyOf(settings) {
   const slots = squad.mode === "friends" && Array.isArray(squad.slots) ? squad.slots.slice(0, PARTY_SIZE - 1) : [];
   // Живые друзья из сетевой комнаты и игроки у этого экрана (js/couch.js) — для врагов это одно и то же.
   const locals = settings.locals === undefined ? couchHumans() : settings.locals;
-  const friends = Math.min(MAX_HUMANS - 1, (settings.netHumans || []).length + locals.length);
+  const friends = Math.min(MAX_PARTY - 1, (settings.netHumans || []).length + locals.length);
   // Свои у экрана и друзья занимают места отряда раньше ботов.
   const bots = Math.max(0, Math.min(slots.filter((slot) => slot === "bot").length, PARTY_SIZE - 1 - friends));
   return {
@@ -88,9 +95,12 @@ export const ENEMY_TYPES = {
   gunner: { name: TEXT.campaign["ENEMY_TYPES.gunner.name"], hull: "heavy", weapon: "shredder", module: "shield" },  // раскручивает стволы — выманивай и бей, пока не раскрутил
   rocketTurret: { name: TEXT.campaign["ENEMY_TYPES.rocketTurret.name"], hull: "heavy", weapon: "hornet", health: 6, turret: true, palette: 5 }, // резкий манёвр сбивает захват
   boss: { name: TEXT.campaign["ENEMY_TYPES.boss.name"], hull: "heavy", weapon: "smoke", health: 55, radius: 38, speed: 105, palette: 4, boss: true, module: "mine" },
+  // «Лесной Дредноут», сцена 2 (js/boss-forest.js): бревно катится по крышам состава навстречу — разбить или перепрыгнуть
+  rollLog: { name: TEXT.campaign["ENEMY_TYPES.rollLog.name"], hull: "heavy", weapon: "smoke", health: 2, radius: 24, palette: 5, rollLog: true },
   // Пустыня
   howitzer: { name: TEXT.campaign["ENEMY_TYPES.howitzer.name"], hull: "heavy", weapon: "mortar", health: 6, turret: true, palette: 5 }, // бьёт навесом через скалы
   fort: { name: TEXT.campaign["ENEMY_TYPES.fort.name"], hull: "heavy", weapon: "smoke", health: 80, radius: 66, palette: 4, fort: true },
+  mainGun: { name: TEXT.campaign["ENEMY_TYPES.fort.name"], hull: "heavy", weapon: "smoke", health: 80, radius: 84, palette: 4, mainGun: true }, // «Наковальня», сцена 3: главный калибр (js/boss-desert.js)
   // Зима
   drone: { name: TEXT.campaign["ENEMY_TYPES.drone.name"], hull: "light", weapon: "tweens", health: 1, radius: 13, speed: 230, drone: true },   // летит над всем и таранит
   // «Карманный» мир финала «Завода»: кактусы раннера — едут навстречу платформе (цель gornPocket), не стреляют
@@ -168,6 +178,28 @@ export function saveStars(missionId, stars) {
   }
 }
 
+// --- «Полный бой»: длинная версия миссии (missionVersion в missions.js). Открывается первой победой в обычной ---
+export function loadFullFights() {
+  try {
+    return JSON.parse(localStorage.getItem(FULL_KEY)) || {};
+  } catch (error) {
+    return {};
+  }
+}
+
+export function saveFullFight(missionId) {
+  try {
+    localStorage.setItem(FULL_KEY, JSON.stringify({ ...loadFullFights(), [missionId]: true }));
+  } catch (error) {
+    // Без хранилища отметки не остаётся — на игру это не влияет.
+  }
+}
+
+export function isFullOpen(missionId, progress = loadProgress()) {
+  const mission = MISSION_BY_ID[missionId];
+  return Boolean(mission && mission.hasFull) && (UNLOCK_ALL || (progress[missionId] || 0) > 0);
+}
+
 // ?unlock=all в адресе открывает все миссии всех миров (для проверки уровней). Звёзды не меняет и не сохраняется:
 // без параметра всё снова по прогрессу.
 const UNLOCK_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("unlock") === "all";
@@ -242,13 +274,13 @@ function emptyCarry() {
 // Награды доп. заданий, которые остаются до конца миссии из сцен (perks): запасной танк, быстрый ремонт, дроны.
 // Остальные (ослабить гарнизон, сорвать волну, союзник, разведка) действуют только в своей сцене.
 const CARRY_REWARDS = {
-  life: true, regen: true,
+  life: true, regen: true, strike: true,
   droneMedic: "medic", droneGunner: "gunner", droneScout: "scout", droneInterceptor: "interceptor", droneShield: "shield"
 };
 
 function scenePerks(mission) {
-  const earned = mission.side.filter((quest) => !quest.relic && quest.done && CARRY_REWARDS[quest.spec.reward]);
-  return [...(mission.carry.perks || []), ...earned.map((quest) => quest.spec.reward)];
+  const earned = mission.side.filter((quest) => !quest.relic && quest.done).flatMap((quest) => rewardsOf(quest.spec));
+  return [...(mission.carry.perks || []), ...earned.filter((reward) => CARRY_REWARDS[reward])];
 }
 
 function applyPerks(mission, perks) {
@@ -258,6 +290,8 @@ function applyPerks(mission, perks) {
       mission.maxLives += 1;
     } else if (reward === "regen") {
       mission.fastRegen = true;
+    } else if (reward === "strike") {
+      grantStrike(mission); // награда мира (worldquests.js): огневая поддержка с начала миссии и в каждой сцене
     } else if (CARRY_REWARDS[reward]) {
       grantHelpDrone(mission, CARRY_REWARDS[reward]);
     }
@@ -279,7 +313,10 @@ function sceneCarry(mission) {
     deaths: mission.carry.deaths + humans.reduce((sum, actor) => sum + (actor.deaths || 0), 0),
     side: [...mission.carry.side, ...sideResults(mission)],
     relic: mergeRelic(mission.carry.relic, relicResult(mission)),
-    perks: scenePerks(mission)
+    perks: scenePerks(mission),
+    // Боссы сценами (js/boss-common.js): ослабленный приём босса и спасённые союзники — для следующих сцен
+    bossDisarm: mission.bossDisarm || null,
+    allies: [...(mission.carry.allies || []), ...mission.side.filter((quest) => quest.done && quest.spec.type === "rescue").map((quest) => quest.spec)]
   };
 }
 
@@ -348,13 +385,15 @@ export function enterSceneGuest(index) {
 
 export function startMission(settings, missionId, sceneIndex = null, carry = null) {
   if (sceneIndex === null) {
-    const resume = resumeArmed && checkpoint && checkpoint.id === missionId ? checkpoint : null;
+    const resume = resumeArmed && checkpoint && checkpoint.id === missionId && checkpoint.full === Boolean(settings.full) ? checkpoint : null;
     resumeArmed = false;
     sceneIndex = resume ? resume.index : 0;
     carry = resume ? resume.carry : null;
   }
-  carry = carry || emptyCarry();
-  const def = sceneDef(MISSION_BY_ID[missionId] || MISSIONS[0], sceneIndex);
+  // full — «Полный бой», длинная версия миссии (missionVersion в missions.js)
+  const def = sceneDef(missionVersion(MISSION_BY_ID[missionId] || MISSIONS[0], Boolean(settings.full)), sceneIndex);
+  // Миссия начинается (не следующая сцена) — с наградами за выполненные задания мира
+  carry = carry || { ...emptyCarry(), perks: worldPerks(WORLDS.find((world) => world.id === def.world)) };
   resetGameState();
   resetStrike();
   enemyCounter = 0;
@@ -408,7 +447,8 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
     objectiveActor: null,
     side: [],
     killsByType: { ...carry.killsByType },
-    baseZones: []
+    baseZones: [],
+    bossDisarm: carry.bossDisarm || null
   };
   game.mission = mission;
   game.modeDef = buildModeDef(def);
@@ -466,10 +506,13 @@ export function startMission(settings, missionId, sceneIndex = null, carry = nul
   mission.objective = OBJECTIVES[def.objective.type](def.objective, mission);
   mission.side = createSideQuests(mission, SIDE_API);
   applyPerks(mission, carry.perks || []);
+  // Спасённые в прошлых сценах едут и в эту (def.bringAllies)
+  if (def.bringAllies) (carry.allies || []).forEach((ally, index) => spawnSideAlly({ ...ally, x: def.start.x + 70 + index * 60, y: def.start.y + 50 }));
   mission.baseZones = game.zones.slice();
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   stageWaves(mission);
   createPickups();
+  startTutorial(missionId, settings);
   game.timeLeft = Infinity;
   game.phase = "running";
   renderScoreboard();
@@ -518,6 +561,31 @@ const WASTES_API = {
   scaled: (health) => scaledHealth(health)
 };
 
+// Каркасы миссий (js/frames.js)
+const FRAMES_API = {
+  complete: (reason) => completeMission(reason),
+  scaled: (health) => scaledHealth(health),
+  createStructure: (...args) => createStructure(...args),
+  createTruck: (spec, id) => createTruck(spec, id),
+  updateRepair: (truck, dt) => updateRepair(truck, dt, game.mission),
+  fellBlocks: (x, y, radius) => fellBlocks(x, y, radius),
+  surfaceAt: (x, y) => surfaceAt(x, y),
+  returnFlag: (flag, message) => returnFlagHome(flag, message)
+};
+
+// Боссы сценами (js/boss-common.js, boss-forest.js, boss-desert.js, boss-winter.js)
+const BOSS_API = {
+  complete: (reason) => completeMission(reason),
+  scaled: (health) => scaledHealth(health),
+  createStructure: (...args) => createStructure(...args),
+  spawn: (spec) => spawnEnemy(spec),
+  say: (entry) => say(entry),
+  plow: (actor, x, y, reach) => plowTrees(actor, x, y, reach),
+  disarmed: (attack) => bossDisarmed(attack),
+  alive: () => enemiesAlive(),
+  tunnels: (spec, mission) => (spec.tunnels ? tunnelsOf(spec, mission) : null)
+};
+
 const SIDE_API = {
   spawnEnemy: (spec) => spawnEnemy(spec),
   createStructure: (...args) => createStructure(...args),
@@ -550,8 +618,9 @@ function weakenGarrison(mission) {
 }
 
 // «bossDisarm»: у босса уровня (уже вышел или ещё выйдет) пропадает одна атака до конца миссии.
-// attack — какая (spec.disarm задания): ram — таран Дредноута, ring — кольцо «Наковальни», drones — вызов роя
-// «Метели», whistle — гудок и разгон «Бубенчика», slag — кольца шлака «Горна» (js/gorn.js). Вместо неё босс берёт
+// attack — какая (spec.disarm задания). У трёх первых боссов приём не пропадает, а слабеет (и в следующих сценах боя —
+// js/boss-*.js): ram — таран Дредноута медленнее и без мин, ring — в кольце «Наковальни» вдвое меньше снарядов,
+// drones — «Метель» зовёт вдвое меньше дронов. Пропадают: whistle — гудок и разгон «Бубенчика», slag — кольца шлака «Горна» (js/gorn.js). Вместо неё босс берёт
 // одну из оставшихся атак.
 function disarmBoss(mission, attack) {
   mission.bossDisarm = attack;
@@ -700,9 +769,11 @@ function spawnEnemy(spec) {
   }
   actor.order = { type: spec.order || (type.turret ? "guard" : "hunt"), post: { x: spec.x, y: spec.y }, radius: spec.radius || 520 };
   if (type.fort) setupFort(actor, spec);
+  if (type.mainGun) setupMainGun(actor, spec);
   if (type.gorn) setupGorn(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive });
   if (type.sboy) setupSboy(actor, spec, { spawn: spawnEnemy, target: bossTarget, alive: enemiesAlive, ally: spawnSideAlly });
   if (type.drone) setupDrone(actor, spec);
+  if (type.rollLog) setupRollLog(actor);
   if (type.cactus) Object.assign(actor, { kind: type.cactus, immovable: true, noRegen: true, controller: standStill });
   if (type.queen) setupQueen(actor);
   if (type.words) actor.words = type.words;
@@ -728,7 +799,7 @@ function spawnEnemy(spec) {
   }
   actor.invulnerable = 0.4;
   game.actors.push(actor);
-  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco || type.boiler) {
+  if (type.fort || type.gorn || type.sboy || type.drone || type.queen || type.sleigh || type.wagon || type.cactus || type.pass || type.depotLoco || type.boiler || type.rollLog || type.mainGun) {
     // Форт стоит ровно там, где задан (его стена уже в препятствиях); дроны и «Метель» летают над всем.
     const at = actor.spawnAt || spec;
     Object.assign(actor, { x: at.x, y: at.y, renderX: at.x, renderY: at.y, aimX: 0, aimY: 1, hullAngle: Math.PI / 2, hullTarget: Math.PI / 2 });
@@ -2753,36 +2824,38 @@ const OBJECTIVES = {
 
   // Довести грузовик до конца дороги.
   escort(spec, mission) {
-    const truck = createActor({
-      id: "truck", name: spec.truck.label, isBot: false, team: 0, paletteIndex: 0,
-      hullId: "heavy", weaponId: "smoke", difficulty: "normal", botIndex: 0
-    });
-    Object.assign(truck, {
-      kind: "truck", immovable: true, noRegen: true, radius: 26, scale: 1.3, damageScale: 0.35,
-      maxHealth: spec.truck.health, health: spec.truck.health, renderHealth: spec.truck.health,
-      baseSpeed: spec.truck.speed, routeIndex: 1, waiting: true
-    });
+    const truck = createTruck(spec.truck, "truck");
     truck.controller = (actor, dt) => updateTruck(actor, dt, spec, mission);
     if (spec.truck.jammer) Object.assign(truck, { jammer: spec.truck.jammer, jamCharge: 0 });
-    game.actors.push(truck);
     placeAt(truck, spec.route[0].x, spec.route[0].y);
     const end = spec.route[spec.route.length - 1];
-    game.zones = [{ x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: spec.endLabel || TEXT.campaign["escort.escort[0].label"] }];
+    const finish = { x: end.x, y: end.y, r: 80, color: PALETTE[0].flag, label: spec.endLabel || TEXT.campaign["escort.escort[0].label"] };
+    // Свой порядок движения миссии: перебежки, лёд, ворота с пультами, мешки (js/frames.js, TRUCK_FRAMES)
+    const frame = spec.frame ? TRUCK_FRAMES[spec.frame](truck, spec, mission, FRAMES_API) : null;
+    truck.frame = frame;
+    const zones = () => [finish, ...(frame && frame.zones ? frame.zones() : [])];
+    game.zones = zones();
     mission.objectiveActor = truck;
     return {
       update(dt) {
         if (truck.jammer) updateJammer(truck, dt, mission);
         if (mission.repair) updateRepair(truck, dt, mission);
+        if (!frame || mission.ending) return;
+        if (frame.update) frame.update(dt);
+        mission.baseZones = zones();
       },
+      ...(frame && frame.items ? { items: frame.items } : {}),
       chips() {
+        const own = frame && (truck.waiting ? frame.wait && frame.wait(truck.waiting) : frame.moving && frame.moving());
         const progress = Math.round((truck.routeIndex - 1) / (spec.route.length - 1) * 100);
         return [
           { text: spec.truck.label + " " + Math.ceil(truck.health) + "/" + Math.ceil(truck.maxHealth), color: PALETTE[0].color },
-          { text: truck.waiting === "hold" ? mission.truckHold.chip : truck.waiting === "escort" ? TEXT.campaign["chips.chips[1].text"] : truck.waiting === "danger" ? TEXT.campaign["chips.chips[1].text#2"] : truck.waiting === "press" ? TEXT.campaign["chips.chips[1].text#3"] : truck.waiting === "blocked" ? TEXT.campaign["chips.blocked"] : TEXT.campaign["chips.chips[1].text#4"](progress), color: "#fff6c8" }
+          { text: own && truck.waiting !== "hold" ? own : truck.waiting === "hold" ? mission.truckHold.chip : truck.waiting === "escort" ? TEXT.campaign["chips.chips[1].text"] : truck.waiting === "danger" ? TEXT.campaign["chips.chips[1].text#2"] : truck.waiting === "press" ? TEXT.campaign["chips.chips[1].text#3"] : truck.waiting === "blocked" ? TEXT.campaign["chips.blocked"] : TEXT.campaign["chips.chips[1].text#4"](progress), color: "#fff6c8" },
+          ...(frame && frame.chips ? frame.chips() : [])
         ];
       },
       markers() {
-        const list = [{ x: end.x, y: end.y, color: "#fff6c8", label: "★" }];
+        const list = [{ x: end.x, y: end.y, color: "#fff6c8", label: "★" }, ...(frame && frame.markers ? frame.markers() : [])];
         if (truck.alive) list.push({ x: truck.x, y: truck.y, color: PALETTE[0].flag, label: "⛟" });
         return list;
       }
@@ -3191,6 +3264,14 @@ const OBJECTIVES = {
   reach: (spec, mission) => reachObjective(spec, mission, WASTES_API),
   train: (spec, mission) => trainObjective(spec, mission, WASTES_API),
   barkhan: (spec, mission) => barkhanObjective(spec, mission, WASTES_API),
+  // Каркасы основной кампании (js/frames.js): операция по шагам, колонна, насос, щитовые, насосные, раунды, огонь
+  operation: (spec, mission) => operationGoal(spec, mission, FRAMES_API),
+  convoy: (spec, mission) => convoyGoal(spec, mission, FRAMES_API),
+  pump: (spec, mission) => pumpGoal(spec, mission, FRAMES_API),
+  relay: (spec, mission) => relayGoal(spec, mission, FRAMES_API),
+  stations: (spec, mission) => stationsGoal(spec, mission, FRAMES_API),
+  rounds: (spec, mission) => roundsGoal(spec, mission, FRAMES_API),
+  torch: (spec, mission) => torchGoal(spec, mission, FRAMES_API),
 
   // Охота на командира: сбить его, пока он не удрал из последнего укрытия.
   hunt(spec, mission) {
@@ -3280,10 +3361,18 @@ const OBJECTIVES = {
 
   // Победить босса. tunnels — второй путь (UPDATE.md §29, «Наковальня»): снести опоры под фортом и выбраться,
   // пока ходы рушатся (js/anvil.js)
+  // Боссы сценами (js/boss-common.js): бой до ухода босса. «Дредноут»: состав лесовозов (вид сбоку), овраг (js/boss-forest.js)
+  bossRetreat: (spec, mission) => bossRetreat(spec, mission, BOSS_API),
+  ride: (spec, mission) => rideGoal(spec, mission, BOSS_API),
+  lair: (spec, mission) => lairGoal(spec, mission, BOSS_API),
+  // «Наковальня»: шахта молота (вид сбоку) и главный калибр на крыше (js/boss-desert.js)
+  shaft: (spec, mission) => shaftGoal(spec, mission, BOSS_API),
+  roof: (spec, mission) => roofGoal(spec, mission, BOSS_API),
+  // «Метель»: погоня по ущелью и охота с прожекторами (js/boss-winter.js)
+  gorge: (spec, mission) => gorgeGoal(spec, mission, BOSS_API),
+  lamps: (spec, mission) => lampGoal(spec, mission, BOSS_API),
   boss(spec, mission) {
-    const tunnels = spec.tunnels ? anvilTunnels(spec.tunnels, mission, {
-      structure: createStructure, health: scaledHealth, say, fail: failMission, place: placeAt
-    }) : null;
+    const tunnels = tunnelsOf(spec, mission);
     return {
       update() {
         if (tunnels) tunnels.update();
@@ -3311,6 +3400,13 @@ const OBJECTIVES = {
     };
   }
 };
+
+// Туннели под «Наковальней» (js/anvil.js)
+function tunnelsOf(spec, mission) {
+  return spec.tunnels ? anvilTunnels(spec.tunnels, mission, {
+    structure: createStructure, health: scaledHealth, say, fail: failMission, place: placeAt
+  }) : null;
+}
 
 function returnFlagHome(flag, message) {
   flag.state = "home";
@@ -3416,7 +3512,22 @@ function fellBlocks(x, y, radius) {
     x + radius > obstacle.x && x - radius < obstacle.x + obstacle.w && y + radius > obstacle.y && y - radius < obstacle.y + obstacle.h);
 }
 
-// Грузовик едет по точкам маршрута, только когда рядом кто-то из отряда.
+// Грузовик под охраной: стоит на поле, сам не стреляет и не чинится; ведут его updateTruck или задание (js/frames.js)
+function createTruck(spec, id) {
+  const truck = createActor({
+    id, name: spec.label, isBot: false, team: 0, paletteIndex: 0,
+    hullId: "heavy", weaponId: "smoke", difficulty: "normal", botIndex: 0
+  });
+  Object.assign(truck, {
+    kind: "truck", immovable: true, noRegen: true, radius: 26, scale: 1.3, damageScale: 0.35,
+    maxHealth: spec.health, health: spec.health, renderHealth: spec.health,
+    baseSpeed: spec.speed, routeIndex: 1, waiting: true
+  });
+  game.actors.push(truck);
+  return truck;
+}
+
+// Грузовик едет по точкам маршрута, только когда рядом кто-то из отряда (или как велит его порядок движения truck.frame).
 function updateTruck(truck, dt, spec, mission) {
   if (!truck.alive || truck.routeIndex >= spec.route.length) return;
   const escorted = game.actors.some((actor) => actor.alive && actor.team === 0 && actor.kind === "tank" &&
@@ -3424,7 +3535,7 @@ function updateTruck(truck, dt, spec, mission) {
   const danger = game.actors.some((actor) => actor.alive && actor.team === 1 &&
     Math.hypot(actor.x - truck.x, actor.y - truck.y) < 280);
   const previous = truck.waiting;
-  truck.waiting = !escorted ? "escort" : danger ? "danger" : false;
+  truck.waiting = truck.frame ? truck.frame.order(escorted, danger) : !escorted ? "escort" : danger ? "danger" : false;
   // Сани пропускают оленей (C2, fx.hold) — стоят, даже если все рядом
   if (mission.truckHold && mission.time < mission.truckHold.until) truck.waiting = "hold";
   // Лёд на речке (C3): сани выехали на лёд — скользят до другого берега быстрее и не останавливаются; лёд
@@ -3447,14 +3558,15 @@ function updateTruck(truck, dt, spec, mission) {
   if (game.map.streams && !mission.events.has("ford") && streamAt(truck.x, truck.y)) mission.events.add("ford");
   if (truck.waiting && truck.waiting !== previous && game.player.alive && mission.time - (truck.noticeAt || -99) > 6) {
     truck.noticeAt = mission.time;
-    announce(truck.waiting === "escort" ? TEXT.campaign["updateTruck.1"](spec.truck.label) : TEXT.campaign["updateTruck.2"](spec.truck.label));
+    const own = truck.frame && truck.frame.wait && truck.frame.wait(truck.waiting);
+    announce(own ? spec.truck.label + ": " + own : truck.waiting === "escort" ? TEXT.campaign["updateTruck.1"](spec.truck.label) : TEXT.campaign["updateTruck.2"](spec.truck.label));
   }
   if (truck.waiting) return;
   const target = spec.route[truck.routeIndex];
   const dx = target.x - truck.x;
   const dy = target.y - truck.y;
   const distance = Math.hypot(dx, dy);
-  const step = truck.baseSpeed * (onIce ? ICE_SLIDE : 1) * dt;
+  const step = truck.baseSpeed * (onIce ? ICE_SLIDE : 1) * (truck.pace || 1) * dt;
   // Завод: под пресс, который сейчас ударит, не въезжает — ждёт
   if (pressBlocks(truck.x + dx / (distance || 1) * (truck.radius + 30), truck.y + dy / (distance || 1) * (truck.radius + 30), truck.radius)) {
     truck.waiting = "press";
@@ -3566,7 +3678,7 @@ function bossController(boss, dt) {
     return;
   }
   const target = bossTarget(boss);
-  const enraged = boss.health <= boss.maxHealth / 2;
+  const enraged = boss.health <= boss.maxHealth * (boss.rageAt ?? 0.5);
 
   for (const threshold of [0.66, 0.33]) {
     if (boss.health / boss.maxHealth <= threshold && !state.summoned.includes(threshold)) {
@@ -3611,14 +3723,14 @@ function bossController(boss, dt) {
           state.barrageWarned = true;
           announce(TEXT.campaign["bossController.2"]);
         }
-      } else if (state.cycle % 2 === 1 || bossDisarmed("ram")) {
-        // Без горючего (доп. задание) тарана нет — вместо него залп
+      } else if (state.cycle % 2 === 1) {
         state.mode = "volley";
         state.shots = enraged ? 4 : 3;
         state.shotTimer = 0.35;
       } else {
         state.mode = "aim";
-        state.timer = enraged ? 0.75 : 1.05;
+        // Цистерны взорваны (доп. задание): горючего мало — дольше готовится, едет медленнее и без мин
+        state.timer = (enraged ? 0.75 : 1.05) + (bossDisarmed("ram") ? 0.55 : 0);
         playSound("railCharge", boss);
       }
     }
@@ -3682,10 +3794,10 @@ function bossController(boss, dt) {
     const beforeY = boss.y;
     // Таран валит деревья на пути (L1): арена у логова понемногу редеет
     plowTrees(boss, state.chargeX, state.chargeY, 10);
-    moveBody(boss, state.chargeX, state.chargeY, (enraged ? 640 : 560) * dt);
+    moveBody(boss, state.chargeX, state.chargeY, (enraged ? 640 : 560) * (bossDisarmed("ram") ? 0.7 : 1) * dt);
     // След из мин за тараном: ехать за ним по пятам опасно
     state.mineTimer -= dt;
-    if (state.mineTimer <= 0) {
+    if (state.mineTimer <= 0 && !bossDisarmed("ram")) {
       state.mineTimer = enraged ? 0.3 : 0.42;
       bossMine(boss, enraged);
     }
@@ -3914,7 +4026,7 @@ function fortController(fort, dt) {
   controls.moveY = 0;
   if (!fort.alive) return;
   const state = fort.bossState;
-  const enraged = fort.health <= fort.maxHealth / 2;
+  const enraged = fort.health <= fort.maxHealth * (fort.rageAt ?? 0.5);
   fort.domed = state.generators.some((generator) => generator.alive);
   if (!fort.domed && !state.exposed) {
     state.exposed = true;
@@ -3922,7 +4034,8 @@ function fortController(fort, dt) {
     playSound("shieldBreak", fort);
     announce(state.phase === 1 ? TEXT.campaign["fortController.1"] : TEXT.campaign["fortController.2"]);
   }
-  if (enraged && state.phase === 1 && state.exposed) {
+  // Бой сценами (js/boss-desert.js): второго купола нет — вместо него открываются ворота
+  if (enraged && state.phase === 1 && state.exposed && !game.mission.def.scenes) {
     raiseDome(fort);
     playSound("shieldUp", fort);
     announce(TEXT.campaign["fortController.3"]);
@@ -3959,8 +4072,7 @@ function fortController(fort, dt) {
       state.mode = "barrage";
       state.shots = enraged ? 6 : 4;
       state.shotTimer = 0.2;
-    } else if (pick === 2 || bossDisarmed("ring")) {
-      // Цистерны форта взорваны (доп. задание) — кольцо заряжать нечем, вместо него залп
+    } else if (pick === 2) {
       state.mode = "salvo";
       state.shots = enraged ? 4 : 3;
       state.shotTimer = 0.3;
@@ -4020,7 +4132,8 @@ function fortController(fort, dt) {
     if (state.shotTimer <= 0) {
       state.shotTimer = 0.5;
       state.shots -= 1;
-      const count = enraged ? 18 : 14;
+      // Цистерны форта взорваны (доп. задание) — снарядов в кольце вдвое меньше
+      const count = (enraged ? 18 : 14) / (bossDisarmed("ring") ? 2 : 1);
       const offset = state.shots * Math.PI / count;
       for (let index = 0; index < count; index += 1) {
         spawnBullet(fort, offset + index * Math.PI * 2 / count, { speed: 260, damage: 1, range: 1000, radius: 9, coverDamage: 1, knockback: 10 });
@@ -4143,7 +4256,7 @@ function queenController(queen, dt) {
   if (!queen.alive) return;
   const state = queen.bossState;
   const mission = game.mission;
-  const enraged = queen.health <= queen.maxHealth / 2;
+  const enraged = queen.health <= queen.maxHealth * (queen.rageAt ?? 0.5);
   const escorts = game.actors.filter((actor) => actor.alive && actor.kind === "drone" && actor.droneState.escort > 0 &&
     Math.hypot(actor.x - queen.x, actor.y - queen.y) < queen.radius + 110).length;
   const swarmed = escorts >= 3;
@@ -4188,8 +4301,7 @@ function queenController(queen, dt) {
     if (state.timer > 0) return;
     state.cycle += 1;
     const pick = state.cycle % 3;
-    // Цистерны станции взорваны (доп. задание) — рою нечем заправиться, новых дронов «Метель» не зовёт
-    if (pick === 1 && !bossDisarmed("drones") && dronesAlive() < (enraged ? 10 : 7)) {
+    if (pick === 1 && dronesAlive() < (enraged ? 10 : 7)) {
       state.mode = "call";
       state.timer = 1.2;
       playSound("railCharge", queen);
@@ -4204,7 +4316,8 @@ function queenController(queen, dt) {
     }
   } else if (state.mode === "call") {
     if (state.timer <= 0) {
-      const count = enraged ? 5 : 4;
+      // Цистерны станции взорваны (доп. задание) — рою нечем заправиться: дронов вдвое меньше
+      const count = Math.ceil((enraged ? 5 : 4) / (bossDisarmed("drones") ? 2 : 1));
       for (let index = 0; index < count; index += 1) {
         const angle = index * Math.PI * 2 / count;
         spawnEnemy({ type: "drone", x: queen.x + Math.cos(angle) * 70, y: queen.y + Math.sin(angle) * 70, escort: 5 + index * 1.2, queen });
@@ -4585,7 +4698,9 @@ function allyGoal(actor) {
 // --- Ход миссии ---
 // Сообщение миссии или волны; from — кто говорит по рации.
 function say(entry) {
-  announce(entry.from ? entry.from + ": " + entry.text : entry.text, undefined, Boolean(entry.urgent));
+  // Подсказка о кнопке модуля — под то, на чём сейчас играют (js/tutorial.js)
+  const text = typeof entry.text === "function" ? entry.text(moduleKeys()) : entry.text;
+  announce(entry.from ? entry.from + ": " + text : text, undefined, Boolean(entry.urgent));
 }
 
 function updateMission(dt) {
@@ -4593,10 +4708,13 @@ function updateMission(dt) {
   updateSceneFade(dt, mission);
   mission.time += dt;
   // Сцена уже уходит в затемнение — её реплики больше не звучат (иначе всплывут в следующей сцене)
+  const teaching = Boolean(game.tutorial);
+  if (teaching) mission.taught = true;
   for (const message of mission.transition ? [] : mission.messages) {
-    if (!message.shown && mission.time >= message.at) {
+    // Пока идёт обучение, в рации тихо: остальные реплики — после него
+    if (!message.shown && mission.time >= message.at && !(teaching && message.at > 1)) {
       message.shown = true;
-      say(message);
+      if (!(mission.taught && message.basics)) say(message);
     }
   }
   if (!mission.ending && !mission.transition) updateWaves(dt, mission);
@@ -4616,6 +4734,8 @@ function updateMission(dt) {
   openGates(mission);
   game.sideItems = [...(mission.objective.items ? mission.objective.items() : []), ...sideItems(mission)];
   game.zones = [...mission.baseZones, ...sideZones(mission)];
+  const taught = updateTutorial(dt); // обучение в первом бою (js/tutorial.js)
+  if (taught) say({ from: CAST.gaika, text: taught });
 
   // Подбитые враги исчезают с поля (взрыв остаётся эффектом).
   if (game.actors.some((actor) => actor.disposable && !actor.alive)) {
@@ -4753,7 +4873,7 @@ function finishMission(success, reason) {
   // Миссия из сцен: доп. задания и находка прошлых сцен — тоже в итогах
   const side = [...mission.carry.side, ...sideResults(mission)];
   const relic = mergeRelic(mission.carry.relic, relicResult(mission));
-  if (def.scenes) checkpoint = success ? null : { id: def.id, index: def.sceneIndex, carry: mission.carry };
+  if (def.scenes) checkpoint = success ? null : { id: def.id, index: def.sceneIndex, carry: mission.carry, full: def.isFull };
   // Задания мира: что было выполнено до этой миссии — чтобы показать новые в итогах
   const world = WORLDS.find((candidate) => candidate.id === def.world);
   const before = world ? worldQuestsDone(world) : [];
@@ -4765,6 +4885,7 @@ function finishMission(success, reason) {
     saveStars(def.id, count);
     saveSideDone(def.id, side.filter((quest) => quest.done).map((quest) => quest.id));
     if (relic && relic.found) saveRelic(def.id);
+    if (def.isFull) saveFullFight(def.id);
   }
   const worldQuests = world ? (world.quests || []).filter((quest) => !before.includes(quest.id) && worldQuestsDone(world).includes(quest.id)).map((quest) => quest.title) : [];
   playSound(success ? "victory" : "defeat");
@@ -4776,6 +4897,7 @@ function finishMission(success, reason) {
     stars,
     labels: starLabels(def),
     title: def.title,
+    full: def.isFull, // «Полный бой»: свой заголовок итогов
     time: formatClock(mission.baseTime + mission.time),
     kills: mission.kills,
     scene: def.scenes && !success ? def.sceneIndex : null, // «Ещё раз» — с этой сцены
@@ -4784,6 +4906,7 @@ function finishMission(success, reason) {
     world: def.world,
     killsByType: mission.killsByType,
     worldQuests,
+    fullOpened: firstWin && isFullOpen(def.id), // первая победа открыла «Полный бой»
     nextId: success ? nextMissionId(def.id) : null,
     finale: Boolean(success && def.finale),
     // Катсцена перед итогами (ui.js, playCutscene): финал DLC — всегда, сцена-диалог миссии — после первой победы

@@ -63,6 +63,7 @@ function pressed(gamepad, index) {
 let padOwned = () => false; // couch.js: занят ли геймпад с этим номером
 const padStates = new Map(); // номер геймпада → то же, что pad, для игрока у экрана
 let lastPressedPad = null;
+let menuPad = null; // каким геймпадом последний раз водили фокус по меню
 
 export function setPadOwnership(isOwned) {
   padOwned = isOwned;
@@ -125,6 +126,11 @@ export function padInfo(index) {
 // Какой геймпад последним нажал A (кнопка «Игрок с геймпадом» берёт именно его).
 export function lastPadPress() {
   return lastPressedPad;
+}
+
+// Этим геймпадом водят по меню (couch.js: его A — нажатие кнопки, а не «я новый игрок»)
+export function isMenuPad(index) {
+  return menuPad === index;
 }
 
 export function connectedPads() {
@@ -350,7 +356,9 @@ function poll(time) {
     if (justPressed(B.START)) handlers.onPause();
     if (justPressed(B.BACK)) handlers.onToggleSound();
     if (inMenu) {
-      direction = direction || menuDirection(gamepad);
+      const step = menuDirection(gamepad);
+      if (step) menuPad = gamepad.index;
+      direction = direction || step;
       if (justPressed(B.A)) {
         lastPressedPad = gamepad.index;
         // Ждём геймпад нового игрока: свободный геймпад, нажавший A, становится его.

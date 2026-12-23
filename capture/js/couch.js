@@ -1,5 +1,5 @@
 // --- ИГРОКИ У ОДНОГО ЭКРАНА (локальный мультиплеер) ---
-// Первый игрок — клавиатура и мышь (или свободный геймпад), ещё до трёх — каждый на своём геймпаде.
+// Первый игрок — клавиатура и мышь (и любой свободный геймпад), ещё до трёх — каждый на своём геймпаде.
 // Экран общий: камера держит в кадре всех своих (render.js), разъехаться дальше кадра нельзя (leash ниже).
 // В бою такие танки — обычные «люди» (actor.human), как друзья по сети, только пульт — свой геймпад:
 // actor.local = номер игрока (2…4). Гость сетевой игры тоже может привести своих: хост ведёт их танки
@@ -14,8 +14,11 @@ import { inSideView } from "./side.js";
 import { TEXT } from "./texts.js";
 
 export const COUCH_MAX = 3; // кроме первого игрока
-// Людей в одном бою (у всех экранов вместе, с игроками по сети): больше танков карты и сеть не вмещают.
-export const MAX_HUMANS = 8;
+// Людей в одном свободном бою (у всех экранов вместе, с игроками по сети). Столько же мест в комнате на сервере
+// (server/capture/src/hub.rs, MAX_PLAYERS). В кампании — до MAX_PARTY: коридоры миссий больше не вмещают.
+export const MAX_HUMANS = 20;
+export const MAX_PARTY = 8;
+export const humanCap = (campaign) => (campaign ? MAX_PARTY : MAX_HUMANS);
 // Цвет игрока у экрана: метка под танком и имя (первый — прежний светло-жёлтый).
 export const PLAYER_COLORS = ["#fff6c8", "#5ad1ff", "#ff8ad8", "#9dff7a"];
 
@@ -106,37 +109,45 @@ function padTaken(index) {
   return couch.players.some((player) => player.pad === index);
 }
 
-// Кнопка «+ Игрок» нажата геймпадом: этот геймпад и берём. Мышью — ждём A на свободном геймпаде.
+const lacksPad = (player) => player.pad === null || !connectedPads().includes(player.pad);
+
+// Кнопка «+ Игрок с геймпадом»: новая строка, которая ждёт A на геймпаде нового игрока. Каждое нажатие — ещё игрок.
+// Нажали геймпадом, и он один свободный — он и есть новый игрок (первый — на клавиатуре). Свободны и другие —
+// ждём: «+» мог нажать первый игрок со своего геймпада, а новый возьмёт в руки другой.
 export function joinFromMenu(byPad) {
   const index = byPad ? lastPadPress() : null;
-  if (index !== null && !padTaken(index) && connectedPads().includes(index)) {
+  const free = connectedPads().filter((pad) => !padTaken(pad));
+  if (index !== null && free.length === 1 && free[0] === index) {
     addCouchPlayer(index);
     return;
   }
-  const free = couch.players.find((player) => player.pad === null || !connectedPads().includes(player.pad));
-  if (!free) addCouchPlayer(null);
+  if (!addCouchPlayer(null)) return;
   couch.waiting = true;
   changeListener();
 }
 
-// Меню: A на геймпаде. Ждём геймпад для игрока без него — свободный геймпад становится его.
-export function claimPad(index) {
-  if (!couch.waiting || padTaken(index)) return false;
-  const player = couch.players.find((candidate) => candidate.pad === null || !connectedPads().includes(candidate.pad));
+// Меню: A на геймпаде. Есть игрок без геймпада — свободный геймпад становится его. navigating — этим геймпадом сейчас
+// водят по меню (первый игрок): его A — обычное нажатие, если только нового игрока не ждём прямо сейчас.
+export function claimPad(index, navigating = false) {
+  if (padTaken(index) || (navigating && !couch.waiting)) return false;
+  const player = couch.players.find(lacksPad);
   if (!player) {
     couch.waiting = false;
     return false;
   }
   player.pad = index;
-  couch.waiting = couch.players.some((candidate) => candidate.pad === null);
+  couch.waiting = couch.waiting && couch.players.some(lacksPad);
   changed();
   return true;
 }
 
-export function stopWaiting() {
-  if (!couch.waiting) return;
-  couch.waiting = false;
-  changeListener();
+// Выбор геймпада в строке игрока (null — ждать A). Занятый другим игроком — меняются.
+export function assignPad(player, index) {
+  const owner = index === null ? null : couch.players.find((candidate) => candidate !== player && candidate.pad === index);
+  if (owner) owner.pad = player.pad;
+  player.pad = index;
+  couch.waiting = couch.players.some(lacksPad);
+  changed();
 }
 
 // Свободный геймпад ведёт первого игрока; занятый — своего.

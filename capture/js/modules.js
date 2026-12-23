@@ -5,6 +5,7 @@
 // их считает хост, гостям уходит список в холодном снимке (gadgetList / applyGadgetList).
 import { PALETTE } from "./config.js";
 import { game } from "./state.js";
+import { settleTier, tierOf } from "./heights.js";
 import { hasLineOfFire, isBlocked, isShotBlocked, moveBody } from "./world.js";
 import { blastDamage, damageActor } from "./combat.js";
 import { inSideView, moduleJump, settleOnGround, sideHeading } from "./side.js";
@@ -278,7 +279,8 @@ export function placeMine(actor, limit = MODULES.mine.max) {
     owner: actor,
     palette: actor.palette,
     arm: module.arm,
-    life: module.life
+    life: module.life,
+    high: tierOf(actor) // на мосту — на настиле (js/heights.js)
   };
   game.mines.push(mine);
   const mine0 = game.mines.filter((item) => item.owner === actor);
@@ -426,6 +428,7 @@ export function updateJump(actor, dt, local = false) {
     if (!jumpBlocked(actor.x, nextY, actor.radius)) actor.y = nextY;
     left -= part;
   }
+  settleTier(actor);
   actor.jumpLift = Math.sin(Math.PI * Math.min(1, 1 - actor.jumpTimer / module.time));
   if (actor.jumpTimer <= 0) land(actor, local);
 }
@@ -447,7 +450,7 @@ function land(actor, local) {
   const module = MODULES.jump;
   actor.jumpTimer = 0;
   actor.jumpLift = 0;
-  if (isBlocked(actor.x, actor.y, actor.radius)) {
+  if (isBlocked(actor.x, actor.y, actor.radius, tierOf(actor))) {
     // Приземлились бы в ящик или в воду — долетаем дальше по ходу, иначе — на ближайшее свободное место.
     let spot = null;
     for (let distance = 8; distance <= 96 && !spot; distance += 8) {
@@ -473,6 +476,7 @@ let gadgetCounter = 1;
 
 function addGadget(gadget, owner) {
   gadget.id = gadgetCounter;
+  gadget.high = tierOf(owner);
   gadgetCounter = gadgetCounter >= 60000 ? 1 : gadgetCounter + 1;
   Object.assign(gadget, { gadget: true, alive: true, owner, team: owner.team, palette: owner.palette });
   game.gadgets.push(gadget);
@@ -821,7 +825,7 @@ const r2 = (value) => Math.round(value * 100) / 100;
 export function gadgetList() {
   return game.gadgets.filter((gadget) => gadget.alive).map((gadget) => {
     const head = [gadget.id, GADGET_TYPES.indexOf(gadget.type), Math.round(gadget.x), Math.round(gadget.y), gadget.team,
-      Math.max(0, PALETTE.indexOf(gadget.palette)), gadget.owner.netId || 0];
+      Math.max(0, PALETTE.indexOf(gadget.palette)) + (gadget.high ? 64 : 0), gadget.owner.netId || 0]; // 64 — верхний ярус (js/heights.js)
     if (gadget.type === "smoke") return [...head, gadget.radius, r2(gadget.life), gadget.maxLife];
     if (gadget.type === "turret") return [...head, r2(gadget.angle), r2(gadget.health), gadget.maxHealth, r2(gadget.life / gadget.maxLife)];
     if (gadget.type === "decoy") return [...head, Math.round(gadget.vx), Math.round(gadget.vy), r2(Math.atan2(gadget.aimY, gadget.aimX)), r2(gadget.life)];
@@ -838,7 +842,7 @@ export function applyGadgetList(list, byId) {
     const owner = byId.get(ownerId);
     if (!type || !owner) continue;
     const gadget = old.get(id) && old.get(id).type === type ? old.get(id) : { id, type, gadget: true, rx: x, ry: y };
-    Object.assign(gadget, { x, y, team, palette: PALETTE[paletteIndex] || PALETTE[0], owner, alive: true });
+    Object.assign(gadget, { x, y, team, palette: PALETTE[paletteIndex & 63] || PALETTE[0], high: paletteIndex >= 64, owner, alive: true });
     if (type === "smoke") Object.assign(gadget, { radius: a, life: b, maxLife: c });
     else if (type === "turret") {
       if (gadget.health !== undefined && b < gadget.health) gadget.hitFlash = 0.12;
@@ -894,7 +898,7 @@ export function updateMines(dt) {
       if (mine.arm <= 0) playSound("mineArm", mine);
     }
     if (mine.life <= 0) continue;
-    if (mine.arm <= 0 && game.actors.some((actor) => actor.alive && actor.team !== mine.team && actor.kind !== "depot" && !airborne(actor) &&
+    if (mine.arm <= 0 && game.actors.some((actor) => actor.alive && actor.team !== mine.team && actor.kind !== "depot" && !airborne(actor) && tierOf(actor) === tierOf(mine) &&
         Math.hypot(actor.x - mine.x, actor.y - mine.y) < actor.radius + MODULES.mine.trigger)) {
       const module = MODULES.mine;
       blastDamage(mine.x, mine.y, {

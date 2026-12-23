@@ -1,5 +1,5 @@
 // --- МАТЧ: сборка участников, игровой цикл, победа ---
-import { COVER_MAX_HEALTH, DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE, TEAM_NAMES } from "./config.js";
+import { COVER_MAX_HEALTH, DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE, TEAM_NAMES, paletteSlot } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { MAPS } from "./maps.js";
 import { MODES, goalWord, modeWithGoals } from "./modes.js";
@@ -22,7 +22,8 @@ import { updateCaves } from "./caves.js";
 import { SURFACE, activeLayers, inLayer } from "./layers.js";
 import { markBreakables } from "./breakables.js";
 
-export const BOT_NAMES = [TEXT.match["BOT_NAMES[0]"], TEXT.cast.iskra, TEXT.match["BOT_NAMES[2]"], TEXT.match["BOT_NAMES[3]"], TEXT.match["BOT_NAMES[4]"], TEXT.match["BOT_NAMES[5]"], TEXT.match["BOT_NAMES[6]"], TEXT.match["BOT_NAMES[7]"], TEXT.match["BOT_NAMES[8]"], TEXT.match["BOT_NAMES[9]"], TEXT.match["BOT_NAMES[10]"], TEXT.match["BOT_NAMES[11]"]];
+export const BOT_NAMES = [TEXT.match["BOT_NAMES[0]"], TEXT.cast.iskra, TEXT.match["BOT_NAMES[2]"], TEXT.match["BOT_NAMES[3]"], TEXT.match["BOT_NAMES[4]"], TEXT.match["BOT_NAMES[5]"], TEXT.match["BOT_NAMES[6]"], TEXT.match["BOT_NAMES[7]"], TEXT.match["BOT_NAMES[8]"], TEXT.match["BOT_NAMES[9]"], TEXT.match["BOT_NAMES[10]"], TEXT.match["BOT_NAMES[11]"],
+  ...TEXT.match["BOT_NAMES.more"]];
 
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 // Пульт танка игрока, пока управление заблокировано (переход между сценами миссии)
@@ -117,7 +118,7 @@ function nextTeamBotIndex(counts, team) {
 // Сетевая игра: хост и друзья садятся на места своих команд вместо ботов.
 // settings.netTeam — команда хоста, settings.netHumans — друзья ({ id, name, team, hull, weapon }).
 // settings.locals — игроки у этого экрана ({ local, name, pad, team, hull, weapon, module }).
-const MAX_TANKS = 12; // 6 на 6
+const MAX_TANKS = 20; // 10 на 10
 function seatHumans(roster, settings, modeDef) {
   const humans = [...(settings.locals || []), ...(settings.netHumans || [])];
   if (!humans.length && settings.netTeam === undefined) return;
@@ -202,14 +203,14 @@ export function startMatch(settings) {
   game.teams = Array.from({ length: teamCount }, (_, index) => ({
     index,
     name: modeDef.teamBased ? TEAM_NAMES[index] : "",
-    palette: PALETTE[index % PALETTE.length]
+    palette: PALETTE[paletteSlot(index)]
   }));
   game.unseated = seatHumans(roster, settings, modeDef) || [];
   if (game.demo) for (const slot of roster) slot.isBot = true; // заставка меню: воюют одни боты
   const teamCountNow = Math.max(teamCount, ...roster.map((slot) => slot.team + 1));
   while (game.teams.length < teamCountNow) {
     const index = game.teams.length;
-    game.teams.push({ index, name: modeDef.teamBased ? TEAM_NAMES[index] : "", palette: PALETTE[index % PALETTE.length] });
+    game.teams.push({ index, name: modeDef.teamBased ? TEAM_NAMES[index] : "", palette: PALETTE[paletteSlot(index)] });
   }
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   let botIndex = 0;
@@ -222,7 +223,7 @@ export function startMatch(settings) {
       name: isPlayer ? settings.name : human ? human.name : names[botIndex % names.length],
       isBot: slot.isBot,
       team: slot.team,
-      paletteIndex: slot.team,
+      paletteIndex: paletteSlot(slot.team),
       hullId: isPlayer ? settings.hull : human ? human.hull || "medium" : randomOf(HULL_IDS),
       weaponId: isPlayer ? settings.weapon : human ? human.weapon || "smoke" : randomOf(WEAPON_IDS),
       moduleId: isPlayer ? settings.module : human ? human.module : randomOf(MODULE_IDS),
@@ -320,6 +321,11 @@ export function updateMatch(dt, playerControls) {
       // Дрон под глушилкой: висит и не стреляет
       if (actor.stunTimer > 0) {
         actor.stunTimer = Math.max(0, actor.stunTimer - dt);
+        Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false });
+        continue;
+      }
+      // Обучение в первом бою: враги ещё не замечают игрока (js/tutorial.js)
+      if (actor.idling) {
         Object.assign(actor.controls, { moveX: 0, moveY: 0, fire: false });
         continue;
       }

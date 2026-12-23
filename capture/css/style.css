@@ -489,6 +489,19 @@ a:focus-visible {
   text-align: left;
 }
 
+.audio-row-switch {
+  grid-template-columns: minmax(0, 1fr) 22px 44px;
+  cursor: pointer;
+}
+
+.audio-row-switch input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
 .audio-row output {
   color: var(--muted);
   font-size: 13px;
@@ -574,6 +587,19 @@ a:focus-visible {
   padding: 5px 6px;
   border-bottom: 1px solid rgba(193, 214, 230, 0.1);
   text-align: right;
+}
+
+.result-table.crowd th,
+.result-table.crowd td {
+  padding: 2px 6px;
+}
+
+.result-table.crowd {
+  font-size: 13px;
+}
+
+.score-chip[hidden] {
+  display: none;
 }
 
 .result-table th:first-child,
@@ -959,6 +985,117 @@ a:focus-visible {
 .game-toast.visible {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* Обучение в первом бою: карточка внизу поля */
+.tutorial-card {
+  position: absolute;
+  bottom: 52px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(560px, calc(100% - 24px));
+  padding: 10px 14px;
+  border: 3px solid #151722;
+  border-radius: 16px;
+  background: rgba(17, 24, 35, 0.93);
+  color: #edf2f7;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.tutorial-card[hidden] {
+  display: none;
+}
+
+.tutorial-card.done {
+  background: rgba(24, 74, 52, 0.95);
+}
+
+.tutorial-count {
+  flex: 0 0 auto;
+  min-width: 52px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: #7dffb0;
+  color: #10231a;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tutorial-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tutorial-body strong {
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.tutorial-body p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.tutorial-body kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #edf2f7;
+  color: #151722;
+  font: inherit;
+  font-weight: 900;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.tutorial-skip {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border: 1px solid rgba(193, 214, 230, 0.3);
+  border-radius: 9px;
+  background: transparent;
+  color: #c7d3de;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tutorial-skip:hover {
+  background: rgba(193, 214, 230, 0.12);
+}
+
+/* На телефоне карточка — внизу между джойстиками */
+@media (pointer: coarse) {
+  .tutorial-card {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 8px;
+    width: min(520px, calc(100% - 2 * var(--pad) - 76px));
+    padding: 7px 10px;
+  }
+
+  .tutorial-body strong {
+    font-size: 13px;
+  }
+
+  .tutorial-body p {
+    font-size: 12px;
+  }
+
+  .tutorial-skip {
+    min-height: 40px;
+  }
 }
 
 /* Приказы ботам внизу поля (компьютер): клавиша — что делает бот. На сенсорных экранах вместо неё кнопка 📣. */
@@ -1846,6 +1983,26 @@ kbd {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* Много игроков (до 20): плитки мельче, в четыре ряда */
+.squad-slots.crowd {
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+}
+
+.squad-slots.crowd .squad-slot {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+/* Имя важнее: вместо плашки «Синие» — точка цвета команды */
+.squad-slots.crowd .team-badge {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+}
+
 .squad-option:disabled {
   opacity: 0.4;
   cursor: default;
@@ -1964,6 +2121,53 @@ kbd {
 .mission-goals {
   color: #ffd15f;
   font-size: 13px;
+}
+
+.mission-card-full {
+  color: #ff8a5c;
+  font-size: 13px;
+  line-height: 1.1;
+}
+
+/* Обычный бой / «Полный бой» — в брифинге и в окне миссии */
+.fight-switch {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.fight-choice {
+  flex: 1;
+  padding: 7px 10px;
+  border: 2px solid rgba(193, 214, 230, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #b9c6d2;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fight-choice:hover:not(.active):not(:disabled) {
+  border-color: #69c5ff;
+}
+
+.fight-choice.active {
+  border-color: #ffd15f;
+  background: rgba(255, 209, 95, 0.12);
+  color: #ffe7a3;
+}
+
+.fight-choice:disabled {
+  cursor: default;
+}
+
+.mission-brief .fight-note,
+.mission-task .fight-note {
+  margin: 4px 0 0;
+  color: #93a1ae;
+  font-size: 12px;
 }
 
 .mission-brief-head {
@@ -2644,21 +2848,25 @@ kbd {
   cursor: pointer;
 }
 
-.couch-name small {
-  display: block;
-  color: #8d9aa8;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.couch-name small.wait {
-  color: #ffc879;
-}
-
 .couch-player select {
   min-width: 0;
   padding: 4px 5px;
   font-size: 12px;
+}
+
+/* Геймпад игрока — под именем */
+.couch-player select.couch-pad {
+  width: 100%;
+  margin-top: 3px;
+  padding: 2px 4px;
+  color: #a9b6c3;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.couch-player select.couch-pad.wait {
+  border-color: #ffc879;
+  color: #ffc879;
 }
 
 .couch-note {

@@ -1,12 +1,12 @@
 // --- ЗАДАНИЯ МИРА: большие цели на весь мир, копятся от миссии к миссии ---
-// Список — quests у мира в missions.js. Виды:
+// Список — quests у мира в missions.js, по три на мир: их выполняют по пути, без повторов ради счёта. Виды:
 //   relics   — найти все находки мира (по одной спрятано в каждой миссии);
-//   side     — сделать count доп. заданий в миссиях мира;
 //   sideType — сделать все доп. задания одного вида (side: "ace", "rescue"…);
 //   kills    — сбить count врагов в мире (enemies — только этих видов);
 //   stars    — собрать count звёзд мира.
+// perk — награда: действует с начала каждой миссии этого мира (виды — как у наград доп. заданий: life, regen, strike, drone…).
 // Счёт врагов хранится в capture.kills по мирам; звёзды, задания и находки — там же, где их хранит кампания.
-import { loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
+import { loadRelics, loadSideProgress } from "./sidequests.js";
 
 const KILLS_KEY = "capture.kills";
 const STARS_KEY = "capture.campaign";
@@ -51,8 +51,6 @@ export function worldQuestProgress(world) {
       const withRelic = world.missions.filter((mission) => mission.relic);
       need = withRelic.length;
       have = withRelic.filter((mission) => relics[mission.id]).length;
-    } else if (quest.type === "side") {
-      have = world.missions.reduce((sum, mission) => sum + sideDoneCount(mission, side), 0);
     } else if (quest.type === "sideType") {
       const list = world.missions.flatMap((mission) => (mission.side || []).filter((spec) => spec.type === quest.side)
         .map((spec) => (side[mission.id] || []).includes(spec.id)));
@@ -67,6 +65,11 @@ export function worldQuestProgress(world) {
     }
     return { quest, have: Math.min(have, need), need, done: have >= need };
   });
+}
+
+// Награды мира, которые отряд уже заслужил (campaign.js, startMission)
+export function worldPerks(world) {
+  return world ? worldQuestProgress(world).filter((entry) => entry.done && entry.quest.perk).map((entry) => entry.quest.perk) : [];
 }
 
 export function worldQuestsDone(world) {

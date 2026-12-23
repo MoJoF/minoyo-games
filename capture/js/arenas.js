@@ -1,8 +1,10 @@
 // --- КАРТЫ СВОБОДНОГО БОЯ: выбор карты, времени года и суток ---
 // Большие карты (Посёлок, Карьер, Старый форт) собраны вручную: компактные, симметричные, без случайного леса —
 // понятные линии, дома и камни как укрытия. Лето — лесная тема (js/missions.js), зима — зимняя (пруды замёрзли).
-// На каждой: парные порталы (въехал — вылетел из парного, любой танк), холмы (js/terrain.js), рощи, изгороди
+// На каждой: парные порталы (въехал — вылетел из парного, любой танк), рощи, изгороди
 // с потайными ходами (кроны есть, стволов нет: под ними проезжают и прячутся).
+// В «Карьере» есть верхний ярус (map.upper, js/heights.js): плато со съездами и мосты между ними — сверху едут одни,
+// под мостом в это время проезжают другие.
 // Входы в подземелье (map.caves, js/caves.js) ведут на второй слой карты (map.under, js/layers.js): ходы и залы
 // в скале, темнота, свои бонусы. Порталы стоят далеко от входов.
 // Зима — ёлка в центре любой карты; ночь — темнота, свет фар у всех танков, фонари вдоль дорог;
@@ -20,6 +22,7 @@ import { pulseRing, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
 import { isBlocked } from "./world.js";
 import { buildUnder } from "./under.js";
+import { raisedAt } from "./heights.js";
 import { TEXT } from "./texts.js";
 
 export const SEASONS = ["summer", "winter"];
@@ -80,6 +83,11 @@ function mirror(item, sx, sy) {
   if (Array.isArray(item)) return item.map((point) => mirror(point, sx, sy));
   if (item.path) return { ...item, path: mirror(item.path, sx, sy), ...(item.bridges ? { bridges: mirror(item.bridges, sx, sy) } : {}) };
   if (item.a) return { ...item, a: mirror(item.a, sx, sy), b: mirror(item.b, sx, sy) };
+  // Съезд с плато: угол отражается вместе с местом
+  if (item.angle !== undefined) {
+    const angle = Math.atan2(Math.sin(item.angle) * (sy ? -1 : 1), Math.cos(item.angle) * (sx ? -1 : 1));
+    return { ...item, x: sx ? W - item.x : item.x, y: sy ? H - item.y : item.y, angle: Math.round(angle * 1e4) / 1e4 };
+  }
   return { ...item, x: sx ? W - item.x - (item.w || 0) : item.x, y: sy ? H - item.y - (item.h || 0) : item.y };
 }
 
@@ -117,7 +125,6 @@ const LAYOUTS = {
       { x: 900, y: 860, w: 72, h: 19 }, { x: 1190, y: 870, w: 19, h: 72 }, { x: 300, y: 700, w: 72, h: 19 }
     ]),
     rocks: [],
-    hills: [],
     groves: quad([{ x: 170, y: 660, r: 60 }]),
     hedges: quad([{ a: p(690, 800), b: p(690, 920), secret: [0.35, 0.65] }]),
     portals: CORNER_PORTALS,
@@ -139,36 +146,50 @@ const LAYOUTS = {
       pickups: [p(640, CY), p(W - 640, CY), p(CX, CY)]
     }
   }),
-  // Карьер: гора посреди карты и дорога кольцом вокруг неё, по углам холмы, валуны и пруды; под горой — штольни
+  // Карьер: высокое плато посреди карты и четыре поменьше по углам, между ними мосты — это верхний ярус
+  // (js/heights.js). Внизу — дорога кольцом: она проходит под мостами. Под горой — штольни
   quarry: () => ({
     seed: 503,
     roads: [
       { width: 80, kind: "track", path: [p(800, CY), p(900, 640), p(CX, 520), p(W - 900, 640), p(W - 800, CY), p(W - 900, H - 640), p(CX, H - 520), p(900, H - 640), p(800, CY)] },
-      ...quad([{ width: 84, path: [p(0, CY), p(800, CY)] }, { width: 70, kind: "track", path: [p(CX, 370), p(CX, 520)] }])
+      ...quad([
+        { width: 84, path: [p(0, CY), p(CX - 425, CY)] }, { width: 70, kind: "track", path: [p(CX, 370), p(CX, CY - 425)] },
+        { width: 60, kind: "track", path: [p(486, 834), p(472, 900), p(470, CY)] }, { width: 60, kind: "track", path: [p(914, 405), p(960, 480), p(915, 610)] }
+      ])
     ],
     rivers: quad([{ width: 140, path: [p(880, 180), p(1020, 230), p(1150, 180)], bridges: [] }]),
     houses: [],
-    covers: quad([{ x: 940, y: 900, w: 19, h: 72 }, { x: 420, y: 780, w: 72, h: 19 }]),
-    rocks: quad([{ x: 660, y: 860, w: 60, h: 54 }, { x: 1180, y: 680, w: 64, h: 56 }, { x: 300, y: 620, w: 64, h: 56 }]),
-    hills: [{ x: CX, y: CY, r: 320 }, ...quad([{ x: 600, y: 520, r: 210 }])],
+    covers: quad([{ x: 1000, y: 660, w: 72, h: 19 }, { x: 290, y: 830, w: 72, h: 19 }, { x: 640, y: 440, w: 72, h: 19 }]),
+    rocks: quad([{ x: 660, y: 860, w: 60, h: 54 }, { x: 1215, y: 766, w: 56, h: 48 }, { x: 270, y: 600, w: 64, h: 56 }]),
+    upper: {
+      plateaus: [{ x: CX, y: CY, r: 320 }, ...quad([{ x: 600, y: 520, r: 210 }])],
+      // Съезды: x, y — у края плато, angle — куда спускается
+      ramps: quad([
+        { x: CX - 320, y: CY, angle: Math.PI, width: 116, length: 110 },
+        { x: CX, y: CY - 320, angle: -Math.PI / 2, width: 116, length: 110 },
+        ...[-0.35, Math.PI / 2 + 0.35, -Math.PI * 0.75].map((angle) => (
+          { x: Math.round(600 + Math.cos(angle) * 210), y: Math.round(520 + Math.sin(angle) * 210), angle, width: 110, length: 110 }))
+      ]),
+      bridges: quad([{ a: p(780, 628), b: p(1126, 835), width: 92 }])
+    },
     groves: [],
     hedges: [],
     portals: CORNER_PORTALS,
-    pickups: quad([p(600, 520), p(1250, 860)]),
-    guardian: p(CX, 1250),
-    points: [{ id: "A", x: CX, y: 560 }, { id: "B", x: CX, y: CY, radius: 140, ring: 105 }, { id: "C", x: CX, y: H - 560 }],
+    pickups: quad([p(600, 540), p(1230, 900)]),
+    guardian: p(CX, 1240),
+    points: [{ id: "A", x: CX, y: 480 }, { id: "B", x: CX, y: CY, radius: 140, ring: 105 }, { id: "C", x: CX, y: H - 480 }],
     camps: pair([p(1060, 420)]),
-    den: p(CX, 760),
+    den: p(CX, 790),
     sieges: pair([p(1740, 420)]),
-    mouths: quad([p(1040, 820)]),
+    mouths: quad([p(952, 872)]),
     under: {
       bossHall: { x: CX, y: CY, r: 170 },
-      halls: [...quad([{ x: 1040, y: 820, r: 90 }, { x: 460, y: 480, r: 130 }, { x: CX, y: 700, r: 100 }]), { x: CX, y: CY, r: 170 }],
+      halls: [...quad([{ x: 952, y: 872, r: 90 }, { x: 460, y: 480, r: 130 }, { x: CX, y: 700, r: 100 }]), { x: CX, y: CY, r: 170 }],
       tunnels: quad([
         { width: 80, path: [p(CX, 700), p(CX, CY)] },
-        { width: 80, path: [p(1040, 820), p(760, 700), p(460, 480)] },
-        { width: 80, path: [p(1040, 820), p(CX, 700)] },
-        { width: 80, path: [p(1040, 820), p(900, CY)] }
+        { width: 80, path: [p(952, 872), p(740, 720), p(460, 480)] },
+        { width: 80, path: [p(952, 872), p(CX, 700)] },
+        { width: 80, path: [p(952, 872), p(880, CY)] }
       ]),
       pickups: quad([p(460, 480), p(CX, 700)])
     }
@@ -195,8 +216,7 @@ const LAYOUTS = {
       covers: quad([{ x: 1100, y: 900, w: 72, h: 19 }, { x: 1250, y: 760, w: 19, h: 72 }, { x: 700, y: 700, w: 72, h: 19 }]),
       // Башни по углам форта — камни
       rocks: quad([{ x: fx - 30, y: fy - 30, w: 90, h: 90, tower: true }]),
-      hills: [],
-      groves: [],
+        groves: [],
       hedges: quad([{ a: p(560, 820), b: p(800, 820), secret: [0.4, 0.62] }]),
       portals: [
         [p(160, 420), p(fx + 770, fy + 530)], [p(W - 160, H - 420), p(fx + 150, fy + 150)],
@@ -250,7 +270,7 @@ function roadLamps(map, garlands, random) {
   const lines = [];
   const solid = map.walls.filter((wall) => wall.kind !== "tree");
   const blocked = (x, y) => solid.some((wall) => x > wall.x - 24 && x < wall.x + wall.w + 24 && y > wall.y - 24 && y < wall.y + wall.h + 24) ||
-    isNearRiver(map, x, y);
+    isNearRiver(map, x, y) || Boolean(map.upper && raisedAt(map.upper, x, y, 24));
   map.roads.forEach((road, index) => {
     let previous = null;
     let side = index % 2 ? 1 : -1;
@@ -326,7 +346,12 @@ function buildArena(id, season, daytime) {
   for (const grove of layout.groves) map.walls.push(...groveTrees(grove, random));
   for (const hedge of hedges) map.walls.push(...hedge.solid);
   map.secretTrees = hedges.flatMap((hedge) => hedge.secret);
-  map.hills = layout.hills;
+  if (layout.upper) {
+    map.upper = layout.upper;
+    // Кусты и цветы на обрывах, съездах и под мостами ни к чему
+    map.decor = map.decor.filter((item) => layout.mouths.every((mouth) => Math.hypot(item.x - mouth.x, item.y - mouth.y) > 90)).filter((item) => !raisedAt(map.upper, item.x, item.y, 26) ||
+      map.upper.plateaus.some((plateau) => Math.hypot(item.x - plateau.x, item.y - plateau.y) < plateau.r - 40));
+  }
   map.bases = bases;
   map.freeSpawns = freeSpawns;
   map.guardian = layout.guardian;

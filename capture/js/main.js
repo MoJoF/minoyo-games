@@ -12,7 +12,7 @@ import { initAudio, isMusicEnabled, isSoundEnabled, onMusicChange, onSoundChange
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, closeMissionStory, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
-  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog, galleryBack, menuShoulder
+  showFinale, showMissionResult, openMenuPage, menuBack, menuPageName, cutscenePlaying, playMissionDialog, galleryBack, menuShoulder, couchPanelOpen
 } from "./ui.js";
 import { startDemo, updateDemo } from "./demo.js";
 import { artOpen, artStep, closeArt } from "./gallery.js";
@@ -20,9 +20,10 @@ import { updateEffects } from "./effects.js";
 import * as net from "./net.js";
 import * as netplay from "./netplay.js";
 import { isRangeActive, rangeAction, startRange, stopRange } from "./range.js";
-import { bindGamepad } from "./gamepad.js";
+import { bindGamepad, isMenuPad } from "./gamepad.js";
 import { TEXT } from "./texts.js";
 import { perfFrameEnd, perfFrameStart, perfMark } from "./perf.js";
+import { nextFrame } from "./vsync.js";
 
 const soundButton = document.getElementById("soundButton");
 const touchSoundButton = document.getElementById("touchSoundButton");
@@ -105,7 +106,7 @@ function startNetGame() {
   const settings = readMenuSettings();
   if (net.isHost()) {
     const me = room.players.find((player) => player.id === net.net.you);
-    settings.netHumans = netplay.netHumans();
+    settings.netHumans = netplay.netHumans(settings.tab === "campaign");
     settings.netTeam = me ? me.team : 0;
     // Свои у экрана хоста в комнате — в его команде
     settings.locals = couchHumans().map((human) => ({ ...human, team: settings.netTeam }));
@@ -383,7 +384,7 @@ bindGamepad({
   onPadA: (index) => {
     // Открыт арт галереи: A закрывает его, как Enter
     if (artOpen()) return closeArt();
-    return overlayState() === "menu" && claimPad(index);
+    return overlayState() === "menu" && couchPanelOpen() && claimPad(index, isMenuPad(index));
   },
   // Просмотр арта: влево/вправо — соседний арт; вверх/вниз ничего не делают (фокус под картинкой не бегает)
   onMenuStep: (dx) => {
@@ -440,8 +441,10 @@ let hudTimer = 0;
 function frame(timestamp) {
   perfFrameStart(timestamp); // счётчик кадров ?debug=perf (js/perf.js); без него — ничего не делает
   if (!previousFrame) previousFrame = timestamp;
-  const dt = Math.min((timestamp - previousFrame) / 1000, 0.05);
+  // Не меньше нуля: при смене «Верт. синхронизации» метка нового кадра бывает чуть раньше прошлой
+  const dt = Math.max(0, Math.min((timestamp - previousFrame) / 1000, 0.05));
   previousFrame = timestamp;
+  const started = performance.now();
   // Главное меню — за ним бой ботов (в комнате друга, пока ждём боя, тоже)
   if (game.phase === "menu" && !game.demo && !isRangeActive()) startDemo();
   if (netplay.isNetGuest()) {
@@ -471,7 +474,7 @@ function frame(timestamp) {
   netplay.withOwnSmoothing(draw);
   perfMark("labels");
   perfFrameEnd();
-  requestAnimationFrame(frame);
+  nextFrame(frame, game.phase === "running", performance.now() - started); // js/vsync.js
 }
 
 initMenu();

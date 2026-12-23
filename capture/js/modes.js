@@ -31,15 +31,20 @@ function teamRoster(size) {
   return roster;
 }
 
+// Сколько танков в команде: всего в бою до 20 (4 команды в «Защите крепости» — по 6)
+export const teamCap = (teams) => (teams <= 2 ? 10 : teams === 3 ? 7 : 6);
+const sizes = (max) => Array.from({ length: max }, (_, index) => index + 1);
+const SQUAD_SIZE = 5; // «Флаги на четверых»: до 4 × 5
+
 // «Флаги на четверых»: value «команды x танков в команде» (старое значение — число ботов, все по одному)
-export function parseSquads(value, maxSize = 3) {
-  const match = /^(\d)x(\d)$/.exec(String(value));
+export function parseSquads(value, maxSize = SQUAD_SIZE) {
+  const match = /^(\d)x(\d+)$/.exec(String(value));
   if (match) return { teams: Math.max(2, Math.min(4, Number(match[1]))), size: Math.max(1, Math.min(maxSize, Number(match[2]))) };
   const bots = Number(value);
   return { teams: Number.isFinite(bots) && bots >= 1 && bots <= 3 ? bots + 1 : 4, size: 1 };
 }
 
-function squadRoster(value, maxSize = 3) {
+function squadRoster(value, maxSize = SQUAD_SIZE) {
   const { teams, size } = parseSquads(value, maxSize);
   const roster = [];
   for (let team = 0; team < teams; team += 1) {
@@ -50,15 +55,15 @@ function squadRoster(value, maxSize = 3) {
 
 const squadLineups = {
   label: TEXT.modes["squadLineups.label"],
-  options: [1, 2, 3].flatMap((size) => [4, 3, 2].map((teams) => ({ value: teams + "x" + size, label: TEXT.modes.squadLabel(teams, size) }))),
+  options: sizes(SQUAD_SIZE).flatMap((size) => [4, 3, 2].map((teams) => ({ value: teams + "x" + size, label: TEXT.modes.squadLabel(teams, size) }))),
   fallback: "4x1"
 };
 
-// «Защита крепости»: 2–4 команды по 1–6 танков
-const FORTRESS_SIZE = 6;
+// «Защита крепости»: 2–4 команды по 1–10 танков (teamCap)
+const FORTRESS_SIZE = 10;
 const fortressLineups = {
   label: TEXT.modes["squadLineups.label"],
-  options: [2, 3, 4].flatMap((teams) => [1, 2, 3, 4, 5, 6].map((size) => ({ value: teams + "x" + size, label: TEXT.modes.squadLabel(teams, size) }))),
+  options: [2, 3, 4].flatMap((teams) => sizes(teamCap(teams)).map((size) => ({ value: teams + "x" + size, label: TEXT.modes.squadLabel(teams, size) }))),
   fallback: "2x4"
 };
 
@@ -73,7 +78,7 @@ const botLineups = (min, max, fallback) => ({
 
 const teamLineups = {
   label: TEXT.modes["teamLineups.label"],
-  options: [1, 2, 3, 4, 5, 6].map((size) => ({ value: String(size), label: TEXT.modes["fn.label#4"](size) })),
+  options: sizes(teamCap(2)).map((size) => ({ value: String(size), label: TEXT.modes["fn.label#4"](size) })),
   fallback: "3"
 };
 
@@ -106,7 +111,8 @@ export function dropFlag(actor) {
   flag.returnTimer = CTF_AUTO_RETURN;
   actor.carrying = null;
   playSound("flagDrop", actor);
-  announce(actor === game.player ? TEXT.modes["dropFlag.1"] : TEXT.modes["dropFlag.2"](actor.name));
+  // dropText — у «знамени» миссии свой текст (огонь, js/frames.js)
+  announce(flag.dropText ? flag.dropText : actor === game.player ? TEXT.modes["dropFlag.1"] : TEXT.modes["dropFlag.2"](actor.name));
 }
 
 function touchFlags(actor) {
@@ -193,6 +199,7 @@ export function createPoints() {
 
 export function updatePoints(dt) {
   for (const point of game.points) {
+    if (point.locked) continue; // запущенная насосная заперта (js/frames.js, stationsGoal)
     const counts = new Map();
     for (const actor of game.actors) {
       if (!actor.alive || actor.team < 0) continue; // нейтральный наёмник точку не берёт
@@ -298,7 +305,7 @@ export function pointGoal(actor) {
   // Каждый бот «закреплён» за своей точкой, но если она уже наша и спокойна — едет туда, где нужна помощь.
   const points = game.points;
   const preferred = points[(actor.ai ? actor.ai.pointPreference : 0) % points.length];
-  const needsHelp = (point) => point.owner !== actor.team || point.contested || point.progress < 1;
+  const needsHelp = (point) => !point.locked && (point.owner !== actor.team || point.contested || point.progress < 1);
   let point = preferred;
   if (!needsHelp(preferred)) {
     const nearest = points
@@ -364,7 +371,7 @@ export const MODES = {
     timeLimit: 300,
     scoreUnit: TEXT.modes["MODES.ffa.scoreUnit"],
     usesGuardian: true,
-    lineup: botLineups(1, 7, 5),
+    lineup: botLineups(1, 19, 5),
     roster: (value) => soloRoster(Number(value)),
     respawnTime: () => 3,
     onKill(killer) {
