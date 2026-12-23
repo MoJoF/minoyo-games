@@ -7,6 +7,7 @@
   <meta name="description" content="The Capture — танковые бои: каждый за себя, команда на команду, захват флага и контроль точек.">
   <link rel="icon" href="/capture/icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/capture/css/style.css">
+  <link rel="stylesheet" href="/capture/css/menu.css">
   <script type="module" src="/capture/js/main.js"></script>
   <title>The Capture — Minoyo Games</title>
 </head>
@@ -88,186 +89,197 @@
           <div class="order-bar" id="orderBar" hidden></div>
           <!-- Счётчик FPS (настройки, «Показывать FPS»): js/fps.js -->
           <div class="fps-counter" id="fpsCounter" aria-hidden="true" hidden></div>
+          <!-- Меню и окна. Рамка одна на всех: шапка («Назад», название) — тело — низ (танк и главная кнопка).
+               Что видно на какой странице, решает js/ui.js (applyMenuPage, openPanel); детали — js/menu-kit.js, js/garage.js -->
           <div class="overlay" id="overlay">
-            <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogCopy">
+            <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogCopy">
               <div class="menu-home" id="menuHome" hidden>
                 <p class="home-kicker">Minoyo Games</p>
                 <p class="home-logo">The Capture</p>
-                <p class="home-tagline">Танковые бои</p>
                 <div class="home-buttons">
-                  <button class="home-button primary" type="button" data-page="campaign"><span class="home-label">Кампания</span><small id="homeCampaignNote"></small></button>
-                  <button class="home-button" type="button" data-page="versus"><span class="home-label">Свободный бой</span><small>Против ботов: флаги, точки, перестрелка</small></button>
-                  <button class="home-button" type="button" data-page="friends"><span class="home-label">С друзьями</span><small id="homeFriendsNote">На одном экране и по сети</small></button>
+                  <button class="home-button primary" type="button" data-page="campaign" data-icon="campaign"><span class="home-label">Кампания</span><small id="homeCampaignNote"></small></button>
+                  <button class="home-button" type="button" data-page="versus" data-icon="versus"><span class="home-label">Свободный бой</span><small>Против ботов</small></button>
+                  <button class="home-button" type="button" data-page="friends" data-icon="friends"><span class="home-label">С друзьями</span><small id="homeFriendsNote">По сети или на одном экране</small></button>
                   <div class="home-row">
-                    <button class="home-button" type="button" data-page="gallery"><span class="home-label">Галерея</span><small id="homeGalleryNote">Арты за победы</small></button>
-                    <button class="home-button" type="button" data-page="settings"><span class="home-label">Настройки</span><small>Имя, громкость, чёткость</small></button>
+                    <button class="home-button small" type="button" data-page="gallery" data-icon="gallery"><span class="home-label">Галерея</span><small id="homeGalleryNote"></small></button>
+                    <button class="home-button small" type="button" data-page="settings" data-icon="settings"><span class="home-label">Настройки</span></button>
                   </div>
                 </div>
               </div>
-              <p class="dialog-kicker" id="dialogKicker">The Capture</p>
-              <h2 id="dialogTitle">Новый бой</h2>
-              <p class="dialog-copy" id="dialogCopy">Выбери режим, корпус и пушку. Остальные места займут боты.</p>
 
-              <div class="menu-tabs" id="menuTabs" role="tablist" aria-label="Что играем">
-                <button class="menu-tab" type="button" role="tab" data-tab="campaign" id="tabCampaign">Кампания</button>
-                <button class="menu-tab" type="button" role="tab" data-tab="versus" id="tabVersus">Свободный бой</button>
-              </div>
+              <header class="dialog-head" id="dialogHead">
+                <button class="back-button" id="backButton" type="button" hidden></button>
+                <div class="dialog-titles">
+                  <p class="dialog-kicker" id="dialogKicker">The Capture</p>
+                  <h2 id="dialogTitle">Новый бой</h2>
+                </div>
+                <span class="head-note" id="headNote" hidden></span>
+              </header>
 
-              <label class="text-field name-field" id="nameField" for="playerName">Твоё имя
-                <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="Например, Алекс">
-              </label>
+              <div class="dialog-body" id="dialogBody">
+                <p class="dialog-copy" id="dialogCopy"></p>
 
-              <div class="squad" id="squadPanel">
-                <div class="squad-switch" role="radiogroup" aria-label="Как играем">
-                  <button class="squad-option" type="button" role="radio" data-squad="solo">Один</button>
-                  <button class="squad-option" type="button" role="radio" data-squad="friends">С друзьями</button>
+                <!-- «С друзьями», первый вопрос: по сети или на одном экране -->
+                <div class="friends-start" id="friendsStart" hidden>
+                  <label class="text-field name-field" id="nameField" for="playerName"><span>Твоё имя</span>
+                    <input id="playerName" type="text" maxlength="16" autocomplete="nickname" placeholder="Например, Алекс" data-key="name">
+                  </label>
+                  <div class="choice-cards" id="friendsChoices"></div>
+                  <p class="menu-error" id="friendsError" hidden></p>
                 </div>
-                <div class="squad-lobby" id="squadLobby" hidden>
-                  <div class="net-room" id="netRoom"></div>
-                  <div class="squad-slots" id="squadSlots"></div>
-                  <p class="squad-note" id="squadNote"></p>
-                </div>
-              </div>
 
-              <div class="couch-panel" id="couchPanel" hidden></div>
+                <!-- Лобби: слева — кто играет, справа — во что -->
+                <div class="lobby" id="lobby" hidden>
+                  <section class="block" id="squadPanel">
+                    <h3 class="block-title" id="squadTitle"></h3>
+                    <div class="net-room" id="netRoom"></div>
+                    <div class="squad-slots" id="squadSlots"></div>
+                    <div class="squad-bots" id="squadBots"></div>
+                  </section>
+                  <section class="block" id="lobbyGame">
+                    <h3 class="block-title" id="lobbyGameTitle"></h3>
+                    <div class="menu-tabs segmented shoulder-tabs" id="menuTabs" role="tablist" aria-label="Что играем">
+                      <button class="menu-tab" type="button" role="tab" data-tab="campaign" data-key="tab-campaign" id="tabCampaign">Кампания</button>
+                      <button class="menu-tab" type="button" role="tab" data-tab="versus" data-key="tab-versus" id="tabVersus">Свободный бой</button>
+                    </div>
+                    <div class="tiles" id="lobbyTiles"></div>
+                  </section>
+                </div>
 
-              <div class="campaign-panel" id="campaignPanel">
-                <div class="campaign-sections" role="tablist" aria-label="Раздел кампании">
-                  <button class="campaign-section active" type="button" role="tab" data-section="main" aria-selected="true">Кампания</button>
-                  <button class="campaign-section" type="button" role="tab" data-section="dlc" aria-selected="false">🎄 DLC</button>
-                </div>
-                <div class="world-head">
-                  <button class="world-nav" id="worldPrev" type="button" aria-label="Предыдущий мир">‹</button>
-                  <span class="world-title" id="worldTitle">Мир 1 · Лес</span>
-                  <button class="world-nav" id="worldNext" type="button" aria-label="Следующий мир">›</button>
-                  <span class="world-stars" id="worldStars">★ 0</span>
-                </div>
-                <div class="mission-list" id="missionList"></div>
-                <div class="mission-brief" id="missionBrief" aria-live="polite"></div>
-                <div class="world-quests" id="worldQuests"></div>
-                <p class="world-upcoming" id="worldUpcoming"></p>
-              </div>
+                <!-- Игроки у этого экрана (js/couch.js): в лобби — под списком друзей, на других страницах — своим экраном -->
+                <div class="couch-panel" id="couchPanel" hidden></div>
 
-              <div class="mission-story" id="missionStory" hidden></div>
+                <div class="campaign-panel" id="campaignPanel" hidden>
+                  <div class="world-tabs" id="worldTabs" role="tablist" aria-label="Миры"></div>
+                  <div class="campaign-columns">
+                    <div class="campaign-side">
+                      <div class="mission-list" id="missionList"></div>
+                      <p class="world-upcoming" id="worldUpcoming"></p>
+                      <div class="campaign-extras" id="campaignExtras"></div>
+                    </div>
+                    <div class="mission-brief" id="missionBrief" aria-live="polite"></div>
+                  </div>
+                </div>
 
-              <div class="gallery" id="galleryPanel" hidden></div>
+                <!-- Свободный бой: сначала режим, остальное — плитками -->
+                <div class="versus-panel" id="versusPanel" hidden>
+                  <div class="mode-cards" id="modeCards"></div>
+                  <p class="mode-description" id="modeDescription"></p>
+                  <div class="tiles" id="versusTiles"></div>
+                </div>
 
-              <div class="menu-form" id="menuForm">
-                <div class="menu-setting versus-only">
-                  <label for="modeSelect">Режим</label>
-                  <select id="modeSelect"></select>
-                  <small id="modeDescription"></small>
-                </div>
-                <div class="menu-setting versus-only">
-                  <label for="lineupSelect" id="lineupLabel">Состав</label>
-                  <select id="lineupSelect"></select>
-                </div>
-                <div class="menu-setting versus-only">
-                  <label for="goalSelect" id="goalLabel">До победы</label>
-                  <select id="goalSelect"></select>
-                </div>
-                <div class="menu-setting versus-only">
-                  <label for="timeSelect">Время боя</label>
-                  <select id="timeSelect"></select>
-                </div>
-                <!-- Карта, время года и суток (js/arenas.js); варианты — из TEXT.maps -->
-                <div class="menu-setting versus-only">
-                  <label for="mapSelect">Карта</label>
-                  <select id="mapSelect"></select>
-                </div>
-                <div class="menu-setting versus-only">
-                  <label for="seasonSelect">Время года</label>
-                  <select id="seasonSelect"></select>
-                </div>
-                <div class="menu-setting versus-only">
-                  <label for="daytimeSelect">Время суток</label>
-                  <select id="daytimeSelect"></select>
-                </div>
-                <details class="loadout" id="loadoutFold">
-                  <summary class="loadout-summary"><span class="loadout-label">Танк</span><span class="loadout-value" id="loadoutSummary"></span></summary>
-                  <div class="loadout-body">
-                <div class="menu-setting">
-                  <label for="difficultySelect">Сложность</label>
-                  <select id="difficultySelect">
+                <!-- Вложенные экраны: карта, правила, задания мира, гараж, управление -->
+                <div class="menu-panel" id="menuPanel" hidden></div>
+                <div class="garage" id="garage" hidden></div>
+
+                <div class="mission-story" id="missionStory" hidden></div>
+                <div class="gallery" id="galleryPanel" hidden></div>
+
+                <!-- Списки-хранилище: что выбрано. Их читает js/ui.js, а игрок видит карточки и переключатели -->
+                <div class="menu-form" id="menuForm" hidden>
+                  <select id="modeSelect" aria-label="Режим"></select>
+                  <select id="lineupSelect" aria-label="Состав"></select>
+                  <select id="goalSelect" aria-label="До победы"></select>
+                  <select id="timeSelect" aria-label="Время боя"></select>
+                  <!-- Карта, время года и суток (js/arenas.js); варианты — из TEXT.maps -->
+                  <select id="mapSelect" aria-label="Карта"></select>
+                  <select id="seasonSelect" aria-label="Время года"></select>
+                  <select id="daytimeSelect" aria-label="Время суток"></select>
+                  <select id="difficultySelect" aria-label="Сложность">
                     <option value="easy">Новички</option>
                     <option value="normal" selected>Бывалые</option>
                     <option value="hard">Ветераны</option>
                   </select>
+                  <select id="hullSelect" aria-label="Корпус"></select>
+                  <select id="weaponSelect" aria-label="Пушка"></select>
+                  <select id="moduleSelect" aria-label="Модуль"></select>
                 </div>
-                <div class="menu-setting">
-                  <label for="hullSelect">Корпус</label>
-                  <select id="hullSelect"></select>
-                  <small id="hullDescription"></small>
+
+                <table class="result-table" id="resultTable" hidden>
+                  <thead><tr><th>Танк</th><th>Уничтожил</th><th>Погиб</th></tr></thead>
+                  <tbody id="resultBody"></tbody>
+                </table>
+
+                <!-- Таблица мест в итогах миссии (уровень «Снежки»); заголовки — из TEXT (ui.js) -->
+                <table class="result-table" id="standingsTable" hidden>
+                  <thead><tr id="standingsHead"></tr></thead>
+                  <tbody id="standingsBody"></tbody>
+                </table>
+
+                <ul class="mission-stars" id="missionStars" hidden></ul>
+                <p class="mission-after" id="missionAfter" hidden></p>
+
+                <div class="tiles pause-tiles" id="pauseTiles" hidden></div>
+
+                <!-- Настройки: блоками; те же — на паузе -->
+                <div class="settings-blocks" id="audioSettings" aria-label="Настройки" hidden>
+                  <section class="block" id="settingsPlayer">
+                    <h3 class="block-title" data-icon="user">Игрок</h3>
+                    <div id="settingsName"></div>
+                    <label class="audio-row audio-row-switch" for="autoAim" title="Башня сама целится во врага, до которого достаёт пушка; стреляешь ты">
+                      <span>Автоприцел<small>башня целится сама, стреляешь ты</small></span>
+                      <input type="checkbox" id="autoAim">
+                      <output id="autoAimValue" for="autoAim">выкл</output>
+                    </label>
+                  </section>
+                  <section class="block">
+                    <h3 class="block-title" data-icon="sound">Звук</h3>
+                    <label class="audio-row" for="effectsVolume">
+                      <span>Эффекты</span>
+                      <input type="range" id="effectsVolume" min="0" max="100" step="5" value="100">
+                      <output id="effectsVolumeValue" for="effectsVolume">100%</output>
+                    </label>
+                    <label class="audio-row" for="musicVolume">
+                      <span>Музыка</span>
+                      <input type="range" id="musicVolume" min="0" max="100" step="5" value="70">
+                      <output id="musicVolumeValue" for="musicVolume">70%</output>
+                    </label>
+                  </section>
+                  <section class="block" id="settingsPicture">
+                    <h3 class="block-title" data-icon="screen">Картинка</h3>
+                    <label class="audio-row audio-row-switch" id="fullscreenRow" for="fullscreenSwitch">
+                      <span>Во весь экран</span>
+                      <input type="checkbox" id="fullscreenSwitch">
+                      <output id="fullscreenSwitchValue" for="fullscreenSwitch">выкл</output>
+                    </label>
+                    <label class="audio-row" for="sharpness" title="Меньше — легче видеокарте: выше и ровнее FPS, картинка мягче">
+                      <span>Чёткость</span>
+                      <input type="range" id="sharpness" min="50" max="100" step="25" value="100">
+                      <output id="sharpnessValue" for="sharpness">100%</output>
+                    </label>
+                    <label class="audio-row audio-row-switch" for="vsync" title="Выключить — кадры не ждут экран: управление отзывчивее, но картинка может рваться и расходуется больше батареи">
+                      <span>Верт. синхронизация</span>
+                      <input type="checkbox" id="vsync" checked>
+                      <output id="vsyncValue" for="vsync">вкл</output>
+                    </label>
+                    <label class="audio-row audio-row-switch" for="showFps" title="Сколько кадров в секунду рисует игра — в левом нижнем углу поля">
+                      <span>Показывать FPS</span>
+                      <input type="checkbox" id="showFps">
+                      <output id="showFpsValue" for="showFps">выкл</output>
+                    </label>
+                  </section>
+                  <section class="block" id="settingsControls">
+                    <h3 class="block-title" data-icon="keys">Управление</h3>
+                    <div class="controls-help" id="controlsHelp"></div>
+                  </section>
                 </div>
-                <div class="menu-setting">
-                  <label for="weaponSelect">Пушка</label>
-                  <select id="weaponSelect"></select>
-                  <small id="weaponDescription"></small>
-                </div>
-                <div class="menu-setting">
-                  <label for="moduleSelect">Модуль</label>
-                  <select id="moduleSelect"></select>
-                  <small id="moduleDescription"></small>
-                </div>
-                  </div>
-                </details>
               </div>
 
-              <table class="result-table" id="resultTable" hidden>
-                <thead><tr><th>Танк</th><th>Уничтожил</th><th>Погиб</th></tr></thead>
-                <tbody id="resultBody"></tbody>
-              </table>
-
-              <!-- Таблица мест в итогах миссии (уровень «Снежки»); заголовки — из TEXT (ui.js) -->
-              <table class="result-table" id="standingsTable" hidden>
-                <thead><tr id="standingsHead"></tr></thead>
-                <tbody id="standingsBody"></tbody>
-              </table>
-
-              <ul class="mission-stars" id="missionStars" hidden></ul>
-              <p class="mission-after" id="missionAfter" hidden></p>
-
-              <div class="pause-loadout" id="pauseLoadout" aria-label="Снаряжение" hidden></div>
-
-              <div class="audio-settings" id="audioSettings" aria-label="Громкость, чёткость и подсказки">
-                <label class="audio-row" for="effectsVolume">
-                  <span>Эффекты</span>
-                  <input type="range" id="effectsVolume" min="0" max="100" step="5" value="100">
-                  <output id="effectsVolumeValue" for="effectsVolume">100%</output>
-                </label>
-                <label class="audio-row" for="musicVolume">
-                  <span>Музыка</span>
-                  <input type="range" id="musicVolume" min="0" max="100" step="5" value="70">
-                  <output id="musicVolumeValue" for="musicVolume">70%</output>
-                </label>
-                <label class="audio-row" for="sharpness" title="Меньше — легче видеокарте: выше и ровнее FPS, картинка мягче">
-                  <span>Чёткость</span>
-                  <input type="range" id="sharpness" min="50" max="100" step="25" value="100">
-                  <output id="sharpnessValue" for="sharpness">100%</output>
-                </label>
-                <label class="audio-row audio-row-switch" for="vsync" title="Выключить — кадры не ждут экран: управление отзывчивее, но картинка может рваться и расходуется больше батареи">
-                  <span>Верт. синхронизация</span>
-                  <input type="checkbox" id="vsync" checked>
-                  <output id="vsyncValue" for="vsync">вкл</output>
-                </label>
-                <label class="audio-row audio-row-switch" for="showFps" title="Сколько кадров в секунду рисует игра — в левом нижнем углу поля">
-                  <span>Показывать FPS</span>
-                  <input type="checkbox" id="showFps">
-                  <output id="showFpsValue" for="showFps">выкл</output>
-                </label>
-                <label class="audio-row audio-row-switch" for="autoAim" title="Башня сама целится во врага, до которого достаёт пушка; стреляешь ты">
-                  <span>Автоприцел</span>
-                  <input type="checkbox" id="autoAim">
-                  <output id="autoAimValue" for="autoAim">выкл</output>
-                </label>
-              </div>
-
-              <div class="dialog-buttons" id="dialogButtons">
-                <button class="button button-primary" id="primaryButton" type="button">В бой</button>
-                <button class="button" id="retryButton" type="button" hidden>Ещё раз</button>
-                <button class="button" id="secondaryButton" type="button" hidden>В меню</button>
-              </div>
+              <footer class="dialog-foot" id="dialogFoot">
+                <button class="tank-button" id="tankButton" type="button" data-key="tank" data-pad-key="X" data-pad-label="Мой танк" hidden>
+                  <canvas id="tankPreview" width="132" height="112" aria-hidden="true"></canvas>
+                  <span class="tank-button-text"><strong>Мой танк</strong><small id="loadoutSummary"></small></span>
+                </button>
+                <p class="foot-note" id="squadNote" hidden></p>
+                <div class="dialog-buttons" id="dialogButtons">
+                  <button class="button" id="secondaryButton" type="button" hidden>В меню</button>
+                  <button class="button" id="retryButton" type="button" hidden>Ещё раз</button>
+                  <button class="button button-primary" id="primaryButton" type="button">В бой</button>
+                </div>
+              </footer>
             </div>
+            <!-- Кнопки геймпада на этом экране: видны, только пока геймпад подключён (js/ui.js, renderMenuHints) -->
+            <div class="menu-hints" id="menuHints" aria-hidden="true"></div>
           </div>
         </div>
       </section>

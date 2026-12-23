@@ -8,6 +8,7 @@
 //    и ракетами, а трубы затягивают зал дымом.
 // Считает всё хост; гостю уходят mode, заслонки (domed) и фаза в холодном снимке (cold.boss).
 import { game } from "./state.js";
+import { bossPace } from "./ai.js";
 import { spawnBullet, spawnShell } from "./combat.js";
 import { shakeScreen, sparks } from "./effects.js";
 import { playSound } from "./sound.js";
@@ -250,7 +251,7 @@ function gornController(gorn, dt) {
   controls.aimY = target.y;
   if (distance > 1600) return;
   const base = Math.atan2(dy, dx);
-  state.timer -= dt;
+  state.timer -= state.mode === "idle" ? dt * bossPace() : dt;
   if (state.mode === "idle") {
     // В первой фазе ядро стреляет, только пока заслонки открыты
     if (state.timer > 0 || state.phase === 1 && gorn.domed) return;

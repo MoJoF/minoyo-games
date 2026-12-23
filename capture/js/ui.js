@@ -1,19 +1,20 @@
 // --- ИНТЕРФЕЙС: меню, пауза, итоги, счёт, всплывающие сообщения ---
-import { DEFAULT_STATUS, HULLS, HULL_IDS, TEAM_NAMES } from "./config.js";
+import { DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import { recordEvent } from "./effects.js";
-import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, teamCap, timeLabel } from "./modes.js";
+import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, parseSquads, teamCap, timeLabel } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS } from "./modules.js";
 import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
-import { MODULE_REWARDS, PARTY_SIZE, isMissionUnlocked, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
+import { PARTY_SIZE, isMissionUnlocked, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
 import { REWARD_TEXT, loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
 import { loadKillStats, worldQuestProgress } from "./worldquests.js";
 import { closeArt, galleryCount, renderGallery } from "./gallery.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
-import { setSharpness, sharpness } from "./render.js";
+import { drawMapPreview, drawTankPreview, setSharpness, sharpness } from "./render.js";
 import { setVsync, vsync } from "./vsync.js";
+import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from "./screen.js";
 import { fpsShown, setFpsShown } from "./fps.js";
 import { autoAimOn, setAutoAim } from "./autoaim.js";
 import { renderTutorial } from "./tutorial.js";
@@ -23,32 +24,67 @@ import { COUCH_MAX, PLAYER_COLORS, assignPad, cleanCouchName, couch, humanCap, n
 import { connectedPadKinds, connectedPads, padInfo, padLabel, padLabelFor } from "./gamepad.js";
 import { TEXT } from "./texts.js";
 import { commandable } from "./orders.js";
-import { DAYTIMES, MAP_CHOICES, SEASONS, mapLabel } from "./arenas.js";
+import { DAYTIMES, MAP_CHOICES, SEASONS, mapLabel, versusMap } from "./arenas.js";
 import { strikeLeft } from "./support.js";
+import { renderGarage, tankCanvas, tankSummary } from "./garage.js";
+import {
+  actionButton, choiceCard, el, field, icon, keepFocus, placeIcons, segments, selectCards, selectSegments, selectSlider, slider, tile, worldTabs
+} from "./menu-kit.js";
 
 const $ = (id) => document.getElementById(id);
 export const dom = {
   overlay: $("overlay"),
+  dialog: $("dialog"),
+  head: $("dialogHead"),
+  back: $("backButton"),
   kicker: $("dialogKicker"),
+  title: $("dialogTitle"),
+  headNote: $("headNote"),
+  body: $("dialogBody"),
+  copy: $("dialogCopy"),
+  foot: $("dialogFoot"),
   menuHome: $("menuHome"),
   homeButtons: [...document.querySelectorAll(".home-button")],
   homeCampaignNote: $("homeCampaignNote"),
   homeFriendsNote: $("homeFriendsNote"),
   homeGalleryNote: $("homeGalleryNote"),
-  galleryPanel: $("galleryPanel"),
-  loadoutFold: $("loadoutFold"),
-  loadoutSummary: $("loadoutSummary"),
-  dialogButtons: $("dialogButtons"),
-  title: $("dialogTitle"),
-  copy: $("dialogCopy"),
-  menuForm: $("menuForm"),
-  playerName: $("playerName"),
+  // С друзьями: выбор «по сети или на одном экране», лобби
+  friendsStart: $("friendsStart"),
+  friendsChoices: $("friendsChoices"),
+  friendsError: $("friendsError"),
   nameField: $("nameField"),
-  modeSelect: $("modeSelect"),
+  playerName: $("playerName"),
+  lobby: $("lobby"),
+  squadPanel: $("squadPanel"),
+  squadTitle: $("squadTitle"),
+  netRoom: $("netRoom"),
+  squadSlots: $("squadSlots"),
+  squadBots: $("squadBots"),
+  couchPanel: $("couchPanel"),
+  lobbyGameTitle: $("lobbyGameTitle"),
+  menuTabsRow: $("menuTabs"),
+  menuTabs: [...document.querySelectorAll(".menu-tab")],
+  lobbyTiles: $("lobbyTiles"),
+  // Кампания
+  campaignPanel: $("campaignPanel"),
+  worldTabs: $("worldTabs"),
+  missionList: $("missionList"),
+  missionBrief: $("missionBrief"),
+  worldUpcoming: $("worldUpcoming"),
+  campaignExtras: $("campaignExtras"),
+  // Свободный бой
+  versusPanel: $("versusPanel"),
+  modeCards: $("modeCards"),
   modeDescription: $("modeDescription"),
-  lineupLabel: $("lineupLabel"),
+  versusTiles: $("versusTiles"),
+  // Вложенные экраны
+  panel: $("menuPanel"),
+  garage: $("garage"),
+  missionStory: $("missionStory"),
+  galleryPanel: $("galleryPanel"),
+  // Списки-хранилище: что выбрано
+  modeSelect: $("modeSelect"),
   lineupSelect: $("lineupSelect"),
-  goalLabel: $("goalLabel"),
   goalSelect: $("goalSelect"),
   timeSelect: $("timeSelect"),
   mapSelect: $("mapSelect"),
@@ -56,40 +92,27 @@ export const dom = {
   daytimeSelect: $("daytimeSelect"),
   difficultySelect: $("difficultySelect"),
   hullSelect: $("hullSelect"),
-  hullDescription: $("hullDescription"),
   weaponSelect: $("weaponSelect"),
-  weaponDescription: $("weaponDescription"),
   moduleSelect: $("moduleSelect"),
-  moduleDescription: $("moduleDescription"),
-  menuTabs: [...document.querySelectorAll(".menu-tab")],
-  campaignPanel: $("campaignPanel"),
-  worldTitle: $("worldTitle"),
-  campaignSections: [...document.querySelectorAll(".campaign-section")],
-  worldPrev: $("worldPrev"),
-  worldNext: $("worldNext"),
-  worldStars: $("worldStars"),
-  missionList: $("missionList"),
-  worldQuests: $("worldQuests"),
-  missionBrief: $("missionBrief"),
-  squadPanel: $("squadPanel"),
-  couchPanel: $("couchPanel"),
-  netRoom: $("netRoom"),
-  squadOptions: [...document.querySelectorAll(".squad-option")],
-  squadLobby: $("squadLobby"),
-  squadSlots: $("squadSlots"),
-  squadNote: $("squadNote"),
-  missionStory: $("missionStory"),
-  missionAfter: $("missionAfter"),
-  worldUpcoming: $("worldUpcoming"),
-  missionStars: $("missionStars"),
-  retryButton: $("retryButton"),
+  // Итоги и пауза
   resultTable: $("resultTable"),
+  resultBody: $("resultBody"),
   standingsTable: $("standingsTable"),
   standingsHead: $("standingsHead"),
   standingsBody: $("standingsBody"),
-  resultBody: $("resultBody"),
+  missionStars: $("missionStars"),
+  missionAfter: $("missionAfter"),
+  pauseTiles: $("pauseTiles"),
+  // Низ окна
+  tankButton: $("tankButton"),
+  tankPreview: $("tankPreview"),
+  loadoutSummary: $("loadoutSummary"),
+  squadNote: $("squadNote"),
+  dialogButtons: $("dialogButtons"),
   primaryButton: $("primaryButton"),
+  menuHints: $("menuHints"),
   secondaryButton: $("secondaryButton"),
+  retryButton: $("retryButton"),
   pauseButton: $("pauseButton"),
   touchPauseButton: $("touchPauseButton"),
   gameStatus: $("gameStatus"),
@@ -97,7 +120,8 @@ export const dom = {
   gameActions: document.querySelector(".game-actions"),
   toast: $("gameToast"),
   audioSettings: $("audioSettings"),
-  pauseLoadout: $("pauseLoadout"),
+  settingsName: $("settingsName"),
+  controlsHelp: $("controlsHelp"),
   effectsVolume: $("effectsVolume"),
   effectsVolumeValue: $("effectsVolumeValue"),
   musicVolume: $("musicVolume"),
@@ -106,6 +130,9 @@ export const dom = {
   sharpnessValue: $("sharpnessValue"),
   vsync: $("vsync"),
   vsyncValue: $("vsyncValue"),
+  fullscreenRow: $("fullscreenRow"),
+  fullscreenSwitch: $("fullscreenSwitch"),
+  fullscreenSwitchValue: $("fullscreenSwitchValue"),
   showFps: $("showFps"),
   showFpsValue: $("showFpsValue"),
   autoAim: $("autoAim"),
@@ -140,6 +167,20 @@ function initVolumeSliders() {
   };
   showSharpness(sharpness());
   dom.sharpness.addEventListener("input", () => showSharpness(setSharpness(Number(dom.sharpness.value))));
+  // Во весь экран (screen.js). Браузер может не разрешить это с геймпада — тогда подсказываем клавишу
+  const showFullscreen = () => {
+    dom.fullscreenSwitch.checked = isFullscreen();
+    dom.fullscreenSwitchValue.textContent = TEXT.ui[isFullscreen() ? "switch.on" : "switch.off"];
+  };
+  dom.fullscreenRow.hidden = !canFullscreen();
+  showFullscreen();
+  dom.fullscreenSwitch.addEventListener("change", async () => {
+    const wanted = dom.fullscreenSwitch.checked;
+    await toggleFullscreen();
+    if (isFullscreen() !== wanted) showToast(TEXT.ui["fullscreen.denied"]);
+    showFullscreen();
+  });
+  onFullscreenChange(showFullscreen);
   // Вертикальная синхронизация (vsync.js)
   const showVsync = (on) => {
     dom.vsync.checked = on;
@@ -171,6 +212,15 @@ let overlayKind = "menu";
 let menuTab = "campaign";
 // Страница главного меню: home — заставка с кнопками, остальные — по одной задаче на экран.
 let menuPage = "home";
+// Вложенный экран поверх страницы или паузы: map | rules | mode | mission | quests | couch | tank | settings.
+// На странице — только сводка плитками, сам выбор — на своём экране. «Назад», Esc и B сначала закрывают его.
+let menuPanel = null;
+// «С друзьями» → «На одном экране»: лобби без сети
+let localLobby = false;
+// Чей танк открыт в гараже: me — свой, p2, p3… — игрока у экрана
+let garageKey = "me";
+// Код комнаты, который начали вводить: поле перерисовывается вместе со страницей
+let codeDraft = "";
 // Условия победы свободного боя — свои для каждого режима: { ffa: { score, time }, … }.
 let goalsByMode = {};
 // Гость в комнате: условия, которые выбрал хост (только показываем и играем по ним).
@@ -334,13 +384,10 @@ function fillSelect(select, entries) {
   }));
 }
 
-// Модули для выбора: закрытые награды — с замком и недоступны (campaign.js, MODULE_REWARDS).
+// Модули для выбора: закрытые награды недоступны (campaign.js, MODULE_REWARDS); карточки с замком рисует js/garage.js.
 function moduleEntries() {
   const progress = loadProgress();
-  return MODULE_IDS.map((id) => {
-    const locked = moduleLocked(id, progress);
-    return [id, (locked ? "🔒 " : MODULES[id].icon + " ") + MODULES[id].label + (locked ? " — " + MODULE_REWARDS[id].text : ""), locked];
-  });
+  return MODULE_IDS.map((id) => [id, MODULES[id].label, moduleLocked(id, progress)]);
 }
 
 // Перестроить список модулей (после победы, открывшей новый); закрытый выбранный — меняем на рывок.
@@ -363,37 +410,16 @@ function refreshMenuDetails(preferredLineup) {
   const mode = MODES[dom.modeSelect.value] || MODES.ffa;
   const fromRoom = net.isGuest() && roomGoals && roomGoals.mode === mode.id;
   const goals = cleanGoals(mode, fromRoom ? roomGoals.goals : goalsByMode[mode.id]);
-  // Подпись короткая, чтобы список не сжимался; что именно считаем — видно в вариантах («10 уничтожений»).
-  dom.goalLabel.textContent = TEXT.ui["refreshMenuDetails.1"];
-  dom.goalSelect.title = mode.goal.label;
-  dom.goalSelect.setAttribute("aria-label", mode.goal.label);
   fillSelect(dom.goalSelect, mode.goal.options.map((value) => [value, value + " " + goalWord(mode.id, value)]));
   fillSelect(dom.timeSelect, TIME_OPTIONS.map((value) => [value, timeLabel(value)]));
   dom.goalSelect.value = String(goals.score);
   dom.timeSelect.value = String(goals.time);
-  dom.lineupLabel.textContent = mode.lineup.label;
   const current = preferredLineup || dom.lineupSelect.value;
   fillSelect(dom.lineupSelect, mode.lineup.options.map((option) => [option.value, option.label]));
   dom.lineupSelect.value = mode.lineup.options.some((option) => option.value === current) ? current : mode.lineup.fallback;
   // Больше 12 танков на маленькой карте режима — тесно: подсказываем взять большую
   const crowd = mode.roster(dom.lineupSelect.value).length > 12 && dom.mapSelect.value === "auto";
   dom.modeDescription.textContent = describeMode(mode, goals) + (crowd ? " " + TEXT.ui["bigBattle.map"] : "");
-  dom.hullDescription.textContent = (HULLS[dom.hullSelect.value] || HULLS.medium).description;
-  dom.weaponDescription.textContent = (WEAPONS[dom.weaponSelect.value] || WEAPONS.smoke).description;
-  dom.moduleDescription.textContent = (MODULES[dom.moduleSelect.value] || MODULES.dash).description;
-  updateLoadoutSummary();
-}
-
-// Свёрнутое «Танк»: что выбрано, одной строкой.
-function updateLoadoutSummary() {
-  const module = MODULES[dom.moduleSelect.value];
-  const difficulty = dom.difficultySelect.selectedOptions[0];
-  dom.loadoutSummary.textContent = [
-    (HULLS[dom.hullSelect.value] || HULLS.medium).label,
-    (WEAPONS[dom.weaponSelect.value] || WEAPONS.smoke).label,
-    module ? module.icon + " " + module.label : "",
-    difficulty ? difficulty.textContent : ""
-  ].filter(Boolean).join(" · ");
 }
 
 export function initMenu() {
@@ -410,7 +436,8 @@ export function initMenu() {
   if (SEASONS.includes(saved.season)) dom.seasonSelect.value = saved.season;
   if (DAYTIMES.includes(saved.daytime)) dom.daytimeSelect.value = saved.daytime;
   if (saved.goalsByMode && typeof saved.goalsByMode === "object") goalsByMode = saved.goalsByMode;
-  dom.playerName.value = saved.name || "";
+  // Имя по умолчанию в поле не пишем: иначе его пришлось бы стирать, чтобы вписать своё
+  dom.playerName.value = saved.name && saved.name !== TEXT.ui["cleanName.1"] ? saved.name : "";
   if (MODES[saved.mode]) dom.modeSelect.value = saved.mode;
   if (HULLS[saved.hull]) dom.hullSelect.value = saved.hull;
   else dom.hullSelect.value = "medium";
@@ -428,16 +455,8 @@ export function initMenu() {
       slots: Array.from({ length: PARTY_SIZE - 1 }, (_, index) => (slots[index] === "bot" ? "bot" : "open"))
     };
   }
-  for (const option of dom.squadOptions) {
-    option.addEventListener("click", () => {
-      if (net.inRoom()) return; // из комнаты сначала выйти
-      squad.mode = option.dataset.squad;
-      renderSquad();
-    });
-  }
   let renameTimer = 0;
   dom.playerName.addEventListener("input", () => {
-    renderSquad();
     // В комнате новое имя видят все — отправляем, когда перестали печатать.
     clearTimeout(renameTimer);
     renameTimer = setTimeout(() => {
@@ -451,63 +470,35 @@ export function initMenu() {
       if (!net.isGuest()) setMenuTab(tab.dataset.tab);
     });
   }
-  const currentWorld = () => viewWorld ?? worldOfMission(selectedMission);
-  // Стрелки листают миры только своего раздела (основная кампания или DLC)
-  const stepWorld = (delta) => {
-    const list = sectionWorlds(WORLDS[currentWorld()]);
-    const index = list.indexOf(WORLDS[currentWorld()]) + delta;
-    if (list[index]) showWorld(WORLDS.indexOf(list[index]));
-  };
-  dom.worldPrev.addEventListener("click", () => stepWorld(-1));
-  dom.worldNext.addEventListener("click", () => stepWorld(1));
-  for (const button of dom.campaignSections) {
-    button.hidden = button.dataset.section === "dlc" && !WORLDS.some((world) => world.dlc);
-    button.addEventListener("click", () => {
-      const dlc = button.dataset.section === "dlc";
-      if (Boolean(WORLDS[currentWorld()].dlc) === dlc) return;
-      // В разделе — мир выбранной миссии, если он оттуда, иначе первый мир раздела
-      showWorld(WORLDS.findIndex((world) => Boolean(world.dlc) === dlc));
-    });
-  }
-  dom.modeSelect.addEventListener("change", () => {
-    refreshMenuDetails();
-    renderSquad();
-  });
-  dom.lineupSelect.addEventListener("change", () => {
-    refreshMenuDetails();
-    renderSquad();
-  });
-  // В комнате хост сразу разошлёт карту, время года и суток
-  for (const select of [dom.mapSelect, dom.seasonSelect, dom.daytimeSelect]) select.addEventListener("change", () => {
-    refreshMenuDetails();
-    renderSquad();
-  });
+  // Режим, состав, карта, условия: меню перерисовать, в комнате хост сразу разошлёт выбор
   const goalsChanged = () => {
     goalsByMode[dom.modeSelect.value] = { score: Number(dom.goalSelect.value), time: Number(dom.timeSelect.value) };
-    refreshMenuDetails();
-    renderSquad(); // в комнате хост сразу разошлёт новые условия
   };
   dom.goalSelect.addEventListener("change", goalsChanged);
   dom.timeSelect.addEventListener("change", goalsChanged);
-  dom.difficultySelect.addEventListener("change", () => {
-    updateLoadoutSummary();
-    renderSquad();
-  });
+  for (const select of [dom.modeSelect, dom.lineupSelect, dom.mapSelect, dom.seasonSelect, dom.daytimeSelect, dom.goalSelect, dom.timeSelect, dom.difficultySelect]) {
+    select.addEventListener("change", () => {
+      refreshMenuDetails();
+      menuChanged();
+    });
+  }
   for (const homeButton of dom.homeButtons) {
     homeButton.addEventListener("click", () => (homeButton.dataset.page === "gallery" ? showGallery() : openMenuPage(homeButton.dataset.page)));
   }
-  dom.hullSelect.addEventListener("change", () => {
-    refreshMenuDetails();
-    loadoutListener();
-  });
-  dom.weaponSelect.addEventListener("change", () => {
-    refreshMenuDetails();
-    loadoutListener();
-  });
-  dom.moduleSelect.addEventListener("change", () => {
-    refreshMenuDetails();
-    loadoutListener();
-  });
+  for (const select of [dom.hullSelect, dom.weaponSelect, dom.moduleSelect]) {
+    select.addEventListener("change", () => {
+      renderMenu();
+      loadoutListener();
+    });
+  }
+  dom.back.append(icon("back"), el("span", "", TEXT.ui["menu.back"]));
+  dom.back.addEventListener("click", goBack);
+  dom.tankButton.addEventListener("click", () => openPanel("tank"));
+  placeIcons(dom.overlay);
+  for (const text of TEXT.ui["menu.controls"]) {
+    const [who, ...lines] = text;
+    dom.controlsHelp.append(el("div", "controls-column", el("strong", "", who), ...lines.map(([keys, what]) => el("p", "", el("kbd", "", keys), what))));
+  }
 }
 
 let loadoutListener = () => {};
@@ -565,16 +556,6 @@ const plural = (count, one, few, many) => {
 
 function friendsInRoom() {
   return net.inRoom() ? net.net.room.players.length - 1 : 0;
-}
-
-function squadSummary() {
-  if (squad.mode === "solo" && !net.inRoom()) return TEXT.ui["squadSummary.1"];
-  const friends = friendsInRoom();
-  const bots = Math.max(0, squad.slots.filter((slot) => slot === "bot").length);
-  const parts = [TEXT.ui["squadSummary[0]"]];
-  if (friends) parts.push(friends + " " + plural(friends, TEXT.ui["squadSummary.2"], TEXT.ui["squadSummary.3"], TEXT.ui["squadSummary.4"]));
-  if (bots) parts.push(bots + " " + plural(bots, TEXT.ui["squadSummary.5"], TEXT.ui["squadSummary.6"], TEXT.ui["squadSummary.7"]));
-  return parts.join(" + ");
 }
 
 // Настройки лобби, которые хост рассылает гостям.
@@ -685,7 +666,7 @@ function changeBots(team, delta) {
   const bots = hostTeamBots();
   const players = playersInTeams(bots.length);
   bots[team] = Math.max(0, Math.min(teamCap(bots.length) - players[team], bots[team] + delta));
-  renderSquad();
+  menuChanged();
 }
 
 // Сколько команд выбирают игроки: только в командных режимах свободного боя.
@@ -699,13 +680,15 @@ function lobbyTeams() {
 export function createRoomFromMenu() {
   squad.mode = "friends";
   net.createRoom(cleanName(dom.playerName.value), lobbySeats(), lobbySettings());
-  renderSquad();
+  renderMenu();
 }
 
 export function joinRoomFromMenu(code, token) {
   squad.mode = "friends";
+  // По ссылке друга — сразу на «С друзьями»: там видно и что подключаемся, и ошибку
+  if (!token) menuPage = "friends";
   net.joinRoom(code, cleanName(dom.playerName.value), token);
-  renderSquad();
+  renderMenu();
 }
 
 let lastLobby = "";
@@ -792,51 +775,51 @@ function myRoomPlayer() {
   return net.inRoom() ? net.net.room.players.find((player) => player.id === net.net.you) : null;
 }
 
-function button(text, className, onClick, disabled = false) {
-  const element = document.createElement("button");
-  element.type = "button";
-  element.className = className;
-  element.textContent = text;
-  element.disabled = disabled;
-  element.addEventListener("click", onClick);
-  return element;
+// «С друзьями», первый вопрос: по сети или на одном экране. Комнаты ещё нет.
+function renderFriendsStart() {
+  const busy = net.net.status === "connecting";
+  dom.friendsError.textContent = net.net.error || "";
+  dom.friendsError.hidden = !net.net.error;
+  const create = choiceCard("create", "net", busy ? TEXT.ui["renderNetRoom.3"] : TEXT.ui["renderNetRoom.4"], TEXT.ui["friends.create"], createRoomFromMenu, "main");
+  create.disabled = busy;
+  const input = document.createElement("input");
+  input.className = "net-code";
+  input.maxLength = 5;
+  input.placeholder = TEXT.ui["renderNetRoom.1"];
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.dataset.key = "code";
+  input.value = codeDraft;
+  input.setAttribute("aria-label", TEXT.ui["renderNetRoom.2"]);
+  const enter = actionButton("button", "enter", () => codeDraft.length === 5 && joinRoomFromMenu(codeDraft), TEXT.ui["renderNetRoom.5"]);
+  enter.disabled = busy || codeDraft.length !== 5;
+  input.addEventListener("input", () => {
+    codeDraft = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (input.value !== codeDraft) input.value = codeDraft;
+    enter.disabled = codeDraft.length !== 5;
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && codeDraft.length === 5) joinRoomFromMenu(codeDraft);
+  });
+  const join = el("div", "choice-card still", el("span", "choice-icon", icon("key")), el("strong", "", TEXT.ui["friends.join"]),
+    el("small", "", TEXT.ui["friends.join.note"]), el("span", "code-row", input, enter));
+  const cards = [create, join];
+  // Телефон без геймпадов — вдвоём за одним экраном не сыграть
+  if (navigator.getGamepads && !(coarsePointer.matches && !connectedPads().length && !couch.players.length)) {
+    cards.push(choiceCard("local", "gamepad", TEXT.ui["friends.local"], couch.players.length ? couchCount() : TEXT.ui["friends.local.note"], () => {
+      localLobby = true;
+      menuChanged();
+      focusPageStart();
+    }));
+  }
+  dom.friendsChoices.replaceChildren(...cards);
 }
 
-function renderNetRoom() {
-  const room = net.net.room;
-  const status = net.net.status;
-  if (!room) {
-    const input = document.createElement("input");
-    input.className = "net-code";
-    input.maxLength = 5;
-    input.placeholder = TEXT.ui["renderNetRoom.1"];
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    input.setAttribute("aria-label", TEXT.ui["renderNetRoom.2"]);
-    input.addEventListener("input", () => {
-      input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    });
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && input.value.length === 5) joinRoomFromMenu(input.value);
-    });
-    const busy = status === "connecting";
-    const row = document.createElement("div");
-    row.className = "net-row";
-    row.append(
-      button(busy ? TEXT.ui["renderNetRoom.3"] : TEXT.ui["renderNetRoom.4"], "net-button primary", createRoomFromMenu, busy),
-      input,
-      button(TEXT.ui["renderNetRoom.5"], "net-button", () => input.value.length === 5 && joinRoomFromMenu(input.value), busy)
-    );
-    dom.netRoom.replaceChildren(row);
-    return;
-  }
-  const code = document.createElement("span");
-  code.className = "net-room-code";
-  code.textContent = room.room;
-  const label = document.createElement("span");
-  label.className = "net-room-label";
-  label.textContent = status === "reconnecting" ? TEXT.ui["renderNetRoom.6"] : TEXT.ui["renderNetRoom.7"];
-  const copy = button(TEXT.ui["renderNetRoom.8"], "net-button", async () => {
+// Комната: код крупно, ссылка и выход
+function renderNetRoom(room) {
+  dom.netRoom.hidden = !room;
+  if (!room) return;
+  const copy = actionButton("button", "copy", async () => {
     const url = location.origin + location.pathname + "?room=" + room.room;
     try {
       await navigator.clipboard.writeText(url);
@@ -844,25 +827,12 @@ function renderNetRoom() {
     } catch (error) {
       showToast(TEXT.ui["fn.2"](room.room));
     }
-  });
-  const leave = button(TEXT.ui["renderNetRoom.9"], "net-button", () => net.leaveRoom());
-  const row = document.createElement("div");
-  row.className = "net-row";
-  const count = document.createElement("span");
-  count.className = "net-room-label";
-  count.textContent = TEXT.ui["renderNetRoom.count"](room.players.length, room.seats);
-  row.append(label, code, count, copy, leave);
-  dom.netRoom.replaceChildren(row);
-}
-
-// Плашка команды у игрока в списке
-function teamBadge(player, room) {
-  if (!room.teams) return null;
-  const badge = document.createElement("span");
-  badge.className = "team-badge team-" + player.team;
-  badge.textContent = TEAM_NAMES[player.team] || TEXT.ui["teamBadge.1"](player.team);
-  badge.title = badge.textContent;
-  return badge;
+  }, icon("link"), TEXT.ui["renderNetRoom.8"]);
+  dom.netRoom.replaceChildren(
+    el("div", "room-code", el("small", "", net.net.status === "reconnecting" ? TEXT.ui["renderNetRoom.6"] : TEXT.ui["renderNetRoom.7"]), el("strong", "net-room-code", room.room)),
+    copy,
+    actionButton("button quiet", "leave", () => net.leaveRoom(), icon("exit"), TEXT.ui["renderNetRoom.9"])
+  );
 }
 
 // Команды поровну: нельзя в ту, где игроков больше всех (сервер проверяет так же).
@@ -881,171 +851,139 @@ function teamOpen(room, team, playerId) {
   return counts[team] < max || max === Math.min(...counts);
 }
 
-// Команды: у каждой — кнопка «перейти» с числом участников, ниже боты (хост меняет их «−/+»).
-function renderTeamPicker(room) {
-  if (!room || !room.teams) return null;
+// Игрок комнаты: имя, готовность, «выгнать» у хоста
+function playerPill(player, room) {
+  const pill = el("div", "player-pill" + (player.id === room.you ? " you" : "") + (player.away ? " away" : "") + (player.ready && player.id !== room.host ? " ready" : ""),
+    el("span", "player-name", (player.id === room.host ? "★ " : "") + player.name));
+  pill.title = player.away ? TEXT.ui["renderSquad.1"] : player.ready ? TEXT.ui["renderSquad.2"] : "";
+  if (player.away) pill.append(el("small", "", "…"));
+  else if (player.id !== room.host) pill.append(player.ready ? icon("check") : el("small", "", TEXT.ui["lobby.notReady"]));
+  if (room.host === room.you && player.id !== room.you) {
+    const kick = actionButton("kick", "kick-" + player.id, () => net.kick(player.id), "✕");
+    kick.title = TEXT.ui["renderSquad.3"];
+    pill.append(kick);
+  }
+  return pill;
+}
+
+// Команды: у каждой — кто в ней, боты (хост меняет их «−/+») и кнопка «Перейти сюда».
+function teamColumns(room) {
   const counts = teamCounts(room);
   const bots = roomTeamBots() || [];
   const players = playersInTeams(room.teams);
+  const locals = roomTeamLocals();
   const host = room.host === room.you;
-  const me = room.players.find((player) => player.id === room.you);
-  const row = document.createElement("div");
-  row.className = "team-picker";
-  const label = document.createElement("span");
-  label.className = "net-room-label";
-  label.textContent = TEXT.ui["renderTeamPicker.1"];
-  row.append(label);
-  for (let team = 0; team < room.teams; team += 1) {
-    const column = document.createElement("div");
-    column.className = "team-column";
+  const me = myRoomPlayer();
+  return Array.from({ length: room.teams }, (_, team) => {
     const mine = me && me.team === team;
     const open = mine || teamOpen(room, team, room.you);
-    const choice = button((TEAM_NAMES[team] || TEXT.ui["renderTeamPicker.2"](team)) + " · " + counts[team],
-      "team-choice team-" + team + (mine ? " active" : ""), () => net.setTeam(team), !open || mine);
-    choice.title = mine ? TEXT.ui["renderTeamPicker.3"] : open ? TEXT.ui["renderTeamPicker.4"] : TEXT.ui["renderTeamPicker.5"];
-    const line = document.createElement("div");
-    line.className = "team-bots";
-    const text = document.createElement("span");
-    text.textContent = players[team] + " " + plural(players[team], TEXT.ui["renderTeamPicker.6"], TEXT.ui["renderTeamPicker.7"], TEXT.ui["renderTeamPicker.8"]) +
-      " · " + bots[team] + " " + plural(bots[team], TEXT.ui["renderTeamPicker.9"], TEXT.ui["renderTeamPicker.10"], TEXT.ui["renderTeamPicker.11"]);
-    line.append(text);
+    const column = el("div", "team-column" + (mine ? " mine" : ""),
+      el("div", "team-head", el("i"), el("strong", "", TEAM_NAMES[team] || TEXT.ui["renderTeamPicker.2"](team)), el("small", "", String(counts[team]))),
+      ...room.players.filter((player) => player.team === team).map((player) => playerPill(player, room)),
+      locals[team] ? el("small", "team-locals", TEXT.ui["lobby.locals"](locals[team])) : null);
+    column.style.setProperty("--team", PALETTE[team].color);
+    const line = el("div", "team-bots", el("span", "", bots[team] + " " + plural(bots[team], TEXT.ui["renderTeamPicker.9"], TEXT.ui["renderTeamPicker.10"], TEXT.ui["renderTeamPicker.11"])));
     if (host) {
       // Менять можно и во время боя — состав для следующего.
-      const minus = button("−", "bot-step", () => changeBots(team, -1), bots[team] <= 0);
+      const full = players[team] + bots[team] >= teamCap(room.teams);
+      const minus = actionButton("bot-step", "bot-minus-" + team, () => changeBots(team, -1), "−");
       minus.title = TEXT.ui["renderTeamPicker.12"];
-      const plus = button("+", "bot-step", () => changeBots(team, 1), players[team] + bots[team] >= teamCap(room.teams));
-      plus.title = players[team] + bots[team] >= teamCap(room.teams) ? TEXT.ui["renderTeamPicker.13"](teamCap(room.teams)) : TEXT.ui["renderTeamPicker.14"];
+      minus.disabled = bots[team] <= 0;
+      const plus = actionButton("bot-step", "bot-plus-" + team, () => changeBots(team, 1), "+");
+      plus.title = full ? TEXT.ui["renderTeamPicker.13"](teamCap(room.teams)) : TEXT.ui["renderTeamPicker.14"];
+      plus.disabled = full;
       line.append(minus, plus);
     }
-    column.append(choice, line);
-    row.append(column);
-  }
-  return row;
+    column.append(line);
+    if (mine) column.append(el("small", "team-here", TEXT.ui["renderTeamPicker.3"]));
+    else {
+      const go = actionButton("team-go", "team-" + team, () => net.setTeam(team), TEXT.ui["renderTeamPicker.4"]);
+      go.title = open ? "" : TEXT.ui["renderTeamPicker.5"];
+      go.disabled = !open;
+      column.append(go);
+    }
+    return column;
+  });
 }
 
 // --- Игроки у этого экрана: первый — клавиатура и мышь, остальные — по геймпаду ---
 const coarsePointer = window.matchMedia("(pointer: coarse)");
 
-function couchSelect(key, list, value, onChange, label) {
-  const select = document.createElement("select");
-  select.dataset.couchKey = key;
-  select.setAttribute("aria-label", label);
-  fillSelect(select, list);
-  select.value = value;
-  select.addEventListener("change", () => onChange(select.value));
-  return select;
+function couchCount() {
+  return TEXT.ui["renderCouch.1"](couch.players.length, plural(couch.players.length + 1, TEXT.ui["renderCouch.1#2"], TEXT.ui["renderCouch.2#2"], TEXT.ui["renderCouch.3#2"]));
 }
 
+// Строка игрока у экрана: имя, геймпад, танк (открывает гараж), команда, «убрать»
+function couchRow(player, pads, teams) {
+  const key = "p" + player.number;
+  const row = el("div", "couch-player");
+  row.style.setProperty("--couch-color", PLAYER_COLORS[(player.number - 1) % PLAYER_COLORS.length]);
+  // Имя: вписать с клавиатуры или 🎲 — следующее из списка (удобно с геймпада)
+  const name = document.createElement("input");
+  name.type = "text";
+  name.className = "couch-name";
+  name.maxLength = 16;
+  name.value = player.name || "";
+  name.placeholder = TEXT.ui["renderCouch.5"];
+  name.setAttribute("aria-label", TEXT.ui["renderCouch.6"](player.number));
+  name.dataset.key = key + "-name";
+  name.addEventListener("change", () => updateCouchPlayer(player, { name: cleanCouchName(name.value) || nextCouchName() }));
+  const dice = actionButton("couch-dice", key + "-dice", () => updateCouchPlayer(player, { name: nextCouchName(player.name) }), "🎲");
+  dice.title = TEXT.ui["renderCouch.7"];
+  // Геймпад игрока: сам нажал A — подставился его; здесь же можно выбрать другой (занятый — поменяются)
+  const hasPad = player.pad !== null && pads.includes(player.pad);
+  const pad = document.createElement("select");
+  pad.className = "couch-pad" + (hasPad ? "" : " wait");
+  pad.dataset.key = key + "-pad";
+  pad.setAttribute("aria-label", TEXT.ui["renderCouch.pad"](player.number));
+  fillSelect(pad, [["", TEXT.ui["renderCouch.pad.wait"]], ...pads.map((index) => {
+    const info = padInfo(index);
+    return [String(index), "🎮 " + (index + 1) + " · " + info.kind + (info.standard ? "" : TEXT.ui["renderCouch.8"])];
+  })]);
+  pad.value = hasPad ? String(player.pad) : "";
+  pad.addEventListener("change", () => assignPad(player, pad.value === "" ? null : Number(pad.value)));
+  // Огонёк: горит, пока трогаешь этот геймпад, — видно, что игроку достался именно он.
+  if (hasPad) row.dataset.pad = String(player.pad);
+  if (moduleLocked(player.module)) player.module = "dash";
+  const tank = actionButton("couch-tank", key + "-tank", () => openGarage(key),
+    tankCanvas(player, { width: 44, height: 38 }), el("span", "", tankSummary(player)), icon("next", "tile-arrow"));
+  const remove = actionButton("kick", key + "-remove", () => removeCouchPlayer(player), "✕");
+  remove.title = TEXT.ui["renderCouch.12"];
+  row.append(el("span", "couch-dot"), el("span", "couch-who", name, dice, pad), remove, tank);
+  if (teams) {
+    row.append(segments(key + "-team", TEAM_NAMES.slice(0, 2).map((label, index) => [String(index), label]), player.team,
+      (value) => updateCouchPlayer(player, { team: Number(value) }), { label: TEXT.ui["renderCouch.13"](player.number) }));
+  }
+  return row;
+}
+
+// Кто играет за этим экраном: ты и до трёх друзей с геймпадами
 function renderCouch() {
   const panel = dom.couchPanel;
-  if (!panel) return;
   const pads = connectedPads();
-  // Телефон без геймпадов — панель не нужна.
-  // На странице «С друзьями» — всегда; в кампании и свободном бою — только если у экрана уже есть игроки.
-  const pageWants = menuPage === "friends" || ((menuPage === "campaign" || menuPage === "versus") && (couch.players.length || couch.waiting));
-  panel.hidden = overlayKind !== "menu" || !pageWants || !navigator.getGamepads || (coarsePointer.matches && !pads.length && !couch.players.length);
-  updateHomeNotes();
-  if (panel.hidden) return;
-  const focusKey = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.dataset.couchKey : null;
-  const head = document.createElement("div");
-  head.className = "couch-head";
-  const title = document.createElement("span");
-  title.className = "couch-title";
-  title.textContent = couch.players.length ? TEXT.ui["renderCouch.1"](couch.players.length, plural(couch.players.length + 1, TEXT.ui["renderCouch.1#2"], TEXT.ui["renderCouch.2#2"], TEXT.ui["renderCouch.3#2"])) : TEXT.ui["renderCouch.2"];
-  const add = button(TEXT.ui["renderCouch.3"], "net-button primary", () => joinFromMenu(document.body.classList.contains("pad-nav")),
-    couch.players.length >= COUCH_MAX || game.phase !== "menu");
-  add.dataset.couchKey = "add";
-  add.title = TEXT.ui["renderCouch.4"](padLabel("A"));
-  head.append(title, add);
+  const room = net.net.room;
   const mode = MODES[dom.modeSelect.value] || MODES.ffa;
   // Команду своим у экрана выбираем только в командном свободном бою без комнаты (в комнате — команда хозяина).
-  const teams = menuTab === "versus" && mode.teamBased && !net.inRoom();
-  const list = document.createElement("div");
-  list.className = "couch-list";
-  for (const player of couch.players) {
-    const row = document.createElement("div");
-    row.className = "couch-player";
-    const color = PLAYER_COLORS[(player.number - 1) % PLAYER_COLORS.length];
-    row.style.setProperty("--couch-color", color);
-    row.style.setProperty("--couch-cols", teams ? 4 : 3);
-    const dot = document.createElement("span");
-    dot.className = "couch-dot";
-    const name = document.createElement("span");
-    name.className = "couch-name";
-    // Имя: вписать с клавиатуры или 🎲 — следующее из списка (удобно с геймпада)
-    const nameLine = document.createElement("span");
-    nameLine.className = "couch-name-line";
-    const nameInput = document.createElement("input");
-    nameInput.maxLength = 16;
-    nameInput.value = player.name || "";
-    nameInput.placeholder = TEXT.ui["renderCouch.5"];
-    nameInput.setAttribute("aria-label", TEXT.ui["renderCouch.6"](player.number));
-    nameInput.dataset.couchKey = "p" + player.number + "-name";
-    nameInput.addEventListener("change", () => {
-      updateCouchPlayer(player, { name: cleanCouchName(nameInput.value) || nextCouchName() });
-    });
-    const dice = button("🎲", "couch-dice", () => updateCouchPlayer(player, { name: nextCouchName(player.name) }));
-    dice.dataset.couchKey = "p" + player.number + "-dice";
-    dice.title = TEXT.ui["renderCouch.7"];
-    nameLine.append(nameInput, dice);
-    name.append(nameLine);
-    // Геймпад игрока: сам нажал A — подставился его; здесь же можно выбрать другой (занятый — поменяются)
-    const hasPad = player.pad !== null && pads.includes(player.pad);
-    const padSelect = couchSelect("p" + player.number + "-pad", [["", TEXT.ui["renderCouch.pad.wait"]], ...pads.map((index) => {
-      const info = padInfo(index);
-      return [String(index), "🎮 " + (index + 1) + " · " + info.kind + (info.standard ? "" : TEXT.ui["renderCouch.8"])];
-    })], hasPad ? String(player.pad) : "", (value) => assignPad(player, value === "" ? null : Number(value)), TEXT.ui["renderCouch.pad"](player.number));
-    padSelect.classList.add("couch-pad");
-    padSelect.classList.toggle("wait", !hasPad);
-    // Огонёк: горит, пока трогаешь этот геймпад, — видно, что игроку достался именно он.
-    if (hasPad) row.dataset.pad = String(player.pad);
-    name.append(padSelect);
-    const key = "p" + player.number;
-    const hull = couchSelect(key + "-hull", HULL_IDS.map((id) => [id, HULLS[id].label]), player.hull,
-      (value) => updateCouchPlayer(player, { hull: value }), TEXT.ui["renderCouch.9"](player.number));
-    const weapon = couchSelect(key + "-weapon", WEAPON_IDS.map((id) => [id, WEAPONS[id].label]), player.weapon,
-      (value) => updateCouchPlayer(player, { weapon: value }), TEXT.ui["renderCouch.10"](player.number));
-    if (moduleLocked(player.module)) updateCouchPlayer(player, { module: "dash" });
-    const module = couchSelect(key + "-module", moduleEntries(), player.module,
-      (value) => updateCouchPlayer(player, { module: value }), TEXT.ui["renderCouch.11"](player.number));
-    const remove = button("✕", "slot-kick", () => removeCouchPlayer(player));
-    remove.dataset.couchKey = key + "-remove";
-    remove.title = TEXT.ui["renderCouch.12"];
-    row.append(dot, name, hull, weapon, module);
-    if (teams) {
-      row.append(couchSelect(key + "-team", TEAM_NAMES.slice(0, 2).map((label, index) => [String(index), label]), String(player.team),
-        (value) => updateCouchPlayer(player, { team: Number(value) }), TEXT.ui["renderCouch.13"](player.number)));
-    }
-    row.append(remove);
-    list.append(row);
-  }
-  // Кто на каком геймпаде: свободные ведут первого игрока.
+  const teams = menuTab === "versus" && mode.teamBased && !room;
   const free = pads.filter((index) => !couch.players.some((player) => player.pad === index));
-  const padsLine = document.createElement("p");
-  padsLine.className = "couch-note";
-  padsLine.textContent = pads.length
-    ? TEXT.ui["renderCouch.14"](pads.map((index) => {
-      const owner = couch.players.find((player) => player.pad === index);
-      return (index + 1) + " — " + padInfo(index).kind + " → " + (owner ? owner.name || TEXT.ui["fn.1#2"](owner.number) : cleanName(dom.playerName.value));
-    }).join(", "), couch.players.length && !free.length ? TEXT.ui["renderCouch.4#2"] : "")
-    : TEXT.ui["renderCouch.15"];
-  const note = document.createElement("p");
-  note.className = "couch-note" + (couch.waiting ? " wait" : "");
-  note.textContent = couch.waiting
-    ? TEXT.ui["renderCouch.16"]
-    : couch.players.length
-      ? TEXT.ui["renderCouch.17"](menuTab === "campaign" ? TEXT.ui["renderCouch.5#2"] : "")
-      : TEXT.ui["renderCouch.18"];
-  panel.replaceChildren(head, list, padsLine, note);
-  if (focusKey) {
-    const target = panel.querySelector('[data-couch-key="' + focusKey + '"]');
-    if (target) target.focus();
+  const rows = couch.players.map((player) => couchRow(player, pads, teams));
+  if (!room) {
+    // Первый игрок — ты: клавиатура и мышь или свободный геймпад
+    const you = el("div", "couch-player first", el("span", "couch-dot"),
+      el("span", "couch-who", el("strong", "", cleanName(dom.playerName.value)), el("small", "", free.length ? TEXT.ui["couch.first.pad"] : TEXT.ui["couch.first"])));
+    you.style.setProperty("--couch-color", PLAYER_COLORS[0]);
+    rows.unshift(you);
   }
+  const add = actionButton("add-player", "add", () => joinFromMenu(document.body.classList.contains("pad-nav")), icon("plus"), TEXT.ui["renderCouch.3"]);
+  add.disabled = couch.players.length >= COUCH_MAX || game.phase !== "menu";
+  add.title = TEXT.ui["renderCouch.4"](padLabel("A"));
+  const note = couch.waiting ? TEXT.ui["renderCouch.16"] : !pads.length ? TEXT.ui["renderCouch.15"] : add.disabled ? "" : TEXT.ui["couch.join"](padLabel("A"));
+  panel.replaceChildren(...rows, add, el("p", "couch-note" + (couch.waiting ? " wait" : ""), note));
 }
 
 // Видна ли в меню панель игроков у экрана (A на свободном геймпаде — «я новый игрок», main.js)
 export function couchPanelOpen() {
-  return Boolean(dom.couchPanel && !dom.couchPanel.hidden);
+  return overlayKind === "menu" && !dom.couchPanel.hidden && dom.couchPanel.getClientRects().length > 0;
 }
 
 // Огоньки «этот геймпад трогают» у игроков в меню.
@@ -1062,91 +1000,88 @@ setInterval(() => {
 export function renderPadHints() {
   const hints = document.getElementById("padHints");
   if (!hints) return;
+  renderMenuHints();
   const key = (name) => "<kbd>" + padLabel(name) + "</kbd>";
   hints.innerHTML = TEXT.ui["renderPadHints.1"](key("RT"), key("X"), key("A"), key("START"), key("Y"));
-  renderCouch();
+  renderMenu();
 }
 
 // Геймпад подключили или отключили — подписи «геймпад N» в меню.
-window.addEventListener("gamepadconnected", () => renderCouch());
-window.addEventListener("gamepaddisconnected", () => renderCouch());
+window.addEventListener("gamepadconnected", () => renderMenu());
+window.addEventListener("gamepaddisconnected", () => renderMenu());
 
-function renderSquad() {
-  renderCouch();
+// Лобби: слева — кто играет, справа — во что. В комнате друзей и для «На одном экране».
+function renderLobby() {
   const room = net.net.room;
-  if (room) squad.mode = "friends";
-  for (const option of dom.squadOptions) {
-    const active = option.dataset.squad === squad.mode;
-    option.classList.toggle("active", active);
-    option.setAttribute("aria-checked", String(active));
-    option.disabled = Boolean(room) && !active;
-  }
-  dom.squadLobby.hidden = squad.mode !== "friends";
-  if (squad.mode !== "friends") return;
-  renderNetRoom();
+  const guest = net.isGuest();
   const campaign = menuTab === "campaign";
-  const host = !room || room.host === room.you;
-  const tiles = [];
-  if (!room) {
-    const you = document.createElement("div");
-    you.className = "squad-slot you";
-    you.textContent = "★ " + cleanName(dom.playerName.value);
-    tiles.push(you);
-  } else {
-    for (const player of room.players) {
-      const tile = document.createElement("div");
-      tile.className = "squad-slot player" + (player.id === room.you ? " you" : "") + (player.away ? " away" : "");
-      const name = document.createElement("span");
-      name.className = "slot-name";
-      name.textContent = (player.id === room.host ? "★ " : "") + player.name;
-      tile.title = player.away ? TEXT.ui["renderSquad.1"] : player.ready ? TEXT.ui["renderSquad.2"] : "";
-      tile.append(name);
-      const mark = document.createElement("span");
-      mark.className = "slot-mark";
-      mark.textContent = player.away ? "…" : player.id !== room.host && player.ready ? "✓" : "";
-      tile.append(mark);
-      const badge = teamBadge(player, room);
-      if (badge) tile.append(badge);
-      if (host && player.id !== room.you) {
-        const kick = button("✕", "slot-kick", () => net.kick(player.id));
-        kick.title = TEXT.ui["renderSquad.3"];
-        tile.append(kick);
-      }
-      tiles.push(tile);
-    }
+  dom.squadTitle.textContent = room ? TEXT.ui["lobby.players"](room.players.length, room.seats) : TEXT.ui["lobby.local"];
+  renderNetRoom(room);
+  dom.squadSlots.hidden = !room;
+  dom.squadSlots.classList.toggle("teams", Boolean(room && room.teams));
+  if (room) dom.squadSlots.replaceChildren(...(room.teams ? teamColumns(room) : room.players.map((player) => playerPill(player, room))));
+  // Боты-напарники — только в кампании; их места заняли друзья — выбирать нечего
+  const most = Math.max(0, PARTY_SIZE - 1 - friendsInRoom() - couch.players.length);
+  dom.squadBots.hidden = !campaign || !most;
+  if (!dom.squadBots.hidden) {
+    const bots = Math.min(most, squad.slots.filter((slot) => slot === "bot").length);
+    dom.squadBots.replaceChildren(field(TEXT.ui["lobby.bots"], segments("bots", Array.from({ length: most + 1 }, (_, count) => [count, String(count)]), bots, (count) => {
+      squad.slots = squad.slots.map((_, index) => (index < Number(count) ? "bot" : "open"));
+      menuChanged();
+    }, { disabled: guest || Boolean(room && room.phase !== "lobby"), label: TEXT.ui["lobby.bots"] })));
   }
+  // Во что играем: гость видит выбор хоста, хост меняет
+  dom.lobbyGameTitle.textContent = guest ? TEXT.ui["lobby.hostChose"] : TEXT.ui["lobby.game"];
+  dom.menuTabsRow.hidden = guest;
+  for (const tab of dom.menuTabs) {
+    const active = tab.dataset.tab === menuTab;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+  }
+  const open = (panel) => (guest ? null : () => openPanel(panel));
   if (campaign) {
-    // Места «для друга» занимают вошедшие друзья, остальные — бот или свободно.
-    let friendsLeft = friendsInRoom();
-    squad.slots.forEach((slot, index) => {
-      if (slot === "open" && friendsLeft > 0) {
-        friendsLeft -= 1;
-        return;
-      }
-      const tile = button(slot === "bot" ? TEXT.ui["fn.3"] : room ? TEXT.ui["fn.4"] : TEXT.ui["fn.5"], "squad-slot " + slot, () => {
-        squad.slots[index] = slot === "bot" ? "open" : "bot";
-        renderSquad();
-      }, !host || (room && room.phase !== "lobby"));
-      tile.title = host ? TEXT.ui["fn.6"] : "";
-      tiles.push(tile);
-    });
+    const mission = currentMission();
+    const world = WORLDS.find((candidate) => candidate.id === mission.world);
+    dom.lobbyTiles.replaceChildren(
+      tile("mission", mission.world, world ? world.title : "", mission.title, open("mission")),
+      guest ? tile("difficulty", "tank", TEXT.ui["rules.difficulty"], difficultyLabel()) : field(difficultyTitle(), selectSegments(dom.difficultySelect))
+    );
+  } else {
+    const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+    dom.lobbyTiles.replaceChildren(tile("mode", mode.id, TEXT.ui["tile.mode"], mode.label, open("mode")), ...battleTiles(open));
   }
-  const picker = renderTeamPicker(room);
-  dom.squadSlots.replaceChildren(...(picker ? [picker] : []), ...tiles);
-  dom.squadSlots.classList.toggle("versus", !campaign);
-  dom.squadSlots.classList.toggle("crowd", tiles.length > 8);
   dom.squadNote.textContent = squadNote(room, campaign);
-  syncLobby();
+}
+
+// Плитки боя: карта и правила — сводкой, выбор — на своём экране
+function battleTiles(open) {
+  return [
+    tile("map", "map", TEXT.ui["tile.map"], mapSummary(), open("map")),
+    tile("rules", "rules", TEXT.ui["tile.rules"], rulesSummary(), open("rules"))
+  ];
+}
+
+const chosenText = (select) => (select.selectedOptions[0] ? select.selectedOptions[0].textContent : "");
+const difficultyLabel = () => chosenText(dom.difficultySelect);
+// Кампания: «Сложность тяжёлая — для настоящих танкистов» (что меняется — config.js, DIFFICULTY)
+const difficultyTitle = () => el("span", "", TEXT.ui["rules.difficulty"], el("small", "", TEXT.ui["mission.difficulty.notes"][dom.difficultySelect.value]));
+
+function mapSummary() {
+  return [dom.mapSelect, dom.seasonSelect, dom.daytimeSelect].map(chosenText).join(" · ");
+}
+
+// В комнате командный состав задают боты у команд, а не «N на N»
+const lineupInRoom = () => net.inRoom() && lobbyTeams() > 0;
+
+function rulesSummary() {
+  return [lineupInRoom() ? "" : chosenText(dom.lineupSelect), chosenText(dom.goalSelect), chosenText(dom.timeSelect), difficultyLabel()].filter(Boolean).join(" · ");
 }
 
 function squadNote(room, campaign) {
   const party = partyOf({ squad, netHumans: Array.from({ length: friendsInRoom() + (net.isHost() ? guestLocals() : 0) }) });
   const tougher = Math.round((party.scale - 1) * 100);
-  const strength = campaign ? TEXT.ui["squadNote.1"](party.size, tougher ? TEXT.ui["squadNote.1#2"](tougher) : "") : "";
-  if (net.net.error && !room) return net.net.error;
-  if (!room) {
-    return TEXT.ui["squadNote.2"](campaign ? TEXT.ui["squadNote.2#2"](strength) : TEXT.ui["squadNote.3#2"]);
-  }
+  const strength = campaign && party.size > 1 ? TEXT.ui["squadNote.1"](party.size, tougher ? TEXT.ui["squadNote.1#2"](tougher) : "") : "";
+  if (!room) return strength;
   const guests = room.players.filter((player) => player.id !== room.host);
   const ready = guests.filter((player) => player.ready).length;
   if (room.host === room.you) {
@@ -1158,21 +1093,14 @@ function squadNote(room, campaign) {
       : humans > 1 + guests.length ? TEXT.ui["squadNote.6"](humans, cap) : "";
     return who + people + (room.phase === "playing" ? TEXT.ui["squadNote.7"] : TEXT.ui["squadNote.8"]) + strength;
   }
-  const settings = room.settings || {};
-  const what = settings.tab === "versus"
-    ? (MODES[settings.mode] || MODES.ffa).label
-    : TEXT.ui["squadNote.9"]((MISSIONS.find((mission) => mission.id === settings.mission) || {}).title || "");
   const ask = room.teams ? TEXT.ui["squadNote.10"] : TEXT.ui["squadNote.11"];
-  return TEXT.ui["squadNote.12"](what, room.phase === "playing"
-    ? TEXT.ui["squadNote.4#2"](ask)
-    : ask[0].toUpperCase() + ask.slice(1) + ".");
+  return room.phase === "playing" ? TEXT.ui["squadNote.4#2"](ask) : ask[0].toUpperCase() + ask.slice(1) + ".";
 }
 
 // --- Кампания в меню ---
 // Очень длинное слово («Заводоуправление») шире карточки: разрешаем перенос по слогам, с дефисом
 const softHyphens = (text) => text.replace(/[а-яё]{12,}/gi, (word) =>
   word.replace(/([а-яё]{2,}?[аеёиоуыэюя])(?=[бвгджзйклмнпрстфхцчшщ][аеёиоуыэюя][а-яё])/gi, "$1\u00AD"));
-const starText = (count) => "★".repeat(count) + "☆".repeat(3 - count);
 
 // Какой мир открыт в меню: по умолчанию тот, где выбранная миссия.
 let viewWorld = null;
@@ -1181,180 +1109,386 @@ function worldOfMission(missionId) {
   return Math.max(0, WORLDS.findIndex((world) => world.missions.some((mission) => mission.id === missionId)));
 }
 
-// Основная кампания и DLC — разные разделы меню; у мира DLC подпись «DLC», у основных — номер.
-function sectionWorlds(world) {
-  return WORLDS.filter((candidate) => Boolean(candidate.dlc) === Boolean(world.dlc));
-}
-
-function worldLabel(world) {
-  return world.dlc ? "DLC · " + world.title : TEXT.ui["worldLabel.1"](sectionWorlds(world).indexOf(world), world.title);
-}
+const currentMission = () => MISSIONS.find((candidate) => candidate.id === selectedMission) || MISSIONS[0];
 
 function showWorld(index) {
   viewWorld = Math.max(0, Math.min(WORLDS.length - 1, index));
   const progress = loadProgress();
   // Выбираем последнюю открытую миссию этого мира, если такая есть.
   const open = WORLDS[viewWorld].missions.filter((mission) => isMissionUnlocked(mission.id, progress));
-  if (open.length && !net.isGuest()) selectedMission = open[open.length - 1].id;
-  renderCampaign();
+  if (open.length && !net.isGuest() && viewWorld !== worldOfMission(selectedMission)) selectedMission = open[open.length - 1].id;
+  menuChanged();
 }
 
+// Кампания: миры вкладками, слева — миссии мира, справа — выбранная миссия. Всё, что не нужно каждый раз
+// (задания мира, история), — за нажатием.
 function renderCampaign() {
   const progress = loadProgress();
+  const sideProgress = loadSideProgress();
   const worldIndex = viewWorld ?? worldOfMission(selectedMission);
   const world = WORLDS[worldIndex];
-  const total = world.missions.reduce((sum, mission) => sum + (progress[mission.id] || 0), 0);
   const locked = !isMissionUnlocked(world.missions[0].id, progress);
-  const section = sectionWorlds(world);
-  dom.worldTitle.textContent = worldLabel(world) + (locked ? " 🔒" : "");
-  dom.worldPrev.disabled = section.indexOf(world) === 0;
-  dom.worldNext.disabled = section.indexOf(world) === section.length - 1;
-  for (const button of dom.campaignSections) {
-    const active = (button.dataset.section === "dlc") === Boolean(world.dlc);
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-selected", String(active));
-  }
-  const sideProgress = loadSideProgress();
-  const sideTotal = world.missions.reduce((sum, mission) => sum + (mission.side || []).length, 0);
-  const sideDone = world.missions.reduce((sum, mission) => sum + sideDoneCount(mission, sideProgress), 0);
-  const quests = worldQuestProgress(world);
-  const questsDone = quests.filter((entry) => entry.done).length;
-  dom.worldStars.textContent = "★ " + total + " / " + world.missions.length * 3 + (sideTotal ? "   ◆ " + sideDone + " / " + sideTotal : "") +
-    (quests.length ? "   🏅 " + questsDone + " / " + quests.length : "");
-  renderWorldQuests(world, quests, locked);
+  dom.worldTabs.classList.add("shoulder-tabs");
+  dom.worldTabs.replaceChildren(...worldTabs(WORLDS.map((candidate, index) => ({
+    index, id: candidate.id, title: candidate.title, dlc: candidate.dlc, locked: !isMissionUnlocked(candidate.missions[0].id, progress)
+  })), worldIndex, showWorld, TEXT.ui["world.dlc"]));
   dom.missionList.replaceChildren(...world.missions.map((mission, index) => {
     const unlocked = isMissionUnlocked(mission.id, progress);
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "mission-card" + (mission.id === selectedMission ? " selected" : "") + (mission.boss ? " boss" : "");
-    card.disabled = !unlocked || net.isGuest(); // в комнате миссию выбирает хост
-    card.setAttribute("aria-pressed", String(mission.id === selectedMission));
-    const number = document.createElement("span");
-    number.className = "mission-number";
+    const active = mission.id === selectedMission;
     // Бонусная миссия (снежки «Зимы») — снежинка вместо номера
-    number.textContent = unlocked ? (mission.boss ? "☠" : mission.bonus ? "❄" : String(index + 1)) : "🔒";
-    const title = document.createElement("span");
-    title.className = "mission-title";
-    title.textContent = softHyphens(mission.title);
-    const stars = document.createElement("span");
-    stars.className = "mission-card-stars";
-    stars.textContent = starText(progress[mission.id] || 0);
-    if ((mission.side || []).length && unlocked) {
-      // Доп. задания — рядом со звёздами, той же строкой
-      const side = document.createElement("span");
-      side.className = "mission-card-side";
-      side.textContent = " ◆ " + sideDoneCount(mission, sideProgress) + "/" + mission.side.length;
-      stars.append(side);
-    }
-    card.append(number, title, stars);
-    card.addEventListener("click", () => {
+    const card = actionButton("mission-card" + (active ? " selected" : "") + (mission.boss ? " boss" : ""), "mission-" + mission.id, () => {
+      if (active) return;
       selectedMission = mission.id;
-      renderCampaign();
-      showMissionStory();
-    });
+      menuChanged();
+    }, el("span", "mission-number", unlocked ? (mission.boss ? "☠" : mission.bonus ? "❄" : String(index + 1)) : icon("lock")),
+    el("span", "mission-title", softHyphens(mission.title)),
+    unlocked ? el("span", "mission-card-stars", ...starSpans(progress[mission.id] || 0)) : null);
+    card.disabled = !unlocked;
+    card.setAttribute("aria-pressed", String(active));
     return card;
   }));
-  const mission = MISSIONS.find((candidate) => candidate.id === selectedMission) || MISSIONS[0];
-  const brief = document.createElement("p");
-  brief.textContent = mission.brief;
-  const goals = missionGoals(mission);
-  const title = document.createElement("strong");
-  title.textContent = mission.title;
-  const head = document.createElement("div");
-  head.className = "mission-brief-head";
-  head.append(title);
-  if (mission.story) {
-    const storyButton = document.createElement("button");
-    storyButton.type = "button";
-    storyButton.className = "story-link";
-    storyButton.textContent = TEXT.ui["renderCampaign.1"];
-    storyButton.addEventListener("click", showMissionStory);
-    head.append(storyButton);
+  dom.missionBrief.replaceChildren(...(locked ? lockedWorldBrief(world) : missionBrief(currentMission(), progress, sideProgress)));
+  // Под списком: сложность и задания мира плиткой
+  const quests = worldQuestProgress(world);
+  const extras = [field(difficultyTitle(), selectSegments(dom.difficultySelect))];
+  if (quests.length && !locked) {
+    extras.push(tile("quests", "medal", TEXT.ui["tile.quests"], TEXT.ui["tile.quests.value"](quests.filter((entry) => entry.done).length, quests.length), () => openPanel("quests")));
   }
-  dom.missionBrief.replaceChildren(head, brief, goals);
-  const soon = UPCOMING_WORLDS.length ? TEXT.ui["renderCampaign.2"](UPCOMING_WORLDS.join(", ")) : "";
-  const needs = world.dlc && world.missions[0] && MISSIONS.find((candidate) => candidate.id === world.missions[0].id);
-  const gate = needs && needs.requires ? MISSIONS.find((candidate) => candidate.id === needs.requires) : null;
-  dom.worldUpcoming.textContent = world.dlc
-    ? gate
-      ? (locked ? TEXT.ui["renderCampaign.3"](gate.title) : TEXT.ui["renderCampaign.4"])
-      : TEXT.ui["renderCampaign.5"]
-    : locked
-      ? (TEXT.ui["renderCampaign.6"](soon)).trim()
-      : soon;
-  renderSquad();
+  if (couch.players.length && menuPage === "campaign") extras.push(couchTile());
+  dom.campaignExtras.replaceChildren(...extras);
+  dom.worldUpcoming.textContent = world.dlc && UPCOMING_WORLDS.length ? TEXT.ui["renderCampaign.2"](UPCOMING_WORLDS.join(", ")) : "";
+  dom.worldUpcoming.hidden = !dom.worldUpcoming.textContent;
+}
+
+const couchTile = () => tile("couch", "gamepad", TEXT.ui["tile.couch"], couchCount(), () => openPanel("couch"));
+
+function starSpans(count) {
+  return [0, 1, 2].map((index) => el("i", index < count ? "on" : "", "★"));
+}
+
+function worldStars(world, progress = loadProgress()) {
+  return world.missions.reduce((sum, mission) => sum + (progress[mission.id] || 0), 0);
+}
+
+// Карточка выбранной миссии: картинка с названием, задание, за что звёзды
+function missionBrief(mission, progress, sideProgress) {
+  const stars = progress[mission.id] || 0;
+  const banner = el("div", "mission-banner " + mission.world, el("span", "banner-place", missionPlace(mission)), el("h3", "", mission.title),
+    el("span", "banner-stars", ...starSpans(stars)));
+  // Картинка сцены перед миссией (images/dialogs); нет сцены — остаётся цвет мира
+  if (mission.dialog) banner.style.setProperty("--picture", "url(\"" + new URL(dialogBackground(mission.id, false), location.href) + "\")");
+  let story = null;
+  if (mission.story) {
+    story = actionButton("story-link", "story", showMissionStory, icon("book"), TEXT.ui["renderCampaign.1"]);
+    story.dataset.padKey = "Y";
+    story.dataset.padLabel = TEXT.ui["renderCampaign.1"];
+  }
+  const goals = el("ul", "mission-goals", ...starLabels(mission).map((text) => el("li", stars === 3 ? "on" : "", el("i", "", "★"), text)));
+  const side = (mission.side || []).length;
+  const chips = el("div", "mission-chips",
+    side ? el("span", "", "◆ " + TEXT.ui["mission.side"](sideDoneCount(mission, sideProgress), side)) : null,
+    mission.relic ? el("span", "", "✦ " + TEXT.ui[loadRelics()[mission.id] ? "mission.relic.found" : "mission.relic"]) : null,
+    story);
+  return [banner, el("div", "mission-text", el("p", "", mission.brief), goals, chips)];
+}
+
+// Мир ещё закрыт: что сделать, чтобы открыть
+function lockedWorldBrief(world) {
+  const first = world.missions[0];
+  const gate = MISSIONS.find((candidate) => candidate.id === first.requires);
+  const text = world.dlc ? (gate ? TEXT.ui["renderCampaign.3"](gate.title) : "") : TEXT.ui["renderCampaign.6"];
+  return [el("div", "world-locked", icon("lock"), el("h3", "", TEXT.ui["world.locked"](world.title)), el("p", "", text))];
 }
 
 export function setMenuTab(tab) {
   menuTab = tab === "versus" ? "versus" : "campaign";
-  for (const button of dom.menuTabs) {
-    const active = button.dataset.tab === menuTab;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-selected", String(active));
-  }
-  const campaign = menuTab === "campaign";
-  dom.campaignPanel.hidden = !campaign;
-  for (const element of dom.menuForm.querySelectorAll(".versus-only")) element.hidden = campaign;
-  // В комнате командный состав задают боты у команд, а не «N на N».
-  if (!campaign && net.inRoom() && lobbyTeams()) dom.lineupSelect.closest(".menu-setting").hidden = true;
   const guest = net.isGuest();
-  for (const button of dom.menuTabs) button.disabled = guest && button.dataset.tab !== menuTab;
   for (const select of [dom.modeSelect, dom.lineupSelect, dom.goalSelect, dom.timeSelect, dom.mapSelect, dom.seasonSelect, dom.daytimeSelect, dom.difficultySelect]) select.disabled = guest;
-  if (overlayKind === "menu") applyMenuPage(guest);
-  if (campaign) renderCampaign();
-  else renderSquad();
+  menuChanged();
 }
 
-const PAGE_TITLES = { campaign: TEXT.ui["PAGE_TITLES.campaign"], versus: TEXT.ui["PAGE_TITLES.versus"], friends: TEXT.ui["PAGE_TITLES.friends"], settings: TEXT.ui["PAGE_TITLES.settings"] };
-
-// Что видно на странице меню. В комнате друзей меню всегда на странице «С друзьями».
-function applyMenuPage(guest) {
-  if (net.inRoom()) menuPage = "friends";
-  const page = menuPage;
-  const home = page === "home";
-  const campaign = menuTab === "campaign";
-  const plays = page === "campaign" || page === "versus" || page === "friends";
-  dom.overlay.classList.toggle("home", home);
-  dom.menuHome.hidden = !home;
-  dom.kicker.hidden = true; // название игры и так на заставке
-  dom.title.hidden = home;
-  dom.title.textContent = PAGE_TITLES[page] || "";
-  dom.copy.textContent = guest ? TEXT.ui["applyMenuPage.1"] : "";
-  dom.copy.hidden = !dom.copy.textContent;
-  dom.menuTabs[0].parentElement.hidden = page !== "friends";
-  dom.nameField.hidden = page !== "settings" && page !== "friends"; // имя видят друзья
-  dom.audioSettings.hidden = page !== "settings";
-  dom.squadPanel.hidden = page !== "friends";
-  dom.campaignPanel.hidden = !plays || !campaign;
-  dom.menuForm.hidden = !plays;
-  dom.dialogButtons.hidden = home;
-  const back = !home && page !== "settings" && !net.inRoom(); // в настройках назад ведёт «Готово»
-  dom.secondaryButton.hidden = !back;
-  dom.secondaryButton.textContent = back ? TEXT.ui["applyMenuPage.2"] : "";
-  if (page === "settings") applyPrimary(TEXT.ui["applyMenuPage.3"], false);
-  else applyPrimary(campaign ? TEXT.ui["applyMenuPage.4"] : TEXT.ui["applyMenuPage.5"]);
-  if (home) updateHomeNotes();
+// Выбор в меню изменился: перерисовать и, если мы хост, разослать комнате
+function menuChanged() {
+  if (net.inRoom()) squad.mode = "friends";
+  renderMenu();
+  syncLobby();
 }
 
-// Подписи под кнопками заставки: какая миссия дальше, кто у экрана, комната.
-function updateHomeNotes() {
-  if (!dom.homeCampaignNote) return;
-  const mission = MISSIONS.find((candidate) => candidate.id === selectedMission) || MISSIONS[0];
-  const world = WORLDS.find((candidate) => candidate.id === mission.world);
-  dom.homeCampaignNote.textContent = (world ? worldLabel(world) + " · " : "") + "«" + mission.title + "»";
-  dom.homeFriendsNote.textContent = couch.players.length
-    ? TEXT.ui["updateHomeNotes.1"](couch.players.length, plural(couch.players.length + 1, TEXT.ui["updateHomeNotes.1#2"], TEXT.ui["updateHomeNotes.2#2"], TEXT.ui["updateHomeNotes.3#2"]))
-    : TEXT.ui["updateHomeNotes.2"];
-  if (dom.homeGalleryNote) {
-    const { open, total } = galleryCount();
-    dom.homeGalleryNote.textContent = TEXT.ui["updateHomeNotes.3"](open, total);
+const TITLES = TEXT.ui["menu.titles"];
+const PAGES = ["campaign", "versus", "friends", "settings"];
+// Эти экраны меняют общий выбор комнаты — гостю они не нужны
+const HOST_PANELS = ["map", "rules", "mode", "mission", "quests"];
+
+// Что сейчас на экране: вложенный экран важнее страницы
+function currentView() {
+  if (menuPanel) return menuPanel;
+  if (overlayKind !== "menu") return overlayKind;
+  if (menuPage === "friends") return net.inRoom() || localLobby ? "lobby" : "friends";
+  return menuPage;
+}
+
+// Нарисовать меню (или паузу) заново. Что где видно — здесь, содержимое — в render…
+function renderMenu() {
+  if ((overlayKind !== "menu" && overlayKind !== "pause") || dom.overlay.hidden) return;
+  keepFocus(dom.dialog, () => {
+    if (overlayKind === "menu" && net.inRoom()) {
+      menuPage = "friends"; // в комнате друзей меню всегда на странице «С друзьями»
+      localLobby = false;
+    }
+    if (net.isGuest() && HOST_PANELS.includes(menuPanel)) menuPanel = null;
+    const view = currentView();
+    applyView(view);
+    if (view === "home") updateHomeNotes();
+    else if (view === "campaign" || view === "mission") renderCampaign();
+    else if (view === "versus" || view === "mode") renderVersus(view);
+    else if (view === "friends") renderFriendsStart();
+    else if (view === "lobby") renderLobby();
+    else if (view === "map") renderMapPanel();
+    else if (view === "rules") renderRulesPanel();
+    else if (view === "quests") renderQuestsPanel();
+    else if (view === "tank") renderTankPanel();
+    else if (view === "pause") renderPauseTiles();
+    if (!dom.couchPanel.hidden) renderCouch();
+    if (!dom.tankButton.hidden) renderTankButton();
+  });
+}
+
+function showSections(view) {
+  dom.overlay.dataset.view = view;
+  dom.overlay.classList.toggle("home", view === "home");
+  const show = (element, ...views) => { element.hidden = !views.includes(view); };
+  show(dom.menuHome, "home");
+  show(dom.friendsStart, "friends");
+  show(dom.lobby, "lobby");
+  show(dom.campaignPanel, "campaign", "mission");
+  show(dom.versusPanel, "versus", "mode");
+  show(dom.panel, "map", "rules", "quests");
+  show(dom.garage, "tank");
+  show(dom.audioSettings, "settings");
+  show(dom.pauseTiles, "pause");
+  show(dom.missionStory, "mission-story", "finale");
+  show(dom.galleryPanel, "gallery");
+  show(dom.resultTable, "result");
+  show(dom.missionStars, "mission-result");
+  show(dom.couchPanel, "couch");
+  dom.standingsTable.hidden = true;
+  dom.missionAfter.hidden = true;
+  dom.head.hidden = view === "home";
+  dom.body.hidden = view === "home";
+  dom.foot.hidden = view === "home" || view === "friends" || view === "gallery";
+  dom.back.hidden = view === "pause" || view === "result" || view === "mission-result" || view === "finale" || (view === "lobby" && net.inRoom());
+  dom.kicker.hidden = true;
+  dom.headNote.hidden = true;
+  dom.tankButton.hidden = !["campaign", "versus", "lobby"].includes(view);
+  renderMenuHints();
+  dom.squadNote.hidden = view !== "lobby";
+}
+
+function applyView(view) {
+  showSections(view);
+  const pause = view === "pause";
+  if (!pause) {
+    dom.title.textContent = view === "tank" ? tankTitle() : TITLES[view] || "";
+    dom.copy.hidden = true;
+    dom.secondaryButton.hidden = true;
+    dom.retryButton.hidden = true;
+  } else applyPause();
+  if (view === "campaign" || view === "mission") {
+    const world = WORLDS[viewWorld ?? worldOfMission(selectedMission)];
+    dom.headNote.hidden = false;
+    dom.headNote.textContent = "★ " + worldStars(world) + " / " + world.missions.length * 3;
   }
+  if (view === "lobby") {
+    // Игроки у этого экрана — под списком друзей; телефону без геймпадов ни к чему
+    dom.couchPanel.hidden = net.inRoom() && (!navigator.getGamepads || (coarsePointer.matches && !connectedPads().length && !couch.players.length));
+  }
+  const place = view === "lobby" ? dom.squadPanel : dom.body;
+  if (dom.couchPanel.parentElement !== place) place.append(dom.couchPanel);
+  // Имя видят друзья: спрашиваем на «С друзьями», поменять можно и в настройках
+  if (view === "settings") dom.settingsName.append(dom.nameField);
+  else if (view === "friends" && dom.nameField.parentElement !== dom.friendsStart) dom.friendsStart.prepend(dom.nameField);
+  const campaign = menuTab === "campaign";
+  if (pause) applyPrimary(TEXT.ui["showPause.8"], false);
+  else if (view === "campaign") {
+    const closed = !WORLDS[viewWorld ?? worldOfMission(selectedMission)].missions.some((mission) => mission.id === selectedMission);
+    applyPrimary(closed ? TEXT.ui["world.closed"] : TEXT.ui["applyMenuPage.4"], false, closed);
+  } else if (view === "versus") applyPrimary(TEXT.ui["applyMenuPage.5"], false);
+  else if (view === "lobby") applyPrimary(campaign ? TEXT.ui["applyMenuPage.4"] : TEXT.ui["applyMenuPage.5"]);
+  else applyPrimary(TEXT.ui["applyMenuPage.3"], false);
+}
+
+// Свободный бой: режим — карточками, остальное — плитками. В лобби режим — своим экраном, без плиток.
+function renderVersus(view) {
+  const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+  dom.modeCards.replaceChildren(...selectCards(dom.modeSelect, (id) => id));
+  dom.modeDescription.replaceChildren(el("strong", "", mode.label), modeAbout(mode));
+  dom.versusTiles.hidden = view !== "versus";
+  if (view === "versus") dom.versusTiles.replaceChildren(...battleTiles((panel) => () => openPanel(panel)), ...(couch.players.length ? [couchTile()] : []));
+}
+
+const modeAbout = (mode) => describeMode(mode, currentGoals());
+
+// --- Вложенные экраны ---
+export function openPanel(panel) {
+  menuPanel = panel;
+  cameKey = document.activeElement && dom.dialog.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  renderMenu();
+  dom.body.scrollTop = 0;
+  focusPageStart();
+}
+
+let cameKey = null; // с какой кнопки открыли — туда и вернуть фокус геймпада
+
+function openGarage(key) {
+  garageKey = key;
+  openPanel("tank");
+}
+
+// Закрыть вложенный экран. false — открытых нет.
+export function closePanel() {
+  if (dom.overlay.hidden || !menuPanel) return false;
+  // Гараж игрока у экрана открывали из списка этих игроков
+  const fromCouch = menuPanel === "tank" && garageKey !== "me" && overlayKind === "menu" && menuPage !== "friends";
+  menuPanel = fromCouch ? "couch" : null;
+  const key = cameKey;
+  garageKey = "me";
+  menuChanged();
+  dom.body.scrollTop = 0;
+  const from = key && dom.dialog.querySelector('[data-key="' + CSS.escape(key) + '"]');
+  if (document.body.classList.contains("pad-nav") && from) from.focus({ preventScroll: true });
+  else focusPageStart();
+  return true;
+}
+
+// Карта: четыре картинки, время года и суток
+function renderMapPanel() {
+  const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+  const settings = { season: dom.seasonSelect.value, daytime: dom.daytimeSelect.value };
+  const cards = selectCards(dom.mapSelect, (id) => mapPicture(versusMap(mode, { ...settings, map: id }), settings.daytime === "night"), (id) => TEXT.ui["map.notes"][id]);
+  dom.panel.replaceChildren(el("div", "map-cards", ...cards),
+    el("div", "field-row", field(TEXT.ui["map.season"], selectSegments(dom.seasonSelect, { summer: "sun", winter: "winter" })),
+      field(TEXT.ui["map.daytime"], selectSegments(dom.daytimeSelect, { day: "sun", night: "moon" }))), crowdHint(mode));
+}
+
+function mapPicture(map, night) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 320;
+  canvas.height = Math.round(320 * map.height / map.width);
+  canvas.className = "map-picture" + (night ? " night" : "");
+  drawMapPreview(canvas, map);
+  return canvas;
+}
+
+// Больше 12 танков на маленькой карте режима — тесно: подсказываем взять большую
+function crowdHint(mode) {
+  const crowd = mode.roster(dom.lineupSelect.value).length > 12 && dom.mapSelect.value === "auto";
+  return el("p", "panel-hint", crowd ? TEXT.ui["bigBattle.map"] : "");
+}
+
+// Правила: кто против кого, до скольки, сколько минут, какие боты
+function renderRulesPanel() {
+  const mode = MODES[dom.modeSelect.value] || MODES.ffa;
+  const fields = [];
+  if (!lineupInRoom()) {
+    if (/x/.test(dom.lineupSelect.value)) {
+      // «Команд × танков в каждой» — двумя вопросами вместо длинного списка
+      const values = [...dom.lineupSelect.options].map((option) => option.value.split("x").map(Number));
+      const { teams, size } = parseSquads(dom.lineupSelect.value, 99);
+      const pick = (nextTeams, nextSize) => {
+        const biggest = Math.max(...values.filter(([count]) => count === nextTeams).map(([, tanks]) => tanks));
+        dom.lineupSelect.value = nextTeams + "x" + Math.min(biggest, nextSize);
+        dom.lineupSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const counts = [...new Set(values.map(([count]) => count))].sort();
+      const tanks = values.filter(([count]) => count === teams).map(([, count]) => count).sort((a, b) => a - b);
+      fields.push(field(TEXT.ui["rules.teams"], segments("teams", counts.map((count) => [count, String(count)]), teams, (value) => pick(Number(value), size), { label: TEXT.ui["rules.teams"] })),
+        field(TEXT.ui["rules.size"], slider("size", tanks.map((count) => [count, count + " " + plural(count, ...TEXT.ui["rules.tanks"])]), size, (value) => pick(teams, Number(value)), { label: TEXT.ui["rules.size"] })));
+    } else fields.push(field(mode.lineup.label, selectSlider(dom.lineupSelect)));
+  }
+  fields.push(
+    field(mode.goal.label, selectSegments(dom.goalSelect, {}, (text) => text.split(" ")[0])),
+    field(TEXT.ui["rules.time"], selectSlider(dom.timeSelect)),
+    field(TEXT.ui["rules.difficulty"], selectSegments(dom.difficultySelect), TEXT.ui["rules.difficulty.notes"][dom.difficultySelect.value])
+  );
+  dom.panel.replaceChildren(el("div", "rules-fields", ...fields), el("p", "panel-about", modeAbout(mode)), crowdHint(mode));
+}
+
+// Задания мира: полоски прогресса и награды
+function renderQuestsPanel() {
+  const world = WORLDS[viewWorld ?? worldOfMission(selectedMission)];
+  dom.title.textContent = TEXT.ui["renderWorldQuests.1"](world.title);
+  dom.panel.replaceChildren(el("p", "panel-about", TEXT.ui["quests.about"]), el("div", "quest-list", ...worldQuestProgress(world).map(({ quest, have, need, done }) => {
+    const fill = el("i");
+    fill.style.width = Math.round(have / need * 100) + "%";
+    return el("div", "quest" + (done ? " done" : ""), el("span", "quest-mark", icon(done ? "check" : "medal")),
+      el("strong", "", quest.title), el("b", "", have + " / " + need), el("p", "", quest.text),
+      el("span", "stat-bar", fill), quest.perk ? el("small", "", TEXT.ui["renderWorldQuests.perk"](REWARD_TEXT[quest.perk])) : null);
+  })));
+}
+
+// --- Гараж (js/garage.js): чей танк открыт и что делать с выбором ---
+function tankOwner() {
+  const list = overlayKind === "pause" ? pauseTanks() : [menuTank(), ...couch.players.map(couchTank)];
+  return list.find((tank) => tank.key === garageKey) || list[0] || menuTank();
+}
+
+function menuTank() {
+  const me = myRoomPlayer();
+  const room = net.net.room;
+  return {
+    key: "me", name: cleanName(dom.playerName.value), color: me && room.teams ? me.team : 0,
+    values: { hull: dom.hullSelect.value, weapon: dom.weaponSelect.value, module: dom.moduleSelect.value },
+    apply(patch) {
+      pickOwn(patch);
+      loadoutListener();
+      renderMenu();
+    }
+  };
+}
+
+// Свой выбор — в списки меню
+function pickOwn(patch) {
+  if (patch.hull) dom.hullSelect.value = patch.hull;
+  if (patch.weapon) dom.weaponSelect.value = patch.weapon;
+  if (patch.module) dom.moduleSelect.value = patch.module;
+}
+
+function couchTank(player) {
+  return {
+    key: "p" + player.number, name: player.name || TEXT.ui["renderPauseLoadout.name"](player.number), color: 0,
+    values: { hull: player.hull, weapon: player.weapon, module: player.module },
+    apply: (patch) => updateCouchPlayer(player, patch)
+  };
+}
+
+function tankTitle() {
+  const tank = tankOwner();
+  return tank.key === "me" ? TITLES.tank : TEXT.ui["garage.of"](tank.name);
+}
+
+const renderTankPanel = () => renderGarage(dom.garage, tankOwner());
+
+function renderTankButton() {
+  const tank = menuTank();
+  dom.loadoutSummary.textContent = tankSummary(tank.values);
+  drawTankPreview(dom.tankPreview, { ...tank.values, color: tank.color });
+}
+
+// Подписи под кнопками заставки: какая миссия дальше, кто у экрана.
+function updateHomeNotes() {
+  const mission = currentMission();
+  const world = WORLDS.find((candidate) => candidate.id === mission.world);
+  dom.homeCampaignNote.textContent = (world ? world.title + " · " : "") + "«" + mission.title + "»";
+  dom.homeFriendsNote.textContent = couch.players.length ? couchCount() : TEXT.ui["updateHomeNotes.2"];
+  const { open, total } = galleryCount();
+  dom.homeGalleryNote.textContent = TEXT.ui["updateHomeNotes.3"](open, total);
 }
 
 // Открыть страницу меню (кнопки заставки). Кампания и свободный бой — в одиночку (с игроками у экрана).
 export function openMenuPage(page) {
   if (net.inRoom()) page = "friends";
-  menuPage = PAGE_TITLES[page] ? page : "home";
+  menuPage = PAGES.includes(page) ? page : "home";
+  localLobby = false;
   if (menuPage === "campaign" || menuPage === "versus") {
     menuTab = menuPage;
     squad.mode = "solo";
@@ -1373,42 +1507,133 @@ let cameFrom = null;
 // (иначе первое нажатие вниз уводило на главную кнопку в самом низу окна)
 function focusPageStart() {
   if (!document.body.classList.contains("pad-nav")) return;
-  let target = null;
-  if (menuPage === "home") target = dom.homeButtons.find((button) => button.dataset.page === cameFrom) || dom.homeButtons[0];
-  else if (menuPage === "campaign" && menuTab === "campaign") target = selectedCard();
-  else if (menuPage === "versus") target = dom.modeSelect;
-  else if (menuPage === "settings") target = dom.effectsVolume;
-  if (!target || target.disabled || !target.getClientRects().length) {
-    target = [...dom.overlay.querySelectorAll("button, select, input, summary")].find((element) => !element.disabled && element.getClientRects().length);
-  }
+  const usable = (element) => element && !element.disabled && element.getClientRects().length > 0;
+  const box = currentView() === "home" ? dom.menuHome : dom.body;
+  const target = [
+    currentView() === "home" ? dom.homeButtons.find((button) => button.dataset.page === cameFrom) : null,
+    ...box.querySelectorAll(".selected"), ...box.querySelectorAll(".choice-card, .tile"),
+    ...box.querySelectorAll(".segment.active, input, button, select"), dom.primaryButton
+  ].find(usable);
   if (target) target.focus({ preventScroll: true });
 }
 
-function selectedCard() {
-  return dom.overlay.querySelector(".mission-card.selected") || dom.overlay.querySelector(".mission-card");
+// Геймпад в меню: LB / RB — соседняя вкладка по кругу (миры, части танка, «кампания / свободный бой» в лобби); фокус — на выбранное в ней
+export function menuShoulder(step) {
+  if (dom.overlay.hidden) return;
+  const row = [...dom.body.querySelectorAll(".shoulder-tabs")].find((element) => element.getClientRects().length);
+  if (!row) return;
+  const tabs = [...row.children];
+  const next = tabs[(tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true") + step + tabs.length) % tabs.length];
+  next.click();
+  const chosen = dom.body.querySelector(".selected") || dom.body.querySelector(".mission-card, .gallery-tile:not(.locked)");
+  if (chosen && chosen.getClientRects().length) {
+    chosen.focus({ preventScroll: true });
+    chosen.scrollIntoView({ block: "nearest" });
+  }
 }
 
-// Геймпад в меню: LB / RB — соседний мир кампании; фокус — на выбранную миссию нового мира
-export function menuShoulder(step) {
-  if (overlayKind !== "menu" || dom.overlay.hidden || dom.campaignPanel.hidden) return;
-  const button = step < 0 ? dom.worldPrev : dom.worldNext;
-  if (button.disabled) return;
-  button.click();
-  const card = selectedCard();
-  if (card) {
-    card.focus({ preventScroll: true });
-    card.scrollIntoView({ block: "nearest" });
+// Геймпад в меню: LT / RT — соседний раздел. На странице — следующая страница, во вложенном экране — соседний экран
+// (карта → правила → танк), чтобы не возвращаться ради каждого назад.
+const SECTIONS = ["campaign", "versus", "friends", "gallery", "settings"];
+
+function sectionRow() {
+  const tanks = (list) => list.map((tank) => ({ panel: "tank", key: tank.key }));
+  if (overlayKind === "pause") return menuPanel ? [...tanks(pauseTanks()), { panel: "settings" }] : [];
+  if (overlayKind !== "menu" && overlayKind !== "gallery") return [];
+  if (!menuPanel) return ["home", "lobby"].includes(currentView()) ? [] : SECTIONS.map((page) => ({ page }));
+  const own = tanks([menuTank(), ...couch.players.map(couchTank)]);
+  const panels = (...list) => list.map((panel) => ({ panel }));
+  if (menuPage === "campaign") return [...panels("quests"), ...own];
+  if (menuPage === "versus") return [...panels("map", "rules", ...(couch.players.length ? ["couch"] : [])), ...own];
+  if (net.isGuest()) return own;
+  return [...(menuTab === "campaign" ? panels("mission") : panels("mode", "map", "rules")), ...own];
+}
+
+export function menuSection(step) {
+  if (dom.overlay.hidden) return;
+  const row = sectionRow();
+  if (row.length < 2) return;
+  const view = currentView();
+  const now = row.findIndex((item) => (item.page || item.panel) === view && (item.panel !== "tank" || item.key === garageKey));
+  const next = row[(now + step + row.length) % row.length];
+  if (next.page === "gallery") showGallery();
+  else if (next.page) openMenuPage(next.page);
+  else {
+    const came = cameKey; // «Назад» вернёт туда, откуда открыли первый экран
+    garageKey = next.key || "me";
+    openPanel(next.panel);
+    cameKey = came;
   }
+}
+
+// Клавиатура на экране закрылась: фокус — обратно на поле, а если код комнаты набран — на «Войти»
+export function focusMenuKey(key) {
+  const find = (name) => dom.dialog.querySelector('[data-key="' + CSS.escape(name || "") + '"]');
+  const enter = key === "code" && find("enter");
+  const target = enter && !enter.disabled ? enter : find(key);
+  if (target) target.focus({ preventScroll: true });
+}
+
+// Геймпад в меню: Start — главная кнопка окна, X и Y — кнопки с data-pad-key
+export function menuStart() {
+  if (dom.overlay.hidden) return;
+  const home = currentView() === "home";
+  const button = home ? dom.homeButtons.find((candidate) => candidate === document.activeElement) || dom.homeButtons[0] : dom.primaryButton;
+  if (button.getClientRects().length && !button.disabled) button.click();
+}
+
+const padButtons = () => [...dom.dialog.querySelectorAll("[data-pad-key]")].filter((button) => button.getClientRects().length && !button.disabled);
+
+export function menuKey(name) {
+  const button = padButtons().find((candidate) => candidate.dataset.padKey === name);
+  if (button) button.click();
+}
+
+// Подсказки под окном: что делает каждая кнопка геймпада на этом экране. Видны, только пока геймпад подключён (menu.css).
+let hintsQueued = false;
+function renderMenuHints() {
+  if (hintsQueued) return;
+  hintsQueued = true;
+  requestAnimationFrame(() => {
+    hintsQueued = false;
+    const root = document.body.style;
+    for (const name of ["LB", "RB", "LT", "RT"]) root.setProperty("--pad-" + name.toLowerCase(), JSON.stringify(padLabel(name)));
+    document.body.dataset.pad = padLabel("A") === "A" ? "xbox" : "ps"; // цвета кнопок — как на самом геймпаде
+    if (dom.overlay.hidden) return;
+    const sections = sectionRow().length > 1;
+    dom.overlay.classList.toggle("sections", sections);
+    const names = TEXT.ui["hints"];
+    const home = currentView() === "home";
+    const hint = (keys, text) => el("span", "menu-hint", ...keys.map((name) => el("kbd", "pad-key pad-key-" + name.toLowerCase(), padLabel(name))), text);
+    const primary = dom.primaryButton;
+    dom.menuHints.replaceChildren(...[
+      sections && hint(["LT", "RT"], menuPanel ? names.panels : names.sections),
+      [...dom.body.querySelectorAll(".shoulder-tabs")].some((row) => row.getClientRects().length) && hint(["LB", "RB"], names.tabs),
+      hint(["A"], names.choose),
+      ...padButtons().map((button) => hint([button.dataset.padKey], button.dataset.padLabel)),
+      !dom.back.hidden && !home && hint(["B"], names.back),
+      !home && primary.getClientRects().length && !primary.disabled && hint(["START"], primary.textContent),
+      home && hint(["BACK"], names.exit)
+    ].filter(Boolean));
+  });
 }
 
 export function menuPageName() {
   return overlayKind === "menu" && !dom.overlay.hidden ? menuPage : null;
 }
 
-// «Назад» в меню: со страницы — на заставку. false — назад некуда.
-export function menuBack() {
-  if (overlayKind !== "menu" || dom.overlay.hidden || menuPage === "home" || net.inRoom()) return false;
-  openMenuPage("home");
+// «Назад» (кнопка в шапке, Esc, B): вложенный экран → страница → заставка. false — назад некуда.
+export function goBack() {
+  if (dom.overlay.hidden) return false;
+  if (closePanel()) return true;
+  if (overlayKind === "mission-story") closeMissionStory();
+  else if (overlayKind === "gallery") galleryBack();
+  else if (overlayKind !== "menu" || menuPage === "home" || net.inRoom()) return false;
+  else if (menuPage === "friends" && localLobby) {
+    localLobby = false;
+    menuChanged();
+    focusPageStart();
+  } else openMenuPage("home");
   return true;
 }
 
@@ -1448,13 +1673,14 @@ function updatePrimary() {
   dom.primaryButton.disabled = disabled;
   // «Повторить миссию» хоста тоже ждёт готовности
   dom.retryButton.disabled = disabled;
+  renderMenuHints();
 }
 
 // Меню и кнопки окна перерисовать после изменения комнаты.
 export function refreshMenu() {
   if (overlayKind === "menu" && !dom.overlay.hidden) setMenuTab(menuTab);
   else {
-    renderSquad();
+    menuChanged();
     if (!dom.overlay.hidden && overlayKind !== "pause") updatePrimary();
   }
 }
@@ -1471,41 +1697,23 @@ export function selectMission(missionId) {
 }
 
 // --- Окна ---
-const KICKER = dom.kicker.textContent; // строка над заголовком: название игры, на паузе в миссии — «Пауза»
 const RETRY = dom.retryButton.textContent; // «Ещё раз»; на паузе во время обучения — «Пропустить обучение»
 
 function showOverlay(kind, title, copy, primary, secondary) {
   const opened = dom.overlay.hidden || overlayKind !== kind; // новое окно, а не обновление открытого
   overlayKind = kind;
-  dom.title.textContent = title;
-  dom.copy.textContent = copy;
-  dom.kicker.textContent = KICKER;
-  dom.title.hidden = false;
-  dom.copy.hidden = false;
-  dom.kicker.hidden = false;
-  dom.menuHome.hidden = true;
-  dom.dialogButtons.hidden = false;
-  dom.overlay.classList.remove("home");
+  menuPanel = null;
+  garageKey = "me";
   // За меню идёт живой бой ботов — фон прозрачнее и без размытия
   dom.overlay.classList.toggle("live", game.phase === "menu");
-  dom.menuForm.hidden = kind !== "menu";
-  dom.menuTabs[0].parentElement.hidden = kind !== "menu";
-  dom.squadPanel.hidden = kind !== "menu";
-  if (kind !== "menu") dom.couchPanel.hidden = true;
-  dom.nameField.hidden = kind !== "menu";
+  showSections(kind === "menu" ? currentView() : kind);
+  dom.title.textContent = title;
+  dom.copy.textContent = copy;
+  dom.copy.hidden = !copy;
   dom.primaryButton.disabled = false;
   dom.retryButton.disabled = false;
   primaryGated = false;
   primaryLocked = false;
-  dom.campaignPanel.hidden = kind !== "menu" || menuTab !== "campaign";
-  dom.resultTable.hidden = kind !== "result";
-  dom.standingsTable.hidden = true;
-  dom.missionStars.hidden = kind !== "mission-result";
-  dom.missionStory.hidden = kind !== "mission-story" && kind !== "finale";
-  dom.galleryPanel.hidden = kind !== "gallery";
-  dom.missionAfter.hidden = true;
-  dom.audioSettings.hidden = kind !== "menu" && kind !== "pause";
-  dom.pauseLoadout.hidden = true;
   dom.retryButton.hidden = true;
   dom.retryButton.textContent = RETRY;
   dom.primaryButton.textContent = primary;
@@ -1513,18 +1721,20 @@ function showOverlay(kind, title, copy, primary, secondary) {
   dom.secondaryButton.textContent = secondary || "";
   dom.overlay.hidden = false;
   dom.overlay.scrollTop = 0;
-  dom.overlay.querySelector(".dialog").scrollTop = 0;
+  dom.body.scrollTop = 0;
   if (opened) padFocusPrimary();
 }
 
 // Галерея артов (заставка → «Галерея»): плитки по мирам, js/gallery.js. Главная кнопка — назад на заставку.
 export function showGallery() {
-  showOverlay("gallery", TEXT.ui["showGallery.1"], TEXT.ui["showGallery.2"], TEXT.ui["showGallery.3"], null);
-  applyPrimary(TEXT.ui["showGallery.4"], false);
+  showOverlay("gallery", TEXT.ui["showGallery.1"], "", TEXT.ui["applyMenuPage.3"], null);
+  const { open, total } = galleryCount();
+  dom.headNote.hidden = false;
+  dom.headNote.textContent = open + " / " + total;
   renderGallery(dom.galleryPanel);
   cameFrom = "gallery";
-  const first = dom.galleryPanel.querySelector("button");
-  if (document.body.classList.contains("pad-nav")) (first || dom.primaryButton).focus({ preventScroll: true });
+  const first = dom.galleryPanel.querySelector(".gallery-tile:not(.locked)") || dom.galleryPanel.querySelector("button");
+  if (document.body.classList.contains("pad-nav")) (first || dom.back).focus({ preventScroll: true });
 }
 
 // «Назад» из галереи: сначала закрыть открытый арт, потом — на заставку.
@@ -1536,109 +1746,45 @@ export function overlayState() {
   return dom.overlay.hidden ? null : overlayKind;
 }
 
-// Где миссия: «Мир 1 · Лес · Миссия 3 из 6» — в окне миссии и на паузе
+// Где миссия: «Лес · Миссия 3 из 6» — в карточке миссии, в окне истории и на паузе
 function missionPlace(mission) {
   const world = WORLDS.find((candidate) => candidate.id === mission.world);
   if (!world) return "";
   const number = world.missions.findIndex((candidate) => candidate.id === mission.id) + 1;
-  return worldLabel(world) + " · " +
+  return world.title + " · " +
     (mission.boss ? TEXT.ui["showMissionStory.1"] : TEXT.ui["showMissionStory.2"](number, world.missions.length));
 }
 
-// Окно сюжета выбранной миссии: история, задание и звёзды. Закрытые миссии сюда не попадают.
+// Окно истории выбранной миссии («История» в карточке миссии). Закрытые миссии сюда не попадают.
+let storyPanel = null; // откуда открыли: со страницы или из экрана «Миссия» в лобби
 function showMissionStory() {
-  const mission = MISSIONS.find((candidate) => candidate.id === selectedMission);
-  if (!mission || !isMissionUnlocked(mission.id)) return;
-  showOverlay("mission-story", mission.title, missionPlace(mission), TEXT.ui["showMissionStory.3"], TEXT.ui["showMissionStory.4"]);
-  applyPrimary(TEXT.ui["showMissionStory.5"]);
-  const story = (mission.story || []).map((text) => {
-    const paragraph = document.createElement("p");
-    paragraph.textContent = text;
-    return paragraph;
-  });
+  const mission = currentMission();
+  if (!isMissionUnlocked(mission.id)) return;
+  storyPanel = menuPanel;
+  showOverlay("mission-story", mission.title, missionPlace(mission), TEXT.ui["applyMenuPage.4"], "");
+  applyPrimary(TEXT.ui["applyMenuPage.4"]);
+  const story = (mission.story || []).map((text) => el("p", "", text));
   if (mission.dialog) {
     // Пересмотреть сцену-диалог перед миссией
-    const scene = document.createElement("button");
-    scene.type = "button";
-    scene.className = "story-link scene-link";
-    scene.textContent = TEXT.ui["showMissionStory.6"];
-    scene.addEventListener("click", () => playMissionDialog(mission.id, () => dom.primaryButton.focus({ preventScroll: true }), true));
-    story.push(scene);
+    story.push(actionButton("story-link scene-link", "scene",
+      () => playMissionDialog(mission.id, () => dom.primaryButton.focus({ preventScroll: true }), true), TEXT.ui["showMissionStory.6"]));
   }
-  const task = document.createElement("div");
-  task.className = "mission-task";
-  const label = document.createElement("strong");
-  label.textContent = TEXT.ui["showMissionStory.7"];
-  const brief = document.createElement("p");
-  brief.textContent = mission.brief;
-  const goals = missionGoals(mission);
-  const team = document.createElement("p");
-  team.className = "mission-squad";
-  team.textContent = TEXT.ui["showMissionStory.8"](squadSummary());
-  task.append(label, brief, goals, team);
-  dom.missionStory.replaceChildren(...story, task);
+  dom.missionStory.replaceChildren(...story);
   dom.primaryButton.focus({ preventScroll: true });
 }
 
-// Звёзды и доп. задания миссии
-function missionGoals(mission) {
-  const goals = document.createElement("p");
-  goals.className = "mission-goals";
-  goals.textContent = starLabels(mission).map((text) => "★ " + text).join("   ") + sideLine(mission);
-  return goals;
-}
-
-// Доп. задания в брифинге: сколько их и сколько уже сделано. Какие именно — узнаешь в бою.
-function sideLine(mission) {
-  const count = (mission.side || []).length;
-  if (!count) return "";
-  const relic = mission.relic ? TEXT.ui["sideLine.1"](loadRelics()[mission.id] ? TEXT.ui["sideLine.1#2"] : TEXT.ui["sideLine.2#2"]) : "";
-  return TEXT.ui["sideLine.2"](sideDoneCount(mission), count, relic);
-}
-
-// Задания мира: список с полосками прогресса под описанием миссии.
-function renderWorldQuests(world, quests, locked) {
-  if (!quests.length || locked) {
-    dom.worldQuests.replaceChildren();
-    dom.worldQuests.hidden = true;
-    return;
-  }
-  dom.worldQuests.hidden = false;
-  const head = document.createElement("strong");
-  head.textContent = TEXT.ui["renderWorldQuests.1"](world.title);
-  const list = document.createElement("ul");
-  list.append(...quests.map(({ quest, have, need, done }) => {
-    const item = document.createElement("li");
-    item.className = done ? "done" : "";
-    const title = document.createElement("span");
-    title.className = "world-quest-title";
-    title.textContent = (done ? "🏅 " : "○ ") + quest.title;
-    const count = document.createElement("span");
-    count.className = "world-quest-count";
-    count.textContent = have + " / " + need;
-    const text = document.createElement("span");
-    text.className = "world-quest-text";
-    text.textContent = quest.text + (quest.perk ? TEXT.ui["renderWorldQuests.perk"](REWARD_TEXT[quest.perk]) : "");
-    const bar = document.createElement("span");
-    bar.className = "world-quest-bar";
-    const fill = document.createElement("span");
-    fill.style.width = Math.round(have / need * 100) + "%";
-    bar.append(fill);
-    item.append(title, count, text, bar);
-    return item;
-  }));
-  dom.worldQuests.replaceChildren(head, list);
-}
-
 export function showMenu() {
-  showOverlay("menu", TEXT.ui["showMenu.1"], "", TEXT.ui["showMenu.2"], null);
+  showOverlay("menu", TITLES[menuPage] || "", "", TEXT.ui["showMenu.2"], null);
   setMenuTab(menuTab);
-  if (dom.loadoutFold) dom.loadoutFold.open = false;
 }
 
-// «Назад» из окна сюжета: вернуться к списку миссий, не теряя место на маленьком экране.
+// «Назад» из окна истории: вернуться к списку миссий, не теряя место на маленьком экране.
 export function closeMissionStory() {
   showMenu();
+  if (storyPanel) {
+    menuPanel = storyPanel;
+    renderMenu();
+  }
   const card = dom.missionList.querySelector(".mission-card.selected");
   if (card) {
     card.focus({ preventScroll: true });
@@ -2016,103 +2162,82 @@ export function showFinale() {
 }
 
 export function showPause() {
-  if (net.inRoom()) {
-    // Сетевой бой не останавливается: это меню поверх игры.
-    showOverlay("pause", TEXT.ui["showPause.1"], TEXT.ui["showPause.2"], TEXT.ui["showPause.3"],
-      net.isHost() ? TEXT.ui["showPause.4"] : TEXT.ui["showPause.5"]);
-    showPauseMission(TEXT.ui["showPause.2"]);
-    renderPauseLoadout();
-    return;
-  }
-  showOverlay("pause", TEXT.ui["showPause.6"], TEXT.ui["showPause.7"], TEXT.ui["showPause.8"], TEXT.ui["showPause.9"]);
-  showPauseMission();
-  // Обучение на «Опушке» (js/tutorial.js): пропустить можно и отсюда — с геймпада до карточки не дотянуться
-  if (game.tutorial) {
-    dom.retryButton.hidden = false;
-    dom.retryButton.textContent = TEXT.ui["showPause.skipTutorial"];
-  }
-  renderPauseLoadout();
+  showOverlay("pause", "", "", TEXT.ui["showPause.8"], "");
+  renderMenu();
+  padFocusPrimary();
 }
 
-// Пауза в кампании: заголовок — название уровня, под ним — мир и номер миссии, «Пауза» — строкой выше
-function showPauseMission(note = "") {
+// Пауза: название, «Выйти» и «Пропустить обучение». Сетевой бой не останавливается — это меню поверх игры.
+function applyPause() {
+  const room = net.inRoom();
   const mission = game.mission && game.mission.def;
-  if (!mission) return;
-  dom.kicker.textContent = dom.title.textContent;
-  dom.title.textContent = mission.title;
-  dom.copy.textContent = [missionPlace(mission), note].filter(Boolean).join(". ");
+  const pause = TEXT.ui[room ? "showPause.1" : "showPause.6"];
+  // В кампании заголовок — название уровня, под ним — мир и номер миссии, «Пауза» — строкой выше
+  dom.kicker.hidden = !mission;
+  dom.kicker.textContent = pause;
+  dom.title.textContent = mission ? mission.title : pause;
+  dom.copy.textContent = [mission ? missionPlace(mission) : "", room ? TEXT.ui["showPause.2"] : ""].filter(Boolean).join(". ");
+  dom.copy.hidden = !dom.copy.textContent;
+  dom.secondaryButton.hidden = false;
+  dom.secondaryButton.textContent = !room ? TEXT.ui["showPause.9"] : net.isHost() ? TEXT.ui["showPause.4"] : TEXT.ui["showPause.5"];
+  // Обучение на «Опушке» (js/tutorial.js): пропустить можно и отсюда — с геймпада до карточки не дотянуться
+  dom.retryButton.hidden = room || !game.tutorial;
+  dom.retryButton.textContent = game.tutorial ? TEXT.ui["showPause.skipTutorial"] : RETRY;
+}
+
+function renderPauseTiles() {
+  const tanks = pauseTanks();
+  dom.pauseTiles.replaceChildren(
+    ...tanks.map((tank) => tile("tank-" + tank.key, tankCanvas(tank.values, { color: tank.color, width: 52, height: 44, className: "tile-tank" }),
+      tanks.length > 1 ? tank.name : TEXT.ui["renderPauseLoadout.1"], tankSummary(tank.values), () => openGarage(tank.key))),
+    tile("settings", "settings", TEXT.ui["tile.settings"], TITLES.settings, () => openPanel("settings"))
+  );
 }
 
 // Окно открыто с геймпада — фокус сразу на главную кнопку, чтобы A сработало без лишнего нажатия
 function padFocusPrimary() {
-  if (document.body.classList.contains("pad-nav") && !dom.primaryButton.hidden) dom.primaryButton.focus({ preventScroll: true });
+  if (document.body.classList.contains("pad-nav") && dom.primaryButton.getClientRects().length) dom.primaryButton.focus({ preventScroll: true });
 }
 
 // Пауза → «Снаряжение»: корпус, пушка и модуль своих танков посреди боя (кампания и свободный бой).
-// Списки — те же, что в меню (закрытые модули под замком). Выбор запоминается и для следующих боёв.
-// Хост и одиночная игра меняют танк сразу (match.js, applyLoadout), гость — через хоста (hello).
-function renderPauseLoadout() {
-  const box = dom.pauseLoadout;
+// Выбор запоминается и для следующих боёв. Хост и одиночная игра меняют танк сразу (match.js, applyLoadout),
+// гость — через хоста (hello).
+function pauseTanks() {
   const guest = net.inRoom() && !net.isHost();
   const def = game.mission && game.mission.def;
   const pilot = def && def.pilot; // миссия за другого героя (Гайка в «Памяти») — танк свой
-  const fixed = (def && def.loadout) || {}; // общая пушка/модуль миссии («Крестовик», снежки) — не меняются
-  const rows = [];
+  const loadout = (def && def.loadout) || {}; // общая пушка/модуль миссии («Крестовик», снежки) — не меняются
+  const fixed = { weapon: Boolean(loadout.weapon), module: "module" in loadout };
+  const color = (actor) => Math.max(0, PALETTE.indexOf(actor.palette));
   const loadoutOf = (actor) => ({ hull: actor.hullId, weapon: actor.weaponId, module: actor.moduleId || "dash" });
+  const tanks = [];
   if (game.player && game.player.kind === "tank" && !pilot) {
-    rows.push({
-      name: game.player.name, color: playerColor(game.player), values: loadoutOf(game.player),
+    tanks.push({
+      key: "me", name: game.player.name, color: color(game.player), values: loadoutOf(game.player), fixed, note: TEXT.ui["renderPauseLoadout.2"],
       apply(patch) {
-        if (patch.hull) dom.hullSelect.value = patch.hull;
-        if (patch.weapon) dom.weaponSelect.value = patch.weapon;
-        if (patch.module) dom.moduleSelect.value = patch.module;
-        refreshMenuDetails();
+        pickOwn(patch);
         readMenuSettings(); // запомнить выбор
         if (guest) loadoutListener();
         else applyLoadout(game.player, patch);
+        renderMenu();
       }
     });
   }
   for (const player of couch.players) {
     const actor = game.locals.find((candidate) => candidate.local === player.number);
     if (!actor) continue;
-    rows.push({
-      name: player.name || TEXT.ui["renderPauseLoadout.name"](player.number), color: playerColor(actor), values: loadoutOf(actor),
+    tanks.push({
+      key: "p" + player.number, name: player.name || TEXT.ui["renderPauseLoadout.name"](player.number), color: color(actor),
+      values: loadoutOf(actor), fixed, note: TEXT.ui["renderPauseLoadout.2"],
       apply(patch) {
         updateCouchPlayer(player, patch);
         if (guest) loadoutListener();
         else applyLoadout(actor, patch);
+        renderMenu();
       }
     });
   }
-  box.hidden = !rows.length;
-  if (!rows.length) return;
-  const title = document.createElement("p");
-  title.className = "pause-loadout-title";
-  title.textContent = TEXT.ui["renderPauseLoadout.1"];
-  const note = document.createElement("small");
-  note.textContent = TEXT.ui["renderPauseLoadout.2"];
-  title.append(note);
-  const sources = { hull: dom.hullSelect, weapon: dom.weaponSelect, module: dom.moduleSelect };
-  const labels = { hull: TEXT.ui["renderPauseLoadout.hull"], weapon: TEXT.ui["renderPauseLoadout.weapon"], module: TEXT.ui["renderPauseLoadout.module"] };
-  box.replaceChildren(title, ...rows.map((row) => {
-    const line = document.createElement("div");
-    line.className = "pause-loadout-row";
-    const name = document.createElement("b");
-    name.textContent = row.name;
-    name.style.color = row.color;
-    line.append(name);
-    for (const key of ["hull", "weapon", "module"]) {
-      const select = document.createElement("select");
-      select.setAttribute("aria-label", labels[key] + " · " + row.name);
-      select.replaceChildren(...[...sources[key].options].map((option) => option.cloneNode(true)));
-      select.value = row.values[key];
-      select.disabled = (key === "weapon" && Boolean(fixed.weapon)) || (key === "module" && "module" in fixed);
-      select.addEventListener("change", () => row.apply({ [key]: select.value }));
-      line.append(select);
-    }
-    return line;
-  }));
+  return tanks;
 }
 
 export function hideOverlay() {

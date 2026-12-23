@@ -88,7 +88,7 @@ function nearestFoe(actor, center, radius) {
 function checkAlert(group) {
   for (const member of group.members) {
     if (!member.alive) continue;
-    const seen = nearestFoe(member, member, SIGHT);
+    const seen = nearestFoe(member, member, SIGHT * (member.ai ? member.ai.sight : 1));
     const attacker = member.lastAttacker;
     const hurtBy = attacker && attacker.alive && game.elapsed - member.lastDamageAt < 3 &&
       Math.hypot(attacker.x - member.x, attacker.y - member.y) < CHASE ? attacker : null;

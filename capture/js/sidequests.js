@@ -137,7 +137,7 @@ export function createSideQuests(mission, api) {
       });
     }
     if (spec.type === "ace") {
-      const actor = api.spawnEnemy({ type: spec.base, x: spec.x, y: spec.y, order: "guard", radius: spec.radius || 480 });
+      const actor = api.spawnEnemy({ type: spec.base, exact: true, x: spec.x, y: spec.y, order: "guard", radius: spec.radius || 480 });
       actor.name = spec.name;
       actor.maxHealth = api.scaledHealth(spec.health || 16);
       actor.health = actor.maxHealth;
@@ -268,7 +268,7 @@ export function sideOnKill(mission, victim, killer) {
       if (left) announce(TEXT.sidequests["sideOnKill.1"](spec.itemLabel || spec.label || TEXT.sidequests["sideOnKill.1#2"], quest.actors.length - left, quest.actors.length));
       else completeSide(mission, quest);
     }
-    if (spec.type === "bounty" && killer && killer.team === 0 && (spec.enemies.includes(victim.enemyType) || spec.enemies.includes(victim.enemyAlias))) {
+    if (spec.type === "bounty" && killer && killer.team === 0 && spec.enemies.some((type) => type === victim.enemyType || (victim.countsAs || []).includes(type))) {
       quest.count += 1;
       if (quest.count >= spec.count) completeSide(mission, quest);
       else if (quest.revealed && (quest.count % (spec.every || 1) === 0)) announce(TEXT.sidequests["sideOnKill.2"](spec.itemLabel || TEXT.sidequests["sideOnKill.2#2"], quest.count, spec.count));

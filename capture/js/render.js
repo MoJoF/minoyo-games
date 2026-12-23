@@ -1,6 +1,6 @@
 // --- ОТРИСОВКА ---
 // Мультяшный стиль: толстый тёмный контур, плоские яркие цвета, блик сверху.
-import { VIEW_AREA, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, DEER_STAGGER, GUARDIAN_HEALTH } from "./config.js";
+import { HULLS, VIEW_AREA, PALETTE, PICKUPS, TOON_OUTLINE, VIEW_HEIGHT, VIEW_WIDTH, COVER_MAX_HEALTH, DEER_STAGGER, GUARDIAN_HEALTH } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { MODULES, hiddenBySmoke } from "./modules.js";
@@ -4241,6 +4241,61 @@ function drawTankTracks(phase) {
   }
 }
 
+// Корпус сверху: гусеницы, броня, фары (рисует поле и картинка танка в меню)
+function drawTankHull(actor, bodyColor, flashing = false) {
+  const palette = actor.palette;
+  drawTankTracks(actor.trackPhase);
+  toonRect(-19, -14, 38, 28, 7, bodyColor);
+  if (flashing) return;
+  if (actor.hullId === "ultralight") {
+    // Сверхлёгкий: гоночная полоса вдоль корпуса и антикрыло сзади
+    toonRect(-17, -3, 34, 6, 2, "#fff3c4", 0);
+    toonRect(-26, -16, 6, 32, 2.5, palette.dark, 2.5);
+  }
+  toonRect(-15, -11, 30, 6, 3, palette.light, 0);
+  toonRect(-15, 6, 30, 4, 2, palette.dark, 0);
+  toonRect(14, -10, 3.5, 5, 1.5, "#fff3c4", 0);
+  toonRect(14, 5, 3.5, 5, 1.5, "#fff3c4", 0);
+}
+
+function drawTankDome(palette, bodyColor, flashing = false) {
+  toonCircle(0, 0, 12.5, bodyColor);
+  if (flashing) return;
+  toonCircle(-3.5, -4, 5, palette.light, 0);
+  toonCircle(0, 0, 3.4, palette.dark, 0);
+}
+
+// Танк на отдельном холсте — для меню (js/garage.js): тот же рисунок, что в бою. hull, weapon — id;
+// color — номер в PALETTE; angle и aim — куда смотрят корпус и башня.
+export function drawTankPreview(target, { hull = "medium", weapon = "smoke", color = 0, angle = -0.42, aim = -0.42, zoom = 1 }) {
+  const before = ctx;
+  const scale = (HULLS[hull] || HULLS.medium).radius / 20;
+  const actor = { hullId: hull, weaponId: weapon, palette: PALETTE[color % PALETTE.length], trackPhase: 0, recoil: 0, ammo: 1, barrelSide: 1, spin: 0, heat: 0 };
+  ctx = target.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, target.width, target.height);
+  const fit = Math.min(target.width / 84, target.height / 74) * zoom;
+  ctx.translate(target.width / 2, target.height / 2);
+  ctx.scale(fit * scale, fit * scale);
+  ctx.save();
+  ctx.translate(3, 7);
+  ctx.rotate(angle);
+  toonPath(-25, -24, 50, 48, 10);
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.rotate(angle);
+  drawTankHull(actor, actor.palette.color);
+  ctx.restore();
+  ctx.save();
+  ctx.rotate(aim);
+  drawTankBarrel(actor, actor.palette.color);
+  ctx.restore();
+  drawTankDome(actor.palette, actor.palette.color);
+  ctx = before;
+}
+
 function drawTankBarrel(actor, bodyColor) {
   const recoil = actor.recoil * 4;
   if (actor.weaponId === "tweens") {
@@ -4795,19 +4850,7 @@ function drawActorBody(actor) {
     ctx.stroke();
     toonCircle(0, 0, 18, bodyColor);
   } else {
-    drawTankTracks(actor.trackPhase);
-    toonRect(-19, -14, 38, 28, 7, bodyColor);
-    if (actor.hullId === "ultralight" && !flashing) {
-      // Сверхлёгкий: гоночная полоса вдоль корпуса и антикрыло сзади
-      toonRect(-17, -3, 34, 6, 2, "#fff3c4", 0);
-      toonRect(-26, -16, 6, 32, 2.5, palette.dark, 2.5);
-    }
-    if (!flashing) {
-      toonRect(-15, -11, 30, 6, 3, palette.light, 0);
-      toonRect(-15, 6, 30, 4, 2, palette.dark, 0);
-      toonRect(14, -10, 3.5, 5, 1.5, "#fff3c4", 0);
-      toonRect(14, 5, 3.5, 5, 1.5, "#fff3c4", 0);
-    }
+    drawTankHull(actor, bodyColor, flashing);
     if (actor.kind === "boss" && !flashing) {
       // Броневые листы с заклёпками.
       toonRect(-17, -15, 12, 30, 3, palette.dark, 2.5);
@@ -4837,11 +4880,7 @@ function drawActorBody(actor) {
     drawTankBarrel(actor, bodyColor);
   }
   ctx.restore();
-  toonCircle(0, 0, 12.5, bodyColor);
-  if (!flashing) {
-    toonCircle(-3.5, -4, 5, palette.light, 0);
-    toonCircle(0, 0, 3.4, palette.dark, 0);
-  }
+  drawTankDome(palette, bodyColor, flashing);
   ctx.restore();
 
   if (actor.carrying) {
@@ -7298,10 +7337,21 @@ function minimapBase(map, width, height) {
   const pixels = Math.min(2, window.devicePixelRatio || 1);
   minimapCache.width = Math.round(width / cssUnit * pixels);
   minimapCache.height = Math.round(height / cssUnit * pixels);
-  const g = minimapCache.getContext("2d");
-  const scale = minimapCache.width / map.width;
+  paintMinimap(minimapCache, map, game.obstacles);
+  return minimapCache;
+}
+
+// Карта свободного боя картинкой — для меню (js/ui.js)
+export function drawMapPreview(target, map) {
+  paintMinimap(target, map, [...map.walls, ...map.covers]);
+}
+
+// Карта целиком на холсте: земля, дороги, вода, стены
+function paintMinimap(target, map, obstacles) {
+  const g = target.getContext("2d");
+  const scale = target.width / map.width;
   g.fillStyle = map.theme.ground;
-  g.fillRect(0, 0, minimapCache.width, minimapCache.height);
+  g.fillRect(0, 0, target.width, target.height);
   if (map.roads) {
     g.strokeStyle = map.theme.road;
     g.lineCap = "round";
@@ -7333,7 +7383,7 @@ function minimapBase(map, width, height) {
     for (const bridge of map.bridges) g.fillRect((bridge.x - 50) * scale, (bridge.y - 50) * scale, Math.max(3, 100 * scale), Math.max(3, 100 * scale));
   }
   paintMinimapHeights(g, map, scale);
-  for (const obstacle of game.obstacles) {
+  for (const obstacle of obstacles) {
     if (obstacle.kind === "water") continue;
     g.fillStyle = obstacle.kind === "void" ? "#02040a" : obstacle.kind === "tree" || obstacle.kind === "palm" ? (map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27") : obstacle.kind === "cactus" ? "#4f7a44"
       : obstacle.kind === "cliff" ? (map.theme.style === "winter" ? "#6f7a88" : "#8a5030") : obstacle.kind === "house" ? (map.theme.style === "factory" ? "#7d838a" : map.theme.style === "sim" ? "#3f86b8" : "#c47a58") : obstacle.kind === "pipe" ? "#b0623a" : obstacle.kind === "lava" ? "#e0501a" : obstacle.kind === "gate" ? "#e0b532" : obstacle.kind === "xmasTree" ? "#ffd15f" : obstacle.destructible ? "#a87a42"
@@ -7343,7 +7393,6 @@ function minimapBase(map, width, height) {
   // Потайные ходы на мини-карте — как обычные деревья
   g.fillStyle = map.theme.style === "winter" ? "#2f5d4a" : "#1f4a27";
   for (const tree of map.secretTrees || []) g.fillRect(tree.x * scale, tree.y * scale, Math.max(1.5, tree.w * scale), Math.max(1.5, tree.h * scale));
-  return minimapCache;
 }
 
 // Мини-карта стоит слева вверху; если игрок заехал к ней под край экрана или под ней своя крепость

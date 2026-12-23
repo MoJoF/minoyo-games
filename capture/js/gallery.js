@@ -4,6 +4,7 @@
 // У боссов — большие праздничные арты (плитка шире). Под артом в просмотре — история (TEXT[id миссии].artLore).
 import { MISSIONS, WORLDS } from "./missions.js";
 import { loadProgress } from "./campaign.js";
+import { actionButton, el, icon, keepFocus, worldTabs } from "./menu-kit.js";
 import { TEXT } from "./texts.js";
 
 export const ART_TITLES = {
@@ -64,23 +65,24 @@ export function galleryCount() {
   return { open, total: MISSIONS.length };
 }
 
-// Плитки по мирам в container. Открытая плитка — кнопка: клик открывает арт во весь экран.
+let shownWorld = 0; // какой мир открыт — помним, пока открыта игра
+
+// Миры — вкладками, под ними плитки одного мира. Открытая плитка — кнопка: клик открывает арт во весь экран.
 export function renderGallery(container) {
   const progress = loadProgress();
-  const sections = WORLDS.map((world) => {
-    const missions = MISSIONS.filter((mission) => mission.world === world.id);
-    const section = document.createElement("section");
-    section.className = "gallery-world";
-    const head = document.createElement("h3");
-    const opened = missions.filter((mission) => artUnlocked(mission.id, progress)).length;
-    head.textContent = (world.dlc ? "DLC · " : "") + world.title + " · " + opened + "/" + missions.length;
-    const grid = document.createElement("div");
-    grid.className = "gallery-grid";
-    for (const mission of missions) grid.append(galleryTile(mission, artUnlocked(mission.id, progress)));
-    section.append(head, grid);
-    return section;
-  });
-  container.replaceChildren(...sections);
+  const missionsOf = (world) => MISSIONS.filter((mission) => mission.world === world.id);
+  const openedIn = (world) => missionsOf(world).filter((mission) => artUnlocked(mission.id, progress)).length;
+  const tabs = el("div", "world-tabs shoulder-tabs", ...worldTabs(WORLDS.map((world, index) => ({
+    index, id: world.id, title: world.title, dlc: world.dlc, locked: false
+  })), shownWorld, (index) => {
+    shownWorld = index;
+    renderGallery(container);
+  }, TEXT.ui["world.dlc"]));
+  tabs.setAttribute("role", "tablist");
+  const world = WORLDS[shownWorld];
+  const grid = el("div", "gallery-grid", ...missionsOf(world).map((mission) => galleryTile(mission, artUnlocked(mission.id, progress))));
+  const note = openedIn(world) < missionsOf(world).length ? el("p", "panel-about", TEXT.gallery.note) : null;
+  keepFocus(container, () => container.replaceChildren(...[tabs, note, grid].filter(Boolean)));
 }
 
 function galleryTile(mission, unlocked) {
@@ -90,7 +92,7 @@ function galleryTile(mission, unlocked) {
   const caption = document.createElement("span");
   caption.className = "gallery-caption";
   if (!unlocked) {
-    caption.textContent = TEXT.gallery["galleryTile.1"](mission.title);
+    caption.append(icon("lock"), TEXT.gallery["galleryTile.1"](mission.title));
     tile.append(caption);
     return tile;
   }
@@ -118,6 +120,7 @@ function galleryTile(mission, unlocked) {
 
 // --- Просмотр арта во весь экран: клик, Esc или B на геймпаде — закрыть; ← → (стрелки, крестовина, стик) — соседний арт ---
 let viewer = null;
+const OPEN_TILES = ".gallery-tile:not(.locked):not(.missing)";
 
 function openArt(mission, title) {
   closeArt();
@@ -146,7 +149,18 @@ function openArt(mission, title) {
   close.className = "art-viewer-close";
   close.textContent = "✕";
   close.setAttribute("aria-label", TEXT.gallery["openArt.2"]);
-  root.append(image, caption, close);
+  // Стрелки к соседним артам (если открыт не один); на геймпаде — LB / RB, подписи рядом со стрелками
+  const step = (className, glyph, direction, label) => {
+    const button = actionButton("art-viewer-step " + className, "", (event) => {
+      event.stopPropagation();
+      artStep(direction);
+    }, icon(glyph));
+    button.setAttribute("aria-label", label);
+    return button;
+  };
+  const arrows = document.querySelectorAll(OPEN_TILES).length > 1
+    ? [step("prev", "back", -1, TEXT.gallery.previous), step("next", "next", 1, TEXT.gallery.next)] : [];
+  root.append(image, caption, close, ...arrows);
   root.addEventListener("click", () => closeArt());
   const key = (event) => {
     if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
@@ -173,7 +187,7 @@ export function artOpen() {
 // и после закрытия просмотра геймпад окажется на последнем просмотренном арте.
 export function artStep(step) {
   if (!viewer) return;
-  const tiles = [...document.querySelectorAll(".gallery-tile:not(.locked):not(.missing)")];
+  const tiles = [...document.querySelectorAll(OPEN_TILES)];
   if (tiles.length < 2) return;
   const index = tiles.indexOf(viewer.focus);
   const next = tiles[(index + step + tiles.length) % tiles.length];

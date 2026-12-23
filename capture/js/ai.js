@@ -5,7 +5,7 @@ import { DIFFICULTY } from "./config.js";
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { hasLineOfFire, isBlocked, pathWaypoint } from "./world.js";
-import { botModule, hiddenBySmoke, hittableGadgets } from "./modules.js";
+import { botModule, hiddenBySmoke, hittableGadgets, incomingBullet } from "./modules.js";
 import { avoidPresses } from "./factory.js";
 import { menderPatients } from "./combat.js";
 import { inSideView, sideSteer } from "./side.js";
@@ -19,14 +19,15 @@ const PREFERRED_RANGE = {
   scatter: 140, mortar: 380, torch: 110, bouncer: 300, hornet: 400, tesla: 220, shredder: 320
 };
 const GUARDIAN_FLEE_DISTANCE = 125;
+const FINISH_BONUS = 160;      // почти подбитый враг для «Ветерана» будто на столько ближе
+const DODGE_LOOK = 340;        // с какого расстояния видно, что снаряд летит в нас
+const DODGE_TIME = 0.28;       // сколько длится отскок
+const DODGE_REST = 0.9;        // и пауза после него: от частого огня не уйти
 
 export function createBrain(difficultyId, index) {
-  const difficulty = DIFFICULTY[difficultyId] || DIFFICULTY.normal;
+  const { label, bossRest, hulls, ...skill } = DIFFICULTY[difficultyId] || DIFFICULTY.normal;
   return {
-    fireDelay: difficulty.fireDelay,
-    aimError: difficulty.aimError,
-    reaction: difficulty.reaction,
-    leadShots: difficulty.leadShots,
+    ...skill, // меткость, реакция, обзор… — js/config.js, DIFFICULTY
     // В команде базу сторожит один бот (номер 1), остальные — в атаке. Номера ботов в команде игрока
     // начинаются с 1, у соперников — с 0; раньше сторожил каждый второй, и у игрока в атаку шёл один из трёх.
     role: index === 1 ? "defend" : "attack",
@@ -40,9 +41,20 @@ export function createBrain(difficultyId, index) {
     strafeTimer: 0,
     stuckTimer: 0,
     nudge: null,
-    patrol: null
+    patrol: null,
+    noticed: null,    // на кого сейчас смотрит и сколько ещё целится до первого выстрела
+    noticeTimer: 0,
+    dodgeTimer: 0,    // уклонение: когда посмотреть на снаряды снова, от какого уже решил, уходить ли, и куда уходит
+    dodgeBullet: null,
+    dodgeMove: null
   };
 }
+
+// Во сколько раз дальше обычного бот замечает врага
+export const sightOf = (actor) => (actor.ai ? actor.ai.sight : 1);
+
+// Босс отдыхает между атаками дольше у «Новичков» и меньше у «Ветеранов»: таймер отдыха идёт с этой скоростью
+export const bossPace = () => 1 / (DIFFICULTY[game.settings.difficulty] || DIFFICULTY.normal).bossRest;
 
 // overWalls — миномёт: цель не обязательно видеть, мина летит над стенами.
 // В песчаную бурю (game.storm) видно только ближних.
@@ -51,19 +63,23 @@ export const NIGHT_SIGHT = 600;
 export const BLIND_SIGHT = 150; // турель в метели с blind (V2, «Перевал»)
 
 function pickEnemy(actor, range, overWalls = false) {
+  const sight = sightOf(actor);
+  range *= sight;
+  // В буре и в темноте «Ветераны» видят не дальше обычного: иначе стреляли бы оттуда, где их самих не видно
+  const dim = Math.min(1, sight);
   let best = null;
   let bestScore = Infinity;
   // У воды оазиса (O2) пыль прибита — там буря не мешает видеть (stormHere)
   const storm = stormHere(actor.x, actor.y);
-  if (storm > 0.4) range = Math.min(range, STORM_SIGHT + (1 - storm) * 400);
+  if (storm > 0.4) range = Math.min(range, (STORM_SIGHT + (1 - storm) * 400) * dim);
   // Метель с метеостанции (V2): турели врага ослепли — видят только вплотную
   if (game.storm > 0.4 && actor.kind === "turret" && game.mission && game.mission.stormBlind) range = Math.min(range, BLIND_SIGHT);
   // Ночью (мир «Рождество», «Зимовье») враги не видят дальше света фар
   // На рассвете (game.dawn) видно всё дальше
   // Свободный бой ночью (js/arenas.js) — не видят дальше фар все боты
   // Под землёй (js/layers.js) темно всегда
-  if (game.activeLayer === 1) range = Math.min(range, NIGHT_SIGHT);
-  if (game.map && game.map.theme.night && (actor.team === 1 || !game.mission)) range = Math.min(range, NIGHT_SIGHT + (game.dawn || 0) * 1400);
+  if (game.activeLayer === 1) range = Math.min(range, NIGHT_SIGHT * dim);
+  if (game.map && game.map.theme.night && (actor.team === 1 || !game.mission)) range = Math.min(range, (NIGHT_SIGHT + (game.dawn || 0) * 1400) * dim);
   // Турели и приманки врага — тоже цели; приманка нарочно заметнее настоящего танка
   for (const other of [...game.actors, ...hittableGadgets(actor.team)]) {
     // Танки, которые только смотрят (зал «Горна», watch), — не цель
@@ -74,6 +90,7 @@ function pickEnemy(actor, range, overWalls = false) {
     // Носителя флага и тех, кто стреляет в нас, бьём в первую очередь.
     const score = distance - (other.carrying ? 250 : 0) - (actor.lastAttacker === other ? 120 : 0) + (other.invulnerable > 0 ? 300 : 0) +
       (other.domed ? 600 : 0) - (other.type === "decoy" ? 180 : 0) + (other.type === "turret" ? 60 : 0) -
+      (actor.ai.finish && other.maxHealth ? (1 - other.health / other.maxHealth) * FINISH_BONUS : 0) -
       (actor.siegeBonus && (other.kind === "turret" || other.kind === "keep") ? 400 : 0); // осадное орудие — по постройкам
     if (score < bestScore) {
       best = other;
@@ -240,9 +257,16 @@ function steerBot(actor, dt) {
     const angle = Math.atan2(targetY - actor.y, targetX - actor.x) + ai.aimJitter;
     controls.aimX = actor.x + Math.cos(angle) * aimDistance;
     controls.aimY = actor.y + Math.sin(angle) * aimDistance;
-    controls.fire = wantsToFire(actor, weapon, shootTarget, distance);
+    // Только что заметил врага — сначала целится (своих лечит сразу)
+    if (ai.noticed !== shootTarget) {
+      ai.noticed = shootTarget;
+      ai.noticeTimer = weapon.heals ? 0 : ai.notice * (0.7 + Math.random() * 0.6);
+    }
+    ai.noticeTimer -= dt;
+    controls.fire = ai.noticeTimer <= 0 && wantsToFire(actor, weapon, shootTarget, distance);
   } else {
-    if (actor.ammo < weapon.magazine / 2) controls.reload = true;
+    ai.noticed = null;
+    if (actor.ammo < weapon.magazine * ai.reloadAt) controls.reload = true;
     const heading = Math.hypot(actor.velX || 0, actor.velY || 0) > 5
       ? { x: actor.velX, y: actor.velY }
       : { x: actor.aimX, y: actor.aimY };
@@ -260,7 +284,7 @@ function steerBot(actor, dt) {
     actor.path = [];
     return;
   }
-  if (!goal.rush && actor.health <= actor.maxHealth / 2) {
+  if (!goal.rush && actor.health <= actor.maxHealth * ai.repairAt) {
     const repair = nearestRepair(actor, 380);
     if (repair) target = repair;
   }
@@ -282,6 +306,7 @@ function steerBot(actor, dt) {
     const backOff = targetDistance < preferred * 0.6 ? (weapon.lob ? 1.6 : 0.8) : 0;
     controls.moveX = -awayY * ai.strafeDirection + awayX * backOff;
     controls.moveY = awayX * ai.strafeDirection + awayY * backOff;
+    if (ai.strafe < 1) slowDown(controls, ai.strafe);
   } else if (goal.hold && target === actor) {
     // Ждать на месте
     ai.patrol = null;
@@ -303,13 +328,8 @@ function steerBot(actor, dt) {
   }
 
   // Не спеша (патруль, js/patrol.js): доля полной скорости
-  if (goal.pace && !fighting) {
-    const length = Math.hypot(controls.moveX, controls.moveY);
-    if (length > 0.001) {
-      controls.moveX = controls.moveX / length * goal.pace;
-      controls.moveY = controls.moveY / length * goal.pace;
-    }
-  }
+  if (goal.pace && !fighting) slowDown(controls, goal.pace);
+  if (ai.dodge && !goal.rush) dodgeBullets(actor, dt);
 
   // Если упёрлись (например, в другого бота) — короткий рывок вбок и новый путь.
   const wantsToMove = Math.hypot(controls.moveX, controls.moveY) > 0.1;
@@ -331,10 +351,54 @@ function steerBot(actor, dt) {
   avoidPresses(actor, controls);
 }
 
+// Ехать туда же, но на доле полной скорости
+function slowDown(controls, pace) {
+  const length = Math.hypot(controls.moveX, controls.moveY);
+  if (length < 0.001) return;
+  controls.moveX = controls.moveX / length * pace;
+  controls.moveY = controls.moveY / length * pace;
+}
+
+// «Ветераны»: снаряд летит прямо в нас — отскок поперёк его пути. От каждого снаряда решает один раз (шанс ai.dodge),
+// после отскока — пауза. Кто на якоре, врос в землю или водит себя сам (боссы) — не отскакивает
+function dodgeBullets(actor, dt) {
+  const ai = actor.ai;
+  if (actor.immovable || actor.controller || !actor.baseSpeed) return;
+  const controls = actor.controls;
+  ai.dodgeTimer -= dt;
+  if (ai.dodgeMove) {
+    controls.moveX = ai.dodgeMove.x;
+    controls.moveY = ai.dodgeMove.y;
+    if (ai.dodgeTimer <= 0) {
+      ai.dodgeMove = null;
+      ai.dodgeTimer = DODGE_REST;
+    }
+    return;
+  }
+  if (ai.dodgeTimer > 0) return;
+  ai.dodgeTimer = 0.08;
+  const bullet = incomingBullet(actor, DODGE_LOOK);
+  if (!bullet || bullet === ai.dodgeBullet || Math.hypot(bullet.x - actor.x, bullet.y - actor.y) > DODGE_LOOK) return;
+  ai.dodgeBullet = bullet;
+  if (Math.random() > ai.dodge) return;
+  const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
+  // В ту сторону от линии полёта, где мы уже стоим; там стена — в другую
+  const cross = bullet.vx * (actor.y - bullet.y) - bullet.vy * (actor.x - bullet.x);
+  const side = cross >= 0 ? 1 : -1;
+  for (const turn of [side, -side]) {
+    const x = -bullet.vy / speed * turn;
+    const y = bullet.vx / speed * turn;
+    if (isBlocked(actor.x + x * 55, actor.y + y * 55, actor.radius)) continue;
+    ai.dodgeMove = { x, y };
+    ai.dodgeTimer = DODGE_TIME;
+    return;
+  }
+}
+
 // Модуль: решает modules.js (рывок, щит, мина, ремонт). Новички пользуются реже.
 function useModule(actor, enemy, weapon) {
   if (!actor.moduleId) return;
-  if (actor.ai.reaction > 0.5 && Math.random() < 0.5) return;
+  if (Math.random() > actor.ai.modules) return;
   const distance = enemy ? Math.hypot(enemy.x - actor.x, enemy.y - actor.y) : Infinity;
   botModule(actor, enemy, distance, weapon);
 }

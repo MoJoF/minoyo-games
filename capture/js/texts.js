@@ -5782,17 +5782,42 @@ export const TEXT = {
     "drawRespawnCountdown.1": "ВОЗВРАЩЕНИЕ В БОЙ"
   },
 
+  // ===== Клавиатура на экране для геймпада (js/pad-keyboard.js) =====
+  keyboard: {
+    // Для экранного диктора
+    title: "Клавиатура",
+    // Кнопки и подсказки под клавиатурой
+    space: "Пробел", erase: "Стереть", done: "Готово", letters: "Буквы",
+    // Кнопка «другие буквы»
+    ru: "АБВ", en: "ABC"
+  },
+
   // ===== Галерея (js/gallery.js) =====
   gallery: {
+    // Пояснение над плитками мира, где открыто не всё
+    note: "Арт открывается первой победой в миссии.",
     // Текст в интерфейсе · js/gallery.js, galleryTile()
     // вставки: title ← mission.title
-    "galleryTile.1": (title) => "🔒 Пройди «" + title + "»",
+    "galleryTile.1": (title) => "Пройди «" + title + "»",
     // Текст в интерфейсе · js/gallery.js
     "fn.1": "Арт скоро",
     // Текст в интерфейсе · js/gallery.js, openArt()
     "openArt.1": " · босс мира",
     // Подпись для экранного диктора · js/gallery.js, openArt()
-    "openArt.2": "Закрыть"
+    "openArt.2": "Закрыть",
+    // Стрелки по бокам арта (для экранного диктора)
+    previous: "Предыдущий арт",
+    next: "Следующий арт",
+  },
+
+  // ===== Гараж: выбор танка (js/garage.js) =====
+  garage: {
+    // Вкладки
+    hull: "Корпус", weapon: "Пушка", module: "Модуль",
+    // Полоски характеристик
+    health: "Прочность", speed: "Скорость", power: "Урон", range: "Дальность",
+    // В этой миссии у всех одна пушка или модуль
+    fixed: "В этой миссии пушка и модуль у всех одинаковые"
   },
 
   // ===== Игроки у одного экрана (js/couch.js) =====
@@ -6183,6 +6208,85 @@ export const TEXT = {
 
   // ===== Интерфейс — меню, окна, кнопки (js/ui.js) =====
   ui: {
+    // ----- Главное меню: рамка и заголовки -----
+    // Кнопка в шапке окна
+    "menu.back": "Назад",
+    // Подсказки геймпада под окном меню: что делает кнопка (сами кнопки — A, LB, RT… — подставляет код)
+    hints: {
+      sections: "Разделы", panels: "Экраны", tabs: "Вкладки", choose: "Выбрать", back: "Назад", exit: "Держать — все игры"
+    },
+    // Настройки → «Во весь экран»: браузер не разрешил (с геймпада умеют не все)
+    "fullscreen.denied": "Браузер не дал включить это с геймпада. Нажми F на клавиатуре.",
+    // Заголовки страниц и вложенных экранов
+    "menu.titles": {
+      campaign: "Кампания", versus: "Свободный бой", friends: "С друзьями", settings: "Настройки", lobby: "С друзьями",
+      map: "Карта", rules: "Правила боя", mode: "Режим", mission: "Миссия", quests: "Задания мира", couch: "Игроки у экрана", tank: "Мой танк"
+    },
+    // Настройки → «Управление»: [чем управляем, [кнопки, что делают], …]
+    "menu.controls": [
+      ["Клавиатура и мышь", ["W A S D", "ехать"], ["Мышь", "целиться, левая — огонь"], ["R", "перезарядка"], ["Пробел", "модуль"], ["1 – 5", "приказ ботам, Q — кому"], ["Esc", "пауза"]],
+      ["Геймпад", ["Стики", "ехать и целиться"], ["RT", "огонь"], ["X", "перезарядка"], ["A", "модуль"], ["Y + крестовина", "приказ ботам"], ["Start", "пауза"]],
+      ["Телефон", ["Слева", "ехать"], ["Справа", "целиться и стрелять"], ["Кнопки", "модуль, перезарядка, приказ"]]
+    ],
+    // ----- «С друзьями»: первый вопрос -----
+    "friends.create": "Получишь код — отправь его друзьям",
+    "friends.join": "Войти по коду",
+    "friends.join.note": "Друг уже создал комнату",
+    "friends.local": "На одном экране",
+    "friends.local.note": "До 4 игроков, у каждого друга — геймпад",
+    // ----- Лобби -----
+    // вставки: players ← сколько вошло; seats ← сколько мест
+    "lobby.players": (players, seats) => "Игроки · " + players + " из " + seats,
+    "lobby.local": "Кто играет",
+    "lobby.bots": "Боты-напарники",
+    "lobby.game": "Во что играем",
+    "lobby.hostChose": "Выбрал хост",
+    "lobby.notReady": "не готов",
+    // Игроки у экранов друзей в этой команде; вставки: count ← сколько
+    "lobby.locals": (count) => "+ " + count + " у экрана",
+    // Первый игрок у этого экрана: чем управляет
+    "couch.first": "клавиатура и мышь",
+    // Под списком игроков, когда есть геймпады; вставка: A ← кнопка на геймпаде
+    "couch.join": (A) => "Друг, нажми " + A + " на своём геймпаде — и ты в игре.",
+    "couch.first.pad": "клавиатура и мышь или свободный геймпад",
+    // ----- Плитки: что выбрано, нажал — открылся экран с выбором -----
+    "tile.mode": "Режим",
+    "tile.map": "Карта",
+    "tile.rules": "Правила",
+    "tile.quests": "Задания мира",
+    // вставки: done ← выполнено; total ← всего
+    "tile.quests.value": (done, total) => "Выполнено " + done + " из " + total,
+    "tile.couch": "За этим экраном",
+    "tile.settings": "Звук и картинка",
+    // ----- Кампания -----
+    // Метка на вкладке мира-дополнения
+    "world.dlc": "DLC",
+    // вставки: title ← название мира
+    "world.locked": (title) => "«" + title + "» пока закрыт",
+    // Главная кнопка, когда открыт закрытый мир
+    "world.closed": "Мир закрыт",
+    // Доп. задания в карточке миссии; вставки: done, total
+    "mission.side": (done, total) => "Доп. задания " + done + " из " + total,
+    "mission.relic": "Находка спрятана на карте",
+    "mission.relic.found": "Находка найдена",
+    // Экран «Задания мира»
+    "quests.about": "Выполняются сами, пока проходишь миссии этого мира.",
+    // ----- Карта и правила -----
+    // Подписи под картами
+    "map.notes": { auto: "Маленькая — враг рядом", town: "Улицы и дома", quarry: "Гора и дорога кругом", fort: "Руины и порталы" },
+    "map.season": "Время года",
+    "map.daytime": "Время суток",
+    "rules.teams": "Команд",
+    "rules.size": "В каждой команде",
+    // Слово для числа (1 / 2–4 / 5+)
+    "rules.tanks": ["танк", "танка", "танков"],
+    "rules.time": "Время боя",
+    "rules.difficulty": "Сложность",
+    "rules.difficulty.notes": { easy: "Лёгкая — для первого раза", normal: "Средняя — для тех, кто уже освоился", hard: "Тяжёлая — для настоящих танкистов" },
+    // То же в кампании, рядом со словом «Сложность»: коротко, в одну строку. Что именно меняется у врагов, не пишем
+    "mission.difficulty.notes": { easy: "лёгкая — для первого раза", normal: "средняя — для тех, кто освоился", hard: "тяжёлая — для настоящих танкистов" },
+    // Гараж игрока у экрана; вставки: name ← его имя
+    "garage.of": (name) => "Танк · " + name,
     // Текст в интерфейсе · js/ui.js, showVolume()
     "showVolume.1": "выкл",
     // Настройки: переключатели «Верт. синхронизация», «Показывать FPS», «Автоприцел»
@@ -6191,26 +6295,8 @@ export const TEXT = {
     // Счётчик FPS в левом нижнем углу поля: пока считаем и само число кадров в секунду · js/fps.js
     "fps.wait": "… FPS",
     "fps.value": (fps) => fps + " FPS",
-    // Текст в интерфейсе · js/ui.js, refreshMenuDetails()
-    "refreshMenuDetails.1": "До победы",
     // Текст · js/ui.js, cleanName()
     "cleanName.1": "Игрок",
-    // Текст · js/ui.js, squadSummary()
-    "squadSummary.1": "Один",
-    // Текст · js/ui.js, squadSummary()
-    "squadSummary[0]": "Ты",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, squadSummary()
-    "squadSummary.2": "друг",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, squadSummary()
-    "squadSummary.3": "друга",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, squadSummary()
-    "squadSummary.4": "друзей",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, squadSummary()
-    "squadSummary.5": "бот",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, squadSummary()
-    "squadSummary.6": "бота",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, squadSummary()
-    "squadSummary.7": "ботов",
     // Подсказка в пустом поле · js/ui.js, renderNetRoom()
     "renderNetRoom.1": "КОД",
     // Подпись для экранного диктора · js/ui.js, renderNetRoom()
@@ -6225,41 +6311,28 @@ export const TEXT = {
     "renderNetRoom.6": "Восстанавливаю связь…",
     // Текст в интерфейсе · js/ui.js, renderNetRoom()
     "renderNetRoom.7": "Комната",
-    // Сколько игроков в комнате и сколько мест · js/ui.js, renderNetRoom()
-    "renderNetRoom.count": (players, seats) => players + " из " + seats,
     // Подсказка под описанием режима: танков много, а карта — маленькая «Песочница» · js/ui.js, refreshMenuDetails()
     "bigBattle.map": "Танков много — на «Песочнице» будет тесно. Лучше взять большую карту: Посёлок, Карьер или Старый форт.",
     // Своё место в счёте, когда участников много · js/ui.js, updateHud()
     "scoreboard.place": (place, name) => place + ". " + name,
     // Кнопка · js/ui.js, renderNetRoom()
-    "renderNetRoom.8": "Ссылка",
+    "renderNetRoom.8": "Скопировать ссылку",
     // Всплывающая подсказка · js/ui.js
     "fn.1": "Ссылка скопирована",
     // Всплывающая подсказка · js/ui.js
     // вставки: room ← room.room
     "fn.2": (room) => "Код комнаты: " + room,
     // Кнопка · js/ui.js, renderNetRoom()
-    "renderNetRoom.9": "Выйти",
-    // Текст в интерфейсе · js/ui.js, teamBadge()
-    // вставки: team ← player.team
-    "teamBadge.1": (team) => "Команда " + (team + 1),
-    // Текст в интерфейсе · js/ui.js, renderTeamPicker()
-    "renderTeamPicker.1": "Команды",
+    "renderNetRoom.9": "Выйти из комнаты",
     // Кнопка · js/ui.js, renderTeamPicker()
     // вставки: team ← team
     "renderTeamPicker.2": (team) => "Команда " + (team + 1),
     // Подсказка при наведении · js/ui.js, renderTeamPicker()
     "renderTeamPicker.3": "Ты здесь",
     // Подсказка при наведении · js/ui.js, renderTeamPicker()
-    "renderTeamPicker.4": "Перейти",
+    "renderTeamPicker.4": "Перейти сюда",
     // Подсказка при наведении · js/ui.js, renderTeamPicker()
     "renderTeamPicker.5": "Здесь участников больше, чем в других командах",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, renderTeamPicker()
-    "renderTeamPicker.6": "игрок",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, renderTeamPicker()
-    "renderTeamPicker.7": "игрока",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, renderTeamPicker()
-    "renderTeamPicker.8": "игроков",
     // Слово для числа (1 / 2–4 / 5+) · js/ui.js, renderTeamPicker()
     "renderTeamPicker.9": "бот",
     // Слово для числа (1 / 2–4 / 5+) · js/ui.js, renderTeamPicker()
@@ -6276,10 +6349,8 @@ export const TEXT = {
     // Текст в интерфейсе · js/ui.js, renderCouch()
     // вставки: players ← couch.players.length; players2 ← plural(couch.players.length + 1, "игрок", "игро…
     "renderCouch.1": (players, players2) => "У экрана: " + (players + 1) + " " + players2,
-    // Текст в интерфейсе · js/ui.js, renderCouch()
-    "renderCouch.2": "Играть вдвоём–вчетвером на одном экране",
     // Кнопка · js/ui.js, renderCouch()
-    "renderCouch.3": "+ Игрок с геймпадом",
+    "renderCouch.3": "Игрок с геймпадом",
     // Подсказка при наведении · js/ui.js, renderCouch()
     // вставки: A ← padLabel("A")
     "renderCouch.4": (A) => "Нажми на этой кнопке " + A + " на геймпаде нового игрока",
@@ -6292,23 +6363,11 @@ export const TEXT = {
     "renderCouch.7": "Другое имя",
     // Текст в интерфейсе · js/ui.js, renderCouch()
     "renderCouch.8": " · нестандартный",
-    // Текст · js/ui.js, renderCouch()
-    // вставки: number ← player.number
-    "renderCouch.9": (number) => "Корпус игрока " + number,
-    // Текст · js/ui.js, renderCouch()
-    // вставки: number ← player.number
-    "renderCouch.10": (number) => "Пушка игрока " + number,
-    // Текст · js/ui.js, renderCouch()
-    // вставки: number ← player.number
-    "renderCouch.11": (number) => "Модуль игрока " + number,
     // Подсказка при наведении · js/ui.js, renderCouch()
     "renderCouch.12": "Убрать игрока",
     // Текст · js/ui.js, renderCouch()
     // вставки: number ← player.number
     "renderCouch.13": (number) => "Команда игрока " + number,
-    // Текст в интерфейсе · js/ui.js, renderCouch()
-    // вставки: value ← pads.map((index) => { const owner = couch.playe…; free ← couch.players.length && !free.length ? " У перв…
-    "renderCouch.14": (value, free) => "Геймпады: " + value + "." + (free),
     // Текст в интерфейсе · js/ui.js, renderCouch()
     "renderCouch.15": "Геймпад не виден: подключи и нажми на нём любую кнопку.",
     // Подпись списка · js/ui.js, renderCouch()
@@ -6317,12 +6376,6 @@ export const TEXT = {
     "renderCouch.pad.wait": "Нажми A/✕…",
     // Текст в интерфейсе · js/ui.js, renderCouch()
     "renderCouch.16": "Новый игрок: нажми A/✕ на своём геймпаде",
-    // Текст в интерфейсе · js/ui.js, renderCouch()
-    // вставки: campaign ← menuTab === "campaign" ? " Каждый игрок — ещё д…
-    "renderCouch.17": (campaign) => "Экран общий: камера держит всех, далеко не разъехаться. Первый игрок — клавиатура и мышь или свободный геймпад." +
-        (campaign),
-    // Текст в интерфейсе · js/ui.js, renderCouch()
-    "renderCouch.18": "Первый игрок — клавиатура и мышь или геймпад, остальные — каждый на своём геймпаде. Можно и вместе с друзьями по сети.",
     // Текст в интерфейсе · js/ui.js, renderPadHints()
     // вставки: RT ← key("RT"); X ← key("X"); A ← key("A"); START ← key("START"); Y ← key("Y")
     "renderPadHints.1": (RT, X, A, START, Y) => "🎮 геймпад: стики — ехать и целиться, " + RT + " огонь, " + X + " перезарядка, " +
@@ -6333,26 +6386,14 @@ export const TEXT = {
     "renderSquad.2": "Готов",
     // Подсказка при наведении · js/ui.js, renderSquad()
     "renderSquad.3": "Выгнать",
-    // Кнопка · js/ui.js
-    "fn.3": "Бот-напарник",
-    // Кнопка · js/ui.js
-    "fn.4": "Ждём друга",
-    // Кнопка · js/ui.js
-    "fn.5": "Место для друга",
-    // Подсказка при наведении · js/ui.js
-    "fn.6": "Нажми, чтобы поменять",
     // Текст · js/ui.js, squadNote()
     // вставки: size ← party.size; tougher ← tougher ? " · враги крепче на " + tougher + "%"…
     "squadNote.1": (size, tougher) => "В отряде танков: " + size + (tougher) + ".",
     // Текст · js/ui.js, squadNote()
-    // вставки: strength ← campaign ? "Свободное место можно отдать боту-н…
-    "squadNote.2": (strength) => "Создай комнату и отправь код друзьям — или введи код, который прислал друг. " +
-      (strength),
-    // Текст · js/ui.js, squadNote()
     // вставки: ready ← ready; guests ← guests.length
     "squadNote.3": (ready, guests) => "Готовы: " + ready + " из " + guests + ". ",
     // Текст · js/ui.js, squadNote()
-    "squadNote.4": "Отправь друзьям код или ссылку. ",
+    "squadNote.4": "Отправь друзьям код или ссылку — они появятся здесь. ",
     // Текст · js/ui.js, squadNote()
     // вставки: humans ← humans; MAX_HUMANS ← MAX_HUMANS; MAX_HUMANS2 ← humans - MAX_HUMANS
     "squadNote.5": (humans, MAX_HUMANS, MAX_HUMANS2) => "Людей у экранов: " + humans + ", а в бою мест " + MAX_HUMANS + " — " + (MAX_HUMANS2) + " из игроков у экрана друга будут смотреть. ",
@@ -6364,45 +6405,20 @@ export const TEXT = {
     // Текст · js/ui.js, squadNote()
     "squadNote.8": "Начни, когда все готовы. ",
     // Текст · js/ui.js, squadNote()
-    // вставки: title ← (MISSIONS.find((mission) => mission.id === sett…
-    "squadNote.9": (title) => "Кампания · " + (title),
-    // Текст · js/ui.js, squadNote()
     "squadNote.10": "выбери команду и нажми «Я готов»",
     // Текст · js/ui.js, squadNote()
     "squadNote.11": "нажми «Я готов»",
-    // Текст · js/ui.js, squadNote()
-    // вставки: what ← what; ask ← room.phase === "playing" ? "Бой уже идёт — " + …
-    "squadNote.12": (what, ask) => "Хост выбрал: " + what + ". " + (ask),
-    // Текст · js/ui.js, worldLabel()
-    // вставки: world ← sectionWorlds(world).indexOf(world); title ← world.title
-    "worldLabel.1": (world, title) => "Мир " + (world + 1) + " · " + title,
     // Текст в интерфейсе · js/ui.js, renderCampaign()
-    "renderCampaign.1": "История ›",
+    "renderCampaign.1": "История",
     // Текст · js/ui.js, renderCampaign()
     // вставки: UPCOMING_WORLDS ← UPCOMING_WORLDS.join(", ")
     "renderCampaign.2": (UPCOMING_WORLDS) => "Скоро: " + UPCOMING_WORLDS + ".",
     // Текст в интерфейсе · js/ui.js, renderCampaign()
     // вставки: title ← gate.title
-    "renderCampaign.3": (title) => "Дополнение откроется после победы над «" + title + "».",
-    // Текст в интерфейсе · js/ui.js, renderCampaign()
-    "renderCampaign.4": "Дополнение проходится отдельно от основной кампании.",
-    // Текст в интерфейсе · js/ui.js, renderCampaign()
-    "renderCampaign.5": "Дополнение: открыто сразу и проходится отдельно от основной кампании.",
+    "renderCampaign.3": (title) => "Это дополнение откроется после победы в миссии «" + title + "».",
     // Текст в интерфейсе · js/ui.js, renderCampaign()
     // вставки: soon ← soon
-    "renderCampaign.6": (soon) => "Мир откроется после победы над боссом прошлого мира. " + soon,
-    // Текст · js/ui.js, PAGE_TITLES
-    "PAGE_TITLES.campaign": "Кампания",
-    // Текст · js/ui.js, PAGE_TITLES
-    "PAGE_TITLES.versus": "Свободный бой",
-    // Текст · js/ui.js, PAGE_TITLES
-    "PAGE_TITLES.friends": "С друзьями",
-    // Текст · js/ui.js, PAGE_TITLES
-    "PAGE_TITLES.settings": "Настройки",
-    // Текст в интерфейсе · js/ui.js, applyMenuPage()
-    "applyMenuPage.1": "Ты в комнате друга: миссию и режим выбирает хост. Танк выбери сам.",
-    // Текст в интерфейсе · js/ui.js, applyMenuPage()
-    "applyMenuPage.2": "‹ Назад",
+    "renderCampaign.6": "Победи босса прошлого мира — и этот откроется.",
     // Главная кнопка окна · js/ui.js, applyMenuPage()
     "applyMenuPage.3": "Готово",
     // Главная кнопка окна · js/ui.js, applyMenuPage()
@@ -6410,13 +6426,10 @@ export const TEXT = {
     // Главная кнопка окна · js/ui.js, applyMenuPage()
     "applyMenuPage.5": "В бой",
     // Текст в интерфейсе · js/ui.js, updateHomeNotes()
-    // вставки: players ← couch.players.length; players2 ← plural(couch.players.length + 1, "игрок", "игро…
-    "updateHomeNotes.1": (players, players2) => "У экрана: " + (players + 1) + " " + players2 + " · и по сети",
-    // Текст в интерфейсе · js/ui.js, updateHomeNotes()
-    "updateHomeNotes.2": "На одном экране и по сети",
+    "updateHomeNotes.2": "По сети или на одном экране",
     // Текст в интерфейсе · js/ui.js, updateHomeNotes()
     // вставки: open ← open; total ← total
-    "updateHomeNotes.3": (open, total) => "Арты за победы · " + open + "/" + total,
+    "updateHomeNotes.3": (open, total) => "Открыто " + open + " из " + total,
     // Текст · js/ui.js, updatePrimary()
     "updatePrimary.1": "Не готов",
     // Текст · js/ui.js, updatePrimary()
@@ -6426,41 +6439,16 @@ export const TEXT = {
     "updatePrimary.3": (ready, total) => "Ждём готовности · " + ready + " из " + total,
     // Окно (заголовок, текст или кнопка) · js/ui.js, showGallery()
     "showGallery.1": "Галерея",
-    // Окно (заголовок, текст или кнопка) · js/ui.js, showGallery()
-    "showGallery.2": "Арт открывается первой победой в миссии. Нажми на арт, чтобы посмотреть его целиком.",
-    // Окно (заголовок, текст или кнопка) · js/ui.js, showGallery()
-    "showGallery.3": "‹ Назад",
-    // Главная кнопка окна · js/ui.js, showGallery()
-    "showGallery.4": "‹ Назад",
     // Текст · js/ui.js, showMissionStory()
     "showMissionStory.1": "Босс мира",
     // Текст · js/ui.js, showMissionStory()
     // вставки: number ← number; missions ← world.missions.length
     "showMissionStory.2": (number, missions) => "Миссия " + number + " из " + missions,
-    // Окно (заголовок, текст или кнопка) · js/ui.js, showMissionStory()
-    "showMissionStory.3": "Начать миссию",
-    // Окно (заголовок, текст или кнопка) · js/ui.js, showMissionStory()
-    "showMissionStory.4": "Назад",
-    // Главная кнопка окна · js/ui.js, showMissionStory()
-    "showMissionStory.5": "Начать миссию",
     // Текст в интерфейсе · js/ui.js, showMissionStory()
     "showMissionStory.6": "▶ Сцена: разговор перед миссией",
-    // Текст в интерфейсе · js/ui.js, showMissionStory()
-    "showMissionStory.7": "Задание",
-    // Текст в интерфейсе · js/ui.js, showMissionStory()
-    // вставки: squadSummary ← squadSummary()
-    "showMissionStory.8": (squadSummary) => "Отряд: " + squadSummary,
-    // Текст · js/ui.js, sideLine()
-    // вставки: id ← loadRelics()[mission.id] ? "найдена" : "спрятан…
-    "sideLine.1": (id) => "   ✦ Находка: " + (id),
-    // Текст · js/ui.js, sideLine()
-    // вставки: mission ← sideDoneCount(mission); count ← count; relic ← relic
-    "sideLine.2": (mission, count, relic) => "   ◆ Доп. задания: " + mission + " из " + count + " (ищи на карте)" + relic,
     // Текст в интерфейсе · js/ui.js, renderWorldQuests()
     // вставки: title ← world.title
-    "renderWorldQuests.1": (title) => "🏅 Задания мира «" + title + "»",
-    // Окно (заголовок, текст или кнопка) · js/ui.js, showMenu()
-    "showMenu.1": "Новый бой",
+    "renderWorldQuests.1": (title) => "Задания мира «" + title + "»",
     // Окно (заголовок, текст или кнопка) · js/ui.js, showMenu()
     "showMenu.2": "В бой",
     // Текст в интерфейсе · js/ui.js, playCutscene()
@@ -6488,7 +6476,7 @@ export const TEXT = {
     // Главная кнопка окна · js/ui.js, showMissionResult()
     "showMissionResult.9": "Ждём хоста…",
     // Награда задания мира · js/ui.js, renderWorldQuests(); perk ← REWARD_TEXT
-    "renderWorldQuests.perk": (perk) => ". Награда в каждой миссии мира: " + perk,
+    "renderWorldQuests.perk": (perk) => "Награда в каждой миссии мира: " + perk,
     // Текст · js/ui.js
     // вставки: name ← relic.name
     "fn.7": (name) => name + " найдена, но миссия провалена — не засчитано",
@@ -6548,15 +6536,11 @@ export const TEXT = {
     // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
     "showPause.2": "Бой идёт дальше — остальные играют.",
     // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
-    "showPause.3": "Продолжить",
-    // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
     "showPause.4": "Закончить бой для всех",
     // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
     "showPause.5": "Выйти из комнаты",
     // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
     "showPause.6": "Пауза",
-    // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
-    "showPause.7": "Бой стоит на месте.",
     // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
     "showPause.8": "Продолжить",
     // Окно (заголовок, текст или кнопка) · js/ui.js, showPause()
@@ -6570,12 +6554,6 @@ export const TEXT = {
     "renderPauseLoadout.1": "Снаряжение",
     // Текст в интерфейсе · js/ui.js, renderPauseLoadout()
     "renderPauseLoadout.2": "новая пушка — с перезарядки, модуль — после отката",
-    // Текст · js/ui.js, renderPauseLoadout()
-    "renderPauseLoadout.hull": "Корпус",
-    // Текст · js/ui.js, renderPauseLoadout()
-    "renderPauseLoadout.weapon": "Пушка",
-    // Текст · js/ui.js, renderPauseLoadout()
-    "renderPauseLoadout.module": "Модуль",
     // Текст · js/ui.js, showResult()
     "showResult.1": "Ничья",
     // Текст · js/ui.js, showResult()
@@ -6609,34 +6587,12 @@ export const TEXT = {
     "renderCouch.2#2": "игрока",
     // Слово для числа (1 / 2–4 / 5+) · js/ui.js, renderCouch()
     "renderCouch.3#2": "игроков",
-    // Текст в интерфейсе · js/ui.js
-    // вставки: number ← owner.number
-    "fn.1#2": (number) => "Игрок " + number,
-    // Текст в интерфейсе · js/ui.js, renderCouch()
-    "renderCouch.4#2": " У первого игрока геймпада нет — он на клавиатуре и мыши.",
-    // Текст в интерфейсе · js/ui.js, renderCouch()
-    "renderCouch.5#2": " Каждый игрок — ещё две жизни отряду, враги крепче.",
     // Текст · js/ui.js, squadNote()
     // вставки: tougher ← tougher
     "squadNote.1#2": (tougher) => " · враги крепче на " + tougher + "%",
     // Текст · js/ui.js, squadNote()
-    // вставки: strength ← strength
-    "squadNote.2#2": (strength) => "Свободное место можно отдать боту-напарнику. " + strength,
-    // Текст · js/ui.js, squadNote()
-    "squadNote.3#2": "Места без друзей займут боты.",
-    // Текст · js/ui.js, squadNote()
     // вставки: ask ← ask
     "squadNote.4#2": (ask) => "Бой уже идёт — " + ask + ", войдёшь со следующим боем.",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, updateHomeNotes()
-    "updateHomeNotes.1#2": "игрок",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, updateHomeNotes()
-    "updateHomeNotes.2#2": "игрока",
-    // Слово для числа (1 / 2–4 / 5+) · js/ui.js, updateHomeNotes()
-    "updateHomeNotes.3#2": "игроков",
-    // Текст · js/ui.js, sideLine()
-    "sideLine.1#2": "найдена",
-    // Текст · js/ui.js, sideLine()
-    "sideLine.2#2": "спрятана где-то на карте"
   },
 
   // ===== Полигон пушек (?debug=weapons) (js/range.js) =====

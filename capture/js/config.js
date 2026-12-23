@@ -117,11 +117,34 @@ export const HULLS = {
 };
 export const HULL_IDS = Object.keys(HULLS);
 
-// Сложность ботов: разброс прицела, задержка между очередями, время реакции.
+// Сложность — это мастерство врага. Прочность и урон у всех уровней одинаковые (просьба автора, 23.12.2026): растёт
+// только то, чему может научиться и сам игрок, — меткость, реакция, внимательность, умение уходить от снарядов.
+// «Бывалые» — точка отсчёта: под них настроены миссии.
+//   aimError   — разброс прицела, радианы            fireDelay — пауза между выстрелами, с
+//   reaction   — как часто бот передумывает, с       notice    — сколько целится, заметив врага, до первого выстрела, с
+//   leadShots  — стреляет с упреждением              sight     — во сколько раз дальше замечает (посты, патрули, цель)
+//   strafe     — как быстро кружит в бою (доля хода) dodge     — шанс отскочить от летящего в него снаряда
+//   finish     — добивает раненых                    reloadAt  — без врагов заряжается, если снарядов меньше этой доли
+//   repairAt   — при какой доле прочности едет за ремонтом           modules — как охотно включает модуль
+//   bossRest   — во сколько раз длиннее отдых босса между атаками (замах и предупреждения у всех одинаковые)
+//   hulls      — на чём чаще ездят боты свободного боя: чем выше сложность, тем больше лёгких (в кампании —
+//                js/campaign.js, LINEUP). Лёгкий танк слабее, но попасть в него труднее
 export const DIFFICULTY = {
-  easy: { label: TEXT.config["DIFFICULTY.easy.label"], aimError: 0.16, fireDelay: 0.55, reaction: 0.6, leadShots: false },
-  normal: { label: TEXT.config["DIFFICULTY.normal.label"], aimError: 0.08, fireDelay: 0.25, reaction: 0.35, leadShots: false },
-  hard: { label: TEXT.config["DIFFICULTY.hard.label"], aimError: 0.035, fireDelay: 0.08, reaction: 0.18, leadShots: true }
+  easy: {
+    label: TEXT.config["DIFFICULTY.easy.label"], aimError: 0.18, fireDelay: 0.6, reaction: 0.6, notice: 0.5, leadShots: false, sight: 0.8,
+    strafe: 0.55, dodge: 0, finish: false, reloadAt: 0, repairAt: 0.35, modules: 0.5, bossRest: 1.35,
+    hulls: { ultralight: 0.3, light: 0.7, medium: 1.5, heavy: 1.5 }
+  },
+  normal: {
+    label: TEXT.config["DIFFICULTY.normal.label"], aimError: 0.08, fireDelay: 0.25, reaction: 0.35, notice: 0, leadShots: false, sight: 1,
+    strafe: 1, dodge: 0, finish: false, reloadAt: 0.5, repairAt: 0.5, modules: 1, bossRest: 1,
+    hulls: { ultralight: 1.1, light: 1.1, medium: 1, heavy: 0.8 }
+  },
+  hard: {
+    label: TEXT.config["DIFFICULTY.hard.label"], aimError: 0.03, fireDelay: 0.06, reaction: 0.16, notice: 0, leadShots: true, sight: 1.25,
+    strafe: 1, dodge: 0.45, finish: true, reloadAt: 0.8, repairAt: 0.6, modules: 1, bossRest: 0.8,
+    hulls: { ultralight: 1.8, light: 1.5, medium: 0.6, heavy: 0.3 }
+  }
 };
 
 // Олени («Санный путь», C2): в стаде выбегают друг за другом через столько секунд (campaign.js, render.js)
