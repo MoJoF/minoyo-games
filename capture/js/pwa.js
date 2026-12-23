@@ -10,7 +10,7 @@ export function bindPwa() {
     window.navigator.standalone === true;
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  // Установка и офлайн-кэш теперь общие для всего сайта Minoyo Games (/sw.js, главная страница)
+  // Установка и офлайн-кэш теперь общие для всего сайта Minoyo Project (/sw.js, главная страница)
 
   // Кнопка ⛶ в бою и «⛶ На весь экран» в верхней строке — для телефона и планшета
   // (в установленном приложении экран и так весь). iPhone не умеет разворачивать сайт —

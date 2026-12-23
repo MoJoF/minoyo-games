@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0820">
-<meta name="description" content="Minoyo Games — игровая приставка в браузере: The Capture, Supermarket Paradise, Арканоид, Монополия и Onoyo. Вставь картридж и играй.">
-<title>Minoyo Games</title>
+<meta name="description" content="Minoyo Project — игровая приставка в браузере: The Capture, Supermarket Paradise, Арканоид, Монополия и Onoyo. Вставь картридж и играй.">
+<title>Minoyo Project</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -56,7 +56,7 @@
 </style>
 </head>
 <body>
-<canvas id="screen" tabindex="0" aria-label="Minoyo Games: игровая приставка. Стрелки — выбор картриджа, Enter — вставить, M — музыка. Геймпад: стик — выбор, A — вставить."></canvas>
+<canvas id="screen" tabindex="0" aria-label="Minoyo Project: игровая приставка. Стрелки — выбор картриджа, Enter — вставить, M — музыка. Геймпад: стик — выбор, A — вставить."></canvas>
 <button id="update" type="button" title="Игра запустится заново в новой версии">Вышло обновление — обновить</button>
 <button id="version" type="button" title="Проверить, нет ли обновления"></button>
 <button id="eject" type="button" title="Извлечь картридж (в меню)" aria-label="Извлечь картридж и вернуться в меню">
@@ -65,7 +65,7 @@
 <div id="padexit" aria-hidden="true"><span></span><i></i></div>
 <nav class="sr" id="srnav" aria-label="Игры"></nav>
 <noscript>
-  <p>MINOYO GAMES</p>
+  <p>MINOYO PROJECT</p>
   <a href="/capture/">The Capture</a>
   <a href="/supermarket/">Supermarket Paradise</a>
   <a href="/arkanoid/">Арканоид</a>
@@ -689,7 +689,7 @@ function panel(r, title, accent) {
 }
 
 function logo() {
-  const s = 'MINOYO GAMES', sc = 2, w = s.length * 12 - 2;
+  const s = 'MINOYO PROJECT', sc = 2, w = s.length * 12 - 2;
   const x0 = L.logo.align === 'center' ? L.logo.x - (w >> 1) : L.logo.x;
   const cols = NY ? ['#ff5d73', '#ffe066', '#6fe3a1'] : ['#ff5d73', '#ffb347', '#ffe066', '#6fe3a1', '#5ec8ff', '#a08bff'];
   for (let i = 0; i < s.length; i++) {
@@ -775,7 +775,7 @@ function drawOwner() {
   cy += 3; R(x, cy, r.w - 18, 1, '#3b2b72'); cy += 6;
   const maxc = Math.floor((r.w - 18) / 6);
   for (const line of wrap(OWNER.about, maxc)) { text(line, x, cy, '#d8d4f0'); cy += 9; }
-  const foot = '© ' + new Date().getFullYear() + ' Minoyo Games';
+  const foot = '© ' + new Date().getFullYear() + ' Minoyo Project';
   if (cy + 6 < r.y + r.h - 14) text(foot.replace('©', '(C)'), x, r.y + r.h - 14, '#6d6890');
 }
 
@@ -1039,7 +1039,7 @@ function drawBoot(x, y, w, h, t) {
     const dy = age < 0.2 ? Math.round((0.2 - age) * -40) : 0;
     text(s[i], sx + i * 12, y + 20 + dy, cols[i], 2, 'left', '#000000');
   }
-  if (t > 0.85) text(NY ? (new Date().getMonth() ? 'С наступающим!' : 'С Новым годом!') : 'Games', x + (w >> 1), y + 42, NY ? '#ffe066' : '#9a94c8', 1, 'center');
+  if (t > 0.85) text(NY ? (new Date().getMonth() ? 'С наступающим!' : 'С Новым годом!') : 'Project', x + (w >> 1), y + 42, NY ? '#ffe066' : '#9a94c8', 1, 'center');
 }
 
 function drawScreen(x, y, w, h) {
@@ -2123,7 +2123,7 @@ const Install = (() => {
    грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
 /* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
-const NEWS = { id: '23.12-3', date: '23.12', lines: ['Повесили гирлянду, нарядили ёлку', 'Игрушки звенят, если их тронуть'] };
+const NEWS = { id: '23.12-4', date: '23.12', lines: ['Теперь мы Minoyo Project', 'Игры и сохранения те же'] };
 const Update = (() => {
   const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
   const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;

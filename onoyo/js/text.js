@@ -643,7 +643,7 @@ export const TEXT = {
     clock: (h, m) => (h ? `${h} ч ${m} мин` : `${m} мин`),
     of: (n, all) => `${n} из ${all}`,
     made: 'ИГРУ СДЕЛАЛИ В',
-    studio: 'MINOYO GAMES',                        // последняя строка титров
+    studio: 'MINOYO PROJECT',                        // последняя строка титров
     how: {
       keyboard: '{use} — быстрее   ESC — пропустить',
       pad: '{A} — быстрее   {B} — пропустить',
