@@ -18,8 +18,8 @@ function posted(w, place, after) {
 const blown = (T, place) => { const n = order.length, turn = Math.floor(T.mem.length / GUST) % Math.floor(B.wind.length / n); return 'wind' + (order.indexOf(place) + turn * n); };
 /** Листки на доске, по порядку. Не помещаются — уходят сделанные, потом давно прочитанные, старые раньше. */
 export function sheets(w, place) {
-  const T = w.tale, all = [...B.list[place].notes.flatMap((s, i) => (posted(w, place, s[4]?.after) ? [place + i] : [])), blown(T, place)];
-  const rank = (k) => { const q = sheetOf(k)[3]; if (q) return T.q[q] === -1 ? 0 : 9; return known(T, k) && !w.read?.[k] ? (clues[k] && T.poi[clues[k]] !== 2 ? 3 : 1) : 4; }, spare = all.map((k, i) => [rank(k), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, Math.max(0, all.length - ROOM)).map(([, i]) => i);
+  const T = w.tale, all = [...B.list[place].notes.flatMap((s, i) => (posted(w, place, s[4]?.after) && !(s[4]?.before === 'fire' && w.tale.lit[place]) ? [place + i] : [])), blown(T, place)];
+  const rank = (k) => { const q = sheetOf(k)[3]; if (q) return T.q[q] === -1 ? 0 : 9; return known(T, k) && !w.read?.[k] ? (clues[k] && T.poi[clues[k]] !== 2 ? 3 : 1) : clues[k] ? 8 : 4; }, spare = all.map((k, i) => [rank(k), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, Math.max(0, all.length - ROOM)).map(([, i]) => i);
   return all.filter((k, i) => !spare.includes(i));
 }
 /** Есть ли на доске листок, который ещё не читали. */

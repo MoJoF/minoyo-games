@@ -133,8 +133,8 @@ function goodCard(w, me, { what, label, cost }, n) {
   return [[B ? `${label} — ${B.name}` : label, GOLD], ...wrap(N.gives(goodText(what)), n).map((s) => [s, [150, 235, 140]]), [max && have >= max ? N.enough : N.have(have, max), max && have >= max ? RED : DIM], ...(left > 0 ? [[N.short(left), RED]] : [])];
 }
 /** Раскладка ответов под палец: столько столбцов, чтобы кнопки поместились и сцену над ними было видно. uy — высота строки в точках, extra — сколько строк занято не кнопками. */
-export function layChoice(ask, W, H, uy, extra) {
-  const bw = Math.min(W - 2, 100), all = [];
+export function layChoice(ask, W, H, uy, extra, wide = 100) {
+  const bw = Math.min(W - 2, wide), all = [];
   for (const more of [true, false]) for (const gap of [1, 0]) for (const cols of [1, 2, 3]) {
     const cw = Math.floor((bw - 4 - (cols - 1) * 2) / cols); if (cols > 1 && cw < 22) continue;
     const cells = ask.map(([t, , m]) => [...wrap(t, cw - 4).map((s) => [s, 1]), ...(more && m ? wrap(m, cw - 4).map((s) => [s, 0]) : [])]), rows = [];
@@ -145,10 +145,10 @@ export function layChoice(ask, W, H, uy, extra) {
 }
 /** Выбор на телефоне и планшете: реплика сверху, под ней крупные кнопки. */
 function drawChoice(C, l, me) {
-  const { ui, g, W, H, ux, uy, box } = C, w = g.world, inner = Math.min(W - 2, 100) - 6, rows = wrap(l.text, inner), card = l.good ? goodCard(w, me, l.good, inner) : [], head = rows.length + 2 + (card.length ? card.length + 1 : 0), L = layChoice(l.ask, W, H, uy, head + 1);
-  const x = Math.floor((W - L.bw) / 2), y = Math.max(0, H - L.bh - (H - L.bh > 8 ? 1 : 0)), who = l.who === 'hero' ? HEROES.yaomi.name : l.who, own = Object.values(HEROES).find((h) => h.name === who);
-  box(x, y, L.bw, L.bh, 0.94); if (who) ui.text(x + 3, y, ` ${who.toUpperCase()} `, own ? own.color : PINK); if (l.purse) { const s = ` ${TEXT.trade.purse(w.tale.items.mon || 0)} `; ui.text(x + L.bw - 3 - s.length, y, s, GOLD); }
-  let n = l.fire ? 999 : Math.floor(w.phaseT * 70), yy = y + 1; rows.forEach((s, i) => { ui.text(x + 3, yy + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; }); yy += rows.length + 1;
+  const { ui, g, W, H, ux, uy, box } = C, w = g.world, wide = l.note ? 64 : 100, inner = Math.min(W - 2, wide) - 6, rows = wrap(l.text, inner), card = l.good ? goodCard(w, me, l.good, inner) : [], sign = l.note ? 1 : 0, head = rows.length + 2 + sign + (card.length ? card.length + 1 : 0), L = layChoice(l.ask, W, H, uy, head + 1, wide);
+  const x = Math.floor((W - L.bw) / 2), y = l.note ? Math.max(0, Math.floor((H - L.bh) / 2)) : Math.max(0, H - L.bh - (H - L.bh > 8 ? 1 : 0)), who = l.note || (l.who === 'hero' ? HEROES.yaomi.name : l.who), own = Object.values(HEROES).find((h) => h.name === who);
+  box(x, y, L.bw, L.bh, 0.94); if (who) ui.text(x + 3, y, ` ${who.toUpperCase()} `, own ? own.color : l.note ? GOLD : PINK); if (l.purse) { const s = ` ${TEXT.trade.purse(w.tale.items.mon || 0)} `; ui.text(x + L.bw - 3 - s.length, y, s, GOLD); }
+  let n = l.fire ? 999 : Math.floor(w.phaseT * 70), yy = y + 1; rows.forEach((s, i) => { ui.text(x + 3, yy + i, s.slice(0, Math.max(0, n)), who ? INK : [200, 190, 215]); n -= s.length; }); if (sign) { const s = `— ${l.who}`; ui.text(x + L.bw - 4 - s.length, yy + rows.length, s, DIM); } yy += rows.length + 1 + sign;   // листок с доски: заголовок сверху, подпись под словами
   card.forEach(([s, c], i) => ui.text(x + 3, yy + i, s, c)); if (card.length) yy += card.length + 1;
   const f = g.finger, ready = w.phaseT > 0.45;   // первые мгновения кнопки не слушаются: палец ещё листает разговор
   L.cells.forEach((cell, k) => {

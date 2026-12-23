@@ -25,11 +25,11 @@ const finished = (w, id, place) => { assert.equal(w.tale.q[id], -1, `${id} сд�
 test('условия у листков понятны игре, и до каждого листка можно дочитаться', () => {
   assert.ok(all.length >= 80 && B.wind.length >= 40, 'листков много');
   for (const [p, i, [name, text, who, quest, cond]] of all) {
-    assert.ok(name && text && who && name.length <= 26, `${p}${i}`); if (quest) assert.ok(QUESTS[quest], quest); if (!cond) continue; const a = cond.after; assert.ok(a === 'fire' || a === 'dawn' || QUESTS[a] || (/^note:/.test(a) && TALKS[a] && a.startsWith('note:' + p) && +a.match(/\d+$/)[0] < i), `${p}${i}: «${a}»`);
+    assert.ok(name && text && who && name.length <= 26, `${p}${i}`); if (quest) assert.ok(QUESTS[quest], quest); if (!cond) continue; if (cond.before) { assert.ok(cond.before === 'fire' && !cond.after && !quest && !all.some(([, , s]) => s[4]?.after === `note:${p}${i}`), `${p}${i}: пропадёт вместе с важным`); continue; } const a = cond.after; assert.ok(a === 'fire' || a === 'dawn' || QUESTS[a] || (/^note:/.test(a) && TALKS[a] && a.startsWith('note:' + p) && +a.match(/\d+$/)[0] < i), `${p}${i}: «${a}»`);
   }
   for (const [name, text, who, quest] of B.wind) assert.ok(name.length <= 26 && text && who && !quest, name); assert.equal(new Set([...all.map(([, , s]) => s[1]), ...B.wind.map((s) => s[1])]).size, all.length + B.wind.length, 'одинаковых листков нет');
   for (const place in NOTICE) {   // всё сделано, всё читаем: рано или поздно на доске побывает каждый листок
-    const w = there(place, { lit: { [place]: 1 }, f: { part1: 1, final: 'four' } }), met = new Set(); for (const [p, , [, , , quest, c]] of all) if (p === place) { if (quest) w.tale.q[quest] = 0; if (QUESTS[c?.after]) w.tale.q[c.after] = -1; }
+    const w = there(place, { lit: { [place]: 1 }, f: { part1: 1, final: 'four' } }), met = new Set(sheets(there(place), place)); for (const [p, , [, , , quest, c]] of all) if (p === place) { if (quest) w.tale.q[quest] = 0; if (QUESTS[c?.after]) w.tale.q[c.after] = -1; }
     for (let n = 0; n < 12; n++) { w.read = {}; const L = sheets(w, place); assert.ok(L.length <= ROOM && L.length >= 5, `${place}: ${L.length}`); for (const k of L) { met.add(k); w.tale.heard['note:' + k] = place; } }
     B.list[place].notes.forEach((s, i) => assert.ok(met.has(place + i) || w.tale.q[s[3]] === -1, `${place}${i} «${s[0]}» так и не показали`));
   }
@@ -100,4 +100,12 @@ test('«Ничья тень»: идёт следом на соляные пол�
   const w = there('quay', { q: { stray: 0, noon: -1 } }); act(w, 'stray', [2]); assert.equal(w.tale.tail, ''); act(w, 'stray', [1]); assert.equal(w.tale.tail, 'stray'); assert.equal(w.folk.filter((o) => o.who === 'stray').length, 1); act(w, 'stray');
   go(w, 'salt'); run(w, 25); assert.ok(!(leadOf(w).heat > 0), 'в тени прохладно'); if (w.phase === 'story') read(w); put(w, -9, 6); const o = w.folk.find((f) => f.who === 'stray'); o.x = o.px = -7; o.z = o.pz = 8; run(w, 1.5); if (w.phase === 'story') read(w); later(w); assert.equal(w.tale.tail, ''); finished(w, 'stray', 'quay'); w.tale.place = 'salt'; run(w, 0.1); act(w, 'seigo'); assert.ok(w.tale.heard.seigo1);
   const v = there('plain', { tail: 'pup', q: { pup: 1 } }); act(v, 'miyu', [1]); assert.equal(v.tale.tail, 'pup', 'щенка не бросили'); assert.ok(v.tale.heard.tailBusy);
+});
+
+test('пока темно, на доске одни листки, а у горящего фонаря другие', () => {
+  for (const place in NOTICE) {
+    const w = there(place), dark = sheets(w, place), own = (k, on) => B.list[place].notes.flatMap((s, i) => (s[4]?.[k] === 'fire' ? [place + i] : [])).every((id) => on.includes(id)); assert.ok(dark.length <= ROOM && own('before', dark), `${place}: темно`);
+    w.tale.lit[place] = 1; const light = sheets(w, place); assert.ok(own('after', light), `${place}: светло`); assert.ok(dark.some((k) => !light.includes(k) && sheetOf(k)[4]?.before) && light.filter((k) => !dark.includes(k)).length >= 2, `${place}: доска не изменилась`);
+    for (const k of dark) if (sheetOf(k)[4]?.before) assert.ok(!light.includes(k), `${k} не сняли`);
+  }
 });

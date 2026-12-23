@@ -117,7 +117,7 @@ test('кнопки геймпада зовутся так, как на нём н
 test('выбор на телефоне и планшете: кнопки под палец и всё помещается, какой бы ни был вопрос', () => {
   const asks = Object.entries(TALKS).flatMap(([id, t]) => (Array.isArray(t) ? t : []).filter((l) => l && l.ask && !l.board).map((l) => [id, l])); assert.ok(asks.length > 100);
   for (const [W, H, uy] of [[120, 30, 13], [92, 28, 13], [55, 64, 13], [48, 50, 12], [116, 58, 14]]) for (const [id, l] of asks) {   // телефон лёжа и стоя, маленький телефон, планшет
-    const head = wrap(l.text, Math.min(W - 2, 100) - 6).length + 3 + (l.good ? 7 : 0), L = layChoice(l.ask, W, H, uy, head);
+    const wide = l.note ? 64 : 100, head = wrap(l.text, Math.min(W - 2, wide) - 6).length + 3 + (l.note ? 1 : 0) + (l.good ? 7 : 0), L = layChoice(l.ask, W, H, uy, head, wide);
     assert.ok(L.bh <= H, `${id} на ${W}×${H}: окно ${L.bh}`); L.rows.forEach((r) => assert.ok((r + L.gap) * uy >= 40, `${id} на ${W}×${H}: кнопка низкая`));
     L.cells.flat().forEach(([s]) => assert.ok(s.length <= L.cw - 4, `${id} на ${W}×${H}: «${s}»`));
   }
