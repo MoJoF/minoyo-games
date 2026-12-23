@@ -39,6 +39,7 @@ export const PLACES = {
     ],
   },
   village: {
+    views: Object.fromEntries(['roofer0', 'roofer1', 'rooferEnd', 'roofer2'].map((k) => [k, [-10.2, -5.6, 16, 0.56]])),   // говорит Магоити: видно и крышу, и Яоми внизу
     map: [1, 3], half: [36, 28], ground: 4, tint: [0.42, 0.56, 1.0, 0.6],
     grass: [0.3, 0.44, 0.24], bloom: [1, 0.72, 0.3], trail: [0.6, 0.5, 0.36], air: [0.45, 0.5, 0.7], airLit: [1, 0.72, 0.35], lantern: [0, 0],
     exits: [{ to: 'estate', side: 'w', at: 2, w: 4 }, { to: 'plain', side: 'e', at: -2, w: 3.4 }, { to: 'garden', side: 'n', at: 4, w: 4 }],

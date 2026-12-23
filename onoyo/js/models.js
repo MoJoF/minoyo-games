@@ -210,7 +210,10 @@ function folkPose(e, L, speed, r) {
     const q = t % 4, a = q < 1 ? smooth(q) : q < 3 ? 1 : 1 - smooth(q - 3), clap = q > 0.7 && q < 2 ? Math.abs(Math.sin((q - 0.7) * 4.8)) : 1, side = Math.sin(t * Math.PI / 2) * 0.3; r.k = 16;
     if (e.trip) { const s = Math.sin(t * 9) * 0.05; r.pose = K([-0.12, 1 + s, 0.26], [0, 0.4, 0.9], s, 0.3 + s, 0.06, 0); r.left = [0.12, 1 + s, 0.26]; } else { const x = 0.06 + 0.24 * clap, y = 0.95 + a * 0.62; r.pose = K([-x + side * 0.3, y, 0.34], [0, 0.6, 0.8], side, -0.04 * a, 0.04 + 0.04 * Math.abs(Math.sin(t * Math.PI)), 0); r.left = [x + side * 0.3, y, 0.34]; }
   } else if (e.job === 'sleep') { r.pose = K([-0.1, 1.2, 0.3], [0, -1, 0.2], 0, 0, 0, 0); r.left = [0.12, 1.16, 0.3]; }
-  else if (e.job === 'sit') { r.pose = K([-0.24, 0.62, 0.3], [0, -1, 0.2], 0, 0.28, 0.46, 0); r.left = [0.24, 0.62, 0.3]; }
+  else if (e.job === 'perch') {   // сидит на краю крыши: одной рукой опёрся о солому, другой машет, потом отдыхает
+    const q = Math.sin(t * 7), up = e.talking ? 0.75 + 0.25 * Math.sin(t * 1.9) : smooth(clamp(Math.sin(t * 0.7) * 3 + 0.6, 0, 1)); r.k = 16;
+    r.pose = K([lerp(-0.22, -0.46 + 0.13 * q, up), lerp(0.36, 1.1, up), lerp(0.4, 0.16, up)], [0, 1, 0.1], 0.06 * q * up, 0.1, 0.78, 0); r.left = [0.44, 0.2, 0.02];
+  } else if (e.job === 'sit') { r.pose = K([-0.24, 0.62, 0.3], [0, -1, 0.2], 0, 0.28, 0.46, 0); r.left = [0.24, 0.62, 0.3]; }
   else if (e.talking) { const q = Math.sin(t * 2.6), v = Math.sin(t * 1.7 + 1); r.pose = K([-0.24, 1.08 + q * 0.09, 0.34], [0, 0.4, 0.9], v * 0.1, 0.05 + bent, 0.02, 0); r.left = [0.26, 0.98 + v * 0.07, 0.26]; if (L.weapon === 'cane' || L.weapon === 'broom') { r.pose = K([-0.3, 0.95, 0.3], [0, -1, 0.02], v * 0.08, 0.06 + bent, 0.04, 0); } }
 }
 
@@ -222,6 +225,7 @@ const tone = (c, k) => c.map((v) => v * k);
 /** Одеяла тех, кто спит: в цвет постели, на которой лежат (indoor.js). */
 const QUILT = { miyu: [0.74, 0.16, 0.14], genba: [0.74, 0.16, 0.14], other: [0.2, 0.3, 0.58] };
 const LOOKS = {
+  roofer: folk([0.24, 0.42, 0.62], [0.2, 0.24, 0.36], [0.86, 0.68, 0.36], 'band', { skin: tan, shin: tan }),   // Магоити, сосед Кэнты: сидит на краю крыши (main.js)
   // дети и гости домов: их видно, когда зажгли фонарь (homes.js)
   boyA: folk([0.86, 0.4, 0.2], [0.4, 0.26, 0.22], [0.95, 0.9, 0.7], 'knot', { slim: 0.9, scale: 0.62 }), boyB: folk([0.26, 0.5, 0.74], [0.2, 0.3, 0.46], [0.95, 0.9, 0.7], 'knot', { slim: 0.88, scale: 0.55 }), girlA: folk([0.6, 0.74, 0.36], [0.42, 0.54, 0.28], [0.95, 0.5, 0.4], 'tails', { robe: true, slim: 0.86, scale: 0.6 }),
   tatsuo: folk([0.24, 0.42, 0.5], [0.22, 0.28, 0.34], [0.86, 0.8, 0.6], 'band', { skin: tan, wide: 1.12 }), seji: folk([0.2, 0.27, 0.5], [0.3, 0.29, 0.36], [0.85, 0.65, 0.25], 'knot', { wide: 1.1, pads: true }), patron: folk([0.5, 0.42, 0.3], [0.32, 0.28, 0.24], [0.8, 0.5, 0.3], 'knot', { skin: tan, wide: 1.1 }), patronB: folk([0.34, 0.44, 0.36], [0.26, 0.3, 0.28], [0.8, 0.76, 0.6], 'bald', { hair: gray }),
@@ -373,7 +377,7 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   const p = vis.pose, idle = 1 - vis.move, breath = Math.sin(time * 2.2 + e.id) * 0.015;
   const sink = e.st === 'dead' && !L.hero ? Math.max(0, e.t - 1.5) * 0.7 : 0;
   const rise = e.st === 'spawn' ? (1 - smooth(e.t / 0.5)) * -1.9 : 0;
-  let R = root(x, 0.2 * vis.fall - sink + rise + airOf(e) + (show ? dropOf(show, vis.showT) : 0), z, f + vis.spin, -vis.fall * 1.45);
+  let R = root(x, 0.2 * vis.fall - sink + rise + airOf(e) + (show ? dropOf(show, vis.showT) : 0), z, f + vis.spin, -vis.fall * 1.45); const perch = e.job === 'perch'; if (perch) R[13] += e.up;   // up — высота крыши под ним
   const lie = e.job === 'sleep', small = L.scale || 1; if (lie) R = frame(R, [0, 0.32 + 0.1 * small, 1.68 * small - 0.8], [0, 0, -1], [0, 1, 0]);   // спит на спине: голова на подушке, ноги к двери
 
   // ноги шагают по направлению движения относительно взгляда
@@ -381,7 +385,7 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   const stride = Math.min(0.46, 0.14 + speed * 0.055) * vis.move, bob = (0.5 + 0.5 * Math.cos(vis.phase * 2)) * 0.05 * vis.move, sway = (Math.cos(vis.phase) * 0.028 * vis.move + Math.sin(time * 0.95 + e.id) * 0.016 * (1 - vis.move)) * (L.hero ? 1 : 0.5);
   const hips = [sway, (e.show ? 0.965 : 0.94) - p.dy + bob + breath * 0.4, 0], fly = smooth(airOf(e) / 0.7);
   const foot = (side) => {
-    if (lie) return [side * 0.11, 0.07, 0];
+    if (lie) return [side * 0.11, 0.07, 0]; if (perch) return [side * 0.25, -0.34, 0.6 + 0.1 * Math.sin(time * 2.1 + side)];   // болтает ногами
     const ph = vis.phase + (side > 0 ? Math.PI : 0), s = Math.sin(ph) * stride, lift = smooth(Math.max(0, Math.cos(ph))) * (0.1 + speed * 0.02) * vis.move;
     const deep = (1 + p.dy * 1.6) * (lerp(e.kind === 'aurora' ? 0.6 : 1, 0.35, fly));
     return [side * (0.13 + 0.03 * idle * deep) + sx * s, (L.hero ? 0.032 : 0.07) + lift, (side < 0 ? 0.2 : -0.24) * idle * deep + sz * s];
@@ -391,9 +395,9 @@ export function drawFighter(batch, e, vis, x, z, f, dt, time, cast, close = fals
   if (e.hid) { vis.trail = []; vis.hand ||= [0, 1, 0]; return; }   // растворилась в дыму
   const fat = L.wide || L.slim || 1, gold = [1, 0.78, 0.3];
   for (const side of [-1, 1]) {
-    const a = add(hips, [side * 0.1 * fat, 0, 0]), [knee, end] = joint(a, foot(side), 0.46, 0.46, [side * 0.15, 0, 1]);
+    const a = add(hips, [side * 0.1 * fat, 0, 0]), [knee, end] = joint(a, foot(side), 0.46, 0.46, [side * (perch ? 0.7 : 0.15), perch ? 1.6 : 0, 1]);
     bone(batch, R, 'tap', knee, add(a, [0, 0.06, 0]), 0.34 * fat, 0.36 * fat, L.skirt);
-    bone(batch, R, 'tap', add(end, [0, 0.02, 0]), add(knee, [0, 0.05, 0]), 0.36 * fat, 0.38 * fat, L.bare ? L.skin : L.skirt);
+    bone(batch, R, 'tap', add(end, [0, 0.02, 0]), add(knee, [0, 0.05, 0]), (L.shin ? 0.2 : 0.36) * fat, (L.shin ? 0.24 : 0.38) * fat, L.shin || (L.bare ? L.skin : L.skirt));   // shin — штаны закатаны
     bone(batch, R, 'box', add(end, [0, -0.02, -0.08]), add(end, [0, -0.02, 0.15]), 0.12 * fat, 0.1, L.trim);
   }
 

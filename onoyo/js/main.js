@@ -19,7 +19,7 @@ import { busy, startFest } from './festplay.js';
 import { crowdOf, deedOf, drawGames, markOf, sticksOf, swarm, viewOf, wearMask } from './festlive.js';
 import { order } from './forge.js';
 import { ITEMS, QUESTS, TALKS, wordOf } from './tale.js';
-import { critter, drawMark, hen, drawThreads, goat, scarecrow, wagon, wickAt } from './scenery.js';
+import { critter, drawMark, hen, drawThreads, goat, scarecrow, wagon, wickAt, ROOFER } from './scenery.js';
 import { bookKeys, bookRoll } from './journal.js';
 import { createTracks, TRACK } from './tracks.js';
 import { BOONS } from './boons.js';
@@ -750,7 +750,10 @@ function start() {
           const v = vis.get(o.id); v.lie = v.lie === undefined ? (rests ? 1 : 0) : clamp(v.lie + (rests ? run : -run) * 1.4, 0, 1); goat(putLive, o.rx, o.rz, o.rf, o.gait, v.lie); continue;   // дошла до костра — ложится, а не проваливается
         }
         if (o.beast) critter(putLive, o.beast, o.rx - 2, o.rz - 0.5, 0.5, 0, g.time); o.gaze = gaze; o.talking = !!(l && w.with === o.id && l.who === o.name); drawFighter(b, o, vis.get(o.id), o.rx, o.rz, o.rf, run, g.time, cast, false); tread(o, vis.get(o.id), 0.4); }
-      for (const q of PLACES[w.tale.place].marks) if ((inSight(w, q) || burns(w, q)) && !under({ rx: q.x, rz: q.z }) && !(q.look === 'roofer' && open.some((h) => homeAt(built, -12, -10) === h))) drawMark(putLive, markOf(w, shown(w, q)), g.time, q.clue ? !!w.tale.f[q.id] : burns(w, q), own);
+      for (const q of PLACES[w.tale.place].marks) if ((inSight(w, q) || burns(w, q)) && !under({ rx: q.x, rz: q.z }) && !(q.look === 'roofer' && open.some((h) => homeAt(built, -12, -10) === h))) {
+          drawMark(putLive, markOf(w, shown(w, q)), g.time, q.clue ? !!w.tale.f[q.id] : burns(w, q), own);
+          if (q.look === 'roofer') { const o = { id: 5, kind: 'roofer', st: 'idle', t: g.time, vx: 0, vz: 0, hp: 1, maxHp: 1, folk: true, job: 'perch', up: ROOFER.at(ROOFER.q), talking: !!l && /^roofer/.test(w.scene) }; ids.add('roofer'); if (!vis.has('roofer')) vis.set('roofer', {}); drawFighter(b, o, vis.get('roofer'), ROOFER.x, ROOFER.q - 10, 0.12, run, g.time, cast, false); }
+        }
       drawGames(putLive, w, g.time, goat); for (const e of w.ents) if (isPlayer(e) && w.carry?.[e.player]) swarm(putLive, e.rx, 1.5, e.rz, g.time + e.player, 1, 5 * w.carry[e.player]);
       if (w.cart) { const c = w.cart, v = vis.get('cart') || {}; if (v.x === undefined || Math.hypot(c.x - v.x, c.z - v.z) > 3) Object.assign(v, c); const k = 1 - Math.exp(-9 * run); v.x += (c.x - v.x) * k; v.z += (c.z - v.z) * k; v.step += (c.step - v.step) * k; v.f = lerpAng(v.f, c.f, k); vis.set('cart', v); ids.add('cart'); wagon(putLive, v.x, v.z, v.f, v.step, c.bags); }
       if (w.hens) for (const o of w.hens) { const id = 'hen' + o.i, v = vis.get(id) || { ...o }; ids.add(id); if (Math.hypot(o.x - v.x, o.z - v.z) > 3) Object.assign(v, o); const k = 1 - Math.exp(-14 * run); v.x += (o.x - v.x) * k; v.z += (o.z - v.z) * k; v.f = lerpAng(v.f, o.f, k); vis.set(id, v); hen(putLive, v.x, v.z, v.f, o.step, g.time, o.i, o.st); }
