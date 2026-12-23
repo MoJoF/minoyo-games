@@ -92,6 +92,7 @@ function bind(id) {
   return out;
 }
 export const TALKS = Object.fromEntries([...new Set([...Object.keys(TEXT.talks), ...Object.keys(DO)])].map((id) => [id, bind(id)]));
+Object.assign(TALKS, { titles: [{ who: '', text: TEXT.credits.game, screen: 'roll' }, () => 'finAll'], addons: [{ who: '', text: TEXT.credits.addons.text, screen: 'addons' }] });   // после развязки: титры и дополнения, credits.js
 Object.assign(TALKS, roadTalks(), fireTalks());   // меню у огня, доски объявлений, лавки и кости: их разговоры собираются из списков
 /** Разговор по имени. Меню у фонаря складываются на ходу: в их имени сказано, что в них есть. */
 export const talkAt = (id) => TALKS[id] || (/^sheets:/.test(id || '') ? sheetsTalk(id) : /^(fire|ways|way|again):/.test(id || '') ? fireTalk(id) : isFest(id) ? festTalk(id) : undefined);

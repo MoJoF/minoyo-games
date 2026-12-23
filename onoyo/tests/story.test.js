@@ -12,12 +12,24 @@ import { BOONS } from '../js/boons.js';
 import { WILDS } from '../js/wilds.js';
 import { ROAD } from '../js/road.js';
 import { TEXT } from '../js/text.js';
+import { ADDONS, addonOf, rollOf, rollTime } from '../js/credits.js';
 
 // основная линия и её просьбы: без дополнений и новых уголков, у них своя проверка — saga.test.js
 const BASE = Object.keys(QUESTS).filter((id) => !QUESTS[id].saga && !(id in WILDS.need) && !(id in ROAD.need) && id !== 'tub'), LAND = Object.keys(PLACES).filter((id) => !EXTRA.some((X) => X.places[id]));
 // что появляется во второй и в третьей части
 const QUESTS2 = ['chains', 'name', 'wind', 'knots', 'curtain', 'nets', 'crew', 'goat', 'embers', 'masks', 'whose', 'script'], QUESTS3 = ['gates', 'city', 'castle', 'dawn', 'evening', 'cure', 'names'];
 const ITEMS2 = ['bill', 'pipe', 'catbell', 'mitten', 'cord', 'mask', 'tsuba'], ITEMS3 = ['dango', 'ladder', 'herb', 'potion', 'scrolls', 'dawn'];
+
+test('после развязки: титры идут сами, пропуск ведёт к дополнениям, а не мимо них', () => {
+  const start = (final, more = {}) => { const w = newStory(8); read(w); Object.assign(w.tale, { place: 'rooms', ...more }); const v = newStory(8, readSave(saveOf(w))); v.later = []; read(v); Object.assign(v.tale.f, { final, ...more.f }); v.scene = { four: 'finFour', keeper: 'finKeep', night: 'finNight' }[final]; v.line = 0; v.phase = 'story'; v.phaseT = 0; return v; };
+  for (const final of ['four', 'keeper', 'night']) {
+    const w = start(final); for (let i = 0; i < 40 && w.scene !== 'titles'; i++) run(w, 0.3, { next: true }); assert.equal(w.scene, 'titles'); run(w, 5); assert.equal(w.scene, 'titles'); const all = rollTime(w.tale); assert.ok(all > 20 && all < 75, `титры ${all} с`);
+    run(w, all); assert.equal(w.scene, 'finAll', 'кончились сами'); for (let i = 0; i < 20 && w.scene !== 'addons'; i++) run(w, 0.3, { next: true }); assert.equal(w.scene, 'addons'); run(w, 3); assert.equal(w.scene, 'addons', 'ждёт игрока'); run(w, 0.3, { next: true }); assert.equal(w.phase, 'fight'); assert.equal(w.tale.f.done, 1); assert.ok(!w.tale.heard.titles && !w.tale.heard.addons, 'в беседах их нет');
+  }
+  const w = start('four'); w.scene = 'endFour'; run(w, STEP, { skip: true }); assert.equal(w.scene, 'titles', 'пропуск остановился на титрах'); run(w, 0.3); run(w, STEP, { skip: true }); assert.equal(w.scene, 'addons'); run(w, 0.3); run(w, STEP, { skip: true }); assert.equal(w.phase, 'fight');
+  const names = (f) => rollOf({ ...start('keeper', { f }).tale }, 99).map(([a]) => a); assert.ok(!names({ tomoe: 'alive' }).includes(TEXT.credits.gone)); const lost = names({ tomoe: 'dead' }); assert.ok(lost.includes(TEXT.credits.gone)); assert.equal(lost.filter((s) => s === TEXT.credits.fallen.tomoe[0]).length, 1);
+  const T = { f: {}, q: {}, lit: {} }; assert.deepEqual(Object.keys(ADDONS).map((id) => addonOf(T, id)), ['open', 'open', 'dark', 'dark']); assert.deepEqual(Object.keys(ADDONS), Object.keys(TEXT.journal.sagas)); for (const id in ADDONS) { const [q, end, lamp] = ADDONS[id]; assert.equal(QUESTS[q].saga, id); if (lamp) assert.ok(PLACES[lamp] && TEXT.credits.addons[id].lamp); assert.equal(addonOf({ f: {}, q: { [q]: 1 }, lit: {} }, id), 'going'); assert.equal(addonOf({ f: { [end]: 1 }, q: {}, lit: {} }, id), 'done'); }
+});
 
 test('везде можно дойти: до жителей, находок, лагерей, фонаря и выходов', () => {
   for (const id in PLACES) {

@@ -96,7 +96,7 @@ export const PLACES3 = {
       { id: 'ito', look: 'ito', x: 2.2, z: -1.9, f: -0.6, when: (S) => S.f.ito === 'alive' && S.lit('rooms'), talk: (S) => (S.f.final ? 'itoEnd3' : 'itoR') },
       { id: 'shizu', look: 'shizu', x: -3.4, z: -9.7, f: 0.5, when: awake, talk: (S) => (S.f.final === 'four' ? 'shizuDay' : 'shizuKeep') },
     ],
-    camps: {}, views: { roomsIn: [1, -3, 24, 0.62], chamberIn: [0, -7, 13, 0.66] },   // на что смотрит камера, пока это говорят: сперва дом, потом девочка в постели
+    camps: {}, views: { roomsIn: [1, -3, 24, 0.62], chamberIn: [0, -7, 13, 0.66], titles: [1, -3, 24, 0.62], addons: [1, -3, 24, 0.62] },   // на что смотрит камера, пока это говорят: сперва дом, потом девочка в постели
     marks: [
       { id: 'bed', x: 0, z: -9.2, look: 'bed', talk: 'shizu0', r: 2.2, solid: [[0, 0, 0.8, 1.4]], when: (S) => !awake(S) }, { id: 'bedEmpty', x: 0, z: -9.2, look: 'futon', r: -1, when: awake },
       { id: 'sword', x: 2.8, z: -10.4, look: 'sword', solid: [[0, 0, 0.8, 0.2]], talk: 'choose', when: (S) => S.has('dawn') && S.lit('rooms') },

@@ -10,7 +10,8 @@ import { LAST, placeOf } from './run.js';
 import { TEXT } from './text.js';
 import { INK, DIM, RED, GOLD, BLUE, DLC, PINK, TRACK, SEAT, wrap, clock, drawList, drawCouch, drawRoom, drawBoons, drawStory, drawWords, drawEnd, menuPage, lives } from './menu.js';
 import { PLACES } from './places.js';
-import { QUESTS } from './tale.js';
+import { QUESTS, wordOf } from './tale.js';
+import { drawAddons, drawRoll } from './credits.js';
 import { RICE } from './sim.js';
 import { tale, bearer, taskOf, mainOf, talkOf, pal, galeOf, covered, inGale, onFloor, shaded, seen, shown } from './story.js';
 import { drawBook, drawCompass } from './journal.js';
@@ -72,6 +73,7 @@ function drawAll(R, g) {
     const F = TEXT.fest.show, s = g.watch.line === undefined ? '' : F[g.watch.line] || ''; if (s) wrap(s, Math.min(W - 4, 60)).forEach((r, i, L) => mid(H - 3 - L.length + i, ` ${r} `, INK, 0.8)); if (w.show.kind === 'final' && w.show.t > 4) mid(H - 2, hint(F.skip, g), DIM); return;
   }
   if (tour && g.mode === 'play' && w.phase !== 'story' && drawFestHud({ ...C, at })) return;
+  if (tour && g.mode === 'play' && w.phase === 'story') { const s = wordOf(w.scene, w.line)?.screen; if (s) { (s === 'roll' ? drawRoll : drawAddons)(C, Object.keys(QUESTS).length); return; } }   // после развязки: титры, потом дополнения
   if (g.cine && g.mode === 'play') {   // сцена ульты: только её название
     const s = g.cine.name, n = Math.floor(clamp((g.cine.t - 0.12) * 40, 0, s.length)); if (s) mid(Math.floor(H * 0.905) - 2, `- = ${s.slice(0, n).padEnd(s.length)} = -`, g.cine.color.map((v) => 120 + v * 135), 0.7);
     return;

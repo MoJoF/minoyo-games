@@ -4,6 +4,7 @@ import { STEP, RICE, addHero, alive, dirTo, dist, isPlayer, newWorld, phase, rev
 import { HEROES } from './heroes.js';
 import { roomOf } from './level.js';
 import { EXTRA, PLACES, placeRoom } from './places.js';
+import { HURRY, rollTime } from './credits.js';
 import { QUESTS, ITEMS, TALKS, PAGES, ACTS, STUBS, talkAt, wordOf } from './tale.js';
 import { SOME, WELL, clearSpar, startSpar, stepSpar } from './spar.js';
 import { FOES, spawnFoe } from './foes.js';
@@ -230,7 +231,7 @@ function follow(w, e, l) {
 
 // ---------------------------------------------------------------- разговор и переход
 /** Что сказано, помним навсегда: по этому списку журнал собирает беседы, а место говорит, где это было. Меню у огня в счёт не идёт. */
-const hear = (w, id) => { if (/^(note|took):/.test(id)) (w.read ||= {})[id.slice(5)] = 1; if (!/^(fire|fireOn|fireOff|ways|way|again|road|sheets):/.test(id) && !isFest(id)) w.tale.heard[id] ||= w.tale.place; };
+const hear = (w, id) => { if (/^(note|took):/.test(id)) (w.read ||= {})[id.slice(5)] = 1; if (!/^(fire|fireOn|fireOff|ways|way|again|road|sheets):/.test(id) && !/^(titles|addons)$/.test(id) && !isFest(id)) w.tale.heard[id] ||= w.tale.place; };
 function say(w, id) { w.scene = id; w.line = 0; phase(w, 'story'); hear(w, id); for (const h of w.ents) h.hint = null; flow(w); }
 /** Выполняет действия между репликами и останавливается на следующей реплике; если их нет — разговор окончен. */
 function flow(w) {
@@ -252,7 +253,8 @@ export function stepTalk(w, inputs) {
   }
   if (w.ghost) return; const l = wordOf(w.scene, w.line), any = (k) => I.some((i) => i[k]); if (!l) { flow(w); return; }
   if (l.ask) { const n = I.map((i) => i.pick).find((v) => v); if (n >= 1 && n <= l.ask.length && w.phaseT > 0.3) { const go = l.ask[n - 1][1]; w.phaseT = 0; if (go) { w.scene = go; w.line = 0; hear(w, go); } else w.line = 1e6; flow(w); } return; }
-  if (any('skip')) { do { w.line++; flow(w); } while (w.phase === 'story' && !wordOf(w.scene, w.line).ask); w.phaseT = 0; } else if (any('next') && w.phaseT > 0.2) { w.phaseT = 0; w.line++; flow(w); }
+  if (l.screen === 'roll' && !any('skip')) { if (any('next') && w.phaseT > 0.2) w.phaseT += HURRY; if (w.phaseT >= rollTime(w.tale)) { w.phaseT = 0; w.line++; flow(w); } return; }   // титры идут сами, клавиша их подгоняет
+  if (any('skip')) { do { w.line++; flow(w); } while (w.phase === 'story' && !wordOf(w.scene, w.line).ask && !wordOf(w.scene, w.line).screen); w.phaseT = 0; } else if (any('next') && w.phaseT > 0.2) { w.phaseT = 0; w.line++; flow(w); }
 }
 function travel(w, trip) { w.trip = trip; phase(w, 'travel'); for (const h of w.ents) h.hint = null; emit(w, 'go', {}); }
 

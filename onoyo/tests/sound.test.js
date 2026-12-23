@@ -45,9 +45,22 @@ test('у места одна песня в двух видах: в темнот�
   for (const p in PLACES) {
     const [dark, a] = themeOf('', p, false), [light, b] = themeOf('', p, true), D = PIECES[dark], L = PIECES[light]; assert.notEqual(dark, light, `${p}: музыка не меняется`); assert.equal(a, b, p);
     assert.ok(SAD.includes(D.mode) || D.form.some((f) => SAD.includes(f.mode)), `${p}: в темноте слишком весело`); assert.ok(WARM.includes(L.mode) && !L.form.some((f) => f.mode), `${p}: у фонаря невесело`);
-    if (dark === 'mist' || p === 'den') continue;   // в тумане песни нет, слышно только дорогу, когда он разойдётся; а разбойники увезли свою музыку с собой
+    if (dark === 'mist') continue;   // на болоте в темноте песни нет, один туман: слышно её, когда он разойдётся
     const known = new Set(sung(light)); assert.ok(sung(dark).some((x) => known.has(x)), `${p}: ${dark} и ${light} — разные песни`);
   }
+});
+
+test('у каждого места своя музыка: ни песен, ни строк на двоих', () => {
+  const song = new Map(), line = new Map(), all = [...Object.keys(PLACES), ''], where = (p) => p || 'заставка';
+  for (const p of all) for (const lit of [false, true]) {
+    const [id, key] = themeOf('', p, lit), P = PIECES[id]; assert.equal(key, 0, `${where(p)}: чужая песня, только выше или ниже`); assert.ok(!song.has(id) || song.get(id) === p, `${id} звучит и там, и там: ${where(song.get(id))}, ${where(p)}`); song.set(id, p);
+    // строка узнаётся по рисунку: когда вступает каждая нота и на сколько ступеней она выше первой. Меньше пяти нот — ещё не напев
+    for (const { mode, ...parts } of P.form) for (const [k, list] of Object.entries(parts)) if (!['pad', 'drum'].includes(P.parts[k][0])) for (const b of list) {
+      const n = [...b].flatMap((c, i) => (c === '.' || c === '-' ? [] : [[i, parseInt(c, 36)]])); if (n.length < 5) continue; const face = n.map(([i, d]) => `${i - n[0][0]}:${d - n[0][1]}`).join(' ');
+      assert.ok(!line.has(face) || line.get(face) === p, `${where(p)} и ${where(line.get(face))}: одна строка на двоих, ${b}`); line.set(face, p);
+    }
+  }
+  assert.equal(song.size, 2 * Object.keys(PLACES).length + 1);
 });
 
 test('музыка теплеет вместе с местом: фонарь, вечер на острове, рассвет', () => {
@@ -63,8 +76,8 @@ test('зажгли фонарь — песня сразу вступает с ф
     const [dark] = themeOf('', p, false), [light] = themeOf('', p, true); assert.equal(go(8, '', p, false), dark); musicTick('', p, true); assert.equal(nowPlaying(), light); assert.equal(nowBar(), voiceAt(light), p);
     let n = 0; while (!barOf(light, n).some((e) => e.kind === 'flute')) n++; assert.equal(voiceAt(light), n, `${light}: флейта вступает не там`);
   }
-  assert.equal(go(4, '', 'plain', false), 'lost'); musicTick('', 'springs', true); assert.equal(nowPlaying(), 'road'); assert.equal(nowBar(), 0);
-  go(9, '', 'springs', true); const at = nowBar(); assert.equal(go(5, 'battle', 'springs', true), 'blade'); go(2, '', 'springs', true); assert.equal(nowPlaying(), 'blade', 'после боя барабаны доигрывают'); go(1, '', 'springs', true); assert.equal(nowPlaying(), 'road'); assert.ok(nowBar() >= at - at % 4 && nowBar() <= at + 1);
+  const warm = themeOf('', 'springs', true)[0]; assert.equal(go(4, '', 'plain', false), themeOf('', 'plain', false)[0]); musicTick('', 'springs', true); assert.equal(nowPlaying(), warm); assert.equal(nowBar(), 0);
+  go(9, '', 'springs', true); const at = nowBar(); assert.equal(go(5, 'battle', 'springs', true), 'blade'); go(2, '', 'springs', true); assert.equal(nowPlaying(), 'blade', 'после боя барабаны доигрывают'); go(1, '', 'springs', true); assert.equal(nowPlaying(), warm); assert.ok(nowBar() >= at - at % 4 && nowBar() <= at + 1);
 });
 
 test('под ногами всегда известная земля, и в разных местах она разная', () => {
