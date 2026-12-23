@@ -13,7 +13,7 @@ import { spawnFoe } from '../js/foes.js';
 import { BOONS } from '../js/boons.js';
 import { createHost, createGuest } from '../js/coop.js';
 import { CART, GOALS, NOTICE, POOL, REGION, SOUP, SPOTS, eventAt } from '../js/spots.js';
-import { ROAD, asksOf, goodHave, goodText, pinsOf } from '../js/road.js';
+import { ROAD, asksOf, driver, goodHave, goodText, pinsOf } from '../js/road.js';
 import { ROOM, sheetOf, sheets, unread } from '../js/boards.js';
 import { AIM, WHERE, aimsOf, led, pin, pinned, whereOf } from '../js/where.js';
 import { bookKeys, bookRoll, drawBook, drawCompass } from '../js/journal.js';
@@ -83,6 +83,19 @@ function convoy(fight) {
   for (let t = 0; t < 90 && w.tale.q.convoy === 1 && w.cart; t += 0.25) { const l = leadOf(w); l.hp = l.maxHp; l.x = l.px = w.cart.x + 1.9; l.z = l.pz = w.cart.z + 1.9; if (fight) for (const e of w.ents) if (/^raid/.test(e.camp) && alive(e)) { e.hp = 0; e.st = 'dead'; e.t = 0; } run(w, 0.25); }
   later(w); return w;
 }
+test('«Обоз Тобэя»: телега и сам Тобэй едут по дороге и через мост, а не по воде и не сквозь вещи', () => {
+  for (const lit of [0, 1]) {
+    const R = placeRoom('plain', lit), W = CART.way, [, bx, bz, len, wide] = R.props.find((p) => p[0] === 'bridge'); let over = 0;
+    for (let i = 1; i < W.length; i++) {
+      const dx = W[i][0] - W[i - 1][0], dz = W[i][1] - W[i - 1][1], L = Math.hypot(dx, dz), f = Math.atan2(dx, dz);
+      for (let d = 0; d <= L; d += 0.2) {
+        const c = { x: W[i - 1][0] + dx * d / L, z: W[i - 1][1] + dz * d / L, f }, man = driver({ cart: c }); if (Math.abs(c.x - bx) < 1) { over++; assert.ok(Math.abs(c.z - bz) + 1 < wide / 2, 'телега посреди моста'); assert.ok(Math.abs(man[1] - bz) < wide / 2, 'Тобэй тоже'); }
+        for (const [x, z, r] of [[c.x, c.z, 1], [...man, 0.3]]) { assert.ok(!R.wet(x, z), `в воде: ${x.toFixed(1)}, ${z.toFixed(1)}`); for (const q of R.colliders) assert.ok(Math.hypot(x - q.x, z - q.z) > q.r + r - 0.05, `задевает ${q.x}, ${q.z}`); for (const q of R.boxes) assert.ok(Math.hypot(Math.max(0, Math.abs(x - q.x) - q.hx), Math.max(0, Math.abs(z - q.z) - q.hz)) > r - 0.05, `задевает стену ${q.x}, ${q.z}`); }
+      }
+    }
+    assert.ok(over > 5 && len > 0, 'дорога идёт через мост');
+  }
+});
 test('«Обоз Тобэя»: телега едет, пока рядом, мешки можно спасти, а можно и потерять', () => {
   const w = convoy(true); assert.equal(w.tale.q.convoy, -1); assert.equal(w.tale.f.bags, CART.bags); assert.ok(w.tale.heard.tobeiAll); assert.ok(purse(w) >= 28); assert.ok(w.folk.some((o) => o.who === 'tobei')); act(w, 'tobei');
   const v = there('plain'); act(v, 'tobei', [1]); const x = v.cart.x; put(v, -10, 20); run(v, 1); assert.ok(Math.abs(v.cart.x - x) < 0.1, 'без Яоми стоит'); go(v, 'village'); assert.equal(v.cart, null); go(v, 'plain'); assert.equal(v.tale.q.convoy, 1); act(v, 'tobei', [1]); assert.ok(v.cart, 'можно начать снова');
