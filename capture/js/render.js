@@ -34,9 +34,6 @@ import {
   drawSpires, drawWinterWreck, lampLights, queenLeaving
 } from "./render-boss-winter.js";
 import { toonFlame } from "./toon.js";
-import {
-  EFFECTS_LIFT, HULL, LIFT, PLATE, TRACKS, drawVolumeShadows, drawVolumeWorld, fireLift, paintHull, paintTurret, rise, sides, volumeOn
-} from "./render-volume.js";
 import { vsync } from "./vsync.js";
 import { SIREN_CYCLE } from "./sound.js";
 import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
@@ -1965,17 +1962,14 @@ function drawWear(obstacle) {
 }
 
 // Попали — вздрагивает 0.2 с; потом износ поверх
-// lift, alpha — вид с объёмом (js/render-volume.js): трещины — на поднятом верхе, у побледневшего их не видно
-function drawBreakable(obstacle, draw, lift = 0, alpha = 1) {
+function drawBreakable(obstacle, draw) {
   const shaking = obstacle.hitAt !== undefined && game.elapsed - obstacle.hitAt < 0.2;
   if (shaking) {
     ctx.save();
     ctx.translate(Math.sin(game.elapsed * 90) * 2, Math.cos(game.elapsed * 70) * 1.5);
   }
   draw(obstacle);
-  if (lift) ctx.translate(0, -lift);
-  if (alpha === 1) drawWear(obstacle);
-  if (lift) ctx.translate(0, lift);
+  drawWear(obstacle);
   if (shaking) ctx.restore();
 }
 
@@ -2108,8 +2102,7 @@ function drawFires() {
   const time = game.elapsed;
   for (const fire of game.fires) {
     if (!onView(fire.x, fire.y, fire.r * 3)) continue;
-    const { x, r } = fire;
-    const y = fire.y - fireLift(fire);
+    const { x, y, r } = fire;
     ctx.save();
     const glow = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 2.2);
     glow.addColorStop(0, "rgba(255,160,60,.45)");
@@ -4248,21 +4241,6 @@ function drawTankTracks(phase) {
   }
 }
 
-// Навесное на корпусе: вилы тарана, мигалка ремонтника
-function drawTankBadge(actor) {
-  if (actor.badge === "ram") {
-    // Таран: вилы погрузчика впереди и жёлто-чёрная полоса
-    toonRect(18, -13, 17, 5, 1.5, "#8a93a0", 2.5);
-    toonRect(18, 8, 17, 5, 1.5, "#8a93a0", 2.5);
-    toonRect(15, -15, 5, 30, 2, "#ffd36b", 2.5);
-    for (const y of [-11, -3, 5]) toonRect(15.5, y, 4, 4, 0, "#2a2f3c", 0);
-  } else if (actor.badge === "repair") {
-    // Ремонтник: оранжевая мигалка сзади
-    const blink = Math.floor(game.elapsed * 4) % 2 === 0;
-    toonCircle(-14, 0, 5, blink ? "#ffb347" : "#8a5a1e", 2);
-  }
-}
-
 function drawTankBarrel(actor, bodyColor) {
   const recoil = actor.recoil * 4;
   if (actor.weaponId === "tweens") {
@@ -4752,10 +4730,8 @@ function drawActorBody(actor) {
   ctx.translate(actor.x, actor.y);
   ctx.scale(actor.scale, actor.scale);
 
-  const solid = volumeOn(); // вид с объёмом (?view=volume): под верхом танка — боковые грани
-  const deck = solid ? (actor.kind === "turret" ? PLATE : TRACKS + HULL) : 0;
   ctx.save();
-  ctx.translate(solid ? 9 : 3, solid ? 5 : 7);
+  ctx.translate(3, 7);
   ctx.rotate(actor.hullAngle);
   toonPath(-25, -24, 50, 48, 10);
   ctx.fillStyle = "rgba(0,0,0,.3)";
@@ -4801,17 +4777,8 @@ function drawActorBody(actor) {
 
   ctx.save();
   ctx.rotate(actor.hullAngle);
-  if (solid && actor.kind === "tank") paintHull(ctx, actor, bodyColor, flashing); // js/render-volume.js
-  else if (actor.kind === "turret") {
+  if (actor.kind === "turret") {
     // Турель: бетонная восьмиугольная плита вместо гусениц.
-    if (solid) {
-      const plate = Array.from({ length: 8 }, (_, index) => {
-        const angle = index * Math.PI / 4 + Math.PI / 8;
-        return [Math.cos(angle) * 26, Math.sin(angle) * 26];
-      });
-      sides(ctx, plate, actor.hullAngle, PLATE, "#7c858f");
-      rise(ctx, actor.hullAngle, PLATE);
-    }
     ctx.beginPath();
     for (let index = 0; index < 8; index += 1) {
       const angle = index * Math.PI / 4 + Math.PI / 8;
@@ -4846,38 +4813,34 @@ function drawActorBody(actor) {
       toonRect(-17, -15, 12, 30, 3, palette.dark, 2.5);
       for (const y of [-9, 0, 9]) toonCircle(-11, y, 1.8, "#e8e2ff", 0);
     }
-    drawTankBadge(actor);
+    if (actor.badge === "ram") {
+      // Таран: вилы погрузчика впереди и жёлто-чёрная полоса
+      toonRect(18, -13, 17, 5, 1.5, "#8a93a0", 2.5);
+      toonRect(18, 8, 17, 5, 1.5, "#8a93a0", 2.5);
+      toonRect(15, -15, 5, 30, 2, "#ffd36b", 2.5);
+      for (const y of [-11, -3, 5]) toonRect(15.5, y, 4, 4, 0, "#2a2f3c", 0);
+    } else if (actor.badge === "repair") {
+      // Ремонтник: оранжевая мигалка сзади
+      const blink = Math.floor(game.elapsed * 4) % 2 === 0;
+      toonCircle(-14, 0, 5, blink ? "#ffb347" : "#8a5a1e", 2);
+    }
   }
   ctx.restore();
 
-  if (solid) {
-    if (actor.badge && actor.kind === "tank") {
-      ctx.save();
-      ctx.translate(0, -TRACKS);
-      ctx.rotate(actor.hullAngle);
-      ctx.translate(actor.badge === "ram" ? 5 : -5, 0);
-      drawTankBadge(actor);
-      ctx.restore();
-    }
-    ctx.translate(0, -deck);
-    paintTurret(ctx, actor, bodyColor, flashing, () => drawTankBarrel(actor, bodyColor));
-    ctx.translate(0, deck);
+  ctx.save();
+  ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
+  if (actor.kind === "boss") {
+    const recoil = actor.recoil * 4;
+    for (const y of [-11, -2.5, 6]) toonRect(3 - recoil, y, 33, 6, 2.5, bodyColor);
+    toonRect(30 - recoil, -13, 9, 25, 3, TOON_OUTLINE, 0);
   } else {
-    ctx.save();
-    ctx.rotate(Math.atan2(actor.aimY, actor.aimX));
-    if (actor.kind === "boss") {
-      const recoil = actor.recoil * 4;
-      for (const y of [-11, -2.5, 6]) toonRect(3 - recoil, y, 33, 6, 2.5, bodyColor);
-      toonRect(30 - recoil, -13, 9, 25, 3, TOON_OUTLINE, 0);
-    } else {
-      drawTankBarrel(actor, bodyColor);
-    }
-    ctx.restore();
-    toonCircle(0, 0, 12.5, bodyColor);
-    if (!flashing) {
-      toonCircle(-3.5, -4, 5, palette.light, 0);
-      toonCircle(0, 0, 3.4, palette.dark, 0);
-    }
+    drawTankBarrel(actor, bodyColor);
+  }
+  ctx.restore();
+  toonCircle(0, 0, 12.5, bodyColor);
+  if (!flashing) {
+    toonCircle(-3.5, -4, 5, palette.light, 0);
+    toonCircle(0, 0, 3.4, palette.dark, 0);
   }
   ctx.restore();
 
@@ -5075,22 +5038,21 @@ function drawGadgets() {
 }
 
 function drawDecoys() {
-  for (const decoy of game.gadgets) if (decoy.type === "decoy") drawDecoy(decoy);
-}
-
-function drawDecoy(decoy) {
-  const moved = Math.hypot(decoy.x - (decoy.lastX ?? decoy.x), decoy.y - (decoy.lastY ?? decoy.y));
-  decoy.lastX = decoy.x;
-  decoy.lastY = decoy.y;
-  if (moved < 40) decoy.trackPhase = (decoy.trackPhase || 0) + moved;
-  if (Math.hypot(decoy.vx, decoy.vy) > 1) decoy.hullAngle = Math.atan2(decoy.vy, decoy.vx);
-  // Голограмма иногда мерцает — внимательный игрок её распознает
-  const glitch = (game.elapsed * 1.3 + decoy.id * 0.37) % 1 < 0.1;
-  ctx.save();
-  ctx.globalAlpha = (glitch ? 0.35 : 0.9) * Math.min(1, decoy.life / 0.4);
-  if (glitch) ctx.translate(4, 0);
-  drawActor(decoy);
-  ctx.restore();
+  for (const decoy of game.gadgets) {
+    if (decoy.type !== "decoy") continue;
+    const moved = Math.hypot(decoy.x - (decoy.lastX ?? decoy.x), decoy.y - (decoy.lastY ?? decoy.y));
+    decoy.lastX = decoy.x;
+    decoy.lastY = decoy.y;
+    if (moved < 40) decoy.trackPhase = (decoy.trackPhase || 0) + moved;
+    if (Math.hypot(decoy.vx, decoy.vy) > 1) decoy.hullAngle = Math.atan2(decoy.vy, decoy.vx);
+    // Голограмма иногда мерцает — внимательный игрок её распознает
+    const glitch = (game.elapsed * 1.3 + decoy.id * 0.37) % 1 < 0.1;
+    ctx.save();
+    ctx.globalAlpha = (glitch ? 0.35 : 0.9) * Math.min(1, decoy.life / 0.4);
+    if (glitch) ctx.translate(4, 0);
+    drawActor(decoy);
+    ctx.restore();
+  }
 }
 
 function drawTurretGadget(turret) {
@@ -7094,7 +7056,7 @@ function drawActorLabels() {
   for (const decoy of game.gadgets) {
     if (decoy.type !== "decoy" || hiddenFromMe(decoy)) continue;
     const owner = decoy.owner;
-    const top = decoy.y - decoy.radius - (volumeOn() ? LIFT : 0);
+    const top = decoy.y - decoy.radius;
     toonMeter(decoy.x - 23, top - 21, 46, 8, owner.health / owner.maxHealth,
       owner.health / owner.maxHealth <= 0.25 ? "#ff5d6a" : "#6ee59f", Math.min(owner.maxHealth, 10));
     toonText(owner.name, decoy.x, top - 28, 15, isViewer(owner) ? playerColor(owner) : "#ffffff");
@@ -7111,7 +7073,7 @@ function drawActorLabels() {
     const building = actor.kind === "depot" || actor.kind === "drill" || actor.kind === "radio" || actor.kind === "console" || actor.kind === "pillar" || actor.kind === "diesel";
     const big = actor.kind === "boss" || actor.kind === "mainGun" || actor.kind === "fort" || actor.kind === "queen" || actor.kind === "forge" || actor.kind === "keep" || actor.kind === "passLoco" || actor.kind === "boiler";
     const top = building ? actor.y - actor.height / 2 : actor.kind === "keep" ? actor.y - actor.radius * 1.5 : actor.kind === "fort" || actor.kind === "forge" ? actor.y - actor.radius * 1.2
-      : actor.kind === "queen" ? actor.y - actor.radius - 30 : game.map.air && actor.kind === "tank" ? actor.y - 72 : actor.y - actor.radius - (volumeOn() ? LIFT : 0);
+      : actor.kind === "queen" ? actor.y - actor.radius - 30 : game.map.air && actor.kind === "tank" ? actor.y - 72 : actor.y - actor.radius;
     const segments = Math.min(actor.maxHealth, 10);
     const width = actor.kind === "keep" ? 110 : big ? 0 : building || actor.kind === "truck" || actor.kind === "oreTruck" ? 70 : actor.kind === "generator" ? 56 : 46;
     if (width) {
@@ -9223,10 +9185,7 @@ function drawWorld(camera, shakeX, shakeY) {
   drawPickups();
   if (!under) drawSideItems();
   perfMark("ground"); // счётчик кадров ?debug=perf: время по слоям мира (js/perf.js)
-  // Вид с объёмом (?view=volume, js/render-volume.js): тут только тени, остальное — ниже, вместе с танками
-  const solid = volumeOn();
-  if (solid && !perfOff("walls")) perfCount("obstaclesShown", drawVolumeShadows(ctx, view));
-  const trees = perfOff("walls") || solid ? [] : drawWalls(camera);
+  const trees = perfOff("walls") ? [] : drawWalls(camera);
   perfMark("walls");
   if (game.map.fells) drawFells(camera, "ground");
   if (game.map.hermetic) drawHermetic(ctx, game.map.hermetic, game.hermeticAt, game.elapsed);
@@ -9259,17 +9218,14 @@ function drawWorld(camera, shakeX, shakeY) {
   }
   const hideUnits = perfOff("units"); // танки, лучи и снаряды выключены флажком счётчика кадров (?debug=perf)
   const decked = game.map.upper && !under ? drawUnderBridges(hideUnits) : null;
-  const drawAimLines = () => {
-    if (!hideUnits) drawBeams();
-    for (const actor of game.actors) {
-      if (actor.alive) drawLaserSight(actor);
-    }
-  };
-  if (!solid) drawAimLines();
+  if (!hideUnits) drawBeams();
+  for (const actor of game.actors) {
+    if (actor.alive) drawLaserSight(actor);
+  }
   for (const actor of viewers()) drawMortarRange(actor);
   drawMines(decked);
   drawGadgets();
-  if (!hideUnits && !solid) drawBullets(decked);
+  if (!hideUnits) drawBullets(decked);
   if (!under) {
     drawGuardian();
     drawDiamond();
@@ -9282,24 +9238,9 @@ function drawWorld(camera, shakeX, shakeY) {
   // Дроны и «Метель» летают — их рисуем поверх крон
   const flying = (actor) => actor.kind === "drone" || actor.kind === "queen";
   drawCouchRings();
-  if (solid) {
-    const lobbed = game.bullets.filter((bullet) => bullet.kind === "shell"); // мины летят по дуге — поверх всего
-    drawVolumeWorld(ctx, {
-      obstacles: !perfOff("walls"),
-      actors: hideUnits ? [] : [...game.actors.filter((actor) => !flying(actor) && actorOnView(actor)), ...game.gadgets.filter((gadget) => gadget.type === "decoy")],
-      bullets: hideUnits ? [] : game.bullets.filter((bullet) => bullet.kind !== "shell"),
-      drawBreakable, hidden: hiddenFromMe,
-      drawActor: (actor) => (actor.type === "decoy" ? drawDecoy(actor) : drawActor(actor)),
-      drawBullet: (bullet) => drawBullets(null, [bullet])
-    });
-    ctx.save();
-    ctx.translate(0, -LIFT);
-    drawAimLines();
-    ctx.restore();
-    if (!hideUnits) drawBullets(null, lobbed);
-  } else if (!hideUnits) for (const actor of game.actors) if (!flying(actor) && !(decked && decked.has(actor)) && actorOnView(actor)) drawActor(actor);
+  if (!hideUnits) for (const actor of game.actors) if (!flying(actor) && !(decked && decked.has(actor)) && actorOnView(actor)) drawActor(actor);
   if (perf.on) perfCount("actorsShown", game.actors.filter(actorOnView).length);
-  if (!solid) drawDecoys();
+  drawDecoys();
   // Плиты прессов опускаются на танки — поверх них
   if (game.map.presses) drawPresses(ctx, game.map, camera, factoryClock());
   if (game.map.pistons) {
@@ -9336,11 +9277,7 @@ function drawWorld(camera, shakeX, shakeY) {
   if (game.map.ride) drawBranches(ctx, game.bossFx, camera, factoryClock());
   if (game.map.shaft) drawSlag(ctx, game.map, camera, game.bossFx, factoryClock());
   if (game.map.air) drawGorgeRims(ctx, game.map, camera, factoryClock());
-  if (!perfOff("effects")) {
-    if (solid) ctx.translate(0, -EFFECTS_LIFT);
-    drawEffects();
-    if (solid) ctx.translate(0, EFFECTS_LIFT);
-  }
+  if (!perfOff("effects")) drawEffects();
   // Обвал в ходах «Наковальни»: камни летят с потолка, сыплется песок
   if (!under && game.wastesHits.length) drawWastesHitsAir(ctx, game.wastesHits, game.elapsed);
   if (game.anvil && under) {
