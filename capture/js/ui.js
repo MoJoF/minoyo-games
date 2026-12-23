@@ -5,9 +5,9 @@ import { recordEvent } from "./effects.js";
 import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, teamCap, timeLabel } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS } from "./modules.js";
-import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
-import { MODULE_REWARDS, PARTY_SIZE, isMissionUnlocked, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
-import { loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
+import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS, missionVersion } from "./missions.js";
+import { MODULE_REWARDS, PARTY_SIZE, isFullOpen, isMissionUnlocked, loadFullFights, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
+import { REWARD_TEXT, loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
 import { loadKillStats, worldQuestProgress } from "./worldquests.js";
 import { closeArt, galleryCount, renderGallery } from "./gallery.js";
 import * as net from "./net.js";
@@ -167,6 +167,10 @@ let goalsByMode = {};
 // Гость в комнате: условия, которые выбрал хост (только показываем и играем по ним).
 let roomGoals = null;
 let selectedMission = MISSIONS[0].id;
+// «Полный бой» — длинная версия миссии: выбор в меню (открывается после победы в обычной, campaign.js, isFullOpen).
+// У гостя комнаты — выбор хоста.
+let fullWanted = false;
+const fullFight = (missionId = selectedMission) => fullWanted && (net.isGuest() || isFullOpen(missionId));
 let missionResult = null;
 // Отряд для кампании: один или с друзьями; места 2–4 — бот-напарник или место для друга.
 let squad = { mode: "solo", slots: ["bot", "open", "open"] };
@@ -527,6 +531,7 @@ export function readMenuSettings() {
     daytime: dom.daytimeSelect.value,
     tab: menuTab,
     mission: selectedMission,
+    full: menuTab === "campaign" && fullFight(),
     squad: { mode: squad.mode, slots: squad.slots.slice() }
   };
   // Сетевой командный бой: состав — игроки комнаты и боты, которых хост поставил в команды.
@@ -573,6 +578,7 @@ function lobbySettings() {
   return {
     tab: menuTab,
     mission: selectedMission,
+    full: menuTab === "campaign" && fullFight(),
     mode: dom.modeSelect.value,
     lineup: dom.lineupSelect.value,
     difficulty: dom.difficultySelect.value,
@@ -764,6 +770,7 @@ export function applyRoomSettings(room) {
     selectedMission = settings.mission;
     viewWorld = null;
   }
+  fullWanted = Boolean(settings.full);
   if (MODES[settings.mode]) dom.modeSelect.value = settings.mode;
   // Условия победы хоста — отдельно от своих сохранённых.
   roomGoals = settings.goals && MODES[settings.mode] ? { mode: settings.mode, goals: settings.goals } : null;
@@ -1203,6 +1210,7 @@ function renderCampaign() {
     button.setAttribute("aria-selected", String(active));
   }
   const sideProgress = loadSideProgress();
+  const fullDone = loadFullFights();
   const sideTotal = world.missions.reduce((sum, mission) => sum + (mission.side || []).length, 0);
   const sideDone = world.missions.reduce((sum, mission) => sum + sideDoneCount(mission, sideProgress), 0);
   const quests = worldQuestProgress(world);
@@ -1234,6 +1242,13 @@ function renderCampaign() {
       side.textContent = " ◆ " + sideDoneCount(mission, sideProgress) + "/" + mission.side.length;
       stars.append(side);
     }
+    if (fullDone[mission.id]) {
+      const full = document.createElement("span");
+      full.className = "mission-card-full";
+      full.textContent = " ⚔";
+      full.title = TEXT.ui["fullFight.done"];
+      stars.append(full);
+    }
     card.append(number, title, stars);
     card.addEventListener("click", () => {
       selectedMission = mission.id;
@@ -1245,9 +1260,7 @@ function renderCampaign() {
   const mission = MISSIONS.find((candidate) => candidate.id === selectedMission) || MISSIONS[0];
   const brief = document.createElement("p");
   brief.textContent = mission.brief;
-  const goals = document.createElement("p");
-  goals.className = "mission-goals";
-  goals.textContent = starLabels(mission).map((label) => "★ " + label).join("   ") + sideLine(mission);
+  const goals = missionGoals(mission);
   const title = document.createElement("strong");
   title.textContent = mission.title;
   const head = document.createElement("div");
@@ -1261,7 +1274,7 @@ function renderCampaign() {
     storyButton.addEventListener("click", showMissionStory);
     head.append(storyButton);
   }
-  dom.missionBrief.replaceChildren(head, brief, goals);
+  dom.missionBrief.replaceChildren(head, brief, goals, ...fightSwitch(mission, dom.missionBrief, renderCampaign));
   const soon = UPCOMING_WORLDS.length ? TEXT.ui["renderCampaign.2"](UPCOMING_WORLDS.join(", ")) : "";
   const needs = world.dlc && world.missions[0] && MISSIONS.find((candidate) => candidate.id === world.missions[0].id);
   const gate = needs && needs.requires ? MISSIONS.find((candidate) => candidate.id === needs.requires) : null;
@@ -1552,15 +1565,48 @@ function showMissionStory() {
   label.textContent = TEXT.ui["showMissionStory.7"];
   const brief = document.createElement("p");
   brief.textContent = mission.brief;
-  const goals = document.createElement("p");
-  goals.className = "mission-goals";
-  goals.textContent = starLabels(mission).map((text) => "★ " + text).join("   ") + sideLine(mission);
+  const goals = missionGoals(mission);
   const team = document.createElement("p");
   team.className = "mission-squad";
   team.textContent = TEXT.ui["showMissionStory.8"](squadSummary());
-  task.append(label, brief, goals, team);
+  task.append(label, brief, goals, ...fightSwitch(mission, dom.missionStory, showMissionStory), team);
   dom.missionStory.replaceChildren(...story, task);
   dom.primaryButton.focus({ preventScroll: true });
+}
+
+// Звёзды и доп. задания выбранной версии миссии (обычный или «Полный бой»)
+function missionGoals(mission) {
+  const goals = document.createElement("p");
+  goals.className = "mission-goals";
+  const version = missionVersion(mission, fullFight(mission.id));
+  goals.textContent = starLabels(version).map((text) => "★ " + text).join("   ") + sideLine(version);
+  return goals;
+}
+
+// Переключатель «Обычный бой / Полный бой» — в брифинге и в окне миссии; до первой победы его нет.
+// box и refresh — где он стоит и как перерисовать это место после выбора
+function fightSwitch(mission, box, refresh) {
+  const guest = net.isGuest();
+  if (guest ? !fullWanted : !isFullOpen(mission.id)) return [];
+  const row = document.createElement("div");
+  row.className = "fight-switch";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", TEXT.ui["fullFight.label"]);
+  for (const full of [false, true]) {
+    const active = fullFight(mission.id) === full;
+    const choice = button(full ? TEXT.ui["fullFight.full"] : TEXT.ui["fullFight.short"], "fight-choice" + (active ? " active" : ""), () => {
+      fullWanted = full;
+      refresh();
+      const again = box.querySelector(".fight-choice.active");
+      if (again) again.focus({ preventScroll: true });
+    }, guest);
+    choice.setAttribute("aria-pressed", String(active));
+    row.append(choice);
+  }
+  const note = document.createElement("p");
+  note.className = "fight-note";
+  note.textContent = fullFight(mission.id) ? TEXT.ui["fullFight.fullNote"] : TEXT.ui["fullFight.shortNote"];
+  return [row, note];
 }
 
 // Доп. задания в брифинге: сколько их и сколько уже сделано. Какие именно — узнаешь в бою.
@@ -1593,7 +1639,7 @@ function renderWorldQuests(world, quests, locked) {
     count.textContent = have + " / " + need;
     const text = document.createElement("span");
     text.className = "world-quest-text";
-    text.textContent = quest.text;
+    text.textContent = quest.text + (quest.perk ? TEXT.ui["renderWorldQuests.perk"](REWARD_TEXT[quest.perk]) : "");
     const bar = document.createElement("span");
     bar.className = "world-quest-bar";
     const fill = document.createElement("span");
@@ -1846,7 +1892,7 @@ export function showMissionResult(info) {
     }, info.outroMusic || worldSong(info.world), dialogBackground(info.id, true));
     return;
   }
-  const title = info.success ? TEXT.ui["showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
+  const title = info.success ? TEXT.ui[info.full ? "fullFight.won" : "showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
   const copy = info.summary || TEXT.ui["showMissionResult.3"](info.reason, info.time, info.kills);
   // Проигрыш — «Ещё раз»; в миссии из сцен (финалы «Завода» и «Рождества») она начинает с той сцены, где проиграли (main.js)
   const primary = info.success ? (info.nextId ? TEXT.ui["showMissionResult.4"] : info.finale ? TEXT.ui["showMissionResult.5"] : TEXT.ui["showMissionResult.6"]) : TEXT.ui["showMissionResult.7"];
@@ -1900,6 +1946,14 @@ export function showMissionResult(info) {
     mark.className = "mission-star";
     mark.textContent = MODULES[id].icon;
     item.append(mark, TEXT.ui["fn.10"](MODULES[id].label));
+    return item;
+  }), ...(info.fullOpened ? [TEXT.ui["fullFight.opened"]] : []).map((text) => {
+    const item = document.createElement("li");
+    item.className = "world earned";
+    const mark = document.createElement("span");
+    mark.className = "mission-star";
+    mark.textContent = "⚔";
+    item.append(mark, text);
     return item;
   }), ...(info.worldQuests || []).map((title) => {
     const item = document.createElement("li");

@@ -2123,6 +2123,53 @@ kbd {
   font-size: 13px;
 }
 
+.mission-card-full {
+  color: #ff8a5c;
+  font-size: 13px;
+  line-height: 1.1;
+}
+
+/* Обычный бой / «Полный бой» — в брифинге и в окне миссии */
+.fight-switch {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.fight-choice {
+  flex: 1;
+  padding: 7px 10px;
+  border: 2px solid rgba(193, 214, 230, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #b9c6d2;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fight-choice:hover:not(.active):not(:disabled) {
+  border-color: #69c5ff;
+}
+
+.fight-choice.active {
+  border-color: #ffd15f;
+  background: rgba(255, 209, 95, 0.12);
+  color: #ffe7a3;
+}
+
+.fight-choice:disabled {
+  cursor: default;
+}
+
+.mission-brief .fight-note,
+.mission-task .fight-note {
+  margin: 4px 0 0;
+  color: #93a1ae;
+  font-size: 12px;
+}
+
 .mission-brief-head {
   display: flex;
   align-items: baseline;

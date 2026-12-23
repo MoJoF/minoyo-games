@@ -7,6 +7,10 @@
 //   on: "route:3"   — по событию миссии (грузовик доехал до 3-й точки, взяли флаг…);
 //   zone: {x,y,r}   — игрок въехал в круг.
 // delay — подождать ещё столько секунд, every — повторять волну, limit — сколько раз.
+//
+// Две версии миссии (missionVersion): обычный бой — минут на 5–8, с двумя доп. заданиями (MAIN_SIDE), и «Полный бой» —
+// длинный, со всеми врагами и заданиями; открывается после первой победы. Только для полного боя: враг more(…) вместо
+// e(…), волна или реплика с full: true; inFull: { … } — что в полном бою другое (время волны, сколько держаться).
 // Враг: type (см. ENEMY_TYPES в campaign.js), x, y, order — что делает:
 //   hunt — ищет и атакует; guard — сторожит место (radius), просыпается, если подъехать или выстрелить;
 //   siege — атакует объект миссии (склад, грузовик); points — отбивает точки.
@@ -658,6 +662,8 @@ function factoryMap(spec) {
 const p = (x, y) => ({ x, y });
 // Короткие записи врагов: e("trooper", 100, 200, "guard", 400).
 const e = (type, x, y, order, radius) => ({ type, x, y, ...(order ? { order } : {}), ...(radius ? { radius } : {}) });
+// Враг только из «Полного боя» (длинная версия миссии, missionVersion ниже)
+const more = (...spec) => ({ ...e(...spec), full: true });
 
 // --- Мир 1: Лес ---
 // Каждая миссия — несколько участков подряд: поляна, мост, деревня, застава… Волны по зонам
@@ -677,7 +683,7 @@ const edgeOfForest = {
   ],
   storyAfter: TEXT["forest-1"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 420 },
+  star3: { type: "time", value: 330 }, fullFight: { star3: { type: "time", value: 420 } },
   map: forestMap({
     id: "forest-1", label: TEXT["forest-1"]["map.label"], width: 4200, height: 2400, seed: 11,
     clear: [
@@ -725,10 +731,10 @@ const edgeOfForest = {
     // Опушка
     { at: 0, enemies: [
       e("scout", 1000, 1080, "guard", 500), e("scout", 1100, 1230, "guard", 500),
-      e("scout", 1150, 1100, "guard", 500), e("trooper", 1200, 1180, "guard", 500)
+      more("scout", 1150, 1100, "guard", 500), e("trooper", 1200, 1180, "guard", 500)
     ] },
     // Пост за мостом
-    { at: 0, enemies: [e("trooper", 1980, 1060, "guard", 520), e("trooper", 1980, 1250, "guard", 520), e("sniper", 2080, 1150, "guard", 680)] },
+    { at: 0, enemies: [e("trooper", 1980, 1060, "guard", 520), more("trooper", 1980, 1250, "guard", 520), e("sniper", 2080, 1150, "guard", 680)] },
     { zone: { x: 1400, y: 1150, r: 220 }, from: CAST.bor, text: TEXT["forest-1"]["waves[2].text"], enemies: [
       e("scout", 1450, 500, "hunt"), e("scout", 1500, 560, "hunt")
     ] },
@@ -738,13 +744,13 @@ const edgeOfForest = {
     { zone: { x: 1800, y: 1150, r: 200 }, delay: 1, from: CAST.gaika, text: TEXT["forest-1"]["waves[4].text"], enemies: [] },
     // Деревня: горит дом; когда гарнизон и подмога сбиты — передышка, пожар тушат
     { at: 0, tag: "village", enemies: [
-      e("trooper", 2500, 1120, "guard", 450), e("trooper", 2700, 1260, "guard", 450), e("scout", 2600, 1050, "guard", 450),
+      e("trooper", 2500, 1120, "guard", 450), more("trooper", 2700, 1260, "guard", 450), e("scout", 2600, 1050, "guard", 450),
       e("shotgun", 2560, 1260, "guard", 300), e("heavy", 2650, 1200, "guard", 450)
     ] },
     { zone: { x: 2250, y: 1190, r: 200 }, checkpoint: p(2000, 1150), text: TEXT["forest-1"]["waves[6].text"], enemies: [],
       fx: [{ fire: { x: 2435, y: 1030, r: 40 } }, { look: { x: 2435, y: 1035, r: 220, time: 1.5 } }] },
     { zone: { x: 2600, y: 1200, r: 220 }, delay: 5, tag: "village", from: CAST.bor, text: TEXT["forest-1"]["waves[7].text"], enemies: [
-      e("trooper", 2520, 120, "hunt"), e("trooper", 2600, 180, "hunt"), e("scout", 2560, 240, "hunt"), e("scout", 2480, 200, "hunt")
+      e("trooper", 2520, 120, "hunt"), e("trooper", 2600, 180, "hunt"), e("scout", 2560, 240, "hunt"), more("scout", 2480, 200, "hunt")
     ] },
     { cleared: "village", delay: 1.5, from: CAST.bor, text: TEXT["forest-1"]["waves[8].text"], enemies: [],
       fx: [{ out: { x: 2435, y: 1035, r: 120 } }] },
@@ -752,7 +758,7 @@ const edgeOfForest = {
     { at: 0, tag: "turrets", enemies: [e("turret", 3600, 990), e("turret", 3600, 1410)] },
     { at: 0, enemies: [
       e("heavy", 3750, 1200, "guard", 500), e("trooper", 3700, 1080, "guard", 500),
-      e("trooper", 3700, 1320, "guard", 500), e("sniper", 3950, 1200, "guard", 560), e("mortar", 4020, 1090, "guard", 420)
+      more("trooper", 3700, 1320, "guard", 500), e("sniper", 3950, 1200, "guard", 560), e("mortar", 4020, 1090, "guard", 420)
     ] },
     { zone: { x: 3200, y: 1190, r: 220 }, checkpoint: p(2700, 1200), from: CAST.bor, text: TEXT["forest-1"]["waves[11].text"], enemies: [] },
     { zone: { x: 3350, y: 1190, r: 260 }, delay: 3, from: CAST.gaika, text: TEXT["forest-1"]["waves[12].text"], enemies: [] },
@@ -760,7 +766,7 @@ const edgeOfForest = {
     // Последние взрывают баррикаду на восточной дороге и выходят из пролома
     { afterClear: true, delay: 2, emit: "outpost:breach", fx: [{ look: { x: 4124, y: 1200, r: 200, time: 2.5 } }],
       text: TEXT["forest-1"]["waves[14].text"], enemies: [
-        e("heavy", 4175, 1150, "hunt"), e("trooper", 4175, 1250, "hunt"), e("torcher", 4160, 1100, "hunt"), e("scout", 4160, 1300, "hunt")
+        e("heavy", 4175, 1150, "hunt"), more("trooper", 4175, 1250, "hunt"), e("torcher", 4160, 1100, "hunt"), more("scout", 4160, 1300, "hunt")
       ] }
   ]
 };
@@ -806,14 +812,14 @@ const sawmill = {
   }),
   start: p(1500, 1600),
   allies: [{ x: 1700, y: 1660, hull: "medium", weapon: "tesla", module: "repair", name: CAST.bor }],
-  objective: { type: "defend", duration: 180, depot: { x: 1600, y: 1400, w: 120, h: 90, health: 60, label: TEXT["forest-2"]["objective.depot.label"] } },
+  objective: { type: "defend", duration: 135, inFull: { duration: 180 }, depot: { x: 1600, y: 1400, w: 120, h: 90, health: 60, label: TEXT["forest-2"]["objective.depot.label"] } },
   messages: [
     { at: 0.6, text: TEXT["forest-2"]["messages[0].text"] },
     { at: 4, from: CAST.bor, text: TEXT["forest-2"]["messages[1].text"] },
     { at: 12, from: CAST.gaika, text: TEXT["forest-2"]["messages[2].text"] },
     { at: 50, from: CAST.bor, text: TEXT["forest-2"]["messages[3].text"] },
     // Последние 20 секунд (UPDATE.md, L3)
-    { at: 160, from: CAST.gaika, text: TEXT["forest-2"]["messages[4].text"] }
+    { at: 115, inFull: { at: 160 }, from: CAST.gaika, text: TEXT["forest-2"]["messages[4].text"] }
   ],
   waves: [
     { at: 6, from: CAST.bor, text: TEXT["forest-2"]["waves[0].text"], enemies: [e("scout", 1560, 80, "siege"), e("scout", 1640, 80, "siege"), e("scout", 1600, 170, "siege")] },
@@ -821,22 +827,22 @@ const sawmill = {
     { at: 40, from: CAST.bor, text: TEXT["forest-2"]["waves[2].text"], enemies: [e("heavy", 3120, 1250, "siege"), e("scout", 3040, 1200, "hunt"), e("scout", 3040, 1300, "hunt")] },
     { at: 58, text: TEXT["forest-2"]["waves[3].text"], enemies: [e("trooper", 1880, 2720, "siege"), e("trooper", 1960, 2700, "siege"), e("sniper", 1900, 2620, "hunt")] },
     { at: 76, from: CAST.gaika, text: TEXT["forest-2"]["waves[4].text"], enemies: [
-      e("trooper", 1600, 80, "siege"), e("torcher", 1650, 150, "siege"), e("trooper", 80, 1450, "siege"), e("torcher", 160, 1400, "siege")
+      e("trooper", 1600, 80, "siege"), more("torcher", 1650, 150, "siege"), e("trooper", 80, 1450, "siege"), e("torcher", 160, 1400, "siege")
     ] },
-    // Передышка (UPDATE.md, L3): первая машина Гайки уходит на юг по колее; следующая волна — на 1:42, а не 1:36
-    { at: 90, from: CAST.gaika, text: TEXT["forest-2"]["waves[5].text"], enemies: [],
+    // Передышка (UPDATE.md, L3): первая машина Гайки уходит на юг по колее; следующая волна — на 1:42
+    { at: 82, inFull: { at: 90 }, from: CAST.gaika, text: TEXT["forest-2"]["waves[5].text"], enemies: [],
       fx: [{ truck: { label: TEXT["forest-2"]["truck.label"], speed: 120, route: [p(1600, 1470), p(1690, 1900), p(1760, 2250), p(1900, 2800), p(1910, 2900)] } }] },
     { at: 102, text: TEXT["forest-2"]["waves[6].text"], enemies: [
-      e("heavy", 3120, 1250, "siege"), e("trooper", 3040, 1300, "siege"), e("scout", 1880, 2720, "siege"), e("scout", 1960, 2680, "hunt")
+      e("heavy", 3120, 1250, "siege"), e("trooper", 3040, 1300, "siege"), e("scout", 1880, 2720, "siege"), more("scout", 1960, 2680, "hunt")
     ] },
     { at: 116, text: TEXT["forest-2"]["waves[7].text"], enemies: [
-      e("sniper", 1600, 100, "hunt"), e("trooper", 1560, 160, "siege"), e("trooper", 1640, 160, "siege"), e("heavy", 120, 1450, "siege"),
+      e("sniper", 1600, 100, "hunt"), e("trooper", 1560, 160, "siege"), more("trooper", 1640, 160, "siege"), e("heavy", 120, 1450, "siege"),
       e("mortar", 1900, 2660, "siege")
     ] },
-    { at: 136, from: CAST.bor, text: TEXT["forest-2"]["waves[8].text"], enemies: [
+    { at: 136, full: true, from: CAST.bor, text: TEXT["forest-2"]["waves[8].text"], enemies: [
       e("heavy", 100, 1450, "siege"), e("heavy", 3120, 1250, "siege"), e("tesla", 1880, 2720, "siege"), e("scout", 1960, 2700, "siege")
     ] },
-    { at: 156, from: CAST.gaika, text: TEXT["forest-2"]["waves[9].text"], enemies: [
+    { at: 156, full: true, from: CAST.gaika, text: TEXT["forest-2"]["waves[9].text"], enemies: [
       e("trooper", 1600, 90, "siege"), e("torcher", 1640, 160, "siege"), e("trooper", 80, 1450, "siege"), e("scout", 160, 1410, "siege"),
       e("heavy", 3120, 1250, "siege"), e("mortar", 3040, 1300, "siege"), e("trooper", 1900, 2700, "siege")
     ] }
@@ -896,17 +902,17 @@ const convoy = {
     { at: 4.5, from: CAST.gaika, text: TEXT["forest-3"]["messages[1].text"] }
   ],
   waves: [
-    { on: "route:2", text: TEXT["forest-3"]["waves[0].text"], enemies: [e("shotgun", 1300, 2550, "siege"), e("scout", 1360, 2480, "siege"), e("scout", 900, 1700, "hunt")] },
+    { on: "route:2", text: TEXT["forest-3"]["waves[0].text"], enemies: [e("shotgun", 1300, 2550, "siege"), more("scout", 1360, 2480, "siege"), e("scout", 900, 1700, "hunt")] },
     // B1: вместо засады — завал. Ель падает поперёк дороги, снайпер с поляны его стережёт
     { on: "route:3", from: CAST.gaika, text: TEXT["forest-3"]["fell.text"], enemies: [e("sniper", 1500, 1600, "guard", 700)],
       fx: [{ fell: "road" }, { look: { x: 1668, y: 1903, r: 240, time: 2 } }] },
     { on: "route:3", delay: 3.5, text: TEXT["forest-3"]["waves[1].text"], enemies: [] },
     { on: "fellCleared", from: CAST.gaika, text: TEXT["forest-3"]["fellCleared.text"], enemies: [] },
-    { at: 0, enemies: [e("trooper", 2480, 1400, "guard", 480), e("trooper", 2520, 1520, "guard", 480)] },
+    { at: 0, enemies: [e("trooper", 2480, 1400, "guard", 480), more("trooper", 2520, 1520, "guard", 480)] },
     { on: "route:4", from: CAST.bor, text: TEXT["forest-3"]["waves[3].text"], enemies: [e("heavy", 2550, 1450, "siege"), e("scout", 2450, 1380, "siege")] },
-    { on: "route:5", text: TEXT["forest-3"]["waves[4].text"], enemies: [e("scout", 1500, 1600, "hunt"), e("scout", 900, 1700, "hunt")] },
+    { on: "route:5", text: TEXT["forest-3"]["waves[4].text"], enemies: [e("scout", 1500, 1600, "hunt"), more("scout", 900, 1700, "hunt")] },
     { at: 0, enemies: [
-      e("trooper", 2900, 1200, "guard", 420), e("trooper", 3100, 1260, "guard", 420),
+      e("trooper", 2900, 1200, "guard", 420), more("trooper", 3100, 1260, "guard", 420),
       e("scout", 3000, 1150, "guard", 420), e("turret", 3050, 1460), e("torcher", 3230, 1200, "guard", 380),
       e("shotgun", 2850, 1300, "guard", 300)
     ] },
@@ -918,14 +924,14 @@ const convoy = {
     ] },
     { on: "route:7", delay: 6.6, from: CAST.gaika, text: TEXT["forest-3"]["village.done"], enemies: [] },
     { on: "route:7", delay: 9, from: CAST.gaika, text: TEXT["forest-3"]["waves[7].text"], enemies: [
-      e("trooper", 3000, 120, "hunt"), e("trooper", 3100, 180, "hunt"), e("scout", 3050, 240, "hunt")
+      e("trooper", 3000, 120, "hunt"), e("trooper", 3100, 180, "hunt"), more("scout", 3050, 240, "hunt")
     ] },
     { on: "route:8", from: CAST.gaika, text: TEXT["forest-3"]["waves[8].text"], enemies: [
-      e("sniper", 3550, 450, "guard", 700), e("mortar", 3620, 380, "guard", 360), e("trooper", 4250, 1080, "siege"), e("trooper", 4200, 1150, "siege")
+      e("sniper", 3550, 450, "guard", 700), e("mortar", 3620, 380, "guard", 360), e("trooper", 4250, 1080, "siege"), more("trooper", 4200, 1150, "siege")
     ] },
-    { on: "route:9", text: TEXT["forest-3"]["waves[9].text"], enemies: [e("heavy", 3800, 1600, "siege"), e("heavy", 4250, 1100, "siege")] },
+    { on: "route:9", text: TEXT["forest-3"]["waves[9].text"], enemies: [more("heavy", 3800, 1600, "siege"), e("heavy", 4250, 1100, "siege")] },
     { on: "route:10", from: CAST.bor, text: TEXT["forest-3"]["waves[10].text"], enemies: [
-      e("trooper", 4150, 250, "siege"), e("trooper", 4300, 380, "siege"), e("torcher", 4100, 400, "hunt"), e("scout", 4300, 250, "hunt")
+      e("trooper", 4150, 250, "siege"), more("trooper", 4300, 380, "siege"), e("torcher", 4100, 400, "hunt"), e("scout", 4300, 250, "hunt")
     ] },
     // B3: брод и Стриж — выезжает из лагеря и бьёт последней засаде в спину
     { on: "ford", from: CAST.gaika, text: TEXT["forest-3"]["ford.text"], enemies: [] },
@@ -945,7 +951,7 @@ const glades = {
   ],
   storyAfter: TEXT["forest-4"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 420 },
+  star3: { type: "time", value: 330 }, fullFight: { star3: { type: "time", value: 420 } },
   map: forestMap({
     id: "forest-4", label: TEXT["forest-4"]["map.label"], width: 3600, height: 3000, seed: 53,
     clear: [
@@ -988,18 +994,18 @@ const glades = {
     { at: 40, from: CAST.bor, text: TEXT["forest-4"]["messages[4].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("scout", 860, 650, "guard", 400), e("trooper", 950, 760, "guard", 400), e("trooper", 820, 780, "guard", 400)] },
+    { at: 0, enemies: [e("scout", 860, 650, "guard", 400), e("trooper", 950, 760, "guard", 400), more("trooper", 820, 780, "guard", 400)] },
     { at: 0, enemies: [e("trooper", 600, 1600, "guard", 450), e("scout", 650, 1650, "guard", 450)] },
     { at: 0, enemies: [e("trooper", 1650, 2250, "guard", 400), e("heavy", 1750, 2350, "guard", 400), e("tesla", 1700, 2200, "guard", 400)] },
-    { at: 0, enemies: [e("trooper", 1900, 800, "guard", 450), e("trooper", 1900, 960, "guard", 450), e("sniper", 2500, 1450, "guard", 600)] },
+    { at: 0, enemies: [e("trooper", 1900, 800, "guard", 450), more("trooper", 1900, 960, "guard", 450), e("sniper", 2500, 1450, "guard", 600)] },
     { at: 0, enemies: [
-      e("turret", 2760, 760), e("rocketTurret", 3040, 1040), e("trooper", 2900, 860, "guard", 450),
+      e("turret", 2760, 760), e("rocketTurret", 3040, 1040), more("trooper", 2900, 860, "guard", 450),
       e("sniper", 3000, 800, "guard", 500), e("heavy", 2850, 980, "guard", 450)
     ] },
-    { at: 45, every: 30, texts: TEXT["forest-4"]["waves[5].texts"], enemies: [
+    { at: 45, every: 45, inFull: { every: 30 }, texts: TEXT["forest-4"]["waves[5].texts"], enemies: [
       e("trooper", 3450, 200, "points"), e("scout", 3400, 260, "points"), e("trooper", 3450, 2800, "points")
     ] },
-    { at: 90, every: 60, from: CAST.bor, text: TEXT["forest-4"]["waves[6].text"], enemies: [
+    { at: 90, every: 90, inFull: { every: 60 }, from: CAST.bor, text: TEXT["forest-4"]["waves[6].text"], enemies: [
       e("mortar", 3450, 2800, "points"), e("torcher", 3400, 200, "points")
     ] }
   ]
@@ -1032,7 +1038,7 @@ const fortress = {
   ],
   storyAfter: TEXT["forest-5"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 480 },
+  star3: { type: "time", value: 360 }, fullFight: { star3: { type: "time", value: 480 } },
   map: forestMap({
     id: "forest-5", label: TEXT["forest-5"]["map.label"], width: 3800, height: 3200, seed: 71,
     clear: [
@@ -1083,22 +1089,22 @@ const fortress = {
     // Лагерь в чаще
     { at: 0, enemies: [
       e("scout", 1950, 1580, "guard", 450), e("torcher", 2050, 1650, "guard", 450),
-      e("heavy", 2100, 1560, "guard", 450), e("trooper", 2300, 900, "guard", 420)
+      e("heavy", 2100, 1560, "guard", 450), more("trooper", 2300, 900, "guard", 420)
     ] },
     { zone: { x: 1650, y: 1850, r: 220 }, checkpoint: p(1650, 1900), from: CAST.ezh, text: TEXT["forest-5"]["waves[2].text"], enemies: [] },
     // Крепость
     { at: 0, enemies: [
-      e("rocketTurret", 2880, 1070), e("turret", 3220, 1070), e("rocketTurret", 2680, 560), e("turret", 2680, 840),
+      e("rocketTurret", 2880, 1070), e("turret", 3220, 1070), more("rocketTurret", 2680, 560), e("turret", 2680, 840),
       e("trooper", 3000, 900, "guard", 380), e("tesla", 2800, 700, "guard", 380), e("heavy", 3100, 850, "guard", 380),
-      e("heavy", 3250, 800, "guard", 380), e("sniper", 3400, 400, "guard", 450), e("ricochet", 2900, 400, "guard", 380),
-      e("trooper", 3300, 1000, "guard", 380), e("shotgun", 2750, 1000, "guard", 380), e("mortar", 3210, 560, "guard", 260)
+      more("heavy", 3250, 800, "guard", 380), e("sniper", 3400, 400, "guard", 450), e("ricochet", 2900, 400, "guard", 380),
+      more("trooper", 3300, 1000, "guard", 380), e("shotgun", 2750, 1000, "guard", 380), e("mortar", 3210, 560, "guard", 260)
     ] },
     { zone: { x: 2700, y: 1350, r: 250 }, checkpoint: p(2300, 1450), from: CAST.bor, text: TEXT["forest-5"]["waves[4].text"], enemies: [] },
     { zone: { x: 2900, y: 1000, r: 260 }, from: CAST.gaika, text: TEXT["forest-5"]["waves[5].text"], enemies: [] },
     { on: "flagTaken", from: CAST.ezh, text: TEXT["forest-5"]["waves[6].text"], fx: [{ alarm: true }], enemies: [
-      e("torcher", 3600, 1600, "hunt"), e("trooper", 3600, 1680, "hunt"), e("trooper", 2300, 150, "hunt"), e("scout", 2380, 180, "hunt")
+      e("torcher", 3600, 1600, "hunt"), more("trooper", 3600, 1680, "hunt"), e("trooper", 2300, 150, "hunt"), e("scout", 2380, 180, "hunt")
     ] },
-    { on: "flagTaken", delay: 20, text: TEXT["forest-5"]["waves[7].text"], enemies: [e("scout", 2400, 2400, "hunt"), e("scout", 1100, 700, "hunt"), e("trooper", 2450, 2450, "hunt")] },
+    { on: "flagTaken", delay: 20, text: TEXT["forest-5"]["waves[7].text"], enemies: [e("scout", 2400, 2400, "hunt"), more("scout", 1100, 700, "hunt"), e("trooper", 2450, 2450, "hunt")] },
     // Калитка открылась (T2): Бор знает старую тропу к броду
     { on: "flagTaken", delay: 3.5, from: CAST.bor, text: TEXT["forest-5"]["postern.text"], enemies: [] },
     // Завал на мосту (T3): брёвна поперёк настила — разбить или уйти бродом
@@ -1121,7 +1127,7 @@ const dreadnought = {
   storyAfter: TEXT["forest-6"].storyAfter,
   lives: 3,
   boss: true,
-  star3: { type: "time", value: 360 },
+  star3: { type: "time", value: 300 }, fullFight: { star3: { type: "time", value: 360 } },
   map: forestMap({
     id: "forest-6", label: TEXT["forest-6"]["map.label"], width: 3000, height: 2600, seed: 97, density: 0.8,
     clear: [
@@ -1153,11 +1159,11 @@ const dreadnought = {
   waves: [
     { at: 0, enemies: [
       e("torcher", 850, 1900, "guard", 450), e("scout", 950, 2000, "guard", 450), e("trooper", 1000, 1850, "guard", 450),
-      e("trooper", 800, 2050, "guard", 450), e("heavy", 900, 1950, "guard", 450)
+      more("trooper", 800, 2050, "guard", 450), e("heavy", 900, 1950, "guard", 450)
     ] },
-    { at: 0, enemies: [e("trooper", 1600, 1620, "guard", 500), e("sniper", 1650, 1700, "guard", 600), e("shotgun", 1530, 1560, "guard", 300)] },
+    { at: 0, enemies: [more("trooper", 1600, 1620, "guard", 500), e("sniper", 1650, 1700, "guard", 600), e("shotgun", 1530, 1560, "guard", 300)] },
     { zone: { x: 900, y: 1950, r: 260 }, delay: 6, text: TEXT["forest-6"]["waves[2].text"], enemies: [
-      e("torcher", 600, 1500, "hunt"), e("scout", 660, 1540, "hunt"), e("trooper", 2500, 2100, "hunt")
+      e("torcher", 600, 1500, "hunt"), e("scout", 660, 1540, "hunt"), more("trooper", 2500, 2100, "hunt")
     ] },
     { zone: { x: 1600, y: 1650, r: 200 }, checkpoint: p(1600, 1650), from: CAST.bor, text: TEXT["forest-6"]["waves[3].text"], enemies: [] },
     // Пробуждение (L1): камера на логово, Дредноут ревёт в лесу и выезжает на поляну, ломая деревья
@@ -1233,19 +1239,19 @@ const dustyRoad = {
   waves: [
     { at: 0, enemies: [
       e("scout", 1000, 1130, "guard", 500), e("scout", 1100, 1260, "guard", 500),
-      e("scout", 1150, 1150, "guard", 500), e("trooper", 1200, 1200, "guard", 500)
+      more("scout", 1150, 1150, "guard", 500), e("trooper", 1200, 1200, "guard", 500)
     ] },
     // Ворота каньона
     { at: 0, tag: "gate", enemies: [e("turret", 2090, 1060), e("turret", 2090, 1340), e("trooper", 2000, 1200, "guard", 450)] },
     { zone: { x: 1550, y: 1200, r: 220 }, from: CAST.soyka, text: TEXT["desert-1"]["waves[2].text"], enemies: [
-      e("scout", 1250, 500, "hunt"), e("scout", 1320, 560, "hunt")
+      e("scout", 1250, 500, "hunt"), more("scout", 1320, 560, "hunt")
     ] },
     // Поезд (UPDATE.md, P1): ворота каньона взяты — гудок, с севера идёт состав и ~7 с закрывает переезд
     { cleared: "gate", delay: 1.5, from: CAST.soyka, text: TEXT["desert-1"]["waves[3].text"], enemies: [],
       fx: [{ train: { x: 2240, speed: 200, cars: 7, crossing: { y1: 800, y2: 1600 } } }, { look: { x: 2240, y: 820, r: 240, time: 4.5 } }] },
     // Станция
     { at: 0, enemies: [
-      e("trooper", 2450, 1120, "guard", 450), e("trooper", 2700, 1260, "guard", 450), e("scout", 2600, 1080, "guard", 450),
+      e("trooper", 2450, 1120, "guard", 450), more("trooper", 2700, 1260, "guard", 450), e("scout", 2600, 1080, "guard", 450),
       e("shotgun", 2560, 1250, "guard", 300), e("howitzer", 2640, 820)
     ] },
     { zone: { x: 2200, y: 1200, r: 200 }, checkpoint: p(2000, 1200), from: CAST.gaika,
@@ -1253,7 +1259,7 @@ const dustyRoad = {
     // Подмога по северной песчаной дороге (P3): камера на 2 с показывает пыль над дорогой
     { zone: { x: 2600, y: 1180, r: 220 }, delay: 5, from: CAST.soyka, text: TEXT["desert-1"]["waves[6].text"],
       fx: [{ look: { x: 2620, y: 380, r: 220, time: 2 } }], enemies: [
-      e("trooper", 2560, 120, "hunt"), e("trooper", 2640, 180, "hunt"), e("scout", 2600, 240, "hunt"), e("torcher", 2520, 200, "hunt")
+      e("trooper", 2560, 120, "hunt"), e("trooper", 2640, 180, "hunt"), more("scout", 2600, 240, "hunt"), e("torcher", 2520, 200, "hunt")
     ] },
     // Буря-помощник (UPDATE.md, P2): на подъезде к блокпосту — песчаная буря на 22 с: враги и турели видят только
     // ближних, блокпост проще обойти. Через 2 с после «Песчаная буря!» — подсказка Сойки
@@ -1263,13 +1269,13 @@ const dustyRoad = {
     { at: 0, enemies: [
       e("turret", 3620, 990), e("turret", 3620, 1440),
       e("heavy", 3750, 1200, "guard", 500), e("trooper", 3700, 1080, "guard", 500),
-      e("trooper", 3700, 1330, "guard", 500), e("sniper", 3950, 1200, "guard", 560), e("howitzer", 4060, 1060)
+      more("trooper", 3700, 1330, "guard", 500), e("sniper", 3950, 1200, "guard", 560), e("howitzer", 4060, 1060)
     ] },
     { zone: { x: 3200, y: 1220, r: 220 }, checkpoint: p(2800, 1200), from: CAST.bor, text: TEXT["desert-1"]["waves[10].text"], enemies: [] },
     // Последние — по тракту с востока, мимо склада горючего (P3)
     { afterClear: true, delay: 2, from: CAST.soyka, text: TEXT["desert-1"]["waves[11].text"],
       fx: [{ look: { x: 4040, y: 1200, r: 220, time: 2 } }], enemies: [
-      e("heavy", 4100, 1150, "hunt"), e("trooper", 4100, 1270, "hunt"), e("torcher", 4050, 1100, "hunt"), e("ricochet", 4050, 1300, "hunt")
+      e("heavy", 4100, 1150, "hunt"), more("trooper", 4100, 1270, "hunt"), e("torcher", 4050, 1100, "hunt"), more("ricochet", 4050, 1300, "hunt")
     ] }
   ]
 };
@@ -1404,17 +1410,17 @@ const oasis = {
     { at: 6, text: TEXT["desert-3"]["waves[0].text"], enemies: [e("scout", 1660, 80, "siege"), e("scout", 1740, 80, "siege"), e("trooper", 1700, 170, "siege")] },
     { at: 22, text: TEXT["desert-3"]["waves[1].text"], enemies: [e("trooper", 80, 1660, "siege"), e("trooper", 80, 1740, "siege"), e("scout", 170, 1700, "hunt")] },
     { at: 40, from: CAST.soyka, text: TEXT["desert-3"]["waves[2].text"], enemies: [
-      e("heavy", 3320, 1500, "siege"), e("torcher", 3240, 1450, "siege"), e("scout", 3240, 1550, "siege")
+      e("heavy", 3320, 1500, "siege"), e("torcher", 3240, 1450, "siege"), more("scout", 3240, 1550, "siege")
     ] },
-    { at: 60, text: TEXT["desert-3"]["waves[3].text"], enemies: [e("trooper", 1480, 2720, "siege"), e("trooper", 1560, 2700, "siege"), e("sniper", 1500, 2620, "hunt")] },
+    { at: 60, text: TEXT["desert-3"]["waves[3].text"], enemies: [e("trooper", 1480, 2720, "siege"), more("trooper", 1560, 2700, "siege"), e("sniper", 1500, 2620, "hunt")] },
     { at: 78, from: CAST.bor, text: TEXT["desert-3"]["waves[4].text"], enemies: [
-      e("howitzer", 1700, 300), e("trooper", 1650, 150, "siege"), e("shotgun", 1750, 150, "siege")
+      e("howitzer", 1700, 300), e("trooper", 1650, 150, "siege"), more("shotgun", 1750, 150, "siege")
     ] },
     { at: 100, text: TEXT["desert-3"]["waves[5].text"], enemies: [
-      e("torcher", 80, 1700, "siege"), e("scout", 160, 1660, "siege"), e("heavy", 3320, 1500, "siege"), e("trooper", 3240, 1550, "siege")
+      e("torcher", 80, 1700, "siege"), e("scout", 160, 1660, "siege"), e("heavy", 3320, 1500, "siege"), more("trooper", 3240, 1550, "siege")
     ] },
     { at: 122, text: TEXT["desert-3"]["waves[6].text"], enemies: [
-      e("tesla", 1500, 2700, "siege"), e("trooper", 1560, 2650, "siege"), e("ricochet", 80, 1700, "siege"), e("trooper", 160, 1740, "siege")
+      e("tesla", 1500, 2700, "siege"), more("trooper", 1560, 2650, "siege"), e("ricochet", 80, 1700, "siege"), e("trooper", 160, 1740, "siege")
     ] },
     { at: 145, from: CAST.gaika, text: TEXT["desert-3"]["waves[7].text"], enemies: [
       e("heavy", 1700, 90, "siege"), e("torcher", 1640, 160, "siege"), e("trooper", 80, 1700, "siege"), e("scout", 3320, 1500, "siege"),
@@ -1442,7 +1448,7 @@ const deepMine = {
   ],
   storyAfter: TEXT["desert-4"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 480 },
+  star3: { type: "time", value: 360 }, fullFight: { star3: { type: "time", value: 480 } },
   map: desertMap({
     id: "desert-4", label: TEXT["desert-4"]["map.label"], width: 3800, height: 3000, seed: 151, density: 0.12,
     clear: [
@@ -1494,14 +1500,14 @@ const deepMine = {
     { at: 12, from: CAST.strizh, text: TEXT["desert-4"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("trooper", 600, 1700, "guard", 420), e("scout", 350, 1560, "guard", 420), e("shotgun", 550, 1780, "guard", 300)] },
-    { at: 0, enemies: [e("howitzer", 1350, 1600), e("trooper", 1600, 1650, "guard", 400), e("heavy", 1700, 1400, "guard", 400)] },
-    { at: 0, enemies: [e("trooper", 1850, 520, "guard", 420), e("sniper", 2050, 300, "guard", 560), e("tesla", 1950, 650, "guard", 420), e("howitzer", 1300, 500)] },
+    { at: 0, enemies: [e("trooper", 600, 1700, "guard", 420), e("scout", 350, 1560, "guard", 420), more("shotgun", 550, 1780, "guard", 300)] },
+    { at: 0, enemies: [e("howitzer", 1350, 1600), more("trooper", 1600, 1650, "guard", 400), e("heavy", 1700, 1400, "guard", 400)] },
+    { at: 0, enemies: [e("trooper", 1850, 520, "guard", 420), e("sniper", 2050, 300, "guard", 560), e("tesla", 1950, 650, "guard", 420), more("howitzer", 1300, 500)] },
     { at: 0, enemies: [
       e("heavy", 3250, 1000, "guard", 420), e("trooper", 3400, 850, "guard", 420), e("rocketTurret", 3100, 760),
-      e("ricochet", 3300, 1150, "guard", 400), e("howitzer", 3600, 1100)
+      more("ricochet", 3300, 1150, "guard", 400), e("howitzer", 3600, 1100)
     ] },
-    { at: 0, enemies: [e("trooper", 2350, 2450, "guard", 420), e("torcher", 2550, 2600, "guard", 400), e("turret", 2600, 2350), e("mortar", 2400, 2700, "guard", 380)] },
+    { at: 0, enemies: [e("trooper", 2350, 2450, "guard", 420), more("torcher", 2550, 2600, "guard", 400), e("turret", 2600, 2350), e("mortar", 2400, 2700, "guard", 380)] },
     { zone: { x: 1550, y: 1900, r: 220 }, checkpoint: p(1550, 2000), from: CAST.bor, text: TEXT["desert-4"]["waves[5].text"], enemies: [] },
     // G2: вагонетка на рельсах у первой буровой
     { at: 0, enemies: [], fx: [{ cart: "west" }] },
@@ -1509,8 +1515,8 @@ const deepMine = {
     { on: "cartCrash", from: CAST.strizh, text: TEXT["desert-4"]["cart.crash"], enemies: [] },
     // G1: после третьей буровой шахту заваливает — подмоги больше нет
     { on: "destroyed:3", from: CAST.gaika, text: TEXT["desert-4"]["mine.text"], enemies: [], fx: [{ mineCollapse: true }, { stopWaves: "mine" }] },
-    { at: 40, every: 45, tag: "mine", from: CAST.gaika, text: TEXT["desert-4"]["waves[6].text"], enemies: [
-      e("trooper", 3600, 300, "hunt"), e("scout", 3650, 380, "hunt"), e("torcher", 3550, 380, "hunt")
+    { at: 40, every: 60, inFull: { every: 45 }, tag: "mine", from: CAST.gaika, text: TEXT["desert-4"]["waves[6].text"], enemies: [
+      e("trooper", 3600, 300, "hunt"), e("scout", 3650, 380, "hunt"), more("torcher", 3550, 380, "hunt")
     ] }
   ]
 };
@@ -1575,16 +1581,16 @@ const windCanyon = {
     { at: 0, enemies: [e("trooper", 1150, 1500, "guard", 420), e("scout", 1300, 1350, "guard", 420)] },
     { on: "route:2", text: TEXT["desert-5"]["waves[1].text"], enemies: [e("shotgun", 1450, 1300, "siege"), e("scout", 1500, 1200, "siege")] },
     { on: "route:3", from: CAST.soyka, text: TEXT["desert-5"]["waves[2].text"], enemies: [
-      e("trooper", 1850, 250, "siege"), e("torcher", 1800, 350, "siege"), e("howitzer", 1850, 520)
+      more("trooper", 1850, 250, "siege"), e("torcher", 1800, 350, "siege"), e("howitzer", 1850, 520)
     ] },
     { on: "route:4", from: CAST.soyka, text: TEXT["desert-5"]["waves[3].text"], enemies: [e("heavy", 2000, 2250, "siege"), e("trooper", 2050, 2150, "siege")] },
-    { on: "route:5", text: TEXT["desert-5"]["waves[4].text"], enemies: [e("rocketTurret", 2800, 1100), e("trooper", 2900, 1000, "siege"), e("ricochet", 3000, 1100, "siege")] },
-    { on: "route:6", from: CAST.gaika, text: TEXT["desert-5"]["waves[5].text"], enemies: [e("scout", 2100, 1400, "hunt"), e("scout", 1850, 1300, "hunt"), e("torcher", 1900, 1400, "hunt")] },
+    { on: "route:5", text: TEXT["desert-5"]["waves[4].text"], enemies: [e("rocketTurret", 2800, 1100), e("trooper", 2900, 1000, "siege"), more("ricochet", 3000, 1100, "siege")] },
+    { on: "route:6", from: CAST.gaika, text: TEXT["desert-5"]["waves[5].text"], enemies: [more("scout", 2100, 1400, "hunt"), e("scout", 1850, 1300, "hunt"), e("torcher", 1900, 1400, "hunt")] },
     { on: "route:7", from: CAST.bor, text: TEXT["desert-5"]["waves[6].text"], enemies: [
-      e("heavy", 3600, 750, "siege"), e("tesla", 3550, 650, "siege"), e("howitzer", 4100, 1000), e("trooper", 3700, 800, "siege")
+      e("heavy", 3600, 750, "siege"), e("tesla", 3550, 650, "siege"), e("howitzer", 4100, 1000), more("trooper", 3700, 800, "siege")
     ] },
     { on: "route:8", from: CAST.gaika, text: TEXT["desert-5"]["waves[7].text"], enemies: [
-      e("trooper", 4250, 450, "siege"), e("shotgun", 4300, 700, "siege"), e("torcher", 3900, 650, "hunt"), e("scout", 4150, 900, "hunt")
+      e("trooper", 4250, 450, "siege"), more("shotgun", 4300, 700, "siege"), e("torcher", 3900, 650, "hunt"), e("scout", 4150, 900, "hunt")
     ] },
     // W2: южная засада выехала — ветер валит арку над ущельем прямо на неё; глыбы перекрывают ущелье (их можно расстрелять)
     { on: "route:4", delay: 2.5, enemies: [], fx: [{ arch: "south" }] },
@@ -1638,7 +1644,7 @@ const anvil = {
   storyAfter: TEXT["desert-6"].storyAfter,
   lives: 3,
   boss: true,
-  star3: { type: "time", value: 420 },
+  star3: { type: "time", value: 360 }, fullFight: { star3: { type: "time", value: 420 } },
   map: desertMap({
     id: "desert-6", label: TEXT["desert-6"]["map.label"], width: 3400, height: 2800, seed: 179, density: 0.1,
     clear: [
@@ -1679,7 +1685,7 @@ const anvil = {
     { at: 0, enemies: [{ type: "fort", x: 1700, y: 520, asleep: "fortWake" }], fx: [{ look: { x: 1700, y: 780, r: 420, time: 4, solo: true, lock: true } }] },
     { at: 4.6, from: CAST.soyka, text: TEXT["desert-6"]["tunnel.hint"], enemies: [], fx: [{ look: { x: 1500, y: 2450, r: 220, time: 2.4 } }] },
     { at: 0, enemies: [
-      e("howitzer", 1450, 2050), e("howitzer", 1950, 2050), e("trooper", 1650, 2100, "guard", 420),
+      e("howitzer", 1450, 2050), e("howitzer", 1950, 2050), more("trooper", 1650, 2100, "guard", 420),
       e("scout", 1750, 2000, "guard", 420), e("shotgun", 1700, 1900, "guard", 300)
     ] },
     { zone: { x: 1700, y: 2000, r: 220 }, checkpoint: p(1700, 2100), from: CAST.soyka, text: TEXT["desert-6"]["waves[1].text"], enemies: [] },
@@ -1695,7 +1701,7 @@ const anvil = {
     // Пещера под фортом (N2): Бор понимает, где отряд; на табличке — сколько опор стоит
     { zone: { x: 1700, y: 600, r: 330, under: true }, from: CAST.bor, text: TEXT["desert-6"]["tunnel.cave"], emit: "anvilCave", enemies: [] },
     { at: 0, under: true, enemies: below([
-      e("heavy", 1700, 600, "guard", 380), e("trooper", 1460, 600, "guard", 380), e("trooper", 1940, 600, "guard", 380),
+      e("heavy", 1700, 600, "guard", 380), e("trooper", 1460, 600, "guard", 380), more("trooper", 1940, 600, "guard", 380),
       e("shotgun", 1700, 820, "guard", 380)
     ]) }
   ]
@@ -2984,23 +2990,23 @@ const pass = {
     { at: 16, from: CAST.gaika, text: TEXT["winter-1"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("scout", 1250, 1550, "guard", 480), e("trooper", 1350, 1680, "guard", 480), e("scout", 1200, 1700, "guard", 480)] },
+    { at: 0, enemies: [e("scout", 1250, 1550, "guard", 480), e("trooper", 1350, 1680, "guard", 480), more("scout", 1200, 1700, "guard", 480)] },
     { zone: { x: 1100, y: 1700, r: 240 }, from: CAST.buryi, text: TEXT["winter-1"]["waves[1].text"], enemies: [
       e("drone", 1300, 900), e("drone", 1400, 950)
     ] },
     { at: 0, enemies: [
-      e("trooper", 2450, 1100, "guard", 450), e("trooper", 2650, 1260, "guard", 450), e("sniperIce", 2900, 1100, "guard", 640),
+      e("trooper", 2450, 1100, "guard", 450), more("trooper", 2650, 1260, "guard", 450), e("sniperIce", 2900, 1100, "guard", 640),
       e("shotgun", 2550, 1180, "guard", 300), e("tesla", 2750, 1150, "guard", 450)
     ] },
     { zone: { x: 2100, y: 1230, r: 230 }, checkpoint: p(1700, 1380), from: CAST.bor, text: TEXT["winter-1"]["waves[3].text"], enemies: [] },
-    { zone: { x: 2500, y: 1160, r: 220 }, delay: 6, text: TEXT["winter-1"]["waves[4].text"], enemies: [e("drone", 2400, 300), e("drone", 2550, 250), e("drone", 2700, 300)] },
+    { zone: { x: 2500, y: 1160, r: 220 }, delay: 6, text: TEXT["winter-1"]["waves[4].text"], enemies: [e("drone", 2400, 300), e("drone", 2550, 250), more("drone", 2700, 300)] },
     { at: 0, enemies: [
       e("turret", 3460, 870), e("turret", 3460, 1330), e("heavy", 3700, 1080, "guard", 480), e("trooper", 3650, 980, "guard", 480),
-      e("trooper", 3650, 1200, "guard", 480), e("mortar", 4000, 1000, "guard", 420)
+      more("trooper", 3650, 1200, "guard", 480), e("mortar", 4000, 1000, "guard", 420)
     ] },
     { zone: { x: 3150, y: 1130, r: 240 }, checkpoint: p(2700, 1180), from: CAST.bor, text: TEXT["winter-1"]["waves[6].text"], enemies: [] },
     { afterClear: true, delay: 2, from: CAST.buryi, text: TEXT["winter-1"]["waves[7].text"], enemies: [
-      e("heavy", 4250, 950, "hunt"), e("scout", 4250, 1150, "hunt"), e("drone", 4300, 600), e("drone", 4300, 1500)
+      e("heavy", 4250, 950, "hunt"), e("scout", 4250, 1150, "hunt"), e("drone", 4300, 600), more("drone", 4300, 1500)
     ] },
     // Волны ниже могут и не случиться (лавину не спустили, метеостанцию не взяли) — поэтому они после afterClear:
     // afterClear ждёт, когда начнутся все волны перед ним.
@@ -3065,21 +3071,21 @@ const iceLake = {
   ],
   waves: [
     { at: 0, enemies: [e("trooper", 1250, 1250, "guard", 420), e("scout", 1350, 1550, "guard", 420)] },
-    { on: "route:2", text: TEXT["winter-2"]["waves[1].text"], enemies: [e("sniperIce", 1750, 900, "guard", 700), e("shotgun", 1850, 1150, "siege"), e("scout", 1700, 1650, "siege")] },
+    { on: "route:2", text: TEXT["winter-2"]["waves[1].text"], enemies: [e("sniperIce", 1750, 900, "guard", 700), e("shotgun", 1850, 1150, "siege"), more("scout", 1700, 1650, "siege")] },
     // Трещина (UPDATE.md, I1): поперёк пути тягача с хрустом расходится лёд — Бурый объезжает южнее
     { on: "route:3", from: CAST.buryi, text: TEXT["winter-2"]["crack.text"], enemies: [], fx: [{ crack: { from: p(2045, 1230), to: p(2075, 1450) } }] },
-    { on: "route:3", from: CAST.strizh, text: TEXT["winter-2"]["waves[2].text"], enemies: [e("drone", 2300, 300), e("drone", 2450, 350), e("drone", 2300, 2500)] },
+    { on: "route:3", from: CAST.strizh, text: TEXT["winter-2"]["waves[2].text"], enemies: [e("drone", 2300, 300), e("drone", 2450, 350), more("drone", 2300, 2500)] },
     // Полынья (I2): громила из засады через 3 с, как выедет на лёд, проваливается и тонет без боя
     { on: "route:4", text: TEXT["winter-2"]["waves[3].text"], enemies: [e("torcher", 2400, 2300, "siege"), e("trooper", 2600, 2250, "siege"), e("heavy", 2500, 2150, "siege")],
       fx: [{ sink: { type: "heavy", after: 3, from: CAST.buryi, text: TEXT["winter-2"]["sink.text"] } }] },
     { on: "route:5", tag: "island", from: CAST.buryi, text: TEXT["winter-2"]["waves[4].text"], enemies: [
-      e("rocketTurret", 2950, 870), e("trooper", 3000, 1100, "siege"), e("ricochet", 3200, 1000, "siege")
+      e("rocketTurret", 2950, 870), e("trooper", 3000, 1100, "siege"), more("ricochet", 3200, 1000, "siege")
     ] },
     // Северное сияние (I3): остров зачищен — сумерки и сияние 12 с, 10 с новые волны ждут (передышка)
     { cleared: "island", delay: 1, from: CAST.ezh, text: TEXT["winter-2"]["aurora.text"], enemies: [], fx: [{ aurora: { time: 12, calm: 10 } }] },
-    { on: "route:6", text: TEXT["winter-2"]["waves[5].text"], enemies: [e("drone", 3300, 300), e("drone", 3500, 350), e("drone", 3400, 2500), e("drone", 3550, 2450)] },
+    { on: "route:6", text: TEXT["winter-2"]["waves[5].text"], enemies: [e("drone", 3300, 300), more("drone", 3500, 350), e("drone", 3400, 2500), e("drone", 3550, 2450)] },
     { on: "route:7", from: CAST.bor, text: TEXT["winter-2"]["waves[6].text"], enemies: [
-      e("heavy", 4000, 1200, "siege"), e("tesla", 4100, 1350, "siege"), e("mortar", 4200, 1050, "guard", 400), e("scout", 3950, 2000, "hunt")
+      e("heavy", 4000, 1200, "siege"), e("tesla", 4100, 1350, "siege"), e("mortar", 4200, 1050, "guard", 400), more("scout", 3950, 2000, "hunt")
     ] }
   ]
 };
@@ -3129,28 +3135,28 @@ const lodge = {
     { x: 1550, y: 1620, hull: "heavy", weapon: "mortar", module: "shield", name: CAST.buryi },
     { x: 1850, y: 1450, hull: "medium", weapon: "scatter", module: "repair", name: CAST.ezh }
   ],
-  objective: { type: "survive", duration: 240, victory: TEXT["winter-3"]["objective.victory"] },
+  objective: { type: "survive", duration: 160, inFull: { duration: 240 }, victory: TEXT["winter-3"]["objective.victory"] },
   messages: [
     { at: 0.6, text: TEXT["winter-3"]["messages[0].text"] },
     { at: 4, from: CAST.bor, text: TEXT["winter-3"]["messages[1].text"] },
     { at: 30, from: CAST.ezh, text: TEXT["winter-3"]["messages[2].text"] },
-    { at: 200, from: CAST.buryi, text: TEXT["winter-3"]["messages[3].text"] }
+    { at: 130, inFull: { at: 200 }, from: CAST.buryi, text: TEXT["winter-3"]["messages[3].text"] }
   ],
   waves: [
     // Изба оживает (N1): печь затоплена — свет в окнах, дым из трубы
     { at: 9, from: CAST.buryi, text: TEXT["winter-3"]["lodge.text"], fx: [{ lodge: true }], enemies: [] },
     // Сигнальная ракета Бора (N2): мортирщики вышли на опушку — поле видно 7 с
-    { at: 162, from: CAST.bor, text: TEXT["winter-3"]["flare.text"], fx: [{ flare: { x: 1700, y: 1500, time: 7, from: { x: 1655, y: 1420 } } }], enemies: [] },
+    { at: 107, inFull: { at: 162 }, from: CAST.bor, text: TEXT["winter-3"]["flare.text"], fx: [{ flare: { x: 1700, y: 1500, time: 7, from: { x: 1655, y: 1420 } } }], enemies: [] },
     // Ракета с вышки (N3): доп. задание «Удержать охотничью вышку» (emit towerFlare)
     { on: "towerFlare", delay: 1, from: CAST.ezh, text: TEXT["winter-3"]["towerFlare.text"], fx: [{ flare: { x: 1500, y: 1750, time: 7, from: { x: 980, y: 2180 } } }], enemies: [] },
     // Баланс (18.12, после прохождения): на 1:30–2:30 было 26 врагов за минуту — волны реже, всего 63 вместо 77
-    { at: 6, every: 40, limit: 6, enemies: [e("scout", 1700, 150, "hunt"), e("trooper", 1640, 250, "hunt")] },
-    { at: 16, every: 40, limit: 6, enemies: [e("trooper", 3250, 1450, "hunt"), e("shotgun", 3200, 1550, "hunt")] },
-    { at: 26, every: 40, limit: 5, enemies: [e("scout", 1700, 2850, "hunt"), e("torcher", 1760, 2750, "hunt")] },
-    { at: 36, every: 40, limit: 5, enemies: [e("trooper", 150, 1550, "hunt"), e("ricochet", 250, 1450, "hunt")] },
-    { at: 50, every: 70, limit: 3, text: TEXT["winter-3"]["waves[4].text"], enemies: [e("drone", 300, 300), e("drone", 3100, 300), e("drone", 3100, 2700)] },
-    { at: 90, every: 65, limit: 3, from: CAST.bor, text: TEXT["winter-3"]["waves[5].text"], enemies: [e("heavy", 1700, 100, "hunt"), e("heavy", 1700, 2900, "hunt")] },
-    { at: 160, every: 40, limit: 2, text: TEXT["winter-3"]["waves[6].text"], enemies: [e("mortar", 900, 900, "guard", 600), e("mortar", 2500, 2100, "guard", 600)] }
+    { at: 6, every: 40, limit: 4, inFull: { limit: 6 }, enemies: [e("scout", 1700, 150, "hunt"), e("trooper", 1640, 250, "hunt")] },
+    { at: 16, every: 40, limit: 4, inFull: { limit: 6 }, enemies: [e("trooper", 3250, 1450, "hunt"), e("shotgun", 3200, 1550, "hunt")] },
+    { at: 26, every: 40, limit: 3, inFull: { limit: 5 }, enemies: [e("scout", 1700, 2850, "hunt"), e("torcher", 1760, 2750, "hunt")] },
+    { at: 36, every: 40, limit: 3, inFull: { limit: 5 }, enemies: [e("trooper", 150, 1550, "hunt"), e("ricochet", 250, 1450, "hunt")] },
+    { at: 50, every: 70, limit: 2, inFull: { limit: 3 }, text: TEXT["winter-3"]["waves[4].text"], enemies: [e("drone", 300, 300), e("drone", 3100, 300), e("drone", 3100, 2700)] },
+    { at: 85, every: 65, limit: 1, inFull: { at: 90, limit: 3 }, from: CAST.bor, text: TEXT["winter-3"]["waves[5].text"], enemies: [e("heavy", 1700, 100, "hunt"), e("heavy", 1700, 2900, "hunt")] },
+    { at: 105, every: 40, limit: 1, inFull: { at: 160, limit: 2 }, text: TEXT["winter-3"]["waves[6].text"], enemies: [e("mortar", 900, 900, "guard", 600), e("mortar", 2500, 2100, "guard", 600)] }
   ]
 };
 
@@ -3168,7 +3174,7 @@ const northman = {
   ],
   storyAfter: TEXT["winter-4"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 360 },
+  star3: { type: "time", value: 300 }, fullFight: { star3: { type: "time", value: 360 } },
   map: winterMap({
     id: "winter-4", label: TEXT["winter-4"]["map.label"], width: 4200, height: 3000, seed: 241,
     clear: [
@@ -3214,11 +3220,11 @@ const northman = {
     { at: 15, from: CAST.gaika, text: TEXT["winter-4"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("trooper", 1000, 2300, "guard", 400), e("scout", 1200, 2500, "guard", 400), e("shotgun", 1150, 2350, "guard", 300)] },
+    { at: 0, enemies: [more("trooper", 1000, 2300, "guard", 400), e("scout", 1200, 2500, "guard", 400), e("shotgun", 1150, 2350, "guard", 300)] },
     { at: 0, enemies: [e("trooper", 2150, 1600, "guard", 450), e("sniperIce", 2500, 1500, "guard", 650)] },
     { zone: { x: 1700, y: 2000, r: 320 }, from: CAST.bor, text: TEXT["winter-4"]["waves[2].text"], enemies: [e("drone", 2300, 1100), e("drone", 2400, 1200)] },
     { on: "hideout:1", text: TEXT["winter-4"]["waves[3].text"], enemies: [
-      e("turret", 3200, 500), e("tesla", 3000, 750, "guard", 450), e("heavy", 2850, 650, "guard", 450), e("drone", 3300, 900), e("drone", 3400, 800)
+      e("turret", 3200, 500), e("tesla", 3000, 750, "guard", 450), e("heavy", 2850, 650, "guard", 450), e("drone", 3300, 900), more("drone", 3400, 800)
     ] },
     { on: "hideout:1", delay: 3, from: CAST.gaika, text: TEXT["winter-4"]["waves[4].text"], enemies: [
       e("trooper", 3700, 2400, "guard", 400), e("mortar", 3800, 2700, "guard", 450)
@@ -3237,7 +3243,7 @@ const poleAntennas = {
   ],
   storyAfter: TEXT["winter-5"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 480 },
+  star3: { type: "time", value: 360 }, fullFight: { star3: { type: "time", value: 480 } },
   storm: { first: 40, every: 60, duration: 22 },
   map: winterMap({
     id: "winter-5", label: TEXT["winter-5"]["map.label"], width: 4000, height: 3000, seed: 251, density: 0.36,
@@ -3292,17 +3298,17 @@ const poleAntennas = {
     { at: 30, from: CAST.buryi, text: TEXT["winter-5"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("trooper", 1300, 2050, "guard", 420), e("scout", 1450, 2150, "guard", 420)] },
+    { at: 0, enemies: [e("trooper", 1300, 2050, "guard", 420), more("scout", 1450, 2150, "guard", 420)] },
     { at: 0, enemies: [
-      e("turret", 1820, 1300), e("turret", 2180, 1900), e("heavy", 2000, 1750, "guard", 450), e("tesla", 2100, 1400, "guard", 450)
+      e("turret", 1820, 1300), e("turret", 2180, 1900), more("heavy", 2000, 1750, "guard", 450), e("tesla", 2100, 1400, "guard", 450)
     ] },
-    { at: 0, enemies: [e("trooper", 900, 1050, "guard", 450), e("sniperIce", 750, 650, "guard", 650), e("drone", 1000, 500)] },
-    { at: 0, enemies: [e("rocketTurret", 2150, 700), e("shotgun", 1900, 750, "guard", 320), e("ricochet", 2100, 450, "guard", 400)] },
-    { at: 0, enemies: [e("howitzer", 3450, 1000), e("heavy", 3200, 1250, "guard", 450), e("trooper", 3400, 1250, "guard", 450)] },
+    { at: 0, enemies: [e("trooper", 900, 1050, "guard", 450), e("sniperIce", 750, 650, "guard", 650), more("drone", 1000, 500)] },
+    { at: 0, enemies: [e("rocketTurret", 2150, 700), e("shotgun", 1900, 750, "guard", 320), more("ricochet", 2100, 450, "guard", 400)] },
+    { at: 0, enemies: [e("howitzer", 3450, 1000), e("heavy", 3200, 1250, "guard", 450), more("trooper", 3400, 1250, "guard", 450)] },
     { zone: { x: 1700, y: 1900, r: 260 }, checkpoint: p(1300, 2100), from: CAST.bor, text: TEXT["winter-5"]["waves[5].text"], enemies: [
-      e("drone", 2000, 300), e("drone", 2200, 350), e("drone", 3000, 600)
+      e("drone", 2000, 300), e("drone", 2200, 350), more("drone", 3000, 600)
     ] },
-    { at: 120, every: 45, limit: 5, tag: "drones", text: TEXT["winter-5"]["waves[6].text"], enemies: [e("drone", 2000, 200), e("drone", 2300, 250)] },
+    { at: 120, every: 60, limit: 3, inFull: { every: 45, limit: 5 }, tag: "drones", text: TEXT["winter-5"]["waves[6].text"], enemies: [e("drone", 2000, 200), e("drone", 2300, 250)] },
     // Вторая антенна (A3): дроны теряют связь на 10 с, новых станция больше не высылает
     { on: "destroyed:2", delay: 1, from: CAST.gaika, text: TEXT["winter-5"]["dronesLost.text"], fx: [{ dronesLost: 10 }, { stopWaves: "drones" }], enemies: [] }
   ]
@@ -3320,7 +3326,7 @@ const blizzard = {
   storyAfter: TEXT["winter-6"].storyAfter,
   lives: 3,
   boss: true,
-  star3: { type: "time", value: 420 },
+  star3: { type: "time", value: 360 }, fullFight: { star3: { type: "time", value: 420 } },
   map: winterMap({
     id: "winter-6", label: TEXT["winter-6"]["map.label"], width: 3400, height: 2800, seed: 263, density: 0.3,
     clear: [{ x: 1700, y: 1300, r: 900 }, { x: 1700, y: 2600, r: 240 }],
@@ -3431,18 +3437,18 @@ const checkpoint = {
   ],
   waves: [
     { at: 0, enemies: [
-      e("turret", 1230, 1080), e("turret", 1230, 1520), e("trooper", 1000, 1220, "guard", 420), e("scout", 1050, 1400, "guard", 420)
+      e("turret", 1230, 1080), e("turret", 1230, 1520), e("trooper", 1000, 1220, "guard", 420), more("scout", 1050, 1400, "guard", 420)
     ] },
     { at: 0, enemies: [
-      e("trooper", 1850, 1300, "guard", 420), e("shotgun", 2050, 1280, "guard", 320), e("trooper", 2300, 1320, "guard", 420),
+      e("trooper", 1850, 1300, "guard", 420), e("shotgun", 2050, 1280, "guard", 320), more("trooper", 2300, 1320, "guard", 420),
       e("mortar", 2400, 800, "guard", 420), e("scout", 2000, 1900, "guard", 420)
     ] },
     { zone: { x: 1450, y: 1300, r: 230 }, checkpoint: p(1100, 1300), from: CAST.gaika, text: TEXT["factory-1"]["waves[2].text"], enemies: [] },
     { zone: { x: 2000, y: 1300, r: 260 }, delay: 3, from: CAST.bor, text: TEXT["factory-1"]["waves[3].text"], enemies: [
-      e("trooper", 1750, 520), e("scout", 1850, 520), e("heavy", 1650, 500)
+      e("trooper", 1750, 520), more("scout", 1850, 520), e("heavy", 1650, 500)
     ] },
     { at: 0, enemies: [
-      e("heavy", 2950, 1300, "guard", 380), e("torcher", 2900, 820, "guard", 380), e("trooper", 2900, 1900, "guard", 420)
+      e("heavy", 2950, 1300, "guard", 380), more("torcher", 2900, 820, "guard", 380), e("trooper", 2900, 1900, "guard", 420)
     ] },
     // Шлаковый ковш (F2) опрокидывается, когда отряд подъезжает к каналу
     { zone: { x: 2550, y: 1300, r: 230 }, checkpoint: p(2400, 1300), from: CAST.gaika, text: TEXT["factory-1"]["waves[5].text"], fx: [{ ladle: 0 }], enemies: [] },
@@ -3451,11 +3457,11 @@ const checkpoint = {
     { on: "breaker", from: CAST.gaika, text: TEXT["factory-1"]["breaker.text"], enemies: [] },
     { at: 0, enemies: [
       e("turret", 3730, 1090), e("turret", 3730, 1510), e("heavy", 4000, 1300, "guard", 460), e("trooper", 3880, 1240, "guard", 460),
-      e("trooper", 3880, 1360, "guard", 460), e("mortar", 4250, 1100, "guard", 420), e("sniper", 4250, 1500, "guard", 640)
+      more("trooper", 3880, 1360, "guard", 460), e("mortar", 4250, 1100, "guard", 420), more("sniper", 4250, 1500, "guard", 640)
     ] },
     { zone: { x: 3600, y: 1300, r: 220 }, checkpoint: p(3560, 900), from: CAST.bor, text: TEXT["factory-1"]["waves[8].text"], enemies: [] },
     { afterClear: true, delay: 2, from: CAST.gaika, text: TEXT["factory-1"]["waves[9].text"], enemies: [
-      e("gunner", 4300, 1300, "hunt"), e("scout", 4300, 1000, "hunt"), e("scout", 4300, 1600, "hunt")
+      e("gunner", 4300, 1300, "hunt"), e("scout", 4300, 1000, "hunt"), more("scout", 4300, 1600, "hunt")
     ] }
   ]
 };
@@ -3562,7 +3568,7 @@ const sortingYard = {
   ],
   storyAfter: TEXT["factory-3"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 420 },
+  star3: { type: "time", value: 330 }, fullFight: { star3: { type: "time", value: 420 } },
   map: factoryMap({
     id: "factory-3", label: TEXT["factory-3"]["map.label"], width: 4600, height: 2600, seed: 317,
     roads: [
@@ -3614,23 +3620,23 @@ const sortingYard = {
     { at: 18, from: CAST.strizh, text: TEXT["factory-3"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("trooper", 1300, 1750, "guard", 380), e("scout", 1900, 1700, "guard", 380), e("trooper", 2300, 1800, "guard", 380)] },
-    { at: 0, enemies: [e("trooper", 1400, 950, "guard", 380), e("shotgun", 2000, 950, "guard", 320), e("mortar", 1800, 700, "guard", 420)] },
+    { at: 0, enemies: [e("trooper", 1300, 1750, "guard", 380), e("scout", 1900, 1700, "guard", 380), more("trooper", 2300, 1800, "guard", 380)] },
+    { at: 0, enemies: [more("trooper", 1400, 950, "guard", 380), e("shotgun", 2000, 950, "guard", 320), e("mortar", 1800, 700, "guard", 420)] },
     { at: 0, enemies: [
-      e("heavy", 3000, 1750, "guard", 400), e("torcher", 3100, 950, "guard", 380), e("sniper", 3200, 1300, "guard", 650),
+      e("heavy", 3000, 1750, "guard", 400), e("torcher", 3100, 950, "guard", 380), more("sniper", 3200, 1300, "guard", 650),
       e("repairer", 3100, 1650, "guard", 400)
     ] },
     { at: 0, enemies: [
       e("turret", 3860, 920), e("turret", 3860, 1660), e("gunner", 4100, 1300, "guard", 420), e("trooper", 4000, 1180, "guard", 420),
-      e("trooper", 4000, 1420, "guard", 420)
+      more("trooper", 4000, 1420, "guard", 420)
     ] },
     { zone: { x: 2550, y: 1750, r: 220 }, from: CAST.gaika, text: TEXT["factory-3"]["waves[4].text"], enemies: [] },
     { on: "flagTaken", from: CAST.bor, text: TEXT["factory-3"]["waves[5].text"], enemies: [
-      e("heavy", 4500, 300, "hunt"), e("scout", 4500, 400, "hunt"), e("scout", 4500, 2200, "hunt"), e("drone", 4400, 2400), e("drone", 4400, 200)
+      e("heavy", 4500, 300, "hunt"), e("scout", 4500, 400, "hunt"), more("scout", 4500, 2200, "hunt"), e("drone", 4400, 2400), more("drone", 4400, 200)
     ] },
-    { on: "flagTaken", delay: 12, text: TEXT["factory-3"]["waves[6].text"], enemies: [e("trooper", 2900, 300, "hunt"), e("shotgun", 2900, 2300, "hunt"), e("tesla", 2800, 300, "hunt")] },
+    { on: "flagTaken", delay: 12, text: TEXT["factory-3"]["waves[6].text"], enemies: [e("trooper", 2900, 300, "hunt"), more("shotgun", 2900, 2300, "hunt"), e("tesla", 2800, 300, "hunt")] },
     { on: "flagTaken", delay: 18, from: CAST.gaika, text: TEXT["factory-3"]["waves[7].text"], enemies: [e("rammer", 3300, 2300, "hunt"), e("repairer", 3400, 2300, "hunt")] },
-    { on: "flagTaken", delay: 25, from: CAST.strizh, text: TEXT["factory-3"]["waves[8].text"], enemies: [e("trooper", 1300, 150, "hunt"), e("heavy", 1000, 2500, "hunt")] }
+    { on: "flagTaken", delay: 25, from: CAST.strizh, text: TEXT["factory-3"]["waves[8].text"], enemies: [more("trooper", 1300, 150, "hunt"), e("heavy", 1000, 2500, "hunt")] }
   ]
 };
 
@@ -3699,19 +3705,19 @@ const slagChannels = {
     { at: 45, from: CAST.gaika, text: TEXT["factory-4"]["messages[3].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("trooper", 850, 760, "guard", 380), e("shotgun", 960, 860, "guard", 300), e("mortar", 800, 900, "guard", 400)] },
-    { at: 0, enemies: [e("trooper", 1950, 2200, "guard", 380), e("heavy", 2050, 2280, "guard", 380), e("scout", 1700, 1900, "guard", 420)] },
+    { at: 0, enemies: [e("trooper", 850, 760, "guard", 380), more("shotgun", 960, 860, "guard", 300), e("mortar", 800, 900, "guard", 400)] },
+    { at: 0, enemies: [e("trooper", 1950, 2200, "guard", 380), e("heavy", 2050, 2280, "guard", 380), more("scout", 1700, 1900, "guard", 420)] },
     { at: 0, enemies: [
-      e("turret", 3050, 1050), e("gunner", 3200, 820, "guard", 420), e("trooper", 3300, 1000, "guard", 420), e("sniper", 3400, 700, "guard", 600)
+      e("turret", 3050, 1050), e("gunner", 3200, 820, "guard", 420), more("trooper", 3300, 1000, "guard", 420), e("sniper", 3400, 700, "guard", 600)
     ] },
     { at: 0, enemies: [e("trooper", 2300, 950, "guard", 400), e("torcher", 2400, 2050, "guard", 380)] },
     { at: 50, every: 35, texts: TEXT["factory-4"]["waves[4].texts"], enemies: [e("trooper", 3800, 200, "points"), e("scout", 3800, 2800, "points"), e("trooper", 2400, 100, "points")] },
     { on: "point:A", from: CAST.kronverk, text: TEXT["factory-4"]["waves[5].text"], enemies: [
-      e("heavy", 2400, 150, "points"), e("torcher", 2300, 150, "points"), e("repairer", 2500, 150, "points")
+      e("heavy", 2400, 150, "points"), more("torcher", 2300, 150, "points"), e("repairer", 2500, 150, "points")
     ] },
     { at: 100, from: CAST.ezh, text: TEXT["factory-4"]["waves[6].text"], enemies: [e("rammer", 3800, 1500, "points"), e("rammer", 3800, 2800, "points")] },
-    { on: "point:B", from: CAST.ezh, text: TEXT["factory-4"]["waves[7].text"], enemies: [e("gunner", 3800, 2000, "points"), e("trooper", 3800, 2100, "points")] },
-    { on: "point:C", from: CAST.bor, text: TEXT["factory-4"]["waves[8].text"], enemies: [e("drone", 3900, 300), e("drone", 3900, 2700), e("heavy", 3800, 1500, "points")] }
+    { on: "point:B", from: CAST.ezh, text: TEXT["factory-4"]["waves[7].text"], enemies: [e("gunner", 3800, 2000, "points"), more("trooper", 3800, 2100, "points")] },
+    { on: "point:C", from: CAST.bor, text: TEXT["factory-4"]["waves[8].text"], enemies: [e("drone", 3900, 300), more("drone", 3900, 2700), e("heavy", 3800, 1500, "points")] }
   ]
 };
 
@@ -3791,23 +3797,23 @@ const pressHall = {
     { at: 16, from: CAST.gaika, text: TEXT["factory-5"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("trooper", 1100, 1100, "guard", 380), e("scout", 1200, 1350, "guard", 380), e("turret", 1400, 950)] },
-    { on: "route:1", text: TEXT["factory-5"]["waves[1].text"], enemies: [e("trooper", 1350, 300, "siege"), e("shotgun", 1350, 2100, "siege")] },
+    { at: 0, enemies: [e("trooper", 1100, 1100, "guard", 380), more("scout", 1200, 1350, "guard", 380), e("turret", 1400, 950)] },
+    { on: "route:1", text: TEXT["factory-5"]["waves[1].text"], enemies: [more("trooper", 1350, 300, "siege"), e("shotgun", 1350, 2100, "siege")] },
     { on: "route:2", enemies: [
-      e("heavy", 2200, 1100, "guard", 420), e("torcher", 2100, 1900, "guard", 380), e("trooper", 3200, 1000, "guard", 420),
+      e("heavy", 2200, 1100, "guard", 420), more("torcher", 2100, 1900, "guard", 380), e("trooper", 3200, 1000, "guard", 420),
       e("mortar", 3300, 1950, "guard", 420)
     ] },
     { on: "route:3", from: CAST.kronverk, text: TEXT["factory-5"]["waves[3].text"], enemies: [
-      e("trooper", 3700, 300, "siege"), e("scout", 3700, 2100, "siege")
+      e("trooper", 3700, 300, "siege"), more("scout", 3700, 2100, "siege")
     ] },
     { on: "route:5", from: CAST.gaika, text: TEXT["factory-5"]["waves[4].text"], enemies: [
       e("gunner", 3800, 1000, "siege"), e("repairer", 3900, 1200, "siege")
     ] },
-    { on: "route:7", text: TEXT["factory-5"]["waves[5].text"], enemies: [e("drone", 3000, 200), e("drone", 3300, 2200), e("drone", 2600, 200)] },
+    { on: "route:7", text: TEXT["factory-5"]["waves[5].text"], enemies: [e("drone", 3000, 200), e("drone", 3300, 2200), more("drone", 2600, 200)] },
     // P2: охрана ядра ждёт в ангарах и выезжает, когда поднимаются ворота
     { on: "route:8", from: CAST.bor, text: TEXT["factory-5"]["waves[6].text"], enemies: [
       e("turret", 4250, 1000), e("turret", 4250, 1400), e("heavy", 4290, 650, "siege"), e("rammer", 4290, 520, "siege"),
-      e("trooper", 4290, 1750, "siege")
+      more("trooper", 4290, 1750, "siege")
     ] },
     // P1: пульты взорваны — прессы на дороге встали
     { on: "pressesOff", from: CAST.kronverk, text: TEXT["factory-5"]["pressesOff.text"], enemies: [], fx: [{ pressesOff: "road" }] }
@@ -3832,7 +3838,7 @@ const gornHall = {
   boss: true,
   finale: true, // после победы — финальный экран кампании (ui.js, showFinale)
   noMinimap: true, // во всех сценах финала мини-карты нет (render.js)
-  star3: { type: "time", value: 1200 }, // все шесть сцен финала (сцены — ниже, gornHall.scenes)
+  star3: { type: "time", value: 1020 }, fullFight: { star3: { type: "time", value: 1200 } }, // все шесть сцен финала (сцены — ниже, gornHall.scenes)
   map: factoryMap({
     id: "factory-6", label: TEXT["factory-6"]["map.label"], width: 3600, height: 3000, seed: 353,
     roads: [
@@ -4021,20 +4027,20 @@ const christmasEve = {
     { at: 18, from: CAST.gaika, text: TEXT["xmas-1"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, tag: "outskirts", enemies: [e("scout", 900, 1150, "guard", 420), e("trooper", 950, 1300, "guard", 420), e("snowman", 1000, 1020)] },
-    { zone: { x: 1000, y: 1220, r: 240 }, from: CAST.tikhon, text: TEXT["xmas-1"]["waves[1].text"], enemies: [e("drone", 1100, 300), e("drone", 1300, 350)] },
+    { at: 0, tag: "outskirts", enemies: [more("scout", 900, 1150, "guard", 420), e("trooper", 950, 1300, "guard", 420), e("snowman", 1000, 1020)] },
+    { zone: { x: 1000, y: 1220, r: 240 }, from: CAST.tikhon, text: TEXT["xmas-1"]["waves[1].text"], enemies: [e("drone", 1100, 300), more("drone", 1300, 350)] },
     { at: 0, tag: "street", enemies: [
-      e("trooper", 1800, 1180, "guard", 420), e("shotgun", 2100, 1120, "guard", 300), e("snowman", 2200, 1450), e("torcher", 2400, 1250, "guard", 360),
+      e("trooper", 1800, 1180, "guard", 420), more("shotgun", 2100, 1120, "guard", 300), e("snowman", 2200, 1450), e("torcher", 2400, 1250, "guard", 360),
       e("tesla", 2550, 1180, "guard", 420)
     ] },
     { zone: { x: 1550, y: 1200, r: 240 }, checkpoint: p(1300, 1220), from: CAST.bor, text: TEXT["xmas-1"]["waves[3].text"], enemies: [] },
     { at: 0, enemies: [
       e("snowman", 3000, 1200), e("snowman", 3600, 1200), e("heavy", 3300, 950, "guard", 420), e("mortar", 3300, 520, "guard", 420),
-      e("trooper", 3500, 1320, "guard", 420), e("sniperIce", 3750, 1000, "guard", 620)
+      more("trooper", 3500, 1320, "guard", 420), e("sniperIce", 3750, 1000, "guard", 620)
     ] },
     { zone: { x: 2800, y: 1200, r: 240 }, checkpoint: p(2500, 1200), from: CAST.tikhon, text: TEXT["xmas-1"]["waves[5].text"], enemies: [] },
     { afterClear: true, delay: 2, from: CAST.bor, text: TEXT["xmas-1"]["waves[6].text"], enemies: [
-      e("heavy", 4100, 1100, "hunt"), e("scout", 4100, 1300, "hunt"), e("drone", 4100, 400), e("drone", 4100, 2000)
+      e("heavy", 4100, 1100, "hunt"), more("scout", 4100, 1300, "hunt"), e("drone", 4100, 400), more("drone", 4100, 2000)
     ] },
     // S1: отбитый участок — Тихон зажигает на нём фонари и окна (волной от точки). Стоят после afterClear: тот ждёт
     // начала всех волн перед собой, а эти начинаются, только когда участок зачищен
@@ -4126,7 +4132,7 @@ const stolenGifts = {
   ],
   storyAfter: TEXT["xmas-3"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 480 },
+  star3: { type: "time", value: 360 }, fullFight: { star3: { type: "time", value: 480 } },
   map: festiveMap({
     id: "xmas-3", label: TEXT["xmas-3"]["map.label"], width: 4000, height: 3000, seed: 317, density: 0.36,
     clear: [
@@ -4165,9 +4171,12 @@ const stolenGifts = {
   allies: [{ x: 2100, y: 2850, hull: "medium", weapon: "torch", module: "dash", name: CAST.tikhon }],
   objective: {
     type: "gather", label: TEXT["xmas-3"]["objective.label"], item: "giftSack", victory: TEXT["xmas-3"]["objective.victory"],
-    items: [p(600, 700), p(1350, 1250), p(3000, 700), p(3550, 1250), p(600, 2300), p(1350, 2250), p(3100, 1900), p(3500, 2600)],
+    // Мешки с full — только в полном бою
+    items: [
+      p(600, 700), { ...p(1350, 1250), full: true }, p(3000, 700), p(3550, 1250), p(600, 2300), p(1350, 2250), { ...p(3100, 1900), full: true }, p(3500, 2600)
+    ],
     // В этом мешке кот (L4): мешок иногда пищит и подпрыгивает, а когда его берут — кот выскакивает и удирает
-    catItem: 5
+    catItem: 4, inFull: { catItem: 5 }
   },
   messages: [
     { at: 0.6, text: TEXT["xmas-3"]["messages[0].text"] },
@@ -4177,16 +4186,16 @@ const stolenGifts = {
   waves: [
     { at: 0, enemies: [
       e("trooper", 700, 800, "guard", 400), e("snowman", 1450, 1150), e("trooper", 3100, 700, "guard", 400), e("shotgun", 3450, 1300, "guard", 320),
-      e("scout", 700, 2250, "guard", 400), e("snowman", 1250, 2150), e("tesla", 3050, 1950, "guard", 420), e("heavy", 3450, 2550, "guard", 420),
-      e("snowman", 2900, 1650), e("trooper", 1250, 1500, "guard", 420)
+      more("scout", 700, 2250, "guard", 400), e("snowman", 1250, 2150), e("tesla", 3050, 1950, "guard", 420), e("heavy", 3450, 2550, "guard", 420),
+      more("snowman", 2900, 1650), more("trooper", 1250, 1500, "guard", 420)
     ] },
     { on: "gift:2", from: CAST.gaika, text: TEXT["xmas-3"]["waves[1].text"], enemies: [e("scout", 2000, 150, "hunt"), e("torcher", 1950, 250, "hunt")] },
-    { on: "gift:4", text: TEXT["xmas-3"]["waves[2].text"], enemies: [e("drone", 300, 300), e("drone", 3700, 300), e("drone", 3700, 2700)] },
+    { on: "gift:4", text: TEXT["xmas-3"]["waves[2].text"], enemies: [e("drone", 300, 300), e("drone", 3700, 300), more("drone", 3700, 2700)] },
     { on: "gift:5", from: CAST.bor, text: TEXT["xmas-3"]["waves[3].text"], enemies: [e("heavy", 3900, 1500, "hunt"), e("trooper", 3850, 1400, "hunt")] },
-    { on: "gift:7", from: CAST.tikhon, text: TEXT["xmas-3"]["waves[4].text"], enemies: [
+    { on: "gift:7", full: true, from: CAST.tikhon, text: TEXT["xmas-3"]["waves[4].text"], enemies: [
       e("heavy", 100, 1500, "hunt"), e("ricochet", 150, 1400, "hunt"), e("mortar", 2000, 300, "guard", 600), e("drone", 2000, 100)
     ] },
-    { at: 50, every: 50, limit: 4, text: TEXT["xmas-3"]["waves[5].text"], enemies: [e("drone", 2000, 100), e("drone", 3900, 1500)] },
+    { at: 50, every: 60, limit: 3, inFull: { every: 50, limit: 4 }, text: TEXT["xmas-3"]["waves[5].text"], enemies: [e("drone", 2000, 100), e("drone", 3900, 1500)] },
     // Горка (L4): Тихон подсказывает, когда отряд рядом с ней
     { zone: { x: 1650, y: 2180, r: 220 }, from: CAST.tikhon, text: TEXT["xmas-3"]["slide.text"], enemies: [] }
   ]
@@ -4244,14 +4253,14 @@ const sleighPath = {
   ],
   waves: [
     { at: 0, enemies: [e("trooper", 900, 1150, "guard", 420), e("snowman", 1050, 1400)] },
-    { on: "route:2", text: TEXT["xmas-4"]["waves[1].text"], enemies: [e("shotgun", 1350, 800, "siege"), e("scout", 1500, 1200, "siege"), e("mortar", 1200, 600, "guard", 500)] },
+    { on: "route:2", text: TEXT["xmas-4"]["waves[1].text"], enemies: [e("shotgun", 1350, 800, "siege"), more("scout", 1500, 1200, "siege"), e("mortar", 1200, 600, "guard", 500)] },
     // Олени (UPDATE.md, C2): перед речкой стадо перебегает дорогу, сани 3 с стоят — передышка вместо дронов.
     // Чтобы путь не стал дольше (C5), сани едут чуть быстрее, чем на «Ледяном озере»: 72 вместо 68
     { on: "route:3", from: CAST.tikhon, text: TEXT["xmas-4"]["waves[2].text"], enemies: [],
       fx: [{ deer: { from: p(1985, 640), to: p(2075, 1420), count: 5, time: 3.6 } }, { hold: { time: 3, chip: TEXT["xmas-4"]["hold.deer"] } }] },
     // Лёд на речке (C3): сани выехали на лёд — хруст, скользят до берега; Гайка подгоняет
     { on: "ice", from: CAST.gaika, text: TEXT["xmas-4"]["ice.text"], enemies: [] },
-    { on: "route:4", from: CAST.gaika, text: TEXT["xmas-4"]["waves[3].text"], enemies: [e("sniperIce", 2600, 900, "guard", 650), e("torcher", 2500, 1700, "siege"), e("trooper", 2700, 1650, "siege")] },
+    { on: "route:4", from: CAST.gaika, text: TEXT["xmas-4"]["waves[3].text"], enemies: [e("sniperIce", 2600, 900, "guard", 650), e("torcher", 2500, 1700, "siege"), more("trooper", 2700, 1650, "siege")] },
     { on: "route:5", from: CAST.bor, text: TEXT["xmas-4"]["waves[4].text"], enemies: [
       e("mortar", 3000, 2100, "guard", 500), e("heavy", 3200, 1550, "siege"), e("snowman", 3150, 1250)
     ] },
@@ -4262,7 +4271,7 @@ const sleighPath = {
     { on: "route:7", delay: 4, from: CAST.gaika, text: TEXT["xmas-4"]["salute.text"], enemies: [],
       fx: [{ fireworks: { x: 4150, y: 1150, r: 320, time: 5, stun: true, stunRadius: 650 } }] },
     { on: "route:7", from: CAST.tikhon, text: TEXT["xmas-4"]["waves[6].text"], enemies: [
-      e("heavy", 4050, 1200, "siege"), e("tesla", 4150, 1100, "siege"), e("mortar", 4250, 800, "guard", 450), e("scout", 3900, 1900, "hunt")
+      e("heavy", 4050, 1200, "siege"), e("tesla", 4150, 1100, "siege"), e("mortar", 4250, 800, "guard", 450), more("scout", 3900, 1900, "hunt")
     ] }
   ]
 };
@@ -4318,9 +4327,9 @@ const hillStars = {
     { at: 30, from: CAST.ezh, text: TEXT["xmas-5"]["messages[2].text"] }
   ],
   waves: [
-    { at: 0, enemies: [e("trooper", 1850, 2250, "points"), e("snowman", 2050, 2150), e("scout", 1950, 2400, "points")] },
-    { at: 0, enemies: [e("snowman", 700, 950), e("snowman", 950, 700), e("heavy", 800, 800, "points"), e("trooper", 900, 900, "points")] },
-    { at: 0, enemies: [e("snowman", 2850, 700), e("snowman", 3150, 950), e("tesla", 3000, 800, "points"), e("shotgun", 2950, 900, "points")] },
+    { at: 0, enemies: [e("trooper", 1850, 2250, "points"), e("snowman", 2050, 2150), more("scout", 1950, 2400, "points")] },
+    { at: 0, enemies: [e("snowman", 700, 950), e("snowman", 950, 700), e("heavy", 800, 800, "points"), more("trooper", 900, 900, "points")] },
+    { at: 0, enemies: [e("snowman", 2850, 700), e("snowman", 3150, 950), e("tesla", 3000, 800, "points"), more("shotgun", 2950, 900, "points")] },
     { at: 45, every: 40, limit: 5, enemies: [e("trooper", 1900, 100, "points"), e("scout", 1950, 200, "points")] },
     { at: 70, every: 50, limit: 3, text: TEXT["xmas-5"]["waves[4].text"], enemies: [e("drone", 100, 100), e("drone", 3700, 100)] },
     { at: 100, every: 60, limit: 2, from: CAST.bor, text: TEXT["xmas-5"]["waves[5].text"], enemies: [e("heavy", 1900, 100, "points"), e("mortar", 1800, 300, "points")] }
@@ -4361,7 +4370,7 @@ const bubenets = {
   storyAfter: TEXT["xmas-6"].storyAfter,
   lives: 3,
   boss: true,
-  star3: { type: "time", value: 720 }, // все четыре сцены финала: площадь, перевал, депо, котёл
+  star3: { type: "time", value: 660 }, fullFight: { star3: { type: "time", value: 720 } }, // все четыре сцены финала: площадь, перевал, депо, котёл
   map: festiveMap(bellSquare),
   start: p(1700, 2550),
   respawn: [p(1700, 2550)],
@@ -5008,7 +5017,7 @@ const MORE_SIDE_QUESTS = {
     { id: "fork", type: "hold", title: TEXT["forest-3"]["side.fork.title"], done: TEXT["forest-3"]["side.fork.done"], label: TEXT["forest-3"]["side.fork.label"], x: 2660, y: 2620, r: 120, time: 10, reward: "intel",
       hint: { at: 90, from: CAST.gaika, text: TEXT["forest-3"]["side.fork.hint.text"] },
       guards: [e("trooper", 2500, 2560), e("shotgun", 2820, 2560)] },
-    { id: "troopers", type: "bounty", title: TEXT["forest-3"]["side.troopers.title"], done: TEXT["forest-3"]["side.troopers.done"], enemies: ["trooper"], count: 8, itemLabel: TEXT["forest-3"]["side.troopers.itemLabel"], reward: "droneMedic",
+    { id: "troopers", type: "bounty", title: TEXT["forest-3"]["side.troopers.title"], done: TEXT["forest-3"]["side.troopers.done"], enemies: ["trooper"], count: 5, itemLabel: TEXT["forest-3"]["side.troopers.itemLabel"], reward: "droneMedic",
       hint: { at: 30, from: CAST.bor, text: TEXT["forest-3"]["side.troopers.hint.text"] } }
   ],
   "forest-4": [
@@ -5354,7 +5363,7 @@ const simEntry = {
   ],
   storyAfter: TEXT["glitch-1"].storyAfter,
   lives: 4,
-  star3: { type: "time", value: 360 },
+  star3: { type: "time", value: 330 }, fullFight: { star3: { type: "time", value: 360 } },
   map: simMap({
     id: "glitch-1", label: TEXT["glitch-1"]["map.label"], width: 3600, height: 2400, glitch: 0.25, ghosts: true,
     walls: [
@@ -5385,13 +5394,13 @@ const simEntry = {
   ],
   waves: [
     // Стрельбище
-    { at: 0, enemies: [e("turret", 950, 600), e("turret", 950, 1800), e("scout", 900, 1200, "guard", 400)] },
+    { at: 0, enemies: [e("turret", 950, 600), e("turret", 950, 1800), more("scout", 900, 1200, "guard", 400)] },
     // Лабиринт
-    { at: 0, enemies: [e("trooper", 1700, 700, "guard", 380), e("scout", 1600, 1700, "guard", 380), e("shotgun", 2050, 1200, "guard", 320)] },
+    { at: 0, enemies: [e("trooper", 1700, 700, "guard", 380), more("scout", 1600, 1700, "guard", 380), e("shotgun", 2050, 1200, "guard", 320)] },
     { zone: { x: 1150, y: 1200, r: 220 }, checkpoint: p(1000, 1200), from: CAST.kronverk, text: TEXT["glitch-1"]["waves[2].text"], enemies: [] },
     // Арена
     { at: 0, enemies: [
-      e("trooper", 3000, 1000, "guard", 420), e("heavy", 3250, 1450, "guard", 420), e("scout", 3100, 600, "guard", 420),
+      more("trooper", 3000, 1000, "guard", 420), e("heavy", 3250, 1450, "guard", 420), e("scout", 3100, 600, "guard", 420),
       e("mortar", 3300, 1850, "guard", 450)
     ] },
     { zone: { x: 2250, y: 1200, r: 520 }, checkpoint: p(2200, 1200), from: CAST.gaika, text: TEXT["glitch-1"]["waves[4].text"], enemies: [] },
@@ -5419,7 +5428,7 @@ const simShaft = {
   ],
   storyAfter: TEXT["glitch-2"].storyAfter,
   lives: 6,
-  star3: { type: "time", value: 420 },
+  star3: { type: "time", value: 360 }, fullFight: { star3: { type: "time", value: 420 } },
   map: simMap({
     id: "glitch-2", label: TEXT["glitch-2"]["map.label"], width: 2400, height: 4400, glitch: 0.3, side: true,
     blocks: [
@@ -5457,12 +5466,12 @@ const simShaft = {
   ],
   waves: [
     // Лестница
-    { at: 0, enemies: [e("trooper", 1450, 3974, "guard", 140), e("scout", 1250, 3494, "guard", 160), e("turret", 2200, 3736)] },
+    { at: 0, enemies: [e("trooper", 1450, 3974, "guard", 140), more("scout", 1250, 3494, "guard", 160), e("turret", 2200, 3736)] },
     { at: 0, enemies: [e("trooper", 750, 3374, "guard", 150)] },
     { zone: { x: 2150, y: 3740, r: 220 }, checkpoint: on(2150, 3760), enemies: [] },
     // Лифты
     { zone: { x: 600, y: 3100, r: 160 }, checkpoint: p(600, 3120), from: CAST.kronverk, text: TEXT["glitch-2"]["waves[3].text"],
-      enemies: [e("trooper", 1400, 2534, "guard", 150), e("turret", 2300, 3136), e("drone", 1500, 2700, "hunt"), e("drone", 600, 2600, "hunt")] },
+      enemies: [e("trooper", 1400, 2534, "guard", 150), e("turret", 2300, 3136), e("drone", 1500, 2700, "hunt"), more("drone", 600, 2600, "hunt")] },
     { zone: { x: 1400, y: 2540, r: 300 }, enemies: [e("lancer", 2050, 2054, "guard", 170), e("drone", 2200, 2300, "hunt")] },
     // Полки-сбои
     { zone: { x: 1200, y: 1920, r: 500 }, checkpoint: p(1500, 1920), from: CAST.gaika, text: TEXT["glitch-2"]["waves[5].text"],
@@ -5470,7 +5479,7 @@ const simShaft = {
     // Зал: охрана выхода
     { zone: { x: 1450, y: 860, r: 200 }, checkpoint: p(1600, 880), gate: true, from: CAST.kronverk, text: TEXT["glitch-2"]["waves[6].text"],
       enemies: [
-        e("heavy", 400, 894, "guard", 260), e("trooper", 800, 654, "guard", 120), e("shotgun", 1450, 774, "guard", 130),
+        e("heavy", 400, 894, "guard", 260), more("trooper", 800, 654, "guard", 120), e("shotgun", 1450, 774, "guard", 130),
         e("trooper", 1100, 654, "guard", 100), e("turret", 350, 534), e("drone", 1200, 500, "hunt")
       ] },
     { zone: { x: 850, y: 600, r: 260 }, delay: 2, from: CAST.gaika, text: TEXT["glitch-2"]["waves[7].text"], enemies: [] }
@@ -5537,7 +5546,7 @@ const simBelt = {
   ],
   waves: [
     // Полоса 1
-    { at: 0, enemies: [e("turret", 1000, 300), e("trooper", 1450, 760, "guard", 260), e("scout", 1700, 1100, "guard", 220), e("turret", 1850, 450)] },
+    { at: 0, enemies: [e("turret", 1000, 300), e("trooper", 1450, 760, "guard", 260), more("scout", 1700, 1100, "guard", 220), e("turret", 1850, 450)] },
     { zone: { x: 1900, y: 1120, r: 260 }, from: CAST.kronverk, text: TEXT["glitch-3"]["waves[1].text"], enemies: [] },
     // Полоса 2
     { zone: { x: 2400, y: 1150, r: 300 }, checkpoint: p(2500, 1200), enemies: [
@@ -5573,7 +5582,7 @@ const simMemory = {
   ],
   storyAfter: TEXT["glitch-4"].storyAfter,
   lives: 6,
-  star3: { type: "time", value: 360 },
+  star3: { type: "time", value: 330 }, fullFight: { star3: { type: "time", value: 360 } },
   pilot: { name: CAST.gaika, hull: "light", weapon: "mender", module: "repair", palette: 2 },
   map: simMap({
     id: "glitch-4", label: TEXT["glitch-4"]["map.label"], width: 3800, height: 2700, glitch: 0.35,
@@ -5634,17 +5643,17 @@ const simMemory = {
     { on: "mend:m1", delay: 4, from: CAST.gaika, text: TEXT["glitch-4"]["waves[2].text"], enemies: [] },
     // Лес (выцветший — первый мир)
     { zone: { x: 1250, y: 960, r: 160 }, checkpoint: p(1300, 920), from: CAST.gaika, text: TEXT["glitch-4"]["waves[3].text"],
-      enemies: [e("trooper", 1650, 600, "guard", 200), e("shotgun", 1950, 800, "guard", 160), e("mortar", 1500, 330, "guard", 120)] },
+      enemies: [e("trooper", 1650, 600, "guard", 200), more("shotgun", 1950, 800, "guard", 160), e("mortar", 1500, 330, "guard", 120)] },
     { zone: { x: 1600, y: 600, r: 300 }, delay: 6, enemies: [e("drone", 2300, 200, "hunt"), e("drone", 1100, 150, "hunt")] },
     // Чердак — запись отца
     { zone: { x: 660, y: 520, r: 200 }, from: CAST.pavel, text: TEXT["glitch-4"]["waves[5].text"], enemies: [] },
     // Цех
     { zone: { x: 2590, y: 1090, r: 180 }, checkpoint: p(2650, 1150), from: CAST.sboy, text: TEXT["glitch-4"]["waves[6].text"],
-      enemies: [e("trooper", 3200, 1450, "guard", 220), e("scout", 2900, 1450, "guard", 200), e("medic", 3300, 1250, "guard", 200)] },
+      enemies: [e("trooper", 3200, 1450, "guard", 220), more("scout", 2900, 1450, "guard", 200), e("medic", 3300, 1250, "guard", 200)] },
     { zone: { x: 3000, y: 1400, r: 400 }, delay: 8, enemies: [e("wasp", 3500, 1800, "hunt"), e("drone", 3600, 1000, "hunt")] },
     // Дверь
     { zone: { x: 2110, y: 1740, r: 180 }, checkpoint: p(2050, 1800), gate: true, from: CAST.sboy, text: TEXT["glitch-4"]["waves[8].text"],
-      enemies: [e("lancer", 1400, 2150, "guard", 220), e("trickster", 1700, 2300, "guard", 200), e("trooper", 1350, 1850, "guard", 180), e("drone", 1200, 2450, "hunt")] },
+      enemies: [e("lancer", 1400, 2150, "guard", 220), more("trickster", 1700, 2300, "guard", 200), e("trooper", 1350, 1850, "guard", 180), e("drone", 1200, 2450, "hunt")] },
     { zone: { x: 2110, y: 1740, r: 180 }, delay: 5, from: CAST.gaika, text: TEXT["glitch-4"]["waves[9].text"], enemies: [] }
   ]
 };
@@ -5714,19 +5723,19 @@ const simPixel = {
   waves: [
     { at: 0, enemies: [], allies: [{ id: "gaika", name: CAST.gaika, hull: "light", weapon: "mender", module: "repair", palette: 2, x: 330, y: 750 }] },
     // 1
-    { at: 0, unlock: "r1", enemies: [e("trooper", 900, 500, "guard", 200), e("scout", 1000, 850, "guard", 200), e("turret", 1100, 300)] },
+    { at: 0, unlock: "r1", enemies: [e("trooper", 900, 500, "guard", 200), more("scout", 1000, 850, "guard", 200), e("turret", 1100, 300)] },
     // 2: сбоку
     { zone: { x: 1580, y: 876, r: 300 }, checkpoint: p(1620, 870), unlock: "r2", from: CAST.gaika, text: TEXT["glitch-5"]["waves[2].text"],
       enemies: [e("trooper", 2400, 876, "guard", 140), e("scout", 2450, 534, "guard", 90), e("turret", 2640, 876), e("drone", 2200, 400, "hunt")] },
     // 3: лабиринт
     { zone: { x: 3080, y: 300, r: 250 }, checkpoint: p(3100, 350), unlock: "r3", from: CAST.gaika, text: TEXT["glitch-5"]["waves[3].text"],
-      enemies: [e("shotgun", 3400, 850, "guard", 160), e("trooper", 3650, 300, "guard", 160), e("mortar", 3950, 950, "guard", 120), e("runner", 3900, 300, "hunt")] },
+      enemies: [e("shotgun", 3400, 850, "guard", 160), more("trooper", 3650, 300, "guard", 160), e("mortar", 3950, 950, "guard", 120), e("runner", 3900, 300, "hunt")] },
     // 4: башня
     { zone: { x: 4480, y: 876, r: 300 }, checkpoint: p(4520, 870), unlock: "r4", from: CAST.gaika, text: TEXT["glitch-5"]["waves[4].text"],
-      enemies: [e("heavy", 5200, 876, "guard", 150), e("trooper", 5000, 474, "guard", 100), e("turret", 5340, 276), e("drone", 5000, 300, "hunt"), e("drone", 4700, 300, "hunt")] },
+      enemies: [e("heavy", 5200, 876, "guard", 150), e("trooper", 5000, 474, "guard", 100), e("turret", 5340, 276), e("drone", 5000, 300, "hunt"), more("drone", 4700, 300, "hunt")] },
     // 5: ядро
     { zone: { x: 5880, y: 600, r: 250 }, checkpoint: p(5920, 600), gate: true, from: CAST.sboy, text: TEXT["glitch-5"]["waves[5].text"],
-      enemies: [e("lancer", 6600, 350, "guard", 200), e("trickster", 6600, 850, "guard", 200), e("heavy", 6450, 600, "guard", 200), e("drone", 6800, 200, "hunt"), e("drone", 6800, 1000, "hunt")] }
+      enemies: [e("lancer", 6600, 350, "guard", 200), e("trickster", 6600, 850, "guard", 200), e("heavy", 6450, 600, "guard", 200), e("drone", 6800, 200, "hunt"), more("drone", 6800, 1000, "hunt")] }
   ]
 };
 
@@ -5919,11 +5928,9 @@ const ALL_WORLDS = [
     relic: { name: TEXT["world:forest"]["relic.name"], kind: "sign" },
     missions: [edgeOfForest, sawmill, convoy, glades, fortress, dreadnought],
     quests: [
-      { id: "relics", type: "relics", title: TEXT["world:forest"]["quests.relics.title"], text: TEXT["world:forest"]["quests.relics.text"] },
-      { id: "side", type: "side", count: 18, title: TEXT["world:forest"]["quests.side.title"], text: TEXT["world:forest"]["quests.side.text"] },
-      { id: "aces", type: "sideType", side: "ace", title: TEXT["world:forest"]["quests.aces.title"], text: TEXT["world:forest"]["quests.aces.text"] },
-      { id: "kills", type: "kills", count: 150, title: TEXT["world:forest"]["quests.kills.title"], text: TEXT["world:forest"]["quests.kills.text"] },
-      { id: "stars", type: "stars", count: 15, title: TEXT["world:forest"]["quests.stars.title"], text: TEXT["world:forest"]["quests.stars.text"] }
+      { id: "relics", type: "relics", perk: "life", title: TEXT["world:forest"]["quests.relics.title"], text: TEXT["world:forest"]["quests.relics.text"] },
+      { id: "aces", type: "sideType", side: "ace", perk: "strike", title: TEXT["world:forest"]["quests.aces.title"], text: TEXT["world:forest"]["quests.aces.text"] },
+      { id: "stars", type: "stars", count: 12, perk: "regen", title: TEXT["world:forest"]["quests.stars.title"], text: TEXT["world:forest"]["quests.stars.text"] }
     ]
   },
   {
@@ -5932,11 +5939,9 @@ const ALL_WORLDS = [
     relic: { name: TEXT["world:desert"]["relic.name"], kind: "shard" },
     missions: [dustyRoad, oreConvoy, oasis, deepMine, windCanyon, anvil],
     quests: [
-      { id: "relics", type: "relics", title: TEXT["world:desert"]["quests.relics.title"], text: TEXT["world:desert"]["quests.relics.text"] },
-      { id: "side", type: "side", count: 18, title: TEXT["world:desert"]["quests.side.title"], text: TEXT["world:desert"]["quests.side.text"] },
-      { id: "rescue", type: "sideType", side: "rescue", title: TEXT["world:desert"]["quests.rescue.title"], text: TEXT["world:desert"]["quests.rescue.text"] },
-      { id: "guns", type: "kills", enemies: ["howitzer", "turret", "rocketTurret"], count: 12, title: TEXT["world:desert"]["quests.guns.title"], text: TEXT["world:desert"]["quests.guns.text"] },
-      { id: "stars", type: "stars", count: 15, title: TEXT["world:desert"]["quests.stars.title"], text: TEXT["world:desert"]["quests.stars.text"] }
+      { id: "relics", type: "relics", perk: "life", title: TEXT["world:desert"]["quests.relics.title"], text: TEXT["world:desert"]["quests.relics.text"] },
+      { id: "guns", type: "kills", enemies: ["howitzer", "turret", "rocketTurret"], count: 12, perk: "strike", title: TEXT["world:desert"]["quests.guns.title"], text: TEXT["world:desert"]["quests.guns.text"] },
+      { id: "stars", type: "stars", count: 12, perk: "regen", title: TEXT["world:desert"]["quests.stars.title"], text: TEXT["world:desert"]["quests.stars.text"] }
     ]
   },
   {
@@ -5945,11 +5950,9 @@ const ALL_WORLDS = [
     relic: { name: TEXT["world:winter"]["relic.name"], kind: "probe" },
     missions: [pass, iceLake, lodge, northman, poleAntennas, blizzard, snowballs],
     quests: [
-      { id: "relics", type: "relics", title: TEXT["world:winter"]["quests.relics.title"], text: TEXT["world:winter"]["quests.relics.text"] },
-      { id: "side", type: "side", count: 18, title: TEXT["world:winter"]["quests.side.title"], text: TEXT["world:winter"]["quests.side.text"] },
-      { id: "drones", type: "kills", enemies: ["drone"], count: 60, title: TEXT["world:winter"]["quests.drones.title"], text: TEXT["world:winter"]["quests.drones.text"] },
-      { id: "aces", type: "sideType", side: "ace", title: TEXT["world:winter"]["quests.aces.title"], text: TEXT["world:winter"]["quests.aces.text"] },
-      { id: "stars", type: "stars", count: 15, title: TEXT["world:winter"]["quests.stars.title"], text: TEXT["world:winter"]["quests.stars.text"] }
+      { id: "relics", type: "relics", perk: "life", title: TEXT["world:winter"]["quests.relics.title"], text: TEXT["world:winter"]["quests.relics.text"] },
+      { id: "drones", type: "kills", enemies: ["drone"], count: 30, perk: "droneInterceptor", title: TEXT["world:winter"]["quests.drones.title"], text: TEXT["world:winter"]["quests.drones.text"] },
+      { id: "stars", type: "stars", count: 12, perk: "regen", title: TEXT["world:winter"]["quests.stars.title"], text: TEXT["world:winter"]["quests.stars.text"] }
     ]
   },
   {
@@ -5958,11 +5961,9 @@ const ALL_WORLDS = [
     relic: { name: TEXT["world:factory"]["relic.name"], kind: "token" },
     missions: [checkpoint, adminBuilding, sortingYard, slagChannels, pressHall, gornHall],
     quests: [
-      { id: "relics", type: "relics", title: TEXT["world:factory"]["quests.relics.title"], text: TEXT["world:factory"]["quests.relics.text"] },
-      { id: "side", type: "side", count: 18, title: TEXT["world:factory"]["quests.side.title"], text: TEXT["world:factory"]["quests.side.text"] },
-      { id: "repairers", type: "kills", enemies: ["repairer"], count: 30, title: TEXT["world:factory"]["quests.repairers.title"], text: TEXT["world:factory"]["quests.repairers.text"] },
-      { id: "aces", type: "sideType", side: "ace", title: TEXT["world:factory"]["quests.aces.title"], text: TEXT["world:factory"]["quests.aces.text"] },
-      { id: "stars", type: "stars", count: 15, title: TEXT["world:factory"]["quests.stars.title"], text: TEXT["world:factory"]["quests.stars.text"] }
+      { id: "relics", type: "relics", perk: "life", title: TEXT["world:factory"]["quests.relics.title"], text: TEXT["world:factory"]["quests.relics.text"] },
+      { id: "repairers", type: "kills", enemies: ["repairer"], count: 6, perk: "droneMedic", title: TEXT["world:factory"]["quests.repairers.title"], text: TEXT["world:factory"]["quests.repairers.text"] },
+      { id: "stars", type: "stars", count: 12, perk: "regen", title: TEXT["world:factory"]["quests.stars.title"], text: TEXT["world:factory"]["quests.stars.text"] }
     ]
   },
   {
@@ -5973,11 +5974,9 @@ const ALL_WORLDS = [
     relic: { name: TEXT["world:xmas"]["relic.name"], kind: "toy" },
     missions: [christmasEve, fair, stolenGifts, sleighPath, hillStars, bubenets],
     quests: [
-      { id: "relics", type: "relics", title: TEXT["world:xmas"]["quests.relics.title"], text: TEXT["world:xmas"]["quests.relics.text"] },
-      { id: "side", type: "side", count: 18, title: TEXT["world:xmas"]["quests.side.title"], text: TEXT["world:xmas"]["quests.side.text"] },
-      { id: "snowmen", type: "kills", enemies: ["snowman"], count: 20, title: TEXT["world:xmas"]["quests.snowmen.title"], text: TEXT["world:xmas"]["quests.snowmen.text"] },
-      { id: "rescue", type: "sideType", side: "rescue", title: TEXT["world:xmas"]["quests.rescue.title"], text: TEXT["world:xmas"]["quests.rescue.text"] },
-      { id: "stars", type: "stars", count: 15, title: TEXT["world:xmas"]["quests.stars.title"], text: TEXT["world:xmas"]["quests.stars.text"] }
+      { id: "relics", type: "relics", perk: "life", title: TEXT["world:xmas"]["quests.relics.title"], text: TEXT["world:xmas"]["quests.relics.text"] },
+      { id: "rescue", type: "sideType", side: "rescue", perk: "droneShield", title: TEXT["world:xmas"]["quests.rescue.title"], text: TEXT["world:xmas"]["quests.rescue.text"] },
+      { id: "stars", type: "stars", count: 12, perk: "regen", title: TEXT["world:xmas"]["quests.stars.title"], text: TEXT["world:xmas"]["quests.stars.text"] }
     ]
   },
   {
@@ -5990,11 +5989,9 @@ const ALL_WORLDS = [
     relic: { name: TEXT["world:glitch"]["relic.name"], kind: "photo" },
     missions: [simEntry, simShaft, simBelt, simMemory, simPixel, simDebug, simBoss],
     quests: [
-      { id: "relics", type: "relics", title: TEXT["world:glitch"]["quests.relics.title"], text: TEXT["world:glitch"]["quests.relics.text"] },
-      { id: "side", type: "side", count: 21, title: TEXT["world:glitch"]["quests.side.title"], text: TEXT["world:glitch"]["quests.side.text"] },
-      { id: "rescue", type: "sideType", side: "rescue", title: TEXT["world:glitch"]["quests.rescue.title"], text: TEXT["world:glitch"]["quests.rescue.text"] },
-      { id: "drones", type: "kills", enemies: ["drone"], count: 25, title: TEXT["world:glitch"]["quests.drones.title"], text: TEXT["world:glitch"]["quests.drones.text"] },
-      { id: "stars", type: "stars", count: 15, title: TEXT["world:glitch"]["quests.stars.title"], text: TEXT["world:glitch"]["quests.stars.text"] }
+      { id: "relics", type: "relics", perk: "life", title: TEXT["world:glitch"]["quests.relics.title"], text: TEXT["world:glitch"]["quests.relics.text"] },
+      { id: "rescue", type: "sideType", side: "rescue", perk: "droneGunner", title: TEXT["world:glitch"]["quests.rescue.title"], text: TEXT["world:glitch"]["quests.rescue.text"] },
+      { id: "stars", type: "stars", count: 12, perk: "regen", title: TEXT["world:glitch"]["quests.stars.title"], text: TEXT["world:glitch"]["quests.stars.text"] }
     ]
   },
   {
@@ -6490,28 +6487,28 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
         // Нападение 1: под потолком, гравитация переворачивается
         { zone: { x: 2700, y: 1150, r: 250 }, checkpoint: p(2650, 1200), raid: true, gravity: true, from: CAST.gorn, text: TEXT["factory-6"]["press.waves[1]"],
           enemies: [
-            e("shotgun", 3000, 1214), e("trooper", 3250, 1214), e("trooper", 3450, 1214), e("scout", 3260, on(0, 1000).y), e("drone", 3100, 700, "hunt")
+            e("shotgun", 3000, 1214), e("trooper", 3250, 1214), more("trooper", 3450, 1214), e("scout", 3260, on(0, 1000).y), e("drone", 3100, 700, "hunt")
           ] },
         { zone: { x: 3950, y: 1200, r: 160 }, checkpoint: p(3900, 1200), from: CAST.gaika, text: TEXT["factory-6"]["press.waves[3]"], enemies: [] },
         // Нападение 2: этажи из полок
         { zone: { x: 4800, y: 1150, r: 250 }, checkpoint: p(4750, 1200), raid: true, from: CAST.gorn, text: TEXT["factory-6"]["press.waves[4]"],
           enemies: [
-            e("trooper", 5100, 1214), e("heavy", 5450, 1214), e("sniper", 5300, on(0, 950).y), e("mortar", 5150, on(0, 820).y),
+            more("trooper", 5100, 1214), e("heavy", 5450, 1214), e("sniper", 5300, on(0, 950).y), e("mortar", 5150, on(0, 820).y),
             e("drone", 5000, 650, "hunt")
           ] },
         { zone: { x: 5600, y: 1200, r: 160 }, from: CAST.gaika, text: TEXT["factory-6"]["press.waves[5]"], enemies: [] },
         // Нападение 3: под потолком, гравитация переворачивается
         { zone: { x: 6500, y: 1150, r: 250 }, checkpoint: p(6450, 1200), raid: true, gravity: true, from: CAST.gorn, text: TEXT["factory-6"]["press.waves[2]"],
           enemies: [
-            e("trooper", 6800, 1214), e("trooper", 7100, 1214), e("lancer", 7000, on(0, 1060).y), e("berserk", 7300, 1214),
-            e("drone", 6700, 700, "hunt"), e("drone", 7200, 700, "hunt")
+            e("trooper", 6800, 1214), more("trooper", 7100, 1214), e("lancer", 7000, on(0, 1060).y), e("berserk", 7300, 1214),
+            e("drone", 6700, 700, "hunt"), more("drone", 7200, 700, "hunt")
           ] },
         { zone: { x: 7450, y: 1200, r: 160 }, checkpoint: p(7420, 1200), from: CAST.gaika, text: TEXT["factory-6"]["press.waves[6]"], enemies: [] },
         // Нападение 4: самое большое, посреди — поршень (он бьёт и врагов)
         { zone: { x: 8500, y: 1150, r: 250 }, checkpoint: p(8450, 1200), raid: true, from: CAST.gorn, text: TEXT["factory-6"]["press.waves[7]"],
           enemies: [
-            e("heavy", 9100, 1214), e("heavy", 9350, 1214), e("gunner", 9000, on(0, 1000).y), e("trooper", 8700, 1214),
-            e("runner", 9250, 1214), e("drone", 8800, 650, "hunt"), e("drone", 9200, 650, "hunt")
+            e("heavy", 9100, 1214), more("heavy", 9350, 1214), e("gunner", 9000, on(0, 1000).y), e("trooper", 8700, 1214),
+            e("runner", 9250, 1214), e("drone", 8800, 650, "hunt"), more("drone", 9200, 650, "hunt")
           ] }
       ],
       objective: {
@@ -6560,7 +6557,7 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
           after: [p(9650, 1200), p(9750, 1200)], gateEvent: "gamma:open",
           alarmLine: { text: TEXT["factory-6"]["gamma.alarm"] },
           raid: [
-            e("trooper", 9000, 420), e("trooper", 9100, 950), e("heavy", 9250, 700), e("shotgun", 8800, 250),
+            e("trooper", 9000, 420), more("trooper", 9100, 950), e("heavy", 9250, 700), e("shotgun", 8800, 250),
             e("runner", 8800, 1200), e("mortar", 9350, 250)
           ],
           // Два Дредноута (как в Лесу), каждый слабее одного прежнего
@@ -6571,8 +6568,8 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
         workshop: {
           x1: SHOP_X1 + 40, door: p(SHOP_X1 + 60, 840), respawn: [p(13800, 840), p(13800, 720), p(13800, 960)],
           raid: [
-            e("heavy", 15000, 500), e("gunner", 15150, 900), e("trooper", 14900, 250), e("trooper", 14900, 1200),
-            e("lancer", 15250, 650), e("berserk", 14700, 1150), e("shotgun", 15300, 300)
+            e("heavy", 15000, 500), e("gunner", 15150, 900), e("trooper", 14900, 250), more("trooper", 14900, 1200),
+            e("lancer", 15250, 650), more("berserk", 14700, 1150), e("shotgun", 15300, 300)
           ],
           raidLine: { from: CAST.gorn, text: TEXT["factory-6"]["shop.raid"] },
           console: { x: 15100, y: 700, w: 130, h: 80, health: 14, label: TEXT["factory-6"]["shop.console"] },
@@ -6665,6 +6662,80 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
     }
   ];
   gornHall.side = Object.values(FINALE_SIDE).flat();
+}
+
+// --- Доп. задания обычного боя ---
+// По два на миссию (в финалах из сцен — по три): те, что ближе к её цели; за каждое — две награды. Остальные задания
+// миссии встречаются только в «Полном бою». { миссия: { задание: [награды] } }
+const MAIN_SIDE = {
+  "forest-1": { sych: ["ally", "regen"], tower: ["intel", "life"] },
+  "forest-2": { ace: ["strike", "life"], fuel: ["sabotage", "weaken"] },
+  "forest-3": { radio: ["intel", "sabotage"], troopers: ["droneMedic", "regen"] },
+  "forest-4": { ace: ["strike", "life"], barrels: ["regen", "droneMedic"] },
+  "forest-5": { filin: ["ally", "regen"], turrets: ["weaken", "strike"] },
+  "forest-6": { kedr: ["ally", "life"], fuel: ["bossDisarm", "strike"] },
+  "desert-1": { water: ["regen", "life"], ace: ["strike", "intel"] },
+  "desert-2": { varan: ["ally", "regen"], fuel: ["sabotage", "strike"] },
+  "desert-3": { parts: ["regen", "droneMedic"], tower: ["droneGunner", "life"] },
+  "desert-4": { tushkan: ["ally", "regen"], powder: ["sabotage", "strike"] },
+  "desert-5": { beacon: ["droneMedic", "life"], fast: ["weaken", "regen"] },
+  "desert-6": { fenek: ["ally", "regen"], fuel: ["bossDisarm", "life"] },
+  "winter-1": { pesets: ["ally", "regen"], meteo: ["droneMedic", "strike"] },
+  "winter-2": { barrels: ["regen", "life"], ace: ["strike", "droneInterceptor"] },
+  "winter-3": { tower: ["droneMedic", "intel"], morzh: ["ally", "life"] },
+  "winter-4": { radio: ["intel", "sabotage"], snipers: ["weaken", "strike"] },
+  "winter-5": { belka: ["ally", "regen"], ace: ["strike", "droneInterceptor"] },
+  "winter-6": { tyulen: ["ally", "life"], fuel: ["bossDisarm", "regen"] },
+  "factory-1": { shurup: ["ally", "regen"], turrets: ["weaken", "strike"] },
+  "factory-2": { ace: ["strike", "life"], gears: ["regen", "droneMedic"] },
+  "factory-3": { sverchok: ["ally", "regen"], tower: ["intel", "sabotage"] },
+  "factory-4": { ladles: ["sabotage", "weaken"], ace: ["strike", "life"] },
+  "factory-5": { panels: ["sabotage", "strike"], klest: ["ally", "regen"] },
+  "factory-6": { parts: ["life", "regen"], jammer: ["droneGunner", "life"], carts: ["droneShield", "regen"] },
+  "xmas-1": { snegir: ["ally", "regen"], lanterns: ["droneScout", "life"] },
+  "xmas-2": { shchegol: ["ally", "life"], fuel: ["sabotage", "weaken"] },
+  "xmas-3": { radio: ["intel", "sabotage"], klest: ["ally", "life"] },
+  "xmas-4": { lodge: ["life", "regen"], mortars: ["droneMedic", "weaken"] },
+  "xmas-5": { sviristel: ["ally", "regen"], lanterns: ["life", "droneMedic"] },
+  "xmas-6": { zyablik: ["ally", "life"], rollers: ["droneMedic", "regen"], silence: ["droneShield", "life"] },
+  "glitch-1": { kubik: ["ally", "regen"], jammers: ["droneGunner", "life"] },
+  "glitch-2": { floppies: ["life", "droneInterceptor"], ace: ["strike", "regen"] },
+  "glitch-3": { switches: ["sabotage", "weaken"], vintik: ["ally", "life"] },
+  "glitch-4": { chair: ["life", "regen"], boltik: ["ally", "droneMedic"] },
+  "glitch-5": { cache: ["life", "droneShield"], ace: ["strike", "regen"] },
+  "glitch-6": { nodes: ["sabotage", "weaken"], patches: ["regen", "droneShield"] },
+  "glitch-7": { shards: ["regen", "life"], ace: ["strike", "droneGunner"] }
+};
+// side — задания обычного боя (их считает меню), sideFull — все задания, для «Полного боя»
+for (const world of ALL_WORLDS) {
+  for (const mission of world.missions) {
+    const main = MAIN_SIDE[mission.id];
+    for (const part of [mission, ...(mission.scenes || [])]) {
+      const all = (part.side || []).map((quest) => (main && main[quest.id] ? { ...quest, reward: main[quest.id] } : quest));
+      part.sideFull = all;
+      part.side = main ? all.filter((quest) => main[quest.id]) : all;
+    }
+    mission.hasFull = [mission, ...(mission.scenes || [])].some((part) => part.sideFull.length > part.side.length || /"(full|inFull)":/.test(JSON.stringify([part.waves, part.objective])));
+  }
+}
+
+// Волны, реплики и цель одной из версий: лишнее (full) убрать, отличия полного боя (inFull) применить
+function fitVersion(value, full) {
+  if (Array.isArray(value)) return value.filter((item) => full || !(item && item.full === true)).map((item) => fitVersion(item, full));
+  if (!value || typeof value !== "object") return value;
+  const { inFull, ...rest } = value;
+  if (full) Object.assign(rest, inFull);
+  for (const key of Object.keys(rest)) rest[key] = fitVersion(rest[key], full);
+  return rest;
+}
+
+// Миссия для боя: обычная или длинная («Полный бой»). fullFight у миссии — звёзды и жизни длинной версии
+export function missionVersion(def, full = false) {
+  const version = (part) => ({
+    ...part, waves: fitVersion(part.waves || [], full), messages: fitVersion(part.messages || [], full), objective: fitVersion(part.objective, full),
+    side: full ? part.sideFull || part.side : part.side
+  });
+  return { ...version(def), ...(def.scenes ? { scenes: def.scenes.map(version) } : {}), ...(full ? def.fullFight : {}), isFull: Boolean(full) };
 }
 
 // chain — цепочка открытия: основная кампания одна на все миры, у каждого DLC своя.
