@@ -92,6 +92,8 @@ export const whereText = (list) => TEXT.journal.where(list.map((p) => TEXT.journ
 
 /** Задание, за которым следит этот экран, или ''. Выбор хозяина хранится в самой истории, гость сети может выбрать своё. */
 export function pinned(g, w) { const id = w.ghost && g.pin !== undefined ? g.pin : w.tale.pin; return id && w.tale.q[id] >= 0 ? id : ''; }
+/** К какому заданию вести метку «!», или ''. Когда в настройках подсказки о месте выключены (g.hideGoal), метки нет: выбранное задание остаётся только строкой вверху экрана. */
+export const led = (g, w) => (g.hideGoal ? '' : pinned(g, w));
 /** Следить за заданием; если за ним уже следят — перестать. */
 export function pin(g, w, id) { const to = pinned(g, w) === id ? '' : id; if (w.ghost) g.pin = to; else w.tale.pin = to; }
 

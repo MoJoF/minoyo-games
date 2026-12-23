@@ -14,8 +14,8 @@ import { createHost, createGuest } from '../js/coop.js';
 import { CART, GOALS, NOTICE, POOL, REGION, SOUP, SPOTS, eventAt } from '../js/spots.js';
 import { ROAD, asksOf, goodHave, goodText, pinsOf } from '../js/road.js';
 import { ROOM, sheetOf, sheets, unread } from '../js/boards.js';
-import { AIM, WHERE, aimsOf, pin, pinned, whereOf } from '../js/where.js';
-import { bookKeys, bookRoll, drawBook } from '../js/journal.js';
+import { AIM, WHERE, aimsOf, led, pin, pinned, whereOf } from '../js/where.js';
+import { bookKeys, bookRoll, drawBook, drawCompass } from '../js/journal.js';
 import { idle, put, act, read, run, beat, go, flood } from './walk.js';
 
 /** Яоми в месте place; врагов нет, встреч ещё не было. */
@@ -241,4 +241,13 @@ test('вещи в домах твёрдые и стоят внутри стен'
     for (const q of PLACES[id].props) if (q !== p) for (const c of solidOf(q)) assert.ok(Math.abs(c.x - x) > w / 2 - 0.45 + (c.r ?? c.hx) || Math.abs(c.z - z) > d / 2 - 0.45 + (c.r ?? c.hz), `${id}: ${q[0]} снаружи торчит внутрь дома ${H.set}`);
   }
   const w = there('village', { lit: { village: 1 } }), l = leadOf(w), c = w.blocks.filter((b) => Math.abs(b.z - 7.6) < 0.1); assert.equal(c.length, 2, 'сани и лошадь'); l.x = l.px = 2.6; l.z = l.pz = 10; run(w, 2, { mz: -1 }); assert.ok(l.z > 8.6, 'сквозь сани не пройти');
+});
+
+test('подсказки, где задание, выключаются: ни метки, ни «Где: …», ни знаков на картах, а само задание видно', () => {
+  const w = there('plain', { q: { steel: 0, convoy: 0, pock: 0 }, seen: { plain: 1, village: 1, swamp: 1, hollow: 1 } }), g = { tab: 0, scroll: 0, scrollMax: 0, world: w, seats: [], names: [], view: [0, 0, 0], touch: false, taps: [], task: null, seek: true }; run(w, 0.1); pin(g, w, 'steel'); w.tale.poi = { pockCamp: 1, evPlain: 1 };
+  const page = (tab) => { const rows = []; g.tab = tab; drawBook({ ui: { text: (x, y, s, c) => rows.push([s, c]) }, g, W: 120, H: 70, ux: 10, uy: 20, box() {} }); return rows.map(([s]) => s); }, band = () => { const rows = []; drawCompass({ ui: { text: (x, y, s) => rows.push(s) }, g }, w.ents.find((e) => e.player === 0), 60, 1, 30); return rows; }, marks = (rows) => rows.filter((s) => s.trim() === '!').length;
+  assert.ok(page(0).some((s) => s.startsWith('Где: '))); assert.ok(marks(page(1)) && marks(page(2)) && marks(band()), 'включены — знаки есть'); assert.ok(page(2).some((s) => s.includes('! сюда')));
+  g.hideGoal = true; const list = page(0); assert.ok(!list.some((s) => s.includes('Где: '))); assert.ok(list.some((s) => s.includes(QUESTS.steel.name)) && list.some((s) => s.includes('(!)')), 'задание и выбор остались');
+  assert.equal(marks(page(1)) + marks(page(2)) + marks(band()), 0); assert.ok(!page(2).some((s) => s.includes('! сюда'))); assert.equal(pinned(g, w), 'steel'); assert.equal(led(g, w), '');
+  assert.equal(pinsOf(w, false).filter((p) => p[2] === '!').length, 0); assert.equal(pinsOf(w, false).filter((p) => p[2] === '?').length, 2, 'вопросы на карте — не подсказка к заданию'); w.race = { i: 1, t: 9 }; assert.equal(pinsOf(w, false).filter((p) => p[2] === '!').length, 1, 'бег с супом без знака не пройти');
 });

@@ -68,7 +68,7 @@ function start() {
     rec: { depth: 0, wins: 0, time: 0, runs: 0, ...JSON.parse(store.get('run', '{}')) }, ping: () => net.rtt,
     feats: openFeats(store.get('feats', '')), feat: null, earned: [],   // достижения: запомненное, окошко на экране и очередь к нему
     page: 'home', lives: 5, anew: false, together: false, track: null, tab: 0, scroll: 0, ask: 0, toasts: [], saved: null, dawn: null, volume, trod: null,
-    showFps: store.get('fps', '1') === '1', eco: store.get('eco', '0') === '1', showMap: store.get('map', '1') === '1', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
+    showFps: store.get('fps', '1') === '1', eco: store.get('eco', '0') === '1', showMap: store.get('map', '1') === '1', hideGoal: store.get('goal', '1') === '0', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
   };
   loadKeys(store.get('keys', ''));
   const dodge = createDodge(), steers = [{}, {}, {}, {}];   // steers — от какого угла каждый игрок считает шаг, пока держит направление
@@ -550,6 +550,7 @@ function start() {
     if (has('KeyG')) { detail = (detail + 1) % DETAIL.length; ease(0); R.quality(EASE[0]); g.detailName = SIZES[DETAIL[detail][0]]; store.set('detail', detail); resize(); }
     if (has('KeyM')) toggleMute();
     if (has('KeyN')) { g.showMap = !g.showMap; store.set('map', g.showMap ? '1' : '0'); }
+    if (has('Goal')) { g.hideGoal = !g.hideGoal; store.set('goal', g.hideGoal ? '0' : '1'); }
     if (has('Eco')) { g.eco = !g.eco; store.set('eco', g.eco ? '1' : '0'); }
     if (has('KeyV')) { g.showFps = !g.showFps; store.set('fps', g.showFps ? '1' : '0'); }
     if (has('Pads')) { g.brand = BRANDS[(BRANDS.indexOf(g.brand) + 1) % BRANDS.length]; store.set('pads', g.brand); }

@@ -14,7 +14,7 @@ import { QUESTS } from './tale.js';
 import { RICE } from './sim.js';
 import { tale, bearer, taskOf, mainOf, talkOf, pal, galeOf, covered, inGale, onFloor, shaded, seen, shown } from './story.js';
 import { drawBook, drawCompass } from './journal.js';
-import { aimsOf, pinned, whereOf } from './where.js';
+import { aimsOf, led, pinned, whereOf } from './where.js';
 import { homeAt } from './homes.js';
 import { roomOf } from './level.js';
 import { BAGS, pinsOf, warmth } from './road.js';
@@ -111,7 +111,7 @@ function drawAll(R, g) {
   }
   /** Подсказки мира: у кого есть новое слово и что можно сделать рядом. */
   function world() {
-    const S = tale(w), room = roomOf(w.room), mine = homeAt(room, h.x, h.z), follow = !w.arena && pinned(g, w), aims = follow ? aimsOf(w, follow).map(([x, z]) => [x, z, Math.hypot(x - h.x, z - h.z)]).sort((a, b) => a[2] - b[2]) : [], near = (x, z, r) => aims.some(([a, b]) => Math.hypot(a - x, b - z) < r), pins = pinsOf(w).filter((q) => q[2] !== '+' && !(q[2] === '!' && near(q[0], q[1], 3)));
+    const S = tale(w), room = roomOf(w.room), mine = homeAt(room, h.x, h.z), follow = !w.arena && led(g, w), aims = follow ? aimsOf(w, follow).map(([x, z]) => [x, z, Math.hypot(x - h.x, z - h.z)]).sort((a, b) => a[2] - b[2]) : [], near = (x, z, r) => aims.some(([a, b]) => Math.hypot(a - x, b - z) < r), pins = pinsOf(w, !g.hideGoal).filter((q) => q[2] !== '+' && !(q[2] === '!' && near(q[0], q[1], 3)));
     aims.forEach(aim);
     for (const o of w.folk) {   // в закрытом доме жителя не видно: звёздочка ждёт над дверью
       if (o.job === 'sleep') { const p = homeAt(room, o.x, o.z) === mine && Math.hypot(o.x - h.x, o.z - h.z) < 9 && at([o.rx, 1.15, o.rz]), n = Math.floor(g.time * 0.9 + o.id) % 4; if (p && n) ui.text(p[0] + 1, p[1], 'zZz'.slice(0, n), SNORE, 0.5); continue; }   // спит
@@ -153,7 +153,7 @@ function drawAll(R, g) {
   function line(e, X, Y) { const s = HEROES[e.kind].name.padEnd(7), l = lives(e, 20, 3); ui.text(X, Y, s, HEROES[e.kind].color, BACK); ui.text(X + 7, Y, e.hp > 0 ? l : HUD.down.padEnd(l.length), RED, BACK); ui.text(X + 7 + l.length, Y, ` ${bar(e.ult / 100, 5)} `, GOLD, BACK); }
   /** Место, главное дело и новости пути. */
   function route(X, Y, edge, low, wideTo) {
-    const S = tale(w), P = PLACES[w.tale.place], follow = pinned(g, w), id = follow || (g.track && S.q(g.track) >= 0) ? follow || g.track : mainOf(S) || Object.keys(QUESTS).find((q) => S.q(q) >= 0), room = narrow ? W - 4 : Math.min(38, Math.floor(W * 0.36)), task = id && !w.arena && !w.snow ? wrap(taskOf(S, id), room).slice(0, 3) : [], at = task.length ? whereOf(S, id)[0] : null, far = at && !at.here ? wrap(HUD.where(at.name, TEXT.journal.ways[at.way]), room) : [], out = [[P.name, S.lit(w.tale.place) ? GOLD : INK], ...(follow && task.length ? [[`! ${QUESTS[id].name}`, TRACK]] : []), ...(task.length && QUESTS[id].saga ? [[TEXT.journal.dlc(TEXT.journal.sagas[QUESTS[id].saga]), DLC]] : []), ...task.map((s) => [s, DIM]), ...far.map((s) => [s, [170, 150, 118]])];
+    const S = tale(w), P = PLACES[w.tale.place], follow = pinned(g, w), id = follow || (g.track && S.q(g.track) >= 0) ? follow || g.track : mainOf(S) || Object.keys(QUESTS).find((q) => S.q(q) >= 0), room = narrow ? W - 4 : Math.min(38, Math.floor(W * 0.36)), task = id && !w.arena && !w.snow ? wrap(taskOf(S, id), room).slice(0, 3) : [], at = task.length && !g.hideGoal ? whereOf(S, id)[0] : null, far = at && !at.here ? wrap(HUD.where(at.name, TEXT.journal.ways[at.way]), room) : [], out = [[P.name, S.lit(w.tale.place) ? GOLD : INK], ...(follow && task.length ? [[`! ${QUESTS[id].name}`, TRACK]] : []), ...(task.length && QUESTS[id].saga ? [[TEXT.journal.dlc(TEXT.journal.sagas[QUESTS[id].saga]), DLC]] : []), ...task.map((s) => [s, DIM]), ...far.map((s) => [s, [170, 150, 118]])];
     if (g.room) out.push([g.solo ? TEXT.net.solo : TEXT.net.ping(g.room.code, g.ping()), DIM]); if (g.showFps) out.push([HUD.fps(g.fps), DIM]);
     const wide = Math.max(...out.map(([s]) => s.length)); if (wideTo > edge - wide - 2) Y = low;   // за общим столом полосы занимают весь верх
     out.forEach(([s, c], i) => ui.text(narrow ? X : edge - wide - 1, (narrow ? low : Y) + i, ` ${narrow ? s.padEnd(wide) : s.padStart(wide)} `, c, BACK));

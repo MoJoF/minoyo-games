@@ -15,10 +15,10 @@ export const asksOf = (T, place) => Object.keys(SPOTS).filter((id) => SPOTS[id][
 /** Куда зовут взятые заказы: [место, x, z]. */
 const goals = (T) => Object.keys(GOALS).map((id) => T.q[id] >= 0 && GOALS[id][T.q[id]]).filter(Boolean);
 export const goalIn = (T, place) => goals(T).some(([at]) => at === place);
-/** Знаки на карте места, где сейчас героиня: [x, z, знак]. «?» — ещё не раскрыто, «!» — туда зовёт взятый заказ, «+» — уже раскрыто. */
-export function pinsOf(w) {
+/** Знаки на карте места, где сейчас героиня: [x, z, знак]. «?» — ещё не раскрыто, «!» — туда зовёт взятый заказ, «+» — уже раскрыто. lead = false — подсказки о месте задания выключены: «!» остаётся только у бега с супом, без неё не узнать, к кому бежать дальше. */
+export function pinsOf(w, lead = true) {
   const T = w.tale, out = []; for (const id in SPOTS) { const [at, x, z] = SPOTS[id]; if (at === T.place && T.poi[id]) out.push([x, z, T.poi[id] === 1 ? '?' : '+', id]); }
-  if (w.race) out.push([...SOUP.pts[w.race.i], '!', 'soup']); if (w.hens) for (const o of w.hens) out.push([o.x, o.z, '!', 'hens']); for (const [at, x, z] of goals(T)) if (at === T.place && !(w.hens && x === GOALS.hens[0][1]) && !w.race && !(w.cart && at === 'plain' && x < -30)) { const i = out.findIndex(([a, b, s]) => s === '?' && Math.hypot(a - x, b - z) < 3); if (i >= 0) out.splice(i, 1); out.push([x, z, '!', '']); }
+  if (w.race) out.push([...SOUP.pts[w.race.i], '!', 'soup']); if (!lead) return out; if (w.hens) for (const o of w.hens) out.push([o.x, o.z, '!', 'hens']); for (const [at, x, z] of goals(T)) if (at === T.place && !(w.hens && x === GOALS.hens[0][1]) && !w.race && !(w.cart && at === 'plain' && x < -30)) { const i = out.findIndex(([a, b, s]) => s === '?' && Math.hypot(a - x, b - z) < 3); if (i >= 0) out.splice(i, 1); out.push([x, z, '!', '']); }
   return out;
 }
 /** Сколько ещё горячо: от 1 до 0. */
