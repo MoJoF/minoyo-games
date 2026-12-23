@@ -36,7 +36,7 @@ import { bossName } from './road.js';
 import { dip } from './chores.js';
 import { ROD } from './spots.js';
 import { SLOTS, fromCode, slotKey, toCode } from './saves.js';
-import { HEAVY, makeCard, unseal } from './card.js';
+import { HEAVY, gameOf, makeCard, unseal } from './card.js';
 import { openFeats, watch } from './feats.js';
 import { POP_LIFE } from './medals.js';
 import { TEXT } from './text.js';
@@ -256,7 +256,7 @@ function start() {
   /** Прочитанное сохранение ложится на свободное место; если такого нет — спрашиваем, прежде чем затереть. */
   function take(t) { const free = g.saved ? g.shelf.findIndex((s) => !s) : g.slot; if (free >= 0) { land(free, t); return; } spare = t; part('swap').hidden = false; part('swap').textContent = TEXT.move.swap(g.slot + 1); told(TEXT.move.busy(g.slot + 1, PLACES[g.saved.place].name)); part('swap').focus(); }
   part('swap').onclick = () => { if (spare) land(g.slot, spare); };
-  async function insert(file) { if (!file) return; spare = null; part('swap').hidden = true; const got = file.size > HEAVY ? { why: 'alien' } : unseal(new Uint8Array(await file.arrayBuffer())), t = got.code && await fromCode(got.code); if (t) take(t); else told(TEXT.move[got.why || 'old']); }
+  async function insert(file) { if (!file) return; spare = null; part('swap').hidden = true; const got = file.size > HEAVY ? { why: 'alien' } : unseal(new Uint8Array(await file.arrayBuffer())), t = got.code && await fromCode(got.code); if (t) take(t); else told(TEXT.move[got.why || (gameOf(got.code) === 'ONOYO' ? 'old' : 'other')]); }
   part('pick').onclick = () => part('file').click(); part('file').onchange = async () => { const f = part('file').files[0]; await insert(f); part('file').value = ''; };
   addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); if (g.mode === 'move') insert(e.dataTransfer.files[0]); });   // файл можно бросить в окно; мимо окна — страница не должна уйти
   part('copy').onclick = async () => { const code = await toCode(store.get(slotKey(g.slot), '')); part('code').value = code; try { await navigator.clipboard.writeText(code); told(TEXT.move.copied); } catch { part('code').focus(); part('code').select(); told(TEXT.move.byHand); } };

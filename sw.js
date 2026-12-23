@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v30';
+const VERSION = 'minoyo-v31';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -20,6 +20,14 @@ const PRECACHE = [
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
 
+  // Карта памяти: общая для Onoyo, Арканоида, The Capture и Supermarket Paradise
+  '/card/card.css',
+  '/card/code.js',
+  '/card/draw.js',
+  '/card/png.js',
+  '/card/text.js',
+  '/card/window.js',
+
   // The Capture
   '/capture/',
   '/capture/index.html',
@@ -34,6 +42,8 @@ const PRECACHE = [
   '/capture/js/gamepad.js',
   '/capture/js/pad-keyboard.js',
   '/capture/js/menu-kit.js',
+  '/capture/js/card.js',
+  '/capture/icons/cover.webp',
   '/capture/js/garage.js',
   '/capture/js/couch.js',
   '/capture/js/factory-foes.js',
@@ -229,6 +239,8 @@ const PRECACHE = [
   '/supermarket/client/src/ui/warehouse-panel.js',
   '/supermarket/client/src/ui/achievements-screen.js',
   '/supermarket/client/src/ui/main-menu.js',
+  '/supermarket/client/src/ui/card-window.js',
+  '/supermarket/client/assets/icons/cover.webp',
   '/supermarket/client/src/game/save/save-format.js',
   '/supermarket/client/src/game/save/save-store.js',
   '/supermarket/client/src/game/achievements/achievements.js',
@@ -288,6 +300,8 @@ const PRECACHE = [
   '/arkanoid/js/online/lobby.js',
   '/arkanoid/js/layout.js',
   '/arkanoid/js/ui.js',
+  '/arkanoid/js/card.js',
+  '/arkanoid/icons/cover.webp',
   '/arkanoid/js/game.js',
   '/arkanoid/js/generator.js',
   '/arkanoid/js/levels/index.js',

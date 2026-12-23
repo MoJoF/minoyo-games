@@ -2,6 +2,7 @@
 import { DIFFICULTY_CONFIGS, IMPOSSIBLE_UNLOCK_HARD_LEVELS } from './config.js';
 
 const KEY = 'arkanoid_save_v2';
+export const DRAFT_KEY = 'arkanoid_editor_draft'; // черновик редактора (editor.js)
 const LEVELS_PER_WORLD = 20;
 const WORLD_UNLOCK_LEVELS = 10; // столько уровней прошлого мира нужно пройти, чтобы открыть следующий
 
@@ -132,4 +133,60 @@ export function saveRun(run) {
 export function clearRun() {
   data.run = null;
   save();
+}
+
+// --- Карта памяти (card.js): сохранение целиком — наружу и обратно ---
+
+// null — сохранять пока нечего. Звук и музыка — настройки устройства, на карту не идут.
+export function packSave() {
+  const { stars, hardDone, records, run } = data;
+  const draft = safeGet(DRAFT_KEY);
+  const scored = Object.values(records).some(score => score > 0);
+  if (!run && !draft && !scored && !Object.keys(stars).length) return null;
+  return { v: 1, save: { difficulty: settings.difficulty, stars, hardDone, records, run }, draft };
+}
+
+const isMap = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+const LEVEL_ID = /^([1-9]|10)-([1-9]|1\d|20)$/;
+const pick = (map, key, value) => Object.fromEntries(Object.entries(map).filter(([k, v]) => key.test(k) && value(v)));
+
+function cleanRun(run) {
+  if (!isMap(run) || !['campaign', 'endless', 'daily', 'custom'].includes(run.mode)) return null;
+  if (![run.world, run.levelIndex, run.endlessLevel, run.runSeed, run.score, run.lives].every(isCount)) return null;
+  if (run.world > 9 || run.levelIndex >= LEVELS_PER_WORLD || run.lives > 99 || !Object.hasOwn(DIFFICULTY_CONFIGS, run.difficulty)) return null;
+  return run;
+}
+
+// Сохранение с карты: проверяем каждое поле — код могли испортить по дороге. null — не наше.
+export function readPack(text) {
+  let pack;
+  try { pack = JSON.parse(text); } catch { return null; }
+  if (!isMap(pack) || pack.v !== 1 || !isMap(pack.save)) return null;
+  const { difficulty, stars, hardDone, records, run } = pack.save;
+  if (!isMap(stars) || !isMap(hardDone) || !isMap(records)) return null;
+  return {
+    v: 1,
+    save: {
+      difficulty: Object.hasOwn(DIFFICULTY_CONFIGS, difficulty) ? difficulty : 'easy',
+      stars: pick(stars, LEVEL_ID, n => n === 1 || n === 2 || n === 3),
+      hardDone: pick(hardDone, LEVEL_ID, done => done === true),
+      records: pick(records, /^[a-z]+:[\w:.-]+$/, isCount),
+      run: cleanRun(run)
+    },
+    draft: typeof pack.draft === 'string' ? pack.draft : null // содержимое проверит редактор
+  };
+}
+
+// Заменить сохранение тем, что на карте. false — браузер не дал записать, всё осталось как было.
+export function putSave({ save: from, draft }) {
+  const next = { ...data, settings: { ...settings, difficulty: from.difficulty }, stars: from.stars, hardDone: from.hardDone, records: from.records, run: from.run };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+    if (draft) localStorage.setItem(DRAFT_KEY, draft);
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch { return false; }
+  settings.difficulty = from.difficulty;
+  Object.assign(data, { stars: from.stars, hardDone: from.hardDone, records: from.records, run: from.run });
+  return true;
 }

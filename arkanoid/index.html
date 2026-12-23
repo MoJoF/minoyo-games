@@ -13,6 +13,7 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="stylesheet" href="../card/card.css">
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/main.js"></script>
 </head>
@@ -109,6 +110,7 @@
             <button id="btnEditor" class="btn btn-secondary">🛠️ Создать уровень</button>
             <button id="btnCustom" class="btn btn-secondary">🔗 Уровень друга</button>
           </div>
+          <button id="btnCard" class="btn btn-secondary">💾 Карта памяти</button>
           <div class="menu-row">
             <button id="btnHelp" class="btn btn-secondary">❓ Как играть</button>
             <button id="btnAbout" class="btn btn-secondary">ℹ️ Об авторе</button>
@@ -291,6 +293,15 @@
           <button id="customEdit" class="btn btn-secondary" type="button" disabled>✏️ Открыть в редакторе</button>
         </div>
         <button id="btnBackFromCustom" class="btn btn-secondary" type="button">← В меню</button>
+      </div>
+    </div>
+
+    <!-- Карта памяти: содержимое — js/card.js и /card/window.js -->
+    <div id="cardOverlay" class="overlay hidden">
+      <div class="menu-card wide-card">
+        <h2 class="overlay-heading">КАРТА ПАМЯТИ</h2>
+        <div id="cardBox"></div>
+        <button id="btnBackFromCard" class="btn btn-secondary" type="button">← В меню</button>
       </div>
     </div>
 

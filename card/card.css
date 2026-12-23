@@ -1,0 +1,19 @@
+/* Окно «Карта памяти» (card/window.js): только расстановка, цвета и кнопки — у каждой игры свои */
+.memcard { display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr); gap: 10px 18px; align-content: start; width: 100%; text-align: left; }
+.memcard > * { grid-column: 2; }
+.memcard > .memcard-pic { grid-column: 1; grid-row: 1 / span 9; width: 100%; height: auto; aspect-ratio: 600 / 818; }
+.memcard-pic:not([src]) { visibility: hidden; }
+.memcard-pic[hidden] ~ * { grid-column: 1 / -1; }
+.memcard [hidden] { display: none; }
+.memcard p { margin: 0; line-height: 1.45; }
+.memcard.memcard button { min-width: 0; width: 100%; white-space: normal; }
+.memcard-status:empty { display: none; }
+.memcard-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.memcard-code { box-sizing: border-box; width: 100%; min-width: 0; resize: none; word-break: break-all; font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; }
+/* Телефон стоя: карта слева от пояснения, кнопки — во всю ширину */
+@media (max-width: 560px) {
+  .memcard > * { grid-column: 1 / -1; }
+  .memcard > .memcard-pic { grid-row: 1; }
+  .memcard > .memcard-how { grid-column: 2; align-self: center; }
+  .memcard-pic[hidden] ~ .memcard-how { grid-column: 1 / -1; }
+}

@@ -3,6 +3,7 @@
 //   «Продолжить» — загрузить сохранённый магазин (есть сохранение);
 //   «Новый магазин» — начать заново; если магазин есть — с подтверждением, старый удаляется;
 //   «Удалить магазин» — с подтверждением (вместе с достижениями и статистикой, docs/12 §8).
+//   «Карта памяти» — магазин картинкой на другое устройство и обратно (card-window.js).
 //   «Присоединиться» (этап 14а) — никнейм и код комнаты; ждать, пока Host подтвердит вход.
 //   «Вернуться в комнату <код>» (этап 14б, S14б-5) — первой кнопкой, пока сервер ждёт игрока (30 с после обрыва,
 //   перезагрузки страницы или «Выйти» у Host); подтверждение Host не нужно.
@@ -25,8 +26,10 @@ export class MainMenu {
    * @param {{ summary: () => ({ day: number|null, balanceCents: number|null, defeat: boolean } | null),
    *   onContinue: () => { ok: boolean, reason?: string }, onNew: () => void, onDelete: () => void }} actions
    */
-  constructor(root, { summary, onContinue, onNew, onDelete, onJoin = null, onCancelJoin = () => {}, nickname = () => '', resumable = () => null, onResume = null, onFind = null, updateReady = () => false, onUpdate = () => {}, version = '' }) {
+  constructor(root, { summary, onContinue, onNew, onDelete, onJoin = null, onCancelJoin = () => {}, nickname = () => '', resumable = () => null, onResume = null, onFind = null, card = null, updateReady = () => false, onUpdate = () => {}, version = '' }) {
     this.root = root;
+    /** Окно «Карта памяти» (режим 'card'): { root, open } или null. */
+    this.card = card;
     /** Новая версия игры скачана (этап 17а, S17а-1а): над кнопками — «Доступна новая версия» и «Обновить». */
     this.updateReady = updateReady;
     this.onUpdate = onUpdate;
@@ -43,7 +46,7 @@ export class MainMenu {
     this.onCancelJoin = onCancelJoin;
     this.nickname = nickname;
     /** 'menu' | 'join' (ввод никнейма и кода) | 'waiting' (ждём решения Host) | 'resuming' (возвращаемся в комнату)
-     *  | 'kicked' (окно «Вас исключили»). */
+     *  | 'kicked' (окно «Вас исключили») | 'card' (карта памяти). */
     this.mode = 'menu';
     this.summary = summary;
     this.onContinue = onContinue;
@@ -144,6 +147,14 @@ export class MainMenu {
       this.mode = 'join';
       this.message = '';
       this.render();
+    } else if (action === 'card') {
+      this.mode = 'card';
+      this.message = '';
+      this.render();
+      this.card.open();
+    } else if (action === 'card-back') {
+      this.mode = 'menu';
+      this.render('card');
     } else if (action === 'join-go') {
       this.#join();
     } else if (action === 'join-back') {
@@ -198,7 +209,7 @@ export class MainMenu {
       return;
     }
     if (back && this.mode !== 'menu') {
-      this.#onClick(this.mode === 'waiting' ? 'cancel-join' : 'join-back');
+      this.#onClick(this.mode === 'waiting' ? 'cancel-join' : this.mode === 'card' ? 'card-back' : 'join-back');
       return;
     }
     handleMenuInput(this.root, { nav, select });
@@ -223,6 +234,8 @@ export class MainMenu {
         </label>
         <button type="button" data-main="join-go">Войти</button>
         <button type="button" data-main="join-back">Назад</button>`;
+    } else if (this.mode === 'card') {
+      buttons = '<button type="button" data-main="card-back">Назад</button>';
     } else if (this.mode === 'kicked') {
       buttons = `<p class="main-menu-kicked">Вас исключили из комнаты</p>
         <p class="main-menu-question">Причина: ${escape(this.kickReason)}</p>
@@ -251,17 +264,19 @@ export class MainMenu {
         ${save ? '<button type="button" data-main="continue">Продолжить</button>' : ''}
         <button type="button" data-main="new">Новый магазин</button>
         ${save ? '<button type="button" data-main="delete">Удалить магазин</button>' : ''}
+        ${this.card ? '<button type="button" data-main="card">Карта памяти</button>' : ''}
         ${this.onFind ? '<button type="button" data-main="find">Найти комнату</button>' : ''}
         ${this.onJoin ? '<button type="button" data-main="join">Присоединиться</button>' : ''}`;
     }
     this.root.innerHTML = `
-      <div class="menu-panel pause-panel main-menu-panel">
-        <p class="menu-title">Supermarket Paradise</p>
-        ${about}
+      <div class="menu-panel pause-panel main-menu-panel${this.mode === 'card' ? ' card-panel' : ''}">
+        <p class="menu-title">${this.mode === 'card' ? 'Карта памяти' : 'Supermarket Paradise'}</p>
+        ${this.mode === 'card' ? '' : about}
         ${buttons}
         ${this.message ? `<p class="menu-note main-menu-message" role="status">${escape(this.message)}</p>` : ''}
       </div>
       ${this.version ? `<p class="main-menu-version">Версия ${escape(this.version)}</p>` : ''}`;
+    if (this.mode === 'card') this.root.querySelector('.menu-title').after(this.card.root);
     const target = focusAction && this.root.querySelector(`[data-main="${focusAction}"]`);
     if (target) target.focus({ preventScroll: true });
     else ensureFocus(this.root);

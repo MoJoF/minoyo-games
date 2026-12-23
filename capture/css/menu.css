@@ -2900,3 +2900,27 @@ body:not(.in-match) #pauseButton,
     font-size: 12px;
   }
 }
+
+/* --- Карта памяти (/card/window.js) --- */
+.memcard {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.memcard-how {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.memcard-status {
+  color: var(--gold);
+  font-size: 15px;
+}
+
+.memcard-code {
+  padding: 9px 11px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+}

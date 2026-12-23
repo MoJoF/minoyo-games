@@ -1525,3 +1525,36 @@ body {
   font-size: 0.75em;
   color: #6c7a8c;
 }
+
+/* Карта памяти (/card/window.js) в главном меню. */
+.main-menu-panel.card-panel {
+  width: 58em;
+  max-width: 96%;
+  max-height: 96%;
+  overflow: auto;
+}
+
+.memcard {
+  gap: 0.75em 1.25em;
+}
+
+.memcard button {
+  padding: 0.8em 1em;
+  line-height: 1.4;
+}
+
+.memcard p {
+  font-size: 0.85em;
+  line-height: 1.6;
+}
+
+.memcard-status {
+  color: #f5d76e;
+}
+
+.memcard-code {
+  padding: 0.5em;
+  background: #0d1219;
+  color: #e9f1d8;
+  border: 0.15em solid #e9f1d8;
+}

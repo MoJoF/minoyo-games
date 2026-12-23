@@ -1486,3 +1486,34 @@ select {
     grid-template-columns: 1fr;
   }
 }
+
+/* Карта памяти (/card/window.js) */
+#cardBox {
+  width: 100%;
+}
+
+.memcard .btn {
+  padding: 11px 14px;
+}
+
+.memcard .btn:disabled {
+  opacity: 0.5;
+}
+
+.memcard-how {
+  font-size: 14px;
+  color: #cbd5e1;
+}
+
+.memcard-status {
+  font-size: 14px;
+  color: #facc15;
+}
+
+.memcard-code {
+  padding: 8px 10px;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+}

@@ -39,6 +39,7 @@ import { EXTRA_SHEET_SIZE, EXTRA_SPRITES, SHEET_FILES } from './rendering/sprite
 import { PauseMenu } from './ui/pause-menu.js';
 import { AchievementsScreen } from './ui/achievements-screen.js';
 import { MainMenu } from './ui/main-menu.js';
+import { createShopCard } from './ui/card-window.js';
 import { AUTOSAVE_INTERVAL_MS, deleteSave, readSave, saveSummary, writeSave } from './game/save/save-store.js';
 import { SettingsScreen } from './ui/settings-screen.js';
 import { TouchLayoutEditor, applyTouchLayout } from './ui/touch-layout-editor.js';
@@ -533,6 +534,15 @@ const mainMenu = new MainMenu(document.getElementById('main-menu'), {
   },
   onNew: startNewShop,
   onDelete: () => deleteSave(storage),
+  // «Карта памяти»: магазин с карты встаёт на место прежнего; комната, которая ещё ждёт, — от прежнего.
+  card: createShopCard({
+    storage,
+    onStored: (next) => {
+      if (net.active || net.status !== 'offline') net.leave();
+      else net.forgetRoom();
+      replaceGame(next);
+    },
+  }),
   // «Присоединиться» (этап 14а): копия магазина комнаты рисуется в чистой игре.
   nickname: () => net.nickname,
   onJoin: (nickname, code, password) => {

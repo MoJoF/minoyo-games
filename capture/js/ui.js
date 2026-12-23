@@ -1,4 +1,5 @@
 // --- ИНТЕРФЕЙС: меню, пауза, итоги, счёт, всплывающие сообщения ---
+import { cardLoaded, cardWindow } from "./card.js";
 import { DEFAULT_STATUS, HULLS, HULL_IDS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import { recordEvent } from "./effects.js";
@@ -204,7 +205,7 @@ function initVolumeSliders() {
   dom.autoAim.addEventListener("change", () => showAutoAim(setAutoAim(dom.autoAim.checked)));
 }
 
-const SETTINGS_KEY = "capture.settings";
+const SETTINGS_KEY = "capture.settings"; // едет и на карте памяти (js/card.js)
 let toastTimer = 0;
 let chipValues = [];
 let timerValue = null;
@@ -483,7 +484,11 @@ export function initMenu() {
     });
   }
   for (const homeButton of dom.homeButtons) {
-    homeButton.addEventListener("click", () => (homeButton.dataset.page === "gallery" ? showGallery() : openMenuPage(homeButton.dataset.page)));
+    homeButton.addEventListener("click", () => {
+      if (homeButton.dataset.page === "gallery") showGallery();
+      else if (homeButton.dataset.page === "card") openCard();
+      else openMenuPage(homeButton.dataset.page);
+    });
   }
   for (const select of [dom.hullSelect, dom.weaponSelect, dom.moduleSelect]) {
     select.addEventListener("change", () => {
@@ -1246,6 +1251,7 @@ function renderMenu() {
     else if (view === "map") renderMapPanel();
     else if (view === "rules") renderRulesPanel();
     else if (view === "quests") renderQuestsPanel();
+    else if (view === "card") renderCardPanel();
     else if (view === "tank") renderTankPanel();
     else if (view === "pause") renderPauseTiles();
     if (!dom.couchPanel.hidden) renderCouch();
@@ -1262,7 +1268,7 @@ function showSections(view) {
   show(dom.lobby, "lobby");
   show(dom.campaignPanel, "campaign", "mission");
   show(dom.versusPanel, "versus", "mode");
-  show(dom.panel, "map", "rules", "quests");
+  show(dom.panel, "map", "rules", "quests", "card");
   show(dom.garage, "tank");
   show(dom.audioSettings, "settings");
   show(dom.pauseTiles, "pause");
@@ -1275,7 +1281,7 @@ function showSections(view) {
   dom.missionAfter.hidden = true;
   dom.head.hidden = view === "home";
   dom.body.hidden = view === "home";
-  dom.foot.hidden = view === "home" || view === "friends" || view === "gallery";
+  dom.foot.hidden = view === "home" || view === "friends" || view === "gallery" || view === "card";
   dom.back.hidden = view === "pause" || view === "result" || view === "mission-result" || view === "finale" || (view === "lobby" && net.inRoom());
   dom.kicker.hidden = true;
   dom.headNote.hidden = true;
@@ -1344,9 +1350,25 @@ function openGarage(key) {
   openPanel("tank");
 }
 
+// Карта памяти: содержимое окна — js/card.js и /card/window.js
+function openCard() {
+  cameFrom = "card";
+  openPanel("card");
+  cardWindow.open();
+}
+
+function renderCardPanel() {
+  if (dom.panel.firstElementChild !== cardWindow.root) dom.panel.replaceChildren(cardWindow.root);
+}
+
 // Закрыть вложенный экран. false — открытых нет.
 export function closePanel() {
   if (dom.overlay.hidden || !menuPanel) return false;
+  // Вставили карту памяти: меню помнит старые звёзды и танк — начинаем страницу заново
+  if (menuPanel === "card" && cardLoaded()) {
+    location.reload();
+    return true;
+  }
   // Гараж игрока у экрана открывали из списка этих игроков
   const fromCouch = menuPanel === "tank" && garageKey !== "me" && overlayKind === "menu" && menuPage !== "friends";
   menuPanel = fromCouch ? "couch" : null;
@@ -1542,6 +1564,7 @@ function sectionRow() {
   if (overlayKind !== "menu" && overlayKind !== "gallery") return [];
   if (!menuPanel) return ["home", "lobby"].includes(currentView()) ? [] : SECTIONS.map((page) => ({ page }));
   const own = tanks([menuTank(), ...couch.players.map(couchTank)]);
+  if (menuPanel === "card") return [];
   const panels = (...list) => list.map((panel) => ({ panel }));
   if (menuPage === "campaign") return [...panels("quests"), ...own];
   if (menuPage === "versus") return [...panels("map", "rules", ...(couch.players.length ? ["couch"] : [])), ...own];

@@ -5,12 +5,11 @@ import {
   EDITOR_COLS, EDITOR_ROWS, MAX_NAME, validateGrid, trimGrid,
   encodeLevel, decodeLevel, extractCode
 } from './custom-level.js';
-import { settings, isImpossibleUnlocked, hardDoneCount } from './storage.js';
+import { settings, isImpossibleUnlocked, hardDoneCount, DRAFT_KEY } from './storage.js';
 import { startRun, setDifficulty } from './game.js';
 import { openOverlay, wakeAudio } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
-const DRAFT_KEY = 'arkanoid_editor_draft';
 const UNDO_LIMIT = 60;
 
 // Палитра: символ карты, подпись на кнопке, описание

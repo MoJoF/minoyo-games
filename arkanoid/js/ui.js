@@ -15,6 +15,7 @@ import {
 } from './game.js';
 import { openEditor, openCustom } from './editor.js';
 import { openOnline } from './online/lobby.js';
+import { cardWindow } from './card.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,7 +26,7 @@ const diffDisplay = $('diffDisplay');
 const livesDisplay = $('livesDisplay');
 
 const overlays = ['mainMenuOverlay', 'worldSelectOverlay', 'levelSelectOverlay', 'helpOverlay', 'aboutOverlay',
-  'messageOverlay', 'editorOverlay', 'customOverlay', 'onlineOverlay'].map($);
+  'messageOverlay', 'cardOverlay', 'editorOverlay', 'customOverlay', 'onlineOverlay'].map($);
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 export const starsText = (n, max = 3) => '★'.repeat(n) + '☆'.repeat(Math.max(0, max - n));
@@ -224,7 +225,7 @@ export function handleEscape() {
     return showMainMenu();
   }
   if (isOverlayOpen('levelSelectOverlay')) return showWorldSelect();
-  if (['worldSelectOverlay', 'helpOverlay', 'aboutOverlay', 'editorOverlay', 'customOverlay'].some(isOverlayOpen)) {
+  if (['worldSelectOverlay', 'cardOverlay', 'helpOverlay', 'aboutOverlay', 'editorOverlay', 'customOverlay'].some(isOverlayOpen)) {
     return showMainMenu();
   }
   if (isOverlayOpen('mainMenuOverlay')) {
@@ -269,6 +270,12 @@ export function bindMenuButtons() {
   onClick('btnCustom', () => openCustom());
   onClick('btnBackFromEditor', showMainMenu);
   onClick('btnBackFromCustom', showMainMenu);
+  $('cardBox').append(cardWindow.root);
+  onClick('btnCard', () => {
+    openOverlay('cardOverlay');
+    cardWindow.open();
+  });
+  onClick('btnBackFromCard', showMainMenu);
   onClick('btnHelp', () => openOverlay('helpOverlay'));
   onClick('btnAbout', () => openOverlay('aboutOverlay'));
   onClick('btnBackFromWorlds', showMainMenu);

@@ -181,6 +181,13 @@ function retryRun() {
   else startRun(state.mode);
 }
 
+// Сохранение заменили картой памяти: игра, стоящая на паузе за меню, больше не считается (в комнате — не трогаем)
+export function dropPausedRun() {
+  if (state.online.inGame) return;
+  state.runActive = false;
+  state.resumeState = null;
+}
+
 export function hasContinue() {
   if (state.runActive && state.resumeState) return true;
   const run = getSavedRun();
