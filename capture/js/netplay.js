@@ -31,7 +31,7 @@ import { playSound, setSoundRecorder } from "./sound.js";
 import { announce, playCutscene, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
 import { DEFAULT_STATUS } from "./config.js";
 import { rumble } from "./gamepad.js";
-import { MAX_HUMANS, cleanCouchName, couch, localControls } from "./couch.js";
+import { cleanCouchName, humanCap, couch, localControls } from "./couch.js";
 import { TEXT } from "./texts.js";
 import { applyBreakables, breakableSnapshot } from "./breakables.js";
 import { setPillarWalls } from "./anvil.js";
@@ -88,7 +88,7 @@ const host = {
   lastCold: "",
   lastRoster: "",
   nextNetId: 1,
-  benched: [], // игроки у экрана друга, кому не хватило места (людей больше MAX_HUMANS)
+  benched: [], // игроки у экрана друга, кому не хватило места (людей больше humanCap)
   benchNotice: []
 };
 
@@ -116,7 +116,7 @@ export function rememberLoadout(playerId, loadout) {
 }
 
 // Живые друзья для старта боя: всё, что о них знает хост.
-export function netHumans() {
+export function netHumans(campaign = false) {
   const room = net.net.room;
   if (!room) return [];
   const guests = room.players.filter((player) => player.id !== net.net.you);
@@ -125,8 +125,8 @@ export function netHumans() {
     return { id: player.id, name: player.name, team: player.team, ...loadout };
   });
   // Игроки у экрана друга: хост ведёт их танки, пульты приходят от друга (поле l).
-  // Людей не больше MAX_HUMANS: сами друзья — всегда, их игроки у экрана — пока есть места.
-  let free = MAX_HUMANS - 1 - couch.players.length - mains.length;
+  // Людей не больше humanCap: сами друзья — всегда, их игроки у экрана — пока есть места.
+  let free = humanCap(campaign) - 1 - couch.players.length - mains.length;
   host.benched = [];
   const extras = [];
   for (const player of guests) {
@@ -388,8 +388,8 @@ function buildCold() {
     ug: game.actors.filter((actor) => actor.layer === 1).map((actor) => actor.netId),
     // Кто на мосту и кто под ним (js/heights.js): остальное гость видит по месту
     ...(game.map.upper ? {
-      br: game.actors.filter((actor) => actor.alive && !actor.layer && onBridge(actor)).map((actor) => actor.netId),
-      bu: game.actors.filter((actor) => actor.alive && !actor.layer && underDeck(actor)).map((actor) => actor.netId)
+      hb: game.actors.filter((actor) => actor.alive && !actor.layer && onBridge(actor)).map((actor) => actor.netId),
+      hu: game.actors.filter((actor) => actor.alive && !actor.layer && underDeck(actor)).map((actor) => actor.netId)
     } : {}),
     // Невидимки — ассасины команды (js/minibosses.js): netId
     cl: game.actors.filter((actor) => actor.cloaked).map((actor) => actor.netId),
@@ -544,7 +544,7 @@ export function hostTick(dt) {
   // Кому из игроков у экрана друга не хватило места — скажем другу (номера танков уже есть)
   for (const human of host.benchNotice.splice(0)) {
     const friend = game.actors.find((actor) => actor.remote === human.id && !actor.remoteSub);
-    if (friend) announce(TEXT.netplay["hostTick.1"](human.name, MAX_HUMANS), friend);
+    if (friend) announce(TEXT.netplay["hostTick.1"](human.name, humanCap(Boolean(game.mission))), friend);
   }
 
   const message = {};
@@ -1337,8 +1337,8 @@ function ownNetIds() {
 
 // Ярус на мосту помнит сам танк; хост поправляет, если ярусы разошлись два снимка подряд (например, гость только вошёл)
 function applyTiers(cold) {
-  const above = new Set(cold.br || []);
-  const below = new Set(cold.bu || []);
+  const above = new Set(cold.hb || []);
+  const below = new Set(cold.hu || []);
   for (const actor of game.actors) {
     const wrong = actor.high ? below.has(actor.netId) : above.has(actor.netId);
     actor.tierDoubt = wrong ? (actor.tierDoubt || 0) + 1 : 0;

@@ -14,8 +14,11 @@ import { inSideView } from "./side.js";
 import { TEXT } from "./texts.js";
 
 export const COUCH_MAX = 3; // кроме первого игрока
-// Людей в одном бою (у всех экранов вместе, с игроками по сети): больше танков карты и сеть не вмещают.
-export const MAX_HUMANS = 8;
+// Людей в одном свободном бою (у всех экранов вместе, с игроками по сети). Столько же мест в комнате на сервере
+// (server/capture/src/hub.rs, MAX_PLAYERS). В кампании — до MAX_PARTY: коридоры миссий больше не вмещают.
+export const MAX_HUMANS = 20;
+export const MAX_PARTY = 8;
+export const humanCap = (campaign) => (campaign ? MAX_PARTY : MAX_HUMANS);
 // Цвет игрока у экрана: метка под танком и имя (первый — прежний светло-жёлтый).
 export const PLAYER_COLORS = ["#fff6c8", "#5ad1ff", "#ff8ad8", "#9dff7a"];
 

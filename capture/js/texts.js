@@ -4630,6 +4630,19 @@ export const TEXT = {
     "PALETTE[7].name": "Розовый",
     // Название цвета (танки «Чёрных» в DLC «Защитница Пустошей»)
     "PALETTE[8].name": "Чёрный",
+    // Названия цветов для «Каждый за себя» на 20 танков
+    "PALETTE[9].name": "Лаймовый",
+    "PALETTE[10].name": "Коричневый",
+    "PALETTE[11].name": "Синий кобальт",
+    "PALETTE[12].name": "Белый",
+    "PALETTE[13].name": "Бордовый",
+    "PALETTE[14].name": "Изумрудный",
+    "PALETTE[15].name": "Пурпурный",
+    "PALETTE[16].name": "Серый",
+    "PALETTE[17].name": "Персиковый",
+    "PALETTE[18].name": "Оливковый",
+    "PALETTE[19].name": "Мятный",
+    "PALETTE[20].name": "Индиго",
     // Название корпуса (меню)
     "HULLS.ultralight.label": "Сверхлёгкий",
     // Описание корпуса (меню)
@@ -4990,6 +5003,8 @@ export const TEXT = {
     "BOT_NAMES[10]": "Сова",
     // Текст · js/match.js, BOT_NAMES
     "BOT_NAMES[11]": "Кнопка",
+    // Ещё имена ботов — для больших боёв · js/match.js, BOT_NAMES
+    "BOT_NAMES.more": ["Вихрь", "Кактус", "Молния", "Пончик", "Сокол", "Гвоздь", "Метеор", "Жук", "Пират", "Спутник"],
     // Уведомление в бою · js/match.js, startMatch()
     // вставки: label ← modeDef.label; label2 ← map.label; scoreLimit ← modeDef.scoreLimit; scoreLimit2 ← goalWord(modeDef.id, modeDef.scoreLimit)
     "startMatch.1": (label, label2, scoreLimit, scoreLimit2) => label + " · " + label2 + " · до " + scoreLimit + " " + scoreLimit2
@@ -5943,6 +5958,12 @@ export const TEXT = {
     "renderNetRoom.6": "Восстанавливаю связь…",
     // Текст в интерфейсе · js/ui.js, renderNetRoom()
     "renderNetRoom.7": "Комната",
+    // Сколько игроков в комнате и сколько мест · js/ui.js, renderNetRoom()
+    "renderNetRoom.count": (players, seats) => players + " из " + seats,
+    // Подсказка под описанием режима: танков много, а карта — маленькая «Песочница» · js/ui.js, refreshMenuDetails()
+    "bigBattle.map": "Танков много — на «Песочнице» будет тесно. Лучше взять большую карту: Посёлок, Карьер или Старый форт.",
+    // Своё место в счёте, когда участников много · js/ui.js, updateHud()
+    "scoreboard.place": (place, name) => place + ". " + name,
     // Кнопка · js/ui.js, renderNetRoom()
     "renderNetRoom.8": "Ссылка",
     // Всплывающая подсказка · js/ui.js
@@ -5982,7 +6003,7 @@ export const TEXT = {
     "renderTeamPicker.12": "Убрать бота",
     // Подсказка при наведении · js/ui.js, renderTeamPicker()
     // вставки: TEAM_CAP ← TEAM_CAP
-    "renderTeamPicker.13": (TEAM_CAP) => "В команде уже " + TEAM_CAP + " танка",
+    "renderTeamPicker.13": (TEAM_CAP) => "В команде уже " + TEAM_CAP + " — больше не поместится",
     // Подсказка при наведении · js/ui.js, renderTeamPicker()
     "renderTeamPicker.14": "Добавить бота",
     // Текст в интерфейсе · js/ui.js, renderCouch()

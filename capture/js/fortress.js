@@ -12,7 +12,7 @@ import { explosion, pulseRing, shakeScreen } from "./effects.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 import { TEXT } from "./texts.js";
-import { killActor } from "./combat.js";
+import { killActor, placeActor } from "./combat.js";
 import { finishMatch } from "./match.js";
 import { makeUnit, teamName } from "./skirmish.js";
 import { nearestEnemy } from "./modes.js";
@@ -39,6 +39,10 @@ export function setupFortress() {
     state.keeps.push(keep);
   }
   game.obstacleVersion += 1;
+  // Большая команда встала на базе раньше крепости — кто оказался в её стене, встаёт рядом
+  for (const actor of game.actors) {
+    if (!actor.skirmish && game.fortress.keeps.some((keep) => Math.hypot(actor.x - keep.x, actor.y - keep.y) < keep.radius + actor.radius)) placeActor(actor);
+  }
   updateScores();
 }
 

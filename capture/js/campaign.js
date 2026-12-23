@@ -4,7 +4,7 @@ import { COVER_MAX_HEALTH, DEER_STAGGER, PALETTE } from "./config.js";
 import { game, resetGameState } from "./state.js";
 import { CAST, MISSIONS, MISSION_BY_ID, WORLDS } from "./missions.js";
 import { BOT_NAMES, createActor, markHuman } from "./match.js";
-import { MAX_HUMANS, couchHumans } from "./couch.js";
+import { MAX_PARTY, couchHumans } from "./couch.js";
 import { FIREWORK_COLORS, createPickups, damageActor, dropArch, dropShutter, fellTree, placeBarricade, placeCart, plowTrees, topple, DOME, QUAD, dropQuad, fuelBlast, killActor, spawnBullet, spawnShell, startTrain } from "./combat.js";
 import { MODULES, hiddenBySmoke, placeMine } from "./modules.js";
 import { WEAPONS } from "./weapons.js";
@@ -61,7 +61,7 @@ export function partyOf(settings) {
   const slots = squad.mode === "friends" && Array.isArray(squad.slots) ? squad.slots.slice(0, PARTY_SIZE - 1) : [];
   // Живые друзья из сетевой комнаты и игроки у этого экрана (js/couch.js) — для врагов это одно и то же.
   const locals = settings.locals === undefined ? couchHumans() : settings.locals;
-  const friends = Math.min(MAX_HUMANS - 1, (settings.netHumans || []).length + locals.length);
+  const friends = Math.min(MAX_PARTY - 1, (settings.netHumans || []).length + locals.length);
   // Свои у экрана и друзья занимают места отряда раньше ботов.
   const bots = Math.max(0, Math.min(slots.filter((slot) => slot === "bot").length, PARTY_SIZE - 1 - friends));
   return {

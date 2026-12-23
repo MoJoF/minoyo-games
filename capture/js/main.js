@@ -105,7 +105,7 @@ function startNetGame() {
   const settings = readMenuSettings();
   if (net.isHost()) {
     const me = room.players.find((player) => player.id === net.net.you);
-    settings.netHumans = netplay.netHumans();
+    settings.netHumans = netplay.netHumans(settings.tab === "campaign");
     settings.netTeam = me ? me.team : 0;
     // Свои у экрана хоста в комнате — в его команде
     settings.locals = couchHumans().map((human) => ({ ...human, team: settings.netTeam }));

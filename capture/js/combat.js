@@ -6,7 +6,7 @@ import {
 import { game } from "./state.js";
 import { weaponOf } from "./weapons.js";
 import { cliffHit, settleTier, shotReaches, shotTier, tierOf, upperOf } from "./heights.js";
-import { castRay, hasLineOfFire, isBlocked, isShotBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
+import { castRay, findPath, hasLineOfFire, isBlocked, isShotBlocked, getObstacleCollision, moveBody, removeObstacle } from "./world.js";
 import { playSound } from "./sound.js";
 import { announce } from "./ui.js";
 import { explosion, flameBurst, floatText, healBeam, muzzleFlash, pickupBurst, recordEvent, shakeScreen, sparks, teslaArc } from "./effects.js";
@@ -1609,13 +1609,40 @@ function spotNear(actor, buddy) {
   return null;
 }
 
+// «Каждый за себя», где танков больше, чем точек появления на карте: к точкам карты добавляем ещё — подальше друг
+// от друга, не в стенах и там, куда есть дорога. Считаем один раз на карту.
+let wideMap = null;
+let wideList = null;
+const WIDE_STEP = 90;
+function wideSpawns(map) {
+  if (wideMap === map && wideList) return wideList;
+  const list = map.freeSpawns.slice();
+  const spots = [];
+  for (let y = WIDE_STEP; y < map.height - 60; y += WIDE_STEP) {
+    for (let x = WIDE_STEP; x < map.width - 60; x += WIDE_STEP) if (!isBlocked(x, y, 34)) spots.push({ x, y, gap: Infinity });
+  }
+  const measure = (from) => { for (const spot of spots) spot.gap = Math.min(spot.gap, Math.hypot(spot.x - from.x, spot.y - from.y)); };
+  list.forEach(measure);
+  while (list.length < 24 && spots.length) {
+    let best = 0;
+    for (let index = 1; index < spots.length; index += 1) if (spots[index].gap > spots[best].gap) best = index;
+    const [spot] = spots.splice(best, 1);
+    if (!findPath(map.freeSpawns[0].x, map.freeSpawns[0].y, spot.x, spot.y, 26).length) continue;
+    list.push({ x: spot.x, y: spot.y });
+    measure(spot);
+  }
+  wideMap = map;
+  wideList = list;
+  return list;
+}
+
 function chooseSpawn(actor) {
   const map = game.map;
   const candidates = game.modeDef.spawnPoints
     ? game.modeDef.spawnPoints(actor)
     : game.modeDef.teamBased || game.modeDef.id === "flags4"
       ? map.bases[actor.team].spawns
-      : map.freeSpawns;
+      : game.modeDef.id === "ffa" && game.teams.length > map.freeSpawns.length ? wideSpawns(map) : map.freeSpawns;
   let best = candidates[0];
   let bestScore = -Infinity;
   for (const spawn of candidates) {

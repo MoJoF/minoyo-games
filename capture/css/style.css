@@ -576,6 +576,19 @@ a:focus-visible {
   text-align: right;
 }
 
+.result-table.crowd th,
+.result-table.crowd td {
+  padding: 2px 6px;
+}
+
+.result-table.crowd {
+  font-size: 13px;
+}
+
+.score-chip[hidden] {
+  display: none;
+}
+
 .result-table th:first-child,
 .result-table td:first-child {
   text-align: left;
@@ -1844,6 +1857,26 @@ kbd {
 
 .squad-slots.versus {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Много игроков (до 20): плитки мельче, в четыре ряда */
+.squad-slots.crowd {
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+}
+
+.squad-slots.crowd .squad-slot {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+/* Имя важнее: вместо плашки «Синие» — точка цвета команды */
+.squad-slots.crowd .team-badge {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
 }
 
 .squad-option:disabled {

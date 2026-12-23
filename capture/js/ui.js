@@ -2,7 +2,7 @@
 import { DEFAULT_STATUS, HULLS, HULL_IDS, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import { recordEvent } from "./effects.js";
-import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, timeLabel } from "./modes.js";
+import { MODES, MODE_IDS, TIME_OPTIONS, cleanGoals, describeMode, goalWord, teamCap, timeLabel } from "./modes.js";
 import { WEAPONS, WEAPON_IDS } from "./weapons.js";
 import { MODULES, MODULE_IDS } from "./modules.js";
 import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
@@ -15,7 +15,7 @@ import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { setSharpness, sharpness } from "./render.js";
 import { guestLocals } from "./netplay.js";
 import { applyLoadout } from "./match.js";
-import { COUCH_MAX, MAX_HUMANS, PLAYER_COLORS, assignPad, cleanCouchName, couch, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, updateCouchPlayer } from "./couch.js";
+import { COUCH_MAX, PLAYER_COLORS, assignPad, cleanCouchName, couch, humanCap, nextCouchName, playerColor, joinFromMenu, removeCouchPlayer, updateCouchPlayer } from "./couch.js";
 import { connectedPadKinds, connectedPads, padInfo, padLabel, padLabelFor } from "./gamepad.js";
 import { TEXT } from "./texts.js";
 import { commandable } from "./orders.js";
@@ -339,11 +339,13 @@ function refreshMenuDetails(preferredLineup) {
   fillSelect(dom.timeSelect, TIME_OPTIONS.map((value) => [value, timeLabel(value)]));
   dom.goalSelect.value = String(goals.score);
   dom.timeSelect.value = String(goals.time);
-  dom.modeDescription.textContent = describeMode(mode, goals);
   dom.lineupLabel.textContent = mode.lineup.label;
   const current = preferredLineup || dom.lineupSelect.value;
   fillSelect(dom.lineupSelect, mode.lineup.options.map((option) => [option.value, option.label]));
   dom.lineupSelect.value = mode.lineup.options.some((option) => option.value === current) ? current : mode.lineup.fallback;
+  // Больше 12 танков на маленькой карте режима — тесно: подсказываем взять большую
+  const crowd = mode.roster(dom.lineupSelect.value).length > 12 && dom.mapSelect.value === "auto";
+  dom.modeDescription.textContent = describeMode(mode, goals) + (crowd ? " " + TEXT.ui["bigBattle.map"] : "");
   dom.hullDescription.textContent = (HULLS[dom.hullSelect.value] || HULLS.medium).description;
   dom.weaponDescription.textContent = (WEAPONS[dom.weaponSelect.value] || WEAPONS.smoke).description;
   dom.moduleDescription.textContent = (MODULES[dom.moduleSelect.value] || MODULES.dash).description;
@@ -439,9 +441,15 @@ export function initMenu() {
     refreshMenuDetails();
     renderSquad();
   });
-  dom.lineupSelect.addEventListener("change", renderSquad);
+  dom.lineupSelect.addEventListener("change", () => {
+    refreshMenuDetails();
+    renderSquad();
+  });
   // В комнате хост сразу разошлёт карту, время года и суток
-  for (const select of [dom.mapSelect, dom.seasonSelect, dom.daytimeSelect]) select.addEventListener("change", renderSquad);
+  for (const select of [dom.mapSelect, dom.seasonSelect, dom.daytimeSelect]) select.addEventListener("change", () => {
+    refreshMenuDetails();
+    renderSquad();
+  });
   const goalsChanged = () => {
     goalsByMode[dom.modeSelect.value] = { score: Number(dom.goalSelect.value), time: Number(dom.timeSelect.value) };
     refreshMenuDetails();
@@ -578,25 +586,20 @@ function teamLocals() {
   return counts;
 }
 
-// Сколько мест в комнате: в кампании — ты и места «для друга»; в командном бою — сколько влезет в команды
-// после ботов; в «каждый за себя» — все места состава.
-// Игроки у экранов (свои у хоста и у друзей) мест в комнате не занимают, но людей в бою — не больше MAX_HUMANS.
+// Сколько мест в комнате: в кампании — ты и места «для друга»; в свободном бою — сколько влезет: друзья занимают
+// места ботов («каждый за себя» и команды), а в «Флагах на четверых» — только места состава.
+// Игроки у экранов (свои у хоста и у друзей) мест в комнате не занимают, но людей в бою — не больше humanCap.
 function lobbySeats() {
   const players = net.inRoom() ? net.net.room.players.length : 1;
   const extra = couch.players.length + guestLocals();
-  const limit = MAX_HUMANS - extra;
+  const limit = humanCap(menuTab === "campaign") - extra;
   // Кампания: места «для друга» плюс места ботов-напарников, которые заняли свои у экрана хоста
   if (menuTab === "campaign") return Math.max(players, Math.min(limit, 1 + squad.slots.filter((slot) => slot === "open").length + couch.players.length));
   const teams = lobbyTeams();
-  if (teams) {
-    const bots = hostTeamBots().reduce((sum, count) => sum + count, 0);
-    return Math.max(players, Math.min(limit, teams * TEAM_CAP - bots - extra));
-  }
+  if (teams) return Math.max(players, Math.min(limit, teams * teamCap(teams) - extra));
   const mode = MODES[dom.modeSelect.value] || MODES.ffa;
-  const roster = mode.roster(dom.lineupSelect.value).length;
-  // «Каждый за себя» добавит места до 8; «4 флага» — только свои места состава, на всех вместе
-  if (mode.id === "ffa") return Math.max(players, Math.min(roster, limit));
-  return Math.max(players, Math.min(roster, MAX_HUMANS) - extra);
+  if (mode.id === "ffa") return Math.max(players, limit);
+  return Math.max(players, Math.min(limit, mode.roster(dom.lineupSelect.value).length - extra));
 }
 
 // Сколько людей будет в бою: ты, свои у экрана, друзья и их игроки у экрана.
@@ -606,7 +609,6 @@ function humansInRoom() {
 
 // --- Боты в командах (сетевой командный бой) ---
 // Хост ставит их кнопками «−/+» у каждой команды. Боты — тоже участники: выбор команды «поровну» считает и их.
-const TEAM_CAP = 6; // больше танков в команде карта не вмещает (6 на 6)
 let teamBots = null;
 
 function playersInTeams(teams) {
@@ -630,10 +632,10 @@ function hostTeamBots() {
   if (!net.inRoom()) teamBots = null; // без комнаты — каждый раз заново по составу
   if (!teamBots || teamBots.length !== teams) {
     const mode = MODES[dom.modeSelect.value] || MODES.ffa;
-    const size = Math.min(TEAM_CAP, mode.roster(dom.lineupSelect.value).filter((slot) => slot.team === 0).length || 3);
+    const size = Math.min(teamCap(teams), mode.roster(dom.lineupSelect.value).filter((slot) => slot.team === 0).length || 3);
     teamBots = players.map((count) => Math.max(0, size - count));
   }
-  teamBots = teamBots.map((count, team) => Math.max(0, Math.min(count, TEAM_CAP - players[team])));
+  teamBots = teamBots.map((count, team) => Math.max(0, Math.min(count, teamCap(teams) - players[team])));
   return teamBots;
 }
 
@@ -650,7 +652,7 @@ function roomTeamBots() {
 function changeBots(team, delta) {
   const bots = hostTeamBots();
   const players = playersInTeams(bots.length);
-  bots[team] = Math.max(0, Math.min(TEAM_CAP - players[team], bots[team] + delta));
+  bots[team] = Math.max(0, Math.min(teamCap(bots.length) - players[team], bots[team] + delta));
   renderSquad();
 }
 
@@ -693,7 +695,7 @@ function syncLobby() {
   net.setLobby(seats, settings, teams, bots);
 }
 
-// Хост: друг привёл своих у экрана, и команда переполнилась (больше TEAM_CAP людей) — переводим друга
+// Хост: друг привёл своих у экрана, и команда переполнилась (больше teamCap людей) — переводим друга
 // со всеми его игроками туда, где им хватит места. По одному за раз: следующий — после ответа сервера.
 let rebalanceKey = "";
 let rebalanceAt = 0;
@@ -701,24 +703,25 @@ function rebalanceTeams() {
   const room = net.net.room;
   const teams = lobbyTeams();
   if (!teams || !room || room.host !== room.you || room.phase === "playing") return;
+  const cap = teamCap(teams);
   const size = (player) => 1 + (player.id === room.you ? couch.players.length : guestLocals(player.id));
   const people = Array.from({ length: teams }, () => 0);
   for (const player of room.players) if (people[player.team] !== undefined) people[player.team] += size(player);
   const key = JSON.stringify([room.players.map((player) => [player.id, player.team, size(player)])]);
   if (key === rebalanceKey && performance.now() - rebalanceAt < 1500) return;
   for (let team = 0; team < teams; team += 1) {
-    if (people[team] <= TEAM_CAP) continue;
+    if (people[team] <= cap) continue;
     const guests = room.players.filter((player) => player.team === team && player.id !== room.you).sort((a, b) => size(b) - size(a));
     for (const guest of guests) {
       const target = people.map((count, index) => ({ count, index }))
-        .filter(({ count, index }) => index !== team && count + size(guest) <= TEAM_CAP)
+        .filter(({ count, index }) => index !== team && count + size(guest) <= cap)
         .sort((a, b) => a.count - b.count)[0];
       if (!target) continue;
       rebalanceKey = key;
       rebalanceAt = performance.now();
       // Боты команды, куда идёт друг, уступают места заранее — иначе сервер сочтёт команду полной
       const bots = hostTeamBots().slice();
-      bots[target.index] = Math.max(0, Math.min(bots[target.index], TEAM_CAP - target.count - size(guest)));
+      bots[target.index] = Math.max(0, Math.min(bots[target.index], cap - target.count - size(guest)));
       teamBots = bots;
       const locals = teamLocals();
       lastLobby = "";
@@ -813,7 +816,10 @@ function renderNetRoom() {
   const leave = button(TEXT.ui["renderNetRoom.9"], "net-button", () => net.leaveRoom());
   const row = document.createElement("div");
   row.className = "net-row";
-  row.append(label, code, copy, leave);
+  const count = document.createElement("span");
+  count.className = "net-room-label";
+  count.textContent = TEXT.ui["renderNetRoom.count"](room.players.length, room.seats);
+  row.append(label, code, count, copy, leave);
   dom.netRoom.replaceChildren(row);
 }
 
@@ -823,6 +829,7 @@ function teamBadge(player, room) {
   const badge = document.createElement("span");
   badge.className = "team-badge team-" + player.team;
   badge.textContent = TEAM_NAMES[player.team] || TEXT.ui["teamBadge.1"](player.team);
+  badge.title = badge.textContent;
   return badge;
 }
 
@@ -874,8 +881,8 @@ function renderTeamPicker(room) {
       // Менять можно и во время боя — состав для следующего.
       const minus = button("−", "bot-step", () => changeBots(team, -1), bots[team] <= 0);
       minus.title = TEXT.ui["renderTeamPicker.12"];
-      const plus = button("+", "bot-step", () => changeBots(team, 1), players[team] + bots[team] >= TEAM_CAP);
-      plus.title = players[team] + bots[team] >= TEAM_CAP ? TEXT.ui["renderTeamPicker.13"](TEAM_CAP) : TEXT.ui["renderTeamPicker.14"];
+      const plus = button("+", "bot-step", () => changeBots(team, 1), players[team] + bots[team] >= teamCap(room.teams));
+      plus.title = players[team] + bots[team] >= teamCap(room.teams) ? TEXT.ui["renderTeamPicker.13"](teamCap(room.teams)) : TEXT.ui["renderTeamPicker.14"];
       line.append(minus, plus);
     }
     column.append(choice, line);
@@ -1095,6 +1102,7 @@ function renderSquad() {
   const picker = renderTeamPicker(room);
   dom.squadSlots.replaceChildren(...(picker ? [picker] : []), ...tiles);
   dom.squadSlots.classList.toggle("versus", !campaign);
+  dom.squadSlots.classList.toggle("crowd", tiles.length > 8);
   dom.squadNote.textContent = squadNote(room, campaign);
   syncLobby();
 }
@@ -1112,9 +1120,10 @@ function squadNote(room, campaign) {
   if (room.host === room.you) {
     const who = guests.length ? TEXT.ui["squadNote.3"](ready, guests.length) : TEXT.ui["squadNote.4"];
     const humans = humansInRoom();
-    const people = humans > MAX_HUMANS
-      ? TEXT.ui["squadNote.5"](humans, MAX_HUMANS, humans - MAX_HUMANS)
-      : humans > 1 + guests.length ? TEXT.ui["squadNote.6"](humans, MAX_HUMANS) : "";
+    const cap = humanCap(campaign);
+    const people = humans > cap
+      ? TEXT.ui["squadNote.5"](humans, cap, humans - cap)
+      : humans > 1 + guests.length ? TEXT.ui["squadNote.6"](humans, cap) : "";
     return who + people + (room.phase === "playing" ? TEXT.ui["squadNote.7"] : TEXT.ui["squadNote.8"]) + strength;
   }
   const settings = room.settings || {};
@@ -2074,19 +2083,64 @@ export function showResult() {
       row.append(name, kills, deaths);
       return row;
     }));
+  dom.resultTable.classList.toggle("crowd", dom.resultBody.childElementCount > 12);
   showOverlay("result", title, copy, TEXT.ui["showResult.7"], TEXT.ui["showResult.8"]);
   applyPrimary(TEXT.ui["showResult.9"]);
 }
 
 // --- Счёт ---
+// Участников много («каждый за себя» на 20 танков): вместо плашки на каждого — лидеры и своё место
+const CHIPS_MAX = 8;
+const LEADERS = 4;
+let leaderChips = [];
+
+function renderLeaderChips() {
+  leaderChips = Array.from({ length: LEADERS + (game.player ? 1 : 0) }, () => {
+    const chip = document.createElement("div");
+    chip.className = "score-chip";
+    const dot = document.createElement("span");
+    dot.className = "score-chip-dot";
+    const name = document.createElement("span");
+    name.className = "score-chip-name";
+    const value = document.createElement("span");
+    value.className = "score-chip-value";
+    chip.append(dot, name, value);
+    dom.scoreChips.appendChild(chip);
+    return { chip, dot, name, value, key: "" };
+  });
+}
+
+function updateLeaderChips(limit) {
+  const order = game.teams.map((team, index) => index).sort((a, b) => (game.scores[b] || 0) - (game.scores[a] || 0) || a - b);
+  const mine = game.player ? game.player.team : -1;
+  const place = order.indexOf(mine);
+  leaderChips.forEach((item, slot) => {
+    const own = slot === LEADERS; // последняя плашка — своя, если сам не среди лидеров
+    const at = own ? place : slot;
+    item.chip.hidden = own && place < LEADERS;
+    const index = order[at];
+    if (item.chip.hidden || index === undefined) return;
+    const team = game.teams[index];
+    const key = index + "|" + at + "|" + game.scores[index] + "|" + limit + "|" + team.name;
+    if (key === item.key) return;
+    item.key = key;
+    item.chip.classList.toggle("is-player", index === mine);
+    item.dot.style.backgroundColor = team.palette.color;
+    item.name.textContent = TEXT.ui["scoreboard.place"](at + 1, team.name);
+    item.value.textContent = own ? game.scores[index] : game.scores[index] + " / " + limit;
+  });
+}
+
 export function renderScoreboard() {
   dom.scoreChips.replaceChildren();
   missionChips = [];
   chipValues = [];
+  leaderChips = [];
   timerValue = null;
   if (!game.modeDef || game.demo) return;
   if (game.modeDef.hudChips) return;
-  game.teams.forEach((team, index) => {
+  if (game.teams.length > CHIPS_MAX) renderLeaderChips();
+  else game.teams.forEach((team, index) => {
     const chip = document.createElement("div");
     chip.className = "score-chip" + (game.player && game.player.team === index ? " is-player" : "");
     const dot = document.createElement("span");
@@ -2153,6 +2207,7 @@ export function updateHud() {
   chipValues.forEach((value, index) => {
     value.textContent = game.scores[index] + " / " + limit;
   });
+  if (leaderChips.length) updateLeaderChips(limit);
   if (timerValue) timerValue.textContent = formatTime(game.timeLeft);
   const inMatch = game.phase === "running" || game.phase === "paused";
   dom.pauseButton.disabled = !inMatch;
