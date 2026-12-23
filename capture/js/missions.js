@@ -3478,7 +3478,7 @@ const checkpoint = {
       e("trooper", 1850, 1300, "guard", 420), e("shotgun", 2050, 1280, "guard", 320), more("trooper", 2300, 1320, "guard", 420),
       e("mortar", 2400, 800, "guard", 420), e("scout", 2000, 1900, "guard", 420)
     ] },
-    { zone: { x: 1450, y: 1300, r: 230 }, checkpoint: p(1100, 1300), from: CAST.gaika, text: TEXT["factory-1"]["waves[2].text"], enemies: [] },
+    { zone: { x: 1450, y: 1300, r: 230 }, checkpoint: p(1040, 1300), from: CAST.gaika, text: TEXT["factory-1"]["waves[2].text"], enemies: [] },
     { zone: { x: 2000, y: 1300, r: 260 }, delay: 3, from: CAST.bor, text: TEXT["factory-1"]["waves[3].text"], enemies: [
       e("trooper", 1750, 520), more("scout", 1850, 520), e("heavy", 1650, 500)
     ] },

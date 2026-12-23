@@ -1668,8 +1668,8 @@ export function placeActor(actor) {
   // Свой у общего экрана (кампания): возвращается к живому товарищу, а не на точку за кадром.
   const buddy = buddyOf(actor);
   let spawn = (buddy && spotNear(actor, buddy)) || chooseSpawn(actor);
-  // Точка занята другим танком — рядом с ней
-  if (occupied(actor, spawn.x, spawn.y)) spawn = spotNear(actor, spawn) || spawn;
+  // Точка занята другим танком или на ней ящик — рядом с ней
+  if (occupied(actor, spawn.x, spawn.y) || isBlocked(spawn.x, spawn.y, actor.radius)) spawn = spotNear(actor, spawn) || spawn;
   actor.x = spawn.x;
   actor.y = spawn.y;
   const toCenterX = game.map.width / 2 - actor.x;
