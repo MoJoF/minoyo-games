@@ -26,7 +26,7 @@ import { BOONS } from './boons.js';
 import { cuesAt, drawShow, wideAt } from './show.js';
 import { createCast } from './cast.js';
 import { createCine } from './cine.js';
-import { drawHud } from './hud.js';
+import { drawHud, hungry } from './hud.js';
 import { CUT } from './title.js';
 import { play, step as stepSound, listen, prepare, startAudio, musicTick, nowPlaying, toggleMute, isMuted, setVolume, volume } from './audio.js';
 import { underfoot } from './ground.js';
@@ -68,7 +68,7 @@ function start() {
     rec: { depth: 0, wins: 0, time: 0, runs: 0, ...JSON.parse(store.get('run', '{}')) }, ping: () => net.rtt,
     feats: openFeats(store.get('feats', '')), feat: null, earned: [],   // достижения: запомненное, окошко на экране и очередь к нему
     page: 'home', lives: 5, anew: false, together: false, track: null, tab: 0, scroll: 0, ask: 0, toasts: [], saved: null, dawn: null, volume, trod: null,
-    showFps: store.get('fps', '1') === '1', eco: store.get('eco', '0') === '1', showMap: store.get('map', '1') === '1', hideGoal: store.get('goal', '1') === '0', autoRun: store.get('autorun', '0') === '1', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
+    showFps: store.get('fps', '0') === '1', eco: store.get('eco', '0') === '1', showMap: store.get('map', '1') === '1', hideGoal: store.get('goal', '1') === '0', autoRun: store.get('autorun', '0') === '1', shake: store.get('shake', '1') === '1', canShake: () => input.pads.size > 0 || (input.touch && !!navigator.vibrate), view: [0, 0, 0], muted: false, brand: BRANDS.includes(store.get('pads', 'auto')) ? store.get('pads', 'auto') : 'auto', brands: input.brands, detailName: SIZES[DETAIL[detail][0]], project,
   };
   loadKeys(store.get('keys', ''));
   const dodge = createDodge(), steers = [{}, {}, {}, {}];   // steers — от какого угла каждый игрок считает шаг, пока держит направление
@@ -695,7 +695,7 @@ function start() {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fpsT += dt; fpsN++; if (fpsT > 0.5) { g.fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
     input.poll(); g.pad = input.pad; g.touch = input.touch; g.stick = input.stick; g.full = !!document.fullscreenElement; if (g.mode === 'book' || (g.mode === 'menu' && g.page === 'feats')) bookRoll(g, input, dt); else input.swipes = false; listen(); const ph = g.world.phase; const game = inStory() && busy(g.world); input.playing = g.mode === 'play' && !g.world.over && !game && (ph === 'fight' || ph === 'clear'); input.glide = g.mode === 'play' && !!g.world.scoop && ph !== 'story'; input.auto = g.autoRun && !game; g.muted = isMuted(); g.pads = input.pads.size;
-    { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(h && h.hint && live()); input.rice = inStory() || !!g.world.school; input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
+    { const at = g.seats.findIndex((s) => s.dev === 'kb'), h = g.world.ents.find((e) => e.player === (at < 0 ? g.me : at)); input.near = !!(h && h.hint && live()); input.rice = hungry(g.world, h); input.story = inStory(); input.mate = !!(h && h.player === g.world.lead && pal(g.world)); }
     listen(cam.x, cam.z, cam.yaw); if (g.seats.length) g.touch = false; const on = g.mode === 'play' || g.mode === 'pause' || g.mode === 'book';   // на паузе и в дневнике музыка играет дальше, а не заводится заново
     if (inStory() && on && (g.world.drum || g.world.show)) { /* барабан ведёт танец сам, а салют слушают в тишине */ } else if (inStory() && on) musicTick(g.world.phase !== 'fight' || g.world.snow || g.world.spar ? '' : g.world.arena ? 'boss' : g.world.quiet > 0 ? '' : 'battle', ...songAt(g.world.tale)); else musicTick(!on || g.world.over || g.world.school || ph !== 'fight' ? '' : g.world.ents.some((e) => FOES[e.kind]?.boss && e.hp > 0) ? 'boss' : g.world.ents.some((e) => FOES[e.kind] && e.hp > 0) ? 'battle' : '');
     if (g.noteT > 0 && (g.noteT -= dt) <= 0) g.note = '';

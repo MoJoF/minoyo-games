@@ -36,6 +36,15 @@ const bar = (v, n) => { const k = Math.round(clamp(v, 0, 1) * n); return '#'.rep
 const HUD = TEXT.hud, PAUSE = TEXT.pause, BACK = 0.92, SNORE = [150, 180, 240];   // плотная подложка: слова не читаются поверх символов сцены
 const EJECT = window.self !== window.top ? 38 : 0;   // в консоли на главной слева вверху кнопка «извлечь картридж»
 
+/** Есть смысл показывать «РИС»: героиня ранена и ей есть что съесть. В обучении кнопка на месте всегда. */
+export const hungry = (w, h) => !!w.school || !!(w.mode === 'story' && h && h.rice > 0 && h.hp > 0 && h.hp < h.maxHp);
+const HOLD = 4, SHOW = 7;   // сколько секунд после боя держатся боевые полосы и кнопки; сколько висит новая запись о задании
+/** Бой или что-то ему подобное: вне истории и в обучении всегда, в пути — пока рядом враг или идёт дело на блоки и удары. */
+function tense(g, w, h) {
+  const now = w.mode !== 'story' || w.arena || w.spar || w.toll || w.snow || w.ents.some((e) => e.player === undefined && e.hp > 0 && !e.sleep && !e.mask && !e.kneel && Math.hypot(e.x - h.x, e.z - h.z) < 16);
+  if (now) g.heat = g.time; return now || (g.heat !== undefined && g.time - g.heat >= 0 && g.time - g.heat < HOLD);
+}
+
 export function drawHud(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, ux = size.uw / size.dpr, uy = size.uh / size.dpr; ui.clear(); g.taps = []; drawAll(R, g); if (!g.feat) return;
   drawMedal({ ui, g, W, H, ux, uy }, g.touch && g.mode === 'play' && !g.cine && g.world.phase !== 'story' ? touchLayout(W * ux, size.h / size.dpr, {}) : null, g.mode === 'play' && (g.world.phase === 'story' || (g.world.mode === 'story' && busy(g.world))));   // поверх всего
@@ -43,7 +52,7 @@ export function drawHud(R, g) {
 function drawAll(R, g) {
   const { ui, size } = R, W = size.uc, H = size.ur, w = g.world;
   const ux = size.uw / size.dpr, uy = size.uh / size.dpr;   // размер знака в пикселях страницы
-  const T = g.touch ? touchLayout(W * ux, size.h / size.dpr, { story: w.mode === 'story', swap: !!(w.mode === 'story' && pal(w) && g.me === w.lead), rice: w.mode === 'story' || !!w.school }) : null, tour = w.mode === 'story';
+  const T = g.touch ? touchLayout(W * ux, size.h / size.dpr, { story: w.mode === 'story', swap: !!(w.mode === 'story' && pal(w) && g.me === w.lead), rice: hungry(w, w.ents.find((e) => e.player === g.me)) }) : null, tour = w.mode === 'story';
   const X0 = 1 + Math.ceil(((T ? T.left : 0) + EJECT) / ux), Y0 = 1 + (T ? Math.ceil(T.top / uy) : 0), narrow = W < 62;
   const mid = (y, s, c = INK, bg = 0) => ui.text((W - s.length) / 2, y, s, c, bg);
   const box = (x, y, bw, bh, bg = BACK) => {
@@ -79,7 +88,7 @@ function drawAll(R, g) {
     return;
   }
 
-  const chat = w.phase === 'story' || w.phase === 'boon' || (tour && w.phase === 'travel'), heroes = w.ents.filter((e) => e.player !== undefined), h = heroes.find((e) => e.player === g.me) || heroes[0]; if (!h) return;
+  const chat = w.phase === 'story' || w.phase === 'boon' || (tour && w.phase === 'travel'), heroes = w.ents.filter((e) => e.player !== undefined), h = heroes.find((e) => e.player === g.me) || heroes[0]; if (!h) return; const hot = tense(g, w, h);
   // враги: полоса здоровья и знак замаха; полоса босса — отдельно
   let boss = null;
   for (const e of w.ents) {
@@ -153,9 +162,11 @@ function drawAll(R, g) {
   }
   /** Отряд из нескольких подруг: каждой одна строка — имя, жизни и ульта. */
   function line(e, X, Y) { const s = HEROES[e.kind].name.padEnd(7), l = lives(e, 20, 3); ui.text(X, Y, s, HEROES[e.kind].color, BACK); ui.text(X + 7, Y, e.hp > 0 ? l : HUD.down.padEnd(l.length), RED, BACK); ui.text(X + 7 + l.length, Y, ` ${bar(e.ult / 100, 5)} `, GOLD, BACK); }
-  /** Место, главное дело и новости пути. */
+  /** Место, главное дело и новости пути. Целиком — когда что-то изменилось и на паузе, потом остаётся одно название, а в бою ничего. */
   function route(X, Y, edge, low, wideTo) {
     const S = tale(w), P = PLACES[w.tale.place], follow = pinned(g, w), id = follow || (g.track && S.q(g.track) >= 0) ? follow || g.track : mainOf(S) || Object.keys(QUESTS).find((q) => S.q(q) >= 0), room = narrow ? W - 4 : Math.min(38, Math.floor(W * 0.36)), task = id && !w.arena && !w.snow ? wrap(taskOf(S, id), room).slice(0, 3) : [], at = task.length && !g.hideGoal ? whereOf(S, id)[0] : null, far = at && !at.here ? wrap(HUD.where(at.name, TEXT.journal.ways[at.way]), room) : [], out = [[P.name, S.lit(w.tale.place) ? GOLD : INK], ...(follow && task.length ? [[`! ${QUESTS[id].name}`, TRACK]] : []), ...(task.length && QUESTS[id].saga ? [[TEXT.journal.dlc(TEXT.journal.sagas[QUESTS[id].saga]), DLC]] : []), ...task.map((s) => [s, DIM]), ...far.map((s) => [s, [170, 150, 118]])];
+    const now = `${w.tale.place}|${out.map(([s]) => s).join('|')}`; if (g.routeWas !== now) { g.routeWas = now; g.routeAt = g.time; }
+    if (g.mode !== 'pause' && !(g.time - g.routeAt < SHOW && g.time >= g.routeAt)) { out.length = 0; if (task.length && !hot) out.push([`${follow ? '! ' : ''}${QUESTS[id].name}`, follow ? TRACK : DIM]); }
     if (g.room) out.push([g.solo ? TEXT.net.solo : TEXT.net.ping(g.room.code, g.ping()), DIM]); if (g.showFps) out.push([HUD.fps(g.fps), DIM]);
     const wide = Math.max(...out.map(([s]) => s.length)); if (wideTo > edge - wide - 2) Y = low;   // за общим столом полосы занимают весь верх
     out.forEach(([s, c], i) => ui.text(narrow ? X : edge - wide - 1, (narrow ? low : Y) + i, ` ${narrow ? s.padEnd(wide) : s.padStart(wide)} `, c, BACK));
@@ -166,19 +177,26 @@ function drawAll(R, g) {
     const X = X0, Y = Y0, couch = g.mine.length > 1; let low = Y + 5, wideTo = 0;
     if (couch) { const cw = Math.min(30, Math.floor((W - 24) / heroes.length)); wideTo = X + (cw >= 18 ? heroes.length * (cw + 1) : 48); if (cw >= 18) heroes.forEach((e, i) => small(e, X + i * (cw + 1), Y, cw)); else heroes.forEach((e, i) => small(e, X + (i % 2) * 24, Y + (i >> 1) * 4, 22)); low = cw >= 18 ? Y + 4 : Y + 8; }
     else {
-      const hp = h.hp / h.maxHp, hero = HEROES[h.kind], dev = deviceOf(g, g.me), key = (id) => (dev === 'touch' ? '***' : `[${button(id, dev, brand(g, g.me), boardsOf(g, g.me))}]`), rich = h.pips; box(X, Y, 36, rich ? 6 : 5); if (rich) low++;
+      const hp = h.hp / h.maxHp, hero = HEROES[h.kind], dev = deviceOf(g, g.me), key = (id) => (dev === 'touch' ? '***' : `[${button(id, dev, brand(g, g.me), boardsOf(g, g.me))}]`), rich = h.pips;
+      if (dev === 'touch' || !hot) {   // коротко: одна строка жизни. На телефоне остальное и так написано на кнопках, а в пути не нужно
+        const s = rich ? lives(h, 27) : `[${bar(hp, 20)}]${String(h.hp).padStart(4)}`, c = rich ? (h.grace > 0 && g.time % 0.2 < 0.1 ? INK : h.hp === 1 && g.time % 0.5 < 0.25 ? GOLD : RED) : hp < 0.3 && g.time % 0.5 < 0.25 ? GOLD : RED;
+        ui.text(X, Y, ` ${s} `, c, BACK); low = Y + 1;
+        if (dev !== 'touch' && hungry(w, h)) ui.text(X + s.length + 2, Y, `${HUD.rice.toLowerCase()} ×${h.rice} ${key('heal')} `, [150, 235, 140], BACK);
+      } else {
+      box(X, Y, 36, rich ? 6 : 5); if (rich) low++;
       ui.text(X + 2, Y, ` ${hero.name.toUpperCase()} `, hero.color); ui.text(X + 2, Y + 1, HUD.life, DIM);
       if (rich) { const s = lives(h, 27); ui.text(X + 8, Y + 1, s, h.grace > 0 && g.time % 0.2 < 0.1 ? INK : h.hp === 1 && g.time % 0.5 < 0.25 ? GOLD : RED); ui.text(X + 2, Y + 4, HUD.rice, DIM); for (let i = 0; i < RICE; i++) ui.text(X + 8 + i * 4, Y + 4, i < h.rice ? '/#\\' : ' . ', i < h.rice ? [240, 235, 225] : DIM); if (h.rice && h.hp < h.maxHp) ui.text(X + 31, Y + 4, key('heal'), [150, 235, 140]); }
       else ui.text(X + 8, Y + 1, '[' + bar(hp, 20) + ']', hp < 0.3 && g.time % 0.5 < 0.25 ? GOLD : RED); if (!rich) ui.text(X + 31, Y + 1, String(h.hp).padStart(3), INK);
       const full = h.ult >= 100;
       ui.text(X + 2, Y + 2, HUD.ult, DIM); ui.text(X + 8, Y + 2, '[' + bar(h.ult / 100, 20) + ']', full && g.time % 0.4 < 0.2 ? INK : GOLD); if (full) ui.text(X + 31, Y + 2, key('ult'), GOLD);
       ui.text(X + 2, Y + 3, hero.skillName, DIM); ui.text(X + 8, Y + 3, '[' + bar(1 - h.cd / (hero.skillCd * h.m.cd), 20) + ']', BLUE); ui.text(X + 31, Y + 3, h.cd > 0 ? h.cd.toFixed(1).padStart(3) : key('skill'), h.cd > 0 ? DIM : BLUE);
+      }
     }
     const run = w.mode === 'run', P = run && placeOf(w.depth), info = run ? [HUD.chapter(P.c + 1, w.depth, LAST), HUD.runInfo(clock(w.time), w.kills)] : [HUD.wave(w.wave), HUD.kills(w.kills), HUD.best(g.best)];
     if (tour || w.school) info.length = 0; else if (g.room) info.push(g.solo ? TEXT.net.solo : TEXT.net.ping(g.room.code, g.ping())); if (g.showFps && !tour) info.push(HUD.fps(g.fps));
     const edge = W - 2 - (T ? Math.ceil((T.right + (tour ? 130 : 58)) / ux) : 0);   // справа сверху — кнопка паузы
     info.forEach((s, i) => ui.text(narrow ? X + 1 : edge - s.length, (narrow || wideTo > edge - s.length ? low : Y) + i, s, i ? DIM : GOLD, BACK)); if (narrow) low += info.length; if (tour) low = route(X, Y, edge, low, wideTo);
-    const crew = couch ? [] : heroes.filter((e) => e !== h), brief = crew.filter((e) => e.friend).length > 1; for (const e of crew) if (brief && e.friend) { line(e, X + 1, low++); } else { small(e, X + 1, low, 26); low += 4; }
+    const crew = couch ? [] : heroes.filter((e) => e !== h && (!e.friend || e.hp < e.maxHp || (hot && !T))), brief = heroes.filter((e) => e !== h && e.friend).length > 1 || !!T; for (const e of crew) if (brief && e.friend) { line(e, X + 1, low++); } else { small(e, X + 1, low, 26); low += 4; }
     if (boss) {
       const n = Math.min(60, Math.floor(T && !narrow ? (W * ux - 440) / ux : W - 6)), F = FOES[boss.kind], y = narrow ? low + 1 : H - 3, hp = boss.hp / boss.maxHp;
       const hold = F.poise - (boss.poise || 0); mid(y, ` ${HUD.boss(F.name, '#'.repeat(hold) + '.'.repeat(F.poise - hold))} `, boss.rage ? RED : INK, BACK); mid(y + 1, '[' + bar(hp, n) + ']', boss.st === 'stagger' ? GOLD : RED, BACK);
@@ -188,7 +206,7 @@ function drawAll(R, g) {
       const M = Math.floor(W / 2), side = Math.min(38, Math.floor(W * 0.36)) + 4, U = Math.min(30, M - (wideTo || X + 36) - 2, edge - side - M - 1), wide = U >= 13; if (wide || (!T && H >= 30)) drawCompass(C, h, M, wide ? Y : Math.max(low, Y + 7) + 1, wide ? U : Math.min(20, M - 4));
     }
     if (w.school) low = drawSchool(C, w, X, Y, low, edge);
-    if (T && g.mode === 'play' && !w.over && !(w.school && !lesson(w))) drawTouch(ui, T, g, h, ux, uy);
+    if (T && g.mode === 'play' && !w.over && !(w.school && !lesson(w))) drawTouch(ui, T, g, h, ux, uy, hot);
     if (g.sign && g.signT > 0) { const y = Math.floor(H * 0.24); mid(y, ` - - =  ${g.sign[0]}  = - - `, GOLD, BACK); if (g.sign[1]) mid(y + 1, ` ${g.sign[1]} `, INK, BACK); }
     if (g.hint > 0 && g.mode === 'play') help(mid, W, g.touch ? Math.floor(H * 0.34) : 0, g, H - 3);
   }
@@ -245,19 +263,22 @@ function ring(ui, x, y, r, label, color, ux, uy, fill, sub = '') {
   if (label) ui.text(L, row, label, color, fill);
   if (sub) ui.text(L + (n - sub.length) / 2, row + 1, sub, color, fill);
 }
-function drawTouch(ui, T, g, h, ux, uy) {
-  const s = g.stick, b = s || T.stick;
-  ring(ui, b.x, b.y, 54, '', s ? INK : [105, 100, 112], ux, uy, 0.2);
-  ring(ui, b.x + (s ? s.dx * 40 : 0), b.y + (s ? s.dy * 40 : 0), 21, '', s ? PINK : DIM, ux, uy, 0.6);
+/** Кнопки на экране. В пути видны только удар и подписи рывка и смены; спрятанные работают на своих местах и показываются под пальцем. */
+function drawTouch(ui, T, g, h, ux, uy, hot) {
+  const s = g.stick, b = s || T.stick, school = !!g.world.school;
+  if (s || school || g.hint > 0) ring(ui, b.x, b.y, 54, '', s ? INK : [105, 100, 112], ux, uy, 0.2);
+  if (s || school || g.hint > 0) ring(ui, b.x + (s ? s.dx * 40 : 0), b.y + (s ? s.dy * 40 : 0), 21, '', s ? PINK : DIM, ux, uy, 0.6);
   for (const k of T.buttons) {
     let c = INK, sub = '';
     if (k.id === 'atk') c = RED;
     if (k.id === 'skill') { c = h.cd > 0 ? DIM : BLUE; sub = '***'; if (h.cd > 0) sub = h.cd < 9.95 ? h.cd.toFixed(1) : TEXT.touch.seconds(Math.ceil(h.cd)); }
     if (k.id === 'ult') { c = h.ult >= 100 ? (g.time % 0.4 < 0.2 ? INK : GOLD) : DIM; sub = '***'; if (h.ult < 100) sub = String(Math.floor(h.ult)).padStart(2, '0') + '%'; }
     if (k.id === 'pause' || k.id === 'book') c = DIM; if (k.id === 'heal') { sub = `×${h.rice}`; c = h.rice && h.hp < h.maxHp ? [150, 235, 140] : DIM; } if (k.id === 'swap') c = PINK;
-    const use = k.id === 'atk' && h.hint, on = g.held.has(k.id) || (use && g.held.has('use')), L = g.world.school && !g.world.school.ok && lesson(g.world); if (use) c = GOLD;
+    const use = k.id === 'atk' && h.hint, on = g.held.has(k.id) || (use && g.held.has('use')), word = (s, c) => ui.text(Math.round(k.x / ux - s.length / 2), Math.round(k.y / uy - 0.5), s, c, 0.6), L = g.world.school && !g.world.school.ok && lesson(g.world); if (use) c = GOLD;
+    if (k.id === 'pause' || k.id === 'book') { ui.text(Math.round(k.x / ux - k.label.length / 2 - 1), 1 + Math.ceil(T.top / uy), ` ${k.label} `, on ? GOLD : INK, BACK); continue; }   // вровень с остальными надписями вверху
+    if (!hot && !on && !['atk', 'heal'].includes(k.id)) { if (k.id === 'dodge' || k.id === 'swap') word(` ${k.label} `, k.id === 'swap' ? PINK : DIM); continue; }
     if (L && L.key === k.id && (k.id !== 'atk' || L.id === 'hit' || use) && g.time % 0.7 < 0.4) ring(ui, k.x, k.y, k.r + 9, '', GOLD, ux, uy, 0.3);   // нужная для урока кнопка мигает
-    ring(ui, k.x, k.y, k.r, use ? TEXT.touch[h.hint.k === 'folk' || h.hint.k === 'call' ? 'talk' : h.hint.k === 'lamp' ? 'lamp' : 'take'] : k.id === 'skill' ? HEROES[h.kind].skillName : k.label, on ? GOLD : c, ux, uy, on ? 0.85 : 0.5, sub);
+    ring(ui, k.x, k.y, k.r, use ? TEXT.touch[h.hint.k === 'folk' || h.hint.k === 'call' ? 'talk' : h.hint.k === 'lamp' ? 'lamp' : 'take'] : k.id === 'skill' ? HEROES[h.kind].skillName : k.label, on ? GOLD : c, ux, uy, on ? 0.7 : 0.28, sub);
   }
 }
 
