@@ -40,7 +40,7 @@ import {
 export const INTERPOLATION_SECONDS = 0.1;
 /** Дальше этого фигурка не «едет», а сразу ставится (переход между сценами, появление). ВРЕМЕННО. */
 const SNAP_DISTANCE = 96;
-/** Порт сервера по умолчанию (server/index.mjs). ВРЕМЕННО. */
+/** Порт сервера по умолчанию (server/supermarket). ВРЕМЕННО. */
 export const DEFAULT_SERVER_PORT = 8081;
 
 const TOKEN_KEY = 'supermarket-paradise-net-token';

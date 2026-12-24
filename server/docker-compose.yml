@@ -23,11 +23,19 @@ services:
     build: ./supermarket
     image: supermarket-paradise-server
     restart: unless-stopped
-    init: true
     environment:
+      PORT: '8081'
+      RUST_LOG: info
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://minoyo-games.pages.dev,http://localhost:*,http://127.0.0.1:*}
     volumes:
       - game-data:/data
+    # Писать можно только в том со снимками. Порт наружу не открыт.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    pids_limit: 64
     # Снимки всех комнат при остановке успевают записаться.
     stop_grace_period: 30s
     logging: *logging

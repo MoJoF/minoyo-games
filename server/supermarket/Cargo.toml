@@ -1,0 +1,29 @@
+[package]
+name = "supermarket-server"
+version = "1.0.0"
+edition = "2021"
+description = "Комнаты и авторитетная симуляция магазина для Supermarket Paradise"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.10"
+getrandom = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.29"
+
+[profile.release]
+lto = "thin"   # полная LTO на VPS с 1 ГБ памяти может не влезть
+strip = true
+
+[lints.clippy]
+inconsistent_digit_grouping = "allow"   # деньги в центах: 100_00 — это $100
+new_without_default = "allow"
+collapsible_match = "allow"

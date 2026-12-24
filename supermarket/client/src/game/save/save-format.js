@@ -241,8 +241,8 @@ export function validateSave(data) {
     check(isCount(percent, 100), `Скидка ${id}`);
   }
   check(isCount(data.progression?.level, 100) && isCount(data.progression?.points, 100), 'Развитие');
-  // Название магазина (14в) — необязательно: в старых сохранениях его нет.
-  check(data.shopName === undefined || data.shopName === null || (typeof data.shopName === 'string' && data.shopName.length <= 24), 'Название магазина');
+  // Название магазина (14в) — необязательно: в старых сохранениях его нет. Длина — в символах, как в cleanText.
+  check(data.shopName === undefined || data.shopName === null || (typeof data.shopName === 'string' && [...data.shopName].length <= 24), 'Название магазина');
   check(Number.isFinite(data.reputation?.value) && data.reputation.value >= 0 && data.reputation.value <= 100, 'Репутация');
   const d = data.day;
   check(d && isInt(d.day) && d.day >= 1 && DAY_PHASES.has(d.phase), 'День');
