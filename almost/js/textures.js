@@ -10,10 +10,10 @@ export const TILE = 512;
 /** Номер слоя каждой поверхности. 1–6 совпадают с видами стен, полов и потолков в levels/yellow.js. */
 export const LAYER = { blank: 0, wallA: 1, wallB: 2, wallC: 3, floorA: 4, floorB: 5, ceil: 6, lamp: 7, door: 8, edge: 9, panel: 10, exit: 11, sign: 12, signOff: 13, metal: 14, lever: 15, skirt: 16, box: 17, boxTop: 18, fuse: 19, wallD: 20, tile: 21, concrete: 22, cloth: 23, arrowL: 24, arrowR: 25,
   // дальше — картинки отдельных мест, их рисует skins.js: в видеокарте лежат только те, что нужны здесь и сейчас (look.kit)
-  water: 26, soil: 27, turf: 28, asphalt: 29, brick: 30, leaf: 31, slab: 32, window: 33, marble: 34, brink: 35, train: 36, shutter: 37, white: 38, blue: 39, locker: 40, siding: 41, shingle: 42, homely: 43, boards: 44, school: 45, lino: 46, plaster: 47, stripes: 48, sand: 49, gold: 50, mirror: 51, curtain: 52, paintA: 53, paintB: 54, felt: 55, glass: 56, oldwood: 57, lit: 58, gravel: 59 };
+  water: 26, soil: 27, turf: 28, asphalt: 29, brick: 30, leaf: 31, slab: 32, window: 33, marble: 34, brink: 35, train: 36, shutter: 37, white: 38, blue: 39, locker: 40, siding: 41, shingle: 42, homely: 43, boards: 44, school: 45, lino: 46, plaster: 47, stripes: 48, sand: 49, gold: 50, mirror: 51, curtain: 52, paintA: 53, paintB: 54, felt: 55, glass: 56, oldwood: 57, lit: 58, gravel: 59, snow: 60, fluff: 61 };
 export const SURFACES = 26, KIT = 26, NOTES = 12;   // сколько общих картинок, мест под картинки уровня и под надписи
 /** Сколько метров занимает квадрат. У стен — метр на метр, плинтус шейдер берёт из своего слоя. */
-export const METERS = { 1: 1, 2: 1, 3: 1, 4: 1.2, 5: 1.2, 6: 1.2, 20: 1, 21: 1.2, 22: 2, 26: 2, 27: 2, 28: 2, 29: 2, 30: 1.04, 32: 3, 34: 2, 35: 1, 36: 3.4, 38: 1.2, 39: 1.2, 41: 1.6, 42: 1.5, 43: 1, 44: 1.6, 45: 3.2, 46: 2, 47: 2.4, 48: 2, 49: 2, 50: 1, 55: 2, 57: 1, 59: 2 };
+export const METERS = { 1: 1, 2: 1, 3: 1, 4: 1.2, 5: 1.2, 6: 1.2, 20: 1, 21: 1.2, 22: 2, 26: 2, 27: 2, 28: 2, 29: 2, 30: 1.04, 32: 3, 34: 2, 35: 1, 36: 3.4, 38: 1.2, 39: 1.2, 41: 1.6, 42: 1.5, 43: 1, 44: 1.6, 45: 3.2, 46: 2, 47: 2.4, 48: 2, 49: 2, 50: 1, 55: 2, 57: 1, 59: 2, 60: 3, 61: 2.6 };
 
 export const T = TILE, grey = (v) => `rgb(${v},${v},${v})`;
 let specks = null;

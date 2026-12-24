@@ -1,6 +1,6 @@
 // Строитель мест: стены, дома, окна, крыши, столбы, вещи из своих брусков. Из него собраны все места, кроме жёлтых комнат и «Никого».
 // Всё меряется клетками по полметра: (x0, z0) — первая клетка, (x1, z1) — последняя.
-import { CELL, cellOf, createMap, field, midOf } from './map.js';
+import { CELL, cellOf, createMap, field, ground, midOf } from './map.js';
 import { furnish, mend, openNear } from './gen.js';
 import { LAYER as L } from './textures.js';
 import { clamp, makeRng } from './math.js';
@@ -51,6 +51,8 @@ export function site(seed, w, h, { H = 2.7, wall = 0, floor = L.concrete, ceil =
     lamp(x, z, kind = 0, more = {}) { m.lamps.push({ x, z, kind, ...more }); },
     /** Лампы рядами в комнате. */
     lamps(x0, z0, x1, z1, dx, dz, dead = 0.1, flick = 0.08, more = {}) { for (let i = x0 + (dx >> 1); i < x1; i += dx) for (let j = z0 + (dz >> 1); j < z1; j += dz) { let ok = true; for (let a = -2; a < 2; a++) for (let b = -1; b < 1; b++) { const c = at(i + a, j + b); ok &&= m.ceil[c] > 0 && !m.wall[c] && !m.low[c] && m.roof[c] === m.roof[at(i, j)]; } if (ok) { const r = rng(); B.lamp(i * CELL, j * CELL, r < dead ? 2 : r < dead + flick ? 1 : 0, more); } } },
+    /** Холмы: f(x, z) — высота земли в метрах. Дома и лестницы ставим только там, где она ровная. */
+    hills(f) { const W = w / 2 + 1; m.hill = new Float32Array(W * (h / 2 + 1)); for (let k = 0; k < m.hill.length; k++) m.hill[k] = f(k % W, Math.floor(k / W)); each(0, 0, w - 1, h - 1, (c, i, j) => { m.y[c] = ground(m, (i + 0.5) * CELL, (j + 0.5) * CELL); }); },
     /** Точка посреди прямоугольника. */
     mid: (x0, z0, x1 = x0, z1 = z0) => [(x0 + x1 + 1) / 2 * CELL, (z0 + z1 + 1) / 2 * CELL],
     open: (x, z) => openNear(m, x, z),
@@ -63,6 +65,8 @@ export function site(seed, w, h, { H = 2.7, wall = 0, floor = L.concrete, ceil =
   };
   return B;
 }
+/** Плавный шум 0…1 с шагом в единицу: из него холмы, поляны, берега. */
+export function noise(rng) { const p = rng() * 900, h = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7 + p) * 43758.5453; return s - Math.floor(s); }, e = (t) => t * t * (3 - 2 * t); return (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = e(x - i), v = e(z - j); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; }; }
 /** Место перед вещью на стене. */
 export const facing = (x, z, a, d = 0.6) => ({ x, z, a, out: [x + Math.sin(a) * d, z - Math.cos(a) * d] });
 /** Насколько далеко зашёл игрок, 0…1. */

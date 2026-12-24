@@ -37,6 +37,12 @@ const SOUND = {
   sag(r) { const o = make(3.2); thump(o, 0.02, 170, 90, 0.5, 0.05, 0.008); for (const [k, v] of [[1, 0.5], [2, 0.34], [3, 0.16], [5, 0.06]]) { let p = r() * TAU; for (let i = 0; i < o.length; i++) { const u = i / o.length; p += TAU * k * (u < 0.35 ? lerp(98, 41, smooth(0, 0.35, u)) : lerp(41, 100, smooth(0.45, 0.95, u))) / RATE; o[i] += Math.sin(p) * v * hump(u, 0.55); } } return done(o, 0.5, 0.03); },
   /** Шаг по траве и земле, шаг по воде, капля. */
   grass(r) { const o = make(0.36); thump(o, 0, 104, 62, 0.5, 0.03, 0.008); grains(o, r, 0, 0.2, 16, 0.34, 1700, 5200, 1, 0.045); return done(o, 0.4, 0.01); },
+  /** Снег: хруст в два приёма, без стука. */
+  snow(r) { const o = make(0.4); thump(o, 0, 88, 54, 0.4, 0.03, 0.01); grains(o, r, 0, 0.11, 26, 0.3, 2100, 5600, 1, 0.022); grains(o, r, 0.12, 0.12, 18, 0.22, 1500, 4300, 1, 0.026); return done(o, 0.4, 0.01); },
+  /** Пух: почти одно дыхание. */
+  puff(r) { const o = make(0.42); thump(o, 0, 70, 48, 0.5, 0.05, 0.02); air(o, r, 0, 0.36, 0.34, (u) => [lerp(900, 420, u), 0.7, hump(u, 0.3)]); return done(o, 0.26, 0.02); },
+  /** Телефон у дороги: два звонка молоточком. */
+  ring(r) { const o = make(2.1); for (const t0 of [0, 0.95]) for (let k = 0; k < 15; k++) { const t = t0 + k * 0.045; ring(o, t, 1040 + (k % 2) * 290, 0.16, 0.05, 0.002); ring(o, t, 2630 + (k % 2) * 410, 0.06, 0.03, 0.002); } return done(o, 0.42, 0.01); },
   soil(r) { const o = make(0.34); thump(o, 0, 96, 56, 0.7, 0.034, 0.009); grains(o, r, 0, 0.13, 9, 0.24, 700, 2400, 1, 0.05); return done(o, 0.42, 0.012); },
   /** Доска: пустота под ней гудит, изредка скрипит. */
   wood(r, i) { const o = make(0.42), f = 150 + r() * 40; thump(o, 0, f, f * 0.62, 0.9, 0.05, 0.007); ring(o, 0.004, f * 2.7, 0.2, 0.028, 0.005); ring(o, 0.05, f * 1.9, 0.14, 0.03, 0.006); if (i % 3 === 0) { let p = 0; const n = Math.round(0.14 * RATE), at = Math.round(0.12 * RATE), q = 420 + r() * 160; for (let k = 0; k < n; k++) { const u = k / n; p += TAU * (q + 130 * Math.sin(u * 5)) / RATE; o[at + k] += Math.sin(p + 1.4 * Math.sin(p * 0.5)) * hump(u, 0.5) * 0.12; } } return done(o, 0.5, 0.01); },
@@ -112,6 +118,6 @@ function fair() {
 }
 
 /** Все звуки и сколько у каждого вариантов: сначала то, что понадобится раньше. */
-export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, sag: 1, far: 4, drone: 1, tap: 5, grass: 5, soil: 5, wood: 6, stone: 5, iron: 5, gravel: 5, sand: 4, wind: 1, splash: 4, water: 1, crickets: 1, fair: 1, light: 1, drip: 3, gate: 1, bell: 1, chime: 1, ping: 1, tick: 3, hit: 1, gong: 1, bird: 3, engine: 1 };
+export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, sag: 1, far: 4, drone: 1, tap: 5, grass: 5, soil: 5, wood: 6, stone: 5, iron: 5, gravel: 5, sand: 4, wind: 1, splash: 4, water: 1, crickets: 1, fair: 1, light: 1, drip: 3, gate: 1, bell: 1, chime: 1, ping: 1, tick: 3, hit: 1, gong: 1, bird: 3, engine: 1, snow: 5, puff: 4, ring: 1 };
 export const LOOPS = ['hum', 'drone', 'buzz', 'whine', 'tune', 'wind', 'water', 'crickets', 'engine', 'fair'], SLOWLY = ['tune', 'fair'];   // SLOWLY — записаны с низкой частотой
 export const sound = (name, i = 0) => SOUND[name](makeRng(name.length * 131 + name.charCodeAt(0) * 17 + i * 977 + 3), i);

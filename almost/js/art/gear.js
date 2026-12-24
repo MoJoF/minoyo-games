@@ -8,6 +8,12 @@ const RED = tone('#a5402f', '#73281d', '#451610', '#d77b66', '#210a07'), BRASS =
 /** Крона: тысячи листьев; свет сверху слева, внизу темно. blobs — [x, y, радиус]. */
 function crown(g, r, blobs, C, n, size) { for (const [x, y, k] of blobs) fill(g, oval(x + k * 0.05, y + k * 0.1, k * 0.86, k * 0.78), glow(g, x, y, k, C[4], C[4])); const L = []; for (const [x, y, k] of blobs) for (let i = 0; i < n * k * k / 3000; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * k; L.push([x + Math.cos(a) * d, y + Math.sin(a) * d * 0.92, (Math.sin(a) * d * 0.9 + Math.cos(a) * d * 0.35) / k + (r() - 0.5) * 0.7]); } L.sort((a, b) => b[2] - a[2]); for (const [x, y, t] of L) { fill(g, oval(x, y, size * (0.7 + r() * 0.7), size * (0.35 + r() * 0.3), r() * 3.14), C[Math.max(0, Math.min(C.length - 1, Math.floor((t + 1) / 2 * C.length)))]); } }
 const bough = (g, pts) => form(g, tube(pts, false), BARK, { d: 3, lw: 0.8 });
+/** Ель до самой земли; snowy — в снегу. */
+function spruce(g, snowy) {
+  const r = dice(snowy ? 1721 : 1733), C = snowy ? ['#5d7468', '#47604f', '#364c40', '#273a31', '#1a2822'] : ['#5f7b4e', '#486440', '#364f35', '#263b29', '#19281d']; bough(g, [[146, 640, 9], [145, 420, 6], [146, 170, 1.5]]);
+  for (let k = 0; k < 19; k++) { const y = 176 + k * 23.5, half = 12 + k * 5.3 + (r() - 0.5) * 12; for (const s of [-1, 1]) for (let q = 0; q < 5 + k * 0.9; q++) { const u = (q + r()) / (5 + k * 0.9), x = 146 + s * half * u, sag = y + 10 + u * u * (16 + k * 0.9), len = 16 + k * 0.7; for (let n = 0; n < 8; n++) line(g, [[x + (r() - 0.5) * 9, sag - 5 + r() * 6], [x + s * len * (0.35 + r() * 0.5), sag + len * (0.35 + r() * 0.6)]], C[Math.min(4, Math.floor(r() * 2.4 + (n > 4 ? 2 : 0) + (s > 0 ? 0.7 : 0)))], 1.7); if (snowy && r() < 0.62) { fill(g, oval(x + s * 3, sag - 3, 8 + r() * 8, 3.4 + r() * 2.6, s * 0.5), r() < 0.3 ? '#b9c3d2' : '#e9edf4'); } } }
+  if (snowy) { fill(g, taper([[146, 150], [142, 172], [148, 190]], 2, 7, 5), '#eef1f6'); fill(g, oval(146, 634, 60, 9), 'rgba(222,228,238,0.9)'); }
+}
 const GEAR = {
   /** Билет: картонка с отрывным краем и дыркой от щипцов. */
   ticket(g) {
@@ -41,7 +47,25 @@ const GEAR = {
     for (let k = 0; k < 15; k++) { const y = 176 + k * 15 + r() * 6, s = k % 2 ? 1 : -1, l = 24 + k * 4.6 + r() * 16, x = 146 + s * l; bough(g, [[146, y + 14, 3], [146 + s * l * 0.5, y + 4, 2.2], [x, y - 4, 1]]); for (let q = 0; q < 5; q++) { const cx = 146 + s * l * (0.35 + q * 0.17), cy = y + (r() - 0.5) * 10; fill(g, oval(cx, cy + 3, 20, 8), C[4]); for (let n = 0; n < 60; n++) { const a = -0.3 - r() * 2.5, d = 6 + r() * 11, px = cx + (r() - 0.5) * 34, py = cy + (r() - 0.3) * 9; line(g, [[px, py], [px + Math.cos(a) * d, py + Math.sin(a) * d * 0.8]], C[Math.min(4, Math.floor(r() * 3 + (py > cy ? 2 : 0)))], 1.1); } } }
     for (let n = 0; n < 160; n++) { const a = r() * 6.28, x = 146 + (r() - 0.5) * 26, y = 184 + r() * 26; line(g, [[x, y], [x + Math.cos(a) * 11, y - Math.abs(Math.sin(a)) * 12]], C[Math.floor(r() * 4)], 1.1); }
   },
+  /** Вязанка дров. */
+  log(g) {
+    const r = dice(1709), cut = tone('#c99a63', '#94683a', '#5f3f20', '#ecc794', '#2c1b0c'); for (const [x, y, k] of [[96, 566, 26], [148, 560, 28], [200, 568, 25], [72, 610, 27], [124, 612, 29], [178, 612, 28], [226, 612, 24]]) {
+      form(g, path([[x - k, y - k * 0.2], [x - k * 0.6, y - k * 0.95], [x + k * 0.5, y - k], [x + k, y - k * 0.1], [x + k * 0.7, y + k * 0.8], [x - k * 0.6, y + k * 0.85]]), BARK, { d: 6 }); form(g, oval(x, y, k * 0.8, k * 0.76), cut, { d: 5 }); for (let q = 1; q < 5; q++) ink(g, oval(x + 1, y + 1, k * 0.16 * q, k * 0.15 * q), 'rgba(110,70,34,0.7)', 1); for (let q = 0; q < 4; q++) { const a = r() * 6.28; line(g, [[x, y], [x + Math.cos(a) * k * 0.7, y + Math.sin(a) * k * 0.66]], '#7a5028', 0.9); }
+    }
+    for (const x of [104, 196]) { ink(g, path([[x - 8, 640], [x - 12, 590], [x, 540], [x + 10, 590], [x + 8, 640]], true), '#3a2c18', 7); ink(g, path([[x - 8, 640], [x - 12, 590], [x, 540], [x + 10, 590], [x + 8, 640]], true), '#c2a566', 4.4); }
+  },
+  /** Упавшая звезда: светлая сердцевина и пять лучей. */
+  star(g) {
+    const p = (R, k) => path(Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, d = i % 2 ? R * k : R; return [144 + Math.cos(a) * d, 548 + Math.sin(a) * d, i % 2 ? 0 : 1]; })); fill(g, oval(144, 548, 104), glow(g, 144, 548, 104, 'rgba(255,214,232,0.75)', 'rgba(255,170,210,0)')); form(g, p(84, 0.5), tone('#ffe3a8', '#f0a6b8', '#c86a94', '#fffaf0', '#8a3f62'), { d: 14, lw: 1.4 }); fill(g, p(54, 0.5), 'rgba(255,255,255,0.75)'); for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 - Math.PI / 2; line(g, [[144, 548], [144 + Math.cos(a) * 74, 548 + Math.sin(a) * 74]], 'rgba(255,255,255,0.85)', 2); }
+  },
+  /** Валун под снежной шапкой. */
+  rock(g) {
+    const r = dice(1747), S = tone('#7c8088', '#565a63', '#33363e', '#b4b9c2', '#15171b'), W = tone('#dfe4ec', '#b3bccb', '#8a94a8', '#ffffff', '#5d6678'), p = path([[20, 640], [26, 584], [58, 532], [104, 498, 1], [168, 488], [222, 522, 1], [262, 580], [270, 640]]); form(g, p, S, { d: 26 });
+    within(g, p, () => { for (const F of [[[104, 498], [122, 560], [96, 640]], [[222, 522], [196, 584], [214, 640]], [[122, 560], [196, 584]]]) crease(g, F, 6, S, 0.9); for (let k = 0; k < 16; k++) dusk(g, 30 + r() * 230, 540 + r() * 100, 10 + r() * 24, 6 + r() * 12, r() < 0.5 ? '#22252b' : '#9aa0aa', 0.35); }); flecks(g, p, [20, 490, 270, 640], 420, ['#c6cbd4', '#1c1e23'], r, { a: 0.4, size: 1.5 });
+    form(g, path([[52, 548], [70, 512], [104, 484], [166, 474], [214, 502], [240, 544], [216, 538], [194, 552], [166, 534], [134, 546], [108, 536], [84, 556]]), W, { d: 9 }); form(g, path([[8, 642], [40, 618], [86, 628], [140, 616], [198, 630], [246, 616], [282, 642]]), W, { d: 6 });
+  },
+  fir: (g) => spruce(g, true), spruce: (g) => spruce(g, false),
   bush(g) { const r = dice(1637); for (let k = 0; k < 14; k++) bough(g, [[144 + (r() - 0.5) * 70, 640, 4], [144 + (r() - 0.5) * 130, 570, 3], [144 + (r() - 0.5) * 200, 520, 1.6]]); crown(g, r, [[84, 580, 46], [144, 556, 56], [206, 578, 48], [116, 602, 40], [178, 604, 40], [58, 610, 30], [232, 610, 30]], ['#8b9a52', '#6f8142', '#576a35', '#43552a', '#313f1f'], 60, 5); },
 };
-const BOX = { ticket: [44, 474, 244, 606], can: [54, 356, 244, 642], key: [54, 452, 240, 644], horse: [0, 144, 300, 644], tree0: [44, 220, 252, 644], tree1: [4, 240, 288, 644], tree2: [0, 220, 288, 644], pine: [36, 158, 256, 644], bush: [22, 496, 268, 644] };
-export const parts = (view) => [...[['ticket', 'can', 'key', 'horse'], ['tree0', 'tree1'], ['tree2', 'pine', 'bush']][view].map((id) => ({ id, box: BOX[id], paint: GEAR[id] })), ...(view === 2 ? [SCARE] : [])];
+const BOX = { ticket: [44, 474, 244, 606], can: [54, 356, 244, 642], key: [54, 452, 240, 644], horse: [0, 144, 300, 644], tree0: [44, 220, 252, 644], tree1: [4, 240, 288, 644], tree2: [0, 220, 288, 644], pine: [36, 158, 256, 644], bush: [22, 496, 268, 644], rock: [4, 470, 286, 644], log: [40, 526, 254, 644], star: [40, 444, 248, 644], fir: [18, 146, 274, 644], spruce: [18, 146, 274, 644] };
+export const parts = (view) => [...[['ticket', 'can', 'key', 'horse'], ['tree0', 'tree1', 'rock'], ['tree2', 'pine', 'bush'], ['log', 'star', 'fir', 'spruce']][view].map((id) => ({ id, box: BOX[id], paint: GEAR[id] })), ...(view === 2 ? [SCARE] : [])];

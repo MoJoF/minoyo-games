@@ -18,6 +18,7 @@ export function createMap(w, h, H = 2.7) {
     rise: new Float32Array(n), dir: new Uint8Array(n),   // пандус: насколько пол поднимается за клетку; dir 0 — вдоль x, 1 — вдоль z
     roof: new Float32Array(n).fill(H),   // высота потолка от нуля
     stuff: new Uint8Array(n),    // 1 — стоит вещь: пройти нельзя, но видно
+    hill: null,                  // холмы: высота земли в узлах через метр, рядами по w / 2 + 1; m.y тогда — середина клетки (site.js)
     solids: [],                  // мебель: { kind, x, y, z, a, t, r } — см. stuff.js; у вещи, какой нет в списке, свои бруски: parts, w, h, d
     lamps: [],                   // { x, z, kind: 0 горит, 1 мигает, 2 погасла; on — горит, только когда сделано дело с этим номером; bare — без плафона на потолке; far, k — дальность и сила }
     doors: [],                   // { x, z, side: 0 стоит вдоль x, 1 вдоль z, cells }
@@ -28,8 +29,10 @@ export function createMap(w, h, H = 2.7) {
 export const cellOf = (m, x, z) => { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); return i < 0 || j < 0 || i >= m.w || j >= m.h ? -1 : j * m.w + i; };
 export const midOf = (m, c) => [((c % m.w) + 0.5) * CELL, (Math.floor(c / m.w) + 0.5) * CELL];
 
+/** Земля на холмах: плавно между узлами через метр. */
+export function ground(m, x, z) { const W = m.w / 2 + 1, i = Math.max(0, Math.min(W - 2, Math.floor(x))), j = Math.max(0, Math.min(m.h / 2 - 1, Math.floor(z))), u = Math.max(0, Math.min(1, x - i)), v = Math.max(0, Math.min(1, z - j)), h = m.hill, k = j * W + i; return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + W] * (1 - u) + h[k + W + 1] * u) * v; }
 /** Высота пола в точке: на пандусе — с наклоном. */
-export function floorAt(m, x, z) { const c = cellOf(m, x, z); if (c < 0) return 0; const r = m.rise[c]; return r ? m.y[c] + (((m.dir[c] ? z : x) / CELL) % 1 - 0.5) * r : m.y[c]; }
+export function floorAt(m, x, z) { const c = cellOf(m, x, z); if (c < 0) return 0; if (m.hill) return ground(m, x, z); const r = m.rise[c]; return r ? m.y[c] + (((m.dir[c] ? z : x) / CELL) % 1 - 0.5) * r : m.y[c]; }
 /** Можно ли перейти из клетки a в соседнюю b в обе стороны: не слишком ли высока ступенька. */
 export const level = (m, a, b) => Math.abs(m.y[a] - m.y[b]) <= STEP;
 const shut = (m, dr, c) => { const d = m.doorAt[c]; return d > 0 && !(dr && dr[d - 1] && dr[d - 1].k > 0.6); };
