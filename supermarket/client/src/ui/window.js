@@ -2,6 +2,7 @@
 // Так устроены компьютер, настройки и достижения. Разделы и крестик в выбор стрелками не входят
 // (решение пользователя 2026-12-07): разделы — LB / RB или Z / X, закрыть — B / Esc.
 
+import { GAME_CONFIG } from '../core/config.js';
 import { escapeHtml } from './html.js';
 import { icon } from './icons.js';
 
@@ -39,13 +40,18 @@ export function nextId(ids, current, dir) {
   return ids[(ids.indexOf(current) + dir + ids.length) % ids.length];
 }
 
-/** Окно повторяет положение и масштаб холста: 1em = 8 точек мира. */
+/** Размер шрифта окон: 1em = 8 точек кадра 640×360, вписанного в холст (кадр бывает и больше). */
+export function canvasFontSize(rect) {
+  return Math.max(6, Math.min(rect.width / GAME_CONFIG.width, rect.height / GAME_CONFIG.height) * 8);
+}
+
+/** Окно повторяет положение холста. */
 export function fitToCanvas(el, rect) {
   Object.assign(el.style, {
     left: `${rect.left}px`,
     top: `${rect.top}px`,
     width: `${rect.width}px`,
     height: `${rect.height}px`,
-    fontSize: `${Math.max(6, (rect.height / 360) * 8)}px`,
+    fontSize: `${canvasFontSize(rect)}px`,
   });
 }

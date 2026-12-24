@@ -3,6 +3,7 @@
 // Уже сделанное засчитывается сразу. Подсказки, стрелки и подсветка — ui/tutorial.js. Чистая логика без DOM.
 
 import { productsOnShelves } from '../customers/customers.js';
+import { returnSlot } from '../items/stock.js';
 import { TEXT } from '../../texts.js';
 import { boxesInWorld } from './orders.js';
 
@@ -36,7 +37,7 @@ export const TUTORIAL_STEPS = Object.freeze([
   { id: 'open', done: (game) => game.day.isOpen },
   { id: 'serve', done: (game) => game.stats.customersServed >= TUTORIAL_CUSTOMERS },
   { id: 'thief', done: (game) => game.stats.thievesCaught > 0, wait: sendThief },
-  { id: 'collect', done: (game) => !game.hall.items.some((item) => item.kind === 'goods') },
+  { id: 'collect', done: (game) => !(game.hall.items ?? []).some((item) => item.kind === 'goods' && returnSlot(game, item.productId)) },
 ]);
 
 export const TUTORIAL_DONE = TUTORIAL_STEPS.length;

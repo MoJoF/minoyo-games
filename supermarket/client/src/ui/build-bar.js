@@ -1,12 +1,14 @@
 // Панель режима строительства поверх игры (этап 11а): что выбрано, цена, причина отказа
 // и кнопки «Отменить», «Повторить», «Продать», «Готово» — для мыши и касания (клавиши: Z, X, R, Q).
 
+import { VIEW } from '../core/config.js';
 import { EQUIPMENT_TYPES } from '../game/world/equipment-catalog.js';
 import { BUILD_SCENE_NAMES, EQUIPMENT_NAMES, objectAt, previewAt, sellCheck } from '../game/building/build-mode.js';
 import { formatMoney } from '../rendering/hud.js';
 import { TOUCH_ICONS } from '../rendering/touch-icons.js';
 import { icon } from './icons.js';
 import { button } from './kit.js';
+import { canvasFontSize } from './window.js';
 
 /** Знаки кнопок PlayStation, которых нет в подписях буквами. */
 const PAD_SIGNS = { CROSS: '×', CIRCLE: '○', SQUARE: '□', TRIANGLE: '△' };
@@ -55,8 +57,8 @@ export class BuildBar {
       return;
     }
     const rect = this.canvas.getBoundingClientRect();
-    // Под верхней строкой HUD (баланс, день, время): 28 px холста из 360.
-    Object.assign(this.root.style, { left: `${rect.left}px`, top: `${rect.top + (rect.height * 28) / 360}px`, width: `${rect.width}px`, fontSize: `${Math.max(6, (rect.height / 360) * 8)}px` });
+    // Под верхней строкой HUD (баланс, день, время): 28 px мира.
+    Object.assign(this.root.style, { left: `${rect.left}px`, top: `${rect.top + (rect.height * 28) / VIEW.height}px`, width: `${rect.width}px`, fontSize: `${canvasFontSize(rect)}px` });
 
     const { interact, drop, take } = Object.fromEntries(Object.entries(keys).map(([name, label]) => [name, keyHtml(label)]));
     const scene = game.scenes.get(build.sceneId);

@@ -13,7 +13,7 @@
 //              в мусорку (+$8), непустую возвращает на склад.
 //   Охранник — этап 10а, docs/05 §10: ближайший вор с товаром, не назначенный другому охраннику; преследует
 //              только в радиусе 20 м от входа, вне радиуса патрулирует; догнал — задержал.
-//              Воров нет — подбирает брошенный товар в радиусе (закупочная цена на баланс); иначе патрулирует
+//              Воров нет — подбирает брошенный товар в радиусе (он возвращается на полку); иначе патрулирует
 //              снаружи тротуар перед магазином (пользователь 2026-12-07).
 //   Уборщик  — этап 10б, docs/06 §15: ближайшее пятно, которое не убирает другой уборщик и не убирает игрок;
 //              своя невидимая швабра; уборка — CLEAN_SECONDS, делённое на скорость задач.
@@ -36,7 +36,7 @@ import { EQUIPMENT_TYPES } from '../world/equipment-catalog.js';
 import { REPAIR_SECONDS, isBroken, repairObject } from '../world/breakdowns.js';
 import { TRAINING_SPEED } from '../economy/upgrades.js';
 import { dropItem, takeItem, EMPTY_BOX_REWARD_CENTS } from '../items/floor-items.js';
-import { canStockSlot, stockToSlot } from '../items/stock.js';
+import { canStockSlot, returnGoods, returnSlot, stockToSlot } from '../items/stock.js';
 import { putBox, takeBoxFromCell } from '../items/rack.js';
 import { CUSTOMER_SKINS, checkoutSpot } from '../customers/customers.js';
 import { isReachable, shelfStandTiles } from '../world/world-objects.js';
@@ -55,7 +55,6 @@ import {
   GUARD_PATROL_ROUTE,
   inGuardRadius,
   isDetainable,
-  returnGoods,
 } from '../security/theft.js';
 import {
   EFFICIENCY_PER_TASK,
@@ -647,7 +646,7 @@ export class StaffSystem {
 
   /**
    * Ближайший вор с товаром, которого не преследует другой охранник (docs/05 §10: один вор — один охранник).
-   * Видит воров и вне радиуса. Воров нет — брошенный товар в радиусе 20 м от входа.
+   * Видит воров и вне радиуса. Воров нет — брошенный товар в радиусе 20 м от входа, если на полках есть место.
    */
   #chooseGuardTask(m, game) {
     const hall = game.hall;
@@ -660,7 +659,7 @@ export class StaffSystem {
     }
     if (game.customers.quarrel && !this.members.some((o) => o.task?.type === 'calm')) return { type: 'calm', step: 'walk', timer: 0 };
     const taken = new Set(this.members.filter((o) => o.task?.type === 'collect').map((o) => o.task.itemId));
-    const goods = (hall.items ?? []).filter((it) => it.kind === 'goods' && !taken.has(it.id) && inGuardRadius(hall, tileOf(it)));
+    const goods = (hall.items ?? []).filter((it) => it.kind === 'goods' && !taken.has(it.id) && inGuardRadius(hall, tileOf(it)) && returnSlot(game, it.productId));
     if (goods.length === 0) return null;
     const item = goods.reduce((best, it) => (distance(tileOf(it), here) < distance(tileOf(best), here) ? it : best));
     return { type: 'collect', itemId: item.id, step: 'walk', timer: 0 };

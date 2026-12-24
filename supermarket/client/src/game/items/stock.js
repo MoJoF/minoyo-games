@@ -144,30 +144,54 @@ export function takeFromSlot(shelf, index, box, n) {
   return amount;
 }
 
-/** Неоплаченный товар — на полки: к тому же товару, на полку с этим ассортиментом, на пустую; иначе — на пол у входа. */
-export function returnToShelves(game, goods) {
-  const hall = game.hall;
-  const shelves = hall.objects.filter((o) => o.slots);
+/** Куда вернуть единицу товара: к тому же товару, на полку с этим ассортиментом, на пустую; null — места нет. */
+export function returnSlot(game, productId) {
   const capacity = game.slotCapacity;
-  const fits = (o, s, id) => s.count < capacity && canSellOn(id, o.type);
-  for (const unit of goods) {
-    const find = (test) => {
-      for (const o of shelves) for (const s of o.slots) if (fits(o, s, unit.productId) && test(s)) return s;
-      return null;
-    };
-    const slot = find((s) => s.count > 0 && s.productId === unit.productId)
-      ?? find((s) => s.count === 0 && s.assignedProductId === unit.productId)
-      ?? find((s) => s.count === 0 && !s.assignedProductId);
-    if (slot) {
-      slot.productId = unit.productId;
-      slot.assignedProductId ??= unit.productId;
-      slot.count += 1;
-      const last = slot.batches[slot.batches.length - 1];
-      if (last && last.unitCostCents === unit.unitCostCents) last.count += 1;
-      else slot.batches.push({ count: 1, unitCostCents: unit.unitCostCents });
-    } else {
-      const [col, row] = hall.customerRoutes?.spawn ?? [1, 1];
-      dropItem(hall, createGoods(game.objectIds, unit.productId, unit.unitCostCents), (col + 0.5) * 32, (row - 1) * 32);
+  const shelves = game.hall.objects.filter((o) => o.slots && canSellOn(productId, o.type));
+  const find = (test) => {
+    for (const shelf of shelves) {
+      const index = shelf.slots.findIndex((s) => s.count < capacity && test(s));
+      if (index >= 0) return { shelf, index };
     }
+    return null;
+  };
+  return find((s) => s.count > 0 && s.productId === productId)
+    ?? find((s) => s.count === 0 && s.assignedProductId === productId)
+    ?? find((s) => s.count === 0 && !s.assignedProductId);
+}
+
+/** Одна единица на полку, со своей себестоимостью. @returns {{ shelf: object, index: number } | null} куда; null — места нет */
+function returnUnit(game, { productId, unitCostCents }) {
+  const place = returnSlot(game, productId);
+  if (!place) return null;
+  const slot = place.shelf.slots[place.index];
+  slot.productId = productId;
+  slot.assignedProductId ??= productId;
+  slot.count += 1;
+  const last = slot.batches[slot.batches.length - 1];
+  if (last && last.unitCostCents === unitCostCents) last.count += 1;
+  else slot.batches.push({ count: 1, unitCostCents });
+  return place;
+}
+
+/**
+ * Подбор брошенного вором товара (пользователь 2026-12-24): он возвращается на полку. Нет места — остаётся на полу.
+ * @returns {boolean} вернулся
+ */
+export function returnGoods(game, scene, item) {
+  const place = returnUnit(game, item);
+  if (!place) return false;
+  scene.items.splice(scene.items.indexOf(item), 1);
+  game.popups.push({ sceneId: game.hall.id, objectId: place.shelf.id, slot: place.index, text: '+1', remaining: 1 });
+  return true;
+}
+
+/** Неоплаченный товар — на полки; нет места — на пол у входа. */
+export function returnToShelves(game, goods) {
+  const { hall } = game;
+  for (const unit of goods) {
+    if (returnUnit(game, unit)) continue;
+    const [col, row] = hall.customerRoutes?.spawn ?? [1, 1];
+    dropItem(hall, createGoods(game.objectIds, unit.productId, unit.unitCostCents), (col + 0.5) * 32, (row - 1) * 32);
   }
 }

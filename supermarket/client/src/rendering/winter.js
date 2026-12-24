@@ -28,11 +28,11 @@ const isStall = (row, parking) => parking && row >= PARKING_ROW;
 export function drawLotTile(ctx, assets, col, row, x, y, ts, parking) {
   const stall = isStall(row, parking);
   const [bx, by] = WORLD_SPRITES[stall ? 'lot' : 'snow'];
-  drawSheetRect(ctx, assets.world, [bx + (col % 2) * 16, by + (row % 2) * 16, 16, 16], x, y);
+  drawSheetRect(ctx, assets.world, [bx + (col & 1) * 16, by + (row & 1) * 16, 16, 16], x, y);
   if (!stall) {
     // Край снега нависает над дорогой.
     const [ex, ey, ew] = WORLD_SPRITES['snow-edge'];
-    if (col === SQUARE_COL) drawSheetRect(ctx, assets.world, [ex, ey + (row % 2) * 16, ew, 16], x - ew * SPRITE_SCALE, y);
+    if (col === SQUARE_COL) drawSheetRect(ctx, assets.world, [ex, ey + (row & 1) * 16, ew, 16], x - ew * SPRITE_SCALE, y);
     return;
   }
   ctx.fillStyle = STALL_COLOR;
@@ -116,8 +116,8 @@ export function drawStorefront(ctx, assets, map, cam, height, ts, time) {
     if (map.kindAt(col, row) !== TILE.WALL || map.kindAt(col + 1, row) !== TILE.SIDEWALK) continue;
     for (const half of [0, 1]) {
       const n = row * 2 + half;
-      const [sx, sy] = WORLD_SPRITES[n % 2 === lit ? 'bulbs-on' : 'bulbs-off'];
-      drawSheetRect(ctx, assets.world, [sx + (n % 4) * 5, sy, 4, 4], col * ts + 8 - cam.x, row * ts + 4 + half * 16 - cam.y);
+      const [sx, sy] = WORLD_SPRITES[(n & 1) === lit ? 'bulbs-on' : 'bulbs-off'];
+      drawSheetRect(ctx, assets.world, [sx + (n & 3) * 5, sy, 4, 4], col * ts + 8 - cam.x, row * ts + 4 + half * 16 - cam.y);
     }
   }
 }

@@ -3,7 +3,7 @@
 // (этап 15б, ВРЕМЕННО нарисован Claude): двери, тротуар, асфальт, разметка, грязь, швабра, значок вора,
 // декор (этап 15в, rendering/decor.js). Пекарня, кафе, площадь — world.png (rooms-renderer.js, winter.js).
 
-import { GAME_CONFIG } from '../core/config.js';
+import { GAME_CONFIG, VIEW } from '../core/config.js';
 import { TILE } from '../game/world/tile-map.js';
 import { staffLabel } from '../game/staff/roles.js';
 import { isDetainable } from '../game/security/theft.js';
@@ -60,7 +60,8 @@ export function isRowVisible(sortY, camY, viewHeight) {
  */
 export function renderScene(ctx, game, alpha, assets, ui = {}) {
   shadowsOn = ui.shadows !== false;
-  const { width, height, tileSize: ts } = GAME_CONFIG;
+  const { width, height } = VIEW;
+  const { tileSize: ts } = GAME_CONFIG;
   // Режим строительства: показывается выбранная сцена, камера — за курсором (этап 11а).
   const build = game.build;
   const scene = build ? game.scenes.get(build.sceneId) : game.currentScene;
@@ -78,12 +79,14 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   ctx.fillRect(0, 0, width, height);
 
   const time = ui.time ?? 0;
-  drawTiles(ctx, assets, map, cam, width, height, ts, game.rooms.parking);
+  // Кадр бывает выше зала: улица и стена продолжаются за край карты.
+  const look = scene === game.hall ? beyondMap(map) : map;
+  drawTiles(ctx, assets, look, cam, width, height, ts, game.rooms.parking);
   // Декор (этап 15в): плакаты — на стене сразу после пола, остальное сортируется с объектами.
   const holiday = ui.holiday !== false;
   const decor = sceneDecor(scene, { decor: ui.decor !== false, holiday, rooms: game.rooms });
   drawWallDecor(ctx, assets, decor, cam, ts);
-  if (scene === game.hall && holiday) drawStorefront(ctx, assets, map, cam, height, ts, time);
+  if (scene === game.hall && holiday) drawStorefront(ctx, assets, look, cam, height, ts, time);
   // Пятна лежат на полу под всем остальным (docs/05 §12).
   for (const spot of scene.dirt ?? []) drawDirt(ctx, assets, spot, cam, ts);
 
@@ -138,7 +141,7 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   visible.sort((a, b) => a.sortY - b.sortY);
   for (const item of visible) item.draw(ctx, assets, cam);
   // Снегопад над улицей (НГ-3а): поверх людей и коробок на улице, под никнеймами, подсказками и HUD.
-  const isOutdoor = (col, row) => OUTDOOR.has(map.kindAt(col, row));
+  const isOutdoor = (col, row) => OUTDOOR.has(look.kindAt(col, row));
   const dusk = scene === game.hall ? duskOf(game.day) : 0;
   drawEvening(ctx, dusk, cam, width, height, ts, isOutdoor);
   drawStreetLights(ctx, assets, dusk, lampLights(decor, ts), holiday, time, cam, width, height, ts);
@@ -318,11 +321,29 @@ export function pickShelfTargetAt(game, x, y, cam) {
   return null;
 }
 
+/** Карта только для рисования: выше и ниже края улица повторяет крайний ряд, остальное — толща стены. */
+function beyondMap(map) {
+  return {
+    cols: map.cols,
+    rows: map.rows,
+    endless: true,
+    kindAt(col, row) {
+      if (map.inBounds(col, row)) return map.kindAt(col, row);
+      const edge = map.kindAt(col, Math.min(map.rows - 1, Math.max(0, row)));
+      return OUTDOOR.has(edge) ? edge : TILE.WALL;
+    },
+  };
+}
+
 function drawTiles(ctx, assets, map, cam, width, height, ts, parking) {
   const col0 = Math.max(0, Math.floor(cam.x / ts));
   const col1 = Math.min(map.cols - 1, Math.floor((cam.x + width - 1) / ts));
-  const row0 = Math.max(0, Math.floor(cam.y / ts));
-  const row1 = Math.min(map.rows - 1, Math.floor((cam.y + height - 1) / ts));
+  let row0 = Math.floor(cam.y / ts);
+  let row1 = Math.floor((cam.y + height - 1) / ts);
+  if (!map.endless) {
+    row0 = Math.max(0, row0);
+    row1 = Math.min(map.rows - 1, row1);
+  }
 
   for (let row = row0; row <= row1; row += 1) {
     for (let col = col0; col <= col1; col += 1) {
@@ -371,6 +392,8 @@ const OUTDOOR = new Set([TILE.SIDEWALK, TILE.ASPHALT, TILE.ROAD_MARK, TILE.LOT])
 const INTERIOR = new Set([TILE.FLOOR, TILE.DOOR, TILE.WALL_FACE]);
 /** Толщина тонкой стены (вид сбоку и сзади): 6 px текстуры ×2. */
 const BAR = 12;
+/** Толща стены зала — цвет текстуры wall-bar. */
+const WALL_COLOR = '#7d7390';
 
 /**
  * Стена «вид спереди»: срез текстуры wall-panel (48×48 = 3×3 тайла по 16 px).
@@ -389,7 +412,7 @@ function drawWallFace(ctx, assets, map, col, row, x, y) {
 /** Блок 32×32 листа покрывает 2×2 тайла игры: берём нужную четверть (как у пола). */
 function drawBlockQuarter(ctx, image, block, col, row, x, y) {
   const quarter = 16;
-  drawSheetRect(ctx, image, [block[0] + (col % 2) * quarter, block[1] + (row % 2) * quarter, quarter, quarter], x, y);
+  drawSheetRect(ctx, image, [block[0] + (col & 1) * quarter, block[1] + (row & 1) * quarter, quarter, quarter], x, y);
 }
 
 /**
@@ -403,7 +426,7 @@ function drawWall(ctx, assets, map, col, row, x, y, ts, door = false) {
   if (outdoor) {
     drawBlockQuarter(ctx, assets.extra, EXTRA_SPRITES.sidewalk, col, row, x, y);
   } else {
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = map.endless ? WALL_COLOR : '#000';
     ctx.fillRect(x, y, ts, ts);
   }
 

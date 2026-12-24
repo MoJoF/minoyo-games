@@ -15,7 +15,7 @@ use super::quarrel::CALM_SECONDS;
 use super::rooms::{Room, BAKE_BATCH};
 use super::upgrades::{Upgrade, TRAINING_SPEED};
 use super::walk::{Body, Dir, Route, PLAYER_SPEED};
-use super::world::{tile, Id, Kind, Object, Scene, SceneId, Tile, ENTRANCE, SCENES};
+use super::world::{tile, Id, Kind, Object, Scene, SceneId, Tile, ENTRANCE};
 use super::{Game, Outcome, CLEAN_SECONDS, HALL, WAREHOUSE};
 
 const STAFF_SPEED: f64 = PLAYER_SPEED * 0.8;
@@ -829,7 +829,8 @@ impl Game {
             return task(Job::Calm, Step::Walk);
         }
         let taken = |id: &Id| self.staff.tasks().any(|t| matches!(&t.job, Job::Collect { item } if item == id));
-        let goods = self.scenes[HALL].items.iter().filter(|it| it.is_goods() && !taken(&it.id) && in_guard_radius(it.tile()));
+        let returns = |it: &Item| matches!(it.kind, ItemKind::Goods { product, .. } if self.return_slot(product).is_some());
+        let goods = self.scenes[HALL].items.iter().filter(|it| !taken(&it.id) && in_guard_radius(it.tile()) && returns(it));
         let item = goods.min_by_key(|it| it.tile().distance(here))?;
         task(Job::Collect { item: item.id.clone() }, Step::Walk)
     }
@@ -840,7 +841,7 @@ impl Game {
                 let id = item.clone();
                 let Some(at) = self.scenes[HALL].items.iter().find(|it| it.id == id).map(Item::tile) else { return m.release() };
                 if self.go_to(dt, m, SceneId::Hall, &beside(at), Route::object("goods", &id), STAFF_SPEED) {
-                    self.return_goods(&id);
+                    self.return_goods(SceneId::Hall, &id);
                     m.release();
                 }
             }
@@ -1175,16 +1176,5 @@ impl Game {
             m.body.place(door.spawn);
         }
         false
-    }
-
-    /// Подбор брошенного вором товара: на баланс — текущая закупочная цена, предмет исчезает.
-    pub(super) fn return_goods(&mut self, id: &Id) {
-        for scene in SCENES {
-            let items = &mut self.scenes[scene as usize].items;
-            let goods = items.iter().position(|it| it.id == *id && it.is_goods());
-            if let Some(Item { kind: ItemKind::Goods { product, .. }, .. }) = goods.map(|i| items.remove(i)) {
-                return self.apply_money(Category::Returns, self.market.price(product).purchase);
-            }
-        }
     }
 }

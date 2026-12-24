@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::catalog::{can_sell_on, Product};
 use super::math::{hypot, round};
-use super::world::{tile_of, Id, Object, ObjectIds, Scene, Slot, Tile, TILE};
+use super::world::{SceneId, tile_of, Id, Object, ObjectIds, Scene, Slot, Tile, TILE};
 use super::{Game, HALL};
 
 /// Вместимость коробки, единиц товара.
@@ -238,11 +238,11 @@ pub struct Unit {
 }
 
 impl Game {
-    /// Неоплаченный товар — к тому же товару, на полку с этим ассортиментом, на пустую; иначе — на пол у входа.
-    pub(super) fn return_to_shelves(&mut self, unit: Unit) {
+    /// Куда вернуть единицу товара: к тому же товару, на полку с этим ассортиментом, на пустую; None — места нет.
+    /// Номера оборудования и слота.
+    pub(super) fn return_slot(&self, product: Product) -> Option<(usize, usize)> {
         let capacity = self.slot_capacity();
-        let hall = &mut self.scenes[HALL];
-        let own = Some(unit.product);
+        let own = Some(product);
         // Чем меньше, тем лучше подходит полка; None — не подходит.
         let rank = |slot: &Slot| match (slot.count > 0, slot.product == own, slot.assigned) {
             (true, true, _) if slot.has_room(capacity) => Some(0),
@@ -250,14 +250,38 @@ impl Game {
             (false, _, None) => Some(2),
             _ => None,
         };
-        let shelves = hall.objects.iter_mut().filter(|o| can_sell_on(unit.product, o.equip));
-        let best = shelves.flat_map(|o| &mut o.slots).filter_map(|slot| Some((rank(slot)?, slot))).min_by_key(|(rank, _)| *rank);
-        if let Some((_, slot)) = best {
-            slot.product = own;
-            slot.assigned = slot.assigned.or(own);
-            slot.count += 1;
-            append_batches(&mut slot.batches, vec![Batch { count: 1, unit_cost: unit.unit_cost }]);
-        } else {
+        let shelves = self.scenes[HALL].objects.iter().enumerate().filter(|(_, o)| can_sell_on(product, o.equip));
+        let slots = shelves.flat_map(|(o, object)| object.slots.iter().enumerate().map(move |(s, slot)| ((o, s), slot)));
+        slots.filter_map(|(place, slot)| Some((rank(slot)?, place))).min_by_key(|(rank, _)| *rank).map(|(_, place)| place)
+    }
+
+    /// Одна единица на полку, со своей себестоимостью. Куда; None — места нет.
+    fn return_unit(&mut self, unit: &Unit) -> Option<(usize, usize)> {
+        let (object, index) = self.return_slot(unit.product)?;
+        let slot = &mut self.scenes[HALL].objects[object].slots[index];
+        slot.product = Some(unit.product);
+        slot.assigned = slot.assigned.or(slot.product);
+        slot.count += 1;
+        append_batches(&mut slot.batches, vec![Batch { count: 1, unit_cost: unit.unit_cost }]);
+        Some((object, index))
+    }
+
+    /// Подбор брошенного вором товара: он возвращается на полку. Нет места — остаётся на полу, false.
+    pub(super) fn return_goods(&mut self, scene: SceneId, id: &Id) -> bool {
+        let items = &self.scenes[scene as usize].items;
+        let Some(at) = items.iter().position(|it| it.id == *id) else { return false };
+        let ItemKind::Goods { product, unit_cost } = items[at].kind else { return false };
+        let Some((object, slot)) = self.return_unit(&Unit { product, unit_cost }) else { return false };
+        self.scenes[scene as usize].items.remove(at);
+        let shelf = self.scenes[HALL].objects[object].id.clone();
+        self.popup(SceneId::Hall, &shelf, slot, "+1".into());
+        true
+    }
+
+    /// Неоплаченный товар — на полки; нет места — на пол у входа.
+    pub(super) fn return_to_shelves(&mut self, unit: Unit) {
+        if self.return_unit(&unit).is_none() {
+            let hall = &mut self.scenes[HALL];
             let goods = Item::new(&mut self.ids, ItemKind::Goods { product: unit.product, unit_cost: unit.unit_cost });
             let spawn = hall.customer_spawn();
             hall.drop_item(goods, (f64::from(spawn.col) + 0.5) * TILE, f64::from(spawn.row - 1) * TILE);

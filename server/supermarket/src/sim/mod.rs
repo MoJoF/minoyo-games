@@ -803,8 +803,11 @@ impl Game {
             }
             About::Item(id) => {
                 if scene.items.iter().any(|it| it.id == id && it.is_goods()) {
-                    // Брошенный вором товар: сразу закупочная цена на баланс.
-                    self.return_goods(&id);
+                    // Брошенный вором товар: сразу на полку, руки для этого не нужны.
+                    let scene = scene.id;
+                    if !self.return_goods(scene, &id) {
+                        self.sessions[index].interaction.show_message("Нет места на полках");
+                    }
                 } else if session.carrying.is_some() {
                     session.interaction.show_message("Руки заняты");
                 } else {

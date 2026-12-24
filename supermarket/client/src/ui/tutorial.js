@@ -103,7 +103,7 @@ const STEPS = {
     return productsOnShelves(game.hall) === 0 ? refill(game) : { text: WORDS.thiefSoon, target: exitDoor(game) };
   },
   collect: (game) => {
-    const goods = game.hall.items.find((item) => item.kind === 'goods');
+    const goods = game.hall.items?.find((item) => item.kind === 'goods');
     return { text: WORDS.collect, target: goods ? { sceneId: game.hall.id, x: goods.x, y: goods.y - TS } : null };
   },
 };

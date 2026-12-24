@@ -82,7 +82,7 @@
   align-items: center;
   gap: 1em;
   height: 3.5em;
-  padding-left: 1em;
+  padding-left: max(1em, var(--eject, 0px)); /* --eject — canvas-view.js */
   background: var(--m-card);
   border-bottom: 0.25em solid var(--m-edge);
 }

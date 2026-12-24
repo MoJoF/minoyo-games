@@ -92,7 +92,7 @@ impl Game {
             4 => self.day.is_open(),
             5 => self.stats.customers_served >= TUTORIAL_CUSTOMERS,
             6 => self.stats.thieves_caught > 0,
-            7 => !self.scenes[HALL].items.iter().any(|i| matches!(i.kind, ItemKind::Goods { .. })),
+            7 => !self.scenes[HALL].items.iter().any(|i| matches!(i.kind, ItemKind::Goods { product, .. } if self.return_slot(product).is_some())),
             _ => return,
         };
         if !done {
@@ -134,7 +134,7 @@ mod tests {
     use super::super::catalog::Product;
     use super::super::math::Rng;
     use super::super::world::Dirt;
-    use super::super::world::tile;
+    use super::super::world::{tile, SceneId};
     use super::*;
 
     #[test]
@@ -180,6 +180,27 @@ mod tests {
         game.update_tutorial();
         game.update_tutorial();
         assert_eq!((game.tutorial, game.ledger.balance), (TUTORIAL_DONE, 1500_00 + 100_00));
+    }
+
+    #[test]
+    fn dropped_goods_go_back_to_shelves() {
+        let mut game = Game::new(Rng::seeded(1), "p1".into());
+        let bread = Product::parse("bread").unwrap();
+        let capacity = game.slot_capacity();
+        let slots = |game: &mut Game| game.scenes[HALL].objects.iter_mut().flat_map(|o| &mut o.slots).for_each(|s| (s.product, s.assigned, s.count) = (Some(bread), Some(bread), capacity));
+        slots(&mut game);
+        let goods = Item::new(&mut game.ids, ItemKind::Goods { product: bread, unit_cost: 77 });
+        let id = goods.id.clone();
+        game.scenes[HALL].drop_item(goods, 100.0, 100.0);
+        // Полки заняты: товар лежит дальше.
+        assert!(!game.return_goods(SceneId::Hall, &id));
+        assert!(game.scenes[HALL].items.iter().any(|i| i.id == id));
+        let money = game.ledger.balance;
+        game.scenes[HALL].objects.iter_mut().flat_map(|o| &mut o.slots).next().unwrap().count = 4;
+        assert!(game.return_goods(SceneId::Hall, &id));
+        let slot = &game.scenes[HALL].objects.iter().flat_map(|o| &o.slots).next().unwrap();
+        assert_eq!((slot.count, slot.batches.last().unwrap().unit_cost, game.ledger.balance), (5, 77, money));
+        assert!(!game.scenes[HALL].items.iter().any(|i| i.id == id));
     }
 
     #[test]

@@ -33,6 +33,7 @@ body {
 }
 
 #game-canvas {
+  position: fixed; /* место и размер — canvas-view.js */
   display: block;
   /* Pixel Art: запрещено сглаживание при масштабировании (ADR-005). */
   image-rendering: pixelated;

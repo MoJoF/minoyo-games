@@ -2,7 +2,7 @@
 // Не дублировать эти значения в других модулях.
 
 export const GAME_CONFIG = Object.freeze({
-  /** Внутреннее разрешение мира, px (ADR-002). */
+  /** Наименьший кадр мира, px (ADR-002). Настоящий размер зависит от окна — VIEW. */
   width: 640,
   height: 360,
   /** Размер тайла, px (ADR-003). */
@@ -18,6 +18,12 @@ export const GAME_CONFIG = Object.freeze({
    */
   maxCatchUpSteps: 5,
 });
+
+/**
+ * Кадр мира сейчас, px: меняется вместе с окном (rendering/canvas-view.js).
+ * hudLeft — где слева начинается верхняя строка HUD: правее кнопки «⏏» главной страницы.
+ */
+export const VIEW = { width: GAME_CONFIG.width, height: GAME_CONFIG.height, hudLeft: 6 };
 
 /**
  * ВРЕМЕННЫЕ значения игрока. В docs они НЕ ОПРЕДЕЛЕНЫ (см. process/02_BLOCKERS_AND_QUESTIONS.md).

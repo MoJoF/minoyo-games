@@ -1,4 +1,4 @@
-import { GAME_CONFIG } from './core/config.js';
+import { GAME_CONFIG, VIEW } from './core/config.js';
 import { GameLoop } from './core/game-loop.js';
 import { installGlobalErrorHandlers, onError, reportError } from './core/error-reporter.js';
 import { ErrorWatch, isUnexpectedError } from './core/error-watch.js';
@@ -105,7 +105,7 @@ const debug = new Set((params.get('debug') ?? '').split(',').filter(Boolean));
 // ?touch=1 показывает сенсорное управление на компьютере (для проверки).
 if (params.has('touch')) document.documentElement.classList.add('force-touch');
 
-const view = new CanvasView(document.getElementById('game-canvas'), GAME_CONFIG);
+const view = new CanvasView(document.getElementById('game-canvas'));
 const joystick = new TouchJoystick(
   document.getElementById('joystick-base'),
   document.getElementById('joystick-knob'),
@@ -203,7 +203,7 @@ function applySettings(profile) {
 }
 let settingsWarningShown = false;
 
-const pointer = new PointerInput(view.canvas, GAME_CONFIG);
+const pointer = new PointerInput(view.canvas, VIEW);
 /** Камера последнего кадра: по ней мышь и касание находят полку на экране. */
 let lastCam = null;
 /**
@@ -656,7 +656,7 @@ window.addEventListener('keydown', (event) => {
 });
 /** Кнопка «Чат» в пикселях мира: справа от панели уровня (на сенсорном экране она в верхнем ряду, hud.js). */
 function chatButtonBox() {
-  const level = levelPanelBox(game, GAME_CONFIG.height, { touch: isTouchUi() });
+  const level = levelPanelBox(game, VIEW.height, { touch: isTouchUi() });
   return { x: level.x + level.w + 4, y: level.y, w: 0, h: level.h };
 }
 
@@ -676,13 +676,18 @@ pauseButton.addEventListener('click', () => {
 });
 /** Кнопка паузы в пикселях мира: справа сверху, под временем (ВРЕМЕННО, S12а-1). Вид — спрайт pause-button листа extra.png. */
 const PAUSE_SPRITE = EXTRA_SPRITES['pause-button'];
-const PAUSE_BUTTON = { x: GAME_CONFIG.width - 6 - PAUSE_SPRITE[2], y: 32, size: PAUSE_SPRITE[2] };
+const PAUSE_BUTTON = { get x() { return VIEW.width - 6 - PAUSE_SPRITE[2]; }, y: 32, size: PAUSE_SPRITE[2] };
 pauseButton.style.backgroundImage = `url("${SHEET_FILES.extra}")`;
 const overlayCanvas = document.getElementById('overlay-canvas');
-overlayCanvas.width = GAME_CONFIG.width;
-overlayCanvas.height = GAME_CONFIG.height;
 const overlayCtx = overlayCanvas.getContext('2d');
-overlayCtx.imageSmoothingEnabled = false;
+/** Верхний холст того же размера, что кадр мира. */
+function fitOverlay() {
+  if (overlayCanvas.width === VIEW.width && overlayCanvas.height === VIEW.height) return;
+  overlayCanvas.width = VIEW.width;
+  overlayCanvas.height = VIEW.height;
+  overlayCtx.imageSmoothingEnabled = false; // смена размера сбрасывает состояние
+}
+fitOverlay();
 const fpsMonitor = new FpsMonitor();
 // ?debug=perf — время шага симуляции и отрисовки, память, число объектов (этап 16а). Обычная игра, не отладка:
 // можно включить на телефоне с настоящим магазином. window.perfProbe — для скриптов замера.
@@ -706,22 +711,23 @@ restartButton.addEventListener('click', () => {
 
 /** Место индикатора в пикселях мира: слева от часов (ширины панелей часов и статуса — как в hud.js). */
 function indicatorBox() {
-  const clockLeft = hudClockLeft(GAME_CONFIG.width);
+  const clockLeft = hudClockLeft(VIEW.width);
   const panelH = uiPanelSize(5 * 8).h;
   return { x: clockLeft - 4 - INDICATOR_SIZE.w, y: 6 + Math.round((panelH - INDICATOR_SIZE.h) / 2), ...INDICATOR_SIZE };
 }
 
 /** Каждый кадр: меню, верхний холст и кнопка паузы повторяют положение и масштаб холста мира. */
 function layoutOverlays() {
+  fitOverlay();
   const rect = view.canvas.getBoundingClientRect();
   pauseMenu.layout(rect);
   mainMenu.layout(rect);
   roomBrowser.layout(rect);
   characterScreen.layout(rect);
   dayScreen.update(rect, mainMenu.isOpen || pauseMenu.isOpen || characterScreen.visible);
-  chatBox.layout(rect, chatButtonBox(), GAME_CONFIG.width, GAME_CONFIG.height, mainMenu.isOpen);
+  chatBox.layout(rect, chatButtonBox(), VIEW.width, VIEW.height, mainMenu.isOpen);
   Object.assign(overlayCanvas.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
-  const k = rect.width / GAME_CONFIG.width;
+  const k = rect.width / VIEW.width;
   Object.assign(pauseButton.style, {
     left: `${rect.left + PAUSE_BUTTON.x * k}px`,
     top: `${rect.top + PAUSE_BUTTON.y * k}px`,
@@ -745,8 +751,8 @@ function layoutOverlays() {
   restartButton.hidden = !(net.active && net.restarting && net.link === 'reconnecting');
   if (!restartButton.hidden) {
     Object.assign(restartButton.style, {
-      left: `${rect.left + (GAME_CONFIG.width / 2) * k}px`,
-      top: `${rect.top + (GAME_CONFIG.height / 2 + RESTART_BUTTON_Y) * k}px`,
+      left: `${rect.left + (VIEW.width / 2) * k}px`,
+      top: `${rect.top + (VIEW.height / 2 + RESTART_BUTTON_Y) * k}px`,
       fontSize: `${8 * k}px`,
     });
   }
@@ -764,14 +770,14 @@ function playSoundCues() {
 }
 
 function drawOverlay(assets) {
-  overlayCtx.clearRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
-  drawNotifications(overlayCtx, assets, game.notifications, GAME_CONFIG.width, GAME_CONFIG.height);
+  overlayCtx.clearRect(0, 0, VIEW.width, VIEW.height);
+  drawNotifications(overlayCtx, assets, game.notifications, VIEW.width, VIEW.height);
   // В главном меню счётчика нет, над компьютером тоже: там он в шапке самого компьютера.
   if (settings.graphics.showFps && !mainMenu.isOpen && !game.computerOpen) {
     // Слева от часов в верхней полосе HUD: не перекрывается меню и настройками.
     // Ширины панелей часов (5 знаков) и статуса (6 знаков) — как в hud.js.
     const text = `${fpsMonitor.current} FPS`;
-    let right = hudClockLeft(GAME_CONFIG.width) - 4;
+    let right = hudClockLeft(VIEW.width) - 4;
     if (net.active) right = indicatorBox().x - 4;
     // В панели UI-контейнера, цветом отладки (пользователь 2026-12-08); на одной линии с часами.
     const panel = uiPanelSize(text.length * 8);
@@ -780,7 +786,7 @@ function drawOverlay(assets) {
   if (net.active) {
     // Соединение (этап 14б): затемнение при переподключении, надписи, ping у часов (поверх компьютера — нет:
     // там своя верхняя полоса).
-    drawConnectionState(overlayCtx, assets.atlas, net, GAME_CONFIG.width, GAME_CONFIG.height);
+    drawConnectionState(overlayCtx, assets.atlas, net, VIEW.width, VIEW.height);
     if (!game.computerOpen) {
       const box = indicatorBox();
       drawPingIndicator(overlayCtx, net.link === 'online' ? net.ping : null, box.x, box.y);
@@ -847,7 +853,7 @@ function drawPadDebug(assets) {
     lines.push(`axes ${pad.axes.map((a) => a.toFixed(2)).join(' ')}`);
     lines.push(`buttons ${pressed.join(',') || '-'}`);
   }
-  drawUiTextBlock(overlayCtx, assets.atlas, lines.map((line) => line.slice(0, 74)), 4, 60, { maxWidth: GAME_CONFIG.width - 8 });
+  drawUiTextBlock(overlayCtx, assets.atlas, lines.map((line) => line.slice(0, 74)), 4, 60, { maxWidth: VIEW.width - 8 });
 }
 
 const switchButtons = document.getElementById('switch-buttons');
@@ -993,7 +999,7 @@ async function start() {
       const lowFps = fpsMonitor.frame(performance.now(), loop.fpsLimit);
       if (lowFps !== null && !spriteSheetGroup) game.notifications.push(`Низкая производительность: ${lowFps} FPS`, 'warning');
       if (spriteSheetGroup) {
-        renderSpriteSheet(view.ctx, assets, spriteSheetGroup, GAME_CONFIG.width, GAME_CONFIG.height);
+        renderSpriteSheet(view.ctx, assets, spriteSheetGroup, VIEW.width, VIEW.height);
       } else {
         layoutOverlays();
         switchButtons.hidden = game.interaction.candidates.length < 2;

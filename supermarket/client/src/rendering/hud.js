@@ -10,6 +10,7 @@
 // Иконки монеты, календаря, часов, звезды и типов уведомлений — лист extra.png (этап 15б, ВРЕМЕННО нарисованы Claude).
 // ВРЕМЕННО: цвета шкалы репутации.
 
+import { VIEW } from '../core/config.js';
 import { formatClock } from '../game/economy/day-cycle.js';
 import { drawPixelText } from './pixel-shapes.js';
 import { EXTRA_SPRITES } from './sprite-catalog.js';
@@ -62,7 +63,7 @@ export function levelPanelBox(game, height, { touch = false } = {}) {
   const rep = Math.max(0, Math.min(100, Math.round(game.reputation)));
   const panelW = (text, withIcon) => uiPanelSize(uiContentWidth(text, withIcon)).w;
   const repX = touch
-    ? MARGIN + panelW(formatMoney(game.balanceCents), true) + GAP + panelW(`День ${game.day.day}`, true) + GAP
+    ? VIEW.hudLeft + panelW(formatMoney(game.balanceCents), true) + GAP + panelW(`День ${game.day.day}`, true) + GAP
     : MARGIN;
   const size = uiPanelSize(uiContentWidth(`Уровень ${game.progression.level}`));
   return { x: repX + panelW(`${rep}/100`, true) + GAP, y: touch ? MARGIN : height - MARGIN - 22 - 6, w: size.w, h: size.h };
@@ -88,13 +89,13 @@ export function hudClockLeft(width) {
 export function drawHud(ctx, assets, game, width, height, { touch = false } = {}) {
   const atlas = assets.atlas;
   // Слева сверху: баланс и день.
-  const balance = drawUiPanel(ctx, atlas, formatMoney(game.balanceCents), MARGIN, MARGIN, { icon: icon(assets, 'icon-coin') });
+  const balance = drawUiPanel(ctx, atlas, formatMoney(game.balanceCents), VIEW.hudLeft, MARGIN, { icon: icon(assets, 'icon-coin') });
   const dayPanel = drawUiPanel(ctx, atlas, `День ${game.day.day}`, balance.x + balance.w + GAP, MARGIN, { icon: icon(assets, 'icon-calendar') });
   // Каждое изменение баланса — отдельной строкой под ним (docs/09 §2), гаснет через пару секунд.
   let y = MARGIN + balance.h + 2;
   for (const change of game.balanceChanges) {
     const label = (change.cents >= 0 ? '+' : '') + formatMoney(change.cents);
-    drawPixelText(ctx, label, MARGIN + 4, y, change.cents >= 0 ? PLUS_COLOR : MINUS_COLOR);
+    drawPixelText(ctx, label, VIEW.hudLeft + 4, y, change.cents >= 0 ? PLUS_COLOR : MINUS_COLOR);
     y += 11;
   }
 

@@ -17,9 +17,11 @@ import {
   TransferTimer,
   canStockSlot,
   canTakeSlot,
+  returnGoods,
   stockToSlot,
   takeFromSlot,
 } from './items/stock.js';
+import { TEXT } from '../texts.js';
 import { RACK_COLUMNS, putBox, takeBoxFromCell } from './items/rack.js';
 import { SLOT_CAPACITY_STEPS, objectRect, slotColumns } from './world/equipment-catalog.js';
 import { REPAIR_SECONDS, isBroken, planBreakdowns, repairObject, updateBreakdowns } from './world/breakdowns.js';
@@ -46,7 +48,7 @@ import { BAKE_COLUMNS, startBaking, takeBaked, updateBakery } from './rooms/bake
 import { SERVE_SECONDS, serveGuest } from './rooms/cafe.js';
 import { Notifications } from './notifications.js';
 import { StaffSystem } from './staff/staff.js';
-import { clearGoods, isDetainable, returnGoods } from './security/theft.js';
+import { clearGoods, isDetainable } from './security/theft.js';
 import { INTERACT_RADIUS, distanceToRect } from './interaction/targets.js';
 import { CLEAN_SECONDS, dirtOf, placeMop, removeDirt, returnMop } from './cleaning/dirt.js';
 import { REASON_TEXT, Reputation } from './reputation/reputation.js';
@@ -1105,9 +1107,9 @@ export class Game {
     }
     const item = (scene.items ?? []).find((o) => o.id === event.targetId);
     if (item?.kind === 'goods') {
-      // Брошенный вором товар: сразу закупочная цена на баланс, предмет исчезает (пользователь 2026-12-07).
-      const cents = returnGoods(this, scene, item);
-      events.push({ type: 'return-goods', targetId: item.id, cents });
+      // Брошенный вором товар: сразу на полку, руки для этого не нужны.
+      if (returnGoods(this, scene, item)) events.push({ type: 'return-goods', targetId: item.id });
+      else this.interaction.showMessage(TEXT.noShelfSpace);
       return;
     }
     if (item) {
