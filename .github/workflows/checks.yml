@@ -1,0 +1,88 @@
+# Проверки каждого pull request и ветки main: сайт, Supermarket (браузерная и серверная симуляции играют одинаково),
+# остальные серверы.
+name: Проверки
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Новый коммит в той же ветке отменяет прежний запуск.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: Сайт
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Файлы игр и список для работы без интернета
+        run: node .github/check-site.mjs
+      - name: Карта памяти
+        run: node --test card/tests/*.test.js
+      - name: Onoyo
+        run: node --test onoyo/tests/*.test.js
+
+  supermarket:
+    name: Supermarket
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server/supermarket
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            server/supermarket/target
+          key: supermarket-${{ runner.os }}-${{ hashFiles('server/supermarket/Cargo.lock') }}
+      - name: Запись для сверки сделана текущими правилами игры
+        run: |
+          node tests/parity/trace.mjs
+          git diff --stat --exit-code -- tests/parity/trace.jsonl || { echo '::error::Правила игры изменились: node tests/parity/trace.mjs и закоммитьте trace.jsonl'; exit 1; }
+      - name: Замечания к коду
+        run: |
+          rustup component add clippy
+          cargo clippy --release --all-targets --locked -- -D warnings
+      - name: Тесты и сверка с браузером
+        run: cargo test --release --locked
+      - name: Сверка на других партиях
+        run: |
+          for seed in 5 11 ${{ github.run_number }}; do
+            node tests/parity/trace.mjs --seed "$seed" --ops 6000 --out "$RUNNER_TEMP/trace.jsonl"
+            PARITY_TRACE="$RUNNER_TEMP/trace.jsonl" cargo test --release --locked --test parity
+          done
+
+  servers:
+    name: Сервер ${{ matrix.game }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [arkanoid, capture, monopoly, onoyo]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            server/${{ matrix.game }}/target
+          key: ${{ matrix.game }}-${{ runner.os }}-${{ hashFiles(format('server/{0}/Cargo.lock', matrix.game)) }}
+      - name: Сборка и тесты
+        run: cargo test --locked
+        working-directory: server/${{ matrix.game }}
