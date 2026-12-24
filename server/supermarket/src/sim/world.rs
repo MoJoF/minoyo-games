@@ -683,6 +683,9 @@ mod tests {
         assert_eq!(place(Equip::Checkout, 1, 9), Err("Нельзя ставить вплотную к стене"));
         assert_eq!(place(Equip::VegBasket, 15, 5), Err("Нужно место для кассира и покупателя"));
         assert_eq!(place(Equip::WallShelf, 5, 8), Err("Это вешается только на стену"));
+        // Перед настенной полкой нужен подход.
+        assert_eq!(place(Equip::ShelfSmall, 9, 3), Err(NO_WAY));
+        assert_eq!(place(Equip::ShelfSmall, 10, 4), Ok(()));
         assert_eq!(place(Equip::WarehouseRack, 5, 8), Err("Здесь это оборудование ставить нельзя"));
         assert_eq!(place(Equip::ShelfSmall, 40, 8), Err("За пределами помещения"));
     }

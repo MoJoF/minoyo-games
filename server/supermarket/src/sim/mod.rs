@@ -351,6 +351,7 @@ impl Game {
         self.market.start_day();
         self.plan_breakdowns();
         self.plan_customers();
+        self.start_day_events();
         self.rep.start_day(self.day.minutes);
         Ok(())
     }

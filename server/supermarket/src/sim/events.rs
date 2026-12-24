@@ -24,6 +24,8 @@ const WHOLESALE_PERCENT: i64 = 160;
 const WHOLESALE_MAX_BOXES: usize = 3;
 const MIN_GOAL_REWARD_CENTS: i64 = 50_00;
 const GOAL_REPUTATION: f64 = 1.0;
+/// Какую долю покупателей дня нужно обслужить, чтобы выполнить задание.
+const GOAL_PLAN_SHARE: f64 = 0.9;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -163,18 +165,24 @@ impl Game {
         }
     }
 
-    fn create_goal(&mut self) -> Goal {
+    /// Цель от вчерашнего дня, умноженного на factor.
+    fn goal_target(&self, kind: GoalKind, factor: f64) -> i64 {
         let last = self.stats.history.last();
         let (customers, units, revenue) = last.map_or((0, 0, 0), |d| (d.customers, d.units_sold, d.revenue));
-        let kind = GOALS[self.rng.below(GOALS.len())].0;
-        // Чуть больше, чем вчера; в дождь — меньше.
-        let factor = if self.events.is_rain() { RAIN_FLOW } else { 1.1 };
-        let target = match kind {
+        match kind {
             GoalKind::Serve => (round(customers as f64 * factor) as i64).max(20),
             GoalKind::Sell => (round(units as f64 * factor) as i64).max(30),
             GoalKind::Revenue => (round((revenue as f64 * factor) / 1000.0) as i64 * 1000).max(200_00),
             GoalKind::Clean => 1,
-        };
+        }
+    }
+
+    fn create_goal(&mut self) -> Goal {
+        let revenue = self.stats.history.last().map_or(0, |d| d.revenue);
+        let kind = GOALS[self.rng.below(GOALS.len())].0;
+        // Чуть больше, чем вчера; в дождь — меньше.
+        let factor = if self.events.is_rain() { RAIN_FLOW } else { 1.1 };
+        let target = self.goal_target(kind, factor);
         // Десятая часть вчерашней выручки, с точностью до $10.
         let reward = (revenue / 10_000 * 1000).max(MIN_GOAL_REWARD_CENTS);
         Goal { kind, target, reward, done: false }
@@ -187,6 +195,17 @@ impl Game {
         if let Some(event) = &self.events.today {
             self.notifications.push(title(event), NoticeKind::Info);
         }
+    }
+
+    /// Магазин открылся, известно число покупателей: придёт меньше, чем вчера, — цель ниже.
+    pub(super) fn start_day_events(&mut self) {
+        let yesterday = self.stats.history.last().map_or(0, |d| d.customers);
+        if yesterday == 0 {
+            return;
+        }
+        let factor = (self.customers.plan.total as f64 * GOAL_PLAN_SHARE) / yesterday as f64;
+        let target = self.goal_target(self.events.goal.kind, factor);
+        self.events.goal.target = self.events.goal.target.min(target);
     }
 
     pub(super) fn update_events(&mut self) {

@@ -513,6 +513,7 @@ export class Game {
       this.market.startDay();
       planBreakdowns(this, this.rng);
       this.customers.startDay(this, this.hall);
+      this.events.startDay(this);
       this.rep.startDay(this.day.minutes);
     }
     return result;

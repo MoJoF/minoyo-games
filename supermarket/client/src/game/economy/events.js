@@ -37,6 +37,8 @@ export const WHOLESALE_MAX_BOXES = 3;
 export const GOAL_TYPES = Object.freeze(['serve', 'sell', 'revenue', 'clean']);
 export const MIN_GOAL_REWARD_CENTS = 50_00;
 export const GOAL_REPUTATION = 1;
+/** Какую долю покупателей дня нужно обслужить, чтобы выполнить задание. */
+export const GOAL_PLAN_SHARE = 0.9;
 /** Задание первого дня: без случайностей. */
 export const FIRST_GOAL = Object.freeze({ type: 'serve', target: 30, rewardCents: 100_00, done: false });
 
@@ -80,17 +82,20 @@ function createEvent(game, rng) {
   return { type };
 }
 
+/** Цель от вчерашнего дня, умноженного на factor. */
+function goalTarget(type, last, factor) {
+  if (type === 'serve') return Math.max(20, Math.round(last.customers * factor));
+  if (type === 'sell') return Math.max(30, Math.round(last.unitsSold * factor));
+  if (type === 'revenue') return Math.max(200_00, Math.round((last.revenueCents * factor) / 1000) * 1000);
+  return 1;
+}
+
 function createGoal(game, today, rng) {
   const last = game.stats.history.at(-1) ?? { customers: 0, unitsSold: 0, revenueCents: 0 };
   const type = pick(GOAL_TYPES, rng);
   // Чуть больше, чем вчера; в дождь — меньше.
   const factor = today?.type === 'rain' ? RAIN_FLOW : 1.1;
-  const target = {
-    serve: () => Math.max(20, Math.round(last.customers * factor)),
-    sell: () => Math.max(30, Math.round(last.unitsSold * factor)),
-    revenue: () => Math.max(200_00, Math.round((last.revenueCents * factor) / 1000) * 1000),
-    clean: () => 1,
-  }[type]();
+  const target = goalTarget(type, last, factor);
   // Десятая часть вчерашней выручки, с точностью до $10.
   const rewardCents = Math.max(MIN_GOAL_REWARD_CENTS, Math.floor(last.revenueCents / 10_000) * 1000);
   return { type, target, rewardCents, done: false };
@@ -149,6 +154,14 @@ export class DayEvents {
     this.today = rng() < QUIET_DAY_CHANCE ? null : createEvent(game, rng);
     this.goal = createGoal(game, this.today, rng);
     if (this.today) game.notifications.push(eventTitle(this.today), 'info');
+  }
+
+  /** Магазин открылся, известно число покупателей: придёт меньше, чем вчера, — цель ниже. */
+  startDay(game) {
+    const last = game.stats.history.at(-1);
+    if (!last?.customers) return;
+    const factor = (game.customers.plan.total * GOAL_PLAN_SHARE) / last.customers;
+    this.goal.target = Math.min(this.goal.target, goalTarget(this.goal.type, last, factor));
   }
 
   /** Сколько сделано по заданию. «Без штрафов» считается в конце дня. */
