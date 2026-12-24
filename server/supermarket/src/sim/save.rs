@@ -9,14 +9,17 @@ use super::economy::{
     Category, Day, DayRecord, DayStats, Phase, DAY_END_MINUTES, DAY_START_MINUTES, DAY_SUMMARY_SECONDS, MAX_LEVEL, MAX_PRICE_CENTS,
 };
 use super::events::{DayEvents, Event, Goal, GoalKind};
-use super::items::{append_batches, total_count, Batch, Item, ItemKind, Unit, BOX_CAPACITY};
+use super::items::{total_count, Batch, Item, ItemKind, Unit, BOX_CAPACITY};
 use super::math::{round, Rng};
 use super::progress::Card;
+use super::regulars::{Regular, Regulars, MAX_HEARTS, REGULARS};
+use super::rooms::{Baking, Room, BAKE_BATCH};
 use super::staff::{Member, Role, MAX_EFFICIENCY, ROLES, START_EFFICIENCY};
+use super::stars::{Stars, MAX_STARS, TUTORIAL_DONE};
 use super::upgrades::Upgrade;
 use super::walk::Dir;
 use super::world::{tile, Dirt, Id, Object, Scene, SceneId, Slot, Tile};
-use super::{DaySummary, Defeat, Game, Work, HALL};
+use super::{DaySummary, Defeat, Game, Work};
 use crate::json::J;
 use crate::obj;
 
@@ -74,7 +77,7 @@ fn item_at(item: &Item, x: f64, y: f64) -> J {
     json
 }
 
-/// `seconds` — как записать время без ремонта: точно в сохранении, до сотых в сети.
+/// `seconds` — как записать время без ремонта и в печи: точно в сохранении, до сотых в сети.
 pub(super) fn object_json(o: &Object, seconds: impl Fn(f64) -> f64) -> J {
     let mut json = obj! { "id" => &o.id, "type" => o.equip.id(), "col" => o.col, "row" => o.row };
     if let Some(at) = o.wall_contact {
@@ -93,6 +96,12 @@ pub(super) fn object_json(o: &Object, seconds: impl Fn(f64) -> f64) -> J {
     }
     if !o.cells.is_empty() {
         json.push("cells", list(&o.cells, |c| c.as_ref().map(item_json).into()));
+    }
+    if let Some(b) = &o.baking {
+        json.push("baking", obj! { "productId" => b.product.id(), "unitCostCents" => b.unit_cost, "left" => seconds(b.left) });
+    }
+    if let Some(item) = &o.ready {
+        json.push("ready", item_json(item));
     }
     if let Some(at) = o.break_at {
         json.push("breakAt", at);
@@ -165,6 +174,7 @@ pub(super) fn day_summary_json(s: &DaySummary, remaining: f64) -> J {
         "stats" => day_stats_json(&s.stats),
         "reputation" => obj! { "from" => s.reputation.0, "to" => s.reputation.1 },
         "goalDone" => s.goal_done,
+        "star" => s.star,
         "players" => list(&s.players, player),
         "remaining" => remaining,
     }
@@ -199,6 +209,9 @@ pub(super) fn stats_json(s: &super::Stats) -> J {
         "unitsSpoiled" => s.units_spoiled,
         "goalsDone" => s.goals_done,
         "coffeeSold" => s.coffee_sold,
+        "baked" => s.baked,
+        "cafeServed" => s.cafe_served,
+        "quarrelsCalmed" => s.quarrels_calmed,
     }
 }
 
@@ -219,7 +232,28 @@ pub(super) fn plan_json(plan: &Plan, minutes: impl Fn(f64) -> f64) -> J {
     json
 }
 
-pub(super) fn slots_json(slots: &[i64; 6]) -> J {
+pub(super) fn stars_json(stars: &Stars) -> J {
+    obj! { "count" => stars.count, "cleanDays" => stars.clean_days }
+}
+
+pub(super) fn rooms_json(rooms: &[bool]) -> J {
+    J::Obj(Room::all().zip(rooms).map(|(room, open)| (room.id().into(), (*open).into())).collect())
+}
+
+pub(super) fn regulars_json(regulars: &Regulars) -> J {
+    list(REGULARS.iter().zip(&regulars.list), |(person, r)| {
+        obj! {
+            "id" => person.id,
+            "visits" => r.visits,
+            "hearts" => r.hearts,
+            "wish" => r.wish.map(Product::id),
+            "gifted" => r.gifted,
+            "comesAt" => r.comes_at,
+        }
+    })
+}
+
+pub(super) fn slots_json(slots: &[i64]) -> J {
     J::Obj(ROLES.iter().zip(slots).map(|(r, n)| (r.id.into(), (*n).into())).collect())
 }
 
@@ -321,6 +355,10 @@ impl Game {
             },
             "stats" => stats_json(&self.stats),
             "achievements" => list(&self.achievements, |c| c.id().into()),
+            "stars" => stars_json(&self.stars),
+            "rooms" => rooms_json(&self.rooms),
+            "regulars" => regulars_json(&self.regulars),
+            "tutorial" => self.tutorial,
         }
     }
 
@@ -474,6 +512,20 @@ fn read_object(value: &J, ids: &mut UniqueIds) -> Read<Object> {
             object.cells[i] = Some(item);
         }
     }
+    let baking = at(value, "baking");
+    if !baking.is_null() {
+        let product = product(at(baking, "productId"), &format!("Печь {id}"))?;
+        let read = at(baking, "unitCostCents").int().zip(at(baking, "left").num());
+        let Some((unit_cost, left)) = read.filter(|_| product.is_baked()) else { return fail(format!("Печь {id}")) };
+        object.baking = Some(Baking { product, unit_cost, left });
+    }
+    let ready = at(value, "ready");
+    if !ready.is_null() {
+        let item = read_item(ready, ids, &format!("Печь {id}"))?;
+        let is_bread = item.box_product().is_some_and(Product::is_baked) && item.box_count().is_some_and(|n| n <= BAKE_BATCH);
+        check(is_bread, &format!("Печь {id}"))?;
+        object.ready = Some(item);
+    }
     let (break_at, broken) = (value.get("breakAt"), value.get("broken"));
     object.break_at = break_at.and_then(J::int);
     object.broken = broken.and_then(J::num).filter(|s| *s >= 0.0);
@@ -611,12 +663,18 @@ impl Game {
         // До полок: от улучшений зависит их вместимость.
         game.read_progression(data)?;
         for scene in &mut game.scenes {
+            // В сохранениях до 2026-12-24 пекарни и кафе нет: они как новые.
+            let is_new = matches!(scene.id, SceneId::Bakery | SceneId::Cafe);
+            let saved = at(at(data, "scenes"), scene.id.id());
+            if saved.is_null() && is_new {
+                continue;
+            }
             scene.items.clear();
-            read_scene(scene, at(at(data, "scenes"), scene.id.id()), ids)?;
+            read_scene(scene, saved, ids)?;
         }
         for unit in soft_array(data, "unpaidGoods") {
             let product = product(at(unit, "productId"), "Неоплаченный товар")?;
-            game.return_unpaid(Unit { product, unit_cost: soft_count(unit, "unitCostCents") });
+            game.return_to_shelves(Unit { product, unit_cost: soft_count(unit, "unitCostCents") });
         }
 
         let saved = at(data, "player");
@@ -641,6 +699,8 @@ impl Game {
             }
         }
 
+        game.read_shop(data)?;
+
         for card in array(data, "achievements", "Достижения")?.iter().filter_map(|id| Card::parse(id.str()?)) {
             if !game.achievements.contains(&card) {
                 game.achievements.push(card);
@@ -664,6 +724,41 @@ impl Game {
         if let Some(events) = data.get("events") {
             self.events = read_events(events)?;
         }
+        Ok(())
+    }
+
+    /// Звёзды, помещения, постоянные покупатели, обучение. В старых сохранениях их нет.
+    fn read_shop(&mut self, data: &J) -> Read<()> {
+        let saved = at(data, "stars");
+        if !saved.is_null() {
+            self.stars.count = count(at(saved, "count"), MAX_STARS, "Звёзды")?;
+            self.stars.clean_days = count(at(saved, "cleanDays"), 1_000_000, "Звёзды")?;
+            check(self.stars.count > 0, "Звёзды")?;
+        }
+        for room in Room::all() {
+            if at(at(data, "rooms"), room.id()).bool().unwrap_or(false) {
+                self.set_open(room);
+            }
+        }
+        for saved in soft_array(data, "regulars") {
+            let known = REGULARS.iter().position(|p| p.id == text(saved, "id"));
+            let Some(regular) = known.map(|index| &mut self.regulars.list[index]) else { continue };
+            const BAD: &str = "Постоянный покупатель";
+            let wish = at(saved, "wish");
+            *regular = Regular {
+                visits: count(at(saved, "visits"), 1_000_000, BAD)?,
+                hearts: count(at(saved, "hearts"), MAX_HEARTS, BAD)?,
+                wish: if wish.is_null() { None } else { Some(product(wish, BAD)?) },
+                gifted: at(saved, "gifted").bool().ok_or_else(|| SaveError(BAD.into()))?,
+                comes_at: at(saved, "comesAt").int(),
+            };
+        }
+        // Старое сохранение: обучение пройдено, если магазин уже работал.
+        self.tutorial = match data.get("tutorial") {
+            Some(step) => count(step, TUTORIAL_DONE, "Обучение")?,
+            None if self.day.day > 1 || self.stats.customers_served > 0 => TUTORIAL_DONE,
+            None => 0,
+        };
         Ok(())
     }
 
@@ -733,6 +828,7 @@ impl Game {
                 stats: read_day_stats(at(saved, "stats")),
                 reputation: (reputation("from"), reputation("to")),
                 goal_done: at(saved, "goalDone").bool().unwrap_or(false),
+                star: at(saved, "star").int(),
                 players: soft_array(saved, "players").iter().map(read_player).collect(),
                 remaining: remaining.min(DAY_SUMMARY_SECONDS),
             });
@@ -785,33 +881,10 @@ impl Game {
         self.stats.units_spoiled = soft_count(saved, "unitsSpoiled");
         self.stats.goals_done = soft_count(saved, "goalsDone");
         self.stats.coffee_sold = soft_count(saved, "coffeeSold");
+        self.stats.baked = soft_count(saved, "baked");
+        self.stats.cafe_served = soft_count(saved, "cafeServed");
+        self.stats.quarrels_calmed = soft_count(saved, "quarrelsCalmed");
         Ok(())
-    }
-
-    /// Неоплаченный товар — к тому же товару, на полку с этим ассортиментом, на пустую; иначе — на пол у входа.
-    fn return_unpaid(&mut self, unit: Unit) {
-        let capacity = self.slot_capacity();
-        let hall = &mut self.scenes[HALL];
-        let own = Some(unit.product);
-        // Чем меньше, тем лучше подходит полка; None — не подходит.
-        let rank = |slot: &Slot| match (slot.count > 0, slot.product == own, slot.assigned) {
-            (true, true, _) if slot.has_room(capacity) => Some(0),
-            (false, _, assigned) if assigned == own => Some(1),
-            (false, _, None) => Some(2),
-            _ => None,
-        };
-        let shelves = hall.objects.iter_mut().filter(|o| can_sell_on(unit.product, o.equip));
-        let best = shelves.flat_map(|o| &mut o.slots).filter_map(|slot| Some((rank(slot)?, slot))).min_by_key(|(rank, _)| *rank);
-        if let Some((_, slot)) = best {
-            slot.product = own;
-            slot.assigned = slot.assigned.or(own);
-            slot.count += 1;
-            append_batches(&mut slot.batches, vec![Batch { count: 1, unit_cost: unit.unit_cost }]);
-        } else {
-            let goods = Item::new(&mut self.ids, ItemKind::Goods { product: unit.product, unit_cost: unit.unit_cost });
-            let spawn = hall.customer_spawn();
-            hall.drop_item(goods, (f64::from(spawn.col) + 0.5) * super::TILE, f64::from(spawn.row - 1) * super::TILE);
-        }
     }
 }
 

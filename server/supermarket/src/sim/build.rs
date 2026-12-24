@@ -5,7 +5,7 @@ use super::catalog::Equip;
 use super::economy::Category;
 use super::math::sign;
 use super::world::{floor_point, nearest_free_tile, tile, Id, Kind, Object, SceneId, Tile, SCENES};
-use super::{Game, Intent, Outcome, HALL, OFFICE};
+use super::{Game, Intent, Outcome, OFFICE};
 
 /// Что можно купить в каждой сцене; кабинет фиксирован.
 const HALL_CATALOG: &[Equip] = &[
@@ -16,6 +16,7 @@ const HALL_CATALOG: &[Equip] = &[
     Equip::MeatFridge,
     Equip::MeatSemiFridge,
     Equip::FrozenFridge,
+    Equip::BakeryCase,
     Equip::Checkout,
     Equip::CoffeeMachine,
     Equip::RobotVacuum,
@@ -27,7 +28,7 @@ const HISTORY_LIMIT: usize = 20;
 /// Курсор при зажатом направлении — клетка раз в это время, с.
 const CURSOR_REPEAT_SECONDS: f64 = 0.15;
 /// Оборудования в магазине — не больше.
-const MAX_EQUIPMENT: usize = 150;
+const MAX_EQUIPMENT: usize = 160;
 
 const EXPANSION_COST_CENTS: i64 = 2000_00;
 /// Расширений одного помещения — не больше: предел нужен серверу, играть до него никто не будет.
@@ -43,7 +44,7 @@ pub fn catalog(scene: SceneId) -> &'static [Equip] {
     match scene {
         SceneId::Hall => HALL_CATALOG,
         SceneId::Warehouse => WAREHOUSE_CATALOG,
-        SceneId::Office => &[],
+        _ => &[],
     }
 }
 
@@ -281,13 +282,15 @@ impl Game {
         Ok(())
     }
 
-    /// Лимиты на магазин: всего оборудования и такого же.
+    /// Лимиты на магазин: всего оборудования и такого же; закрытое помещение.
     fn check_limit(&self, equip: Equip) -> Outcome {
         let objects = || self.scenes.iter().flat_map(|s| &s.objects);
         let limit = equip.info().limit;
         if objects().count() >= MAX_EQUIPMENT {
-            Err(EQUIPMENT_LIMIT)
-        } else if limit > 0 && objects().filter(|o| o.equip == equip).count() >= limit {
+            return Err(EQUIPMENT_LIMIT);
+        }
+        self.check_room(equip.info().room)?;
+        if limit > 0 && objects().filter(|o| o.equip == equip).count() >= limit {
             Err("Больше таких не нужно")
         } else {
             Ok(())
@@ -311,7 +314,7 @@ impl Game {
         let is_free = |t: Tile| !map.is_blocked(t) && map.kind(t) == Kind::Floor && !covered(t);
         let place_for = |t: Tile| if covered(t) { nearest_free_tile(map, t, is_free) } else { None };
 
-        let customers = self.customers.list.iter_mut().filter(|_| id as usize == HALL).map(|c| &mut c.body);
+        let customers = self.customers.list.iter_mut().filter(|c| c.scene == id).map(|c| &mut c.body);
         let staff = self.staff.members.iter_mut().filter(|m| m.scene == id).map(|m| &mut m.body);
         for body in customers.chain(staff) {
             if let Some(to) = place_for(body.tile()) {

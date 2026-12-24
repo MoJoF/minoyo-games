@@ -1,6 +1,9 @@
 // Должности, зарплаты, эффективность и скорость сотрудников (docs/06 §2–7). Чистая логика.
 
-/** Должности и стандартные зарплаты в день (docs/06 §3). */
+/**
+ * Должности и стандартные зарплаты в день (docs/06 §3). room — нанимают, когда открыто это помещение
+ * (rooms/rooms.js; пользователь 2026-12-24).
+ */
 export const ROLES = Object.freeze({
   cashier: { name: 'Кассир', salaryCents: 100_00 },
   guard: { name: 'Охранник', salaryCents: 100_00 },
@@ -8,6 +11,8 @@ export const ROLES = Object.freeze({
   seller: { name: 'Продавец', salaryCents: 100_00 },
   technician: { name: 'Техник', salaryCents: 75_00 },
   cleaner: { name: 'Уборщик', salaryCents: 75_00 },
+  baker: { name: 'Пекарь', salaryCents: 100_00, room: 'bakery' },
+  barista: { name: 'Бариста', salaryCents: 100_00, room: 'cafe' },
 });
 
 export const ROLE_IDS = Object.freeze(Object.keys(ROLES));

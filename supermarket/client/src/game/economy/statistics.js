@@ -24,6 +24,10 @@ export class ShopStats {
     this.unitsSpoiled = 0;
     this.goalsDone = 0;
     this.coffeeSold = 0;
+    // Выпечка, гости кафе, помирённые ссоры.
+    this.baked = 0;
+    this.cafeServed = 0;
+    this.quarrelsCalmed = 0;
   }
 
   customerServed() {

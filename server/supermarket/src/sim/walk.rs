@@ -69,7 +69,7 @@ impl Player {
         (self.x, self.y) = stand_point(t);
     }
 
-    pub fn update(&mut self, dt: f64, (mx, my): (f64, f64), speed: f64, scenes: &[Scene; 3]) {
+    pub fn update(&mut self, dt: f64, (mx, my): (f64, f64), speed: f64, scenes: &[Scene]) {
         self.is_moving = false;
         let scene = &scenes[self.scene as usize];
         let length = hypot(mx, my);

@@ -13,6 +13,7 @@ pub const STARTING_BALANCE_CENTS: i64 = 1500_00;
 pub enum Category {
     Sales,
     Coffee,
+    Cafe,
     Wholesale,
     Reward,
     Boxes,
@@ -24,12 +25,15 @@ pub enum Category {
     Hiring,
     Equipment,
     Expansion,
+    Rooms,
+    Baking,
     Fine,
 }
 
-const CATEGORIES: [(Category, &str, &str); 14] = [
+const CATEGORIES: [(Category, &str, &str); 17] = [
     (Category::Sales, "sales", "Выручка"),
     (Category::Coffee, "coffee", "Кофе"),
+    (Category::Cafe, "cafe", "Кафе"),
     (Category::Wholesale, "wholesale", "Оптовый заказ"),
     (Category::Reward, "reward", "Награды"),
     (Category::Boxes, "boxes", "Пустые коробки"),
@@ -41,6 +45,8 @@ const CATEGORIES: [(Category, &str, &str); 14] = [
     (Category::Hiring, "hiring", "Найм"),
     (Category::Equipment, "equipment", "Оборудование"),
     (Category::Expansion, "expansion", "Расширение"),
+    (Category::Rooms, "rooms", "Новые помещения"),
+    (Category::Baking, "baking", "Продукты для пекарни"),
     (Category::Fine, "fine", "Штраф"),
 ];
 
@@ -393,6 +399,9 @@ pub struct Stats {
     pub units_spoiled: i64,
     pub goals_done: i64,
     pub coffee_sold: i64,
+    pub baked: i64,
+    pub cafe_served: i64,
+    pub quarrels_calmed: i64,
 }
 
 impl Stats {

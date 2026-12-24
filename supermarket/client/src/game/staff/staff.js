@@ -17,6 +17,11 @@
 //              снаружи тротуар перед магазином (пользователь 2026-12-07).
 //   Уборщик  — этап 10б, docs/06 §15: ближайшее пятно, которое не убирает другой уборщик и не убирает игрок;
 //              своя невидимая швабра; уборка — CLEAN_SECONDS, делённое на скорость задач.
+//   Пекарь   — (2026-12-24, rooms/bakery.js) носит готовую выпечку на витрины зала; печи свободны — печёт то,
+//              чего на витринах меньше всего. Без задачи — в пекарне.
+//   Бариста  — (2026-12-24, rooms/cafe.js) гостю, который ждёт дольше всех, готовит заказ за стойкой и подаёт.
+//              Без задачи — за стойкой.
+//   Охранник также мирит покупателей в очереди (customers/quarrel.js) — после воров.
 //   Техник   — чинит ближайшее сломанное оборудование зала (пользователь 2026-12-24), которое не чинит другой
 //              техник или игрок.
 //
@@ -36,6 +41,11 @@ import { putBox, takeBoxFromCell } from '../items/rack.js';
 import { CUSTOMER_SKINS, checkoutSpot } from '../customers/customers.js';
 import { isReachable, shelfStandTiles } from '../world/world-objects.js';
 import { placeAt, tileOf, walkTo } from '../npc/walker.js';
+import { BAKED, isBaked } from '../data/products.js';
+import { BAKE_BATCH, isIdleOven, startBaking, takeBaked } from '../rooms/bakery.js';
+import { serveGuest } from '../rooms/cafe.js';
+import { ROOMS } from '../rooms/rooms.js';
+import { CALM_SECONDS, calmQuarrel } from '../customers/quarrel.js';
 import { CLEAN_SECONDS, allDirt, playerCleaningIds, removeDirt } from '../cleaning/dirt.js';
 import { robotDirtIds } from '../cleaning/robot.js';
 import {
@@ -72,10 +82,18 @@ export const STOCK_SECONDS = 1;
 export const SCAN_SECONDS = 1;
 /** Выбросить коробку в мусорку, с. ВРЕМЕННО. */
 export const TRASH_SECONDS = 0.5;
+/** Бариста: приготовить заказ за стойкой и подать, с. */
+export const BREW_SECONDS = 2;
+export const HAND_SECONDS = 0.5;
 /** Места ожидания в кабинете (сотрудник без задачи). ВРЕМЕННО: нижние ряды кабинета. */
 export const OFFICE_WAIT_TILES = Object.freeze([
   [1, 8], [2, 8], [3, 8], [6, 8], [7, 8], [8, 8], [1, 7], [2, 7], [7, 7], [8, 7], [3, 7], [6, 7],
 ]);
+/** Пекарь и бариста без задачи ждут у себя; бариста — за стойкой, там же готовит. */
+export const ROLE_WAIT = Object.freeze({
+  baker: Object.freeze({ sceneId: SCENE_ID.BAKERY, col: 5, row: 6 }),
+  barista: Object.freeze({ sceneId: SCENE_ID.CAFE, col: 6, row: 3 }),
+});
 
 /** Где может стоять сотрудник: пол, двери (переход между помещениями), тротуар. */
 export function staffPassable(scene) {
@@ -128,6 +146,9 @@ const distance = (a, b) => Math.abs(a.col - b.col) + Math.abs(a.row - b.row);
 const playerAt = (game, checkoutId) =>
   game.playerAtCheckout ? game.playerAtCheckout(checkoutId) : game.cashier?.checkoutId === checkoutId;
 
+/** Помещение, где работает эта должность, ещё не открыто. */
+const roomClosed = (game, role) => Boolean(ROLES[role].room) && !game.rooms[ROLES[role].room];
+
 export class StaffSystem {
   constructor({ rng = Math.random } = {}) {
     this.rng = rng;
@@ -151,6 +172,7 @@ export class StaffSystem {
   /** @returns {string} почему нанять нельзя, или '' */
   hireBlockReason(game, role) {
     if (!ROLES[role]) return 'Нет такой должности';
+    if (roomClosed(game, role)) return `Сначала откройте: ${ROOMS[ROLES[role].room].name}`;
     if (this.countRole(role) >= this.slots[role]) return 'Нет свободного слота';
     if (!game.ledger.canAfford(hireCostCents(role))) return 'Недостаточно средств';
     return '';
@@ -207,10 +229,11 @@ export class StaffSystem {
   }
 
   /** Смена должности: сразу, если сотрудник свободен, иначе после текущей неделимой задачи (docs/06 §9). */
-  changeRole(memberId, role) {
+  changeRole(game, memberId, role) {
     const member = this.members.find((m) => m.id === memberId);
     if (!member || !ROLES[role]) return { ok: false, reason: 'Нет такой должности' };
     if ((member.pendingRole ?? member.role) === role) return { ok: true };
+    if (roomClosed(game, role)) return { ok: false, reason: `Сначала откройте: ${ROOMS[ROLES[role].room].name}` };
     if (role !== member.role && this.countRole(role) >= this.slots[role]) return { ok: false, reason: 'Нет свободного слота' };
     member.pendingRole = role === member.role ? null : role;
     return { ok: true };
@@ -278,6 +301,11 @@ export class StaffSystem {
     return new Set(this.members.filter((m) => m.task?.type === 'clean' && m.task.timer > 0).map((m) => m.task.dirtId));
   }
 
+  /** Гости кафе, которым бариста уже несёт или готовит заказ. */
+  guestsInService() {
+    return new Set(this.members.filter((m) => m.task?.type === 'guest' && m.task.step !== 'to-counter').map((m) => m.task.guestId));
+  }
+
   /** Касса занята кассиром-NPC (сидит или идёт к ней). */
   checkoutTaken(checkoutId) {
     return this.members.some((m) => m.task?.type === 'checkout' && m.task.checkoutId === checkoutId);
@@ -321,6 +349,8 @@ export class StaffSystem {
       guard: () => this.#guard(dt, m, game),
       cleaner: () => this.#cleaner(dt, m, game),
       technician: () => this.#technician(dt, m, game),
+      baker: () => this.#baker(dt, m, game),
+      barista: () => this.#barista(dt, m, game),
     };
     done[m.role]?.();
   }
@@ -353,6 +383,8 @@ export class StaffSystem {
     if (m.role === 'guard') return this.#chooseGuardTask(m, game);
     if (m.role === 'cleaner') return this.#chooseClean(m, game);
     if (m.role === 'technician') return this.#chooseRepair(m, game);
+    if (m.role === 'baker') return this.#chooseBread(game);
+    if (m.role === 'barista') return this.#chooseGuest(game);
     return null;
   }
 
@@ -443,6 +475,174 @@ export class StaffSystem {
     this.#release(m);
   }
 
+  // ---------- пекарь ----------
+
+  /**
+   * Место на витрине для выпечки: полка с этим товаром, где есть место, иначе свободная.
+   * @returns {string | null} id витрины
+   */
+  #breadCase(game, productId) {
+    const moving = game.movingObjectIds();
+    const cases = game.hall.objects.filter((o) => EQUIPMENT_TYPES[o.type].room === 'bakery' && !moving.has(o.id) && isReachable(game.hall.map, o));
+    const own = cases.find((o) => o.slots.some((s) => s.assignedProductId === productId && s.count < game.slotCapacity));
+    return (own ?? cases.find((o) => o.slots.some((s) => s.count === 0 && !s.assignedProductId)))?.id ?? null;
+  }
+
+  /** Готовая коробка, для которой есть место на витрине; нет — что испечь. */
+  #chooseBread(game) {
+    if (!game.rooms.bakery) return null;
+    const taken = this.#reservedBoxIds();
+    const bakery = game.scenes.get(SCENE_ID.BAKERY);
+    for (const oven of bakery.objects) {
+      if (!oven.ready || taken.has(oven.ready.id)) continue;
+      const shelfId = this.#breadCase(game, oven.ready.productId);
+      if (shelfId) return { type: 'bread', ovenId: oven.id, boxId: oven.ready.id, shelfId, step: 'to-oven', timer: 0, objectId: null };
+    }
+    for (const scene of [bakery, game.hall]) {
+      const item = (scene.items ?? []).find((it) => it.kind === 'box' && it.count > 0 && isBaked(it.productId) && !taken.has(it.id));
+      const shelfId = item && this.#breadCase(game, item.productId);
+      if (shelfId) return { type: 'bread', ovenId: null, sceneId: scene.id, boxId: item.id, shelfId, step: 'to-oven', timer: 0, objectId: null };
+    }
+    const busy = new Set(this.members.filter((o) => o.task?.type === 'bake').map((o) => o.task.ovenId));
+    const oven = bakery.objects.find((o) => isIdleOven(o) && !busy.has(o.id));
+    const productId = oven && this.#nextBread(game, bakery);
+    return productId ? { type: 'bake', ovenId: oven.id, productId, step: 'walk', timer: 0, objectId: null } : null;
+  }
+
+  /** Что испечь: самая пустая полка витрин, куда поместится вся партия; пустая полка — новый вид выпечки. */
+  #nextBread(game, bakery) {
+    // Уже печётся, готово или в руках.
+    const coming = new Set();
+    for (const oven of bakery.objects) if (!isIdleOven(oven)) coming.add((oven.baking ?? oven.ready).productId);
+    for (const m of this.members) {
+      if (m.task?.type === 'bake') coming.add(m.task.productId);
+      if (m.carrying) coming.add(m.carrying.productId);
+    }
+    const slots = game.hall.objects.filter((o) => EQUIPMENT_TYPES[o.type].room === 'bakery').flatMap((o) => o.slots);
+    let best = null;
+    for (const slot of slots) {
+      const productId = slot.assignedProductId ?? BAKED.find((p) => !coming.has(p.id) && !slots.some((s) => s.assignedProductId === p.id))?.id;
+      if (!productId || coming.has(productId) || slot.count + BAKE_BATCH > game.slotCapacity) continue;
+      if (!best || slot.count < best.count) best = { count: slot.count, productId };
+    }
+    return best?.productId ?? null;
+  }
+
+  #baker(dt, m, game) {
+    const task = m.task;
+    const bakery = game.scenes.get(SCENE_ID.BAKERY);
+    const oven = bakery.objects.find((o) => o.id === task.ovenId);
+    if (task.type === 'bake') {
+      if (!isIdleOven(oven)) {
+        this.#release(m); // печь занял игрок
+        return;
+      }
+      if (task.step === 'walk') {
+        if (this.#goTo(dt, m, game, SCENE_ID.BAKERY, standGoals(bakery, oven), `oven:${oven.id}`, STAFF_SPEED)) {
+          m.direction = 'up';
+          this.#startAction(m, 'load', PICK_SECONDS, oven.id);
+        }
+        return;
+      }
+      if (!this.#tickAction(dt, m)) return;
+      // Нет денег на продукты — подойдёт снова.
+      if (startBaking(game, oven, task.productId).ok) this.#completed(m);
+      this.#release(m);
+      return;
+    }
+    if (task.step === 'to-oven' || task.step === 'pick') {
+      const scene = oven ? bakery : game.scenes.get(task.sceneId);
+      const item = oven ? oven.ready : (scene.items ?? []).find((it) => it.id === task.boxId);
+      if (item?.id !== task.boxId) {
+        this.#release(m); // коробку забрали
+        return;
+      }
+      if (task.step === 'to-oven') {
+        const goals = oven ? standGoals(scene, oven) : itemGoals(item);
+        if (this.#goTo(dt, m, game, scene.id, goals, `bread:${item.id}`, STAFF_SPEED)) this.#startAction(m, 'pick', PICK_SECONDS, oven?.id ?? null);
+        return;
+      }
+      if (!this.#tickAction(dt, m)) return;
+      m.carrying = oven ? takeBaked(oven) : takeItem(scene, item.id);
+      task.step = 'to-shelf';
+      return;
+    }
+    if (task.step === 'to-shelf' || task.step === 'stock') {
+      const shelf = game.hall.objects.find((o) => o.id === task.shelfId);
+      if (!shelf) {
+        this.#dropCarried(game, m);
+        this.#release(m);
+        return;
+      }
+      if (task.step === 'to-shelf') {
+        if (this.#goTo(dt, m, game, SCENE_ID.HALL, standGoals(game.hall, shelf), `shelf:${shelf.id}`, STAFF_SPEED)) {
+          m.direction = 'up';
+          this.#startAction(m, 'stock', STOCK_SECONDS, shelf.id);
+        }
+        return;
+      }
+      if (game.movingObjectIds().has(shelf.id)) return;
+      if (!this.#tickAction(dt, m)) return;
+      const { productId } = m.carrying;
+      const own = shelf.slots.findIndex((s, i) => s.assignedProductId === productId && canStockSlot(shelf, i, m.carrying, game.slotCapacity));
+      const index = own >= 0 ? own : shelf.slots.findIndex((s, i) => !s.assignedProductId && canStockSlot(shelf, i, m.carrying, game.slotCapacity));
+      const moved = index >= 0 ? stockToSlot(shelf, index, m.carrying, game.slotCapacity) : 0;
+      if (moved > 0) {
+        game.popups.push({ sceneId: SCENE_ID.HALL, objectId: shelf.id, slot: index, text: '+' + moved, remaining: 1 });
+        this.#completed(m);
+      }
+      // Не поместилось — коробка остаётся рядом, пекарь вернётся за ней.
+      if (m.carrying.count > 0) {
+        this.#dropCarried(game, m);
+        this.#release(m);
+      } else task.step = 'to-trash';
+      return;
+    }
+    this.#throwBox(dt, m, game);
+  }
+
+  // ---------- бариста ----------
+
+  /** Гость, который ждёт дольше всех и которого ещё не обслуживают. */
+  #chooseGuest(game) {
+    const taken = new Set(this.members.filter((o) => o.task?.type === 'guest').map((o) => o.task.guestId));
+    let best = null;
+    for (const c of game.customers.customers) {
+      if (c.state === 'waiting' && !taken.has(c.id) && (!best || c.timer > best.timer)) best = c;
+    }
+    return best ? { type: 'guest', guestId: best.id, step: 'to-counter', timer: 0 } : null;
+  }
+
+  #barista(dt, m, game) {
+    const task = m.task;
+    const guest = game.customers.byId(task.guestId);
+    if (guest?.state !== 'waiting') {
+      this.#release(m); // не дождался, или подал игрок
+      return;
+    }
+    if (task.step === 'to-counter') {
+      const { col, row } = ROLE_WAIT.barista;
+      if (this.#goTo(dt, m, game, SCENE_ID.CAFE, [{ col, row }], 'counter', STAFF_SPEED)) {
+        m.direction = 'down';
+        this.#startAction(m, 'brew', BREW_SECONDS);
+      }
+      return;
+    }
+    if (task.step === 'brew') {
+      if (this.#tickAction(dt, m)) task.step = 'to-guest';
+      return;
+    }
+    if (task.step === 'to-guest') {
+      const { col, row } = tileOf(guest);
+      if (this.#goTo(dt, m, game, SCENE_ID.CAFE, [{ col, row: row + 1 }, { col, row: row - 1 }], `guest:${guest.id}`, STAFF_SPEED)) this.#startAction(m, 'hand', HAND_SECONDS);
+      return;
+    }
+    if (!this.#tickAction(dt, m)) return;
+    serveGuest(game, guest);
+    this.#completed(m);
+    this.#release(m);
+  }
+
   // ---------- охранник ----------
 
   /**
@@ -458,6 +658,7 @@ export class StaffSystem {
       const thief = thieves.reduce((best, c) => (distance(tileOf(c), here) < distance(tileOf(best), here) ? c : best));
       return { type: 'chase', thiefId: thief.id, step: 'chase', timer: 0 };
     }
+    if (game.customers.quarrel && !this.members.some((o) => o.task?.type === 'calm')) return { type: 'calm', step: 'walk', timer: 0 };
     const taken = new Set(this.members.filter((o) => o.task?.type === 'collect').map((o) => o.task.itemId));
     const goods = (hall.items ?? []).filter((it) => it.kind === 'goods' && !taken.has(it.id) && inGuardRadius(hall, tileOf(it)));
     if (goods.length === 0) return null;
@@ -478,6 +679,22 @@ export class StaffSystem {
         returnGoods(game, hall, item);
         this.#release(m);
       }
+      return;
+    }
+    if (task.type === 'calm') {
+      const { quarrel } = game.customers;
+      if (!quarrel) {
+        this.#release(m); // помирил игрок или всё закончилось
+        return;
+      }
+      if (task.step === 'walk') {
+        if (this.#goTo(dt, m, game, SCENE_ID.HALL, itemGoals(game.customers.byId(quarrel.a)), 'quarrel', GUARD_CHASE_SPEED)) this.#startAction(m, 'calm', CALM_SECONDS);
+        return;
+      }
+      if (!this.#tickAction(dt, m)) return;
+      calmQuarrel(game);
+      this.#completed(m);
+      this.#release(m);
       return;
     }
     const thief = game.customers.customers.find((c) => c.id === task.thiefId);
@@ -677,24 +894,27 @@ export class StaffSystem {
     }
     // Пустую коробку — в мусорку (+$8), с товаром — обратно на склад.
     if (task.step === 'dispose') task.step = m.carrying?.count > 0 ? 'to-rack' : 'to-trash';
-    if (task.step === 'to-trash' || task.step === 'trash') {
-      const trash = game.hall.objects.find((o) => o.type === 'trash-can');
-      if (!trash) {
-        this.#dropCarried(game, m);
-        this.#release(m);
-        return;
-      }
-      if (task.step === 'to-trash') {
-        if (this.#goTo(dt, m, game, SCENE_ID.HALL, standGoals(game.hall, trash), `trash:${trash.id}`, STAFF_SPEED)) this.#startAction(m, 'trash', TRASH_SECONDS, trash.id);
-        return;
-      }
-      if (!this.#tickAction(dt, m)) return;
-      m.carrying = null;
-      game.applyMoney('boxes', EMPTY_BOX_REWARD_CENTS);
+    if (task.step === 'to-trash' || task.step === 'trash') this.#throwBox(dt, m, game);
+    else this.#carryToRack(dt, m, game, STAFF_SPEED, () => {});
+  }
+
+  /** Пустую коробку из рук — в мусорку зала (+$8): шаги to-trash и trash. */
+  #throwBox(dt, m, game) {
+    const task = m.task;
+    const trash = game.hall.objects.find((o) => o.type === 'trash-can');
+    if (!trash) {
+      this.#dropCarried(game, m);
       this.#release(m);
       return;
     }
-    this.#carryToRack(dt, m, game, STAFF_SPEED, () => {});
+    if (task.step === 'to-trash') {
+      if (this.#goTo(dt, m, game, SCENE_ID.HALL, standGoals(game.hall, trash), `trash:${trash.id}`, STAFF_SPEED)) this.#startAction(m, 'trash', TRASH_SECONDS, trash.id);
+      return;
+    }
+    if (!this.#tickAction(dt, m)) return;
+    m.carrying = null;
+    game.applyMoney('boxes', EMPTY_BOX_REWARD_CENTS);
+    this.#release(m);
   }
 
   /** Дойти до коробки-источника и взять её. @returns {boolean} коробка в руках */
@@ -833,7 +1053,8 @@ export class StaffSystem {
   #goWait(dt, m, game) {
     m.seatedAt = null;
     const [col, row] = this.#waitTile(this.members.indexOf(m));
-    if (this.#goTo(dt, m, game, SCENE_ID.OFFICE, [{ col, row }], 'wait', STAFF_SPEED)) m.direction = 'down';
+    const own = ROLE_WAIT[m.role] ?? { sceneId: SCENE_ID.OFFICE, col, row };
+    if (this.#goTo(dt, m, game, own.sceneId, [{ col: own.col, row: own.row }], 'wait', STAFF_SPEED)) m.direction = 'down';
   }
 
   /**

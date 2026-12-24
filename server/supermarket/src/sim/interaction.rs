@@ -1,6 +1,7 @@
 //! Взаимодействие: выбор цели рядом с игроком и удержание действия.
 //! Клиент: interaction/targets.js, interaction-controller.js.
 
+use super::catalog::Product;
 use super::math::{hypot, js_sort, round, sign};
 use super::world::{tile, Id, SceneId, TileMap, FOOT, TILE};
 
@@ -81,6 +82,14 @@ pub enum About {
     Slot { object: Id, index: usize, grid: Grid, put: bool, take: bool },
     /// Место складского стеллажа.
     Cell { object: Id, index: usize, grid: Grid },
+    /// Свободная печь: поставить эту выпечку.
+    Bake { oven: Id, product: Product, grid: Grid },
+    /// Готовая печь: забрать коробку.
+    Oven(Id),
+    /// Гость кафе ждёт заказ.
+    Guest(Id),
+    /// Ссора в очереди: помирить.
+    Quarrel,
 }
 
 #[derive(Clone)]
@@ -106,7 +115,7 @@ impl Target {
 
     fn grid(&self) -> Option<&Grid> {
         match &self.about {
-            About::Slot { grid, .. } | About::Cell { grid, .. } => Some(grid),
+            About::Slot { grid, .. } | About::Cell { grid, .. } | About::Bake { grid, .. } => Some(grid),
             _ => None,
         }
     }

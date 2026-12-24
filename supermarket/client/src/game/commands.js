@@ -13,6 +13,7 @@ import { BUILD_SCENES } from './building/build-mode.js';
 import { buyExpansion } from './building/expansion.js';
 import { placeCartOrder } from './economy/orders.js';
 import { buyUpgrade, getUpgrade } from './economy/upgrades.js';
+import { ROOMS, openRoom } from './rooms/rooms.js';
 
 /** Сколько последних результатов команд хранится для повторов. ВРЕМЕННО (в docs не задано). */
 export const COMMAND_HISTORY_LIMIT = 500;
@@ -90,12 +91,17 @@ const COMMANDS = {
   'staff.role': {
     access: 'computer',
     check: (p) => isId(p.id) && isId(p.role) && Object.hasOwn(ROLES, p.role),
-    run: (game, p) => game.staff.changeRole(p.id, p.role),
+    run: (game, p) => game.staff.changeRole(game, p.id, p.role),
   },
   'upgrade.buy': {
     access: 'computer',
     check: (p) => isId(p.id) && Boolean(getUpgrade(p.id)),
     run: (game, p) => buyUpgrade(game, p.id),
+  },
+  'room.open': {
+    access: 'computer',
+    check: (p) => isId(p.id) && Object.hasOwn(ROOMS, p.id),
+    run: (game, p) => openRoom(game, p.id),
   },
   'event.deliver': { access: 'computer', run: (game) => game.events.deliver(game) },
   'menu.open': { access: 'any', check: (p) => p.force === undefined || typeof p.force === 'boolean', run: (game, p) => game.openMenu({ force: p.force === true }) },

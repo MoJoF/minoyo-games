@@ -10,7 +10,7 @@
 //   rain       — дождь: покупателей меньше, грязи больше.
 // Задание дня: { type, target, rewardCents, done }. Цель и награда считаются от вчерашнего дня.
 
-import { CATEGORIES, getProduct } from '../data/products.js';
+import { CATEGORIES, SUPPLIED_CATEGORIES, getProduct, isBaked } from '../data/products.js';
 import { BOX_CAPACITY } from '../items/stock.js';
 import { SCENE_ID } from '../world/scenes.js';
 import { dirtOf } from '../cleaning/dirt.js';
@@ -71,14 +71,14 @@ function createEvent(game, rng) {
   }
   if (type === 'inspection') return { type, at: (10 + Math.floor(rng() * 10)) * 60, done: false };
   if (type === 'wholesale') {
-    const products = tradedProducts(game.hall);
+    const products = tradedProducts(game.hall).filter((id) => !isBaked(id));
     if (products.length === 0) return null;
     const productId = pick(products, rng);
     const boxes = 1 + Math.floor(rng() * WHOLESALE_MAX_BOXES);
     const unit = Math.round((game.market.purchasePrice(productId) * WHOLESALE_PERCENT) / 100);
     return { type, productId, boxes, rewardCents: unit * BOX_CAPACITY * boxes, done: false };
   }
-  if (type === 'sale') return { type, category: pick(Object.keys(CATEGORIES), rng) };
+  if (type === 'sale') return { type, category: pick(SUPPLIED_CATEGORIES, rng) };
   return { type };
 }
 

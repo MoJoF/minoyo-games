@@ -148,7 +148,7 @@ impl Game {
             }
             2 => Some(Event::Inspection { at: (10 + self.rng.below(10) as i64) * 60, done: false }),
             3 => {
-                let products = traded_products(hall);
+                let products: Vec<Product> = traded_products(hall).into_iter().filter(|p| !p.is_baked()).collect();
                 if products.is_empty() {
                     return None;
                 }
@@ -158,8 +158,8 @@ impl Game {
                 Some(Event::Wholesale { product, boxes, reward: unit * BOX_CAPACITY * boxes, done: false })
             }
             4 => {
-                let category = self.rng.below(ProductCategory::all().count());
-                ProductCategory::all().nth(category).map(|category| Event::Sale { category })
+                let category = self.rng.below(ProductCategory::supplied().count());
+                ProductCategory::supplied().nth(category).map(|category| Event::Sale { category })
             }
             _ => Some(Event::Rain),
         }

@@ -1,5 +1,6 @@
 //! Каталоги: товары и оборудование. Те же данные — client/src/game/data/products.js и world/equipment-catalog.js.
 
+use super::rooms::Room;
 use super::world::SceneId;
 
 // ---------- товары ----------
@@ -14,15 +15,17 @@ pub enum ProductCategory {
     Frozen,
     Snacks,
     Household,
+    /// Своя выпечка: её не заказывают, а пекут (rooms.rs).
+    Bakery,
 }
 
-use ProductCategory::{Dairy, Drinks, Frozen, Household, Meat, Regular, Snacks, Vegetables};
+use ProductCategory::{Bakery, Dairy, Drinks, Frozen, Household, Meat, Regular, Snacks, Vegetables};
 
 const SHELVES: &[Equip] = &[Equip::ShelfSmall, Equip::WallShelf];
 const FRIDGE: &[Equip] = &[Equip::MeatFridge];
 
 /// Категории: ID, название и оборудование, на котором они продаются. Порядок — как в клиенте.
-const PRODUCT_CATEGORIES: [(ProductCategory, &str, &str, &[Equip]); 8] = [
+const PRODUCT_CATEGORIES: [(ProductCategory, &str, &str, &[Equip]); 9] = [
     (Regular, "regular", "Продукты", SHELVES),
     (Vegetables, "vegetables", "Овощи и фрукты", &[Equip::VegRackScales, Equip::VegBasket]),
     (Dairy, "dairy", "Молочное", FRIDGE),
@@ -31,11 +34,18 @@ const PRODUCT_CATEGORIES: [(ProductCategory, &str, &str, &[Equip]); 8] = [
     (Frozen, "frozen", "Заморозка", &[Equip::FrozenFridge]),
     (Snacks, "snacks", "Сладости и снеки", SHELVES),
     (Household, "household", "Для дома", SHELVES),
+    (Bakery, "bakery", "Выпечка", &[Equip::BakeryCase]),
 ];
 
 impl ProductCategory {
+    pub const COUNT: usize = PRODUCT_CATEGORIES.len();
+
     pub fn all() -> impl Iterator<Item = ProductCategory> {
         PRODUCT_CATEGORIES.iter().map(|c| c.0)
+    }
+    /// Что привозит поставщик.
+    pub fn supplied() -> impl Iterator<Item = ProductCategory> {
+        ProductCategory::all().filter(|c| *c != Bakery)
     }
     pub fn parse(id: &str) -> Option<ProductCategory> {
         PRODUCT_CATEGORIES.iter().find(|c| c.1 == id).map(|c| c.0)
@@ -60,7 +70,7 @@ const fn p(id: &'static str, name: &'static str, price: i64, category: ProductCa
 }
 
 /// Начальные закупочные цены — в центах.
-pub const PRODUCTS: [ProductInfo; 70] = [
+pub const PRODUCTS: [ProductInfo; 76] = [
     p("bread", "Хлеб", 100, Regular),
     p("rice", "Рис", 150, Regular),
     p("butter", "Масло сливочное", 250, Regular),
@@ -131,6 +141,12 @@ pub const PRODUCTS: [ProductInfo; 70] = [
     p("toothpaste", "Зубная паста", 210, Household),
     p("washing-powder", "Стиральный порошок", 520, Household),
     p("dish-soap", "Средство для посуды", 190, Household),
+    p("baguette", "Багет", 180, Bakery),
+    p("croissant", "Круассан", 240, Bakery),
+    p("cinnamon-roll", "Булочка с корицей", 260, Bakery),
+    p("meat-pie", "Пирожок с мясом", 280, Bakery),
+    p("donut", "Пончик", 210, Bakery),
+    p("cake", "Торт", 890, Bakery),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -142,6 +158,13 @@ impl Product {
     }
     pub fn all() -> impl Iterator<Item = Product> {
         (0..PRODUCTS.len() as u8).map(Product)
+    }
+    /// Что пекут в пекарне — в порядке выбора у печи.
+    pub fn baked() -> impl Iterator<Item = Product> {
+        Product::all().filter(|p| p.is_baked())
+    }
+    pub fn is_baked(self) -> bool {
+        self.category() == Bakery
     }
     pub fn id(self) -> &'static str {
         PRODUCTS[self.0 as usize].id
@@ -181,10 +204,14 @@ pub enum Equip {
     RobotVacuum,
     VegRackScales,
     VegBasket,
+    BakeryCase,
     AntiTheftGate,
     ComputerDesk,
     TrashCan,
     Mailbox,
+    Oven,
+    CafeCounter,
+    CafeTable,
 }
 
 pub struct EquipInfo {
@@ -201,6 +228,8 @@ pub struct EquipInfo {
     pub slot_columns: usize,
     /// Больше стольких штук в магазине не купить; 0 — сколько угодно.
     pub limit: usize,
+    /// Продаётся, когда открыто это помещение.
+    pub room: Option<Room>,
     /// Нельзя двигать и продавать.
     pub fixed: bool,
     pub sellable: bool,
@@ -220,6 +249,7 @@ const BASE: EquipInfo = EquipInfo {
     slot_count: 0,
     slot_columns: 2,
     limit: 0,
+    room: None,
     fixed: false,
     sellable: true,
     on_wall: false,
@@ -229,7 +259,7 @@ const BASE: EquipInfo = EquipInfo {
 };
 const HALL: &[SceneId] = &[SceneId::Hall];
 
-pub static EQUIPMENT: [EquipInfo; 17] = [
+pub static EQUIPMENT: [EquipInfo; 21] = [
     EquipInfo { equip: Equip::ShelfSmall, id: "shelf-small", cols: 3, cost: Some(200), zones: HALL, slot_count: 6, against_wall: true, ..BASE },
     EquipInfo { equip: Equip::WallShelf, id: "wall-shelf", cols: 3, cost: Some(200), zones: HALL, slot_count: 6, on_wall: true, ..BASE },
     EquipInfo { equip: Equip::WarehouseRack, id: "warehouse-rack", cols: 3, cost: Some(300), zones: &[SceneId::Warehouse], against_wall: true, ..BASE },
@@ -243,10 +273,14 @@ pub static EQUIPMENT: [EquipInfo; 17] = [
     EquipInfo { equip: Equip::RobotVacuum, id: "robot-vacuum", cost: Some(2000), zones: HALL, against_wall: true, passable: true, limit: 2, ..BASE },
     EquipInfo { equip: Equip::VegRackScales, id: "veg-rack-scales", cols: 5, cost: Some(1200), zones: HALL, slot_count: 12, slot_columns: 6, ..BASE },
     EquipInfo { equip: Equip::VegBasket, id: "veg-basket", cost: Some(100), zones: HALL, slot_count: 1, slot_columns: 1, ..BASE },
+    EquipInfo { equip: Equip::BakeryCase, id: "bakery-case", cols: 3, cost: Some(900), zones: HALL, slot_columns: 3, slot_count: 6, against_wall: true, room: Some(Room::Bakery), ..BASE },
     EquipInfo { equip: Equip::AntiTheftGate, id: "anti-theft-gate", zones: HALL, fixed: true, passable: true, ..BASE },
     EquipInfo { equip: Equip::ComputerDesk, id: "computer-desk", cols: 2, fixed: true, ..BASE },
     EquipInfo { equip: Equip::TrashCan, id: "trash-can", zones: HALL, sellable: false, ..BASE },
     EquipInfo { equip: Equip::Mailbox, id: "mailbox", zones: HALL, fixed: true, on_sidewalk: true, ..BASE },
+    EquipInfo { equip: Equip::Oven, id: "oven", cols: 2, zones: &[SceneId::Bakery], fixed: true, against_wall: true, ..BASE },
+    EquipInfo { equip: Equip::CafeCounter, id: "cafe-counter", cols: 4, zones: &[SceneId::Cafe], fixed: true, ..BASE },
+    EquipInfo { equip: Equip::CafeTable, id: "cafe-table", zones: &[SceneId::Cafe], fixed: true, ..BASE },
 ];
 
 impl Equip {

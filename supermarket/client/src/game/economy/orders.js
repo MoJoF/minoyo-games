@@ -2,7 +2,7 @@
 // отдельного лимита коробок на улице нет; всего в магазине — не больше MAX_BOXES (500). Деньги списываются сразу. Заказ — корзиной во вкладке компьютера «Заказ»
 // (пользователь 2026-12-07); полноценный интерфейс — этап 12.
 
-import { getProduct } from '../data/products.js';
+import { getProduct, isBaked } from '../data/products.js';
 import { BOX_CAPACITY } from '../items/stock.js';
 import { createBox, dropItem } from '../items/floor-items.js';
 import { SALE_PERCENT, SUPPLIER_PERCENT } from './upgrades.js';
@@ -20,12 +20,15 @@ export const MAX_ORDER_BOXES = 99;
 export const MAX_BOXES = 500;
 export const BOX_LIMIT_REASON = `В магазине не больше ${MAX_BOXES} коробок`;
 
-/** Все коробки мира: на полу (и на улице), на складских стеллажах, в руках игроков и сотрудников. */
+/** Все коробки мира: на полу (и на улице), на складских стеллажах, в печах, в руках игроков и сотрудников. */
 export function boxesInWorld(game) {
   let n = 0;
   for (const scene of game.scenes.values()) {
     for (const item of scene.items ?? []) if (item.kind === 'box') n += 1;
-    for (const object of scene.objects) if (object.cells) for (const cell of object.cells) if (cell) n += 1;
+    for (const object of scene.objects) {
+      if (object.cells) for (const cell of object.cells) if (cell) n += 1;
+      if (object.ready) n += 1;
+    }
   }
   for (const session of game.sessionList ?? [game]) if (session.carrying?.kind === 'box') n += 1;
   for (const member of game.staff?.members ?? []) if (member.carrying?.kind === 'box') n += 1;
@@ -44,7 +47,7 @@ export function orderUnitCents(game, productId) {
 
 /** Стоимость заказа в центах по текущей закупочной цене (docs/04 §3: внутри дня не меняется). */
 export function orderCostCents(game, productId, boxes) {
-  if (!getProduct(productId)) return null;
+  if (!getProduct(productId) || isBaked(productId)) return null;
   return orderUnitCents(game, productId) * BOX_CAPACITY * boxes;
 }
 

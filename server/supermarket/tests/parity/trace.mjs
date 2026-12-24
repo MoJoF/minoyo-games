@@ -17,7 +17,7 @@ const arg = (name, fallback) => {
   return at < 0 ? fallback : process.argv[at + 1];
 };
 const SEED = Number(arg('seed', 37));
-const OPS = Number(arg('ops', 3000));
+const OPS = Number(arg('ops', 3500));
 const DUMP = Number(arg('dump', 0));
 const OUT = arg('out', fileURLToPath(new URL('./trace.jsonl', import.meta.url)));
 
@@ -45,6 +45,7 @@ const { encodeNetState } = await load('save/net-state.js');
 const { serializeGame, restoreGame } = await load('save/save-format.js');
 const { PRODUCTS } = await load('data/products.js');
 const { BREAKABLE_KINDS, EQUIPMENT_TYPES, objectTiles } = await load('world/equipment-catalog.js');
+const { freeSeat } = await load('rooms/cafe.js');
 const { ROLES } = await load('staff/roles.js');
 const { canPlace, isObjectEmpty } = await load('world/world-objects.js');
 const { UPGRADES } = await load('economy/upgrades.js');
@@ -148,6 +149,11 @@ function set(what, value) {
     object.broken = value.seconds;
   }
   if (what === 'revenue') game.ledger.grossRevenueCents = value;
+  if (what === 'stars') Object.assign(game.stars, value);
+  if (what === 'day') game.day.day = value;
+  if (what === 'regular') Object.assign(game.regulars.list[value.index], { hearts: value.hearts, comesAt: value.comesAt });
+  if (what === 'guest') Object.assign(game.customers.customers.find((c) => c.id === value.id), { state: 'to-cafe', timer: 0, seat: value.seat });
+  if (what === 'quarrel') game.customers.quarrel = { ...value };
   record('set', what, value);
 }
 
@@ -177,6 +183,9 @@ function randomCommand(id) {
     ['build.enter', { sceneId: 'hall', typeId: pick(['shelf-small', 'wall-shelf', 'checkout', 'veg-basket', 'veg-rack-scales', 'meat-fridge']) }],
     ['build.enter', { sceneId: 'hall', typeId: 'coffee-machine' }],
     ['build.enter', { sceneId: 'hall', typeId: pick(['meat-fridge', 'meat-semi-fridge', 'frozen-fridge', 'coffee-machine', 'robot-vacuum', 'video-camera']) }],
+    ['room.open', { id: pick(['parking', 'bakery', 'cafe', 'нет']) }], ['room.open', { id: pick(['bakery', 'cafe']) }],
+    ['build.enter', { sceneId: 'hall', typeId: 'bakery-case' }],
+    ['staff.hire', { role: pick(['baker', 'barista', 'guard']) }],
     ['upgrade.buy', { id: chance(0.95) ? pick(UPGRADES).id : 'нет' }], ['upgrade.buy', { id: pick(UPGRADES).id }],
     ['event.deliver'], ['event.deliver'],
     ['expansion.buy', { sceneId: pick(['hall', 'warehouse', 'office']) }],
@@ -208,7 +217,7 @@ function someTarget() {
   const spots = [];
   for (const [sceneId, scene] of game.scenes) {
     for (const o of scene.objects) {
-      const weight = { 'shelf-small': 3, 'wall-shelf': 3, 'warehouse-rack': 3, checkout: 4, 'computer-desk': 4, 'trash-can': 2, 'meat-fridge': 3, 'frozen-fridge': 2 }[o.type] ?? 1;
+      const weight = { 'shelf-small': 3, 'wall-shelf': 3, 'warehouse-rack': 3, checkout: 4, 'computer-desk': 4, 'trash-can': 2, 'meat-fridge': 3, 'frozen-fridge': 2, 'bakery-case': 5, oven: game.rooms.bakery ? 4 : 1, 'cafe-table': 0, 'cafe-counter': 0 }[o.type] ?? 1;
       const t = pick([...objectTiles(o)]);
       for (let i = 0; i < weight + (isBroken(o) ? 8 : 0); i += 1) spots.push([sceneId, t.col, t.row + (o.type === 'checkout' ? -1 : 1)]);
     }
@@ -218,6 +227,8 @@ function someTarget() {
   for (const c of game.customers.customers) {
     const at = [Math.floor(c.x / 32), Math.floor((c.y - 8) / 32)];
     if (c.stolen.length > 0) for (let i = 0; i < 12; i += 1) spots.push(['hall', ...at]);
+    if (c.state === 'waiting') for (let i = 0; i < 6; i += 1) spots.push(['cafe', at[0], at[1] + 1]);
+    if (c.id === game.customers.quarrel?.a) for (let i = 0; i < 25; i += 1) spots.push(['hall', ...at]);
   }
   return pick(spots);
 }
@@ -352,7 +363,23 @@ function roomEvent() {
     set('events', { today, goal: { type: pick(['serve', 'sell', 'revenue', 'clean']), target: 1, rewardCents: 5000, done: false } });
   } else if (event < 0.057) {
     restart();
-  } else if (event < 0.065) {
+  } else if (event < 0.0585) {
+    set('stars', { count: chance(0.6) ? 5 : between(1, 4), cleanDays: between(0, 12) });
+  } else if (event < 0.0595) {
+    set('day', game.day.day + between(1, 6));
+  } else if (event < 0.063) {
+    // Знакомый заходит прямо сейчас.
+    set('regular', { index: below(8), hearts: between(0, 5), comesAt: Math.floor(game.day.minutes) });
+  } else if (event < 0.071) {
+    // Уходящий покупатель решает зайти в кафе.
+    const guest = game.customers.customers.find((c) => c.state === 'leaving' && c.inside);
+    const seat = freeSeat(game.customers.customers);
+    if (guest && seat >= 0) set('guest', { id: guest.id, seat });
+  } else if (event < 0.079) {
+    const waits = (id) => ['queued', 'at-register'].includes(game.customers.customers.find((c) => c.id === id)?.state);
+    const queue = [...game.customers.queues].find(([, ids]) => ids.length > 1 && waits(ids[0]) && waits(ids[1]));
+    if (queue && !game.customers.quarrel) set('quarrel', { a: queue[1][0], b: queue[1][1], checkoutId: queue[0], left: pick([2, 30, 30]) });
+  } else if (event < 0.087) {
     // Команды не вовремя и негодные.
     pick([
       () => command(pick(ids), 'menu.open', {}),
@@ -384,6 +411,21 @@ function restart() {
   }
 }
 
+// ---------- что встретилось ----------
+
+/** Сколько шагов в партиях были такие покупатели и дела: по ним видно, что сверка чего-то стоит. */
+const seen = new Map();
+
+function look() {
+  const now = new Set(game.customers.customers.map((c) => c.state));
+  for (const c of game.customers.customers) if (c.says) now.add(`«${c.says.what}»`);
+  for (const m of game.staff.members) if (m.task) now.add(`${m.task.type}:${m.task.step}`);
+  if (game.customers.quarrel) now.add('quarrel');
+  if (game.stats.quarrelsCalmed > 0) now.add('calmed');
+  for (const id of ['parking', 'bakery', 'cafe']) if (game.rooms[id]) now.add(id);
+  for (const what of now) seen.set(what, (seen.get(what) ?? 0) + 1);
+}
+
 // ---------- партия ----------
 
 hostAs('p1');
@@ -396,6 +438,7 @@ while (lines.length < OPS) {
   const current = [...game.sessions.keys()].map((id) => [id, plans.get(id)[0]]);
   const steps = Math.min(...current.map(([, p]) => p.steps));
   step(steps, new Map(current.map(([id, p]) => [id, p.intent])));
+  look();
   for (const [id, p] of current) {
     p.steps -= steps;
     if (p.steps === 0) plans.get(id).shift();
@@ -411,5 +454,5 @@ while (lines.length < OPS) {
   }
 }
 writeFileSync(OUT, `${lines.join('\n')}\n`);
-const days = game.stats.history.length;
-console.error(`${lines.length} строк, ${OUT}; дней в последней партии: ${days}, обслужено: ${game.stats.customersServed}, воров: ${game.stats.thievesCaught}`);
+const rows = [...seen].sort().map(([what, times]) => `${what} ${times}`);
+console.error(`${lines.length} строк, ${OUT}\nшагов, где было: ${rows.join(', ')}`);

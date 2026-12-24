@@ -1,15 +1,18 @@
 //! Персонал: найм, зарплаты и работа. Клиент: staff/staff.js, roles.js.
 //!
 //! Кассир сидит за свободной кассой; грузчик носит коробки с улицы на складские стеллажи; продавец пополняет
-//! полки со склада; охранник ловит воров и подбирает брошенный товар; уборщик моет пятна; техник чинит оборудование.
-//! Нет задачи — ждут в кабинете, охранник патрулирует тротуар.
+//! полки со склада; охранник ловит воров, мирит покупателей и подбирает брошенный товар; уборщик моет пятна; техник
+//! чинит оборудование; пекарь печёт и носит выпечку на витрины; бариста подаёт заказы в кафе.
+//! Нет задачи — ждут в кабинете, охранник патрулирует тротуар, пекарь и бариста ждут у себя.
 
 use super::breakdowns::REPAIR_SECONDS;
 use super::catalog::{Equip, Product};
-use super::customers::{stand_goals, Scan, SKINS};
+use super::customers::{stand_goals, Scan, State, SKINS};
 use super::economy::{Category, Phase};
 use super::items::{can_stock, stock_to_slot, Item, ItemKind, EMPTY_BOX_REWARD_CENTS};
 use super::math::hypot;
+use super::quarrel::CALM_SECONDS;
+use super::rooms::{Room, BAKE_BATCH};
 use super::upgrades::{Upgrade, TRAINING_SPEED};
 use super::walk::{Body, Dir, Route, PLAYER_SPEED};
 use super::world::{tile, Id, Kind, Object, Scene, SceneId, Tile, ENTRANCE, SCENES};
@@ -23,6 +26,9 @@ const PICK_SECONDS: f64 = 0.5;
 const STOCK_SECONDS: f64 = 1.0;
 const SCAN_SECONDS: f64 = 1.0;
 const TRASH_SECONDS: f64 = 0.5;
+/// Бариста: приготовить заказ за стойкой и подать.
+const BREW_SECONDS: f64 = 2.0;
+const HAND_SECONDS: f64 = 0.5;
 
 /// Охранник преследует только в этом радиусе от входа, клеток.
 const GUARD_RADIUS_TILES: f64 = 20.0;
@@ -37,6 +43,10 @@ const WAIT_TILES: [Tile; 12] = [
     tile(1, 7), tile(2, 7), tile(7, 7), tile(8, 7), tile(3, 7), tile(6, 7),
 ];
 
+/// Пекарь без задачи ждёт в пекарне, бариста — за стойкой: там же готовит.
+const BAKER_WAIT: Tile = tile(5, 6);
+const BARISTA_WAIT: Tile = tile(6, 3);
+
 // ---------- должности ----------
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,21 +58,27 @@ pub enum Role {
     Seller,
     Technician,
     Cleaner,
+    Baker,
+    Barista,
 }
 
 pub struct RoleInfo {
     pub role: Role,
     pub id: &'static str,
     pub salary: i64,
+    /// Нанимают, когда открыто это помещение.
+    room: Option<Room>,
 }
 
-pub const ROLES: [RoleInfo; 6] = [
-    RoleInfo { role: Role::Cashier, id: "cashier", salary: 100_00 },
-    RoleInfo { role: Role::Guard, id: "guard", salary: 100_00 },
-    RoleInfo { role: Role::Loader, id: "loader", salary: 100_00 },
-    RoleInfo { role: Role::Seller, id: "seller", salary: 100_00 },
-    RoleInfo { role: Role::Technician, id: "technician", salary: 75_00 },
-    RoleInfo { role: Role::Cleaner, id: "cleaner", salary: 75_00 },
+pub const ROLES: [RoleInfo; 8] = [
+    RoleInfo { role: Role::Cashier, id: "cashier", salary: 100_00, room: None },
+    RoleInfo { role: Role::Guard, id: "guard", salary: 100_00, room: None },
+    RoleInfo { role: Role::Loader, id: "loader", salary: 100_00, room: None },
+    RoleInfo { role: Role::Seller, id: "seller", salary: 100_00, room: None },
+    RoleInfo { role: Role::Technician, id: "technician", salary: 75_00, room: None },
+    RoleInfo { role: Role::Cleaner, id: "cleaner", salary: 75_00, room: None },
+    RoleInfo { role: Role::Baker, id: "baker", salary: 100_00, room: Some(Room::Bakery) },
+    RoleInfo { role: Role::Barista, id: "barista", salary: 100_00, room: Some(Room::Cafe) },
 ];
 
 impl Role {
@@ -101,6 +117,12 @@ pub struct Source {
     pub cell: Option<CellRef>,
 }
 
+#[derive(Clone)]
+pub enum BreadFrom {
+    Oven(Id),
+    Floor(SceneId),
+}
+
 pub enum Job {
     Checkout { checkout: Id, serving: bool },
     Deliver { item: Id },
@@ -109,6 +131,12 @@ pub enum Job {
     Collect { item: Id },
     Clean { dirt: Id, scene: SceneId },
     Repair { target: Id },
+    /// Выпечка — на витрину: из печи или с пола помещения.
+    Bread { from: BreadFrom, item: Id, shelf: Id },
+    Bake { oven: Id, product: Product },
+    Guest { guest: Id },
+    /// Помирить покупателей в очереди.
+    Calm,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +156,13 @@ pub enum Step {
     ToTrash,
     Trash,
     Repair,
+    Calm,
+    ToOven,
+    Load,
+    ToCounter,
+    Brew,
+    ToGuest,
+    Hand,
 }
 
 impl Step {
@@ -148,6 +183,13 @@ impl Step {
             Step::ToTrash => "to-trash",
             Step::Trash => "trash",
             Step::Repair => "repair",
+            Step::Calm => "calm",
+            Step::ToOven => "to-oven",
+            Step::Load => "load",
+            Step::ToCounter => "to-counter",
+            Step::Brew => "brew",
+            Step::ToGuest => "to-guest",
+            Step::Hand => "hand",
         }
     }
 }
@@ -248,12 +290,12 @@ pub struct Staff {
     pub members: Vec<Member>,
     pub next_id: i64,
     /// Мест по должностям, в порядке ROLES.
-    pub slots: [i64; 6],
+    pub slots: [i64; ROLES.len()],
 }
 
 impl Default for Staff {
     fn default() -> Staff {
-        Staff { members: Vec::new(), next_id: 1, slots: [1; 6] }
+        Staff { members: Vec::new(), next_id: 1, slots: [1; ROLES.len()] }
     }
 }
 
@@ -261,7 +303,7 @@ const NO_MEMBER: &str = "Нет такого сотрудника";
 
 impl Staff {
     /// С учётом тех, кто переходит на должность после текущей задачи.
-    fn count_role(&self, role: Role) -> i64 {
+    pub(super) fn count_role(&self, role: Role) -> i64 {
         self.members.iter().filter(|m| m.pending_role.unwrap_or(m.role) == role).count() as i64
     }
 
@@ -290,6 +332,11 @@ impl Staff {
         self.tasks().any(|t| t.timer > 0.0 && matches!(&t.job, Job::Clean { dirt: d, .. } if d == dirt))
     }
 
+    /// Гостю кафе бариста уже готовит или несёт заказ.
+    pub fn is_serving(&self, guest: &Id) -> bool {
+        self.tasks().any(|t| t.step != Step::ToCounter && matches!(&t.job, Job::Guest { guest: g } if g == guest))
+    }
+
     /// Кассу переставили или продали: кассир встаёт и выбирает задачу заново.
     pub fn release_checkout(&mut self, id: &Id) {
         for m in &mut self.members {
@@ -297,19 +344,6 @@ impl Staff {
                 m.release();
             }
         }
-    }
-
-    pub fn change_role(&mut self, id: &str, role: Role) -> Outcome {
-        let free = self.has_free_slot(role);
-        let member = self.get_mut(id).map_err(|_| "Нет такой должности")?;
-        if member.pending_role.unwrap_or(member.role) == role {
-            return Ok(());
-        }
-        if role != member.role && !free {
-            return Err("Нет свободного слота");
-        }
-        member.pending_role = (role != member.role).then_some(role);
-        Ok(())
     }
 
     /// Имя сотрудника: пробелы схлопываются, лишнее обрезается.
@@ -349,7 +383,23 @@ fn in_guard_radius(t: Tile) -> bool {
 // ---------- кадры ----------
 
 impl Game {
+    pub fn change_role(&mut self, id: &str, role: Role) -> Outcome {
+        let free = self.staff.has_free_slot(role);
+        let room = self.check_room(ROLES[role as usize].room);
+        let member = self.staff.get_mut(id).map_err(|_| "Нет такой должности")?;
+        if member.pending_role.unwrap_or(member.role) == role {
+            return Ok(());
+        }
+        room?;
+        if role != member.role && !free {
+            return Err("Нет свободного слота");
+        }
+        member.pending_role = (role != member.role).then_some(role);
+        Ok(())
+    }
+
     pub fn hire(&mut self, role: Role) -> Result<Id, &'static str> {
+        self.check_room(ROLES[role as usize].room)?;
         if !self.staff.has_free_slot(role) {
             return Err("Нет свободного слота");
         }
@@ -447,11 +497,18 @@ impl Game {
             (Role::Guard, true) => self.guard(dt, m),
             (Role::Cleaner, true) => self.cleaner(dt, m),
             (Role::Technician, true) => self.technician(dt, m),
+            (Role::Baker, true) => self.baker(dt, m),
+            (Role::Barista, true) => self.barista(dt, m),
             (Role::Guard, false) => self.patrol(dt, m),
             _ => {
                 // Без задачи — в кабинет, на своё место.
                 m.seated_at = None;
-                if self.go_to(dt, m, SceneId::Office, &[WAIT_TILES[index % WAIT_TILES.len()]], Route::to("wait"), STAFF_SPEED) {
+                let (scene, spot) = match m.role {
+                    Role::Baker => (SceneId::Bakery, BAKER_WAIT),
+                    Role::Barista => (SceneId::Cafe, BARISTA_WAIT),
+                    _ => (SceneId::Office, WAIT_TILES[index % WAIT_TILES.len()]),
+                };
+                if self.go_to(dt, m, scene, &[spot], Route::to("wait"), STAFF_SPEED) {
                     m.body.dir = Dir::Down;
                 }
             }
@@ -479,6 +536,8 @@ impl Game {
             }
             Role::Seller => self.choose_restock().map(|job| task(job, Step::ToSource)),
             Role::Guard => self.choose_guard_job(m),
+            Role::Baker => self.choose_bread(),
+            Role::Barista => self.choose_guest().map(|job| task(job, Step::ToCounter)),
             Role::Cleaner => {
                 // Ближайшее свободное пятно; в других помещениях — после своих.
                 let here = m.body.tile();
@@ -543,9 +602,221 @@ impl Game {
         }
     }
 
+    // ---------- пекарь ----------
+
+    /// Место на витрине для выпечки: полка с этим товаром, где есть место, иначе свободная.
+    fn bread_case(&self, product: Product) -> Option<Id> {
+        let is_case = |o: &&Object| o.equip == Equip::BakeryCase && !self.is_moving(&o.id);
+        let cases: Vec<&Object> = self.scenes[HALL].open_shelves().filter(is_case).collect();
+        let capacity = self.slot_capacity();
+        let own = cases.iter().find(|o| o.slots.iter().any(|s| s.assigned == Some(product) && s.has_room(capacity)));
+        let free = || cases.iter().find(|o| o.slots.iter().any(|s| s.count == 0 && s.assigned.is_none()));
+        own.or_else(free).map(|o| o.id.clone())
+    }
+
+    /// Готовая коробка, для которой есть место на витрине; нет — что испечь.
+    fn choose_bread(&self) -> Option<Task> {
+        if !self.is_open(Room::Bakery) {
+            return None;
+        }
+        let task = |job, step| Some(Task { job, step, timer: 0.0, object: None, cell: None });
+        let to_case = |item: &Item, from| {
+            let shelf = self.bread_case(item.box_product()?)?;
+            task(Job::Bread { from, item: item.id.clone(), shelf }, Step::ToOven)
+        };
+        let bakery = &self.scenes[SceneId::Bakery as usize];
+        let ready = bakery.objects.iter().filter_map(|o| Some((o, o.ready.as_ref()?))).filter(|(_, item)| !self.is_reserved(&item.id));
+        for (oven, item) in ready {
+            if let Some(task) = to_case(item, BreadFrom::Oven(oven.id.clone())) {
+                return Some(task);
+            }
+        }
+        for scene in [bakery, &self.scenes[HALL]] {
+            let is_bread = |it: &&Item| it.box_product().is_some_and(Product::is_baked) && !self.is_reserved(&it.id);
+            if let Some(task) = scene.items.iter().find(is_bread).and_then(|item| to_case(item, BreadFrom::Floor(scene.id))) {
+                return Some(task);
+            }
+        }
+        let taken = |id: &Id| self.staff.tasks().any(|t| matches!(&t.job, Job::Bake { oven, .. } if oven == id));
+        let oven = bakery.objects.iter().find(|o| o.is_idle_oven() && !taken(&o.id))?;
+        task(Job::Bake { oven: oven.id.clone(), product: self.next_bread()? }, Step::Walk)
+    }
+
+    /// Что испечь: самая пустая полка витрин, куда поместится вся партия; пустая полка — новый вид выпечки.
+    fn next_bread(&self) -> Option<Product> {
+        // Уже печётся, готово или в руках.
+        let ovens = self.scenes[SceneId::Bakery as usize].objects.iter();
+        let mut coming: Vec<Product> =
+            ovens.filter_map(|o| o.baking.as_ref().map(|b| b.product).or(o.ready.as_ref().and_then(Item::box_product))).collect();
+        for m in &self.staff.members {
+            if let Some(Task { job: Job::Bake { product, .. }, .. }) = &m.task {
+                coming.push(*product);
+            }
+            coming.extend(m.carrying.as_ref().and_then(Item::box_product));
+        }
+        let slots = || self.scenes[HALL].objects.iter().filter(|o| o.equip == Equip::BakeryCase).flat_map(|o| &o.slots);
+        let fresh = Product::baked().find(|p| !coming.contains(p) && !slots().any(|s| s.assigned == Some(*p)));
+        let capacity = self.slot_capacity();
+        let wanted = slots().filter_map(|s| Some((s.count, s.assigned.or(fresh)?)));
+        let fits = wanted.filter(|(count, product)| !coming.contains(product) && count + BAKE_BATCH <= capacity);
+        fits.min_by_key(|(count, _)| *count).map(|(_, product)| product)
+    }
+
+    fn baker(&mut self, dt: f64, m: &mut Member) {
+        let Some(Task { job, step, .. }) = &m.task else { return m.release() };
+        let step = *step;
+        match job {
+            Job::Bake { oven, product } => {
+                let (oven, product) = (oven.clone(), *product);
+                self.bake(dt, m, &oven, product, step);
+            }
+            Job::Bread { from, item, shelf } => {
+                let (from, item, shelf) = (from.clone(), item.clone(), shelf.clone());
+                match step {
+                    Step::ToOven | Step::Pick => self.take_bread(dt, m, &from, &item, step),
+                    Step::ToShelf | Step::Stock => self.stock_bread(dt, m, &shelf, step),
+                    _ => self.throw_box(dt, m, step),
+                }
+            }
+            _ => m.release(),
+        }
+    }
+
+    fn bake(&mut self, dt: f64, m: &mut Member, id: &Id, product: Product, step: Step) {
+        let bakery = &self.scenes[SceneId::Bakery as usize];
+        // Печь занял игрок — выбрать другое.
+        let Some(oven) = bakery.object(id).filter(|o| o.is_idle_oven()) else { return m.release() };
+        if step == Step::Walk {
+            let goals = stand_goals(oven, staff_passable(bakery));
+            if self.go_to(dt, m, SceneId::Bakery, &goals, Route::object("oven", id), STAFF_SPEED) {
+                m.body.dir = Dir::Up;
+                m.start_action(Step::Load, PICK_SECONDS, Some(id));
+            }
+        } else if m.tick_action(dt) {
+            // Нет денег на продукты — подойдёт снова.
+            if self.start_baking(id, product).is_ok() {
+                m.completed();
+            }
+            m.release();
+        }
+    }
+
+    /// Дойти до готовой коробки и взять её.
+    fn take_bread(&mut self, dt: f64, m: &mut Member, from: &BreadFrom, id: &Id, step: Step) {
+        let (scene, oven) = match from {
+            BreadFrom::Oven(oven) => (SceneId::Bakery, Some(oven)),
+            BreadFrom::Floor(scene) => (*scene, None),
+        };
+        let place = &self.scenes[scene as usize];
+        let goals = match oven {
+            Some(oven) => {
+                let is_there = |o: &&Object| o.ready.as_ref().is_some_and(|it| it.id == *id);
+                place.object(oven).filter(is_there).map(|o| stand_goals(o, staff_passable(place)))
+            }
+            None => place.items.iter().find(|it| it.id == *id).map(|it| beside(it.tile()).to_vec()),
+        };
+        // Коробку забрали — выбрать другое.
+        let Some(goals) = goals else { return m.release() };
+        if step == Step::ToOven {
+            if self.go_to(dt, m, scene, &goals, Route::object("bread", id), STAFF_SPEED) {
+                m.start_action(Step::Pick, PICK_SECONDS, oven);
+            }
+        } else if m.tick_action(dt) {
+            let place = &mut self.scenes[scene as usize];
+            m.carrying = match oven {
+                Some(oven) => place.object_mut(oven).and_then(|o| o.ready.take()),
+                None => place.take_item(id),
+            };
+            m.set_step(Step::ToShelf);
+        }
+    }
+
+    /// Дойти до витрины и выложить; не поместилось — коробка остаётся рядом, пекарь вернётся за ней.
+    fn stock_bread(&mut self, dt: f64, m: &mut Member, id: &Id, step: Step) {
+        let hall = &self.scenes[HALL];
+        let Some(shelf) = hall.object(id) else {
+            self.drop_from_member(m);
+            return m.release();
+        };
+        if step == Step::ToShelf {
+            let goals = stand_goals(shelf, staff_passable(hall));
+            if self.go_to(dt, m, SceneId::Hall, &goals, Route::object("shelf", id), STAFF_SPEED) {
+                m.body.dir = Dir::Up;
+                m.start_action(Step::Stock, STOCK_SECONDS, Some(id));
+            }
+            return;
+        }
+        if self.is_moving(id) || !m.tick_action(dt) {
+            return;
+        }
+        let capacity = self.slot_capacity();
+        if let (Some(shelf), Some(item)) = (self.scenes[HALL].object_mut(id), &mut m.carrying) {
+            let product = item.box_product();
+            let place = |wanted: Option<Product>| {
+                (0..shelf.slots.len()).find(|i| shelf.slots[*i].assigned == wanted && can_stock(shelf, *i, item, capacity))
+            };
+            if let Some(slot) = place(product).or_else(|| place(None)) {
+                let moved = stock_to_slot(shelf, slot, item, capacity);
+                self.popup(SceneId::Hall, id, slot, format!("+{moved}"));
+                m.completed();
+            }
+        }
+        if m.carrying.as_ref().and_then(Item::box_count).is_some_and(|n| n > 0) {
+            self.drop_from_member(m);
+            m.release();
+        } else {
+            m.set_step(Step::ToTrash);
+        }
+    }
+
+    // ---------- бариста ----------
+
+    /// Гость, который ждёт дольше всех и которого ещё не обслуживают.
+    fn choose_guest(&self) -> Option<Job> {
+        let taken = |id: &Id| self.staff.tasks().any(|t| matches!(&t.job, Job::Guest { guest } if guest == id));
+        let waiting = self.customers.list.iter().filter(|c| c.state == State::Waiting && !taken(&c.id));
+        let guest = waiting.reduce(|best, c| if c.timer > best.timer { c } else { best })?;
+        Some(Job::Guest { guest: guest.id.clone() })
+    }
+
+    fn barista(&mut self, dt: f64, m: &mut Member) {
+        let Some(Task { job: Job::Guest { guest }, step, .. }) = &m.task else { return m.release() };
+        let (id, step) = (guest.clone(), *step);
+        // Не дождался, или подал игрок.
+        let guest = self.customers.get(&id).filter(|c| c.state == State::Waiting);
+        let Some(at) = guest.map(|c| c.body.tile()) else { return m.release() };
+        match step {
+            Step::ToCounter => {
+                if self.go_to(dt, m, SceneId::Cafe, &[BARISTA_WAIT], Route::to("counter"), STAFF_SPEED) {
+                    m.body.dir = Dir::Down;
+                    m.start_action(Step::Brew, BREW_SECONDS, None);
+                }
+            }
+            Step::Brew => {
+                if m.tick_action(dt) {
+                    m.set_step(Step::ToGuest);
+                }
+            }
+            Step::ToGuest => {
+                let goals = [at.shift((0, 1)), at.shift((0, -1))];
+                if self.go_to(dt, m, SceneId::Cafe, &goals, Route::object("guest", &id), STAFF_SPEED) {
+                    m.start_action(Step::Hand, HAND_SECONDS, None);
+                }
+            }
+            _ => {
+                if m.tick_action(dt) {
+                    self.serve_guest(&id);
+                    m.completed();
+                    m.release();
+                }
+            }
+        }
+    }
+
     // ---------- охранник ----------
 
-    /// Ближайший вор с товаром, которого не ловит другой охранник; воров нет — брошенный товар рядом со входом.
+    /// Ближайший вор с товаром, которого не ловит другой охранник; воров нет — ссора в очереди, потом брошенный
+    /// товар рядом со входом.
     fn choose_guard_job(&self, m: &Member) -> Option<Task> {
         let here = if m.scene == SceneId::Hall { m.body.tile() } else { PATROL_ROUTE[0] };
         let task = |job, step| Some(Task { job, step, timer: 0.0, object: None, cell: None });
@@ -553,6 +824,9 @@ impl Game {
         let thieves = self.customers.list.iter().filter(|c| c.is_detainable() && !chased(&c.id));
         if let Some(thief) = thieves.min_by_key(|c| c.body.tile().distance(here)) {
             return task(Job::Chase { thief: thief.id.clone() }, Step::Chase);
+        }
+        if self.customers.quarrel.is_some() && !self.staff.tasks().any(|t| matches!(t.job, Job::Calm)) {
+            return task(Job::Calm, Step::Walk);
         }
         let taken = |id: &Id| self.staff.tasks().any(|t| matches!(&t.job, Job::Collect { item } if item == id));
         let goods = self.scenes[HALL].items.iter().filter(|it| it.is_goods() && !taken(&it.id) && in_guard_radius(it.tile()));
@@ -567,6 +841,20 @@ impl Game {
                 let Some(at) = self.scenes[HALL].items.iter().find(|it| it.id == id).map(Item::tile) else { return m.release() };
                 if self.go_to(dt, m, SceneId::Hall, &beside(at), Route::object("goods", &id), STAFF_SPEED) {
                     self.return_goods(&id);
+                    m.release();
+                }
+            }
+            Some(Job::Calm) => {
+                // Помирил игрок или всё закончилось.
+                let first = self.customers.quarrel.as_ref().and_then(|q| self.customers.get(&q.a));
+                let Some(at) = first.map(|c| c.body.tile()) else { return m.release() };
+                if m.task.as_ref().is_some_and(|t| t.step == Step::Walk) {
+                    if self.go_to(dt, m, SceneId::Hall, &beside(at), Route::to("quarrel"), GUARD_CHASE_SPEED) {
+                        m.start_action(Step::Calm, CALM_SECONDS, None);
+                    }
+                } else if m.tick_action(dt) {
+                    self.calm_quarrel();
+                    m.completed();
                     m.release();
                 }
             }
@@ -777,9 +1065,15 @@ impl Game {
             step = if has_goods { Step::ToRack } else { Step::ToTrash };
             m.set_step(step);
         }
-        if !matches!(step, Step::ToTrash | Step::Trash) {
-            return self.carry_to_rack(dt, m, STAFF_SPEED, false);
+        if matches!(step, Step::ToTrash | Step::Trash) {
+            self.throw_box(dt, m, step);
+        } else {
+            self.carry_to_rack(dt, m, STAFF_SPEED, false);
         }
+    }
+
+    /// Пустую коробку из рук — в мусорку зала.
+    fn throw_box(&mut self, dt: f64, m: &mut Member, step: Step) {
         let hall = &self.scenes[HALL];
         let Some(trash) = hall.objects.iter().find(|o| o.equip == Equip::TrashCan) else {
             self.drop_from_member(m);
@@ -857,7 +1151,7 @@ impl Game {
     /// За коробкой уже идёт другой сотрудник.
     fn is_reserved(&self, item: &Id) -> bool {
         self.staff.tasks().any(|t| match &t.job {
-            Job::Deliver { item: id } => id == item,
+            Job::Deliver { item: id } | Job::Bread { item: id, .. } => id == item,
             Job::Restock { source, .. } => source.item == *item,
             _ => false,
         })
@@ -869,8 +1163,13 @@ impl Game {
         if m.scene == target {
             return m.body.walk_to(dt, &scene.map, staff_passable(scene), goals, route, speed);
         }
-        // Кабинет — между залом и складом: из них дверь одна.
-        let door = scene.doors.iter().find(|d| d.to == target).unwrap_or(&scene.doors[0]);
+        // Все помещения соединены через зал, склад — через кабинет.
+        let next = match (m.scene, target) {
+            (SceneId::Warehouse, _) | (SceneId::Hall, SceneId::Warehouse) => SceneId::Office,
+            (SceneId::Office, SceneId::Warehouse) | (SceneId::Hall, _) => target,
+            _ => SceneId::Hall,
+        };
+        let Some(door) = scene.doors.iter().find(|d| d.to == next) else { return false };
         if m.body.walk_to(dt, &scene.map, staff_passable(scene), &[door.at], Route::to("door"), speed) {
             m.scene = door.to;
             m.body.place(door.spawn);

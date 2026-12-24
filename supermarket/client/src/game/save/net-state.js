@@ -9,14 +9,15 @@
 import { EQUIPMENT_TYPES, objectTiles } from '../world/equipment-catalog.js';
 import { growScene } from '../building/expansion.js';
 import { BuildMode } from '../building/build-mode.js';
+import { syncRooms } from '../rooms/rooms.js';
 
 /** Версия формата сетевого состояния: клиент и сервер разных версий не играют вместе. */
-export const NET_STATE_VERSION = 2;
+export const NET_STATE_VERSION = 3;
 
 /** Системы Game, которые переносятся целиком (свои поля экземпляра). */
-const SYSTEMS = ['ledger', 'market', 'discounts', 'progression', 'stats', 'achievements', 'rep', 'day', 'staff', 'customers', 'events'];
+const SYSTEMS = ['ledger', 'market', 'discounts', 'progression', 'stats', 'achievements', 'rep', 'day', 'staff', 'customers', 'events', 'stars', 'rooms', 'regulars'];
 /** Простые поля Game. */
-const FIELDS = ['daySummary', 'defeat', 'shopName', 'alarmSeconds', 'balanceChanges', 'popups', 'expansions', 'expansionsBy'];
+const FIELDS = ['daySummary', 'defeat', 'shopName', 'alarmSeconds', 'balanceChanges', 'popups', 'expansions', 'expansionsBy', 'tutorial'];
 /**
  * Поля, которые не передаются: функции и настройки сервера; prevX / prevY фигурок — клиент сам задаёт,
  * откуда рисовать плавный ход (net-client.js), а в изменениях они удваивали объём координат (этап 16б).
@@ -151,6 +152,7 @@ export function applyNetState(game, state, { ownId }) {
   }
   for (const name of SYSTEMS) Object.assign(game[name], unpack(state[name]));
   for (const name of FIELDS) game[name] = unpack(state[name]);
+  syncRooms(game);
 
   const present = new Set(state.sessions.map((s) => s.id));
   for (const id of [...game.sessions.keys()]) if (!present.has(id)) game.sessions.delete(id);

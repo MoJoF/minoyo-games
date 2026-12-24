@@ -39,6 +39,7 @@ export const SELL_REFUND_RATE = 0.75;
  * @property {number} [slotColumns]  слотов в одном ряду (по умолчанию 2)
  * @property {number} [limit]  больше стольких штук в магазине не купить
  * @property {'wall'} [mount]
+ * @property {string} [room]  продаётся, когда открыто это помещение (rooms/rooms.js)
  * @property {boolean} [againstWall]  можно ставить вплотную к стене
  * @property {boolean} [passable]  через объект можно пройти (антикражные ворота)
  * @property {[number, number]} [cashierSpot]  касса: клетка кассира (смещение от опорной)
@@ -74,6 +75,8 @@ export const EQUIPMENT_TYPES = Object.freeze({
   'veg-rack-scales': { sprite: 'veg-rack-scales', cols: 5, rows: 1, kind: 'shelf', cost: 1200, zones: ['hall'], slotCount: 12, slotColumns: 6 },
   // Одиночная корзинка для овощей: один вид товара, $100 (пользователь).
   'veg-basket': { sprite: 'veg-basket', cols: 1, rows: 1, kind: 'shelf', cost: 100, zones: ['hall'], slotCount: 1, slotColumns: 1 },
+  // Витрина с выпечкой: продаётся, когда открыта пекарня. Цена придумана.
+  'bakery-case': { sprite: 'bakery-case', cols: 3, rows: 1, kind: 'shelf', cost: 900, zones: ['hall'], slotCount: 6, slotColumns: 3, againstWall: true, room: 'bakery' },
   // Арка антикражных ворот: сканер у второго выхода, чтобы никто не украл. Уже стоит, купить нельзя (пользователь).
   // Через арку проходят: клетки не блокируются.
   'anti-theft-gate': { sprite: 'anti-theft-gate', cols: 1, rows: 1, kind: 'gate', cost: null, fixed: true, passable: true, zones: ['hall'] },
@@ -82,6 +85,10 @@ export const EQUIPMENT_TYPES = Object.freeze({
   // Мусорка: у входа внутри зала, можно перемещать (пользователь). Продажа не названа.
   'trash-can': { sprite: 'trash-can', cols: 1, rows: 1, kind: 'trash', cost: null, sellable: false, zones: ['hall'] },
   mailbox: { sprite: 'mailbox', cols: 1, rows: 1, kind: 'mailbox', cost: null, fixed: true, surface: 'sidewalk', zones: ['hall'] },
+  // Пекарня и кафе (rooms/): стоят сразу.
+  oven: { sprite: 'oven', cols: 2, rows: 1, kind: 'oven', cost: null, fixed: true, zones: ['bakery'], againstWall: true },
+  'cafe-counter': { sprite: 'cafe-counter', cols: 4, rows: 1, kind: 'counter', cost: null, fixed: true, zones: ['cafe'] },
+  'cafe-table': { sprite: 'cafe-table', cols: 1, rows: 1, kind: 'table', cost: null, fixed: true, zones: ['cafe'] },
 });
 
 /** Можно ли купить оборудование этого типа: есть стоимость и это не встроенный объект. */

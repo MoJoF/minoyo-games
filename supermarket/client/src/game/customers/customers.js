@@ -16,10 +16,15 @@
 // Воры (этап 10а, docs/05 §9) — те же покупатели с флагом thief и своими состояниями:
 // thief-decide → thief-to-shelf → stealing → fleeing (к выходу мимо ворот) → escaping (по тротуару прочь).
 // Константы и подбор брошенного товара — security/theft.js.
+//
+// После оплаты часть людей идёт в кафе (rooms/cafe.js): to-cafe → to-seat → waiting → eating → from-cafe.
+// Постоянные покупатели (regulars.js) — те же покупатели с полем regular; ссоры в очереди — quarrel.js.
+// says — короткая реплика над головой { what, productId?, left }: слова выбирает клиент (ui/customer-texts.js).
 
 import { PLAYER_CONFIG } from '../../core/config.js';
 import { BASE_CATEGORY, CATEGORIES, PRODUCTS, canSellOn, getProduct } from '../data/products.js';
 import { EQUIPMENT_TYPES, objectTiles } from '../world/equipment-catalog.js';
+import { CAFE_DOOR_INSIDE, ROOM_DOORS, SCENE_ID } from '../world/scenes.js';
 import { TILE } from '../world/tile-map.js';
 import { removeFromSlot } from '../items/stock.js';
 import { sellItems } from '../economy/sales.js';
@@ -47,6 +52,10 @@ import { RAIN_DIRT, RUSH_FLOW, RUSH_MINUTES, tradedCategories } from '../economy
 import { ADVERTISING_BONUS } from '../economy/upgrades.js';
 import { isBroken } from '../world/breakdowns.js';
 import { isReachable, shelfStandTiles } from '../world/world-objects.js';
+import { PARKING_EXTRA_ITEMS, PARKING_FLOW } from '../rooms/rooms.js';
+import { CAFE_CHANCE, CAFE_PATIENCE_SECONDS, CAFE_SEATS, EAT_SECONDS, freeSeat } from '../rooms/cafe.js';
+import { getRegular } from './regulars.js';
+import { QUARREL_CHECK_SECONDS, updateQuarrel } from './quarrel.js';
 
 /** 80% скорости игрока (пользователь 2026-12-07, как у сотрудников в docs/06). */
 export const CUSTOMER_SPEED = PLAYER_CONFIG.speed * 0.8;
@@ -61,6 +70,10 @@ export const EXTRA_CATEGORY_MAX = 2;
 /** Кофемашина: доля оплативших, которые берут кофе, и цена чашки. Придумано. */
 export const COFFEE_CHANCE = 0.4;
 export const COFFEE_CENTS = 5_00;
+
+/** Сколько секунд видна реплика; «спасибо» говорит каждый третий оплативший. */
+export const SAY_SECONDS = 3;
+export const THANKS_EVERY = 3;
 
 /** Внешность: 10 персонажей из листов ходьбы (docs/05 §7: выбирается случайно). */
 export const CUSTOMER_SKINS = Object.freeze([
@@ -77,11 +90,11 @@ const IDS_BY_CATEGORY = new Map(Object.keys(CATEGORIES).map((id) => [id, idsOf(i
 /**
  * Список покупок: 1–5 разных продуктов и что-нибудь из других категорий, которыми торгует магазин (пользователь
  * 2026-12-24); при скидках один товар — случайный скидочный.
- * @param {{ categories?: string[], holiday?: string | null }} [shop]  чем торгует магазин (порядок CATEGORIES) и
- *   категория праздника: её товары нужны каждому
+ * @param {{ categories?: string[], holiday?: string | null, extra?: number }} [shop]  чем торгует магазин (порядок CATEGORIES) и
+ *   категория праздника: её товары нужны каждому; extra — на столько больше товаров базовой категории (парковка)
  */
-export function createShoppingList(rng, discountedIds = [], { categories = [], holiday = null } = {}) {
-  const count = LIST_MIN + Math.floor(rng() * (LIST_MAX - LIST_MIN + 1));
+export function createShoppingList(rng, discountedIds = [], { categories = [], holiday = null, extra = 0 } = {}) {
+  const count = LIST_MIN + extra + Math.floor(rng() * (LIST_MAX - LIST_MIN + 1));
   const list = [];
   const add = (category, n) => {
     const pool = IDS_BY_CATEGORY.get(category).filter((id) => !list.includes(id));
@@ -204,6 +217,18 @@ export class CustomerSystem {
     this.plan = { total: 0, schedule: [], spawned: 0, served: 0, leftEmpty: 0 };
     /** Очереди касс: id кассы → id покупателей по порядку. */
     this.queues = new Map();
+    /** Ссора в очереди (quarrel.js) и через сколько секунд проверить снова. */
+    this.quarrel = null;
+    this.quarrelIn = QUARREL_CHECK_SECONDS;
+  }
+
+  byId(id) {
+    return this.customers.find((c) => c.id === id);
+  }
+
+  /** Реплика над головой. */
+  say(c, what, productId = null) {
+    c.says = { what, productId, left: SAY_SECONDS };
   }
 
   /** Покупатели в мире (снаружи по пути в магазин, внутри, по пути к выходу) — день не закончится. */
@@ -223,7 +248,7 @@ export class CustomerSystem {
       reputation: game.reputation,
       categoriesOnShelves: categoriesOnShelves(hall),
       areaM2: customerAreaM2(hall),
-      upgradeBonus: ADVERTISING_BONUS * game.progression.step('advertising'),
+      upgradeBonus: ADVERTISING_BONUS * game.progression.step('advertising') + game.stars.flow + game.regulars.flow + (game.rooms.parking ? PARKING_FLOW : 0),
       eventFlow: game.events.flow,
     });
     const groupMax = customerGroupMax(game, hall);
@@ -269,13 +294,18 @@ export class CustomerSystem {
     return this.customers.filter((c) => c.thief);
   }
 
-  /** Новый покупатель на тротуаре (точка появления маршрута). thief — вор (внешне такой же, docs/05 §9). */
-  spawn(game, hall, { thief = false } = {}) {
+  /**
+   * Новый покупатель на тротуаре (точка появления маршрута). thief — вор (внешне такой же, docs/05 §9);
+   * regular — id постоянного покупателя: у него своя внешность и свой список.
+   */
+  spawn(game, hall, { thief = false, regular = null } = {}) {
     const [col, row] = hall.customerRoutes.spawn;
     const discounted = [...game.discounts.active.keys()];
     const customer = {
       id: `cust-${String(this.nextId).padStart(6, '0')}`,
-      skin: CUSTOMER_SKINS[Math.floor(this.rng() * CUSTOMER_SKINS.length)],
+      skin: regular ? getRegular(regular).skin : CUSTOMER_SKINS[Math.floor(this.rng() * CUSTOMER_SKINS.length)],
+      regular,
+      sceneId: SCENE_ID.HALL,
       x: 0,
       y: 0,
       prevX: 0,
@@ -286,10 +316,13 @@ export class CustomerSystem {
       state: 'outside',
       inside: false,
       /** Список, зафиксированный при входе (docs/05 §3). */
-      list: createShoppingList(this.rng, discounted, {
-        categories: tradedCategories(hall),
-        holiday: game.events.is('holiday') ? game.events.today.category : null,
-      }),
+      list: regular
+        ? game.regulars.listFor(regular)
+        : createShoppingList(this.rng, discounted, {
+            categories: tradedCategories(hall),
+            holiday: game.events.is('holiday') ? game.events.today.category : null,
+            extra: game.rooms.parking ? PARKING_EXTRA_ITEMS : 0,
+          }),
       pending: [],
       skipped: [],
       rechecked: false,
@@ -311,6 +344,9 @@ export class CustomerSystem {
       dirtIn: null,
       /** Игровая минута, когда встал в очередь (репутация: ждёт дольше 15 мин). */
       queuedAt: null,
+      /** Место в кафе (номер из CAFE_SEATS) — занято с оплаты до ухода из кафе. */
+      seat: null,
+      says: null,
     };
     // Пятно оставляет примерно каждый десятый покупатель там, где идёт по залу (пользователь 2026-12-07).
     const dirtChance = this.dirtChance * (game.events.is('rain') ? RAIN_DIRT : 1);
@@ -342,10 +378,13 @@ export class CustomerSystem {
         // Вместе с покупателем иногда приходит вор (docs/05 §9: «один на десять»).
         if (this.thiefChance > 0 && this.rng() < thiefChanceWithCameras(this.thiefChance, hall)) this.spawn(game, hall, { thief: true });
       }
+      // Постоянные приходят сверх плана дня.
+      for (const { id } of game.regulars.arriving(game.day.minutes)) this.spawn(game, hall, { regular: id });
     }
     this.#queueSpotCache.clear();
     for (const c of this.customers) this.#updateCustomer(dt, c, game, hall);
     this.customers = this.customers.filter((c) => c.state !== 'gone');
+    updateQuarrel(dt, game, this);
   }
 
   /**
@@ -392,13 +431,31 @@ export class CustomerSystem {
       game.stats.coffeeSold += 1;
     }
     this.queues.get(checkoutId).shift();
-    this.plan.served += 1;
+    if (c.regular) game.regulars.visited(game, c.regular, c.list, new Set(c.basket.map((unit) => unit.productId)));
+    else this.plan.served += 1;
     game.stats?.customerServed();
+    if (c.regular || this.plan.served % THANKS_EVERY === 0) this.say(c, 'thanks');
     c.basket = [];
     c.scanned = 0;
     c.checkoutId = null;
-    this.#setState(c, 'leaving');
+    // В кафе — часть оплативших, пока есть места и не наступил вечер.
+    if (game.rooms.cafe && !game.day.afterHours && this.rng() < CAFE_CHANCE) {
+      const seat = freeSeat(this.customers);
+      if (seat >= 0) c.seat = seat;
+    }
+    this.#setState(c, c.seat === null ? 'leaving' : 'to-cafe');
     return { ok: true, done: true, revenueCents: sale.revenueCents };
+  }
+
+  /** Бросил покупки в очереди и уходит (ссора); товар уже вернули на полки. */
+  walkOut(c) {
+    const queue = this.queues.get(c.checkoutId);
+    queue.splice(queue.indexOf(c.id), 1);
+    c.basket = [];
+    c.scanned = 0;
+    c.checkoutId = null;
+    this.plan.leftEmpty += 1;
+    this.#setState(c, 'leaving');
   }
 
   /**
@@ -510,6 +567,7 @@ export class CustomerSystem {
     c.prevX = c.x;
     c.prevY = c.y;
     c.isMoving = false;
+    if (c.says && (c.says.left -= dt) <= 0) c.says = null;
     this.#leaveDirt(dt, c, game, hall);
     const routes = hall.customerRoutes;
     switch (c.state) {
@@ -521,7 +579,10 @@ export class CustomerSystem {
         }
         break;
       case 'entering':
-        if (this.#walk(dt, c, hall, 'in', toTiles(routes.entrance))) this.#setState(c, c.thief ? 'thief-decide' : 'shopping');
+        if (this.#walk(dt, c, hall, 'in', toTiles(routes.entrance))) {
+          if (c.regular) this.say(c, 'hello');
+          this.#setState(c, c.thief ? 'thief-decide' : 'shopping');
+        }
         break;
       case 'thief-decide':
       case 'thief-to-shelf':
@@ -558,6 +619,13 @@ export class CustomerSystem {
       case 'at-register':
         c.direction = 'up';
         break;
+      case 'to-cafe':
+      case 'to-seat':
+      case 'waiting':
+      case 'eating':
+      case 'from-cafe':
+        this.#updateGuest(dt, c, game, hall);
+        break;
       case 'leaving':
         if (this.#walk(dt, c, hall, 'inside', toTiles(routes.exit))) {
           c.inside = false;
@@ -572,9 +640,48 @@ export class CustomerSystem {
     }
   }
 
+  /** Гость кафе (rooms/cafe.js): через дверь зала к своему месту, ждёт заказ, ест и возвращается. */
+  #updateGuest(dt, c, game, hall) {
+    const cafe = game.scenes.get(SCENE_ID.CAFE);
+    const [, doorRow] = ROOM_DOORS[SCENE_ID.CAFE];
+    const hallDoor = { col: 1, row: doorRow };
+    const seat = CAFE_SEATS[c.seat];
+    switch (c.state) {
+      case 'to-cafe':
+        if (!this.#walk(dt, c, hall, 'inside', [hallDoor], 'cafe')) break;
+        c.sceneId = SCENE_ID.CAFE;
+        placeAt(c, CAFE_DOOR_INSIDE.col, CAFE_DOOR_INSIDE.row);
+        this.#setState(c, 'to-seat');
+        break;
+      case 'to-seat':
+        if (!this.#walk(dt, c, cafe, 'inside', [{ col: seat.col, row: seat.row }], 'seat')) break;
+        c.direction = seat.direction;
+        this.#setState(c, 'waiting');
+        break;
+      case 'waiting':
+        c.timer += dt;
+        if (c.timer < CAFE_PATIENCE_SECONDS) break;
+        this.say(c, 'late');
+        game.notifications.push('Гость кафе не дождался заказа', 'warning');
+        this.#setState(c, 'from-cafe');
+        break;
+      case 'eating':
+        c.timer += dt;
+        if (c.timer >= EAT_SECONDS) this.#setState(c, 'from-cafe');
+        break;
+      default:
+        if (!this.#walk(dt, c, cafe, 'inside', [CAFE_DOOR_INSIDE], 'door')) break;
+        c.sceneId = SCENE_ID.HALL;
+        c.seat = null;
+        placeAt(c, hallDoor.col, hallDoor.row);
+        this.#setState(c, 'leaving');
+        break;
+    }
+  }
+
   /** Пятно под покупателем: когда пройдёт время и он стоит на полу зала (не в проёме и не на чужом пятне). */
   #leaveDirt(dt, c, game, hall) {
-    if (c.dirtIn === null || !c.inside) return;
+    if (c.dirtIn === null || !c.inside || c.sceneId !== hall.id) return;
     c.dirtIn = Math.max(0, c.dirtIn - dt);
     if (c.dirtIn > 0) return;
     const { col, row } = tileOf(c);
@@ -593,7 +700,8 @@ export class CustomerSystem {
     }
     if (c.pending.length === 0) {
       if (c.basket.length === 0) {
-        this.plan.leftEmpty += 1;
+        if (c.regular) game.regulars.visited(game, c.regular, c.list, new Set());
+        else this.plan.leftEmpty += 1;
         this.#setState(c, 'leaving'); // ничего не нашёл — уходит без покупки
       } else {
         this.#setState(c, 'to-checkout');
@@ -654,6 +762,7 @@ export class CustomerSystem {
       game.notifications.push(`Нет товара: ${getProduct(productId)?.name ?? productId}`, 'warning');
       game.rep.noteMissing(productId);
     } else game.market.noteAsked(productId);
+    this.say(c, 'missing', productId);
     c.pending.shift();
     c.skipped.push(productId);
     c.shelfTries = 0;

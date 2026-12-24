@@ -6,7 +6,9 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 use supermarket_server::json::{self, J};
 use supermarket_server::sim::interaction::Press;
+use supermarket_server::sim::customers::State;
 use supermarket_server::sim::math::Rng;
+use supermarket_server::sim::quarrel::Quarrel;
 use supermarket_server::sim::save::read_events;
 use supermarket_server::sim::world::{tile, SceneId};
 use supermarket_server::sim::{Game, Intent};
@@ -128,6 +130,26 @@ fn same_as_client() {
                     (object.break_at, object.broken) = (None, line[2].get("seconds").unwrap().num());
                 }
                 "revenue" => game.ledger.gross_revenue = int(2),
+                "stars" => {
+                    let field = |key: &str| line[2].get(key).unwrap().int().unwrap();
+                    (game.stars.count, game.stars.clean_days) = (field("count"), field("cleanDays"));
+                }
+                "day" => game.day.day = int(2),
+                "regular" => {
+                    let field = |key: &str| line[2].get(key).unwrap().int().unwrap();
+                    let regular = &mut game.regulars.list[field("index") as usize];
+                    (regular.hearts, regular.comes_at) = (field("hearts"), Some(field("comesAt")));
+                }
+                "guest" => {
+                    let guest = game.customers.get_mut(&line[2].get("id").unwrap().str().unwrap().into()).unwrap();
+                    (guest.state, guest.timer) = (State::ToCafe, 0.0);
+                    guest.seat = Some(line[2].get("seat").unwrap().int().unwrap() as usize);
+                }
+                "quarrel" => {
+                    let id = |key: &str| line[2].get(key).unwrap().str().unwrap().into();
+                    let left = line[2].get("left").unwrap().num().unwrap();
+                    game.customers.quarrel = Some(Quarrel { a: id("a"), b: id("b"), checkout: id("checkoutId"), left });
+                }
                 "reputation" => game.rep.value = line[2].num().unwrap(),
                 other => panic!("{other}"),
             },

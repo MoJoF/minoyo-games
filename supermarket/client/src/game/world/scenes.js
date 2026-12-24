@@ -1,4 +1,4 @@
-// Определения трёх сцен (docs/01, 07): торговый зал с улицей, кабинет, склад.
+// Сцены: торговый зал с улицей, кабинет, склад (docs/01, 07); пекарня и кафе (2026-12-24, rooms/rooms.js).
 //
 // Двери (решение пользователя, docs/07 §1):
 //   - дверь из зала в кабинет — на ЛЕВОЙ стороне зала;
@@ -16,6 +16,8 @@ export const SCENE_ID = Object.freeze({
   HALL: 'hall',
   OFFICE: 'office',
   WAREHOUSE: 'warehouse',
+  BAKERY: 'bakery',
+  CAFE: 'cafe',
 });
 
 // Стены: верхняя стена каждой комнаты — «вид спереди» (F), 3 клетки высотой, как текстура стены
@@ -25,22 +27,22 @@ export const SCENE_ID = Object.freeze({
 // Зал: 18×9 клеток пола. Два проёма в правой стене (решение пользователя 2026-12-07):
 //   - нижний (ряды 9–10) — первый выход: через него покупатели входят;
 //   - верхний (ряды 4–5) — второй выход: через него покупатели выходят; перед ним антикражные ворота и касса.
-// Улица — справа от зала: тротуар, асфальтовая дорога с разметкой. Под залом ничего нет.
+// Улица — справа от зала: тротуар, асфальтовая дорога с разметкой, через дорогу — сквер (потом и парковка).
 // Улица — часть сцены зала (docs/07). ВРЕМЕННО: размеры не утверждены.
 const HALL_ROWS = [
-  '#FFFFFFFFFFFFFFFFFF#==~~:~~',
-  '#FFFFFFFFFFFFFFFFFF#==~~:~~',
-  '#FFFFFFFFFFFFFFFFFF#==~~:~~',
-  '#..................#==~~:~~',
-  '#...................==~~:~~', // второй выход: покупатели выходят
-  '#...................==~~:~~',
-  '#..................#==~~:~~',
-  'D..................#==~~:~~', // дверь в кабинет (левая сторона)
-  '#..................#==~~:~~',
-  '#...................==~~:~~', // первый выход: покупатели входят
-  '#...................==~~:~~',
-  '#..................#==~~:~~',
-  '####################==~~:~~',
+  '#FFFFFFFFFFFFFFFFFF#==~~:~~PPPPPPPPP',
+  '#FFFFFFFFFFFFFFFFFF#==~~:~~PPPPPPPPP',
+  '#FFFFFFFFFFFFFFFFFF#==~~:~~PPPPPPPPP',
+  '#..................#==~~:~~PPPPPPPPP',
+  '#...................==~~:~~PPPPPPPPP', // второй выход: покупатели выходят
+  '#...................==~~:~~PPPPPPPPP',
+  '#..................#==~~:~~PPPPPPPPP',
+  'D..................#==~~:~~PPPPPPPPP', // дверь в кабинет (левая сторона)
+  '#..................#==~~:~~PPPPPPPPP',
+  '#...................==~~:~~PPPPPPPPP', // первый выход: покупатели входят
+  '#...................==~~:~~PPPPPPPPP',
+  '#..................#==~~:~~PPPPPPPPP',
+  '####################==~~:~~PPPPPPPPP',
 ];
 
 const OFFICE_ROWS = [
@@ -75,12 +77,49 @@ const WAREHOUSE_ROWS = [
   '##################',
 ];
 
+// Пекарня и кафе — комнаты за левой стеной зала. Они есть всегда, но дверь в стене зала появляется, когда
+// помещение открыли (rooms/rooms.js): до этого в них не попасть.
+const BAKERY_ROWS = [
+  '#FFFFFFFFFF#',
+  '#FFFFFFFFFF#',
+  '#FFFFFFFFFF#',
+  '#..........#',
+  '#..........#',
+  '#..........D', // дверь в зал
+  '#..........#',
+  '#..........#',
+  '############',
+];
+
+const CAFE_ROWS = [
+  '#FFFFFFFFFFFF#',
+  '#FFFFFFFFFFFF#',
+  '#FFFFFFFFFFFF#',
+  '#............#',
+  '#............#',
+  '#............#',
+  '#............D', // дверь в зал
+  '#............#',
+  '#............#',
+  '#............#',
+  '##############',
+];
+
+/** Двери новых помещений в левой стене зала: [X, Y]; перед каждой — клетка (1, Y). */
+export const ROOM_DOORS = Object.freeze({ [SCENE_ID.BAKERY]: [0, 4], [SCENE_ID.CAFE]: [0, 10] });
+
+/** Клетка кафе у двери: здесь гости входят и выходят. */
+export const CAFE_DOOR_INSIDE = Object.freeze({ col: 12, row: 6 });
+
+/** Столики кафе: по стулу слева и справа. */
+export const CAFE_TABLES = Object.freeze([[2, 6], [6, 6], [10, 6], [2, 8], [6, 8], [10, 8]].map(Object.freeze));
+
 /**
  * Шаблоны расширения вниз (этап 11б, пользователь 2026-12-07): ряд пола и новая нижняя стена.
  * У зала улица продолжается вниз вместе с залом.
  */
 export const EXPANSION_TEMPLATES = Object.freeze({
-  [SCENE_ID.HALL]: { floor: '#..................#==~~:~~', wall: '####################==~~:~~' },
+  [SCENE_ID.HALL]: { floor: '#..................#==~~:~~PPPPPPPPP', wall: '####################==~~:~~PPPPPPPPP' },
   [SCENE_ID.WAREHOUSE]: { floor: '#................#', wall: '##################' },
 });
 
@@ -115,6 +154,12 @@ const INITIAL_OBJECTS = {
     { type: 'warehouse-rack', col: 2, row: 3 }, // к стене (пользователь)
     { type: 'warehouse-rack', col: 6, row: 3 },
   ],
+  // У постоянного оборудования новых помещений свои ID: общий счётчик и старые сохранения от него не зависят.
+  [SCENE_ID.BAKERY]: [1, 4, 7].map((col, i) => ({ id: `oven-${i + 1}`, type: 'oven', col, row: 3 })),
+  [SCENE_ID.CAFE]: [
+    { id: 'cafe-counter', type: 'cafe-counter', col: 5, row: 4 },
+    ...CAFE_TABLES.map(([col, row], i) => ({ id: `cafe-table-${i + 1}`, type: 'cafe-table', col, row })),
+  ],
 };
 
 /**
@@ -147,7 +192,7 @@ function createScene(id, rows, doors, ids) {
   // Копия: расширение зала сдвигает точку появления покупателей вниз.
   if (CUSTOMER_ROUTES[id]) scene.customerRoutes = structuredClone(CUSTOMER_ROUTES[id]);
   for (const spec of INITIAL_OBJECTS[id] ?? []) {
-    placeInitialObject(scene, ids, spec.type, spec.col, spec.row, { wallContact: spec.wallContact });
+    placeInitialObject(scene, spec.id ? { create: () => spec.id } : ids, spec.type, spec.col, spec.row, { wallContact: spec.wallContact });
   }
   return scene;
 }
@@ -163,6 +208,8 @@ export function createScenes(ids = new ObjectIdGenerator()) {
     SCENE_ID.HALL,
     createScene(SCENE_ID.HALL, HALL_ROWS, [
       { col: 0, row: 7, toScene: SCENE_ID.OFFICE, spawnCol: 8, spawnRow: 6 },
+      { col: ROOM_DOORS.bakery[0], row: ROOM_DOORS.bakery[1], toScene: SCENE_ID.BAKERY, spawnCol: 10, spawnRow: 5 },
+      { col: ROOM_DOORS.cafe[0], row: ROOM_DOORS.cafe[1], toScene: SCENE_ID.CAFE, spawnCol: CAFE_DOOR_INSIDE.col, spawnRow: CAFE_DOOR_INSIDE.row },
     ], ids),
   );
 
@@ -178,6 +225,20 @@ export function createScenes(ids = new ObjectIdGenerator()) {
     SCENE_ID.WAREHOUSE,
     createScene(SCENE_ID.WAREHOUSE, WAREHOUSE_ROWS, [
       { col: 17, row: 8, toScene: SCENE_ID.OFFICE, spawnCol: 1, spawnRow: 6 },
+    ], ids),
+  );
+
+  scenes.set(
+    SCENE_ID.BAKERY,
+    createScene(SCENE_ID.BAKERY, BAKERY_ROWS, [
+      { col: 11, row: 5, toScene: SCENE_ID.HALL, spawnCol: 1, spawnRow: ROOM_DOORS.bakery[1] },
+    ], ids),
+  );
+
+  scenes.set(
+    SCENE_ID.CAFE,
+    createScene(SCENE_ID.CAFE, CAFE_ROWS, [
+      { col: 13, row: 6, toScene: SCENE_ID.HALL, spawnCol: 1, spawnRow: ROOM_DOORS.cafe[1] },
     ], ids),
   );
 

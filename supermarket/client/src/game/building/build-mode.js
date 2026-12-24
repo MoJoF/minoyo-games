@@ -26,6 +26,7 @@ import {
 import { TILE } from '../world/tile-map.js';
 import { placeAt, tileOf } from '../npc/walker.js';
 import { dropItem } from '../items/floor-items.js';
+import { ROOMS } from '../rooms/rooms.js';
 
 /** Сцены, где строят: торговый зал и склад (кабинет фиксирован, docs/07 §1). */
 export const BUILD_SCENES = Object.freeze(['hall', 'warehouse']);
@@ -36,7 +37,7 @@ export const BUILD_SCENES = Object.freeze(['hall', 'warehouse']);
 export const BUILD_CATALOG = Object.freeze({
   hall: Object.freeze([
     'shelf-small', 'wall-shelf', 'veg-rack-scales', 'veg-basket', 'meat-fridge', 'meat-semi-fridge', 'frozen-fridge',
-    'checkout', 'coffee-machine', 'robot-vacuum', 'video-camera',
+    'bakery-case', 'checkout', 'coffee-machine', 'robot-vacuum', 'video-camera',
   ]),
   warehouse: Object.freeze(['warehouse-rack']),
 });
@@ -50,6 +51,7 @@ export const EQUIPMENT_NAMES = Object.freeze({
   'meat-fridge': 'Холодильник',
   'meat-semi-fridge': 'Мясная витрина',
   'frozen-fridge': 'Морозильник',
+  'bakery-case': 'Витрина с выпечкой',
   checkout: 'Касса',
   'coffee-machine': 'Кофемашина',
   'robot-vacuum': 'Робот-пылесос',
@@ -58,6 +60,9 @@ export const EQUIPMENT_NAMES = Object.freeze({
   'trash-can': 'Мусорка',
   'anti-theft-gate': 'Антикражные ворота',
   mailbox: 'Почтовый ящик',
+  oven: 'Печь',
+  'cafe-counter': 'Стойка кафе',
+  'cafe-table': 'Столик',
 });
 
 /** Названия сцен строительства. */
@@ -67,8 +72,8 @@ export const BUILD_SCENE_NAMES = Object.freeze({ hall: 'Торговый зал'
 export const BUILD_HISTORY_LIMIT = 20;
 /** Курсор при зажатом направлении сдвигается на клетку раз в это время, с. ВРЕМЕННО. */
 export const CURSOR_REPEAT_SECONDS = 0.15;
-/** Оборудование и стеллажи — не больше 150 на комнату (docs/07 §13). */
-export const MAX_EQUIPMENT = 150;
+/** Оборудование и стеллажи — не больше 150 на комнату (docs/07 §13); ещё 10 — печи, стойка и столики. */
+export const MAX_EQUIPMENT = 160;
 
 const cents = (dollars) => Math.round(dollars * 100);
 const keyOf = (col, row) => `${col},${row}`;
@@ -106,10 +111,11 @@ function equipmentCount(game) {
   return n;
 }
 
-/** Почему ещё одно такое оборудование не поставить (лимиты на магазин), или ''. */
+/** Почему ещё одно такое оборудование не поставить (лимиты на магазин, закрытое помещение), или ''. */
 function limitReason(game, typeId) {
   if (equipmentCount(game) >= MAX_EQUIPMENT) return 'Достигнут лимит оборудования';
-  const { limit } = EQUIPMENT_TYPES[typeId];
+  const { limit, room } = EQUIPMENT_TYPES[typeId];
+  if (room && !game.rooms[room]) return `Сначала откройте: ${ROOMS[room].name}`;
   if (!limit) return '';
   let n = 0;
   for (const scene of game.scenes.values()) for (const object of scene.objects) if (object.type === typeId) n += 1;
@@ -406,7 +412,7 @@ export function afterLayoutChange(game, scene, object) {
   const inside = (t) => covered.has(keyOf(t.col, t.row));
 
   const agents = [];
-  if (scene.id === game.hall.id) agents.push(...game.customers.customers);
+  if (scene.id === game.hall.id) agents.push(...game.customers.customers.filter((c) => c.sceneId === scene.id));
   agents.push(...game.staff.members.filter((m) => m.sceneId === scene.id));
   for (const agent of agents) {
     const here = tileOf(agent);
