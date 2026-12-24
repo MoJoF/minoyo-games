@@ -7,7 +7,7 @@ import { createWorld, mapOf, step, walk, DT } from '../js/sim.js';
 import { blocked, cellOf, createMap, field, floorAt, move, sees } from '../js/map.js';
 
 LEVELS.forEach((L, lv) => {
-  const many = L.build(1).w > 200 ? 25 : 300;   // огромный уровень строится долго
+  const many = { nobody: 25, yellow: 80 }[L.id];   // большие уровни строятся долго
   test(`${L.id}: ${many} зёрен, до всего можно дойти`, () => {
     for (let seed = 1; seed <= many; seed++) {
       const m = L.build(seed), s = m.spots, F = field(m, null, ...s.start), at = (p) => F[cellOf(m, ...p)] / 10, why = `зерно ${seed}`;
@@ -25,6 +25,13 @@ LEVELS.forEach((L, lv) => {
 const room = (h) => { const m = createMap(20, 20); for (let c = 0; c < 400; c++) { const i = c % 20, j = Math.floor(c / 20); m.wall[c] = i && j && i < 19 && j < 19 ? 0 : 1; if (i >= 12) m.y[c] = h; } return m; };
 test('уступ не пускает наверх, но с него можно сойти', () => { const m = room(1), p = { x: 4, z: 5 }; for (let k = 0; k < 200; k++) move(m, null, p, 0.05, 0); assert.ok(p.x < 6); const q = { x: 8, z: 5 }; for (let k = 0; k < 200; k++) move(m, null, q, -0.05, 0); assert.ok(q.x < 2); assert.equal(field(m, null, 4, 5)[cellOf(m, 8, 5)], 65535, 'путь через уступ не ведёт'); });
 test('по пандусу поднимаются, и высота меняется плавно', () => { const m = room(1); for (let j = 1; j < 19; j++) for (let i = 7; i < 12; i++) { m.y[j * 20 + i] = (i - 6.5) * 0.2; m.rise[j * 20 + i] = 0.2; } const p = { x: 2, z: 5 }; let was = 0; for (let k = 0; k < 120; k++) { move(m, null, p, 0.05, 0); const y = floorAt(m, p.x, p.z); assert.ok(Math.abs(y - was) < 0.05); was = y; } assert.equal(was, 1); assert.ok(field(m, null, 2, 5)[cellOf(m, 8, 5)] < 100); });
+test('жёлтые комнаты: большие, над предохранителями горит лампа, люди стоят поодаль, свет убывает', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const m = LEVELS[0].build(seed), s = m.spots, odd = m.props.filter((p) => p.kind.startsWith('odd')), why = `зерно ${seed}`; assert.ok(m.w * 0.5 >= 110); assert.ok(m.doors.length <= 80, why); assert.ok(odd.length >= 5, `${why}: людей ${odd.length}`); for (const p of odd) assert.ok(Math.hypot(p.x - s.start[0], p.z - s.start[1]) > 16, why);
+    for (const [x, z] of s.items) assert.ok(m.lamps.some((l) => !l.kind && Math.hypot(l.x - x, l.z - z) < 1), `${why}: нет лампы`); for (const k of [0, 1]) assert.ok(m.props.filter((p) => p.kind === 'arrow' && p.when === k).length >= 3, `${why}: мало стрелок ${k}`);
+  }
+  const w = createWorld(0, 5, [{ id: 1, hero: 'aurora' }]); let was = 9; for (const i of [null, ...w.it]) { if (i) i.by = 1; const v = LEVELS[0].light(w, 0); assert.ok(v < was && v > 0.4); was = v; }
+});
 const big = LEVELS.findIndex((L) => L.id === 'nobody');
 test('никого: место огромное и разной высоты, стоящие не двигаются', () => {
   for (let seed = 1; seed <= 5; seed++) { const m = mapOf(big, seed), w = createWorld(big, seed, [{ id: 1, hero: 'aurora' }]), odd = () => m.props.filter((p) => p.kind.startsWith('odd')).map((p) => [p.x, p.z]), was = odd(); assert.ok(m.w * 0.5 >= 200 && m.h * 0.5 >= 200); const free = Array.from(m.y).filter((_, c) => !m.wall[c]); assert.ok(Math.max(...free.slice(0, 60000)) - Math.min(...free.slice(0, 60000)) > 1.5); assert.ok(m.solids.length > 1200); assert.ok(was.length > 20);

@@ -1,5 +1,6 @@
 // Общие приёмы для построения уровней: комнаты между линиями, проёмы, расстановка вещей подальше друг от друга.
-import { CELL, cellOf, field, level, midOf, blocked } from './map.js';
+import { CELL, cellOf, downhill, field, level, midOf, blocked } from './map.js';
+import { STUFF, under } from './stuff.js';
 
 /** Связный план: какие соседние комнаты точно соединены (остов дерева), чтобы не было запертых мест. */
 export function spanning(rng, cols, rows) {
@@ -73,4 +74,38 @@ export function fits(m, cells, tall) {
   const W = m.w, own = new Set(cells), y = m.y[cells[0]], ring = new Set(); if (!cells.length) return false;
   for (const c of cells) { const i = c % W; if (i < 2 || i > W - 3 || c < W * 2 || c >= W * (m.h - 2) || m.wall[c] || m.stuff[c] || m.low[c] || m.doorAt[c] || m.rise[c] || m.y[c] !== y || m.roof[c] - y < tall) return false; for (const q of [c - 1, c + 1, c - W, c + W, c - W - 1, c - W + 1, c + W - 1, c + W + 1]) if (!own.has(q)) { if (m.doorAt[q] || m.low[q]) return false; if (!m.wall[q] && !m.stuff[q]) ring.add(q); } }
   if (!ring.size) return false; const first = ring.values().next().value, seen = new Set([first]), Q = [first]; while (Q.length) { const c = Q.pop(); for (const q of [c - 1, c + 1, c - W, c + W]) if (ring.has(q) && !seen.has(q) && level(m, c, q)) { seen.add(q); Q.push(q); } } return seen.size === ring.size;
+}
+
+/** Комнаты внутри места q { x0, z0, x1, z1, H }: стены по линиям с неравным шагом от lo до hi. odds — сколько лишних проёмов, doors — какая доля проёмов с дверью, most — сколько дверей на весь уровень. Комнаты — в q.rooms. */
+export function divide(rng, m, skin, q, { lo, hi, odds, doors, most = 60 }) {
+  const at = (i, j) => j * m.w + i, U = lines(rng, q.x1 - q.x0 + 3, lo, hi).map((v) => v + q.x0 - 1), V = lines(rng, q.z1 - q.z0 + 3, lo, hi).map((v) => v + q.z0 - 1), n = U.length - 1, k = V.length - 1, links = spanning(rng, n, k);
+  const wall = (line, from, to, along, sure) => {
+    const one = (s) => (along === 'z' ? at(line, s) : at(s, line)), len = to - from - 1, r = rng(); if (!sure && r < odds * 0.35) return; for (let s = from; s <= to; s++) m.wall[one(s)] ||= skin[one(s)]; if (!sure && r > odds) return;
+    const door = rng() < doors, wide = door ? 2 : Math.min(len, rng.int(2, 5)), a = from + 1 + rng.int(0, Math.max(0, len - wide)), cells = []; for (let s = a; s < a + wide; s++) { m.wall[one(s)] = 0; cells.push(one(s)); if (door || rng() < 0.5) m.low[one(s)] = q.H < 2.4 ? 19 : 21; }
+    if (door && q.H > 2.4 && m.doors.length < most) { for (const c of cells) m.low[c] = 21; const [x, z] = midOf(m, cells[0]), [x2, z2] = midOf(m, cells[1]); m.doors.push({ x: (x + x2) / 2, z: (z + z2) / 2, side: along === 'z' ? 1 : 0, cells }); for (const c of cells) m.doorAt[c] = m.doors.length; }
+  };
+  for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { if (i + 1 < n) wall(U[i + 1], V[j], V[j + 1], 'z', links.has(edge(i, j, i + 1, j))); if (j + 1 < k) wall(V[j + 1], U[i], U[i + 1], 'x', links.has(edge(i, j, i, j + 1))); }
+  q.rooms = []; for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) q.rooms.push([U[i] + 1, V[j] + 1, U[i + 1] - 1, V[j + 1] - 1]);
+}
+/** Двери, которые перерезал проход или загородила стена, снимаем; остальные нумеруем заново. */
+export function hinge(m, tidy = false) {
+  const W = m.w; m.doors = m.doors.filter((d) => d.cells.every((c) => m.doorAt[c] && !m.wall[c]) && !(tidy && d.cells.some((c) => (d.side ? m.wall[c - 1] || m.wall[c + 1] : m.wall[c - W] || m.wall[c + W]))));
+  m.doorAt.fill(0); m.doors.forEach((d, k) => { for (const c of d.cells) m.doorAt[c] = k + 1; });
+}
+/** Место на стене рядом с точкой — для щитка и выхода; out — где перед ним стоять. */
+export const hang = (m, p, wide, tall) => { const w = wallNear(m, ...p, wide, tall); return w && { ...w, out: [w.x + Math.sin(w.a) * 0.5, w.z - Math.cos(w.a) * 0.5] }; };
+/** Стрелки на стенах вдоль дороги: каждая показывает, куда идти. when — до рубильника (0) или после (1), every — через сколько клеток пути, apart — не ближе стольких метров к другой такой же. */
+export function signs(m, from, to, when, every = 14, apart = 2) {
+  const F = field(m, null, ...to); let c = cellOf(m, ...from), run = 99; const path = [c]; for (let k = 0; k < 4000; k++) { const n = downhill(m, F, c); if (n === c) break; path.push(n); c = n; }
+  for (let k = 0; k < path.length - 6; k++) { if (run++ < every) continue; const [x, z] = midOf(m, path[k]), [x2, z2] = midOf(m, path[Math.min(path.length - 1, k + 5)]), w = wallNear(m, x, z, 0.5, 2.1); if (!w || Math.hypot(w.x - x, w.z - z) > 3.2 || Math.abs(w.y - m.y[path[k]]) > 0.7 || m.props.some((q) => q.kind !== 'chair' && Math.hypot(q.x - w.x, q.z - w.z) < (q.when === when ? apart : 2))) continue; const l = Math.hypot(x2 - x, z2 - z) || 1, r = (-(x2 - x) * Math.cos(w.a) - (z2 - z) * Math.sin(w.a)) / l; if (Math.abs(r) < 0.5) continue; m.props.push({ kind: 'arrow', x: w.x, z: w.z, a: w.a, out: [w.x + Math.sin(w.a) * 0.5, w.z - Math.cos(w.a) * 0.5], right: r > 0 ? 1 : 0, when }); run = 0; }
+}
+/** Расставляет мебель и людей, никого не запирая. key — точки, которые нельзя загораживать. Каждая возвращает, получилось ли. */
+export function furnish(m, key) {
+  const stand = (kind, x, z, o = {}, more = 0.1) => {
+    const s = { kind, x, z, a: 0, ...o }, S = STUFF[kind]; if (key.some(([a, b]) => Math.hypot(a - x, b - z) < Math.max(S.w, S.d, s.t || s.r ? S.h : 0) / 2 + 0.75)) return false; const cells = under(m, s, more); if (!fits(m, cells, S.h * (s.t || s.r ? 0.6 : 1) + 0.1)) return false; s.y = m.y[cells[0]]; for (const c of cells) m.stuff[c] = 1; m.solids.push(s); return true;
+  };
+  const byWall = (kind, x, z) => { const w = wallNear(m, x, z, STUFF[kind].w + 0.1, STUFF[kind].h + 0.05), d = STUFF[kind].d / 2 + 0.03; return w && stand(kind, w.x + Math.sin(w.a) * d, w.z - Math.cos(w.a) * d, { a: w.a + Math.PI }, -0.02); };
+  /** Стоящий человек: which() — который из четырёх (0…3), tight — на сколько метров поодаль от других. */
+  const man = (which, x, z, tight = 7) => { const c = cellOf(m, x, z); if (c < 0) return false; const [a, b] = midOf(m, c); if (key.some((p) => Math.hypot(p[0] - a, p[1] - b) < 1.3) || m.props.some((p) => p.kind.startsWith('odd') && Math.hypot(p.x - a, p.z - b) < tight) || !fits(m, [c], 2.05)) return false; m.stuff[c] = 1; m.props.push({ kind: 'odd' + which(), x: a, z: b }); return true; };
+  return { stand, byWall, man };
 }

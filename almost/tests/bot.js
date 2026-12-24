@@ -13,7 +13,7 @@ export function createBot(id) {
   };
   return (w, m, p) => {
     const c = { mx: 0, mz: 0, a: p.a, pi: 0, run: 0, low: 0, li: 0 }; if (w.done) return c;
-    if (w.t > till || w.t < till - 1) { goal = plan(w, m, p); till = w.t + 0.4; } const g = goal; if (!g) return c; const [gx, gz] = g.go || [g.x, g.z], key = cellOf(m, gx, gz);
+    if (w.t > till || w.t < till - 2) { goal = plan(w, m, p); till = w.t + (m.w > 200 ? 1.5 : 0.4); } const g = goal; if (!g) return c; const [gx, gz] = g.go || [g.x, g.z], key = cellOf(m, gx, gz);
     if (Math.hypot(g.x - p.x, g.z - p.z) < 1.4) { c.a = heading(g.x - p.x, g.z - p.z); p.a = c.a; if (g.kind !== 'friend') { const t = target(w, m, p); if (t && t.kind === g.kind && Math.floor(w.t / DT) % 20 === 0) act(w, m, p.id, 'use', t); if (t && t.kind === g.kind) return c; } else if (Math.hypot(g.x - p.x, g.z - p.z) < 1) return c; }
     if (!P || P.key !== key || w.t - P.at > (m.w > 200 ? 40 : 3)) P = { key, F: field(m, w.dr, gx, gz), at: w.t };
     let q = cellOf(m, p.x, p.z), to = [gx, gz];

@@ -1,6 +1,6 @@
 // Звуки из чисел: гул ламп, шаги, двери, шорох бумаги, мелодия. Браузер не нужен: на входе имя, на выходе Float32Array.
 // Резких звуков здесь нет нарочно: у всего мягкое начало и общий предел громкости (проверяет tests/sound.test.js).
-import { makeRng, TAU, clamp, lerp } from './math.js';
+import { makeRng, TAU, clamp, lerp, smooth } from './math.js';
 
 export const RATE = 44100, SLOW = 22050;   // SLOW — для мелодии: её слышно глухо, как со старой плёнки
 const make = (sec, rate = RATE) => new Float32Array(Math.ceil(sec * rate)), fade = (u) => (1 - u) ** 2, hump = (u, p = 1) => Math.sin(Math.PI * u ** p) ** 2;
@@ -33,6 +33,8 @@ const SOUND = {
   nope() { const o = make(0.4); thump(o, 0, 210, 150, 0.8, 0.03, 0.005); thump(o, 0.13, 180, 130, 0.6, 0.03, 0.005); return done(o, 0.42, 0.005); },
   /** Зов: негромкий свист в две ноты. n — чей: у каждого героя своя высота. */
   call(r, i) { const o = make(0.95), base = [1320, 880, 1175][i % 3]; let p = 0; for (let k = 0; k < o.length; k++) { const t = k / RATE, a = t < 0.26 ? hump(t / 0.26, 0.7) : t > 0.33 && t < 0.86 ? hump((t - 0.33) / 0.53, 0.6) : 0, f = base * (t < 0.3 ? 1 + t * 0.25 : 1.34 - (t - 0.33) * 0.16); p += TAU * f / RATE; o[k] = (Math.sin(p) + Math.sin(p * 2) * 0.07 + (r() - 0.5) * 0.05) * a; } return done(o, 0.42, 0.02); },
+  /** Лампы просели: реле щёлкнуло, гул сползает вниз и возвращается. */
+  sag(r) { const o = make(3.2); thump(o, 0.02, 170, 90, 0.5, 0.05, 0.008); for (const [k, v] of [[1, 0.5], [2, 0.34], [3, 0.16], [5, 0.06]]) { let p = r() * TAU; for (let i = 0; i < o.length; i++) { const u = i / o.length; p += TAU * k * (u < 0.35 ? lerp(98, 41, smooth(0, 0.35, u)) : lerp(41, 100, smooth(0.45, 0.95, u))) / RATE; o[i] += Math.sin(p) * v * hump(u, 0.55); } } return done(o, 0.5, 0.03); },
   /** Дверь выхода: тяжёлая, с воздухом из-за неё. */
   exit(r) { const o = make(3.2); thump(o, 0, 140, 62, 1, 0.12, 0.006); ring(o, 0.02, 420, 0.16, 0.12, 0.006); air(o, r, 0.15, 2.9, 0.34, (u) => [lerp(260, 900, u), 0.6, hump(u, 0.6)]); return done(o, 0.66, 0.006); },
   /** Далёкие звуки дома: стук за стенами, труба, щелчок лампы. */
@@ -63,6 +65,6 @@ function tune() {
 }
 
 /** Все звуки и сколько у каждого вариантов: сначала то, что понадобится раньше. */
-export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, far: 4, drone: 1, tap: 5 };
+export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, sag: 1, far: 4, drone: 1, tap: 5 };
 export const LOOPS = ['hum', 'drone', 'buzz', 'whine', 'tune'];
 export const sound = (name, i = 0) => SOUND[name](makeRng(name.length * 131 + name.charCodeAt(0) * 17 + i * 977 + 3), i);
