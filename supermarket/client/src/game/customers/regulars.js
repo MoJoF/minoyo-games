@@ -16,14 +16,14 @@ export const FRIEND_FLOW = 0.02;
 
 /** day — с какого дня заходит, hour — во сколько. Порядок — порядок game.regulars.list. */
 export const REGULARS = Object.freeze([
-  { id: 'zina', name: 'Баба Зина', skin: { sheet: 'female', index: 4 }, day: 2, hour: 8, likes: ['bread', 'eggs', 'buckwheat'] },
-  { id: 'pasha', name: 'Студент Паша', skin: { sheet: 'male', index: 2 }, day: 3, hour: 20, likes: ['pasta', 'ketchup', 'chips'] },
-  { id: 'olga', name: 'Мама Оля', skin: { sheet: 'female', index: 1 }, day: 5, hour: 17, likes: ['corn-flakes', 'apple-juice', 'butter'] },
-  { id: 'kolya', name: 'Дядя Коля', skin: { sheet: 'male', index: 4 }, day: 7, hour: 9, likes: ['bread', 'mustard', 'sausages'] },
-  { id: 'nina', name: 'Учительница Нина', skin: { sheet: 'female', index: 2 }, day: 9, hour: 16, likes: ['sugar', 'cookies', 'milk'] },
-  { id: 'max', name: 'Спортсмен Макс', skin: { sheet: 'male', index: 1 }, day: 11, hour: 11, likes: ['bananas', 'water', 'chicken'] },
-  { id: 'artur', name: 'Повар Артур', skin: { sheet: 'male', index: 3 }, day: 13, hour: 10, likes: ['tomatoes', 'cheese', 'steak'] },
-  { id: 'liza', name: 'Художница Лиза', skin: { sheet: 'female', index: 3 }, day: 15, hour: 14, likes: ['ice-cream', 'oranges', 'chocolate'] },
+  { id: 'zina', name: 'Баба Зина', skin: { sheet: 'female', index: 17 }, day: 2, hour: 8, likes: ['bread', 'eggs', 'buckwheat'] },
+  { id: 'pasha', name: 'Студент Паша', skin: { sheet: 'male', index: 16 }, day: 3, hour: 20, likes: ['pasta', 'ketchup', 'chips'] },
+  { id: 'olga', name: 'Мама Оля', skin: { sheet: 'female', index: 5 }, day: 5, hour: 17, likes: ['corn-flakes', 'apple-juice', 'butter'] },
+  { id: 'kolya', name: 'Дядя Коля', skin: { sheet: 'male', index: 18 }, day: 7, hour: 9, likes: ['bread', 'mustard', 'sausages'] },
+  { id: 'nina', name: 'Учительница Нина', skin: { sheet: 'female', index: 16 }, day: 9, hour: 16, likes: ['sugar', 'cookies', 'milk'] },
+  { id: 'max', name: 'Спортсмен Макс', skin: { sheet: 'male', index: 9 }, day: 11, hour: 11, likes: ['bananas', 'water', 'chicken'] },
+  { id: 'artur', name: 'Повар Артур', skin: { sheet: 'male', index: 15 }, day: 13, hour: 10, likes: ['tomatoes', 'cheese', 'steak'] },
+  { id: 'liza', name: 'Художница Лиза', skin: { sheet: 'female', index: 19 }, day: 15, hour: 14, likes: ['ice-cream', 'oranges', 'chocolate'] },
 ].map(Object.freeze));
 
 const BY_ID = new Map(REGULARS.map((r) => [r.id, r]));

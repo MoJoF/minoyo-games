@@ -35,7 +35,7 @@ const COFFEE_CENTS: i64 = 5_00;
 const SAY_SECONDS: f64 = 3.0;
 const THANKS_EVERY: i64 = 3;
 /// Внешность: 5 мужских и 5 женских персонажей.
-pub const SKINS: usize = 10;
+pub const SKINS: usize = 40;
 /// Внутри — не больше стольких; остальные ждут снаружи.
 const MAX_CUSTOMERS_INSIDE: usize = 100;
 

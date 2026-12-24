@@ -75,11 +75,11 @@ export const COFFEE_CENTS = 5_00;
 export const SAY_SECONDS = 3;
 export const THANKS_EVERY = 3;
 
-/** Внешность: 10 персонажей из листов ходьбы (docs/05 §7: выбирается случайно). */
-export const CUSTOMER_SKINS = Object.freeze([
-  ...[0, 1, 2, 3, 4].map((index) => ({ sheet: 'male', index })),
-  ...[0, 1, 2, 3, 4].map((index) => ({ sheet: 'female', index })),
-]);
+/** Внешность: 20 мужчин и 20 женщин (docs/05 §7: выбирается случайно). */
+export const SKINS_PER_SHEET = 20;
+export const CUSTOMER_SKINS = Object.freeze(
+  ['male', 'female'].flatMap((sheet) => Array.from({ length: SKINS_PER_SHEET }, (_, index) => ({ sheet, index }))),
+);
 
 const key = (col, row) => `${col},${row}`;
 const toTiles = (list) => list.map(([col, row]) => ({ col, row }));

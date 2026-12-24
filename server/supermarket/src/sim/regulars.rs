@@ -33,14 +33,14 @@ const fn person(id: &'static str, name: &'static str, skin: usize, day: i64, hou
 }
 
 pub const REGULARS: [Person; 8] = [
-    person("zina", "Баба Зина", FEMALE + 4, 2, 8, ["bread", "eggs", "buckwheat"]),
-    person("pasha", "Студент Паша", 2, 3, 20, ["pasta", "ketchup", "chips"]),
-    person("olga", "Мама Оля", FEMALE + 1, 5, 17, ["corn-flakes", "apple-juice", "butter"]),
-    person("kolya", "Дядя Коля", 4, 7, 9, ["bread", "mustard", "sausages"]),
-    person("nina", "Учительница Нина", FEMALE + 2, 9, 16, ["sugar", "cookies", "milk"]),
-    person("max", "Спортсмен Макс", 1, 11, 11, ["bananas", "water", "chicken"]),
-    person("artur", "Повар Артур", 3, 13, 10, ["tomatoes", "cheese", "steak"]),
-    person("liza", "Художница Лиза", FEMALE + 3, 15, 14, ["ice-cream", "oranges", "chocolate"]),
+    person("zina", "Баба Зина", FEMALE + 17, 2, 8, ["bread", "eggs", "buckwheat"]),
+    person("pasha", "Студент Паша", 16, 3, 20, ["pasta", "ketchup", "chips"]),
+    person("olga", "Мама Оля", FEMALE + 5, 5, 17, ["corn-flakes", "apple-juice", "butter"]),
+    person("kolya", "Дядя Коля", 18, 7, 9, ["bread", "mustard", "sausages"]),
+    person("nina", "Учительница Нина", FEMALE + 16, 9, 16, ["sugar", "cookies", "milk"]),
+    person("max", "Спортсмен Макс", 9, 11, 11, ["bananas", "water", "chicken"]),
+    person("artur", "Повар Артур", 15, 13, 10, ["tomatoes", "cheese", "steak"]),
+    person("liza", "Художница Лиза", FEMALE + 19, 15, 14, ["ice-cream", "oranges", "chocolate"]),
 ];
 
 /// Отношения с постоянным покупателем; порядок — как в REGULARS.
