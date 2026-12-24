@@ -1,4 +1,5 @@
 // Помощники для проверок истории: дойти, заговорить, победить, дочитать. Сами проверки — в файлах *.test.js
+import { GONE } from '../js/dusk.js';
 import assert from 'node:assert/strict';
 import { step, STEP, isPlayer, alive, set } from '../js/sim.js';
 import { HEAT, leadOf, seen, shown, tale } from '../js/story.js';
@@ -20,7 +21,7 @@ export function beat(w, camp) { for (const e of w.ents) if (!isPlayer(e) && aliv
 /** Метка задания не врёт: если дело сдвинуло задание, метка перед этим стояла здесь же. */
 function guided(w, find) {
   const S = tale(w), T = w.tale, h = leadOf(w).hint, was = Object.keys(T.q).filter((id) => T.q[id] >= 0).map((id) => [id, T.q[id], S.count(id) || 0, aimsOf(w, id)]);
-  return () => { for (const [id, q, n, aims] of was) if ((T.q[id] !== q || (S.count(id) || 0) > n) && !aims.some(([x, z]) => Math.hypot(x - h.x, z - h.z) < 3)) assert.fail(`метка «${id}», шаг ${q}: дело сделано в ${T.place} у ${find}, а она вела в ${JSON.stringify(aims)}`); };
+  return () => { for (const [id, q, n, aims] of was) if (T.q[id] !== GONE && (T.q[id] !== q || (S.count(id) || 0) > n) && !aims.some(([x, z]) => Math.hypot(x - h.x, z - h.z) < 3)) assert.fail(`метка «${id}», шаг ${q}: дело сделано в ${T.place} у ${find}, а она вела в ${JSON.stringify(aims)}`); };
 }
 export function act(w, find, answers) {
   const P = PLACES[w.tale.place], o = w.folk.find((f) => f.who === find), found = P.marks.find((q) => q.id === find && seen(w, q)), m = found && shown(w, found), at = o || m || (find === 'lamp' ? { x: P.lantern[0], z: P.lantern[1] } : null); assert.ok(at, `здесь нет ${find}`);

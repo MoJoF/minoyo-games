@@ -44,6 +44,7 @@ export const DO = {
   tetsu2: (S) => { S.take('iron', 3); S.to('steel', 2); }, tetsu4: (S) => S.end('steel', ['blade', 'blade']),
   mitsu0: (S) => { S.begin('crane'); S.give('crane'); },
   mitsu2: (S) => S.end('crane', ['leech']),
+  mitsuLit: (S) => S.take('crane'),
   mitsuFox: (S) => { S.begin('fox'); for (const id of WELL) if (S.f['well_' + id]) S.f['well_' + id] = 0; },
   foxYes: (S) => { S.f.foxfire = 1; S.end('fox', ['crit']); },
   oharu: heard('haru'),

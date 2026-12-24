@@ -11,7 +11,7 @@ import { hint } from './hints.js';
 import { INK, DIM, RED, GOLD, BLUE, DLC, PINK, TRACK, SEAT, wrap, clock } from './menu.js';
 import { TEXT } from './text.js';
 import { asksOf, goalIn, pinsOf } from './road.js';
-import { DUSK, GONE } from './dusk.js';
+import { DUSK, GONE, nightly } from './dusk.js';
 import { aimsOf, led, pin, pinned, whereOf, whereText } from './where.js';
 
 const J = TEXT.journal;
@@ -65,7 +65,7 @@ export function scrolled({ ui, g, L, IW, top, rows, ux, uy }, all) {
 }
 function quests({ g, w, S, T }) {
   const follow = pinned(g, w), pad = g.touch ? 4 : 7, ids = Object.keys(QUESTS).filter((id) => S.q(id) !== GONE), lost = Object.keys(QUESTS).length - ids.length, on = ids.filter((id) => S.q(id) >= 0), main = on.filter((id) => QUESTS[id].main && !QUESTS[id].saga), side = on.filter((id) => !QUESTS[id].main && !QUESTS[id].saga), done = T.mem, out = [], area = PLACES[T.place].area;
-  const order = [], add = (id, name, c) => { order.push(id); const at = g.hideGoal ? [] : whereOf(S, id); out.push([() => (g.touch || g.task === id ? 0 : 3), () => (!g.touch && g.task === id ? '>> ' : '') + (follow === id ? '(!) ' : '( ) ') + name + (DUSK[id] ? J[DUSK[id].night ? 'night' : 'day'] : ''), follow === id ? TRACK : c, id], [pad, taskOf(S, id), INK, id]); if (at.length) out.push([pad, whereText(at), at[0].here ? GREEN : PATH, id]); };   // зелёным — если есть дело прямо здесь
+  const order = [], add = (id, name, c) => { order.push(id); const at = g.hideGoal ? [] : whereOf(S, id); out.push([() => (g.touch || g.task === id ? 0 : 3), () => (!g.touch && g.task === id ? '>> ' : '') + (follow === id ? '(!) ' : '( ) ') + name + (nightly(S, id) ? J.night : DUSK[id] ? J.day : ''), follow === id ? TRACK : c, id], [pad, taskOf(S, id), INK, id]); if (at.length) out.push([pad, whereText(at), at[0].here ? GREEN : PATH, id]); };   // зелёным — если есть дело прямо здесь
   if (on.length) out.push([0, hint(J.track, g), DIM], [0, '', DIM]);
   const saga = (k) => { const mine = on.filter((id) => QUESTS[id].saga === k); if (!mine.length) return; out.push([0, J.dlc(J.sagas[k]), DLC]); for (const id of mine) add(id, QUESTS[id].name + (QUESTS[id].main ? '' : J.asked), QUESTS[id].main ? GOLD : BLUE); out.push([0, '', DIM]); }, rest = Object.keys(SAGAS).filter((k) => k !== area);
   if (area) saga(area);   // сначала — то, что делают здесь

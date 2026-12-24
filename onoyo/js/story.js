@@ -19,7 +19,7 @@ import { LOST, WHITE } from './misoka.js';
 import { clearSnow, snowBot, startSnow, stepSnow } from './snowball.js';
 import { isFest } from './fest.js';
 import { busy, clearFest, startFest, stepFest } from './festplay.js';
-import { DUSKS, askDusk, followers } from './dusk.js';
+import { DUSKS, askDusk, followers, lapse } from './dusk.js';
 
 const OUT = 0.55, TRIP = 1.15, SIGHT = 8.5, LEASH = 26, WISE = 36;   // WISE — после скольких заданий враги больше не крепнут; переход: когда сменить место и сколько он длится; когда враг замечает и когда отстаёт
 const WAY = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -521,7 +521,7 @@ function kindle(w, S, P, l, sure = false) {
   if (!S.has('oil')) { say(w, T.f.hadOil ? 'noOil1' : 'noOil'); return; }
   const kept = (id !== 'village' && !T.lit.village && S.campOf('oil') === 2 ? 1 : 0) + (id !== 'garden' && !T.lit.garden && T.f.gardenOil ? 1 : 0); if (T.items.oil <= kept) { say(w, 'oilKept'); return; }
   const wait = !sure && askDusk(S, [id], 'lamp', 'light'); if (wait) { say(w, wait); return; }   // ночь здесь кончится насовсем: сначала спросим
-  S.take('oil'); T.lit[id] = 1; w.room = { ...w.room, lit: true }; home(); emit(w, 'lit', { id, x: P.lantern[0], z: P.lantern[1] });
+  S.take('oil'); T.lit[id] = 1; lapse(S, id); w.room = { ...w.room, lit: true }; home(); emit(w, 'lit', { id, x: P.lantern[0], z: P.lantern[1] });
   for (const c in w.live) if (!P.camps[c].once) { for (const e of w.ents) if (e.camp === c && alive(e)) { e.hp = 0; set(e, 'dead'); emit(w, 'smoke', { x: e.x, z: e.z }); } delete w.live[c]; }   // тени не выносят света
   settle(w, S); people(w, S); w.later.push({ id: 'lit_' + id, t: 2.6 }); emit(w, 'save', {});
 }

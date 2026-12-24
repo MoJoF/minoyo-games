@@ -73,14 +73,23 @@ test('ночные просьбы видны только ночью, дневн
 test('большой фонарь спрашивает, точно ли пора, и только если есть что потерять', () => {
   const D = DUSK.n_village, w = at(D), T = w.tale; act(w, D.id); assert.equal(T.q[D.id], 0);
   const lamp = PLACES.village.lantern, use = () => { clear(w); w.quiet = 1; put(w, lamp[0], lamp[1] + 1.8); run(w, 0.1); run(w, 1 / 60, { use: true }); };
-  use(); assert.equal(w.phase, 'story'); assert.match(w.scene, /^dusk:lamp:light:n_village\+$/); const [l] = talkAt(w.scene); assert.ok(l.text.includes(`«${QUESTS[D.id].name}»`), l.text); assert.equal(l.ask.length, 2);
+  use(); assert.equal(w.phase, 'story'); assert.match(w.scene, /^dusk:lamp:light:n_village\+\.crane$/); const [l] = talkAt(w.scene); assert.ok(l.text.includes(`«${QUESTS[D.id].name}»`), l.text); assert.equal(l.ask.length, 2);
   read(w, NO); assert.ok(!T.lit.village, 'передумала'); assert.equal(T.items.oil, 2); assert.equal(T.q[D.id], 0); assert.ok(!Object.keys(T.heard).some((k) => k.startsWith('dusk')));
   use(); run(w, 0.4); step(w, [{ ...idle, pick: 2 }]); const said = w.events.filter((e) => e.type === 'note').map((e) => e.text); assert.ok(said.includes(TEXT.toast.nightGone(QUESTS[D.id].name)), said.join()); assert.ok(T.lit.village); assert.equal(T.items.oil, 1); assert.equal(T.q[D.id], GONE); assert.equal(T.pin === D.id, false);
   settle(w, 4); assert.ok(!w.folk.some((o) => o.who === D.id));
   // всё ночное сделано — вопроса нет
-  const v = at(D, false, { q: { n_village: -1 } }); clear(v); v.quiet = 1; put(v, lamp[0], lamp[1] + 1.8); run(v, 0.1); run(v, 1 / 60, { use: true }); assert.ok(v.tale.lit.village);
+  const v = at(D, false, { q: { n_village: -1, crane: -1 } }); clear(v); v.quiet = 1; put(v, lamp[0], lamp[1] + 1.8); run(v, 0.1); run(v, 1 / 60, { use: true }); assert.ok(v.tale.lit.village);
   // не нашла — говорит, что кто-то ждёт, но не кто
   const u = at(D); act(u, 'lamp', NO); assert.ok(!u.tale.lit.village); const [q] = talkAt(`dusk:lamp:light:n_village`); assert.ok(q.text.includes(TEXT.dusk.more(1, false))); assert.ok(!q.text.includes(QUESTS[D.id].name));
+});
+
+test('«Журавлик» — ночной: днём его не взять, о нём предупреждают, а с мамой дома его можно закончить и при свете', () => {
+  const D = DUSK.n_village, dark = (crane, items = {}, f = {}) => at(D, false, { q: { n_village: -1, ...(crane === undefined ? {} : { crane }) }, items, f });
+  const w = dark(); act(w, 'lamp', NO); assert.ok(!w.tale.lit.village, 'ещё не взят — фонарь спрашивает'); act(w, 'mitsu'); assert.equal(w.tale.q.crane, 0); assert.equal(w.tale.items.crane, 1);
+  const [l] = talkAt('dusk:lamp:light:crane+'); assert.ok(l.text.includes(`«${QUESTS.crane.name}»`)); act(w, 'lamp', [2]); assert.ok(w.tale.lit.village); assert.equal(w.tale.q.crane, GONE); settle(w, 4); assert.ok(w.folk.some((o) => o.who === 'rin'), 'О-Рин пришла на свет сама'); assert.equal(w.tale.items.crane, 1); act(w, 'rin'); assert.ok(w.tale.heard.mitsuLit); assert.equal(w.tale.items.crane, 0, 'журавлика отдали'); act(w, 'rin'); assert.ok(w.tale.heard.rin2); act(w, 'mitsu'); assert.equal(w.tale.q.fox, 0, 'у Мицу есть и другое дело');
+  const v = dark(1, {}, { rinHome: 1 }); act(v, 'lamp'); assert.ok(v.tale.lit.village, 'мама дома — терять нечего'); settle(v, 4); assert.equal(v.tale.q.crane, 1); act(v, 'mitsu'); assert.equal(v.tale.q.crane, -1);
+  const day = at(D, true); assert.equal(day.tale.q.crane, GONE); act(day, 'mitsu'); assert.ok(day.tale.heard.mitsuLit); assert.equal(day.tale.q.crane, GONE); assert.ok(!day.tale.f.craneLate, 'журавлика не было — о нём ни слова'); act(day, 'mitsu'); assert.equal(day.tale.q.fox, 0);
+  const old = at(D, true, { q: { crane: 0 }, items: { crane: 1 } }); assert.equal(old.tale.q.crane, 0, 'в старом сохранении начатое не пропадает');
 });
 
 test('фонарь горит: появляется дневная просьба, и она на карте', () => {

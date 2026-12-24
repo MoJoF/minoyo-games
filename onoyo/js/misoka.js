@@ -2,7 +2,7 @@
 // Здесь места, дела разговоров и всё, что двигает задания; слова — в text.js. Устройство мест — как в places.js.
 // S.f.nm_* — какие имена Яоми узнала; S.f.misoka — чем кончилось: 'let' (ушёл Тоси), 'self' (ушла она), 'open' (мешок развязали). S.f.mask — что сделали с двенадцатой маской: 'off' или 'home'.
 // tracks — следы, которые уже есть на снегу; cover — сколько снега на крышах и ветках; snowfall — густо ли он идёт.
-import { askDusk } from './dusk.js';
+import { GONE, askDusk } from './dusk.js';
 
 /** Семеро, которых забыли: кто за каким словом прячется и кто его говорит. Порядок — в каком уходили. */
 export const LOST = ['shino', 'kyubei', 'shinta', 'ryuhei', 'yasuti', 'toku', 'yohei'];
@@ -169,7 +169,7 @@ const TX = -14, TZ = 7.6, laid = (S) => S.q('table') !== undefined && S.q('table
 /** Гость за столом: сначала своё слово, потом короткая присказка. */
 const guest = (id, x, side, ok, o = {}) => ({ id, look: id, x: TX + x, z: TZ + side * 1.25, f: side < 0 ? 0 : Math.PI, job: 'sit', feast: true, when: sits(id, ok), talk: (S) => (S.f['sat_' + id] ? `fs_${id}2` : `fs_${id}`), ...o });
 export const GUESTS = [
-  guest('saburo', -3.8, -1), guest('rin', -1.9, -1, (S) => S.f.rinHome), guest('mitsu', 0, -1, (S) => done(S, 'crane')), guest('tomoe', 1.9, -1, (S) => S.f.tomoe === 'alive' && done(S, 'gatekeeper')), guest('ito', 3.8, -1, (S) => S.f.ito === 'alive'),
+  guest('saburo', -3.8, -1), guest('rin', -1.9, -1, (S) => S.f.rinHome && S.q('crane') !== GONE), guest('mitsu', 0, -1, (S) => done(S, 'crane')), guest('tomoe', 1.9, -1, (S) => S.f.tomoe === 'alive' && done(S, 'gatekeeper')), guest('ito', 3.8, -1, (S) => S.f.ito === 'alive'),
   guest('tetsu', -3.8, 1, (S) => done(S, 'steel')), guest('den', -1.9, 1, (S) => done(S, 'goat')), guest('sudzu', 0, 1, null, { talk: (S) => (S.f.sat_sudzu ? 'fs_sudzu2' : 'fsSudzu_' + over(S)) }), guest('toshi', 1.9, 1, (S) => over(S) !== 'let', { talk: (S) => (S.f.sat_toshi ? 'fs_toshi2' : 'fsToshi_' + over(S)) }), guest('jiro', 3.8, 1, (S) => done(S, 'duel'), { look: 'ronin' }),
 ];
 /** Гэн и отец сидят по концам стола. Гэн, сказав своё, отвечает как обычно: usual — его обычные разговоры. */

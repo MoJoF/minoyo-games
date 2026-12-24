@@ -12,8 +12,11 @@ import { FEST, VISIT } from './fest.js';
 import { ENDS, FEAST, GUESTS, MISOKA, SNOWED, WHITE } from './misoka.js';
 import { settleHomes, homesOf } from './homes.js';
 import { ASKS, settleSpots } from './spots.js';
-import { settleDusk } from './dusk.js';
+import { GONE, settleDusk } from './dusk.js';
 import { TEXT } from './text.js';
+
+/** О-Рин пришла на свет фонаря сама, а Яоми ещё не слышала как. */
+const cameBack = (S) => S.q('crane') === GONE && !S.heard('mitsuLit');
 
 /** Обычные разговоры Гэна: по тому, что Яоми уже узнала. За общим столом он продолжает их же. */
 const genTalk = (S) => (S.q('ash') === undefined || S.q('ash') === 0 ? 'gen0' : S.q('ash') === 1 ? 'gen1' : S.q('ash') === 2 ? 'gen2' : S.q('diary') === 1 ? 'genDiary' : S.q('gate') === 1 ? 'genGate' : S.has('saya') && !S.heard('genSaya') ? 'genSaya' : S.lit('estate') && !S.heard('genLit') ? 'genLit' : S.heard('genIdle') ? 'genSpar' : 'genIdle');   // нового сказать нечего — зовёт размяться
@@ -58,8 +61,8 @@ export const PLACES = {
       { id: 'saburo', look: 'saburo', x: -6.4, z: -5.6, f: 0.6, talk: (S) => (S.q('lamp') === 4 ? 'saburo2' : S.q('lamp') === -1 ? (S.has('saya') ? 'saburo4' : 'saburo3') : S.q('lamp') > 0 ? 'saburo1' : 'saburo0') },
       { id: 'tsune', look: 'tsune', x: -16.6, z: 12.6, f: 2.6, talk: (S) => (S.has('catbell') ? 'tsuneBell' : S.lit('village') ? (S.heard('tsune2') ? 'tsune3' : 'tsune2') : S.q('lamp') > 1 ? 'tsune1' : 'tsune0') },
       { id: 'tetsu', look: 'tetsu', x: 15.2, z: 14.1, f: 1.75, job: 'smith', talk: (S) => S.by('steel', 'tetsu0', ['tetsu1', 'tetsu2', 'tetsu2w'], 'tetsu3') },
-      { id: 'mitsu', look: 'mitsu', x: 9.6, z: -8.6, f: 0.2, talk: (S) => (S.q('crane') === undefined ? 'mitsu0' : S.q('crane') === 0 ? 'mitsu1' : S.q('crane') === 1 ? 'mitsu2' : S.by('fox', 'mitsuFox', ['mitsuFox1', 'mitsuFox2'], 'mitsu3')) },
-      { id: 'rin', look: 'rin', x: 11.4, z: -8.8, f: -0.3, when: (S) => S.f.rinHome, talk: (S) => (S.q('crane') === 1 ? 'mitsu2' : 'rin2') },
+      { id: 'mitsu', look: 'mitsu', x: 9.6, z: -8.6, f: 0.2, talk: (S) => (S.q('crane') === undefined ? 'mitsu0' : S.q('crane') === 0 ? 'mitsu1' : S.q('crane') === 1 ? 'mitsu2' : cameBack(S) ? 'mitsuLit' : S.by('fox', 'mitsuFox', ['mitsuFox1', 'mitsuFox2'], 'mitsu3')) },
+      { id: 'rin', look: 'rin', x: 11.4, z: -8.8, f: -0.3, when: (S) => S.f.rinHome, talk: (S) => (S.q('crane') === 1 ? 'mitsu2' : cameBack(S) ? 'mitsuLit' : 'rin2') },
       { id: 'haru', look: 'haru', x: -9, z: 10.2, f: 2, talk: (S) => (S.q('fox') === -1 ? 'oharu1' : 'oharu') },
       { id: 'natsu', look: 'natsu', x: -5, z: 8.4, f: -1.2, talk: (S) => (S.q('fox') === -1 ? 'onatsu1' : 'onatsu') },
       { id: 'aki', look: 'aki', x: -8.2, z: 7, f: 0.6, when: (S) => S.q('fox') !== -1, talk: () => 'oaki' },

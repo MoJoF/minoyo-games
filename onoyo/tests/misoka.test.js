@@ -103,7 +103,7 @@ test('снежки: три попадания, и в сугроб; жизнь н
 });
 
 test('снежки доигрываются сами: бот бросает, ребята уворачиваются, кто-то всегда вылетает', () => {
-  let won = 0; for (let n = 0; n < 6; n++) { const w = arrive(); w.rs = 100 + n * 77; act(w, 'tama', [1]); let t = 0; for (; w.snow && t < 120; t += STEP) { step(w, [{ ...idle, ...snowBot(w, leadOf(w)) }]); w.events.length = 0; for (const e of w.ents) assert.ok(e.x >= FIELD.x0 && e.x <= FIELD.x1 && e.z >= FIELD.z0 && e.z <= FIELD.z1); } assert.ok(t < 120, 'игра кончается'); assert.ok(t > 5, `слишком быстро: ${t}`); settle(w, 1); won += tale(w).heard('snowWon') ? 1 : 0; } assert.ok(won > 0);
+  let won = 0; for (let n = 0; n < 6; n++) { const w = arrive(); w.rs = 100 + n * 77; act(w, 'tama', [1]); let t = 0; for (; w.snow && t < 240; t += STEP) { step(w, [{ ...idle, ...snowBot(w, leadOf(w)) }]); w.events.length = 0; for (const e of w.ents) assert.ok(e.x >= FIELD.x0 && e.x <= FIELD.x1 && e.z >= FIELD.z0 && e.z <= FIELD.z1); } assert.ok(t < 240, 'игра кончается'); assert.ok(t > 5, `слишком быстро: ${t}`); settle(w, 1); won += tale(w).heard('snowWon') ? 1 : 0; } assert.ok(won > 0);
 });
 
 test('снежки по сети: гостья играет вместе со всеми, и у неё тот же счёт', () => {

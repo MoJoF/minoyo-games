@@ -96,6 +96,14 @@ const count = (T, D) => { const s = T.q[D.id], st = D.do[s]; return st ? pts(st)
 const ready = (S, D, s) => { const st = D.do[s]; return !!st && (st[0] === 'fight' ? S.campOf(D.id) === 2 : st[0] !== 'lead' && count(S.T, D) >= pts(st).length); };
 /** Эта просьба сейчас возможна: ночная — пока темно, дневная — когда светло. */
 const now = (S, D) => turned(S, D.place) !== D.night && (!D.open || D.open(S)) && S.q(D.id) !== GONE;
+/** Обычные задания, которые можно взять и начать только в темноте: стоят в places.js, а с ночью уходят, как ночные просьбы. safe — с этого шага свет им уже не помеха, gone — что стало без Яоми: О-Рин увидела свет и пришла домой сама. */
+const DARK = { crane: { id: 'crane', place: 'village', night: true, safe: 1, gone: (S) => { S.f.rinHome = 1; } } };
+/** Эту ночь ещё можно потерять: дело не сделано, а место в темноте. */
+const waits = (S, D) => { const q = S.q(D.id); return D.night && !turned(S, D.place) && (!D.open || D.open(S)) && q !== -1 && q !== GONE && !(q >= D.safe); };
+/** Задание пропадёт, когда здесь станет светло: для подписи «пока темно». */
+export const nightly = (S, id) => !!(DUSK[id]?.night || (DARK[id] && waits(S, DARK[id])));
+/** Фонарь только что загорелся: начатое в темноте уходит. В старых сохранениях, где свет уже горел, начатое можно закончить. */
+export function lapse(S, place) { for (const D of Object.values(DARK)) if (D.place === place && S.q(D.id) >= 0 && S.q(D.id) < D.safe) { S.f[D.id + 'Late'] = 1; S.drop(D.id, GONE); } }
 /** Ещё не взята, и о ней уже можно узнать. */
 export const offered = (S, D) => now(S, D) && S.q(D.id) === undefined;
 
@@ -163,6 +171,7 @@ for (const D of ALL) {
 export const DUSKS = {
   need: {}, count: Object.fromEntries(ALL.map((D) => [D.id, (T) => count(T, D)])), deeds,
   auto(S) {
+    for (const D of Object.values(DARK)) { if (S.q(D.id) === undefined && turned(S, D.place)) S.drop(D.id, GONE); if (S.q(D.id) === GONE) D.gone(S); }
     for (const D of ALL) {
       const s = S.q(D.id); if (s === -1 || s === GONE) continue;
       if (D.night && turned(S, D.place)) { S.drop(D.id, GONE); continue; }
@@ -199,7 +208,7 @@ export function stepDusk(w, S, us, emit) {
 // ---------------------------------------------------------------- «Точно пора?»
 /** Ночь вот-вот кончится, а здесь ещё ждут. Возвращает имя разговора или null, если терять нечего. how — чем кончится ночь: lamp, salute, year; next — какой разговор идёт дальше. В имени сказано всё, поэтому гостья сети видит то же самое. */
 export function askDusk(S, places, how, next) {
-  const left = ALL.filter((D) => D.night && places.includes(D.place) && !turned(S, D.place) && (!D.open || D.open(S)) && S.q(D.id) !== -1 && S.q(D.id) !== GONE); return left.length ? `dusk:${how}:${next}:${left.map((D) => D.id + (S.q(D.id) >= 0 ? '+' : '')).join('.')}` : null;
+  const left = [...ALL, ...Object.values(DARK)].filter((D) => places.includes(D.place) && waits(S, D)); return left.length ? `dusk:${how}:${next}:${left.map((D) => D.id + (S.q(D.id) >= 0 ? '+' : '')).join('.')}` : null;
 }
 export const isDusk = (id) => /^dusk:/.test(id || '');
 export function duskTalk(id) {
