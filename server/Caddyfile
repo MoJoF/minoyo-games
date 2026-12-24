@@ -21,6 +21,11 @@
 		reverse_proxy onoyo:8085
 	}
 
+	# Раздел «Предложения» главной страницы: /ideas/list → ideas:8086/list
+	handle_path /ideas/* {
+		reverse_proxy ideas:8086
+	}
+
 	# Всё остальное — Supermarket Paradise
 	handle {
 		reverse_proxy game:8081

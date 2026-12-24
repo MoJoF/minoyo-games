@@ -53,6 +53,27 @@
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   noscript { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; color: #f4f0ff; font: 16px/1.5 monospace; text-align: center; }
   noscript a { color: #ffd166; }
+  /* Раздел «Предложения» */
+  #ideas { box-sizing: border-box; width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 0; border: 2px solid #62e5ed; background: #0d0920; color: #f4f0ff; box-shadow: 0 0 12px rgba(98,229,237,.45), 5px 5px 0 #000; font: 15px/1.45 monospace; }
+  #ideas[open] { display: flex; flex-direction: column; }
+  #ideas::backdrop { background: rgba(5,3,16,.75); }
+  #ideas header { display: flex; align-items: center; justify-content: space-between; padding-left: 14px; background: #ffd166; color: #140a26; }
+  #ideas h2 { margin: 0; font-size: 17px; }
+  #ideas button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 0; background: #ffd166; color: #140a26; font: bold 15px monospace; cursor: pointer; }
+  #ideas button:disabled { opacity: .5; cursor: default; }
+  #ideas :focus-visible { outline: 2px solid #62e5ed; outline-offset: 2px; }
+  #ideas .body { padding: 14px; overflow-y: auto; overscroll-behavior: contain; }
+  #ideas label { display: block; margin-bottom: 6px; }
+  #ideas textarea { box-sizing: border-box; display: block; width: 100%; height: 84px; padding: 8px; resize: none; border: 2px solid #3b2b72; border-radius: 0; background: #141030; color: #f4f0ff; font: 16px/1.4 monospace; user-select: text; -webkit-user-select: text; }
+  #ideas .send { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  #ideas-note { flex: 1 1 200px; color: #b8b2dc; }
+  #ideas-note.good { color: #6fe3a1; }
+  #ideas-note.bad { color: #ff8fa8; }
+  #ideas h3 { margin: 18px 0 6px; color: #62e5ed; font-size: 15px; }
+  #ideas ul { margin: 0; padding: 0; list-style: none; }
+  #ideas li { padding: 8px 0; border-top: 1px solid #3b2b72; overflow-wrap: anywhere; }
+  #ideas li b { margin-right: 8px; padding: 1px 6px; color: #140a26; }
+  #ideas .planned { background: #5ec8ff; } #ideas .doing { background: #ffd166; } #ideas .done { background: #6fe3a1; }
 </style>
 </head>
 <body>
@@ -62,6 +83,18 @@
 <button id="eject" type="button" title="Извлечь картридж (в меню)" aria-label="Извлечь картридж и вернуться в меню">
   <svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#f4f0ff" d="M4 1h2v1h1v1h1v1h1v2H1V4h1V3h1V2h1zM1 7h8v2H1z"/></svg>
 </button>
+<dialog id="ideas" aria-labelledby="ideas-title">
+  <header><h2 id="ideas-title">Предложения</h2><button type="button" id="ideas-close" aria-label="Закрыть">✕</button></header>
+  <div class="body">
+    <form id="ideas-form">
+      <label for="ideas-text">Какую игру вы хотите видеть на сайте?</label>
+      <textarea id="ideas-text" maxlength="300" required></textarea>
+      <div class="send"><span id="ideas-note" role="status"></span><button type="submit">Отправить</button></div>
+    </form>
+    <h3>Уже предложили</h3>
+    <ul id="ideas-list"></ul>
+  </div>
+</dialog>
 <div id="padexit" aria-hidden="true"><span></span><i></i></div>
 <nav class="sr" id="srnav" aria-label="Игры"></nav>
 <noscript>
@@ -90,6 +123,11 @@ const OWNER = {
   ],
   about: 'Привет! Я Minoyo — делаю маленькие браузерные игры. Без установки и регистрации: вставь картридж — и играй.',
 };
+
+// Кнопки в карточке хозяина. note — приписка под ссылкой на пожертвования
+const DONATE = { url: 'https://www.donationalerts.com/r/minoyo', note: ['Все средства пойдут на', 'сервера и разработку', 'новых проектов'] };
+// Сервер раздела «Предложения» (server/ideas); админ-панель к нему — /admin/
+const IDEAS_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8086' : 'https://market.aurora-friend.store/ideas';
 
 const GAMES = [
   {
@@ -329,6 +367,7 @@ function makeLayout(portrait) {
     mute: { x: 610, y: 10, w: 22, h: 16 },
     install: { x: 526, y: 10, w: 78, h: 16 },
     owner: { x: 8, y: 56, w: 156, h: 268 },
+    links: { x: 17, y: 226, w: 138, h: 18, gap: 24 },
     info: { x: 476, y: 56, w: 156, h: 268 },
     cx: 320, hy: 96,
     carts: GAMES.map((g, i) => ({ x: 167 + i * 62, y: 220 })),
@@ -341,6 +380,7 @@ function makeLayout(portrait) {
     mute: { x: 330, y: 8, w: 22, h: 16 },
     install: { x: 8, y: 8, w: 78, h: 16 },
     owner: { x: 16, y: 482, w: 328, h: 136 },
+    links: { x: 197, y: 492, w: 138, h: 20, gap: 25 },
     info: { x: 16, y: 344, w: 328, h: 124 },
     cx: 180, hy: 104,
     carts: GAMES.map((g, i) => ({ x: 17 + i * 67, y: 228 })),
@@ -776,8 +816,33 @@ function drawOwner() {
   cy += 3; R(x, cy, r.w - 18, 1, '#3b2b72'); cy += 6;
   const maxc = Math.floor((r.w - 18) / 6);
   for (const line of wrap(OWNER.about, maxc)) { text(line, x, cy, '#d8d4f0'); cy += 9; }
+  drawLinks();
   const foot = '© ' + new Date().getFullYear() + ' Minoyo Project';
   if (cy + 6 < r.y + r.h - 14) text(foot.replace('©', '(C)'), x, r.y + r.h - 14, '#6d6890');
+}
+
+// «Предложить игру» и «Поддержать»: мышь и касание, стрелки вверх и вниз с Enter, крестовина с A
+const LINKS = [
+  { label: 'Предложить игру', color: '#62e5ed', run: () => Ideas.show() },
+  { label: 'Поддержать', color: '#ff5dbe', run: donate },
+];
+let link = -1;   // выбранная стрелками кнопка; -1 — выбран картридж
+const linkRect = i => ({ x: L.links.x, y: L.links.y + i * L.links.gap, w: L.links.w, h: L.links.h });
+function drawLinks() {
+  LINKS.forEach((l, i) => {
+    const r = linkRect(i), on = hover === 'link' + i || link === i;
+    R(r.x + 2, r.y + 2, r.w, r.h, '#000000');
+    R(r.x, r.y, r.w, r.h, l.color);
+    if (!on) R(r.x + 1, r.y + 1, r.w - 2, r.h - 2, '#141030');
+    text(l.label, r.x + (r.w >> 1), r.y + ((r.h - 7) >> 1), on ? '#140a26' : '#f4f0ff', 1, 'center');
+  });
+  const y = linkRect(LINKS.length - 1).y + L.links.h + 6;
+  DONATE.note.forEach((s, i) => text(s, L.links.x, y + i * 9, '#9a94c8'));
+}
+function donate() {
+  const w = window.open(DONATE.url, '_blank');
+  if (w) w.opener = null;
+  else Install.toast = { lines: ['Браузер не открыл вкладку. Адрес:', DONATE.url.replace('https://www.', '')], until: T + 10 };   // с геймпада так бывает
 }
 
 const hits = {};
@@ -1612,6 +1677,7 @@ function cartAt(p) {
   }
   return -1;
 }
+const linkAt = p => LINKS.findIndex((l, i) => inRect(p, linkRect(i)));
 function overConsole(p) { return p.x > L.cx - HW / 2 - 10 && p.x < L.cx + HW / 2 + 10 && p.y > L.hy - 80 && p.y < L.hy + HH; }
 
 function hoverAt(p) {
@@ -1621,6 +1687,7 @@ function hoverAt(p) {
   if (mode === 'title') return inRect(p, hits.power) ? 'power' : null;
   if (mode === 'menu' && inRect(p, hits.btn)) return 'btn';
   if (mode === 'menu' && cartAt(p) >= 0) return 'cart';
+  if (mode === 'menu') { const i = linkAt(p); if (i >= 0) return 'link' + i; }
   return null;
 }
 
@@ -1682,13 +1749,26 @@ function endDrag(e, cancel) {
   cv.style.cursor = 'default';
 }
 cv.addEventListener('pointerup', e => endDrag(e, false));
+// Именно click: по нему браузер разрешает открыть новую вкладку. Нажать и отпустить нужно на одной кнопке
+let pressed = -1;
+cv.addEventListener('pointerdown', e => { link = -1; pressed = mode === 'menu' && !drag ? linkAt(toDesign(e)) : -1; });
+cv.addEventListener('click', e => {
+  const i = linkAt(toDesign(e));
+  if (mode !== 'menu' || i < 0 || i !== pressed) return;
+  sfx('blip'); LINKS[i].run();
+});
 cv.addEventListener('pointercancel', e => endDrag(e, true));
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // соседний картридж на витрине, по кругу
-function pick(step) { sel = (sel + step + GAMES.length) % GAMES.length; sfx('blip'); }
+function pick(step) { link = -1; sel = (sel + step + GAMES.length) % GAMES.length; sfx('blip'); }
+
+// вверх и вниз: картриджи → «Предложить игру» → «Поддержать» и по кругу
+function pickLink(step) { link = (link + 1 + step + LINKS.length + 1) % (LINKS.length + 1) - 1; sfx('blip'); }
+function enter() { if (link >= 0) { sfx('blip'); LINKS[link].run(); } else launch(sel); }
 
 addEventListener('keydown', e => {
+  if (Ideas.open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   Pad.on = false;
   Audio8.unlock();
@@ -1697,11 +1777,75 @@ addEventListener('keydown', e => {
   if (mode !== 'menu') return;
   if (e.code === 'ArrowLeft' || e.code === 'KeyA') { pick(-1); e.preventDefault(); }
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') { pick(1); e.preventDefault(); }
-  else if (e.code === 'Enter' || e.code === 'Space') { launch(sel); e.preventDefault(); }
-  else if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (i < GAMES.length) { sel = i; sfx('blip'); } }
+  else if (e.code === 'ArrowUp' || e.code === 'KeyW') { pickLink(-1); e.preventDefault(); }
+  else if (e.code === 'ArrowDown' || e.code === 'KeyS') { pickLink(1); e.preventDefault(); }
+  else if (e.code === 'Enter' || e.code === 'Space') { enter(); e.preventDefault(); }
+  else if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (i < GAMES.length) { link = -1; sel = i; sfx('blip'); } }
 });
 
 addEventListener('resize', resize);
+
+/* ================================================================
+   ПРЕДЛОЖЕНИЯ: какую игру сделать следующей. Новое предложение видит только хозяин сайта в админ-панели (/admin/),
+   остальным оно показывается, когда он разрешит.
+   ================================================================ */
+const Ideas = (() => {
+  const $ = id => document.getElementById(id);
+  const box = $('ideas'), form = $('ideas-form'), field = $('ideas-text'), note = $('ideas-note'), list = $('ideas-list'), send = form.querySelector('button');
+  const STATUS = { planned: 'В планах', doing: 'Делаю', done: 'Готово' };
+  const say = (s, kind = '') => { note.textContent = s; note.className = kind; };
+  const ask = async (path, options) => {
+    const res = await fetch(IDEAS_URL + path, { signal: AbortSignal.timeout(10000), ...options });
+    const data = await res.json();
+    if (!res.ok) throw Object.assign(new Error(data.error), { human: true });
+    return data;
+  };
+  const line = s => { const li = document.createElement('li'); li.textContent = s; list.replaceChildren(li); };
+
+  async function load() {
+    if (!list.children.length) line('Загружаю…');
+    try {
+      const ideas = await ask('/list');
+      if (!ideas.length) { line('Пока пусто. Ваше может стать первым!'); return; }
+      list.replaceChildren(...ideas.map(idea => {
+        const li = document.createElement('li');
+        if (STATUS[idea.status]) {
+          const b = document.createElement('b');
+          b.className = idea.status; b.textContent = STATUS[idea.status];
+          li.append(b);
+        }
+        li.append(idea.text);
+        return li;
+      }));
+    } catch (e) { line('Список сейчас недоступен'); }
+  }
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (send.disabled) return;
+    send.disabled = true; say('Отправляю…');
+    try {
+      await ask('/add', { method: 'POST', body: JSON.stringify({ text: field.value }) });
+      field.value = '';
+      say('Спасибо! Появится в списке после проверки', 'good');
+    } catch (err) { say(err.human ? err.message : 'Не отправилось. Проверьте интернет и попробуйте ещё раз', 'bad'); }
+    send.disabled = false;
+  });
+  $('ideas-close').addEventListener('click', () => box.close());
+  box.addEventListener('click', e => { if (e.target === box) box.close(); });   // мимо окна
+  box.addEventListener('close', () => cv.focus());
+
+  return {
+    get open() { return box.open; },
+    show() { if (box.open) return; say(''); box.showModal(); if (coarse) $('ideas-close').focus(); else field.focus(); load(); },
+    /* геймпад: B — закрыть, A — нажать выбранное, вверх и вниз — список */
+    pad(key) {
+      if (key === 'B') box.close();
+      else if (key === 'A') { if (document.activeElement === field) form.requestSubmit(); else if (box.contains(document.activeElement)) document.activeElement.click(); }
+      else if (key === 'UP' || key === 'DOWN') box.querySelector('.body').scrollBy({ top: key === 'UP' ? -90 : 90 });
+    },
+  };
+})();
 
 /* ================================================================
    ГЕЙМПАД: приставкой можно управлять без мышки и клавиатуры.
@@ -1719,6 +1863,7 @@ const Pad = (() => {
   const api = { on: false, hints, line };         // on — последним трогали геймпад: подсказки про него, а не про клавиатуру
   const exit = document.getElementById('padexit'), update = document.getElementById('update');
   const before = new Map();                       // номер геймпада → какие кнопки были нажаты в прошлый раз
+  const tilt = new Map();                         // номер геймпада → куда отклонён стик по вертикали
   let kind = 'xbox', dir = 0, wait = 0, held = 0, last = 0, wasGame = false, tip = 0;
 
   const kindOf = pad => /045e|xbox|xinput/i.test(pad.id) ? 'xbox' : /054c|playstation|dualsense|dualshock|wireless controller|ps[345]/i.test(pad.id) ? 'ps' : 'xbox';
@@ -1751,17 +1896,21 @@ const Pad = (() => {
 
   function press(key) {
     Audio8.unlock();
+    if (Ideas.open) { Ideas.pad(key); return; }
     if (mode === 'title') { if (key === 'A' || key === 'START') powerOn(); return; }
     if (key === 'X') { Audio8.toggle(); return; }
     if (mode === 'busy') { if (key === 'B' && anim && !anim.out) ejectGame(); return; }
     if (mode !== 'menu') return;
-    if (key === 'A' || key === 'START') launch(sel);
+    if (key === 'A') enter();
+    else if (key === 'START') launch(sel);
+    else if (key === 'UP') pickLink(-1);
+    else if (key === 'DOWN') pickLink(1);
     else if (key === 'Y' && canUpdate()) update.click();
     else if (key === 'Y' && Install.visible) Install.run();
     else if (key === 'BACK') document.getElementById('version').click();
   }
 
-  const KEYS = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [9, 'START'], [8, 'BACK']];
+  const KEYS = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [9, 'START'], [8, 'BACK'], [12, 'UP'], [13, 'DOWN']];
   function poll(now) {
     const dt = Math.min(0.2, (now - last) / 1000); last = now;
     const game = mode === 'game';
@@ -1776,6 +1925,9 @@ const Pad = (() => {
       if (down[8]) back = true;
       if (game) continue;            // нажатия — самой игре, здесь только «держать Back»
       step = step || (down[14] || down[4] || down[6] || x < -0.5 ? -1 : down[15] || down[5] || down[7] || x > 0.5 ? 1 : 0);
+      const y = pad.axes[1] || 0, v = y < -0.5 ? -1 : y > 0.5 ? 1 : 0;
+      if (v && v !== tilt.get(pad.index)) press(v < 0 ? 'UP' : 'DOWN');
+      tilt.set(pad.index, v);
       for (const [i, key] of KEYS) if (down[i] && !old[i]) press(key);
     }
     if (game) {
@@ -1785,6 +1937,7 @@ const Pad = (() => {
       if (held >= HOLD) { exit.classList.remove('on'); held = 0; ejectGame(); }
       return;
     }
+    if (Ideas.open) step = 0;
     if (step !== dir) { dir = step; wait = FIRST; if (step && mode === 'menu') pick(step); }
     else if (step && (wait -= dt) <= 0) { wait = NEXT; if (mode === 'menu') pick(step); }
   }
@@ -2120,6 +2273,13 @@ const sfx = (n, a) => Audio8.sfx(n, a);
     });
     nav.appendChild(btn);
   });
+  LINKS.forEach(l => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = l.label;
+    btn.addEventListener('click', () => { if (mode !== 'game') l.run(); });
+    nav.appendChild(btn);
+  });
 }
 
 /* ================================================================
@@ -2165,7 +2325,7 @@ const Install = (() => {
    грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
 /* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
-const NEWS = { id: '24.12-2', date: '24.12', lines: ['Onoyo: ночные и дневные задания', 'Дополнения открываются постепенно'] };
+const NEWS = { id: '24.12-3', date: '24.12', lines: ['Можно предложить свою игру', 'Supermarket: меню листаются колесом'] };
 const Update = (() => {
   const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
   const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;
@@ -2227,7 +2387,7 @@ const Update = (() => {
   /* само — только из меню и не чаще раза в минуту, чтобы сбой не превратился в бесконечную перезагрузку */
   function apply(now = false) {
     clearTimeout(wait); wait = 0;
-    if (now !== true && ((mode !== 'menu' && mode !== 'title') || drag)) { wait = setTimeout(apply, 1000); return; }
+    if (now !== true && ((mode !== 'menu' && mode !== 'title') || drag || Ideas.open)) { wait = setTimeout(apply, 1000); return; }
     let was = null; try { was = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { /* ignore */ }
     if (now !== true && was && Date.now() - was.at < 60e3) return;
     try { sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), sel: mode === 'menu' ? sel : -1, fresh: true })); } catch (e) { if (now !== true) return; }

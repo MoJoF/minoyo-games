@@ -7,6 +7,7 @@
 #   wss://market.aurora-friend.store/arkanoid/ws  → Арканоид (arkanoid:8082)
 #   wss://market.aurora-friend.store/capture/ws   → The Capture (capture:8083)
 #   wss://market.aurora-friend.store/onoyo/ws     → Onoyo (onoyo:8085)
+#   https://market.aurora-friend.store/ideas/     → раздел «Предложения» сайта (ideas:8086)
 #
 # Имя проекта прежнее — supermarket-paradise: тома с сертификатами Caddy и снимками
 # магазинов (supermarket-paradise_caddy-data, supermarket-paradise_game-data) остаются.
@@ -115,6 +116,26 @@ services:
     pids_limit: 64
     logging: *logging
 
+  ideas:
+    build: ./ideas
+    image: ideas-server
+    restart: unless-stopped
+    environment:
+      PORT: '8086'
+      RUST_LOG: info
+      ALLOWED_ORIGINS: ${IDEAS_ORIGINS:-https://minoyo-games.pages.dev,*.minoyo-games.pages.dev}
+      # Без пароля админ-панель закрыта. Его создаёт update.sh.
+      ADMIN_PASSWORD: ${IDEAS_ADMIN_PASSWORD:-}
+    volumes:
+      - ideas-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 64
+    logging: *logging
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -124,6 +145,7 @@ services:
       - capture
       - monopoly
       - onoyo
+      - ideas
     ports:
       - '80:80'
       - '443:443'
@@ -137,5 +159,6 @@ services:
 
 volumes:
   game-data:
+  ideas-data:
   caddy-data:
   caddy-config:

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0820">
+<title>Админ-панель — Minoyo Project</title>
+<link rel="icon" href="/icons/icon.svg">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #0b0820; color: #f4f0ff; font: 15px/1.45 monospace; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px max(12px, env(safe-area-inset-right)) 48px max(12px, env(safe-area-inset-left)); }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+  h1 { margin: 0; color: #ffd166; font-size: 21px; }
+  a { color: #62e5ed; }
+  button, input, select, textarea { min-height: 44px; border: 2px solid #3b2b72; border-radius: 0; background: #141030; color: #f4f0ff; font: 16px/1.4 monospace; }
+  button { padding: 0 14px; cursor: pointer; }
+  button:hover { border-color: #62e5ed; }
+  button.main { border-color: #6fe3a1; background: #6fe3a1; color: #140a26; font-weight: bold; }
+  button.danger { color: #ff8fa8; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid #62e5ed; outline-offset: 2px; }
+  #login { max-width: 360px; margin: 12vh auto 0; display: grid; gap: 10px; }
+  input { width: 100%; padding: 0 10px; }
+  #message { min-height: 22px; margin: 0 0 8px; color: #ff8fa8; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  nav button[aria-pressed="true"] { border-color: #ffd166; background: #ffd166; color: #140a26; font-weight: bold; }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  li { padding: 12px; border: 2px solid #3b2b72; background: #0d0920; }
+  li.new { border-color: #ffd166; }
+  li p { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; }
+  li small { color: #a49dcf; }
+  li textarea { display: block; width: 100%; height: 90px; padding: 8px; resize: vertical; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <form id="login" hidden>
+    <h1>Админ-панель</h1>
+    <input type="text" name="username" value="admin" autocomplete="username" hidden>
+    <label for="password">Пароль</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button class="main">Войти</button>
+    <p id="login-message" role="alert"></p>
+    <a href="/">На сайт</a>
+  </form>
+  <section id="panel" hidden>
+    <header>
+      <h1>Предложения</h1>
+      <span><button type="button" id="refresh">Обновить</button> <button type="button" id="logout">Выйти</button></span>
+    </header>
+    <nav id="tabs" aria-label="Какие показать"></nav>
+    <p id="message" role="status"></p>
+    <ul id="list"></ul>
+  </section>
+</main>
+<script>
+'use strict';
+// Управление разделом «Предложения» главной страницы. Сервер — server/ideas.
+const URL_ = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8086' : 'https://market.aurora-friend.store/ideas';
+const KEY = 'minoyo-admin';
+const STATUS = { new: 'Новое', shown: 'Показано', planned: 'В планах', doing: 'Делаю', done: 'Готово', hidden: 'Скрыто' };
+const TABS = [
+  ['Новые', i => i.status === 'new'],
+  ['На сайте', i => i.status !== 'new' && i.status !== 'hidden'],
+  ['Скрытые', i => i.status === 'hidden'],
+];
+const $ = id => document.getElementById(id);
+let token = null, ideas = [], tab = 0, editing = null;
+try { token = localStorage.getItem(KEY); } catch { /* вход запомнится до закрытия страницы */ }
+
+function setToken(value) {
+  token = value;
+  try { if (value) localStorage.setItem(KEY, value); else localStorage.removeItem(KEY); } catch { /* см. выше */ }
+}
+
+/** Запрос к серверу. Вход устарел — показываем форму входа. */
+async function ask(path, body) {
+  let res, data;
+  try {
+    res = await fetch(URL_ + path, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+    data = await res.json();
+  } catch { throw new Error('Нет связи с сервером'); }
+  if (res.ok) return data;
+  if (res.status === 401 && path !== '/admin/login') { setToken(null); show(); $('login-message').textContent = data.error; }
+  throw new Error(data.error);
+}
+
+function show() {
+  $('login').hidden = Boolean(token);
+  $('panel').hidden = !token;
+  if (!token) $('password').focus();
+}
+
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+const button = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick, className });
+
+async function load() {
+  $('message').textContent = '';
+  try { ideas = await ask('/admin/list', { token }); render(); } catch (e) { $('message').textContent = e.message; }
+}
+
+/** Меняет предложение и перечитывает список. */
+async function act(path, body) {
+  for (const b of $('list').querySelectorAll('button, select')) b.disabled = true;
+  try {
+    await ask(path, { token, ...body });
+    editing = null;
+    await load();
+  } catch (e) { render(); $('message').textContent = e.message; }
+}
+const set = (idea, change) => act('/admin/set', { id: idea.id, ...change });
+
+function card(idea) {
+  const li = el('li', { className: idea.status });
+  if (editing === idea.id) {
+    const area = el('textarea', { value: idea.text, maxLength: 300, ariaLabel: 'Текст предложения' });
+    li.append(area, el('div', { className: 'actions' },
+      button('Сохранить', () => set(idea, { text: area.value }), 'main'),
+      button('Отмена', () => { editing = null; render(); })));
+    return li;
+  }
+  const when = new Date(idea.at).toLocaleString('ru', { dateStyle: 'medium', timeStyle: 'short' });
+  const actions = el('div', { className: 'actions' });
+  if (idea.status === 'new' || idea.status === 'hidden') actions.append(button('Показать на сайте', () => set(idea, { status: 'shown' }), 'main'));
+  else {
+    const select = el('select', { ariaLabel: 'Статус', onchange: () => set(idea, { status: select.value }) },
+      ...['shown', 'planned', 'doing', 'done'].map(s => el('option', { value: s, textContent: s === 'shown' ? 'Без статуса' : STATUS[s] })));
+    select.value = idea.status;
+    actions.append(select);
+  }
+  if (idea.status !== 'hidden') actions.append(button('Скрыть', () => set(idea, { status: 'hidden' })));
+  actions.append(
+    button('Изменить', () => { editing = idea.id; render(); $('list').querySelector('textarea').focus(); }),
+    button('Удалить', () => { if (confirm(`Удалить навсегда?\n\n${idea.text}`)) act('/admin/delete', { id: idea.id }); }, 'danger'));
+  li.append(el('p', { textContent: idea.text }), el('small', { textContent: `${STATUS[idea.status]} · ${when}` }), actions);
+  return li;
+}
+
+function render() {
+  $('tabs').replaceChildren(...TABS.map(([name, test], i) => {
+    const b = button(`${name} (${ideas.filter(test).length})`, () => { tab = i; editing = null; render(); $('tabs').children[i].focus(); });
+    b.ariaPressed = String(i === tab);
+    return b;
+  }));
+  const shown = ideas.filter(TABS[tab][1]);
+  $('list').replaceChildren(...(shown.length ? shown.map(card) : [el('li', { textContent: 'Здесь пусто' })]));
+}
+
+$('login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const send = e.target.querySelector('button');
+  send.disabled = true; $('login-message').textContent = '';
+  try {
+    setToken((await ask('/admin/login', { password: $('password').value })).token);
+    $('password').value = '';
+    show(); await load();
+  } catch (err) { $('login-message').textContent = err.message; }
+  send.disabled = false;
+});
+$('refresh').addEventListener('click', load);
+$('logout').addEventListener('click', () => { setToken(null); ideas = []; $('list').replaceChildren(); show(); });
+show();
+if (token) load();
+</script>
+</body>
+</html>

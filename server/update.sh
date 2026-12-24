@@ -15,6 +15,19 @@ else
   git pull --quiet --ff-only origin main
 fi
 echo "Версия: $(git log --oneline -1)"
+
+# Пароль админ-панели раздела «Предложения»: нет в .env — придумываем и показываем один раз.
+if ! grep -q '^IDEAS_ADMIN_PASSWORD=.' .env 2>/dev/null; then
+  password=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
+  touch .env
+  chmod 600 .env
+  sed -i '/^IDEAS_ADMIN_PASSWORD=/d' .env
+  # Последняя строка могла остаться без перевода строки.
+  [ -z "$(tail -c1 .env)" ] || echo >> .env
+  echo "IDEAS_ADMIN_PASSWORD=$password" >> .env
+  echo "Пароль админ-панели /admin/: $password (лежит в server/.env)"
+fi
+
 docker compose up -d --build
 docker image prune -f > /dev/null
 
