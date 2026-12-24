@@ -368,32 +368,40 @@ function sprite(rows, pal, x, y, sc) {
   }
 }
 
+// картриджи в два ряда по центру cx: если их нечётное число, лишний — в верхнем
+const COLS = Math.ceil(GAMES.length / 2);
+function shelf(cx, y, gapX, gapY) {
+  return GAMES.map((g, i) => {
+    const row = Math.floor(i / COLS), n = row ? GAMES.length - COLS : COLS;
+    return { x: Math.round(cx - (n * (CW + gapX) - gapX) / 2) + (i % COLS) * (CW + gapX), y: y + row * (CH + gapY) };
+  });
+}
 function makeLayout(portrait) {
   if (!portrait) return {
     W: 640, H: 360, portrait,
     logo: { x: 8, y: 12, align: 'left' }, sub: { x: 8, y: 34, align: 'left' },
     mute: { x: 610, y: 10, w: 22, h: 16 },
     install: { x: 526, y: 10, w: 78, h: 16 },
-    owner: { x: 4, y: 56, w: 149, h: 268 },
-    links: { x: 13, y: 222, w: 131, h: 18, gap: 25, big: 23 },
-    info: { x: 487, y: 56, w: 149, h: 268 },
-    cx: 320, hy: 96,
-    carts: GAMES.map((g, i) => ({ x: 156 + i * 55, y: 220 })),
-    tray: { x: 155, y: 292, w: 330 },
+    owner: { x: 8, y: 56, w: 156, h: 268 },
+    links: { x: 17, y: 222, w: 138, h: 18, gap: 25, big: 23 },
+    info: { x: 476, y: 56, w: 156, h: 268 },
+    cx: 320, hy: 66,
+    carts: shelf(320, 179, 10, 4),
+    trays: [251, 331].map(y => ({ x: 216, y, w: 208 })),
     footer: 350, horizon: 206,
   };
   return {
-    W: 360, H: 640, portrait,
+    W: 360, H: 664, portrait,
     logo: { x: 180, y: 14, align: 'center' }, sub: { x: 180, y: 36, align: 'center' },
     mute: { x: 330, y: 8, w: 22, h: 16 },
     install: { x: 8, y: 8, w: 78, h: 16 },
-    owner: { x: 16, y: 482, w: 328, h: 136 },
-    links: { x: 197, y: 489, w: 138, h: 20, gap: 25, big: 25 },
-    info: { x: 16, y: 344, w: 328, h: 124 },
-    cx: 180, hy: 104,
-    carts: GAMES.map((g, i) => ({ x: 9 + i * 58, y: 228 })),
-    tray: { x: 8, y: 300, w: 344 },
-    footer: 626, horizon: 230,
+    owner: { x: 16, y: 508, w: 328, h: 136 },
+    links: { x: 197, y: 515, w: 138, h: 20, gap: 25, big: 25 },
+    info: { x: 16, y: 372, w: 328, h: 124 },
+    cx: 180, hy: 78,
+    carts: shelf(180, 193, 22, 5),
+    trays: [265, 346].map(y => ({ x: 56, y, w: 248 })),
+    footer: 651, horizon: 206,
   };
 }
 
@@ -568,7 +576,7 @@ function snowCap(x, y, w, seed = 0) {
 
 // провисшая гирлянда вдоль полки картриджей
 function drawTrayLights() {
-  const t = L.tray, y = q => t.y + 6 + Math.round(Math.abs(Math.sin(q / 31 * Math.PI)) * 5);
+  const t = L.trays[1], y = q => t.y + 6 + Math.round(Math.abs(Math.sin(q / 31 * Math.PI)) * 5);
   for (let q = 0; q < t.w; q += 2) R(t.x + q, y(q), 2, 1, '#2f7a4d');
   for (let q = 8, i = 0; q < t.w; q += 13, i++) lamp(t.x + q, y(q) + 1, i, 2, 3);
 }
@@ -590,7 +598,7 @@ function drawSnowman(x, y) {
 // ёлка, подарки и снеговик: стоят, пока консоль не включили
 function drawTree() {
   const wide = Math.min(OX, 60) >> 1, p = L.portrait;
-  const x = p ? 150 : 48 - wide, y = p ? 598 : 326, h = fir.h, w = fir.w;
+  const x = p ? 150 : 48 - wide, y = p ? 622 : 326, h = fir.h, w = fir.w;
   R(x - w, y + 9, w * 2, 3, 'rgba(10,20,50,0.35)');
   b.drawImage(fir, x - w - 4, y - h);
   for (let k = 1, i = 0; k < 5; k++) {               // бусы по ярусам и шары
@@ -802,7 +810,7 @@ function drawOwner() {
   const blink = (T % 4.2) < 0.14;
   sprite(SPR_AVATAR, blink ? { ...PAL_AVATAR, k: PAL_AVATAR.s } : PAL_AVATAR, x, y, 3);
   if (NY) sprite(['...rrrrrr...', '..rrrrrrrrr.', '.rrrrrrrr.ww', 'wwwwwwwwwwww'], { r: '#e8384f', w: '#ffffff' }, x, y - 6, 3);
-  const tx = x + 43;
+  const tx = x + 46;
   text(OWNER.name, tx, y, '#ffffff', 2, 'left', '#3b2b72');
   text(OWNER.role, tx, y + 18, '#62e5ed');
   text('LVL ' + OWNER.level, tx, y + 28, '#ffd166');
@@ -951,12 +959,11 @@ function drawShot(g, x, y, w, h) {
 
 /* ---------- футляр для картриджей ---------- */
 function drawTrayBack() {
-  const t = L.tray;
-  roundRect(t.x + 4, t.y - 4, t.w - 8, 8, 3, '#14101f');
+  for (const t of L.trays) roundRect(t.x + 4, t.y - 4, t.w - 8, 8, 3, '#14101f');
 }
 
 /* ---------- картридж (игровая карточка) ---------- */
-const CW = 54, CH = 76, CUT = 8;
+const CW = 58, CH = 76, CUT = 8;
 function cardShape(x, y, w, h, cut, c) {
   for (let dy = 0; dy < h; dy++) R(x, y + dy, w - (dy < cut ? cut - dy : 0), 1, c);
 }
@@ -980,7 +987,7 @@ function drawCart(g, x, y, hl) {
   R(x + 5, y + 5, 9, 4, '#ffffff');
   R(x + 6, y + 6, 7, 2, base);
   R(x + 3, y + 10, CW - 6, 31, lo);
-  drawShot(g, x + 4, y + 13, CW - 8, 25);
+  drawShot(g, x + 4, y + 12, CW - 8, 28);
   if (g.wip) { wipTape(x + 3, y + 57, CW - 6, 11); text('В работе', x + CW / 2, y + 59, '#140a26', 1, 'center'); }
   const lines = g.label;
   let ty = y + 43 + (((g.wip ? 13 : 25) - (lines.length * 9 - 2)) >> 1);
@@ -1490,10 +1497,10 @@ function render() {
   });
   if (mode === 'menu' && Math.floor(T * 3) % 2) {
     const h = L.carts[sel];
-    text('▲', h.x + CW / 2, L.tray.y + 23, '#ffd166', 1, 'center');
+    text('▲', h.x + CW / 2, h.y + CH - 4, '#ffd166', 1, 'center');
   }
   if (Pad.on) Pad.hints();
-  else text(coarse ? 'Тапни картридж или перетащи его в консоль' : '← → выбор   Enter вставить   M звук', L.W / 2, L.footer, DIM, 1, 'center');
+  else text(coarse ? 'Тапни картридж или перетащи его в консоль' : 'Стрелки — выбор   Enter вставить   M звук', L.W / 2, L.footer, DIM, 1, 'center');
   b.globalAlpha = 1;
   }
   drawConsoleScene(menuK);
@@ -1794,8 +1801,13 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 // соседний картридж на витрине, по кругу
 function pick(step) { link = -1; sel = (sel + step + GAMES.length) % GAMES.length; sfx('blip'); }
 
-// вверх и вниз: картриджи → «Предложить игру» → «Поддержать» и по кругу
-function pickLink(step) { link = (link + 1 + step + LINKS.length + 1) % (LINKS.length + 1) - 1; sfx('blip'); }
+// вверх и вниз: верхний ряд → нижний ряд → «Предложить игру» → «Поддержать» и по кругу
+function pickLink(step) {
+  const low = sel >= COLS ? 1 : 0, spot = ((link < 0 ? low : link + 2) + step + LINKS.length + 2) % (LINKS.length + 2);
+  link = spot - 2 < 0 ? -1 : spot - 2;
+  if (link < 0 && spot !== low) sel = spot ? Math.min(sel + COLS, GAMES.length - 1) : sel - COLS;
+  sfx('blip');
+}
 function enter() { if (link >= 0) { sfx('blip'); LINKS[link].run(); } else launch(sel); }
 
 addEventListener('keydown', e => {
@@ -2356,7 +2368,7 @@ const Install = (() => {
    грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
 /* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
-const NEWS = { id: '24.12-9', date: '24.12', lines: ['Новый картридж: Almost', '(игра ещё в разработке)', 'Можно предложить свою игру'] };
+const NEWS = { id: '24.12-10', date: '24.12', lines: ['Новый картридж: Almost', '(игра ещё в разработке)', 'Картриджи теперь в два ряда'] };
 const Update = (() => {
   const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
   const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;
