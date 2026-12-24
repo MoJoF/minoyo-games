@@ -7,10 +7,11 @@
 
 import { CATEGORIES, PRODUCTS, SUPPLIED_CATEGORIES, getProduct, isBaked } from '../game/data/products.js';
 import { EQUIPMENT_NAMES } from '../game/building/build-mode.js';
-import { MAX_ORDER_BOXES, orderCostCents, orderUnitCents } from '../game/economy/orders.js';
+import { EMPTY_BOX_COST_CENTS, MAX_ORDER_BOXES, orderCostCents, orderUnitCents } from '../game/economy/orders.js';
 import { BOX_CAPACITY } from '../game/items/stock.js';
 import { stockSummary } from '../game/items/stock-summary.js';
 import { formatMoney } from '../rendering/hud.js';
+import { TEXT } from '../texts.js';
 import { categoryLayout, orderCategories } from './category-menu.js';
 import { escapeHtml, holdRenderWhilePressed, isEditing } from './html.js';
 import { goodsIcon, icon } from './icons.js';
@@ -139,6 +140,10 @@ export class OrderPanel {
       } else {
         this.message = result.reason;
       }
+    } else if (action === 'empty-box') {
+      const result = await sendCommand(game, 'box.buy');
+      this.good = result.ok;
+      this.message = result.ok ? TEXT.emptyBox.bought : result.reason;
     } else {
       this.message = refillMessage;
       this.good = true;
@@ -232,6 +237,7 @@ export class OrderPanel {
       top: `<div class="ui-actions">
           ${button('Чего не хватает', { action: 'refill' }, { iconName: 'shelf' })}
           ${button('Прошлый заказ', { action: 'repeat' }, { iconName: 'refresh', disabled: this.lastOrder.length === 0 })}
+          ${button(TEXT.emptyBox.buy(formatMoney(EMPTY_BOX_COST_CENTS)), { action: 'empty-box' }, { iconName: 'box', disabled: !game.ledger.canAfford(EMPTY_BOX_COST_CENTS) })}
         </div>${place}${sale}`,
       list: PRODUCTS.filter((p) => p.category === this.category).map((p) => this.#row(game, stock, p)).join(''),
       foot: this.#footer(game),

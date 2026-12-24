@@ -85,7 +85,7 @@ impl Game {
         let stocked = || self.day.is_open() || self.scenes[HALL].products_on_shelves() > 0;
         let carries = |item: Option<&Item>| item.and_then(Item::box_count).is_some_and(|n| n > 0);
         let done = match self.tutorial {
-            0 => stocked() || self.boxes_in_world() > 0,
+            0 => stocked() || self.has_full_box(),
             1 => stocked() || self.sessions.iter().any(|s| carries(s.carrying.as_ref())),
             2 => stocked(),
             3 => stocked() && self.is_priced(),

@@ -8,7 +8,7 @@ use super::build::catalog;
 use super::catalog::{Equip, Product};
 use super::economy::{Category, Phase, MAX_PRICE_CENTS};
 use super::events::Event;
-use super::items::{Item, BOX_CAPACITY};
+use super::items::{Item, BOX_CAPACITY, EMPTY_BOX_REWARD_CENTS};
 use super::math::round;
 use super::rooms::Room;
 use super::save::parse_skin;
@@ -28,6 +28,9 @@ const MAX_LINES: usize = 128;
 
 /// Коробок одного товара в корзине.
 const MAX_ORDER_BOXES: i64 = 99;
+/// Пустая коробка: дороже награды за выброшенную, иначе на ней можно было бы заработать.
+const EMPTY_BOX_COST_CENTS: i64 = 10_00;
+const _: () = assert!(EMPTY_BOX_COST_CENTS > EMPTY_BOX_REWARD_CENTS);
 /// Коробок в магазине.
 pub(super) const MAX_BOXES: i64 = 500;
 pub(super) const BOX_LIMIT: &str = "В магазине не больше 500 коробок";
@@ -45,6 +48,7 @@ enum Action {
     EnterBuild(SceneId, Option<Equip>),
     BuyExpansion(SceneId),
     PlaceOrder(Vec<(Product, i64)>),
+    BuyEmptyBox,
     SetPrice(Product, i64),
     SetPercent(Vec<Product>, f64),
     ApplyDiscount(Product, f64),
@@ -92,6 +96,7 @@ fn parse(action: &str, p: &J) -> Result<Action, &'static str> {
                 lines.iter().map(line).collect()
             })
             .map(Action::PlaceOrder),
+        "box.buy" => Some(Action::BuyEmptyBox),
         "price.set" => product("productId").zip(p.get("cents").and_then(J::int)).map(|(p, c)| Action::SetPrice(p, c)),
         "price.percent" => list("productIds")
             .and_then(|ids| ids.iter().map(|id| id.str().and_then(Product::parse)).collect())
@@ -185,6 +190,7 @@ impl Game {
             Action::EnterBuild(scene, equip) => done(self.enter_build(index, scene, equip)),
             Action::BuyExpansion(scene) => self.buy_expansion(scene).map(|rows| obj! { "rows" => rows }),
             Action::PlaceOrder(lines) => self.place_order(&lines),
+            Action::BuyEmptyBox => done(self.buy_empty_box()),
             Action::SetPrice(product, cents) => done(self.market.set_retail(product, cents)),
             Action::SetPercent(products, percent) => done(self.market.set_retail_percent(&products, percent)),
             Action::ApplyDiscount(product, percent) => {
@@ -244,6 +250,20 @@ impl Game {
             percent -= SALE_PERCENT;
         }
         round((self.market.price(product).purchase * percent) as f64 / 100.0) as i64
+    }
+
+    /// Одна пустая коробка — туда же, куда заказы.
+    fn buy_empty_box(&mut self) -> Outcome {
+        if !self.ledger.can_afford(EMPTY_BOX_COST_CENTS) {
+            return Err("Недостаточно средств");
+        }
+        if self.boxes_in_world() + 1 > MAX_BOXES {
+            return Err(BOX_LIMIT);
+        }
+        self.apply_money(Category::Purchases, -EMPTY_BOX_COST_CENTS);
+        let item = Item::empty_box(&mut self.ids);
+        self.scenes[HALL].drop_item(item, ORDER_POINT.0, ORDER_POINT.1);
+        Ok(())
     }
 
     /// Корзина: весь заказ или ничего — и по деньгам, и по лимиту коробок. Коробки появляются сразу.

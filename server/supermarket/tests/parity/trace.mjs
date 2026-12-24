@@ -195,6 +195,7 @@ function randomCommand(id) {
     ['order.place', { lines: products.map((p) => ({ productId: p, boxes: between(1, 3) })) }],
     // Под конец записи — заказы до предела в 500 коробок.
     ['order.place', { lines: products.map((p) => ({ productId: p, boxes: lines.length > OPS * 0.95 ? 99 : 2 })) }],
+    ['box.buy'], ['box.buy'],
     ['price.set', { productId: productId(), cents: chance(0.9) ? between(0, 900) : pick([-1, 1.5]) }],
     ['price.percent', { productIds: products, percent: chance(0.9) ? between(50, 230) : pick([-5, 133.33]) }],
     ['price.percent', { productIds: PRODUCTS.map((p) => p.id), percent: 150 }],

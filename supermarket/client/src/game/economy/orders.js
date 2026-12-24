@@ -20,18 +20,22 @@ export const MAX_ORDER_BOXES = 99;
 export const MAX_BOXES = 500;
 export const BOX_LIMIT_REASON = `В магазине не больше ${MAX_BOXES} коробок`;
 
-/** Все коробки мира: на полу (и на улице), на складских стеллажах, в печах, в руках игроков и сотрудников. */
-export function boxesInWorld(game) {
+/** Пустая коробка: дороже награды за выброшенную ($8), иначе на ней можно было бы заработать. */
+export const EMPTY_BOX_COST_CENTS = 10_00;
+
+/** Все коробки мира: на полу (и на улице), на складских стеллажах, в печах, в руках игроков и сотрудников; full — только с товаром. */
+export function boxesInWorld(game, { full = false } = {}) {
   let n = 0;
+  const fits = (item) => item?.kind === 'box' && (!full || item.count > 0);
   for (const scene of game.scenes.values()) {
-    for (const item of scene.items ?? []) if (item.kind === 'box') n += 1;
+    for (const item of scene.items ?? []) if (fits(item)) n += 1;
     for (const object of scene.objects) {
-      if (object.cells) for (const cell of object.cells) if (cell) n += 1;
-      if (object.ready) n += 1;
+      if (object.cells) for (const cell of object.cells) if (fits(cell)) n += 1;
+      if (fits(object.ready)) n += 1;
     }
   }
-  for (const session of game.sessionList ?? [game]) if (session.carrying?.kind === 'box') n += 1;
-  for (const member of game.staff?.members ?? []) if (member.carrying?.kind === 'box') n += 1;
+  for (const session of game.sessionList ?? [game]) if (fits(session.carrying)) n += 1;
+  for (const member of game.staff?.members ?? []) if (fits(member.carrying)) n += 1;
   return n;
 }
 
@@ -72,6 +76,15 @@ export function placeOrder(game, productId, boxes) {
     created.push(dropItem(scene, box, ORDER_DROP_POINT.x, ORDER_DROP_POINT.y));
   }
   return { ok: true, boxes: created, costCents: cost };
+}
+
+/** Одна пустая коробка — туда же, куда заказы: перенести товар с полки. */
+export function buyEmptyBox(game) {
+  if (!game.ledger.canAfford(EMPTY_BOX_COST_CENTS)) return { ok: false, reason: 'Недостаточно средств' };
+  if (boxesInWorld(game) + 1 > MAX_BOXES) return { ok: false, reason: BOX_LIMIT_REASON };
+  game.applyMoney('purchases', -EMPTY_BOX_COST_CENTS);
+  dropItem(game.scenes.get(ORDER_DROP_POINT.sceneId), createBox(game.objectIds), ORDER_DROP_POINT.x, ORDER_DROP_POINT.y);
+  return { ok: true };
 }
 
 /**

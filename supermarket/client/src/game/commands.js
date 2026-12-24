@@ -13,7 +13,7 @@ import { ROLES } from './staff/roles.js';
 import { BUILD_SCENES } from './building/build-mode.js';
 import { skipTutorial } from './economy/tutorial.js';
 import { buyExpansion } from './building/expansion.js';
-import { placeCartOrder } from './economy/orders.js';
+import { buyEmptyBox, placeCartOrder } from './economy/orders.js';
 import { buyUpgrade, getUpgrade, takeCourse } from './economy/upgrades.js';
 import { ROOMS, openRoom } from './rooms/rooms.js';
 
@@ -54,6 +54,7 @@ const COMMANDS = {
     check: (p) => Array.isArray(p.lines) && p.lines.length <= MAX_LINES && p.lines.every((l) => l && isProduct(l.productId) && Number.isInteger(l.boxes)),
     run: (game, p) => placeCartOrder(game, p.lines.map((l) => ({ productId: l.productId, boxes: l.boxes }))),
   },
+  'box.buy': { access: 'computer', run: (game) => buyEmptyBox(game) },
   'price.set': {
     access: 'computer',
     check: (p) => isProduct(p.productId) && Number.isInteger(p.cents),

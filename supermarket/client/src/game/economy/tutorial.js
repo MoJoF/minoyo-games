@@ -30,7 +30,7 @@ function sendThief(game) {
 }
 
 export const TUTORIAL_STEPS = Object.freeze([
-  { id: 'order', done: (game) => boxesInWorld(game) > 0 || stocked(game) },
+  { id: 'order', done: (game) => boxesInWorld(game, { full: true }) > 0 || stocked(game) },
   { id: 'carry', done: (game) => game.sessionList.some((s) => s.carrying?.kind === 'box' && s.carrying.count > 0) || stocked(game) },
   { id: 'stock', done: stocked },
   { id: 'price', done: priced },

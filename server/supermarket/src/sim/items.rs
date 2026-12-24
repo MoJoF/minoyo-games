@@ -58,6 +58,10 @@ impl Item {
         Item::new(ids, ItemKind::Box { product: Some(product), count: BOX_CAPACITY, batches })
     }
 
+    pub fn empty_box(ids: &mut ObjectIds) -> Item {
+        Item::new(ids, ItemKind::Box { product: None, count: 0, batches: Vec::new() })
+    }
+
     pub fn is_box(&self) -> bool {
         matches!(self.kind, ItemKind::Box { .. })
     }
@@ -290,11 +294,21 @@ impl Game {
 
     /// Все коробки: на полу, на складских стеллажах, в печах и в руках.
     pub(super) fn boxes_in_world(&self) -> i64 {
+        self.all_items().filter(|it| it.is_box()).count() as i64
+    }
+
+    /// Есть ли где-нибудь коробка с товаром.
+    pub(super) fn has_full_box(&self) -> bool {
+        self.all_items().any(|it| it.box_count().is_some_and(|n| n > 0))
+    }
+
+    /// Все предметы: на полу, на стеллажах, в печах и в руках.
+    fn all_items(&self) -> impl Iterator<Item = &Item> {
         let floor = self.scenes.iter().flat_map(|s| &s.items);
         let stored = self.scenes.iter().flat_map(|s| &s.objects).flat_map(|o| o.cells.iter().flatten().chain(&o.ready));
         let players = self.sessions.iter().filter_map(|s| s.carrying.as_ref());
         let staff = self.staff.members.iter().filter_map(|m| m.carrying.as_ref());
-        floor.chain(stored).chain(players).chain(staff).filter(|it| it.is_box()).count() as i64
+        floor.chain(stored).chain(players).chain(staff)
     }
 }
 
