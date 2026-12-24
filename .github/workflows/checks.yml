@@ -31,6 +31,8 @@ jobs:
         run: node --test card/tests/*.test.js
       - name: Onoyo
         run: node --test onoyo/tests/*.test.js
+      - name: Almost
+        run: node --test almost/tests/*.test.js
 
   supermarket:
     name: Supermarket
@@ -74,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [arkanoid, capture, ideas, monopoly, onoyo]
+        game: [almost, arkanoid, capture, ideas, monopoly, onoyo]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4

@@ -21,6 +21,11 @@
 		reverse_proxy onoyo:8085
 	}
 
+	# Almost: /almost/ws → almost:8087/ws
+	handle_path /almost/* {
+		reverse_proxy almost:8087
+	}
+
 	# Раздел «Предложения» главной страницы: /ideas/list → ideas:8086/list
 	handle_path /ideas/* {
 		reverse_proxy ideas:8086

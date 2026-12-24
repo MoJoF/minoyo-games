@@ -1,10 +1,10 @@
 // --- SERVICE WORKER: весь сайт Minoyo Project — одно приложение (PWA), работает без интернета ---
-// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/.
+// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/, /almost/.
 // Стратегия «сначала сеть»: онлайн всегда берётся свежая версия и кладётся в кэш,
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v40';
+const VERSION = 'minoyo-v41';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -23,7 +23,7 @@ const PRECACHE = [
   // Заставка студии: главная и игры по прямой ссылке
   '/splash/splash.js',
 
-  // Карта памяти: общая для Onoyo, Арканоида, The Capture и Supermarket Paradise
+  // Карта памяти: общая для Onoyo, Арканоида, The Capture, Supermarket Paradise и Almost
   '/card/card.css',
   '/card/code.js',
   '/card/draw.js',
@@ -462,10 +462,53 @@ const PRECACHE = [
   '/onoyo/js/wilds.js',
   '/onoyo/icons/icon.svg',
   '/onoyo/icons/cover.webp',
+
+  // Almost
+  '/almost/',
+  '/almost/index.html',
+  '/almost/css/style.css',
+  '/almost/texts.js',
+  '/almost/js/art/aurora.js',
+  '/almost/js/art/body.js',
+  '/almost/js/art/face.js',
+  '/almost/js/art/index.js',
+  '/almost/js/art/kit.js',
+  '/almost/js/art/rachel.js',
+  '/almost/js/art/richard.js',
+  '/almost/js/art/sheet.js',
+  '/almost/js/art/tenant.js',
+  '/almost/js/art/things.js',
+  '/almost/js/artist.js',
+  '/almost/js/audio.js',
+  '/almost/js/coop.js',
+  '/almost/js/entities.js',
+  '/almost/js/gen.js',
+  '/almost/js/gl.js',
+  '/almost/js/hud.js',
+  '/almost/js/input.js',
+  '/almost/js/levels/index.js',
+  '/almost/js/levels/yellow.js',
+  '/almost/js/light.js',
+  '/almost/js/main.js',
+  '/almost/js/map.js',
+  '/almost/js/math.js',
+  '/almost/js/menu.js',
+  '/almost/js/mesh.js',
+  '/almost/js/net.js',
+  '/almost/js/painter.js',
+  '/almost/js/saves.js',
+  '/almost/js/scene.js',
+  '/almost/js/sim.js',
+  '/almost/js/smith.js',
+  '/almost/js/sprites.js',
+  '/almost/js/synth.js',
+  '/almost/js/textures.js',
+  '/almost/icons/cover.webp',
+  '/almost/icons/icon.svg',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/'];
+const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/almost/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

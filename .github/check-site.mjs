@@ -15,7 +15,7 @@ const tracked = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], {
 
 // ---------- скрипты игр ----------
 
-const scripts = tracked.filter((f) => /^(supermarket|card|splash)\/.*\.m?js$/.test(f));
+const scripts = tracked.filter((f) => /^(almost|supermarket|card|splash)\/.*\.m?js$/.test(f));
 for (const file of scripts) {
   try {
     execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
@@ -38,8 +38,8 @@ for (const path of cached) {
   if (!existsSync(file)) problems.push(`sw.js: нет файла ${path}`);
 }
 // Игры, общие части и значки — целиком; кроме заметок, тестов и крупных картинок The Capture (они кэшируются по мере игры)
-const OFFLINE = /^(arkanoid|capture|card|icons|monopoly|onoyo|splash|supermarket)\//;
-const ONLINE_ONLY = /\.md$|\/(tests|tools)\/|\/package\.json$|\/\.gitkeep$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
+const OFFLINE = /^(almost|arkanoid|capture|card|icons|monopoly|onoyo|splash|supermarket)\//;
+const ONLINE_ONLY = /\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
 for (const file of tracked) {
   if (OFFLINE.test(file) && !ONLINE_ONLY.test(file) && !cached.has(`/${file}`)) problems.push(`sw.js: ${file} не попал в PRECACHE`);
 }

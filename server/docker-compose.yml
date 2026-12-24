@@ -7,6 +7,7 @@
 #   wss://market.aurora-friend.store/arkanoid/ws  → Арканоид (arkanoid:8082)
 #   wss://market.aurora-friend.store/capture/ws   → The Capture (capture:8083)
 #   wss://market.aurora-friend.store/onoyo/ws     → Onoyo (onoyo:8085)
+#   wss://market.aurora-friend.store/almost/ws    → Almost (almost:8087)
 #   https://market.aurora-friend.store/ideas/     → раздел «Предложения» сайта (ideas:8086)
 #
 # Имя проекта прежнее — supermarket-paradise: тома с сертификатами Caddy и снимками
@@ -116,6 +117,24 @@ services:
     pids_limit: 64
     logging: *logging
 
+  almost:
+    build: ./almost
+    image: almost-server
+    restart: unless-stopped
+    environment:
+      PORT: '8087'
+      RUST_LOG: info
+      # Формат свой: адреса через запятую, «*.домен» — все поддомены.
+      ALLOWED_ORIGINS: ${ALMOST_ORIGINS:-https://minoyo-games.pages.dev,*.minoyo-games.pages.dev}
+    # Без TLS: шифрование делает Caddy. Порт наружу не открыт.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *logging
+
   ideas:
     build: ./ideas
     image: ideas-server
@@ -145,6 +164,7 @@ services:
       - capture
       - monopoly
       - onoyo
+      - almost
       - ideas
     ports:
       - '80:80'
