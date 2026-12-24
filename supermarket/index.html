@@ -53,6 +53,9 @@
   <!-- Режим строительства (этап 11а): что выбрано, причина отказа, кнопки для мыши и касания — build-bar.js. -->
   <div id="build-bar" hidden></div>
 
+  <!-- Итоги дня и поражение: day-screen.js. -->
+  <div id="day-screen" class="menu-layer" hidden></div>
+
   <!-- Меню паузы (docs/09 §7, этап 12а; pause-menu.js): мир не останавливается. Esc / Menu (Options) / кнопка «||». -->
   <button id="pause-button" type="button" aria-label="Пауза" title="Пауза" hidden></button>
   <!-- Индикатор соединения (этап 14б): рисуется на верхнем холсте, кнопка над ним — подробности. -->
@@ -79,7 +82,6 @@
   <canvas id="overlay-canvas"></canvas>
 
   <!-- Поражение: новая игра (загрузка сохранений — этап 13). -->
-  <button id="new-game-button" class="ui-btn primary big" type="button" hidden>Новая игра</button>
 
   <!-- Просьба повернуть устройство: показывается на телефонах/планшетах в вертикальной ориентации. -->
   <div id="rotate-overlay" role="alert">
