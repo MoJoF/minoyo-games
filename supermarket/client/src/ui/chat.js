@@ -5,6 +5,8 @@
 //   - Открыт (Enter или кнопка «Чат»): поле ввода и вся история (до 100) с прокруткой. Enter — отправить и закрыть,
 //     Esc — закрыть. Если игрок прокрутил вверх, новые сообщения его не сдвигают (docs/09 §12 «История»).
 //   - У сообщения — время ЧЧ:ММ; системные — другим цветом и без никнейма; текст можно выделить и скопировать.
+//   - Быстрые фразы (пользователь 2026-12-24): клавиши 1–5 или кнопки над полем ввода; это обычные сообщения чата,
+//     над игроком — облачко.
 //   - Текст — только через textContent (SECURITY: пользовательский текст).
 // ВРЕМЕННО: вид — до графики этапа 15.
 
@@ -12,6 +14,9 @@ import { CHAT_FADE_SECONDS, CHAT_VISIBLE, MAX_CHAT_LENGTH } from '../net/protoco
 
 /** Низ чата: столько пикселей мира от нижнего края холста. ВРЕМЕННО. */
 const CHAT_BOTTOM = 68;
+
+/** Быстрые фразы в порядке клавиш 1–5. */
+export const QUICK_PHRASES = Object.freeze(['Нужна касса!', 'Кончился товар!', 'Нужна уборка!', 'Вор!', 'Помогите!']);
 
 /** Последняя секунда показа — угасание. */
 const FADE_OUT_SECONDS = 1;
@@ -54,6 +59,7 @@ export class ChatBox {
     root.innerHTML = `
       <ol class="chat-log" aria-live="polite"></ol>
       <form class="chat-form" hidden>
+        <div class="chat-quick">${QUICK_PHRASES.map((text, i) => `<button type="button" data-quick="${i}">${i + 1} ${text}</button>`).join('')}</div>
         <input type="text" class="chat-input" maxlength="${MAX_CHAT_LENGTH}" autocomplete="off" enterkeyhint="send"
           aria-label="Сообщение в чат" placeholder="Сообщение…">
       </form>`;
@@ -61,6 +67,10 @@ export class ChatBox {
     this.form = root.querySelector('.chat-form');
     this.input = root.querySelector('.chat-input');
 
+    root.querySelector('.chat-quick').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-quick]');
+      if (button && this.sendQuick(Number(button.dataset.quick))) this.close();
+    });
     this.form.addEventListener('submit', (event) => {
       event.preventDefault();
       this.#submit();
@@ -78,6 +88,11 @@ export class ChatBox {
       if (this.open) this.close();
       else this.show();
     });
+  }
+
+  /** Отправить быструю фразу. @returns {boolean} отправлена */
+  sendQuick(index) {
+    return this.available && index in QUICK_PHRASES && this.net.sendChat(QUICK_PHRASES[index]).ok;
   }
 
   /** Можно ли открыть чат: только в комнате. */
@@ -212,4 +227,13 @@ export function isChatOpenKey(event) {
   if (event.code !== 'Enter' && event.code !== 'NumpadEnter') return false;
   const tag = event.target?.tagName;
   return !(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable);
+}
+
+/** Клавиша 1–5 вне полей ввода — номер быстрой фразы (с нуля) или -1. */
+export function quickPhraseIndex(event) {
+  if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return -1;
+  const tag = event.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return -1;
+  const match = /^(?:Digit|Numpad)([1-5])$/.exec(event.code);
+  return match ? Number(match[1]) - 1 : -1;
 }

@@ -15,7 +15,7 @@ import { formatMoney } from '../rendering/hud.js';
 import { ensureFocus, handleMenuInput } from './menu-navigation.js';
 import { PASSWORD_MAX } from '../net/protocol.js';
 
-/** Длина никнейма (server/protocol.mjs). ВРЕМЕННО. */
+/** Длина никнейма, как на сервере (server/supermarket/src/wire.rs). ВРЕМЕННО. */
 export const MAX_NICKNAME = 16;
 
 const escape = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);

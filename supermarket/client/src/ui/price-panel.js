@@ -6,6 +6,7 @@
 import { PRODUCTS } from '../game/data/products.js';
 import { MAX_RETAIL_PERCENT, markupPercent, parseDollars, parsePercent } from '../game/economy/pricing.js';
 import { formatMoney } from '../rendering/hud.js';
+import { categoryLayout, orderCategories } from './category-menu.js';
 import { escapeHtml, holdRenderWhilePressed, isEditing } from './html.js';
 import { sendCommand } from '../net/command-bus.js';
 
@@ -17,6 +18,7 @@ export class PricePanel {
   constructor(root) {
     this.root = root;
     this.game = null;
+    this.category = orderCategories()[0]?.id ?? null;
     /** Отмеченные товары для массовой установки. */
     this.selected = new Set();
     this.bulkPercent = String(DEFAULT_BULK_PERCENT);
@@ -32,7 +34,9 @@ export class PricePanel {
     const game = this.game;
     if (!button || !game) return;
     const action = button.dataset.action;
+    if (action === 'category') this.category = button.dataset.id;
     if (action === 'select-all') PRODUCTS.forEach((p) => this.selected.add(p.id));
+    if (action === 'select-category') PRODUCTS.filter((p) => p.category === this.category).forEach((p) => this.selected.add(p.id));
     if (action === 'select-none') this.selected.clear();
     if (action === 'bulk') {
       const percent = parsePercent(this.bulkPercent);
@@ -59,6 +63,7 @@ export class PricePanel {
     if (action === 'pick') {
       if (target.checked) this.selected.add(id);
       else this.selected.delete(id);
+      this.renderedKey = '';
       return;
     }
     if (action === 'percent') {
@@ -93,7 +98,7 @@ export class PricePanel {
   update(game) {
     this.game = game;
     const m = game.market;
-    const key = JSON.stringify([this.message, [...this.selected], PRODUCTS.map((p) => [m.purchasePrice(p.id), m.retailPrice(p.id), m.soldToday(p.id)])]);
+    const key = JSON.stringify([this.message, this.category, [...this.selected], PRODUCTS.map((p) => [m.purchasePrice(p.id), m.retailPrice(p.id), m.soldToday(p.id)])]);
     if (key === this.renderedKey || isEditing(this.root)) return;
     this.renderedKey = key;
     this.root.innerHTML = this.#html(game);
@@ -101,7 +106,7 @@ export class PricePanel {
 
   #html(game) {
     const m = game.market;
-    const rows = PRODUCTS.map((p) => `<tr>
+    const rows = PRODUCTS.filter((p) => p.category === this.category).map((p) => `<tr>
         <td><input type="checkbox" data-action="pick" data-id="${p.id}" ${this.selected.has(p.id) ? 'checked' : ''} aria-label="Отметить: ${escapeHtml(p.name)}"></td>
         <td class="cell-wrap">${escapeHtml(p.name)}</td>
         <td>${formatMoney(m.purchasePrice(p.id))}</td>
@@ -109,18 +114,19 @@ export class PricePanel {
         <td data-dyn="${p.id}">${this.#status(game, p.id)}</td>
         <td class="staff-dim">${m.soldToday(p.id)}</td>
       </tr>`).join('');
-    return `
+    return categoryLayout(this.category, `
       <p class="staff-dim">Одна цена на всех стеллажах. Выше ${MAX_RETAIL_PERCENT}% закупочной товар не покупают.</p>
       <div class="price-bulk">
+        <button type="button" data-action="select-category">Отметить раздел</button>
         <button type="button" data-action="select-all">Отметить все</button>
         <button type="button" data-action="select-none">Снять</button>
         <input type="text" inputmode="decimal" data-action="percent" value="${escapeHtml(this.bulkPercent)}" aria-label="Процент от закупочной">%
-        <button type="button" data-action="bulk">Применить к отмеченным</button>
+        <button type="button" data-action="bulk">Применить к отмеченным: ${this.selected.size}</button>
       </div>
       <p class="staff-message" role="status">${escapeHtml(this.message)}</p>
       <table class="panel-table">
         <thead><tr><th></th><th>Товар</th><th>Закуп.</th><th>Цена</th><th>Наценка</th><th>Продано сегодня</th></tr></thead>
         <tbody>${rows}</tbody>
-      </table>`;
+      </table>`);
   }
 }

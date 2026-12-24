@@ -74,12 +74,15 @@ export class TransferTimer {
 
 // ---------- Работа с выбранным слотом (выбор слота игроком, решение пользователя 2026-12-07) ----------
 
-/** Можно ли выложить коробку в слот: тот же товар или пустой слот, есть место, товар подходит стеллажу. */
-export function canStockSlot(shelf, index, box) {
+/**
+ * Вместимость слота — параметр capacity (game.slotCapacity): она растёт с улучшением «Вместительные полки».
+ * Можно ли выложить коробку в слот: тот же товар или пустой слот, есть место, товар подходит стеллажу.
+ */
+export function canStockSlot(shelf, index, box, capacity = SHELF_SLOT_CAPACITY) {
   const slot = shelf.slots?.[index];
   if (!slot || !box || box.count === 0) return false;
   if (!canSellOn(box.productId, shelf.type)) return false;
-  if (slot.count >= SHELF_SLOT_CAPACITY) return false;
+  if (slot.count >= capacity) return false;
   return slot.count === 0 || slot.productId === box.productId;
 }
 
@@ -92,12 +95,12 @@ export function canTakeSlot(shelf, index, box) {
 }
 
 /** Выкладывает в слот всё, что помещается. Возвращает число единиц. */
-export function stockToSlot(shelf, index, box) {
-  if (!canStockSlot(shelf, index, box)) return 0;
+export function stockToSlot(shelf, index, box, capacity = SHELF_SLOT_CAPACITY) {
+  if (!canStockSlot(shelf, index, box, capacity)) return 0;
   const slot = shelf.slots[index];
   sync(slot);
   sync(box);
-  const amount = Math.min(box.count, SHELF_SLOT_CAPACITY - slot.count);
+  const amount = Math.min(box.count, capacity - slot.count);
   appendBatches(slot.batches, takeFifo(box.batches, amount));
   slot.productId = box.productId;
   // Ассортимент слота: что в нём продаётся. Продажа до нуля его не сбрасывает — продавец пополнит тем же.

@@ -96,7 +96,8 @@ export function areaMultiplier(areaM2) {
  * @param {number} p.reputation
  * @param {number} p.categoriesOnShelves  категорий, у которых хоть один товар на полке
  * @param {number} p.areaM2
- * @param {number} [p.upgradeBonus]  бонусы улучшений (доля; улучшения — позже)
+ * @param {number} [p.upgradeBonus]  бонус улучшения «Реклама» (доля)
+ * @param {number} [p.eventFlow]  множитель события дня: дождь, час пик (economy/events.js)
  */
 export function dailyPlan(params) {
   return dailyPlanParts(params).total;
@@ -106,11 +107,11 @@ export function dailyPlan(params) {
  * План и его множитель без площади (factor): при расширении зала в рабочий день
  * план = floor(factor × площадь(новая)) (docs/07 §3).
  */
-export function dailyPlanParts({ rng, reputation, categoriesOnShelves, areaM2, upgradeBonus = 0 }) {
+export function dailyPlanParts({ rng, reputation, categoriesOnShelves, areaM2, upgradeBonus = 0, eventFlow = 1 }) {
   const base = BASE_FLOW_MIN + Math.floor(rng() * (BASE_FLOW_MAX - BASE_FLOW_MIN + 1));
   const deviated = base * (1 + (rng() * 2 - 1) * FLOW_DEVIATION);
   const bonus = 1 + CATEGORY_BONUS * categoriesOnShelves + upgradeBonus;
-  const factor = deviated * reputationMultiplier(reputation) * bonus * ARRIVAL_RATE_FACTOR * GROUP_SIZE_FACTOR;
+  const factor = deviated * reputationMultiplier(reputation) * bonus * ARRIVAL_RATE_FACTOR * GROUP_SIZE_FACTOR * eventFlow;
   return { total: Math.max(0, Math.floor(factor * areaMultiplier(areaM2))), factor };
 }
 

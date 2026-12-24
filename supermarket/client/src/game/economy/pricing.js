@@ -42,9 +42,9 @@ export function nextPurchasePrice(priceCents, sold) {
 
 export class Market {
   constructor() {
-    /** @type {Map<string, { purchasePriceCents: number, retailPriceCents: number, soldToday: number }>} */
+    /** @type {Map<string, { purchasePriceCents: number, retailPriceCents: number, soldToday: number, asked: number }>} */
     this.entries = new Map(
-      PRODUCTS.map((p) => [p.id, { purchasePriceCents: p.purchasePriceCents, retailPriceCents: p.purchasePriceCents, soldToday: 0 }]),
+      PRODUCTS.map((p) => [p.id, { purchasePriceCents: p.purchasePriceCents, retailPriceCents: p.purchasePriceCents, soldToday: 0, asked: 0 }]),
     );
   }
 
@@ -91,6 +91,20 @@ export class Market {
 
   recordSale(productId, units) {
     this.#entry(productId).soldToday += units;
+  }
+
+  /** Покупатель спрашивал товар, которым магазин не торгует (места на полках зала нет): подсказка в «Заказе». */
+  noteAsked(productId) {
+    this.#entry(productId).asked += 1;
+  }
+
+  asked(productId) {
+    return this.#entry(productId).asked;
+  }
+
+  /** Начало рабочего дня: спросы считаются заново (утром видны вчерашние — чтобы решить, что заказать). */
+  startDay() {
+    for (const e of this.entries.values()) e.asked = 0;
   }
 
   /** Начало нового дня: пересчёт закупочных цен по продажам прошлого дня, обнуление счётчиков. */

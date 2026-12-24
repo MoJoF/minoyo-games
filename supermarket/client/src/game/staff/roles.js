@@ -12,13 +12,7 @@ export const ROLES = Object.freeze({
 
 export const ROLE_IDS = Object.freeze(Object.keys(ROLES));
 
-/**
- * Должности, у которых пока нет задач: поломок нет (пользователь 2026-12-07: нанять можно,
- * в списке — пометка «нет задач»). Охранник работает с этапа 10а, уборщик — с этапа 10б.
- */
-export const ROLES_WITHOUT_TASKS = Object.freeze(new Set(['technician']));
-
-/** Начальные кадровые слоты: по одному на должность (docs/06 §2). Дополнительные — за очки развития (улучшений пока нет). */
+/** Начальные кадровые слоты: по одному на должность (docs/06 §2). Дополнительные — за очки развития (economy/upgrades.js). */
 export const INITIAL_SLOTS_PER_ROLE = 1;
 
 /** Стоимость найма — три дневные зарплаты (docs/06 §3). */
@@ -56,12 +50,15 @@ export function raisedSalaryCents(member) {
   return Math.floor(Math.max(member.salaryCents, target) / 100) * 100;
 }
 
-/** Множитель скорости выполнения задач: эффективность + бонус зарплаты, не больше 200% (docs/06 §6). */
-export function taskSpeed(member) {
-  return Math.min(MAX_TASK_SPEED, member.efficiency / 100 + (member.raised ? RAISE_SPEED_BONUS : 0));
+/**
+ * Множитель скорости выполнения задач: эффективность + бонус зарплаты, не больше 200% (docs/06 §6).
+ * training — прибавка улучшения «Обучение» (сверх предела).
+ */
+export function taskSpeed(member, training = 0) {
+  return Math.min(MAX_TASK_SPEED, member.efficiency / 100 + (member.raised ? RAISE_SPEED_BONUS : 0)) + training;
 }
 
 /** Время действия с учётом скорости: не меньше 50% обычного (docs/06 §6). */
-export function taskSeconds(member, baseSeconds) {
-  return baseSeconds / taskSpeed(member);
+export function taskSeconds(member, baseSeconds, training = 0) {
+  return baseSeconds / taskSpeed(member, training);
 }

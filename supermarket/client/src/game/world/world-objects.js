@@ -24,6 +24,8 @@ export class ObjectIdGenerator {
 
 const PASSABLE = new Set([TILE.FLOOR, TILE.DOOR, TILE.SIDEWALK, TILE.ASPHALT, TILE.ROAD_MARK]);
 
+const NO_WAY = Object.freeze({ ok: false, reason: 'Нужно оставить проход' });
+
 /** Число связных областей проходимых клеток; extraBlocked — клетки "col,row", считаемые занятыми. */
 function countRegions(map, extraBlocked = new Set(), freed = new Set()) {
   const seen = new Set();
@@ -57,6 +59,32 @@ function countRegions(map, extraBlocked = new Set(), freed = new Set()) {
 }
 
 const tileKeys = (tiles) => new Set(tiles.map((t) => `${t.col},${t.row}`));
+
+/** Клетки, с которых работают с объектом: перед ним (ниже), иначе любая соседняя. */
+export function shelfStandTiles(object) {
+  const tiles = objectTiles(object);
+  const own = tileKeys(tiles);
+  const bottom = Math.max(...tiles.map((t) => t.row));
+  const front = tiles.filter((t) => t.row === bottom).map((t) => ({ col: t.col, row: t.row + 1 }));
+  const around = [];
+  for (const t of tiles) {
+    for (const [dc, dr] of [[-1, 0], [1, 0], [0, -1]]) {
+      const n = { col: t.col + dc, row: t.row + dr };
+      if (!own.has(`${n.col},${n.row}`)) around.push(n);
+    }
+  }
+  return { front, around };
+}
+
+/** К объекту можно подойти; extra — клетки, считаемые занятыми, freed — свободными. */
+export function isReachable(map, object, extra = new Set(), freed = new Set()) {
+  const { front, around } = shelfStandTiles(object);
+  return [...front, ...around].some(({ col, row }) => {
+    const key = `${col},${row}`;
+    const kind = map.kindAt(col, row);
+    return (kind === TILE.FLOOR || kind === TILE.SIDEWALK) && !extra.has(key) && (!map.isBlocked(col, row) || freed.has(key));
+  });
+}
 
 /**
  * Можно ли поставить объект типа `typeId` с опорной клеткой (col, row).
@@ -94,7 +122,10 @@ export function canPlace(scene, typeId, col, row, { ignoreId, wallContact = fals
     const onWall = tiles.every(
       (t) => map.kindAt(t.col, t.row) === TILE.WALL_FACE && map.kindAt(t.col, t.row + 1) === TILE.FLOOR,
     );
-    return onWall ? { ok: true } : { ok: false, reason: 'Этот стеллаж вешается только на стену' };
+    if (!onWall) return { ok: false, reason: 'Это вешается только на стену' };
+    // Полка за другим стеллажом: к ней не подойти.
+    if (type.slotCount && !isReachable(map, { type: typeId, col, row }, new Set(), ownTiles)) return NO_WAY;
+    return { ok: true };
   }
 
   const wanted = type.surface === 'sidewalk' ? TILE.SIDEWALK : TILE.FLOOR;
@@ -138,7 +169,14 @@ export function canPlace(scene, typeId, col, row, { ignoreId, wallContact = fals
   // Проходы должны сохраняться (docs/07 §9, §12): новое оборудование не должно разрезать помещение.
   const before = countRegions(scene.map);
   const after = countRegions(scene.map, tileKeys(tiles), ownTiles);
-  if (after > before) return { ok: false, reason: 'Нужно оставить проход' };
+  if (after > before) return NO_WAY;
+
+  // К новому объекту и к соседним должно быть можно подойти: иначе покупатель ждёт у полки, и день не закончится.
+  const placed = tileKeys(tiles);
+  if (!isReachable(map, { type: typeId, col, row }, placed, ownTiles)) return NO_WAY;
+  for (const o of scene.objects) {
+    if (o.id !== ignoreId && o.type !== 'video-camera' && isReachable(map, o) && !isReachable(map, o, placed, ownTiles)) return NO_WAY;
+  }
 
   return { ok: true };
 }

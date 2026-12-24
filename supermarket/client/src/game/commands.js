@@ -12,12 +12,16 @@ import { ROLES } from './staff/roles.js';
 import { BUILD_SCENES } from './building/build-mode.js';
 import { buyExpansion } from './building/expansion.js';
 import { placeCartOrder } from './economy/orders.js';
+import { buyUpgrade, getUpgrade } from './economy/upgrades.js';
 
 /** Сколько последних результатов команд хранится для повторов. ВРЕМЕННО (в docs не задано). */
 export const COMMAND_HISTORY_LIMIT = 500;
 
 /** Максимальная длина commandId. ВРЕМЕННО. */
 export const MAX_COMMAND_ID_LENGTH = 64;
+
+/** Строк в заказе и товаров в массовой цене — не больше (товаров всего 70). */
+export const MAX_LINES = 128;
 
 const refused = (code, reason) => ({ ok: false, code, reason });
 const BAD = (reason = 'Неверная команда') => refused('BAD_COMMAND', reason);
@@ -44,7 +48,7 @@ const COMMANDS = {
   },
   'order.place': {
     access: 'computer',
-    check: (p) => Array.isArray(p.lines) && p.lines.length <= 64 && p.lines.every((l) => l && isProduct(l.productId) && Number.isInteger(l.boxes)),
+    check: (p) => Array.isArray(p.lines) && p.lines.length <= MAX_LINES && p.lines.every((l) => l && isProduct(l.productId) && Number.isInteger(l.boxes)),
     run: (game, p) => placeCartOrder(game, p.lines.map((l) => ({ productId: l.productId, boxes: l.boxes }))),
   },
   'price.set': {
@@ -54,7 +58,7 @@ const COMMANDS = {
   },
   'price.percent': {
     access: 'computer',
-    check: (p) => Array.isArray(p.productIds) && p.productIds.length <= 64 && p.productIds.every(isProduct) && Number.isFinite(p.percent),
+    check: (p) => Array.isArray(p.productIds) && p.productIds.length <= MAX_LINES && p.productIds.every(isProduct) && Number.isFinite(p.percent),
     run: (game, p) => game.market.setRetailPercent(p.productIds, p.percent),
   },
   'discount.apply': {
@@ -88,6 +92,12 @@ const COMMANDS = {
     check: (p) => isId(p.id) && isId(p.role) && Object.hasOwn(ROLES, p.role),
     run: (game, p) => game.staff.changeRole(p.id, p.role),
   },
+  'upgrade.buy': {
+    access: 'computer',
+    check: (p) => isId(p.id) && Boolean(getUpgrade(p.id)),
+    run: (game, p) => buyUpgrade(game, p.id),
+  },
+  'event.deliver': { access: 'computer', run: (game) => game.events.deliver(game) },
   'menu.open': { access: 'any', check: (p) => p.force === undefined || typeof p.force === 'boolean', run: (game, p) => game.openMenu({ force: p.force === true }) },
   'menu.close': { access: 'any', run: (game) => (game.closeMenu(), { ok: true }) },
 };

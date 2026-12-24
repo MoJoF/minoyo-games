@@ -14,8 +14,12 @@
 //   againstWall — стеллажи можно ставить вплотную к стене (пользователь). Остальное оборудование —
 //                 на пол и не вплотную к стенам (пользователь).
 
-/** Вместимость одного слота стеллажа (docs/07 §7 пример «8 / 16», решение пользователя). */
+/** Начальная вместимость одного слота (docs/07 §7 пример «8 / 16», решение пользователя). */
 export const SHELF_SLOT_CAPACITY = 16;
+/** Вместимость по ступеням улучшения «Вместительные полки» (economy/upgrades.js). */
+export const SLOT_CAPACITY_STEPS = Object.freeze([SHELF_SLOT_CAPACITY, 20, 24, 32]);
+/** Больше в слоте не бывает (проверка сохранения). */
+export const MAX_SLOT_CAPACITY = 32;
 
 /** Доля стоимости, возвращаемая при продаже (docs/07 §6). */
 export const SELL_REFUND_RATE = 0.75;
@@ -32,6 +36,8 @@ export const SELL_REFUND_RATE = 0.75;
  * @property {string[]} [zones]  id сцен, где разрешена установка
  * @property {'floor'|'sidewalk'} [surface]  по умолчанию 'floor'
  * @property {number} [slotCount]
+ * @property {number} [slotColumns]  слотов в одном ряду (по умолчанию 2)
+ * @property {number} [limit]  больше стольких штук в магазине не купить
  * @property {'wall'} [mount]
  * @property {boolean} [againstWall]  можно ставить вплотную к стене
  * @property {boolean} [passable]  через объект можно пройти (антикражные ворота)
@@ -53,16 +59,21 @@ export const EQUIPMENT_TYPES = Object.freeze({
   // первый в очереди (перед кассой); смещения от опорной клетки. Очередь тянется влево от customerSpot (пользователь 2026-12-07: «стоят перед кассой»).
   checkout: { sprite: 'checkout', cols: 4, rows: 1, kind: 'checkout', cost: 3000, zones: ['hall'], cashierSpot: [2, -1], customerSpot: [2, 1] },
   'storage-unit': { sprite: 'storage-unit', cols: 2, rows: 1, kind: 'storage', cost: 1000 },
-  'coffee-machine': { sprite: 'coffee-machine', cols: 2, rows: 1, kind: 'coffee', cost: 10000 },
+  // Кофемашина: часть покупателей после оплаты берёт кофе (customers.js).
+  'coffee-machine': { sprite: 'coffee-machine', cols: 2, rows: 1, kind: 'coffee', cost: 10000, zones: ['hall'], againstWall: true, limit: 1 },
   // Холодильники: 500–1000 по размеру текстуры — маленький 500, большие 1000 (пользователь).
-  'meat-fridge': { sprite: 'meat-fridge', cols: 3, rows: 1, kind: 'fridge', cost: 1000 },
-  'meat-semi-fridge': { sprite: 'meat-semi-fridge', cols: 3, rows: 1, kind: 'fridge', cost: 1000 },
-  'frozen-fridge': { sprite: 'frozen-fridge', cols: 3, rows: 1, kind: 'fridge', cost: 500 },
-  'video-camera': { sprite: 'video-camera', cols: 1, rows: 1, kind: 'camera', cost: 500 },
+  // Слоты: большие — 3 ряда по 2 и 2 ряда по 3, маленький — 2 ряда по 3.
+  'meat-fridge': { sprite: 'meat-fridge', cols: 3, rows: 1, kind: 'fridge', cost: 1000, zones: ['hall'], slotCount: 6, againstWall: true },
+  'meat-semi-fridge': { sprite: 'meat-semi-fridge', cols: 3, rows: 1, kind: 'fridge', cost: 1000, zones: ['hall'], slotCount: 6, slotColumns: 3, againstWall: true },
+  'frozen-fridge': { sprite: 'frozen-fridge', cols: 3, rows: 1, kind: 'fridge', cost: 500, zones: ['hall'], slotCount: 6, slotColumns: 3, againstWall: true },
+  // Камера на стене: воры заходят реже (security/theft.js).
+  'video-camera': { sprite: 'video-camera', cols: 1, rows: 1, kind: 'camera', cost: 500, zones: ['hall'], mount: 'wall', limit: 3 },
+  // Робот-пылесос: база на полу, сам робот ездит по залу и убирает пятна (cleaning/robot.js). Цена придумана.
+  'robot-vacuum': { sprite: 'robot-vacuum', cols: 1, rows: 1, kind: 'robot', cost: 2000, zones: ['hall'], againstWall: true, passable: true, limit: 2 },
   // Стеллаж для овощей с весами: 12 видов товара — 6 сверху, 6 снизу, $1200 (пользователь).
-  'veg-rack-scales': { sprite: 'veg-rack-scales', cols: 5, rows: 1, kind: 'shelf', cost: 1200, zones: ['hall'], slotCount: 12 },
+  'veg-rack-scales': { sprite: 'veg-rack-scales', cols: 5, rows: 1, kind: 'shelf', cost: 1200, zones: ['hall'], slotCount: 12, slotColumns: 6 },
   // Одиночная корзинка для овощей: один вид товара, $100 (пользователь).
-  'veg-basket': { sprite: 'veg-basket', cols: 1, rows: 1, kind: 'shelf', cost: 100, zones: ['hall'], slotCount: 1 },
+  'veg-basket': { sprite: 'veg-basket', cols: 1, rows: 1, kind: 'shelf', cost: 100, zones: ['hall'], slotCount: 1, slotColumns: 1 },
   // Арка антикражных ворот: сканер у второго выхода, чтобы никто не украл. Уже стоит, купить нельзя (пользователь).
   // Через арку проходят: клетки не блокируются.
   'anti-theft-gate': { sprite: 'anti-theft-gate', cols: 1, rows: 1, kind: 'gate', cost: null, fixed: true, passable: true, zones: ['hall'] },
@@ -78,6 +89,14 @@ export function isPurchasable(typeId) {
   const type = EQUIPMENT_TYPES[typeId];
   return Boolean(type) && !type.fixed && type.cost != null;
 }
+
+/** Слотов в одном ряду оборудования. */
+export function slotColumns(typeId) {
+  return EQUIPMENT_TYPES[typeId]?.slotColumns ?? 2;
+}
+
+/** Оборудование, которое ломается (world/breakdowns.js). */
+export const BREAKABLE_KINDS = Object.freeze(new Set(['fridge', 'coffee', 'robot']));
 
 /** Клетки, занятые объектом. Опорная клетка (col, row) — левая нижняя. */
 export function objectTiles(object) {

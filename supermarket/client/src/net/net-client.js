@@ -40,7 +40,7 @@ import {
 export const INTERPOLATION_SECONDS = 0.1;
 /** Дальше этого фигурка не «едет», а сразу ставится (переход между сценами, появление). ВРЕМЕННО. */
 const SNAP_DISTANCE = 96;
-/** Порт сервера по умолчанию (server/index.mjs). ВРЕМЕННО. */
+/** Порт сервера по умолчанию (server/supermarket). ВРЕМЕННО. */
 export const DEFAULT_SERVER_PORT = 8081;
 
 const TOKEN_KEY = 'supermarket-paradise-net-token';
@@ -971,7 +971,7 @@ export class NetClient {
     if (own && online && canPredict(own) && !this.paused) {
       const move = { x: intent.move.x, y: intent.move.y };
       this.pending.push({ seq: this.seq, move, dt });
-      game.asSession(own.id, () => own.player.update(dt, move, game.scenes));
+      game.asSession(own.id, () => own.player.update(dt, move, game.scenes, game.playerSpeed));
     } else if (own) {
       own.player.prevX = own.player.x;
       own.player.prevY = own.player.y;

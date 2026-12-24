@@ -49,8 +49,9 @@ export class Player {
    * @param {number} dt  секунды
    * @param {{ x: number, y: number }} move  вектор намерения, компоненты -1..1
    * @param {Map<string, { map: import('../world/tile-map.js').TileMap, doors: object[] }>} scenes
+   * @param {number} [speed]  px/с; растёт с улучшением «Удобная обувь» (game.playerSpeed)
    */
-  update(dt, move, scenes) {
+  update(dt, move, scenes, speed = this.config.speed) {
     this.prevX = this.x;
     this.prevY = this.y;
     this.isMoving = false;
@@ -61,7 +62,7 @@ export class Player {
       this.direction = facingFromVector(move, this.direction);
 
       // Диагональ не быстрее прямого движения; скорость постоянная.
-      const step = this.config.speed * dt;
+      const step = speed * dt;
       const { footprintWidth: w, footprintHeight: h } = this.config;
       const box = { x: this.x - w / 2, y: this.y - h, w, h };
       const moved = moveBox(

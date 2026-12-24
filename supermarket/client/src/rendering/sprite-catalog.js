@@ -17,6 +17,7 @@ export const SHEET_FILES = Object.freeze({
   femaleWalk: 'client/assets/sprites/characters-female-walk.png',
   uiBox: 'client/assets/sprites/ui-box.png',
   extra: 'client/assets/sprites/extra.png',
+  goods: 'client/assets/sprites/goods.png',
 });
 
 /**
@@ -99,7 +100,7 @@ export const ATLAS_SPRITES = Object.freeze({
 });
 
 /**
- * Спрайты товаров: id товара (game/data/products.js) -> [x, y, w, h] в атласе.
+ * Спрайты «Продуктов»: id товара (game/data/products.js) -> [x, y, w, h] в атласе.
  * Порядок слева направо, верхний ряд, затем нижний.
  */
 export const GOODS_SPRITES = Object.freeze({
@@ -128,6 +129,64 @@ export const GOODS_SPRITES = Object.freeze({
   'honey-flakes': [146, 29, 14, 19],
   'chocolate-flakes': [162, 29, 14, 19],
 });
+
+/** Спрайты товаров остальных категорий в листе goods.png: рисует и печатает координаты tools/draw-goods.mjs. */
+export const NEW_GOODS_SPRITES = Object.freeze({
+  tomatoes: [0, 0, 14, 11],
+  cucumbers: [15, 0, 14, 13],
+  potatoes: [30, 0, 14, 11],
+  carrots: [45, 0, 14, 14],
+  onions: [60, 0, 14, 12],
+  cabbage: [75, 0, 14, 13],
+  apples: [90, 0, 14, 12],
+  bananas: [105, 0, 14, 12],
+  oranges: [0, 15, 14, 11],
+  lemons: [15, 15, 14, 11],
+  grapes: [30, 15, 14, 13],
+  watermelon: [45, 15, 14, 10],
+  milk: [60, 15, 11, 17],
+  kefir: [72, 15, 10, 17],
+  yogurt: [83, 15, 12, 12],
+  cheese: [96, 15, 14, 12],
+  'cottage-cheese': [111, 15, 15, 12],
+  'sour-cream': [0, 33, 12, 13],
+  water: [13, 33, 9, 19],
+  cola: [23, 33, 9, 18],
+  lemonade: [33, 33, 9, 18],
+  'orange-juice': [43, 33, 10, 18],
+  'iced-tea': [54, 33, 9, 18],
+  'energy-drink': [64, 33, 9, 16],
+  sausages: [74, 33, 14, 12],
+  salami: [89, 33, 14, 12],
+  chicken: [104, 33, 14, 12],
+  'minced-meat': [0, 53, 15, 11],
+  steak: [16, 53, 14, 11],
+  salmon: [31, 53, 14, 10],
+  dumplings: [46, 53, 15, 19],
+  'ice-cream': [62, 53, 12, 15],
+  pizza: [75, 53, 17, 16],
+  'fish-sticks': [93, 53, 15, 15],
+  'frozen-berries': [109, 53, 14, 19],
+  'french-fries': [0, 73, 14, 19],
+  chocolate: [15, 73, 15, 10],
+  cookies: [31, 73, 15, 16],
+  candies: [47, 73, 14, 17],
+  chips: [62, 73, 14, 20],
+  nuts: [77, 73, 13, 17],
+  gingerbread: [91, 73, 14, 12],
+  'toilet-paper': [106, 73, 14, 12],
+  soap: [0, 94, 15, 10],
+  shampoo: [16, 94, 10, 18],
+  toothpaste: [27, 94, 17, 9],
+  'washing-powder': [45, 94, 16, 19],
+  'dish-soap': [62, 94, 10, 18],
+});
+
+/** Лист и прямоугольник спрайта товара. @returns {{ asset: string, rect: number[] } | null} */
+export function goodsSprite(productId) {
+  if (GOODS_SPRITES[productId]) return { asset: 'atlas', rect: GOODS_SPRITES[productId] };
+  return NEW_GOODS_SPRITES[productId] ? { asset: 'goods', rect: NEW_GOODS_SPRITES[productId] } : null;
+}
 
 /** Цвет стен и контуров, взятый из текстур (полоса стены атласа). */
 export const WALL_COLOR = '#7d7390';

@@ -17,7 +17,8 @@
 //              снаружи тротуар перед магазином (пользователь 2026-12-07).
 //   Уборщик  — этап 10б, docs/06 §15: ближайшее пятно, которое не убирает другой уборщик и не убирает игрок;
 //              своя невидимая швабра; уборка — CLEAN_SECONDS, делённое на скорость задач.
-//   Техник   — задач пока нет (поломок нет).
+//   Техник   — чинит ближайшее сломанное оборудование зала (пользователь 2026-12-24), которое не чинит другой
+//              техник или игрок.
 //
 // ВРЕМЕННО (в docs не задано): длительности действий (PICK, STOCK, SCAN, TRASH), порог пополнения слота
 // (половина), места ожидания в кабинете. Скорость задач (эффективность, повышение) делит длительность действия;
@@ -26,13 +27,17 @@
 import { PLAYER_CONFIG } from '../../core/config.js';
 import { SCENE_ID } from '../world/scenes.js';
 import { TILE } from '../world/tile-map.js';
-import { EQUIPMENT_TYPES, SHELF_SLOT_CAPACITY } from '../world/equipment-catalog.js';
+import { EQUIPMENT_TYPES } from '../world/equipment-catalog.js';
+import { REPAIR_SECONDS, isBroken, repairObject } from '../world/breakdowns.js';
+import { TRAINING_SPEED } from '../economy/upgrades.js';
 import { dropItem, takeItem, EMPTY_BOX_REWARD_CENTS } from '../items/floor-items.js';
 import { canStockSlot, stockToSlot } from '../items/stock.js';
 import { putBox, takeBoxFromCell } from '../items/rack.js';
-import { CUSTOMER_SKINS, checkoutSpot, shelfStandTiles } from '../customers/customers.js';
+import { CUSTOMER_SKINS, checkoutSpot } from '../customers/customers.js';
+import { isReachable, shelfStandTiles } from '../world/world-objects.js';
 import { placeAt, tileOf, walkTo } from '../npc/walker.js';
-import { CLEAN_SECONDS, allDirt, removeDirt } from '../cleaning/dirt.js';
+import { CLEAN_SECONDS, allDirt, playerCleaningIds, removeDirt } from '../cleaning/dirt.js';
+import { robotDirtIds } from '../cleaning/robot.js';
 import {
   CATCH_DISTANCE,
   GUARD_CHASE_SPEED,
@@ -67,12 +72,6 @@ export const STOCK_SECONDS = 1;
 export const SCAN_SECONDS = 1;
 /** Выбросить коробку в мусорку, с. ВРЕМЕННО. */
 export const TRASH_SECONDS = 0.5;
-/**
- * Продавец пополняет слот, в котором не хватает хотя бы одного товара (меньше 16 из 16), если товар есть
- * на складе (решение пользователя 2026-12-08; раньше — при половине и меньше).
- */
-export const RESTOCK_AT = SHELF_SLOT_CAPACITY - 1;
-
 /** Места ожидания в кабинете (сотрудник без задачи). ВРЕМЕННО: нижние ряды кабинета. */
 export const OFFICE_WAIT_TILES = Object.freeze([
   [1, 8], [2, 8], [3, 8], [6, 8], [7, 8], [8, 8], [1, 7], [2, 7], [7, 7], [8, 7], [3, 7], [6, 7],
@@ -135,7 +134,7 @@ export class StaffSystem {
     /** @type {object[]} */
     this.members = [];
     this.nextId = 1;
-    /** Кадровые слоты по должностям (docs/06 §2). Дополнительные — улучшения (позже). */
+    /** Кадровые слоты по должностям (docs/06 §2). Дополнительные — улучшения (economy/upgrades.js). */
     this.slots = Object.fromEntries(Object.keys(ROLES).map((role) => [role, INITIAL_SLOTS_PER_ROLE]));
   }
 
@@ -284,7 +283,11 @@ export class StaffSystem {
     return this.members.some((m) => m.task?.type === 'checkout' && m.task.checkoutId === checkoutId);
   }
 
+  /** Прибавка к скорости от улучшения «Обучение»; обновляется каждый шаг. */
+  #training = 0;
+
   update(dt, game) {
+    this.#training = TRAINING_SPEED * game.progression.step('training');
     for (const m of this.members) {
       m.prevX = m.x;
       m.prevY = m.y;
@@ -317,6 +320,7 @@ export class StaffSystem {
       seller: () => this.#seller(dt, m, game),
       guard: () => this.#guard(dt, m, game),
       cleaner: () => this.#cleaner(dt, m, game),
+      technician: () => this.#technician(dt, m, game),
     };
     done[m.role]?.();
   }
@@ -348,20 +352,11 @@ export class StaffSystem {
     if (m.role === 'seller') return this.#chooseRestock(game);
     if (m.role === 'guard') return this.#chooseGuardTask(m, game);
     if (m.role === 'cleaner') return this.#chooseClean(m, game);
+    if (m.role === 'technician') return this.#chooseRepair(m, game);
     return null;
   }
 
   // ---------- уборщик ----------
-
-  /** Пятна, которые игроки сейчас убирают (держат E со шваброй). */
-  #playerCleaning(game) {
-    const ids = new Set();
-    for (const { interaction } of game.sessionList ?? [game]) {
-      const id = interaction.hold?.target.id;
-      if (id?.startsWith('dirt:')) ids.add(id.slice('dirt:'.length));
-    }
-    return ids;
-  }
 
   /**
    * Ближайшее пятно, которое не убирает другой уборщик и не убирает игрок (docs/06 §15).
@@ -369,7 +364,8 @@ export class StaffSystem {
    */
   #chooseClean(m, game) {
     const taken = new Set(this.members.filter((o) => o.task?.type === 'clean').map((o) => o.task.dirtId));
-    const byPlayer = this.#playerCleaning(game);
+    for (const id of robotDirtIds(game.hall)) taken.add(id);
+    const byPlayer = playerCleaningIds(game);
     const free = allDirt(game.scenes).filter(({ spot }) => !taken.has(spot.id) && !byPlayer.has(spot.id));
     if (free.length === 0) return null;
     const here = tileOf(m);
@@ -383,7 +379,7 @@ export class StaffSystem {
     const scene = game.scenes.get(task.sceneId);
     const spot = scene.dirt?.find((d) => d.id === task.dirtId);
     // Пятно убрал игрок, или игрок начал его убирать, пока уборщик шёл, — выбрать другое (docs/06 §15).
-    if (!spot || (task.step === 'walk' && this.#playerCleaning(game).has(spot.id))) {
+    if (!spot || (task.step === 'walk' && playerCleaningIds(game).has(spot.id))) {
       this.#release(m);
       return;
     }
@@ -398,6 +394,52 @@ export class StaffSystem {
     // Уборка сотрудником засчитывается в достижение «Чистота» (docs/12: действия NPC учитываются).
     if (removeDirt(scene, spot.id) && game.stats) game.stats.dirtCleaned += 1;
     this.#completed(m); // убрал одно загрязнение (docs/06 §5)
+    this.#release(m);
+  }
+
+  // ---------- техник ----------
+
+  /** Оборудование, которое игроки сейчас чинят (держат E). */
+  #playerRepairing(game) {
+    const ids = new Set();
+    for (const { interaction } of game.sessionList) {
+      const id = interaction.hold?.target.id;
+      if (id?.startsWith('repair:')) ids.add(id.slice('repair:'.length));
+    }
+    return ids;
+  }
+
+  /** Ближайшее сломанное оборудование зала; при равенстве — раньше поставленное. */
+  #chooseRepair(m, game) {
+    const taken = this.#playerRepairing(game);
+    for (const o of this.members) if (o.task?.type === 'repair') taken.add(o.task.targetId);
+    const here = m.sceneId === SCENE_ID.HALL ? tileOf(m) : { col: 0, row: 0 };
+    let best = null;
+    for (const object of game.hall.objects) {
+      if (!isBroken(object) || taken.has(object.id)) continue;
+      if (!best || distance(object, here) < distance(best, here)) best = object;
+    }
+    return best ? { type: 'repair', targetId: best.id, step: 'walk', timer: 0, objectId: null } : null;
+  }
+
+  #technician(dt, m, game) {
+    const task = m.task;
+    const object = game.hall.objects.find((o) => o.id === task.targetId);
+    // Починил или уже чинит игрок, оборудование продали — выбрать другое.
+    if (!object || !isBroken(object) || (task.step === 'walk' && this.#playerRepairing(game).has(object.id))) {
+      this.#release(m);
+      return;
+    }
+    if (task.step === 'walk') {
+      if (this.#goTo(dt, m, game, SCENE_ID.HALL, standGoals(game.hall, object), `repair:${object.id}`, STAFF_SPEED)) {
+        m.direction = 'up';
+        this.#startAction(m, 'repair', REPAIR_SECONDS, object.id);
+      }
+      return;
+    }
+    if (!this.#tickAction(dt, m)) return;
+    repairObject(game, object);
+    this.#completed(m);
     this.#release(m);
   }
 
@@ -512,7 +554,7 @@ export class StaffSystem {
     }
     task.serving = true;
     task.timer += dt;
-    if (task.timer < taskSeconds(m, SCAN_SECONDS)) return;
+    if (task.timer < taskSeconds(m, SCAN_SECONDS, this.#training)) return;
     task.timer = 0;
     const result = game.customers.scan(game, checkout.id);
     if (result.ok && result.done) {
@@ -558,24 +600,28 @@ export class StaffSystem {
 
   // ---------- продавец ----------
 
+  /** Самое пустое место, для которого на складе есть товар; при равенстве — первое по порядку. */
   #chooseRestock(game) {
     const hall = game.hall;
     const busy = new Set(this.members.filter((x) => x.task?.type === 'restock').map((x) => `${x.task.shelfId}|${x.task.productId}`));
     // Стеллаж в переносе у игрока — не цель (docs/14 §4.5, S16д-5а).
     const moving = game.movingObjectIds?.() ?? new Set();
+    let best = null;
     for (const shelf of hall.objects) {
-      if (!shelf.slots || !EQUIPMENT_TYPES[shelf.type].slotCount || moving.has(shelf.id)) continue;
+      if (!shelf.slots || !EQUIPMENT_TYPES[shelf.type].slotCount || moving.has(shelf.id) || !isReachable(hall.map, shelf)) continue;
       for (const slot of shelf.slots) {
         const productId = slot.assignedProductId;
-        if (!productId || slot.count > RESTOCK_AT) continue;
+        if (!productId || slot.count >= (best?.count ?? game.slotCapacity)) continue; // не хватает хотя бы одного (пользователь 2026-12-08)
         if (slot.count > 0 && slot.productId !== productId) continue;
         if (busy.has(`${shelf.id}|${productId}`)) continue;
         const source = this.#findBox(game, productId);
         if (!source) continue; // товара нет — другая задача
-        return { type: 'restock', shelfId: shelf.id, productId, source, step: 'to-source', timer: 0, objectId: null, stocked: false };
+        best = { count: slot.count, shelfId: shelf.id, productId, source };
       }
     }
-    return null;
+    if (!best) return null;
+    const { shelfId, productId, source } = best;
+    return { type: 'restock', shelfId, productId, source, step: 'to-source', timer: 0, objectId: null, stocked: false };
   }
 
   /**
@@ -620,7 +666,7 @@ export class StaffSystem {
       // Только в слоты с тем же товаром ассортимента: ассортимент не меняется (docs/06 §13).
       let moved = 0;
       shelf.slots.forEach((slot, index) => {
-        if (slot.assignedProductId === task.productId && canStockSlot(shelf, index, m.carrying)) moved += stockToSlot(shelf, index, m.carrying);
+        if (slot.assignedProductId === task.productId && canStockSlot(shelf, index, m.carrying, game.slotCapacity)) moved += stockToSlot(shelf, index, m.carrying, game.slotCapacity);
       });
       if (moved > 0) {
         game.popups.push({ sceneId: SCENE_ID.HALL, objectId: shelf.id, slot: shelf.slots.findIndex((s) => s.productId === task.productId), text: '+' + moved, remaining: 1 });
@@ -755,7 +801,7 @@ export class StaffSystem {
   /** Действие на месте: длительность делится на скорость, скорость берётся при начале действия (docs/06 §7). */
   #startAction(m, step, baseSeconds, objectId = null) {
     m.task.step = step;
-    m.task.timer = taskSeconds(m, baseSeconds);
+    m.task.timer = taskSeconds(m, baseSeconds, this.#training);
     m.task.objectId = objectId;
   }
 

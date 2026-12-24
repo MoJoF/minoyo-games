@@ -2,7 +2,7 @@
 // Если ресурса нет, рисуется пурпурная заглушка того же размера (контролируемая обработка).
 
 import { reportError } from '../core/error-reporter.js';
-import { ATLAS_SPRITES, GOODS_SPRITES, SPRITE_SCALE, characterFrame } from './sprite-catalog.js';
+import { ATLAS_SPRITES, SPRITE_SCALE, characterFrame, goodsSprite } from './sprite-catalog.js';
 
 const MISSING_COLOR = '#ff00ff';
 const reportedMissing = new Set();
@@ -22,7 +22,7 @@ export function atlasSpriteSize(id) {
 
 /** Размер товара на полке, px (товары на полках рисуются в масштабе ×1, чтобы не перекрываться). */
 export function goodsSpriteSize(productId, scale = 1) {
-  const rect = GOODS_SPRITES[productId];
+  const rect = goodsSprite(productId)?.rect;
   if (!rect) return { w: 0, h: 0 };
   return { w: Math.round(rect[2] * scale), h: Math.round(rect[3] * scale) };
 }
@@ -61,12 +61,12 @@ export function drawAtlasSprite(ctx, assets, id, dx, dy) {
 
 /** Спрайт товара по id товара. */
 export function drawGoodsSprite(ctx, assets, productId, dx, dy, scale = 1) {
-  const rect = GOODS_SPRITES[productId];
-  if (!rect) {
+  const sprite = goodsSprite(productId);
+  if (!sprite) {
     reportOnce(productId, `Unknown goods sprite "${productId}"`);
     return;
   }
-  drawSheetRect(ctx, assets.atlas, rect, dx, dy, false, scale);
+  drawSheetRect(ctx, assets[sprite.asset], sprite.rect, dx, dy, false, scale);
 }
 
 /**
