@@ -55,6 +55,8 @@ export function decor(B) {
     },
     /** Провод между двумя точками [x, y, z]. */
     wire([x0, y0, z0], [x1, y1, z1], thick = 0.025) { const d = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0), n = 4, dip = d * 0.03; for (let k = 0; k < n; k++) { const f = (t) => y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * dip, t0 = k / n, t1 = (k + 1) / n, t = (t0 + t1) / 2, l = d / n, r = Math.atan2(f(t1) - f(t0), l); m.solids.push({ kind: 'own', x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, y: 0, up: (f(t0) + f(t1)) / 2, a, r, w: l, h: thick, d: thick, parts: [[0, 0, 0, l * 1.01, thick, thick, tri(L.felt)]] }); } },
+    /** Школьная парта: крышка, полка, железные ножки; ученик сидит со стороны, обратной f. */
+    pupil(x, z, f) { const T = tri(L.boards); own(x, z, f, { w: 1.25, d: 0.5, h: 0.76, parts: [[0, 0.735, 0, 1.25, 0.04, 0.5, T], [0, 0.6, 0.02, 1.1, 0.03, 0.4, T], [0, 0.46, 0.22, 1.1, 0.3, 0.03, T], ...[-0.56, 0.56].flatMap((q) => [[q, 0.36, -0.2, 0.04, 0.72, 0.04, METAL], [q, 0.36, 0.2, 0.04, 0.72, 0.04, METAL], [q, 0.03, 0, 0.04, 0.04, 0.5, METAL]])] }, true); },
     /** Простой брус: середина x, z, низ y. */
     beam: (x, y, z, w, h, d, layer, a = 0, stop = false) => B.thing({ x, z, a, w, h: y + h, d, parts: [[0, y + h / 2, 0, w, h, d, Array.isArray(layer) ? layer : tri(layer)]] }, stop),
     /** Окна в ряд по стене дома; стена — от клетки до клетки. rows — высоты, step — шаг в метрах, lit(k) — светится ли. */

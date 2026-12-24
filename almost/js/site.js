@@ -17,6 +17,8 @@ export function site(seed, w, h, { H = 2.7, wall = 0, floor = L.concrete, ceil =
     wall(x0, z0, x1, z1, skin, top = 0, inner = 0) { each(x0, z0, x1, z1, (c) => { m.wall[c] = skin; m.top[c] = Math.round(top * 10); m.inner[c] = inner; m.low[c] = 0; m.cap[c] = 0; m.grow[c] = 0; }); },
     /** Пол без стен. o: floor, ceil, roof, y, grow. */
     clear(x0, z0, x1, z1, o = {}) { each(x0, z0, x1, z1, (c) => { m.wall[c] = m.top[c] = m.low[c] = m.cap[c] = m.inner[c] = 0; m.grow[c] = o.grow || 0; if (o.floor) m.floor[c] = o.floor; if (o.ceil !== undefined) { m.ceil[c] = o.ceil; m.roof[c] = o.roof ?? (o.ceil ? H : SKY); } else if (o.roof) m.roof[c] = o.roof; if (o.y !== undefined) m.y[c] = o.y; }); },
+    /** Комната в сплошной стене: внутри от (x0, z0) до (x1, z1), стены вокруг — skin. */
+    room(x0, z0, x1, z1, { skin, floor, ceil = L.ceil, roof = H, y = 0 }) { each(x0 - 1, z0 - 1, x1 + 1, z1 + 1, (c) => { if (m.wall[c]) m.wall[c] = skin; }); B.clear(x0, z0, x1, z1, { floor, ceil, roof, y }); },
     /** Дом: стены по краю, внутри пол и потолок. top — высота стен снаружи, roof — потолок внутри. */
     house(x0, z0, x1, z1, { skin, inner = skin, floor, ceil = L.ceil, top = 3, roof = 2.7 }) { B.wall(x0, z0, x1, z1, skin, top, inner); B.clear(x0 + 1, z0 + 1, x1 - 1, z1 - 1, { floor, ceil, roof }); },
     /** Проём длиной n клеток от (i, j): along — 'x' или 'z', вдоль чего идёт стена. low — высота в метрах, door — с дверью. */
@@ -48,14 +50,16 @@ export function site(seed, w, h, { H = 2.7, wall = 0, floor = L.concrete, ceil =
     /** Лампа; y ниже потолка — на столбе или бра: плафона на потолке у неё нет. */
     lamp(x, z, kind = 0, more = {}) { m.lamps.push({ x, z, kind, ...more }); },
     /** Лампы рядами в комнате. */
-    lamps(x0, z0, x1, z1, dx, dz, dead = 0.1, flick = 0.08) { for (let i = x0 + (dx >> 1); i < x1; i += dx) for (let j = z0 + (dz >> 1); j < z1; j += dz) { let ok = true; for (let a = -2; a < 2; a++) for (let b = -1; b < 1; b++) { const c = at(i + a, j + b); ok &&= m.ceil[c] > 0 && !m.wall[c] && !m.low[c] && m.roof[c] === m.roof[at(i, j)]; } if (ok) { const r = rng(); B.lamp(i * CELL, j * CELL, r < dead ? 2 : r < dead + flick ? 1 : 0); } } },
+    lamps(x0, z0, x1, z1, dx, dz, dead = 0.1, flick = 0.08, more = {}) { for (let i = x0 + (dx >> 1); i < x1; i += dx) for (let j = z0 + (dz >> 1); j < z1; j += dz) { let ok = true; for (let a = -2; a < 2; a++) for (let b = -1; b < 1; b++) { const c = at(i + a, j + b); ok &&= m.ceil[c] > 0 && !m.wall[c] && !m.low[c] && m.roof[c] === m.roof[at(i, j)]; } if (ok) { const r = rng(); B.lamp(i * CELL, j * CELL, r < dead ? 2 : r < dead + flick ? 1 : 0, more); } } },
     /** Точка посреди прямоугольника. */
     mid: (x0, z0, x1 = x0, z1 = z0) => [(x0 + x1 + 1) / 2 * CELL, (z0 + z1 + 1) / 2 * CELL],
     open: (x, z) => openNear(m, x, z),
+    /** Заделывает места, куда не попасть. Вещи и уступы не в счёт: чаша бассейна остаётся чашей. */
+    mend(skin) { const was = m.stuff.slice(), y = m.y.slice(); m.stuff.fill(0); m.y.fill(0); mend(m, new Uint8Array(w * h).fill(skin)); m.y.set(y); for (let c = 0; c < was.length; c++) m.stuff[c] = m.wall[c] ? 0 : was[c]; },
     /** Мебель, люди: key — что нельзя загораживать. */
     furnish: (key) => furnish(m, key),
-    /** Закладывает запертое, считает дорогу от начала и отдаёт карту. spots — start, exit, mids и остальное. */
-    done(spots, skin = 0) { if (skin) mend(m, new Uint8Array(w * h).fill(skin)); const way = field(m, null, ...spots.start); let long = 1; for (const [x, z] of [...(spots.items || []), ...(spots.mids || []), spots.exit.out]) { const d = way[cellOf(m, x, z)]; if (d < 6e4) long = Math.max(long, d); } m.spots = { items: [], mids: [], marks: [], ...spots, way, long }; return m; },
+    /** Считает дорогу от начала и отдаёт карту. spots — start, exit, mids и остальное. */
+    done(spots) { const way = field(m, null, ...spots.start); let long = 1; for (const [x, z] of [...(spots.items || []), ...(spots.mids || []), spots.exit.out]) { const d = way[cellOf(m, x, z)]; if (d < 6e4) long = Math.max(long, d); } m.spots = { items: [], mids: [], marks: [], ...spots, way, long }; return m; },
   };
   return B;
 }

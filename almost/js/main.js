@@ -97,7 +97,7 @@ function live(dt) {
   if (p.tp !== g.tp) { g.tp = p.tp; g.fy = p.y; g.yaw = p.a; g.pitch = 0; g.px = p.x; g.pz = p.z; g.low = 0; }
   const c = { mx: stop ? 0 : inp.mx, mz: stop ? 0 : inp.mz, a: g.yaw, pi: g.pitch, run: !stop && inp.run, low: g.low, li: g.li }; if (!inNet() && !inp.playing && !w.done) return;
   g.acc = Math.min(g.acc + dt, 0.25); while (g.acc >= DT) {
-    g.acc -= DT; g.n++; g.px = p.x; g.pz = p.z; walk(w, m, p, c); if (p.fell > 0.5) snd.play('tread', { vol: Math.min(0.9, 0.35 + p.fell * 0.25), rate: 1.15 });
+    g.acc -= DT; g.n++; g.px = p.x; g.pz = p.z; walk(w, m, p, c); if (p.fell > 0.5) { const v = Math.min(0.9, 0.35 + p.fell * 0.25); snd.play('tread', { vol: v * 0.6, rate: 1.15 }); foot(p.x, p.z, 1, { vol: v }); }
     if (g.host) { step(w, m); const ev = w.ev; w.ev = []; if (inNet()) { g.out.push(...ev); if (g.n % SNAP === 0) { net.say(pack(w, g.out)); g.out = []; } } for (const e of ev) happen(e); }
     else { w.t += DT; for (const d of w.dr) d.k = clamp(d.k + (d.o ? DT : -DT) * 2.6); if (w.done) w.done += DT; if (g.n % TELL === 0) net.say(tell(p)); }
   }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { LEVELS, ready } from '../js/levels/index.js';
 import { pack } from '../js/coop.js';
 import { createWorld, mapOf, step, walk, DT } from '../js/sim.js';
-import { blocked, cellOf, createMap, field, floorAt, move, sees } from '../js/map.js';
+import { blocked, cellOf, createMap, field, floorAt, midOf, move, sees } from '../js/map.js';
 
 const only = process.env.ONLY;   // например ONLY=camp: только это место
 LEVELS.forEach((L, lv) => { if (only && only !== L.id) return;
@@ -13,8 +13,9 @@ LEVELS.forEach((L, lv) => { if (only && only !== L.id) return;
     for (let seed = 1; seed <= many; seed++) {
       const m = L.build(seed), s = m.spots, F = field(m, null, ...s.start), at = (p) => F[cellOf(m, ...p)] / 10, why = `зерно ${seed}`, things = [...(s.panel ? [s.panel] : []), ...(s.marks || []), s.exit], w = createWorld(lv, seed, [{ id: 1, hero: 'aurora' }]);
       assert.equal(w.it.length, s.items.length, `${why}: вещей на карте и в задании поровну`); if (L.quest) assert.equal(w.task.on.length, (s.marks || []).length, `${why}: дел на карте и в задании поровну`); if (L.goal(w)[0] === 'panel' || ['yellow', 'nobody'].includes(L.id)) assert.ok(s.panel, why);
-      for (const p of [...things.map((q) => q.out), ...s.items.map((q) => q.slice(0, 2)), ...s.mids]) { assert.ok(at(p) < 6000, `${why}: не дойти до ${p}`); assert.ok(!blocked(m, null, ...p), `${why}: ${p} в стене`); }
-      if (!L.round) assert.ok(at(s.exit.out) > 15, `${why}: выход слишком близко`); for (const p of s.items) assert.ok(at(p) > 5, `${why}: вещь у самого начала`);   // round — выходят там же, где вошли
+      const near = ([x, z]) => { let b = [x, z], v = 1e9; for (let i = -3; i < 4; i++) for (let j = -3; j < 4; j++) { const c = cellOf(m, x + i * 0.5, z + j * 0.5), q = midOf(m, c), d = Math.hypot(q[0] - x, q[1] - z); if (c >= 0 && F[c] < 65535 && d < Math.min(v, 1.3)) { v = d; b = q; } } return b; }, items = s.items.map(near);   // вещь может лежать на столе: берут её, стоя рядом
+      for (const p of [...things.map((q) => q.out), ...items, ...s.mids]) { assert.ok(at(p) < 6000, `${why}: не дойти до ${p}`); assert.ok(!blocked(m, null, ...p), `${why}: ${p} в стене`); }
+      if (!L.round) assert.ok(at(s.exit.out) > 15, `${why}: выход слишком близко`); for (const p of items) assert.ok(at(p) > 5, `${why}: вещь у самого начала`);   // round — выходят там же, где вошли
       for (const q of things) { assert.ok(Math.hypot(q.x - q.out[0], q.z - q.out[1]) < 1.5, `${why}: не дотянуться до ${JSON.stringify(q)}`); assert.ok(sees(m, null, ...q.out, q.x + Math.sin(q.a) * 0.1, q.z - Math.cos(q.a) * 0.1), `${why}: не видно со своего места: ${JSON.stringify(q)}`); }
       if (!L.look.day) { const open = m.wall.reduce((n, v, c) => n + (!v && !m.stuff[c] && F[c] === 65535 ? 1 : 0), 0); assert.ok(open < 40, `${why}: замуровано клеток: ${open}`); }
     }

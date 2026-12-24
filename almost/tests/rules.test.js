@@ -13,7 +13,7 @@ const run = (w, m, sec, how = {}) => { const ev = []; for (let t = 0; t < sec; t
 const put = (o, [x, z]) => { o.x = x; o.z = z; };
 
 test('никто не нападает: ни на одном уровне нет существ, шум и ожидание ничем не грозят', () => {
-  LEVELS.forEach((L, lv) => { const w = createWorld(lv, 31, HEROES.map((hero, i) => ({ id: i + 1, hero }))), m = mapOf(lv, 31), put = w.pl.map((p) => p.tp), ev = []; assert.equal('en' in w, false); for (let t = 0; t < 60; t += DT) { for (const p of w.pl) walk(w, m, p, { ...still(p), mz: 1, run: 1, a: t * p.id }); if (Math.floor(t / DT) % 200 === 0) act(w, m, 1, 'call'); step(w, m); ev.push(...w.ev); w.ev = []; } assert.deepEqual([...new Set(ev.map((e) => e.type))], ['call']); assert.deepEqual(w.pl.map((p) => p.tp), put, 'никого не переносит'); assert.equal(w.done, 0); });
+  LEVELS.forEach((L, lv) => { const w = createWorld(lv, 31, HEROES.map((hero, i) => ({ id: i + 1, hero }))), m = mapOf(lv, 31), put = w.pl.map((p) => p.tp), ev = []; assert.equal('en' in w, false); for (let t = 0; t < 60; t += DT) { for (const p of w.pl) walk(w, m, p, { ...still(p), mz: 1, run: 1, a: t * p.id }); if (Math.floor(t / DT) % 200 === 0) act(w, m, 1, 'call'); step(w, m); ev.push(...w.ev); w.ev = []; } assert.deepEqual([...new Set(ev.map((e) => e.type))].filter((t) => t !== 'sound'), ['call'], `${L.id}: кроме зова — только далёкие звуки места`); assert.deepEqual(w.pl.map((p) => p.tp), put, 'никого не переносит'); assert.equal(w.done, 0); });
 });
 test('щиток, рубильник, выход: по порядку и только вместе', () => {
   const { w, m } = world(2), [p, q] = w.pl, s = m.spots, panel = { kind: 'panel', id: 0 }, exit = { kind: 'exit', id: 0 }; put(p, s.panel.out); put(q, s.panel.out);
