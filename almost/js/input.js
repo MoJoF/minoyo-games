@@ -2,9 +2,9 @@
 // Обзор мышью захватывает курсор, пока идёт игра; ESC его возвращает и открывает меню. Можно и без мыши: поворот на Q и E или стрелками.
 import { clamp } from './math.js';
 
-const KEYS = { KeyF: 'use', Space: 'use', KeyR: 'light', KeyC: 'low', KeyV: 'call', Escape: 'pause', KeyP: 'pause' };
+const KEYS = { KeyF: 'use', Space: 'use', KeyR: 'light', KeyC: 'low', KeyV: 'call', Escape: 'pause', KeyP: 'pause', Digit1: 'one', Numpad1: 'one', Digit2: 'two', Numpad2: 'two' };
 const NAV = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
-const PAD = { 0: 'use', 1: 'low', 2: 'light', 3: 'call', 9: 'pause' }, PADNAV = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'ok', 1: 'back', 9: 'back' };
+const PAD = { 0: 'use', 1: 'low', 2: 'light', 3: 'call', 9: 'pause', 12: 'up', 13: 'down', 14: 'up', 15: 'down' }, PADNAV = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'ok', 1: 'back', 9: 'back' };
 export const STICK = 58;   // радиус стика на экране, в пикселях
 
 /** Чей геймпад — по имени, которое сообщает браузер. 054c — номер Sony. */
@@ -41,6 +41,7 @@ export function createInput(canvas) {
   document.addEventListener('pointerlockchange', () => { if (inp.locked) { ours = false; if (!inp.playing) inp.unlock(); return; } if (ours || performance.now() - asked < 500) { ours = false; return; } if (inp.onLost) inp.onLost(); });
   addEventListener('mousemove', (e) => { if (!inp.locked || !inp.playing || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return; use('keyboard'); lookX += e.movementX * 0.0022 * inp.sens; lookY -= e.movementY * 0.0022 * inp.sens * (inp.invert ? -1 : 1); });
   addEventListener('mousedown', (e) => { if (inp.playing && inp.locked) { if (e.button === 0) pressed.add('use'); if (e.button === 2) pressed.add('light'); } });
+  addEventListener('wheel', (e) => { if (inp.playing && Math.abs(e.deltaY) > 3) pressed.add(e.deltaY < 0 ? 'up' : 'down'); }, { passive: true });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   // касания: левая часть экрана — стик под пальцем, правая — обзор
   canvas.addEventListener('pointerdown', (e) => {

@@ -17,6 +17,7 @@ import { fresh, load, readSave, store } from './saves.js';
 import { draw as note } from './notes.js';
 import { createLidar } from './lidar.js';
 import { footstep, SOFT } from './feet.js';
+import { createStory } from './story.js';
 import { createCardWindow } from '../../card/window.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('game'), hudRoot = $('hud'), save = load(), inp = createInput(canvas); let R = null;
@@ -24,7 +25,7 @@ try { R = createRenderer(canvas); if (R) R.onBack = () => { if (g) papers(true);
 if (!R) { $('fail').textContent = TEXT.fail; $('fail').hidden = false; }
 
 let g = null, time = 0, prev = 0, ghost = null, pulse = null;   // g — идущая игра; ghost — вид за меню
-const hud = createHud(hudRoot, inp), one = (list, n = Math.random() * 1000) => list[Math.floor(n) % list.length], persist = () => store(save);
+const hud = createHud(hudRoot, inp), one = (list, n = Math.random() * 1000) => list[Math.floor(n) % list.length], persist = () => store(save), story = createStory($('tale'), { inp, snd, save, persist, hud, hudRoot });
 const lobby = { heroes: {}, wish: {} };
 
 // ---------------------------------------------------------------- игра: начало и конец
@@ -32,7 +33,7 @@ function enter(w, host) {
   const m = mapOf(w.lv, w.seed), L = LEVELS[w.lv], p = w.pl.find((q) => q.id === myId()); if (!p) return; if (!g || g.m !== m) R.setLevel(m, L.look, L.on ? L.on(w) : []);
   g = { w, m, L, host, me: p.id, acc: 0, n: 0, yaw: p.a, pitch: 0, low: 0, li: 0, tp: p.tp, px: p.x, pz: p.z, fy: p.y, eye: 1.6, bob: 0, sd: 0, side: 1, dark: 1, open: 2.2, at: new Map(), out: [], far: 8, shout: new Map(), told: new Set(), wantLock: true, ended: false };
   if (L.scan) g.dots = createLidar(m); papers(true); hud.clear(); hudRoot.hidden = false; menu.hide(); inp.clear(); inp.playing = true; inp.lock(); const T = TEXT.levels[L.id]; hud.card(T.name, T.lead); const solo = w.pl.length === 1;
-  const tips = [['move', TEXT.tips.move[inp.dev]], ['run', TEXT.tips.run], L.scan ? ['scan', TEXT.tips.scan] : ['light', TEXT.tips.light]]; if (!solo) tips.push(['call', TEXT.tips.call]); if (w.it.some((i) => i.kind === 'fuse')) tips.push(['fuse', TEXT.tips.fuse]); for (const [k, t] of tips) tip(k, t); save.played = true; persist();
+  const tips = [['move', TEXT.tips.move[inp.dev]], ['run', TEXT.tips.run], L.scan ? ['scan', TEXT.tips.scan] : ['light', TEXT.tips.light]]; if (!solo) tips.push(['call', TEXT.tips.call]); if (w.it.some((i) => i.kind === 'fuse')) tips.push(['fuse', TEXT.tips.fuse]); if (story.enter(g, p.hero)) tips.push(['tale' + p.hero, TEXT.tips['tale' + p.hero]]); for (const [k, t] of tips) tip(k, t); save.played = true; persist();
   if (host) w.ev.push({ type: 'say', by: w.pl[Math.floor(Math.random() * w.pl.length)].id, key: 'start', n: Math.floor(Math.random() * 1000), late: 1 });
 }
 /** Надписи на стенах: перерисовываем, когда место велит написать другое. */
@@ -43,13 +44,13 @@ const myId = () => (net.room ? net.you : 1), inNet = () => !!net.room, seed = ()
 function solo(lv) { snd.startAudio(); built(lv, () => enter(createWorld(lv, seed(), [{ id: 1, hero: save.hero }]), true)); }
 /** Уровень строится до пары секунд: сначала показываем надпись, потом занимаемся делом. */
 function built(lv, go) { if (g) leaveGame(); menu.show('wait'); setTimeout(go, 60); }
-function leaveGame() { g = null; hudRoot.hidden = true; hud.clear(); inp.playing = false; inp.unlock(); beatOff(); }
+function leaveGame() { story.leave(); g = null; hudRoot.hidden = true; hud.clear(); inp.playing = false; inp.unlock(); beatOff(); }
 function quit() { leaveNet(); leaveGame(); menu.show('title'); }
-function pause() { if (!g || g.ended) return; inp.playing = false; inp.clear(); inp.unlock(); hudRoot.hidden = true; menu.show('pause'); }
-function resume() { if (!g) return; menu.hide(); hudRoot.hidden = false; inp.clear(); inp.playing = true; g.wantLock = true; inp.lock(); }
+function pause() { if (!g || g.ended) return; inp.playing = false; inp.clear(); inp.unlock(); hudRoot.hidden = true; story.show(false); menu.show('pause'); }
+function resume() { if (!g) return; menu.hide(); hudRoot.hidden = false; story.show(true); inp.clear(); inp.playing = true; g.wantLock = true; inp.lock(); }
 /** Уровень пройден: запоминаем и показываем итог. */
 function finish() {
-  const { w, L } = g; g.ended = true; inp.playing = false; inp.unlock(); if (w.lv <= LAST) save.open = Math.max(save.open, Math.min(LAST + 1, w.lv + 2)); const sec = Math.round(w.t); if (!save.best[L.id] || sec < save.best[L.id]) save.best[L.id] = sec; persist(); const r = { id: L.id, time: sec, last: w.lv >= LAST || (inNet() && !g.host), over: w.lv === LAST }, lv = w.lv;
+  const { w, L } = g; story.leave(); g.ended = true; inp.playing = false; inp.unlock(); if (w.lv <= LAST) save.open = Math.max(save.open, Math.min(LAST + 1, w.lv + 2)); const sec = Math.round(w.t); if (!save.best[L.id] || sec < save.best[L.id]) save.best[L.id] = sec; persist(); const r = { id: L.id, time: sec, last: w.lv >= LAST || (inNet() && !g.host), over: w.lv === LAST }, lv = w.lv;
   g.after = () => { leaveGame(); app.nextLevel = lv + 1; menu.show('end', r); };
 }
 function again() { const { w } = g, n = createWorld(w.lv, w.seed, w.pl.map((p) => ({ id: p.id, hero: p.hero }))); n.pl.forEach((p) => { p.away = w.pl.find((q) => q.id === p.id).away; }); enter(n, true); if (inNet()) net.say(pack(g.w, [])); }
@@ -65,7 +66,7 @@ const net = createNet({
     if (!d || typeof d !== 'object') return;
     if (net.isHost) { if (d.k === 'hero') { lobby.wish[from] = d.hero; if (!g) lobby.heroes = cast(lobby.heroes, net.players, lobby.wish); tellLobby(); if (menu.at === 'room') menu.refresh(); } else if (g) hear(g.w, g.m, from, d); return; }
     if (from !== net.host) return; if (d.k === 'lobby') { lobby.heroes = d.heroes || {}; if (menu.at === 'room') menu.refresh(); return; }
-    if (d.k === 's' && d.w) { const same = g && !g.ended && g.w.lv === d.w.lv && g.w.seed === d.w.seed; if (same) { g.w = unpack(g.w, d, net.you); } else if (d.w.done) return; else enter(unpack(null, d, net.you), false); if (g) for (const e of d.e || []) happen(e); }
+    if (d.k === 's' && d.w) { const same = g && !g.ended && g.w.lv === d.w.lv && g.w.seed === d.w.seed; if (same) { g.w = unpack(g.w, d, net.you); story.sync(g.w); } else if (d.w.done) return; else enter(unpack(null, d, net.you), false); if (g) for (const e of d.e || []) happen(e); }
   },
   lost() { if (g) hud.note(TEXT.net.back); else menu.status(TEXT.net.back); }, close() { leaveGame(); menu.show('net', null); menu.status(TEXT.net.closed); }, error(t) { if (menu.at === 'net') menu.status(t); },
 });
@@ -93,20 +94,22 @@ function happen(e) {
 // ---------------------------------------------------------------- ход игры
 /** Двигает мир на dt секунд: свои шаги — всегда, остальное — если мы хозяин. */
 function live(dt) {
-  const { w, m } = g, p = me(); if (!p) return; const stop = !inp.playing;
+  const { w, m } = g, p = me(); if (!p) return; const stop = !inp.playing || story.held; p.tl = story.on ? 1 : 0;
   if (p.tp !== g.tp) { g.tp = p.tp; g.fy = p.y; g.yaw = p.a; g.pitch = 0; g.px = p.x; g.pz = p.z; g.low = 0; }
   const c = { mx: stop ? 0 : inp.mx, mz: stop ? 0 : inp.mz, a: g.yaw, pi: g.pitch, run: !stop && inp.run, low: g.low, li: g.li }; if (!inNet() && !inp.playing && !w.done) return;
   g.acc = Math.min(g.acc + dt, 0.25); while (g.acc >= DT) {
     g.acc -= DT; g.n++; g.px = p.x; g.pz = p.z; walk(w, m, p, c); if (p.fell > 0.5) { const v = Math.min(0.9, 0.35 + p.fell * 0.25); snd.play('tread', { vol: v * 0.6, rate: 1.15 }); foot(p.x, p.z, 1, { vol: v }); }
-    if (g.host) { step(w, m); const ev = w.ev; w.ev = []; if (inNet()) { g.out.push(...ev); if (g.n % SNAP === 0) { net.say(pack(w, g.out)); g.out = []; } } for (const e of ev) happen(e); }
+    if (g.host) { step(w, m); care(w); const ev = w.ev; w.ev = []; if (inNet()) { g.out.push(...ev); if (g.n % SNAP === 0) { net.say(pack(w, g.out)); g.out = []; } } for (const e of ev) happen(e); }
     else { w.t += DT; for (const d of w.dr) d.k = clamp(d.k + (d.o ? DT : -DT) * 2.6); if (w.done) w.done += DT; if (g.n % TELL === 0) net.say(tell(p)); }
   }
   if (w.done > 0.4 && !g.ended) finish();
 }
+/** Друг дочитал главу: тот, кто рядом, что-нибудь ему скажет. */
+function care(w) { for (const p of w.pl) { const was = g.busy?.get(p.id) || 0; g.busy ||= new Map(); if (p.tl && !p.away) { g.busy.set(p.id, was + DT); continue; } if (was) g.busy.set(p.id, 0); if (was < 25) continue; const f = w.pl.filter((q) => q !== p && !q.away && !q.tl && Math.hypot(q.x - p.x, q.z - p.z) < 9).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (f) w.ev.push({ type: 'say', by: f.id, key: 'care', n: Math.floor(Math.random() * 1000) }); } }
 function hands() {
-  const { w, m } = g, p = me(); if (!p) return; if (inp.take('pause')) { pause(); return; } const send = (d, f) => (g.host ? f() : net.say(d));
+  const { w, m } = g, p = me(); if (!p) return; if (inp.take('pause')) { pause(); return; } const send = (d, f) => (g.host ? f() : net.say(d)), t = target(w, m, p); if (story.keys(p, !!t)) return;
   if (inp.take('light')) { g.li = g.li ? 0 : 1; snd.play(g.L.scan ? 'tick' : 'nope', { vol: 0.25, rate: g.L.scan ? 1 : 2.2 }); } if (inp.take('low')) g.low = g.low ? 0 : 1; if (g.low && inp.run && inp.mz > 0.2) g.low = 0;
-  if (inp.take('use')) { const t = target(w, m, p); if (t) send({ k: 'use', t: { kind: t.kind, id: t.id } }, () => act(w, m, p.id, 'use', { kind: t.kind, id: t.id })); } if (inp.take('call')) send({ k: 'call' }, () => act(w, m, p.id, 'call'));
+  if (inp.take('use')) { if (t) send({ k: 'use', t: { kind: t.kind, id: t.id } }, () => act(w, m, p.id, 'use', { kind: t.kind, id: t.id })); } if (inp.take('call')) send({ k: 'call' }, () => act(w, m, p.id, 'call'));
 }
 /** Сглаженное место чужого игрока и его кукла. */
 function track(dt) {
@@ -125,16 +128,16 @@ function tread(o, q) { if (o.id !== g.me && !o.low) foot(o.x, o.z, o.run, { at: 
 function view(dt) {
   const { w, m, L } = g, p = me(), set = save.set, k = g.acc / DT, x = lerp(g.px, p.x, k), z = lerp(g.pz, p.z, k), going = p.mv > 0.3; g.eye = lerp(g.eye, p.low ? 0.92 : 1.6, 1 - Math.exp(-dt * 9)); g.fy = p.vy > 0 ? Math.max(p.y, g.fy - Math.max(p.vy, 2) * dt) : lerp(g.fy, p.y, 1 - Math.exp(-dt * 11)); const dist = going ? p.mv * dt : 0; g.bob += dist * 4.2; g.sd += dist;
   if (g.sd > (p.run ? 1.15 : 0.75)) { g.sd = 0; g.side *= -1; foot(x, z, p.run, { vol: p.low ? 0.12 : p.run ? 0.7 : 0.55 }); }
-  const sway = set.bob ? Math.min(1, p.mv / 2.4) : 0, cam = { x, y: g.fy + g.eye + Math.sin(g.bob * 2) * 0.022 * sway, z, a: g.yaw, pi: g.pitch, roll: Math.sin(g.bob) * 0.004 * sway, torch: L.look.torch };
+  const sway = set.bob ? Math.min(1, p.mv / 2.4) : 0, cam = { x, y: g.fy + g.eye + Math.sin(g.bob * 2) * 0.022 * sway, z, a: g.yaw, pi: g.pitch, roll: Math.sin(g.bob) * 0.004 * sway, torch: L.look.torch }, eye = story.aim({ cam, ...lens() });   // Аврора смотрит плёнку — вид уходит на штатив
   g.dread = lerp(g.dread || 0, L.dread && !w.done ? L.dread(w, m, p) : 0, 1 - Math.exp(-dt * 0.4)); const D = g.dread, sink = L.light ? L.light(w, time) : 1; g.power = lerp(g.power ?? sink, sink, 1 - Math.exp(-dt * 0.5)); g.sag = Math.max(0, (g.sag || 0) - dt / 3.6); const u = 1 - g.sag; g.low1 = g.sag ? 1 - 0.86 * smooth(0, 0.14, u) * (1 - smooth(0.5, 1, u)) : 1;
   g.open += dt; if (!R.dressed) g.open = 0; let dark = 1 - smooth(0, 1.6, g.open); if (w.done) dark = Math.max(dark, smooth(0.9, 2.6, w.done)); if (g.ended && w.done > 2.8 && g.after) { const f = g.after; g.after = null; f(); return null; }
   const at = (id, o) => g.at.get(id) || o; g.dark = dark; g.cam = cam; if (L.on) R.relight(L.on(w)); papers(); if (L.scan) glimpse(dt, cam, at);
-  return { cam, ...lens(), boxes: [...boxes(w, m, time, cam, L.look.far * 1.45, L.on ? L.on(w) : [], L.dim ? (q) => L.dim(q, w, time, m) : null), ...(L.extra ? L.extra(w, m, time, cam) : [])], mood: L.mood ? L.mood(w, time, m, p) : null, dots: g.dots, sprites: sprites(w, m, cam, at, g.me, time, L.look.far, L.folk ? L.folk(w, m) : []), torches: L.scan ? [] : torches(w, m, cam, at, g.me, g.li), flick: flicker(time), power: g.power * g.low1, far: L.look.far * (1 - D * 0.38), fade: dark, fear: D * 0.42, bright: set.bright, t: time };
+  return { ...eye, boxes: [...boxes(w, m, time, cam, L.look.far * 1.45, L.on ? L.on(w) : [], L.dim ? (q) => L.dim(q, w, time, m) : null), ...(L.extra ? L.extra(w, m, time, cam) : [])], mood: L.mood ? L.mood(w, time, m, p) : null, dots: g.dots, sprites: sprites(w, m, cam, at, g.me, time, L.look.far, [...(L.folk ? L.folk(w, m) : []), ...story.folk()]), torches: L.scan ? [] : torches(w, m, cam, at, g.me, g.li || (story.filming && !L.look.bright)), flick: flicker(time), power: g.power * g.low1, far: L.look.far * (1 - D * 0.38), fade: dark, fear: D * 0.42, bright: set.bright, t: time };
 }
 /** Лидар: пока включён, рисует точками всё, на что смотришь. Лучи друзей тоже видны. */
 function glimpse(dt, cam, at) {
   const { w, m, L } = g, D = g.dots, q = matchMedia('(pointer: coarse)').matches ? 0.6 : 1; if (g.li) { D.scan(w.dr, cam.x, cam.y - 0.1, cam.z, cam.a, cam.pi, Math.min(700, Math.round(9500 * dt * q)), time); g.tick = (g.tick ?? 0) - dt; if (g.tick <= 0) { g.tick = 0.34; snd.play('tick', { vol: 0.16 }); } }
-  for (const p of w.pl) if (p.id !== g.me && p.li && !p.away) { const o = at('p' + p.id, p); D.scan(w.dr, o.x, (o.y ?? 0) + 1.5, o.z, o.a, p.pi || 0, Math.round(2600 * dt), time); } if (L.pings) for (const [i, s] of L.pings(w, m)) { const n = Math.floor(w.t / 5 + i * 0.37), k = 'ping' + i; if (g[k] !== n) { if (g[k] !== undefined) { D.burst(w.dr, s.x, s.y ?? 1.2, s.z, 700, time, 3, 5); snd.play('ping', { at: s, vol: 0.9, far: 55 }); } g[k] = n; } }
+  for (const p of w.pl) if (p.id !== g.me && p.li && !p.away) { const o = at('p' + p.id, p); D.scan(w.dr, o.x, (o.y ?? 0) + 1.5, o.z, o.a, p.pi || 0, Math.round(2600 * dt), time); } if (L.pings) for (const [i, s] of L.pings(w, m)) { const n = Math.floor(w.t / 5 + i * 0.37), k = 'ping' + i; if (g[k] !== n) { if (g[k] !== undefined) { D.burst(w.dr, s.x, s.y ?? 1.2, s.z, 700, time, 3, 5); snd.play('ping', { at: s, vol: 0.9, far: 55 }); } g[k] = n; } } if (g.rang && story.tale) { g.rang = false; D.burst(w.dr, story.tale.x, 1.1, story.tale.z, 520, time, 3, 4); }
 }
 /** Угол обзора: в настройке он дан по ширине для экрана 16:9; на узком экране раскрываем выше. */
 function lens() { const A = canvas.width / canvas.height, half = Math.tan(save.set.fov * Math.PI / 360); let v = 2 * Math.atan(half * 9 / 16); const min = 2 * Math.atan(Math.tan(0.5) / A); v = Math.min(1.75, Math.max(v, min)); return { fov: v, lines: save.set.lines || auto.lines }; }
@@ -147,10 +150,10 @@ function adapt(dt) {
 
 /** Надписи и друзья на экране. */
 function words(v, dt) {
-  const { w, m, L } = g, p = me(), alone = w.pl.length === 1, T = TEXT.levels[L.id], [key, ...n] = L.goal(w), G = (alone && T.goalSolo[key]) || T.goal[key], use = inp.playing ? promptOf(w, m, p) : null, W = innerWidth, H = innerHeight, mates = [];
-  for (const q of w.pl) { if (q.id === g.me || q.away) continue; const o = g.at.get('p' + q.id) || q, d = Math.hypot(o.x - v.cam.x, o.z - v.cam.z), shout = (g.shout.get(q.id) || 0) > time, clear = d < 14 && inSight(w, m, v.cam, o); if (!shout && !clear) continue; let [sx, sy, depth] = R.project(v, o.x, (o.y ?? 0) + (q.low ? 1.35 : 2.02), o.z, W, H); if (depth <= 0.1) { if (!shout) continue; sx = turn(g.yaw, heading(o.x - v.cam.x, o.z - v.cam.z)) > 0 ? 1 : 0; sy = 0.5; } if (!shout && (sx < 0 || sx > 1)) continue; mates.push({ id: q.id, hero: q.hero, x: clamp(sx * W, 70, W - 70), y: clamp(sy * H, 60, H - 60), text: shout ? `${TEXT.heroes[q.hero].name}, ${Math.round(d)} м` : TEXT.heroes[q.hero].name, shout }); }
+  const { w, m, L } = g, p = me(), alone = w.pl.length === 1, T = TEXT.levels[L.id], [key, ...n] = L.goal(w), G = (alone && T.goalSolo[key]) || T.goal[key], use = inp.playing && !story.held ? promptOf(w, m, p) : null, own = inp.playing && !use && story.near(p) ? story.prompt() : '', W = innerWidth, H = innerHeight, mates = [];
+  for (const q of w.pl) { if (q.id === g.me || q.away) continue; const o = g.at.get('p' + q.id) || q, d = Math.hypot(o.x - v.cam.x, o.z - v.cam.z), shout = (g.shout.get(q.id) || 0) > time, clear = d < 14 && inSight(w, m, v.cam, o); if (!shout && !clear) continue; const name = TEXT.heroes[q.hero].name + (q.tl && !shout ? ` ${TEXT.story.busy[q.hero]}` : ''); let [sx, sy, depth] = R.project(v, o.x, (o.y ?? 0) + (q.low ? 1.35 : 2.02), o.z, W, H); if (depth <= 0.1) { if (!shout) continue; sx = turn(g.yaw, heading(o.x - v.cam.x, o.z - v.cam.z)) > 0 ? 1 : 0; sy = 0.5; } if (!shout && (sx < 0 || sx > 1)) continue; mates.push({ id: q.id, hero: q.hero, x: clamp(sx * W, 70, W - 70), y: clamp(sy * H, 60, H - 60), text: shout ? `${name}, ${Math.round(d)} м` : name, shout }); }
   const ask = inp.playing && g.wantLock && inp.dev === 'keyboard' && !inp.locked; if (ask && (inp.mx || inp.mz)) g.wantLock = false;   // играет без мыши
-  hud.draw({ goal: w.done ? '' : typeof G === 'function' ? G(...n) : G, prompt: use ? T.use?.[use] ?? T.use?.[use.replace(/\d+$/, '')] ?? TEXT.use[use] : '', scan: !!L.scan, stuck: ['exitShut', 'exitWait'].includes(use), st: p.st, tired: p.tired, low: g.low, li: g.li, solo: alone, mates, guide: ask ? TEXT.hud.guide : '' }, dt);
+  hud.draw({ goal: w.done ? '' : typeof G === 'function' ? G(...n) : G, prompt: use ? T.use?.[use] ?? T.use?.[use.replace(/\d+$/, '')] ?? TEXT.use[use] : own, scan: !!L.scan, stuck: ['exitShut', 'exitWait'].includes(use), st: p.st, tired: p.tired, low: g.low, li: g.li, solo: alone, mates, guide: ask ? TEXT.hud.guide : '' }, dt); if (story.tale) story.mark(v, R.project, sees(m, w.dr, v.cam.x, v.cam.z, story.tale.x, story.tale.z), g.yaw);
 }
 hud.onGuide = () => { snd.startAudio(); inp.lock(); };
 
@@ -159,7 +162,7 @@ const breeze = new Map();
 function air(list) { const on = new Set(list.map((q) => q[0])); for (const [id, name] of breeze) if (!on.has(id)) snd.loop(id, name, 0); for (const [id, name, vol, o] of list) { breeze.set(id, name); snd.loop(id, name, vol, o); } }
 /** Всё, что звучит долго: гул ламп, щиток, предохранитель, далёкий вальс. */
 function hears(v, dt) {
-  const { w, m } = g, p = me(), s = m.spots; snd.listen(v.cam.x, v.cam.z, g.yaw, (x, z) => sees(m, w.dr, v.cam.x, v.cam.z, x, z) || Math.hypot(x - v.cam.x, z - v.cam.z) < 0.6); const mute = 1 - g.dark * 0.8;
+  const { w, m } = g, p = me(), s = m.spots; snd.listen(v.cam.x, v.cam.z, g.yaw, (x, z) => sees(m, w.dr, v.cam.x, v.cam.z, x, z) || Math.hypot(x - v.cam.x, z - v.cam.z) < 0.6); const mute = 1 - g.dark * 0.8; if (story.sound(dt, mute)) g.rang = true;
   snd.loop('bed', 'hum', 0.15 * (g.L.hum ?? 1) * mute * (g.lit ?? 1) * g.low1 * (0.75 + 0.25 * flicker(time)), { cut: 5200 }); air(g.L.sounds ? g.L.sounds(w, m, p, time).map(([a, b, v, o]) => [a, b, v * mute, o]) : []); snd.loop('panel', 'buzz', s.panel && g.L.hum !== 0 ? (w.task.power ? 0.42 : 0.26) * mute : 0, { at: s.panel || s.exit, far: 15 }); snd.loop('sign', 'hum', w.open ? 0.5 * mute : 0, { at: s.exit, far: g.L.dread ? 60 : 24, rate: 1.5 }); if (g.L.dread) dreads(v, dt, mute); else snd.loop('drone', 'drone', 0);
   const free = w.it.filter((i) => !i.by && !i.on).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; snd.loop('fuse', 'whine', free?.kind === 'fuse' ? 0.42 * mute : 0, { at: free || s.exit, far: 24 });
   const radio = s.radio || s.mids[Math.floor(s.mids.length / 3)] || s.start; snd.loop('tune', 'tune', s.radio || (g.L.hum !== 0 && time % 170 > 95) ? 0.5 * mute : 0, { at: { x: radio[0], z: radio[1] }, far: 34, line: 'music', slow: 3 });
@@ -181,7 +184,7 @@ function idle(dt) {
 }
 function frame(t) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0, (t - prev) / 1000)); prev = t; if (R.ready) time += dt; fit(); adapt(dt); inp.poll(dt);
-  if (!g) { idle(dt); return; } if (ghost) ghost.on = false; if (inp.playing) { const [a, b] = inp.look(), p = me(); if (p) { g.yaw += a; g.pitch = clamp(g.pitch + b, -1.25, 1.25); } hands(); } if (!g) return;
+  if (!g) { idle(dt); return; } if (ghost) ghost.on = false; if (inp.playing) { const [a, b] = inp.look(), p = me(); if (story.held) story.look(a, b); else if (p) { g.yaw += a; g.pitch = clamp(g.pitch + b, -1.25, 1.25); } hands(); if (g) story.update(dt); } if (!g) return;
   live(dt); if (!g || !me()) return; track(dt); const v = view(dt); if (!v) return; R.draw(v); words(v, dt); hears(v, dt);
 }
 /** Размер холста: по экрану, но не больше, чем нужно: кадр всё равно увеличивается из маленького. */
@@ -198,5 +201,5 @@ const app = {
 };
 const menu = createMenu($('menu'), app); inp.onNav = (d) => menu.nav(d); inp.onFirst = snd.startAudio; inp.onLost = () => { if (g && inp.playing && inp.dev === 'keyboard') pause(); }; inp.onDev = (d) => { document.documentElement.dataset.dev = d; };
 if (R) { tune(); snd.prepare(); const was = net.back(); if (was) { menu.show('net'); menu.status(TEXT.net.connecting); net.enter(was.name, was.room, was.key); } else menu.show(app.invite ? 'net' : 'title'); requestAnimationFrame((t) => { prev = t; frame(t); }); }
-export { app, net, save, inp, R as rend, auto };   // для проверок
+export { app, net, save, inp, R as rend, auto, story };   // для проверок
 export const peek = () => g;

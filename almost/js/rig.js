@@ -11,6 +11,9 @@ export const MEN = {
   richard: { unit: 2 / 640, head: 96, neck: 160, sh: 177, hip: 350, knee: 480, ankle: 602, wide: 47, hipw: 19, arm: [92, 82, 36], face: 0.465, sit: 142, stride: 1, sway: 0.8, seed: 2 },
   rachel: { unit: 2 / 640, head: 159, neck: 218, sh: 233, hip: 336, knee: 482, ankle: 602, wide: 33, hipw: 14, arm: [64, 60, 29], face: 0.475, sit: 146, stride: 0.86, sway: 1, seed: 3 },
 };
+/** Лев из истории Авроры ростом с Ричарда; маленькая Рэйчел собрана из частей взрослой: голова крупнее, ноги короче. as — чьи рисунки. */
+MEN.lev = { ...MEN.richard, unit: 1.96 / 640, stride: 1.02, seed: 4 };
+MEN.girl = { ...MEN.rachel, as: 'rachel', unit: 1.5 / 640, head: 222, neck: 292, sh: 308, hip: 414, knee: 516, ankle: 602, wide: 35, hipw: 15, arm: [58, 54, 26], face: 0.62, sit: 96, stride: 0.6, seed: 5 };
 /** Метров за полный шаг (левой и правой): по ним же звучат шаги. */
 export const PACE = { walk: 1.5, run: 2.3, low: 0.92 };
 export const TURN = [0.8, 2.34];        // до какого угла видно спереди и с какого — сзади
@@ -80,7 +83,7 @@ const rigid = (cell, [x, y], an, more = {}) => { const k = (more.k || 1) * (more
  * Возвращает сторону (0 спереди, 1 сзади, 2 сбоку) и полосы в порядке рисования.
  */
 export function figure(q, r) {
-  r = turn(0, r); const B = bones(q), { M } = B, ab = Math.abs(r), edge = (v) => (q.view === v ? 0.09 : 0), view = ab < TURN[0] + edge(0) - (q.view === 2 ? 0.05 : 0) ? 0 : ab > TURN[1] - edge(1) + (q.view === 2 ? 0.05 : 0) ? 1 : 2; q.view = view;
+  r = turn(0, r); const B = bones(q), { M } = B, long = (M.as || q.kind) === 'rachel', ab = Math.abs(r), edge = (v) => (q.view === v ? 0.09 : 0), view = ab < TURN[0] + edge(0) - (q.view === 2 ? 0.05 : 0) ? 0 : ab > TURN[1] - edge(1) + (q.view === 2 ? 0.05 : 0) ? 1 : 2; q.view = view;
   const c = [1, -1, 0][view], s = view === 2 ? (r < 0 ? -1 : 1) : 0, P = ([f, sd, h]) => [f * s - sd * c, GROUND - h], Z = ([f, sd]) => f * c + sd * s, flip = s || 1, L = [], put = (...a) => L.push(strip(...a)), tail = B.tail, drift = (k) => tail[0] * s * k - tail[1] * c * k;
   const body = 1 + B.breath * 0.006;
   const letter = (sd) => (view === 2 ? '' : (view === 0) === (sd > 0) ? 'A' : 'B'), legs = B.legs.slice().sort((a, b) => Z(a.knee) + Z(a.hip) - Z(b.knee) - Z(b.hip)), arms = B.arms.slice().sort((a, b) => Z(a.sh) - Z(b.sh)), a1 = M.knee - M.hip, a2 = M.ankle - M.knee;
@@ -90,12 +93,12 @@ export function figure(q, r) {
   const trunk = () => put('torso', [M.neck, (M.hip + M.sh) / 2, M.hip], [P(B.neck), P(B.waist), P(B.pelvis)], { flip, wide: [body * (1 + B.breath * 0.004), body, body], n: 12, round: 26 });
   const hang = (id, from, len, sway, more = {}) => put(id, [from, from + len / 3, from + len * 2 / 3, from + len], more.pts, { flip, n: 14, round: len / 7, ...more });
   // юбка: сверху держится на талии, подол отстаёт и расходится от шага
-  const skirt = () => { if (q.kind !== 'rachel') return; const y0 = 300, y1 = 458, [px, py] = P(B.pelvis), top = [px + (P(B.waist)[0] - px) * (0.55 - B.low * 0.4), py - (M.hip - y0)], K = legs.map((g) => P(g.knee)[0]), mid = (K[0] + K[1]) / 2, open = Math.abs(K[0] - K[1]), hem = Math.min(GROUND - 16, top[1] + (y1 - y0)), x = lerp(top[0], mid, 0.6) + drift(0.55); put('skirt', [y0, (y0 + y1) / 2, y1], [top, [lerp(top[0], x, 0.42 + B.low * 0.5) + drift(0.1), lerp(top[1], hem, 0.5)], [x, hem]], { flip, wide: [body + B.low * (view === 2 ? 0.45 : 0.1), 1.05 + B.low * (view === 2 ? 0.5 : 0.85), 1 + clamp((open - 34) / 190, 0, 0.42) + B.low * 0.2], n: 16, round: 40 }); };
+  const skirt = () => { if (!long) return; const y0 = 300, y1 = 458, [px, py] = P(B.pelvis), top = [px + (P(B.waist)[0] - px) * (0.55 - B.low * 0.4), py - (M.hip - y0)], K = legs.map((g) => P(g.knee)[0]), mid = (K[0] + K[1]) / 2, open = Math.abs(K[0] - K[1]), hem = Math.min(GROUND - 16, top[1] + (y1 - y0)), x = lerp(top[0], mid, 0.6) + drift(0.55); put('skirt', [y0, (y0 + y1) / 2, y1], [top, [lerp(top[0], x, 0.42 + B.low * 0.5) + drift(0.1), lerp(top[1], hem, 0.5)], [x, hem]], { flip, wide: [body + B.low * (view === 2 ? 0.45 : 0.1), 1.05 + B.low * (view === 2 ? 0.5 : 0.85), 1 + clamp((open - 34) / 190, 0, 0.42) + B.low * 0.2], n: 16, round: 40 }); };
   // голова: лицо и волосы лежат друг на друге и наклоняются вместе
   const k = M.face, [hx, hy] = P(B.head), nod = view === 2 ? (B.nod - B.look * 0.6) * flip : 0, an = B.roll * (view === 1 ? -1 : 1) + nod, layer = (cell, more = {}) => L.push(rigid(cell, [hx, hy], an, { k, flip, ...more }));
   // длинные волосы: цепочка от затылка вниз
   const locks = (cell, dx, from, len, stiff, more = {}) => { const x0 = hx + dx * k, y0 = hy + from * k, floor = GROUND - 8, pts = [0, 1, 2, 3].map((i) => { const t = i / 3; return [x0 + drift(stiff) * t ** 1.6 + Math.sin(q.t * 1.3 + i + dx) * t * 1.2 + (P(B.waist)[0] - hx) * t * 0.35 * (view === 2 ? 1 : 0.4), Math.min(floor - (3 - i) * 14, y0 + len * k * t - Math.abs(drift(stiff)) * t * 0.16)]; }); hang(cell, from, len, 0, { pts, k, ...more }); };
-  const blink = (q.t * 0.9 + M.seed * 1.3) % 3.4 < 0.12, long = q.kind === 'rachel';
+  const blink = (q.t * 0.9 + M.seed * 1.3) % 3.4 < 0.12;
   // спереди рука ложится поверх корпуса, только когда предплечье его перекрывает; сзади рук за спиной не бывает
   const over = (g) => view === 0 && Z(g.wr) > Z(B.pelvis) + 10 && Math.abs(P(g.wr)[0] - P(B.pelvis)[0]) < M.wide * 0.92, behind = (g) => !over(g);
   const seat = () => { if (!long) { const [x0, y0] = P(B.pelvis), [x1, y1] = P(B.waist); L.push(rigid('hips', [x0, y0], Math.atan2(x1 - x0, y0 - y1) * 0.8, { flip, sy: view === 2 ? 1 : 1 - B.low * 0.5 })); } };
@@ -103,7 +106,7 @@ export function figure(q, r) {
   if (view === 0) {
     if (long) locks('tail', 0, 20, 455, 0.75); else layer('back');
     const hid = arms.filter(behind), out = arms.filter((g) => !behind(g)), squat = B.low > 0.45; hid.forEach((g) => arm(g)); if (squat) seat(); legs.forEach(leg); if (!squat) seat(); skirt(); trunk(); out.filter((g) => !(g.sd < 0 && q.call > 0)).forEach((g) => arm(g));
-    layer('head'); if (blink) layer('lids'); if (q.call > 0.3) layer('talk'); if (long) { locks('lockA', -72, 0, 300, 0.42); locks('lockB', 72, 0, 300, 0.42); } layer('hair'); out.filter((g) => g.sd < 0 && q.call > 0).forEach((g) => arm(g));
+    layer('head'); if (blink) layer('lids'); if (q.call > 0.3 || q.say) layer('talk'); if (long) { locks('lockA', -72, 0, 300, 0.42); locks('lockB', 72, 0, 300, 0.42); } layer('hair'); out.filter((g) => g.sd < 0 && q.call > 0).forEach((g) => arm(g));
   } else if (view === 1) {
     arms.forEach((g) => arm(g)); if (B.low > 0.45) seat(); legs.forEach(leg); if (B.low <= 0.45) seat(); skirt(); trunk(); if (long) { locks('tail', 0, 40, 435, 0.75); layer('band'); } else layer('head');
   } else {

@@ -4,14 +4,15 @@ import { PARTS } from './art/index.js';
 import { sheet } from './art/sheet.js';
 import { calm, figure, GROUND, MEN, POINT, skin } from './rig.js';
 
-export const BODIES = ['aurora', 'richard', 'rachel'], THINGS = ['fuse', 'chair', 'sign'], ODD = ['odd0', 'odd1', 'odd2', 'odd3'];
+export const BODIES = ['aurora', 'richard', 'rachel', 'lev'], THINGS = ['fuse', 'chair', 'sign'], ODD = ['odd0', 'odd1', 'odd2', 'odd3'];
 /** Листы, где каждая фигура — один рисунок: что на каком листе лежит. */
-const SHEETS = { odd: [ODD.slice(0, 2), ODD.slice(2)], crowd: [['back0', 'back1', 'back2', 'back3'], ['sit0', 'sit1', 'sit2'], ['pion0', 'pion1', 'pion2', 'statue']], gear: [['ticket', 'can', 'key', 'horse'], ['tree0', 'tree1', 'rock'], ['tree2', 'pine', 'bush', 'scare'], ['log', 'star', 'fir', 'spruce']], things: [THINGS] };
+const SHEETS = { odd: [ODD.slice(0, 2), ODD.slice(2)], crowd: [['back0', 'back1', 'back2', 'back3'], ['sit0', 'sit1', 'sit2'], ['pion0', 'pion1', 'pion2', 'statue']], gear: [['ticket', 'can', 'key', 'horse'], ['tree0', 'tree1', 'rock'], ['tree2', 'pine', 'bush', 'scare'], ['log', 'star', 'fir', 'spruce']], tale: [['camera', 'dial', 'stool'], ['whirl', 'coat']], things: [THINGS] };
 /** Все листы: [кто, сторона или номер листа]. */
-export const PAGES = [...BODIES.flatMap((b) => [0, 1, 2].map((v) => [b, v])), ...Object.entries(SHEETS).flatMap(([k, L]) => L.map((_, i) => [k, i]))];
+const sides = (b) => [0, 1, 2].map((v) => [b, v]);
+export const PAGES = [...BODIES.slice(0, 3).flatMap(sides), ...Object.entries(SHEETS).flatMap(([k, L]) => L.map((_, i) => [k, i])), ...BODIES.slice(3).flatMap(sides)];   // Льва рисуем последним: он нужен только в истории Авроры
 export const pageOf = (kind, view) => PAGES.findIndex((p) => p[0] === kind && p[1] === view);
 /** Вещи: метров в единице рисунка. */
-export const SIZES = { fuse: 0.24 / 288, chair: 0.72 / 288, sign: 0.42 / 288, odd0: 0.00335, odd1: 0.0031, odd2: 0.0033, odd3: 0.0036, back0: 0.0033, back1: 0.0031, back2: 0.00325, back3: 0.0034, sit0: 0.0033, sit1: 0.0032, sit2: 0.0034, scare: 0.0034, pion0: 0.00262, pion1: 0.00262, pion2: 0.0027, statue: 0.0046, ticket: 0.0016, can: 0.0016, key: 0.0015, horse: 0.0042, tree0: 0.0165, tree1: 0.0172, tree2: 0.0145, pine: 0.0225, bush: 0.0058, rock: 0.0062, log: 0.0021, star: 0.0024, fir: 0.0205, spruce: 0.0215 };
+export const SIZES = { fuse: 0.24 / 288, chair: 0.72 / 288, sign: 0.42 / 288, odd0: 0.00335, odd1: 0.0031, odd2: 0.0033, odd3: 0.0036, back0: 0.0033, back1: 0.0031, back2: 0.00325, back3: 0.0034, sit0: 0.0033, sit1: 0.0032, sit2: 0.0034, scare: 0.0034, pion0: 0.00262, pion1: 0.00262, pion2: 0.0027, statue: 0.0046, ticket: 0.0016, can: 0.0016, key: 0.0015, horse: 0.0042, tree0: 0.0165, tree1: 0.0172, tree2: 0.0145, pine: 0.0225, bush: 0.0058, rock: 0.0062, log: 0.0021, star: 0.0024, fir: 0.0205, spruce: 0.0215, camera: 0.00262, dial: 0.0021, stool: 0.0013, whirl: 0.00125, coat: 1.5 / 640 };
 const PAD = 5;
 
 /** Раскладывает части по квадрату size: полками, от высоких к низким. Подбирает самую большую чёткость, при которой всё влезло. */

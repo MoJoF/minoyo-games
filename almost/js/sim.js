@@ -12,7 +12,7 @@ let memo = [];
 /** Карта уровня по зерну. Последние две помним: их спрашивают каждый кадр. */
 export function mapOf(lv, seed) { let r = memo.find((q) => q.lv === lv && q.seed === seed); if (!r) { r = { lv, seed, m: LEVELS[lv].build(seed) }; memo = [r, ...memo].slice(0, 2); } return r.m; }
 
-export function createPlayer(id, hero) { return { id, hero, x: 0, y: 0, z: 0, a: 0, pi: 0, mv: 0, run: 0, low: 0, li: 0, st: 1, tired: 0, tp: 0 }; }
+export function createPlayer(id, hero) { return { id, hero, x: 0, y: 0, z: 0, a: 0, pi: 0, mv: 0, run: 0, low: 0, li: 0, st: 1, tired: 0, tp: 0, tl: 0 }; }
 /** who — [{ id, hero }]. */
 export function createWorld(lv, seed, who) {
   const m = mapOf(lv, seed), w = { lv, seed, t: 0, pl: who.map((q) => createPlayer(q.id, q.hero)), it: [], dr: m.doors.map(() => ({ o: 0, k: 0 })), task: {}, open: 0, done: 0, ev: [], rnd: seed ^ 17 };

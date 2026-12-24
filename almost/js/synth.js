@@ -42,6 +42,21 @@ const SOUND = {
   /** Пух: почти одно дыхание. */
   puff(r) { const o = make(0.42); thump(o, 0, 70, 48, 0.5, 0.05, 0.02); air(o, r, 0, 0.36, 0.34, (u) => [lerp(900, 420, u), 0.7, hump(u, 0.3)]); return done(o, 0.26, 0.02); },
   /** Телефон у дороги: два звонка молоточком. */
+  /** Голос без слов: слоги гудят, как за стеной. Высоту меняет тот, кто играет звук. */
+  voice(r, i) {
+    const o = make(1.05), n = 4 + i % 2, S = Array.from({ length: n }, () => [[[720, 1180], [430, 1950], [330, 820], [520, 1650]][Math.floor(r() * 4)], 0.9 + r() * 0.24, 0.65 + r() * 0.35]); let p = 0, f1 = 500, f2 = 1400, y = 0; const A = [0, 0], B = [0, 0];
+    const pole = (Y, x, f) => { const R = 0.986, v = x * 0.03 + 2 * R * Math.cos(TAU * f / RATE) * Y[0] - R * R * Y[1]; Y[1] = Y[0]; Y[0] = v; return v; };
+    for (let k = 0; k < o.length; k++) { const u = k / o.length * n, s = Math.min(n - 1, Math.floor(u)), w = u - s, [F, q, v] = S[s]; f1 += (F[0] - f1) * 0.0016; f2 += (F[1] - f2) * 0.0016; p += 124 * q * (1 + 0.05 * Math.sin(w * 3)) * (1 - 0.12 * k / o.length) / RATE; const x = Math.exp(-(p % 1) * 8) - 0.125; y += (pole(A, x, f1) + pole(B, x, f2) * 0.55 - y) * 0.4; o[k] = y * hump(w, 0.62) * v; }
+    return done(o, 0.4, 0.02);
+  },
+  /** Девочка напевает про себя: пять нот, без слов. */
+  lull(r, i) { const o = make(3), M = i ? [523, 587, 659, 587, 523] : [659, 587, 523, 587, 659]; let p = 0, f = M[0]; for (let k = 0; k < o.length; k++) { const u = k / o.length * 5, s = Math.min(4, Math.floor(u)), w = u - s; f += (M[s] - f) * 0.0011; p += TAU * f * (1 + 0.006 * Math.sin(k / RATE * 34)) / RATE; o[k] = (Math.sin(p) + Math.sin(p * 2) * 0.22 + Math.sin(p * 3) * 0.06) * (0.35 + 0.65 * hump(w, 0.55)) * (s === 4 ? 1 - w : 1) * Math.min(1, k / 4000); } let y = 0; for (let k = 0; k < o.length; k++) { y += (o[k] - y) * 0.2; o[k] = y; } return done(o, 0.36, 0.05); },
+  /** Плёнка: шипение и мотор камеры. */
+  tape(r) { const n = RATE * 2, e = 6000, o = make(2), q = new Float32Array(n + e); let a = 0, b = 0; for (let k = 0; k < q.length; k++) { const x = r() * 2 - 1; a += (x - a) * 0.42; b += (a - b) * 0.06; q[k] = (a - b) * 0.5; } for (let k = 0; k < n; k++) { const h = k < e ? k / e : 1; o[k] = q[k] * Math.sqrt(h) + (k < e ? q[n + k] * Math.sqrt(1 - h) : 0) + Math.sin(TAU * 100 * k / RATE) * 0.05 + Math.sin(TAU * 12 * k / RATE) * Math.sin(TAU * 420 * k / RATE) * 0.03; } let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); for (let k = 0; k < n; k++) o[k] *= 0.3 / m; return o; },
+  /** Кассета встала на место: щелчок крышки и ход мотора. */
+  clack(r) { const o = make(0.7); for (const [at, v] of [[0, 0.8], [0.12, 1]]) { thump(o, at, 260, 150, v, 0.02, 0.004); ring(o, at + 0.004, 1150, 0.16 * v, 0.02, 0.004); air(o, r, at, 0.04, 0.3, (u) => [2200, 1, fade(u)]); } air(o, r, 0.2, 0.46, 0.1, (u) => [lerp(500, 1100, u), 2, hump(u, 0.6)]); return done(o, 0.42, 0.005); },
+  /** Лист бумаги переворачивают. */
+  paper(r) { const o = make(0.6); air(o, r, 0, 0.4, 0.2, (u) => [lerp(1300, 2900, u), 0.8, hump(u, 0.8)]); grains(o, r, 0.02, 0.46, 24, 0.3, 1800, 5600, 1.5, 0.026); return done(o, 0.34, 0.01); },
   ring(r) { const o = make(2.1); for (const t0 of [0, 0.95]) for (let k = 0; k < 15; k++) { const t = t0 + k * 0.045; ring(o, t, 1040 + (k % 2) * 290, 0.16, 0.05, 0.002); ring(o, t, 2630 + (k % 2) * 410, 0.06, 0.03, 0.002); } return done(o, 0.42, 0.01); },
   soil(r) { const o = make(0.34); thump(o, 0, 96, 56, 0.7, 0.034, 0.009); grains(o, r, 0, 0.13, 9, 0.24, 700, 2400, 1, 0.05); return done(o, 0.42, 0.012); },
   /** Доска: пустота под ней гудит, изредка скрипит. */
@@ -118,6 +133,6 @@ function fair() {
 }
 
 /** Все звуки и сколько у каждого вариантов: сначала то, что понадобится раньше. */
-export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, sag: 1, far: 4, drone: 1, tap: 5, grass: 5, soil: 5, wood: 6, stone: 5, iron: 5, gravel: 5, sand: 4, wind: 1, splash: 4, water: 1, crickets: 1, fair: 1, light: 1, drip: 3, gate: 1, bell: 1, chime: 1, ping: 1, tick: 3, hit: 1, gong: 1, bird: 3, engine: 1, snow: 5, puff: 4, ring: 1 };
-export const LOOPS = ['hum', 'drone', 'buzz', 'whine', 'tune', 'wind', 'water', 'crickets', 'engine', 'fair'], SLOWLY = ['tune', 'fair'];   // SLOWLY — записаны с низкой частотой
+export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, sag: 1, far: 4, drone: 1, tap: 5, grass: 5, soil: 5, wood: 6, stone: 5, iron: 5, gravel: 5, sand: 4, wind: 1, splash: 4, water: 1, crickets: 1, fair: 1, light: 1, drip: 3, gate: 1, bell: 1, chime: 1, ping: 1, tick: 3, hit: 1, gong: 1, bird: 3, engine: 1, snow: 5, puff: 4, ring: 1, voice: 5, lull: 2, tape: 1, clack: 1, paper: 3 };
+export const LOOPS = ['hum', 'drone', 'buzz', 'whine', 'tune', 'wind', 'water', 'crickets', 'engine', 'fair', 'tape'], SLOWLY = ['tune', 'fair'];   // SLOWLY — записаны с низкой частотой
 export const sound = (name, i = 0) => SOUND[name](makeRng(name.length * 131 + name.charCodeAt(0) * 17 + i * 977 + 3), i);
