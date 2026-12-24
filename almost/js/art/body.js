@@ -1,37 +1,47 @@
-// Скелет: где у человека голова, плечи, колени в каждом кадре и с каждой стороны. Одежду поверх рисуют файлы героев.
-// Кадры: 0 стоит, 1–4 идёт, 5 присел. Стороны: 0 спереди, 1 сзади, 2 сбоку (смотрит вправо).
-import { fill, ink, line, path, solid, tube } from './kit.js';
-export const WIDE = 288, TALL = 640, GROUND = 626;
+// Общая анатомия героев: кисти рук, фонарик. Рука висит вниз от сустава: x = 0 — её ось, y растёт к пальцам.
+import { blend, both, crease, dice, dusk, fill, flecks, form, glow, ink, limb, line, oval, path, rails, soft, solid, stitch, threads, tube, within } from './kit.js';
 
-/** M — мерки героя: head, sh, hip, knee, ankle — высоты; wide, hipw — полуширина плеч и бёдер; arm — длины плеча и предплечья. */
-export function skeleton(M, view, frame) {
-  const X = WIDE / 2, low = frame === 5, ph = frame >= 1 && frame <= 4 ? (frame - 1) / 4 : -1, drop = low ? M.sit : 0, bob = ph < 0 ? 0 : frame % 2 ? 5 : -2, L = (y) => (low ? (M.hip + drop - y) / (M.hip - M.sh) * (view === 2 ? 30 : 0) : 0), T = (y) => y + (low ? drop + (y < M.hip ? (M.hip - y) * 0.1 : 0) : bob);
-  const x0 = X + (low && view === 2 ? -16 : 0), lean = (y) => (low && view === 2 ? Math.max(0, M.hip - y) * 0.2 : 0), B = { x: x0, y: T, low, lean, view, frame, ph, legs: [], arms: [], head: [x0 + lean(M.head) + (view === 2 ? 4 : 0), T(M.head), low && view < 2 ? 0 : 0] };
-  const a1 = M.knee - M.hip, a2 = M.ankle - M.knee, u1 = M.arm[0], u2 = M.arm[1], hipY = T(M.hip), shY = T(M.sh);
-  for (const s of view === 2 ? [-1, 1] : [-1, 1]) {   // s = −1: левая на рисунке или дальняя
-    const p = ph < 0 ? 0 : (ph + (s < 0 ? 0.5 : 0)) % 1, swing = p > 0.5 ? Math.sin((p - 0.5) * Math.PI * 2) : 0, far = view === 2 && s < 0;
-    if (view === 2) {
-      if (low) { const hx = x0 - 12 + (far ? 6 : 0), kx = hx + (far ? 46 : 54), ky = hipY - (far ? 22 : 10), ax = kx - (far ? 30 : 46); B.legs.push({ s, far, hip: [hx, hipY], knee: [kx, ky], ankle: [ax, GROUND - 24], foot: [ax, GROUND, 0] }); }
-      else { const th = ph < 0 ? (far ? 0.03 : -0.02) : 0.33 * (M.stride || 1) * Math.cos(p * Math.PI * 2) + swing * 0.3, kn = ph < 0 ? 0.03 : 0.1 + swing * 1.0 + (p === 0.5 ? 0.3 : 0), hx = x0 + (far ? 2 : -2), kx = hx + Math.sin(th) * a1, ky = hipY + Math.cos(th) * a1, ax = kx + Math.sin(th - kn) * a2, ay = Math.min(GROUND - 22, ky + Math.cos(th - kn) * a2), tilt = ph < 0 ? 0 : p === 0 ? -0.22 : p === 0.5 ? 0.5 : swing > 0 ? 0.45 : 0; B.legs.push({ s, far, hip: [hx, hipY], knee: [kx, ky], ankle: [ax, ay], foot: [ax, Math.min(GROUND, ay + 24), tilt] }); }
-      const sw = ph < 0 ? 0.04 : -0.4 * (M.swing || 1) * Math.cos(p * Math.PI * 2), sx = x0 - 2 + lean(M.sh), e = low ? 0.62 : 0.18 + Math.max(0, sw) * 0.6, a = low ? (far ? 0.3 : 0.16) : sw, ex = sx + Math.sin(a) * u1, ey = shY + 4 + Math.cos(a) * u1, wx = ex + Math.sin(a + e) * u2, wy = ey + Math.cos(a + e) * u2; B.arms.push({ s, far, sh: [sx, shY + 4], el: [ex, ey], wr: [wx, wy], turn: -(a + e) });
-    } else {
-      const fw = view ? -1 : 1;   // сзади те же ноги, но дальняя и ближняя меняются местами
-      if (low) { const kx = X + s * (M.hipw + 23), ky = hipY - 6, ax = X + s * (M.hipw + 8); B.legs.push({ s, hip: [X + s * M.hipw * 0.7, hipY + 4], knee: [kx, ky], ankle: [ax, GROUND - 24], foot: [ax + s * 2, GROUND, 0] }); }
-      else { const f = ph < 0 ? 0 : Math.cos(p * Math.PI * 2) * fw, lift = ph < 0 ? 0 : (f < 0 ? -f * 16 : 0) + swing * 34, hx = X + s * M.hipw, ax = X + s * (M.hipw + (ph < 0 ? 2 : -3)), ky = M.knee + bob - lift * 0.35 + (f > 0 ? 3 : 0), ay = Math.min(GROUND - 23, M.ankle - lift + (f > 0 ? f * 3 : 0)); B.legs.push({ s, hip: [hx, hipY], knee: [(hx + ax) / 2 + s * 1.5, ky], ankle: [ax, ay], foot: [ax + s * 1.5, ay + 23, 0] }); }
-      const k = ph < 0 ? 0 : -Math.cos(p * Math.PI * 2) * fw, sx = X + s * M.wide; if (low) B.arms.push({ s, sh: [sx, shY + 6], el: [sx + s * 15, shY + u1 * 0.86], wr: [sx + s * 2, shY + u1 + u2 * 0.62], turn: s * 0.35 }); else B.arms.push({ s, back: k < 0, sh: [sx, shY + 6], el: [sx + s * 11, shY + u1 - Math.abs(k) * 6], wr: [sx + s * (14 - Math.abs(k) * 5), shY + u1 + u2 - Math.abs(k) * 20 + (k < 0 ? 6 : 0)], turn: -s * 0.06 });
-    }
-  } return B;
+/** Кисть от запястья y вниз. s — где наружная сторона (1 справа); view: 0 спереди, 1 сзади, 2 сбоку. */
+export function hand(g, S, s, y, { k = 1, view = 0 } = {}) {
+  g.save(); g.translate(0, y); g.scale(view === 2 ? -k : s * k, k); const O = { d: 1.6, lw: 0.75 }, thumb = () => form(g, tube([[-3.6, 2, 2.6], [-6.8, 8, 2.5], [-7.6, 14, 2.1], [-6.6, 19, 1.3]]), S, O);
+  if (view === 0) thumb();
+  form(g, path([[-4.4, -5], [-5.4, 3], [-5.6, 11], [-4.8, 17], [0, 18], [4.6, 16], [5.8, 10], [5.4, 3], [4.4, -5]]), S, { d: 2.6, lw: 0 }); line(g, [[-4.4, -4], [-5.4, 3], [-5.6, 11]], S.line, 0.75); line(g, [[4.4, -4], [5.4, 3], [5.8, 10]], S.line, 0.75);
+  for (const [x, l, w, b] of [[4, 11, 1.9, 0.6], [1.6, 13.6, 2.05, 0.2], [-1, 14.4, 2.1, -0.3], [-3.6, 13, 2.05, -0.8]]) { form(g, tube([[x, 13, w], [x + b * 0.5 + 0.5, 13 + l * 0.42, w * 0.98], [x + b + 0.2, 13 + l * 0.78, w * 0.86], [x + b - 0.9, 13 + l, w * 0.58]]), S, O); line(g, [[x + b * 0.5 - w * 0.6, 13 + l * 0.45], [x + b * 0.5 + w * 0.8, 13 + l * 0.47]], S.deep, 0.5); if (view) fill(g, oval(x + b - 0.7, 13 + l - 0.6, w * 0.42, 1.2), S.light); }
+  dusk(g, 0, 15, 6, 3, S.shade, 0.5); for (const x of [-2.4, 0.3, 2.9]) line(g, [[x, 12], [x + 0.2, 15.5]], S.deep, 0.6); if (view === 2) thumb(); g.restore();
 }
-/** Нога в штанине: стоя — одна труба, сидя — отдельно бедро и голень. w — полуширина бедра, колена, икры, щиколотки. */
-export function legShape(L, w, low, view) {
-  const [h, k, a] = [L.hip, L.knee, L.ankle], mid = (p, q, dx = 0) => [(p[0] + q[0]) / 2 + dx, (p[1] + q[1]) / 2]; if (!low) return [tube([[...h, w[0]], [...mid(h, k), (w[0] + w[1]) / 2 + 0.4], [...k, w[1]], [...mid(k, a, view === 2 ? -2 : 0), w[2]], [...a, w[3]]], false)];
-  return [tube([[...h, w[0] + 2], [...mid(h, k), w[0] + 1], [...k, w[1] + 4]], 2), tube([[...a, w[3]], [...mid(k, a, view === 2 ? -3 : 0), w[2] + 1.5], [k[0], k[1] + 2, w[1] + 3.5]])];
+const BLACK = { base: '#2c2f36', shade: '#15171c', deep: '#07080b', light: '#8b93a3', line: '#050608' };
+/** Фонарик сбоку: рукоятка в кулаке, свет вправо. */
+export function torch(g) { form(g, path([[-15, -3.4, 1], [10, -3.6, 1], [17, -6.4], [25, -6.6, 1], [25, 6.6, 1], [17, 6.4], [10, 3.6, 1], [-15, 3.4, 1]]), BLACK, { d: 3 }); for (const x of [-10, -7, -4, -1, 2]) line(g, [[x, -3.2], [x, 3.2]], '#0a0b0e', 0.8); fill(g, path([[24, -6.2, 1], [27, -5.6, 1], [27, 5.6, 1], [24, 6.2, 1]]), blend(g, 0, -6, 0, 6, '#fff7da', '#ffffff', '#ffe9ac')); solid(g, oval(6, -4, 2.4, 1), { base: '#c23b2c', shade: '#7c2018', line: '#3c0d09' }, { d: 1, lw: 0.5 }); }
+/** Фонарик спереди: стекло горит, пальцы обхватывают рукоятку. */
+export function lens(g, S) { form(g, path([[-8, 2], [-9, 9], [-6, 15], [4, 16], [9, 11], [8, 2]]), S, { d: 3, lw: 0.75 }); for (const [x, y] of [[-6.4, 9.4], [-2.4, 11.4], [2, 11.4], [6, 9]]) form(g, oval(x, y, 2.4, 4), S, { d: 1.4, lw: 0.6 }); fill(g, oval(0, 0, 30), glow(g, 0, 0, 30, 'rgba(255,244,205,0.75)', 'rgba(255,240,190,0)')); form(g, oval(0, 0, 8.6), BLACK, { d: 3 }); fill(g, oval(0, 0, 6.6), glow(g, -1, -1, 7, '#ffffff', '#ffe9ac')); ink(g, oval(0, 0, 3.4), 'rgba(255,255,255,0.8)', 0.8); }
+export const TORCH = [{ id: 'torch', box: [-18, -10, 31, 10], paint: torch }], LENS = (S) => [{ id: 'lens', box: [-31, -31, 31, 31], q: 0.8, paint: (g) => lens(g, S) }];
+/** Таз всех трёх сторон. k — полнота. */
+export const HIPS = (C, k = 1) => (view) => [view === 2 ? { id: 'hips', box: [-26 * k, -26, 22 * k, 35], paint: (g) => hips(g, C, k) } : { id: 'hips', box: [-40 * k, -24, 40 * k, 52], paint: (g) => { g.scale(k, 1); pelvis(g, view, C); } }];
+
+const worn = (g, C, x, y, rx, ry, a) => fill(g, oval(x, y, rx, ry), blend(g, 0, y - ry, 0, y + ry, `rgba(${C.worn},0)`, `rgba(${C.worn},${a})`, `rgba(${C.worn},0)`));
+/** Штанина: ось вниз от бедра, колено на L1, щиколотка на LEG. s — наружная сторона, C — ткань, k — полнота, cuff — подворот. */
+export function trouser(g, s, view, C, { L1, LEG, k = 1, cuff = true }) {
+  const r = dice(view * 7 + s + 60), side = view === 2, L = (side ? [[-16, 20, 18], [16, 22, 18.5], [60, 18, 17], [104, 14.5, 14.5], [L1 - 6, 12.5, 14], [L1 + 14, 13, 12], [L1 + 40, 15.6, 10.4], [L1 + 74, 13.6, 9.6], [LEG - 14, 11, 10.4], [LEG + 3, 11.4, 11.4]] : [[-18, 11, 12], [10, 17, 19.4], [56, 15.6, 18], [100, 12.8, 14.6], [L1 - 8, 12, 13], [L1 + 10, 11.6, 12.4], [L1 + 42, 11.8, 13.8], [L1 + 80, 10.6, 11.8], [LEG - 14, 10.4, 11], [LEG + 3, 11, 11.8]]).map(([y, a, b]) => [y, a * k, b * k]), p = limb(L, s), box = [-24 * k, -20, 24 * k, LEG + 4];
+  form(g, p, C, { d: 8, lw: 0, base: blend(g, -20 * k, 0, 20 * k, 0, ...C.round) });
+  within(g, p, () => {
+    const c = side ? 2 : s * 1.5; worn(g, C, c, 58, 9, 52, 0.42); worn(g, C, c, L1 + 2, 9, 15, 0.45); worn(g, C, c - 1, L1 + 58, 6, 36, 0.3);   // потёртости
+    threads(g, p, box, C.dark, { step: 1.35, an: 1.1, a: 0.2, w: 0.45 }); threads(g, p, box, C.pale, { step: 1.35, an: 1.1, a: 0.12, w: 0.4 }); flecks(g, p, box, 420, [C.pale, C.deep], r, { a: 0.25, size: 0.55, long: 2 });
+    if (side) { for (const [y, w] of [[L1 - 12, 2], [L1 + 6, 2.4], [L1 + 15, 1.6]]) crease(g, [[-14, y - 4], [-5, y + 2], [6, y + 1]], w, C); line(g, [[-1, 10], [0, 50], [0, L1], [-2, LEG]], C.deep, 0.8); stitch(g, [[1, 10], [2, 50], [2, L1], [0, LEG]], C.stitch, 0.55); }
+    else { for (const [y, a, w] of [[L1 - 14, 3, 1.8], [L1 + 7, -3, 2.1], [L1 + 14, 4, 1.5]]) crease(g, [[-s * 11, y + a], [0, y + 3], [s * 11, y - a * 0.4]], w, C); if (view === 1) for (const y of [L1 - 4, L1 + 3]) crease(g, [[-10, y], [0, y + 3], [10, y - 1]], 2, C); const seam = L.slice(1).map(([y, , b]) => [s * (b - 2.4), y]); line(g, seam, C.deep, 0.8); stitch(g, seam.map(([x, y]) => [x - s * 1.6, y]), C.stitch, 0.55); }
+    for (const [y, w] of [[LEG - 34, 1.4], [LEG - 26, 1.8], [LEG - 19, 1.6], ...(cuff ? [] : [[LEG - 11, 2], [LEG - 4, 1.8]])]) crease(g, [[-11 * k, y], [0, y + 3.4], [11 * k, y - 1.4]], w, C);
+  }); rails(g, L, s, C.line, 0.95);
+  const w = 12.5 * k; if (!cuff) { line(g, [[-w, LEG + 2.6], [0, LEG + 4], [w, LEG + 2.6]], C.line, 1.1); return; }
+  const u = path([[-w, LEG - 14, 1], [w, LEG - 14, 1], [w + 0.5, LEG + 3, 1], [0, LEG + 5], [-w - 0.5, LEG + 3, 1]]); form(g, u, C.cuff, { d: 5 }); threads(g, u, box, C.dark, { step: 1.3, an: -1.1, a: 0.28 }); stitch(g, [[-w, LEG - 11.6], [w, LEG - 11.6]], C.stitch, 0.7); dusk(g, 0, LEG - 15.5, 13, 2.6, C.deep, 0.7);
 }
-const TONE = (A, S) => (A.far ? { ...S, base: S.shade } : S);
-/** Ладонь продолжает руку: у запястья линии нет. */
-const palm = (g, P, S, d) => { solid(g, path(P), S, { d, lw: 0 }); line(g, P, S.line, 1); };
-/** Кисть спереди и сзади: пальцы полусогнуты. */
-export function hand(g, A, S, k = 1) { const [x, y] = A.wr, s = A.s; g.save(); g.translate(x, y); g.rotate(A.turn || 0); g.scale(-s * k, k); solid(g, path([[-4.5, 0], [-8, 8], [-9.5, 18], [-7, 20], [-4, 12]]), S, { d: 1.5, lw: 1 }); palm(g, [[-4.6, -3], [-6, 8], [-5, 18], [-3, 29], [1, 31], [4.5, 29], [7, 19], [7.5, 9], [4.6, -3]], S, 3); line(g, [[-1.5, 16], [-1, 28]], S.deep, 0.9); line(g, [[2, 16], [2, 28]], S.deep, 0.9); g.restore(); }
-/** Кисть сбоку. */
-export function handSide(g, A, S, k = 1) { const [x, y] = A.wr, C = TONE(A, S); g.save(); g.translate(x, y); g.rotate(A.turn || 0); g.scale(k, k); palm(g, [[-4.6, -3], [-6, 8], [-6, 18], [-4, 28], [1, 29], [5, 20], [7, 8], [4.6, -3]], C, 2.5); solid(g, path([[2, 2], [7, 8], [8, 18], [5, 20], [2, 12]]), C, { d: 1.5, lw: 1 }); line(g, [[-2, 17], [-1.5, 27]], S.deep, 0.9); g.restore(); }
-export { fill, ink };
+/** Таз спереди и сзади, начало — сустав бедра. Книзу растворяется, поэтому шва с ногами не видно. */
+export function pelvis(g, view, C) {
+  const p = path(both([[0, -22], [33, -22, 1], [37, 2], [37.4, 28], [30, 50], [8, 46], [0, 38]])), fade = (c) => blend(g, 0, 0, 0, 50, c, c + 'ee', c + '00'); fill(g, p, fade(C.base));
+  within(g, p, () => { threads(g, p, [-40, -22, 40, 28], C.dark, { step: 1.35, an: 1.1, a: 0.2, w: 0.45 });
+    for (const q of [-1, 1]) { dusk(g, q * 36, 10, 9, 34, C.deep, 0.5); crease(g, [[q * 3, 30], [q * 14, 23], [q * 27, 24]], 2.4, C); crease(g, [[q * 3, 36], [q * 12, 37], [q * 22, 44]], 1.8, C); if (view === 0) { line(g, [[q * 33, 1], [q * 26, 13], [q * 15, 2]], C.deep, 1); stitch(g, [[q * 33, 3.4], [q * 26, 15.4], [q * 13, 2]], C.stitch, 0.6); fill(g, oval(q * 16, 4.4, 1.3), C.stitch); fill(g, oval(q * 31.4, 4.4, 1.3), C.stitch); } else { fill(g, path([[q * 9, 3, 1], [q * 28, 1, 1], [q * 27, 22], [q * 18.5, 28, 1], [q * 10, 23]]), `rgba(${C.worn},0.22)`); dusk(g, q * 18, 28, 12, 4, C.deep, 0.5); stitch(g, [[q * 10.4, 4.6], [q * 11, 21], [q * 18.5, 26], [q * 25.8, 21], [q * 26.6, 2.8]], C.stitch, 0.6); line(g, [[q * 11, 12], [q * 18.5, 16], [q * 26, 11]], C.stitch, 0.7); } }
+    line(g, [[0, -2], [0.8, 32]], C.deep, 1.1); if (view === 0) stitch(g, [[4.4, -2], [4, 16], [0.8, 24]], C.stitch, 0.6); });
+  g.save(); g.globalAlpha = 0.9; for (const q of [-1, 1]) line(g, [[q * 34, -18], [q * 37.2, 4], [q * 37.4, 24]], C.line, 0.9); g.restore();
+}
+/** Таз сбоку: отдельная часть под ближней ногой. Начало — сустав бедра. */
+export function hips(g, C, k = 1) {
+  g.save(); g.scale(k, 1); const p = path([[-19, -24], [17, -24], [19, 2], [18, 22], [4, 32], [-15, 29], [-23.4, 10]]); form(g, p, C, { d: 7, lw: 0, base: C.round[1] }); within(g, p, () => { threads(g, p, [-26, -24, 24, 36], C.dark, { step: 1.35, an: 1.1, a: 0.2, w: 0.45 }); worn(g, C, -12, 6, 9, 18, 0.3); line(g, [[-15, 4], [-3, 11], [-1, -4]], C.deep, 0.9); stitch(g, [[-15, 6], [-3, 13], [1, -4]], C.stitch, 0.6); }); line(g, [[-19, -22], [-23.4, 10], [-15, 29], [2, 32]], C.line, 0.95); line(g, [[17, -22], [19, 2], [18.4, 18]], C.line, 0.95); g.restore();
+}

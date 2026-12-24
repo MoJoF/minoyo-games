@@ -1,7 +1,7 @@
 // Что показать: собирает из мира всё, что рисует gl.js, — двери, щиток, выход, вещи, друзей и существ.
 import { LAYER } from './textures.js';
-import { pose, SIZES, thing } from './sprites.js';
-import { heading, smooth } from './math.js';
+import { figure, MEN, SIZES, STILL } from './sprites.js';
+import { heading, smooth, turn } from './math.js';
 import { ray, sees } from './map.js';
 
 const DOOR = [1, 2.1, 0.06];
@@ -13,7 +13,7 @@ export function boxes(w, m, t) {
   for (const p of m.props) {
     if (p.kind === 'box') { const k = Math.sin(p.x * 12.9 + p.z * 78.2) * 0.5; B.push({ x: p.x, y: 0.2, z: p.z, a: k, w: 0.52, h: 0.4, d: 0.38, layer: LAYER.box, top: LAYER.boxTop }); }
     if (p.kind === 'panel') {
-      B.push(onWall(p, 0, 1.4, 0.07, 0.8, 1, 0.14, LAYER.panel, { edge: LAYER.metal })); for (let k = 0; k < w.task.in; k++) B.push(onWall(p, (k - 1) * 0.206, 1.377, 0.16, 0.1, 0.3, 0.08, LAYER.blank), onWall(p, (k - 1) * 0.206, 1.377, 0.165, 0.104, 0.08, 0.085, LAYER.lever));
+      B.push(onWall(p, 0, 1.4, 0.07, 0.8, 1, 0.14, LAYER.panel, { edge: LAYER.metal })); for (let k = 0; k < w.task.in; k++) B.push(onWall(p, (k - 1) * 0.206, 1.377, 0.14, 0.158, 0.376, 0.012, LAYER.fuse, { edge: LAYER.metal }));
       B.push(onWall(p, 0.52, 1.4, 0.05, 0.14, 0.4, 0.1, LAYER.metal), onWall(p, 0.52, w.task.power ? 1.53 : 1.27, 0.14, 0.05, 0.24, 0.05, LAYER.lever, { tip: w.task.power ? -0.35 : 0.35 }));
     } else if (p.kind === 'exit') {
       const o = w.done ? Math.min(1, w.done / 1.4) : 0, a = p.a + Math.PI - o * 1.5, hx = p.x - Math.cos(p.a + Math.PI) * 0.55 + Math.sin(p.a) * 0.07, hz = p.z - Math.sin(p.a + Math.PI) * 0.55 - Math.cos(p.a) * 0.07;
@@ -23,13 +23,14 @@ export function boxes(w, m, t) {
   }
   return B;
 }
-/** cam — откуда смотрим; at(id, o) — сглаженное место игрока или существа: { x, z, a, phase, moving }; me — себя не рисуем. */
+/** cam — откуда смотрим; at(id, o) — сглаженное место игрока или существа и его кукла: { x, z, a, rig }; me — себя не рисуем. */
 export function sprites(w, m, cam, at, me, t, far) {
-  const L = [], put = (x, z, y, [sw, sh], layer, more = {}) => { if (Math.hypot(x - cam.x, z - cam.z) < far * 1.25) L.push({ x, y, z, w: sw, h: sh, layer, ...more }); }, face = (x, z) => heading(cam.x - x, cam.z - z);
-  for (const p of m.props) if (SIZES[p.kind]) put(p.x, p.z, 0, SIZES[p.kind], thing(p.kind), { shade: p.kind === 'chair' ? 0.95 : 0.7 }); else if (p.kind === 'box') put(p.x, p.z, 0, [0, 0], -1, { shade: 1.05 });
-  for (const i of w.it) if (!i.by && !i.on) { const d = Math.hypot(cam.x - i.x, cam.z - i.z) || 1; put(i.x + (cam.x - i.x) / d * 0.06, i.z + (cam.z - i.z) / d * 0.06, i.up ? i.up - 0.07 : -0.04, SIZES[i.kind], thing(i.kind), { self: 0.22 + 0.12 * Math.sin(t * 3 + i.id), shade: i.up ? 0 : 0.4 }); }
-  for (const p of w.pl) { if (p.id === me || p.away || p.out) continue; const q = at('p' + p.id, p), s = pose(p.hero, q.a, face(q.x, q.z), q.phase, q.moving, p.low); put(q.x, q.z, -0.036, SIZES[p.hero], s.layer, { flip: s.flip, shade: 0.9 }); }
-  for (const e of w.en) { const q = at('e' + e.id, e), s = pose(e.kind, q.a, face(q.x, q.z), q.phase * 0.7, q.moving, e.st === 'heard' || e.st === 'near'); put(q.x, q.z, -0.04, SIZES[e.kind], s.layer, { flip: s.flip, shade: 1.1 }); }
+  const L = [], put = (x, z, y, shadow, more = {}) => { if (Math.hypot(x - cam.x, z - cam.z) < far * 1.25) L.push({ x, y, z, shadow, ...more }); };
+  const body = (q, shadow) => { if (q.rig) put(q.x, q.z, 0, shadow, { ...figure(q.rig, turn(q.a, heading(cam.x - q.x, cam.z - q.z))), kind: q.rig.kind, unit: MEN[q.rig.kind].unit, rig: q.rig }); };
+  for (const p of m.props) if (SIZES[p.kind]) put(p.x, p.z, 0, p.kind === 'chair' ? 0.95 : 0.7, STILL[p.kind]); else if (p.kind === 'box') put(p.x, p.z, 0, 1.05);
+  for (const i of w.it) if (!i.by && !i.on) { const d = Math.hypot(cam.x - i.x, cam.z - i.z) || 1; put(i.x + (cam.x - i.x) / d * 0.06, i.z + (cam.z - i.z) / d * 0.06, i.up ? i.up - 0.07 : -0.04, i.up ? 0 : 0.4, { ...STILL[i.kind], self: 0.22 + 0.12 * Math.sin(t * 3 + i.id) }); }
+  for (const p of w.pl) if (p.id !== me && !p.away && !p.out) body(at('p' + p.id, p), 0.9 + p.low * 0.25);
+  for (const e of w.en) body(at('e' + e.id, e), 1.1);
   return L;
 }
 /** Фонарики: свой светит из-под руки, у друзей луч гаснет на первой стене. */

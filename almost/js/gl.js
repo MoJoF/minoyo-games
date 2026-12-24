@@ -3,7 +3,8 @@
 import { buildCube, buildMesh, FLOATS } from './mesh.js';
 import { bake, FULL } from './light.js';
 import { TILE, SURFACES } from './textures.js';
-import { FRAMES, SPRITE_W, SPRITE_H, SPRITES } from './sprites.js';
+import { figure, LEVELS, pageOf, PAGES } from './sprites.js';
+import { POINT, skin } from './rig.js';
 import { ask, face } from './artist.js';
 import { CELL } from './map.js';
 
@@ -37,8 +38,9 @@ vec3 damp(float layer) {
 }
 /** Рельеф: наклон поверхности по четвёртому каналу картинки. */
 vec3 bump(vec3 n, vec3 uv, float h, float k) { vec2 dx = dFdx(uv.xy), dy = dFdy(uv.xy); float hx = texture(uTex, vec3(uv.xy + dx, uv.z)).a - h, hy = texture(uTex, vec3(uv.xy + dy, uv.z)).a - h; vec3 px = dFdx(vPos), py = dFdy(vPos), a = cross(py, n), b = cross(n, px); float d = dot(px, a); return normalize(abs(d) * n - k * sign(d) * (hx * a + hy * b) + n * 1e-9); }
+// Два ковра переходят один в другой пятнами: ровной границы на полу не видно.
 void main() {
-  bool wall = uLayers.x < 0. && abs(vN.y) < .5; vec3 uv = wall && vPos.y < .1 ? vec3(vUV.x, 1. - vPos.y * 10., 16.) : vUV; vec4 q = texture(uTex, uv); vec3 t = q.rgb; t *= t; if (uLayers.x < 0.) t *= damp(uv.z > 15.5 ? 0. : uv.z);
+  bool wall = uLayers.x < 0. && abs(vN.y) < .5; vec3 uv = wall && vPos.y < .1 ? vec3(vUV.x, 1. - vPos.y * 10., 16.) : vUV; bool rug = uLayers.x < 0. && vN.y > .5 && abs(uv.z - 4.5) < .6; if (rug) uv.z = 4.; vec4 q = texture(uTex, uv, -.35); if (rug) { q = mix(q, texture(uTex, vec3(uv.y * .83, uv.x * .83, 5.), -.35), smoothstep(.42, .6, cloud(vPos.xz * .31 + 70.) * .8 + cloud(vPos.xz * 2.3) * .2)); } vec3 t = q.rgb; t *= t; if (uLayers.x < 0.) t *= damp(uv.z > 15.5 ? 0. : uv.z);
   vec3 n = bump(vN, uv, q.a, .011); vec2 at = vPos.xz + vN.xz * .3; float lamp = lampAt(at), open = texture(uLight, at / uSize).b;
   float corner = mix(.55, 1., smoothstep(0., .5, vPos.y)) * mix(.74, 1., smoothstep(0., .5, uHigh - vPos.y)); if (abs(vN.y) > .5) corner = mix(.48, 1., open); if (wall && vPos.y > .1) corner *= mix(.7, 1., smoothstep(.1, .13, vPos.y));
   float side = vN.y > .5 ? 1. : vN.y < -.5 ? .62 : .86 + vN.x * .05 + vN.z * .03; vec3 L = normalize(vN + (abs(vN.y) > .5 ? vec3(.55, 0., .4) : vec3(0., .9, 0.))); side *= clamp(dot(n, L) / dot(vN, L), .35, 1.5);
@@ -46,13 +48,15 @@ void main() {
   if (vGlow > .5) { float on = vGlow < 1.5 ? 1. : vGlow < 2.5 ? uFlick : 0.; for (int i = 0; i < 2; i++) if (uEnt[i].z > 0.) on *= mix(1., .35 + .65 * smoothstep(1.5, 7., distance(vPos.xz, uEnt[i].xy)), uEnt[i].z); c = mix(c * .55 + t * .03, t * uLamp * 2.5, on * uPower); }
   c += t * uSelf; o = vec4(mist(c, vPos), 1.);
 }`;
+/** Фигуры: плоские, всегда повёрнуты к камере. aQ — место на рисунке в метрах, aUV — на листе, aDim — затемнение; больше единицы — светится само. */
 const SPRITE_VS = `${HEAD}
-layout(location=0) in vec2 aQ; uniform mat4 uVP; uniform vec4 uAt; uniform vec4 uBox; uniform vec2 uRight; uniform float uFlat;
-out vec2 vQ; out vec3 vPos; void main() { vQ = vec2(uBox.w > 0. ? 1. - aQ.x : aQ.x, 1. - aQ.y); vec3 p = uAt.xyz; float x = (aQ.x - .5) * uBox.x; if (uFlat > 0.) p.xz += vec2(aQ.x - .5, aQ.y - .5) * uBox.xy; else { p.xz += uRight * x; p.y += aQ.y * uBox.y; } vPos = p; gl_Position = uVP * vec4(p, 1.); }`;
+layout(location=0) in vec2 aQ; layout(location=1) in vec2 aUV; layout(location=2) in float aDim; uniform mat4 uVP; uniform vec3 uAt; uniform vec2 uRight; uniform float uFlat;
+out vec2 vQ; out vec3 vPos; out float vDim; void main() { vQ = aUV; vDim = aDim; vec3 p = uAt; if (uFlat > 0.) p.xz += aQ * uFlat; else { p.xz += uRight * aQ.x; p.y += aQ.y; } vPos = p; gl_Position = uVP * vec4(p, 1.); }`;
 const SPRITE_FS = `${HEAD}
-in vec2 vQ; in vec3 vPos; uniform sampler2DArray uArt; uniform vec4 uAt; uniform vec4 uBox; uniform vec4 uTint; uniform float uFlat; out vec4 o; ${LIGHT}
-void main() { if (uFlat > 0.) { float d = length(vQ - .5) * 2.; o = vec4(0., 0., 0., (1. - smoothstep(.2, 1., d)) * .5); return; }
-  vec4 t = texture(uArt, vec3(vQ, uBox.z)); if (t.a < .02) discard; t.rgb /= t.a; t.rgb *= t.rgb; vec3 c = t.rgb * (uAmb * 1.25 + uLamp * lampAt(uAt.xz) * .8 + torches(vPos, vec3(0., 1., 0.), 1.) * .8); c += t.rgb * uTint.rgb * uTint.a; o = vec4(mist(c, vPos) * t.a, t.a); }`;
+in vec2 vQ; in vec3 vPos; in float vDim; uniform sampler2DArray uArt; uniform vec3 uAt; uniform float uLayer, uSelf, uFlat; out vec4 o; ${LIGHT}
+void main() { if (uFlat > 0.) { float d = length(vQ - .5) * 2.; o = vec4(0., 0., 0., (1. - smoothstep(.1, 1., d)) * .6); return; }
+  vec4 t = texture(uArt, vec3(vQ, uLayer), -.6); if (t.a < .004) discard; t.rgb /= t.a; t.rgb *= t.rgb; float foot = mix(.62, 1., smoothstep(0., .5, vPos.y));
+  vec3 c = t.rgb * (uAmb * 1.25 + uLamp * lampAt(uAt.xz) * .8 + torches(vPos, vec3(0., 1., 0.), 1.) * .8) * min(vDim, 1.) * foot; c += t.rgb * (uSelf + max(vDim - 1., 0.)); o = vec4(mist(c, vPos) * t.a, t.a); }`;
 const FULL_VS = `${HEAD}
 out vec2 vQ; void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); vQ = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 /** Свечение: сначала только яркое, вчетверо меньше, потом размытие по строкам и по столбцам. */
@@ -71,7 +75,8 @@ void main() {
 
 export function createRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' }); if (!gl) return null;
-  let P, world, cube, quad, tex, art, light, frame, level = null, cols = 0, rows = 0, turn = 0, have = new Set(); const touch = matchMedia('(pointer: coarse)').matches, K = touch ? 0.75 : 1;
+  let P, world, cube, dyn, tex, art, light, frame, level = null, cols = 0, rows = 0, turn = 0, cells = [], left = 0; const touch = matchMedia('(pointer: coarse)').matches, SHEET = touch ? 768 : 1024, WALL = touch ? TILE : TILE * 2;
+  const V = new Float32Array(16000 * POINT), I = new Uint16Array(48000);   // фигуры собираются заново каждый кадр
   const program = (vs, fs) => {
     const p = gl.createProgram(); for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p)); const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name.replace('[0]', '')] = gl.getUniformLocation(p, name); } return { p, u };
@@ -81,23 +86,23 @@ export function createRenderer(canvas) {
     [[0, 3, 0], [1, 3, 3], [2, 2, 6]].forEach(([at, n, off]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, FLOATS * 4, off * 4); }); gl.bindVertexArray(null); return o;
   };
   /** Пустая стопка картинок одного размера: слои приходят позже, по одному. */
-  const stack = (w, h, n, wrap) => {
-    const t = gl.createTexture(), A = gl.TEXTURE_2D_ARRAY; gl.bindTexture(A, t); gl.texStorage3D(A, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h, n); gl.texParameteri(A, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(A, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const s of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(A, s, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  const stack = (w, n, levels, wrap) => {
+    const t = gl.createTexture(), A = gl.TEXTURE_2D_ARRAY; gl.bindTexture(A, t); gl.texStorage3D(A, levels, gl.RGBA8, w, w, n); gl.texParameteri(A, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(A, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const s of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(A, s, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     const e = gl.getExtension('EXT_texture_filter_anisotropic'); if (e && wrap) gl.texParameterf(A, e.TEXTURE_MAX_ANISOTROPY_EXT, touch ? 4 : 8); return t;
   };
-  /** Заказывает все рисунки: сначала поверхности, потом портреты, жильца, вещи и героев. Старые заказы после потери контекста не нужны. */
+  /** Заказывает все рисунки: портреты, поверхности, потом листы фигур. Старые заказы после потери контекста не нужны. */
   function order() {
-    const my = ++turn, put = (t, level, i, w, h, data) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data); }; have = new Set(); let left = SURFACES; api.ready = false;
+    const my = ++turn, put = (t, level, i, w, data) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, i, w, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, data); }; cells = []; left = PAGES.length; let walls = SURFACES; api.ready = false;
     for (const h of ['aurora', 'richard', 'rachel']) face(h);   // портреты первыми: меню открывают раньше, чем игру
-    for (let i = 0; i < SURFACES; i++) ask(['wall', i], (r) => { if (my !== turn || api.lost) return; put(tex, 0, i, TILE, TILE, r.data); if (!--left) { gl.generateMipmap(gl.TEXTURE_2D_ARRAY); api.ready = true; } });
-    const L = Array.from({ length: SPRITES }, (_, i) => i), first = (i) => (i < FRAMES * 3 ? 0 : i >= SPRITES - 3 ? 1 : 2 + (i % FRAMES ? 1 : 0)); for (const i of L.sort((a, b) => first(a) - first(b) || a - b)) ask(['sprite', i, K], (r) => { if (my !== turn || api.lost) return; r.levels.forEach((l, n) => put(art, n, i, l.w, l.h, l.data)); have.add(i); });
+    for (let i = 0; i < SURFACES; i++) ask(['wall', i, WALL], (r) => { if (my !== turn || api.lost) return; put(tex, 0, i, WALL, r.data); if (!--walls) { gl.generateMipmap(gl.TEXTURE_2D_ARRAY); api.ready = true; } });
+    for (const i of PAGES.map((_, i) => i).sort((a, b) => PAGES[a][1] - PAGES[b][1])) ask(['page', i, SHEET], (r) => { if (my !== turn || api.lost) return; r.levels.forEach((l, n) => put(art, n, i, l.size, l.data)); cells[i] = r.cells; left--; });
   }
-  /** Слой ещё не нарисован — берём ближайший готовый кадр той же фигуры. */
-  const ready = (i) => { if (have.has(i)) return i; const each = FRAMES * 3; if (i < SPRITES - 3) { const v = i - i % FRAMES, b = i - i % each; if (have.has(v)) return v; for (let k = 0; k < each; k++) if (have.has(b + k)) return b + k; } return -1; };
+  /** Лист стороны ещё не нарисован — показываем фигуру спереди; нет и его — пока не показываем. */
+  const ready = (q) => { if (!q.strips) return null; if (cells[pageOf(q.kind, q.view)]) return q; return q.rig && cells[pageOf(q.kind, 0)] ? { ...q, ...figure(q.rig, 0) } : null; };
   function setup() {
     P = { world: program(WORLD_VS, WORLD_FS), sprite: program(SPRITE_VS, SPRITE_FS), glow: program(FULL_VS, GLOW_FS), full: program(FULL_VS, FULL_FS) }; world = null; cube = mesh(buildCube()); cols = rows = 0; frame = null;
-    quad = gl.createVertexArray(); gl.bindVertexArray(quad); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
-    tex = stack(TILE, TILE, SURFACES, true); art = stack(SPRITE_W * K, SPRITE_H * K, SPRITES, false); light = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, light); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    dyn = { vao: gl.createVertexArray(), v: gl.createBuffer(), i: gl.createBuffer() }; gl.bindVertexArray(dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.v); gl.bufferData(gl.ARRAY_BUFFER, V.byteLength, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, dyn.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I.byteLength, gl.DYNAMIC_DRAW); [[0, 2, 0], [1, 2, 2], [2, 1, 4]].forEach(([at, n, off]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, POINT * 4, off * 4); }); gl.bindVertexArray(null);
+    tex = stack(WALL, SURFACES, Math.log2(WALL) + 1, true); art = stack(SHEET, PAGES.length, LEVELS, false); light = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, light); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   }
   /** Холсты кадра: сглаженный, обычный и два маленьких для свечения. */
   function size(w, h) {
@@ -114,7 +119,7 @@ export function createRenderer(canvas) {
     return new Float32Array([R[0] * A, U[0] * f, -D[0] * z1, D[0], R[1] * A, U[1] * f, -D[1] * z1, D[1], R[2] * A, U[2] * f, -D[2] * z1, D[2], dot(R) * A, dot(U) * f, -d * z1 + z2, d]);
   }
   const api = {
-    gl, lost: false, ready: false, get full() { return have.size === SPRITES; },
+    gl, lost: false, ready: false, get full() { return left === 0; },
     setLevel(m, look) { level = { m, look }; world = mesh(buildMesh(m), world); gl.bindTexture(gl.TEXTURE_2D, light); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bake(m)); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); },
     /** v: cam, fov (по вертикали), lines — строк по короткой стороне, boxes, sprites, torches, ents, flick, power, fade, fear, wave, bright, t */
     draw(v) {
@@ -128,9 +133,11 @@ export function createRenderer(canvas) {
       common(P.world); const u = P.world.u; gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.uniform1i(u.uTex, 0); gl.uniform1f(u.uHigh, m.H); gl.uniform3f(u.uOff, 0, 0, 0); gl.uniform3f(u.uScale, 1, 1, 1); gl.uniform4f(u.uTurn, 0, 1, 0, 1); gl.uniform3f(u.uLayers, -1, -1, -1); gl.uniform1f(u.uSelf, 0); gl.bindVertexArray(world.vao); gl.drawElements(gl.TRIANGLES, world.n, gl.UNSIGNED_INT, 0);
       gl.bindVertexArray(cube.vao); for (const b of v.boxes) { gl.uniform3f(u.uOff, b.x, b.y, b.z); gl.uniform3f(u.uScale, b.w, b.h, b.d); const t = b.tip || 0; gl.uniform4f(u.uTurn, Math.sin(b.a), Math.cos(b.a), Math.sin(t), Math.cos(t)); gl.uniform3f(u.uLayers, b.layer, b.edge ?? b.layer, b.top ?? b.edge ?? b.layer); gl.uniform1f(u.uSelf, b.self || 0); gl.drawElements(gl.TRIANGLES, cube.n, gl.UNSIGNED_INT, 0); }
       // фигуры: сначала тени на полу, потом сами, от дальних к ближним — края у них полупрозрачные
-      common(P.sprite); const s = P.sprite.u, far = (q) => (q.x - v.cam.x) ** 2 + (q.z - v.cam.z) ** 2, L = v.sprites.filter((q) => q.layer >= 0).map((q) => [q, ready(q.layer)]).filter((q) => q[1] >= 0).sort((a, b) => far(b[0]) - far(a[0])); gl.bindTexture(gl.TEXTURE_2D_ARRAY, art); gl.uniform1i(s.uArt, 0); gl.bindVertexArray(quad); gl.uniform2f(s.uRight, Math.cos(v.cam.a), Math.sin(v.cam.a)); gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(s.uFlat, 1); for (const q of v.sprites) if (q.shade) { gl.uniform4f(s.uAt, q.x, 0.012, q.z, 1); gl.uniform4f(s.uBox, q.shade, q.shade, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(true); gl.uniform1f(s.uFlat, 0); for (const [q, n] of L) { gl.uniform4f(s.uAt, q.x, q.y || 0, q.z, 1); gl.uniform4f(s.uBox, q.w, q.h, n, q.flip ? 1 : 0); gl.uniform4f(s.uTint, 1, 1, 1, q.self || 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      common(P.sprite); const s = P.sprite.u, dx = Math.sin(v.cam.a), dz = -Math.cos(v.cam.a), ahead = (q) => (q.x - v.cam.x) * dx + (q.z - v.cam.z) * dz, seen = v.sprites.filter((q) => ahead(q) > -1.2).sort((a, b) => ahead(b) - ahead(a)), jobs = []; V.set([-0.5, -0.5, 0, 0, 1, 0.5, -0.5, 1, 0, 1, 0.5, 0.5, 1, 1, 1, -0.5, 0.5, 0, 1, 1]); I.set([0, 1, 2, 0, 2, 3]); let nv = 4 * POINT, ni = 6;
+      for (const o of seen) { const q = ready(o); if (!q || nv > V.length * 0.8) continue; const from = ni, n = pageOf(q.kind, q.view); [nv, ni] = skin(q.strips, cells[n], q.unit, V, I, nv, ni); jobs.push([q, n, from, ni - from]); }
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, art); gl.uniform1i(s.uArt, 0); gl.uniform2f(s.uRight, Math.cos(v.cam.a), Math.sin(v.cam.a)); gl.bindVertexArray(dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.v); gl.bufferSubData(gl.ARRAY_BUFFER, 0, V, 0, nv); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, I, 0, ni); gl.enable(gl.BLEND); gl.depthMask(false);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); for (const q of seen) if (q.shadow) { gl.uniform1f(s.uFlat, q.shadow); gl.uniform3f(s.uAt, q.x, 0.012, q.z); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0); }
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(s.uFlat, 0); for (const [q, n, from, count] of jobs) { gl.uniform3f(s.uAt, q.x, q.y, q.z); gl.uniform1f(s.uLayer, n); gl.uniform1f(s.uSelf, q.self || 0); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, from * 2); } gl.depthMask(true);
       gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); if (frame.main !== frame.f[0]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame.main); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, frame.f[0]); gl.blitFramebuffer(0, 0, cols, rows, 0, 0, cols, rows, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); }
       const G = P.glow.u, pass = (from, to, x, y, pick) => { gl.bindFramebuffer(gl.FRAMEBUFFER, frame.f[to]); gl.bindTexture(gl.TEXTURE_2D, frame.t[from]); gl.uniform2f(G.uStep, x, y); gl.uniform1f(G.uPick, pick); gl.drawArrays(gl.TRIANGLES, 0, 3); }; gl.useProgram(P.glow.p); gl.uniform1i(G.uFrame, 0); gl.viewport(0, 0, frame.ws, frame.hs); pass(0, 1, 1 / cols, 1 / rows, 1); for (const k of [1, 2.4]) { pass(1, 2, k / frame.ws, 0, 0); pass(2, 1, 0, k / frame.hs, 0); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(P.full.p); const f = P.full.u; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, frame.t[1]); gl.uniform1i(f.uHalo, 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, frame.t[0]); gl.uniform1i(f.uFrame, 0); gl.uniform2f(f.uGrid, cols, rows); gl.uniform1f(f.uTime, v.t % 600); gl.uniform1f(f.uFade, v.fade); gl.uniform1f(f.uBright, v.bright); gl.uniform1f(f.uFear, v.fear); gl.uniform1f(f.uWave, v.wave || 0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);

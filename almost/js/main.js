@@ -5,6 +5,7 @@ import { act, BACK, createWorld, DT, FADE, HEROES, mapOf, promptOf, step, target
 import { ray, sees } from './map.js';
 import { clamp, heading, lerp, smooth, turn } from './math.js';
 import { createRenderer } from './gl.js';
+import { advance, calm } from './rig.js';
 import { boxes, flicker, inSight, sprites, torches } from './scene.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
@@ -79,7 +80,7 @@ function happen(e) {
     power: () => snd.play('power', { at, vol: 0.9, far: 60 }), done: () => snd.play('exit', { at, vol: 0.9, far: 30 }), wait: () => { if (mine) hud.note(TEXT.hud.wait); },
     heard: () => { snd.play('rustle', { at: { x: e.x, z: e.z }, vol: 0.9, far: 22 }); learn('tenant'); const q = nearestTo(e); if (q && q[0] < 13 && !g.told.has('near' + Math.floor(g.w.t / 45))) { g.told.add('near' + Math.floor(g.w.t / 45)); speak(q[1], 'near'); } if (q && q[1].id === g.me) tip('low', TEXT.tips.low); },
     near: () => { snd.play('rustle', { at: { x: e.x, z: e.z }, vol: 0.7 }); if (mine) tip('still', TEXT.tips.still); }, leaves: () => { if (Math.random() < 0.7) speak(p, 'leaves'); },
-    call: () => { snd.play('call', { at, vol: 0.8, far: 40, pick: HEROES.indexOf(p?.hero) }); speak(p, 'call'); if (!mine) g.shout.set(e.by, time + 6); }, caught: () => { snd.play('drag', { at, vol: mine ? 0.95 : 0.8, far: 26 }); if (mine) { inp.clear(); g.low = 0; } }, woke: () => { if (mine) snd.play('wake', { vol: 0.9 }); }, found: () => snd.play('found', { vol: 0.7 }), over: () => {},
+    call: () => { snd.play('call', { at, vol: 0.8, far: 40, pick: HEROES.indexOf(p?.hero) }); speak(p, 'call'); if (!mine) g.shout.set(e.by, time + 6); const q = g.at.get('p' + e.by); if (q) q.rig.call = 1; }, caught: () => { snd.play('drag', { at, vol: mine ? 0.95 : 0.8, far: 26 }); if (mine) { inp.clear(); g.low = 0; } }, woke: () => { if (mine) snd.play('wake', { vol: 0.9 }); }, found: () => snd.play('found', { vol: 0.7 }), over: () => {},
   }; if (S[e.type]) S[e.type]();
 }
 
@@ -101,14 +102,17 @@ function hands() {
   if (inp.take('light')) { g.li = g.li ? 0 : 1; snd.play('nope', { vol: 0.25, rate: 2.2 }); } if (inp.take('low')) g.low = g.low ? 0 : 1; if (g.low && inp.run && inp.mz > 0.2) g.low = 0;
   if (inp.take('use')) { const t = target(w, m, p); if (t) send({ k: 'use', t: { kind: t.kind, id: t.id } }, () => act(w, m, p.id, 'use', { kind: t.kind, id: t.id })); } if (inp.take('call')) send({ k: 'call' }, () => act(w, m, p.id, 'call'));
 }
-/** Сглаженное место чужого игрока или существа. Свои существа у хозяина и так движутся ровно. */
+/** Сглаженное место чужого игрока или существа и его кукла. Свои существа у хозяина и так движутся ровно. */
 function track(dt) {
-  const ids = new Set(), all = [...g.w.pl.map((p) => ['p' + p.id, p, p.id !== g.me]), ...g.w.en.map((e) => ['e' + e.id, e, !g.host])];
-  for (const [id, o, soft] of all) { ids.add(id); let q = g.at.get(id); if (!q || Math.hypot(q.x - o.x, q.z - o.z) > 3) { q = { x: o.x, z: o.z, a: o.a, phase: 0, moving: false, v: 0, sd: 0 }; g.at.set(id, q); } const k = soft ? 1 - Math.exp(-dt * 13) : 1, x = q.x, z = q.z; q.x = lerp(q.x, o.x, k); q.z = lerp(q.z, o.z, k); q.a += turn(q.a, o.a) * (soft ? k : 1); const d = Math.hypot(q.x - x, q.z - z); q.phase += d; q.v = lerp(q.v, dt ? d / dt : 0, 0.25); q.moving = q.v > 0.35; tread(id, o, q, d); }
+  const ids = new Set(), all = [...g.w.pl.map((p) => ['p' + p.id, p, p.id !== g.me, p.hero]), ...g.w.en.map((e) => ['e' + e.id, e, !g.host, e.kind])];
+  for (const [id, o, soft, kind] of all) {
+    ids.add(id); let q = g.at.get(id); if (!q || q.rig.kind !== kind || Math.hypot(q.x - o.x, q.z - o.z) > 3) { q = { x: o.x, z: o.z, a: o.a, rig: calm(kind) }; g.at.set(id, q); }
+    const k = soft ? 1 - Math.exp(-dt * 13) : 1, { x, z, a } = q; q.x = lerp(q.x, o.x, k); q.z = lerp(q.z, o.z, k); q.a += turn(q.a, o.a) * k; if (advance(q.rig, o, dt, q.x - x, q.z - z, q.a, a)) tread(o, q);
+  }
   for (const id of g.at.keys()) if (!ids.has(id)) g.at.delete(id);
 }
-/** Шаги: у каждого свои и слышны оттуда, где он идёт. */
-function tread(id, o, q, d) { if (id[0] === 'e') { q.sd += d; if (q.sd > 0.92) { q.sd = 0; snd.play('tread', { at: q, vol: 1, far: 17, rate: o.st === 'go' ? 1.08 : 0.95 }); } return; } if (o.id === g.me) return; q.sd += d; if (q.sd > (o.run ? 1.15 : 0.75)) { q.sd = 0; if (!o.low) snd.play(o.run ? 'run' : 'step', { at: q, vol: 0.9, far: o.run ? 16 : 9 }); } }
+/** Шаги: звучат, когда нога коснулась пола, и слышны оттуда, где он идёт. Свои шаги считает view. */
+function tread(o, q) { if (!o.hero) snd.play('tread', { at: q, vol: 1, far: 17, rate: o.st === 'go' ? 1.08 : 0.95 }); else if (o.id !== g.me && !o.low) snd.play(o.run ? 'run' : 'step', { at: q, vol: 0.9, far: o.run ? 16 : 9 }); }
 
 function view(dt) {
   const { w, m, L } = g, p = me(), set = save.set, k = g.acc / DT, x = lerp(g.px, p.x, k), z = lerp(g.pz, p.z, k), going = p.mv > 0.3 && !p.out; g.eye = lerp(g.eye, p.low ? 0.92 : 1.6, 1 - Math.exp(-dt * 9)); const dist = going ? p.mv * dt : 0; g.bob += dist * 4.2; g.sd += dist;
