@@ -34,7 +34,6 @@ import {
   drawSpires, drawWinterWreck, lampLights, queenLeaving
 } from "./render-boss-winter.js";
 import { toonFlame } from "./toon.js";
-import { vsync } from "./vsync.js";
 import { SIREN_CYCLE } from "./sound.js";
 import { PISTON_HEAD, pistonHeadBottom, pistonState } from "./pistons.js";
 import { drawFarProduction, drawRails } from "./render-factory.js";
@@ -58,8 +57,8 @@ import { UNDER, hasUnder, inLayer, layerOf } from "./layers.js";
 import { drawBarkhan, drawBarkhanTrack, drawMirror, drawTrainCar, drawTrainLoco, drawWastesHitsAir, drawWastesHitsGround } from "./render-wastes.js";
 
 const canvas = document.getElementById("battlefield");
-// Без вертикальной синхронизации (js/vsync.js) — самым коротким путём на экран
-const screenCtx = canvas.getContext("2d", vsync() ? undefined : { desynchronized: true });
+// Без desynchronized: с ним Chrome выводит каждый кадр холста отдельно от страницы, и видеокарта захлёбывается (js/vsync.js)
+const screenCtx = canvas.getContext("2d");
 let ctx = screenCtx; // в «8 бит» мир рисуется в маленький холст (pixelPass), потом растягивается на экран
 const phoneLandscape = window.matchMedia("(pointer: coarse) and (orientation: landscape) and (max-height: 600px)");
 
@@ -667,6 +666,8 @@ function buildGround() {
   const key = map.id + ":" + game.modeDef.id;
   if (groundKey === key && groundCache) return groundCache;
   groundKey = key;
+  // Земля прошлой карты — десятки мегабайт видеопамяти: отдаём сразу, не ждём сборки мусора
+  if (groundCache) groundCache.width = groundCache.height = 0;
   groundCache = document.createElement("canvas");
   // Очень длинная карта (сборочные цеха финала «Завода») — земля в меньшем разрешении, чтобы не съесть память телефона
   const groundScale = map.groundScale || 1;
