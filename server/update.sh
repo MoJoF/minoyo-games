@@ -7,6 +7,7 @@
 # Изменённый Caddyfile применяется сам, других команд вводить не нужно.
 set -eu
 cd "$(dirname "$0")"
+before=$(cksum < update.sh)
 git fetch --quiet origin
 if [ "${1:-}" != "" ]; then
   git checkout --quiet --detach "$1"
@@ -14,11 +15,27 @@ else
   git checkout --quiet main
   git pull --quiet --ff-only origin main
 fi
+# Обновился сам скрипт — дальше работает его новая версия, второй раз запускать не нужно.
+if [ "$(cksum < update.sh)" != "$before" ]; then
+  exec sh ./update.sh "$@"
+fi
 echo "Версия: $(git log --oneline -1)"
 
-# Пароль админ-панели раздела «Предложения»: нет в .env — придумываем и показываем один раз.
+# Пароль админ-панели раздела «Предложения». Нет в .env — спрашиваем один раз и записываем; файл создаётся сам.
+# Просто Enter или запуск без терминала (cron) — случайный пароль.
 if ! grep -q '^IDEAS_ADMIN_PASSWORD=.' .env 2>/dev/null; then
-  password=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
+  password=
+  while [ -t 0 ]; do
+    printf 'Придумайте пароль админ-панели /admin/ (Enter — случайный): '
+    read -r password || password=
+    case $password in
+      '') break ;;
+      *[!A-Za-z0-9._-]*) echo 'Можно латинские буквы, цифры, точку, дефис и подчёркивание' ;;
+      ??????????*) break ;;
+      *) echo 'Нужно хотя бы 10 знаков' ;;
+    esac
+  done
+  [ -n "$password" ] || password=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
   touch .env
   chmod 600 .env
   sed -i '/^IDEAS_ADMIN_PASSWORD=/d' .env

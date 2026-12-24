@@ -367,7 +367,7 @@ function makeLayout(portrait) {
     mute: { x: 610, y: 10, w: 22, h: 16 },
     install: { x: 526, y: 10, w: 78, h: 16 },
     owner: { x: 8, y: 56, w: 156, h: 268 },
-    links: { x: 17, y: 226, w: 138, h: 18, gap: 24 },
+    links: { x: 17, y: 222, w: 138, h: 18, gap: 25, big: 23 },
     info: { x: 476, y: 56, w: 156, h: 268 },
     cx: 320, hy: 96,
     carts: GAMES.map((g, i) => ({ x: 167 + i * 62, y: 220 })),
@@ -380,7 +380,7 @@ function makeLayout(portrait) {
     mute: { x: 330, y: 8, w: 22, h: 16 },
     install: { x: 8, y: 8, w: 78, h: 16 },
     owner: { x: 16, y: 482, w: 328, h: 136 },
-    links: { x: 197, y: 492, w: 138, h: 20, gap: 25 },
+    links: { x: 197, y: 489, w: 138, h: 20, gap: 25, big: 25 },
     info: { x: 16, y: 344, w: 328, h: 124 },
     cx: 180, hy: 104,
     carts: GAMES.map((g, i) => ({ x: 17 + i * 67, y: 228 })),
@@ -824,20 +824,43 @@ function drawOwner() {
 // «Предложить игру» и «Поддержать»: мышь и касание, стрелки вверх и вниз с Enter, крестовина с A
 const LINKS = [
   { label: 'Предложить игру', color: '#62e5ed', run: () => Ideas.show() },
-  { label: 'Поддержать', color: '#ff5dbe', run: donate },
+  { label: 'Поддержать', big: true, run: donate },
 ];
 let link = -1;   // выбранная стрелками кнопка; -1 — выбран картридж
-const linkRect = i => ({ x: L.links.x, y: L.links.y + i * L.links.gap, w: L.links.w, h: L.links.h });
+const linkRect = i => ({ x: L.links.x, y: L.links.y + i * L.links.gap, w: L.links.w, h: LINKS[i].big ? L.links.big : L.links.h });
 function drawLinks() {
   LINKS.forEach((l, i) => {
     const r = linkRect(i), on = hover === 'link' + i || link === i;
+    if (l.big) { drawDonate(l, r, on); return; }
     R(r.x + 2, r.y + 2, r.w, r.h, '#000000');
     R(r.x, r.y, r.w, r.h, l.color);
     if (!on) R(r.x + 1, r.y + 1, r.w - 2, r.h - 2, '#141030');
     text(l.label, r.x + (r.w >> 1), r.y + ((r.h - 7) >> 1), on ? '#140a26' : '#f4f0ff', 1, 'center');
   });
-  const y = linkRect(LINKS.length - 1).y + L.links.h + 6;
-  DONATE.note.forEach((s, i) => text(s, L.links.x, y + i * 9, '#9a94c8'));
+  const last = linkRect(LINKS.length - 1), y = last.y + last.h + 6;
+  DONATE.note.forEach((s, i) => text(s, L.links.x, y + i * 9, '#ffd9a0'));
+}
+// «Поддержать»: цвета от розового к золотому, мягкое свечение, бьющееся сердце и блик раз в несколько секунд
+const HEART = ['.rr.rr.', 'rwrrrrr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...'];
+function drawDonate(l, r, on) {
+  const glow = 0.5 + 0.5 * Math.sin(T * 2.4), x = r.x, y = r.y, w = r.w, h = r.h;
+  for (let i = 3; i > 0; i--) R(x - i, y - i, w + i * 2, h + i * 2, `rgba(255,120,150,${(on ? 0.28 : 0.09 + glow * 0.11).toFixed(3)})`);
+  const g = b.createLinearGradient(x, 0, x + w, 0);
+  g.addColorStop(0, '#ff4f9a'); g.addColorStop(0.5, '#ff8a5c'); g.addColorStop(1, '#ffd166');
+  b.fillStyle = g; b.fillRect(x, y, w, h);
+  if (on) R(x, y, w, h, 'rgba(255,255,255,0.25)');
+  R(x, y, w, 1, 'rgba(255,255,255,0.75)');
+  R(x, y + h - 3, w, 3, 'rgba(110,20,60,0.4)');
+  // косой блик пробегает и ждёт
+  const sh = Math.floor((T * 110) % 420) - 12;
+  for (let j = 0; j < h - 3; j++) {
+    const a = Math.max(0, sh - (j >> 1)), e = Math.min(w, sh - (j >> 1) + 9);
+    if (e > a) R(x + a, y + j, e - a, 1, 'rgba(255,255,255,0.45)');
+  }
+  const cy = y + ((h - 3) >> 1), tw = l.label.length * 6 - 1, x0 = x + ((w - tw - 20) >> 1);
+  const up = T % 1.2 < 0.12 || (T % 1.2 > 0.24 && T % 1.2 < 0.36) ? 1 : 0;   // два удара подряд, как у настоящего
+  for (const [dx, dy, c] of [[1, 1, '#8a1846'], [0, 0, '#ffffff']]) sprite(HEART, { r: c, w: c === '#ffffff' ? '#ffd1e3' : c }, x0 + dx, cy - 6 - up + dy, 2);
+  text(l.label, x0 + 20, cy - 3, '#3a0a24');
 }
 function donate() {
   const w = window.open(DONATE.url, '_blank');
@@ -2325,7 +2348,7 @@ const Install = (() => {
    грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
 /* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
-const NEWS = { id: '24.12-3', date: '24.12', lines: ['Можно предложить свою игру', 'Supermarket: меню листаются колесом'] };
+const NEWS = { id: '24.12-4', date: '24.12', lines: ['Можно предложить свою игру', 'Supermarket: меню листаются колесом'] };
 const Update = (() => {
   const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
   const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;

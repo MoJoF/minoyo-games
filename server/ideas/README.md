@@ -9,8 +9,9 @@
 
 ## Пароль админ-панели
 
-Первый раз его придумывает `server/update.sh`: пишет в `server/.env` (`IDEAS_ADMIN_PASSWORD`) и показывает на экране.
-Сменить — поправить строку в `.env` (от 12 знаков, без `$`) и запустить `docker compose up -d ideas`.
+Первый раз его спрашивает `server/update.sh` (Enter — случайный), пишет в `server/.env` (`IDEAS_ADMIN_PASSWORD`)
+и показывает на экране.
+Сменить — поправить строку в `.env` (от 10 знаков, без `$`) и запустить `docker compose up -d ideas`.
 Все входы при этом сбрасываются. Посмотреть: `grep IDEAS_ADMIN server/.env`.
 
 ## Разработка

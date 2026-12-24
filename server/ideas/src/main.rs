@@ -14,7 +14,7 @@
 //! Ошибка — {"error":"текст для человека"} и код 4xx или 5xx.
 //!
 //! Настройки — переменные окружения: PORT (8086), BIND (0.0.0.0), DATA_DIR (data), ALLOWED_ORIGINS
-//! (через запятую, «*.домен» — поддомены, «http://localhost:*» — любой порт), ADMIN_PASSWORD (от 12 знаков;
+//! (через запятую, «*.домен» — поддомены, «http://localhost:*» — любой порт), ADMIN_PASSWORD (от 10 знаков;
 //! без него админ-панель закрыта), RUST_LOG.
 
 mod store;
@@ -36,7 +36,7 @@ use tracing::{info, warn};
 use store::{Status, Store};
 
 const MAX_BODY: usize = 8 * 1024;
-const MIN_PASSWORD: usize = 12;
+const MIN_PASSWORD: usize = 10;
 const SESSION: Duration = Duration::from_secs(30 * 24 * 3600);
 const MAX_SESSIONS: usize = 20;
 /// Предложений с одного адреса и со всех вместе за час; неверных паролей с одного адреса — за четверть часа.
@@ -148,7 +148,7 @@ impl App {
 
     fn login(&self, ip: &str, password: &str) -> Reply {
         let Some(right) = &self.password else {
-            return Err((StatusCode::FORBIDDEN, "На сервере не задан ADMIN_PASSWORD (от 12 знаков)"));
+            return Err((StatusCode::FORBIDDEN, "На сервере не задан ADMIN_PASSWORD (от 10 знаков)"));
         };
         let key = format!("login {ip}");
         let mut limits = lock(&self.limits);
