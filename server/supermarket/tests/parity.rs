@@ -5,6 +5,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 use supermarket_server::json::{self, J};
+use supermarket_server::sim::economy::Category;
 use supermarket_server::sim::interaction::Press;
 use supermarket_server::sim::customers::State;
 use supermarket_server::sim::math::Rng;
@@ -130,6 +131,10 @@ fn same_as_client() {
                     (object.break_at, object.broken) = (None, line[2].get("seconds").unwrap().num());
                 }
                 "revenue" => game.ledger.gross_revenue = int(2),
+                "sales" => match game.ledger.today.iter_mut().find(|(category, _)| *category == Category::Sales) {
+                    Some((_, cents)) => *cents = int(2),
+                    None => game.ledger.today.push((Category::Sales, int(2))),
+                },
                 "stars" => {
                     let field = |key: &str| line[2].get(key).unwrap().int().unwrap();
                     (game.stars.count, game.stars.clean_days) = (field("count"), field("cleanDays"));

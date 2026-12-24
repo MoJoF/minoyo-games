@@ -33,7 +33,7 @@ use catalog::{Equip, Product, SLOT_CAPACITY_STEPS};
 use commands::History;
 use customers::{Customers, State};
 use economy::{Category, Day, DayStats, Discounts, Ledger, Market, Phase, Progression, Stats, DAY_SUMMARY_SECONDS};
-use events::DayEvents;
+use events::{traded_products, DayEvents};
 use interaction::{About, Grid, Interaction, Press, Rect, Target, INTERACT_RADIUS};
 use items::{can_stock, can_take, stock_to_slot, take_from_slot, Item, ItemKind, TransferTimer, BOX_CAPACITY, EMPTY_BOX_REWARD_CENTS, RACK_COLUMNS};
 use math::{hypot, round, Rng};
@@ -390,6 +390,10 @@ impl Game {
             return Ok(true);
         }
         self.apply_money(Category::Rent, -rent);
+        let tax = economy::tax_cents(self.ledger.day_stats().revenue).min(self.ledger.balance);
+        if tax > 0 {
+            self.apply_money(Category::Tax, -tax);
+        }
         // Неподобранный брошенный товар исчезает, швабра возвращается в кабинет, коробки из рук — на пол.
         for scene in &mut self.scenes {
             scene.items.retain(|it| !it.is_goods());
@@ -401,7 +405,7 @@ impl Game {
                 self.drop_carried(index);
             }
         }
-        let rep = self.rep.end_day(self.progression.step(Upgrade::Courtesy) as f64);
+        let rep = self.rep.end_day(self.progression.step(Upgrade::Courtesy) as f64, traded_products(&self.scenes[HALL]).len());
         self.end_day_events();
         let star = self.end_day_stars().then_some(self.stars.count);
         if rep.missing_amount != 0.0 {

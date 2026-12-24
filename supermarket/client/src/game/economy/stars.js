@@ -15,10 +15,10 @@ export const FIVE_STAR_FLOW = 0.15;
 
 /** Что нужно, чтобы звёзд стало столько: категорий на полках, репутация, чистых дней, расширений зала. */
 export const STAR_GOALS = Object.freeze({
-  2: Object.freeze({ categories: 2, reputation: 50, cleanDays: 1, expansions: 0 }),
-  3: Object.freeze({ categories: 4, reputation: 60, cleanDays: 3, expansions: 1 }),
-  4: Object.freeze({ categories: 6, reputation: 70, cleanDays: 6, expansions: 2 }),
-  5: Object.freeze({ categories: 8, reputation: 80, cleanDays: 10, expansions: 4 }),
+  2: Object.freeze({ categories: 3, reputation: 50, cleanDays: 2, expansions: 0 }),
+  3: Object.freeze({ categories: 5, reputation: 60, cleanDays: 7, expansions: 1 }),
+  4: Object.freeze({ categories: 7, reputation: 70, cleanDays: 15, expansions: 2 }),
+  5: Object.freeze({ categories: 9, reputation: 80, cleanDays: 25, expansions: 4 }),
 });
 
 export class StoreStars {

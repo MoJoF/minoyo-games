@@ -12,7 +12,7 @@ import { ROLES } from './staff/roles.js';
 import { BUILD_SCENES } from './building/build-mode.js';
 import { buyExpansion } from './building/expansion.js';
 import { placeCartOrder } from './economy/orders.js';
-import { buyUpgrade, getUpgrade } from './economy/upgrades.js';
+import { buyUpgrade, getUpgrade, takeCourse } from './economy/upgrades.js';
 import { ROOMS, openRoom } from './rooms/rooms.js';
 
 /** Сколько последних результатов команд хранится для повторов. ВРЕМЕННО (в docs не задано). */
@@ -97,6 +97,10 @@ const COMMANDS = {
     access: 'computer',
     check: (p) => isId(p.id) && Boolean(getUpgrade(p.id)),
     run: (game, p) => buyUpgrade(game, p.id),
+  },
+  'upgrade.course': {
+    access: 'computer',
+    run: (game) => takeCourse(game),
   },
   'room.open': {
     access: 'computer',

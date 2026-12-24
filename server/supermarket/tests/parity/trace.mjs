@@ -149,6 +149,7 @@ function set(what, value) {
     object.broken = value.seconds;
   }
   if (what === 'revenue') game.ledger.grossRevenueCents = value;
+  if (what === 'sales') game.ledger.today.set('sales', value);
   if (what === 'stars') Object.assign(game.stars, value);
   if (what === 'day') game.day.day = value;
   if (what === 'regular') Object.assign(game.regulars.list[value.index], { hearts: value.hearts, comesAt: value.comesAt });
@@ -187,7 +188,7 @@ function randomCommand(id) {
     ['build.enter', { sceneId: 'hall', typeId: 'bakery-case' }],
     ['staff.hire', { role: pick(['baker', 'barista', 'guard']) }],
     ['upgrade.buy', { id: chance(0.95) ? pick(UPGRADES).id : 'нет' }], ['upgrade.buy', { id: pick(UPGRADES).id }],
-    ['event.deliver'], ['event.deliver'],
+    ['upgrade.course'], ['event.deliver'], ['event.deliver'],
     ['expansion.buy', { sceneId: pick(['hall', 'warehouse', 'office']) }],
     ['order.place', { lines: products.map((p) => ({ productId: p, boxes: chance(0.9) ? between(0, 4) : between(-1, 120) })) }],
     ['order.place', { lines: products.map((p) => ({ productId: p, boxes: between(1, 3) })) }],
@@ -341,6 +342,8 @@ function roomEvent() {
     set('reputation', between(0, 100));
   } else if (event < 0.049) {
     set('revenue', between(0, 200) * 100_000);
+    // Большая выручка за день: с неё берут налог.
+    set('sales', between(0, 20_000_00));
   } else if (event < 0.0495) {
     set('points', between(0, 60));
   } else if (event < 0.0515) {
@@ -421,6 +424,7 @@ function look() {
   for (const c of game.customers.customers) if (c.says) now.add(`«${c.says.what}»`);
   for (const m of game.staff.members) if (m.task) now.add(`${m.task.type}:${m.task.step}`);
   if (game.customers.quarrel) now.add('quarrel');
+  for (const category of ['tax', 'courses']) if (game.ledger.today.has(category)) now.add(category);
   if (game.stats.quarrelsCalmed > 0) now.add('calmed');
   for (const id of ['parking', 'bakery', 'cafe']) if (game.rooms[id]) now.add(id);
   for (const what of now) seen.set(what, (seen.get(what) ?? 0) + 1);

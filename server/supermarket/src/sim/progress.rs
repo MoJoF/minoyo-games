@@ -74,6 +74,8 @@ pub const REPUTATION_MAX: f64 = 100.0;
 const MISSING_PENALTY: f64 = 1.0;
 /// Больше этого за день отсутствующие товары не отнимут.
 const MISSING_PENALTY_MAX: f64 = 5.0;
+/// Один такой товар на каждые столько видов в зале прощается.
+const MISSING_FREE_STEP: usize = 10;
 /// Столько пятен в зале — проблема.
 pub const DIRT_SPOTS: usize = 3;
 /// Поломка без ремонта дольше — проблема, с.
@@ -154,18 +156,19 @@ impl Reputation {
     }
 
     /// Конец дня: штраф за отсутствующие товары, а без штрафов за день — восстановление.
-    /// `recovery_bonus` — прибавка от улучшения «Вежливый персонал».
-    pub fn end_day(&mut self, recovery_bonus: f64) -> ReputationDayEnd {
+    /// `recovery_bonus` — прибавка от улучшения «Вежливый персонал», `traded` — видов товара в зале.
+    pub fn end_day(&mut self, recovery_bonus: f64, traded: usize) -> ReputationDayEnd {
         self.checked_hour = None;
         self.price_event = false;
         let missing = std::mem::take(&mut self.missing).len();
         let mut missing_amount = 0.0;
-        if missing > 0 {
+        let counted = missing.saturating_sub(traded / MISSING_FREE_STEP);
+        if counted > 0 {
             self.penalized_today = true;
-            missing_amount = self.change(-(MISSING_PENALTY * missing as f64).min(MISSING_PENALTY_MAX));
+            missing_amount = self.change(-(MISSING_PENALTY * counted as f64).min(MISSING_PENALTY_MAX));
         }
         if !self.penalized_today {
-            self.change(if self.value < 50.0 { 2.0 } else { 1.0 } + recovery_bonus);
+            self.change(if self.value < 50.0 { 4.0 } else { 2.0 } + recovery_bonus);
         }
         ReputationDayEnd { missing, missing_amount }
     }

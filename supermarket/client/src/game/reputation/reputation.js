@@ -10,12 +10,13 @@
 //       грязь     — в момент проверки в зале 3 пятна и больше;
 //       цены      — за час кто-то не купил товар из-за цены выше 200% закупочной;
 //     исправленное до проверки не считается (пятна убраны, покупатель из очереди оплатил);
-//   - восстановление в конце дня, если за день не было ни одного штрафа: +2 при репутации ниже 50, иначе +1.
+//   - восстановление в конце дня, если за день не было ни одного штрафа: +4 при репутации ниже 50, иначе +2
+//     (баланс 2026-12-24, было +2 и +1: после неудачного начала до 80 поднимались месяц).
 //
 // Нет товара (решения пользователя 2026-12-08, заменяют ежечасный штраф −5):
 //   - покупатель не нашёл товар — уведомление сразу, товар попадает в список отсутствующих (missing);
 //   - товар выставили на полку зала — он сразу убирается из списка (снова кончится и на него пожалуются — вернётся);
-//   - в конце рабочего дня −1 за каждый товар списка, но не больше 5; такой штраф тоже отменяет восстановление за день;
+//   - в конце рабочего дня −1 за каждый товар списка сверх одного на 10 видов в зале (баланс 2026-12-24), но не больше 5; такой штраф тоже отменяет восстановление за день;
 //   - после закрытия дня список очищается;
 //   - только товары, у которых есть место на полке зала (слот с этим товаром или закреплённый за ним, S16г-4а):
 //     товар, который магазин не продаёт, в список не попадает; место убрали за день — товар уходит из списка.
@@ -41,6 +42,8 @@ export const PENALTY = Object.freeze({ queue: 4, dirt: 3, broken: 3, price: 3 })
 export const MISSING_PENALTY = 1;
 /** Больше этого за день отсутствующие товары не отнимут: ассортимент вырос втрое (2026-12-24). */
 export const MISSING_PENALTY_MAX = 5;
+/** Один такой товар на каждые столько видов в зале прощается: иначе большой магазин теряет репутацию каждый день. */
+export const MISSING_FREE_STEP = 10;
 
 /** Текст причины в уведомлении. */
 export const REASON_TEXT = Object.freeze({
@@ -60,8 +63,8 @@ export const BROKEN_SECONDS = 60;
 
 /** Восстановление в конце дня без штрафов: ниже порога — больше. */
 export const RECOVERY_LOW_THRESHOLD = 50;
-export const RECOVERY_LOW = 2;
-export const RECOVERY_HIGH = 1;
+export const RECOVERY_LOW = 4;
+export const RECOVERY_HIGH = 2;
 
 /** Сколько секунд у шкалы видна надпись «−5» / «+1». Как у баланса. */
 export const REPUTATION_CHANGE_SECONDS = 2;
@@ -173,18 +176,20 @@ export class Reputation {
   /**
    * Конец дня: −1 за каждый отсутствующий товар; без штрафов за день — восстановление (и от 0).
    * @param {number} [recoveryBonus]  прибавка от улучшения «Вежливый персонал»
+   * @param {number} [traded]  сколько видов товара продаётся в зале
    * @returns {{ missing: number, missingAmount: number, recovery: number }}  missing — товаров в списке,
    *   missingAmount и recovery — фактические изменения
    */
-  endDay(recoveryBonus = 0) {
+  endDay(recoveryBonus = 0, traded = 0) {
     this.checkedHour = null;
     this.hourEvents.clear();
     const missing = this.missing.size;
     this.missing.clear();
     let missingAmount = 0;
-    if (missing > 0) {
+    const counted = missing - Math.floor(traded / MISSING_FREE_STEP);
+    if (counted > 0) {
       this.penalizedToday = true;
-      missingAmount = this.change(-Math.min(MISSING_PENALTY_MAX, MISSING_PENALTY * missing));
+      missingAmount = this.change(-Math.min(MISSING_PENALTY_MAX, MISSING_PENALTY * counted));
     }
     const recovery = this.penalizedToday ? 0 : this.change(recoveryFor(this.value) + recoveryBonus);
     return { missing, missingAmount, recovery };

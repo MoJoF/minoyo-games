@@ -53,6 +53,7 @@ enum Action {
     Rename(String, String),
     ChangeRole(String, Role),
     BuyUpgrade(Upgrade),
+    TakeCourse,
     OpenRoom(Room),
     Deliver,
     OpenMenu(bool),
@@ -101,6 +102,7 @@ fn parse(action: &str, p: &J) -> Result<Action, &'static str> {
             .map(|(id, name)| Action::Rename(id, name.to_owned())),
         "staff.role" => id_owned("id").zip(role()).map(|(id, role)| Action::ChangeRole(id, role)),
         "upgrade.buy" => id("id").and_then(Upgrade::parse).map(Action::BuyUpgrade),
+        "upgrade.course" => Some(Action::TakeCourse),
         "room.open" => id("id").and_then(Room::parse).map(Action::OpenRoom),
         "event.deliver" => Some(Action::Deliver),
         "menu.open" => match p.get("force") {
@@ -184,6 +186,7 @@ impl Game {
             Action::Raise(id) => done(self.staff.raise_salary(&id)),
             Action::Rename(id, name) => done(self.staff.rename(&id, &name)),
             Action::ChangeRole(id, role) => done(self.change_role(&id, role)),
+            Action::TakeCourse => done(self.take_course()),
             Action::BuyUpgrade(upgrade) => self.buy_upgrade(upgrade).map(|step| obj! { "step" => step }),
             Action::OpenRoom(room) => done(self.open_room(room)),
             Action::Deliver => self.deliver_wholesale().map(|cents| obj! { "rewardCents" => cents }),

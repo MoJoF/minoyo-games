@@ -10,9 +10,9 @@ import { TILE } from '../world/tile-map.js';
 
 /** Порядок — порядок ключей game.rooms: в нём они и сохраняются. */
 export const ROOMS = Object.freeze({
-  parking: Object.freeze({ name: 'Парковка', stars: 2, costCents: 3_000_00 }),
-  bakery: Object.freeze({ name: 'Пекарня', stars: 3, costCents: 6_000_00 }),
-  cafe: Object.freeze({ name: 'Кафе', stars: 4, costCents: 10_000_00 }),
+  parking: Object.freeze({ name: 'Парковка', stars: 2, costCents: 4_000_00 }),
+  bakery: Object.freeze({ name: 'Пекарня', stars: 3, costCents: 9_000_00 }),
+  cafe: Object.freeze({ name: 'Кафе', stars: 4, costCents: 18_000_00 }),
 });
 
 export const ROOM_IDS = Object.freeze(Object.keys(ROOMS));

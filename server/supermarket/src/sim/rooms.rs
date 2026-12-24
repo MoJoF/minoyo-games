@@ -38,7 +38,7 @@ const ROOMS: [RoomInfo; 3] = [
         id: "parking",
         stars: 2,
         need_stars: "Нужно звёзд: 2",
-        cost: 3_000_00,
+        cost: 4_000_00,
         door: None,
         closed: "Сначала откройте: Парковка",
     },
@@ -47,7 +47,7 @@ const ROOMS: [RoomInfo; 3] = [
         id: "bakery",
         stars: 3,
         need_stars: "Нужно звёзд: 3",
-        cost: 6_000_00,
+        cost: 9_000_00,
         door: Some(BAKERY_DOOR),
         closed: "Сначала откройте: Пекарня",
     },
@@ -56,7 +56,7 @@ const ROOMS: [RoomInfo; 3] = [
         id: "cafe",
         stars: 4,
         need_stars: "Нужно звёзд: 4",
-        cost: 10_000_00,
+        cost: 18_000_00,
         door: Some(CAFE_DOOR),
         closed: "Сначала откройте: Кафе",
     },
@@ -236,7 +236,7 @@ mod tests {
         game.stars.count = 3;
         assert_eq!(game.open_room(Room::Bakery), Ok(()));
         assert_eq!(game.scenes[HALL].map.kind(BAKERY_DOOR), Kind::Door);
-        assert_eq!(game.ledger.balance, 94_000_00);
+        assert_eq!(game.ledger.balance, 91_000_00);
         assert_eq!(game.open_room(Room::Bakery), Err("Уже открыто"));
     }
 

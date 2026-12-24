@@ -2,7 +2,7 @@
 // уровень, прогресс, очки и улучшения по пяти направлениям (economy/upgrades.js).
 
 import { MAX_LEVEL, levelThreshold } from '../game/economy/progression.js';
-import { DIRECTIONS, UPGRADES, upgradeBlockReason } from '../game/economy/upgrades.js';
+import { DIRECTIONS, UPGRADES, courseBlockReason, courseCents, upgradeBlockReason } from '../game/economy/upgrades.js';
 import { formatMoney } from '../rendering/hud.js';
 import { sendCommand } from '../net/command-bus.js';
 import { escapeHtml, holdRenderWhilePressed, isEditing } from './html.js';
@@ -29,9 +29,10 @@ export class DevelopmentPanel {
     this.renderedKey = '';
     holdRenderWhilePressed(root);
     root.addEventListener('click', async (event) => {
-      const button = event.target.closest('button[data-upgrade]');
+      const button = event.target.closest('button[data-upgrade], button[data-course]');
       if (!button || !this.game) return;
-      const result = await sendCommand(this.game, 'upgrade.buy', { id: button.dataset.upgrade });
+      const { upgrade } = button.dataset;
+      const result = await sendCommand(this.game, ...(upgrade ? ['upgrade.buy', { id: upgrade }] : ['upgrade.course']));
       this.message = result.ok ? '' : result.reason;
       this.renderedKey = '';
     });
@@ -40,7 +41,7 @@ export class DevelopmentPanel {
   update(game) {
     this.game = game;
     const { level, points, upgrades } = game.progression;
-    const key = JSON.stringify([this.message, level, points, upgrades, game.ledger.grossRevenueCents]);
+    const key = JSON.stringify([this.message, level, points, upgrades, game.ledger.grossRevenueCents, courseBlockReason(game)]);
     if (key === this.renderedKey || isEditing(this.root)) return;
     this.renderedKey = key;
     render(this.root, this.#html(game));
@@ -63,6 +64,17 @@ export class DevelopmentPanel {
     </div>`;
   }
 
+  /** Очко развития за деньги. Все очки уже есть — раздела нет. */
+  #course(game) {
+    const blocked = courseBlockReason(game);
+    const price = formatMoney(courseCents(game.progression));
+    if (blocked && game.ledger.canAfford(courseCents(game.progression))) return '';
+    return section('Курсы', 'star', `<div class="ui-row">
+      <div class="ui-row-text"><span class="ui-row-title">Поучиться самому</span><span class="ui-dim">Ещё одно очко развития</span></div>
+      <div class="ui-row-aside">${button(price, { course: '' }, { label: `Пройти курсы: ${price}`, disabled: Boolean(blocked) })}</div>
+    </div>`);
+  }
+
   #html(game) {
     const { level, points } = game.progression;
     const revenue = game.ledger.grossRevenueCents;
@@ -81,6 +93,7 @@ export class DevelopmentPanel {
       ${message(this.message)}
       <div class="ui-masonry">
         ${Object.entries(DIRECTIONS).map(([id, name]) => section(name, DIRECTION_ICONS[id], UPGRADES.filter((u) => u.direction === id).map((u) => this.#upgradeRow(game, u)).join(''))).join('')}
+        ${this.#course(game)}
       </div>
     </div>`;
   }

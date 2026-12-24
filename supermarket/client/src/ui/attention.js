@@ -5,6 +5,7 @@ import { EQUIPMENT_NAMES } from '../game/building/build-mode.js';
 import { UPGRADES, upgradeBlockReason } from '../game/economy/upgrades.js';
 import { warehouseSummary } from '../game/items/stock-summary.js';
 import { isBroken } from '../game/world/breakdowns.js';
+import { EQUIPMENT_TYPES } from '../game/world/equipment-catalog.js';
 import { pointsText } from './development-panel.js';
 import { getRegular } from '../game/customers/regulars.js';
 import { ROOMS, ROOM_IDS, roomBlockReason } from '../game/rooms/rooms.js';
@@ -13,6 +14,8 @@ import { tutorialStep } from './tutorial.js';
 
 /** Сколько названий показать, остальные — «и ещё N». */
 const NAMES_SHOWN = 3;
+/** Столько людей в самой короткой очереди — касс уже не хватает. */
+const LONG_QUEUE = 6;
 
 function names(list) {
   const rest = list.length - NAMES_SHOWN;
@@ -30,6 +33,12 @@ export function attentionList(game) {
   if (broken.length > 0) {
     const technician = game.staff.members.some((m) => m.role === 'technician');
     add('warn', 'Сломалось оборудование', names(broken), technician ? null : 'staff');
+  }
+  const checkouts = game.hall.objects.filter((o) => EQUIPMENT_TYPES[o.type].kind === 'checkout');
+  if (checkouts.length > 0 && checkouts.every((o) => game.customers.queueOf(o.id).length >= LONG_QUEUE)) {
+    const cashiers = game.staff.countRole('cashier');
+    if (cashiers < checkouts.length) add('people', 'Длинная очередь', 'Нужен ещё один кассир', 'staff');
+    else add('people', 'Длинная очередь', 'Поставьте ещё одну кассу', 'build');
   }
   const missing = [...game.rep.missing].filter((id) => !isBaked(id)).map((id) => getProduct(id).name);
   if (missing.length > 0) add('people', 'Покупатели просят', names(missing), 'order');

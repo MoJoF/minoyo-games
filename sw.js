@@ -189,6 +189,7 @@ const PRECACHE = [
   '/supermarket/client/src/game/economy/progression.js',
   '/supermarket/client/src/game/economy/sales.js',
   '/supermarket/client/src/game/economy/stars.js',
+  '/supermarket/client/src/game/economy/tax.js',
   '/supermarket/client/src/game/economy/tutorial.js',
   '/supermarket/client/src/game/rooms/rooms.js',
   '/supermarket/client/src/game/rooms/bakery.js',

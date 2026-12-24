@@ -24,6 +24,8 @@ import { RACK_COLUMNS, putBox, takeBoxFromCell } from './items/rack.js';
 import { SLOT_CAPACITY_STEPS, objectRect, slotColumns } from './world/equipment-catalog.js';
 import { REPAIR_SECONDS, isBroken, planBreakdowns, repairObject, updateBreakdowns } from './world/breakdowns.js';
 import { DayEvents } from './economy/events.js';
+import { tradedProducts } from './economy/events.js';
+import { taxCents } from './economy/tax.js';
 import { RENT_PERCENT, SHOES_SPEED } from './economy/upgrades.js';
 import { updateRobots } from './cleaning/robot.js';
 import { DAY_SUMMARY_SECONDS, DayCycle } from './economy/day-cycle.js';
@@ -412,6 +414,11 @@ export class Game {
     return Math.round((full * (100 - RENT_PERCENT * this.progression.step('rent'))) / 100);
   }
 
+  /** Налог с выручки, набранной сегодня: спишется вечером. */
+  get taxCents() {
+    return taxCents(this.ledger.dayStats().revenueCents);
+  }
+
   /** Сколько товара помещается в один слот полки. */
   get slotCapacity() {
     return SLOT_CAPACITY_STEPS[this.progression.step('shelf-capacity')];
@@ -548,6 +555,8 @@ export class Game {
       return { ok: true, defeat: true };
     }
     this.applyMoney('rent', -rent);
+    const tax = Math.min(this.taxCents, this.balanceCents);
+    if (tax > 0) this.applyMoney('tax', -tax);
     // Неподобранный брошенный ворами товар исчезает в конце дня (docs/05 §9).
     clearGoods(this.scenes);
     // Швабра возвращается в кабинет (docs/08 §11); пятна остаются (пользователь 2026-12-07).
@@ -560,8 +569,8 @@ export class Game {
       s.transfer = null;
       dropItem(this.scenes.get(s.player.sceneId), box, s.player.x, s.player.y);
     }
-    // −1 за каждый отсутствующий товар (пользователь 2026-12-08); без штрафов за день — восстановление.
-    const rep = this.rep.endDay(this.progression.step('courtesy'));
+    // −1 за каждый отсутствующий товар (пользователь 2026-12-08), кроме немногих; без штрафов — восстановление.
+    const rep = this.rep.endDay(this.progression.step('courtesy'), tradedProducts(this.hall).length);
     this.events.endDay(this);
     const newStar = this.stars.endDay(this);
     if (rep.missingAmount !== 0) this.notifications.push(`Репутация ${rep.missingAmount}: ${REASON_TEXT.missing} (${rep.missing})`, 'warning');

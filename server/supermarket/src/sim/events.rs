@@ -98,7 +98,8 @@ impl DayEvents {
 }
 
 /// Товары, у которых есть место на полках зала, в порядке полок.
-fn traded_products(hall: &Scene) -> Vec<Product> {
+/// Товары, у которых есть место на полках зала.
+pub fn traded_products(hall: &Scene) -> Vec<Product> {
     let mut list = Vec::new();
     for product in hall.shelves().flat_map(|o| &o.slots).flat_map(|s| [s.product, s.assigned]).flatten() {
         if !list.contains(&product) {

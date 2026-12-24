@@ -20,10 +20,10 @@ struct Goal {
 
 /// Для второй, третьей, четвёртой и пятой звезды.
 const GOALS: [Goal; MAX_STARS as usize - 1] = [
-    Goal { categories: 2, reputation: 50.0, clean_days: 1, expansions: 0 },
-    Goal { categories: 4, reputation: 60.0, clean_days: 3, expansions: 1 },
-    Goal { categories: 6, reputation: 70.0, clean_days: 6, expansions: 2 },
-    Goal { categories: 8, reputation: 80.0, clean_days: 10, expansions: 4 },
+    Goal { categories: 3, reputation: 50.0, clean_days: 2, expansions: 0 },
+    Goal { categories: 5, reputation: 60.0, clean_days: 7, expansions: 1 },
+    Goal { categories: 7, reputation: 70.0, clean_days: 15, expansions: 2 },
+    Goal { categories: 9, reputation: 80.0, clean_days: 25, expansions: 4 },
 ];
 
 pub struct Stars {
@@ -106,6 +106,7 @@ mod tests {
         let slots = &mut game.scenes[HALL].objects[0].slots;
         slots[0].assigned = Product::parse("bread");
         slots[1].assigned = Product::parse("soap");
+        slots[2].assigned = Product::parse("milk");
         game.rep.value = 49.0;
         assert!(!game.end_day_stars());
         game.rep.value = 50.0;
