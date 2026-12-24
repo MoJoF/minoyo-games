@@ -1,9 +1,9 @@
 // Корневой объект игрового состояния. Не знает про DOM и Canvas.
 
-import { GAME_CONFIG } from '../core/config.js';
+import { GAME_CONFIG, PLAYER_CONFIG } from '../core/config.js';
 import { createScenes, SCENE_ID } from './world/scenes.js';
 import { ObjectIdGenerator } from './world/world-objects.js';
-import { PlayerSession } from './player/player-session.js';
+import { PlayerSession, newWork } from './player/player-session.js';
 import {
   EMPTY_BOX_REWARD_CENTS,
   STARTING_BALANCE_CENTS,
@@ -21,7 +21,11 @@ import {
   takeFromSlot,
 } from './items/stock.js';
 import { RACK_COLUMNS, putBox, takeBoxFromCell } from './items/rack.js';
-import { objectRect } from './world/equipment-catalog.js';
+import { SLOT_CAPACITY_STEPS, objectRect, slotColumns } from './world/equipment-catalog.js';
+import { REPAIR_SECONDS, isBroken, planBreakdowns, repairObject, updateBreakdowns } from './world/breakdowns.js';
+import { DayEvents } from './economy/events.js';
+import { RENT_PERCENT, SHOES_SPEED } from './economy/upgrades.js';
+import { updateRobots } from './cleaning/robot.js';
 import { DAY_SUMMARY_SECONDS, DayCycle } from './economy/day-cycle.js';
 import { Ledger } from './economy/ledger.js';
 import { Market } from './economy/pricing.js';
@@ -89,9 +93,6 @@ export const LOCAL_SESSION_ID = 'local';
 /** Стоящий на месте игрок без нажатий: так шагают игроки, от которых на этом шаге нет намерения. */
 const IDLE_INTENT = Object.freeze(moveIntent({ x: 0, y: 0 }));
 
-/** Стеллажи, с которыми игрок перекладывает товар. */
-const SHELF_TYPES = new Set(['shelf-small', 'wall-shelf']);
-
 export class Game {
   /**
    * @param {{ rng?: () => number, thiefChance?: number, dirtChance?: number }} [options]  rng — случайные числа
@@ -139,6 +140,10 @@ export class Game {
     this.expansionsBy = { hall: 0, warehouse: 0 };
     /** Сотрудники (этап 9, docs/06): найм на компьютере, зарплаты в начале дня, работа в рабочий день. */
     this.staff = new StaffSystem({ rng });
+    /** Событие и задание дня (пользователь 2026-12-24). */
+    this.events = new DayEvents();
+    /** Случайности дня: события, задания, поломки. */
+    this.rng = rng;
     /** Результаты выполненных команд по commandId: повтор не выполняется второй раз (docs/03). */
     this.processedCommands = new Map();
     /** Результаты команд игроков (commands.js) по «игрок + commandId» — для повторов (docs/03 §10). */
@@ -388,9 +393,20 @@ export class Game {
     this.rep.value = Math.max(0, Math.min(100, value));
   }
 
-  /** Аренда за день. */
+  /** Аренда за день (улучшение «Договор аренды» делает её дешевле). */
   get rentCents() {
-    return BASE_RENT_CENTS + RENT_PER_EXPANSION_CENTS * this.expansions;
+    const full = BASE_RENT_CENTS + RENT_PER_EXPANSION_CENTS * this.expansions;
+    return Math.round((full * (100 - RENT_PERCENT * this.progression.step('rent'))) / 100);
+  }
+
+  /** Сколько товара помещается в один слот полки. */
+  get slotCapacity() {
+    return SLOT_CAPACITY_STEPS[this.progression.step('shelf-capacity')];
+  }
+
+  /** Скорость игроков, px/с. */
+  get playerSpeed() {
+    return PLAYER_CONFIG.speed * (1 + SHOES_SPEED * this.progression.step('shoes'));
   }
 
   /** Изменение баланса со статьёй; у баланса на пару секунд всплывает «+$N» / «−$N». */
@@ -494,6 +510,8 @@ export class Game {
   startWorkDay() {
     const result = this.day.start();
     if (result.ok) {
+      this.market.startDay();
+      planBreakdowns(this, this.rng);
       this.customers.startDay(this, this.hall);
       this.rep.startDay(this.day.minutes);
     }
@@ -528,7 +546,8 @@ export class Game {
       dropItem(this.scenes.get(s.player.sceneId), box, s.player.x, s.player.y);
     }
     // −1 за каждый отсутствующий товар (пользователь 2026-12-08); без штрафов за день — восстановление.
-    const rep = this.rep.endDay();
+    const rep = this.rep.endDay(this.progression.step('courtesy'));
+    this.events.endDay(this);
     if (rep.missingAmount !== 0) this.notifications.push(`Репутация ${rep.missingAmount}: ${REASON_TEXT.missing} (${rep.missing})`, 'warning');
     this.day.phase = 'summary';
     this.#closeAllComputers();
@@ -538,6 +557,9 @@ export class Game {
       day: this.day.day,
       stats: this.ledger.dayStats(),
       reputation: { from: this.rep.dayStartValue, to: this.reputation },
+      goalDone: this.events.goal.done,
+      // В совместной игре — кто что сделал за день.
+      players: this.sessions.size > 1 ? this.sessionList.map((s) => ({ nickname: s.nickname, ...s.work })) : [],
       remaining: DAY_SUMMARY_SECONDS,
     };
     return { ok: true, defeat: false };
@@ -568,7 +590,9 @@ export class Game {
       const deficit = Math.ceil(pay.deficitCents / 100);
       this.notifications.push('Не хватило $' + deficit + ' на зарплаты. Уволено: ' + pay.fired, 'error');
     }
+    this.events.newDay(this, this.rng);
     for (const s of this.sessions.values()) {
+      s.work = newWork();
       s.transfer = null;
       s.cashier = null;
       s.player.placeAtTile(DAY_START_POINT.sceneId, DAY_START_POINT.col, DAY_START_POINT.row);
@@ -648,6 +672,7 @@ export class Game {
       if (!thief) continue;
       this.#withSession(session, () => {
         if (!this.customers.detain(this, this.hall, thief)) return;
+        session.work.caught += 1;
         const event = { type: 'detain', targetId: thief.id };
         events.push(event);
         this.lastInteractionEvent = event;
@@ -674,6 +699,9 @@ export class Game {
     // Покупатели живут независимо от того, где игрок и открыт ли компьютер.
     this.customers.update(dt, this, this.hall);
     this.staff.update(dt, this);
+    updateRobots(dt, this);
+    updateBreakdowns(dt, this);
+    this.events.update(this);
     this.notifications.update(dt, this.computerOpen);
     return true;
   }
@@ -690,7 +718,7 @@ export class Game {
     if (this.cashier) return this.#updateCashier(dt, intent);
     // Во время действия с удержанием и перекладывания игрок неподвижен (docs/08 §7).
     const busy = this.interaction.isHolding || this.transfer !== null;
-    this.player.update(dt, busy ? { x: 0, y: 0 } : intent.move, this.scenes);
+    this.player.update(dt, busy ? { x: 0, y: 0 } : intent.move, this.scenes, this.playerSpeed);
 
     const scene = this.currentScene;
     const events = this.interaction.update({
@@ -765,7 +793,10 @@ export class Game {
     } else if (intent.interactPressed || intent.pointClick) {
       const result = this.customers.scan(this, checkoutId);
       if (!result.ok) this.interaction.showMessage(result.reason);
-      else events.push({ type: result.done ? 'payment' : 'scan', targetId: checkoutId, revenueCents: result.revenueCents });
+      else {
+        if (result.done) this.#active.work.served += 1;
+        events.push({ type: result.done ? 'payment' : 'scan', targetId: checkoutId, revenueCents: result.revenueCents });
+      }
     }
     if (events.length > 0) this.lastInteractionEvent = events[events.length - 1];
     return events;
@@ -827,6 +858,11 @@ export class Game {
         targets.push({ ...base, id: object.id, rect, available: false, unavailableReason: reason });
         continue;
       }
+      if (isBroken(object) && !this.carrying) {
+        // Сломалось: чинить с пустыми руками, удерживая E; с коробкой товар можно забрать и из сломанного.
+        targets.push({ ...base, id: `repair:${object.id}`, rect, holdSeconds: REPAIR_SECONDS, available: true, unavailableReason: '', repair: true });
+        continue;
+      }
       if (object.cells) {
         targets.push(...this.#rackTargets(scene, object, rect, base));
         continue;
@@ -853,23 +889,24 @@ export class Game {
         targets.push({ ...base, id: object.id, rect, available: empty, unavailableReason: empty ? '' : 'Выбросить можно только пустую коробку' });
         continue;
       }
-      if (!SHELF_TYPES.has(object.type)) continue;
+      if (!object.slots) continue;
       const slotTargets = [];
+      const columns = slotColumns(object.type);
       object.slots.forEach((slot, index) => {
         // С товаром: выложить (или добрать тот же товар); пустая коробка: забрать.
         // put — E выкладывает; take — кнопка «забрать» (R / X / □) забирает (решение пользователя 2026-12-07).
-        const actions = { put: canStockSlot(object, index, box), take: canTakeSlot(object, index, box) };
+        const actions = { put: canStockSlot(object, index, box, this.slotCapacity), take: canTakeSlot(object, index, box) };
         if (!actions.put && !actions.take) return;
-        // Левая или правая половина стеллажа: ближайший к игроку слот выбирается первым.
-        const half = rect.w / 2;
-        const slotRect = { x: rect.x + (index % 2) * half, y: rect.y, w: half, h: rect.h };
+        // Столбец стеллажа: ближайший к игроку слот выбирается первым.
+        const w = rect.w / columns;
+        const slotRect = { x: rect.x + (index % columns) * w, y: rect.y, w, h: rect.h };
         // Первый выбор (решение пользователя 2026-12-07): с товаром — сначала полка с тем же товаром,
         // потом свободная; с пустой коробкой в цели попадают только полки с товаром.
         // Опустевшая полка, где стоял этот же товар, — как полка с ним (пользователь 2026-12-07).
         const target = object.slots[index];
         const sameAssortment = target.count === 0 && target.assignedProductId === box.productId;
         const priority = box.count > 0 && target.count === 0 && !sameAssortment ? 1 : 0;
-        const grid = { group: object.id, row: Math.floor(index / 2), col: index % 2, priority };
+        const grid = { group: object.id, row: Math.floor(index / columns), col: index % columns, priority };
         slotTargets.push({ ...base, id: `${object.id}#${index}`, rect: slotRect, available: true, unavailableReason: '', slot: { objectId: object.id, index }, grid, actions });
       });
       if (slotTargets.length > 0) targets.push(...slotTargets);
@@ -958,7 +995,16 @@ export class Game {
       const id = event.targetId.slice('dirt:'.length);
       if (this.carrying?.kind === 'mop' && removeDirt(scene, id)) {
         this.stats.dirtCleaned += 1;
+        this.#active.work.cleaned += 1;
         events.push({ type: 'clean', targetId: id });
+      }
+      return;
+    }
+    if (event.targetId.startsWith('repair:')) {
+      const id = event.targetId.slice('repair:'.length);
+      if (repairObject(this, scene.objects.find((o) => o.id === id))) {
+        this.#active.work.repaired += 1;
+        events.push({ type: 'repair', targetId: id });
       }
       return;
     }
@@ -1012,10 +1058,10 @@ export class Game {
       this.applyMoney('boxes', EMPTY_BOX_REWARD_CENTS);
       return;
     }
-    if (slotText === undefined || !SHELF_TYPES.has(object.type)) return;
+    if (slotText === undefined || !object.slots) return;
     const index = Number(slotText);
     // E только выкладывает; забирает отдельная кнопка (решение пользователя 2026-12-07).
-    if (canStockSlot(object, index, this.carrying)) this.#stock(scene, object, index, events);
+    if (canStockSlot(object, index, this.carrying, this.slotCapacity)) this.#stock(scene, object, index, events);
   }
 
   /**
@@ -1057,8 +1103,9 @@ export class Game {
 
   /** Выложить в слот всё, что помещается. */
   #stock(scene, object, index, events) {
-    const moved = stockToSlot(object, index, this.carrying);
+    const moved = stockToSlot(object, index, this.carrying, this.slotCapacity);
     if (moved > 0) {
+      this.#active.work.stocked += moved;
       events.push({ type: 'stock', targetId: `${object.id}#${index}`, count: moved });
       this.#popup(scene, object, index, '+' + moved);
     }

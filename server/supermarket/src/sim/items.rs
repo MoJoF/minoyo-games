@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use super::catalog::{can_sell_on, Product, SHELF_SLOT_CAPACITY};
+use super::catalog::{can_sell_on, Product};
 use super::math::{hypot, round};
 use super::world::{tile_of, Id, Object, ObjectIds, Scene, Slot, Tile};
 
@@ -165,10 +165,12 @@ pub fn append_batches(batches: &mut Vec<Batch>, added: Vec<Batch>) {
 
 // ---------- полки ----------
 
-/// Можно ли выложить коробку в слот: тот же товар или пустой слот, есть место.
-pub fn can_stock(shelf: &Object, index: usize, item: &Item) -> bool {
+/// Можно ли выложить коробку в слот: тот же товар или пустой слот, есть место (capacity — `Game::slot_capacity`),
+/// товар подходит стеллажу.
+pub fn can_stock(shelf: &Object, index: usize, item: &Item, capacity: i64) -> bool {
     let (Some(slot), ItemKind::Box { product, count, .. }) = (shelf.slots.get(index), &item.kind) else { return false };
-    *count > 0 && can_sell_on(shelf.equip) && slot.has_room() && (slot.count == 0 || slot.product == *product)
+    let fits = product.is_some_and(|p| can_sell_on(p, shelf.equip));
+    *count > 0 && fits && slot.has_room(capacity) && (slot.count == 0 || slot.product == *product)
 }
 
 /// Можно ли забрать из слота в коробку: в коробке есть место, товар тот же (или она пуста).
@@ -178,13 +180,13 @@ pub fn can_take(shelf: &Object, index: usize, item: &Item) -> bool {
 }
 
 /// Выкладывает в слот всё, что помещается. Возвращает число единиц.
-pub fn stock_to_slot(shelf: &mut Object, index: usize, item: &mut Item) -> i64 {
-    if !can_stock(shelf, index, item) {
+pub fn stock_to_slot(shelf: &mut Object, index: usize, item: &mut Item, capacity: i64) -> i64 {
+    if !can_stock(shelf, index, item, capacity) {
         return 0;
     }
     let ItemKind::Box { product, count, batches } = &mut item.kind else { return 0 };
     let slot = &mut shelf.slots[index];
-    let amount = (*count).min(SHELF_SLOT_CAPACITY - slot.count);
+    let amount = (*count).min(capacity - slot.count);
     append_batches(&mut slot.batches, take_fifo(batches, amount));
     slot.product = *product;
     slot.assigned = *product;
@@ -266,8 +268,8 @@ mod tests {
         let mut ids = ObjectIds { next: 1 };
         let mut shelf = Object::new("s".into(), Equip::ShelfSmall, 3, 3);
         let mut item = Item::full_box(&mut ids, Product(0), 100);
-        assert_eq!(stock_to_slot(&mut shelf, 0, &mut item), 16);
-        assert_eq!(stock_to_slot(&mut shelf, 1, &mut item), 16);
+        assert_eq!(stock_to_slot(&mut shelf, 0, &mut item, 16), 16);
+        assert_eq!(stock_to_slot(&mut shelf, 1, &mut item, 16), 16);
         assert_eq!((item.box_count(), item.box_product()), (Some(0), None));
 
         shelf.slots[0].take_unit();

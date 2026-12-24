@@ -69,13 +69,13 @@ impl Player {
         (self.x, self.y) = stand_point(t);
     }
 
-    pub fn update(&mut self, dt: f64, (mx, my): (f64, f64), scenes: &[Scene; 3]) {
+    pub fn update(&mut self, dt: f64, (mx, my): (f64, f64), speed: f64, scenes: &[Scene; 3]) {
         self.is_moving = false;
         let scene = &scenes[self.scene as usize];
         let length = hypot(mx, my);
         if length > 0.0 {
             self.dir = Dir::facing(mx, my, self.dir);
-            let step = PLAYER_SPEED * dt;
+            let step = speed * dt;
             let (bx, by) = (self.x - FOOT_WIDTH / 2.0, self.y - FOOT);
             let (bx, by) = move_box(&scene.map, bx, by, (mx / length) * step, (my / length) * step);
             let (x, y) = (bx + FOOT_WIDTH / 2.0, by + FOOT);
@@ -149,6 +149,7 @@ impl Route {
     }
 }
 
+#[derive(Clone)]
 struct Walk {
     route: Route,
     goals: Vec<Tile>,
@@ -158,7 +159,7 @@ struct Walk {
 }
 
 /// Тело NPC: покупателя или сотрудника.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Body {
     pub x: f64,
     pub y: f64,

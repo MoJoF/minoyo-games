@@ -18,7 +18,7 @@
 // Константы и подбор брошенного товара — security/theft.js.
 
 import { PLAYER_CONFIG } from '../../core/config.js';
-import { PRODUCTS, canSellOn, getProduct } from '../data/products.js';
+import { BASE_CATEGORY, CATEGORIES, PRODUCTS, canSellOn, getProduct } from '../data/products.js';
 import { EQUIPMENT_TYPES, objectTiles } from '../world/equipment-catalog.js';
 import { TILE } from '../world/tile-map.js';
 import { removeFromSlot } from '../items/stock.js';
@@ -38,10 +38,14 @@ import {
   THIEF_FLEE_SPEED,
   createGoods,
   isDetainable,
+  thiefChanceWithCameras,
 } from '../security/theft.js';
 import { dropItem } from '../items/floor-items.js';
 import { DIRT_CHANCE, DIRT_DELAY_MAX, addDirt, canDirty } from '../cleaning/dirt.js';
 import { hasHallSlot } from '../reputation/reputation.js';
+import { RAIN_DIRT, RUSH_FLOW, RUSH_MINUTES, tradedCategories } from '../economy/events.js';
+import { ADVERTISING_BONUS } from '../economy/upgrades.js';
+import { isBroken } from '../world/breakdowns.js';
 
 /** 80% скорости игрока (пользователь 2026-12-07, как у сотрудников в docs/06). */
 export const CUSTOMER_SPEED = PLAYER_CONFIG.speed * 0.8;
@@ -49,6 +53,13 @@ export const BROWSE_SECONDS = 1;
 export { REPATH_SECONDS, tileOf } from '../npc/walker.js';
 export const LIST_MIN = 1;
 export const LIST_MAX = 5;
+/** Другие категории: с таким шансом покупателю нужен товар каждой, которой торгует магазин, — 1 или 2 разных. */
+export const EXTRA_CATEGORY_CHANCE = 0.5;
+export const EXTRA_CATEGORY_MAX = 2;
+
+/** Кофемашина: доля оплативших, которые берут кофе, и цена чашки. Придумано. */
+export const COFFEE_CHANCE = 0.4;
+export const COFFEE_CENTS = 5_00;
 
 /** Внешность: 10 персонажей из листов ходьбы (docs/05 §7: выбирается случайно). */
 export const CUSTOMER_SKINS = Object.freeze([
@@ -59,12 +70,28 @@ export const CUSTOMER_SKINS = Object.freeze([
 const key = (col, row) => `${col},${row}`;
 const toTiles = (list) => list.map(([col, row]) => ({ col, row }));
 
-/** Список покупок: 1–5 разных товаров; при скидках один из них — случайный скидочный. ВРЕМЕННО. */
-export function createShoppingList(rng, discountedIds = []) {
+const idsOf = (category) => PRODUCTS.filter((p) => p.category === category).map((p) => p.id);
+const IDS_BY_CATEGORY = new Map(Object.keys(CATEGORIES).map((id) => [id, idsOf(id)]));
+
+/**
+ * Список покупок: 1–5 разных продуктов и что-нибудь из других категорий, которыми торгует магазин (пользователь
+ * 2026-12-24); при скидках один товар — случайный скидочный.
+ * @param {{ categories?: string[], holiday?: string | null }} [shop]  чем торгует магазин (порядок CATEGORIES) и
+ *   категория праздника: её товары нужны каждому
+ */
+export function createShoppingList(rng, discountedIds = [], { categories = [], holiday = null } = {}) {
   const count = LIST_MIN + Math.floor(rng() * (LIST_MAX - LIST_MIN + 1));
-  const pool = PRODUCTS.map((p) => p.id);
   const list = [];
-  while (list.length < count && pool.length > 0) list.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  const add = (category, n) => {
+    const pool = IDS_BY_CATEGORY.get(category).filter((id) => !list.includes(id));
+    for (let i = 0; i < n && pool.length > 0; i += 1) list.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  };
+  add(BASE_CATEGORY, count);
+  for (const category of categories) {
+    const festive = category === holiday;
+    if (category !== BASE_CATEGORY && rng() < EXTRA_CATEGORY_CHANCE) add(category, 1 + Math.floor(rng() * EXTRA_CATEGORY_MAX));
+    if (festive) add(category, 1 + Math.floor(rng() * EXTRA_CATEGORY_MAX));
+  }
   if (discountedIds.length > 0 && !list.some((id) => discountedIds.includes(id))) {
     list[Math.floor(rng() * list.length)] = discountedIds[Math.floor(rng() * discountedIds.length)];
   }
@@ -211,9 +238,20 @@ export class CustomerSystem {
       reputation: game.reputation,
       categoriesOnShelves: categoriesOnShelves(hall),
       areaM2: customerAreaM2(hall),
+      upgradeBonus: ADVERTISING_BONUS * game.progression.step('advertising'),
+      eventFlow: game.events.flow,
     });
     const groupMax = customerGroupMax(game, hall);
-    this.plan = { total, schedule: arrivalSchedule(total, this.rng, groupMax), spawned: 0, served: 0, leftEmpty: 0, factor, groupMax };
+    let schedule;
+    if (game.events.is('rush')) {
+      // Час пик: обычный поток весь день, а добавка — за два часа.
+      const base = Math.floor(total / RUSH_FLOW);
+      const { from } = game.events.today;
+      schedule = arrivalSchedule(base, this.rng, groupMax);
+      schedule.push(...groupTimes(total - base, from, from + RUSH_MINUTES, groupMax, this.rng, 0));
+      schedule.sort((a, b) => a - b);
+    } else schedule = arrivalSchedule(total, this.rng, groupMax);
+    this.plan = { total, schedule, spawned: 0, served: 0, leftEmpty: 0, factor, groupMax };
   }
 
   /**
@@ -263,7 +301,10 @@ export class CustomerSystem {
       state: 'outside',
       inside: false,
       /** Список, зафиксированный при входе (docs/05 §3). */
-      list: createShoppingList(this.rng, discounted),
+      list: createShoppingList(this.rng, discounted, {
+        categories: tradedCategories(hall),
+        holiday: game.events.is('holiday') ? game.events.today.category : null,
+      }),
       pending: [],
       skipped: [],
       rechecked: false,
@@ -287,7 +328,8 @@ export class CustomerSystem {
       queuedAt: null,
     };
     // Пятно оставляет примерно каждый десятый покупатель там, где идёт по залу (пользователь 2026-12-07).
-    if (this.dirtChance > 0 && this.rng() < this.dirtChance) customer.dirtIn = this.rng() * DIRT_DELAY_MAX;
+    const dirtChance = this.dirtChance * (game.events.is('rain') ? RAIN_DIRT : 1);
+    if (dirtChance > 0 && this.rng() < dirtChance) customer.dirtIn = this.rng() * DIRT_DELAY_MAX;
     this.nextId += 1;
     if (thief) customer.list = [];
     // Обход в случайном порядке (docs/05 §4).
@@ -313,7 +355,7 @@ export class CustomerSystem {
         this.spawn(game, hall);
         this.plan.spawned += 1;
         // Вместе с покупателем иногда приходит вор (docs/05 §9: «один на десять»).
-        if (this.thiefChance > 0 && this.rng() < this.thiefChance) this.spawn(game, hall, { thief: true });
+        if (this.thiefChance > 0 && this.rng() < thiefChanceWithCameras(this.thiefChance, hall)) this.spawn(game, hall, { thief: true });
       }
     }
     this.#queueSpotCache.clear();
@@ -355,9 +397,15 @@ export class CustomerSystem {
   scan(game, checkoutId) {
     const c = this.serviceAt(checkoutId);
     if (!c) return { ok: false, reason: 'Нет покупателя' };
-    c.scanned += 1;
+    // С улучшением «Быстрый сканер» — сразу два.
+    c.scanned = Math.min(c.basket.length, c.scanned + 1 + game.progression.step('scanner'));
     if (c.scanned < c.basket.length) return { ok: true, done: false };
     const sale = sellItems(game, c.basket);
+    // Рабочая кофемашина в зале: часть покупателей берёт кофе с собой.
+    if (game.hall.objects.some((o) => o.type === 'coffee-machine' && !isBroken(o)) && this.rng() < COFFEE_CHANCE) {
+      game.applyMoney('coffee', COFFEE_CENTS);
+      game.stats.coffeeSold += 1;
+    }
     this.queues.get(checkoutId).shift();
     this.plan.served += 1;
     game.stats?.customerServed();
@@ -614,10 +662,13 @@ export class CustomerSystem {
   }
 
   #missing(c, game, productId) {
-    game.notifications.push(`Нет товара: ${getProduct(productId)?.name ?? productId}`, 'warning');
     // В список отсутствующих: −1 к репутации в конце дня, если не выставить (пользователь 2026-12-08).
-    // Только товар, у которого есть место на полке зала (S16г-4а).
-    if (hasHallSlot(game.hall, productId)) game.rep.noteMissing(productId);
+    // Только товар, у которого есть место на полке зала (S16г-4а). Про остальные 70 товаров не уведомляем:
+    // сколько раз спрашивали, видно в «Заказе».
+    if (hasHallSlot(game.hall, productId)) {
+      game.notifications.push(`Нет товара: ${getProduct(productId)?.name ?? productId}`, 'warning');
+      game.rep.noteMissing(productId);
+    } else game.market.noteAsked(productId);
     c.pending.shift();
     c.skipped.push(productId);
     c.shelfTries = 0;

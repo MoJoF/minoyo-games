@@ -31,11 +31,13 @@ import { dropItem } from '../items/floor-items.js';
 export const BUILD_SCENES = Object.freeze(['hall', 'warehouse']);
 
 /**
- * Что можно купить в каждой сцене. ВРЕМЕННО: только оборудование, у которого уже есть механика;
- * холодильники, кофейный аппарат, камера хранения, видеокамера, робот-пылесос — когда появится их механика.
+ * Что можно купить в каждой сцене: только оборудование, у которого есть механика (камеры хранения пока нет).
  */
 export const BUILD_CATALOG = Object.freeze({
-  hall: Object.freeze(['shelf-small', 'wall-shelf', 'veg-rack-scales', 'veg-basket', 'checkout']),
+  hall: Object.freeze([
+    'shelf-small', 'wall-shelf', 'veg-rack-scales', 'veg-basket', 'meat-fridge', 'meat-semi-fridge', 'frozen-fridge',
+    'checkout', 'coffee-machine', 'robot-vacuum', 'video-camera',
+  ]),
   warehouse: Object.freeze(['warehouse-rack']),
 });
 
@@ -45,7 +47,13 @@ export const EQUIPMENT_NAMES = Object.freeze({
   'wall-shelf': 'Настенный стеллаж',
   'veg-rack-scales': 'Стеллаж для овощей с весами',
   'veg-basket': 'Корзинка для овощей',
+  'meat-fridge': 'Холодильник',
+  'meat-semi-fridge': 'Мясная витрина',
+  'frozen-fridge': 'Морозильник',
   checkout: 'Касса',
+  'coffee-machine': 'Кофемашина',
+  'robot-vacuum': 'Робот-пылесос',
+  'video-camera': 'Камера',
   'warehouse-rack': 'Складской стеллаж',
   'trash-can': 'Мусорка',
   'anti-theft-gate': 'Антикражные ворота',
@@ -98,6 +106,16 @@ function equipmentCount(game) {
   return n;
 }
 
+/** Почему ещё одно такое оборудование не поставить (лимиты на магазин), или ''. */
+function limitReason(game, typeId) {
+  if (equipmentCount(game) >= MAX_EQUIPMENT) return 'Достигнут лимит оборудования';
+  const { limit } = EQUIPMENT_TYPES[typeId];
+  if (!limit) return '';
+  let n = 0;
+  for (const scene of game.scenes.values()) for (const object of scene.objects) if (object.type === typeId) n += 1;
+  return n >= limit ? 'Больше таких не нужно' : '';
+}
+
 /** Объект, занимающий клетку (для «Переставить / продать»). */
 export function objectAt(scene, col, row) {
   return scene.objects.find((o) => objectTiles(o).some((t) => t.col === col && t.row === row)) ?? null;
@@ -122,7 +140,8 @@ export function previewAt(game, build) {
   const { col, row } = build.cursor;
   if (build.typeId) {
     const type = EQUIPMENT_TYPES[build.typeId];
-    if (equipmentCount(game) >= MAX_EQUIPMENT) return { ok: false, action: 'buy', reason: 'Достигнут лимит оборудования' };
+    const limit = limitReason(game, build.typeId);
+    if (limit) return { ok: false, action: 'buy', reason: limit };
     if (!game.ledger.canAfford(cents(type.cost))) return { ok: false, action: 'buy', reason: 'Не хватает денег' };
     return { ...canPlace(scene, build.typeId, col, row), action: 'buy', price: type.cost };
   }
@@ -159,8 +178,8 @@ function remember(build, entry) {
   build.redoStack = [];
 }
 
-/** Копия объекта для отмены продажи и повтора покупки (содержимое пустого стеллажа тоже копируется). */
-const snapshot = (object) => structuredClone(object);
+/** Копия объекта для отмены продажи и повтора покупки (содержимое пустого стеллажа тоже копируется); робот — на базу. */
+const snapshot = ({ bot, ...object }) => structuredClone(object);
 
 /**
  * E / клик: купить и поставить, взять объект или поставить взятый.
@@ -195,6 +214,7 @@ export function buildInteract(game, build) {
   const { id, from } = build.held;
   if (from.col === col && from.row === row) {
     build.held = null; // поставил на то же место — ничего не изменилось
+    build.message = '';
     return { ok: true };
   }
   const result = moveObject(scene, id, col, row);
@@ -274,7 +294,8 @@ function takeBack(game, scene, id) {
 /** Поставить объект обратно с тем же ID (отмена продажи / повтор покупки). */
 function putBack(game, scene, object, priceCents) {
   if (!game.ledger.canAfford(priceCents)) return { ok: false, reason: 'Не хватает денег' };
-  if (equipmentCount(game) >= MAX_EQUIPMENT) return { ok: false, reason: 'Достигнут лимит оборудования' };
+  const limit = limitReason(game, object.type);
+  if (limit) return { ok: false, reason: limit };
   const result = restoreObject(scene, snapshot(object));
   if (!result.ok) return result;
   afterLayoutChange(game, scene, result.object);

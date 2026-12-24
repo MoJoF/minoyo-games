@@ -5,6 +5,7 @@
 import { getProduct } from '../data/products.js';
 import { BOX_CAPACITY } from '../items/stock.js';
 import { createBox, dropItem } from '../items/floor-items.js';
+import { SALE_PERCENT, SUPPLIER_PERCENT } from './upgrades.js';
 
 /**
  * Точка появления заказов на улице: тротуар у первого выхода (вход покупателей).
@@ -31,10 +32,20 @@ export function boxesInWorld(game) {
   return n;
 }
 
+/**
+ * Сколько стоит единица в заказе: закупочная цена, договор с поставщиком (улучшение) и скидка на категорию дня
+ * (events.js). Закупочная цена магазина от этого не меняется.
+ */
+export function orderUnitCents(game, productId) {
+  let percent = 100 - SUPPLIER_PERCENT * game.progression.step('supplier');
+  if (game.events.is('sale') && getProduct(productId).category === game.events.today.category) percent -= SALE_PERCENT;
+  return Math.round((game.market.purchasePrice(productId) * percent) / 100);
+}
+
 /** Стоимость заказа в центах по текущей закупочной цене (docs/04 §3: внутри дня не меняется). */
 export function orderCostCents(game, productId, boxes) {
   if (!getProduct(productId)) return null;
-  return game.market.purchasePrice(productId) * BOX_CAPACITY * boxes;
+  return orderUnitCents(game, productId) * BOX_CAPACITY * boxes;
 }
 
 /**
@@ -51,7 +62,7 @@ export function placeOrder(game, productId, boxes) {
   game.applyMoney('purchases', -cost);
   const scene = game.scenes.get(ORDER_DROP_POINT.sceneId);
   // Себестоимость партии — закупочная цена в момент заказа; дальше она не меняется (docs/04 §3).
-  const unitCostCents = game.market.purchasePrice(productId);
+  const unitCostCents = orderUnitCents(game, productId);
   const created = [];
   for (let i = 0; i < boxes; i += 1) {
     const box = createBox(game.objectIds, { productId, count: BOX_CAPACITY, unitCostCents });

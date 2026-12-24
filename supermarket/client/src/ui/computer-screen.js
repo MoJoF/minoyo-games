@@ -10,6 +10,8 @@
 
 import { formatClock } from '../game/economy/day-cycle.js';
 import { closeMenuPicker, ensureFocus, focusItemAt, focusedIndex, handleMenuInput } from './menu-navigation.js';
+import { eventTitle } from '../game/economy/events.js';
+import { goalProgress, goalTitle } from './event-texts.js';
 import { formatMoney } from '../rendering/hud.js';
 import { OrderPanel } from './order-panel.js';
 import { PricePanel } from './price-panel.js';
@@ -35,6 +37,14 @@ export class ComputerScreen {
     this.statusText = root.querySelector('#computer-status');
     this.rentText = root.querySelector('#computer-rent');
     this.customersText = root.querySelector('#computer-customers');
+    this.goalText = root.querySelector('#computer-goal');
+    this.eventText = root.querySelector('#computer-event');
+    this.deliverButton = root.querySelector('#deliver-button');
+    this.deliverButton.addEventListener('click', async () => {
+      if (!this.game) return;
+      const result = await sendCommand(this.game, 'event.deliver');
+      this.message = result.ok ? `Заказ отдан: +${formatMoney(result.rewardCents)}` : result.reason;
+    });
     this.button = root.querySelector('#workday-button');
     this.reasonText = root.querySelector('#workday-reason');
     this.message = '';
@@ -111,6 +121,24 @@ export class ComputerScreen {
     for (const panel of this.panels) panel.hidden = panel.dataset.panel !== name;
   }
 
+  /** Задание и событие дня; оптовый заказ отдаётся кнопкой. */
+  #updateEvents(game) {
+    const { goal, today } = game.events;
+    const progress = goalProgress(game);
+    const state = goal.done ? 'выполнено' : progress && `сейчас ${progress}`;
+    this.goalText.textContent = `Задание: ${goalTitle(goal)}. Награда ${formatMoney(goal.rewardCents)}${state ? ` (${state})` : ''}`;
+    this.goalText.className = goal.done ? 'status-open' : '';
+    this.eventText.hidden = !today;
+    const wholesale = today?.type === 'wholesale';
+    if (today) this.eventText.textContent = `${eventTitle(today)}${wholesale ? ` — заплатят ${formatMoney(today.rewardCents)}` : ''}${today.done ? ' (готово)' : ''}`;
+    const deliver = wholesale && !today.done;
+    this.deliverButton.hidden = !deliver;
+    if (!deliver) return;
+    const ready = Math.min(today.boxes, game.events.wholesaleReady(game));
+    this.deliverButton.textContent = `Отдать со склада: ${ready} из ${today.boxes} кор.`;
+    this.deliverButton.disabled = ready < today.boxes;
+  }
+
   /** Вызывается каждый кадр: показывает экран, пока компьютер открыт. */
   update(game) {
     this.game = game;
@@ -141,6 +169,7 @@ export class ComputerScreen {
     // План покупателей на день и сколько уже оплатили (docs/05 §2: засчитываются только оплатившие).
     const plan = game.customers.plan;
     this.customersText.textContent = day.phase === 'closed' ? '' : `Покупатели: оплатили ${plan.served} из ${plan.total}, в магазине ${game.customersInside}`;
+    this.#updateEvents(game);
     const starting = day.phase === 'closed';
     this.button.textContent = starting ? 'Начать рабочий день' : 'Закончить рабочий день';
     // Почему кнопка сейчас не сработает (до 22:00, покупатели внутри) — видно сразу, без нажатия.

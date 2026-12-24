@@ -3,6 +3,7 @@
 
 use super::catalog::{Product, PRODUCTS};
 use super::math::round;
+use super::upgrades::UPGRADE_COUNT;
 
 pub const STARTING_BALANCE_CENTS: i64 = 1500_00;
 
@@ -11,6 +12,9 @@ pub const STARTING_BALANCE_CENTS: i64 = 1500_00;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
     Sales,
+    Coffee,
+    Wholesale,
+    Reward,
     Boxes,
     Returns,
     EquipmentSale,
@@ -20,10 +24,14 @@ pub enum Category {
     Hiring,
     Equipment,
     Expansion,
+    Fine,
 }
 
-const CATEGORIES: [(Category, &str, &str); 10] = [
+const CATEGORIES: [(Category, &str, &str); 14] = [
     (Category::Sales, "sales", "Выручка"),
+    (Category::Coffee, "coffee", "Кофе"),
+    (Category::Wholesale, "wholesale", "Оптовый заказ"),
+    (Category::Reward, "reward", "Награды"),
     (Category::Boxes, "boxes", "Пустые коробки"),
     (Category::Returns, "returns", "Возврат украденного"),
     (Category::EquipmentSale, "equipmentSale", "Продажа оборудования"),
@@ -33,6 +41,7 @@ const CATEGORIES: [(Category, &str, &str); 10] = [
     (Category::Hiring, "hiring", "Найм"),
     (Category::Equipment, "equipment", "Оборудование"),
     (Category::Expansion, "expansion", "Расширение"),
+    (Category::Fine, "fine", "Штраф"),
 ];
 
 impl Category {
@@ -119,6 +128,8 @@ pub struct Price {
     pub purchase: i64,
     pub retail: i64,
     pub sold_today: i64,
+    /// Сколько раз спросили товар, которым магазин не торгует.
+    pub asked: i64,
 }
 
 pub struct Market {
@@ -127,7 +138,7 @@ pub struct Market {
 
 impl Market {
     pub fn new() -> Market {
-        Market { entries: std::array::from_fn(|i| Price { purchase: PRODUCTS[i].price, retail: PRODUCTS[i].price, sold_today: 0 }) }
+        Market { entries: std::array::from_fn(|i| Price { purchase: PRODUCTS[i].price, retail: PRODUCTS[i].price, sold_today: 0, asked: 0 }) }
     }
 
     pub fn price(&self, product: Product) -> &Price {
@@ -163,6 +174,13 @@ impl Market {
             self.price_mut(product).retail = retail(self, product) as i64;
         }
         Ok(())
+    }
+
+    /// Начало рабочего дня: спросы считаются заново.
+    pub fn start_day(&mut self) {
+        for e in &mut self.entries {
+            e.asked = 0;
+        }
     }
 
     /// Начало нового дня: +1% и ещё 0,01% за каждую проданную вчера единицу; не продавался — без изменений.
@@ -238,18 +256,18 @@ pub struct Progression {
     pub level: i64,
     /// Очки развития: 1 за уровень.
     pub points: i64,
+    /// Купленные ступени улучшений (upgrades.rs).
+    pub upgrades: [i64; UPGRADE_COUNT],
 }
 
-/// Уровень при накопленной выручке: первый — $10,000, каждый следующий стоит на 20% больше.
+/// Уровень при накопленной выручке: первый — $1,000, каждый следующий дороже предыдущего на $250.
 pub fn level_for_revenue(gross_revenue: i64) -> i64 {
-    let mut cost: f64 = 10_000_00.0;
     let mut threshold = 0;
     for level in 0..MAX_LEVEL {
-        threshold += round(cost) as i64;
+        threshold += 1_000_00 + 250_00 * level;
         if gross_revenue < threshold {
             return level;
         }
-        cost *= 1.2;
     }
     MAX_LEVEL
 }
@@ -313,6 +331,11 @@ impl Day {
         }
     }
 
+    /// После 22:00 время стоит.
+    pub fn is_after_hours(&self) -> bool {
+        self.minutes >= DAY_END_MINUTES
+    }
+
     pub fn start(&mut self) -> Result<(), &'static str> {
         match self.phase {
             Phase::Open => Err("Рабочий день уже идёт"),
@@ -366,6 +389,10 @@ pub struct Stats {
     pub dirt_cleaned: i64,
     pub boxes_trashed: i64,
     pub discounts_applied: i64,
+    pub repaired: i64,
+    pub units_spoiled: i64,
+    pub goals_done: i64,
+    pub coffee_sold: i64,
 }
 
 impl Stats {
@@ -383,9 +410,9 @@ mod tests {
 
     #[test]
     fn levels() {
-        assert_eq!(level_for_revenue(999_999), 0);
-        assert_eq!(level_for_revenue(1_000_000), 1);
-        assert_eq!(level_for_revenue(2_200_000), 2);
+        assert_eq!(level_for_revenue(99_999), 0);
+        assert_eq!(level_for_revenue(100_000), 1);
+        assert_eq!(level_for_revenue(2_125_000), 10);
         assert_eq!(level_for_revenue(i64::MAX), 100);
     }
 

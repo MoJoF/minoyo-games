@@ -58,6 +58,16 @@ export function allDirt(scenes) {
   return list;
 }
 
+/** Пятна, которые игроки сейчас убирают (держат E со шваброй): уборщик и робот их не трогают. */
+export function playerCleaningIds(game) {
+  const ids = new Set();
+  for (const { interaction } of game.sessionList ?? [game]) {
+    const id = interaction.hold?.target.id;
+    if (id?.startsWith('dirt:')) ids.add(id.slice('dirt:'.length));
+  }
+  return ids;
+}
+
 export function createMop(ids) {
   return { id: ids.create(), kind: 'mop', x: 0, y: 0, order: 0 };
 }

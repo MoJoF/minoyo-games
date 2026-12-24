@@ -13,7 +13,7 @@ use crate::sim::world::tile;
 use crate::sim::Intent;
 
 /// Клиент и сервер разных версий не играют вместе.
-pub const PROTOCOL_VERSION: i64 = 5;
+pub const PROTOCOL_VERSION: i64 = 6;
 
 /// Наибольшее сообщение клиента: магазин Host с запасом.
 pub const MAX_MESSAGE_BYTES: usize = 2 * 1024 * 1024;

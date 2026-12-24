@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use supermarket_server::json::{self, J};
 use supermarket_server::sim::interaction::Press;
 use supermarket_server::sim::math::Rng;
+use supermarket_server::sim::save::read_events;
 use supermarket_server::sim::world::{tile, SceneId};
 use supermarket_server::sim::{Game, Intent};
 
@@ -120,6 +121,12 @@ fn same_as_client() {
             "set" => match string(1) {
                 "money" => game.ledger.balance = int(2),
                 "minutes" => game.day.minutes = line[2].num().unwrap(),
+                "points" => game.progression.points = int(2),
+                "events" => game.events = read_events(&line[2]).unwrap(),
+                "broken" => {
+                    let object = game.scenes[SceneId::Hall as usize].object_mut(line[2].get("id").unwrap().str().unwrap()).unwrap();
+                    (object.break_at, object.broken) = (None, line[2].get("seconds").unwrap().num());
+                }
                 "revenue" => game.ledger.gross_revenue = int(2),
                 "reputation" => game.rep.value = line[2].num().unwrap(),
                 other => panic!("{other}"),

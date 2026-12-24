@@ -52,7 +52,7 @@ import { NetClient, defaultServerUrl } from './net/net-client.js';
 import { sendCommand } from './net/command-bus.js';
 import { RoomScreen } from './ui/room-screen.js';
 import { RoomBrowser } from './ui/room-browser.js';
-import { ChatBox, isChatOpenKey } from './ui/chat.js';
+import { ChatBox, isChatOpenKey, quickPhraseIndex } from './ui/chat.js';
 import { INDICATOR_SIZE, RESTART_BUTTON_Y, drawConnectionDetails, drawConnectionState, drawPingIndicator } from './ui/connection-indicator.js';
 import { restoreGame, serializeGame } from './game/save/save-format.js';
 
@@ -587,6 +587,8 @@ const chatBox = new ChatBox(document.getElementById('chat'), document.getElement
 });
 // Enter — открыть чат (docs/10 §7): в комнате, вне главного меню и не в поле ввода или на кнопке.
 window.addEventListener('keydown', (event) => {
+  // 1–5 — быстрые фразы.
+  if (net.active && !mainMenu.isOpen && quickPhraseIndex(event) >= 0) chatBox.sendQuick(quickPhraseIndex(event));
   if (!isChatOpenKey(event) || !net.active || mainMenu.isOpen || chatBox.open) return;
   event.preventDefault();
   chatBox.show();

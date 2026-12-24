@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v33';
+const VERSION = 'minoyo-v34';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -160,6 +160,7 @@ const PRECACHE = [
   '/supermarket/client/assets/sprites/characters-female-walk.png',
   '/supermarket/client/assets/sprites/ui-box.png',
   '/supermarket/client/assets/sprites/extra.png',
+  '/supermarket/client/assets/sprites/goods.png',
   '/supermarket/client/src/main.js',
   '/supermarket/client/src/core/build-info.js',
   '/supermarket/client/src/core/loading-boot.js',
@@ -176,6 +177,8 @@ const PRECACHE = [
   '/supermarket/client/src/game/interaction/demo-targets.js',
   '/supermarket/client/src/game/economy/orders.js',
   '/supermarket/client/src/game/economy/day-cycle.js',
+  '/supermarket/client/src/game/economy/events.js',
+  '/supermarket/client/src/game/economy/upgrades.js',
   '/supermarket/client/src/game/economy/discounts.js',
   '/supermarket/client/src/game/economy/ledger.js',
   '/supermarket/client/src/game/economy/pricing.js',
@@ -190,6 +193,7 @@ const PRECACHE = [
   '/supermarket/client/src/game/staff/staff.js',
   '/supermarket/client/src/game/security/theft.js',
   '/supermarket/client/src/game/cleaning/dirt.js',
+  '/supermarket/client/src/game/cleaning/robot.js',
   '/supermarket/client/src/game/reputation/reputation.js',
   '/supermarket/client/src/game/building/build-mode.js',
   '/supermarket/client/src/game/building/expansion.js',
@@ -218,6 +222,7 @@ const PRECACHE = [
   '/supermarket/client/src/game/world/scenes.js',
   '/supermarket/client/src/game/world/tile-map.js',
   '/supermarket/client/src/game/world/world-objects.js',
+  '/supermarket/client/src/game/world/breakdowns.js',
   '/supermarket/client/src/input/gamepad.js',
   '/supermarket/client/src/input/input-manager.js',
   '/supermarket/client/src/input/keyboard.js',
@@ -260,11 +265,14 @@ const PRECACHE = [
   '/supermarket/client/src/ui/touch-layout-editor.js',
   '/supermarket/client/src/ui/staff-panel.js',
   '/supermarket/client/src/ui/html.js',
+  '/supermarket/client/src/ui/category-menu.js',
+  '/supermarket/client/src/ui/event-texts.js',
   '/supermarket/client/src/ui/order-panel.js',
   '/supermarket/client/src/ui/price-panel.js',
   '/supermarket/client/src/rendering/pixel-shapes.js',
   '/supermarket/client/src/rendering/scene-renderer.js',
   '/supermarket/client/src/rendering/snow.js',
+  '/supermarket/client/src/rendering/rain.js',
   '/supermarket/client/src/rendering/decor.js',
   '/supermarket/client/src/rendering/sprite-catalog.js',
   '/supermarket/client/src/rendering/sprite-draw.js',

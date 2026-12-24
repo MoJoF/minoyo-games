@@ -42,6 +42,17 @@ export const SOUND_RECIPES = Object.freeze({
     channel: 'sfx',
     parts: [0, 1, 2, 3].map((i) => tone('square', i % 2 ? [660, 660] : [880, 880], i * 0.16, 0.14, 0.14, 0.01)),
   },
+  /** Починили: два удара ключом и чистая нота. */
+  repair: {
+    channel: 'sfx',
+    parts: [
+      tone('square', [1400, 900], 0, 0.04, 0.14),
+      tone('square', [1400, 900], 0.12, 0.04, 0.14),
+      tone('triangle', [784, 784], 0.24, 0.25, 0.3, 0.01),
+    ],
+  },
+  /** Улучшение куплено: быстрый подъём. */
+  upgrade: { channel: 'sfx', parts: [392, 523, 659, 1047].map((f, i) => tone('triangle', [f, f], i * 0.07, i === 3 ? 0.35 : 0.1, 0.28, 0.01)) },
   /** Конец дня: восходящее арпеджио до мажора. */
   'day-end': {
     channel: 'sfx',

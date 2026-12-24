@@ -971,7 +971,7 @@ export class NetClient {
     if (own && online && canPredict(own) && !this.paused) {
       const move = { x: intent.move.x, y: intent.move.y };
       this.pending.push({ seq: this.seq, move, dt });
-      game.asSession(own.id, () => own.player.update(dt, move, game.scenes));
+      game.asSession(own.id, () => own.player.update(dt, move, game.scenes, game.playerSpeed));
     } else if (own) {
       own.player.prevX = own.player.x;
       own.player.prevY = own.player.y;

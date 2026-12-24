@@ -28,6 +28,10 @@ export class FinancePanel {
       game.ledger.unitsSoldToday,
       game.stats.servedToday,
       game.stats.thievesCaught,
+      game.stats.coffeeSold,
+      game.stats.goalsDone,
+      game.stats.repaired,
+      game.stats.unitsSpoiled,
       game.stats.history.length,
       game.day.day,
     ]);
@@ -68,6 +72,10 @@ export class FinancePanel {
         <tr><td>Продано</td><td>${ledger.unitsSoldTotal} шт.</td></tr>
         <tr><td>Обслужено покупателей</td><td>${stats.customersServed}</td></tr>
         <tr><td>Задержано воров</td><td>${stats.thievesCaught}</td></tr>
+        <tr><td>Продано кофе</td><td>${stats.coffeeSold}</td></tr>
+        <tr><td>Выполнено заданий</td><td>${stats.goalsDone}</td></tr>
+        <tr><td>Починено оборудования</td><td>${stats.repaired}</td></tr>
+        <tr><td>Испортилось товара</td><td>${stats.unitsSpoiled} шт.</td></tr>
         <tr><td>Рабочих дней</td><td>${stats.daysWorked}</td></tr>
       </tbody></table>`;
   }

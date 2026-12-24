@@ -5,6 +5,7 @@
 import { EQUIPMENT_TYPES } from '../game/world/equipment-catalog.js';
 import { BUILD_CATALOG, BUILD_SCENES, BUILD_SCENE_NAMES, EQUIPMENT_NAMES } from '../game/building/build-mode.js';
 import { EXPANSION_COST_CENTS, EXPANSION_ROWS } from '../game/building/expansion.js';
+import { CATEGORIES } from '../game/data/products.js';
 import { TILE } from '../game/world/tile-map.js';
 import { formatMoney } from '../rendering/hud.js';
 
@@ -21,6 +22,20 @@ function floorSize(map) {
 }
 import { escapeHtml as escape, holdRenderWhilePressed } from './html.js';
 import { sendCommand } from '../net/command-bus.js';
+
+/** Зачем это нужно; у торгового оборудования — какие товары на него ставят. */
+const PURPOSE = {
+  checkout: 'Здесь платят покупатели',
+  'coffee-machine': 'Покупатели берут кофе',
+  'robot-vacuum': 'Сам убирает пятна',
+  'video-camera': 'Меньше воров',
+  'warehouse-rack': 'Для коробок с товаром',
+};
+
+function purposeOf(typeId) {
+  const categories = Object.values(CATEGORIES).filter((c) => c.equipment.includes(typeId));
+  return PURPOSE[typeId] ?? categories.map((c) => c.name).join(', ');
+}
 
 export class BuildPanel {
   /** @param {HTMLElement} root  панель вкладки */
@@ -82,7 +97,7 @@ export class BuildPanel {
       const price = type.cost * 100;
       const afford = game.ledger.canAfford(price);
       return `<tr>
-        <td>${escape(EQUIPMENT_NAMES[typeId] ?? typeId)}</td>
+        <td class="cell-wrap">${escape(EQUIPMENT_NAMES[typeId] ?? typeId)}<br><span class="staff-dim">${escape(purposeOf(typeId))}</span></td>
         <td>${type.cols}×${type.rows}</td>
         <td>${formatMoney(price)}</td>
         <td>${afford ? `<button type="button" data-action="buy" data-type="${typeId}">Купить и поставить</button>` : '<span class="staff-dim">Не хватает денег</span>'}</td>

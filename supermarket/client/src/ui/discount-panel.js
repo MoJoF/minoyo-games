@@ -9,6 +9,7 @@
 import { PRODUCTS } from '../game/data/products.js';
 import { DISCOUNT_PERCENTS, discountedPrice } from '../game/economy/discounts.js';
 import { formatMoney } from '../rendering/hud.js';
+import { categoryLayout, orderCategories } from './category-menu.js';
 import { escapeHtml, holdRenderWhilePressed, isEditing } from './html.js';
 import { sendCommand } from '../net/command-bus.js';
 
@@ -17,6 +18,7 @@ export class DiscountPanel {
   constructor(root) {
     this.root = root;
     this.game = null;
+    this.category = orderCategories()[0]?.id ?? null;
     /** Выбранный размер скидки у товаров без скидки (по умолчанию — первый, 5%). */
     this.choice = new Map();
     this.message = '';
@@ -35,6 +37,11 @@ export class DiscountPanel {
     const game = this.game;
     if (!button || !game) return;
     const { action, id } = button.dataset;
+    if (action === 'category') {
+      this.category = id;
+      this.renderedKey = '';
+      return;
+    }
     const name = PRODUCTS.find((p) => p.id === id)?.name ?? id;
     if (action === 'apply') {
       const percent = this.#percentOf(id);
@@ -61,6 +68,7 @@ export class DiscountPanel {
     const d = game.discounts;
     const key = JSON.stringify([
       this.message,
+      this.category,
       game.discountLimit,
       [...d.active],
       [...d.cancelledToday],
@@ -101,15 +109,15 @@ export class DiscountPanel {
   #html(game) {
     const d = game.discounts;
     const limit = game.discountLimit;
-    // Товары со скидкой — наверху списка.
-    const products = [...PRODUCTS].sort((a, b) => Number(d.active.has(b.id)) - Number(d.active.has(a.id)));
-    return `
+    // Товары со скидкой — наверху списка в любом разделе.
+    const products = [...PRODUCTS.filter((p) => d.active.has(p.id)), ...PRODUCTS.filter((p) => p.category === this.category && !d.active.has(p.id))];
+    return categoryLayout(this.category, `
       <p class="staff-dim">Скидка действует на все стеллажи с товаром до конца дня. Размер после назначения не меняется.</p>
       <p>Скидок: ${d.active.size} из ${limit}${d.active.size >= limit ? ' — лимит' : ''}. <span class="staff-dim">Лимит 3, если на полках не больше 10 разных товаров, иначе 5.</span></p>
       <p class="staff-message" role="status">${escapeHtml(this.message)}</p>
       <table class="panel-table">
         <thead><tr><th>Товар</th><th>Цена</th><th>Скидка</th><th>Новая цена</th><th></th></tr></thead>
         <tbody>${products.map((p) => this.#row(game, p)).join('')}</tbody>
-      </table>`;
+      </table>`);
   }
 }

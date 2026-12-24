@@ -2,7 +2,7 @@
 // смена должности, повышение зарплаты, увольнение. Простой вариант до интерфейса этапа 12 (пользователь 2026-12-07).
 // Эффективность — полоской без точного процента; бонус скорости от зарплаты и зарплата — точно (docs/06 §17).
 
-import { MAX_EFFICIENCY, MAX_STAFF_NAME_LENGTH, ROLES, ROLE_IDS, ROLES_WITHOUT_TASKS, hireCostCents, raisedSalaryCents } from '../game/staff/roles.js';
+import { MAX_EFFICIENCY, MAX_STAFF_NAME_LENGTH, ROLES, ROLE_IDS, hireCostCents, raisedSalaryCents } from '../game/staff/roles.js';
 import { StaffSystem } from '../game/staff/staff.js';
 import { formatMoney } from '../rendering/hud.js';
 import { escapeHtml as escape, holdRenderWhilePressed, isEditing } from './html.js';
@@ -10,12 +10,12 @@ import { sendCommand } from '../net/command-bus.js';
 
 /** Чем занят сотрудник — для списка. */
 export function memberStatus(member) {
-  if (ROLES_WITHOUT_TASKS.has(member.role)) return 'нет задач';
   const task = member.task;
   if (!task) return member.role === 'guard' ? 'патрулирует снаружи' : 'ждёт в кабинете';
   if (task.type === 'chase') return 'преследует вора';
   if (task.type === 'collect') return 'подбирает товар';
   if (task.type === 'clean') return task.timer > 0 ? 'убирает пятно' : 'идёт к пятну';
+  if (task.type === 'repair') return task.timer > 0 ? 'чинит оборудование' : 'идёт чинить';
   if (task.type === 'checkout') return member.seatedAt ? 'за кассой' : 'идёт к кассе';
   if (task.type === 'deliver') return member.carrying ? 'несёт коробку на склад' : 'идёт за коробкой';
   if (task.type === 'restock') return member.carrying ? 'пополняет стеллаж' : 'идёт за товаром';
@@ -95,7 +95,7 @@ export class StaffPanel {
       const reason = staff.hireBlockReason(game, role);
       const after = staff.dailySalaryCents + ROLES[role].salaryCents;
       return `<tr>
-        <td class="cell-wrap">${ROLES[role].name}${ROLES_WITHOUT_TASKS.has(role) ? ' <span class="staff-dim">(нет задач)</span>' : ''}</td>
+        <td class="cell-wrap">${ROLES[role].name}</td>
         <td>${formatMoney(ROLES[role].salaryCents)}/д</td>
         <td>найм ${formatMoney(hireCostCents(role))}, итого ${formatMoney(after)}/д</td>
         <td class="cell-wrap">${reason ? `<span class="staff-dim">${escape(reason)}</span>` : `<button type="button" data-action="hire" data-role="${role}">Нанять</button>`}</td>

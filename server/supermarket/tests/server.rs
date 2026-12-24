@@ -26,7 +26,7 @@ impl Client {
     /// Соединение с представившимся игроком; возвращает и его ключ.
     async fn enter(port: u16, nickname: &'static str, token: Option<&str>) -> (Client, String) {
         let mut client = Client::connect(port).await;
-        client.send(obj! { "type" => "hello", "v" => 5, "nickname" => nickname, "token" => token.map(str::to_owned) }).await;
+        client.send(obj! { "type" => "hello", "v" => 6, "nickname" => nickname, "token" => token.map(str::to_owned) }).await;
         let token = text(&client.wait("welcome").await, "token");
         (client, token)
     }
@@ -158,7 +158,7 @@ async fn bad_clients_are_refused() {
     assert!(connect_async(request).await.is_err_and(|e| e.to_string().contains("403")));
 
     let mut old = Client::connect(server.port).await;
-    old.send(obj! { "type" => "hello", "v" => 4, "nickname" => "Аня" }).await;
+    old.send(obj! { "type" => "hello", "v" => 5, "nickname" => "Аня" }).await;
     assert_eq!(text(&old.next().await.unwrap(), "code"), "VERSION");
     assert_eq!(old.next().await, Err(1008));
 

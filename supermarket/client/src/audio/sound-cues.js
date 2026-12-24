@@ -23,6 +23,8 @@ export function captureSoundState(game, { room = 'solo', panel = 'closed' } = {}
     purchases: game.ledger.today.get('purchases') ?? 0,
     alarm: game.alarmSeconds > 0,
     summary: Boolean(game.daySummary),
+    repaired: game.stats.repaired,
+    upgrades: Object.values(game.progression.upgrades).reduce((sum, step) => sum + step, 0),
     notices: [...game.notifications.visible],
     panel,
     computer: Boolean(game.computerOpen),
@@ -61,11 +63,13 @@ export function soundCues(prev, next) {
     for (const [id, scanned] of next.scans) if (scanned > (prev.scans.get(id) ?? 0)) cues.add('scan');
     if (next.revenue > prev.revenue) cues.add('payment');
     if (next.alarm && !prev.alarm) cues.add('alarm');
+    if (next.repaired > prev.repaired) cues.add('repair');
   }
 
   // Заказ: вырос расход на закупки (коробки сразу на улице, docs/07 §8). Новый день обнуляет — не звук.
   if (next.purchases < prev.purchases) cues.add('delivery');
   if (next.summary && !prev.summary) cues.add('day-end');
+  if (next.upgrades > prev.upgrades) cues.add('upgrade');
 
   // Новые уведомления на экране.
   const shown = new Set(prev.notices);

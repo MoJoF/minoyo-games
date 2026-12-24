@@ -9,8 +9,8 @@ use super::customers::Customer;
 use super::interaction::{About, Interaction, Target};
 use super::math::round;
 use super::save::{
-    day_summary_json, defeat_json, dirt_json, item_json, list, object_json, plan_json, skin_json, slots_json,
-    stats_json, tile_json, units_json,
+    day_summary_json, defeat_json, dirt_json, events_json, item_json, list, object_json, plan_json, skin_json, slots_json,
+    stats_json, tile_json, units_json, upgrades_json,
 };
 use super::staff::{CellRef, Job, Member, Task};
 use super::world::{Id, Object, SceneId};
@@ -20,7 +20,7 @@ use crate::json::J;
 use crate::obj;
 
 /// Версия формата: клиент другой версии состояние не примет.
-const NET_STATE_VERSION: i64 = 1;
+const NET_STATE_VERSION: i64 = 2;
 
 fn r2(v: f64) -> f64 {
     if v.fract() == 0.0 { v } else { round(v * 100.0) / 100.0 }
@@ -40,6 +40,25 @@ fn products(items: &[Product]) -> J {
 
 fn cell_json(c: &CellRef) -> J {
     obj! { "rackId" => &c.rack, "index" => c.index }
+}
+
+/// Оборудование: робот-пылесос — вместе с тем, где он едет.
+fn placed_json(o: &Object) -> J {
+    let mut json = object_json(o, r2);
+    if let Some(bot) = &o.bot {
+        let b = &bot.body;
+        let bot = obj! {
+            "x" => r2(b.x),
+            "y" => r2(b.y),
+            "direction" => b.dir.id(),
+            "isMoving" => b.is_moving,
+            "walkDistance" => r2(b.walk_distance),
+            "dirtId" => bot.dirt.as_ref().map(J::from),
+            "timer" => r2(bot.timer),
+        };
+        json.push("bot", bot);
+    }
+    json
 }
 
 // ---------- игрок ----------
@@ -63,6 +82,7 @@ fn target_json(t: &Target) -> J {
         About::Checkout(_) => json.push("checkout", true),
         About::Thief(_) => json.push("thief", true),
         About::Dirt(_) => json.push("dirt", true),
+        About::Repair(_) => json.push("repair", true),
         About::Slot { object, index, grid, .. } | About::Cell { object, index, grid } => {
             let place = obj! { "objectId" => object, "index" => *index };
             json.push(if matches!(t.about, About::Slot { .. }) { "slot" } else { "cell" }, place);
@@ -88,7 +108,7 @@ fn interaction_json(i: &Interaction) -> J {
 
 fn entry_json(scene: SceneId, entry: &Entry) -> J {
     let deal = |kind: &'static str, object: &Object, key: &'static str, cents: i64| {
-        let mut json = obj! { "kind" => kind, "sceneId" => scene.id(), "object" => object_json(object) };
+        let mut json = obj! { "kind" => kind, "sceneId" => scene.id(), "object" => object_json(object, r2) };
         json.push(key, cents);
         json
     };
@@ -153,6 +173,7 @@ fn task_json(t: &Task) -> J {
         Job::Chase { .. } => "chase",
         Job::Collect { .. } => "collect",
         Job::Clean { .. } => "clean",
+        Job::Repair { .. } => "repair",
     };
     let mut json = obj! { "type" => kind, "step" => t.step.id(), "timer" => r2(t.timer) };
     match &t.job {
@@ -181,6 +202,7 @@ fn task_json(t: &Task) -> J {
             json.push("dirtId", dirt);
             json.push("sceneId", scene.id());
         }
+        Job::Repair { target } => json.push("targetId", target),
     }
     if let Some(object) = &t.object {
         json.push("objectId", object);
@@ -253,7 +275,7 @@ impl Game {
     pub fn net_state(&self) -> J {
         let scenes = self.scenes.iter().map(|s| {
             let json = obj! {
-                "objects" => list(&s.objects, object_json),
+                "objects" => list(&s.objects, placed_json),
                 "items" => list(&s.items, item_json),
                 "itemOrder" => s.item_order,
                 "dirt" => list(&s.dirt, dirt_json),
@@ -262,7 +284,7 @@ impl Game {
         });
         let price = |p: Product| {
             let e = self.market.price(p);
-            let entry = obj! { "purchasePriceCents" => e.purchase, "retailPriceCents" => e.retail, "soldToday" => e.sold_today };
+            let entry = obj! { "purchasePriceCents" => e.purchase, "retailPriceCents" => e.retail, "soldToday" => e.sold_today, "asked" => e.asked };
             J::Arr(vec![p.id().into(), entry])
         };
         let queue = |(checkout, line): &(Id, Vec<Id>)| J::Arr(vec![checkout.into(), list(line, J::from)]);
@@ -283,7 +305,12 @@ impl Game {
                 "active" => map(self.discounts_json()),
                 "cancelledToday" => set(products(&self.discounts.cancelled_today)),
             },
-            "progression" => obj! { "level" => self.progression.level, "points" => self.progression.points },
+            "progression" => obj! {
+                "level" => self.progression.level,
+                "points" => self.progression.points,
+                "upgrades" => upgrades_json(&self.progression.upgrades),
+            },
+            "events" => events_json(&self.events),
             "stats" => stats_json(&self.stats),
             "achievements" => obj! { "earned" => set(list(&self.achievements, |c| c.id().into())) },
             "rep" => obj! {

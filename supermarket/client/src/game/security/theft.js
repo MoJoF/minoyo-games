@@ -14,6 +14,8 @@ import { PLAYER_CONFIG } from '../../core/config.js';
  * приходит ещё и вор. ВРЕМЕННО: способ отсчёта в docs не задан. Воры в план дня не засчитываются (docs/04 §12).
  */
 export const THIEF_CHANCE = 0.1;
+/** Каждая камера в зале уменьшает долю воров во столько раз (пользователь 2026-12-24, число придумано). */
+export const CAMERA_THIEF_FACTOR = 0.65;
 /** Сколько единиц вор хочет украсть: от 1 до 15 (docs/05 §9). Уровень охраны пока не влияет (§11 не определён). */
 export const STEAL_MIN = 1;
 export const STEAL_MAX = 15;
@@ -42,6 +44,11 @@ export const GUARD_PATROL_PAUSE = 2;
 export const ALARM_SECONDS = 3;
 /** Брошенный товар разлетается вокруг вора, px. ВРЕМЕННО. */
 export const SCATTER_RADIUS = 14;
+
+/** Доля воров с учётом камер. */
+export function thiefChanceWithCameras(chance, hall) {
+  return hall.objects.reduce((value, o) => (o.type === 'video-camera' ? value * CAMERA_THIEF_FACTOR : value), chance);
+}
 
 /** Вора можно задержать: уже украл и ещё несёт товар (docs/05 §9). */
 export function isDetainable(c) {

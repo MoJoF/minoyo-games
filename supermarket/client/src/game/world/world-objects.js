@@ -94,7 +94,7 @@ export function canPlace(scene, typeId, col, row, { ignoreId, wallContact = fals
     const onWall = tiles.every(
       (t) => map.kindAt(t.col, t.row) === TILE.WALL_FACE && map.kindAt(t.col, t.row + 1) === TILE.FLOOR,
     );
-    return onWall ? { ok: true } : { ok: false, reason: 'Этот стеллаж вешается только на стену' };
+    return onWall ? { ok: true } : { ok: false, reason: 'Это вешается только на стену' };
   }
 
   const wanted = type.surface === 'sidewalk' ? TILE.SIDEWALK : TILE.FLOOR;

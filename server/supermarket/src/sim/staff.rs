@@ -1,14 +1,16 @@
 //! Персонал: найм, зарплаты и работа. Клиент: staff/staff.js, roles.js.
 //!
 //! Кассир сидит за свободной кассой; грузчик носит коробки с улицы на складские стеллажи; продавец пополняет
-//! полки со склада; охранник ловит воров и подбирает брошенный товар; уборщик моет пятна; у техника задач пока нет.
+//! полки со склада; охранник ловит воров и подбирает брошенный товар; уборщик моет пятна; техник чинит оборудование.
 //! Нет задачи — ждут в кабинете, охранник патрулирует тротуар.
 
-use super::catalog::{Equip, Product, SHELF_SLOT_CAPACITY};
+use super::breakdowns::REPAIR_SECONDS;
+use super::catalog::{Equip, Product};
 use super::customers::{stand_goals, Scan, SKINS};
 use super::economy::{Category, Phase};
 use super::items::{can_stock, stock_to_slot, Item, ItemKind, EMPTY_BOX_REWARD_CENTS};
 use super::math::hypot;
+use super::upgrades::{Upgrade, TRAINING_SPEED};
 use super::walk::{Body, Dir, Route, PLAYER_SPEED};
 use super::world::{tile, Id, Kind, Object, Scene, SceneId, Tile, ENTRANCE, SCENES};
 use super::{Game, Outcome, CLEAN_SECONDS, HALL, WAREHOUSE};
@@ -106,6 +108,7 @@ pub enum Job {
     Chase { thief: Id },
     Collect { item: Id },
     Clean { dirt: Id, scene: SceneId },
+    Repair { target: Id },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +127,7 @@ pub enum Step {
     Dispose,
     ToTrash,
     Trash,
+    Repair,
 }
 
 impl Step {
@@ -143,6 +147,7 @@ impl Step {
             Step::Dispose => "dispose",
             Step::ToTrash => "to-trash",
             Step::Trash => "trash",
+            Step::Repair => "repair",
         }
     }
 }
@@ -180,12 +185,14 @@ pub struct Member {
     pub seated_at: Option<Id>,
     /// Патруль охранника: точка маршрута и остаток паузы.
     pub patrol: (usize, f64),
+    /// Прибавка к скорости от улучшения «Обучение»; обновляется каждый шаг.
+    pub training: f64,
 }
 
 impl Member {
-    /// Действие быстрее с опытом и повышением, но не больше чем вдвое.
+    /// Действие быстрее с опытом и повышением, но не больше чем вдвое; обучение — сверх этого.
     fn task_seconds(&self, base: f64) -> f64 {
-        base / (self.efficiency as f64 / 100.0 + if self.raised { 0.3 } else { 0.0 }).min(2.0)
+        base / ((self.efficiency as f64 / 100.0 + if self.raised { 0.3 } else { 0.0 }).min(2.0) + self.training)
     }
 
     fn release(&mut self) {
@@ -266,7 +273,7 @@ impl Staff {
         self.members.iter_mut().find(|m| &*m.id == id).ok_or(NO_MEMBER)
     }
 
-    fn tasks(&self) -> impl Iterator<Item = &Task> {
+    pub(super) fn tasks(&self) -> impl Iterator<Item = &Task> {
         self.members.iter().filter_map(|m| m.task.as_ref())
     }
 
@@ -410,10 +417,12 @@ impl Game {
 
     pub(super) fn update_staff(&mut self, dt: f64) {
         let works = matches!(self.day.phase, Phase::Open | Phase::Closed);
+        let training = TRAINING_SPEED * self.progression.step(Upgrade::Training) as f64;
         for index in 0..self.staff.members.len() {
             // На время шага сотрудник вынут из списка: остальные видят на его месте пустого.
             let mut m = std::mem::take(&mut self.staff.members[index]);
             m.body.is_moving = false;
+            m.training = training;
             // Стоят только во время итогов дня и после поражения.
             if works {
                 self.update_member(dt, index, &mut m);
@@ -437,6 +446,7 @@ impl Game {
             (Role::Seller, true) => self.seller(dt, m),
             (Role::Guard, true) => self.guard(dt, m),
             (Role::Cleaner, true) => self.cleaner(dt, m),
+            (Role::Technician, true) => self.technician(dt, m),
             (Role::Guard, false) => self.patrol(dt, m),
             _ => {
                 // Без задачи — в кабинет, на своё место.
@@ -475,11 +485,18 @@ impl Game {
                 let taken = |id: &Id| self.staff.tasks().any(|t| matches!(&t.job, Job::Clean { dirt, .. } if dirt == id));
                 let spots = self.scenes.iter().flat_map(|s| s.dirt.iter().map(move |d| (s.id, d)));
                 let (scene, spot) = spots
-                    .filter(|(_, d)| !taken(&d.id) && !self.is_cleaned_by_player(&d.id))
+                    .filter(|(_, d)| !taken(&d.id) && !self.is_taken_by_robot(&d.id) && !self.is_cleaned_by_player(&d.id))
                     .min_by_key(|(scene, d)| d.at.distance(here) + if *scene == m.scene { 0 } else { 1000 })?;
                 Some(task(Job::Clean { dirt: spot.id.clone(), scene }, Step::Walk))
             }
-            Role::Technician => None,
+            Role::Technician => {
+                // Ближайшее сломанное оборудование зала, которое ещё не чинят.
+                let here = if m.scene == SceneId::Hall { m.body.tile() } else { tile(0, 0) };
+                let taken = |id: &Id| self.staff.tasks().any(|t| matches!(&t.job, Job::Repair { target } if target == id));
+                let broken = hall.objects.iter().filter(|o| o.broken.is_some() && !taken(&o.id) && !self.is_repaired_by_player(&o.id));
+                let object = broken.min_by_key(|o| tile(o.col, o.row).distance(here))?;
+                Some(task(Job::Repair { target: object.id.clone() }, Step::Walk))
+            }
         }
     }
 
@@ -499,6 +516,28 @@ impl Game {
             if self.scenes[scene as usize].remove_dirt(&dirt) {
                 self.stats.dirt_cleaned += 1;
             }
+            m.completed();
+            m.release();
+        }
+    }
+
+    // ---------- техник ----------
+
+    fn technician(&mut self, dt: f64, m: &mut Member) {
+        let Some(Task { job: Job::Repair { target }, step, .. }) = &m.task else { return m.release() };
+        let (id, walking) = (target.clone(), *step == Step::Walk);
+        let hall = &self.scenes[HALL];
+        // Починил или уже чинит игрок, оборудование продали — выбрать другое.
+        let broken = hall.object(&id).filter(|o| o.broken.is_some() && !(walking && self.is_repaired_by_player(&id)));
+        let Some(object) = broken else { return m.release() };
+        if walking {
+            let goals = stand_goals(object, staff_passable(hall));
+            if self.go_to(dt, m, SceneId::Hall, &goals, Route::object("repair", &id), STAFF_SPEED) {
+                m.body.dir = Dir::Up;
+                m.start_action(Step::Repair, REPAIR_SECONDS, Some(&id));
+            }
+        } else if m.tick_action(dt) {
+            self.repair(&id);
             m.completed();
             m.release();
         }
@@ -624,9 +663,10 @@ impl Game {
         let taken = |shelf: &Id, product: Product| {
             self.staff.tasks().any(|t| matches!(&t.job, Job::Restock { shelf: s, product: p, .. } if s == shelf && *p == product))
         };
+        let capacity = self.slot_capacity();
         for shelf in self.scenes[HALL].shelves().filter(|o| !self.is_moving(&o.id)) {
             for slot in &shelf.slots {
-                let Some(product) = slot.assigned.filter(|_| slot.count < SHELF_SLOT_CAPACITY) else { continue };
+                let Some(product) = slot.assigned.filter(|_| slot.count < capacity) else { continue };
                 if (slot.count > 0 && slot.product != Some(product)) || taken(&shelf.id, product) {
                     continue;
                 }
@@ -710,11 +750,12 @@ impl Game {
             return;
         }
         // Только на полки с тем же товаром: ассортимент продавец не меняет.
+        let capacity = self.slot_capacity();
         let mut moved = 0;
         if let (Some(shelf), Some(item)) = (self.scenes[HALL].object_mut(id), &mut m.carrying) {
             for index in 0..shelf.slots.len() {
-                if shelf.slots[index].assigned == Some(product) && can_stock(shelf, index, item) {
-                    moved += stock_to_slot(shelf, index, item);
+                if shelf.slots[index].assigned == Some(product) && can_stock(shelf, index, item, capacity) {
+                    moved += stock_to_slot(shelf, index, item, capacity);
                 }
             }
             if moved > 0 {

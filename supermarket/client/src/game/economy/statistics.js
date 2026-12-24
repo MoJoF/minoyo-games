@@ -19,6 +19,11 @@ export class ShopStats {
     this.dirtCleaned = 0;
     this.boxesTrashed = 0;
     this.discountsApplied = 0;
+    // Пользователь 2026-12-24: ремонт, испорченный товар, задания дня, чашки кофе.
+    this.repaired = 0;
+    this.unitsSpoiled = 0;
+    this.goalsDone = 0;
+    this.coffeeSold = 0;
   }
 
   customerServed() {

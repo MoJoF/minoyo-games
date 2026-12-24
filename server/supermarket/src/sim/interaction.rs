@@ -75,6 +75,8 @@ pub enum About {
     Checkout(Id),
     Thief(Id),
     Dirt(Id),
+    /// Сломанное оборудование: удерживать, чтобы починить.
+    Repair(Id),
     /// Полка стеллажа; put — можно выложить, take — можно забрать.
     Slot { object: Id, index: usize, grid: Grid, put: bool, take: bool },
     /// Место складского стеллажа.

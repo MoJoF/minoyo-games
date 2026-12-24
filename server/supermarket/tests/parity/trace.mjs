@@ -44,9 +44,11 @@ const { executeCommand } = await load('commands.js');
 const { encodeNetState } = await load('save/net-state.js');
 const { serializeGame, restoreGame } = await load('save/save-format.js');
 const { PRODUCTS } = await load('data/products.js');
-const { EQUIPMENT_TYPES, objectTiles } = await load('world/equipment-catalog.js');
+const { BREAKABLE_KINDS, EQUIPMENT_TYPES, objectTiles } = await load('world/equipment-catalog.js');
 const { ROLES } = await load('staff/roles.js');
 const { canPlace, isObjectEmpty } = await load('world/world-objects.js');
+const { UPGRADES } = await load('economy/upgrades.js');
+const { isBroken } = await load('world/breakdowns.js');
 
 const below = (n) => Math.floor(random() * n);
 const pick = (list) => list[below(list.length)];
@@ -67,6 +69,7 @@ function canonical(value) {
 function netState(game) {
   const state = encodeNetState(game);
   for (const c of state.customers.customers) delete c.walk;
+  for (const o of state.scenes.hall.objects) if (o.bot) delete o.bot.walk;
   for (const m of state.staff.members) {
     delete m.walk;
     delete m.patrol;
@@ -137,6 +140,13 @@ function set(what, value) {
   if (what === 'money') game.ledger.balanceCents = value;
   if (what === 'minutes') game.day.minutes = value;
   if (what === 'reputation') game.rep.value = value;
+  if (what === 'points') game.progression.points = value;
+  if (what === 'events') Object.assign(game.events, structuredClone(value));
+  if (what === 'broken') {
+    const object = game.hall.objects.find((o) => o.id === value.id);
+    delete object.breakAt;
+    object.broken = value.seconds;
+  }
   if (what === 'revenue') game.ledger.grossRevenueCents = value;
   record('set', what, value);
 }
@@ -145,8 +155,13 @@ function set(what, value) {
 
 const intentOf = (changes) => ({ ...moveIntent({ x: 0, y: 0 }), ...changes });
 const plan = (id, steps, changes = {}) => plans.get(id).push({ steps, intent: intentOf(changes) });
-/** Чаще — первые товары: на них сходятся заказы, цены и скидки. */
-const productId = () => PRODUCTS[chance(0.6) ? below(6) : below(PRODUCTS.length)].id;
+/** Чаще — первые товары (на них сходятся заказы, цены и скидки) и по одному из остальных категорий. */
+const FAVOURITES = [...PRODUCTS.slice(0, 5), ...['tomatoes', 'milk', 'cola', 'salami', 'pizza', 'chips', 'soap'].map((id) => PRODUCTS.find((p) => p.id === id))];
+const productId = () => {
+  const event = game.events.today;
+  if (event?.type === 'wholesale' && chance(0.3)) return event.productId;
+  return (chance(0.6) ? pick(FAVOURITES) : pick(PRODUCTS)).id;
+};
 const randomMove = () => (chance(0.6) ? pick([[1, 0], [-1, 0], [0, 1], [0, -1]]) : [random() * 2 - 1, random() * 2 - 1]);
 
 function randomCommand(id) {
@@ -159,7 +174,11 @@ function randomCommand(id) {
     ['computer.close'],
     ['build.enter', { sceneId: pick(['hall', 'hall', 'warehouse', 'office']), typeId: chance(0.6) ? null : pick([...Object.keys(EQUIPMENT_TYPES), 'нет']) }],
     ['build.enter', { sceneId: 'hall', typeId: null }],
-    ['build.enter', { sceneId: 'hall', typeId: pick(['shelf-small', 'wall-shelf', 'checkout', 'veg-basket', 'veg-rack-scales']) }],
+    ['build.enter', { sceneId: 'hall', typeId: pick(['shelf-small', 'wall-shelf', 'checkout', 'veg-basket', 'veg-rack-scales', 'meat-fridge']) }],
+    ['build.enter', { sceneId: 'hall', typeId: 'coffee-machine' }],
+    ['build.enter', { sceneId: 'hall', typeId: pick(['meat-fridge', 'meat-semi-fridge', 'frozen-fridge', 'coffee-machine', 'robot-vacuum', 'video-camera']) }],
+    ['upgrade.buy', { id: chance(0.95) ? pick(UPGRADES).id : 'нет' }], ['upgrade.buy', { id: pick(UPGRADES).id }],
+    ['event.deliver'], ['event.deliver'],
     ['expansion.buy', { sceneId: pick(['hall', 'warehouse', 'office']) }],
     ['order.place', { lines: products.map((p) => ({ productId: p, boxes: chance(0.9) ? between(0, 4) : between(-1, 120) })) }],
     ['order.place', { lines: products.map((p) => ({ productId: p, boxes: between(1, 3) })) }],
@@ -189,9 +208,9 @@ function someTarget() {
   const spots = [];
   for (const [sceneId, scene] of game.scenes) {
     for (const o of scene.objects) {
-      const weight = { 'shelf-small': 3, 'wall-shelf': 3, 'warehouse-rack': 3, checkout: 4, 'computer-desk': 4, 'trash-can': 2 }[o.type] ?? 1;
+      const weight = { 'shelf-small': 3, 'wall-shelf': 3, 'warehouse-rack': 3, checkout: 4, 'computer-desk': 4, 'trash-can': 2, 'meat-fridge': 3, 'frozen-fridge': 2 }[o.type] ?? 1;
       const t = pick([...objectTiles(o)]);
-      for (let i = 0; i < weight; i += 1) spots.push([sceneId, t.col, t.row + (o.type === 'checkout' ? -1 : 1)]);
+      for (let i = 0; i < weight + (isBroken(o) ? 8 : 0); i += 1) spots.push([sceneId, t.col, t.row + (o.type === 'checkout' ? -1 : 1)]);
     }
     for (const it of (scene.items ?? []).slice(-12)) spots.push([sceneId, Math.floor(it.x / 32), Math.floor((it.y - 8) / 32)]);
     for (const d of scene.dirt ?? []) for (let i = 0; i < 4; i += 1) spots.push([sceneId, d.col, d.row + pick([0, 1])]);
@@ -217,7 +236,7 @@ function useTarget(id) {
     plan(id, between(1, 90), { takeHeld: true });
   }
   plan(id, 1, { interactPressed: true, interactHeld: true });
-  plan(id, chance(0.3) ? between(55, 65) : between(1, 20), { interactHeld: true });
+  plan(id, chance(0.3) ? between(55, 85) : between(1, 20), { interactHeld: true });
   plan(id, between(1, 10));
 }
 
@@ -311,9 +330,29 @@ function roomEvent() {
     set('reputation', between(0, 100));
   } else if (event < 0.049) {
     set('revenue', between(0, 200) * 100_000);
-  } else if (event < 0.052) {
+  } else if (event < 0.0495) {
+    set('points', between(0, 60));
+  } else if (event < 0.0515) {
+    const breakable = game.hall.objects.filter((o) => BREAKABLE_KINDS.has(EQUIPMENT_TYPES[o.type].kind) && !isBroken(o));
+    if (breakable.length > 0) set('broken', { id: pick(breakable).id, seconds: pick([0, 55, 59]) });
+  } else if (event < 0.0545) {
+    // Событие, которое сейчас на что-нибудь повлияет: проверка вот-вот, оптовый заказ на то, что есть на складе.
+    const at = Math.floor(game.day.minutes) + between(1, 5);
+    const boxes = [...(game.scenes.get('warehouse').items ?? []), ...game.scenes.get('warehouse').objects.flatMap((o) => o.cells ?? [])];
+    const full = boxes.filter((b) => b?.kind === 'box' && b.count === 32);
+    const today = pick([
+      { type: 'inspection', at, done: false },
+      { type: 'inspection', at, done: false },
+      { type: 'rain' },
+      { type: 'rush', from: 900 },
+      { type: 'holiday', category: pick(['regular', 'vegetables', 'dairy']) },
+      { type: 'sale', category: pick(['regular', 'meat']) },
+      ...(full.length > 0 ? [1, 2, 3].map(() => ({ type: 'wholesale', productId: pick(full).productId, boxes: between(1, 2), rewardCents: 9900, done: false })) : []),
+    ]);
+    set('events', { today, goal: { type: pick(['serve', 'sell', 'revenue', 'clean']), target: 1, rewardCents: 5000, done: false } });
+  } else if (event < 0.057) {
     restart();
-  } else if (event < 0.06) {
+  } else if (event < 0.065) {
     // Команды не вовремя и негодные.
     pick([
       () => command(pick(ids), 'menu.open', {}),

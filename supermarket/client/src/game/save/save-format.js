@@ -13,8 +13,10 @@
 
 import { Game } from '../game.js';
 import { SCENE_ID } from '../world/scenes.js';
-import { EQUIPMENT_TYPES, SHELF_SLOT_CAPACITY, objectTiles } from '../world/equipment-catalog.js';
-import { getProduct, canSellOn } from '../data/products.js';
+import { EQUIPMENT_TYPES, MAX_SLOT_CAPACITY, objectTiles } from '../world/equipment-catalog.js';
+import { CATEGORIES, getProduct, canSellOn } from '../data/products.js';
+import { UPGRADES } from '../economy/upgrades.js';
+import { EVENT_TYPES, GOAL_TYPES } from '../economy/events.js';
 import { BOX_CAPACITY, totalCount } from '../items/stock.js';
 import { RACK_CELLS } from '../items/rack.js';
 import { ROLES } from '../staff/roles.js';
@@ -33,6 +35,9 @@ const ITEM_KINDS = new Set(['box', 'goods', 'mop']);
 export class SaveError extends Error {}
 
 const clone = (value) => structuredClone(value);
+
+/** Робот-пылесос после загрузки начинает с базы. */
+const withoutBot = ({ bot, ...object }) => object;
 
 /** Коробка в руках сотрудника → на пол под ним (S13-3); предмет гостя — тоже. */
 function staffDrops(game) {
@@ -63,7 +68,7 @@ export function serializeGame(game) {
   const scenes = {};
   for (const [id, scene] of game.scenes) {
     scenes[id] = {
-      objects: clone(scene.objects),
+      objects: clone(scene.objects.map(withoutBot)),
       items: [...clone(scene.items ?? []), ...drops.filter((d) => d.sceneId === id).map((d) => d.item)],
       itemOrder: scene.itemOrder ?? 0,
       dirt: clone(scene.dirt ?? []),
@@ -89,7 +94,8 @@ export function serializeGame(game) {
     },
     market: [...game.market.entries].map(([id, e]) => ({ id, ...e })),
     discounts: { active: [...game.discounts.active], cancelledToday: [...game.discounts.cancelledToday] },
-    progression: { level: game.progression.level, points: game.progression.points },
+    progression: { level: game.progression.level, points: game.progression.points, upgrades: { ...game.progression.upgrades } },
+    events: clone({ today: game.events.today, goal: game.events.goal }),
     reputation: {
       value: game.rep.value,
       hourEvents: [...game.rep.hourEvents],
@@ -132,6 +138,10 @@ export function serializeGame(game) {
       dirtCleaned: game.stats.dirtCleaned,
       boxesTrashed: game.stats.boxesTrashed,
       discountsApplied: game.stats.discountsApplied,
+      repaired: game.stats.repaired,
+      unitsSpoiled: game.stats.unitsSpoiled,
+      goalsDone: game.stats.goalsDone,
+      coffeeSold: game.stats.coffeeSold,
     }),
     achievements: [...game.achievements.earned],
   };
@@ -169,6 +179,20 @@ function checkItem(item, where) {
   if (item.kind === 'goods') checkProduct(item.productId, where);
 }
 
+function checkEvents({ today, goal }) {
+  if (today !== null) {
+    check(today && EVENT_TYPES.includes(today.type), 'Событие дня');
+    if (today.type === 'rush') check(isInt(today.from), 'Событие дня: время');
+    if (today.type === 'inspection') check(isInt(today.at), 'Событие дня: время');
+    if (today.type === 'holiday' || today.type === 'sale') check(Object.hasOwn(CATEGORIES, today.category), 'Событие дня: категория');
+    if (today.type === 'wholesale') {
+      checkProduct(today.productId, 'Событие дня');
+      check(isCount(today.boxes, 100) && isCount(today.rewardCents, 1_000_000_000), 'Событие дня: заказ');
+    }
+  }
+  check(goal && GOAL_TYPES.includes(goal.type) && isInt(goal.target) && isCount(goal.rewardCents, 1_000_000_000), 'Задание дня');
+}
+
 /** Структура, версии, товары, количества, уникальность ID (docs/11 §15). Ошибка — SaveError. */
 export function validateSave(data) {
   check(data && typeof data === 'object', 'Нет данных');
@@ -193,7 +217,7 @@ export function validateSave(data) {
         check(o.slots.length === type.slotCount, `Объект ${o.id}: число полок`);
         o.slots.forEach((s, i) => {
           const where = `Полка ${o.id}#${i}`;
-          checkBatches(s, SHELF_SLOT_CAPACITY, where);
+          checkBatches(s, MAX_SLOT_CAPACITY, where);
           if (s.count > 0) {
             checkProduct(s.productId, where);
             check(canSellOn(s.productId, o.type), `${where}: товар не для этого стеллажа`);
@@ -201,6 +225,8 @@ export function validateSave(data) {
           if (s.assignedProductId) checkProduct(s.assignedProductId, where);
         });
       }
+      check(o.breakAt === undefined || isInt(o.breakAt), `Объект ${o.id}: поломка`);
+      check(o.broken === undefined || (Number.isFinite(o.broken) && o.broken >= 0), `Объект ${o.id}: поломка`);
       if (o.cells) {
         check(o.cells.length === RACK_CELLS, `Стеллаж ${o.id}: число мест`);
         o.cells.forEach((box, i) => {
@@ -241,6 +267,11 @@ export function validateSave(data) {
     check(isCount(percent, 100), `Скидка ${id}`);
   }
   check(isCount(data.progression?.level, 100) && isCount(data.progression?.points, 100), 'Развитие');
+  // Улучшения и события (пользователь 2026-12-24) — в старых сохранениях их нет.
+  const upgrades = data.progression.upgrades ?? {};
+  check(typeof upgrades === 'object', 'Улучшения');
+  for (const u of UPGRADES) check(upgrades[u.id] === undefined || isCount(upgrades[u.id], u.costs.length), `Улучшение ${u.id}`);
+  if (data.events) checkEvents(data.events);
   // Название магазина (14в) — необязательно: в старых сохранениях его нет. Длина — в символах, как в cleanText.
   check(data.shopName === undefined || data.shopName === null || (typeof data.shopName === 'string' && [...data.shopName].length <= 24), 'Название магазина');
   check(Number.isFinite(data.reputation?.value) && data.reputation.value >= 0 && data.reputation.value <= 100, 'Репутация');
@@ -287,7 +318,8 @@ function placeObjects(scene, objects) {
 function returnUnpaid(game, goods) {
   const hall = game.hall;
   const shelves = hall.objects.filter((o) => o.slots);
-  const fits = (o, s, id) => s.count < SHELF_SLOT_CAPACITY && canSellOn(id, o.type);
+  const capacity = game.slotCapacity;
+  const fits = (o, s, id) => s.count < capacity && canSellOn(id, o.type);
   for (const unit of goods) {
     const find = (test) => {
       for (const o of shelves) for (const s of o.slots) if (fits(o, s, unit.productId) && test(s)) return s;
@@ -321,6 +353,11 @@ export function restoreGame(data) {
   try {
     game.objectIds.next = data.objectIdsNext;
     game.expansions = data.expansions;
+    // Сначала улучшения: от них зависит вместимость полок.
+    const { level, points, upgrades } = data.progression;
+    Object.assign(game.progression, { level, points });
+    for (const u of UPGRADES) game.progression.upgrades[u.id] = upgrades?.[u.id] ?? 0;
+    if (data.events) Object.assign(game.events, clone({ today: data.events.today, goal: data.events.goal }));
     game.expansionsBy = { ...data.expansionsBy };
     for (const sceneId of Object.values(SCENE_ID)) {
       const scene = game.scenes.get(sceneId);
@@ -341,11 +378,10 @@ export function restoreGame(data) {
     Object.assign(game.ledger, { balanceCents: l.balanceCents, grossRevenueCents: l.grossRevenueCents, unitsSoldTotal: l.unitsSoldTotal, unitsSoldToday: l.unitsSoldToday });
     game.ledger.today = new Map(l.today);
     for (const e of data.market) {
-      game.market.entries.set(e.id, { purchasePriceCents: e.purchasePriceCents, retailPriceCents: e.retailPriceCents, soldToday: e.soldToday });
+      game.market.entries.set(e.id, { purchasePriceCents: e.purchasePriceCents, retailPriceCents: e.retailPriceCents, soldToday: e.soldToday, asked: e.asked ?? 0 });
     }
     game.discounts.active = new Map(data.discounts.active);
     game.discounts.cancelledToday = new Set(data.discounts.cancelledToday);
-    Object.assign(game.progression, data.progression);
     const r = data.reputation;
     Object.assign(game.rep, { value: r.value, hourEvents: new Set(r.hourEvents), checkedHour: r.checkedHour, penalizedToday: r.penalizedToday, dayStartValue: r.dayStartValue, missing: new Set(Array.isArray(r.missing) ? r.missing.filter((id) => typeof id === 'string') : []) });
     Object.assign(game.day, data.day);

@@ -8,7 +8,19 @@ use super::world::{floor_point, nearest_free_tile, tile, Id, Kind, Object, Scene
 use super::{Game, Intent, Outcome, HALL, OFFICE};
 
 /// Что можно купить в каждой сцене; кабинет фиксирован.
-const HALL_CATALOG: &[Equip] = &[Equip::ShelfSmall, Equip::WallShelf, Equip::VegRackScales, Equip::VegBasket, Equip::Checkout];
+const HALL_CATALOG: &[Equip] = &[
+    Equip::ShelfSmall,
+    Equip::WallShelf,
+    Equip::VegRackScales,
+    Equip::VegBasket,
+    Equip::MeatFridge,
+    Equip::MeatSemiFridge,
+    Equip::FrozenFridge,
+    Equip::Checkout,
+    Equip::CoffeeMachine,
+    Equip::RobotVacuum,
+    Equip::VideoCamera,
+];
 const WAREHOUSE_CATALOG: &[Equip] = &[Equip::WarehouseRack];
 
 const HISTORY_LIMIT: usize = 20;
@@ -151,7 +163,7 @@ impl Game {
         let at = build.cursor;
         if let Some(equip) = build.equip {
             let cost = equip.cost_cents().unwrap_or(0);
-            self.check_equipment_limit()?;
+            self.check_limit(equip)?;
             if !self.ledger.can_afford(cost) {
                 return Err(NO_MONEY);
             }
@@ -169,9 +181,9 @@ impl Game {
                 return Err(GONE);
             }
             if from == at {
-                // Поставил на то же место: ничего не изменилось, прежняя подсказка остаётся.
+                // Поставил на то же место: ничего не изменилось.
                 build.held = None;
-                return Err(build.message);
+                return Ok(());
             }
             let object = scene.move_object(&id, at.col, at.row)?;
             self.after_layout_change(build.scene, &object);
@@ -195,7 +207,8 @@ impl Game {
         if build.equip.is_some() || build.held.is_some() {
             return Err(NOTHING);
         }
-        let object = self.scenes[build.scene as usize].object_at(build.cursor).cloned().ok_or(NOTHING)?;
+        // Робот-пылесос после отмены продажи начинает с базы.
+        let object = Object { bot: None, ..self.scenes[build.scene as usize].object_at(build.cursor).cloned().ok_or(NOTHING)? };
         let info = object.equip.info();
         let refund = object.equip.sell_cents().filter(|_| !info.fixed && info.sellable).ok_or("Этот объект нельзя продать")?;
         self.take_away(build.scene, &object.id)?;
@@ -261,16 +274,24 @@ impl Game {
         if !self.ledger.can_afford(price) {
             return Err(NO_MONEY);
         }
-        self.check_equipment_limit()?;
+        self.check_limit(object.equip)?;
         self.scenes[scene as usize].restore_object(object.clone())?;
         self.after_layout_change(scene, object);
         self.apply_money(category, -price);
         Ok(())
     }
 
-    fn check_equipment_limit(&self) -> Outcome {
-        let count: usize = self.scenes.iter().map(|s| s.objects.len()).sum();
-        if count < MAX_EQUIPMENT { Ok(()) } else { Err(EQUIPMENT_LIMIT) }
+    /// Лимиты на магазин: всего оборудования и такого же.
+    fn check_limit(&self, equip: Equip) -> Outcome {
+        let objects = || self.scenes.iter().flat_map(|s| &s.objects);
+        let limit = equip.info().limit;
+        if objects().count() >= MAX_EQUIPMENT {
+            Err(EQUIPMENT_LIMIT)
+        } else if limit > 0 && objects().filter(|o| o.equip == equip).count() >= limit {
+            Err("Больше таких не нужно")
+        } else {
+            Ok(())
+        }
     }
 
     /// Очередь у кассы или игрок за ней: двигать и продавать нельзя. Кассир не мешает — встанет сам.

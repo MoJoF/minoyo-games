@@ -3,6 +3,7 @@
 //   справа сверху — время (24 ч; пока магазин закрыт — 08:00) и статус «ОТКРЫТ» (зелёный) / «ЗАКРЫТ» (красный);
 //   слева снизу — репутация (значение и шкала) и «Уровень N»; на сенсорном экране — в верхнем ряду после «День N»,
 //   иначе их закрывает джойстик (этап 15г, решение пользователя 2026-12-08);
+//   справа под временем — задание и событие дня;
 //   справа снизу — уведомления (docs/09 §10). Ping — этап 14.
 // Плюс итоги дня (5 с) и экран поражения поверх мира.
 // Иконки монеты, календаря, часов, звезды и типов уведомлений — лист extra.png (этап 15б, ВРЕМЕННО нарисованы Claude).
@@ -11,9 +12,13 @@
 import { formatClock } from '../game/economy/day-cycle.js';
 import { drawPixelText } from './pixel-shapes.js';
 import { EXTRA_SPRITES } from './sprite-catalog.js';
+import { eventShort, firstDayStep, goalShort } from '../ui/event-texts.js';
 import { UI_TEXT_COLOR, UI_WARNING_COLOR, drawUiPanel, uiContentWidth, uiPanelSize } from './ui-container.js';
 
 const MARGIN = 6;
+/** Под временем справа — кнопка паузы (main.js): панели дня левее неё. */
+const PAUSE_WIDTH = 24;
+const SECOND_ROW = 32;
 const GAP = 4;
 const CHAR_W = 8;
 const OPEN_COLOR = '#2e7d32';
@@ -92,6 +97,23 @@ export function drawHud(ctx, assets, game, width, height, { touch = false } = {}
   const clockW = uiPanelSize(uiContentWidth(clock, true)).w;
   drawUiPanel(ctx, atlas, clock, statusPanel.x - GAP - clockW, MARGIN, { icon: icon(assets, 'icon-clock') });
 
+  // Задание и событие дня — под временем.
+  const right = width - MARGIN - PAUSE_WIDTH;
+  const drawRight = (text, top, color) => {
+    const size = uiPanelSize(text.length * CHAR_W);
+    drawUiPanel(ctx, atlas, text, right - size.w, top, { color });
+    return top + size.h + GAP;
+  };
+  const eventY = drawRight(goalShort(game), SECOND_ROW, game.events.goal.done ? OPEN_COLOR : undefined);
+  const event = eventShort(game.events.today);
+  if (event) drawRight(event, eventY);
+  // Первый день: следующий шаг — по центру внизу.
+  const step = game.build ? '' : firstDayStep(game);
+  if (step) {
+    const size = uiPanelSize(uiContentWidth(step, true));
+    drawUiPanel(ctx, atlas, step, Math.round((width - size.w) / 2), height - 76, { icon: icon(assets, 'icon-info') });
+  }
+
   // Слева снизу: репутация со шкалой и уровень.
   const rep = Math.max(0, Math.min(100, Math.round(game.reputation)));
   const repX = touch ? dayPanel.x + dayPanel.w + GAP : MARGIN;
@@ -156,6 +178,7 @@ export function summaryLines(day, stats, reputation = null) {
   const lines = [
     { text: `Итоги дня ${day}`, center: true },
     { text: `Выручка: ${formatMoney(stats.revenueCents)}` },
+    ...(stats.incomeCents > stats.revenueCents ? [{ text: `Другие доходы: ${formatMoney(stats.incomeCents - stats.revenueCents)}` }] : []),
     { text: 'Расходы:' },
   ];
   if (stats.expenses.length === 0) lines.push({ text: '  нет' });
@@ -173,8 +196,22 @@ export function summaryLines(day, stats, reputation = null) {
   return lines;
 }
 
+const WORK_NAMES = { served: 'касса', stocked: 'полки', cleaned: 'уборка', caught: 'воры', repaired: 'ремонт' };
+
+/** Кто что сделал (совместная игра): «Аня: касса 12, полки 40». */
+export function playerLines(players) {
+  return players.map((p) => {
+    const done = Object.keys(WORK_NAMES).filter((key) => p[key] > 0).map((key) => `${WORK_NAMES[key]} ${p[key]}`);
+    return { text: `${p.nickname}: ${done.join(', ') || 'отдыхает'}` };
+  });
+}
+
 export function drawDaySummary(ctx, summary, width, height) {
-  drawDialog(ctx, width, height, summaryLines(summary.day, summary.stats, summary.reputation));
+  const lines = summaryLines(summary.day, summary.stats, summary.reputation);
+  if (summary.goalDone) lines.push({ text: 'Задание дня выполнено', color: OPEN_COLOR });
+  // В сохранениях до 2026-12-24 списка игроков нет.
+  if (summary.players?.length > 0) lines.push({ text: 'Команда:' }, ...playerLines(summary.players).map((l) => ({ text: `  ${l.text}` })));
+  drawDialog(ctx, width, height, lines);
 }
 
 export function drawDefeat(ctx, defeat, width, height) {

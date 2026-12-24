@@ -6,6 +6,9 @@
 /** Статьи: доходы (+) и расходы (−). Подписи — для итогов дня. */
 export const LEDGER_CATEGORY = Object.freeze({
   sales: 'Выручка',
+  coffee: 'Кофе',
+  wholesale: 'Оптовый заказ',
+  reward: 'Награды',
   boxes: 'Пустые коробки',
   returns: 'Возврат украденного',
   equipmentSale: 'Продажа оборудования',
@@ -15,6 +18,7 @@ export const LEDGER_CATEGORY = Object.freeze({
   hiring: 'Найм',
   equipment: 'Оборудование',
   expansion: 'Расширение',
+  fine: 'Штраф',
 });
 
 export class Ledger {

@@ -1,10 +1,13 @@
-// Достижения (docs/12). Список утверждён пользователем 2026-12-07: 16 достижений, 40 карточек.
+// Достижения (docs/12). Список утверждён пользователем 2026-12-07: 16 достижений, 40 карточек;
+// последние 5 достижений (12 карточек) добавлены 2026-12-24 вместе с новыми механиками.
 // Каждая ступень — отдельная карточка; достижения принадлежат магазину; действия сотрудников засчитываются;
 // начисление — сразу при выполнении условия; после поражения не начисляются (docs/12 §10).
 // Числа ступеней предложены Claude и утверждены пользователем. Чистая логика без DOM.
 // Хранится в памяти; в сохранение войдёт на этапе 13.
 
 import { ROLE_IDS } from '../staff/roles.js';
+import { CATEGORIES } from '../data/products.js';
+import { categoriesOnShelves } from '../customers/customers.js';
 
 /** Сумма в центах из долларов. */
 const usd = (dollars) => dollars * 100;
@@ -40,6 +43,11 @@ export const ACHIEVEMENTS = Object.freeze([
   { id: 'clean', name: 'Чистота', describe: (n) => `Убрать пятен: ${n}`, steps: [10, 100], value: (g) => g.stats.dirtCleaned },
   { id: 'boxes', name: 'Ни одной лишней коробки', describe: (n) => `Выбросить пустых коробок: ${n}`, steps: [10, 100, 500], value: (g) => g.stats.boxesTrashed },
   { id: 'discounts', name: 'Распродажа', describe: (n) => `Назначить скидок: ${n}`, steps: [1, 20], value: (g) => g.stats.discountsApplied },
+  { id: 'assortment', name: 'Есть всё', describe: (n) => `Продавать товары разных категорий: ${n}`, steps: [3, 5, Object.keys(CATEGORIES).length], value: (g) => categoriesOnShelves(g.hall) },
+  { id: 'repairs', name: 'Мастер на все руки', describe: (n) => `Починить оборудование: ${n}`, steps: [1, 25], value: (g) => g.stats.repaired },
+  { id: 'goals', name: 'План выполнен', describe: (n) => `Выполнить заданий дня: ${n}`, steps: [1, 10, 50], value: (g) => g.stats.goalsDone },
+  { id: 'upgrades', name: 'Развитие', describe: (n) => `Купить улучшений: ${n}`, steps: [1, 10, 30], value: (g) => Object.values(g.progression.upgrades).reduce((sum, n) => sum + n, 0) },
+  { id: 'coffee', name: 'Бариста', describe: (n) => `Продать чашек кофе: ${n}`, steps: [100], value: (g) => g.stats.coffeeSold },
 ]);
 
 /** Римская цифра ступени: I, II, III, IV. */

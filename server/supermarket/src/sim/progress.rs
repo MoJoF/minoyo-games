@@ -73,7 +73,9 @@ pub const REPUTATION_MAX: f64 = 100.0;
 /// Штраф в конце дня за каждый отсутствующий товар.
 const MISSING_PENALTY: f64 = 1.0;
 /// Столько пятен в зале — проблема.
-const DIRT_SPOTS: usize = 3;
+pub const DIRT_SPOTS: usize = 3;
+/// Поломка без ремонта дольше — проблема, с.
+const BROKEN_SECONDS: f64 = 60.0;
 /// Сколько секунд у шкалы видно изменение.
 const CHANGE_SECONDS: f64 = 2.0;
 
@@ -82,6 +84,7 @@ const CHANGE_SECONDS: f64 = 2.0;
 pub enum Reason {
     Queue,
     Dirt,
+    Broken,
     Price,
 }
 
@@ -93,7 +96,7 @@ impl Reason {
         if self == Reason::Queue { 4.0 } else { 3.0 }
     }
     fn text(self) -> &'static str {
-        ["очередь", "грязь", "высокие цены"][self as usize]
+        ["очередь", "грязь", "сломано оборудование", "высокие цены"][self as usize]
     }
 }
 
@@ -149,7 +152,8 @@ impl Reputation {
     }
 
     /// Конец дня: штраф за отсутствующие товары, а без штрафов за день — восстановление.
-    pub fn end_day(&mut self) -> ReputationDayEnd {
+    /// `recovery_bonus` — прибавка от улучшения «Вежливый персонал».
+    pub fn end_day(&mut self, recovery_bonus: f64) -> ReputationDayEnd {
         self.checked_hour = None;
         self.price_event = false;
         let missing = std::mem::take(&mut self.missing).len();
@@ -159,13 +163,13 @@ impl Reputation {
             missing_amount = self.change(-MISSING_PENALTY * missing as f64);
         }
         if !self.penalized_today {
-            self.change(if self.value < 50.0 { 2.0 } else { 1.0 });
+            self.change(if self.value < 50.0 { 2.0 } else { 1.0 } + recovery_bonus);
         }
         ReputationDayEnd { missing, missing_amount }
     }
 
     /// Возвращает изменение с учётом границ 0–100.
-    fn change(&mut self, delta: f64) -> f64 {
+    pub(super) fn change(&mut self, delta: f64) -> f64 {
         let before = self.value;
         self.value = (self.value + delta).clamp(0.0, REPUTATION_MAX);
         let actual = self.value - before;
@@ -196,6 +200,8 @@ impl Game {
             Reason::Queue
         } else if hall.dirt.len() >= DIRT_SPOTS {
             Reason::Dirt
+        } else if hall.objects.iter().any(|o| o.broken.is_some_and(|s| s >= BROKEN_SECONDS)) {
+            Reason::Broken
         } else if price_event {
             Reason::Price
         } else {
@@ -222,7 +228,7 @@ const fn usd(dollars: i64) -> i64 {
     dollars * 100
 }
 
-const ACHIEVEMENTS: [Achievement; 16] = [
+const ACHIEVEMENTS: [Achievement; 21] = [
     Achievement { id: "first-day", name: "Первый день", steps: &[1], value: |g| g.stats.history.len() as i64 },
     Achievement { id: "days", name: "Стаж", steps: &[7, 30, 100], value: |g| g.stats.history.len() as i64 },
     Achievement {
@@ -249,8 +255,13 @@ const ACHIEVEMENTS: [Achievement; 16] = [
     Achievement { id: "clean", name: "Чистота", steps: &[10, 100], value: |g| g.stats.dirt_cleaned },
     Achievement { id: "boxes", name: "Ни одной лишней коробки", steps: &[10, 100, 500], value: |g| g.stats.boxes_trashed },
     Achievement { id: "discounts", name: "Распродажа", steps: &[1, 20], value: |g| g.stats.discounts_applied },
+    Achievement { id: "assortment", name: "Есть всё", steps: &[3, 5, 8], value: |g| g.scenes[HALL].categories_on_shelves() },
+    Achievement { id: "repairs", name: "Мастер на все руки", steps: &[1, 25], value: |g| g.stats.repaired },
+    Achievement { id: "goals", name: "План выполнен", steps: &[1, 10, 50], value: |g| g.stats.goals_done },
+    Achievement { id: "upgrades", name: "Развитие", steps: &[1, 10, 30], value: |g| g.progression.upgrades.iter().sum() },
+    Achievement { id: "coffee", name: "Бариста", steps: &[100], value: |g| g.stats.coffee_sold },
 ];
-const CARD_COUNT: usize = 40;
+const CARD_COUNT: usize = 52;
 
 /// Карточка достижения: по одной на каждую ступень.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

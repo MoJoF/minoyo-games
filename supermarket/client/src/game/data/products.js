@@ -1,16 +1,31 @@
 // Каталог товаров. Названия утверждены пользователем 2026-12-07 (по файлу «Товары 1.png»).
 //
-// Категория: все 22 товара продаются на обычных и настенных стеллажах (решение пользователя 2026-12-07).
+// Первые 22 товара (`regular`) продаются на обычных и настенных стеллажах (решение пользователя 2026-12-07).
+// Остальные 7 категорий и 48 товаров придуманы по поручению пользователя 2026-12-24 («придумай категории
+// ассортимента, нарисуй текстуры»): текстуры — goods.png (tools/draw-goods.mjs).
 // Категория — она же раздел меню во вкладке «Заказ» (НГ-4а 2026-12-08): `regular` называется «Продукты»
 // (было «Обычные товары»; id прежний — сохранения не затронуты). Новая категория появится в меню сама.
 // Начальные закупочные цены за единицу придуманы по поручению пользователя («придумай сам»),
 // в центах, чтобы не было ошибок округления. Цена меняется по формуле docs/04 — этап 7.
 // Размеры товаров и розничные цены не заданы. Спрайты — rendering/sprite-catalog.js под теми же id.
 
-/** Категории товаров и стеллажи, на которых их можно продавать. */
+/**
+ * Категории товаров и оборудование, на котором их можно продавать. Порядок — порядок разделов меню «Заказ» и
+ * порядок, в котором покупатель добавляет товары в список (customers.js) — менять его нельзя без сервера.
+ */
 export const CATEGORIES = Object.freeze({
   regular: { name: 'Продукты', equipment: ['shelf-small', 'wall-shelf'] },
+  vegetables: { name: 'Овощи и фрукты', equipment: ['veg-rack-scales', 'veg-basket'] },
+  dairy: { name: 'Молочное', equipment: ['meat-fridge'] },
+  drinks: { name: 'Напитки', equipment: ['meat-fridge'] },
+  meat: { name: 'Мясо и рыба', equipment: ['meat-fridge', 'meat-semi-fridge'] },
+  frozen: { name: 'Заморозка', equipment: ['frozen-fridge'] },
+  snacks: { name: 'Сладости и снеки', equipment: ['shelf-small', 'wall-shelf'] },
+  household: { name: 'Для дома', equipment: ['shelf-small', 'wall-shelf'] },
 });
+
+/** Базовая категория: её товары есть в каждом списке покупок. */
+export const BASE_CATEGORY = 'regular';
 
 /**
  * @typedef {object} Product
@@ -20,7 +35,15 @@ export const CATEGORIES = Object.freeze({
  * @property {number} purchasePriceCents  начальная закупочная цена за единицу, центы
  */
 
-const p = (id, name, purchasePriceCents) => ({ id, name, category: 'regular', purchasePriceCents });
+const of = (category) => (id, name, purchasePriceCents) => ({ id, name, category, purchasePriceCents });
+const p = of('regular');
+const veg = of('vegetables');
+const dairy = of('dairy');
+const drink = of('drinks');
+const meat = of('meat');
+const frozen = of('frozen');
+const snack = of('snacks');
+const home = of('household');
 
 /** @type {readonly Product[]} В порядке расположения на текстуре: верхний ряд, затем нижний. */
 export const PRODUCTS = Object.freeze([
@@ -48,6 +71,61 @@ export const PRODUCTS = Object.freeze([
   p('mustard', 'Горчица', 120),
   p('honey-flakes', 'Медовые хлопья', 280),
   p('chocolate-flakes', 'Шоколадные хлопья', 300),
+  // овощи и фрукты
+  veg('tomatoes', 'Помидоры', 180),
+  veg('cucumbers', 'Огурцы', 150),
+  veg('potatoes', 'Картофель', 70),
+  veg('carrots', 'Морковь', 80),
+  veg('onions', 'Лук', 60),
+  veg('cabbage', 'Капуста', 90),
+  veg('apples', 'Яблоки', 140),
+  veg('bananas', 'Бананы', 160),
+  veg('oranges', 'Апельсины', 190),
+  veg('lemons', 'Лимоны', 170),
+  veg('grapes', 'Виноград', 320),
+  veg('watermelon', 'Арбуз', 380),
+  // молочное
+  dairy('milk', 'Молоко', 140),
+  dairy('kefir', 'Кефир', 130),
+  dairy('yogurt', 'Йогурт', 110),
+  dairy('cheese', 'Сыр', 420),
+  dairy('cottage-cheese', 'Творог', 230),
+  dairy('sour-cream', 'Сметана', 170),
+  // напитки
+  drink('water', 'Вода', 70),
+  drink('cola', 'Кола', 150),
+  drink('lemonade', 'Лимонад', 160),
+  drink('orange-juice', 'Апельсиновый сок', 210),
+  drink('iced-tea', 'Холодный чай', 170),
+  drink('energy-drink', 'Энергетик', 240),
+  // мясо и рыба
+  meat('sausages', 'Сосиски', 350),
+  meat('salami', 'Колбаса', 480),
+  meat('chicken', 'Курица', 520),
+  meat('minced-meat', 'Фарш', 460),
+  meat('steak', 'Стейк', 780),
+  meat('salmon', 'Лосось', 920),
+  // заморозка
+  frozen('dumplings', 'Пельмени', 380),
+  frozen('ice-cream', 'Мороженое', 130),
+  frozen('pizza', 'Пицца', 450),
+  frozen('fish-sticks', 'Рыбные палочки', 340),
+  frozen('frozen-berries', 'Ягоды', 410),
+  frozen('french-fries', 'Картофель фри', 260),
+  // сладости и снеки
+  snack('chocolate', 'Шоколад', 190),
+  snack('cookies', 'Печенье', 170),
+  snack('candies', 'Конфеты', 280),
+  snack('chips', 'Чипсы', 230),
+  snack('nuts', 'Орехи', 360),
+  snack('gingerbread', 'Пряники', 150),
+  // для дома
+  home('toilet-paper', 'Туалетная бумага', 220),
+  home('soap', 'Мыло', 90),
+  home('shampoo', 'Шампунь', 340),
+  home('toothpaste', 'Зубная паста', 210),
+  home('washing-powder', 'Стиральный порошок', 520),
+  home('dish-soap', 'Средство для посуды', 190),
 ]);
 
 const BY_ID = new Map(PRODUCTS.map((product) => [product.id, product]));

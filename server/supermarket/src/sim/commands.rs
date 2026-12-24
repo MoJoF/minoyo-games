@@ -7,8 +7,11 @@ use std::collections::VecDeque;
 use super::build::catalog;
 use super::catalog::{Equip, Product};
 use super::economy::{Category, Phase, MAX_PRICE_CENTS};
+use super::events::Event;
 use super::items::{Item, BOX_CAPACITY};
+use super::math::round;
 use super::staff::Role;
+use super::upgrades::{Upgrade, SALE_PERCENT, SUPPLIER_PERCENT};
 use super::world::{Id, SceneId};
 use super::{Game, Outcome, HALL};
 use crate::json::J;
@@ -18,7 +21,7 @@ use crate::obj;
 const HISTORY_LIMIT: usize = 500;
 const MAX_ID_LENGTH: usize = 64;
 /// Товаров в одной команде — не больше.
-const MAX_LINES: usize = 64;
+const MAX_LINES: usize = 128;
 
 /// Коробок одного товара в корзине.
 const MAX_ORDER_BOXES: i64 = 99;
@@ -47,6 +50,8 @@ enum Action {
     Raise(String),
     Rename(String, String),
     ChangeRole(String, Role),
+    BuyUpgrade(Upgrade),
+    Deliver,
     OpenMenu(bool),
     CloseMenu,
 }
@@ -92,6 +97,8 @@ fn parse(action: &str, p: &J) -> Result<Action, &'static str> {
             .zip(text("name").filter(|n| n.encode_utf16().count() <= 200))
             .map(|(id, name)| Action::Rename(id, name.to_owned())),
         "staff.role" => id_owned("id").zip(role()).map(|(id, role)| Action::ChangeRole(id, role)),
+        "upgrade.buy" => id("id").and_then(Upgrade::parse).map(Action::BuyUpgrade),
+        "event.deliver" => Some(Action::Deliver),
         "menu.open" => match p.get("force") {
             None => Some(Action::OpenMenu(false)),
             Some(force) => force.bool().map(Action::OpenMenu),
@@ -173,6 +180,8 @@ impl Game {
             Action::Raise(id) => done(self.staff.raise_salary(&id)),
             Action::Rename(id, name) => done(self.staff.rename(&id, &name)),
             Action::ChangeRole(id, role) => done(self.staff.change_role(&id, role)),
+            Action::BuyUpgrade(upgrade) => self.buy_upgrade(upgrade).map(|step| obj! { "step" => step }),
+            Action::Deliver => self.deliver_wholesale().map(|cents| obj! { "rewardCents" => cents }),
             Action::OpenMenu(force) => done(self.open_menu(index, force)),
             Action::CloseMenu => {
                 self.sessions[index].menu_open = false;
@@ -199,6 +208,15 @@ impl Game {
         Ok(())
     }
 
+    /// Цена единицы в заказе: договор с поставщиком и скидка на категорию дня. Закупочная цена магазина не меняется.
+    fn order_unit_cents(&self, product: Product) -> i64 {
+        let mut percent = 100 - SUPPLIER_PERCENT * self.progression.step(Upgrade::Supplier);
+        if self.events.today == Some(Event::Sale { category: product.category() }) {
+            percent -= SALE_PERCENT;
+        }
+        round((self.market.price(product).purchase * percent) as f64 / 100.0) as i64
+    }
+
     /// Корзина: весь заказ или ничего — и по деньгам, и по лимиту коробок. Коробки появляются сразу.
     fn place_order(&mut self, lines: &[(Product, i64)]) -> Result<J, &'static str> {
         let filled: Vec<(Product, i64)> = lines.iter().copied().filter(|l| l.1 != 0).collect();
@@ -209,7 +227,7 @@ impl Game {
             return Err("Неверное количество");
         }
         const _: () = assert!(MAX_PRICE_CENTS < i64::MAX / (BOX_CAPACITY * MAX_ORDER_BOXES * MAX_LINES as i64));
-        let cost = |game: &Game, (product, boxes): (Product, i64)| game.market.price(product).purchase * BOX_CAPACITY * boxes;
+        let cost = |game: &Game, (product, boxes): (Product, i64)| game.order_unit_cents(product) * BOX_CAPACITY * boxes;
         let total: i64 = filled.iter().map(|l| cost(self, *l)).sum();
         let boxes: i64 = filled.iter().map(|l| l.1).sum();
         if !self.ledger.can_afford(total) {
@@ -221,7 +239,7 @@ impl Game {
         for line in filled {
             self.apply_money(Category::Purchases, -cost(self, line));
             // Себестоимость партии — закупочная цена в момент заказа.
-            let unit_cost = self.market.price(line.0).purchase;
+            let unit_cost = self.order_unit_cents(line.0);
             for _ in 0..line.1 {
                 let item = Item::full_box(&mut self.ids, line.0, unit_cost);
                 self.scenes[HALL].drop_item(item, ORDER_POINT.0, ORDER_POINT.1);

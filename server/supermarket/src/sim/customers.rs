@@ -4,11 +4,13 @@
 //! ещё раз проверяет пропущенное, встаёт в самую короткую очередь и уходит через верхний проём мимо ворот.
 //! Вор выглядит так же, но берёт что попало и убегает.
 
-use super::catalog::{can_sell_on, Equip, Product, PRODUCTS};
+use super::catalog::{can_sell_on, Equip, Product, ProductCategory};
 use super::economy::{discounted_price, Category, DAY_END_MINUTES, DAY_START_MINUTES};
+use super::events::{traded_categories, Event, RAIN_DIRT, RUSH_FLOW, RUSH_MINUTES};
 use super::items::{Item, ItemKind, Unit};
 use super::math::hypot;
 use super::progress::{NoticeKind, Reason};
+use super::upgrades::{Upgrade, ADVERTISING_BONUS, PATIENCE_MINUTES};
 use super::walk::{Body, Dir, Route, PLAYER_SPEED};
 use super::world::{Id, Kind, Object, Scene, SceneId, Tile, DESPAWN, ENTRANCE, EXIT};
 use super::{Game, HALL};
@@ -20,6 +22,12 @@ const BROWSE_SECONDS: f64 = 1.0;
 /// Разных товаров в списке покупок.
 const LIST_MIN: usize = 1;
 const LIST_MAX: usize = 5;
+/// С таким шансом нужен товар каждой другой категории, которой торгует магазин, — 1 или 2 разных.
+const EXTRA_CATEGORY_CHANCE: f64 = 0.5;
+const EXTRA_CATEGORY_MAX: usize = 2;
+/// Кофемашина: доля оплативших, которые берут кофе, и цена чашки.
+const COFFEE_CHANCE: f64 = 0.4;
+const COFFEE_CENTS: i64 = 5_00;
 /// Внешность: 5 мужских и 5 женских персонажей.
 pub const SKINS: usize = 10;
 /// Внутри — не больше стольких; остальные ждут снаружи.
@@ -27,6 +35,8 @@ const MAX_CUSTOMERS_INSIDE: usize = 100;
 
 /// Вместе с каждым десятым покупателем приходит вор.
 const THIEF_CHANCE: f64 = 0.1;
+/// Каждая камера в зале уменьшает долю воров во столько раз.
+const CAMERA_THIEF_FACTOR: f64 = 0.65;
 /// Сколько единиц вор хочет украсть.
 const STEAL_MIN: usize = 1;
 const STEAL_MAX: usize = 15;
@@ -114,17 +124,23 @@ impl Game {
     pub(super) fn plan_customers(&mut self) {
         let base = (BASE_FLOW_MIN + self.rng.below(BASE_FLOW_MAX - BASE_FLOW_MIN + 1)) as f64;
         let deviated = base * (1.0 + (self.rng.unit() * 2.0 - 1.0) * FLOW_DEVIATION);
-        // Категория товаров пока одна: выставлена или нет.
-        let categories = if self.scenes[HALL].products_on_shelves() > 0 { 1.0 } else { 0.0 };
-        let bonus = 1.0 + CATEGORY_BONUS * categories;
-        let factor = deviated * reputation_multiplier(self.rep.value) * bonus * ARRIVAL_RATE_FACTOR * GROUP_SIZE_FACTOR as f64;
+        let categories = self.scenes[HALL].categories_on_shelves() as f64;
+        let bonus = 1.0 + CATEGORY_BONUS * categories + ADVERTISING_BONUS * self.progression.step(Upgrade::Advertising) as f64;
+        let reputation = reputation_multiplier(self.rep.value);
+        let factor = deviated * reputation * bonus * ARRIVAL_RATE_FACTOR * GROUP_SIZE_FACTOR as f64 * self.events.flow();
         let total = plan_total(factor, &self.scenes[HALL]);
         let group_max = self.customer_group_max();
-        let first = (total as f64 * PERIODS[0].2).floor() as i64;
-        let second = (total as f64 * PERIODS[1].2).floor() as i64;
+        // Час пик: обычный поток весь день, а добавка — за два часа.
+        let rush = if let Some(Event::Rush { from }) = self.events.today { Some(from) } else { None };
+        let base = if rush.is_some() { (total as f64 / RUSH_FLOW).floor() as i64 } else { total };
+        let first = (base as f64 * PERIODS[0].2).floor() as i64;
+        let second = (base as f64 * PERIODS[1].2).floor() as i64;
         let mut schedule = Vec::new();
-        for ((from, to, _), count) in PERIODS.into_iter().zip([first, second, total - first - second]) {
+        for ((from, to, _), count) in PERIODS.into_iter().zip([first, second, base - first - second]) {
             self.group_times(count, (from, to), group_max, ARRIVAL_JITTER, &mut schedule);
+        }
+        if let Some(from) = rush {
+            self.group_times(total - base, (from as f64, (from + RUSH_MINUTES) as f64), group_max, 0.0, &mut schedule);
         }
         schedule.sort_by(f64::total_cmp);
         self.customers.plan = Plan { total, schedule, factor: Some(factor), group_max: Some(group_max), ..Plan::default() };
@@ -281,12 +297,12 @@ impl Customers {
 
 /// Где идёт покупатель: пол зала или тротуар с проёмом входа или выхода.
 #[derive(Clone, Copy)]
-enum Area {
+pub(super) enum Area {
     Inside,
     Street(&'static [Tile]),
 }
 
-fn customer_passable(hall: &Scene, area: Area) -> impl Fn(Tile) -> bool + '_ {
+pub(super) fn customer_passable(hall: &Scene, area: Area) -> impl Fn(Tile) -> bool + '_ {
     move |t| {
         !hall.map.is_solid(t)
             && match area {
@@ -350,7 +366,8 @@ impl Game {
         let skin = self.rng.below(SKINS);
         let mut list = self.shopping_list();
         let quota = if is_thief { STEAL_MIN + self.rng.below(STEAL_MAX - STEAL_MIN + 1) } else { 0 };
-        let dirt_in = (self.rng.unit() < DIRT_CHANCE).then(|| self.rng.unit() * DIRT_DELAY_MAX);
+        let dirt_chance = DIRT_CHANCE * if self.events.is_rain() { RAIN_DIRT } else { 1.0 };
+        let dirt_in = (self.rng.unit() < dirt_chance).then(|| self.rng.unit() * DIRT_DELAY_MAX);
         if is_thief {
             list.clear();
         }
@@ -386,11 +403,30 @@ impl Game {
         });
     }
 
-    /// 1–5 разных товаров; если есть скидки, хотя бы один товар — со скидкой.
+    /// Добавляет в список n разных товаров категории, которых там ещё нет.
+    fn want(&mut self, category: ProductCategory, n: usize, list: &mut Vec<Product>) {
+        let mut pool: Vec<Product> = Product::all().filter(|p| p.category() == category && !list.contains(p)).collect();
+        for _ in 0..n.min(pool.len()) {
+            list.push(pool.remove(self.rng.below(pool.len())));
+        }
+    }
+
+    /// 1–5 разных продуктов и что-нибудь из других категорий, которыми торгует магазин; в праздник товары его
+    /// категории нужны каждому. Если есть скидки, хотя бы один товар — со скидкой.
     fn shopping_list(&mut self) -> Vec<Product> {
         let count = LIST_MIN + self.rng.below(LIST_MAX - LIST_MIN + 1);
-        let mut pool: Vec<Product> = Product::all().collect();
-        let mut list: Vec<Product> = (0..count.min(PRODUCTS.len())).map(|_| pool.remove(self.rng.below(pool.len()))).collect();
+        let mut list = Vec::new();
+        self.want(ProductCategory::Regular, count, &mut list);
+        for category in traded_categories(&self.scenes[HALL]) {
+            if category != ProductCategory::Regular && self.rng.unit() < EXTRA_CATEGORY_CHANCE {
+                let n = 1 + self.rng.below(EXTRA_CATEGORY_MAX);
+                self.want(category, n, &mut list);
+            }
+            if self.events.today == Some(Event::Holiday { category }) {
+                let n = 1 + self.rng.below(EXTRA_CATEGORY_MAX);
+                self.want(category, n, &mut list);
+            }
+        }
         let discounted = &self.discounts.active;
         if !discounted.is_empty() && !discounted.iter().any(|d| list.contains(&d.0)) {
             let at = self.rng.below(list.len());
@@ -407,7 +443,7 @@ impl Game {
             }
             plan.spawned += 1;
             self.spawn_customer(false);
-            if self.rng.unit() < THIEF_CHANCE {
+            if self.rng.unit() < self.thief_chance() {
                 self.spawn_customer(true);
             }
         }
@@ -421,6 +457,11 @@ impl Game {
         }
         list.retain(|c| c.state != State::Gone);
         self.customers.list = list;
+    }
+
+    fn thief_chance(&self) -> f64 {
+        let cameras = self.scenes[HALL].objects.iter().filter(|o| o.equip == Equip::VideoCamera);
+        cameras.fold(THIEF_CHANCE, |chance, _| chance * CAMERA_THIEF_FACTOR)
     }
 
     fn update_customer(&mut self, dt: f64, c: &mut Customer, inside: usize, spots: &mut QueueSpots) {
@@ -522,7 +563,7 @@ impl Game {
         let mut shelf = nearest(hall.shelves().filter(|o| o.has_product(product)), c.body.tile());
         if shelf.is_none() {
             // Товара нет: идёт к случайному стеллажу и обнаруживает это там.
-            let shelves: Vec<&Object> = hall.shelves().filter(|o| can_sell_on(o.equip)).collect();
+            let shelves: Vec<&Object> = hall.shelves().filter(|o| can_sell_on(product, o.equip)).collect();
             shelf = shelves.get(self.rng.below(shelves.len())).copied();
         }
         match shelf {
@@ -559,10 +600,12 @@ impl Game {
     }
 
     fn missing_product(&mut self, c: &mut Customer, product: Product) {
-        self.notifications.push(format!("Нет товара: {}", product.name()), NoticeKind::Warning);
-        // Штраф — только за товар, у которого есть место на полке.
+        // Штраф — только за товар, у которого есть место на полке; спрос на остальные виден в «Заказе».
         if self.scenes[HALL].has_place_for(product) {
+            self.notifications.push(format!("Нет товара: {}", product.name()), NoticeKind::Warning);
             self.rep.note_missing(product);
+        } else {
+            self.market.price_mut(product).asked += 1;
         }
         c.skipped.push(product);
         c.next_product();
@@ -612,10 +655,11 @@ impl Game {
         }
     }
 
-    /// Сканирует один товар покупателя у кассы; после последнего — оплата и уход. None — покупателя нет.
+    /// Сканирует товар покупателя у кассы (с улучшением «Быстрый сканер» — сразу два); после последнего — оплата и уход. None — покупателя нет.
     pub(super) fn scan(&mut self, checkout: &Id) -> Option<Scan> {
+        let units = 1 + self.progression.step(Upgrade::Scanner) as usize;
         let c = self.customers.at_register(checkout)?;
-        c.scanned += 1;
+        c.scanned = (c.scanned + units).min(c.basket.len());
         if c.scanned < c.basket.len() {
             return Some(Scan::Item);
         }
@@ -635,6 +679,12 @@ impl Game {
         self.ledger.units_sold_today += basket.len() as i64;
         self.ledger.units_sold_total += basket.len() as i64;
         self.apply_money(Category::Sales, revenue);
+        // Рабочая кофемашина в зале: часть покупателей берёт кофе с собой.
+        let coffee = self.scenes[HALL].objects.iter().any(|o| o.equip == Equip::CoffeeMachine && o.broken.is_none());
+        if coffee && self.rng.unit() < COFFEE_CHANCE {
+            self.apply_money(Category::Coffee, COFFEE_CENTS);
+            self.stats.coffee_sold += 1;
+        }
         Some(Scan::Paid)
     }
 
@@ -726,9 +776,10 @@ impl Game {
 
     /// Кто-то ждёт у кассы дольше порога — причина для штрафа.
     pub(super) fn has_long_queue(&self) -> bool {
+        let limit = Reason::QUEUE_WAIT_MINUTES + PATIENCE_MINUTES * self.progression.step(Upgrade::Patience) as f64;
         self.customers.list.iter().any(|c| {
             matches!(c.state, State::Queued | State::AtRegister)
-                && c.queued_at.is_some_and(|at| self.day.minutes - at > Reason::QUEUE_WAIT_MINUTES)
+                && c.queued_at.is_some_and(|at| self.day.minutes - at > limit)
         })
     }
 }

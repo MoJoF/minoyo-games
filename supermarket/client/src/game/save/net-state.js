@@ -11,10 +11,10 @@ import { growScene } from '../building/expansion.js';
 import { BuildMode } from '../building/build-mode.js';
 
 /** Версия формата сетевого состояния: клиент и сервер разных версий не играют вместе. */
-export const NET_STATE_VERSION = 1;
+export const NET_STATE_VERSION = 2;
 
 /** Системы Game, которые переносятся целиком (свои поля экземпляра). */
-const SYSTEMS = ['ledger', 'market', 'discounts', 'progression', 'stats', 'achievements', 'rep', 'day', 'staff', 'customers'];
+const SYSTEMS = ['ledger', 'market', 'discounts', 'progression', 'stats', 'achievements', 'rep', 'day', 'staff', 'customers', 'events'];
 /** Простые поля Game. */
 const FIELDS = ['daySummary', 'defeat', 'shopName', 'alarmSeconds', 'balanceChanges', 'popups', 'expansions', 'expansionsBy'];
 /**

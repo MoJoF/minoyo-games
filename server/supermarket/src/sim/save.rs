@@ -3,18 +3,20 @@
 //! Покупатели не сохраняются: взятый, но не оплаченный товар возвращается на полки, план дня продолжается.
 //! Сотрудники начинают задачу заново, коробка из рук — на пол. Сохраняется только игрок Host.
 
-use super::catalog::{can_sell_on, Equip, Product, SHELF_SLOT_CAPACITY};
+use super::catalog::{can_sell_on, Equip, Product, ProductCategory, MAX_SLOT_CAPACITY};
 use super::customers::{Plan, SKINS};
 use super::economy::{
     Category, Day, DayRecord, DayStats, Phase, DAY_END_MINUTES, DAY_START_MINUTES, DAY_SUMMARY_SECONDS, MAX_LEVEL, MAX_PRICE_CENTS,
 };
+use super::events::{DayEvents, Event, Goal, GoalKind};
 use super::items::{append_batches, total_count, Batch, Item, ItemKind, Unit, BOX_CAPACITY};
 use super::math::{round, Rng};
 use super::progress::Card;
 use super::staff::{Member, Role, MAX_EFFICIENCY, ROLES, START_EFFICIENCY};
+use super::upgrades::Upgrade;
 use super::walk::Dir;
 use super::world::{tile, Dirt, Id, Object, Scene, SceneId, Slot, Tile};
-use super::{DaySummary, Defeat, Game, HALL};
+use super::{DaySummary, Defeat, Game, Work, HALL};
 use crate::json::J;
 use crate::obj;
 
@@ -25,6 +27,7 @@ const MAX_SHOP_NAME_LENGTH: usize = 24;
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
 /// Координаты и клетки дальше этого — испорченные данные.
 const MAX_COORDINATE: f64 = 1e6;
+const MAX_REWARD_CENTS: i64 = 1_000_000_000;
 
 // ---------- запись ----------
 
@@ -71,7 +74,8 @@ fn item_at(item: &Item, x: f64, y: f64) -> J {
     json
 }
 
-pub(super) fn object_json(o: &Object) -> J {
+/// `seconds` — как записать время без ремонта: точно в сохранении, до сотых в сети.
+pub(super) fn object_json(o: &Object, seconds: impl Fn(f64) -> f64) -> J {
     let mut json = obj! { "id" => &o.id, "type" => o.equip.id(), "col" => o.col, "row" => o.row };
     if let Some(at) = o.wall_contact {
         json.push("wallContactAt", tile_json(at));
@@ -89,6 +93,12 @@ pub(super) fn object_json(o: &Object) -> J {
     }
     if !o.cells.is_empty() {
         json.push("cells", list(&o.cells, |c| c.as_ref().map(item_json).into()));
+    }
+    if let Some(at) = o.break_at {
+        json.push("breakAt", at);
+    }
+    if let Some(broken) = o.broken {
+        json.push("broken", seconds(broken));
     }
     json
 }
@@ -113,11 +123,49 @@ fn day_stats_json(s: &DayStats) -> J {
     }
 }
 
+pub(super) fn upgrades_json(steps: &[i64]) -> J {
+    J::Obj(Upgrade::all().zip(steps).map(|(u, n)| (u.id().into(), (*n).into())).collect())
+}
+
+pub(super) fn events_json(events: &DayEvents) -> J {
+    let today = events.today.as_ref().map(|event| match event {
+        Event::Rush { from } => obj! { "type" => "rush", "from" => *from },
+        Event::Holiday { category } => obj! { "type" => "holiday", "category" => category.id() },
+        Event::Inspection { at, done } => obj! { "type" => "inspection", "at" => *at, "done" => *done },
+        Event::Wholesale { product, boxes, reward, done } => obj! {
+            "type" => "wholesale",
+            "productId" => product.id(),
+            "boxes" => *boxes,
+            "rewardCents" => *reward,
+            "done" => *done,
+        },
+        Event::Sale { category } => obj! { "type" => "sale", "category" => category.id() },
+        Event::Rain => obj! { "type" => "rain" },
+    });
+    let Goal { kind, target, reward, done } = &events.goal;
+    obj! {
+        "today" => today,
+        "goal" => obj! { "type" => kind.id(), "target" => *target, "rewardCents" => *reward, "done" => *done },
+    }
+}
+
 pub(super) fn day_summary_json(s: &DaySummary, remaining: f64) -> J {
+    let player = |(nickname, w): &(String, Work)| {
+        obj! {
+            "nickname" => nickname.clone(),
+            "served" => w.served,
+            "stocked" => w.stocked,
+            "cleaned" => w.cleaned,
+            "caught" => w.caught,
+            "repaired" => w.repaired,
+        }
+    };
     obj! {
         "day" => s.day,
         "stats" => day_stats_json(&s.stats),
         "reputation" => obj! { "from" => s.reputation.0, "to" => s.reputation.1 },
+        "goalDone" => s.goal_done,
+        "players" => list(&s.players, player),
         "remaining" => remaining,
     }
 }
@@ -147,6 +195,10 @@ pub(super) fn stats_json(s: &super::Stats) -> J {
         "dirtCleaned" => s.dirt_cleaned,
         "boxesTrashed" => s.boxes_trashed,
         "discountsApplied" => s.discounts_applied,
+        "repaired" => s.repaired,
+        "unitsSpoiled" => s.units_spoiled,
+        "goalsDone" => s.goals_done,
+        "coffeeSold" => s.coffee_sold,
     }
 }
 
@@ -182,7 +234,7 @@ impl Game {
             let mut items: Vec<J> = scene.items.iter().map(item_json).collect();
             items.extend(drops.iter().filter(|d| d.0 == scene.id).map(|(_, item, x, y)| item_at(item, round(*x), round(*y))));
             obj! {
-                "objects" => list(&scene.objects, object_json),
+                "objects" => list(&scene.objects, |o| object_json(o, |v| v)),
                 "items" => items,
                 "itemOrder" => scene.item_order,
                 "dirt" => list(&scene.dirt, dirt_json),
@@ -236,13 +288,19 @@ impl Game {
                     "purchasePriceCents" => e.purchase,
                     "retailPriceCents" => e.retail,
                     "soldToday" => e.sold_today,
+                    "asked" => e.asked,
                 }
             }),
             "discounts" => obj! {
                 "active" => self.discounts_json(),
                 "cancelledToday" => list(&self.discounts.cancelled_today, |p| p.id().into()),
             },
-            "progression" => obj! { "level" => self.progression.level, "points" => self.progression.points },
+            "progression" => obj! {
+                "level" => self.progression.level,
+                "points" => self.progression.points,
+                "upgrades" => upgrades_json(&self.progression.upgrades),
+            },
+            "events" => events_json(&self.events),
             "reputation" => obj! {
                 "value" => self.rep.value,
                 "hourEvents" => self.hour_events_json(),
@@ -388,9 +446,9 @@ fn read_item(value: &J, ids: &mut UniqueIds, place: &str) -> Read<Item> {
 }
 
 fn read_slot(value: &J, equip: Equip, place: &str) -> Read<Slot> {
-    let (count, batches) = read_batches(value, SHELF_SLOT_CAPACITY, place)?;
+    let (count, batches) = read_batches(value, MAX_SLOT_CAPACITY, place)?;
     let stocked = if count > 0 { Some(product(at(value, "productId"), place)?) } else { None };
-    check(stocked.is_none() || can_sell_on(equip), &format!("{place}: товар не для этого стеллажа"))?;
+    check(stocked.is_none_or(|p| can_sell_on(p, equip)), &format!("{place}: товар не для этого стеллажа"))?;
     let assigned = Some(at(value, "assignedProductId")).filter(|v| !v.is_null() && v.str() != Some(""));
     Ok(Slot { product: stocked, assigned: assigned.map(|id| product(id, place)).transpose()?, count, batches })
 }
@@ -416,6 +474,11 @@ fn read_object(value: &J, ids: &mut UniqueIds) -> Read<Object> {
             object.cells[i] = Some(item);
         }
     }
+    let (break_at, broken) = (value.get("breakAt"), value.get("broken"));
+    object.break_at = break_at.and_then(J::int);
+    object.broken = broken.and_then(J::num).filter(|s| *s >= 0.0);
+    let is_read = break_at.is_some() == object.break_at.is_some() && broken.is_some() == object.broken.is_some();
+    check(is_read, &format!("Объект {id}: поломка"))?;
     Ok(object)
 }
 
@@ -460,9 +523,47 @@ fn read_day_stats(value: &J) -> DayStats {
     }
 }
 
+fn read_player(value: &J) -> (String, Work) {
+    let n = |key| soft_count(value, key);
+    let work = Work { served: n("served"), stocked: n("stocked"), cleaned: n("cleaned"), caught: n("caught"), repaired: n("repaired") };
+    (text(value, "nickname").to_owned(), work)
+}
+
 fn read_skin(value: &J) -> usize {
     let index = at(value, "index").int().filter(|i| (0..SKINS as i64 / 2).contains(i)).unwrap_or(0) as usize;
     index + if text(value, "sheet") == "female" { SKINS / 2 } else { 0 }
+}
+
+/// Событие и задание дня.
+pub fn read_events(value: &J) -> Read<DayEvents> {
+    let error = |what: &str| SaveError(what.to_owned());
+    let today = at(value, "today");
+    let time = |key| at(today, key).int().ok_or_else(|| error("Событие дня: время"));
+    let category = || ProductCategory::parse(text(today, "category")).ok_or_else(|| error("Событие дня: категория"));
+    let done = at(today, "done").bool().unwrap_or(false);
+    let event = match text(today, "type") {
+        _ if today.is_null() => None,
+        "rush" => Some(Event::Rush { from: time("from")? }),
+        "holiday" => Some(Event::Holiday { category: category()? }),
+        "inspection" => Some(Event::Inspection { at: time("at")?, done }),
+        "wholesale" => Some(Event::Wholesale {
+            product: product(at(today, "productId"), "Событие дня")?,
+            boxes: count(at(today, "boxes"), 100, "Событие дня: заказ")?,
+            reward: count(at(today, "rewardCents"), MAX_REWARD_CENTS, "Событие дня: заказ")?,
+            done,
+        }),
+        "sale" => Some(Event::Sale { category: category()? }),
+        "rain" => Some(Event::Rain),
+        _ => return fail("Событие дня"),
+    };
+    let goal = at(value, "goal");
+    let goal = Goal {
+        kind: GoalKind::parse(text(goal, "type")).ok_or_else(|| error("Задание дня"))?,
+        target: at(goal, "target").int().ok_or_else(|| error("Задание дня"))?,
+        reward: count(at(goal, "rewardCents"), MAX_REWARD_CENTS, "Задание дня")?,
+        done: at(goal, "done").bool().unwrap_or(false),
+    };
+    Ok(DayEvents { today: event, goal })
 }
 
 fn read_member(value: &J, ids: &mut UniqueIds) -> Read<Member> {
@@ -507,6 +608,8 @@ impl Game {
             game.scenes[scene as usize].grow(times);
         }
         check(at(data, "expansions").int() == Some(game.expansions()), "Число расширений не сходится")?;
+        // До полок: от улучшений зависит их вместимость.
+        game.read_progression(data)?;
         for scene in &mut game.scenes {
             scene.items.clear();
             read_scene(scene, at(at(data, "scenes"), scene.id.id()), ids)?;
@@ -548,6 +651,22 @@ impl Game {
         Ok(game)
     }
 
+    /// Уровень, улучшения и события дня. В старых сохранениях улучшений и событий нет.
+    fn read_progression(&mut self, data: &J) -> Read<()> {
+        let saved = at(data, "progression");
+        self.progression.level = count(at(saved, "level"), MAX_LEVEL, "Развитие")?;
+        self.progression.points = count(at(saved, "points"), MAX_LEVEL, "Развитие")?;
+        for upgrade in Upgrade::all() {
+            if let Some(step) = at(saved, "upgrades").get(upgrade.id()) {
+                self.progression.upgrades[upgrade as usize] = count(step, upgrade.max_step(), &format!("Улучшение {}", upgrade.id()))?;
+            }
+        }
+        if let Some(events) = data.get("events") {
+            self.events = read_events(events)?;
+        }
+        Ok(())
+    }
+
     fn read_economy(&mut self, data: &J) -> Read<()> {
         let saved = at(data, "ledger");
         self.ledger.balance = at(saved, "balanceCents").int().ok_or_else(|| SaveError("Баланс".into()))?;
@@ -568,6 +687,7 @@ impl Game {
             price.purchase = count(at(saved, "purchasePriceCents"), MAX_PRICE_CENTS, &bad)?;
             price.retail = count(at(saved, "retailPriceCents"), MAX_PRICE_CENTS, &bad)?;
             price.sold_today = count(at(saved, "soldToday"), MAX_SAFE, &bad)?;
+            price.asked = soft_count(saved, "asked");
             check(price.purchase > 0, &bad)?;
         }
         let saved = at(data, "discounts");
@@ -578,9 +698,6 @@ impl Game {
         }
         let cancelled = soft_array(saved, "cancelledToday").iter().filter_map(|id| Product::parse(id.str()?));
         self.discounts.cancelled_today.extend(cancelled);
-        let saved = at(data, "progression");
-        self.progression.level = count(at(saved, "level"), MAX_LEVEL, "Развитие")?;
-        self.progression.points = count(at(saved, "points"), MAX_LEVEL, "Развитие")?;
 
         let name = at(data, "shopName");
         self.shop_name = name.str().map(str::to_owned);
@@ -615,6 +732,8 @@ impl Game {
                 day: at(saved, "day").int().unwrap_or(day),
                 stats: read_day_stats(at(saved, "stats")),
                 reputation: (reputation("from"), reputation("to")),
+                goal_done: at(saved, "goalDone").bool().unwrap_or(false),
+                players: soft_array(saved, "players").iter().map(read_player).collect(),
                 remaining: remaining.min(DAY_SUMMARY_SECONDS),
             });
         }
@@ -662,21 +781,26 @@ impl Game {
         self.stats.dirt_cleaned = soft_count(saved, "dirtCleaned");
         self.stats.boxes_trashed = soft_count(saved, "boxesTrashed");
         self.stats.discounts_applied = soft_count(saved, "discountsApplied");
+        self.stats.repaired = soft_count(saved, "repaired");
+        self.stats.units_spoiled = soft_count(saved, "unitsSpoiled");
+        self.stats.goals_done = soft_count(saved, "goalsDone");
+        self.stats.coffee_sold = soft_count(saved, "coffeeSold");
         Ok(())
     }
 
     /// Неоплаченный товар — к тому же товару, на полку с этим ассортиментом, на пустую; иначе — на пол у входа.
     fn return_unpaid(&mut self, unit: Unit) {
+        let capacity = self.slot_capacity();
         let hall = &mut self.scenes[HALL];
         let own = Some(unit.product);
         // Чем меньше, тем лучше подходит полка; None — не подходит.
         let rank = |slot: &Slot| match (slot.count > 0, slot.product == own, slot.assigned) {
-            (true, true, _) if slot.has_room() => Some(0),
+            (true, true, _) if slot.has_room(capacity) => Some(0),
             (false, _, assigned) if assigned == own => Some(1),
             (false, _, None) => Some(2),
             _ => None,
         };
-        let shelves = hall.objects.iter_mut().filter(|o| can_sell_on(o.equip));
+        let shelves = hall.objects.iter_mut().filter(|o| can_sell_on(unit.product, o.equip));
         let best = shelves.flat_map(|o| &mut o.slots).filter_map(|slot| Some((rank(slot)?, slot))).min_by_key(|(rank, _)| *rank);
         if let Some((_, slot)) = best {
             slot.product = own;

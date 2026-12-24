@@ -3,7 +3,7 @@
 // Под каждым спрайтом — его номер (порядок в sprite-catalog.js).
 
 import { PRODUCTS } from '../game/data/products.js';
-import { ATLAS_SPRITES, CHARACTER_SHEETS, EXTRA_SPRITES, GOODS_SPRITES } from './sprite-catalog.js';
+import { ATLAS_SPRITES, CHARACTER_SHEETS, EXTRA_SPRITES, goodsSprite } from './sprite-catalog.js';
 import { drawCharacter } from './sprite-draw.js';
 import { drawPixelText } from './pixel-shapes.js';
 
@@ -11,7 +11,7 @@ const GROUPS = {
   // Товары мелкие: рисуем в масштабе 2, оборудование — в масштабе 1, чтобы поместилось.
   goods: {
     scale: 2,
-    items: () => PRODUCTS.map((product, i) => ({ label: String(i + 1), rect: GOODS_SPRITES[product.id] })),
+    items: () => PRODUCTS.map((product, i) => ({ label: String(i + 1), ...goodsSprite(product.id) })),
   },
   equipment: {
     scale: 1,
@@ -50,7 +50,8 @@ export function renderSpriteSheet(ctx, assets, group, width, height) {
     }
     ctx.fillStyle = '#cfd2e0';
     ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-    if (assets[asset]) ctx.drawImage(assets[asset], sx, sy, sw, sh, x, y, w, h);
+    const image = assets[item.asset ?? asset];
+    if (image) ctx.drawImage(image, sx, sy, sw, sh, x, y, w, h);
     drawPixelText(ctx, item.label, x, y + h + 2, '#222');
     x += Math.max(w, item.label.length * 8) + 6;
     rowH = Math.max(rowH, h);

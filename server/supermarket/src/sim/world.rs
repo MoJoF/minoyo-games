@@ -3,7 +3,8 @@
 
 use std::sync::Arc;
 
-use super::catalog::{Equip, Product, CASHIER_SPOT, CUSTOMER_SPOT, SHELF_SLOT_CAPACITY};
+use super::catalog::{Equip, Product, CASHIER_SPOT, CUSTOMER_SPOT};
+use super::robot::Bot;
 use super::items::{Batch, Item, RACK_CELLS};
 
 pub type Id = Arc<str>;
@@ -253,6 +254,12 @@ pub struct Object {
     pub slots: Vec<Slot>,
     /// Места складского стеллажа (пусто — это не он).
     pub cells: Vec<Option<Item>>,
+    /// Игровая минута, когда сегодня сломается (breakdowns.rs).
+    pub break_at: Option<i64>,
+    /// Сломано: сколько секунд рабочего дня стоит без ремонта.
+    pub broken: Option<f64>,
+    /// Робот-пылесос вне базы; в сохранение не входит.
+    pub bot: Option<Bot>,
 }
 
 pub fn equip_tiles(equip: Equip, col: i32, row: i32) -> impl Iterator<Item = Tile> + Clone {
@@ -269,6 +276,9 @@ impl Object {
             wall_contact: None,
             slots: vec![Slot::default(); equip.info().slot_count],
             cells: vec![None; if equip.has_cells() { RACK_CELLS } else { 0 }],
+            break_at: None,
+            broken: None,
+            bot: None,
         }
     }
 
@@ -278,11 +288,6 @@ impl Object {
 
     pub fn is_shelf(&self) -> bool {
         !self.slots.is_empty()
-    }
-
-    /// Стеллаж, с которым перекладывают товар: обычный или настенный.
-    pub fn sells_goods(&self) -> bool {
-        matches!(self.equip, Equip::ShelfSmall | Equip::WallShelf)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -435,7 +440,7 @@ impl Scene {
         if info.on_wall {
             // Нижний ряд стены «вид спереди», под ним пол.
             let on_wall = tiles.clone().all(|t| map.kind(t) == Kind::WallFace && map.kind(t.shift((0, 1))) == Kind::Floor);
-            return if on_wall { Ok(()) } else { Err("Этот стеллаж вешается только на стену") };
+            return if on_wall { Ok(()) } else { Err("Это вешается только на стену") };
         }
         let wanted = if info.on_sidewalk { Kind::Sidewalk } else { Kind::Floor };
         for t in tiles.clone() {
@@ -563,6 +568,15 @@ impl Scene {
         self.objects.iter().filter(|o| o.is_shelf())
     }
 
+    /// Сколько категорий товара лежит на полках.
+    pub fn categories_on_shelves(&self) -> i64 {
+        let mut seen = [false; 8];
+        for product in self.shelves().flat_map(|o| &o.slots).filter(|s| s.count > 0).filter_map(|s| s.product) {
+            seen[product.category() as usize] = true;
+        }
+        seen.iter().filter(|s| **s).count() as i64
+    }
+
     /// Сколько разных товаров лежит на торговых стеллажах.
     pub fn products_on_shelves(&self) -> i64 {
         let mut seen = [false; super::catalog::PRODUCTS.len()];
@@ -585,8 +599,8 @@ impl Scene {
 }
 
 impl Slot {
-    pub fn has_room(&self) -> bool {
-        self.count < SHELF_SLOT_CAPACITY
+    pub fn has_room(&self, capacity: i64) -> bool {
+        self.count < capacity
     }
 }
 
@@ -627,7 +641,7 @@ mod tests {
         assert_eq!(place(Equip::Checkout, 15, 9), Err("Нельзя загораживать выход"));
         assert_eq!(place(Equip::Checkout, 1, 9), Err("Нельзя ставить вплотную к стене"));
         assert_eq!(place(Equip::VegBasket, 15, 5), Err("Нужно место для кассира и покупателя"));
-        assert_eq!(place(Equip::WallShelf, 5, 8), Err("Этот стеллаж вешается только на стену"));
+        assert_eq!(place(Equip::WallShelf, 5, 8), Err("Это вешается только на стену"));
         assert_eq!(place(Equip::WarehouseRack, 5, 8), Err("Здесь это оборудование ставить нельзя"));
         assert_eq!(place(Equip::ShelfSmall, 40, 8), Err("За пределами помещения"));
     }

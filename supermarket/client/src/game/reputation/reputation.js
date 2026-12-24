@@ -20,9 +20,11 @@
 //   - только товары, у которых есть место на полке зала (слот с этим товаром или закреплённый за ним, S16г-4а):
 //     товар, который магазин не продаёт, в список не попадает; место убрали за день — товар уходит из списка.
 //   Список виден в компьютере, во вкладке «Заказ».
-// Кражи репутацию не снижают (docs/05 §9). Поломки оборудования — когда появится оборудование (этап 11).
+// Кражи репутацию не снижают (docs/05 §9).
+// Поломки (пользователь 2026-12-24): −3, если в момент проверки оборудование сломано дольше BROKEN_SECONDS.
 
 import { dirtOf } from '../cleaning/dirt.js';
+import { PATIENCE_MINUTES } from '../economy/upgrades.js';
 
 export const REPUTATION_MIN = 0;
 export const REPUTATION_MAX = 100;
@@ -30,10 +32,10 @@ export const REPUTATION_MAX = 100;
 export const REPUTATION_START = 100;
 
 /** Причины в порядке приоритета при равной силе (пользователь 2026-12-07). */
-export const REASONS = Object.freeze(['queue', 'dirt', 'price']);
+export const REASONS = Object.freeze(['queue', 'dirt', 'broken', 'price']);
 
 /** Штраф за час по причине (пользователь 2026-12-07; docs/15 §4: «серьёзная проблема −3…5»). */
-export const PENALTY = Object.freeze({ queue: 4, dirt: 3, price: 3 });
+export const PENALTY = Object.freeze({ queue: 4, dirt: 3, broken: 3, price: 3 });
 
 /** Штраф в конце дня за каждый отсутствующий товар (пользователь 2026-12-08). */
 export const MISSING_PENALTY = 1;
@@ -43,6 +45,7 @@ export const REASON_TEXT = Object.freeze({
   missing: 'нет товара',
   queue: 'очередь',
   dirt: 'грязь',
+  broken: 'сломано оборудование',
   price: 'высокие цены',
 });
 
@@ -50,6 +53,8 @@ export const REASON_TEXT = Object.freeze({
 export const QUEUE_WAIT_MINUTES = 60;
 /** Грязь — проблема, если в зале столько пятен и больше. */
 export const DIRT_SPOTS = 3;
+/** Поломка — проблема, если стоит без ремонта столько секунд. */
+export const BROKEN_SECONDS = 60;
 
 /** Восстановление в конце дня без штрафов: ниже порога — больше. */
 export const RECOVERY_LOW_THRESHOLD = 50;
@@ -87,9 +92,9 @@ export function hasHallSlot(hall, productId) {
 }
 
 /** Покупатели, которые ждут у кассы дольше порога. */
-export function longWaiting(customers, minutes) {
+export function longWaiting(customers, minutes, limit = QUEUE_WAIT_MINUTES) {
   return customers.filter(
-    (c) => (c.state === 'queued' || c.state === 'at-register') && c.queuedAt != null && minutes - c.queuedAt > QUEUE_WAIT_MINUTES,
+    (c) => (c.state === 'queued' || c.state === 'at-register') && c.queuedAt != null && minutes - c.queuedAt > limit,
   );
 }
 
@@ -132,8 +137,10 @@ export class Reputation {
   /** Причины, которые есть в момент проверки. */
   problems(game) {
     const reasons = new Set(this.hourEvents);
-    if (longWaiting(game.customers.customers, game.day.minutes).length > 0) reasons.add('queue');
+    const limit = QUEUE_WAIT_MINUTES + PATIENCE_MINUTES * game.progression.step('patience');
+    if (longWaiting(game.customers.customers, game.day.minutes, limit).length > 0) reasons.add('queue');
     if (dirtOf(game.hall).length >= DIRT_SPOTS) reasons.add('dirt');
+    if (game.hall.objects.some((o) => o.broken >= BROKEN_SECONDS)) reasons.add('broken');
     return reasons;
   }
 
@@ -163,10 +170,11 @@ export class Reputation {
 
   /**
    * Конец дня: −1 за каждый отсутствующий товар; без штрафов за день — восстановление (и от 0).
+   * @param {number} [recoveryBonus]  прибавка от улучшения «Вежливый персонал»
    * @returns {{ missing: number, missingAmount: number, recovery: number }}  missing — товаров в списке,
    *   missingAmount и recovery — фактические изменения
    */
-  endDay() {
+  endDay(recoveryBonus = 0) {
     this.checkedHour = null;
     this.hourEvents.clear();
     const missing = this.missing.size;
@@ -176,7 +184,7 @@ export class Reputation {
       this.penalizedToday = true;
       missingAmount = this.change(-MISSING_PENALTY * missing);
     }
-    const recovery = this.penalizedToday ? 0 : this.change(recoveryFor(this.value));
+    const recovery = this.penalizedToday ? 0 : this.change(recoveryFor(this.value) + recoveryBonus);
     return { missing, missingAmount, recovery };
   }
 

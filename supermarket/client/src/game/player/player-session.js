@@ -12,6 +12,9 @@ export const PLAYER_SKIN_COUNT = 5;
 /** Внешность игрока по номеру входа: 0 — Host (прежний персонаж), дальше по кругу из 5. */
 export const playerSkin = (order) => ({ sheet: 'male', index: order % PLAYER_SKIN_COUNT });
 
+/** Дела игрока за день: обслужил, выложил, убрал, поймал воров, починил. */
+export const newWork = () => ({ served: 0, stocked: 0, cleaned: 0, caught: 0, repaired: 0 });
+
 export class PlayerSession {
   /**
    * @param {{ id: string, nickname?: string, order?: number }} options
@@ -44,6 +47,8 @@ export class PlayerSession {
     this.menuOpen = false;
     /** Последнее событие взаимодействия (для отладки). */
     this.lastInteractionEvent = null;
+    /** Что игрок сделал за рабочий день (итоги дня в совместной игре). */
+    this.work = newWork();
     /** Связь потеряна, сервер ждёт возвращения (этап 14б). */
     this.offline = false;
   }

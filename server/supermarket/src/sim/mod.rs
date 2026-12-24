@@ -2,34 +2,41 @@
 //! Сеть её не касается: комната (room.rs) передаёт намерения и команды и рассылает состояние.
 //! Правишь правила — правь обе стороны; расхождение ловит сверка (tests/parity.rs).
 
+pub mod breakdowns;
 pub mod build;
 pub mod catalog;
 pub mod commands;
 pub mod customers;
 pub mod economy;
+pub mod events;
 pub mod interaction;
 pub mod items;
 pub mod math;
 pub mod net_state;
 pub mod progress;
+pub mod robot;
 pub mod save;
 pub mod staff;
+pub mod upgrades;
 pub mod walk;
 pub mod world;
 
 use std::borrow::Cow;
 
+use breakdowns::REPAIR_SECONDS;
 use build::Build;
-use catalog::Equip;
+use catalog::{Equip, SLOT_CAPACITY_STEPS};
 use commands::History;
 use customers::Customers;
 use economy::{Category, Day, DayStats, Discounts, Ledger, Market, Phase, Progression, Stats, DAY_SUMMARY_SECONDS};
+use events::DayEvents;
 use interaction::{About, Grid, Interaction, Press, Rect, Target, INTERACT_RADIUS};
 use items::{can_stock, can_take, stock_to_slot, take_from_slot, Item, ItemKind, TransferTimer, BOX_CAPACITY, EMPTY_BOX_REWARD_CENTS, RACK_COLUMNS};
-use math::Rng;
+use math::{hypot, round, Rng};
 use progress::{Card, NoticeKind, Notifications, Reputation};
 use staff::Staff;
-use walk::{Dir, Player};
+use upgrades::{Upgrade, RENT_PERCENT, SHOES_SPEED};
+use walk::{Dir, Player, PLAYER_SPEED};
 use world::{floor_point, tile, Id, Object, ObjectIds, Scene, SceneId, Tile, FOOT, SCENES, TILE};
 
 const HALL: usize = SceneId::Hall as usize;
@@ -78,6 +85,16 @@ pub struct Transfer {
     timer: TransferTimer,
 }
 
+/// Что игрок сделал за день — для итогов совместной игры.
+#[derive(Clone, Default)]
+pub struct Work {
+    pub served: i64,
+    pub stocked: i64,
+    pub cleaned: i64,
+    pub caught: i64,
+    pub repaired: i64,
+}
+
 /// Игрок в общей симуляции.
 pub struct Session {
     pub id: Id,
@@ -94,6 +111,7 @@ pub struct Session {
     pub computer_open: bool,
     pub build: Option<Build>,
     pub menu_open: bool,
+    pub work: Work,
     /// Связь потеряна: персонаж стоит, пока сервер ждёт возвращения.
     pub offline: bool,
     // Для клиента этого игрока: последний обработанный ввод, шаги без ввода и ping, мс.
@@ -116,6 +134,7 @@ impl Session {
             computer_open: false,
             build: None,
             menu_open: false,
+            work: Work::default(),
             offline: false,
             input_seq: 0,
             input_owed: 0,
@@ -139,6 +158,9 @@ pub struct DaySummary {
     pub day: i64,
     pub stats: DayStats,
     pub reputation: (f64, f64),
+    pub goal_done: bool,
+    /// Кто что сделал: только в совместной игре.
+    pub players: Vec<(String, Work)>,
     pub remaining: f64,
 }
 
@@ -158,6 +180,13 @@ pub struct Popup {
     pub remaining: f64,
 }
 
+/// Попытка задержать вора за текущий шаг: кого, какой игрок и с какого расстояния.
+struct Catch {
+    thief: Id,
+    session: usize,
+    distance: f64,
+}
+
 pub struct Game {
     pub rng: Rng,
     pub ids: ObjectIds,
@@ -168,6 +197,7 @@ pub struct Game {
     pub market: Market,
     pub discounts: Discounts,
     pub progression: Progression,
+    pub events: DayEvents,
     pub stats: Stats,
     pub achievements: Vec<Card>,
     achievement_timer: f64,
@@ -205,6 +235,7 @@ impl Game {
             market: Market::new(),
             discounts: Discounts::default(),
             progression: Progression::default(),
+            events: DayEvents::new(),
             stats: Stats::default(),
             achievements: Vec::new(),
             achievement_timer: 0.0,
@@ -300,8 +331,25 @@ impl Game {
         }
     }
 
+    /// Аренда за день; улучшение «Договор аренды» делает её дешевле.
+    fn rent(&self) -> i64 {
+        let full = BASE_RENT_CENTS + RENT_PER_EXPANSION_CENTS * self.expansions();
+        round((full * (100 - RENT_PERCENT * self.progression.step(Upgrade::Rent))) as f64 / 100.0) as i64
+    }
+
+    /// Сколько товара помещается в один слот полки.
+    pub fn slot_capacity(&self) -> i64 {
+        SLOT_CAPACITY_STEPS[self.progression.step(Upgrade::ShelfCapacity) as usize]
+    }
+
+    fn player_speed(&self) -> f64 {
+        PLAYER_SPEED * (1.0 + SHOES_SPEED * self.progression.step(Upgrade::Shoes) as f64)
+    }
+
     fn start_work_day(&mut self) -> Outcome {
         self.day.start()?;
+        self.market.start_day();
+        self.plan_breakdowns();
         self.plan_customers();
         self.rep.start_day(self.day.minutes);
         Ok(())
@@ -313,7 +361,7 @@ impl Game {
         for session in &mut self.sessions {
             session.close_computer();
         }
-        let rent = BASE_RENT_CENTS + RENT_PER_EXPANSION_CENTS * self.expansions();
+        let rent = self.rent();
         if !self.ledger.can_afford(rent) {
             self.day.phase = Phase::Defeat;
             self.defeat = Some(Defeat { day: self.day.day, reason: "Не хватило денег на аренду".into(), stats: self.ledger.day_stats() });
@@ -331,7 +379,8 @@ impl Game {
                 self.drop_carried(index);
             }
         }
-        let rep = self.rep.end_day();
+        let rep = self.rep.end_day(self.progression.step(Upgrade::Courtesy) as f64);
+        self.end_day_events();
         if rep.missing_amount != 0.0 {
             let text = format!("Репутация {}: нет товара ({})", rep.missing_amount, rep.missing);
             self.notifications.push(text, NoticeKind::Warning);
@@ -353,6 +402,8 @@ impl Game {
             day: self.day.day,
             stats,
             reputation: (self.rep.day_start_value, self.rep.value),
+            goal_done: self.events.goal.done,
+            players: self.sessions.iter().filter(|_| self.sessions.len() > 1).map(|s| (s.nickname.clone(), s.work.clone())).collect(),
             remaining: DAY_SUMMARY_SECONDS,
         });
         Ok(false)
@@ -371,7 +422,9 @@ impl Game {
             let dollars = (deficit as f64 / 100.0).ceil();
             self.notifications.push(format!("Не хватило ${dollars} на зарплаты. Уволено: {fired}"), NoticeKind::Error);
         }
+        self.new_day_events();
         for session in &mut self.sessions {
+            session.work = Work::default();
             session.transfer = None;
             session.cashier = None;
             session.player.place(SceneId::Hall, DAY_START_TILE);
@@ -406,9 +459,19 @@ impl Game {
             let intent = if self.sessions[index].offline { &idle } else { intents.get(index).unwrap_or(&idle) };
             self.update_session(dt, index, intent, &mut caught);
         }
-        // Одного вора могут задержать сразу несколько игроков — после шагов всех.
-        for thief in caught {
-            self.detain(&thief);
+        // Одного вора могут задержать сразу несколько игроков — после шагов всех: засчитывается ближайшему.
+        let mut winners: Vec<Catch> = Vec::new();
+        for attempt in caught {
+            match winners.iter_mut().find(|w| w.thief == attempt.thief) {
+                Some(best) if attempt.distance < best.distance => *best = attempt,
+                Some(_) => {}
+                None => winners.push(attempt),
+            }
+        }
+        for Catch { thief, session, .. } in winners {
+            if self.detain(&thief) {
+                self.sessions[session].work.caught += 1;
+            }
         }
     }
 
@@ -437,17 +500,21 @@ impl Game {
         self.update_reputation(dt);
         self.update_customers(dt);
         self.update_staff(dt);
+        self.update_robots(dt);
+        self.update_breakdowns(dt);
+        self.update_events();
         self.notifications.update(dt, self.sessions[0].computer_open);
     }
 
-    fn update_session(&mut self, dt: f64, index: usize, intent: &Intent, caught: &mut Vec<Id>) {
+    fn update_session(&mut self, dt: f64, index: usize, intent: &Intent, caught: &mut Vec<Catch>) {
         const STAND: (f64, f64) = (0.0, 0.0);
+        let speed = self.player_speed();
         let session = &mut self.sessions[index];
         if session.computer_open || session.menu_open {
-            return session.player.update(dt, STAND, &self.scenes);
+            return session.player.update(dt, STAND, speed, &self.scenes);
         }
         if let Some(mut build) = session.build.take() {
-            session.player.update(dt, STAND, &self.scenes);
+            session.player.update(dt, STAND, speed, &self.scenes);
             self.update_build(dt, index, &mut build, intent);
             let session = &mut self.sessions[index];
             session.build = (!session.computer_open).then_some(build);
@@ -458,7 +525,7 @@ impl Game {
         }
         // Во время действия и перекладывания игрок неподвижен.
         let busy = session.interaction.is_holding() || session.transfer.is_some();
-        session.player.update(dt, if busy { STAND } else { intent.direction }, &self.scenes);
+        session.player.update(dt, if busy { STAND } else { intent.direction }, speed, &self.scenes);
 
         let targets = self.targets(index);
         let session = &mut self.sessions[index];
@@ -483,7 +550,7 @@ impl Game {
     /// За кассой: E сканирует товар покупателя, после последнего он платит; Q — выйти.
     fn update_cashier(&mut self, dt: f64, index: usize, intent: &Intent) {
         let session = &mut self.sessions[index];
-        session.player.update(dt, (0.0, 0.0), &self.scenes);
+        session.player.update(dt, (0.0, 0.0), PLAYER_SPEED, &self.scenes);
         // Целей нет: выбор сбрасывается, сообщения продолжают гаснуть.
         let player = &session.player;
         let scene = &self.scenes[player.scene as usize];
@@ -492,8 +559,10 @@ impl Game {
             session.cashier = None;
         } else if intent.press.pressed || intent.press.point_click {
             let Some(checkout) = session.cashier.clone() else { return };
-            if self.scan(&checkout).is_none() {
-                self.sessions[index].interaction.show_message("Нет покупателя");
+            match self.scan(&checkout) {
+                None => self.sessions[index].interaction.show_message("Нет покупателя"),
+                Some(customers::Scan::Paid) => self.sessions[index].work.served += 1,
+                Some(customers::Scan::Item) => {}
             }
         }
     }
@@ -579,6 +648,11 @@ impl Game {
             let reason = if object.equip == Equip::Checkout { "Касса занята" } else { "Занято сотрудником" };
             return whole(Some(reason), About::Object(id.clone()));
         }
+        if object.broken.is_some() && carrying.is_none() {
+            // Чинят с пустыми руками; с коробкой товар можно забрать и из сломанного.
+            let repair = target(format!("repair:{id}"), rect, None, About::Repair(id.clone()));
+            return targets.push(Target { hold_seconds: REPAIR_SECONDS, ..repair });
+        }
         // Часть стеллажа шириной rect.w / columns: ближайшая к игроку выбирается первой.
         let part = |i: usize, columns: usize| {
             let w = rect.w / columns as f64;
@@ -613,18 +687,20 @@ impl Game {
                     whole((count > 0).then_some("Выбросить можно только пустую коробку"), About::Object(id.clone()));
                 }
             }
-            _ if object.sells_goods() => {
+            _ if object.is_shelf() => {
                 let Some((item, count)) = carrying.and_then(|it| Some((it, it.box_count()?))) else { return };
                 let before = targets.len();
+                let columns = object.equip.info().slot_columns;
+                let capacity = self.slot_capacity();
                 for (i, slot) in object.slots.iter().enumerate() {
-                    let (put, take) = (can_stock(object, i, item), can_take(object, i, item));
+                    let (put, take) = (can_stock(object, i, item, capacity), can_take(object, i, item));
                     if !put && !take {
                         continue;
                     }
                     // Сначала — полка с тем же товаром или та, где он стоял, потом свободная.
                     let other = count > 0 && slot.count == 0 && slot.assigned != item.box_product();
-                    let about = About::Slot { object: id.clone(), index: i, grid: grid(i, 2, i32::from(other)), put, take };
-                    targets.push(target(format!("{id}#{i}"), part(i, 2), None, about));
+                    let about = About::Slot { object: id.clone(), index: i, grid: grid(i, columns, i32::from(other)), put, take };
+                    targets.push(target(format!("{id}#{i}"), part(i, columns), None, about));
                 }
                 if targets.len() == before {
                     let reason = if count > 0 { "Нет места для этого товара" } else { "Стеллаж пуст" };
@@ -637,16 +713,26 @@ impl Game {
 
     // ---------- действия ----------
 
-    fn interact(&mut self, index: usize, target: Target, caught: &mut Vec<Id>) {
+    fn interact(&mut self, index: usize, target: Target, caught: &mut Vec<Catch>) {
+        let capacity = self.slot_capacity();
         let session = &mut self.sessions[index];
         let scene = &mut self.scenes[session.player.scene as usize];
         match target.about {
             About::Dirt(id) => {
                 if session.carrying.as_ref().is_some_and(Item::is_mop) && scene.remove_dirt(&id) {
                     self.stats.dirt_cleaned += 1;
+                    session.work.cleaned += 1;
                 }
             }
-            About::Thief(id) => caught.push(id),
+            About::Repair(id) => {
+                if self.repair(&id) {
+                    self.sessions[index].work.repaired += 1;
+                }
+            }
+            About::Thief(thief) => {
+                let distance = self.customers.get(&thief).map_or(0.0, |c| hypot(session.player.x - c.body.x, session.player.y - c.body.y));
+                caught.push(Catch { thief, session: index, distance });
+            }
             About::Item(id) => {
                 if scene.items.iter().any(|it| it.id == id && it.is_goods()) {
                     // Брошенный вором товар: сразу закупочная цена на баланс.
@@ -685,8 +771,9 @@ impl Game {
             }
             About::Slot { object, index: slot, .. } => {
                 let (Some(shelf), Some(item)) = (scene.object_mut(&object), &mut session.carrying) else { return };
-                let moved = stock_to_slot(shelf, slot, item);
+                let moved = stock_to_slot(shelf, slot, item, capacity);
                 if moved > 0 {
+                    session.work.stocked += moved;
                     let scene = scene.id;
                     self.popup(scene, &object, slot, format!("+{moved}"));
                 }
