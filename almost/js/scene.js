@@ -1,4 +1,4 @@
-// Что показать: собирает из мира всё, что рисует gl.js, — двери, щиток, выход, вещи, друзей и существ.
+// Что показать: собирает из мира всё, что рисует gl.js, — двери, щиток, выход, вещи и друзей.
 import { LAYER } from './textures.js';
 import { figure, MEN, SIZES, STILL } from './sprites.js';
 import { heading, smooth, turn } from './math.js';
@@ -28,20 +28,19 @@ export function boxes(w, m, t, cam = null, far = 90) {
   }
   return B;
 }
-/** cam — откуда смотрим; at(id, o) — сглаженное место игрока или существа и его кукла: { x, z, a, rig }; me — себя не рисуем. */
+/** cam — откуда смотрим; at(id, o) — сглаженное место игрока и его кукла: { x, z, a, rig }; me — себя не рисуем. */
 export function sprites(w, m, cam, at, me, t, far) {
   const L = [], put = (x, z, y, shadow, more = {}) => { if (Math.hypot(x - cam.x, z - cam.z) < far * 1.25) L.push({ x, y: y + (more.fl ?? floorAt(m, x, z)), z, shadow, fl: floorAt(m, x, z), tilt: slope(x, z), ...more }); }, slope = (x, z) => { const c = cellOf(m, x, z), r = c < 0 ? 0 : m.rise[c] / CELL; return r ? (m.dir[c] ? [0, r] : [r, 0]) : null; };
   const body = (q, shadow) => { if (q.rig) put(q.x, q.z, 0, shadow, { ...figure(q.rig, turn(q.a, heading(cam.x - q.x, cam.z - q.z))), kind: q.rig.kind, unit: MEN[q.rig.kind].unit, rig: q.rig, ...(q.y === undefined ? {} : { fl: q.y }) }); };
   for (const p of m.props) if (SIZES[p.kind]) put(p.x, p.z, 0, p.kind === 'chair' ? 0.95 : p.kind.startsWith('odd') ? 1.15 : 0.7, STILL[p.kind]); else if (p.kind === 'box') put(p.x, p.z, 0, 1.05);
   for (const i of w.it) if (!i.by && !i.on) { const d = Math.hypot(cam.x - i.x, cam.z - i.z) || 1; put(i.x + (cam.x - i.x) / d * 0.06, i.z + (cam.z - i.z) / d * 0.06, i.up ? i.up - 0.07 : -0.04, i.up ? 0 : 0.4, { ...STILL[i.kind], self: 0.22 + 0.12 * Math.sin(t * 3 + i.id) }); }
-  for (const p of w.pl) if (p.id !== me && !p.away && !p.out) body(at('p' + p.id, p), 0.9 + p.low * 0.25);
-  for (const e of w.en) body(at('e' + e.id, e), 1.1);
+  for (const p of w.pl) if (p.id !== me && !p.away) body(at('p' + p.id, p), 0.9 + p.low * 0.25);
   return L;
 }
 /** Фонарики: свой светит из-под руки, у друзей луч гаснет на первой стене. */
 export function torches(w, m, cam, at, me, on) {
   const T = [], ray3 = (a, pi) => [Math.sin(a) * Math.cos(pi), Math.sin(pi), -Math.cos(a) * Math.cos(pi)]; if (on) T.push({ at: [cam.x + Math.cos(cam.a) * 0.18, cam.y - 0.16, cam.z + Math.sin(cam.a) * 0.18], dir: ray3(cam.a, cam.pi), k: cam.torch || 1.5, far: 60 });
-  for (const p of w.pl) if (p.id !== me && p.li && !p.away && !p.out) { const q = at('p' + p.id, p), pi = p.pi || 0; T.push({ at: [q.x, (q.y ?? floorAt(m, q.x, q.z)) + (p.low ? 0.8 : 1.3), q.z], dir: ray3(q.a, pi), k: 1.2, far: ray(m, w.dr, q.x, q.z, Math.sin(q.a), -Math.cos(q.a), 40) / Math.max(0.2, Math.cos(pi)) }); } return T;
+  for (const p of w.pl) if (p.id !== me && p.li && !p.away) { const q = at('p' + p.id, p), pi = p.pi || 0; T.push({ at: [q.x, (q.y ?? floorAt(m, q.x, q.z)) + (p.low ? 0.8 : 1.3), q.z], dir: ray3(q.a, pi), k: 1.2, far: ray(m, w.dr, q.x, q.z, Math.sin(q.a), -Math.cos(q.a), 40) / Math.max(0.2, Math.cos(pi)) }); } return T;
 }
 /** Мигание ламп: спокойное, не чаще двух раз в секунду — от частых вспышек людям бывает плохо. */
 export function flicker(t) { const n = Math.floor(t / 0.55), h = (k) => { const s = Math.sin(k * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }, u = (t / 0.55 - n) * 0.55, calm = h(Math.floor(t / 6) + 900) < 0.35; if (calm || h(n) > 0.5) return 0.94; return 0.94 - 0.72 * smooth(0, 0.05, u) * (1 - smooth(0.14 + h(n + 50) * 0.12, 0.34, u)); }

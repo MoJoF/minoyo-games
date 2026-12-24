@@ -67,9 +67,7 @@ export function build(seed) {
   const hang = (p, wide) => { const w = wallNear(m, ...p, wide); return w && { ...w, out: [w.x + Math.sin(w.a) * 0.5, w.z - Math.cos(w.a) * 0.5] }; };
   const exit = hang(some(0.85, 0.99), 1.5); let panel = null; for (let t = 0; t < 30 && !panel; t++) { const p = hang(some(0.3, 0.65), 1); if (p && Math.hypot(p.x - exit.x, p.z - exit.z) > 8) panel = p; } panel ||= hang(some(0.2, 0.5), 1);
   const items = spread(m, mids, [start, panel.out, exit.out], FUSES, rng);
-  // четыре места, куда утаскивает: далеко друг от друга
-  const deep = spread(m, mids, [start, ...items], 5, rng);
-  m.spots = { start, panel, exit, items, deep, mids };
+  m.spots = { start, panel, exit, items, mids };
   m.props.push({ kind: 'panel', ...panel }, { kind: 'exit', ...exit });
   for (const [x, z] of items) m.props.push({ kind: 'chair', x, z });
   // немного чужих вещей: стулья и коробки у стен
@@ -85,8 +83,6 @@ export const yellow = {
   begin(w, m) {
     w.it = m.spots.items.map(([x, z], i) => ({ id: i, kind: 'fuse', x, z, up: 0.5, by: 0, on: 0 }));   // by — у кого в руках, on — вставлен
     w.task = { in: 0, power: 0 }; w.open = 0;
-    const F = field(m, null, ...m.spots.start), far = m.spots.mids.slice().sort((a, b) => F[cellOf(m, ...b)] - F[cellOf(m, ...a)]);
-    w.en = Array.from({ length: w.pl.length > 1 ? 2 : 1 }, (_, i) => ({ id: i + 1, kind: 'tenant', x: far[i * 4][0], z: far[i * 4][1], a: 0, st: 'roam', t: 0 }));
   },
   /** Что ещё здесь можно тронуть, кроме вещей и дверей. */
   usable: (w, m) => [{ kind: 'panel', id: 0, x: m.spots.panel.x, z: m.spots.panel.z }, { kind: 'exit', id: 0, x: m.spots.exit.x, z: m.spots.exit.z }],
@@ -98,8 +94,8 @@ export const yellow = {
   use(w, m, p, t, api) {
     if (t.kind !== 'panel' || w.task.power) return;
     const mine = w.it.filter((i) => i.by === p.id);
-    if (mine.length) { for (const i of mine) { i.by = 0; i.on = 1; } w.task.in = w.it.filter((i) => i.on).length; api.event('insert', p, { x: t.x, z: t.z }); api.noise(p.x, p.z, 5, p); }
-    else if (w.task.in >= FUSES) { w.task.power = 1; w.open = 1; api.event('power', p, { x: t.x, z: t.z }); api.say(p, 'power'); api.noise(p.x, p.z, 26, null); }
+    if (mine.length) { for (const i of mine) { i.by = 0; i.on = 1; } w.task.in = w.it.filter((i) => i.on).length; api.event('insert', p, { x: t.x, z: t.z }); }
+    else if (w.task.in >= FUSES) { w.task.power = 1; w.open = 1; api.event('power', p, { x: t.x, z: t.z }); api.say(p, 'power'); }
     else { api.event('nope', p, { x: t.x, z: t.z }); api.say(p, 'empty'); }
   },
   /** Задание для подсказки сверху: имя строки из TEXT.levels.yellow.goal и числа. */

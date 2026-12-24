@@ -1,10 +1,10 @@
-// Листы с частями фигур: герои, жилец и вещи. Рисунки — в папке art, здесь раскладка по листам и портреты.
+// Листы с частями фигур: герои, стоящие люди и вещи. Рисунки — в папке art, здесь раскладка по листам и портреты.
 // На каждую фигуру три листа: спереди, сзади, сбоку. Фигура в игре — плоская картинка, собранная из частей листа.
 import { PARTS } from './art/index.js';
 import { sheet } from './art/sheet.js';
 import { calm, figure, GROUND, MEN, POINT, skin } from './rig.js';
 
-export const BODIES = ['tenant', 'aurora', 'richard', 'rachel'], THINGS = ['fuse', 'chair', 'sign'], ODD = ['odd0', 'odd1', 'odd2', 'odd3'];
+export const BODIES = ['aurora', 'richard', 'rachel'], THINGS = ['fuse', 'chair', 'sign'], ODD = ['odd0', 'odd1', 'odd2', 'odd3'];
 /** Все листы: [кто, сторона]. У вещей лист один, у стоящих людей — два. */
 export const PAGES = [...BODIES.flatMap((b) => [0, 1, 2].map((v) => [b, v])), ['odd', 0], ['odd', 1], ['things', 0]];
 export const pageOf = (kind, view) => (kind === 'things' ? PAGES.length - 1 : kind === 'odd' ? PAGES.length - 3 + view : BODIES.indexOf(kind) * 3 + view);

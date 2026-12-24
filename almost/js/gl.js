@@ -12,9 +12,9 @@ const HEAD = `#version 300 es
 precision highp float; precision highp sampler2DArray;`;
 /** Общий свет: лампы из карты света, фонарики игроков, дымка. */
 const LIGHT = `
-uniform sampler2D uLight; uniform vec2 uSize; uniform vec3 uLamp, uAmb, uFog; uniform float uFar, uFlick, uPower; uniform vec3 uCam; uniform vec3 uEnt[2];
+uniform sampler2D uLight; uniform vec2 uSize; uniform vec3 uLamp, uAmb, uFog; uniform float uFar, uFlick, uPower; uniform vec3 uCam;
 uniform vec3 uTp[3], uTd[3]; uniform vec2 uTk[3];
-float lampAt(vec2 p) { vec4 l = texture(uLight, p / uSize); float v = (l.r + l.g * uFlick) * ${FULL.toFixed(2)} * uPower; for (int i = 0; i < 2; i++) if (uEnt[i].z > 0.) v *= mix(1., .42 + .58 * smoothstep(1.5, 7., distance(p, uEnt[i].xy)), uEnt[i].z); return v; }
+float lampAt(vec2 p) { vec4 l = texture(uLight, p / uSize); float v = (l.r + l.g * uFlick) * ${FULL.toFixed(2)} * uPower; return v; }
 vec3 torches(vec3 p, vec3 n, float soft) { vec3 s = vec3(0.); for (int i = 0; i < 3; i++) { if (uTk[i].x <= 0.) continue; vec3 d = p - uTp[i]; float l = length(d); d /= max(l, .01); float c = dot(d, uTd[i]); float k = smoothstep(.80, .96, c) * .75 + smoothstep(.955, .985, c) * .45; k *= uTk[i].x / (1. + l * l * .045) * smoothstep(uTk[i].y + .6, uTk[i].y, l) * mix(max(.12, dot(-d, n)), 1., soft); s += vec3(1., .96, .86) * k; } return s; }
 vec3 mist(vec3 c, vec3 p) { float d = distance(p, uCam) / uFar; return mix(c, uFog * (.25 + .75 * uPower), 1. - exp(-d * d * 2.4)); }`;
 const WORLD_VS = `${HEAD}
@@ -45,7 +45,7 @@ void main() {
   float corner = mix(.55, 1., smoothstep(0., .5, up)) * mix(.74, 1., smoothstep(0., .5, uHigh - vPos.y)); if (abs(vN.y) > .5 && (own || uLayers.x >= 0.)) corner = mix(.48, 1., open); if (wall && up > .1) corner *= mix(.7, 1., smoothstep(.1, .13, up));
   float side = vN.y > .5 ? 1. : vN.y < -.5 ? .62 : .86 + vN.x * .05 + vN.z * .03; vec3 L = normalize(vN + (abs(vN.y) > .5 ? vec3(.55, 0., .4) : vec3(0., .9, 0.))); side *= clamp(dot(n, L) / dot(vN, L), .35, 1.5);
   vec3 c = t * ((uAmb + uLamp * lamp) * corner * side + torches(vPos, n, 0.) * mix(.8, 1., corner));
-  if (vGlow > .5) { float on = vGlow < 1.5 ? 1. : vGlow < 2.5 ? uFlick : 0.; for (int i = 0; i < 2; i++) if (uEnt[i].z > 0.) on *= mix(1., .35 + .65 * smoothstep(1.5, 7., distance(vPos.xz, uEnt[i].xy)), uEnt[i].z); c = mix(c * .55 + t * .03, t * uLamp * 2.5, on * uPower); }
+  if (vGlow > .5) { float on = vGlow < 1.5 ? 1. : vGlow < 2.5 ? uFlick : 0.; c = mix(c * .55 + t * .03, t * uLamp * 2.5, on * uPower); }
   c += t * uSelf; o = vec4(mist(c, vPos), 1.);
 }`;
 /** Фигуры: плоские, всегда повёрнуты к камере. aQ — место на рисунке в метрах, aUV — на листе, aDim — затемнение; больше единицы — светится само. */
@@ -65,10 +65,10 @@ in vec2 vQ; uniform sampler2D uFrame; uniform vec2 uStep; uniform float uPick; o
 void main() { if (uPick > .5) { vec3 c = vec3(0.); for (int i = 0; i < 4; i++) c += min(texture(uFrame, vQ + uStep * (vec2(float(i & 1), float(i >> 1)) * 2. - 1.)).rgb, vec3(4.)); c *= .25; float m = max(c.r, max(c.g, c.b)); o = vec4(c * smoothstep(.55, 1.5, m), 1.); return; }
   vec3 c = texture(uFrame, vQ).rgb * .196; c += (texture(uFrame, vQ + uStep * 1.41).rgb + texture(uFrame, vQ - uStep * 1.41).rgb) * .297; c += (texture(uFrame, vQ + uStep * 3.29).rgb + texture(uFrame, vQ - uStep * 3.29).rgb) * .095; c += (texture(uFrame, vQ + uStep * 5.2).rgb + texture(uFrame, vQ - uStep * 5.2).rgb) * .012; o = vec4(c, 1.); }`;
 const FULL_FS = `${HEAD}
-in vec2 vQ; uniform sampler2D uFrame, uHalo; uniform vec2 uGrid; uniform float uTime, uFade, uBright, uFear, uWave; out vec4 o;
+in vec2 vQ; uniform sampler2D uFrame, uHalo; uniform vec2 uGrid; uniform float uTime, uFade, uBright, uFear; out vec4 o;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main() {
-  vec2 q = vQ; q.x += sin(q.y * 9. + uTime * 1.7) * .006 * uWave; vec3 c = texture(uFrame, q).rgb + texture(uHalo, q).rgb * .55;
+  vec3 c = texture(uFrame, vQ).rgb + texture(uHalo, vQ).rgb * .55;
   vec2 v = vQ - .5; float edge = dot(v, v); c *= 1. - edge * (.75 + uFear * 1.1); c *= uBright; c = mix(c, .72 + .28 * (1. - exp(-(c - .72) / .28)), step(.72, c));
   c = pow(max(c, 0.), vec3(1. / 2.2)); c += (hash(floor(vQ * uGrid) + floor(uTime * 24.) * 17.) - .5) * .022 * (1. - uFade); c = mix(c, vec3(dot(c, vec3(.3, .59, .11))), uFear * .35); o = vec4(c * (1. - uFade), 1.);
 }`;
@@ -127,14 +127,14 @@ export function createRenderer(canvas) {
   const api = {
     gl, lost: false, ready: false, get full() { return left === 0; },
     setLevel(m, look) { level = { m, look }; const M = buildMesh(m); world = mesh(M, world); world.chunks = M.chunks; gl.bindTexture(gl.TEXTURE_2D, light); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bake(m)); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); },
-    /** v: cam, fov (по вертикали), lines — строк по короткой стороне, boxes, sprites, torches, ents, flick, power, fade, fear, wave, bright, t */
+    /** v: cam, fov (по вертикали), lines — строк по короткой стороне, boxes, sprites, torches, flick, power, fade, fear, bright, t */
     draw(v) {
       if (api.lost || !level) return; const W = canvas.width, H = canvas.height; if (!api.ready) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; } const k = Math.max(1, Math.min(W, H) / v.lines); size(Math.max(2, Math.round(W / k)), Math.max(2, Math.round(H / k)));
       const { m, look } = level, vp = matrix(v.cam, v.fov, W / H); gl.bindFramebuffer(gl.FRAMEBUFFER, frame.main); gl.viewport(0, 0, cols, rows); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(...look.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, light); gl.activeTexture(gl.TEXTURE0);
       const common = ({ p, u }) => {
         gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform1i(u.uLight, 1); gl.uniform2f(u.uSize, m.w * CELL, m.h * CELL); gl.uniform3fv(u.uLamp, look.lamp); gl.uniform3fv(u.uAmb, look.ambient); gl.uniform3fv(u.uFog, look.fog); gl.uniform1f(u.uFar, v.far || look.far); gl.uniform1f(u.uFlick, v.flick); gl.uniform1f(u.uPower, v.power); gl.uniform3f(u.uCam, v.cam.x, v.cam.y, v.cam.z);
-        const E = new Float32Array(6); v.ents.slice(0, 2).forEach((e, i) => E.set([e.x, e.z, e.k], i * 3)); gl.uniform3fv(u.uEnt, E); const A = new Float32Array(9), B = new Float32Array(9), C = new Float32Array(6); v.torches.slice(0, 3).forEach((q, i) => { A.set(q.at, i * 3); B.set(q.dir, i * 3); C.set([q.k, q.far], i * 2); }); gl.uniform3fv(u.uTp, A); gl.uniform3fv(u.uTd, B); gl.uniform2fv(u.uTk, C);
+        const A = new Float32Array(9), B = new Float32Array(9), C = new Float32Array(6); v.torches.slice(0, 3).forEach((q, i) => { A.set(q.at, i * 3); B.set(q.dir, i * 3); C.set([q.k, q.far], i * 2); }); gl.uniform3fv(u.uTp, A); gl.uniform3fv(u.uTd, B); gl.uniform2fv(u.uTk, C);
       };
       common(P.world); const u = P.world.u; gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.uniform1i(u.uTex, 0); gl.uniform3f(u.uOff, 0, 0, 0); gl.uniform3f(u.uScale, 1, 1, 1); gl.uniform4f(u.uTurn, 0, 1, 0, 1); gl.uniform3f(u.uLayers, -1, -1, -1); gl.uniform1f(u.uSelf, 0); gl.bindVertexArray(world.vao); for (const c of around(v.cam, (v.far || look.far) * 1.45)) gl.drawElements(gl.TRIANGLES, c.n, gl.UNSIGNED_INT, c.from * 4);
       gl.bindVertexArray(cube.vao); for (const b of v.boxes) { gl.uniform3f(u.uOff, b.x, b.y, b.z); gl.uniform2f(u.uBase, b.fl || 0, b.ce || m.H); gl.uniform3f(u.uScale, b.w, b.h, b.d); const t = b.tip || 0; gl.uniform4f(u.uTurn, Math.sin(b.a), Math.cos(b.a), Math.sin(t), Math.cos(t)); gl.uniform3f(u.uLayers, b.layer, b.edge ?? b.layer, b.top ?? b.edge ?? b.layer); gl.uniform1f(u.uSelf, b.self || 0); gl.drawElements(gl.TRIANGLES, cube.n, gl.UNSIGNED_INT, 0); }
@@ -146,7 +146,7 @@ export function createRenderer(canvas) {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(s.uFlat, 0); for (const [q, n, from, count] of jobs) { gl.uniform3f(s.uAt, q.x, q.y, q.z); gl.uniform1f(s.uLayer, n); gl.uniform1f(s.uSelf, q.self || 0); gl.uniform1f(s.uFloor, q.fl || 0); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, from * 2); } gl.depthMask(true);
       gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); if (frame.main !== frame.f[0]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame.main); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, frame.f[0]); gl.blitFramebuffer(0, 0, cols, rows, 0, 0, cols, rows, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); }
       const G = P.glow.u, pass = (from, to, x, y, pick) => { gl.bindFramebuffer(gl.FRAMEBUFFER, frame.f[to]); gl.bindTexture(gl.TEXTURE_2D, frame.t[from]); gl.uniform2f(G.uStep, x, y); gl.uniform1f(G.uPick, pick); gl.drawArrays(gl.TRIANGLES, 0, 3); }; gl.useProgram(P.glow.p); gl.uniform1i(G.uFrame, 0); gl.viewport(0, 0, frame.ws, frame.hs); pass(0, 1, 1 / cols, 1 / rows, 1); for (const k of [1, 2.4]) { pass(1, 2, k / frame.ws, 0, 0); pass(2, 1, 0, k / frame.hs, 0); }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(P.full.p); const f = P.full.u; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, frame.t[1]); gl.uniform1i(f.uHalo, 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, frame.t[0]); gl.uniform1i(f.uFrame, 0); gl.uniform2f(f.uGrid, cols, rows); gl.uniform1f(f.uTime, v.t % 600); gl.uniform1f(f.uFade, v.fade); gl.uniform1f(f.uBright, v.bright); gl.uniform1f(f.uFear, v.fear); gl.uniform1f(f.uWave, v.wave || 0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(P.full.p); const f = P.full.u; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, frame.t[1]); gl.uniform1i(f.uHalo, 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, frame.t[0]); gl.uniform1i(f.uFrame, 0); gl.uniform2f(f.uGrid, cols, rows); gl.uniform1f(f.uTime, v.t % 600); gl.uniform1f(f.uFade, v.fade); gl.uniform1f(f.uBright, v.bright); gl.uniform1f(f.uFear, v.fear); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
     },
     /** Где на экране точка мира: [x, y] в долях экрана и глубина; позади камеры глубина меньше нуля. */
     project(v, x, y, z, W, H) { const M = matrix(v.cam, v.fov, W / H), c = [0, 1, 3].map((i) => M[i] * x + M[4 + i] * y + M[8 + i] * z + M[12 + i]); return [(c[0] / c[2] + 1) / 2, (1 - c[1] / c[2]) / 2, c[2]]; },

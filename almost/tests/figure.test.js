@@ -8,13 +8,11 @@ import { PARTS } from '../js/art/index.js';
 const DT = 1 / 60, SIDES = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
 /** Кукла после нескольких секунд движения: v — метров в секунду вперёд. */
 function moving(kind, v, o = {}, seconds = 2) { const q = calm(kind); let steps = 0; for (let i = 0; i < seconds * 60; i++) if (advance(q, o, DT, 0, -v * DT, 0, 0)) steps++; return { q, steps }; }
-const STATES = [[0, {}], [2.4, {}], [4.4, { run: 1 }], [1, { low: 1 }], [0, { low: 1 }], [2.4, { li: 1, pi: 0.5 }], [0, { st: 'heard' }], [3.6, { st: 'go' }], [0, { call: 1 }]];
-/** Состояния, какие у него бывают: фонарик, присед и зов — у героев, слух и погоня — у жильца. */
-const statesOf = (kind) => STATES.filter(([, o]) => (kind === 'tenant' ? !o.li && !o.low && !o.call && !o.run : !o.st));
+const STATES = [[0, {}], [2.4, {}], [4.4, { run: 1 }], [1, { low: 1 }], [0, { low: 1 }], [2.4, { li: 1, pi: 0.5 }], [0, { call: 1 }]];
 const cellsOf = (kind, view) => Object.fromEntries(PARTS[kind](view).map((p) => [p.id, { box: p.box, uv: [0, 0, 1, 1] }]));
 
 test('каждая часть фигуры нарисована на листе своей стороны', () => {
-  for (const kind of BODIES) for (const [v, o] of statesOf(kind)) { const { q } = moving(kind, v, o, 1); if (o.call) q.call = 0.5; for (const r of SIDES) { const F = figure(q, r), cells = cellsOf(kind, F.view); assert.ok(F.strips.length > 6); for (const s of F.strips) assert.ok(cells[s.cell], `${kind}, сторона ${F.view}: нет части ${s.cell}`); } }
+  for (const kind of BODIES) for (const [v, o] of STATES) { const { q } = moving(kind, v, o, 1); if (o.call) q.call = 0.5; for (const r of SIDES) { const F = figure(q, r), cells = cellsOf(kind, F.view); assert.ok(F.strips.length > 6); for (const s of F.strips) assert.ok(cells[s.cell], `${kind}, сторона ${F.view}: нет части ${s.cell}`); } }
   for (const t of THINGS) assert.ok(cellsOf('things', 0)[STILL[t].strips[0].cell] && SIZES[t] > 0, t);
 });
 test('листы помещаются в свой размер на компьютере и на телефоне, части не накладываются', () => {
@@ -25,10 +23,10 @@ test('фигура плоская: внутри одной стороны от �
 });
 test('все точки — обычные числа, ноги не уходят в пол, рост похож на настоящий', () => {
   const V = new Float32Array(9000 * POINT), I = new Uint16Array(30000);
-  for (const kind of BODIES) for (const [v, o] of statesOf(kind)) for (const r of SIDES) { const { q } = moving(kind, v, o, 1.3), F = figure(q, r), [nv, ni] = skin(F.strips, cellsOf(kind, F.view), MEN[kind].unit, V, I); assert.ok(nv > 0 && ni % 3 === 0); let low = 9, high = -9; for (let k = 0; k < nv; k++) assert.ok(Number.isFinite(V[k]), kind); for (let k = 1; k < nv; k += POINT) { low = Math.min(low, V[k]); high = Math.max(high, V[k]); } assert.ok(low > -0.09, `${kind}, сторона ${F.view}: ниже пола на ${-low}`); assert.ok(high > (o.low && kind !== 'tenant' ? 1 : 1.5) && high < 2.7, `${kind}: рост ${high}`); for (let k = 0; k < ni; k++) assert.ok(I[k] < nv / POINT); }
+  for (const kind of BODIES) for (const [v, o] of STATES) for (const r of SIDES) { const { q } = moving(kind, v, o, 1.3), F = figure(q, r), [nv, ni] = skin(F.strips, cellsOf(kind, F.view), MEN[kind].unit, V, I); assert.ok(nv > 0 && ni % 3 === 0); let low = 9, high = -9; for (let k = 0; k < nv; k++) assert.ok(Number.isFinite(V[k]), kind); for (let k = 1; k < nv; k += POINT) { low = Math.min(low, V[k]); high = Math.max(high, V[k]); } assert.ok(low > -0.09, `${kind}, сторона ${F.view}: ниже пола на ${-low}`); assert.ok(high > (o.low ? 1 : 1.5) && high < 2.7, `${kind}: рост ${high}`); for (let k = 0; k < ni; k++) assert.ok(I[k] < nv / POINT); }
 });
 test('шаг звучит, когда нога касается пола: два раза за полный шаг', () => {
-  for (const [kind, v, o, pace] of [['richard', 2.4, {}, PACE.walk], ['aurora', 4.4, { run: 1 }, PACE.run], ['tenant', 1.5, { st: 'roam' }, PACE.beast]]) { const { steps } = moving(kind, v, o, 10), want = v * 10 / pace * 2; assert.ok(Math.abs(steps - want) <= 3, `${kind}: ${steps} вместо ${want.toFixed(1)}`); }
+  for (const [kind, v, o, pace] of [['richard', 2.4, {}, PACE.walk], ['aurora', 4.4, { run: 1 }, PACE.run]]) { const { steps } = moving(kind, v, o, 10), want = v * 10 / pace * 2; assert.ok(Math.abs(steps - want) <= 3, `${kind}: ${steps} вместо ${want.toFixed(1)}`); }
   assert.equal(moving('rachel', 0, {}, 5).steps, 0);
 });
 test('нога на полу не скользит: стоит на месте, пока тело проходит над ней', () => {

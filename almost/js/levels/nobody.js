@@ -79,8 +79,8 @@ export function build(seed) {
   const start = mids[0], way = field(m, null, ...start), far = (p) => way[cellOf(m, ...p)], hang = (p, wide, tall) => { const w = wallNear(m, ...p, wide, tall); return w && { ...w, out: [w.x + Math.sin(w.a) * 0.5, w.z - Math.cos(w.a) * 0.5] }; };
   const byWay = mids.slice().sort((a, b) => far(b) - far(a)); let exit = null; for (const p of byWay) { exit = hang(p, 1.5, 2.65); if (exit) break; }
   const back = field(m, null, ...exit.out), long = way[cellOf(m, ...exit.out)], score = (p) => Math.min(way[cellOf(m, ...p)], back[cellOf(m, ...p)]); let panel = null; for (const p of mids.slice().sort((a, b) => score(b) - score(a)).slice(rng.int(0, 5))) { panel = hang(p, 1, 2); if (panel && Math.hypot(panel.x - exit.x, panel.z - exit.z) > 40) break; }
-  const deep = byWay.slice(0, 5), radio = mids.slice().sort((a, b) => Math.abs(far(a) - long * 0.4) - Math.abs(far(b) - long * 0.4))[0];
-  m.spots = { start, panel, exit, items: [], deep, mids, radio, way, long }; m.props.push({ kind: 'panel', ...panel }, { kind: 'exit', ...exit });
+  const radio = mids.slice().sort((a, b) => Math.abs(far(a) - long * 0.4) - Math.abs(far(b) - long * 0.4))[0];
+  m.spots = { start, panel, exit, items: [], mids, radio, way, long }; m.props.push({ kind: 'panel', ...panel }, { kind: 'exit', ...exit });
   /** Стрелки на стенах вдоль дороги: каждая показывает, куда идти. when — до щитка (0) или после (1). */
   const signs = (from, to, when) => {
     const F = field(m, null, ...to); let c = cellOf(m, ...from), run = 99; const path = [c]; for (let k = 0; k < 4000; k++) { const n = downhill(m, F, c); if (n === c) break; path.push(n); c = n; }
@@ -132,7 +132,7 @@ export const nobody = {
   look: { lamp: [0.98, 0.9, 0.66], ambient: [0.1, 0.088, 0.056], fog: [0.25, 0.22, 0.12], far: 40, torch: 2.2, ceiling: true },
   sound: { bed: 'hum', step: 'carpet' },
   hard: [TILE, STONE],               // на этих полах шаги звонкие
-  begin(w) { w.it = []; w.en = []; w.task = { in: 3, power: 0 }; w.open = 0; },
+  begin(w) { w.it = []; w.task = { in: 3, power: 0 }; w.open = 0; },
   usable: (w, m) => [{ kind: 'panel', id: 0, x: m.spots.panel.x, z: m.spots.panel.z }, { kind: 'exit', id: 0, x: m.spots.exit.x, z: m.spots.exit.z }],
   prompt: (w, p, t) => (t.kind !== 'panel' ? t.kind : w.task.power ? null : 'lever'),
   use(w, m, p, t, api) { if (t.kind !== 'panel' || w.task.power) return; w.task.power = 1; w.open = 1; api.event('power', p, { x: t.x, z: t.z }); api.say(p, 'power'); },

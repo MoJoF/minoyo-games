@@ -31,8 +31,7 @@ export function createMenu(root, app) {
     },
     wait() { back = null; return box(M.wait); },
     level() { const s = box(M.level); s.append(list(...ready(app.save.open).map((i) => btn(TEXT.levels[LEVELS[i].id].name, () => app.solo(i), i ? 'item' : 'item main')), goBack(() => show('hero')))); return s; },
-    pause() { const s = box(app.inNet() ? M.pauseNet : M.pause); s.append(list(btn(M.goOn, app.resume, 'item main'), btn(M.know, () => show('know')), btn(M.help, () => show('help', 'pause')), btn(M.settings, () => show('settings', 'pause')), app.inNet() ? null : btn(M.again, app.again), btn(app.inNet() ? M.leaveNet : M.leave, app.quit, 'item quiet'))); back = app.resume; return s; },
-    know() { const s = box(M.know); if (!app.save.know.length) s.append(el('p', '', M.knowNone)); for (const id of app.save.know) { const b = TEXT.beings[id]; if (!b) continue; const d = el('div', 'know'); d.append(el('b', '', b.name), el('p', '', b.know)); s.append(d); } s.append(list(goBack(() => show('pause')))); return s; },
+    pause() { const s = box(app.inNet() ? M.pauseNet : M.pause); s.append(list(btn(M.goOn, app.resume, 'item main'), btn(M.help, () => show('help', 'pause')), btn(M.settings, () => show('settings', 'pause')), app.inNet() ? null : btn(M.again, app.again), btn(app.inNet() ? M.leaveNet : M.leave, app.quit, 'item quiet'))); back = app.resume; return s; },
     help(from) { const s = box(M.help, true), d = el('dl', 'keys'); for (const [what, by] of TEXT.help) d.append(el('dt', '', what), el('dd', '', named(by[app.inp.dev], app.inp.dev, app.inp.brand, TEXT))); s.append(d, list(goBack(() => show(from || 'title')))); return s; },
     settings(from) {
       const s = box(M.settings), T = TEXT.settings, set = app.save.set; const show1 = { sens: (v) => v.toFixed(1), fov: (v) => v + '°', bright: (v) => Math.round(v * 100) + '%', sfx: (v) => Math.round(v * 100) + '%', music: (v) => Math.round(v * 100) + '%' };
@@ -54,7 +53,7 @@ export function createMenu(root, app) {
       const go = N.you === N.host ? ready(Math.max(1, app.save.open)).map((i, k, all) => btn(all.length > 1 ? TEXT.levels[LEVELS[i].id].name : TEXT.net.start, () => app.startNet(i), i ? 'item' : 'item main')) : []; if (!go.length) st.textContent ||= TEXT.net.waitHost;
       const code = el('div', 'bigcode', N.code); s.append(code, seats, heroes(mine, busy, app.wish), st, list(...go, link, goBack(() => { app.leaveNet(); show('title'); }, M.leaveNet))); return s;
     },
-    end(r) { const s = box(TEXT.end.title); s.append(el('p', '', TEXT.levels[r.id].name), el('p', '', TEXT.end.time(clock(r.time))), r.calm ? '' : el('p', '', TEXT.end.got(r.got))); if (r.last) s.append(el('p', '', TEXT.end.more)); const out = app.inNet() ? () => show('room') : app.quit; s.append(list(r.last ? null : btn(M.next, app.next, 'item main'), btn(app.inNet() ? TEXT.net.room : M.home, out, r.last ? 'item main' : 'item'))); back = out; return s; },
+    end(r) { const s = box(TEXT.end.title); s.append(el('p', '', TEXT.levels[r.id].name), el('p', '', TEXT.end.time(clock(r.time)))); if (r.last) s.append(el('p', '', TEXT.end.more)); const out = app.inNet() ? () => show('room') : app.quit; s.append(list(r.last ? null : btn(M.next, app.next, 'item main'), btn(app.inNet() ? TEXT.net.room : M.home, out, r.last ? 'item main' : 'item'))); back = out; return s; },
   };
   const parts = () => [...root.querySelectorAll('button:not(:disabled), input:not([type=file]), textarea')].filter((e) => e.offsetParent !== null);
   function show(name, a = null, keep = null) {

@@ -22,10 +22,8 @@ const SOUND = {
   /** Шаг по ковролину: мягкий, с шорохом ворса. */
   step(r, i) { const o = make(0.3); thump(o, 0, 128, 74, 0.7, 0.032, 0.006); air(o, r, 0, 0.09, 0.3, (u) => [420, 0.7, hump(u, 0.5)]); grains(o, r, 0.01, 0.1, 7, 0.16, 1500, 3400, 1.2, 0.03); return done(o, 0.42, 0.006); },
   run(r) { const o = make(0.3); thump(o, 0, 150, 78, 1, 0.045, 0.005); air(o, r, 0, 0.08, 0.5, (u) => [560, 0.7, hump(u, 0.4)]); grains(o, r, 0.01, 0.12, 9, 0.24, 1500, 4000, 1.2, 0.028); return done(o, 0.62, 0.005); },
-  /** Жилец ступает тяжело и волочит ногу, бумага на нём шуршит. */
+  /** Прыжок с уступа: тяжёлый, с шорохом. */
   tread(r) { const o = make(0.8); thump(o, 0, 92, 46, 1, 0.11, 0.012); air(o, r, 0, 0.16, 0.35, (u) => [260, 0.8, hump(u, 0.5)]); air(o, r, 0.2, 0.42, 0.16, (u) => [lerp(900, 520, u), 0.8, hump(u, 0.8)]); grains(o, r, 0.03, 0.6, 16, 0.13, 2200, 6000, 1.6, 0.03); return done(o, 0.8, 0.012); },
-  /** Бумага: он повернул голову. */
-  rustle(r) { const o = make(1.1); grains(o, r, 0.04, 0.9, 34, 0.5, 1700, 6500, 1.5, 0.035); air(o, r, 0, 1, 0.12, (u) => [2600, 0.6, hump(u, 0.7)]); return done(o, 0.5, 0.05); },
   open(r) { const o = make(0.95); thump(o, 0, 320, 190, 0.5, 0.02, 0.004); ring(o, 0.01, 1480, 0.12, 0.03, 0.003); let p = 0; const s = Math.round(0.07 * RATE), n = Math.round(0.7 * RATE); for (let i = 0; i < n; i++) { const u = i / n; p += (190 + 120 * Math.sin(u * 5) + r() * 26) / RATE; o[s + i] += (p % 1 < 0.12 ? 0.5 : -0.07) * hump(u, 0.7) * 0.32; } const c = make(0.95); let y = 0; for (let i = 0; i < o.length; i++) { y += (o[i] - y) * 0.16; c[i] = y; } return done(c, 0.5, 0.006); },
   shut(r) { const o = make(0.7); air(o, r, 0, 0.24, 0.2, (u) => [lerp(500, 900, u), 0.9, hump(u, 1.4)]); thump(o, 0.22, 150, 70, 1, 0.07, 0.005); thump(o, 0.225, 330, 210, 0.35, 0.02, 0.004); ring(o, 0.26, 1300, 0.1, 0.025, 0.003); return done(o, 0.62, 0.01); },
   take() { const o = make(0.6); for (const [f, v, t] of [[2350, 0.5, 0.09], [3610, 0.3, 0.06], [5220, 0.12, 0.04]]) { ring(o, 0, f, v, t, 0.004); ring(o, 0.075, f * 1.12, v * 0.7, t, 0.004); } return done(o, 0.36, 0.004); },
@@ -35,13 +33,8 @@ const SOUND = {
   nope() { const o = make(0.4); thump(o, 0, 210, 150, 0.8, 0.03, 0.005); thump(o, 0.13, 180, 130, 0.6, 0.03, 0.005); return done(o, 0.42, 0.005); },
   /** Зов: негромкий свист в две ноты. n — чей: у каждого героя своя высота. */
   call(r, i) { const o = make(0.95), base = [1320, 880, 1175][i % 3]; let p = 0; for (let k = 0; k < o.length; k++) { const t = k / RATE, a = t < 0.26 ? hump(t / 0.26, 0.7) : t > 0.33 && t < 0.86 ? hump((t - 0.33) / 0.53, 0.6) : 0, f = base * (t < 0.3 ? 1 + t * 0.25 : 1.34 - (t - 0.33) * 0.16); p += TAU * f / RATE; o[k] = (Math.sin(p) + Math.sin(p * 2) * 0.07 + (r() - 0.5) * 0.05) * a; } return done(o, 0.42, 0.02); },
-  /** Поймали: шорох со всех сторон и низкий гул, который плавно накрывает. */
-  drag(r) { const o = make(2.6); air(o, r, 0, 2.5, 0.5, (u) => [lerp(420, 130, u), 0.8, hump(u, 0.75)]); grains(o, r, 0.1, 1.9, 60, 0.22, 1400, 4800, 1.5, 0.05); for (const f of [46, 61.5]) { let p = 0; for (let i = 0; i < o.length; i++) { const u = i / o.length; p += TAU * f * (1 - u * 0.25) / RATE; o[i] += Math.sin(p) * hump(u, 0.8) * 0.5; } } return done(o, 0.72, 0.25); },
-  wake(r) { const o = make(2.2); air(o, r, 0, 0.9, 0.3, (u) => [lerp(700, 1300, u), 0.9, hump(u, 1.2)]); air(o, r, 1, 1.1, 0.24, (u) => [lerp(1100, 500, u), 0.9, hump(u, 0.7)]); return done(o, 0.28, 0.1); },
-  found() { const o = make(2.4); for (const [at, f] of [[0, 523.25], [0.16, 659.25], [0.32, 783.99]]) { ring(o, at, f, 0.4, 0.5, 0.012); ring(o, at, f * 2.002, 0.09, 0.3, 0.012); } return done(o, 0.36, 0.012); },
   /** Дверь выхода: тяжёлая, с воздухом из-за неё. */
   exit(r) { const o = make(3.2); thump(o, 0, 140, 62, 1, 0.12, 0.006); ring(o, 0.02, 420, 0.16, 0.12, 0.006); air(o, r, 0.15, 2.9, 0.34, (u) => [lerp(260, 900, u), 0.6, hump(u, 0.6)]); return done(o, 0.66, 0.006); },
-  beat() { const o = make(0.7); thump(o, 0, 74, 44, 1, 0.075, 0.014); thump(o, 0.2, 66, 40, 0.7, 0.085, 0.014); return done(o, 0.75, 0.014); },
   /** Далёкие звуки дома: стук за стенами, труба, щелчок лампы. */
   far(r, i) { const o = make(2.4); if (i === 0) { thump(o, 0.1, 86, 48, 1, 0.2, 0.02); thump(o, 0.72, 80, 46, 0.6, 0.2, 0.02); } else if (i === 1) for (const [f, v] of [[196, 0.6], [293, 0.3], [411, 0.2]]) ring(o, 0.1, f, v, 0.55, 0.03); else if (i === 2) { for (let k = 0; k < 5; k++) thump(o, 0.1 + k * 0.42 + r() * 0.03, 96, 60, 0.8 - k * 0.1, 0.07, 0.015); } else { let p = 0; for (let k = 0; k < o.length; k++) { const u = k / o.length; p += TAU * (118 + 34 * Math.sin(u * 4.6)) / RATE; o[k] = (Math.sin(p) + Math.sin(p * 2.01) * 0.4) * hump(u, 0.7); } } let y = 0, z = 0; for (let k = 0; k < o.length; k++) { y += (o[k] - y) * 0.09; z += (y - z) * 0.09; o[k] = z; } return done(o, 0.5, 0.04); },
   /** Гул ламп: сеть 50 герц со всеми её призвуками. Кусок на 4 секунды сходится сам с собой. */
@@ -70,6 +63,6 @@ function tune() {
 }
 
 /** Все звуки и сколько у каждого вариантов: сначала то, что понадобится раньше. */
-export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, rustle: 3, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, drag: 1, wake: 1, found: 1, exit: 1, beat: 1, far: 4, drone: 1, tap: 5 };
+export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, far: 4, drone: 1, tap: 5 };
 export const LOOPS = ['hum', 'drone', 'buzz', 'whine', 'tune'];
 export const sound = (name, i = 0) => SOUND[name](makeRng(name.length * 131 + name.charCodeAt(0) * 17 + i * 977 + 3), i);
