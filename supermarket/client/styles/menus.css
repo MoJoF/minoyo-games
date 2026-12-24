@@ -1429,6 +1429,75 @@
   animation: menu-close 150ms steps(3, end) forwards;
 }
 
+/* ---------- Выбор персонажа ---------- */
+
+/* Поверх главного меню и экрана поражения. */
+#character-screen {
+  z-index: 67;
+}
+
+.win.character-win {
+  width: auto;
+}
+
+.character-main {
+  display: flex;
+  gap: 1em;
+  padding: 1em;
+}
+
+.character-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  width: 20em;
+  text-align: center;
+}
+
+.character-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 14em;
+  background: var(--m-text) conic-gradient(#dbe6c6 90deg, transparent 0 180deg, #dbe6c6 0 270deg, transparent 0) 0 0 / 4em 4em;
+}
+
+.character-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 4.25em);
+  grid-auto-rows: 5em;
+  gap: 0.5em;
+}
+
+.character-side p {
+  margin: 0;
+}
+
+.character-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: var(--m-raised);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.character-cell:hover {
+  filter: brightness(1.12);
+}
+
+.character-cell[aria-pressed="true"] {
+  background: #6fc46f;
+}
+
+.ui-figure.flip {
+  transform: scaleX(-1);
+}
+
 /* ---------- Главное меню и комнаты ---------- */
 
 /* Закрывают мир целиком: фон — клетка пола. */

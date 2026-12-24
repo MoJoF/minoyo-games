@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v38';
+const VERSION = 'minoyo-v39';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -166,6 +166,8 @@ const PRECACHE = [
   '/supermarket/client/assets/sprites/people.png',
   '/supermarket/client/assets/sprites/touch.png',
   '/supermarket/client/src/main.js',
+  '/supermarket/client/src/texts.js',
+  '/supermarket/client/src/settings/character-store.js',
   '/supermarket/client/src/core/build-info.js',
   '/supermarket/client/src/core/loading-boot.js',
   '/supermarket/client/src/core/loading-screen.js',
@@ -226,6 +228,7 @@ const PRECACHE = [
   '/supermarket/client/src/game/save/net-state.js',
   '/supermarket/client/src/ui/room-screen.js',
   '/supermarket/client/src/ui/room-browser.js',
+  '/supermarket/client/src/ui/character-screen.js',
   '/supermarket/client/src/ui/chat.js',
   '/supermarket/client/src/ui/kit.js',
   '/supermarket/client/src/ui/window.js',

@@ -152,6 +152,7 @@ function set(what, value) {
   if (what === 'sales') game.ledger.today.set('sales', value);
   if (what === 'stars') Object.assign(game.stars, value);
   if (what === 'day') game.day.day = value;
+  if (what === 'lesson') game.tutorial = value;
   if (what === 'regular') Object.assign(game.regulars.list[value.index], { hearts: value.hearts, comesAt: value.comesAt });
   if (what === 'guest') Object.assign(game.customers.customers.find((c) => c.id === value.id), { state: 'to-cafe', timer: 0, seat: value.seat });
   if (what === 'quarrel') game.customers.quarrel = { ...value };
@@ -389,6 +390,9 @@ function roomEvent() {
       () => command(pick(ids), 'menu.open', {}),
       () => command('нет', 'menu.open', {}),
       () => command(pick(ids), 'tutorial.skip'),
+      () => set('lesson', between(3, 7)),
+      () => command(pick(ids), 'player.skin', { sheet: pick(['male', 'female']), index: below(20) }),
+      () => command(pick(ids), 'player.skin', pick([{ sheet: 'male', index: 20 }, { sheet: 'кот', index: 1 }, { sheet: 'female' }])),
       () => command(pick(ids), 'menu.close', 'текст'),
       () => command(pick(ids), 'menu.close', [1]),
       () => command(pick(ids), 'price.set', { productId: 'нет', cents: 5 }),

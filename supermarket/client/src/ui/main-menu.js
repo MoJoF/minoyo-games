@@ -185,7 +185,6 @@ export class MainMenu {
         this.render('no');
       } else {
         this.onNew();
-        this.hide();
       }
     } else if (action === 'delete') {
       this.confirm = 'delete';
@@ -194,8 +193,8 @@ export class MainMenu {
       const what = this.confirm;
       this.confirm = null;
       if (what === 'new') {
+        this.render('new');
         this.onNew();
-        this.hide();
       } else if (what === 'delete') {
         this.onDelete();
         this.message = 'Магазин удалён';

@@ -61,6 +61,7 @@ export class ComputerScreen {
     this.tab = 'day';
     root.innerHTML = `
       ${windowHead('', 'screen', { close: 'id="computer-close"', closeLabel: 'Закрыть компьютер' })}
+      <p class="ui-message good" data-lesson hidden></p>
       <div class="win-main">
         ${windowNav(GROUPS, this.tab, { foot: '<span data-hint></span>' })}
         ${navIds(GROUPS).map((id) => `<div class="win-body" data-panel="${id}"${id === this.tab ? '' : ' hidden'}></div>`).join('')}
@@ -68,6 +69,8 @@ export class ComputerScreen {
     this.title = root.querySelector('.win-title > span');
     this.status = root.querySelector('.win-status');
     this.hint = root.querySelector('[data-hint]');
+    /** Обучение: что здесь сделать и зачем. */
+    this.lesson = root.querySelector('[data-lesson]');
     this.panels = [...root.querySelectorAll('[data-panel]')];
     /** Открытый раздел перерисовывается при изменении данных, остальные ждут. */
     this.tabPanels = Object.fromEntries(this.panels.map((el) => [el.dataset.panel, new PANELS[el.dataset.panel](el)]));
@@ -141,9 +144,12 @@ export class ComputerScreen {
     this.hint.textContent = hint ? `${hint} — разделы` : '';
   }
 
-  /** Первый день: светится, что нажать, — раздел, а в нём кнопка. */
+  /** Обучение: полоса с пояснением; светится, что нажать, — раздел, а в нём кнопка. */
   #pointTutorial(game) {
     const step = tutorialStep(game);
+    const help = step?.help ?? '';
+    if (this.lesson.textContent !== help) this.lesson.textContent = help;
+    this.lesson.hidden = !help;
     let wanted = null;
     if (step?.tab && step.tab !== this.tab) wanted = this.tabs.find((el) => el.dataset.tab === step.tab);
     else if (step?.tab) {

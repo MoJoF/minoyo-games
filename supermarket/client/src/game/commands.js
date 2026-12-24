@@ -7,6 +7,7 @@
 // Проверяется всё, чему нельзя доверять клиенту: игрок в комнате, компьютер открыт именно им,
 // типы и диапазоны параметров. Деньги и количества считает только симуляция.
 
+import { isSkin } from './player/player-session.js';
 import { getProduct } from './data/products.js';
 import { ROLES } from './staff/roles.js';
 import { BUILD_SCENES } from './building/build-mode.js';
@@ -110,6 +111,14 @@ const COMMANDS = {
   },
   'event.deliver': { access: 'computer', run: (game) => game.events.deliver(game) },
   'tutorial.skip': { access: 'any', run: (game) => skipTutorial(game) },
+  'player.skin': {
+    access: 'any',
+    check: isSkin,
+    run: (game, p) => {
+      game.player.skin = { sheet: p.sheet, index: p.index };
+      return { ok: true };
+    },
+  },
   'menu.open': { access: 'any', check: (p) => p.force === undefined || typeof p.force === 'boolean', run: (game, p) => game.openMenu({ force: p.force === true }) },
   'menu.close': { access: 'any', run: (game) => (game.closeMenu(), { ok: true }) },
 };

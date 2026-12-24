@@ -116,7 +116,7 @@ pub(super) fn dirt_json(d: &Dirt) -> J {
     obj! { "id" => &d.id, "col" => d.at.col, "row" => d.at.row }
 }
 
-/// Внешность: персонажи с 0 по 4 — мужские, с 5 по 9 — женские.
+/// Внешность: первая половина персонажей — мужские, вторая — женские.
 pub(super) fn skin_json(skin: usize) -> J {
     obj! { "sheet" => if skin < SKINS / 2 { "male" } else { "female" }, "index" => skin % (SKINS / 2) }
 }
@@ -307,6 +307,7 @@ impl Game {
                 "y" => host.player.y,
                 "direction" => host.player.dir.id(),
                 "carrying" => host.carrying.as_ref().map(item_json),
+                "skin" => skin_json(host.skin),
             },
             "ledger" => obj! {
                 "balanceCents" => self.ledger.balance,
@@ -358,7 +359,7 @@ impl Game {
             "stars" => stars_json(&self.stars),
             "rooms" => rooms_json(&self.rooms),
             "regulars" => regulars_json(&self.regulars),
-            "tutorial" => self.tutorial,
+            "lesson" => self.tutorial,
         }
     }
 
@@ -581,6 +582,16 @@ fn read_player(value: &J) -> (String, Work) {
     (text(value, "nickname").to_owned(), work)
 }
 
+/// Внешность из команды или сохранения; None — такого персонажа нет.
+pub(super) fn parse_skin(value: &J) -> Option<usize> {
+    let index = value.get("index")?.int().filter(|i| (0..SKINS as i64 / 2).contains(i))? as usize;
+    match value.get("sheet")?.str()? {
+        "male" => Some(index),
+        "female" => Some(index + SKINS / 2),
+        _ => None,
+    }
+}
+
 fn read_skin(value: &J) -> usize {
     let index = at(value, "index").int().filter(|i| (0..SKINS as i64 / 2).contains(i)).unwrap_or(0) as usize;
     index + if text(value, "sheet") == "female" { SKINS / 2 } else { 0 }
@@ -684,6 +695,8 @@ impl Game {
         host.player.dir = Dir::parse(text(saved, "direction")).unwrap_or_default();
         let carrying = at(saved, "carrying");
         host.carrying = if carrying.is_null() { None } else { Some(read_item(carrying, ids, "Предмет в руках")?) };
+        // В старых сохранениях персонажа нет.
+        host.skin = parse_skin(at(saved, "skin")).unwrap_or(host.skin);
 
         game.read_economy(data)?;
         game.read_day(data)?;
@@ -753,11 +766,15 @@ impl Game {
                 comes_at: at(saved, "comesAt").int(),
             };
         }
-        // Старое сохранение: обучение пройдено, если магазин уже работал.
-        self.tutorial = match data.get("tutorial") {
-            Some(step) => count(step, TUTORIAL_DONE, "Обучение")?,
-            None if self.day.day > 1 || self.stats.customers_served > 0 => TUTORIAL_DONE,
-            None => 0,
+        // Старые сохранения: в tutorial — шаг прежнего обучения, без цен и вора; нет и его — пройдено, если магазин
+        // уже работал.
+        self.tutorial = match (data.get("lesson"), data.get("tutorial").map(J::int)) {
+            (Some(step), _) => count(step, TUTORIAL_DONE, "Обучение")?,
+            (None, Some(Some(step @ 0..=3))) => step,
+            (None, Some(Some(4))) => 5,
+            (None, Some(_)) => TUTORIAL_DONE,
+            (None, None) if self.day.day > 1 || self.stats.customers_served > 0 => TUTORIAL_DONE,
+            (None, None) => 0,
         };
         Ok(())
     }

@@ -9,6 +9,7 @@
 import { EQUIPMENT_TYPES, objectTiles } from '../world/equipment-catalog.js';
 import { growScene } from '../building/expansion.js';
 import { BuildMode } from '../building/build-mode.js';
+import { TUTORIAL_DONE } from '../economy/tutorial.js';
 import { syncRooms } from '../rooms/rooms.js';
 
 /** Версия формата сетевого состояния: клиент и сервер разных версий не играют вместе. */
@@ -17,7 +18,7 @@ export const NET_STATE_VERSION = 3;
 /** Системы Game, которые переносятся целиком (свои поля экземпляра). */
 const SYSTEMS = ['ledger', 'market', 'discounts', 'progression', 'stats', 'achievements', 'rep', 'day', 'staff', 'customers', 'events', 'stars', 'rooms', 'regulars'];
 /** Простые поля Game. */
-const FIELDS = ['daySummary', 'defeat', 'shopName', 'alarmSeconds', 'balanceChanges', 'popups', 'expansions', 'expansionsBy', 'tutorial'];
+const FIELDS = ['daySummary', 'defeat', 'shopName', 'alarmSeconds', 'balanceChanges', 'popups', 'expansions', 'expansionsBy'];
 /**
  * Поля, которые не передаются: функции и настройки сервера; prevX / prevY фигурок — клиент сам задаёт,
  * откуда рисовать плавный ход (net-client.js), а в изменениях они удваивали объём координат (этап 16б).
@@ -63,6 +64,7 @@ function encodeSession(s) {
     id: s.id,
     nickname: s.nickname,
     order: s.order,
+    skin: { ...p.skin },
     player: { sceneId: p.sceneId, x: p.x, y: p.y, direction: p.direction, isMoving: p.isMoving, walkDistance: p.walkDistance },
     carrying: pack(s.carrying),
     transfer: s.transfer ? { shelfId: s.transfer.shelfId, slot: s.transfer.slot } : null,
@@ -90,6 +92,7 @@ export function encodeNetState(game) {
   }
   for (const name of SYSTEMS) state[name] = pack(game[name]);
   for (const name of FIELDS) state[name] = pack(game[name]);
+  state.lesson = game.tutorial;
   // Уведомления клиент не заменяет, а добавляет новые к своим (net-client.js).
   state.notifications = pack(game.notifications);
   return state;
@@ -109,6 +112,8 @@ function syncObjects(scene, objects) {
 function applySession(game, data, own) {
   let session = game.sessions.get(data.id) ?? game.addSession({ id: data.id, nickname: data.nickname, order: data.order });
   session.nickname = data.nickname;
+  // Прежний сервер внешность не присылает: остаётся та, что по номеру входа.
+  if (data.skin) session.player.skin = { ...data.skin };
   // Своё движение клиент предсказывает сам; позицию поправляет net-client по inputSeq.
   // Копии: клиент меняет присланные данные на месте, применяя изменения (net/delta.js).
   if (!own) Object.assign(session.player, data.player);
@@ -152,6 +157,8 @@ export function applyNetState(game, state, { ownId }) {
   }
   for (const name of SYSTEMS) Object.assign(game[name], unpack(state[name]));
   for (const name of FIELDS) game[name] = unpack(state[name]);
+  // Сервер с прежним, коротким обучением шага не присылает.
+  game.tutorial = state.lesson ?? TUTORIAL_DONE;
   syncRooms(game);
 
   const present = new Set(state.sessions.map((s) => s.id));

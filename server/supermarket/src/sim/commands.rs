@@ -11,6 +11,7 @@ use super::events::Event;
 use super::items::{Item, BOX_CAPACITY};
 use super::math::round;
 use super::rooms::Room;
+use super::save::parse_skin;
 use super::staff::Role;
 use super::upgrades::{Upgrade, SALE_PERCENT, SUPPLIER_PERCENT};
 use super::world::{Id, SceneId};
@@ -57,6 +58,7 @@ enum Action {
     OpenRoom(Room),
     Deliver,
     SkipTutorial,
+    SetSkin(usize),
     OpenMenu(bool),
     CloseMenu,
 }
@@ -107,6 +109,7 @@ fn parse(action: &str, p: &J) -> Result<Action, &'static str> {
         "room.open" => id("id").and_then(Room::parse).map(Action::OpenRoom),
         "event.deliver" => Some(Action::Deliver),
         "tutorial.skip" => Some(Action::SkipTutorial),
+        "player.skin" => parse_skin(p).map(Action::SetSkin),
         "menu.open" => match p.get("force") {
             None => Some(Action::OpenMenu(false)),
             Some(force) => force.bool().map(Action::OpenMenu),
@@ -143,7 +146,7 @@ impl Game {
         let Some(index) = self.sessions.iter().position(|s| s.id == *session) else {
             return refused("NO_PLAYER", "Игрок не в комнате");
         };
-        let free = matches!(action, Action::SkipTutorial | Action::OpenMenu(_) | Action::CloseMenu);
+        let free = matches!(action, Action::SkipTutorial | Action::SetSkin(_) | Action::OpenMenu(_) | Action::CloseMenu);
         if !free && !self.sessions[index].uses_computer() {
             return refused("NOT_ALLOWED", "Компьютер не открыт");
         }
@@ -193,6 +196,10 @@ impl Game {
             Action::OpenRoom(room) => done(self.open_room(room)),
             Action::Deliver => self.deliver_wholesale().map(|cents| obj! { "rewardCents" => cents }),
             Action::SkipTutorial => done(self.skip_tutorial()),
+            Action::SetSkin(skin) => {
+                self.sessions[index].skin = skin;
+                Ok(obj! {})
+            }
             Action::OpenMenu(force) => done(self.open_menu(index, force)),
             Action::CloseMenu => {
                 self.sessions[index].menu_open = false;

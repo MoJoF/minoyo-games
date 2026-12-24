@@ -12,9 +12,10 @@
 // Не сохраняется: компьютер, меню, строительство, уведомления, касса игрока (он стоит на том же месте).
 
 import { Game } from '../game.js';
+import { isSkin } from '../player/player-session.js';
 import { SCENE_ID } from '../world/scenes.js';
 import { MAX_STARS } from '../economy/stars.js';
-import { TUTORIAL_DONE } from '../economy/tutorial.js';
+import { TUTORIAL_DONE, oldTutorialStep } from '../economy/tutorial.js';
 import { MAX_HEARTS } from '../customers/regulars.js';
 import { ROOM_IDS, syncRooms } from '../rooms/rooms.js';
 import { BAKE_BATCH } from '../rooms/bakery.js';
@@ -89,7 +90,7 @@ export function serializeGame(game) {
     expansionsBy: { ...game.expansionsBy },
     scenes,
     unpaidGoods: unpaidGoods(game),
-    player: { sceneId: p.sceneId, x: p.x, y: p.y, direction: p.direction, carrying: clone(host.carrying) },
+    player: { sceneId: p.sceneId, x: p.x, y: p.y, direction: p.direction, carrying: clone(host.carrying), skin: { ...p.skin } },
     ledger: {
       balanceCents: game.ledger.balanceCents,
       grossRevenueCents: game.ledger.grossRevenueCents,
@@ -155,7 +156,7 @@ export function serializeGame(game) {
     stars: { count: game.stars.count, cleanDays: game.stars.cleanDays },
     rooms: { ...game.rooms },
     regulars: clone(game.regulars.list),
-    tutorial: game.tutorial,
+    lesson: game.tutorial,
   };
 }
 
@@ -206,7 +207,7 @@ function checkEvents({ today, goal }) {
 }
 
 /** Звёзды, помещения, постоянные покупатели, обучение (пользователь 2026-12-24) — в старых сохранениях их нет. */
-function checkShop({ stars, rooms, regulars, tutorial }) {
+function checkShop({ stars, rooms, regulars, lesson }) {
   if (stars) check(isCount(stars.count, MAX_STARS) && stars.count > 0 && isCount(stars.cleanDays, 1_000_000), 'Звёзды');
   if (rooms) for (const id of ROOM_IDS) check(rooms[id] === undefined || typeof rooms[id] === 'boolean', `Помещение ${id}`);
   if (regulars) {
@@ -217,7 +218,7 @@ function checkShop({ stars, rooms, regulars, tutorial }) {
       if (r.wish !== null) checkProduct(r.wish, 'Постоянный покупатель');
     }
   }
-  check(tutorial === undefined || isCount(tutorial, TUTORIAL_DONE), 'Обучение');
+  check(lesson === undefined || isCount(lesson, TUTORIAL_DONE), 'Обучение');
 }
 
 /** Структура, версии, товары, количества, уникальность ID (docs/11 §15). Ошибка — SaveError. */
@@ -381,6 +382,8 @@ export function restoreGame(data) {
     const p = data.player;
     Object.assign(game.player, { sceneId: p.sceneId, x: p.x, y: p.y, prevX: p.x, prevY: p.y, direction: p.direction ?? 'down', isMoving: false });
     game.carrying = clone(p.carrying);
+    // Старое сохранение: персонажа ещё не выбирали.
+    if (isSkin(p.skin)) game.player.skin = { sheet: p.skin.sheet, index: p.skin.index };
 
     const l = data.ledger;
     Object.assign(game.ledger, { balanceCents: l.balanceCents, grossRevenueCents: l.grossRevenueCents, unitsSoldTotal: l.unitsSoldTotal, unitsSoldToday: l.unitsSoldToday });
@@ -421,8 +424,10 @@ export function restoreGame(data) {
       const saved = data.regulars?.find((x) => x.id === r.id);
       if (saved) Object.assign(r, { visits: saved.visits, hearts: saved.hearts, wish: saved.wish, gifted: saved.gifted, comesAt: saved.comesAt });
     }
-    // Старое сохранение: обучение пройдено, если магазин уже работал.
-    game.tutorial = data.tutorial ?? (game.day.day > 1 || game.stats.customersServed > 0 ? TUTORIAL_DONE : 0);
+    // Старые сохранения: в tutorial — шаг прежнего обучения; нет и его — пройдено, если магазин уже работал.
+    if (data.lesson !== undefined) game.tutorial = data.lesson;
+    else if (data.tutorial !== undefined) game.tutorial = oldTutorialStep(data.tutorial);
+    else game.tutorial = game.day.day > 1 || game.stats.customersServed > 0 ? TUTORIAL_DONE : 0;
     game.achievements.earned = new Set(data.achievements);
     // Старое сохранение: выполненное по статистике — сразу, без уведомлений.
     game.achievements.check(game);

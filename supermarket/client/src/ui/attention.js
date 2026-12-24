@@ -27,7 +27,7 @@ export function attentionList(game) {
   const list = [];
   const add = (icon, title, note, tab) => list.push({ icon, title, note, tab });
   const step = tutorialStep(game);
-  if (step) add('flag', 'С чего начать', step.text.replace(' на компьютере', ''), step.tab === 'order' ? 'order' : null);
+  if (step) add('flag', 'С чего начать', step.text.replace(' на компьютере', ''), step.tab && step.tab !== 'day' ? step.tab : null);
 
   const broken = game.hall.objects.filter(isBroken).map((o) => EQUIPMENT_NAMES[o.type] ?? o.type);
   if (broken.length > 0) {

@@ -8,6 +8,7 @@ import { applyUpdate, registerServiceWorker } from './core/service-worker-regist
 import { BUILD } from './core/build-info.js';
 import { LoadingScreen } from './core/loading-screen.js';
 import { Game } from './game/game.js';
+import { TUTORIAL_DONE } from './game/economy/tutorial.js';
 import { GamepadInput } from './input/gamepad.js';
 import { InputManager, PAD_KINDS } from './input/input-manager.js';
 import { KeyboardInput } from './input/keyboard.js';
@@ -36,6 +37,7 @@ import { browserDevice, detectPreset } from './settings/graphics-presets.js';
 import { drawNotifications, hudClockLeft, levelPanelBox } from './rendering/hud.js';
 import { UI_DEBUG_COLOR, drawUiPanel, drawUiTextBlock, uiPanelSize } from './rendering/ui-container.js';
 import { EXTRA_SHEET_SIZE, EXTRA_SPRITES, SHEET_FILES } from './rendering/sprite-catalog.js';
+import { CharacterScreen } from './ui/character-screen.js';
 import { PauseMenu } from './ui/pause-menu.js';
 import { AchievementsScreen } from './ui/achievements-screen.js';
 import { DayScreen } from './ui/day-screen.js';
@@ -56,6 +58,8 @@ import { RoomBrowser } from './ui/room-browser.js';
 import { ChatBox, isChatOpenKey, quickPhraseIndex } from './ui/chat.js';
 import { INDICATOR_SIZE, RESTART_BUTTON_Y, drawConnectionDetails, drawConnectionState, drawPingIndicator } from './ui/connection-indicator.js';
 import { restoreGame, serializeGame } from './game/save/save-format.js';
+import { loadSkin, saveSkin } from './settings/character-store.js';
+import { playerSkin, sameSkin } from './game/player/player-session.js';
 
 // Старый браузер (S17г-2а): loading-boot.js уже показал «Браузер не поддерживается» — игру не запускать.
 if (window.spBrowserUnsupported) throw new Error('Браузер не поддерживается');
@@ -326,6 +330,11 @@ const net = new NetClient({
   storage,
   url: defaultServerUrl(window.location, params, BUILD.server),
   events: {
+    // Гость приходит в комнату своим персонажем: выбранным на этом устройстве.
+    onEnter: () => {
+      const skin = loadSkin(storage);
+      if (net.isGuest && skin && !sameSkin(skin, game.player.skin)) sendCommand(game, 'player.skin', skin);
+    },
     onRequest: (request) => game.notifications.push(`Просится войти: ${request.nickname} (Пауза → Мультиплеер)`, 'info'),
     // Чужое сообщение или сообщение сервера — звук интерфейса (этап 15а); своё и свои ошибки — без звука.
     onChat: (message) => {
@@ -432,11 +441,17 @@ const touchEditor = new TouchLayoutEditor(document.getElementById('touch-editor'
   onDone: () => {},
   defaults: () => defaultSettings().touch,
 });
+const characterScreen = new CharacterScreen(document.getElementById('character-screen'));
 const pauseMenu = new PauseMenu({
   root: document.getElementById('pause-menu'),
   settings: settingsScreen,
   touchEditor,
   achievements: new AchievementsScreen(document.getElementById('achievements-screen'), { game }),
+  character: characterScreen,
+  onCharacter: (skin) => {
+    saveSkin(storage, skin);
+    sendCommand(game, 'player.skin', skin);
+  },
   room: new RoomScreen(document.getElementById('room-screen'), {
     net,
     game,
@@ -520,11 +535,33 @@ function replaceGame(next) {
 }
 
 /** Новый магазин: прежнее сохранение удаляется (с подтверждением в главном меню). */
-function startNewShop() {
+function startNewShop(skin, { lessons }) {
   if (net.active || net.status !== 'offline') net.leave();
   deleteSave(storage);
-  replaceGame(new Game());
+  const next = new Game();
+  next.player.skin = skin;
+  if (!lessons) next.tutorial = TUTORIAL_DONE;
+  replaceGame(next);
   saveNow();
+}
+
+/** Сначала — кто откроет магазин; прежний магазин исчезает только после «Начать с обучением» или «Без обучения». */
+function chooseNewShop({ onBack = () => {} } = {}) {
+  characterScreen.show({
+    skin: loadSkin(storage) ?? playerSkin(0),
+    newShop: true,
+    onDone: (skin, how) => {
+      characterScreen.hide();
+      saveSkin(storage, skin);
+      startNewShop(skin, how);
+      mainMenu.hide();
+      input.clearLatches();
+    },
+    onBack: () => {
+      characterScreen.hide();
+      onBack();
+    },
+  });
 }
 
 const mainMenu = new MainMenu(document.getElementById('main-menu'), {
@@ -544,7 +581,7 @@ const mainMenu = new MainMenu(document.getElementById('main-menu'), {
     }
     return { ok: true };
   },
-  onNew: startNewShop,
+  onNew: () => chooseNewShop({ onBack: () => mainMenu.render('new') }),
   onDelete: () => deleteSave(storage),
   // «Карта памяти»: магазин с карты встаёт на место прежнего; комната, которая ещё ждёт, — от прежнего.
   card: createShopCard({
@@ -598,7 +635,7 @@ const dayScreen = new DayScreen(document.getElementById('day-screen'), {
   // Новая игра после поражения: сохранение удаляется, начинается новый магазин (этап 13).
   onNew: () => {
     if (devSession) window.location.reload();
-    else startNewShop();
+    else chooseNewShop();
   },
   onExit: exitShop,
 });
@@ -680,7 +717,8 @@ function layoutOverlays() {
   pauseMenu.layout(rect);
   mainMenu.layout(rect);
   roomBrowser.layout(rect);
-  dayScreen.update(rect, mainMenu.isOpen || pauseMenu.isOpen);
+  characterScreen.layout(rect);
+  dayScreen.update(rect, mainMenu.isOpen || pauseMenu.isOpen || characterScreen.visible);
   chatBox.layout(rect, chatButtonBox(), GAME_CONFIG.width, GAME_CONFIG.height, mainMenu.isOpen);
   Object.assign(overlayCanvas.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
   const k = rect.width / GAME_CONFIG.width;
@@ -838,7 +876,7 @@ async function start() {
       if (mainMenu.isOpen) {
         const keyNav = input.consumeMenuNav();
         const padNav = input.consumeNav();
-        const screen = roomBrowser.isOpen ? roomBrowser : settingsScreen.visible ? settingsScreen : mainMenu;
+        const screen = characterScreen.visible ? characterScreen : roomBrowser.isOpen ? roomBrowser : settingsScreen.visible ? settingsScreen : mainMenu;
         screen.handleInput({
           nav: keyNav.x !== 0 || keyNav.y !== 0 ? keyNav : padNav,
           select: input.consumeMenuSelect(),
@@ -880,8 +918,10 @@ async function start() {
       } else if (dayScreen.choosing) {
         const keyNav = input.consumeMenuNav();
         const padNav = input.consumeNav();
-        dayScreen.handleInput({ nav: keyNav.x !== 0 || keyNav.y !== 0 ? keyNav : padNav, select: input.consumeMenuSelect() });
-        input.consumeMenuBack();
+        // После поражения «Новый магазин» — тоже с выбором персонажа, поверх этого экрана.
+        const screen = characterScreen.visible ? characterScreen : dayScreen;
+        const back = input.consumePause() || input.consumeMenuBack();
+        screen.handleInput({ nav: keyNav.x !== 0 || keyNav.y !== 0 ? keyNav : padNav, select: input.consumeMenuSelect(), back });
         input.consumeMenuTab();
         input.consumePadPresses();
         input.consumePause();

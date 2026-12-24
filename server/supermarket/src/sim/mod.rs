@@ -103,12 +103,16 @@ pub struct Work {
     pub repaired: i64,
 }
 
+/// Персонажей по кругу для игроков, которые не выбрали своего.
+const PLAYER_SKINS: i64 = 20;
+
 /// Игрок в общей симуляции.
 pub struct Session {
     pub id: Id,
     pub nickname: String,
-    /// Номер входа: определяет внешность.
+    /// Номер входа: определяет внешность, пока игрок не выбрал сам.
     pub order: i64,
+    pub skin: usize,
     pub player: Player,
     pub interaction: Interaction,
     /// Предмет в руках — только один.
@@ -134,6 +138,7 @@ impl Session {
             id,
             nickname,
             order,
+            skin: order.rem_euclid(PLAYER_SKINS) as usize,
             player,
             interaction: Interaction::default(),
             carrying: None,

@@ -9,8 +9,13 @@ import { InteractionController } from '../interaction/interaction-controller.js'
 /** Сколько персонажей атласа по кругу получают игроки по порядку входа (решение пользователя 2026-12-08). */
 export const PLAYER_SKIN_COUNT = 20;
 
-/** Внешность игрока по номеру входа: 0 — Host (прежний персонаж), дальше по кругу. */
+/** Внешность, пока игрок не выбрал сам, — по номеру входа: 0 — Host (прежний персонаж), дальше по кругу. */
 export const playerSkin = (order) => ({ sheet: 'male', index: order % PLAYER_SKIN_COUNT });
+
+/** Есть ли такой персонаж: данные из сохранения и команд. */
+export const isSkin = (skin) => ['male', 'female'].includes(skin?.sheet) && Number.isInteger(skin.index) && skin.index >= 0 && skin.index < PLAYER_SKIN_COUNT;
+
+export const sameSkin = (a, b) => a.sheet === b.sheet && a.index === b.index;
 
 /** Дела игрока за день: обслужил, выложил, убрал, поймал воров, починил. */
 export const newWork = () => ({ served: 0, stocked: 0, cleaned: 0, caught: 0, repaired: 0 });

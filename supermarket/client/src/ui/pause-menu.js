@@ -17,6 +17,7 @@ import { closeMenuPicker, ensureFocus, handleMenuInput } from './menu-navigation
 import { isNetworked, sendCommand } from '../net/command-bus.js';
 import { formatClock } from '../game/economy/day-cycle.js';
 import { TUTORIAL_DONE, TUTORIAL_REWARD_CENTS } from '../game/economy/tutorial.js';
+import { TEXT } from '../texts.js';
 import { button } from './kit.js';
 import { icon } from './icons.js';
 import { fitToCanvas } from './window.js';
@@ -35,6 +36,7 @@ const HTML = `
       <div class="menu-group"><p class="nav-title">Магазин</p>
         ${item('achievements', 'Достижения', 'trophy', 'achievements')}
         ${item('room', 'Мультиплеер', 'people', 'room')}
+        ${item('character', TEXT.character.title, 'smile')}
         ${item('skip-tutorial', 'Пропустить обучение', 'play', 'skip-tutorial')}
       </div>
       <div class="menu-group"><p class="nav-title">Игра</p>
@@ -63,10 +65,14 @@ export class PauseMenu {
    * @param {() => void} [parts.onClose]  меню закрыто
    * @param {() => void} [parts.onExit]  выход подтверждён
    * @param {() => string} [parts.exitNote]  что будет при выходе (под вопросом подтверждения)
+   * @param {import('./character-screen.js').CharacterScreen} parts.character
+   * @param {(skin: object) => void} [parts.onCharacter]  выбран другой персонаж
    * @param {() => boolean} [parts.canSkipTutorial]  гость комнаты обучение хозяина не пропускает
    */
-  constructor({ root, settings, touchEditor, achievements, room = null, game, notify, onClose = () => {}, onExit = () => {}, exitNote = () => '', canSkipTutorial = () => true }) {
+  constructor({ root, settings, touchEditor, achievements, character, onCharacter = () => {}, room = null, game, notify, onClose = () => {}, onExit = () => {}, exitNote = () => '', canSkipTutorial = () => true }) {
     this.canSkipTutorial = canSkipTutorial;
+    this.character = character;
+    this.onCharacter = onCharacter;
     this.onExit = onExit;
     this.exitNote = exitNote;
     root.innerHTML = HTML;
@@ -81,7 +87,7 @@ export class PauseMenu {
     this.touchEditor = touchEditor;
     this.game = game;
     this.notify = notify;
-    /** 'closed' | 'pause' | 'confirm-exit' | 'settings' | 'touch' | 'achievements' | 'room' */
+    /** 'closed' | 'pause' | 'confirm-exit' | 'settings' | 'touch' | 'achievements' | 'room' | 'character' */
     this.state = 'closed';
     /** Мир стоит (возврат на вкладку), пока не нажали «Продолжить». */
     this.frozen = false;
@@ -93,6 +99,7 @@ export class PauseMenu {
       if (action === 'settings') this.showSettings();
       if (action === 'achievements') this.showAchievements();
       if (action === 'room') this.showRoom();
+      if (action === 'character') this.showCharacter();
       if (action === 'skip-tutorial') this.#skipTutorial();
       if (action === 'exit') this.showExitConfirm();
       if (action === 'exit-yes') this.onExit();
@@ -132,6 +139,7 @@ export class PauseMenu {
     this.settings.hide();
     this.achievements.hide();
     this.room?.hide();
+    this.character.hide();
     this.state = 'closed';
     this.frozen = false;
     this.game.closeMenu();
@@ -160,6 +168,7 @@ export class PauseMenu {
     this.settings.hide();
     this.achievements.hide();
     this.room?.hide();
+    this.character.hide();
     this.state = 'pause';
     this.#about();
     this.main.hidden = false;
@@ -222,6 +231,16 @@ export class PauseMenu {
     this.room.show();
   }
 
+  showCharacter() {
+    this.state = 'character';
+    this.root.hidden = true;
+    this.character.show({
+      skin: this.game.player.skin,
+      onPick: this.onCharacter,
+      onDone: () => this.showPause({ focus: 'character' }),
+    });
+  }
+
   #showTouchEditor() {
     this.state = 'touch';
     this.settings.hide();
@@ -246,6 +265,10 @@ export class PauseMenu {
   handleInput({ nav, select, back, tab = 0, padPresses }) {
     if (this.state === 'settings') {
       this.settings.handleInput({ nav, select, back, tab, padPresses });
+      return;
+    }
+    if (this.state === 'character') {
+      this.character.handleInput({ nav, select, back });
       return;
     }
     // Открытый выпадающий список закрывается первым.

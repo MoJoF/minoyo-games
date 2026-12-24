@@ -140,6 +140,7 @@ fn same_as_client() {
                     (game.stars.count, game.stars.clean_days) = (field("count"), field("cleanDays"));
                 }
                 "day" => game.day.day = int(2),
+                "lesson" => game.tutorial = int(2),
                 "regular" => {
                     let field = |key: &str| line[2].get(key).unwrap().int().unwrap();
                     let regular = &mut game.regulars.list[field("index") as usize];

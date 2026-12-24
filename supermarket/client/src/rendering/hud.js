@@ -116,17 +116,11 @@ export function drawHud(ctx, assets, game, width, height, { touch = false } = {}
   const eventY = drawRight(goalShort(game), SECOND_ROW, game.events.goal.done ? OPEN_COLOR : undefined);
   const event = eventShort(game.events.today);
   if (event) drawRight(event, eventY);
-  // Первый день: следующий шаг — по центру внизу.
+  // Обучение: следующий шаг — по центру внизу.
   const step = game.build ? '' : tutorialStep(game)?.text;
   if (step) {
     const size = uiPanelSize(uiContentWidth(step, true));
     drawUiPanel(ctx, atlas, step, Math.round((width - size.w) / 2), height - 76, { icon: icon(assets, 'icon-info') });
-    // В самом начале — где пропустить обучение.
-    if (game.tutorial === 0) {
-      const hint = 'Знаете игру? Пропуск — в паузе';
-      const hintW = uiPanelSize(hint.length * CHAR_W).w;
-      drawUiPanel(ctx, atlas, hint, Math.round((width - hintW) / 2), height - 76 + size.h + GAP);
-    }
   }
 
   // Слева снизу: репутация со шкалой и уровень.

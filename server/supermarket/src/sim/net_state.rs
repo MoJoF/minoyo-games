@@ -152,6 +152,7 @@ fn session_json(s: &Session) -> J {
         "id" => &s.id,
         "nickname" => s.nickname.clone(),
         "order" => s.order,
+        "skin" => skin_json(s.skin),
         "player" => obj! {
             "sceneId" => p.scene.id(),
             "x" => p.x,
@@ -384,7 +385,7 @@ impl Game {
             "stars" => stars_json(&self.stars),
             "rooms" => rooms_json(&self.rooms),
             "regulars" => obj! { "list" => regulars_json(&self.regulars) },
-            "tutorial" => self.tutorial,
+            "lesson" => self.tutorial,
             "daySummary" => self.day_summary.as_ref().map(|s| day_summary_json(s, r2(s.remaining))),
             "defeat" => self.defeat.as_ref().map(defeat_json),
             "shopName" => self.shop_name.clone(),

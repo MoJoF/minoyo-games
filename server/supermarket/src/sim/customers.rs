@@ -414,7 +414,7 @@ type QueueSpots = Vec<(Id, Vec<Tile>)>;
 
 /// Кто пришёл.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Visitor {
+pub(super) enum Visitor {
     Common,
     Thief,
     /// Номер в REGULARS: своя внешность и свой список.
@@ -429,7 +429,7 @@ pub enum Scan {
 
 impl Game {
     /// Новый покупатель на тротуаре у нижнего края сцены.
-    fn spawn_customer(&mut self, visitor: Visitor) {
+    pub(super) fn spawn_customer(&mut self, visitor: Visitor) {
         let (skin, mut list, regular) = match visitor {
             Visitor::Regular(index) => (REGULARS[index].skin, self.regulars.list_for(index), Some(index)),
             _ => (self.rng.below(SKINS), self.shopping_list(), None),

@@ -1,8 +1,9 @@
 //! Звёзды магазина 1–5 и обучение первого дня. Клиент: economy/stars.js и tutorial.js (там описаны правила).
 
 use super::economy::Category;
+use super::customers::Visitor;
 use super::events::traded_categories;
-use super::items::Item;
+use super::items::{Item, ItemKind};
 use super::progress::{NoticeKind, DIRT_SPOTS};
 use super::{Game, Outcome, HALL};
 
@@ -46,8 +47,10 @@ impl Stars {
 }
 
 /// Шаги обучения: заказать товар, взять коробку, выложить, открыть магазин, обслужить покупателей.
-pub const TUTORIAL_DONE: i64 = 5;
+pub const TUTORIAL_DONE: i64 = 8;
 const TUTORIAL_CUSTOMERS: i64 = 3;
+/// Учебный вор берёт немного.
+const TUTORIAL_STEAL: usize = 3;
 const TUTORIAL_REWARD_CENTS: i64 = 100_00;
 
 impl Game {
@@ -85,18 +88,43 @@ impl Game {
             0 => stocked() || self.boxes_in_world() > 0,
             1 => stocked() || self.sessions.iter().any(|s| carries(s.carrying.as_ref())),
             2 => stocked(),
-            3 => self.day.is_open(),
-            4 => self.stats.customers_served >= TUTORIAL_CUSTOMERS,
-            _ => false,
+            3 => stocked() && self.is_priced(),
+            4 => self.day.is_open(),
+            5 => self.stats.customers_served >= TUTORIAL_CUSTOMERS,
+            6 => self.stats.thieves_caught > 0,
+            7 => !self.scenes[HALL].items.iter().any(|i| matches!(i.kind, ItemKind::Goods { .. })),
+            _ => return,
         };
         if !done {
+            if self.tutorial == 6 {
+                self.send_thief();
+            }
             return;
         }
         self.tutorial += 1;
         if self.tutorial == TUTORIAL_DONE {
             self.apply_money(Category::Reward, TUTORIAL_REWARD_CENTS);
-            let text = format!("Первые покупатели обслужены! Подарок: ${}", TUTORIAL_REWARD_CENTS / 100);
+            let text = format!("Обучение пройдено! Подарок: ${}", TUTORIAL_REWARD_CENTS / 100);
             self.notifications.push(text, NoticeKind::Success);
+            self.notifications.push("Воров ловит и охранник: его можно нанять на компьютере", NoticeKind::Info);
+        }
+    }
+
+    /// Всё, что на полках, дороже закупки, и покупатели это возьмут.
+    fn is_priced(&self) -> bool {
+        let good = |product| self.market.price(product).retail > self.market.price(product).purchase && self.market.is_retail_allowed(product);
+        self.scenes[HALL].shelves().flat_map(|o| &o.slots).filter(|s| s.count > 0).filter_map(|s| s.product).all(good)
+    }
+
+    /// Учебный вор приходит, пока его не поймают: в рабочее время и если есть что украсть.
+    fn send_thief(&mut self) {
+        let is_time = self.day.is_open() && !self.day.is_after_hours();
+        if !is_time || self.scenes[HALL].products_on_shelves() == 0 || self.customers.list.iter().any(|c| c.is_thief) {
+            return;
+        }
+        self.spawn_customer(Visitor::Thief);
+        if let Some(thief) = self.customers.list.last_mut() {
+            thief.quota = TUTORIAL_STEAL;
         }
     }
 }
@@ -136,10 +164,37 @@ mod tests {
         for _ in 0..9 {
             game.update_tutorial();
         }
-        assert_eq!(game.tutorial, 4);
+        assert_eq!(game.tutorial, 5);
         game.stats.customers_served = 3;
         game.update_tutorial();
-        assert_eq!((game.tutorial, game.ledger.balance), (5, 1500_00 + 100_00));
+        // Красть нечего — вор не приходит.
+        game.update_tutorial();
+        assert_eq!((game.tutorial, game.customers.list.len()), (6, 0));
+        let bread = Product::parse("bread").unwrap();
+        let slot = game.scenes[HALL].objects.iter_mut().find_map(|o| o.slots.first_mut()).unwrap();
+        (slot.product, slot.count) = (Some(bread), 5);
+        game.update_tutorial();
+        game.update_tutorial();
+        assert_eq!(game.customers.list.iter().map(|c| (c.is_thief, c.quota)).collect::<Vec<_>>(), [(true, TUTORIAL_STEAL)]);
+        game.stats.thieves_caught = 1;
+        game.update_tutorial();
+        game.update_tutorial();
+        assert_eq!((game.tutorial, game.ledger.balance), (TUTORIAL_DONE, 1500_00 + 100_00));
+    }
+
+    #[test]
+    fn prices_must_beat_purchase() {
+        let mut game = Game::new(Rng::seeded(1), "p1".into());
+        let bread = Product::parse("bread").unwrap();
+        let slot = game.scenes[HALL].objects.iter_mut().find_map(|o| o.slots.first_mut()).unwrap();
+        (slot.product, slot.count) = (Some(bread), 5);
+        for (percent, step) in [(100.0, 3), (250.0, 3), (150.0, 4)] {
+            game.market.set_retail_percent(&[bread], percent).unwrap();
+            for _ in 0..9 {
+                game.update_tutorial();
+            }
+            assert_eq!(game.tutorial, step);
+        }
     }
 
     #[test]

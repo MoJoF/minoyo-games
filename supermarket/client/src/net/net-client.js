@@ -730,6 +730,7 @@ export class NetClient {
     this.chatVersion += 1;
     this.#rememberRoom();
     setCommandTransport((command) => this.#command(command));
+    this.events.onEnter?.();
     this.events.onPlayersChanged?.();
   }
 

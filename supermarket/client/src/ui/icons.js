@@ -13,6 +13,7 @@ const ICONS = {
   percent: '##....#./##...#../....#.../...#..../..#...../.#...##./#....##./........',
   box: '########/#..##..#/#..##..#/#......#/#......#/#......#/#..###.#/########',
   hammer: '.#####../.######./.#####../...#..../...#..../...#..../...#..../...#....',
+  smile: '.######./########/#.####.#/########/########/#.####.#/##....##/.######.',
   people: '.##..##./.##..##./......../####.###/####.###/####.###/......../........',
   person: '..###.../..###.../..###.../......../.#####../#######./#######./........',
   coin: '..####../.#....#./#..##..#/#..#...#/#...#..#/#..##..#/.#....#./..####..',
@@ -88,6 +89,12 @@ export const equipmentIcon = (typeId) => spriteIcon(EQUIPMENT_TYPES[typeId]?.spr
 export function spriteIcon(id) {
   const found = spriteOf(id);
   return `<span class="ui-pic wide">${found ? sprite(found.asset, found.rect, Math.min(1, 48 / found.rect[2], 34 / found.rect[3])) : ''}</span>`;
+}
+
+/** Персонаж целиком. Вправо — зеркало «влево». */
+export function figureIcon(skin, { direction = 'down', frame = 1, scale = 1 } = {}) {
+  const { asset, sx, sy, sw, sh, flip } = characterFrame(skin, direction, frame);
+  return `<span class="ui-figure${flip ? ' flip' : ''}">${sprite(asset, [sx, sy, sw, sh], scale)}</span>`;
 }
 
 /** Портрет сотрудника: голова и плечи. */
