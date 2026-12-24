@@ -21,7 +21,7 @@ export function createBot(id, careful = true) {
     if (careful && near && (near[0] < 8 || (near[1].st === 'go' && near[0] < 14))) c.low = 1;           // крадёмся
     if (w.t > till || w.t < till - 1) { goal = plan(w, m, p); till = w.t + 0.4; } const g = goal; if (!g) return c; const [gx, gz] = g.go || [g.x, g.z], key = cellOf(m, gx, gz);
     if (Math.hypot(g.x - p.x, g.z - p.z) < 1.4) { c.a = heading(g.x - p.x, g.z - p.z); p.a = c.a; if (g.kind !== 'friend') { const t = target(w, m, p); if (t && t.kind === g.kind && Math.floor(w.t / DT) % 20 === 0) act(w, m, p.id, 'use', t); if (t && t.kind === g.kind) return c; } else if (Math.hypot(g.x - p.x, g.z - p.z) < 1) return c; }
-    if (!P || P.key !== key || w.t - P.at > 3) P = { key, F: field(m, w.dr, gx, gz), at: w.t };
+    if (!P || P.key !== key || w.t - P.at > (m.w > 200 ? 40 : 3)) P = { key, F: field(m, w.dr, gx, gz), at: w.t };
     let q = cellOf(m, p.x, p.z), to = [gx, gz];
     if (!straight(m, w.dr, p.x, p.z, gx, gz)) for (let k = 0; k < 8; k++) {
       const n = downhill(m, P.F, q); if (n === q) break;

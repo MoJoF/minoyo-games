@@ -4,12 +4,12 @@ import { PARTS } from './art/index.js';
 import { sheet } from './art/sheet.js';
 import { calm, figure, GROUND, MEN, POINT, skin } from './rig.js';
 
-export const BODIES = ['tenant', 'aurora', 'richard', 'rachel'], THINGS = ['fuse', 'chair', 'sign'];
-/** Все листы: [кто, сторона]. У вещей один лист на всех. */
-export const PAGES = [...BODIES.flatMap((b) => [0, 1, 2].map((v) => [b, v])), ['things', 0]];
-export const pageOf = (kind, view) => (kind === 'things' ? PAGES.length - 1 : BODIES.indexOf(kind) * 3 + view);
+export const BODIES = ['tenant', 'aurora', 'richard', 'rachel'], THINGS = ['fuse', 'chair', 'sign'], ODD = ['odd0', 'odd1', 'odd2', 'odd3'];
+/** Все листы: [кто, сторона]. У вещей лист один, у стоящих людей — два. */
+export const PAGES = [...BODIES.flatMap((b) => [0, 1, 2].map((v) => [b, v])), ['odd', 0], ['odd', 1], ['things', 0]];
+export const pageOf = (kind, view) => (kind === 'things' ? PAGES.length - 1 : kind === 'odd' ? PAGES.length - 3 + view : BODIES.indexOf(kind) * 3 + view);
 /** Вещи: метров в единице рисунка. */
-export const SIZES = { fuse: 0.24 / 288, chair: 0.72 / 288, sign: 0.42 / 288 };
+export const SIZES = { fuse: 0.24 / 288, chair: 0.72 / 288, sign: 0.42 / 288, odd0: 0.00335, odd1: 0.0031, odd2: 0.0033, odd3: 0.0036 };
 const PAD = 5;
 
 /** Раскладывает части по квадрату size: полками, от высоких к низким. Подбирает самую большую чёткость, при которой всё влезло. */
@@ -38,8 +38,8 @@ export function page(kind, view, size) {
   return { levels, cells: P.cells };
 }
 /** Вещь: одна плоская часть. Рисунок стоит на 640, а земля фигур выше, поэтому сдвиг. */
-const still = (cell) => ({ kind: 'things', view: 0, unit: SIZES[cell], strips: [{ cell, at: [0, 80], pts: [[-144, GROUND - 640], [-144, GROUND - 560]], k: 1, wide: null, flip: 1, shade: 1, n: 1, round: 0 }] });
-export const STILL = Object.fromEntries(THINGS.map((t) => [t, still(t)]));
+const still = (cell) => ({ kind: ODD.includes(cell) ? 'odd' : 'things', view: ODD.indexOf(cell) >> 1 & 1, unit: SIZES[cell], strips: [{ cell, at: [0, 80], pts: [[-144, GROUND - 640], [-144, GROUND - 560]], k: 1, wide: null, flip: 1, shade: 1, n: 1, round: 0 }] });
+export const STILL = Object.fromEntries([...THINGS, ...ODD].map((t) => [t, still(t)]));
 /** Собирает фигуру из листа на обычном холсте: для портретов и проверок. z — точек на единицу рисунка, x — где середина. */
 export function compose(g, F, P, z, x = 144) {
   const V = [], I = []; skin(F.strips, P.cells, 1, V, I); const at = (n) => { const o = n * POINT; return [(V[o] + x) * z, (GROUND - V[o + 1]) * z, V[o + 2] * P.size, V[o + 3] * P.size]; };

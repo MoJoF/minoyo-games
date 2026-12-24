@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v43';
+const VERSION = 'minoyo-v44';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -473,6 +473,7 @@ const PRECACHE = [
   '/almost/js/art/face.js',
   '/almost/js/art/index.js',
   '/almost/js/art/kit.js',
+  '/almost/js/art/odd.js',
   '/almost/js/art/rachel.js',
   '/almost/js/art/richard.js',
   '/almost/js/art/sheet.js',
@@ -487,6 +488,7 @@ const PRECACHE = [
   '/almost/js/hud.js',
   '/almost/js/input.js',
   '/almost/js/levels/index.js',
+  '/almost/js/levels/nobody.js',
   '/almost/js/levels/yellow.js',
   '/almost/js/light.js',
   '/almost/js/main.js',
@@ -502,6 +504,7 @@ const PRECACHE = [
   '/almost/js/sim.js',
   '/almost/js/smith.js',
   '/almost/js/sprites.js',
+  '/almost/js/stuff.js',
   '/almost/js/synth.js',
   '/almost/js/textures.js',
   '/almost/icons/cover.webp',

@@ -2,15 +2,15 @@
 // У каждой два холста: g — цвет, h — рельеф (серый: светлее — выше). Рельеф уходит в четвёртый канал, по нему шейдер считает тени.
 import { makeRng } from './math.js';
 import { sheet } from './art/sheet.js';
-import { blend, dusk, fill, ink, line, oval, path, soft, taper, within } from './art/kit.js';
+import { blend, crease, dusk, fill, ink, line, oval, path, soft, taper, within } from './art/kit.js';
 import { parts } from './art/things.js';
 import { TEXT } from '../texts.js';
 
 export const TILE = 512;
 /** Номер слоя каждой поверхности. 1–6 совпадают с видами стен, полов и потолков в levels/yellow.js. */
-export const LAYER = { blank: 0, wallA: 1, wallB: 2, wallC: 3, floorA: 4, floorB: 5, ceil: 6, lamp: 7, door: 8, edge: 9, panel: 10, exit: 11, sign: 12, signOff: 13, metal: 14, lever: 15, skirt: 16, box: 17, boxTop: 18, fuse: 19 };
+export const LAYER = { blank: 0, wallA: 1, wallB: 2, wallC: 3, floorA: 4, floorB: 5, ceil: 6, lamp: 7, door: 8, edge: 9, panel: 10, exit: 11, sign: 12, signOff: 13, metal: 14, lever: 15, skirt: 16, box: 17, boxTop: 18, fuse: 19, wallD: 20, tile: 21, concrete: 22, cloth: 23, arrowL: 24, arrowR: 25 };
 /** Сколько метров занимает квадрат. У стен — метр на метр, плинтус шейдер берёт из своего слоя. */
-export const METERS = { 1: 1, 2: 1, 3: 1, 4: 1.2, 5: 1.2, 6: 1.2 };
+export const METERS = { 1: 1, 2: 1, 3: 1, 4: 1.2, 5: 1.2, 6: 1.2, 20: 1, 21: 1.2, 22: 2 };
 
 const T = TILE, grey = (v) => `rgb(${v},${v},${v})`;
 let specks = null;
@@ -73,6 +73,7 @@ function wood(g, h, r, dark, mid, light) {
 function steel(g, h, r, a, b) { g.fillStyle = blend(g, 0, 0, T, T, a, b, a); g.fillRect(0, 0, T, T); flat(h, grey(128)); mottle(g, r, 5, 5, 0.84, 1, 0.8); for (let i = 0; i < 700; i++) { g.globalAlpha = 0.05 + r() * 0.09; box(g, r() * T - 60, r() * T, 60 + r() * 240, 0.5 + r() * 0.6, r() < 0.5 ? '#ffffff' : '#20241c'); } g.globalAlpha = 1; mottle(g, r, 50, 50, 0.9, 1, 0.7); for (let i = 0; i < 9; i++) { const x = r() * T, y = r() * T, k = 4 + r() * 10; dusk(g, x, y, k, k * 0.8, '#10130d', 0.35); dusk(g, x + k * 0.4, y + k * 0.5, k * 0.6, k * 0.4, '#ffffff', 0.25); dusk(h, x, y, k * 1.4, k * 1.2, '#3c3c3c', 0.6); } dust(g, r, 500, ['#ffffff', '#1c2018', '#7a4a22'], 0.7, 2, 0.4); grain(g, 0.14); }
 const screw = (g, h, x, y, k = 8) => { fill(g, oval(x + 1.5, y + 2, k + 1), 'rgba(0,0,0,0.45)'); fill(g, oval(x, y, k), blend(g, x - k, y - k, x + k, y + k, '#eef0ea', '#8d918a', '#4d514b')); line(g, [[x - k * 0.6, y - k * 0.3], [x + k * 0.6, y + k * 0.3]], '#2b2e29', 1.8); fill(h, oval(x, y, k), grey(190)); };
 
+function arrow(g, h, s) { flat(h, grey(140)); g.fillStyle = '#0c7a45'; g.fillRect(0, 0, T, T); ink(g, path([[14, 14, 1], [T - 14, 14, 1], [T - 14, T - 14, 1], [14, T - 14, 1]]), '#f2fff6', 9); const X = (x) => T / 2 + s * x; fill(g, path([[X(-170), 206, 1], [X(40), 206, 1], [X(40), 96, 1], [X(190), 256, 1], [X(40), 416, 1], [X(40), 306, 1], [X(-170), 306, 1]]), '#f2fff6'); grain(g, 0.12); }
 const PAINT = {
   blank(g, h) { g.fillStyle = blend(g, 0, 0, T, 0, '#b9b2a0', '#fdfaf0', '#e9e3d2', '#a59e8b'); g.fillRect(0, 0, T, T); flat(h, grey(128)); },
   wallA: (g, h, r) => paper(g, h, r, { base: '#e0c06c', band: '#d2af59', thin: '#b89449', mark: '#c09a4a', lit: '#f3dda0', deep: '#a17c33', kind: 'sprig' }),
@@ -102,10 +103,33 @@ const PAINT = {
     steel(g, h, r, '#5f6f63', '#7c8d80'); bevel(g, h, 0, 0, T, T, 14, true); bevel(g, h, 46, 34, 420, 196, 9); bevel(g, h, 46, 306, 420, 170, 9); for (const x of [26, 486]) for (let y = 26; y < T; y += 46) screw(g, h, x, y, 5.5); for (let i = 0; i < 26; i++) { const x = 20 + r() * 470, y = r() < 0.6 ? 440 + r() * 60 : r() * T, k = 4 + r() * 13, p = path(Array.from({ length: 7 }, (_, j) => [x + Math.cos(j * 0.9) * k * (0.6 + r() * 0.6), y + Math.sin(j * 0.9) * k * (0.4 + r() * 0.5)])); fill(g, p, '#8a5a34'); ink(g, p, '#c9d2c6', 1); fill(h, p, grey(90)); } mottle(g, r, 24, 3, 0.84, 1, 0.7); for (const x of [26, 486]) for (let y = 26; y < T; y += 46) if (r() < 0.6) rust(g, r, x, y + 4, 20 + r() * 30, 3.4); for (const x of [70, 250, 440]) rust(g, r, x, 292, 40 + r() * 70, 4); for (let i = 0; i < 34; i++) { const x = 150 + r() * 220, y = 224 + r() * 70; line(g, [[x, y], [x + 8 + r() * 26, y + (r() - 0.5) * 8]], 'rgba(214,224,210,0.5)', 0.7); }
     box(g, 60, 262, 392, 30, 'rgba(0,0,0,0.4)'); g.fillStyle = blend(g, 0, 248, 0, 282, '#eef1ea', '#b6bcb0', '#6f766b'); g.fillRect(56, 248, 400, 32); box(h, 56, 248, 400, 32, grey(235)); for (const x of [56, 420]) { g.fillStyle = blend(g, 0, 238, 0, 296, '#a7ada1', '#575d53'); g.fillRect(x, 238, 36, 58); g.strokeStyle = '#2c312a'; g.lineWidth = 1.6; g.strokeRect(x, 238, 36, 58); } box(g, 0, 478, T, 34, 'rgba(60,36,14,0.35)'); wear(g, r, 50, 'rgba(225,232,220,0.7)', 40);
   },
+  /** Стрелка на табло: куда идти. */
+  arrowR: (g, h) => arrow(g, h, 1), arrowL: (g, h) => arrow(g, h, -1),
   sign: (g, h) => plate(g, h, ['#0c7a45', '#0a5e36'], '#f2fff6', 1), signOff: (g, h) => plate(g, h, ['#26392e', '#1b2a22'], '#6d8175', 0),
   lever(g, h, r) { g.fillStyle = blend(g, 0, 0, T, 0, '#6f1f16', '#d9594a', '#a8352a', '#6b1c13'); g.fillRect(0, 0, T, T); flat(h, grey(128)); box(g, 0, 0, T, 70, 'rgba(255,190,170,0.35)'); for (let y = 110; y < T; y += 34) { box(g, 0, y, T, 7, 'rgba(60,10,6,0.45)'); box(g, 0, y + 7, T, 4, 'rgba(255,190,170,0.35)'); box(h, 0, y, T, 7, grey(70)); } wear(g, r, 30, 'rgba(255,200,180,0.6)', 60); dust(g, r, 400, ['#3c0d08', '#ffc9b8'], 1.2, 3, 0.4); },
   fuse(g, h) {   // гнездо щитка с предохранителем внутри: плоский рисунок, как всё остальное
     g.fillStyle = blend(g, 0, 0, 0, T, '#0b0c08', '#1d2018', '#12140e'); g.fillRect(0, 0, T, T); flat(h, grey(128)); dusk(g, 270, 270, 250, 260, '#000000', 0.8); for (const y of [4, 440]) { g.fillStyle = blend(g, 90, 0, 420, 0, '#6b4510', '#ffe19a', '#c08e3a', '#5a390c'); g.fillRect(90, y, 332, 68); g.strokeStyle = '#2c1c06'; g.lineWidth = 4; g.strokeRect(90, y, 332, 68); } g.save(); g.translate(256, 256); g.scale(2.1, 0.86); g.translate(-144, -320); parts().find((p) => p.id === 'fuse').paint(g); g.restore(); bevel(g, h, 0, 0, T, T, 14);
+  },
+  /** Крашеная стена: грязно-белый верх, облупившаяся краска. */
+  wallD(g, h, r) {
+    flat(g, '#cfc7a8'); flat(h, grey(140)); mottle(g, r, 4, 4, 0.84, 1, 0.9); mottle(g, r, 20, 20, 0.9, 1, 0.8); for (let i = 0; i < 900; i++) { g.globalAlpha = 0.06 + r() * 0.08; box(g, r() * T, r() * T, 0.8 + r(), 10 + r() * 50, r() < 0.5 ? '#fffbe6' : '#8c8462'); } g.globalAlpha = 1;
+    for (let i = 0; i < 26; i++) { const x = 20 + r() * (T - 40), y = 20 + r() * (T - 40), k = 3 + r() * r() * 26, P = Array.from({ length: 9 }, (_, j) => [x + Math.cos(j * 0.7) * k * (0.5 + r() * 0.7), y + Math.sin(j * 0.7) * k * (0.6 + r() * 0.9), r() < 0.5 ? 1 : 0]), p = path(P); fill(g, path(P.map(([a, b, c]) => [a + 1.4, b + 2, c])), 'rgba(60,50,26,0.5)'); fill(g, p, i % 3 ? '#a79a70' : '#8f8660'); ink(g, p, '#f4eed4', 1); fill(h, p, grey(86)); }
+    for (let i = 0; i < 12; i++) { let x = r() * T, y = r() * T, a = r() * 6.28; const P = [[x, y]]; for (let k = 0; k < 9; k++) { a += (r() - 0.5) * 1.3; x += Math.cos(a) * 9; y += Math.sin(a) * 9; P.push([x, y]); } ink(g, path(P, true), '#6f6746', 0.8); ink(h, path(P, true), grey(70), 1.4); } wear(g, r, 40, 'rgba(84,74,42,0.6)', 20); dust(g, r, 900, ['#fffbe6', '#6f6746'], 0.8, 2, 0.4); grain(g, 0.18); grain(h, 0.2);
+  },
+  /** Старая плитка на полу: тусклая шашка, трещины, стёртый воск. */
+  tile(g, h, r) {
+    flat(h, grey(150)); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const x = i * 128, y = j * 128; box(g, x, y, 128, 128, (i + j) % 2 ? '#a99d78' : '#7f7756'); g.globalAlpha = 0.1; box(g, x, y, 128, 128, r() < 0.5 ? '#ffffff' : '#2a2412'); g.globalAlpha = 1; for (let k = 0; k < 90; k++) { g.globalAlpha = 0.25 + r() * 0.3; fill(g, oval(x + r() * 128, y + r() * 128, 0.8 + r() * 3, 0.6 + r() * 1.6, r() * 3), r() < 0.5 ? '#d9cfa8' : '#5b5338'); } g.globalAlpha = 1; } for (let i = 0; i < 4; i++) for (const [a, b, w, k] of [[i * 128 - 1, 0, 3, T], [0, i * 128 - 1, T, 3]]) { box(g, a, b, w, k, '#3f3820'); box(h, a, b, w, k, grey(60)); }
+    for (const [x, y] of [[180, 300], [410, 90], [60, 440]]) for (let k = 0; k < 3; k++) { let a = r() * 6.28, px = x, py = y; const P = [[x, y]]; for (let q = 0; q < 6; q++) { a += (r() - 0.5) * 0.9; px += Math.cos(a) * 11; py += Math.sin(a) * 11; P.push([px, py]); } ink(g, path(P, true), '#362f19', 1.1); ink(h, path(P, true), grey(60), 2); } mottle(g, r, 4, 4, 0.8, 1, 0.9); mottle(g, r, 16, 16, 0.88, 1, 0.8); wear(g, r, 90, 'rgba(236,226,190,0.4)', 34); wear(g, r, 60, 'rgba(48,40,20,0.5)', 26); dust(g, r, 700, ['#2e2712', '#efe6c0'], 1, 2, 0.4); grain(g, 0.16);
+  },
+  /** Бетон: следы опалубки, поры, подтёки. Квадрат два на два метра. */
+  concrete(g, h, r) {
+    flat(g, '#8f8a78'); flat(h, grey(140)); mottle(g, r, 5, 5, 0.76, 1, 0.9); mottle(g, r, 22, 22, 0.86, 1, 0.85); mottle(h, r, 30, 30, 0.86, 1, 0.8); for (const y of [0, 170, 341]) { box(g, 0, y, T, 2, 'rgba(40,36,26,0.55)'); box(g, 0, y + 2, T, 1.4, 'rgba(240,234,212,0.35)'); box(h, 0, y, T, 3, grey(80)); } for (let i = 0; i < 420; i++) { const x = r() * T, y = r() * T, k = 0.5 + r() * r() * 3; fill(g, oval(x + 0.6, y + 0.8, k), 'rgba(236,230,208,0.4)'); fill(g, oval(x, y, k, k * 0.8), 'rgba(44,40,28,0.75)'); fill(h, oval(x, y, k), grey(50)); }
+    for (let i = 0; i < 6; i++) { let x = r() * T, y = r() * T; const P = [[x, y]]; for (let k = 0; k < 12; k++) { x += (r() - 0.4) * 22; y += r() * 18; P.push([x, y]); } ink(g, path(P, true), 'rgba(40,34,22,0.8)', 1.2); ink(h, path(P, true), grey(50), 2); } for (let i = 0; i < 9; i++) rust(g, r, r() * T, r() * T * 0.6, 60 + r() * 120, 4 + r() * 7); dust(g, r, 1800, ['#d8d2ba', '#4a4534'], 0.9, 1, 0.4); grain(g, 0.26); grain(h, 0.3);
+  },
+  /** Обивка: выцветшая ткань в пятнах. */
+  cloth(g, h, r) {
+    flat(g, '#b5a98c'); flat(h, grey(130)); for (let x = 0; x < T; x += 4) { box(g, x, 0, 1.6, T, 'rgba(50,46,34,0.16)'); box(g, 0, x, T, 1.6, 'rgba(244,238,214,0.12)'); box(h, x, 0, 2, T, grey(112)); } for (let x = 24; x < T; x += 48) for (const [d, w] of [[0, 3], [7, 1.5], [12, 1.5]]) box(g, x + d, 0, w, T, 'rgba(56,72,88,0.42)'); for (let y = 64; y < T; y += 128) for (let x = 64; x < T; x += 128) { dusk(g, x, y, 34, 34, '#4a4636', 0.55); fill(g, oval(x, y, 4), '#5b5646'); fill(h, oval(x, y, 9), grey(60)); } mottle(g, r, 4, 4, 0.7, 1, 0.9); mottle(g, r, 14, 14, 0.86, 1, 0.8); for (let i = 0; i < 9; i++) { const x = r() * T, y = r() * T, k = 24 + r() * 50; dusk(g, x, y, k, k * 0.8, '#6b5530', 0.45); g.globalAlpha = 0.3; ink(g, oval(x, y, k * 0.72, k * 0.56), '#6b5530', 2); g.globalAlpha = 1; }
+    for (let i = 0; i < 14; i++) { const x = 50 + r() * 400, y = 50 + r() * 400; crease(g, [[x, y], [x + 20 + r() * 20, y + 10 - r() * 20], [x + 40 + r() * 50, y + 16 - r() * 32]], 5, { shade: '#5a4a30', deep: '#3a2c18', light: '#cdbb92' }, 0.7); } wear(g, r, 60, 'rgba(236,222,186,0.4)', 9); grain(g, 0.24); grain(h, 0.2);
   },
   skirt(g, h, r) {   // плинтус: вся высота слоя — десять сантиметров
     g.fillStyle = blend(g, 0, 0, 0, T, '#d8c78c', '#f0e2ae', '#b8a566', '#a8955a', '#a28f55', '#8d7b46', '#5b4d28'); g.fillRect(0, 0, T, T); flat(h, grey(150)); for (const [y, k, c, v] of [[0, 14, 'rgba(60,46,16,0.7)', 60], [96, 10, 'rgba(70,54,20,0.55)', 90], [108, 8, 'rgba(255,246,205,0.6)', 200], [486, 26, 'rgba(40,30,10,0.7)', 50]]) { box(g, 0, y, T, k, c); box(h, 0, y, T, k, grey(v)); } mottle(g, r, 9, 4, 0.84, 1, 0.8); wear(g, r, 40, 'rgba(70,52,20,0.7)', 40); wear(g, r, 20, 'rgba(255,248,215,0.7)', 40); for (let i = 0; i < 260; i++) { g.globalAlpha = 0.12; box(g, 0, 120 + r() * 360, T, 0.6 + r(), r() < 0.5 ? '#4d3c12' : '#fff6cf'); } g.globalAlpha = 1; dust(g, r, 500, ['#4d3c12', '#fff6cf'], 1.4, 1, 0.4); grain(g, 0.14);

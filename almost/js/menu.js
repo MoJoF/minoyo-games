@@ -1,7 +1,7 @@
 // Меню: обычные кнопки страницы. По ним ходят мышью, пальцем, стрелками и геймпадом.
 import { TEXT } from '../texts.js';
 import { HEROES } from './sim.js';
-import { LEVELS } from './levels/index.js';
+import { LEVELS, ready } from './levels/index.js';
 import { named } from './input.js';
 import { LINES, RANGES } from './saves.js';
 import { SEATS } from './coop.js';
@@ -26,10 +26,11 @@ export function createMenu(root, app) {
       s.append(h, list(p, btn(M.net, () => show('net')), btn(M.card, () => show('card')), btn(M.settings, () => show('settings')), btn(M.help, () => show('help')))); back = null; return s;
     },
     hero() {
-      const s = box(M.hero, true), open = Math.min(app.save.open, LEVELS.length), go = open > 1 ? () => show('level') : () => app.solo(0);
+      const s = box(M.hero, true), go = ready(app.save.open).length > 1 ? () => show('level') : () => app.solo(0);
       s.append(heroes(app.save.hero, [], (id) => { app.save.hero = id; app.persist(); show('hero', null, id); }), list(btn(M.play, go, 'item main'), goBack(() => show('title')))); return s;
     },
-    level() { const s = box(M.level); s.append(list(...LEVELS.slice(0, app.save.open).map((L, i) => btn(TEXT.levels[L.id].name, () => app.solo(i), i ? 'item' : 'item main')), goBack(() => show('hero')))); return s; },
+    wait() { back = null; return box(M.wait); },
+    level() { const s = box(M.level); s.append(list(...ready(app.save.open).map((i) => btn(TEXT.levels[LEVELS[i].id].name, () => app.solo(i), i ? 'item' : 'item main')), goBack(() => show('hero')))); return s; },
     pause() { const s = box(app.inNet() ? M.pauseNet : M.pause); s.append(list(btn(M.goOn, app.resume, 'item main'), btn(M.know, () => show('know')), btn(M.help, () => show('help', 'pause')), btn(M.settings, () => show('settings', 'pause')), app.inNet() ? null : btn(M.again, app.again), btn(app.inNet() ? M.leaveNet : M.leave, app.quit, 'item quiet'))); back = app.resume; return s; },
     know() { const s = box(M.know); if (!app.save.know.length) s.append(el('p', '', M.knowNone)); for (const id of app.save.know) { const b = TEXT.beings[id]; if (!b) continue; const d = el('div', 'know'); d.append(el('b', '', b.name), el('p', '', b.know)); s.append(d); } s.append(list(goBack(() => show('pause')))); return s; },
     help(from) { const s = box(M.help, true), d = el('dl', 'keys'); for (const [what, by] of TEXT.help) d.append(el('dt', '', what), el('dd', '', named(by[app.inp.dev], app.inp.dev, app.inp.brand, TEXT))); s.append(d, list(goBack(() => show(from || 'title')))); return s; },
@@ -50,10 +51,10 @@ export function createMenu(root, app) {
       const N = app.room(), s = box(TEXT.net.room, true), st = el('p', 'status', arg || ''), mine = N.heroes[N.you], seats = el('ul', 'seats'); st.setAttribute('role', 'status');
       for (let i = 0; i < SEATS; i++) { const p = N.players[i], li = el('li', p ? '' : 'none'); if (p) li.append(el('span', '', p.name + (N.heroes[p.id] ? ` · ${TEXT.heroes[N.heroes[p.id]].name}` : '')), el('span', '', p.away ? TEXT.net.away : [p.id === N.you && TEXT.net.you, p.id === N.host && TEXT.net.host].filter(Boolean).join(', '))); else li.textContent = TEXT.net.free; seats.append(li); }
       const link = btn(TEXT.net.copy, async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}?room=${N.code}`); st.textContent = TEXT.net.copied; } catch { st.textContent = TEXT.net.byHand; } }), busy = N.players.filter((p) => p.id !== N.you).map((p) => N.heroes[p.id]);
-      const go = N.you === N.host ? LEVELS.slice(0, Math.max(1, app.save.open)).map((L, i) => btn(LEVELS.length > 1 && app.save.open > 1 ? TEXT.levels[L.id].name : TEXT.net.start, () => app.startNet(i), i ? 'item' : 'item main')) : []; if (!go.length) st.textContent ||= TEXT.net.waitHost;
+      const go = N.you === N.host ? ready(Math.max(1, app.save.open)).map((i, k, all) => btn(all.length > 1 ? TEXT.levels[LEVELS[i].id].name : TEXT.net.start, () => app.startNet(i), i ? 'item' : 'item main')) : []; if (!go.length) st.textContent ||= TEXT.net.waitHost;
       const code = el('div', 'bigcode', N.code); s.append(code, seats, heroes(mine, busy, app.wish), st, list(...go, link, goBack(() => { app.leaveNet(); show('title'); }, M.leaveNet))); return s;
     },
-    end(r) { const s = box(TEXT.end.title); s.append(el('p', '', TEXT.levels[r.id].name), el('p', '', TEXT.end.time(clock(r.time))), el('p', '', TEXT.end.got(r.got))); if (r.last) s.append(el('p', '', TEXT.end.more)); const out = app.inNet() ? () => show('room') : app.quit; s.append(list(r.last ? null : btn(M.next, app.next, 'item main'), btn(app.inNet() ? TEXT.net.room : M.home, out, r.last ? 'item main' : 'item'))); back = out; return s; },
+    end(r) { const s = box(TEXT.end.title); s.append(el('p', '', TEXT.levels[r.id].name), el('p', '', TEXT.end.time(clock(r.time))), r.calm ? '' : el('p', '', TEXT.end.got(r.got))); if (r.last) s.append(el('p', '', TEXT.end.more)); const out = app.inNet() ? () => show('room') : app.quit; s.append(list(r.last ? null : btn(M.next, app.next, 'item main'), btn(app.inNet() ? TEXT.net.room : M.home, out, r.last ? 'item main' : 'item'))); back = out; return s; },
   };
   const parts = () => [...root.querySelectorAll('button:not(:disabled), input:not([type=file]), textarea')].filter((e) => e.offsetParent !== null);
   function show(name, a = null, keep = null) {

@@ -46,6 +46,10 @@ const SOUND = {
   far(r, i) { const o = make(2.4); if (i === 0) { thump(o, 0.1, 86, 48, 1, 0.2, 0.02); thump(o, 0.72, 80, 46, 0.6, 0.2, 0.02); } else if (i === 1) for (const [f, v] of [[196, 0.6], [293, 0.3], [411, 0.2]]) ring(o, 0.1, f, v, 0.55, 0.03); else if (i === 2) { for (let k = 0; k < 5; k++) thump(o, 0.1 + k * 0.42 + r() * 0.03, 96, 60, 0.8 - k * 0.1, 0.07, 0.015); } else { let p = 0; for (let k = 0; k < o.length; k++) { const u = k / o.length; p += TAU * (118 + 34 * Math.sin(u * 4.6)) / RATE; o[k] = (Math.sin(p) + Math.sin(p * 2.01) * 0.4) * hump(u, 0.7); } } let y = 0, z = 0; for (let k = 0; k < o.length; k++) { y += (o[k] - y) * 0.09; z += (y - z) * 0.09; o[k] = z; } return done(o, 0.5, 0.04); },
   /** Гул ламп: сеть 50 герц со всеми её призвуками. Кусок на 4 секунды сходится сам с собой. */
   hum(r) { const n = 4 * RATE, o = new Float32Array(n), P = [[100, 1], [200, 0.55], [300, 0.34], [400, 0.17], [500, 0.13], [700, 0.07], [1100, 0.035], [2300, 0.012]].map(([f, v]) => [TAU * f / RATE, v, r() * TAU, TAU * (r() < 0.5 ? 0.25 : 0.5) / RATE, r() * TAU]); for (const [w, v, a, lw, b] of P) for (let i = 0; i < n; i++) o[i] += Math.sin(w * i + a) * v * (0.82 + 0.18 * Math.sin(lw * i + b)); let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); for (let i = 0; i < n; i++) o[i] *= 0.5 / m; return o; },
+  /** Низкий гул огромного пустого места: почти не слышен, но давит. */
+  drone(r) { const n = 8 * RATE, o = new Float32Array(n); for (const [f, v, l] of [[36.5, 0.5, 0.125], [55, 1, 0.25], [55.375, 0.8, 0.125], [77.75, 0.5, 0.375], [82.5, 0.42, 0.25], [116.625, 0.2, 0.125], [164.875, 0.08, 0.375]]) { const a = r() * TAU, b = r() * TAU; for (let i = 0; i < n; i++) o[i] += Math.sin(TAU * f * i / RATE + a) * v * (0.7 + 0.3 * Math.sin(TAU * l * i / RATE + b)); } let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); for (let i = 0; i < n; i++) o[i] *= 0.6 / m; return o; },
+  /** Шаг по плитке и бетону. */
+  tap(r) { const o = make(0.32); thump(o, 0, 190 + r() * 40, 96, 0.8, 0.03, 0.004); air(o, r, 0, 0.12, 0.5, (u) => [lerp(2300, 900, u), 0.8, hump(u, 0.5)]); air(o, r, 0.05, 0.24, 0.16, (u) => [1300, 0.9, hump(u, 0.8)]); return done(o, 0.5, 0.004); },
   /** Ток в щитке и писк предохранителя: по ним их находят на слух. */
   buzz(r) { const n = 2 * RATE, o = new Float32Array(n); for (let k = 1; k < 26; k++) { const a = r() * TAU, w = TAU * 100 * k / RATE, v = (k % 2 ? 1 : 0.5) / k ** 0.75; for (let i = 0; i < n; i++) o[i] += Math.sin(w * i + a) * v; } let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); for (let i = 0; i < n; i++) o[i] *= 0.4 / m; return o; },
   whine() { const n = 2 * RATE, o = new Float32Array(n); for (const [f, v] of [[1650, 1], [1652, 0.8], [3301, 0.25]]) for (let i = 0; i < n; i++) o[i] += Math.sin(TAU * f * i / RATE) * v; for (let i = 0; i < n; i++) o[i] *= 0.17 * (0.6 + 0.4 * Math.sin(TAU * i / n * 3)); return o; },
@@ -66,6 +70,6 @@ function tune() {
 }
 
 /** Все звуки и сколько у каждого вариантов: сначала то, что понадобится раньше. */
-export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, rustle: 3, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, drag: 1, wake: 1, found: 1, exit: 1, beat: 1, far: 4 };
-export const LOOPS = ['hum', 'buzz', 'whine', 'tune'];
+export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, rustle: 3, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, drag: 1, wake: 1, found: 1, exit: 1, beat: 1, far: 4, drone: 1, tap: 5 };
+export const LOOPS = ['hum', 'drone', 'buzz', 'whine', 'tune'];
 export const sound = (name, i = 0) => SOUND[name](makeRng(name.length * 131 + name.charCodeAt(0) * 17 + i * 977 + 3), i);

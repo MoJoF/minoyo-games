@@ -3,7 +3,7 @@
 // Каждый игрок сам ходит по карте (walk), остальное считает хозяин комнаты (step).
 import { LEVELS } from './levels/index.js';
 import { KINDS } from './entities.js';
-import { BODY, blocked, cellOf, field, move, sees } from './map.js';
+import { BODY, blocked, cellOf, field, floorAt, move, sees, STEP } from './map.js';
 import { clamp, heading, makeRng, turn } from './math.js';
 
 export const DT = 1 / 60, HEROES = ['aurora', 'richard', 'rachel'], SPEED = { walk: 2.35, run: 4.4, low: 1.2 }, REACH = 1.55;
@@ -15,7 +15,7 @@ let memo = [];
 /** Карта уровня по зерну. Последние две помним: их спрашивают каждый кадр. */
 export function mapOf(lv, seed) { let r = memo.find((q) => q.lv === lv && q.seed === seed); if (!r) { r = { lv, seed, m: LEVELS[lv].build(seed) }; memo = [r, ...memo].slice(0, 2); } return r.m; }
 
-export function createPlayer(id, hero) { return { id, hero, x: 0, z: 0, a: 0, pi: 0, mv: 0, run: 0, low: 0, li: 0, st: 1, tired: 0, lost: 0, out: 0, tp: 0, loud: -9, sd: 0 }; }
+export function createPlayer(id, hero) { return { id, hero, x: 0, y: 0, z: 0, a: 0, pi: 0, mv: 0, run: 0, low: 0, li: 0, st: 1, tired: 0, lost: 0, out: 0, tp: 0, loud: -9, sd: 0 }; }
 /** who — [{ id, hero }]. tries — который раз начинают этот уровень. */
 export function createWorld(lv, seed, who, tries = 0) {
   const m = mapOf(lv, seed), w = { lv, seed, tries, t: 0, pl: who.map((q) => createPlayer(q.id, q.hero)), en: [], it: [], dr: m.doors.map(() => ({ o: 0, k: 0 })), task: {}, open: 0, done: 0, over: 0, noise: [], ev: [], rnd: seed ^ (tries * 7919 + 17), got: 0 };
@@ -23,7 +23,7 @@ export function createWorld(lv, seed, who, tries = 0) {
 }
 /** Ставит игрока у точки; i — который он по счёту, чтобы не стояли друг в друге. */
 function place(m, w, p, [x, z], i = 0) {
-  for (let k = 0; k < 24; k++) { const a = i * 2.1 + k * 0.8, d = i ? 0.8 + k * 0.03 : k * 0.05, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; if (!blocked(m, w.dr, px, pz) && sees(m, null, x, z, px, pz)) { p.x = px; p.z = pz; p.tp++; break; } }
+  for (let k = 0; k < 24; k++) { const a = i * 2.1 + k * 0.8, d = i ? 0.8 + k * 0.03 : k * 0.05, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; if (!blocked(m, w.dr, px, pz) && sees(m, null, x, z, px, pz)) { p.x = px; p.z = pz; p.y = floorAt(m, px, pz); p.vy = 0; p.tp++; break; } }
   p.a = longest(m, p.x, p.z);
 }
 /** Куда смотреть, чтобы не в стену. */
@@ -43,16 +43,22 @@ export function walk(w, m, p, c, dt = DT) {
   const wants = c.run && !p.low && mz > -0.1 && l > 0.3; if (p.st <= 0) p.tired = 1; if (p.st > 0.32) p.tired = 0; p.run = wants && !p.tired ? 1 : 0;
   p.st = clamp(p.st + (p.run ? -dt / TIRED : dt / REST)); const v = p.low ? SPEED.low : p.run ? SPEED.run : SPEED.walk, s = Math.sin(p.a), k = Math.cos(p.a), k8 = Math.min(1, dt * 11);
   p.vx = (p.vx || 0) + ((mx * k + mz * s) * v - (p.vx || 0)) * k8; p.vz = (p.vz || 0) + ((mx * s - mz * k) * v - (p.vz || 0)) * k8; const x = p.x, z = p.z;
-  if (Math.abs(p.vx) + Math.abs(p.vz) > 0.01) move(m, w.dr, p, p.vx * dt, p.vz * dt); p.mv = Math.hypot(p.x - x, p.z - z) / dt; if (p.mv < 0.05) p.mv = 0;
+  if (Math.abs(p.vx) + Math.abs(p.vz) > 0.01) move(m, w.dr, p, p.vx * dt, p.vz * dt); fall(m, p, dt); p.mv = Math.hypot(p.x - x, p.z - z) / dt; if (p.mv < 0.05) p.mv = 0;
+}
+
+/** Высота ног: по ступеням и пандусу — вместе с полом, с уступа — падаем. p.fell — с какой высоты упали, для звука. */
+function fall(m, p, dt) {
+  const f = floorAt(m, p.x, p.z); p.fell = 0; if (p.y - f <= STEP + 0.01 && !(p.vy > 0)) { p.y = f; return; }
+  p.vy = (p.vy || 0) + 11 * dt; p.top = Math.max(p.top ?? p.y, p.y); p.y -= p.vy * dt; if (p.y <= f) { p.y = f; p.vy = 0; p.fell = p.top - f; p.top = undefined; }
 }
 
 /** Что под рукой: ближайшая вещь, дверь или место уровня, на которое смотрит игрок. */
 export function target(w, m, p) {
   if (p.out || w.done) return null; const L = LEVELS[w.lv], all = [];
   for (const i of w.it) if (!i.by && !i.on) all.push({ kind: 'item', id: i.id, x: i.x, z: i.z, what: i.kind, near: 0.3 });
-  m.doors.forEach((d, i) => all.push({ kind: 'door', id: i, x: d.x, z: d.z, near: 0 })); for (const u of L.usable(w, m, p)) all.push({ ...u, near: 0.1 });
+  m.doors.forEach((d, i) => Math.abs(d.x - p.x) < 2 && all.push({ kind: 'door', id: i, x: d.x, z: d.z, near: 0 })); for (const u of L.usable(w, m, p)) all.push({ ...u, near: 0.1 });
   let best = null, v = 1e9; for (const t of all) {
-    const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (d > REACH) continue; const off = Math.abs(turn(p.a, heading(dx, dz))); if (off > (d < 0.6 ? 1.5 : 0.75)) continue;
+    const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (d > REACH || Math.abs(floorAt(m, t.x, t.z) - p.y) > 1.2) continue; const off = Math.abs(turn(p.a, heading(dx, dz))); if (off > (d < 0.6 ? 1.5 : 0.75)) continue;
     if (t.kind !== 'door' && !sees(m, w.dr, p.x, p.z, p.x + dx * 0.8, p.z + dz * 0.8)) continue; const q = d + off * 0.9 - t.near; if (q < v) { v = q; best = t; }
   }
   return best;
