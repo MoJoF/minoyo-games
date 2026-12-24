@@ -5,7 +5,8 @@ use std::collections::HashMap;
 
 use super::catalog::{can_sell_on, Product};
 use super::math::{hypot, round};
-use super::world::{tile_of, Id, Object, ObjectIds, Scene, Slot, Tile};
+use super::world::{tile_of, Id, Object, ObjectIds, Scene, Slot, Tile, TILE};
+use super::{Game, HALL};
 
 /// Вместимость коробки, единиц товара.
 pub const BOX_CAPACITY: i64 = 32;
@@ -234,6 +235,43 @@ impl Slot {
 pub struct Unit {
     pub product: Product,
     pub unit_cost: i64,
+}
+
+impl Game {
+    /// Неоплаченный товар — к тому же товару, на полку с этим ассортиментом, на пустую; иначе — на пол у входа.
+    pub(super) fn return_to_shelves(&mut self, unit: Unit) {
+        let capacity = self.slot_capacity();
+        let hall = &mut self.scenes[HALL];
+        let own = Some(unit.product);
+        // Чем меньше, тем лучше подходит полка; None — не подходит.
+        let rank = |slot: &Slot| match (slot.count > 0, slot.product == own, slot.assigned) {
+            (true, true, _) if slot.has_room(capacity) => Some(0),
+            (false, _, assigned) if assigned == own => Some(1),
+            (false, _, None) => Some(2),
+            _ => None,
+        };
+        let shelves = hall.objects.iter_mut().filter(|o| can_sell_on(unit.product, o.equip));
+        let best = shelves.flat_map(|o| &mut o.slots).filter_map(|slot| Some((rank(slot)?, slot))).min_by_key(|(rank, _)| *rank);
+        if let Some((_, slot)) = best {
+            slot.product = own;
+            slot.assigned = slot.assigned.or(own);
+            slot.count += 1;
+            append_batches(&mut slot.batches, vec![Batch { count: 1, unit_cost: unit.unit_cost }]);
+        } else {
+            let goods = Item::new(&mut self.ids, ItemKind::Goods { product: unit.product, unit_cost: unit.unit_cost });
+            let spawn = hall.customer_spawn();
+            hall.drop_item(goods, (f64::from(spawn.col) + 0.5) * TILE, f64::from(spawn.row - 1) * TILE);
+        }
+    }
+
+    /// Все коробки: на полу, на складских стеллажах, в печах и в руках.
+    pub(super) fn boxes_in_world(&self) -> i64 {
+        let floor = self.scenes.iter().flat_map(|s| &s.items);
+        let stored = self.scenes.iter().flat_map(|s| &s.objects).flat_map(|o| o.cells.iter().flatten().chain(&o.ready));
+        let players = self.sessions.iter().filter_map(|s| s.carrying.as_ref());
+        let staff = self.staff.members.iter().filter_map(|m| m.carrying.as_ref());
+        floor.chain(stored).chain(players).chain(staff).filter(|it| it.is_box()).count() as i64
+    }
 }
 
 // ---------- темп перекладывания ----------

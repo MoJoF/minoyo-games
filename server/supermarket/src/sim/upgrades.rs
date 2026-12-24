@@ -1,6 +1,6 @@
 //! Улучшения за очки развития. Клиент: economy/upgrades.js (там же названия и описания).
 
-use super::economy::Progression;
+use super::economy::{Category, Progression};
 use super::staff::Role;
 use super::Game;
 
@@ -88,7 +88,35 @@ impl Progression {
     }
 }
 
+// Курсы: очко развития за деньги, каждое следующее дороже.
+const COURSE_CENTS: i64 = 5_000_00;
+const COURSE_STEP_CENTS: i64 = 1_000_00;
+
+impl Progression {
+    /// Очков потрачено на улучшения и нужно на оставшиеся.
+    fn points_used(&self) -> (i64, i64) {
+        let used = UPGRADES.iter().map(|u| u.costs[..self.step(u.upgrade) as usize].iter().sum::<i64>()).sum();
+        (used, UPGRADES.iter().flat_map(|u| u.costs).sum::<i64>() - used)
+    }
+}
+
 impl Game {
+    pub fn take_course(&mut self) -> Result<(), &'static str> {
+        let progression = &self.progression;
+        let (used, needed) = progression.points_used();
+        if progression.points >= needed {
+            return Err("Очков хватит на всё");
+        }
+        let taken = (used + progression.points - progression.level).max(0);
+        let cost = COURSE_CENTS + COURSE_STEP_CENTS * taken;
+        if !self.ledger.can_afford(cost) {
+            return Err("Недостаточно средств");
+        }
+        self.apply_money(Category::Courses, -cost);
+        self.progression.points += 1;
+        Ok(())
+    }
+
     /// Купить следующую ступень. Возвращает её номер.
     pub fn buy_upgrade(&mut self, upgrade: Upgrade) -> Result<i64, &'static str> {
         let info = &UPGRADES[upgrade as usize];
@@ -129,5 +157,24 @@ mod tests {
         }
         assert_eq!(game.buy_upgrade(Upgrade::SlotsCashier), Err("Уже куплено полностью"));
         assert_eq!((game.progression.points, game.staff.slots[Role::Cashier as usize]), (1, 4));
+    }
+
+    #[test]
+    fn courses_get_dearer_until_points_are_enough() {
+        let mut game = Game::new(Rng::seeded(1), "p1".into());
+        assert_eq!(game.take_course(), Err("Недостаточно средств"));
+        game.ledger.balance = 10_000_000_00;
+        game.take_course().unwrap();
+        game.take_course().unwrap();
+        assert_eq!(game.ledger.balance, 10_000_000_00 - 11_000_00);
+        game.buy_upgrade(Upgrade::Shoes).unwrap();
+        // Потраченные очки считаются пройденными курсами, очки за уровни — нет.
+        game.progression.level = 2;
+        game.progression.points = 1;
+        let before = game.ledger.balance;
+        game.take_course().unwrap();
+        assert_eq!(before - game.ledger.balance, 6_000_00);
+        while game.take_course().is_ok() {}
+        assert_eq!(game.progression.points, 69);
     }
 }

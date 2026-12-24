@@ -1,7 +1,7 @@
 // Каталог товаров. Названия утверждены пользователем 2026-12-07 (по файлу «Товары 1.png»).
 //
 // Первые 22 товара (`regular`) продаются на обычных и настенных стеллажах (решение пользователя 2026-12-07).
-// Остальные 7 категорий и 48 товаров придуманы по поручению пользователя 2026-12-24 («придумай категории
+// Остальные категории и товары (кроме выпечки, 2026-12-24) придуманы по поручению пользователя 2026-12-24 («придумай категории
 // ассортимента, нарисуй текстуры»): текстуры — goods.png (tools/draw-goods.mjs).
 // Категория — она же раздел меню во вкладке «Заказ» (НГ-4а 2026-12-08): `regular` называется «Продукты»
 // (было «Обычные товары»; id прежний — сохранения не затронуты). Новая категория появится в меню сама.
@@ -22,10 +22,15 @@ export const CATEGORIES = Object.freeze({
   frozen: { name: 'Заморозка', equipment: ['frozen-fridge'] },
   snacks: { name: 'Сладости и снеки', equipment: ['shelf-small', 'wall-shelf'] },
   household: { name: 'Для дома', equipment: ['shelf-small', 'wall-shelf'] },
+  bakery: { name: 'Выпечка', equipment: ['bakery-case'] },
 });
 
 /** Базовая категория: её товары есть в каждом списке покупок. */
 export const BASE_CATEGORY = 'regular';
+/** Своя выпечка: её не заказывают, а пекут (rooms/bakery.js). */
+export const BAKED_CATEGORY = 'bakery';
+/** Что привозит поставщик. */
+export const SUPPLIED_CATEGORIES = Object.freeze(Object.keys(CATEGORIES).filter((id) => id !== BAKED_CATEGORY));
 
 /**
  * @typedef {object} Product
@@ -44,6 +49,7 @@ const meat = of('meat');
 const frozen = of('frozen');
 const snack = of('snacks');
 const home = of('household');
+const baked = of(BAKED_CATEGORY);
 
 /** @type {readonly Product[]} В порядке расположения на текстуре: верхний ряд, затем нижний. */
 export const PRODUCTS = Object.freeze([
@@ -126,7 +132,17 @@ export const PRODUCTS = Object.freeze([
   home('toothpaste', 'Зубная паста', 210),
   home('washing-powder', 'Стиральный порошок', 520),
   home('dish-soap', 'Средство для посуды', 190),
+  // выпечка
+  baked('baguette', 'Багет', 180),
+  baked('croissant', 'Круассан', 240),
+  baked('cinnamon-roll', 'Булочка с корицей', 260),
+  baked('meat-pie', 'Пирожок с мясом', 280),
+  baked('donut', 'Пончик', 210),
+  baked('cake', 'Торт', 890),
 ]);
+
+/** Что пекут в пекарне — в порядке выбора у печи. */
+export const BAKED = Object.freeze(PRODUCTS.filter((product) => product.category === BAKED_CATEGORY));
 
 const BY_ID = new Map(PRODUCTS.map((product) => [product.id, product]));
 
@@ -134,6 +150,8 @@ const BY_ID = new Map(PRODUCTS.map((product) => [product.id, product]));
 export function getProduct(id) {
   return BY_ID.get(id);
 }
+
+export const isBaked = (id) => getProduct(id)?.category === BAKED_CATEGORY;
 
 /** Можно ли продавать товар на оборудовании этого типа. */
 export function canSellOn(productId, equipmentType) {

@@ -1,6 +1,6 @@
 // Иконки меню: пиксельные рисунки 8×8 цветом текста, и картинки товаров, оборудования и людей из листов игры.
 
-import { ATLAS_SPRITES, SHEET_FILES, characterFrame, goodsSprite } from '../rendering/sprite-catalog.js';
+import { SHEET_FILES, characterFrame, goodsSprite, spriteOf } from '../rendering/sprite-catalog.js';
 import { TOUCH_ICONS } from '../rendering/touch-icons.js';
 import { EQUIPMENT_TYPES } from '../game/world/equipment-catalog.js';
 
@@ -67,7 +67,7 @@ export function icon(name) {
 }
 
 /** Размеры листов, px: нужны, чтобы вырезать спрайт. */
-const SHEET_SIZE = { atlas: [1000, 1000], goods: [128, 113], maleWalk: [42, 330], femaleWalk: [48, 405] };
+const SHEET_SIZE = { atlas: [1000, 1000], goods: [128, 129], world: [256, 226], maleWalk: [42, 330], femaleWalk: [48, 405], people: [324, 405] };
 
 /** Спрайт листа; scale — точек мира на точку рисунка (1em меню = 8 точек мира). */
 function sprite(sheet, [x, y, w, h], scale) {
@@ -81,14 +81,17 @@ export function goodsIcon(productId) {
   return `<span class="ui-pic">${found ? sprite(found.asset, found.rect, 1) : ''}</span>`;
 }
 
-/** Картинка оборудования: целиком помещается в рамку. */
-export function equipmentIcon(typeId) {
-  const rect = ATLAS_SPRITES[EQUIPMENT_TYPES[typeId]?.sprite];
-  return `<span class="ui-pic wide">${rect ? sprite('atlas', rect, Math.min(1, 48 / rect[2], 34 / rect[3])) : ''}</span>`;
+/** Картинка оборудования. */
+export const equipmentIcon = (typeId) => spriteIcon(EQUIPMENT_TYPES[typeId]?.sprite);
+
+/** Спрайт мира, целиком помещается в рамку. */
+export function spriteIcon(id) {
+  const found = spriteOf(id);
+  return `<span class="ui-pic wide">${found ? sprite(found.asset, found.rect, Math.min(1, 48 / found.rect[2], 34 / found.rect[3])) : ''}</span>`;
 }
 
 /** Портрет сотрудника: голова и плечи. */
 export function personIcon(skin) {
-  const { asset, sx, sy, sw } = characterFrame(skin, 'down', 1);
-  return `<span class="ui-pic">${sprite(asset, [sx, sy, sw, 17], 1)}</span>`;
+  const { asset, sx, sy, sw, sh } = characterFrame(skin, 'down', 1);
+  return `<span class="ui-pic">${sprite(asset, [sx, sy + Math.max(0, sh - 25), sw, 20], 1)}</span>`;
 }

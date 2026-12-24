@@ -5,6 +5,8 @@
 
 import { SHELF_SLOT_CAPACITY } from '../world/equipment-catalog.js';
 import { canSellOn } from '../data/products.js';
+import { dropItem } from './floor-items.js';
+import { createGoods } from '../security/theft.js';
 
 /** Вместимость коробки, единиц товара (решение пользователя 2026-12-07). */
 export const BOX_CAPACITY = 32;
@@ -140,4 +142,32 @@ export function takeFromSlot(shelf, index, box, n) {
   // (пользователь 2026-12-07: и когда игрок сам забрал всё). Другой товар можно поставить поверх.
   if (slot.count === 0) slot.productId = null;
   return amount;
+}
+
+/** Неоплаченный товар — на полки: к тому же товару, на полку с этим ассортиментом, на пустую; иначе — на пол у входа. */
+export function returnToShelves(game, goods) {
+  const hall = game.hall;
+  const shelves = hall.objects.filter((o) => o.slots);
+  const capacity = game.slotCapacity;
+  const fits = (o, s, id) => s.count < capacity && canSellOn(id, o.type);
+  for (const unit of goods) {
+    const find = (test) => {
+      for (const o of shelves) for (const s of o.slots) if (fits(o, s, unit.productId) && test(s)) return s;
+      return null;
+    };
+    const slot = find((s) => s.count > 0 && s.productId === unit.productId)
+      ?? find((s) => s.count === 0 && s.assignedProductId === unit.productId)
+      ?? find((s) => s.count === 0 && !s.assignedProductId);
+    if (slot) {
+      slot.productId = unit.productId;
+      slot.assignedProductId ??= unit.productId;
+      slot.count += 1;
+      const last = slot.batches[slot.batches.length - 1];
+      if (last && last.unitCostCents === unit.unitCostCents) last.count += 1;
+      else slot.batches.push({ count: 1, unitCostCents: unit.unitCostCents });
+    } else {
+      const [col, row] = hall.customerRoutes?.spawn ?? [1, 1];
+      dropItem(hall, createGoods(game.objectIds, unit.productId, unit.unitCostCents), (col + 0.5) * 32, (row - 1) * 32);
+    }
+  }
 }

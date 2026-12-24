@@ -3,6 +3,7 @@
 //   справа сверху — время (24 ч; пока магазин закрыт — 08:00) и статус «ОТКРЫТ» (зелёный) / «ЗАКРЫТ» (красный);
 //   слева снизу — репутация (значение и шкала) и «Уровень N»; на сенсорном экране — в верхнем ряду после «День N»,
 //   иначе их закрывает джойстик (этап 15г, решение пользователя 2026-12-08);
+//   у уровня — звёзды магазина;
 //   справа под временем — задание и событие дня;
 //   справа снизу — уведомления (docs/09 §10). Ping — этап 14.
 // Плюс итоги дня (5 с) и экран поражения поверх мира.
@@ -12,7 +13,10 @@
 import { formatClock } from '../game/economy/day-cycle.js';
 import { drawPixelText } from './pixel-shapes.js';
 import { EXTRA_SPRITES } from './sprite-catalog.js';
-import { eventShort, firstDayStep, goalShort } from '../ui/event-texts.js';
+import { drawSheetRect } from './sprite-draw.js';
+import { MAX_STARS } from '../game/economy/stars.js';
+import { eventShort, goalShort } from '../ui/event-texts.js';
+import { tutorialStep } from '../ui/tutorial.js';
 import { UI_TEXT_COLOR, UI_WARNING_COLOR, drawUiPanel, uiContentWidth, uiPanelSize } from './ui-container.js';
 
 const MARGIN = 6;
@@ -113,7 +117,7 @@ export function drawHud(ctx, assets, game, width, height, { touch = false } = {}
   const event = eventShort(game.events.today);
   if (event) drawRight(event, eventY);
   // Первый день: следующий шаг — по центру внизу.
-  const step = game.build ? '' : firstDayStep(game);
+  const step = game.build ? '' : tutorialStep(game)?.text;
   if (step) {
     const size = uiPanelSize(uiContentWidth(step, true));
     drawUiPanel(ctx, atlas, step, Math.round((width - size.w) / 2), height - 76, { icon: icon(assets, 'icon-info') });
@@ -128,7 +132,8 @@ export function drawHud(ctx, assets, game, width, height, { touch = false } = {}
   ctx.fillRect(repX, repPanel.y + repPanel.h + 1, barW, 4);
   ctx.fillStyle = reputationColor(rep);
   ctx.fillRect(repX + 1, repPanel.y + repPanel.h + 2, Math.round(((barW - 2) * rep) / 100), 2);
-  drawUiPanel(ctx, atlas, `Уровень ${game.progression.level}`, repPanel.x + repPanel.w + GAP, repPanel.y);
+  const level = drawUiPanel(ctx, atlas, `Уровень ${game.progression.level}`, repPanel.x + repPanel.w + GAP, repPanel.y);
+  drawStars(ctx, assets, game.stars.count, level, touch ? level.y + level.h + 1 : level.y - STARS_H - 1);
   // Изменение репутации — короткая надпись у шкалы (docs/09 §5), гаснет через пару секунд:
   // над панелью, а в верхнем ряду — под шкалой.
   let repY = touch ? repPanel.y + repPanel.h + 7 : repPanel.y - 11;
@@ -139,6 +144,22 @@ export function drawHud(ctx, assets, game, width, height, { touch = false } = {}
   }
 
   return y;
+}
+
+/** Звёзды магазина — полоска у панели уровня: полученные яркие. */
+const STARS_H = 13;
+const STAR_STEP = 13;
+
+function drawStars(ctx, assets, count, { x, w }, y) {
+  const rect = EXTRA_SPRITES['icon-star'];
+  ctx.fillStyle = '#1b1f26';
+  ctx.fillRect(x, y, w, STARS_H);
+  const left = x + Math.round((w - (MAX_STARS - 1) * STAR_STEP - rect[2]) / 2);
+  for (let i = 0; i < MAX_STARS; i += 1) {
+    ctx.globalAlpha = i < count ? 1 : 0.25;
+    drawSheetRect(ctx, assets.extra, rect, left + i * STAR_STEP, y + 2, false, 1);
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** Тип уведомления различается цветом текста и иконкой (docs/09 §10). */

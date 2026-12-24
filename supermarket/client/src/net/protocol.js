@@ -3,7 +3,7 @@
 // снимки и восстановление (этап 14г: docs/03 §14, §18–19, docs/11 §9–12, S14г).
 
 /** Версия протокола: клиент и сервер разных версий не играют вместе (API_CONTRACTS §19). */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** Сколько сервер ждёт отключившегося игрока или Host (docs/03 §13–14). */
 export const RECONNECT_WAIT_SECONDS = 30;

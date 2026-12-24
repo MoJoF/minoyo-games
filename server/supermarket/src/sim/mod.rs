@@ -14,9 +14,13 @@ pub mod items;
 pub mod math;
 pub mod net_state;
 pub mod progress;
+pub mod quarrel;
+pub mod regulars;
 pub mod robot;
+pub mod rooms;
 pub mod save;
 pub mod staff;
+pub mod stars;
 pub mod upgrades;
 pub mod walk;
 pub mod world;
@@ -25,16 +29,20 @@ use std::borrow::Cow;
 
 use breakdowns::REPAIR_SECONDS;
 use build::Build;
-use catalog::{Equip, SLOT_CAPACITY_STEPS};
+use catalog::{Equip, Product, SLOT_CAPACITY_STEPS};
 use commands::History;
-use customers::Customers;
+use customers::{Customers, State};
 use economy::{Category, Day, DayStats, Discounts, Ledger, Market, Phase, Progression, Stats, DAY_SUMMARY_SECONDS};
-use events::DayEvents;
+use events::{traded_products, DayEvents};
 use interaction::{About, Grid, Interaction, Press, Rect, Target, INTERACT_RADIUS};
 use items::{can_stock, can_take, stock_to_slot, take_from_slot, Item, ItemKind, TransferTimer, BOX_CAPACITY, EMPTY_BOX_REWARD_CENTS, RACK_COLUMNS};
 use math::{hypot, round, Rng};
 use progress::{Card, NoticeKind, Notifications, Reputation};
+use quarrel::{CALM_SECONDS, QUARREL_CHECK_SECONDS};
+use regulars::Regulars;
+use rooms::{BAKE_COLUMNS, ROOM_COUNT, SERVE_SECONDS};
 use staff::Staff;
+use stars::Stars;
 use upgrades::{Upgrade, RENT_PERCENT, SHOES_SPEED};
 use walk::{Dir, Player, PLAYER_SPEED};
 use world::{floor_point, tile, Id, Object, ObjectIds, Scene, SceneId, Tile, FOOT, SCENES, TILE};
@@ -159,6 +167,8 @@ pub struct DaySummary {
     pub stats: DayStats,
     pub reputation: (f64, f64),
     pub goal_done: bool,
+    /// Новая звезда: сколько их стало.
+    pub star: Option<i64>,
     /// Кто что сделал: только в совместной игре.
     pub players: Vec<(String, Work)>,
     pub remaining: f64,
@@ -190,7 +200,7 @@ struct Catch {
 pub struct Game {
     pub rng: Rng,
     pub ids: ObjectIds,
-    pub scenes: [Scene; 3],
+    pub scenes: [Scene; SCENES.len()],
     /// Игроки по порядку входа; первый — Host.
     pub sessions: Vec<Session>,
     pub ledger: Ledger,
@@ -199,12 +209,18 @@ pub struct Game {
     pub progression: Progression,
     pub events: DayEvents,
     pub stats: Stats,
+    pub stars: Stars,
+    /// Открытые помещения, в порядке rooms::Room.
+    pub rooms: [bool; ROOM_COUNT],
+    pub regulars: Regulars,
+    /// Шаг обучения первого дня; stars::TUTORIAL_DONE — пройдено.
+    pub tutorial: i64,
     pub achievements: Vec<Card>,
     achievement_timer: f64,
     pub rep: Reputation,
     pub day: Day,
     /// Купленные расширения по помещениям.
-    pub expansions_by: [i64; 3],
+    pub expansions_by: [i64; SCENES.len()],
     pub staff: Staff,
     pub day_summary: Option<DaySummary>,
     pub defeat: Option<Defeat>,
@@ -237,16 +253,20 @@ impl Game {
             progression: Progression::default(),
             events: DayEvents::new(),
             stats: Stats::default(),
+            stars: Stars::default(),
+            rooms: [false; ROOM_COUNT],
+            regulars: Regulars::default(),
+            tutorial: 0,
             achievements: Vec::new(),
             achievement_timer: 0.0,
             rep: Reputation::new(),
             day: Day::new(),
-            expansions_by: [0; 3],
+            expansions_by: [0; SCENES.len()],
             staff: Staff::default(),
             day_summary: None,
             defeat: None,
             shop_name: None,
-            customers: Customers { next_id: 1, ..Customers::default() },
+            customers: Customers { next_id: 1, quarrel_in: QUARREL_CHECK_SECONDS, ..Customers::default() },
             alarm_seconds: 0.0,
             notifications: Notifications::default(),
             balance_changes: Vec::new(),
@@ -351,6 +371,7 @@ impl Game {
         self.market.start_day();
         self.plan_breakdowns();
         self.plan_customers();
+        self.start_day_regulars();
         self.start_day_events();
         self.rep.start_day(self.day.minutes);
         Ok(())
@@ -369,6 +390,10 @@ impl Game {
             return Ok(true);
         }
         self.apply_money(Category::Rent, -rent);
+        let tax = economy::tax_cents(self.ledger.day_stats().revenue).min(self.ledger.balance);
+        if tax > 0 {
+            self.apply_money(Category::Tax, -tax);
+        }
         // Неподобранный брошенный товар исчезает, швабра возвращается в кабинет, коробки из рук — на пол.
         for scene in &mut self.scenes {
             scene.items.retain(|it| !it.is_goods());
@@ -380,8 +405,9 @@ impl Game {
                 self.drop_carried(index);
             }
         }
-        let rep = self.rep.end_day(self.progression.step(Upgrade::Courtesy) as f64);
+        let rep = self.rep.end_day(self.progression.step(Upgrade::Courtesy) as f64, traded_products(&self.scenes[HALL]).len());
         self.end_day_events();
+        let star = self.end_day_stars().then_some(self.stars.count);
         if rep.missing_amount != 0.0 {
             let text = format!("Репутация {}: нет товара ({})", rep.missing_amount, rep.missing);
             self.notifications.push(text, NoticeKind::Warning);
@@ -404,6 +430,7 @@ impl Game {
             stats,
             reputation: (self.rep.day_start_value, self.rep.value),
             goal_done: self.events.goal.done,
+            star,
             players: self.sessions.iter().filter(|_| self.sessions.len() > 1).map(|s| (s.nickname.clone(), s.work.clone())).collect(),
             remaining: DAY_SUMMARY_SECONDS,
         });
@@ -503,7 +530,9 @@ impl Game {
         self.update_staff(dt);
         self.update_robots(dt);
         self.update_breakdowns(dt);
+        self.update_bakery(dt);
         self.update_events();
+        self.update_tutorial();
         self.notifications.update(dt, self.sessions[0].computer_open);
     }
 
@@ -625,6 +654,29 @@ impl Game {
                 targets.push(Target { hold_seconds: CLEAN_SECONDS, ..target(id, rect, refusal, About::Dirt(spot.id.clone())) });
             }
         }
+        // Гости кафе, которые ждут заказ, и ссора в очереди: удерживать E рядом.
+        let around = |x: f64, y: f64| Rect { x: x - TILE * 0.4, y: y - TILE * 0.9, w: TILE * 0.8, h: TILE * 0.9 };
+        if scene.id == SceneId::Cafe {
+            for guest in self.customers.list.iter().filter(|c| c.state == State::Waiting) {
+                let rect = around(guest.body.x, guest.body.y);
+                if !is_near(&rect) {
+                    continue;
+                }
+                let refusal = if self.staff.is_serving(&guest.id) {
+                    Some("Подаёт бариста")
+                } else {
+                    session.carrying.as_ref().map(|_| "Руки заняты")
+                };
+                let about = About::Guest(guest.id.clone());
+                targets.push(Target { hold_seconds: SERVE_SECONDS, ..target(format!("guest:{}", guest.id), rect, refusal, about) });
+            }
+        }
+        if let Some(q) = self.customers.quarrel.as_ref().filter(|_| scene.id == SceneId::Hall) {
+            if let (Some(a), Some(b)) = (self.customers.get(&q.a), self.customers.get(&q.b)) {
+                let rect = around((a.body.x + b.body.x) / 2.0, (a.body.y + b.body.y) / 2.0);
+                targets.push(Target { hold_seconds: CALM_SECONDS, ..target("quarrel".to_owned(), rect, None, About::Quarrel) });
+            }
+        }
         targets
     }
 
@@ -681,6 +733,16 @@ impl Game {
                 }
                 if targets.len() == before && carrying.is_some() {
                     targets.push(target(id.to_string(), rect, Some("На стеллаже нет места"), About::Object(id.clone())));
+                }
+            }
+            Equip::Oven => {
+                let refusal = if object.baking.is_some() { Some("Ещё печётся") } else { carrying.map(|_| "Руки заняты") };
+                if refusal.is_some() || object.ready.is_some() {
+                    return whole(refusal, About::Oven(id.clone()));
+                }
+                for (i, product) in Product::baked().enumerate() {
+                    let about = About::Bake { oven: id.clone(), product, grid: grid(i, BAKE_COLUMNS, 0) };
+                    targets.push(target(format!("bake:{id}:{i}"), part(i, BAKE_COLUMNS), None, about));
                 }
             }
             Equip::TrashCan => {
@@ -760,6 +822,22 @@ impl Game {
                     session.cashier = Some(id);
                 }
             }
+            About::Bake { oven, product, .. } => {
+                if let Err(reason) = self.start_baking(&oven, product) {
+                    self.sessions[index].interaction.show_message(reason);
+                }
+            }
+            About::Oven(id) => {
+                if session.carrying.is_none() {
+                    session.carrying = scene.object_mut(&id).and_then(|oven| oven.ready.take());
+                }
+            }
+            About::Guest(guest) => {
+                if self.serve_guest(&guest) {
+                    self.sessions[index].work.served += 1;
+                }
+            }
+            About::Quarrel => self.calm_quarrel(),
             // Мусорка: пустая коробка пропадает, +$8.
             About::Object(_) => {
                 session.carrying = None;

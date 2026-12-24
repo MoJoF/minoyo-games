@@ -7,6 +7,7 @@ import { BUILD_CATALOG, BUILD_SCENES, BUILD_SCENE_NAMES, EQUIPMENT_NAMES } from 
 import { EXPANSION_COST_CENTS } from '../game/building/expansion.js';
 import { CATEGORIES } from '../game/data/products.js';
 import { TILE } from '../game/world/tile-map.js';
+import { ROOMS } from '../game/rooms/rooms.js';
 import { formatMoney } from '../rendering/hud.js';
 import { escapeHtml as escape, holdRenderWhilePressed, isEditing } from './html.js';
 import { equipmentIcon } from './icons.js';
@@ -82,7 +83,7 @@ export class BuildPanel {
 
   update(game) {
     this.game = game;
-    const key = JSON.stringify([this.sceneId, this.message, game.balanceCents, game.rentCents, game.expansions]);
+    const key = JSON.stringify([this.sceneId, this.message, game.balanceCents, game.rentCents, game.expansions, game.rooms]);
     if (key === this.renderedKey || isEditing(this.root)) return;
     this.renderedKey = key;
     render(this.root, this.#html(game));
@@ -92,10 +93,14 @@ export class BuildPanel {
     const type = EQUIPMENT_TYPES[typeId];
     const name = EQUIPMENT_NAMES[typeId] ?? typeId;
     const price = type.cost * 100;
+    // Витрина для выпечки не нужна, пока нет пекарни.
+    const aside = type.room && !game.rooms[type.room]
+      ? button(ROOMS[type.room].name, { goto: 'stars', for: typeId }, { kind: 'small', iconName: 'lock', label: `Сначала откройте: ${ROOMS[type.room].name}` })
+      : button(formatMoney(price), { action: 'buy', type: typeId }, { iconName: 'plus', label: `Купить и поставить: ${name}, ${formatMoney(price)}`, disabled: !game.ledger.canAfford(price) });
     return `<div class="ui-row">
       ${equipmentIcon(typeId)}
       <div class="ui-row-text"><span class="ui-row-title">${escape(name)}</span><span class="ui-dim">${escape(purposeOf(typeId))}</span></div>
-      <div class="ui-row-aside">${button(formatMoney(price), { action: 'buy', type: typeId }, { iconName: 'plus', label: `Купить и поставить: ${name}, ${formatMoney(price)}`, disabled: !game.ledger.canAfford(price) })}</div>
+      <div class="ui-row-aside">${aside}</div>
     </div>`;
   }
 

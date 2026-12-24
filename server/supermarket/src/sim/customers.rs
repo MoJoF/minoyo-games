@@ -2,7 +2,7 @@
 //!
 //! Покупатель появляется на тротуаре, входит через нижний проём, обходит полки со своим списком, перед кассой
 //! ещё раз проверяет пропущенное, встаёт в самую короткую очередь и уходит через верхний проём мимо ворот.
-//! Вор выглядит так же, но берёт что попало и убегает.
+//! Вор выглядит так же, но берёт что попало и убегает. После оплаты часть людей идёт в кафе (rooms.rs).
 
 use super::catalog::{can_sell_on, Equip, Product, ProductCategory};
 use super::economy::{discounted_price, Category, DAY_END_MINUTES, DAY_START_MINUTES};
@@ -10,9 +10,12 @@ use super::events::{traded_categories, Event, RAIN_DIRT, RUSH_FLOW, RUSH_MINUTES
 use super::items::{Item, ItemKind, Unit};
 use super::math::hypot;
 use super::progress::{NoticeKind, Reason};
+use super::quarrel::Quarrel;
+use super::regulars::REGULARS;
+use super::rooms::{cafe_seat, free_seat, Room, CAFE_CHANCE, CAFE_PATIENCE_SECONDS, EAT_SECONDS, PARKING_EXTRA_ITEMS, PARKING_FLOW};
 use super::upgrades::{Upgrade, ADVERTISING_BONUS, PATIENCE_MINUTES};
 use super::walk::{Body, Dir, Route, PLAYER_SPEED};
-use super::world::{Id, Kind, Object, Scene, SceneId, Tile, DESPAWN, ENTRANCE, EXIT};
+use super::world::{Id, Kind, Object, Scene, SceneId, Tile, CAFE_DOOR, CAFE_DOOR_INSIDE, DESPAWN, ENTRANCE, EXIT};
 use super::{Game, HALL};
 
 const CUSTOMER_SPEED: f64 = PLAYER_SPEED * 0.8;
@@ -28,8 +31,11 @@ const EXTRA_CATEGORY_MAX: usize = 2;
 /// Кофемашина: доля оплативших, которые берут кофе, и цена чашки.
 const COFFEE_CHANCE: f64 = 0.4;
 const COFFEE_CENTS: i64 = 5_00;
+/// Сколько секунд видна реплика; «спасибо» говорит каждый третий оплативший.
+const SAY_SECONDS: f64 = 3.0;
+const THANKS_EVERY: i64 = 3;
 /// Внешность: 5 мужских и 5 женских персонажей.
-pub const SKINS: usize = 10;
+pub const SKINS: usize = 40;
 /// Внутри — не больше стольких; остальные ждут снаружи.
 const MAX_CUSTOMERS_INSIDE: usize = 100;
 
@@ -125,7 +131,9 @@ impl Game {
         let base = (BASE_FLOW_MIN + self.rng.below(BASE_FLOW_MAX - BASE_FLOW_MIN + 1)) as f64;
         let deviated = base * (1.0 + (self.rng.unit() * 2.0 - 1.0) * FLOW_DEVIATION);
         let categories = self.scenes[HALL].categories_on_shelves() as f64;
-        let bonus = 1.0 + CATEGORY_BONUS * categories + ADVERTISING_BONUS * self.progression.step(Upgrade::Advertising) as f64;
+        let parking = if self.is_open(Room::Parking) { PARKING_FLOW } else { 0.0 };
+        let advertising = ADVERTISING_BONUS * self.progression.step(Upgrade::Advertising) as f64;
+        let bonus = 1.0 + CATEGORY_BONUS * categories + (advertising + self.stars.flow() + self.regulars.flow() + parking);
         let reputation = reputation_multiplier(self.rep.value);
         let factor = deviated * reputation * bonus * ARRIVAL_RATE_FACTOR * GROUP_SIZE_FACTOR as f64 * self.events.flow();
         let total = plan_total(factor, &self.scenes[HALL]);
@@ -179,6 +187,11 @@ pub enum State {
     ToCheckout,
     Queued,
     AtRegister,
+    ToCafe,
+    ToSeat,
+    Waiting,
+    Eating,
+    FromCafe,
     Leaving,
     Exiting,
     ThiefDecide,
@@ -200,6 +213,11 @@ impl State {
             State::ToCheckout => "to-checkout",
             State::Queued => "queued",
             State::AtRegister => "at-register",
+            State::ToCafe => "to-cafe",
+            State::ToSeat => "to-seat",
+            State::Waiting => "waiting",
+            State::Eating => "eating",
+            State::FromCafe => "from-cafe",
             State::Leaving => "leaving",
             State::Exiting => "exiting",
             State::ThiefDecide => "thief-decide",
@@ -212,9 +230,34 @@ impl State {
     }
 }
 
+/// Реплика над головой; слова выбирает клиент.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Say {
+    Hello,
+    Thanks,
+    Missing(Product),
+    Peace,
+    Late,
+}
+
+impl Say {
+    pub fn id(self) -> &'static str {
+        match self {
+            Say::Hello => "hello",
+            Say::Thanks => "thanks",
+            Say::Missing(_) => "missing",
+            Say::Peace => "peace",
+            Say::Late => "late",
+        }
+    }
+}
+
 pub struct Customer {
     pub id: Id,
     pub skin: usize,
+    /// Постоянный покупатель: номер в REGULARS.
+    pub regular: Option<usize>,
+    pub scene: SceneId,
     pub body: Body,
     pub state: State,
     pub inside: bool,
@@ -240,13 +283,21 @@ pub struct Customer {
     pub dirt_in: Option<f64>,
     /// Игровая минута, когда встал в очередь.
     pub queued_at: Option<f64>,
+    /// Место в кафе — занято с оплаты до ухода из кафе.
+    pub seat: Option<usize>,
+    /// Реплика и сколько ещё секунд она видна.
+    pub says: Option<(Say, f64)>,
 }
 
 impl Customer {
-    fn set(&mut self, state: State) {
+    pub(super) fn set(&mut self, state: State) {
         self.state = state;
         self.body.stop();
         self.timer = 0.0;
+    }
+
+    pub(super) fn say(&mut self, what: Say) {
+        self.says = Some((what, SAY_SECONDS));
     }
 
     /// Вора можно задержать: уже украл и ещё несёт товар.
@@ -269,6 +320,9 @@ pub struct Customers {
     pub plan: Plan,
     /// Очереди касс: касса → покупатели по порядку.
     pub queues: Vec<(Id, Vec<Id>)>,
+    /// Ссора в очереди (quarrel.rs) и через сколько секунд проверить снова.
+    pub quarrel: Option<Quarrel>,
+    pub quarrel_in: f64,
 }
 
 impl Customers {
@@ -276,7 +330,7 @@ impl Customers {
         self.queues.iter().find(|q| q.0 == *checkout).map_or(&[], |q| &q.1)
     }
 
-    fn queue_mut(&mut self, checkout: &Id) -> &mut Vec<Id> {
+    pub(super) fn queue_mut(&mut self, checkout: &Id) -> &mut Vec<Id> {
         let index = self.queues.iter().position(|q| q.0 == *checkout).unwrap_or_else(|| {
             self.queues.push((checkout.clone(), Vec::new()));
             self.queues.len() - 1
@@ -293,21 +347,25 @@ impl Customers {
     pub fn get(&self, id: &Id) -> Option<&Customer> {
         self.list.iter().find(|c| c.id == *id)
     }
+
+    pub fn get_mut(&mut self, id: &Id) -> Option<&mut Customer> {
+        self.list.iter_mut().find(|c| c.id == *id)
+    }
 }
 
-/// Где идёт покупатель: пол зала или тротуар с проёмом входа или выхода.
+/// Где идёт покупатель: пол помещения или тротуар с проёмом входа или выхода.
 #[derive(Clone, Copy)]
 pub(super) enum Area {
     Inside,
     Street(&'static [Tile]),
 }
 
-pub(super) fn customer_passable(hall: &Scene, area: Area) -> impl Fn(Tile) -> bool + '_ {
+pub(super) fn customer_passable(scene: &Scene, area: Area) -> impl Fn(Tile) -> bool + '_ {
     move |t| {
-        !hall.map.is_solid(t)
+        !scene.map.is_solid(t)
             && match area {
-                Area::Inside => hall.map.kind(t) == Kind::Floor,
-                Area::Street(opening) => hall.map.kind(t) == Kind::Sidewalk || opening.contains(&t),
+                Area::Inside => scene.map.kind(t) == Kind::Floor,
+                Area::Street(opening) => scene.map.kind(t) == Kind::Sidewalk || opening.contains(&t),
             }
     }
 }
@@ -354,6 +412,15 @@ fn nearest<'a>(objects: impl Iterator<Item = &'a Object>, here: Tile) -> Option<
 /// Места очередей, посчитанные за этот шаг: касса → клетки.
 type QueueSpots = Vec<(Id, Vec<Tile>)>;
 
+/// Кто пришёл.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Visitor {
+    Common,
+    Thief,
+    /// Номер в REGULARS: своя внешность и свой список.
+    Regular(usize),
+}
+
 /// Итог сканирования товара: оплатил ли покупатель.
 pub enum Scan {
     Item,
@@ -362,9 +429,12 @@ pub enum Scan {
 
 impl Game {
     /// Новый покупатель на тротуаре у нижнего края сцены.
-    fn spawn_customer(&mut self, is_thief: bool) {
-        let skin = self.rng.below(SKINS);
-        let mut list = self.shopping_list();
+    fn spawn_customer(&mut self, visitor: Visitor) {
+        let (skin, mut list, regular) = match visitor {
+            Visitor::Regular(index) => (REGULARS[index].skin, self.regulars.list_for(index), Some(index)),
+            _ => (self.rng.below(SKINS), self.shopping_list(), None),
+        };
+        let is_thief = visitor == Visitor::Thief;
         let quota = if is_thief { STEAL_MIN + self.rng.below(STEAL_MAX - STEAL_MIN + 1) } else { 0 };
         let dirt_chance = DIRT_CHANCE * if self.events.is_rain() { RAIN_DIRT } else { 1.0 };
         let dirt_in = (self.rng.unit() < dirt_chance).then(|| self.rng.unit() * DIRT_DELAY_MAX);
@@ -381,6 +451,8 @@ impl Game {
         self.customers.list.push(Customer {
             id,
             skin,
+            regular,
+            scene: SceneId::Hall,
             body: Body::at(self.scenes[HALL].customer_spawn(), Dir::Up),
             state: State::Outside,
             inside: false,
@@ -400,6 +472,8 @@ impl Game {
             alarmed: false,
             dirt_in,
             queued_at: None,
+            seat: None,
+            says: None,
         });
     }
 
@@ -414,7 +488,8 @@ impl Game {
     /// 1–5 разных продуктов и что-нибудь из других категорий, которыми торгует магазин; в праздник товары его
     /// категории нужны каждому. Если есть скидки, хотя бы один товар — со скидкой.
     fn shopping_list(&mut self) -> Vec<Product> {
-        let count = LIST_MIN + self.rng.below(LIST_MAX - LIST_MIN + 1);
+        let extra = if self.is_open(Room::Parking) { PARKING_EXTRA_ITEMS } else { 0 };
+        let count = LIST_MIN + extra + self.rng.below(LIST_MAX - LIST_MIN + 1);
         let mut list = Vec::new();
         self.want(ProductCategory::Regular, count, &mut list);
         for category in traded_categories(&self.scenes[HALL]) {
@@ -442,9 +517,15 @@ impl Game {
                 break;
             }
             plan.spawned += 1;
-            self.spawn_customer(false);
+            self.spawn_customer(Visitor::Common);
             if self.rng.unit() < self.thief_chance() {
-                self.spawn_customer(true);
+                self.spawn_customer(Visitor::Thief);
+            }
+        }
+        // Постоянные приходят сверх плана дня.
+        if self.day.is_open() {
+            for index in self.regulars.arriving(self.day.minutes) {
+                self.spawn_customer(Visitor::Regular(index));
             }
         }
         let mut list = std::mem::take(&mut self.customers.list);
@@ -457,6 +538,7 @@ impl Game {
         }
         list.retain(|c| c.state != State::Gone);
         self.customers.list = list;
+        self.update_quarrel(dt);
     }
 
     fn thief_chance(&self) -> f64 {
@@ -466,6 +548,10 @@ impl Game {
 
     fn update_customer(&mut self, dt: f64, c: &mut Customer, inside: usize, spots: &mut QueueSpots) {
         c.body.is_moving = false;
+        if let Some((_, left)) = &mut c.says {
+            *left -= dt;
+        }
+        c.says = c.says.filter(|s| s.1 > 0.0);
         self.leave_dirt(dt, c);
         match c.state {
             State::Outside => {
@@ -476,6 +562,9 @@ impl Game {
             }
             State::Entering => {
                 if self.customer_walk(dt, c, Area::Street(&ENTRANCE), &ENTRANCE, Route::to("in")) {
+                    if c.regular.is_some() {
+                        c.say(Say::Hello);
+                    }
                     c.set(if c.is_thief { State::ThiefDecide } else { State::Shopping });
                 }
             }
@@ -494,6 +583,7 @@ impl Game {
             State::ToCheckout => self.join_queue(c),
             State::Queued => self.walk_queue(dt, c, spots),
             State::AtRegister => c.body.dir = Dir::Up,
+            State::ToCafe | State::ToSeat | State::Waiting | State::Eating | State::FromCafe => self.update_guest(dt, c),
             State::Leaving => {
                 if self.customer_walk(dt, c, Area::Inside, &EXIT, Route::to("exit")) {
                     c.inside = false;
@@ -510,10 +600,53 @@ impl Game {
         }
     }
 
+    /// Гость кафе: через дверь зала к своему месту, ждёт заказ, ест и возвращается.
+    fn update_guest(&mut self, dt: f64, c: &mut Customer) {
+        let hall_door = CAFE_DOOR.shift((1, 0));
+        match c.state {
+            State::ToCafe => {
+                if self.customer_walk(dt, c, Area::Inside, &[hall_door], Route::to("cafe")) {
+                    c.scene = SceneId::Cafe;
+                    c.body.place(CAFE_DOOR_INSIDE);
+                    c.set(State::ToSeat);
+                }
+            }
+            State::ToSeat => {
+                let (seat, dir) = cafe_seat(c.seat.unwrap_or(0));
+                if self.customer_walk(dt, c, Area::Inside, &[seat], Route::to("seat")) {
+                    c.body.dir = dir;
+                    c.set(State::Waiting);
+                }
+            }
+            State::Waiting => {
+                c.timer += dt;
+                if c.timer >= CAFE_PATIENCE_SECONDS {
+                    c.say(Say::Late);
+                    self.notifications.push("Гость кафе не дождался заказа", NoticeKind::Warning);
+                    c.set(State::FromCafe);
+                }
+            }
+            State::Eating => {
+                c.timer += dt;
+                if c.timer >= EAT_SECONDS {
+                    c.set(State::FromCafe);
+                }
+            }
+            _ => {
+                if self.customer_walk(dt, c, Area::Inside, &[CAFE_DOOR_INSIDE], Route::to("door")) {
+                    c.scene = SceneId::Hall;
+                    c.seat = None;
+                    c.body.place(hall_door);
+                    c.set(State::Leaving);
+                }
+            }
+        }
+    }
+
     fn customer_walk(&self, dt: f64, c: &mut Customer, area: Area, goals: &[Tile], route: Route) -> bool {
-        let hall = &self.scenes[HALL];
+        let scene = &self.scenes[c.scene as usize];
         let speed = if matches!(c.state, State::Fleeing | State::Escaping) { THIEF_FLEE_SPEED } else { CUSTOMER_SPEED };
-        c.body.walk_to(dt, &hall.map, customer_passable(hall, area), goals, route, speed)
+        c.body.walk_to(dt, &scene.map, customer_passable(scene, area), goals, route, speed)
     }
 
     /// Шаг к выбранному стеллажу; его убрали или закрыли — выбрать заново (состояние retry).
@@ -533,7 +666,7 @@ impl Game {
 
     /// Пятно под покупателем, когда пришло время и под ним пол зала без другого пятна.
     fn leave_dirt(&mut self, dt: f64, c: &mut Customer) {
-        let Some(left) = c.dirt_in.filter(|_| c.inside) else { return };
+        let Some(left) = c.dirt_in.filter(|_| c.inside && c.scene == SceneId::Hall) else { return };
         let left = (left - dt).max(0.0);
         c.dirt_in = Some(left);
         let at = c.body.tile();
@@ -553,7 +686,10 @@ impl Game {
         }
         let Some(&product) = c.pending.first() else {
             if c.basket.is_empty() {
-                self.customers.plan.left_empty += 1;
+                match c.regular {
+                    Some(index) => self.regular_visited(index, &c.list, &[]),
+                    None => self.customers.plan.left_empty += 1,
+                }
                 c.set(State::Leaving);
             } else {
                 c.set(State::ToCheckout);
@@ -607,6 +743,7 @@ impl Game {
         } else {
             self.market.price_mut(product).asked += 1;
         }
+        c.say(Say::Missing(product));
         c.skipped.push(product);
         c.next_product();
     }
@@ -666,11 +803,8 @@ impl Game {
         let basket = std::mem::take(&mut c.basket);
         c.scanned = 0;
         c.checkout = None;
-        c.set(State::Leaving);
+        let (id, regular, list) = (c.id.clone(), c.regular, c.list.clone());
         self.customers.queue_mut(checkout).remove(0);
-        self.customers.plan.served += 1;
-        self.stats.customers_served += 1;
-        self.stats.served_today += 1;
         let mut revenue = 0;
         for unit in &basket {
             revenue += discounted_price(self.market.price(unit.product).retail, self.discounts.percent(unit.product));
@@ -684,6 +818,26 @@ impl Game {
         if coffee && self.rng.unit() < COFFEE_CHANCE {
             self.apply_money(Category::Coffee, COFFEE_CENTS);
             self.stats.coffee_sold += 1;
+        }
+        match regular {
+            Some(index) => {
+                let bought: Vec<Product> = basket.iter().map(|unit| unit.product).collect();
+                self.regular_visited(index, &list, &bought);
+            }
+            None => self.customers.plan.served += 1,
+        }
+        self.stats.customers_served += 1;
+        self.stats.served_today += 1;
+        let says_thanks = regular.is_some() || self.customers.plan.served % THANKS_EVERY == 0;
+        // В кафе — часть оплативших, пока есть места и не наступил вечер.
+        let wants_cafe = self.is_open(Room::Cafe) && !self.day.is_after_hours() && self.rng.unit() < CAFE_CHANCE;
+        let seat = if wants_cafe { free_seat(&self.customers.list) } else { None };
+        if let Some(c) = self.customers.get_mut(&id) {
+            if says_thanks {
+                c.say(Say::Thanks);
+            }
+            c.seat = seat;
+            c.set(if seat.is_some() { State::ToCafe } else { State::Leaving });
         }
         Some(Scan::Paid)
     }

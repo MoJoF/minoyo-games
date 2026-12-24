@@ -1,9 +1,9 @@
-// Отладочный контрольный лист спрайтов (?sprites=goods|equipment|extra|characters).
+// Отладочный контрольный лист спрайтов (?sprites=goods|equipment|extra|world|characters).
 // Нужен, чтобы проверить координаты каталога глазами и дать имена предметам.
 // Под каждым спрайтом — его номер (порядок в sprite-catalog.js).
 
 import { PRODUCTS } from '../game/data/products.js';
-import { ATLAS_SPRITES, CHARACTER_SHEETS, EXTRA_SPRITES, goodsSprite } from './sprite-catalog.js';
+import { ATLAS_SPRITES, CHARACTER_SHEETS, EXTRA_SPRITES, WORLD_SPRITES, goodsSprite } from './sprite-catalog.js';
 import { drawCharacter } from './sprite-draw.js';
 import { drawPixelText } from './pixel-shapes.js';
 
@@ -22,6 +22,11 @@ const GROUPS = {
     scale: 3,
     asset: 'extra',
     items: () => Object.values(EXTRA_SPRITES).map((rect, i) => ({ label: String(i + 1), rect })),
+  },
+  world: {
+    scale: 1,
+    asset: 'world',
+    items: () => Object.values(WORLD_SPRITES).map((rect, i) => ({ label: String(i + 1), rect })),
   },
 };
 
@@ -60,17 +65,16 @@ export function renderSpriteSheet(ctx, assets, group, width, height) {
 }
 
 function renderCharacters(ctx, assets) {
-  const y = 10;
-  let cx = 4;
-  for (const [sheetName, sheet] of Object.entries(CHARACTER_SHEETS)) {
-    for (let index = 0; index < sheet.count; index += 1) {
+  // Мужчины — слева, женщины — справа: по пять в ряд, спереди и сбоку.
+  Object.entries(CHARACTER_SHEETS).forEach(([sheetName, parts], side) => {
+    const count = parts.reduce((sum, part) => sum + part.count, 0);
+    for (let index = 0; index < count; index += 1) {
       const skin = { sheet: sheetName, index };
-      drawCharacter(ctx, assets, skin, 'down', 1, cx + 20, y + 70);
-      drawCharacter(ctx, assets, skin, 'left', 1, cx + 20, y + 130);
-      drawCharacter(ctx, assets, skin, 'right', 1, cx + 20, y + 190);
-      drawCharacter(ctx, assets, skin, 'up', 1, cx + 20, y + 250);
-      drawPixelText(ctx, `${sheetName[0].toUpperCase()}${index}`, cx + 6, y + 262, '#222');
-      cx += 62;
+      const x = 20 + side * 320 + (index % 5) * 62;
+      const y = 62 + Math.floor(index / 5) * 86;
+      drawCharacter(ctx, assets, skin, 'down', 1, x, y);
+      drawCharacter(ctx, assets, skin, 'left', 0, x + 28, y);
+      drawPixelText(ctx, `${sheetName[0].toUpperCase()}${index}`, x - 8, y + 4, '#222');
     }
-  }
+  });
 }

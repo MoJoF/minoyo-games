@@ -13,6 +13,7 @@ pub const STARTING_BALANCE_CENTS: i64 = 1500_00;
 pub enum Category {
     Sales,
     Coffee,
+    Cafe,
     Wholesale,
     Reward,
     Boxes,
@@ -20,16 +21,21 @@ pub enum Category {
     EquipmentSale,
     Purchases,
     Rent,
+    Tax,
     Salaries,
     Hiring,
     Equipment,
     Expansion,
+    Rooms,
+    Baking,
     Fine,
+    Courses,
 }
 
-const CATEGORIES: [(Category, &str, &str); 14] = [
+const CATEGORIES: [(Category, &str, &str); 19] = [
     (Category::Sales, "sales", "Выручка"),
     (Category::Coffee, "coffee", "Кофе"),
+    (Category::Cafe, "cafe", "Кафе"),
     (Category::Wholesale, "wholesale", "Оптовый заказ"),
     (Category::Reward, "reward", "Награды"),
     (Category::Boxes, "boxes", "Пустые коробки"),
@@ -37,11 +43,15 @@ const CATEGORIES: [(Category, &str, &str); 14] = [
     (Category::EquipmentSale, "equipmentSale", "Продажа оборудования"),
     (Category::Purchases, "purchases", "Закупка товара"),
     (Category::Rent, "rent", "Аренда"),
+    (Category::Tax, "tax", "Налог"),
     (Category::Salaries, "salaries", "Зарплаты"),
     (Category::Hiring, "hiring", "Найм"),
     (Category::Equipment, "equipment", "Оборудование"),
     (Category::Expansion, "expansion", "Расширение"),
+    (Category::Rooms, "rooms", "Новые помещения"),
+    (Category::Baking, "baking", "Продукты для пекарни"),
     (Category::Fine, "fine", "Штраф"),
+    (Category::Courses, "courses", "Курсы"),
 ];
 
 impl Category {
@@ -54,6 +64,14 @@ impl Category {
     pub fn parse(id: &str) -> Option<Category> {
         CATEGORIES.iter().find(|c| c.1 == id).map(|c| c.0)
     }
+}
+
+/// Налог: с выручки за день выше суммы — процент, с каждой части свой. Клиент: economy/tax.js.
+const TAX_STEPS: [(i64, i64); 3] = [(3_000_00, 10), (6_000_00, 20), (12_000_00, 30)];
+
+pub fn tax_cents(revenue: i64) -> i64 {
+    let part = |i: usize| revenue.min(TAX_STEPS.get(i + 1).map_or(i64::MAX, |s| s.0)) - TAX_STEPS[i].0;
+    (0..TAX_STEPS.len()).map(|i| part(i).max(0) * TAX_STEPS[i].1 / 100).sum()
 }
 
 pub struct Ledger {
@@ -393,6 +411,9 @@ pub struct Stats {
     pub units_spoiled: i64,
     pub goals_done: i64,
     pub coffee_sold: i64,
+    pub baked: i64,
+    pub cafe_served: i64,
+    pub quarrels_calmed: i64,
 }
 
 impl Stats {
@@ -414,6 +435,14 @@ mod tests {
         assert_eq!(level_for_revenue(100_000), 1);
         assert_eq!(level_for_revenue(2_125_000), 10);
         assert_eq!(level_for_revenue(i64::MAX), 100);
+    }
+
+    #[test]
+    fn tax_grows_by_steps() {
+        let cases = [(0, 0), (3_000_00, 0), (3_000_99, 9), (6_000_00, 300_00), (12_000_00, 1_500_00), (20_000_00, 3_900_00)];
+        for (revenue, tax) in cases {
+            assert_eq!(tax_cents(revenue), tax);
+        }
     }
 
     #[test]

@@ -11,6 +11,8 @@ export const TILE = Object.freeze({
   ROAD_MARK: 5,
   /** Стена «вид спереди» (верхняя стена комнаты, 3 клетки высотой). Непроходима; на неё вешаются настенные стеллажи. */
   WALL_FACE: 6,
+  /** Площадь через дорогу: сквер с ёлкой, потом парковка. Ходят по ней только игроки. */
+  LOT: 7,
 });
 
 const LEGEND = Object.freeze({
@@ -21,6 +23,7 @@ const LEGEND = Object.freeze({
   '~': TILE.ASPHALT,
   ':': TILE.ROAD_MARK,
   F: TILE.WALL_FACE,
+  P: TILE.LOT,
 });
 
 export class TileMap {
@@ -77,6 +80,12 @@ export class TileMap {
 
   inBounds(col, row) {
     return col >= 0 && row >= 0 && col < this.cols && row < this.rows;
+  }
+
+  /** Меняет вид клетки: в стене открылась дверь нового помещения. */
+  setKind(col, row, kind) {
+    if (!this.inBounds(col, row)) throw new Error(`TileMap: tile out of bounds ${col},${row}`);
+    this.kinds[row * this.cols + col] = kind;
   }
 
   /** Вне карты считается стеной. */

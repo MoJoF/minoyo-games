@@ -5,14 +5,15 @@
 //! положение игрока — по нему клиент поправляет предсказание. Маршруты персонажей не отправляются.
 
 use super::build::{Build, Entry};
-use super::customers::Customer;
-use super::interaction::{About, Interaction, Target};
+use super::customers::{Customer, Say};
+use super::interaction::{About, Grid, Interaction, Target};
 use super::math::round;
 use super::save::{
-    day_summary_json, defeat_json, dirt_json, events_json, item_json, list, object_json, plan_json, skin_json, slots_json,
-    stats_json, tile_json, units_json, upgrades_json,
+    day_summary_json, defeat_json, dirt_json, events_json, item_json, list, object_json, plan_json, regulars_json,
+    rooms_json, skin_json, slots_json, stars_json, stats_json, tile_json, units_json, upgrades_json,
 };
-use super::staff::{CellRef, Job, Member, Task};
+use super::regulars::REGULARS;
+use super::staff::{BreadFrom, CellRef, Job, Member, Task};
 use super::world::{Id, Object, SceneId};
 use super::catalog::Product;
 use super::{Game, Session};
@@ -20,7 +21,7 @@ use crate::json::J;
 use crate::obj;
 
 /// Версия формата: клиент другой версии состояние не примет.
-const NET_STATE_VERSION: i64 = 2;
+const NET_STATE_VERSION: i64 = 3;
 
 fn r2(v: f64) -> f64 {
     if v.fract() == 0.0 { v } else { round(v * 100.0) / 100.0 }
@@ -63,6 +64,10 @@ fn placed_json(o: &Object) -> J {
 
 // ---------- игрок ----------
 
+fn grid_json(grid: &Grid) -> J {
+    obj! { "group" => &grid.group, "row" => grid.row, "col" => grid.col, "priority" => grid.priority }
+}
+
 fn target_json(t: &Target) -> J {
     let mut json = obj! {
         "id" => t.id.clone(),
@@ -77,16 +82,22 @@ fn target_json(t: &Target) -> J {
         json.push("hintKey", "interact");
     }
     match &t.about {
-        About::Item(_) | About::Object(_) => {}
+        About::Item(_) | About::Object(_) | About::Oven(_) => {}
         About::Computer => json.push("computer", true),
         About::Checkout(_) => json.push("checkout", true),
         About::Thief(_) => json.push("thief", true),
         About::Dirt(_) => json.push("dirt", true),
         About::Repair(_) => json.push("repair", true),
+        About::Guest(_) => json.push("guest", true),
+        About::Quarrel => json.push("quarrel", true),
+        About::Bake { oven, product, grid } => {
+            json.push("bake", obj! { "ovenId" => oven, "productId" => product.id() });
+            json.push("grid", grid_json(grid));
+        }
         About::Slot { object, index, grid, .. } | About::Cell { object, index, grid } => {
             let place = obj! { "objectId" => object, "index" => *index };
             json.push(if matches!(t.about, About::Slot { .. }) { "slot" } else { "cell" }, place);
-            json.push("grid", obj! { "group" => &grid.group, "row" => grid.row, "col" => grid.col, "priority" => grid.priority });
+            json.push("grid", grid_json(grid));
             if let About::Slot { put, take, .. } = t.about {
                 json.push("actions", obj! { "put" => put, "take" => take });
             }
@@ -174,6 +185,10 @@ fn task_json(t: &Task) -> J {
         Job::Collect { .. } => "collect",
         Job::Clean { .. } => "clean",
         Job::Repair { .. } => "repair",
+        Job::Bread { .. } => "bread",
+        Job::Bake { .. } => "bake",
+        Job::Guest { .. } => "guest",
+        Job::Calm => "calm",
     };
     let mut json = obj! { "type" => kind, "step" => t.step.id(), "timer" => r2(t.timer) };
     match &t.job {
@@ -203,6 +218,23 @@ fn task_json(t: &Task) -> J {
             json.push("sceneId", scene.id());
         }
         Job::Repair { target } => json.push("targetId", target),
+        Job::Bread { from, item, shelf } => {
+            match from {
+                BreadFrom::Oven(oven) => json.push("ovenId", oven),
+                BreadFrom::Floor(scene) => {
+                    json.push("ovenId", J::Null);
+                    json.push("sceneId", scene.id());
+                }
+            }
+            json.push("boxId", item);
+            json.push("shelfId", shelf);
+        }
+        Job::Bake { oven, product } => {
+            json.push("ovenId", oven);
+            json.push("productId", product.id());
+        }
+        Job::Guest { guest } => json.push("guestId", guest),
+        Job::Calm => {}
     }
     if let Some(object) = &t.object {
         json.push("objectId", object);
@@ -239,9 +271,15 @@ fn member_json(m: &Member) -> J {
 
 fn customer_json(c: &Customer) -> J {
     let id = |id: &Option<Id>| J::from(id.as_ref().map(J::from));
+    let says = |(what, left): (Say, f64)| {
+        let product = if let Say::Missing(product) = what { Some(product.id()) } else { None };
+        obj! { "what" => what.id(), "productId" => product, "left" => r2(left) }
+    };
     obj! {
         "id" => &c.id,
         "skin" => skin_json(c.skin),
+        "regular" => c.regular.map(|index| REGULARS[index].id),
+        "sceneId" => c.scene.id(),
         "x" => r2(c.body.x),
         "y" => r2(c.body.y),
         "direction" => c.body.dir.id(),
@@ -265,6 +303,8 @@ fn customer_json(c: &Customer) -> J {
         "alarmed" => c.alarmed,
         "dirtIn" => c.dirt_in.map(r2),
         "queuedAt" => c.queued_at.map(r2),
+        "seat" => c.seat,
+        "says" => c.says.map(says),
     }
 }
 
@@ -333,7 +373,18 @@ impl Game {
                 "nextId" => self.customers.next_id,
                 "plan" => plan_json(&self.customers.plan, r2),
                 "queues" => map(list(&self.customers.queues, queue)),
+                "quarrel" => self.customers.quarrel.as_ref().map(|q| obj! {
+                    "a" => &q.a,
+                    "b" => &q.b,
+                    "checkoutId" => &q.checkout,
+                    "left" => r2(q.left),
+                }),
+                "quarrelIn" => r2(self.customers.quarrel_in),
             },
+            "stars" => stars_json(&self.stars),
+            "rooms" => rooms_json(&self.rooms),
+            "regulars" => obj! { "list" => regulars_json(&self.regulars) },
+            "tutorial" => self.tutorial,
             "daySummary" => self.day_summary.as_ref().map(|s| day_summary_json(s, r2(s.remaining))),
             "defeat" => self.defeat.as_ref().map(defeat_json),
             "shopName" => self.shop_name.clone(),

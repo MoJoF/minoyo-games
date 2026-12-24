@@ -24,6 +24,8 @@ import { RACK_COLUMNS, putBox, takeBoxFromCell } from './items/rack.js';
 import { SLOT_CAPACITY_STEPS, objectRect, slotColumns } from './world/equipment-catalog.js';
 import { REPAIR_SECONDS, isBroken, planBreakdowns, repairObject, updateBreakdowns } from './world/breakdowns.js';
 import { DayEvents } from './economy/events.js';
+import { tradedProducts } from './economy/events.js';
+import { taxCents } from './economy/tax.js';
 import { RENT_PERCENT, SHOES_SPEED } from './economy/upgrades.js';
 import { updateRobots } from './cleaning/robot.js';
 import { DAY_SUMMARY_SECONDS, DayCycle } from './economy/day-cycle.js';
@@ -34,6 +36,14 @@ import { Progression } from './economy/progression.js';
 import { ShopStats } from './economy/statistics.js';
 import { AchievementBook } from './achievements/achievements.js';
 import { CustomerSystem, checkoutSpot } from './customers/customers.js';
+import { CALM_SECONDS, calmQuarrel } from './customers/quarrel.js';
+import { Regulars } from './customers/regulars.js';
+import { StoreStars } from './economy/stars.js';
+import { updateTutorial } from './economy/tutorial.js';
+import { BAKED } from './data/products.js';
+import { noRooms } from './rooms/rooms.js';
+import { BAKE_COLUMNS, startBaking, takeBaked, updateBakery } from './rooms/bakery.js';
+import { SERVE_SECONDS, serveGuest } from './rooms/cafe.js';
 import { Notifications } from './notifications.js';
 import { StaffSystem } from './staff/staff.js';
 import { clearGoods, isDetainable, returnGoods } from './security/theft.js';
@@ -142,7 +152,12 @@ export class Game {
     this.staff = new StaffSystem({ rng });
     /** Событие и задание дня (пользователь 2026-12-24). */
     this.events = new DayEvents();
-    /** Случайности дня: события, задания, поломки. */
+    /** Звёзды магазина, открытые помещения, постоянные покупатели, шаг обучения (пользователь 2026-12-24). */
+    this.stars = new StoreStars();
+    this.rooms = noRooms();
+    this.regulars = new Regulars();
+    this.tutorial = 0;
+    /** Случайности дня: события, задания, поломки, гости. */
     this.rng = rng;
     /** Результаты выполненных команд по commandId: повтор не выполняется второй раз (docs/03). */
     this.processedCommands = new Map();
@@ -399,6 +414,11 @@ export class Game {
     return Math.round((full * (100 - RENT_PERCENT * this.progression.step('rent'))) / 100);
   }
 
+  /** Налог с выручки, набранной сегодня: спишется вечером. */
+  get taxCents() {
+    return taxCents(this.ledger.dayStats().revenueCents);
+  }
+
   /** Сколько товара помещается в один слот полки. */
   get slotCapacity() {
     return SLOT_CAPACITY_STEPS[this.progression.step('shelf-capacity')];
@@ -513,6 +533,7 @@ export class Game {
       this.market.startDay();
       planBreakdowns(this, this.rng);
       this.customers.startDay(this, this.hall);
+      this.regulars.startDay(this, this.rng);
       this.events.startDay(this);
       this.rep.startDay(this.day.minutes);
     }
@@ -534,6 +555,8 @@ export class Game {
       return { ok: true, defeat: true };
     }
     this.applyMoney('rent', -rent);
+    const tax = Math.min(this.taxCents, this.balanceCents);
+    if (tax > 0) this.applyMoney('tax', -tax);
     // Неподобранный брошенный ворами товар исчезает в конце дня (docs/05 §9).
     clearGoods(this.scenes);
     // Швабра возвращается в кабинет (docs/08 §11); пятна остаются (пользователь 2026-12-07).
@@ -546,9 +569,10 @@ export class Game {
       s.transfer = null;
       dropItem(this.scenes.get(s.player.sceneId), box, s.player.x, s.player.y);
     }
-    // −1 за каждый отсутствующий товар (пользователь 2026-12-08); без штрафов за день — восстановление.
-    const rep = this.rep.endDay(this.progression.step('courtesy'));
+    // −1 за каждый отсутствующий товар (пользователь 2026-12-08), кроме немногих; без штрафов — восстановление.
+    const rep = this.rep.endDay(this.progression.step('courtesy'), tradedProducts(this.hall).length);
     this.events.endDay(this);
+    const newStar = this.stars.endDay(this);
     if (rep.missingAmount !== 0) this.notifications.push(`Репутация ${rep.missingAmount}: ${REASON_TEXT.missing} (${rep.missing})`, 'warning');
     this.day.phase = 'summary';
     this.#closeAllComputers();
@@ -559,6 +583,8 @@ export class Game {
       stats: this.ledger.dayStats(),
       reputation: { from: this.rep.dayStartValue, to: this.reputation },
       goalDone: this.events.goal.done,
+      /** Новая звезда: сколько их стало; иначе null. */
+      star: newStar ? this.stars.count : null,
       // В совместной игре — кто что сделал за день.
       players: this.sessions.size > 1 ? this.sessionList.map((s) => ({ nickname: s.nickname, ...s.work })) : [],
       remaining: DAY_SUMMARY_SECONDS,
@@ -702,7 +728,9 @@ export class Game {
     this.staff.update(dt, this);
     updateRobots(dt, this);
     updateBreakdowns(dt, this);
+    updateBakery(dt, this);
     this.events.update(this);
+    updateTutorial(this);
     this.notifications.update(dt, this.computerOpen);
     return true;
   }
@@ -733,7 +761,7 @@ export class Game {
       },
       scene,
       tileSize: GAME_CONFIG.tileSize,
-      targets: this.#thiefTargetsNear(scene) ?? [...this.targets, ...pickupTargets(scene), ...this.#objectTargets(scene), ...this.#dirtTargets(scene)],
+      targets: this.#thiefTargetsNear(scene) ?? [...this.targets, ...pickupTargets(scene), ...this.#objectTargets(scene), ...this.#dirtTargets(scene), ...this.#peopleTargets(scene)],
       intent: {
         pressed: intent.interactPressed,
         held: intent.interactHeld,
@@ -868,6 +896,10 @@ export class Game {
         targets.push(...this.#rackTargets(scene, object, rect, base));
         continue;
       }
+      if (object.type === 'oven') {
+        targets.push(...this.#ovenTargets(object, rect, base));
+        continue;
+      }
       if (object.type === 'computer-desk') {
         // Компьютер: управление рабочим днём (пользователь 2026-12-07).
         const taken = this.computerTakenByOther();
@@ -917,6 +949,39 @@ export class Game {
       }
     }
     return targets;
+  }
+
+  /** Печь: свободная — выбор выпечки (id «bake:печь:номер»), готовая — забрать коробку. */
+  #ovenTargets(oven, rect, base) {
+    if (oven.baking) return [{ ...base, id: oven.id, rect, available: false, unavailableReason: 'Ещё печётся' }];
+    if (this.carrying) return [{ ...base, id: oven.id, rect, available: false, unavailableReason: 'Руки заняты' }];
+    if (oven.ready) return [{ ...base, id: oven.id, rect, available: true, unavailableReason: '' }];
+    const w = rect.w / BAKE_COLUMNS;
+    return BAKED.map((product, index) => {
+      const col = index % BAKE_COLUMNS;
+      const grid = { group: oven.id, row: Math.floor(index / BAKE_COLUMNS), col, priority: 0 };
+      return { ...base, id: `bake:${oven.id}:${index}`, rect: { x: rect.x + col * w, y: rect.y, w, h: rect.h }, available: true, unavailableReason: '', bake: { ovenId: oven.id, productId: product.id }, grid };
+    });
+  }
+
+  /** Гости кафе, которые ждут заказ, и ссора в очереди: удерживать E рядом. */
+  #peopleTargets(scene) {
+    const ts = GAME_CONFIG.tileSize;
+    const base = { sceneId: scene.id, kind: 'action', hintKey: 'interact' };
+    const around = (x, y) => ({ x: x - ts * 0.4, y: y - ts * 0.9, w: ts * 0.8, h: ts * 0.9 });
+    if (scene.id === SCENE_ID.CAFE) {
+      const served = this.staff.guestsInService();
+      return this.customers.customers.filter((c) => c.state === 'waiting').map((c) => {
+        const free = !served.has(c.id) && !this.carrying;
+        const reason = served.has(c.id) ? 'Подаёт бариста' : 'Руки заняты';
+        return { ...base, id: `guest:${c.id}`, rect: around(c.x, c.y), holdSeconds: SERVE_SECONDS, available: free, unavailableReason: free ? '' : reason, guest: true };
+      });
+    }
+    const { quarrel } = this.customers;
+    if (scene !== this.hall || !quarrel) return [];
+    const [a, b] = [this.customers.byId(quarrel.a), this.customers.byId(quarrel.b)];
+    if (!a || !b) return [];
+    return [{ ...base, id: 'quarrel', rect: around((a.x + b.x) / 2, (a.y + b.y) / 2), holdSeconds: CALM_SECONDS, available: true, unavailableReason: '', quarrel: true }];
   }
 
   /**
@@ -1018,6 +1083,22 @@ export class Game {
       }
       return;
     }
+    if (event.targetId.startsWith('bake:')) {
+      const [, ovenId, index] = event.targetId.split(':');
+      const oven = scene.objects.find((o) => o.id === ovenId);
+      const result = startBaking(this, oven, BAKED[Number(index)].id);
+      if (!result.ok) this.interaction.showMessage(result.reason);
+      return;
+    }
+    if (event.targetId.startsWith('guest:')) {
+      const guest = this.customers.byId(event.targetId.slice('guest:'.length));
+      if (serveGuest(this, guest)) this.#active.work.served += 1;
+      return;
+    }
+    if (event.targetId === 'quarrel') {
+      calmQuarrel(this);
+      return;
+    }
     if (event.targetId.includes('@')) {
       this.#rackInteraction(scene, event, events);
       return;
@@ -1042,6 +1123,10 @@ export class Game {
     const [objectId, slotText] = event.targetId.split('#');
     const object = scene.objects.find((o) => o.id === objectId);
     if (!object) return;
+    if (object.type === 'oven') {
+      if (!this.carrying && object.ready) this.carrying = takeBaked(object);
+      return;
+    }
     if (object.type === 'computer-desk') {
       this.openComputer();
       event.computer = true;

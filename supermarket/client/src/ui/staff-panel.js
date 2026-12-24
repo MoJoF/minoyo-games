@@ -2,6 +2,7 @@
 // увольнение; ниже — кого можно нанять. Опыт (эффективность) — полоской без точного процента (docs/06 §17).
 
 import { MAX_EFFICIENCY, MAX_STAFF_NAME_LENGTH, ROLES, ROLE_IDS, hireCostCents, raisedSalaryCents, staffLabel } from '../game/staff/roles.js';
+import { ROOMS } from '../game/rooms/rooms.js';
 import { formatMoney } from '../rendering/hud.js';
 import { escapeHtml as escape, holdRenderWhilePressed, isEditing } from './html.js';
 import { icon, personIcon } from './icons.js';
@@ -16,6 +17,8 @@ const ROLE_TEXT = {
   seller: 'Раскладывает товар',
   technician: 'Чинит оборудование',
   cleaner: 'Следит за чистотой',
+  baker: 'Печёт и носит выпечку в зал',
+  barista: 'Подаёт кофе гостям',
 };
 
 /** Чем занят сотрудник — для списка. */
@@ -23,6 +26,10 @@ export function memberStatus(member) {
   const task = member.task;
   if (!task) return member.role === 'guard' ? 'патрулирует снаружи' : 'ждёт в кабинете';
   if (task.type === 'chase') return 'преследует вора';
+  if (task.type === 'calm') return 'мирит покупателей';
+  if (task.type === 'bake') return 'печёт';
+  if (task.type === 'bread') return member.carrying ? 'несёт выпечку в зал' : 'идёт за выпечкой';
+  if (task.type === 'guest') return 'обслуживает гостя';
   if (task.type === 'collect') return 'подбирает товар';
   if (task.type === 'clean') return task.timer > 0 ? 'убирает пятно' : 'идёт к пятну';
   if (task.type === 'repair') return task.timer > 0 ? 'чинит оборудование' : 'идёт чинить';
@@ -92,6 +99,7 @@ export class StaffPanel {
       this.firing,
       game.balanceCents,
       staff.slots,
+      game.rooms,
       staff.members.map((m) => [m.id, m.name, m.role, m.pendingRole, m.salaryCents, m.raised, Math.floor(m.efficiency / 10), memberStatus(m)]),
     ]);
     if (key === this.renderedKey || isEditing(this.root)) return;
@@ -99,12 +107,14 @@ export class StaffPanel {
     render(this.root, this.#html(game));
   }
 
-  #member(staff, m) {
+  #member({ staff, rooms }, m) {
     // Должность без свободного места выбрать нельзя — она видна, но неактивна.
     const options = ROLE_IDS.map((role) => {
       const current = (m.pendingRole ?? m.role) === role;
+      const { name, room } = ROLES[role];
       const full = !current && role !== m.role && staff.countRole(role) >= staff.slots[role];
-      return `<option value="${role}"${current ? ' selected' : ''}${full ? ' disabled' : ''}>${ROLES[role].name}${full ? ' (занято)' : ''}</option>`;
+      const closed = Boolean(room) && !rooms[room];
+      return `<option value="${role}"${current ? ' selected' : ''}${full || closed ? ' disabled' : ''}>${name}${full && !closed ? ' (занято)' : ''}</option>`;
     }).join('');
     const actions = this.firing === m.id
       ? `<span class="warn">Точно уволить?</span>${button('Нет', { action: 'fire-no', id: m.id })}${button('Уволить', { action: 'fire-yes', id: m.id }, { kind: 'danger' })}`
@@ -128,20 +138,25 @@ export class StaffPanel {
     const count = staff.countRole(role);
     const reason = staff.hireBlockReason(game, role);
     const full = count >= staff.slots[role];
+    const { room } = ROLES[role];
+    const hire = full
+      ? button('Ещё место', { goto: 'development', for: role }, { kind: 'small', label: `Открыть ещё одно место: ${ROLES[role].name}` })
+      : button(formatMoney(hireCostCents(role)), { action: 'hire', role }, { iconName: 'plus', label: `Нанять: ${ROLES[role].name}`, disabled: Boolean(reason) });
+    const closed = room && !game.rooms[room]
+      ? button(ROOMS[room].name, { goto: 'stars', for: role }, { kind: 'small', iconName: 'lock', label: `Сначала откройте: ${ROOMS[room].name}` })
+      : '';
     return `<div class="ui-row">
       <div class="ui-row-text"><span class="ui-row-title">${ROLES[role].name} <span class="ui-dim">${count} из ${staff.slots[role]}</span></span>
         <span class="ui-dim">${ROLE_TEXT[role]}</span>
         <span class="ui-dim">${formatMoney(ROLES[role].salaryCents)} в день</span></div>
-      <div class="ui-row-aside">${full
-        ? button('Ещё место', { goto: 'development', for: role }, { kind: 'small', label: `Открыть ещё одно место: ${ROLES[role].name}` })
-        : button(formatMoney(hireCostCents(role)), { action: 'hire', role }, { iconName: 'plus', label: `Нанять: ${ROLES[role].name}`, disabled: Boolean(reason) })}</div>
+      <div class="ui-row-aside">${closed || hire}</div>
     </div>`;
   }
 
   #html(game) {
     const { staff } = game;
     const team = staff.members.length
-      ? `<div class="ui-grid">${staff.members.map((m) => this.#member(staff, m)).join('')}</div>`
+      ? `<div class="ui-grid">${staff.members.map((m) => this.#member(game, m)).join('')}</div>`
       : empty('Пока вы работаете одни');
     return `<div class="ui-stack" data-pane="staff">
       <div data-answer>${message(this.message)}</div>

@@ -55,9 +55,10 @@ export class DayPanel {
       <p class="day-status ${day.isOpen ? 'good' : 'bad'}">${day.isOpen ? 'Магазин открыт' : 'Магазин закрыт'}</p>
       ${people}
       ${stats(
-        ...(starting ? [] : [stat('Сейчас в зале', game.customersInside)]),
-        stat('Аренда за день', formatMoney(game.rentCents)),
-        stat('Зарплаты за день', formatMoney(game.staff.dailySalaryCents)),
+        ...(starting ? [] : [stat('В зале', game.customersInside)]),
+        stat('Аренда', formatMoney(game.rentCents)),
+        stat('Зарплаты', formatMoney(game.staff.dailySalaryCents)),
+        ...(game.taxCents > 0 ? [stat('Налог', formatMoney(game.taxCents))] : []),
       )}
       ${button(starting ? 'Начать рабочий день' : 'Закончить рабочий день', { action: 'toggle' }, { kind: 'primary big', id: 'workday-button', disabled: Boolean(blocked) })}
       ${blocked ? `<p class="ui-dim">${blocked}</p>` : ''}

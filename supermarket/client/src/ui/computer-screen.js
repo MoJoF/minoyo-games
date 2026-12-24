@@ -16,19 +16,23 @@ import { DiscountPanel } from './discount-panel.js';
 import { WarehousePanel } from './warehouse-panel.js';
 import { FinancePanel } from './finance-panel.js';
 import { DevelopmentPanel } from './development-panel.js';
+import { StarsPanel } from './stars-panel.js';
+import { RegularsPanel } from './regulars-panel.js';
+import { tutorialStep } from './tutorial.js';
 import { sendCommand } from '../net/command-bus.js';
 import { escapeHtml } from './html.js';
 import { icon } from './icons.js';
 import { fitToCanvas, navIds, nextId, windowHead, windowNav } from './window.js';
 
 const GROUPS = [
-  { title: 'Магазин', items: [['day', 'Рабочий день', 'sun'], ['development', 'Развитие', 'rise'], ['finance', 'Финансы', 'coin']] },
+  { title: 'Магазин', items: [['day', 'Рабочий день', 'sun'], ['stars', 'Звёзды', 'star'], ['development', 'Развитие', 'rise'], ['finance', 'Финансы', 'coin']] },
   { title: 'Товары', items: [['order', 'Заказ', 'cart'], ['prices', 'Цены', 'tag'], ['discounts', 'Скидки', 'percent'], ['warehouse', 'Склад', 'box']] },
-  { title: 'Зал и люди', items: [['build', 'Строительство', 'hammer'], ['staff', 'Персонал', 'people']] },
+  { title: 'Зал и люди', items: [['build', 'Строительство', 'hammer'], ['staff', 'Персонал', 'people'], ['regulars', 'Покупатели', 'heart']] },
 ];
 
 const PANELS = {
   day: DayPanel,
+  stars: StarsPanel,
   development: DevelopmentPanel,
   finance: FinancePanel,
   order: OrderPanel,
@@ -37,6 +41,7 @@ const PANELS = {
   warehouse: WarehousePanel,
   build: BuildPanel,
   staff: StaffPanel,
+  regulars: RegularsPanel,
 };
 
 export class ComputerScreen {
@@ -136,6 +141,19 @@ export class ComputerScreen {
     this.hint.textContent = hint ? `${hint} — разделы` : '';
   }
 
+  /** Первый день: светится, что нажать, — раздел, а в нём кнопка. */
+  #pointTutorial(game) {
+    const step = tutorialStep(game);
+    let wanted = null;
+    if (step?.tab && step.tab !== this.tab) wanted = this.tabs.find((el) => el.dataset.tab === step.tab);
+    else if (step?.tab) {
+      const panel = this.tabPanels[this.tab].root;
+      for (const selector of step.press) wanted ??= [...panel.querySelectorAll(selector)].find((el) => !el.disabled);
+    }
+    for (const el of this.root.querySelectorAll('.pointed')) if (el !== wanted) el.classList.remove('pointed');
+    wanted?.classList.add('pointed');
+  }
+
   /** Вызывается каждый кадр: показывает экран, пока компьютер открыт. */
   update(game) {
     this.game = game;
@@ -163,5 +181,6 @@ export class ComputerScreen {
     } else if (focused >= 0 && focusedIndex(this.root) === -1) {
       focusItemAt(this.root, focused);
     }
+    this.#pointTutorial(game);
   }
 }

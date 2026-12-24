@@ -53,6 +53,43 @@ export const PATIENCE_MINUTES = 20;
 /** Скидка поставщика на категорию дня (economy/events.js), %. */
 export const SALE_PERCENT = 20;
 
+/**
+ * Курсы (баланс поздней игры, 2026-12-24): очко развития за деньги, каждое следующее дороже. На что тратить деньги,
+ * когда зал, помещения и люди уже куплены. Больше, чем нужно на все улучшения, очков не продают.
+ */
+export const COURSE_CENTS = 5_000_00;
+export const COURSE_STEP_CENTS = 1_000_00;
+
+const sumCosts = (costs) => costs.reduce((sum, cost) => sum + cost, 0);
+
+/** Очков потрачено на улучшения и нужно на оставшиеся. */
+function pointsUsed(progression) {
+  const used = UPGRADES.reduce((sum, u) => sum + sumCosts(u.costs.slice(0, progression.step(u.id))), 0);
+  return { used, needed: UPGRADES.reduce((sum, u) => sum + sumCosts(u.costs), 0) - used };
+}
+
+/** Цена следующего очка. Очки дают только уровни и курсы — столько курсов уже пройдено. */
+export function courseCents(progression) {
+  const taken = Math.max(0, pointsUsed(progression).used + progression.points - progression.level);
+  return COURSE_CENTS + COURSE_STEP_CENTS * taken;
+}
+
+/** Почему на курсы нельзя, или ''. */
+export function courseBlockReason(game) {
+  if (game.progression.points >= pointsUsed(game.progression).needed) return 'Очков хватит на всё';
+  if (!game.ledger.canAfford(courseCents(game.progression))) return 'Недостаточно средств';
+  return '';
+}
+
+/** @returns {{ ok: true } | { ok: false, reason: string }} */
+export function takeCourse(game) {
+  const reason = courseBlockReason(game);
+  if (reason) return { ok: false, reason };
+  game.applyMoney('courses', -courseCents(game.progression));
+  game.progression.points += 1;
+  return { ok: true };
+}
+
 /** Почему следующую ступень купить нельзя, или ''. */
 export function upgradeBlockReason(progression, id) {
   const upgrade = getUpgrade(id);

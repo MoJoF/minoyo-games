@@ -5,7 +5,7 @@
 // Товар, на который жалуются покупатели, выделен (пользователь 2026-12-08): если не выставить его до закрытия,
 // в конце дня упадёт репутация.
 
-import { CATEGORIES, PRODUCTS, getProduct } from '../game/data/products.js';
+import { CATEGORIES, PRODUCTS, SUPPLIED_CATEGORIES, getProduct, isBaked } from '../game/data/products.js';
 import { EQUIPMENT_NAMES } from '../game/building/build-mode.js';
 import { MAX_ORDER_BOXES, orderCostCents, orderUnitCents } from '../game/economy/orders.js';
 import { BOX_CAPACITY } from '../game/items/stock.js';
@@ -48,7 +48,7 @@ function writeLastOrder(lines) {
 
 /**
  * Сколько коробок заказать, чтобы заполнить полки: место на полках каждого товара минус то, что уже лежит
- * в коробках. Товар, на который жалуются, — хотя бы одна коробка.
+ * в коробках. Товар, на который жалуются, — хотя бы одна коробка. Выпечку не заказывают — её пекут.
  * @returns {Map<string, number>} товар → коробок
  */
 export function boxesToRefill(game, stock = stockSummary(game)) {
@@ -56,7 +56,7 @@ export function boxesToRefill(game, stock = stockSummary(game)) {
   for (const object of game.hall.objects) {
     for (const slot of object.slots ?? []) {
       const productId = slot.count > 0 ? slot.productId : slot.assignedProductId;
-      if (productId) room.set(productId, (room.get(productId) ?? 0) + game.slotCapacity - slot.count);
+      if (productId && !isBaked(productId)) room.set(productId, (room.get(productId) ?? 0) + game.slotCapacity - slot.count);
     }
   }
   const result = new Map();
@@ -66,6 +66,7 @@ export function boxesToRefill(game, stock = stockSummary(game)) {
     if (boxes > 0) result.set(productId, Math.min(MAX_ORDER_BOXES, boxes));
   }
   for (const productId of game.rep.missing) {
+    if (isBaked(productId)) continue;
     const have = stock.get(productId);
     if (!result.has(productId) && !(have && have.hall + have.warehouse + have.elsewhere > 0)) result.set(productId, 1);
   }
@@ -226,6 +227,7 @@ export class OrderPanel {
     const badges = new Map(orderCategories().map(({ id }) => [id, missing.has(id) ? '!' : [...this.cart.keys()].filter((p) => getProduct(p).category === id).length]));
     return categoryLayout(this.category, {
       name: 'order',
+      categories: SUPPLIED_CATEGORIES,
       badges,
       top: `<div class="ui-actions">
           ${button('Чего не хватает', { action: 'refill' }, { iconName: 'shelf' })}

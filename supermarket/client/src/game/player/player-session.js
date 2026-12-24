@@ -7,9 +7,9 @@ import { Player } from './player.js';
 import { InteractionController } from '../interaction/interaction-controller.js';
 
 /** Сколько персонажей атласа по кругу получают игроки по порядку входа (решение пользователя 2026-12-08). */
-export const PLAYER_SKIN_COUNT = 5;
+export const PLAYER_SKIN_COUNT = 20;
 
-/** Внешность игрока по номеру входа: 0 — Host (прежний персонаж), дальше по кругу из 5. */
+/** Внешность игрока по номеру входа: 0 — Host (прежний персонаж), дальше по кругу. */
 export const playerSkin = (order) => ({ sheet: 'male', index: order % PLAYER_SKIN_COUNT });
 
 /** Дела игрока за день: обслужил, выложил, убрал, поймал воров, починил. */

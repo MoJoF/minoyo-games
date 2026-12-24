@@ -1,11 +1,12 @@
-//! Мир: тайловые карты трёх сцен, оборудование и правила его расстановки.
+//! Мир: тайловые карты сцен, оборудование и правила его расстановки.
 //! Клиент: world/tile-map.js, scenes.js, world-objects.js, building/expansion.js.
 
 use std::sync::Arc;
 
-use super::catalog::{Equip, Product, CASHIER_SPOT, CUSTOMER_SPOT};
-use super::robot::Bot;
+use super::catalog::{Equip, Product, ProductCategory, CASHIER_SPOT, CUSTOMER_SPOT};
 use super::items::{Batch, Item, RACK_CELLS};
+use super::robot::Bot;
+use super::rooms::Baking;
 
 pub type Id = Arc<str>;
 
@@ -60,6 +61,8 @@ pub enum Kind {
     RoadMark,
     /// Стена «вид спереди»: непроходима, на неё вешаются настенные стеллажи.
     WallFace,
+    /// Площадь через дорогу: сквер, потом парковка. Ходят по ней только игроки.
+    Lot,
 }
 
 impl Kind {
@@ -72,6 +75,7 @@ impl Kind {
             b'~' => Kind::Asphalt,
             b':' => Kind::RoadMark,
             b'F' => Kind::WallFace,
+            b'P' => Kind::Lot,
             _ => unreachable!("неизвестный символ карты"),
         }
     }
@@ -100,6 +104,13 @@ impl TileMap {
 
     pub fn in_bounds(&self, t: Tile) -> bool {
         self.index(t).is_some()
+    }
+
+    /// В стене открылась дверь нового помещения.
+    fn open_door(&mut self, t: Tile) {
+        if let Some(i) = self.index(t) {
+            self.kinds[i] = Kind::Door;
+        }
     }
 
     pub fn set_blocked(&mut self, t: Tile, blocked: bool) {
@@ -148,13 +159,15 @@ pub enum SceneId {
     Hall,
     Office,
     Warehouse,
+    Bakery,
+    Cafe,
 }
 
-pub const SCENES: [SceneId; 3] = [SceneId::Hall, SceneId::Office, SceneId::Warehouse];
+pub const SCENES: [SceneId; 5] = [SceneId::Hall, SceneId::Office, SceneId::Warehouse, SceneId::Bakery, SceneId::Cafe];
 
 impl SceneId {
     pub fn id(self) -> &'static str {
-        ["hall", "office", "warehouse"][self as usize]
+        ["hall", "office", "warehouse", "bakery", "cafe"][self as usize]
     }
     pub fn parse(id: &str) -> Option<SceneId> {
         SCENES.into_iter().find(|s| s.id() == id)
@@ -162,19 +175,19 @@ impl SceneId {
 }
 
 const HALL_ROWS: [&str; 13] = [
-    "#FFFFFFFFFFFFFFFFFF#==~~:~~",
-    "#FFFFFFFFFFFFFFFFFF#==~~:~~",
-    "#FFFFFFFFFFFFFFFFFF#==~~:~~",
-    "#..................#==~~:~~",
-    "#...................==~~:~~", // второй выход: покупатели выходят
-    "#...................==~~:~~",
-    "#..................#==~~:~~",
-    "D..................#==~~:~~", // дверь в кабинет
-    "#..................#==~~:~~",
-    "#...................==~~:~~", // первый выход: покупатели входят
-    "#...................==~~:~~",
-    "#..................#==~~:~~",
-    "####################==~~:~~",
+    "#FFFFFFFFFFFFFFFFFF#==~~:~~PPPPPPPPP",
+    "#FFFFFFFFFFFFFFFFFF#==~~:~~PPPPPPPPP",
+    "#FFFFFFFFFFFFFFFFFF#==~~:~~PPPPPPPPP",
+    "#..................#==~~:~~PPPPPPPPP",
+    "#...................==~~:~~PPPPPPPPP", // второй выход: покупатели выходят
+    "#...................==~~:~~PPPPPPPPP",
+    "#..................#==~~:~~PPPPPPPPP",
+    "D..................#==~~:~~PPPPPPPPP", // дверь в кабинет
+    "#..................#==~~:~~PPPPPPPPP",
+    "#...................==~~:~~PPPPPPPPP", // первый выход: покупатели входят
+    "#...................==~~:~~PPPPPPPPP",
+    "#..................#==~~:~~PPPPPPPPP",
+    "####################==~~:~~PPPPPPPPP",
 ];
 const OFFICE_ROWS: [&str; 10] = [
     "#FFFFFFFF#",
@@ -205,8 +218,34 @@ const WAREHOUSE_ROWS: [&str; 14] = [
     "##################",
 ];
 
+// Пекарня и кафе — комнаты за левой стеной зала. Дверь в них появляется, когда помещение открыли (rooms.rs).
+const BAKERY_ROWS: [&str; 9] = [
+    "#FFFFFFFFFF#",
+    "#FFFFFFFFFF#",
+    "#FFFFFFFFFF#",
+    "#..........#",
+    "#..........#",
+    "#..........D", // дверь в зал
+    "#..........#",
+    "#..........#",
+    "############",
+];
+const CAFE_ROWS: [&str; 11] = [
+    "#FFFFFFFFFFFF#",
+    "#FFFFFFFFFFFF#",
+    "#FFFFFFFFFFFF#",
+    "#............#",
+    "#............#",
+    "#............#",
+    "#............D", // дверь в зал
+    "#............#",
+    "#............#",
+    "#............#",
+    "##############",
+];
+
 /// Ряд пола, который добавляет расширение (у зала вниз продолжается и улица).
-const HALL_FLOOR: &str = "#..................#==~~:~~";
+const HALL_FLOOR: &str = "#..................#==~~:~~PPPPPPPPP";
 const WAREHOUSE_FLOOR: &str = "#................#";
 pub const EXPANSION_ROWS: i32 = 2;
 
@@ -216,7 +255,21 @@ pub struct Door {
     pub spawn: Tile,
 }
 
-const HALL_DOORS: &[Door] = &[Door { at: tile(0, 7), to: SceneId::Office, spawn: tile(8, 6) }];
+/// Двери новых помещений в левой стене зала; перед каждой — свободная клетка.
+pub const BAKERY_DOOR: Tile = tile(0, 4);
+pub const CAFE_DOOR: Tile = tile(0, 10);
+/// Клетка кафе у двери: здесь гости входят и выходят.
+pub const CAFE_DOOR_INSIDE: Tile = tile(12, 6);
+/// Столики кафе: по стулу слева и справа.
+pub const CAFE_TABLES: [Tile; 6] = [tile(2, 6), tile(6, 6), tile(10, 6), tile(2, 8), tile(6, 8), tile(10, 8)];
+
+const HALL_DOORS: &[Door] = &[
+    Door { at: tile(0, 7), to: SceneId::Office, spawn: tile(8, 6) },
+    Door { at: BAKERY_DOOR, to: SceneId::Bakery, spawn: tile(10, 5) },
+    Door { at: CAFE_DOOR, to: SceneId::Cafe, spawn: CAFE_DOOR_INSIDE },
+];
+const BAKERY_DOORS: &[Door] = &[Door { at: tile(11, 5), to: SceneId::Hall, spawn: tile(1, 4) }];
+const CAFE_DOORS: &[Door] = &[Door { at: tile(13, 6), to: SceneId::Hall, spawn: tile(1, 10) }];
 const OFFICE_DOORS: &[Door] = &[
     Door { at: tile(0, 6), to: SceneId::Warehouse, spawn: tile(16, 8) },
     Door { at: tile(9, 6), to: SceneId::Hall, spawn: tile(1, 7) },
@@ -258,6 +311,9 @@ pub struct Object {
     pub break_at: Option<i64>,
     /// Сломано: сколько секунд рабочего дня стоит без ремонта.
     pub broken: Option<f64>,
+    /// Печь: что печётся и готовая коробка (rooms.rs).
+    pub baking: Option<Baking>,
+    pub ready: Option<Item>,
     /// Робот-пылесос вне базы; в сохранение не входит.
     pub bot: Option<Bot>,
 }
@@ -278,6 +334,8 @@ impl Object {
             cells: vec![None; if equip.has_cells() { RACK_CELLS } else { 0 }],
             break_at: None,
             broken: None,
+            baking: None,
+            ready: None,
             bot: None,
         }
     }
@@ -325,6 +383,8 @@ pub struct Scene {
     pub items: Vec<Item>,
     pub item_order: i64,
     pub dirt: Vec<Dirt>,
+    /// Клетки у выходов и дверей, которые нельзя занимать оборудованием.
+    keep_clear: Vec<Tile>,
 }
 
 /// Генератор постоянных ID объектов: не повторяются, счётчик сохраняется вместе с миром.
@@ -364,18 +424,43 @@ impl Scene {
                     (Mailbox, 20, 8, true),
                 ],
             ),
+            SceneId::Bakery => (&BAKERY_ROWS, BAKERY_DOORS, &[(Oven, 1, 3, false), (Oven, 4, 3, false), (Oven, 7, 3, false)]),
+            SceneId::Cafe => (&CAFE_ROWS, CAFE_DOORS, &[(CafeCounter, 5, 4, false)]),
             SceneId::Office => (&OFFICE_ROWS, OFFICE_DOORS, &[(ComputerDesk, 4, 3, true)]),
             SceneId::Warehouse => (&WAREHOUSE_ROWS, WAREHOUSE_DOORS, &[(WarehouseRack, 2, 3, false), (WarehouseRack, 6, 3, false)]),
         };
-        let mut scene =
-            Scene { id, map: TileMap::from_rows(rows), doors, objects: Vec::new(), items: Vec::new(), item_order: 0, dirt: Vec::new() };
-        for &(equip, col, row, wall_contact) in objects {
-            let mut object = Object::new(ids.create(), equip, col, row);
+        let mut scene = Scene {
+            id,
+            map: TileMap::from_rows(rows),
+            doors,
+            objects: Vec::new(),
+            items: Vec::new(),
+            item_order: 0,
+            dirt: Vec::new(),
+            keep_clear: if id == SceneId::Hall { HALL_KEEP_CLEAR.to_vec() } else { Vec::new() },
+        };
+        let tables = if id == SceneId::Cafe { &CAFE_TABLES[..] } else { &[] };
+        let tables = tables.iter().map(|t| (CafeTable, t.col, t.row, false));
+        for (index, (equip, col, row, wall_contact)) in objects.iter().copied().chain(tables).enumerate() {
+            // У постоянного оборудования новых помещений свои ID: общий счётчик и старые сохранения от него не зависят.
+            let object_id = match equip {
+                Oven => format!("oven-{}", index + 1).into(),
+                CafeCounter => "cafe-counter".into(),
+                CafeTable => format!("cafe-table-{index}").into(),
+                _ => ids.create(),
+            };
+            let mut object = Object::new(object_id, equip, col, row);
             object.wall_contact = wall_contact.then_some(tile(col, row));
             scene.occupy(&object, true);
             scene.objects.push(object);
         }
         scene
+    }
+
+    /// Дверь нового помещения: клетка перед ней больше не занимается.
+    pub fn open_door(&mut self, at: Tile) {
+        self.map.open_door(at);
+        self.keep_clear.push(at.shift((1, 0)));
     }
 
     /// Точка появления покупателей: тротуар у нижнего края сцены.
@@ -404,12 +489,12 @@ impl Scene {
         }
     }
 
-    /// Расширения: каждое — на два ряда ниже (кабинет не расширяется).
+    /// Расширения: каждое — на два ряда ниже (растут только зал и склад).
     pub fn grow(&mut self, times: i64) {
         let floor = match self.id {
             SceneId::Hall => HALL_FLOOR,
             SceneId::Warehouse => WAREHOUSE_FLOOR,
-            SceneId::Office => return,
+            _ => return,
         };
         self.map.grow(floor, EXPANSION_ROWS * times as i32);
     }
@@ -429,7 +514,7 @@ impl Scene {
             if !map.in_bounds(t) {
                 return Err("За пределами помещения");
             }
-            if self.id == SceneId::Hall && HALL_KEEP_CLEAR.contains(&t) && !info.passable {
+            if self.keep_clear.contains(&t) && !info.passable {
                 return Err("Нельзя загораживать выход");
             }
             // Проходимые объекты (ворота) не блокируют карту, но клетку занимают.
@@ -611,7 +696,7 @@ impl Scene {
 
     /// Сколько категорий товара лежит на полках.
     pub fn categories_on_shelves(&self) -> i64 {
-        let mut seen = [false; 8];
+        let mut seen = [false; ProductCategory::COUNT];
         for product in self.shelves().flat_map(|o| &o.slots).filter(|s| s.count > 0).filter_map(|s| s.product) {
             seen[product.category() as usize] = true;
         }

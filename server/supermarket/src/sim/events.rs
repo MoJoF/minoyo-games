@@ -98,7 +98,8 @@ impl DayEvents {
 }
 
 /// Товары, у которых есть место на полках зала, в порядке полок.
-fn traded_products(hall: &Scene) -> Vec<Product> {
+/// Товары, у которых есть место на полках зала.
+pub fn traded_products(hall: &Scene) -> Vec<Product> {
     let mut list = Vec::new();
     for product in hall.shelves().flat_map(|o| &o.slots).flat_map(|s| [s.product, s.assigned]).flatten() {
         if !list.contains(&product) {
@@ -148,7 +149,7 @@ impl Game {
             }
             2 => Some(Event::Inspection { at: (10 + self.rng.below(10) as i64) * 60, done: false }),
             3 => {
-                let products = traded_products(hall);
+                let products: Vec<Product> = traded_products(hall).into_iter().filter(|p| !p.is_baked()).collect();
                 if products.is_empty() {
                     return None;
                 }
@@ -158,8 +159,8 @@ impl Game {
                 Some(Event::Wholesale { product, boxes, reward: unit * BOX_CAPACITY * boxes, done: false })
             }
             4 => {
-                let category = self.rng.below(ProductCategory::all().count());
-                ProductCategory::all().nth(category).map(|category| Event::Sale { category })
+                let category = self.rng.below(ProductCategory::supplied().count());
+                ProductCategory::supplied().nth(category).map(|category| Event::Sale { category })
             }
             _ => Some(Event::Rain),
         }

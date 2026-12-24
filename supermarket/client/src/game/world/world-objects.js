@@ -22,7 +22,7 @@ export class ObjectIdGenerator {
   }
 }
 
-const PASSABLE = new Set([TILE.FLOOR, TILE.DOOR, TILE.SIDEWALK, TILE.ASPHALT, TILE.ROAD_MARK]);
+const PASSABLE = new Set([TILE.FLOOR, TILE.DOOR, TILE.SIDEWALK, TILE.ASPHALT, TILE.ROAD_MARK, TILE.LOT]);
 
 const NO_WAY = Object.freeze({ ok: false, reason: 'Нужно оставить проход' });
 

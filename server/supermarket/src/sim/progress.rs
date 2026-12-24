@@ -74,6 +74,8 @@ pub const REPUTATION_MAX: f64 = 100.0;
 const MISSING_PENALTY: f64 = 1.0;
 /// Больше этого за день отсутствующие товары не отнимут.
 const MISSING_PENALTY_MAX: f64 = 5.0;
+/// Один такой товар на каждые столько видов в зале прощается.
+const MISSING_FREE_STEP: usize = 10;
 /// Столько пятен в зале — проблема.
 pub const DIRT_SPOTS: usize = 3;
 /// Поломка без ремонта дольше — проблема, с.
@@ -154,18 +156,19 @@ impl Reputation {
     }
 
     /// Конец дня: штраф за отсутствующие товары, а без штрафов за день — восстановление.
-    /// `recovery_bonus` — прибавка от улучшения «Вежливый персонал».
-    pub fn end_day(&mut self, recovery_bonus: f64) -> ReputationDayEnd {
+    /// `recovery_bonus` — прибавка от улучшения «Вежливый персонал», `traded` — видов товара в зале.
+    pub fn end_day(&mut self, recovery_bonus: f64, traded: usize) -> ReputationDayEnd {
         self.checked_hour = None;
         self.price_event = false;
         let missing = std::mem::take(&mut self.missing).len();
         let mut missing_amount = 0.0;
-        if missing > 0 {
+        let counted = missing.saturating_sub(traded / MISSING_FREE_STEP);
+        if counted > 0 {
             self.penalized_today = true;
-            missing_amount = self.change(-(MISSING_PENALTY * missing as f64).min(MISSING_PENALTY_MAX));
+            missing_amount = self.change(-(MISSING_PENALTY * counted as f64).min(MISSING_PENALTY_MAX));
         }
         if !self.penalized_today {
-            self.change(if self.value < 50.0 { 2.0 } else { 1.0 } + recovery_bonus);
+            self.change(if self.value < 50.0 { 4.0 } else { 2.0 } + recovery_bonus);
         }
         ReputationDayEnd { missing, missing_amount }
     }
@@ -230,7 +233,7 @@ const fn usd(dollars: i64) -> i64 {
     dollars * 100
 }
 
-const ACHIEVEMENTS: [Achievement; 21] = [
+const ACHIEVEMENTS: [Achievement; 26] = [
     Achievement { id: "first-day", name: "Первый день", steps: &[1], value: |g| g.stats.history.len() as i64 },
     Achievement { id: "days", name: "Стаж", steps: &[7, 30, 100], value: |g| g.stats.history.len() as i64 },
     Achievement {
@@ -257,13 +260,18 @@ const ACHIEVEMENTS: [Achievement; 21] = [
     Achievement { id: "clean", name: "Чистота", steps: &[10, 100], value: |g| g.stats.dirt_cleaned },
     Achievement { id: "boxes", name: "Ни одной лишней коробки", steps: &[10, 100, 500], value: |g| g.stats.boxes_trashed },
     Achievement { id: "discounts", name: "Распродажа", steps: &[1, 20], value: |g| g.stats.discounts_applied },
-    Achievement { id: "assortment", name: "Есть всё", steps: &[3, 5, 8], value: |g| g.scenes[HALL].categories_on_shelves() },
+    Achievement { id: "assortment", name: "Есть всё", steps: &[3, 5, 9], value: |g| g.scenes[HALL].categories_on_shelves() },
     Achievement { id: "repairs", name: "Мастер на все руки", steps: &[1, 25], value: |g| g.stats.repaired },
     Achievement { id: "goals", name: "План выполнен", steps: &[1, 10, 50], value: |g| g.stats.goals_done },
     Achievement { id: "upgrades", name: "Развитие", steps: &[1, 10, 30], value: |g| g.progression.upgrades.iter().sum() },
     Achievement { id: "coffee", name: "Бариста", steps: &[100], value: |g| g.stats.coffee_sold },
+    Achievement { id: "stars", name: "Звёздный магазин", steps: &[2, 3, 5], value: |g| g.stars.count },
+    Achievement { id: "baked", name: "Свежий хлеб", steps: &[100, 1_000], value: |g| g.stats.baked },
+    Achievement { id: "cafe", name: "Уютное место", steps: &[25, 250], value: |g| g.stats.cafe_served },
+    Achievement { id: "friends", name: "Свои люди", steps: &[1, 4, 8], value: |g| g.regulars.friends() },
+    Achievement { id: "peace", name: "Миротворец", steps: &[1, 20], value: |g| g.stats.quarrels_calmed },
 ];
-const CARD_COUNT: usize = 52;
+const CARD_COUNT: usize = 64;
 
 /// Карточка достижения: по одной на каждую ступень.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,11 +1,10 @@
 // Достижения (docs/12). Список утверждён пользователем 2026-12-07: 16 достижений, 40 карточек;
-// последние 5 достижений (12 карточек) добавлены 2026-12-24 вместе с новыми механиками.
+// остальные добавлены 2026-12-24 вместе с новыми механиками.
 // Каждая ступень — отдельная карточка; достижения принадлежат магазину; действия сотрудников засчитываются;
 // начисление — сразу при выполнении условия; после поражения не начисляются (docs/12 §10).
 // Числа ступеней предложены Claude и утверждены пользователем. Чистая логика без DOM.
 // Хранится в памяти; в сохранение войдёт на этапе 13.
 
-import { ROLE_IDS } from '../staff/roles.js';
 import { CATEGORIES } from '../data/products.js';
 import { categoriesOnShelves } from '../customers/customers.js';
 
@@ -35,8 +34,8 @@ export const ACHIEVEMENTS = Object.freeze([
   {
     id: 'full-staff',
     name: 'Полный штат',
-    describe: () => 'Одновременно работают все 6 должностей',
-    steps: [ROLE_IDS.length],
+    describe: () => 'Одновременно работают люди шести должностей',
+    steps: [6],
     value: (g) => new Set(g.staff.members.map((m) => m.role)).size,
   },
   { id: 'expansions', name: 'Простор', describe: (n) => `Купить расширений зала или склада: ${n}`, steps: [1, 3], value: (g) => g.expansions },
@@ -48,6 +47,11 @@ export const ACHIEVEMENTS = Object.freeze([
   { id: 'goals', name: 'План выполнен', describe: (n) => `Выполнить заданий дня: ${n}`, steps: [1, 10, 50], value: (g) => g.stats.goalsDone },
   { id: 'upgrades', name: 'Развитие', describe: (n) => `Купить улучшений: ${n}`, steps: [1, 10, 30], value: (g) => Object.values(g.progression.upgrades).reduce((sum, n) => sum + n, 0) },
   { id: 'coffee', name: 'Бариста', describe: (n) => `Продать чашек кофе: ${n}`, steps: [100], value: (g) => g.stats.coffeeSold },
+  { id: 'stars', name: 'Звёздный магазин', describe: (n) => `Звёзд у магазина: ${n}`, steps: [2, 3, 5], value: (g) => g.stars.count },
+  { id: 'baked', name: 'Свежий хлеб', describe: (n) => `Испечь: ${count(n)} шт.`, steps: [100, 1_000], value: (g) => g.stats.baked },
+  { id: 'cafe', name: 'Уютное место', describe: (n) => `Обслужить гостей кафе: ${count(n)}`, steps: [25, 250], value: (g) => g.stats.cafeServed },
+  { id: 'friends', name: 'Свои люди', describe: (n) => `Подружиться с покупателями: ${n}`, steps: [1, 4, 8], value: (g) => g.regulars.friends },
+  { id: 'peace', name: 'Миротворец', describe: (n) => `Помирить покупателей: ${n}`, steps: [1, 20], value: (g) => g.stats.quarrelsCalmed },
 ]);
 
 /** Римская цифра ступени: I, II, III, IV. */

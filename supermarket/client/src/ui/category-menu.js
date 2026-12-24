@@ -18,11 +18,12 @@ const coverOf = (category) => PRODUCTS.find((p) => p.category === category).id;
 /**
  * Меню слева, список справа, снизу — закреплённая строка действий.
  * @param {string} active
- * @param {{ name: string, top?: string, list: string, foot?: string, badges?: Map<string, number> }} parts
- *   name — чей это список (прокрутка у каждой категории своя), badges — метка у категории
+ * @param {{ name: string, categories?: string[], top?: string, list: string, foot?: string, badges?: Map<string, number> }} parts
+ *   name — чей это список (прокрутка у каждой категории своя), categories — какие показать, иначе все,
+ *   badges — метка у категории
  */
-export function categoryLayout(active, { name, top = '', list, foot = '', badges = new Map() }) {
-  const menu = orderCategories().map((category) => {
+export function categoryLayout(active, { name, categories = null, top = '', list, foot = '', badges = new Map() }) {
+  const menu = orderCategories().filter(({ id }) => !categories || categories.includes(id)).map((category) => {
     const on = category.id === active;
     const badge = badges.get(category.id);
     return `<button type="button" class="cat-item${on ? ' active' : ''}" data-action="category" data-id="${category.id}" aria-pressed="${on}">

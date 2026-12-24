@@ -40,14 +40,3 @@ export function eventShort(event) {
   if (event.type === 'sale') return `Дешевле: ${CATEGORIES[event.category].name}`;
   return 'Дождь';
 }
-
-/** Первый день: что сделать дальше, или '' — подсказка больше не нужна. */
-export function firstDayStep(game) {
-  if (game.day.day !== 1 || game.stats.customersServed > 0) return '';
-  const stocked = game.hall.objects.some((o) => o.slots?.some((s) => s.count > 0));
-  const boxes = [...game.scenes.values()].some((s) => (s.items ?? []).some((i) => i.kind === 'box' && i.count > 0));
-  if (!stocked && !boxes && !game.carrying) return 'Закажите товар на компьютере в кабинете';
-  if (!stocked) return 'Возьмите коробку на улице и разложите товар по полкам';
-  if (!game.day.isOpen) return 'Откройте магазин на компьютере в кабинете';
-  return game.cashier || game.staff.members.some((m) => m.role === 'cashier') ? '' : 'Встаньте за кассу';
-}

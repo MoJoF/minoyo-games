@@ -314,6 +314,7 @@ export class SettingsScreen {
         ${this.#optionRow('cycle:preset', 'Качество', PRESET_TEXT[matchPreset(g)])}
         ${this.#optionRow('toggle:shadows', 'Тени', onOff(g.shadows))}
         ${this.#optionRow('toggle:decor', 'Украшения', onOff(g.decor))}
+        ${this.#optionRow('toggle:holiday', 'Новый год на улице', onOff(g.holiday))}
         ${this.#optionRow('toggle:effects', 'Снег и дождь', onOff(g.effects))}`)}
       ${section('Плавность', 'play', `
         ${this.#optionRow('cycle:fps', 'Кадров в секунду', FPS_TEXT(g.fpsLimit))}

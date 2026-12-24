@@ -13,16 +13,19 @@
 
 import { Game } from '../game.js';
 import { SCENE_ID } from '../world/scenes.js';
+import { MAX_STARS } from '../economy/stars.js';
+import { TUTORIAL_DONE } from '../economy/tutorial.js';
+import { MAX_HEARTS } from '../customers/regulars.js';
+import { ROOM_IDS, syncRooms } from '../rooms/rooms.js';
+import { BAKE_BATCH } from '../rooms/bakery.js';
 import { EQUIPMENT_TYPES, MAX_SLOT_CAPACITY, objectTiles } from '../world/equipment-catalog.js';
-import { CATEGORIES, getProduct, canSellOn } from '../data/products.js';
+import { CATEGORIES, getProduct, canSellOn, isBaked } from '../data/products.js';
 import { UPGRADES } from '../economy/upgrades.js';
 import { EVENT_TYPES, GOAL_TYPES } from '../economy/events.js';
-import { BOX_CAPACITY, totalCount } from '../items/stock.js';
+import { BOX_CAPACITY, returnToShelves, totalCount } from '../items/stock.js';
 import { RACK_CELLS } from '../items/rack.js';
 import { ROLES } from '../staff/roles.js';
 import { growScene } from '../building/expansion.js';
-import { createGoods } from '../security/theft.js';
-import { dropItem } from '../items/floor-items.js';
 import { DAY_START_MINUTES, DAY_END_MINUTES } from '../economy/day-cycle.js';
 
 /** Версия формата. Меняется при изменении структуры; старые версии переводятся migrate(). */
@@ -30,6 +33,8 @@ export const SAVE_VERSION = 1;
 
 const DAY_PHASES = new Set(['closed', 'open', 'summary', 'defeat']);
 const ITEM_KINDS = new Set(['box', 'goods', 'mop']);
+/** Сцены, которых нет в сохранениях до 2026-12-24. */
+const NEW_SCENES = new Set([SCENE_ID.BAKERY, SCENE_ID.CAFE]);
 
 /** Сохранение повреждено или не подходит: загружать его как полноценное состояние нельзя (docs/11 §15). */
 export class SaveError extends Error {}
@@ -142,8 +147,15 @@ export function serializeGame(game) {
       unitsSpoiled: game.stats.unitsSpoiled,
       goalsDone: game.stats.goalsDone,
       coffeeSold: game.stats.coffeeSold,
+      baked: game.stats.baked,
+      cafeServed: game.stats.cafeServed,
+      quarrelsCalmed: game.stats.quarrelsCalmed,
     }),
     achievements: [...game.achievements.earned],
+    stars: { count: game.stars.count, cleanDays: game.stars.cleanDays },
+    rooms: { ...game.rooms },
+    regulars: clone(game.regulars.list),
+    tutorial: game.tutorial,
   };
 }
 
@@ -193,6 +205,21 @@ function checkEvents({ today, goal }) {
   check(goal && GOAL_TYPES.includes(goal.type) && isInt(goal.target) && isCount(goal.rewardCents, 1_000_000_000), 'Задание дня');
 }
 
+/** Звёзды, помещения, постоянные покупатели, обучение (пользователь 2026-12-24) — в старых сохранениях их нет. */
+function checkShop({ stars, rooms, regulars, tutorial }) {
+  if (stars) check(isCount(stars.count, MAX_STARS) && stars.count > 0 && isCount(stars.cleanDays, 1_000_000), 'Звёзды');
+  if (rooms) for (const id of ROOM_IDS) check(rooms[id] === undefined || typeof rooms[id] === 'boolean', `Помещение ${id}`);
+  if (regulars) {
+    check(Array.isArray(regulars), 'Постоянные покупатели');
+    for (const r of regulars) {
+      check(r && isCount(r.visits, 1_000_000) && isCount(r.hearts, MAX_HEARTS) && typeof r.gifted === 'boolean', 'Постоянный покупатель');
+      check(r.comesAt === null || isInt(r.comesAt), 'Постоянный покупатель: время');
+      if (r.wish !== null) checkProduct(r.wish, 'Постоянный покупатель');
+    }
+  }
+  check(tutorial === undefined || isCount(tutorial, TUTORIAL_DONE), 'Обучение');
+}
+
 /** Структура, версии, товары, количества, уникальность ID (docs/11 §15). Ошибка — SaveError. */
 export function validateSave(data) {
   check(data && typeof data === 'object', 'Нет данных');
@@ -208,6 +235,7 @@ export function validateSave(data) {
   };
   for (const sceneId of Object.values(SCENE_ID)) {
     const scene = data.scenes?.[sceneId];
+    if (!scene && NEW_SCENES.has(sceneId)) continue;
     check(scene && Array.isArray(scene.objects) && Array.isArray(scene.items) && Array.isArray(scene.dirt), `Сцена ${sceneId}`);
     for (const o of scene.objects) {
       const type = EQUIPMENT_TYPES[o.type];
@@ -227,6 +255,12 @@ export function validateSave(data) {
       }
       check(o.breakAt === undefined || isInt(o.breakAt), `Объект ${o.id}: поломка`);
       check(o.broken === undefined || (Number.isFinite(o.broken) && o.broken >= 0), `Объект ${o.id}: поломка`);
+      if (o.baking) check(isBaked(o.baking.productId) && isInt(o.baking.unitCostCents) && Number.isFinite(o.baking.left), `Печь ${o.id}`);
+      if (o.ready) {
+        unique(o.ready.id, 'Коробка');
+        checkBatches(o.ready, BAKE_BATCH, `Печь ${o.id}`);
+        check(isBaked(o.ready.productId), `Печь ${o.id}`);
+      }
       if (o.cells) {
         check(o.cells.length === RACK_CELLS, `Стеллаж ${o.id}: число мест`);
         o.cells.forEach((box, i) => {
@@ -272,6 +306,7 @@ export function validateSave(data) {
   check(typeof upgrades === 'object', 'Улучшения');
   for (const u of UPGRADES) check(upgrades[u.id] === undefined || isCount(upgrades[u.id], u.costs.length), `Улучшение ${u.id}`);
   if (data.events) checkEvents(data.events);
+  checkShop(data);
   // Название магазина (14в) — необязательно: в старых сохранениях его нет. Длина — в символах, как в cleanText.
   check(data.shopName === undefined || data.shopName === null || (typeof data.shopName === 'string' && [...data.shopName].length <= 24), 'Название магазина');
   check(Number.isFinite(data.reputation?.value) && data.reputation.value >= 0 && data.reputation.value <= 100, 'Репутация');
@@ -314,34 +349,6 @@ function placeObjects(scene, objects) {
   }
 }
 
-/** Неоплаченный товар — на полки: к тому же товару, на полку с этим ассортиментом, на пустую; иначе — на пол у входа. */
-function returnUnpaid(game, goods) {
-  const hall = game.hall;
-  const shelves = hall.objects.filter((o) => o.slots);
-  const capacity = game.slotCapacity;
-  const fits = (o, s, id) => s.count < capacity && canSellOn(id, o.type);
-  for (const unit of goods) {
-    const find = (test) => {
-      for (const o of shelves) for (const s of o.slots) if (fits(o, s, unit.productId) && test(s)) return s;
-      return null;
-    };
-    const slot = find((s) => s.count > 0 && s.productId === unit.productId)
-      ?? find((s) => s.count === 0 && s.assignedProductId === unit.productId)
-      ?? find((s) => s.count === 0 && !s.assignedProductId);
-    if (slot) {
-      slot.productId = unit.productId;
-      slot.assignedProductId ??= unit.productId;
-      slot.count += 1;
-      const last = slot.batches[slot.batches.length - 1];
-      if (last && last.unitCostCents === unit.unitCostCents) last.count += 1;
-      else slot.batches.push({ count: 1, unitCostCents: unit.unitCostCents });
-    } else {
-      const [col, row] = hall.customerRoutes?.spawn ?? [1, 1];
-      dropItem(hall, createGoods(game.objectIds, unit.productId, unit.unitCostCents), (col + 0.5) * 32, (row - 1) * 32);
-    }
-  }
-}
-
 /**
  * Новая игра из данных сохранения. Достижения, уже выполненные по статистике, начисляются без уведомлений
  * (docs/11 §14, docs/12 §9).
@@ -362,13 +369,14 @@ export function restoreGame(data) {
     for (const sceneId of Object.values(SCENE_ID)) {
       const scene = game.scenes.get(sceneId);
       for (let i = 0; i < (data.expansionsBy[sceneId] ?? 0); i += 1) growScene(scene, sceneId);
+      if (!data.scenes[sceneId]) continue; // старое сохранение: помещение как новое
       const saved = clone(data.scenes[sceneId]);
       placeObjects(scene, saved.objects);
       scene.items = saved.items;
       scene.itemOrder = saved.itemOrder;
       scene.dirt = saved.dirt;
     }
-    returnUnpaid(game, data.unpaidGoods ?? []);
+    returnToShelves(game, data.unpaidGoods ?? []);
 
     const p = data.player;
     Object.assign(game.player, { sceneId: p.sceneId, x: p.x, y: p.y, prevX: p.x, prevY: p.y, direction: p.direction ?? 'down', isMoving: false });
@@ -406,6 +414,15 @@ export function restoreGame(data) {
     }));
 
     Object.assign(game.stats, clone(data.stats));
+    if (data.stars) Object.assign(game.stars, { count: data.stars.count, cleanDays: data.stars.cleanDays });
+    for (const id of ROOM_IDS) game.rooms[id] = data.rooms?.[id] === true;
+    syncRooms(game);
+    for (const r of game.regulars.list) {
+      const saved = data.regulars?.find((x) => x.id === r.id);
+      if (saved) Object.assign(r, { visits: saved.visits, hearts: saved.hearts, wish: saved.wish, gifted: saved.gifted, comesAt: saved.comesAt });
+    }
+    // Старое сохранение: обучение пройдено, если магазин уже работал.
+    game.tutorial = data.tutorial ?? (game.day.day > 1 || game.stats.customersServed > 0 ? TUTORIAL_DONE : 0);
     game.achievements.earned = new Set(data.achievements);
     // Старое сохранение: выполненное по статистике — сразу, без уведомлений.
     game.achievements.check(game);

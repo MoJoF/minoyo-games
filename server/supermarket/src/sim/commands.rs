@@ -10,6 +10,7 @@ use super::economy::{Category, Phase, MAX_PRICE_CENTS};
 use super::events::Event;
 use super::items::{Item, BOX_CAPACITY};
 use super::math::round;
+use super::rooms::Room;
 use super::staff::Role;
 use super::upgrades::{Upgrade, SALE_PERCENT, SUPPLIER_PERCENT};
 use super::world::{Id, SceneId};
@@ -26,7 +27,8 @@ const MAX_LINES: usize = 128;
 /// Коробок одного товара в корзине.
 const MAX_ORDER_BOXES: i64 = 99;
 /// Коробок в магазине.
-const MAX_BOXES: i64 = 500;
+pub(super) const MAX_BOXES: i64 = 500;
+pub(super) const BOX_LIMIT: &str = "В магазине не больше 500 коробок";
 /// Заказ появляется на тротуаре у входа покупателей.
 const ORDER_POINT: (f64, f64) = (21.0 * 32.0 + 16.0, 11.0 * 32.0 + 24.0);
 
@@ -51,6 +53,8 @@ enum Action {
     Rename(String, String),
     ChangeRole(String, Role),
     BuyUpgrade(Upgrade),
+    TakeCourse,
+    OpenRoom(Room),
     Deliver,
     OpenMenu(bool),
     CloseMenu,
@@ -98,6 +102,8 @@ fn parse(action: &str, p: &J) -> Result<Action, &'static str> {
             .map(|(id, name)| Action::Rename(id, name.to_owned())),
         "staff.role" => id_owned("id").zip(role()).map(|(id, role)| Action::ChangeRole(id, role)),
         "upgrade.buy" => id("id").and_then(Upgrade::parse).map(Action::BuyUpgrade),
+        "upgrade.course" => Some(Action::TakeCourse),
+        "room.open" => id("id").and_then(Room::parse).map(Action::OpenRoom),
         "event.deliver" => Some(Action::Deliver),
         "menu.open" => match p.get("force") {
             None => Some(Action::OpenMenu(false)),
@@ -179,8 +185,10 @@ impl Game {
             Action::Fire(id) => done(self.fire(&id)),
             Action::Raise(id) => done(self.staff.raise_salary(&id)),
             Action::Rename(id, name) => done(self.staff.rename(&id, &name)),
-            Action::ChangeRole(id, role) => done(self.staff.change_role(&id, role)),
+            Action::ChangeRole(id, role) => done(self.change_role(&id, role)),
+            Action::TakeCourse => done(self.take_course()),
             Action::BuyUpgrade(upgrade) => self.buy_upgrade(upgrade).map(|step| obj! { "step" => step }),
+            Action::OpenRoom(room) => done(self.open_room(room)),
             Action::Deliver => self.deliver_wholesale().map(|cents| obj! { "rewardCents" => cents }),
             Action::OpenMenu(force) => done(self.open_menu(index, force)),
             Action::CloseMenu => {
@@ -223,8 +231,13 @@ impl Game {
         if filled.is_empty() {
             return Err("Корзина пуста");
         }
-        if filled.iter().any(|l| !(0..=MAX_ORDER_BOXES).contains(&l.1)) {
-            return Err("Неверное количество");
+        for (product, boxes) in &filled {
+            if !(0..=MAX_ORDER_BOXES).contains(boxes) {
+                return Err("Неверное количество");
+            }
+            if product.is_baked() {
+                return Err("Неизвестный товар");
+            }
         }
         const _: () = assert!(MAX_PRICE_CENTS < i64::MAX / (BOX_CAPACITY * MAX_ORDER_BOXES * MAX_LINES as i64));
         let cost = |game: &Game, (product, boxes): (Product, i64)| game.order_unit_cents(product) * BOX_CAPACITY * boxes;
@@ -234,7 +247,7 @@ impl Game {
             return Err("Недостаточно средств");
         }
         if self.boxes_in_world() + boxes > MAX_BOXES {
-            return Err("В магазине не больше 500 коробок");
+            return Err(BOX_LIMIT);
         }
         for line in filled {
             self.apply_money(Category::Purchases, -cost(self, line));
@@ -246,14 +259,5 @@ impl Game {
             }
         }
         Ok(obj! { "boxes" => boxes, "costCents" => total })
-    }
-
-    /// Коробки на полу, на складских стеллажах и в руках.
-    fn boxes_in_world(&self) -> i64 {
-        let floor = self.scenes.iter().flat_map(|s| &s.items);
-        let racks = self.scenes.iter().flat_map(|s| &s.objects).flat_map(|o| o.cells.iter().flatten());
-        let players = self.sessions.iter().filter_map(|s| s.carrying.as_ref());
-        let staff = self.staff.members.iter().filter_map(|m| m.carrying.as_ref());
-        floor.chain(racks).chain(players).chain(staff).filter(|it| it.is_box()).count() as i64
     }
 }

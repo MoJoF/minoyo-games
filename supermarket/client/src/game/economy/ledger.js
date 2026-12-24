@@ -7,6 +7,7 @@
 export const LEDGER_CATEGORY = Object.freeze({
   sales: 'Выручка',
   coffee: 'Кофе',
+  cafe: 'Кафе',
   wholesale: 'Оптовый заказ',
   reward: 'Награды',
   boxes: 'Пустые коробки',
@@ -14,11 +15,15 @@ export const LEDGER_CATEGORY = Object.freeze({
   equipmentSale: 'Продажа оборудования',
   purchases: 'Закупка товара',
   rent: 'Аренда',
+  tax: 'Налог',
   salaries: 'Зарплаты',
   hiring: 'Найм',
   equipment: 'Оборудование',
   expansion: 'Расширение',
+  rooms: 'Новые помещения',
+  baking: 'Продукты для пекарни',
   fine: 'Штраф',
+  courses: 'Курсы',
 });
 
 export class Ledger {

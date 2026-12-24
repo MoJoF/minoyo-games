@@ -18,6 +18,8 @@ export const SHEET_FILES = Object.freeze({
   uiBox: 'client/assets/sprites/ui-box.png',
   extra: 'client/assets/sprites/extra.png',
   goods: 'client/assets/sprites/goods.png',
+  world: 'client/assets/sprites/world.png',
+  people: 'client/assets/sprites/people.png',
 });
 
 /**
@@ -180,7 +182,62 @@ export const NEW_GOODS_SPRITES = Object.freeze({
   toothpaste: [27, 94, 17, 9],
   'washing-powder': [45, 94, 16, 19],
   'dish-soap': [62, 94, 10, 18],
+  baguette: [73, 94, 16, 14],
+  croissant: [90, 94, 16, 12],
+  'cinnamon-roll': [107, 94, 14, 13],
+  'meat-pie': [0, 114, 15, 10],
+  donut: [16, 114, 14, 13],
+  cake: [31, 114, 16, 15],
 });
+
+/**
+ * Пекарня, кафе, парковка и зимняя площадь — лист world.png: рисует и печатает координаты tools/draw-world.mjs.
+ * Рисуются ×2, как атлас; snow и lot — блоки 2×2 клетки.
+ */
+export const WORLD_SPRITES = Object.freeze({
+  'bakery-case': [158, 93, 48, 36],
+  oven: [195, 0, 32, 42],
+  'oven-on': [0, 93, 32, 42],
+  'oven-ready': [33, 93, 32, 42],
+  'flour-table': [150, 136, 32, 24],
+  'flour-sack': [172, 169, 16, 20],
+  'cafe-counter': [66, 93, 64, 40],
+  'cafe-table': [189, 169, 18, 20],
+  'cafe-chair': [208, 169, 12, 20],
+  'coffee-cup': [58, 213, 8, 7],
+  snow: [0, 136, 32, 32],
+  lot: [33, 136, 32, 32],
+  'snow-edge': [66, 136, 6, 32],
+  'fir-big': [0, 0, 64, 92],
+  'fir-lights-0': [65, 0, 64, 92],
+  'fir-lights-1': [130, 0, 64, 92],
+  'fir-star': [33, 194, 15, 15],
+  'fir-small': [131, 93, 26, 38],
+  snowman: [207, 93, 24, 36],
+  'drift-1': [0, 213, 34, 13],
+  'drift-2': [35, 213, 22, 9],
+  gifts: [141, 169, 30, 22],
+  bench: [0, 194, 32, 18],
+  board: [73, 136, 76, 32],
+  garland: [49, 194, 64, 14],
+  'garland-0': [114, 194, 64, 14],
+  'garland-1': [179, 194, 64, 14],
+  'bulbs-off': [67, 213, 20, 5],
+  'bulbs-on': [88, 213, 20, 5],
+  wreath: [221, 169, 18, 20],
+  'candy-cane': [183, 136, 12, 24],
+  'car-1': [196, 136, 46, 24],
+  'car-2': [0, 169, 46, 24],
+  'car-3': [47, 169, 46, 24],
+  'car-4': [94, 169, 46, 24],
+  'parking-sign': [232, 93, 16, 34],
+});
+
+/** Лист и прямоугольник спрайта атласа или world.png. @returns {{ asset: string, rect: number[] } | null} */
+export function spriteOf(id) {
+  if (ATLAS_SPRITES[id]) return { asset: 'atlas', rect: ATLAS_SPRITES[id] };
+  return WORLD_SPRITES[id] ? { asset: 'world', rect: WORLD_SPRITES[id] } : null;
+}
 
 /** Лист и прямоугольник спрайта товара. @returns {{ asset: string, rect: number[] } | null} */
 export function goodsSprite(productId) {
@@ -192,13 +249,20 @@ export function goodsSprite(productId) {
 export const WALL_COLOR = '#7d7390';
 
 /**
- * Листы анимации ходьбы. 5 персонажей на лист, по 3 строки на персонажа
- * (вниз, влево, вверх), по 3 кадра в строке: [шаг, стойка, шаг].
+ * Анимация ходьбы: 20 мужчин и 20 женщин (пользователь 2026-12-24). Первые пять каждого — в своём листе, остальные —
+ * в people.png (tools/draw-people.mjs). На персонажа — 3 строки (вниз, влево, вверх) по 3 кадра: [шаг, стойка, шаг].
  * Вправо — зеркало «влево». Опорная точка — нижний край кадра по центру.
+ * first — номер первого персонажа части, start — его место в листе, columns — персонажей в ряду листа.
  */
 export const CHARACTER_SHEETS = Object.freeze({
-  male: { asset: 'maleWalk', frameW: 14, frameH: 22, count: 5 },
-  female: { asset: 'femaleWalk', frameW: 16, frameH: 27, count: 5 },
+  male: [
+    { asset: 'maleWalk', frameW: 14, frameH: 22, first: 0, count: 5, start: 0, columns: 1 },
+    { asset: 'people', frameW: 18, frameH: 27, first: 5, count: 15, start: 0, columns: 6 },
+  ],
+  female: [
+    { asset: 'femaleWalk', frameW: 16, frameH: 27, first: 0, count: 5, start: 0, columns: 1 },
+    { asset: 'people', frameW: 18, frameH: 27, first: 5, count: 15, start: 15, columns: 6 },
+  ],
 });
 
 export const DIRECTION_ROW = Object.freeze({ down: 0, left: 1, up: 2, right: 1 });
@@ -211,19 +275,19 @@ export const DIRECTION_ROW = Object.freeze({ down: 0, left: 1, up: 2, right: 1 }
  * @returns {{ asset: string, sx: number, sy: number, sw: number, sh: number, flip: boolean }}
  */
 export function characterFrame(skin, direction, frame) {
-  const sheet = CHARACTER_SHEETS[skin.sheet];
-  if (!sheet) throw new Error(`Unknown character sheet "${skin.sheet}"`);
-  if (!Number.isInteger(skin.index) || skin.index < 0 || skin.index >= sheet.count) {
-    throw new Error(`Skin index ${skin.index} out of range for "${skin.sheet}"`);
-  }
+  const parts = CHARACTER_SHEETS[skin.sheet];
+  if (!parts) throw new Error(`Unknown character sheet "${skin.sheet}"`);
+  const sheet = parts.find(({ first, count }) => skin.index >= first && skin.index < first + count);
+  if (!sheet) throw new Error(`Skin index ${skin.index} out of range for "${skin.sheet}"`);
   const row = DIRECTION_ROW[direction];
   if (row === undefined) throw new Error(`Unknown direction "${direction}"`);
   if (!Number.isInteger(frame) || frame < 0 || frame > 2) throw new Error(`Bad frame ${frame}`);
 
+  const place = sheet.start + skin.index - sheet.first;
   return {
     asset: sheet.asset,
-    sx: frame * sheet.frameW,
-    sy: (skin.index * 3 + row) * sheet.frameH,
+    sx: ((place % sheet.columns) * 3 + frame) * sheet.frameW,
+    sy: (Math.floor(place / sheet.columns) * 3 + row) * sheet.frameH,
     sw: sheet.frameW,
     sh: sheet.frameH,
     flip: direction === 'right',

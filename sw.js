@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v36';
+const VERSION = 'minoyo-v37';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -162,6 +162,8 @@ const PRECACHE = [
   '/supermarket/client/assets/sprites/ui-box.png',
   '/supermarket/client/assets/sprites/extra.png',
   '/supermarket/client/assets/sprites/goods.png',
+  '/supermarket/client/assets/sprites/world.png',
+  '/supermarket/client/assets/sprites/people.png',
   '/supermarket/client/assets/sprites/touch.png',
   '/supermarket/client/src/main.js',
   '/supermarket/client/src/core/build-info.js',
@@ -186,8 +188,16 @@ const PRECACHE = [
   '/supermarket/client/src/game/economy/pricing.js',
   '/supermarket/client/src/game/economy/progression.js',
   '/supermarket/client/src/game/economy/sales.js',
+  '/supermarket/client/src/game/economy/stars.js',
+  '/supermarket/client/src/game/economy/tax.js',
+  '/supermarket/client/src/game/economy/tutorial.js',
+  '/supermarket/client/src/game/rooms/rooms.js',
+  '/supermarket/client/src/game/rooms/bakery.js',
+  '/supermarket/client/src/game/rooms/cafe.js',
   '/supermarket/client/src/game/customers/customers.js',
   '/supermarket/client/src/game/customers/flow.js',
+  '/supermarket/client/src/game/customers/quarrel.js',
+  '/supermarket/client/src/game/customers/regulars.js',
   '/supermarket/client/src/game/customers/pathfinding.js',
   '/supermarket/client/src/game/notifications.js',
   '/supermarket/client/src/game/npc/walker.js',
@@ -281,6 +291,12 @@ const PRECACHE = [
   '/supermarket/client/src/rendering/pixel-shapes.js',
   '/supermarket/client/src/rendering/scene-renderer.js',
   '/supermarket/client/src/rendering/snow.js',
+  '/supermarket/client/src/rendering/winter.js',
+  '/supermarket/client/src/rendering/rooms-renderer.js',
+  '/supermarket/client/src/ui/customer-texts.js',
+  '/supermarket/client/src/ui/tutorial.js',
+  '/supermarket/client/src/ui/stars-panel.js',
+  '/supermarket/client/src/ui/regulars-panel.js',
   '/supermarket/client/src/rendering/rain.js',
   '/supermarket/client/src/rendering/decor.js',
   '/supermarket/client/src/rendering/sprite-catalog.js',
