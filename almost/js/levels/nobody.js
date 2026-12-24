@@ -111,7 +111,6 @@ export const nobody = {
   id: 'nobody', build, free: true,   // free — можно выбрать сразу, не проходя первые
   look: { lamp: [0.98, 0.9, 0.66], ambient: [0.1, 0.088, 0.056], fog: [0.25, 0.22, 0.12], far: 40, torch: 2.2, ceiling: true },
   sound: { bed: 'hum', step: 'carpet' },
-  hard: [TILE, STONE],               // на этих полах шаги звонкие
   begin(w) { w.it = []; w.task = { in: 3, power: 0 }; w.open = 0; },
   usable: (w, m) => [{ kind: 'panel', id: 0, x: m.spots.panel.x, z: m.spots.panel.z }, { kind: 'exit', id: 0, x: m.spots.exit.x, z: m.spots.exit.z }],
   prompt: (w, p, t) => (t.kind !== 'panel' ? t.kind : w.task.power ? null : 'lever'),

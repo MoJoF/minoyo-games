@@ -23,16 +23,18 @@ export const STUFF = {
   plank: { w: 1.1, h: 0.03, d: 0.11, parts: [[0, 0.015, 0, 1.1, 0.03, 0.11, W]] },
   ladder: { w: 0.5, h: 2.6, d: 0.08, parts: [[-0.22, 1.3, 0, 0.05, 2.6, 0.07, S], [0.22, 1.3, 0, 0.05, 2.6, 0.07, S], ...Array.from({ length: 8 }, (_, i) => [0, 0.25 + i * 0.3, 0, 0.42, 0.035, 0.05, S])] },
 };
+/** Бруски и размер вещи: из списка или свои. */
+export const shape = (s) => (s.parts ? s : STUFF[s.kind]);
 /** Поворот вещи: a — вокруг себя, t — заваливается вперёд, r — набок. */
 export function spin({ a = 0, t = 0, r = 0 }) {
   const [ca, sa, ct, st, cr, sr] = [Math.cos(a), Math.sin(a), Math.cos(t), Math.sin(t), Math.cos(r), Math.sin(r)];
   return ([x, y, z]) => { const x1 = x * cr - y * sr, y1 = x * sr + y * cr, y2 = y1 * ct - z * st, z2 = y1 * st + z * ct; return [x1 * ca - z2 * sa, y2, x1 * sa + z2 * ca]; };
 }
 /** Насколько поднять повёрнутую вещь, чтобы она легла на пол. */
-export function lift(s) { const q = STUFF[s.kind], f = spin(s); let low = 0; for (const x of [-q.w / 2, q.w / 2]) for (const y of [0, q.h]) for (const z of [-q.d / 2, q.d / 2]) low = Math.min(low, f([x, y, z])[1]); return -low; }
+export function lift(s) { if (!s.t && !s.r) return 0; const q = shape(s), f = spin(s); let low = 0; for (const x of [-q.w / 2, q.w / 2]) for (const y of [0, q.h]) for (const z of [-q.d / 2, q.d / 2]) low = Math.min(low, f([x, y, z])[1]); return -low; }
 /** Клетки под вещью: те, чью середину она накрывает (край считаем чуть шире). */
 export function under(m, s, more = 0.12) {
-  const q = STUFF[s.kind], f = spin(s); let x0 = 9, x1 = -9, z0 = 9, z1 = -9; const flat = !s.t && !s.r, R = Math.hypot(q.w, q.h, q.d), out = [];
+  const q = shape(s), f = spin(s); let x0 = 9, x1 = -9, z0 = 9, z1 = -9; const flat = !s.t && !s.r, R = Math.hypot(q.w, q.h, q.d), out = [];
   for (const x of [-q.w / 2, q.w / 2]) for (const y of [0, q.h]) for (const z of [-q.d / 2, q.d / 2]) { const p = f([x, y, z]); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
   for (let j = Math.floor((s.z - R) / CELL); j <= (s.z + R) / CELL; j++) for (let i = Math.floor((s.x - R) / CELL); i <= (s.x + R) / CELL; i++) {
     if (i < 0 || j < 0 || i >= m.w || j >= m.h) continue; const dx = (i + 0.5) * CELL - s.x, dz = (j + 0.5) * CELL - s.z;

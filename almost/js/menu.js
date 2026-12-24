@@ -53,7 +53,7 @@ export function createMenu(root, app) {
       const go = N.you === N.host ? ready(Math.max(1, app.save.open)).map((i, k, all) => btn(all.length > 1 ? TEXT.levels[LEVELS[i].id].name : TEXT.net.start, () => app.startNet(i), i ? 'item' : 'item main')) : []; if (!go.length) st.textContent ||= TEXT.net.waitHost;
       const code = el('div', 'bigcode', N.code); s.append(code, seats, heroes(mine, busy, app.wish), st, list(...go, link, goBack(() => { app.leaveNet(); show('title'); }, M.leaveNet))); return s;
     },
-    end(r) { const s = box(TEXT.end.title); s.append(el('p', '', TEXT.levels[r.id].name), el('p', '', TEXT.end.time(clock(r.time)))); if (r.last) s.append(el('p', '', TEXT.end.more)); const out = app.inNet() ? () => show('room') : app.quit; s.append(list(r.last ? null : btn(M.next, app.next, 'item main'), btn(app.inNet() ? TEXT.net.room : M.home, out, r.last ? 'item main' : 'item'))); back = out; return s; },
+    end(r) { const s = box(TEXT.levels[r.id].end || TEXT.end.title); s.append(el('p', '', TEXT.levels[r.id].name), el('p', '', TEXT.end.time(clock(r.time)))); if (r.over) for (const t of TEXT.end.over) s.append(el('p', '', t)); const out = app.inNet() ? () => show('room') : app.quit; s.append(list(r.last ? null : btn(M.next, app.next, 'item main'), btn(app.inNet() ? TEXT.net.room : M.home, out, r.last ? 'item main' : 'item'))); back = out; return s; },
   };
   const parts = () => [...root.querySelectorAll('button:not(:disabled), input:not([type=file]), textarea')].filter((e) => e.offsetParent !== null);
   function show(name, a = null, keep = null) {

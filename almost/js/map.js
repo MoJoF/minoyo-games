@@ -8,15 +8,18 @@ export function createMap(w, h, H = 2.7) {
     w, h, H,
     wall: new Uint8Array(n),     // 0 — пусто, иначе номер вида стены
     top: new Uint8Array(n),      // высота стены в дециметрах; 0 — до потолка
-    low: new Uint8Array(n),      // притолока над проёмом: высота в дециметрах, 0 — её нет
+    low: new Uint8Array(n),      // притолока над проёмом: высота в дециметрах, 0 — её нет. У невысокой стены (top) — верх окна
+    cap: new Uint8Array(n),      // до какой высоты стоит стена над проёмом, если выше уже небо: дециметры, 0 — до потолка
+    inner: new Uint8Array(n),    // какой стена видна изнутри дома; 0 — такой же, как снаружи
+    grow: new Uint8Array(n),     // что растёт: 0 — ничего, 1 — пшеница, 2 — трава, 3 — бурьян (plants.js)
     floor: new Uint8Array(n), ceil: new Uint8Array(n),   // виды пола и потолка
     doorAt: new Uint8Array(n),   // номер двери + 1
     y: new Float32Array(n),      // высота пола посреди клетки, метров
     rise: new Float32Array(n), dir: new Uint8Array(n),   // пандус: насколько пол поднимается за клетку; dir 0 — вдоль x, 1 — вдоль z
     roof: new Float32Array(n).fill(H),   // высота потолка от нуля
     stuff: new Uint8Array(n),    // 1 — стоит вещь: пройти нельзя, но видно
-    solids: [],                  // мебель: { kind, x, y, z, a, t, r } — см. stuff.js
-    lamps: [],                   // { x, z, kind: 0 горит, 1 мигает, 2 погасла }
+    solids: [],                  // мебель: { kind, x, y, z, a, t, r } — см. stuff.js; у вещи, какой нет в списке, свои бруски: parts, w, h, d
+    lamps: [],                   // { x, z, kind: 0 горит, 1 мигает, 2 погасла; on — горит, только когда сделано дело с этим номером; bare — без плафона на потолке; far, k — дальность и сила }
     doors: [],                   // { x, z, side: 0 стоит вдоль x, 1 вдоль z, cells }
     props: [],                   // что стоит и висит: { kind, x, z, a }
     spots: {},                   // важные места, у каждого уровня свои

@@ -10,10 +10,13 @@ const onWall = (s, across, y, out, w, h, d, layer, more = {}) => ({ x: s.x + Mat
 /** Поднимает коробку на пол того места, где она стоит. */
 const raise = (m, b, f, x, z) => { b.y += f; b.fl = f; b.ce = m.roof[cellOf(m, x, z)]; return b; };
 
-export function boxes(w, m, t, cam = null, far = 90) {
+/** Своя коробка места: стоит на полу или выше, y — от пола. */
+export const block = (m, x, y, z, w, h, d, layer, more = {}) => { const f = floorAt(m, x, z); return { x, y: y + f, z, a: 0, w, h, d, layer, fl: f, ce: m.roof[cellOf(m, x, z)], ...more }; };
+/** on — какие дела сделаны: от них загораются и гаснут огни. */
+export function boxes(w, m, t, cam = null, far = 90, on = [], dim = null) {
   const B = [], off = (q) => cam && Math.hypot(q.x - cam.x, q.z - cam.z) > far; m.doors.forEach((d, i) => { if (off(d)) return; const a0 = d.side ? Math.PI / 2 : 0, k = w.dr[i].k, a = a0 + smooth(0, 1, k) * 1.52; B.push(raise(m, { x: d.x - Math.cos(a0) * 0.5 + Math.cos(a) * 0.5, y: DOOR[1] / 2, z: d.z - Math.sin(a0) * 0.5 + Math.sin(a) * 0.5, a, w: DOOR[0], h: DOOR[1], d: DOOR[2], layer: LAYER.door, edge: LAYER.edge }, floorAt(m, d.x, d.z), d.x, d.z)); });
   for (const p of m.props) {
-    if (off(p)) continue; const from = B.length, fx = p.x + Math.sin(p.a || 0) * (p.out ? 0.25 : 0), fz = p.z - Math.cos(p.a || 0) * (p.out ? 0.25 : 0);
+    if (off(p) || (p.hidden && !w.open)) continue; const from = B.length, fx = p.x + Math.sin(p.a || 0) * (p.out ? 0.25 : 0), fz = p.z - Math.cos(p.a || 0) * (p.out ? 0.25 : 0);
     if (p.kind === 'box') { const k = Math.sin(p.x * 12.9 + p.z * 78.2) * 0.5; B.push({ x: p.x, y: 0.2, z: p.z, a: k, w: 0.52, h: 0.4, d: 0.38, layer: LAYER.box, top: LAYER.boxTop }); }
     if (p.kind === 'panel') {
       B.push(onWall(p, 0, 1.4, 0.07, 0.8, 1, 0.14, LAYER.panel, { edge: LAYER.metal })); for (let k = 0; k < w.task.in; k++) B.push(onWall(p, (k - 1) * 0.206, 1.377, 0.14, 0.158, 0.376, 0.012, LAYER.fuse, { edge: LAYER.metal }));
@@ -26,13 +29,14 @@ export function boxes(w, m, t, cam = null, far = 90) {
     if (p.kind === 'arrow') { const on = !!w.task.power === !!p.when, f = floorAt(m, fx, fz), y = Math.min(2, m.roof[cellOf(m, fx, fz)] - f - 0.2); B.push(onWall(p, 0, y, 0.03, 0.62, 0.26, 0.05, p.right ? LAYER.arrowR : LAYER.arrowL, { edge: LAYER.metal, self: on ? 1 + Math.sin(t * 2 + p.x) * 0.08 : 0 })); }
     if (B.length > from) { const f = floorAt(m, fx, fz); for (let k = from; k < B.length; k++) raise(m, B[k], f, fx, fz); }
   }
+  if (m.glows) for (const q of m.glows) if (!(cam && Math.hypot(q.x - cam.x, q.z - cam.z) > far * 1.3)) { const yes = (q.on === undefined || on[q.on]) && !(q.off !== undefined && on[q.off]), k = !yes || q.kind === 2 ? 0 : (q.kind === 1 ? 0.35 + 0.65 * flicker(t) : 1) * (dim ? dim(q) : 1); B.push({ ...q, fl: 0, ce: 40, self: q.self * k }); }
   return B;
 }
 /** cam — откуда смотрим; at(id, o) — сглаженное место игрока и его кукла: { x, z, a, rig }; me — себя не рисуем. */
-export function sprites(w, m, cam, at, me, t, far) {
+export function sprites(w, m, cam, at, me, t, far, folk = []) {
   const L = [], put = (x, z, y, shadow, more = {}) => { if (Math.hypot(x - cam.x, z - cam.z) < far * 1.25) L.push({ x, y: y + (more.fl ?? floorAt(m, x, z)), z, shadow, fl: floorAt(m, x, z), tilt: slope(x, z), ...more }); }, slope = (x, z) => { const c = cellOf(m, x, z), r = c < 0 ? 0 : m.rise[c] / CELL; return r ? (m.dir[c] ? [0, r] : [r, 0]) : null; };
   const body = (q, shadow) => { if (q.rig) put(q.x, q.z, 0, shadow, { ...figure(q.rig, turn(q.a, heading(cam.x - q.x, cam.z - q.z))), kind: q.rig.kind, unit: MEN[q.rig.kind].unit, rig: q.rig, ...(q.y === undefined ? {} : { fl: q.y }) }); };
-  for (const p of m.props) if (SIZES[p.kind]) put(p.x, p.z, 0, p.kind === 'chair' ? 0.95 : p.kind.startsWith('odd') ? 1.15 : 0.7, STILL[p.kind]); else if (p.kind === 'box') put(p.x, p.z, 0, 1.05);
+  for (const p of [...m.props, ...folk]) if (SIZES[p.kind]) put(p.x, p.z, 0, p.kind === 'chair' ? 0.95 : /^(odd|back|sit|pion)/.test(p.kind) ? 1.15 : /^(tree|pine)/.test(p.kind) ? 2.6 : 0.7, { ...STILL[p.kind], ...(p.up ? { fl: floorAt(m, p.x, p.z) + p.up } : {}) }); else if (p.kind === 'box') put(p.x, p.z, 0, 1.05);
   for (const i of w.it) if (!i.by && !i.on) { const d = Math.hypot(cam.x - i.x, cam.z - i.z) || 1; put(i.x + (cam.x - i.x) / d * 0.06, i.z + (cam.z - i.z) / d * 0.06, i.up ? i.up - 0.07 : -0.04, i.up ? 0 : 0.4, { ...STILL[i.kind], self: 0.22 + 0.12 * Math.sin(t * 3 + i.id) }); }
   for (const p of w.pl) if (p.id !== me && !p.away) body(at('p' + p.id, p), 0.9 + p.low * 0.25);
   return L;

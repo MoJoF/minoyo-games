@@ -21,7 +21,7 @@ export function createWorld(lv, seed, who) {
 /** Ставит игрока у точки; i — который он по счёту, чтобы не стояли друг в друге. */
 function place(m, w, p, [x, z], i = 0) {
   for (let k = 0; k < 24; k++) { const a = i * 2.1 + k * 0.8, d = i ? 0.8 + k * 0.03 : k * 0.05, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; if (!blocked(m, w.dr, px, pz) && sees(m, null, x, z, px, pz)) { p.x = px; p.z = pz; p.y = floorAt(m, px, pz); p.vy = 0; p.tp++; break; } }
-  p.a = longest(m, p.x, p.z);
+  p.a = m.spots.face ?? longest(m, p.x, p.z);
 }
 /** Куда смотреть, чтобы не в стену. */
 function longest(m, x, z) { let b = 0, far = -1; for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; let d = 0; while (d < 14 && !blocked(m, null, x + Math.sin(a) * d, z - Math.cos(a) * d, 0.1)) d += 0.4; if (d > far) { far = d; b = a; } } return b; }
@@ -72,7 +72,7 @@ const gathered = (w, t) => w.pl.filter((p) => !p.away).every((p) => Math.hypot(p
 function tools(w, m) {
   const rng = () => { w.rnd = (Math.imul(w.rnd | 0, 1664525) + 1013904223) | 0; return ((w.rnd >>> 0) % 1e6) / 1e6; };
   const api = {
-    rng, event(type, p, more = {}) { w.ev.push({ type, by: p ? p.id : 0, ...more }); }, say(p, key) { w.ev.push({ type: 'say', by: p.id, key, n: Math.floor(rng() * 1000) }); },
+    rng, event(type, p, more = {}) { w.ev.push({ type, by: p ? p.id : 0, ...more }); }, say(p, key, n) { w.ev.push({ type: 'say', by: p.id, key, n: n ?? Math.floor(rng() * 1000) }); },
     door(i, open, p) { const d = w.dr[i]; if (!d || d.o === open) return; d.o = open; api.event('door', p, { x: m.doors[i].x, z: m.doors[i].z, open, soft: p && p.low ? 1 : 0 }); },
   };
   return api;
@@ -84,11 +84,11 @@ export function act(w, m, id, what, t) {
   if (!t) return; const at = t.kind === 'item' ? w.it.find((i) => i.id === t.id && !i.by && !i.on) : t.kind === 'door' ? m.doors[t.id] : LEVELS[w.lv].usable(w, m, p).find((u) => u.kind === t.kind && u.id === t.id);
   if (!at || Math.hypot(at.x - p.x, at.z - p.z) > REACH + 0.8) return;   // другой уже забрал, или слишком далеко
   if (t.kind === 'door') { if (w.dr[t.id].o && w.pl.some((q) => inDoor(m, t.id, q))) return; api.door(t.id, w.dr[t.id].o ? 0 : 1, p); return; }
-  if (t.kind === 'item') { at.by = p.id; api.event('take', p, { x: at.x, z: at.z, what: at.kind }); api.say(p, 'item' + Math.min(3, w.it.filter((i) => i.by || i.on).length)); return; }
+  if (t.kind === 'item') { at.by = p.id; api.event('take', p, { x: at.x, z: at.z, what: at.kind }); const n = w.it.filter((i) => i.by || i.on).length, L = LEVELS[w.lv]; if (L.quest) { api.say(p, 'got', n - 1); L.took(w, m, p, api); } else api.say(p, 'item' + Math.min(3, n)); return; }
   if (t.kind === 'exit') { if (!w.open) api.event('nope', p, { x: at.x, z: at.z }); else if (gathered(w, at)) { w.done = 0.001; api.event('done', p, { x: at.x, z: at.z }); } else api.event('wait', p, {}); return; }
   LEVELS[w.lv].use(w, m, p, at, api);
 }
 const inDoor = (m, i, p) => m.doors[i].cells.some((c) => { const x = (c % m.w) * 0.5, z = Math.floor(c / m.w) * 0.5; return p.x > x - BODY && p.x < x + 0.5 + BODY && p.z > z - BODY && p.z < z + 0.5 + BODY; });
 
 /** Один шаг мира. Игроки уже сходили: их места пришли от них самих. */
-export function step(w, m, dt = DT) { w.t += dt; for (const d of w.dr) d.k = clamp(d.k + (d.o ? dt : -dt) * 2.6); if (w.done) w.done += dt; }
+export function step(w, m, dt = DT) { w.t += dt; for (const d of w.dr) d.k = clamp(d.k + (d.o ? dt : -dt) * 2.6); if (w.done) w.done += dt; else LEVELS[w.lv].step?.(w, m, tools(w, m), dt); }

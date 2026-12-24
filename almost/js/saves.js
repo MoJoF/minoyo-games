@@ -1,5 +1,6 @@
 // Сохранение: какие уровни открыты, кем играли, какие подсказки показали, настройки. Лежит в браузере; на другое устройство переносится картой памяти.
 import { HEROES } from './sim.js';
+import { LEVELS } from './levels/index.js';
 import { clamp } from './math.js';
 const KEY = 'almost:save';
 export const DEFAULTS = { sens: 1, fov: 84, bright: 1, sfx: 0.8, music: 0.7, lines: 0, bob: true, invert: false };
@@ -11,7 +12,7 @@ const num = (v, [a, b], d) => (Number.isFinite(v) ? clamp(v, a, b) : d), words =
 /** Разбирает сохранение и отбрасывает всё лишнее; null — это не оно. */
 export function readSave(text) {
   let o; try { o = typeof text === 'string' ? JSON.parse(text) : text; } catch { return null; } if (!o || typeof o !== 'object' || o.v !== 1 || !Number.isInteger(o.open) || o.open < 1) return null; const s = fresh(), t = o.set || {};
-  s.open = Math.min(10, o.open); if (HEROES.includes(o.hero)) s.hero = o.hero; s.name = String(o.name || '').slice(0, 16); s.tips = words(o.tips, 40); s.played = !!o.played;
+  s.open = Math.min(LEVELS.length, o.open); if (HEROES.includes(o.hero)) s.hero = o.hero; s.name = String(o.name || '').slice(0, 16); s.tips = words(o.tips, 40); s.played = !!o.played;
   for (const [k, v] of Object.entries(o.best || {})) if (/^[a-z]{1,20}$/.test(k) && Number.isFinite(v) && v > 0) s.best[k] = Math.round(v);
   for (const k in RANGES) s.set[k] = num(t[k], RANGES[k], DEFAULTS[k]); s.set.lines = LINES.includes(t.lines) ? t.lines : DEFAULTS.lines; s.set.bob = t.bob !== false; s.set.invert = t.invert === true; return s;
 }

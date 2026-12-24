@@ -35,6 +35,42 @@ const SOUND = {
   call(r, i) { const o = make(0.95), base = [1320, 880, 1175][i % 3]; let p = 0; for (let k = 0; k < o.length; k++) { const t = k / RATE, a = t < 0.26 ? hump(t / 0.26, 0.7) : t > 0.33 && t < 0.86 ? hump((t - 0.33) / 0.53, 0.6) : 0, f = base * (t < 0.3 ? 1 + t * 0.25 : 1.34 - (t - 0.33) * 0.16); p += TAU * f / RATE; o[k] = (Math.sin(p) + Math.sin(p * 2) * 0.07 + (r() - 0.5) * 0.05) * a; } return done(o, 0.42, 0.02); },
   /** Лампы просели: реле щёлкнуло, гул сползает вниз и возвращается. */
   sag(r) { const o = make(3.2); thump(o, 0.02, 170, 90, 0.5, 0.05, 0.008); for (const [k, v] of [[1, 0.5], [2, 0.34], [3, 0.16], [5, 0.06]]) { let p = r() * TAU; for (let i = 0; i < o.length; i++) { const u = i / o.length; p += TAU * k * (u < 0.35 ? lerp(98, 41, smooth(0, 0.35, u)) : lerp(41, 100, smooth(0.45, 0.95, u))) / RATE; o[i] += Math.sin(p) * v * hump(u, 0.55); } } return done(o, 0.5, 0.03); },
+  /** Шаг по траве и земле, шаг по воде, капля. */
+  grass(r) { const o = make(0.36); thump(o, 0, 104, 62, 0.5, 0.03, 0.008); grains(o, r, 0, 0.2, 16, 0.34, 1700, 5200, 1, 0.045); return done(o, 0.4, 0.01); },
+  soil(r) { const o = make(0.34); thump(o, 0, 96, 56, 0.7, 0.034, 0.009); grains(o, r, 0, 0.13, 9, 0.24, 700, 2400, 1, 0.05); return done(o, 0.42, 0.012); },
+  /** Доска: пустота под ней гудит, изредка скрипит. */
+  wood(r, i) { const o = make(0.42), f = 150 + r() * 40; thump(o, 0, f, f * 0.62, 0.9, 0.05, 0.007); ring(o, 0.004, f * 2.7, 0.2, 0.028, 0.005); ring(o, 0.05, f * 1.9, 0.14, 0.03, 0.006); if (i % 3 === 0) { let p = 0; const n = Math.round(0.14 * RATE), at = Math.round(0.12 * RATE), q = 420 + r() * 160; for (let k = 0; k < n; k++) { const u = k / n; p += TAU * (q + 130 * Math.sin(u * 5)) / RATE; o[at + k] += Math.sin(p + 1.4 * Math.sin(p * 0.5)) * hump(u, 0.5) * 0.12; } } return done(o, 0.5, 0.01); },
+  /** Камень и асфальт: сухой глухой удар и шорох подошвы. */
+  stone(r) { const o = make(0.3); thump(o, 0, 175, 88, 0.8, 0.02, 0.006); air(o, r, 0, 0.11, 0.3, (u) => [lerp(2100, 900, u), 0.8, fade(u)]); grains(o, r, 0.03, 0.12, 5, 0.13, 1600, 3800, 1, 0.03); return done(o, 0.44, 0.008); },
+  /** Железо: лист под ногой звенит и гаснет. */
+  iron(r) { const o = make(0.9), f = 205 + r() * 50; thump(o, 0, 160, 92, 0.6, 0.03, 0.007); for (const [k, v, d] of [[1, 0.34, 0.2], [2.76, 0.2, 0.14], [5.4, 0.08, 0.08]]) ring(o, 0.003, f * k, v, d, 0.009); return done(o, 0.42, 0.012); },
+  gravel(r) { const o = make(0.4); thump(o, 0, 118, 72, 0.4, 0.028, 0.008); grains(o, r, 0, 0.24, 30, 0.42, 900, 4600, 1, 0.03); return done(o, 0.46, 0.01); },
+  sand(r) { const o = make(0.36); air(o, r, 0, 0.26, 0.6, (u) => [lerp(1500, 700, u), 0.6, hump(u, 0.35)]); thump(o, 0.01, 88, 58, 0.34, 0.03, 0.012); return done(o, 0.34, 0.02); },
+  splash(r) { const o = make(0.6); thump(o, 0, 150, 90, 0.4, 0.04, 0.008); air(o, r, 0, 0.3, 0.5, (u) => [lerp(1500, 620, u), 0.9, hump(u, 0.4)]); for (let k = 0; k < 6; k++) ring(o, 0.05 + r() * 0.3, 620 + r() * 900, 0.13, 0.02, 0.006); return done(o, 0.46, 0.012); },
+  drip(r) { const o = make(0.7); let p = 0; const f = 760 + r() * 520; for (let k = 0; k < 0.09 * RATE; k++) { const u = k / (0.09 * RATE); p += TAU * f * (1 + u * 0.9) / RATE; o[k] += Math.sin(p) * hump(u, 0.5) * 0.8; } for (const at of [0.13, 0.27, 0.44]) for (let k = 0; k < 0.09 * RATE; k++) o[Math.round(at * RATE) + k] += o[k] * (0.4 - at * 0.6); return done(o, 0.34, 0.006); },
+  /** Фонарь или костёр загорелся: мягкий выдох и треск. */
+  light(r) { const o = make(1.5); air(o, r, 0, 0.7, 0.6, (u) => [lerp(260, 900, u), 0.6, hump(u, 0.4)]); grains(o, r, 0.2, 1.1, 14, 0.2, 1500, 4200, 1.6, 0.02); return done(o, 0.5, 0.03); },
+  /** Ворота ползут вверх: цепь и железо. */
+  gate(r) { const o = make(4.6); for (let k = 0; k < 34; k++) { const at = 0.15 + k * 0.115 + r() * 0.02; thump(o, at, 190 + r() * 90, 110, 0.4, 0.02, 0.005); ring(o, at, 830 + r() * 500, 0.09, 0.04, 0.005); } air(o, r, 0, 4.4, 0.3, (u) => [340 + 90 * Math.sin(u * 60), 0.8, hump(u, 0.5)]); thump(o, 4.2, 120, 58, 0.9, 0.09, 0.01); return done(o, 0.62, 0.03); },
+  /** Звонок за стенами: набирает силу постепенно, чтобы не пугать. */
+  bell() { const o = make(4.2); for (let k = 0; k < 46; k++) { const at = 0.05 + k * 0.078; for (const [f, v] of [[1240, 0.5], [2490, 0.24], [3110, 0.1]]) ring(o, at, f, v * Math.min(1, k / 14) * Math.min(1, (46 - k) / 8), 0.09, 0.008); } let y = 0; for (let k = 0; k < o.length; k++) { y += (o[k] - y) * 0.16; o[k] = y; } return done(o, 0.42, 0.05); },
+  /** Объявление: три ноты и голос, в котором не разобрать слов. */
+  chime(r) { const o = make(5.4); [[0.05, 523], [0.42, 659], [0.8, 784]].forEach(([at, f]) => { ring(o, at, f, 0.5, 0.5, 0.02); ring(o, at, f * 2.01, 0.12, 0.3, 0.02); }); let p = 0, f = 130, a = 0; for (let k = Math.round(1.7 * RATE); k < o.length; k++) { const t = k / RATE - 1.7, s = Math.floor(t * 4.6), on = [1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0][s % 17]; if (k % 2400 === 0) f = 112 + r() * 46; a += (on * hump((t * 4.6) % 1, 0.7) - a) * 0.002; p += f / RATE; const q = p % 1; o[k] += ((q < 0.3 ? 1 : -0.4) * 0.3 + Math.sin(p * TAU * (3 + s % 4)) * 0.3) * a * (t > 3.4 ? Math.max(0, 1 - (t - 3.4) * 4) : 1); } let y = 0, z = 0; for (let k = 0; k < o.length; k++) { y += (o[k] - y) * 0.13; z += (y - z) * 0.02; o[k] = y - z; } return done(o, 0.44, 0.02); },
+  /** Маяк: два тона, как у эхолота. Щелчки лидара. */
+  ping() { const o = make(2.2); for (const [at, v] of [[0, 1], [0.5, 0.34], [1, 0.12]]) { ring(o, at, 880, 0.6 * v, 0.24, 0.02); ring(o, at + 0.09, 1318, 0.4 * v, 0.3, 0.02); } return done(o, 0.4, 0.02); },
+  tick(r) { const o = make(0.12); for (let k = 0; k < 5; k++) ring(o, k * 0.018, 2300 + r() * 1600, 0.4, 0.006, 0.003); return done(o, 0.2, 0.003); },
+  /** Рельс на площади: низкий долгий звон, три удара. */
+  gong(r) { const o = make(5.5); for (const at of [0, 1.1, 2.2]) for (const [f, v, t] of [[311, 0.6, 0.9], [523, 0.34, 0.7], [835, 0.2, 0.5], [1310, 0.08, 0.3]]) ring(o, at + 0.01, f * (1 + r() * 0.002), v, t, 0.02); return done(o, 0.55, 0.02); },
+  /** Удар колотушкой: силомер в цирке. */
+  hit(r) { const o = make(1.4); thump(o, 0, 170, 62, 1, 0.09, 0.006); air(o, r, 0, 0.1, 0.4, (u) => [700, 0.8, fade(u)]); ring(o, 0.34, 1760, 0.3, 0.4, 0.01); ring(o, 0.34, 2637, 0.14, 0.3, 0.01); return done(o, 0.56, 0.006); },
+  bird(r, i) { const o = make(1.3); for (let n = 0; n < 3 + i; n++) { let p = 0; const at = Math.round((0.05 + n * 0.24 + r() * 0.05) * RATE), L = Math.round(0.13 * RATE), f = 2300 + i * 420 + r() * 500; for (let k = 0; k < L && at + k < o.length; k++) { const u = k / L; p += TAU * f * (1 + 0.25 * Math.sin(u * 9 + i)) / RATE; o[at + k] += Math.sin(p) * hump(u, 0.6) * 0.5; } } return done(o, 0.24, 0.02); },
+  /** Долгие шумы: ветер в поле, вода, сверчки, мотор. Концы сходятся сами с собой. */
+  wind: (r) => noise(r, 9, (u) => [300 + 130 * Math.sin(TAU * u) + 60 * Math.sin(TAU * 3 * u), 0.8, 0.6 + 0.3 * Math.sin(TAU * 2 * u + 1)], 0.5),
+  water: (r) => { const o = noise(r, 6, (u) => [720 + 160 * Math.sin(TAU * 2 * u), 0.5, 0.8], 0.42), hi = noise(r, 6, (u) => [2600 + 500 * Math.sin(TAU * 5 * u), 0.7, 0.7 + 0.3 * Math.sin(TAU * 9 * u)], 0.2); for (let i = 0; i < o.length; i++) o[i] += hi[i]; return o; },
+  crickets(r) { const n = 6 * RATE, o = new Float32Array(n); for (const [f, beat, v] of [[4100, 9, 0.5], [4460, 8, 0.4], [3820, 7, 0.36], [4700, 11, 0.2]]) { const a = r(); for (let i = 0; i < n; i++) { const t = i / n, c = (t * beat + a) % 1; if (c < 0.42) o[i] += Math.sin(TAU * f * i / RATE) * v * Math.sin(c / 0.42 * Math.PI) ** 2 * (0.5 + 0.5 * Math.sin(TAU * t * beat * 14)); } } return level(o, 0.2); },
+  engine(r) { const n = 2 * RATE, o = new Float32Array(n); for (let k = 1; k < 22; k++) { const a = r() * TAU, v = 1 / k ** 0.9 * (0.6 + r() * 0.6); for (let i = 0; i < n; i++) o[i] += Math.sin(TAU * 27 * k * i / RATE + a) * v * (0.8 + 0.2 * Math.sin(TAU * 13 * i / RATE)); } return level(o, 0.42); },
+  /** Шарманка: своя мелодия для цирка, немного не в лад. */
+  fair: () => fair(),
   /** Дверь выхода: тяжёлая, с воздухом из-за неё. */
   exit(r) { const o = make(3.2); thump(o, 0, 140, 62, 1, 0.12, 0.006); ring(o, 0.02, 420, 0.16, 0.12, 0.006); air(o, r, 0.15, 2.9, 0.34, (u) => [lerp(260, 900, u), 0.6, hump(u, 0.6)]); return done(o, 0.66, 0.006); },
   /** Далёкие звуки дома: стук за стенами, труба, щелчок лампы. */
@@ -51,6 +87,10 @@ const SOUND = {
   tune: () => tune(),
 };
 
+const level = (o, peak) => { let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); for (let i = 0; i < o.length; i++) o[i] *= peak / m; return o; };
+/** Долгий шум: хвост плавно переходит в начало. */
+function noise(r, sec, shape, peak) { const n = Math.round(sec * RATE), x = Math.round(0.7 * RATE), a = new Float32Array(n + x), o = new Float32Array(n); air(a, r, 0, (n + x) / RATE, 1, (u) => shape((u * (n + x) / n) % 1)); for (let i = 0; i < n; i++) { const k = i / x; o[i] = i < x ? a[i] * Math.sin(k * Math.PI / 2) + a[n + i] * Math.cos(k * Math.PI / 2) : a[i]; } return level(o, peak); }
+
 // ---------------------------------------------------------------- мелодия
 // Медленный вальс, какой мог бы играть в пустом магазине. В меню звучит чисто, на уровне изредка доносится издалека.
 const F_ = [53, 57, 60, 64], CHORDS = { F: F_, Dm: [50, 57, 60, 65], Gm: [55, 58, 62, 65], C: [48, 58, 62, 64], Am: [45, 60, 64, 67], Bb: [46, 57, 62, 65], Bbm: [46, 58, 61, 65], FA: [45, 57, 60, 65] };
@@ -64,7 +104,14 @@ function tune() {
   let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); for (let i = 0; i < n; i++) o[i] *= 0.6 / m; return o;
 }
 
+/** Цирковой вальсок: шесть-восьмых, шарманочные трубы. Сочинён для игры. */
+export const FAIR = [['F', 77, 81, 84, 81, 77, 74], ['F', 72, 77, 81, 77, 72, 69], ['Bb', 74, 77, 82, 77, 74, 70], ['C', 76, 74, 72, 67, 70, 72], ['Dm', 77, 81, 86, 81, 77, 74], ['Gm', 79, 82, 86, 82, 79, 74], ['C', 84, 82, 79, 76, 73, 76], ['F', 77, 72, 69, 65, 0, 0]];
+function fair() {
+  const e = 0.235, n = Math.round(FAIR.length * 6 * e * SLOW), o = new Float32Array(n), hz = (m) => 440 * 2 ** ((m - 69) / 12); const pipe = (at, m, d, v, off) => { const s = Math.round(at * SLOW), L = Math.round(d * SLOW), f = hz(m) * (1 + off); for (const [k, q] of [[1, 1], [2, 0.36], [3, 0.2], [4, 0.09]]) { if (f * k > SLOW * 0.45) continue; const w = TAU * f * k / SLOW; for (let i = 0; i < L; i++) o[(s + i) % n] += Math.sin(w * i + Math.sin(TAU * 5.4 * i / SLOW) * 0.35 * k) * v * q * Math.min(1, i / (0.018 * SLOW), (L - i) / (0.05 * SLOW)); } };
+  FAIR.forEach(([c, ...mel], b) => { const at = b * 6 * e, C = CHORDS[c]; for (const h of [0, 3]) { pipe(at + h * e, C[0] - (C[0] > 50 ? 12 : 0), e * 0.9, 0.3, 0); for (const q of [1, 2]) for (const m of C.slice(1)) pipe(at + (h + q) * e, m, e * 0.6, 0.07, 0.004); } mel.forEach((m, i) => { if (m) pipe(at + i * e, m, e * 0.92, 0.26, -0.003 + (i % 3) * 0.004); }); }); return level(o, 0.55);
+}
+
 /** Все звуки и сколько у каждого вариантов: сначала то, что понадобится раньше. */
-export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, sag: 1, far: 4, drone: 1, tap: 5 };
-export const LOOPS = ['hum', 'drone', 'buzz', 'whine', 'tune'];
+export const STOCK = { tune: 1, hum: 1, step: 5, run: 5, tread: 4, open: 2, shut: 2, take: 1, buzz: 1, whine: 1, insert: 2, power: 1, nope: 1, call: 3, exit: 1, sag: 1, far: 4, drone: 1, tap: 5, grass: 5, soil: 5, wood: 6, stone: 5, iron: 5, gravel: 5, sand: 4, wind: 1, splash: 4, water: 1, crickets: 1, fair: 1, light: 1, drip: 3, gate: 1, bell: 1, chime: 1, ping: 1, tick: 3, hit: 1, gong: 1, bird: 3, engine: 1 };
+export const LOOPS = ['hum', 'drone', 'buzz', 'whine', 'tune', 'wind', 'water', 'crickets', 'engine', 'fair'], SLOWLY = ['tune', 'fair'];   // SLOWLY — записаны с низкой частотой
 export const sound = (name, i = 0) => SOUND[name](makeRng(name.length * 131 + name.charCodeAt(0) * 17 + i * 977 + 3), i);

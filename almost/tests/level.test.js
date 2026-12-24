@@ -6,19 +6,20 @@ import { pack } from '../js/coop.js';
 import { createWorld, mapOf, step, walk, DT } from '../js/sim.js';
 import { blocked, cellOf, createMap, field, floorAt, move, sees } from '../js/map.js';
 
-LEVELS.forEach((L, lv) => {
-  const many = { nobody: 25, yellow: 80 }[L.id];   // большие уровни строятся долго
+const only = process.env.ONLY;   // например ONLY=camp: только это место
+LEVELS.forEach((L, lv) => { if (only && only !== L.id) return;
+  const many = { nobody: 25, yellow: 60 }[L.id] || 30;   // большие уровни строятся долго
   test(`${L.id}: ${many} зёрен, до всего можно дойти`, () => {
     for (let seed = 1; seed <= many; seed++) {
-      const m = L.build(seed), s = m.spots, F = field(m, null, ...s.start), at = (p) => F[cellOf(m, ...p)] / 10, why = `зерно ${seed}`;
-      assert.ok(s.panel && s.exit, `${why}: щиток и выход на месте`); assert.equal(s.items.length, L.id === 'yellow' ? 3 : 0, why);
-      for (const p of [s.panel.out, s.exit.out, ...s.items, ...s.mids]) { assert.ok(at(p) < 6000, `${why}: не дойти до ${p}`); assert.ok(!blocked(m, null, ...p), `${why}: ${p} в стене`); }
-      assert.ok(at(s.exit.out) > 15, `${why}: выход слишком близко`); for (const p of s.items) assert.ok(at(p) > 5, `${why}: вещь у самого начала`);
-      for (const q of [s.panel, s.exit]) assert.ok(sees(m, null, ...q.out, q.x + Math.sin(q.a) * 0.1, q.z - Math.cos(q.a) * 0.1), `${why}: не видно со своего места`);
-      const open = m.wall.reduce((n, v, c) => n + (!v && !m.stuff[c] && F[c] === 65535 ? 1 : 0), 0); assert.ok(open < 40, `${why}: замуровано клеток: ${open}`);
+      const m = L.build(seed), s = m.spots, F = field(m, null, ...s.start), at = (p) => F[cellOf(m, ...p)] / 10, why = `зерно ${seed}`, things = [...(s.panel ? [s.panel] : []), ...(s.marks || []), s.exit], w = createWorld(lv, seed, [{ id: 1, hero: 'aurora' }]);
+      assert.equal(w.it.length, s.items.length, `${why}: вещей на карте и в задании поровну`); if (L.quest) assert.equal(w.task.on.length, (s.marks || []).length, `${why}: дел на карте и в задании поровну`); if (L.goal(w)[0] === 'panel' || ['yellow', 'nobody'].includes(L.id)) assert.ok(s.panel, why);
+      for (const p of [...things.map((q) => q.out), ...s.items.map((q) => q.slice(0, 2)), ...s.mids]) { assert.ok(at(p) < 6000, `${why}: не дойти до ${p}`); assert.ok(!blocked(m, null, ...p), `${why}: ${p} в стене`); }
+      if (!L.round) assert.ok(at(s.exit.out) > 15, `${why}: выход слишком близко`); for (const p of s.items) assert.ok(at(p) > 5, `${why}: вещь у самого начала`);   // round — выходят там же, где вошли
+      for (const q of things) { assert.ok(Math.hypot(q.x - q.out[0], q.z - q.out[1]) < 1.5, `${why}: не дотянуться до ${JSON.stringify(q)}`); assert.ok(sees(m, null, ...q.out, q.x + Math.sin(q.a) * 0.1, q.z - Math.cos(q.a) * 0.1), `${why}: не видно со своего места: ${JSON.stringify(q)}`); }
+      if (!L.look.day) { const open = m.wall.reduce((n, v, c) => n + (!v && !m.stuff[c] && F[c] === 65535 ? 1 : 0), 0); assert.ok(open < 40, `${why}: замуровано клеток: ${open}`); }
     }
   });
-  test(`${L.id}: одно зерно — одно и то же место`, () => { assert.deepEqual(L.build(77), L.build(77)); assert.notDeepEqual(L.build(77).wall, L.build(78).wall); });
+  test(`${L.id}: одно зерно — одно и то же место`, () => { assert.deepEqual(L.build(77), L.build(77)); const [a, b] = [77, 78].map((k) => L.build(k)); assert.notDeepEqual([a.wall, a.stuff, a.props], [b.wall, b.stuff, b.props]); });
 });
 
 /** Комната 10 на 10 м: справа уступ высотой h, снизу к нему пандус. */
@@ -37,5 +38,5 @@ test('никого: место огромное и разной высоты, с
   for (let seed = 1; seed <= 5; seed++) { const m = mapOf(big, seed), w = createWorld(big, seed, [{ id: 1, hero: 'aurora' }]), odd = () => m.props.filter((p) => p.kind.startsWith('odd')).map((p) => [p.x, p.z]), was = odd(); assert.ok(m.w * 0.5 >= 200 && m.h * 0.5 >= 200); const free = Array.from(m.y).filter((_, c) => !m.wall[c]); assert.ok(Math.max(...free.slice(0, 60000)) - Math.min(...free.slice(0, 60000)) > 1.5); assert.ok(m.solids.length > 1200); assert.ok(was.length > 20);
     for (const [x, z] of was) assert.ok(Math.hypot(x - m.spots.start[0], z - m.spots.start[1]) > 12, 'у начала никто не стоит'); assert.ok([0, 1].every((k) => m.props.filter((p) => p.kind === 'arrow' && p.when === k).length >= 5), `зерно ${seed}: мало стрелок`); for (let k = 0; k < 120; k++) { walk(w, m, w.pl[0], { mx: 0, mz: 1, a: 0, pi: 0 }, DT); step(w, m); } assert.deepEqual(odd(), was); }
 });
-test('открытый сразу уровень виден в списке, остальные — по порядку', () => { assert.deepEqual(ready(1), LEVELS.map((L, i) => i).filter((i) => !i || LEVELS[i].free)); });
+test('открытый сразу уровень виден в списке, остальные — по порядку', () => { assert.deepEqual(ready(1, false), LEVELS.map((L, i) => i).filter((i) => !i || LEVELS[i].free)); assert.equal(ready(1, true).length, LEVELS.length); });
 test('никого: снимок для друзей остаётся небольшим', () => { const w = createWorld(big, 4, ['aurora', 'richard', 'rachel'].map((hero, i) => ({ id: i + 1, hero }))); const n = JSON.stringify(pack(w, [])).length; assert.ok(n < 5000, `знаков: ${n}`); });

@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v47';
+const VERSION = 'minoyo-v48';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -470,7 +470,9 @@ const PRECACHE = [
   '/almost/texts.js',
   '/almost/js/art/aurora.js',
   '/almost/js/art/body.js',
+  '/almost/js/art/crowd.js',
   '/almost/js/art/face.js',
+  '/almost/js/art/gear.js',
   '/almost/js/art/index.js',
   '/almost/js/art/kit.js',
   '/almost/js/art/odd.js',
@@ -481,13 +483,20 @@ const PRECACHE = [
   '/almost/js/artist.js',
   '/almost/js/audio.js',
   '/almost/js/coop.js',
+  '/almost/js/decor.js',
+  '/almost/js/feet.js',
   '/almost/js/gen.js',
   '/almost/js/gl.js',
   '/almost/js/hud.js',
   '/almost/js/input.js',
+  '/almost/js/levels/camp.js',
+  '/almost/js/levels/district.js',
   '/almost/js/levels/index.js',
+  '/almost/js/levels/meadow.js',
   '/almost/js/levels/nobody.js',
+  '/almost/js/levels/wheat.js',
   '/almost/js/levels/yellow.js',
+  '/almost/js/lidar.js',
   '/almost/js/light.js',
   '/almost/js/main.js',
   '/almost/js/map.js',
@@ -495,11 +504,16 @@ const PRECACHE = [
   '/almost/js/menu.js',
   '/almost/js/mesh.js',
   '/almost/js/net.js',
+  '/almost/js/notes.js',
   '/almost/js/painter.js',
+  '/almost/js/plants.js',
+  '/almost/js/quest.js',
   '/almost/js/rig.js',
   '/almost/js/saves.js',
   '/almost/js/scene.js',
   '/almost/js/sim.js',
+  '/almost/js/site.js',
+  '/almost/js/skins.js',
   '/almost/js/smith.js',
   '/almost/js/sprites.js',
   '/almost/js/stuff.js',

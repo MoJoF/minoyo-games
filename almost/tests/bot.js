@@ -7,6 +7,7 @@ import { LEVELS } from '../js/levels/index.js';
 export function createBot(id) {
   let P = null, stuck = 0, last = [0, 0], goal = null, till = 0;
   const plan = (w, m, p) => {
+    const N = LEVELS[w.lv].next; if (N) { const L = N(w, m, p); if (L.length < 2) return L[0]; const F = field(m, w.dr, p.x, p.z); let b = null, v = 1e9; L.forEach((q, k) => { const d = F[cellOf(m, ...(q.go || [q.x, q.z]))] + ((k + id) % 3) * 60 * (w.pl.length - 1); if (d < v) { v = d; b = q; } }); return b; }
     const free = w.it.filter((i) => !i.by && !i.on); if (free.length) { let b = null, v = 1e9; const F = field(m, w.dr, p.x, p.z); free.forEach((i, k) => { const d = F[cellOf(m, i.x, i.z)] + ((k + id) % 3) * 40 * (w.pl.length - 1); if (d < v) { v = d; b = i; } }); return { kind: 'item', id: b.id, x: b.x, z: b.z }; }
     if (!w.task.power && (w.it.some((i) => i.by === p.id) || w.task.in >= 3)) { const s = m.spots.panel; return { kind: 'panel', id: 0, x: s.x, z: s.z, go: s.out }; }
     const s = w.task.power ? m.spots.exit : m.spots.panel; return { kind: w.task.power ? 'exit' : 'friend', id: 0, x: s.x, z: s.z, go: s.out };
