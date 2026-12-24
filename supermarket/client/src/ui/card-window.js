@@ -72,8 +72,8 @@ export function createShopCard({ storage, onStored }) {
   return createCardWindow({
     game: 'MARKET',
     look: { cover: 'client/assets/icons/cover.webp', size: 'Ёмкость: один магазин', stripe: '#5b6b4f' },
-    main: '',
-    side: '',
+    main: 'ui-btn primary',
+    side: 'ui-btn',
     limits: { longest: 4e6, heaviest: 3e7 },
     read() {
       const record = goodRecord(storage);

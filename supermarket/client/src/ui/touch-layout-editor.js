@@ -6,6 +6,7 @@
 // (settings-store: TOUCH_SCALE_MIN … TOUCH_SCALE_MAX). Смещение применяется CSS-свойством translate,
 // поэтому разметка и getBoundingClientRect джойстика продолжают работать как раньше.
 
+import { button, section } from './kit.js';
 import { TOUCH_SCALE_MAX, TOUCH_SCALE_MIN } from '../settings/settings-store.js';
 
 /**
@@ -93,18 +94,17 @@ export class TouchLayoutEditor {
     const layout = this.getLayout();
     const slider = (group, label) => {
       const percent = Math.round(layout[group].scale * 100);
-      return `<label class="touch-editor-row"><span>${label}</span>
+      return `<label class="ui-range"><span>${label}</span>
         <input type="range" min="${TOUCH_SCALE_MIN * 100}" max="${TOUCH_SCALE_MAX * 100}" step="5" value="${percent}" data-scale="${group}">
-        <span data-scale-label="${group}">${percent}%</span></label>`;
+        <b data-scale-label="${group}">${percent}%</b></label>`;
     };
-    this.panel.innerHTML = `
-      <p class="touch-editor-title">Перетащите джойстик и кнопки</p>
+    this.panel.innerHTML = section('Перетащите джойстик и кнопки', 'move', `
       ${slider('joystick', 'Джойстик')}
       ${slider('action', 'Кнопки')}
-      <div class="touch-editor-buttons">
-        <button type="button" data-touch="default">По умолчанию</button>
-        <button type="button" data-touch="done">Готово</button>
-      </div>`;
+      <div class="ui-actions even">
+        ${button('Как было', { touch: 'default' }, { iconName: 'refresh' })}
+        ${button('Готово', { touch: 'done' }, { kind: 'primary', iconName: 'check' })}
+      </div>`);
   }
 
   #onClick(e) {

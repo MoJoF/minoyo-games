@@ -5,9 +5,8 @@
 // Стиль — как у товаров атласа: приглушённые цвета, тёмный контур, блик сверху слева. Фигура задаётся заливкой
 // (символ — цвет из PALETTE, точка — прозрачно), контур в один пиксель вокруг неё добавляется сам.
 
-import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { deflateSync } from 'node:zlib';
+import { writePng } from './png.mjs';
 
 const OUT = fileURLToPath(new URL('../client/assets/sprites/goods.png', import.meta.url));
 const SHEET_W = 128;
@@ -480,35 +479,7 @@ for (const [id, image] of images) {
   }));
 }
 
-function crc32(data) {
-  let crc = ~0;
-  for (const byte of data) {
-    crc ^= byte;
-    for (let k = 0; k < 8; k += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-  }
-  return ~crc >>> 0;
-}
-
-function chunk(type, data) {
-  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-  const size = Buffer.alloc(4);
-  size.writeUInt32BE(data.length);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body));
-  return Buffer.concat([size, body, crc]);
-}
-
-const header = Buffer.alloc(13);
-header.writeUInt32BE(SHEET_W, 0);
-header.writeUInt32BE(SHEET_H, 4);
-header.set([8, 6, 0, 0, 0], 8);
-const raw = Buffer.concat(Array.from({ length: SHEET_H }, (_, j) => Buffer.concat([Buffer.from([0]), pixels.subarray(j * SHEET_W * 4, (j + 1) * SHEET_W * 4)])));
-writeFileSync(OUT, Buffer.concat([
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  chunk('IHDR', header),
-  chunk('IDAT', deflateSync(raw, { level: 9 })),
-  chunk('IEND', Buffer.alloc(0)),
-]));
+writePng(OUT, SHEET_W, SHEET_H, pixels);
 
 console.log(`// goods.png ${SHEET_W}×${SHEET_H}`);
 for (const [id, rect] of Object.entries(placed)) console.log(`  ${id.includes('-') ? `'${id}'` : id}: [${rect.join(', ')}],`);

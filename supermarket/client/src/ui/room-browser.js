@@ -1,5 +1,5 @@
 // Экран «Найти комнату» (этап 14в; docs/03 §4, решение пользователя S14в-4): открывается из главного меню.
-//   Список публичных комнат, которые принимают новых игроков: название, Host, игроки N/8, день, замок.
+//   Слева — ник и поиск, справа — список публичных комнат, которые принимают новых игроков: название, Host, игроки N/8, день, замок.
 //   Поиск по названию и Host, «Есть свободные места», сортировка по игрокам или дню; обновление раз в 5 с
 //   (ВРЕМЕННО) и кнопкой «Обновить». Комната с замком — сначала пароль; дальше — как «Присоединиться»
 //   (ждать, пока Host подтвердит вход).
@@ -8,18 +8,14 @@
 
 import { ensureFocus, handleMenuInput } from './menu-navigation.js';
 import { MAX_NICKNAME } from './main-menu.js';
-import { LOCK_MARK } from './room-screen.js';
+import { escapeHtml as escape } from './html.js';
+import { icon } from './icons.js';
+import { button, section } from './kit.js';
+import { fitToCanvas, windowHead } from './window.js';
 import { PASSWORD_MAX, ROOM_LIST_INTERVAL_SECONDS, ROOM_LIST_REFRESH_SECONDS } from '../net/protocol.js';
-
-const escape = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 /** Пауза перед поиском после ввода в поле. ВРЕМЕННО. */
 const SEARCH_DELAY_MS = 300;
-
-/** Строка комнаты: «Название — Host · 3/8 · день 5 [пароль]». */
-export function roomRowText(room) {
-  return `${room.name} — ${room.host} · ${room.players}/${room.max} · день ${room.day}${room.locked ? ` ${LOCK_MARK}` : ''}`;
-}
 
 export class RoomBrowser {
   /**
@@ -39,7 +35,10 @@ export class RoomBrowser {
     this.timer = null;
     this.searchTimer = null;
     this.loading = false;
-    root.addEventListener('click', (event) => this.#onClick(event.target.closest('[data-browse]')));
+    root.addEventListener('click', (event) => {
+      if (event.target.closest('[data-key="close"]')) this.back();
+      else this.#onClick(event.target.closest('[data-browse]'));
+    });
     root.addEventListener('input', (event) => {
       if (event.target.dataset.field !== 'query') return;
       clearTimeout(this.searchTimer);
@@ -96,7 +95,7 @@ export class RoomBrowser {
     if (!this.isOpen) return;
     if (result.ok) {
       this.rooms = result.rooms;
-      this.message = this.rooms.length === 0 ? 'Публичных комнат не найдено' : '';
+      this.message = this.rooms.length === 0 ? 'Открытых комнат сейчас нет' : '';
     } else if (result.busy) {
       // Сервер отвечает не чаще раза в секунду: повторить чуть позже.
       setTimeout(() => this.refresh(), ROOM_LIST_INTERVAL_SECONDS * 1000);
@@ -115,8 +114,7 @@ export class RoomBrowser {
   #onClick(button) {
     if (!button) return;
     const action = button.dataset.browse;
-    if (action === 'back') this.back();
-    else if (action === 'refresh') this.refresh();
+    if (action === 'refresh') this.refresh();
     else if (action === 'room') {
       const room = this.rooms.find((r) => r.code === button.dataset.code);
       if (!room) return;
@@ -145,7 +143,7 @@ export class RoomBrowser {
   #nickname() {
     const nickname = this.#field('nickname')?.value.trim() ?? this.nickname ?? '';
     if (!nickname) {
-      this.message = 'Введите никнейм';
+      this.message = 'Введите ник';
       this.#renderMessage();
       this.#field('nickname')?.focus({ preventScroll: true });
       return '';
@@ -179,39 +177,39 @@ export class RoomBrowser {
 
   /** Весь экран: поля, список, сообщение. Поля перерисовываются только здесь — ввод не теряется. */
   #renderAll(focus = null) {
-    const body = this.asking
-      ? `
-        <p class="main-menu-question">Пароль для «${escape(this.asking.name)}»</p>
-        <label class="room-field">Пароль
-          <input type="text" data-field="password" maxlength="${PASSWORD_MAX}" autocomplete="off">
-        </label>
-        <button type="button" data-browse="password-go">Войти</button>
-        <button type="button" data-browse="password-back">Назад к списку</button>`
-      : `
-        <label class="room-field">Никнейм
-          <input type="text" data-field="nickname" maxlength="${MAX_NICKNAME}" value="${escape(this.nickname ?? this.net.nickname)}" autocomplete="off">
-        </label>
-        <label class="room-field">Поиск по названию и Host
-          <input type="text" data-field="query" maxlength="40" value="${escape(this.query ?? '')}" autocomplete="off">
-        </label>
-        <div class="browser-filters">
-          <label class="room-check"><input type="checkbox" data-field="free" ${this.free ? 'checked' : ''}> Есть свободные места</label>
-          <label class="room-field">Сортировка
-            <select data-field="sort">
-              <option value="players" ${this.sort !== 'day' ? 'selected' : ''}>По игрокам</option>
-              <option value="day" ${this.sort === 'day' ? 'selected' : ''}>По дню</option>
-            </select>
-          </label>
-        </div>
-        <button type="button" data-browse="refresh">Обновить</button>
-        <div class="browser-list" role="list"></div>
-        <button type="button" data-browse="back">Назад</button>`;
     this.#keepFilters();
+    const body = this.asking
+      ? `<div class="room-dialog">${section(this.asking.name, 'lock', `
+          <label class="ui-field"><span>Пароль комнаты</span>
+            <input type="text" data-field="password" maxlength="${PASSWORD_MAX}" autocomplete="off">
+          </label>
+          <div class="ui-actions even">
+            ${button('К списку', { browse: 'password-back' }, { iconName: 'back' })}
+            ${button('Войти', { browse: 'password-go' }, { kind: 'primary', iconName: 'key' })}
+          </div>`)}<p class="ui-message" role="status"></p></div>`
+      : `<div class="browser-layout">
+          <div class="ui-col">
+            ${section('О вас', 'person', `<label class="ui-field"><span>Ваш ник</span>
+              <input type="text" data-field="nickname" maxlength="${MAX_NICKNAME}" value="${escape(this.nickname ?? this.net.nickname)}" autocomplete="off"></label>`)}
+            ${section('Поиск', 'search', `
+              <label class="ui-field"><span>Магазин или хозяин</span>
+                <input type="text" data-field="query" maxlength="40" value="${escape(this.query ?? '')}" autocomplete="off"></label>
+              <label class="ui-field"><span>Сначала</span>
+                <select data-field="sort">
+                  <option value="players" ${this.sort !== 'day' ? 'selected' : ''}>Где больше людей</option>
+                  <option value="day" ${this.sort === 'day' ? 'selected' : ''}>Где больше дней</option>
+                </select></label>
+              <label class="ui-check"><input type="checkbox" data-field="free" ${this.free ? 'checked' : ''}><span>Есть места</span></label>`)}
+          </div>
+          ${section('Комнаты', 'shelf', '<p class="ui-message" role="status"></p><div class="browser-list" data-pane="rooms"></div>', {
+            className: 'browser-rooms',
+            aside: button('Обновить', { browse: 'refresh' }, { iconName: 'refresh', kind: 'small' }),
+          })}
+        </div>`;
     this.root.innerHTML = `
-      <div class="menu-panel pause-panel room-panel browser-panel">
-        <p class="menu-title">Найти комнату</p>
-        ${body}
-        <p class="menu-note main-menu-message" role="status"></p>
+      <div class="win floating">
+        ${windowHead('Найти комнату', 'search')}
+        <div class="win-body">${body}</div>
       </div>`;
     this.#renderList();
     this.#renderMessage();
@@ -236,26 +234,24 @@ export class RoomBrowser {
     const focusedCode = document.activeElement?.dataset?.browse === 'room' ? document.activeElement.dataset.code : null;
     list.innerHTML = this.rooms.map((r) => {
       const full = r.players >= r.max;
-      return `<button type="button" role="listitem" data-browse="room" data-code="${escape(r.code)}" ${full ? 'disabled' : ''}>${escape(roomRowText(r))}${full ? ' — мест нет' : ''}</button>`;
+      return `<button type="button" class="room-row" data-browse="room" data-code="${escape(r.code)}" ${full ? 'disabled' : ''}>
+        ${icon(r.locked ? 'lock' : 'shelf')}
+        <span class="ui-row-text"><span>${escape(r.name)}</span><span class="ui-dim">${escape(r.host)}, день ${r.day}</span></span>
+        <b class="${full ? 'bad' : 'good'}">${icon('person')}${r.players}/${r.max}</b>
+      </button>`;
     }).join('');
     if (focusedCode) list.querySelector(`[data-code="${CSS.escape(focusedCode)}"]`)?.focus({ preventScroll: true });
     this.#renderMessage();
   }
 
   #renderMessage() {
-    const note = this.root.querySelector('.main-menu-message');
+    const note = this.root.querySelector('.ui-message');
     if (!note) return;
     note.textContent = this.message;
     note.hidden = !this.message;
   }
 
   layout(canvasRect) {
-    Object.assign(this.root.style, {
-      left: `${canvasRect.left}px`,
-      top: `${canvasRect.top}px`,
-      width: `${canvasRect.width}px`,
-      height: `${canvasRect.height}px`,
-      fontSize: `${Math.max(6, (canvasRect.height / 360) * 8)}px`,
-    });
+    fitToCanvas(this.root, canvasRect);
   }
 }

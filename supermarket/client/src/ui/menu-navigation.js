@@ -1,8 +1,9 @@
 // Выбор пунктов меню клавиатурой и геймпадом (этап 12а): меню паузы, настройки, компьютер.
 // Стрелки / WASD / крестовина / стик двигают фокус, E / A (×) нажимает. Мышь и касание нажимают напрямую.
-//   Вверх / вниз — предыдущий / следующий пункт (по кругу).
+//   Вверх / вниз — ближайший пункт выше / ниже на экране, у края — по кругу.
 //   Влево / вправо — у ползунка и числового поля меняют значение, у выпадающего списка и переключателя
-//   с вариантами — вариант; у обычной кнопки — соседний пункт.
+//   с вариантами — вариант; иначе (и на краю ползунка и списка) — ближайший пункт сбоку.
+//   Часть меню со своей прокруткой ([data-pane]) проходится сначала до конца, потом выбор уходит в соседнюю.
 // Вкладки и кнопка закрытия (data-nav-skip) в выбор не входят: вкладки — LB / RB, закрыть — B / Esc
 // (решение пользователя 2026-12-07). Фокус при открытии — сразу на первом пункте содержимого.
 // Выпадающий список: E / A открывает свой список вариантов (системный список браузера геймпаду
@@ -10,13 +11,6 @@
 
 /** Шаг ползунка при выборе влево / вправо. ВРЕМЕННО. */
 export const RANGE_STEP = 10;
-
-/** Следующий индекс по кругу. count = 0 → -1. */
-export function stepIndex(index, count, dir) {
-  if (count <= 0) return -1;
-  if (index < 0) return dir < 0 ? count - 1 : 0;
-  return (((index + dir) % count) + count) % count;
-}
 
 const FOCUSABLE = 'button, input:not([type="hidden"]), select';
 
@@ -55,28 +49,98 @@ export function focusedIndex(root) {
   return focusableItems(root).indexOf(root.ownerDocument.activeElement);
 }
 
-function moveFocus(root, dir) {
+/** Насколько середина дальше края другого пункта, чтобы считаться «с той стороны», px. */
+const SIDE = 1;
+
+/** Пункт не виден: прокручен за край своей части меню. */
+function scrolledAway(el) {
+  const pane = el.closest('[data-pane]');
+  if (!pane) return false;
+  const area = pane.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return r.bottom <= area.top + SIDE || r.top >= area.bottom - SIDE || r.right <= area.left + SIDE || r.left >= area.right - SIDE;
+}
+
+/** Расстояние между отрезками a1–a2 и b1–b2; пересекаются — 0. */
+const gap = (a1, a2, b1, b2) => Math.max(0, b1 - a2, a1 - b2);
+
+/** Ближайший к from пункт в сторону dir по оси; null — в той стороне ничего нет. level — только в той же строке. */
+function nearest(items, from, vertical, dir, level = false) {
+  const a = from.getBoundingClientRect();
+  let best = null;
+  let bestScore = Infinity;
+  for (const el of items) {
+    if (el === from) continue;
+    const r = el.getBoundingClientRect();
+    const ahead = vertical ? (r.top + r.bottom - a.top - a.bottom) / 2 : (r.left + r.right - a.left - a.right) / 2;
+    if (ahead * dir <= SIDE) continue;
+    const rows = gap(a.top + SIDE, a.bottom - SIDE, r.top + SIDE, r.bottom - SIDE);
+    const cols = gap(a.left + SIDE, a.right - SIDE, r.left + SIDE, r.right - SIDE);
+    // Соседи по строке — не «ниже» и не «выше», а по столбцу — не «сбоку».
+    if ((vertical ? rows : cols) === 0) continue;
+    if (level && rows > 0) continue;
+    // Сначала ближайшая строка (или пункт той же строки), потом — кто ровнее стоит.
+    const score = vertical ? rows + cols * 0.5 + Math.abs(r.left - a.left) * 0.01 : cols + rows * 4 + Math.abs(ahead) * 0.01;
+    if (score < bestScore) {
+      best = el;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** Самый дальний пункт с противоположной стороны: выбор по кругу. */
+function farEnd(items, dir) {
+  const top = (el) => el.getBoundingClientRect().top;
+  return items.reduce((best, el) => (best === null || (top(el) - top(best)) * dir < -SIDE ? el : best), null);
+}
+
+/** Прокрутить часть меню, где дальше в эту сторону нет пунктов, но есть текст. @returns {boolean} сдвинулась */
+function scrollPane(pane, dir) {
+  if (!pane) return false;
+  const was = pane.scrollTop;
+  pane.scrollTop += dir * pane.clientHeight * 0.4;
+  return Math.abs(pane.scrollTop - was) > SIDE;
+}
+
+/**
+ * Куда уйдёт выбор: сначала внутри своей строки и карточки, потом шире — в своём списке и во всём меню.
+ * Так «вниз» из строки кнопок ведёт в список под ней, а не в соседнюю колонку.
+ */
+function moveFocus(root, from, nav) {
   const items = focusableItems(root);
-  const next = items[stepIndex(items.indexOf(root.ownerDocument.activeElement), items.length, dir)];
-  if (next && next !== root.ownerDocument.activeElement) moveListener();
-  next?.focus({ preventScroll: true });
-  next?.scrollIntoView?.({ block: 'nearest' });
+  const vertical = nav.y !== 0;
+  const dir = vertical ? nav.y : nav.x;
+  const pane = from.closest('[data-pane]');
+  const reachable = items.filter((el) => pane?.contains(el) || !scrolledAway(el));
+  let next = null;
+  // Вбок — сначала то, что стоит в той же строке, пусть и в соседней колонке.
+  for (const level of vertical ? [false] : [true, false]) {
+    for (let area = from.parentElement; area && !next; area = area === root ? null : area.parentElement) {
+      next = nearest(reachable.filter((el) => area.contains(el)), from, vertical, dir, level);
+      if (!next && vertical && area === pane && scrollPane(pane, dir)) return;
+    }
+  }
+  if (!next && vertical) next = farEnd(pane ? items.filter((el) => pane.contains(el)) : reachable, dir);
+  if (!next || next === from) return;
+  moveListener();
+  next.focus({ preventScroll: true });
+  next.scrollIntoView?.({ block: 'nearest' });
 }
 
 function fire(el, ...types) {
   for (const type of types) el.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
-/** Меняет значение пункта влево / вправо. @returns {boolean} пункт умеет менять значение */
+/** Меняет значение пункта влево / вправо. @returns {boolean} значение изменилось; нет — выбор идёт дальше */
 function adjust(el, dir) {
   if (el.tagName === 'SELECT') {
     // Неактивные варианты (например, должность без слота) пропускаются.
     let index = el.selectedIndex + dir;
     while (index >= 0 && index < el.options.length && el.options[index].disabled) index += dir;
-    if (index >= 0 && index < el.options.length && index !== el.selectedIndex) {
-      el.selectedIndex = index;
-      fire(el, 'input', 'change');
-    }
+    if (index < 0 || index >= el.options.length) return false;
+    el.selectedIndex = index;
+    fire(el, 'input', 'change');
     return true;
   }
   if (el.type === 'range' || el.type === 'number') {
@@ -84,6 +148,7 @@ function adjust(el, dir) {
     const min = el.min === '' ? -Infinity : Number(el.min);
     const max = el.max === '' ? Infinity : Number(el.max);
     const value = Math.min(max, Math.max(min, (Number(el.value) || 0) + dir * step));
+    if (String(value) === el.value) return false;
     el.value = String(value);
     fire(el, 'input', 'change');
     return true;
@@ -211,12 +276,14 @@ export function handleMenuInput(root, { nav, select }) {
   const active = root.ownerDocument.activeElement;
   const focused = focusableItems(root).includes(active) ? active : null;
   if (!focused && (nav.x !== 0 || nav.y !== 0 || select)) {
-    // Фокуса нет (после перерисовки или щелчка мимо) — первый шаг только ставит его на первый пункт.
-    ensureFocus(root);
+    // Фокуса нет (после перерисовки или щелчка мимо) — первый шаг только ставит его на первый пункт;
+    // пунктов нет совсем (финансы, список клавиш) — прокрутка.
+    if (focusableItems(root).length > 0) ensureFocus(root);
+    else scrollPane([...root.querySelectorAll('[data-pane]')].find((el) => el.getClientRects().length > 0), nav.y);
     return;
   }
-  if (nav.y !== 0) moveFocus(root, nav.y);
-  else if (nav.x !== 0 && !adjust(focused, nav.x)) moveFocus(root, nav.x);
+  if (nav.y !== 0) moveFocus(root, focused, { x: 0, y: nav.y });
+  else if (nav.x !== 0 && !adjust(focused, nav.x)) moveFocus(root, focused, { x: nav.x, y: 0 });
   if (select) {
     // Кнопка и галочка нажимаются; выпадающий список открывается; у полей значение меняется влево / вправо.
     if (focused.tagName === 'BUTTON' || focused.type === 'checkbox') focused.click();

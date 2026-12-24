@@ -1,14 +1,13 @@
-// Экран настроек (docs/10; этап 12а). Открывается из меню паузы и полностью его заменяет;
+// Экран настроек (docs/10; этап 12а). Открываются из меню паузы и полностью его заменяют;
 // Esc / X / кнопка «назад» геймпада — возврат к паузе (docs/09 §7).
 //
 // Разделы (решения пользователя 2026-12-07, S12а):
-//   Графика — качество (пресет: Низкие / Средние / Высокие / Своя), ограничение FPS, тени, декор,
-//             визуальные эффекты, показ FPS, тряска экрана, вспышки; сброс графики (этап 15в).
-//             Дальность отображения не делается (решение пользователя 2026-12-08).
-//   Звук    — музыка / эффекты / интерфейс: громкость и выключатель. Музыка — lofi (audio/lofi-music.js);
-//             эффекты и интерфейс — audio/sound-effects.js (этап 15а).
-//   Управление — просмотр клавиатуры (раскладка фиксирована), переназначение геймпада,
-//             «Настроить расположение» сенсорных кнопок.
+//   Графика    — качество (пресет: Низкие / Средние / Высокие / Своя), тени, декор, снег и дождь; ограничение FPS
+//                и счётчик; вспышки; сброс графики (этап 15в). «Тряска экрана» не показывается: её в игре нет.
+//   Звук       — музыка / эффекты / интерфейс: громкость и выключатель (audio/).
+//   Клавиатура — просмотр (раскладка фиксирована, docs/10 §7); Геймпад — назначение кнопок;
+//   Касание    — «Настроить расположение» кнопок, только на сенсорном экране.
+// Открывается и из главного меню (show с onBack): расстановки кнопок там нет — нужен магазин под ними.
 // Изменения применяются и сохраняются сразу (onChange).
 
 import { FPS_LIMITS } from '../core/config.js';
@@ -16,40 +15,74 @@ import { FLASH_MODES, GAMEPAD_ACTIONS, SOUND_CHANNELS, DEFAULT_GAMEPAD_BINDINGS,
 import { GRAPHICS_PRESETS, PRESET_TEXT, applyPreset, matchPreset } from '../settings/graphics-presets.js';
 import { MENU_BUTTONS, padButtonName } from '../input/gamepad.js';
 import { escapeHtml as escape } from './html.js';
-import { ensureFocus } from './menu-navigation.js';
+import { icon } from './icons.js';
+import { button, message, render, section } from './kit.js';
+import { closeMenuPicker, ensureFocus, handleMenuInput } from './menu-navigation.js';
+import { navIds, nextId, windowHead, windowNav } from './window.js';
 
-const TABS = [
-  ['graphics', 'Графика'],
-  ['sound', 'Звук'],
-  ['controls', 'Управление'],
-];
+/** Разделы; «Касание» — только на сенсорном экране в магазине. */
+function groups(touch) {
+  return [
+    { title: 'Игра', items: [['graphics', 'Графика', 'screen'], ['sound', 'Звук', 'sound']] },
+    { title: 'Управление', items: [['keyboard', 'Клавиатура', 'keyboard'], ['gamepad', 'Геймпад', 'gamepad'], ...(touch ? [['touch', 'Касание', 'hand']] : [])] },
+  ];
+}
 
 const FPS_TEXT = (limit) => (limit === null ? 'Без ограничения' : String(limit));
 const FLASH_TEXT = { normal: 'Обычно', reduced: 'Уменьшить', off: 'Выкл' };
-const SOUND_TEXT = { music: 'Музыка', sfx: 'Эффекты', ui: 'Интерфейс' };
+const SOUND_TEXT = {
+  music: ['Музыка', 'music', 'Играет в магазине'],
+  sfx: ['Звуки магазина', 'cart', 'Касса, товары, тревога'],
+  ui: ['Звуки меню', 'chat', 'Кнопки, уведомления, чат'],
+};
 const ACTION_TEXT = {
-  interact: 'Взаимодействие',
+  interact: 'Взять, поставить',
   drop: 'Бросить',
   take: 'Забрать с полки',
-  undo: 'Отменить (строительство)',
-  redo: 'Повторить (строительство)',
+  undo: 'Отменить',
+  redo: 'Повторить',
   pause: 'Пауза',
 };
+/** Действия геймпада по назначению. */
+const PAD_SECTIONS = [
+  ['В магазине', 'shelf', ['interact', 'drop', 'take', 'pause']],
+  ['Строительство', 'hammer', ['undo', 'redo']],
+];
 
 /** Клавиатура фиксирована (docs/10 §7): только просмотр. */
-const KEYBOARD_ROWS = [
-  ['Движение', 'W A S D / Ц Ф Ы В / стрелки'],
-  ['Взаимодействие', 'E'],
-  ['Бросить предмет', 'Q'],
-  ['Забрать с полки', 'R (удерживать)'],
-  ['Переключить цель', 'колесо мыши'],
-  ['Отменить / повторить', 'Z / X (строительство)'],
-  ['Чат', 'Enter (в комнате)'],
-  ['Быстрые фразы', '1–5 (в комнате)'],
-  ['Пауза', 'Esc'],
+const KEYBOARD_SECTIONS = [
+  ['В магазине', 'shelf', [
+    ['Ходить', 'W A S D или стрелки'],
+    ['Взять, поставить', 'E'],
+    ['Бросить', 'Q'],
+    ['Забрать с полки', 'держать R'],
+    ['Выбрать другой предмет', 'колесо мыши'],
+  ]],
+  ['Меню', 'screen', [
+    ['Выбрать пункт', 'стрелки'],
+    ['Нажать', 'E'],
+    ['Соседний раздел', 'Z и X'],
+    ['Назад, пауза', 'Esc'],
+  ]],
+  ['Строительство', 'hammer', [
+    ['Отменить', 'Z'],
+    ['Повторить', 'X'],
+  ]],
+  ['В комнате', 'people', [
+    ['Чат', 'Enter'],
+    ['Быстрые фразы', '1–5'],
+  ]],
 ];
 
 const onOff = (value) => (value ? 'Вкл' : 'Выкл');
+
+/** Кнопки на экране: спрайт (main.css, .touch-pic) и что он делает. */
+const TOUCH_LIST = [
+  ['interact', 'Взять, поставить'],
+  ['take', 'Забрать с полки'],
+  ['drop', 'Бросить'],
+  ['next', 'Выбрать другой предмет'],
+];
 
 export class SettingsScreen {
   /**
@@ -82,7 +115,13 @@ export class SettingsScreen {
     root.addEventListener('menu-cycle', (event) => this.#cycle(event.target.closest('[data-key]')?.dataset.key, event.detail));
   }
 
-  show() {
+  get visible() {
+    return !this.root.hidden;
+  }
+
+  /** @param {{ onBack?: () => void }} [options]  onBack — открыты не из паузы: куда вернуться */
+  show({ onBack = null } = {}) {
+    this.leave = onBack;
     this.tab = 'graphics';
     this.capturing = null;
     this.confirmReset = false;
@@ -109,14 +148,39 @@ export class SettingsScreen {
       this.render('reset');
       return;
     }
-    this.onBack();
+    if (this.leave) {
+      this.hide();
+      this.leave();
+    } else {
+      this.onBack();
+    }
   }
 
-  /** Соседняя вкладка по кругу (LB / RB, L1 / R1); фокус — на первый пункт вкладки. */
+  /** Ввод на шаг симуляции; padPresses — новые кнопки геймпада, tab — соседний раздел. */
+  handleInput({ nav, select, back, tab, padPresses }) {
+    // Ожидание кнопки геймпада: любая новая кнопка назначается, остальной ввод геймпада не действует.
+    if (this.capturing) {
+      if (!padPresses.some((index) => this.padPressed(index)) && back) this.back();
+      return;
+    }
+    // Открытый выпадающий список закрывается первым.
+    if (back && closeMenuPicker()) return;
+    if (back) this.back();
+    else if (tab !== 0) this.switchTab(tab);
+    else handleMenuInput(this.root, { nav, select });
+  }
+
+  get #groups() {
+    return groups(this.isTouch() && !this.leave);
+  }
+
+  /** Соседний раздел по кругу (LB / RB, L1 / R1); фокус — на первый пункт. */
   switchTab(dir) {
-    const ids = TABS.map(([id]) => id);
-    const next = ids[(((ids.indexOf(this.tab) + dir) % ids.length) + ids.length) % ids.length];
-    this.tab = next;
+    this.#openTab(nextId(navIds(this.#groups), this.tab, dir));
+  }
+
+  #openTab(id) {
+    this.tab = id;
     this.capturing = null;
     this.confirmReset = false;
     this.message = '';
@@ -145,17 +209,16 @@ export class SettingsScreen {
   }
 
   #onClick(event) {
+    const tab = event.target.closest('[data-tab]');
+    if (tab) {
+      this.#openTab(tab.dataset.tab);
+      return;
+    }
     const el = event.target.closest('[data-key]');
     if (!el || !this.root.contains(el)) return;
     const key = el.dataset.key;
     const [kind, name] = key.split(':');
-    if (kind === 'tab') {
-      this.tab = name;
-      this.capturing = null;
-      this.confirmReset = false;
-      this.message = '';
-      this.render();
-    } else if (kind === 'close') {
+    if (kind === 'close') {
       this.back();
     } else if (kind === 'toggle' || kind === 'cycle') {
       this.#cycle(key, 1);
@@ -219,18 +282,21 @@ export class SettingsScreen {
 
   /** Перерисовывает экран и возвращает фокус на пункт с ключом focusKey. */
   render(focusKey = null) {
-    const tabs = TABS.map(([id, text]) => `<button type="button" class="settings-tab${id === this.tab ? ' active' : ''}" data-key="tab:${id}" aria-selected="${id === this.tab}">${text}</button>`).join('');
-    const body = { graphics: () => this.#graphicsHtml(), sound: () => this.#soundHtml(), controls: () => this.#controlsHtml() }[this.tab]();
-    const message = this.message ? `<p class="settings-message" role="status">${escape(this.message)}</p>` : '';
-    this.root.innerHTML = `
-      <div class="menu-panel settings-panel">
-        <div class="settings-header">
-          <span class="menu-title">Настройки</span>
-          <div class="settings-tabs" role="tablist" data-nav-skip>${tabs}</div>
-          <button type="button" class="menu-close" data-key="close" aria-label="Назад" data-nav-skip>X</button>
+    const body = {
+      graphics: () => this.#graphicsHtml(),
+      sound: () => this.#soundHtml(),
+      keyboard: () => this.#keyboardHtml(),
+      gamepad: () => this.#gamepadHtml(),
+      touch: () => this.#touchHtml(),
+    }[this.tab]();
+    render(this.root, `
+      <div class="win floating">
+        ${windowHead('Настройки', 'gear')}
+        <div class="win-main">
+          ${windowNav(this.#groups, this.tab)}
+          <div class="win-body"><div class="ui-stack" data-pane="${this.tab}">${message(this.message, true)}${body}</div></div>
         </div>
-        <div class="settings-body">${body}${message}</div>
-      </div>`;
+      </div>`);
     const target = focusKey && this.root.querySelector(`[data-key="${focusKey}"]`);
     if (target && !target.disabled) target.focus();
     else ensureFocus(this.root);
@@ -241,60 +307,67 @@ export class SettingsScreen {
     // Предупреждение при настройке, которая может снизить производительность (docs/10 §12): не блокирует.
     const heavy = g.fpsLimit === null || g.fpsLimit === 120;
     const reset = this.confirmReset
-      ? `<div class="settings-row"><span>Сбросить графику?</span><span class="settings-buttons"><button type="button" data-key="reset-yes">Да</button><button type="button" data-key="reset-no">Нет</button></span></div>`
-      : `<button type="button" class="settings-wide" data-key="reset">Сбросить графику</button>`;
+      ? `<div class="ui-actions"><span class="warn">Вернуть графику как было?</span>${button('Нет', { key: 'reset-no' })}${button('Вернуть', { key: 'reset-yes' }, { kind: 'danger' })}</div>`
+      : button('Сбросить графику', { key: 'reset' }, { iconName: 'refresh' });
     return `
-      ${this.#optionRow('cycle:preset', 'Качество', PRESET_TEXT[matchPreset(g)])}
-      ${this.#optionRow('cycle:fps', 'Ограничение FPS', FPS_TEXT(g.fpsLimit))}
-      ${heavy ? '<p class="settings-warning">Может снизить производительность</p>' : ''}
-      ${this.#optionRow('toggle:shadows', 'Тени', onOff(g.shadows))}
-      ${this.#optionRow('toggle:decor', 'Декор', onOff(g.decor))}
-      ${this.#optionRow('toggle:effects', 'Визуальные эффекты', onOff(g.effects))}
-      ${this.#optionRow('toggle:showFps', 'Показывать FPS', onOff(g.showFps))}
-      ${this.#optionRow('toggle:screenShake', 'Тряска экрана', onOff(g.screenShake))}
-      ${this.#optionRow('cycle:flashes', 'Вспышки и мигание', FLASH_TEXT[g.flashes])}
-      ${reset}
-      <p class="settings-note">Качество меняет тени, декор, визуальные эффекты и ограничение FPS. Тряски и визуальных эффектов в игре пока нет.</p>`;
+      ${section('Картинка', 'screen', `
+        ${this.#optionRow('cycle:preset', 'Качество', PRESET_TEXT[matchPreset(g)])}
+        ${this.#optionRow('toggle:shadows', 'Тени', onOff(g.shadows))}
+        ${this.#optionRow('toggle:decor', 'Украшения', onOff(g.decor))}
+        ${this.#optionRow('toggle:effects', 'Снег и дождь', onOff(g.effects))}`)}
+      ${section('Плавность', 'play', `
+        ${this.#optionRow('cycle:fps', 'Кадров в секунду', FPS_TEXT(g.fpsLimit))}
+        ${heavy ? '<p class="warn">На слабом устройстве может тормозить</p>' : ''}
+        ${this.#optionRow('toggle:showFps', 'Показывать счётчик', onOff(g.showFps))}`)}
+      ${section('Удобство', 'heart', this.#optionRow('cycle:flashes', 'Вспышки и мигание', FLASH_TEXT[g.flashes]))}
+      ${reset}`;
   }
 
   #optionRow(key, label, value) {
-    return `<button type="button" class="settings-option" data-key="${key}" data-cycle><span>${label}</span><span class="settings-value">&lt; ${escape(value)} &gt;</span></button>`;
+    return `<button type="button" class="ui-option" data-key="${key}" data-cycle><span>${label}</span><span class="ui-choice"><i>&lt;</i><b>${escape(value)}</b><i>&gt;</i></span></button>`;
   }
 
   #soundHtml() {
-    const rows = SOUND_CHANNELS.map((channel) => {
+    return SOUND_CHANNELS.map((channel) => {
       const item = this.settings.sound[channel];
-      return `
-        <div class="settings-row">
-          <button type="button" class="settings-option settings-mute" data-key="mute:${channel}"><span>${SOUND_TEXT[channel]}</span><span class="settings-value">${onOff(item.on)}</span></button>
-          <input type="range" min="0" max="100" step="1" value="${item.volume}" data-key="volume:${channel}" aria-label="${SOUND_TEXT[channel]}: громкость"${item.on ? '' : ' class="muted"'}>
-          <span class="settings-volume" data-volume-label="${channel}">${item.volume}%</span>
-        </div>`;
+      const [name, iconName, note] = SOUND_TEXT[channel];
+      return section(name, iconName, `
+        <button type="button" class="ui-option" data-key="mute:${channel}"><span class="ui-dim">${note}</span><span class="ui-choice ${item.on ? 'good' : ''}"><b>${onOff(item.on)}</b></span></button>
+        <label class="ui-range">${icon('sound')}
+          <input type="range" min="0" max="100" step="1" value="${item.volume}" data-key="volume:${channel}" aria-label="${name}: громкость"${item.on ? '' : ' class="muted"'}>
+          <b data-volume-label="${channel}">${item.volume}%</b>
+        </label>`);
     }).join('');
-    return `${rows}<p class="settings-note">Музыка — фоновая lofi. Эффекты — касса, товары, доставка, тревога, конец дня. Интерфейс — меню, уведомления, чат.</p>`;
   }
 
-  #controlsHtml() {
-    const keyboard = KEYBOARD_ROWS.map(([action, keys]) => `<tr><td>${action}</td><td>${keys}</td></tr>`).join('');
+  #keyboardHtml() {
+    return `<div class="ui-masonry">${KEYBOARD_SECTIONS.map(([title, iconName, rows]) => section(title, iconName,
+      `<ul class="ui-lines">${rows.map(([action, keys]) => `<li><span>${action}</span><kbd>${keys}</kbd></li>`).join('')}</ul>`)).join('')}</div>`;
+  }
+
+  #gamepadHtml() {
     const kind = this.padKind();
-    const bindings = this.settings.gamepad.bindings;
-    const pad = GAMEPAD_ACTIONS.map((action) => {
+    const { bindings } = this.settings.gamepad;
+    const name = (index) => escape(padButtonName(kind, index));
+    const sections = PAD_SECTIONS.map(([title, iconName, actions]) => section(title, iconName, actions.map((action) => {
       const waiting = this.capturing === action;
-      const value = waiting ? 'Нажмите кнопку…' : padButtonName(kind, bindings[action]);
-      return `<button type="button" class="settings-option${waiting ? ' waiting' : ''}" data-key="pad:${action}"><span>${ACTION_TEXT[action]}</span><span class="settings-value">${escape(value)}</span></button>`;
-    }).join('');
-    const waitingNote = this.capturing ? '<p class="settings-note">Нажмите кнопку на геймпаде. Esc — отмена.</p>' : '';
-    const touch = this.isTouch()
-      ? `<h3>Сенсорное управление</h3><button type="button" class="settings-wide" data-key="touch-edit">Настроить расположение</button>`
-      : '';
+      return `<button type="button" class="ui-option${waiting ? ' waiting' : ''}" data-key="pad:${action}"><span>${ACTION_TEXT[action]}</span><kbd>${waiting ? 'Нажмите кнопку…' : name(bindings[action])}</kbd></button>`;
+    }).join(''))).join('');
     return `
-      <h3>Клавиатура</h3>
-      <table class="settings-keys">${keyboard}</table>
-      <h3>Геймпад</h3>
-      ${pad}
-      ${waitingNote}
-      <button type="button" class="settings-wide" data-key="pad-default">По умолчанию</button>
-      <p class="settings-note">Не переназначаются: стик, крестовина и кнопки меню — ${escape(padButtonName(kind, MENU_BUTTONS.CONFIRM))} выбрать, ${escape(padButtonName(kind, MENU_BUTTONS.BACK))} назад, ${escape(padButtonName(kind, MENU_BUTTONS.PREV_TAB))} / ${escape(padButtonName(kind, MENU_BUTTONS.NEXT_TAB))} вкладки.</p>
-      ${touch}`;
+      ${this.capturing ? '<p class="ui-note">Нажмите кнопку на геймпаде. Esc — отмена</p>' : ''}
+      ${sections}
+      ${section('Меню', 'screen', `<ul class="ui-lines">
+        <li><span>Нажать</span><kbd>${name(MENU_BUTTONS.CONFIRM)}</kbd></li>
+        <li><span>Назад</span><kbd>${name(MENU_BUTTONS.BACK)}</kbd></li>
+        <li><span>Соседний раздел</span><kbd>${name(MENU_BUTTONS.PREV_TAB)} и ${name(MENU_BUTTONS.NEXT_TAB)}</kbd></li>
+      </ul>`)}
+      ${button('Вернуть обычные кнопки', { key: 'pad-default' }, { iconName: 'refresh' })}`;
+  }
+
+  #touchHtml() {
+    const line = ([kind, name]) => `<li><span class="touch-pic ${kind}"></span><span>${name}</span></li>`;
+    return section('Кнопки на экране', 'hand', `<ul class="ui-lines touch-list">${TOUCH_LIST.map(line).join('')}</ul>`)
+      + section('Расположение', 'move', `<p>Поставьте джойстик и кнопки так, как удобно вашим рукам</p>
+      ${button('Настроить расположение', { key: 'touch-edit' }, { kind: 'primary' })}`);
   }
 }

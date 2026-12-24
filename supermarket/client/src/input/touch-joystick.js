@@ -38,6 +38,8 @@ export class TouchJoystick {
     base.addEventListener('pointermove', (e) => this.#move(e));
     base.addEventListener('pointerup', (e) => this.#end(e));
     base.addEventListener('pointercancel', (e) => this.#end(e));
+    // Джойстик спрятали под пальцем (открылось меню): pointerup до него не дойдёт.
+    base.addEventListener('lostpointercapture', (e) => this.#end(e));
     base.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
@@ -49,6 +51,7 @@ export class TouchJoystick {
     if (this.pointerId !== null) return; // только один палец управляет джойстиком
     this.pointerId = e.pointerId;
     this.base.setPointerCapture(e.pointerId);
+    this.base.classList.add('pressed');
     this.onActivity?.();
     this.#update(e);
     e.preventDefault();
@@ -61,6 +64,7 @@ export class TouchJoystick {
   #end(e) {
     if (e.pointerId !== this.pointerId) return;
     this.pointerId = null;
+    this.base.classList.remove('pressed');
     this.vector = { x: 0, y: 0 };
     this.knob.style.transform = 'translate(-50%, -50%)';
   }
@@ -103,6 +107,7 @@ export class TouchInteractButton {
     };
     element.addEventListener('pointerup', release);
     element.addEventListener('pointercancel', release);
+    element.addEventListener('lostpointercapture', release);
     element.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
@@ -122,9 +127,12 @@ export class TouchSwitchButtons {
     for (const [element, dir] of [[prev, -1], [next, 1]]) {
       element.addEventListener('pointerdown', (e) => {
         this.latched = dir;
+        element.setPointerCapture?.(e.pointerId);
+        element.classList.add('pressed');
         this.onActivity?.();
         e.preventDefault();
       });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(type, () => element.classList.remove('pressed'));
       element.addEventListener('contextmenu', (e) => e.preventDefault());
     }
   }

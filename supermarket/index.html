@@ -11,6 +11,7 @@
   <script src="../splash/splash.js" data-auto></script>
   <link rel="stylesheet" href="../card/card.css">
   <link rel="stylesheet" href="client/styles/main.css">
+  <link rel="stylesheet" href="client/styles/menus.css">
 </head>
 <body>
   <!-- Экран загрузки (этап 17б): виден сразу, до загрузки кода; прогресс ведёт loading-screen.js,
@@ -38,98 +39,35 @@
   <div id="touch-controls">
     <div id="joystick-base"><div id="joystick-knob"></div></div>
     <div id="switch-buttons" hidden>
-      <button id="switch-prev" type="button" aria-label="Предыдущая цель">&lt;</button>
-      <button id="switch-next" type="button" aria-label="Следующая цель">&gt;</button>
+      <button id="switch-prev" type="button" aria-label="Предыдущая цель"></button>
+      <button id="switch-next" type="button" aria-label="Следующая цель"></button>
     </div>
-    <button id="take-button" type="button" aria-label="Забрать товар с полки" hidden>R</button>
-    <button id="drop-button" type="button" aria-label="Бросить" hidden>Q</button>
-    <button id="interact-button" type="button" aria-label="Взаимодействие">E</button>
+    <button id="take-button" type="button" aria-label="Забрать товар с полки" hidden></button>
+    <button id="drop-button" type="button" aria-label="Бросить" hidden></button>
+    <button id="interact-button" type="button" aria-label="Взять, поставить"></button>
   </div>
 
-  <!-- Компьютер в кабинете (docs/09 §8): полноэкранный, закрывается только кнопкой X. -->
-  <div id="computer-screen" hidden>
-    <div class="computer-header">
-      <!-- Вкладки и X не входят в выбор геймпадом: вкладки — LB / RB, закрыть — B / Esc (пользователь 2026-12-07). -->
-      <div class="computer-tabs" role="tablist" data-nav-skip>
-        <button type="button" class="computer-tab active" role="tab" aria-selected="true" data-tab="day">Рабочий день</button>
-        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="staff">Персонал</button>
-        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="order">Заказ</button>
-        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="prices">Цены</button>
-        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="discounts">Скидки</button>
-        <span class="computer-tab-break" aria-hidden="true"></span>
-        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="build">Строительство</button>
-        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="warehouse">Склад</button>
-        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="finance">Финансы и статистика</button>
-        <button type="button" class="computer-tab" role="tab" aria-selected="false" data-tab="development">Развитие</button>
-      </div>
-      <button id="computer-close" type="button" aria-label="Закрыть компьютер" data-nav-skip>X</button>
-    </div>
-    <div class="computer-body" data-panel="day">
-      <p id="computer-day"></p>
-      <p id="computer-time"></p>
-      <p id="computer-status"></p>
-      <p id="computer-rent"></p>
-      <p id="computer-customers"></p>
-      <p id="computer-goal"></p>
-      <p id="computer-event" hidden></p>
-      <button id="deliver-button" type="button" hidden></button>
-      <button id="workday-button" type="button"></button>
-      <p id="workday-reason" role="status"></p>
-    </div>
-    <div class="computer-body" data-panel="staff" hidden></div>
-    <div class="computer-body" data-panel="order" hidden></div>
-    <div class="computer-body" data-panel="prices" hidden></div>
-    <div class="computer-body" data-panel="discounts" hidden></div>
-    <div class="computer-body" data-panel="build" hidden></div>
-    <div class="computer-body" data-panel="warehouse" hidden></div>
-    <div class="computer-body" data-panel="finance" hidden></div>
-    <div class="computer-body" data-panel="development" hidden></div>
-  </div>
+  <!-- Меню строят модули client/src/ui: здесь только их места. Вид — client/styles/menus.css. -->
+  <!-- Компьютер в кабинете (docs/09 §8): computer-screen.js. -->
+  <div id="computer-screen" class="win" hidden></div>
+  <!-- Режим строительства (этап 11а): что выбрано, причина отказа, кнопки для мыши и касания — build-bar.js. -->
+  <div id="build-bar" hidden></div>
 
-  <!-- Режим строительства (этап 11а): что выбрано, причина отказа, кнопки для мыши и касания. -->
-  <div id="build-bar" hidden>
-    <div class="build-info"><span id="build-text"></span> <span id="build-reason" role="status"></span></div>
-    <div class="build-buttons">
-      <button type="button" data-build="undo">Отменить</button>
-      <button type="button" data-build="redo">Повторить</button>
-      <button type="button" data-build="sell">Продать</button>
-      <button type="button" data-build="done">Готово</button>
-    </div>
-  </div>
-
-  <!-- Меню паузы (docs/09 §7, этап 12а): мир не останавливается. Esc / Menu (Options) / кнопка «||». -->
+  <!-- Меню паузы (docs/09 §7, этап 12а; pause-menu.js): мир не останавливается. Esc / Menu (Options) / кнопка «||». -->
   <button id="pause-button" type="button" aria-label="Пауза" title="Пауза" hidden></button>
   <!-- Индикатор соединения (этап 14б): рисуется на верхнем холсте, кнопка над ним — подробности. -->
   <button id="ping-button" type="button" aria-label="Соединение с сервером" hidden></button>
-  <div id="pause-menu" hidden>
-    <div class="menu-panel pause-panel">
-      <div class="pause-main">
-        <p class="menu-title">Пауза</p>
-        <button type="button" data-menu="continue">Продолжить</button>
-        <button type="button" data-menu="settings">Настройки</button>
-        <button type="button" data-menu="achievements">Достижения</button>
-        <button type="button" data-menu="room">Мультиплеер</button>
-        <button type="button" data-menu="exit">Выйти из супермаркета</button>
-      </div>
-      <!-- Подтверждение выхода (docs/09 «Выход», S17г-5а). -->
-      <div class="pause-confirm" hidden>
-        <p class="menu-title">Выйти в главное меню?</p>
-        <p class="menu-note" data-exit-note></p>
-        <button type="button" data-menu="exit-yes">Да</button>
-        <button type="button" data-menu="exit-no">Нет</button>
-      </div>
-    </div>
-  </div>
+  <div id="pause-menu" class="menu-layer" hidden></div>
   <!-- Настройки (docs/10): полностью заменяют меню паузы; содержимое строит settings-screen.js. -->
-  <div id="settings-screen" hidden></div>
+  <div id="settings-screen" class="menu-layer" hidden></div>
   <!-- Главное меню (этап 13): при запуске и после «Выйти из супермаркета»; содержимое строит main-menu.js. -->
-  <div id="main-menu" hidden></div>
+  <div id="main-menu" class="menu-layer" hidden></div>
   <!-- Достижения (docs/12): заменяют меню паузы; содержимое строит achievements-screen.js. -->
-  <div id="achievements-screen" hidden></div>
+  <div id="achievements-screen" class="menu-layer" hidden></div>
   <!-- Мультиплеер (этап 14а): заменяет меню паузы; содержимое строит room-screen.js. -->
-  <div id="room-screen" hidden></div>
+  <div id="room-screen" class="menu-layer" hidden></div>
   <!-- Найти комнату (этап 14в): поверх главного меню; содержимое строит room-browser.js. -->
-  <div id="room-browser" hidden></div>
+  <div id="room-browser" class="menu-layer" hidden></div>
   <!-- Чат комнаты (этап 14в, docs/09 §12): левый нижний угол, поверх компьютера; строит chat.js. -->
   <div id="chat" hidden></div>
   <button id="chat-button" type="button" aria-label="Открыть чат (Enter)" hidden>Чат</button>
@@ -141,7 +79,7 @@
   <canvas id="overlay-canvas"></canvas>
 
   <!-- Поражение: новая игра (загрузка сохранений — этап 13). -->
-  <button id="new-game-button" type="button" hidden>Новая игра</button>
+  <button id="new-game-button" class="ui-btn primary big" type="button" hidden>Новая игра</button>
 
   <!-- Просьба повернуть устройство: показывается на телефонах/планшетах в вертикальной ориентации. -->
   <div id="rotate-overlay" role="alert">

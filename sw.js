@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v34';
+const VERSION = 'minoyo-v35';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -151,6 +151,7 @@ const PRECACHE = [
   '/supermarket/',
   '/supermarket/index.html',
   '/supermarket/client/styles/main.css',
+  '/supermarket/client/styles/menus.css',
   '/supermarket/client/assets/fonts/PressStart2P-Regular.ttf',
   '/supermarket/client/assets/icons/icon-192.png',
   '/supermarket/client/assets/icons/icon-512.png',
@@ -161,6 +162,7 @@ const PRECACHE = [
   '/supermarket/client/assets/sprites/ui-box.png',
   '/supermarket/client/assets/sprites/extra.png',
   '/supermarket/client/assets/sprites/goods.png',
+  '/supermarket/client/assets/sprites/touch.png',
   '/supermarket/client/src/main.js',
   '/supermarket/client/src/core/build-info.js',
   '/supermarket/client/src/core/loading-boot.js',
@@ -215,6 +217,12 @@ const PRECACHE = [
   '/supermarket/client/src/ui/room-screen.js',
   '/supermarket/client/src/ui/room-browser.js',
   '/supermarket/client/src/ui/chat.js',
+  '/supermarket/client/src/ui/kit.js',
+  '/supermarket/client/src/ui/window.js',
+  '/supermarket/client/src/ui/icons.js',
+  '/supermarket/client/src/ui/attention.js',
+  '/supermarket/client/src/ui/day-panel.js',
+  '/supermarket/client/src/rendering/touch-icons.js',
   '/supermarket/client/src/game/player/walk-animation.js',
   '/supermarket/client/src/game/world/camera.js',
   '/supermarket/client/src/game/world/collision.js',

@@ -3,7 +3,7 @@
 // управления показывали правильные кнопки (docs/01 §6).
 // Этап 12а: пауза (Esc / кнопка паузы геймпада), выбор пунктов меню, подписи по раскладке геймпада.
 
-import { padKeyLabel } from './gamepad.js';
+import { MENU_BUTTONS, padButtonName, padKeyLabel } from './gamepad.js';
 
 /** Клавиши выбора пунктов меню: стрелки и WASD / ЦФЫВ. */
 const MENU_NAV_KEYS = Object.freeze({
@@ -20,7 +20,7 @@ const MENU_NAV_KEYS = Object.freeze({
 /** Подписи кнопки взаимодействия по устройствам. Иконки рисуются в UI позже (этап 12). */
 export const INTERACT_LABELS = Object.freeze({
   keyboard: 'E',
-  touch: 'E',
+  touch: 'HAND', // знаки — rendering/touch-icons.js
   xbox: 'A', // решение пользователя 2026-12-07 (было Y)
   generic: 'A',
   playstation: 'CROSS', // ×
@@ -29,7 +29,7 @@ export const INTERACT_LABELS = Object.freeze({
 /** Подписи кнопки «забрать товар с полки» (решение пользователя 2026-12-07). */
 export const TAKE_LABELS = Object.freeze({
   keyboard: 'R',
-  touch: 'R',
+  touch: 'TAKE',
   xbox: 'X',
   generic: 'X',
   playstation: 'SQUARE', // □
@@ -38,7 +38,7 @@ export const TAKE_LABELS = Object.freeze({
 /** Подписи кнопки сброса (Q). */
 export const DROP_LABELS = Object.freeze({
   keyboard: 'Q',
-  touch: 'Q',
+  touch: 'DROP',
   xbox: 'B',
   generic: 'B',
   playstation: 'CIRCLE', // ○
@@ -172,8 +172,15 @@ export class InputManager {
     this.interactHeld = this.keyboard.pressed.has('KeyE') || padDown || Boolean(this.touch?.isInteractHeld());
 
     // Отменить / повторить в режиме строительства: Z / X, LB / RB (этап 11а).
-    if (this.keyboard.consumePress('KeyZ')) this.undoLatched = true;
-    if (this.keyboard.consumePress('KeyX')) this.redoLatched = true;
+    // В меню Z / X на клавиатуре — соседний раздел, как LB / RB.
+    if (this.keyboard.consumePress('KeyZ')) {
+      this.undoLatched = true;
+      this.menuTabLatched = -1;
+    }
+    if (this.keyboard.consumePress('KeyX')) {
+      this.redoLatched = true;
+      this.menuTabLatched = 1;
+    }
     const padUndo = Boolean(pad?.undo);
     const padRedo = Boolean(pad?.redo);
     if (padUndo && !this.padUndoWasDown) this.undoLatched = true;
@@ -346,6 +353,13 @@ export class InputManager {
     const button = this.gamepad?.bindings?.[action];
     if (PAD_KINDS.includes(device) && button !== undefined) return padKeyLabel(device, button);
     return table[device];
+  }
+
+  /** Чем листать разделы меню. */
+  getMenuTabLabel() {
+    const device = this.labelDevice();
+    if (PAD_KINDS.includes(device)) return `${padButtonName(device, MENU_BUTTONS.PREV_TAB)} / ${padButtonName(device, MENU_BUTTONS.NEXT_TAB)}`;
+    return 'Z / X';
   }
 
   getTakeLabel() {

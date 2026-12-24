@@ -148,6 +148,8 @@ const touchElements = {
 applyTouchLayout(settings.touch, touchElements, window);
 window.addEventListener('resize', () => applyTouchLayout(settings.touch, touchElements, window));
 const isTouchUi = () => window.matchMedia?.('(pointer: coarse)').matches || document.documentElement.classList.contains('force-touch');
+// Пока ничего не нажато, подсказки называют кнопки на экране, а не клавиши.
+if (isTouchUi()) input.lastDevice = 'touch';
 /** Игровой цикл: появляется в start(); нужен, чтобы применить ограничение FPS. */
 let loop = null;
 
@@ -253,6 +255,7 @@ if (debug.has('stock')) {
     });
   }
 }
+const touchControls = document.getElementById('touch-controls');
 const dropButton = document.getElementById('drop-button');
 const takeButton = document.getElementById('take-button');
 // ?debug=carry — в руках коробка хлеба (32 шт.), для проверки выкладки.
@@ -387,7 +390,7 @@ function leaveRestartWait() {
   net.leave();
   toSolo();
   pauseMenu.close();
-  mainMenu.show('Магазин сохранён');
+  mainMenu.show('Магазин сохранён', true);
 }
 
 /** Гость вышел или комната закрылась: у гостя ничего не сохраняется (пользователь 2026-12-08). */
@@ -406,7 +409,11 @@ if (debug.has('expose')) {
   // Проверка геймпада и подписей кнопок в Edge (этап 16в, tools/check/devices.mjs).
   window.input = input;
 }
-const computerScreen = new ComputerScreen(document.getElementById('computer-screen'), view.canvas);
+const computerScreen = new ComputerScreen(document.getElementById('computer-screen'), view.canvas, {
+  // На сенсорном экране разделы нажимают пальцем — подсказка не нужна.
+  tabHint: () => (isTouchUi() && input.lastDevice !== 'gamepad' ? '' : input.getMenuTabLabel()),
+  fps: () => (settings.graphics.showFps ? fpsMonitor.current : null),
+});
 const buildBar = new BuildBar(document.getElementById('build-bar'), view.canvas);
 // ---------- Меню паузы и настройки (docs/09 §7, docs/10; этап 12а) ----------
 const settingsScreen = new SettingsScreen(document.getElementById('settings-screen'), {
@@ -472,7 +479,7 @@ const pauseMenu = new PauseMenu({
     }
     saveNow();
     pauseMenu.close();
-    mainMenu.show('Магазин сохранён');
+    mainMenu.show('Магазин сохранён', true);
   },
 });
 
@@ -551,6 +558,7 @@ const mainMenu = new MainMenu(document.getElementById('main-menu'), {
   },
   // «Найти комнату» (этап 14в): экран списка поверх главного меню.
   onFind: () => roomBrowser.open(),
+  onSettings: () => settingsScreen.show({ onBack: () => mainMenu.render('settings') }),
   // Новая версия скачана (сборка, S17а-1а): «Обновить» включает её и перезагружает страницу.
   updateReady: () => updateReady,
   version: BUILD.version,
@@ -627,7 +635,6 @@ const fpsMonitor = new FpsMonitor();
 // можно включить на телефоне с настоящим магазином. window.perfProbe — для скриптов замера.
 const perfProbe = debug.has('perf') ? new PerfProbe() : null;
 if (perfProbe) window.perfProbe = perfProbe;
-const computerClose = document.getElementById('computer-close');
 
 // Индикатор соединения (этап 14б): слева от часов; нажатие — подробности (docs/03 §16).
 const pingButton = document.getElementById('ping-button');
@@ -670,6 +677,7 @@ function layoutOverlays() {
     backgroundPosition: `${-PAUSE_SPRITE[0] * k}px ${-PAUSE_SPRITE[1] * k}px`,
   });
   pauseButton.hidden = anyMenuOpen();
+  touchControls.hidden = !touchEditor.active && (mainMenu.isOpen || pauseMenu.isOpen || game.computerOpen);
   const box = indicatorBox();
   Object.assign(pingButton.style, {
     left: `${rect.left + box.x * k}px`,
@@ -703,7 +711,8 @@ function playSoundCues() {
 function drawOverlay(assets) {
   overlayCtx.clearRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
   drawNotifications(overlayCtx, assets, game.notifications, GAME_CONFIG.width, GAME_CONFIG.height);
-  if (settings.graphics.showFps) {
+  // Над компьютером счётчик не рисуется: он в шапке самого компьютера.
+  if (settings.graphics.showFps && !game.computerOpen) {
     // Слева от часов в верхней полосе HUD: не перекрывается меню и настройками.
     // Ширины панелей часов (5 знаков) и статуса (6 знаков) — как в hud.js.
     const text = `${fpsMonitor.current} FPS`;
@@ -711,16 +720,7 @@ function drawOverlay(assets) {
     if (net.active) right = indicatorBox().x - 4;
     // В панели UI-контейнера, цветом отладки (пользователь 2026-12-08); на одной линии с часами.
     const panel = uiPanelSize(text.length * 8);
-    let y = 6;
-    if (game.computerOpen) {
-      // Компьютер занимает весь холст: FPS — в его заголовке, вплотную слева от кнопки X.
-      const canvasRect = view.canvas.getBoundingClientRect();
-      const close = computerClose.getBoundingClientRect();
-      const k = canvasRect.width / GAME_CONFIG.width;
-      right = (close.left - canvasRect.left) / k - 4;
-      y = Math.round((close.top - canvasRect.top) / k + (close.height / k - panel.h) / 2);
-    }
-    drawUiPanel(overlayCtx, assets.atlas, text, Math.round(right - panel.w), y, { color: UI_DEBUG_COLOR });
+    drawUiPanel(overlayCtx, assets.atlas, text, Math.round(right - panel.w), 6, { color: UI_DEBUG_COLOR });
   }
   if (net.active) {
     // Соединение (этап 14б): затемнение при переподключении, надписи, ping у часов (поверх компьютера — нет:
@@ -733,7 +733,7 @@ function drawOverlay(assets) {
     }
   }
   if (debug.has('pad')) drawPadDebug(assets);
-  // Поверх компьютера не рисуется: закрывал бы вкладки (FPS остаётся в заголовке).
+  // Поверх компьютера не рисуется: закрывал бы разделы.
   if (perfProbe && !game.computerOpen) drawPerf(assets);
 }
 
@@ -828,13 +828,14 @@ async function start() {
       if (mainMenu.isOpen) {
         const keyNav = input.consumeMenuNav();
         const padNav = input.consumeNav();
-        (roomBrowser.isOpen ? roomBrowser : mainMenu).handleInput({
+        const screen = roomBrowser.isOpen ? roomBrowser : settingsScreen.visible ? settingsScreen : mainMenu;
+        screen.handleInput({
           nav: keyNav.x !== 0 || keyNav.y !== 0 ? keyNav : padNav,
           select: input.consumeMenuSelect(),
           back: input.consumePause() || input.consumeMenuBack(),
+          tab: input.consumeMenuTab(),
+          padPresses: input.consumePadPresses(),
         });
-        input.consumeMenuTab();
-        input.consumePadPresses();
         if (!mainMenu.isOpen) input.clearLatches();
         return;
       }
