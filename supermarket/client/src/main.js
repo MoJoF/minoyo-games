@@ -727,8 +727,8 @@ function playSoundCues() {
 function drawOverlay(assets) {
   overlayCtx.clearRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
   drawNotifications(overlayCtx, assets, game.notifications, GAME_CONFIG.width, GAME_CONFIG.height);
-  // Над компьютером счётчик не рисуется: он в шапке самого компьютера.
-  if (settings.graphics.showFps && !game.computerOpen) {
+  // В главном меню счётчика нет, над компьютером тоже: там он в шапке самого компьютера.
+  if (settings.graphics.showFps && !mainMenu.isOpen && !game.computerOpen) {
     // Слева от часов в верхней полосе HUD: не перекрывается меню и настройками.
     // Ширины панелей часов (5 знаков) и статуса (6 знаков) — как в hud.js.
     const text = `${fpsMonitor.current} FPS`;

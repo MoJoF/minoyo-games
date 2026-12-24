@@ -524,11 +524,12 @@ function drawCarriedIcon(ctx, assets, carried, centerX, bottomY, screenWidth, sh
 /** Масштаб текстуры товара на коробке (пользователь: «уменьшенная текстура товара»). */
 const BOX_PRODUCT_SCALE = 0.5;
 
-/** Уменьшенная текстура товара на коробке (если коробка не пуста). */
-function drawBoxProduct(ctx, assets, box, x, y, w, h) {
+/** Уменьшенная текстура товара на коробке (если коробка не пуста). maxHeight — товар не выше, px. */
+function drawBoxProduct(ctx, assets, box, x, y, w, h, maxHeight = Infinity) {
   if (!box?.productId || box.count === 0) return;
-  const size = goodsSpriteSize(box.productId, BOX_PRODUCT_SCALE);
-  drawGoodsSprite(ctx, assets, box.productId, x + Math.round((w - size.w) / 2), y + Math.round((h - size.h) / 2) + 2, BOX_PRODUCT_SCALE);
+  const scale = Math.min(BOX_PRODUCT_SCALE, maxHeight / goodsSpriteSize(box.productId).h);
+  const size = goodsSpriteSize(box.productId, scale);
+  drawGoodsSprite(ctx, assets, box.productId, x + Math.round((w - size.w) / 2), y + Math.round((h - size.h) / 2) + 2, scale);
 }
 
 /** Блок пола 32×32 исходника покрывает 2×2 тайла игры: берём нужную четверть. */
@@ -664,7 +665,16 @@ function cellScreenRect(object, index, cam, ts) {
   };
 }
 
-/** Коробки на складском стеллаже (текстура коробки ×1 с товаром). */
+/**
+ * Коробка на стеллаже ниже обычной: между полками 16 px, а в текстуре 22. Масштаб испортил бы пиксели, поэтому
+ * берём верх и низ текстуры без одинаковых строк посередине. [с какой строки, сколько строк].
+ */
+const RACK_BOX_PARTS = [[0, 6], [12, 10]];
+const RACK_BOX_HEIGHT = RACK_BOX_PARTS.reduce((sum, [, rows]) => sum + rows, 0);
+/** Товар на такой коробке не выше этого, px: рамка коробки остаётся видна. */
+const RACK_BOX_PRODUCT_HEIGHT = 10;
+
+/** Коробки на складском стеллаже: стоят на полке и не закрывают её края. */
 function drawRackBoxes(ctx, assets, object, dx, dy) {
   const rect = ATLAS_SPRITES['warehouse-box'];
   const third = ((RACK_LAYOUT.right - RACK_LAYOUT.left) * SPRITE_SCALE) / RACK_COLUMNS;
@@ -672,9 +682,14 @@ function drawRackBoxes(ctx, assets, object, dx, dy) {
     if (!box) return;
     const row = Math.floor(index / RACK_COLUMNS);
     const x = Math.round(dx + RACK_LAYOUT.left * SPRITE_SCALE + (index % RACK_COLUMNS) * third + (third - rect[2]) / 2);
-    const y = Math.round(dy + RACK_LAYOUT.bottoms[row] * SPRITE_SCALE - rect[3]);
-    drawSheetRect(ctx, assets.atlas, rect, x, y, false, 1);
-    drawBoxProduct(ctx, assets, box, x, y, rect[2], rect[3]);
+    // bottoms — нижний край самой доски, коробка стоит на её верхнем крае.
+    const y = Math.round(dy + (RACK_LAYOUT.bottoms[row] - 1) * SPRITE_SCALE - RACK_BOX_HEIGHT);
+    let partY = y;
+    for (const [from, rows] of RACK_BOX_PARTS) {
+      drawSheetRect(ctx, assets.atlas, [rect[0], rect[1] + from, rect[2], rows], x, partY, false, 1);
+      partY += rows;
+    }
+    drawBoxProduct(ctx, assets, box, x, y, rect[2], RACK_BOX_HEIGHT, RACK_BOX_PRODUCT_HEIGHT);
   });
 }
 
