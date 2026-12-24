@@ -83,7 +83,7 @@ void main() { float s = aAt.w * 6.283 + aC.z * 1.571, h = aC.y * aC.y; vec3 p = 
   float off = (1. - smoothstep(.15, 1., l)) * step(abs(uEye.y - p.y - 1.), 2.); w += e / l * off * .75; p.xz += vec2(cos(s), sin(s)) * aC.x * aK.y * .5 + w * h * aK.x; p.y += aC.y * aK.x * (1. - min(.75, dot(w, w) * .35 + off * .45)); vPos = p; vLeaf = vec3(aC.x * .5 + .5, 1. - aC.y, aK.z); vTall = aC.y; gl_Position = uVP * vec4(p, 1.); }`;
 const PLANT_FS = `${HEAD}
 in vec3 vPos, vLeaf; in float vTall; uniform sampler2DArray uLeaf; out vec4 o; ${LIGHT}
-void main() { vec4 t = texture(uLeaf, vLeaf, -.8); if (t.a < .3) discard; vec3 c = t.rgb * t.rgb * mix(.3, 1.1, vTall); float a = texture(uLight, vPos.xz / uSize).a; c *= uAmb + uLamp * lampAt(vPos.xz) + uSky * min(1., a * 2.) + uSun * max(0., a * 2. - 1.) * .55 + torches(vPos, vec3(0., 1., 0.), 1.); o = vec4(mist(c, vPos), smoothstep(.3, .62, t.a)); }`;
+void main() { vec4 t = texture(uLeaf, vLeaf, -.8); if (t.a < .3) discard; vec3 c = t.rgb * t.rgb * mix(.3, 1.1, vTall); float a = texture(uLight, vPos.xz / uSize).a; c *= uAmb + uLamp * lampAt(vPos.xz) * .75 + uSky * min(1., a * 2.) + uSun * max(0., a * 2. - 1.) * .4 + torches(vPos, vec3(0., 1., 0.), 1.); o = vec4(mist(c, vPos), smoothstep(.3, .62, t.a)); }`;
 /** Небо: дымка у земли, верх, облака, звёзды, солнце или луна. uLook: облачность, звёзды, размер светила, скорость облаков. */
 const SKY_FS = `${HEAD}
 in vec2 vQ; uniform vec3 uR, uU, uD, uLow, uTop, uCloud, uDisk, uDiskD; uniform vec4 uLook, uDream, uRidge; uniform vec3 uVeil, uBand; uniform float uClock; out vec4 o;
@@ -191,10 +191,14 @@ export function createRenderer(canvas) {
     let R = [ca, 0, sa], U = [-sa * sp, cp, ca * sp]; const D = [sa * cp, sp, -ca * cp]; [R, U] = [R.map((v, i) => v * cr + U[i] * sr), U.map((v, i) => v * cr - R[i] * sr)]; const dot = (v) => -(v[0] * c.x + v[1] * c.y + v[2] * c.z), A = f / aspect, z1 = (F + n) / (n - F), z2 = 2 * F * n / (n - F), d = dot(D);
     return new Float32Array([R[0] * A, U[0] * f, -D[0] * z1, D[0], R[1] * A, U[1] * f, -D[1] * z1, D[1], R[2] * A, U[2] * f, -D[2] * z1, D[2], dot(R) * A, dot(U) * f, -d * z1 + z2, d]);
   }
+  /** Веер обзора на полу: насколько можно отойти вбок на каждый метр вперёд, чтобы остаться на экране. Смотрим круто вниз или вверх — видно всё вокруг. */
+  let fan = 1e9; const spread = (c, fov, aspect) => { const t = Math.tan(fov / 2), low = Math.cos(c.pi) - t * Math.abs(Math.sin(c.pi)); return low > 0.12 ? (t * aspect) / low * 1.04 : 1e9; };
+  /** Лежит ли место целиком сбоку от экрана. x, z — от глаз, r — размах вокруг. */
+  const aside = (c, x, z, r) => { if (fan > 1e6) return false; const s = Math.sin(c.a), k = Math.cos(c.a); return Math.abs(x * k + z * s) - Math.max(0, x * s - z * k) * fan > r * Math.hypot(1, fan); };
   /** Квадраты уровня, которые могут быть видны: рядом и не за спиной; ближние — первыми, они закроют дальние. */
   function around(c, far, list = world.chunks) {
     const S = CHUNK * CELL, dx = Math.sin(c.a), dz = -Math.cos(c.a), all = Math.abs(c.pi) > 0.7, L = [];
-    for (const q of list) { const nx = Math.max(q.x0, Math.min(c.x, q.x0 + S)), nz = Math.max(q.z0, Math.min(c.z, q.z0 + S)), d = Math.hypot(nx - c.x, nz - c.z); if (d > far) continue; if (d > 3 && !all && Math.max(dx * (q.x0 - c.x), dx * (q.x0 + S - c.x)) + Math.max(dz * (q.z0 - c.z), dz * (q.z0 + S - c.z)) < 0) continue; L.push([d, q]); }
+    for (const q of list) { const nx = Math.max(q.x0, Math.min(c.x, q.x0 + S)), nz = Math.max(q.z0, Math.min(c.z, q.z0 + S)), d = Math.hypot(nx - c.x, nz - c.z); if (d > far) continue; if (d > 3 && !all && Math.max(dx * (q.x0 - c.x), dx * (q.x0 + S - c.x)) + Math.max(dz * (q.z0 - c.z), dz * (q.z0 + S - c.z)) < 0) continue; if (d > 3 && aside(c, q.x0 + S / 2 - c.x, q.z0 + S / 2 - c.z, S * 0.71 + 2)) continue; L.push([d, q]); }
     return L.sort((a, b) => a[0] - b[0]).map((q) => (list === world.chunks ? q[1] : [q[1], q[0]]));
   }
   /** Пучки травы: одна модель и список мест. */
@@ -203,7 +207,7 @@ export function createRenderer(canvas) {
     gl.bindBuffer(gl.ARRAY_BUFFER, crop.k); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); crop.chunks = chunks;
   }
   const api = {
-    gl, lost: false, ready: false, dressed: true, get full() { return left === 0; },
+    gl, lost: false, ready: false, dressed: true, get full() { return left === 0; }, get lush() { return !!crop; },
     setLevel(m, look, on = []) { level = { m, look, on: on.join() }; dressUp(look.kit || []); const M = buildMesh(m, slot); sow(m); world = mesh(M, world); world.chunks = M.chunks; gl.bindTexture(gl.TEXTURE_2D, light); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bake(m, on, look.sun)); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); },
     /** Сделали дело — зажглись лампы с его номером: пересчитываем свет. */
     relight(on) { if (!level || level.on === on.join()) return; level.on = on.join(); const { m, look } = level; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, light); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.w, m.h, gl.RGBA, gl.UNSIGNED_BYTE, bake(m, on, look.sun)); },
@@ -212,7 +216,7 @@ export function createRenderer(canvas) {
     /** v: cam, fov (по вертикали), lines — строк по короткой стороне, boxes, sprites, torches, flick, power, fade, fear, bright, t */
     draw(v) {
       if (api.lost || !level) return; const W = canvas.width, H = canvas.height; if (!api.ready || v.fade >= 1) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; } const k = Math.max(1, Math.min(W, H) / v.lines); size(Math.max(2, Math.round(W / k)), Math.max(2, Math.round(H / k)));
-      const { m } = level, look = v.mood ? { ...level.look, ...v.mood } : level.look, sky = look.sky, sun = look.sun ? [Math.sin(look.sun.a) * Math.cos(look.sun.up), Math.sin(look.sun.up), -Math.cos(look.sun.a) * Math.cos(look.sun.up)] : [0, 1, 0], vp = matrix(v.cam, v.fov, W / H); gl.bindFramebuffer(gl.FRAMEBUFFER, frame.main); gl.viewport(0, 0, cols, rows); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(...look.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const { m } = level, look = v.mood ? { ...level.look, ...v.mood } : level.look, sky = look.sky, sun = look.sun ? [Math.sin(look.sun.a) * Math.cos(look.sun.up), Math.sin(look.sun.up), -Math.cos(look.sun.a) * Math.cos(look.sun.up)] : [0, 1, 0], vp = matrix(v.cam, v.fov, W / H); fan = api.whole ? 1e9 : spread(v.cam, v.fov, W / H); gl.bindFramebuffer(gl.FRAMEBUFFER, frame.main); gl.viewport(0, 0, cols, rows); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(...look.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, light); gl.activeTexture(gl.TEXTURE0);
       let eye = vp, flip = 0; const mirror = !!look.mirror;   // flip — рисуем отражение: всё то же самое, но вниз головой
       const common = ({ p, u }) => {
@@ -221,10 +225,10 @@ export function createRenderer(canvas) {
       };
       const place = () => {
       common(P.world); const u = P.world.u; gl.uniform1f(u.uMirror, mirror ? (flip ? -1 : 1) : 0); if (mirror && !flip) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.uniform1i(u.uTex, 0); gl.uniform1i(u.uNote, 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, notes); gl.activeTexture(gl.TEXTURE0); const wet = look.water; gl.uniform4f(u.uWater, wet ? slot(wet.layer) : -9, wet ? slot(wet.bed) : 0, wet ? wet.deep : 0, wet ? wet.wave ?? 0.6 : 0); gl.uniform3fv(u.uTint, wet ? wet.tint : [0, 0, 0]); gl.uniform3f(u.uOff, 0, 0, 0); gl.uniform3f(u.uScale, 1, 1, 1); gl.uniform4f(u.uTurn, 0, 1, 0, 1); gl.uniform3f(u.uLayers, -1, -1, -1); gl.uniform1f(u.uSelf, 0); gl.bindVertexArray(world.vao); for (const c of around(v.cam, (v.far || look.far) * 1.45)) gl.drawElements(gl.TRIANGLES, c.n, gl.UNSIGNED_INT, c.from * 4); gl.disable(gl.BLEND);
-      gl.bindVertexArray(cube.vao); for (const b of v.boxes) { if (flip ? b.dry : b.under) continue; gl.uniform3f(u.uOff, b.x, b.y, b.z); gl.uniform2f(u.uBase, b.fl || 0, b.ce || m.H); gl.uniform3f(u.uScale, b.w, b.h, b.d); const t = b.tip || 0; gl.uniform4f(u.uTurn, Math.sin(b.a), Math.cos(b.a), Math.sin(t), Math.cos(t)); gl.uniform3f(u.uLayers, slot(b.layer), slot(b.edge ?? b.layer), slot(b.top ?? b.edge ?? b.layer)); gl.uniform1f(u.uSelf, b.self || 0); gl.drawElements(gl.TRIANGLES, cube.n, gl.UNSIGNED_INT, 0); }
+      gl.bindVertexArray(cube.vao); for (const b of v.boxes) { if ((flip ? b.dry : b.under) || aside(v.cam, b.x - v.cam.x, b.z - v.cam.z, (b.w + b.h + b.d) * 0.6)) continue; gl.uniform3f(u.uOff, b.x, b.y, b.z); gl.uniform2f(u.uBase, b.fl || 0, b.ce || m.H); gl.uniform3f(u.uScale, b.w, b.h, b.d); const t = b.tip || 0; gl.uniform4f(u.uTurn, Math.sin(b.a), Math.cos(b.a), Math.sin(t), Math.cos(t)); gl.uniform3f(u.uLayers, slot(b.layer), slot(b.edge ?? b.layer), slot(b.top ?? b.edge ?? b.layer)); gl.uniform1f(u.uSelf, b.self || 0); gl.drawElements(gl.TRIANGLES, cube.n, gl.UNSIGNED_INT, 0); }
       if (crop && !api.bald) {
         common(P.plant); const u = P.plant.u, far = (v.far || look.far) * 1.3; gl.uniform3f(u.uEye, v.cam.x, v.cam.y, v.cam.z); gl.uniform2fv(u.uWave, look.sway || [0, 0.08]); gl.uniform1f(u.uClock, v.t % 3600); gl.uniform1i(u.uLeaf, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, leafs); gl.bindVertexArray(crop.vao); gl.bindBuffer(gl.ARRAY_BUFFER, crop.k); if (frame.main !== frame.f[0]) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-        for (const [q, d] of around(v.cam, far, crop.chunks)) { const n = Math.ceil(q.n * Math.min(1, Math.max(0.14, 1.06 - 1.5 * d / far)) * (touch ? 0.6 : 1)); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, LEAF * 4, q.from * LEAF * 4); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, LEAF * 4, q.from * LEAF * 4 + 16); gl.drawElementsInstanced(gl.TRIANGLES, crop.n, gl.UNSIGNED_SHORT, 0, n); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        for (const [q, d] of around(v.cam, far, crop.chunks)) { const n = Math.ceil(q.n * Math.min(1, Math.max(0.14, 1.06 - 1.5 * d / far)) * (touch ? 0.6 : 1) * (v.thick ?? 1)); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, LEAF * 4, q.from * LEAF * 4); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, LEAF * 4, q.from * LEAF * 4 + 16); gl.drawElementsInstanced(gl.TRIANGLES, crop.n, gl.UNSIGNED_SHORT, 0, n); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       }
       // небо — после всего, что его закрывает: дорогой рисунок считается только там, где он виден
       if (sky) {
@@ -238,7 +242,7 @@ export function createRenderer(canvas) {
         gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform3f(u.uEye, v.cam.x, v.cam.y, v.cam.z); gl.uniform1f(u.uClock, v.t); gl.uniform1f(u.uPx, rows); gl.bindVertexArray(dots.vao); gl.drawArrays(gl.POINTS, 0, D.count);
       }
       // фигуры: сначала тени на полу, потом сами, от дальних к ближним — края у них полупрозрачные
-      const s = P.sprite.u, dx = Math.sin(v.cam.a), dz = -Math.cos(v.cam.a), ahead = (q) => (q.x - v.cam.x) * dx + (q.z - v.cam.z) * dz, seen = v.sprites.filter((q) => ahead(q) > -1.2).sort((a, b) => ahead(b) - ahead(a)), jobs = []; V.set([-0.5, -0.5, 0, 0, 1, 0.5, -0.5, 1, 0, 1, 0.5, 0.5, 1, 1, 1, -0.5, 0.5, 0, 1, 1]); I.set([0, 1, 2, 0, 2, 3]); let nv = 4 * POINT, ni = 6;
+      const s = P.sprite.u, dx = Math.sin(v.cam.a), dz = -Math.cos(v.cam.a), ahead = (q) => (q.x - v.cam.x) * dx + (q.z - v.cam.z) * dz, seen = v.sprites.filter((q) => ahead(q) > -1.2 && !aside(v.cam, q.x - v.cam.x, q.z - v.cam.z, 3.4)).sort((a, b) => ahead(b) - ahead(a)), jobs = []; V.set([-0.5, -0.5, 0, 0, 1, 0.5, -0.5, 1, 0, 1, 0.5, 0.5, 1, 1, 1, -0.5, 0.5, 0, 1, 1]); I.set([0, 1, 2, 0, 2, 3]); let nv = 4 * POINT, ni = 6;
       for (const o of seen) { const q = ready(o); if (!q || nv > V.length * 0.8) continue; const from = ni, n = pageOf(q.kind, q.view); [nv, ni] = skin(q.strips, cells[n], q.unit, V, I, nv, ni); jobs.push([q, n, from, ni - from]); }
       gl.bindVertexArray(dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.v); gl.bufferSubData(gl.ARRAY_BUFFER, 0, V, 0, nv); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, I, 0, ni);
       const people = () => {

@@ -37,7 +37,7 @@ export function createStory(root, { inp, snd, save, persist, hud, hudRoot }) {
 
   // ---------------------------------------------------------------- ход главы
   function open() {
-    const { hero, id } = tale, T = TEXT.tales[hero][id]; run = { T, R: reader(T, save.said, id), t: 0, left: 0.9, now: null, sel: 0, voice: 0, vt: 0, who: '', glitch: 0, look: [0, 0], cast: {}, first: true }; root.className = hero; root.hidden = false; run.e = LOOK[hero](T, id); say('', ''); snd.play(hero === 'rachel' ? 'paper' : 'clack', { vol: 0.8 }); if (hero !== 'richard') hudRoot.classList.add('away'); else { hudRoot.classList.add('calling'); if (!save.tips.includes('talk')) { save.tips.push('talk'); persist(); hud.tip(TEXT.tips.talk); } }
+    const { hero, id } = tale, T = TEXT.tales[hero][id]; run = { T, R: reader(T, save.said, id), t: 0, left: 0.9, now: null, sel: 0, voice: 0, vt: 0, who: '', glitch: 0, look: [0, 0], cast: {}, first: true }; root.className = hero; root.hidden = false; run.e = LOOK[hero](T, id); say('', ''); snd.play(hero === 'rachel' ? 'paper' : 'clack', { vol: 0.8 }); if (hero !== 'richard') hudRoot.classList.add('away'); else { hudRoot.classList.add('calling'); if (!save.tips.includes('talk')) hud.tip(TEXT.tips.talk[inp.dev], { first: true, seen() { save.tips.push('talk'); persist(); } }); }
   }
   function shut() { if (!run) return; run = null; root.hidden = true; root.replaceChildren(); hudRoot.classList.remove('away', 'calling'); beat = 6; }
   /** Глава кончилась: запоминаем и говорим, где перечитать. */

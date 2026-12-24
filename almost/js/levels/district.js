@@ -46,7 +46,7 @@ export function build(seed) {
   for (const [x0, z0, x1, z1] of [[2, 4, 34, 14], [44, 2, 84, 12], [118, 30, 128, 74], [1, 46, 9, 84], [20, 118, 62, 127], [72, 118, 116, 127]]) { const a = [c2(x0), c2(z0), c2(x1) - 1, c2(z1) - 1]; B.wall(...a, L.slab, HIGH); D.facade(...a, z1 < 20 ? S : z0 > 110 ? N : x0 > 100 ? W : E, FLOORS, { step: 3, w: 1.35, h: 1.45 }); }   // соседние дома за забором: до них не дойти
   for (const [k, x, z] of [['back0', 54.6, 105.2], ['back1', 57.4, 105.3], ['back2', 59.3, 105], ['sit1', 78, 52.9], ['back3', 90, 62], ['odd3', 39.6, 41.3]]) B.prop(k, x, z);
   const home = doors[1 + Math.floor(rng() * 2)]; D.glow({ x: home.x, y: 1.06, z: home.z + 0.09, w: 1.05, h: 2.02, d: 0.03, layer: L.lamp, self: 2.4, on: NEED }); m.lamps.push({ x: home.x, z: home.z + 1.2, kind: 0, bare: 1, on: NEED, far: 7, k: 1.4 });
-  return B.done({ start: B.open(64, 100 + 5), exit: { ...facing(home.x, home.z, home.a, 1), out: home.out }, marks, odd, swing, mids: [B.open(64, 85), B.open(36, 60), B.open(94, 60)], face: 0 });
+  return B.done({ start: B.open(64, 89.5), exit: { ...facing(home.x, home.z, home.a, 1), out: home.out }, marks, odd, swing, mids: [B.open(64, 85), B.open(36, 60), B.open(94, 60)], face: 0 });
 }
 const Q = quest({ marks: NEED }), T = () => TEXT.levels.district.signs;
 /** Циферблат, на котором тринадцать часов. */

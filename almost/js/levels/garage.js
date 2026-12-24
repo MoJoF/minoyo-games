@@ -39,7 +39,7 @@ export function build(seed) {
   for (const [x, z] of [[30, 85.8], [47, 86], [79, 48], [79.6, 66], [16, 43], [15, 62]]) { const f = Math.floor(rng() * 4); const c = at(x, z); if (c >= 0 && !m.wall[c] && open.every((o) => Math.hypot(o.x - x, o.z - z) > 4.8)) f ? D.car(x, z, f * 1.571, f % 2 ? L.paintB : L.paintA, { bare: rng() < 0.4 }) : D.put('crates', x, z, 1); }
   for (let q = 0; q < 130; q++) { const s = q % 4, x = s === 0 ? rng() * 8 : s === 1 ? 87 + rng() * 7 : rng() * 94, z = s === 2 ? rng() * 8 : s === 3 ? 90 + rng() * 7 : rng() * 97, c = at(x, z); if (c >= 0 && !m.wall[c]) B.prop(['tree2', 'pine', 'tree2', 'bush'][q % 4], x, z); }
   const items = cans.map((o) => { const deep = o.a === S ? -1 : 1; return [(o.x0 + o.x1 + 1) / 2 * CELL, (o.back + 0.5) * CELL - deep * 0.35, 0.79]; });
-  return B.done({ start, items, panel: facing(gx, gz - 0.5, N, 0.7), exit: { ...door, out: B.open(83, 16.5) }, gate, mids: [B.open(50, 40), B.open(50, 60), B.open(80, 40)], face: 0 });
+  return B.done({ start, items, panel: facing(gx, gz - 0.5, N, 0.7), exit: { ...door, out: B.open(83, 16.5) }, gate, mids: [B.open(50, 40), B.open(50, 60), B.open(80, 40)], face: E });
 }
 const Q = quest({ item: 'can', need: 2, panel: true, up: 0.79, wait: 14 }), T = () => TEXT.levels.garage.signs;
 const NIGHT = { top: [0.006, 0.01, 0.022], cloud: [0.022, 0.028, 0.04], day: [0.026, 0.033, 0.05], fog: [0.012, 0.016, 0.024] }, LIVE = { fog: [0.04, 0.042, 0.044], day: [0.04, 0.046, 0.06] };

@@ -40,7 +40,7 @@ export function build(seed) {
     if (q.man) man(...q.man, 'odd' + rng.int(0, 3)); for (let k = 0; k < 3; k++) { const [x, z] = free(q); stand(rng.pick(['stool', 'stool', 'crate', 'mattress']), x, z, { a: rng() * 6.283 }); } if (rng() < 0.55 && men < 8) man(...free(q), rng.pick(['back0', 'back1', 'back2', 'back3', 'odd1', 'odd3']));
     B.lamps(q.x0, q.z0, q.x1, q.z1, q.roof > 4 ? 12 : 9, q.roof > 4 ? 9 : 7, 0.1 + (q.i + q.j) * 0.05, 0.08, q.roof > 4 ? { far: 11, k: 1.5 } : { far: 9, k: 1.2 });
   }
-  return B.done({ start, exit, marks, mids: zones.filter((q, k) => k % 3 === 1).map(free), face: Math.PI * 0.75 });
+  return B.done({ start, exit, marks, mids: zones.filter((q, k) => k % 3 === 1).map(free) });
 }
 const Q = quest({ marks: 3 });
 export const pools = {

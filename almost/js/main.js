@@ -31,15 +31,15 @@ const lobby = { heroes: {}, wish: {} };
 // ---------------------------------------------------------------- игра: начало и конец
 function enter(w, host) {
   const m = mapOf(w.lv, w.seed), L = LEVELS[w.lv], p = w.pl.find((q) => q.id === myId()); if (!p) return; if (!g || g.m !== m) R.setLevel(m, L.look, L.on ? L.on(w) : []);
-  g = { w, m, L, host, me: p.id, acc: 0, n: 0, yaw: p.a, pitch: 0, low: 0, li: 0, tp: p.tp, px: p.x, pz: p.z, fy: p.y, eye: 1.6, bob: 0, sd: 0, side: 1, dark: 1, open: 2.2, at: new Map(), out: [], far: 8, shout: new Map(), told: new Set(), wantLock: true, ended: false };
+  g = { w, m, L, host, me: p.id, acc: 0, n: 0, yaw: p.a, pitch: 0, low: 0, li: 0, tp: p.tp, px: p.x, pz: p.z, fy: p.y, eye: 1.6, bob: 0, sd: 0, side: 1, dark: 1, open: 2.2, at: new Map(), out: [], far: 8, shout: new Map(), told: new Set(), wantLock: true, ended: false, gone: 0, ran: 0 };
   if (L.scan) g.dots = createLidar(m); papers(true); hud.clear(); hudRoot.hidden = false; menu.hide(); inp.clear(); inp.playing = true; inp.lock(); const T = TEXT.levels[L.id]; hud.card(T.name, T.lead); const solo = w.pl.length === 1;
-  const tips = [['move', TEXT.tips.move[inp.dev]], ['run', TEXT.tips.run], L.scan ? ['scan', TEXT.tips.scan] : ['light', TEXT.tips.light]]; if (!solo) tips.push(['call', TEXT.tips.call]); if (w.it.some((i) => i.kind === 'fuse')) tips.push(['fuse', TEXT.tips.fuse]); if (story.enter(g, p.hero)) tips.push(['tale' + p.hero, TEXT.tips['tale' + p.hero]]); for (const [k, t] of tips) tip(k, t); save.played = true; persist();
+  const G = g, tips = [['move', TEXT.tips.move[inp.dev], () => G.gone > 4], ['run', TEXT.tips.run, () => G.ran > 1], L.scan ? ['scan', TEXT.tips.scan, () => G.lamp] : ['light', TEXT.tips.light, () => G.lamp]]; if (!solo) tips.push(['call', TEXT.tips.call, () => G.called]); if (w.it.some((i) => i.kind === 'fuse')) tips.push(['fuse', TEXT.tips.fuse]); if (story.enter(g, p.hero)) tips.push(['tale' + p.hero, TEXT.tips['tale' + p.hero], () => story.on]); for (const [k, t, done] of tips) tip(k, t, done); save.played = true; persist();
   if (host) w.ev.push({ type: 'say', by: w.pl[Math.floor(Math.random() * w.pl.length)].id, key: 'start', n: Math.floor(Math.random() * 1000), late: 1 });
 }
 /** Надписи на стенах: перерисовываем, когда место велит написать другое. */
 function papers(all) { const { L, w, m } = g; if (!L.notes) return; const key = L.noteKey ? L.noteKey(w) : 0; if (!all && key === g.paper) return; g.paper = key; R.notes(L.notes(w, m).map(note)); }
-/** Подсказка, которую показываем один раз за всё время. */
-function tip(k, text) { if (save.tips.includes(k)) return; save.tips.push(k); persist(); hud.tip(text); }
+/** Подсказка, которую показываем один раз за всё время. done — игрок уже умеет, показывать незачем. */
+function tip(k, text, done) { if (!save.tips.includes(k)) hud.tip(text, { done, seen() { if (!save.tips.includes(k)) { save.tips.push(k); persist(); } } }); }
 const myId = () => (net.room ? net.you : 1), inNet = () => !!net.room, seed = () => Math.floor(Math.random() * 2 ** 31) + 1;
 function solo(lv) { snd.startAudio(); built(lv, () => enter(createWorld(lv, seed(), [{ id: 1, hero: save.hero }]), true)); }
 /** Уровень строится до пары секунд: сначала показываем надпись, потом занимаемся делом. */
@@ -50,7 +50,7 @@ function pause() { if (!g || g.ended) return; inp.playing = false; inp.clear(); 
 function resume() { if (!g) return; menu.hide(); hudRoot.hidden = false; story.show(true); inp.clear(); inp.playing = true; g.wantLock = true; inp.lock(); }
 /** Уровень пройден: запоминаем и показываем итог. */
 function finish() {
-  const { w, L } = g; story.leave(); g.ended = true; inp.playing = false; inp.unlock(); if (w.lv <= LAST) save.open = Math.max(save.open, Math.min(LAST + 1, w.lv + 2)); const sec = Math.round(w.t); if (!save.best[L.id] || sec < save.best[L.id]) save.best[L.id] = sec; persist(); const r = { id: L.id, time: sec, last: w.lv >= LAST || (inNet() && !g.host), over: w.lv === LAST }, lv = w.lv;
+  const { w, L } = g, hero = me()?.hero || save.hero, tale = story.tale && { hero, id: L.id }, old = save.best[L.id]; story.leave(); g.ended = true; inp.playing = false; inp.unlock(); if (w.lv <= LAST) save.open = Math.max(save.open, Math.min(LAST + 1, w.lv + 2)); const sec = Math.round(w.t); if (!save.best[L.id] || sec < save.best[L.id]) save.best[L.id] = sec; persist(); const r = { id: L.id, time: sec, old, lv: w.lv, tale,  last: w.lv >= LAST || (inNet() && !g.host), over: w.lv === LAST }, lv = w.lv;
   g.after = () => { leaveGame(); app.nextLevel = lv + 1; menu.show('end', r); };
 }
 function again() { const { w } = g, n = createWorld(w.lv, w.seed, w.pl.map((p) => ({ id: p.id, hero: p.hero }))); n.pl.forEach((p) => { p.away = w.pl.find((q) => q.id === p.id).away; }); enter(n, true); if (inNet()) net.say(pack(g.w, [])); }
@@ -108,8 +108,8 @@ function live(dt) {
 function care(w) { for (const p of w.pl) { const was = g.busy?.get(p.id) || 0; g.busy ||= new Map(); if (p.tl && !p.away) { g.busy.set(p.id, was + DT); continue; } if (was) g.busy.set(p.id, 0); if (was < 25) continue; const f = w.pl.filter((q) => q !== p && !q.away && !q.tl && Math.hypot(q.x - p.x, q.z - p.z) < 9).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (f) w.ev.push({ type: 'say', by: f.id, key: 'care', n: Math.floor(Math.random() * 1000) }); } }
 function hands() {
   const { w, m } = g, p = me(); if (!p) return; if (inp.take('pause')) { pause(); return; } const send = (d, f) => (g.host ? f() : net.say(d)), t = target(w, m, p); if (story.keys(p, !!t)) return;
-  if (inp.take('light')) { g.li = g.li ? 0 : 1; snd.play(g.L.scan ? 'tick' : 'nope', { vol: 0.25, rate: g.L.scan ? 1 : 2.2 }); } if (inp.take('low')) g.low = g.low ? 0 : 1; if (g.low && inp.run && inp.mz > 0.2) g.low = 0;
-  if (inp.take('use')) { if (t) send({ k: 'use', t: { kind: t.kind, id: t.id } }, () => act(w, m, p.id, 'use', { kind: t.kind, id: t.id })); } if (inp.take('call')) send({ k: 'call' }, () => act(w, m, p.id, 'call'));
+  if (inp.take('light')) { g.li = g.li ? 0 : 1; g.lamp = true; snd.play(g.L.scan ? 'tick' : 'nope', { vol: 0.25, rate: g.L.scan ? 1 : 2.2 }); } if (inp.take('low')) g.low = g.low ? 0 : 1; if (g.low && inp.run && inp.mz > 0.2) g.low = 0;
+  if (inp.take('use')) { if (t) send({ k: 'use', t: { kind: t.kind, id: t.id } }, () => act(w, m, p.id, 'use', { kind: t.kind, id: t.id })); } if (inp.take('call')) { g.called = true; send({ k: 'call' }, () => act(w, m, p.id, 'call')); }
 }
 /** Сглаженное место чужого игрока и его кукла. */
 function track(dt) {
@@ -126,13 +126,13 @@ function foot(x, z, run, o) { const { m } = g, c = cellOf(m, x, z), k = footstep
 function tread(o, q) { if (o.id !== g.me && !o.low) foot(o.x, o.z, o.run, { at: q, vol: 0.9, far: o.run ? 16 : 9 }); }
 
 function view(dt) {
-  const { w, m, L } = g, p = me(), set = save.set, k = g.acc / DT, x = lerp(g.px, p.x, k), z = lerp(g.pz, p.z, k), going = p.mv > 0.3; g.eye = lerp(g.eye, p.low ? 0.92 : 1.6, 1 - Math.exp(-dt * 9)); g.fy = p.vy > 0 ? Math.max(p.y, g.fy - Math.max(p.vy, 2) * dt) : lerp(g.fy, p.y, 1 - Math.exp(-dt * 11)); const dist = going ? p.mv * dt : 0; g.bob += dist * 4.2; g.sd += dist;
+  const { w, m, L } = g, p = me(), set = save.set, k = g.acc / DT, x = lerp(g.px, p.x, k), z = lerp(g.pz, p.z, k), going = p.mv > 0.3; g.eye = lerp(g.eye, p.low ? 0.92 : 1.6, 1 - Math.exp(-dt * 9)); g.fy = p.vy > 0 ? Math.max(p.y, g.fy - Math.max(p.vy, 2) * dt) : lerp(g.fy, p.y, 1 - Math.exp(-dt * 11)); const dist = going ? p.mv * dt : 0; g.bob += dist * 4.2; g.sd += dist; g.gone += dist; if (p.run && going) g.ran += dt;
   if (g.sd > (p.run ? 1.15 : 0.75)) { g.sd = 0; g.side *= -1; foot(x, z, p.run, { vol: p.low ? 0.12 : p.run ? 0.7 : 0.55 }); }
   const sway = set.bob ? Math.min(1, p.mv / 2.4) : 0, cam = { x, y: g.fy + g.eye + Math.sin(g.bob * 2) * 0.022 * sway, z, a: g.yaw, pi: g.pitch, roll: Math.sin(g.bob) * 0.004 * sway, torch: L.look.torch }, eye = story.aim({ cam, ...lens() });   // Аврора смотрит плёнку — вид уходит на штатив
   g.dread = lerp(g.dread || 0, L.dread && !w.done ? L.dread(w, m, p) : 0, 1 - Math.exp(-dt * 0.4)); const D = g.dread, sink = L.light ? L.light(w, time) : 1; g.power = lerp(g.power ?? sink, sink, 1 - Math.exp(-dt * 0.5)); g.sag = Math.max(0, (g.sag || 0) - dt / 3.6); const u = 1 - g.sag; g.low1 = g.sag ? 1 - 0.86 * smooth(0, 0.14, u) * (1 - smooth(0.5, 1, u)) : 1;
   g.open += dt; if (!R.dressed) g.open = 0; let dark = 1 - smooth(0, 1.6, g.open); if (w.done) dark = Math.max(dark, smooth(0.9, 2.6, w.done)); if (g.ended && w.done > 2.8 && g.after) { const f = g.after; g.after = null; f(); return null; }
   const at = (id, o) => g.at.get(id) || o; g.dark = dark; g.cam = cam; if (L.on) R.relight(L.on(w)); papers(); if (L.scan) glimpse(dt, cam, at);
-  return { ...eye, boxes: [...boxes(w, m, time, cam, L.look.far * 1.45, L.on ? L.on(w) : [], L.dim ? (q) => L.dim(q, w, time, m) : null), ...(L.extra ? L.extra(w, m, time, cam) : [])], mood: L.mood ? L.mood(w, time, m, p) : null, dots: g.dots, sprites: sprites(w, m, cam, at, g.me, time, L.look.far, [...(L.folk ? L.folk(w, m) : []), ...story.folk()]), torches: L.scan ? [] : torches(w, m, cam, at, g.me, g.li || (story.filming && !L.look.bright)), flick: flicker(time), power: g.power * g.low1, far: L.look.far * (1 - D * 0.38), fade: dark, fear: D * 0.42, bright: set.bright, t: time };
+  return { ...eye, boxes: [...boxes(w, m, time, cam, L.look.far * 1.45, L.on ? L.on(w) : [], L.dim ? (q) => L.dim(q, w, time, m) : null), ...(L.extra ? L.extra(w, m, time, cam) : [])], mood: L.mood ? L.mood(w, time, m, p) : null, dots: g.dots, sprites: sprites(w, m, cam, at, g.me, time, L.look.far, [...(L.folk ? L.folk(w, m) : []), ...story.folk()]), torches: L.scan ? [] : torches(w, m, cam, at, g.me, g.li || (story.filming && !L.look.bright)), flick: flicker(time), power: g.power * g.low1, far: L.look.far * (1 - D * 0.38), fade: dark, fear: D * 0.42, bright: set.bright, t: time, thick: set.lines ? 1 : auto.thick };
 }
 /** Лидар: пока включён, рисует точками всё, на что смотришь. Лучи друзей тоже видны. */
 function glimpse(dt, cam, at) {
@@ -141,11 +141,12 @@ function glimpse(dt, cam, at) {
 }
 /** Угол обзора: в настройке он дан по ширине для экрана 16:9; на узком экране раскрываем выше. */
 function lens() { const A = canvas.width / canvas.height, half = Math.tan(save.set.fov * Math.PI / 360); let v = 2 * Math.atan(half * 9 / 16); const min = 2 * Math.atan(Math.tan(0.5) / A); v = Math.min(1.75, Math.max(v, min)); return { fov: v, lines: save.set.lines || auto.lines }; }
-/** Чёткость «сама»: начинаем с полной, не хватает кадров — убавляем. Не помогло (например, экран сам держит 30) — возвращаем. */
-const auto = { lines: matchMedia('(pointer: coarse)').matches ? 720 : 1080, t: 0, n: 0, was: 0, stop: false };
+/** Качество «само»: начинаем с полного. Не хватает кадров — убавляем чёткость, дошли до низа — редеют заросли. Шаг не помог (например, экран сам держит 30) — возвращаем и больше его не трогаем. */
+const auto = { lines: matchMedia('(pointer: coarse)').matches ? 720 : 1080, thick: 1, t: 0, n: 0, was: 0, back: null, off: {} };
 function adapt(dt) {
-  if (auto.stop || save.set.lines || !R.full) { auto.t = auto.n = 0; return; } auto.t += dt; if (++auto.n < 90) return; const ms = auto.t / auto.n * 1000; auto.t = auto.n = 0;
-  if (auto.was && ms > auto.was * 0.93) { auto.lines = Math.round(auto.lines / 0.8); auto.stop = true; return; } auto.was = 0; if (ms > 20.5 && auto.lines > 540) { auto.was = ms; auto.lines = Math.max(540, Math.round(auto.lines * 0.8)); }
+  if (save.set.lines || !R.full) { auto.t = auto.n = 0; return; } auto.t += dt; if (++auto.n < 90) return; const ms = auto.t / auto.n * 1000; auto.t = auto.n = 0;
+  if (auto.back && ms > auto.was * 0.93) { const [key, old] = auto.back; auto[key] = old; auto.off[key] = true; auto.back = null; return; } auto.back = null; if (ms < 20.5) return;
+  const key = auto.lines > 540 && !auto.off.lines ? 'lines' : g && R.lush && auto.thick > 0.6 && !auto.off.thick ? 'thick' : ''; if (!key) return; auto.was = ms; auto.back = [key, auto[key]]; auto[key] = key === 'lines' ? Math.max(540, Math.round(auto.lines * 0.8)) : auto.thick * 0.7;
 }
 
 /** Надписи и друзья на экране. */
@@ -153,7 +154,7 @@ function words(v, dt) {
   const { w, m, L } = g, p = me(), alone = w.pl.length === 1, T = TEXT.levels[L.id], [key, ...n] = L.goal(w), G = (alone && T.goalSolo[key]) || T.goal[key], use = inp.playing && !story.held ? promptOf(w, m, p) : null, own = inp.playing && !use && story.near(p) ? story.prompt() : '', W = innerWidth, H = innerHeight, mates = [];
   for (const q of w.pl) { if (q.id === g.me || q.away) continue; const o = g.at.get('p' + q.id) || q, d = Math.hypot(o.x - v.cam.x, o.z - v.cam.z), shout = (g.shout.get(q.id) || 0) > time, clear = d < 14 && inSight(w, m, v.cam, o); if (!shout && !clear) continue; const name = TEXT.heroes[q.hero].name + (q.tl && !shout ? ` ${TEXT.story.busy[q.hero]}` : ''); let [sx, sy, depth] = R.project(v, o.x, (o.y ?? 0) + (q.low ? 1.35 : 2.02), o.z, W, H); if (depth <= 0.1) { if (!shout) continue; sx = turn(g.yaw, heading(o.x - v.cam.x, o.z - v.cam.z)) > 0 ? 1 : 0; sy = 0.5; } if (!shout && (sx < 0 || sx > 1)) continue; mates.push({ id: q.id, hero: q.hero, x: clamp(sx * W, 70, W - 70), y: clamp(sy * H, 60, H - 60), text: shout ? `${name}, ${Math.round(d)} м` : name, shout }); }
   const ask = inp.playing && g.wantLock && inp.dev === 'keyboard' && !inp.locked; if (ask && (inp.mx || inp.mz)) g.wantLock = false;   // играет без мыши
-  hud.draw({ goal: w.done ? '' : typeof G === 'function' ? G(...n) : G, prompt: use ? T.use?.[use] ?? T.use?.[use.replace(/\d+$/, '')] ?? TEXT.use[use] : own, scan: !!L.scan, stuck: ['exitShut', 'exitWait'].includes(use), st: p.st, tired: p.tired, low: g.low, li: g.li, solo: alone, mates, guide: ask ? TEXT.hud.guide : '' }, dt); if (story.tale) story.mark(v, R.project, sees(m, w.dr, v.cam.x, v.cam.z, story.tale.x, story.tale.z), g.yaw);
+  hud.draw({ goal: w.done ? '' : typeof G === 'function' ? G(...n) : G, prompt: use ? T.use?.[use] ?? T.use?.[use.replace(/\d+$/, '')] ?? TEXT.use[use] : own, scan: !!L.scan, stuck: ['exitShut', 'exitWait'].includes(use), st: p.st, tired: p.tired, low: g.low, li: g.li, solo: alone, busy: story.on, mates, guide: ask ? TEXT.hud.guide : '' }, dt); if (story.tale) story.mark(v, R.project, sees(m, w.dr, v.cam.x, v.cam.z, story.tale.x, story.tale.z), g.yaw);
 }
 hud.onGuide = () => { snd.startAudio(); inp.lock(); };
 
@@ -201,5 +202,5 @@ const app = {
 };
 const menu = createMenu($('menu'), app); inp.onNav = (d) => menu.nav(d); inp.onFirst = snd.startAudio; inp.onLost = () => { if (g && inp.playing && inp.dev === 'keyboard') pause(); }; inp.onDev = (d) => { document.documentElement.dataset.dev = d; };
 if (R) { tune(); snd.prepare(); const was = net.back(); if (was) { menu.show('net'); menu.status(TEXT.net.connecting); net.enter(was.name, was.room, was.key); } else menu.show(app.invite ? 'net' : 'title'); requestAnimationFrame((t) => { prev = t; frame(t); }); }
-export { app, net, save, inp, R as rend, auto, story };   // для проверок
+export { app, net, save, inp, R as rend, auto, story, menu };   // для проверок
 export const peek = () => g;
