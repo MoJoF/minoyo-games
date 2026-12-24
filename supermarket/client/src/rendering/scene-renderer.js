@@ -20,7 +20,7 @@ import { drawPixelText } from './pixel-shapes.js';
 import { ATLAS_SPRITES, EXTRA_SPRITES, SPRITE_SCALE } from './sprite-catalog.js';
 import { HEAD_OFFSET, drawInteraction } from './interaction-renderer.js';
 import { UI_TEXT_COLOR, UI_WARNING_COLOR, drawUiBox, drawUiKey, drawUiLabel, drawUiTextBlock, uiPanelSize } from './ui-container.js';
-import { drawDaySummary, drawDefeat, drawHud, formatMoney } from './hud.js';
+import { drawHud, formatMoney } from './hud.js';
 import { discountedPrice } from '../game/economy/discounts.js';
 import { alarmFlashAlpha } from './alarm-flash.js';
 import { drawWallDecor, groundDecorDrawables, sceneDecor } from './decor.js';
@@ -219,8 +219,6 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   drawPopups(ctx, game, scene, cam, ts);
   drawHud(ctx, assets, game, width, height, { touch: ui.touch });
   // Уведомления — на отдельном холсте поверх меню паузы и компьютера (docs/09 §10, этап 12а): main.js.
-  if (game.daySummary) drawDaySummary(ctx, game.daySummary, width, height);
-  if (game.defeat) drawDefeat(ctx, game.defeat, width, height);
   return cam;
 }
 

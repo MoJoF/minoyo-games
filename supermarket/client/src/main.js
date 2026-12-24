@@ -38,6 +38,7 @@ import { UI_DEBUG_COLOR, drawUiPanel, drawUiTextBlock, uiPanelSize } from './ren
 import { EXTRA_SHEET_SIZE, EXTRA_SPRITES, SHEET_FILES } from './rendering/sprite-catalog.js';
 import { PauseMenu } from './ui/pause-menu.js';
 import { AchievementsScreen } from './ui/achievements-screen.js';
+import { DayScreen } from './ui/day-screen.js';
 import { MainMenu } from './ui/main-menu.js';
 import { createShopCard } from './ui/card-window.js';
 import { AUTOSAVE_INTERVAL_MS, deleteSave, readSave, saveSummary, writeSave } from './game/save/save-store.js';
@@ -466,22 +467,25 @@ const pauseMenu = new PauseMenu({
   // Под вопросом «Выйти в главное меню?» — что будет при выходе (docs/09 «Выход», S17г-5а).
   exitNote: () => (net.isGuest ? 'Вы выйдете из комнаты' : net.active ? 'Магазин сохранится. Комната подождёт вас 30 с' : 'Магазин сохранится'),
   // «Выйти из супермаркета» после «Да»: сохранить и в главное меню (этап 13, S13-4).
-  onExit: () => {
-    if (net.isGuest) {
-      net.leave();
-      leaveAsGuest('Вы вышли из комнаты');
-      return;
-    }
-    if (net.active) {
-      // «Выйти» у Host — не закрытие: сервер ждёт 30 с, в главном меню — «Вернуться в комнату» (docs/03 §14, S14б-4).
-      net.suspend();
-      toSolo();
-    }
-    saveNow();
-    pauseMenu.close();
-    mainMenu.show('Магазин сохранён', true);
-  },
+  onExit: exitShop,
 });
+
+/** Сохранить магазин и выйти в главное меню; из комнаты гость просто уходит. */
+function exitShop() {
+  if (net.isGuest) {
+    net.leave();
+    leaveAsGuest('Вы вышли из комнаты');
+    return;
+  }
+  if (net.active) {
+    // «Выйти» у Host — не закрытие: сервер ждёт 30 с, в главном меню — «Вернуться в комнату» (docs/03 §14, S14б-4).
+    net.suspend();
+    toSolo();
+  }
+  saveNow();
+  pauseMenu.close();
+  mainMenu.show('Магазин сохранён', true);
+}
 
 // ---------- Сохранения (этап 13, docs/11; решения пользователя 2026-12-07 — S13) ----------
 // Автосохранение: в конце дня (с резервной копией), раз в 30 с, при скрытии и закрытии вкладки.
@@ -587,6 +591,17 @@ const roomBrowser = new RoomBrowser(document.getElementById('room-browser'), {
   onBack: () => mainMenu.render('find'),
 });
 
+const dayScreen = new DayScreen(document.getElementById('day-screen'), {
+  game,
+  isGuest: () => net.isGuest,
+  // Новая игра после поражения: сохранение удаляется, начинается новый магазин (этап 13).
+  onNew: () => {
+    if (devSession) window.location.reload();
+    else startNewShop();
+  },
+  onExit: exitShop,
+});
+
 // ---------- Чат комнаты (этап 14в, docs/09 §12) ----------
 const chatBox = new ChatBox(document.getElementById('chat'), document.getElementById('chat-button'), {
   net,
@@ -664,6 +679,7 @@ function layoutOverlays() {
   pauseMenu.layout(rect);
   mainMenu.layout(rect);
   roomBrowser.layout(rect);
+  dayScreen.update(rect, mainMenu.isOpen || pauseMenu.isOpen);
   chatBox.layout(rect, chatButtonBox(), GAME_CONFIG.width, GAME_CONFIG.height, mainMenu.isOpen);
   Object.assign(overlayCanvas.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
   const k = rect.width / GAME_CONFIG.width;
@@ -677,7 +693,7 @@ function layoutOverlays() {
     backgroundPosition: `${-PAUSE_SPRITE[0] * k}px ${-PAUSE_SPRITE[1] * k}px`,
   });
   pauseButton.hidden = anyMenuOpen();
-  touchControls.hidden = !touchEditor.active && (mainMenu.isOpen || pauseMenu.isOpen || game.computerOpen);
+  touchControls.hidden = !touchEditor.active && (mainMenu.isOpen || pauseMenu.isOpen || game.computerOpen || game.defeat || game.daySummary);
   const box = indicatorBox();
   Object.assign(pingButton.style, {
     left: `${rect.left + box.x * k}px`,
@@ -795,13 +811,6 @@ function drawPadDebug(assets) {
   drawUiTextBlock(overlayCtx, assets.atlas, lines.map((line) => line.slice(0, 74)), 4, 60, { maxWidth: GAME_CONFIG.width - 8 });
 }
 
-const newGameButton = document.getElementById('new-game-button');
-// Новая игра после поражения: сохранение удаляется, начинается новый магазин (этап 13).
-newGameButton.addEventListener('click', () => {
-  newGameButton.blur();
-  if (devSession) window.location.reload();
-  else startNewShop();
-});
 const switchButtons = document.getElementById('switch-buttons');
 const startPoint = START_POINTS[params.get('start')];
 if (startPoint) game.player.placeAtTile(...startPoint);
@@ -867,6 +876,16 @@ async function start() {
         // строительство): то же нажатие A / E не должно сработать в игре как «взаимодействие» —
         // иначе стеллаж ставился сразу после покупки (баг, пользователь 2026-12-07).
         if (!game.computerOpen) input.clearLatches();
+      } else if (dayScreen.choosing) {
+        const keyNav = input.consumeMenuNav();
+        const padNav = input.consumeNav();
+        dayScreen.handleInput({ nav: keyNav.x !== 0 || keyNav.y !== 0 ? keyNav : padNav, select: input.consumeMenuSelect() });
+        input.consumeMenuBack();
+        input.consumeMenuTab();
+        input.consumePadPresses();
+        input.consumePause();
+        input.clearLatches();
+        if (mainMenu.isOpen) return;
       } else {
         // Вне меню эти нажатия не нужны: сбрасываем, чтобы они не сработали при открытии.
         input.consumeMenuNav();
@@ -944,7 +963,6 @@ async function start() {
         takeButton.hidden = !(game.interaction.hintTarget?.actions?.take || game.transfer);
         computerScreen.update(game);
         buildBar.update(game, input.getLabels());
-        newGameButton.hidden = !game.defeat || mainMenu.isOpen;
         const sceneOptions = {
           interactLabel: input.getInteractLabel(),
           dropLabel: input.getDropLabel(),

@@ -35,6 +35,11 @@ export function formatMoney(cents) {
   return sign + '$' + dollars + (rest ? '.' + String(rest).padStart(2, '0') : '');
 }
 
+/** «+$12» / «-$5»: знак видно и у доходов (дефис: в пиксельном шрифте нет знака «−»). */
+export function signedMoney(cents) {
+  return cents > 0 ? `+${formatMoney(cents)}` : cents < 0 ? `-${formatMoney(-cents)}` : formatMoney(0);
+}
+
 /** Цвет шкалы репутации по диапазону (диапазоны — как множители потока, docs/04 §7). ВРЕМЕННО: цвета. */
 export function reputationColor(value) {
   if (value < 20) return '#d64541';
@@ -150,75 +155,4 @@ export function drawNotifications(ctx, assets, notifications, width, height) {
     drawUiPanel(ctx, assets.atlas, n.text, width - MARGIN - size.w, bottom - size.h, { color: NOTIFICATION_COLORS[n.type], icon: icon(assets, iconId) });
     bottom -= size.h + GAP;
   }
-}
-
-/** Затемнение и рамка для итогов и поражения. */
-function drawDialog(ctx, width, height, lines) {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(0, 0, width, height);
-  const w = Math.max(...lines.map((l) => l.text.length)) * CHAR_W + 32;
-  const h = lines.length * 14 + 24;
-  const x = Math.round((width - w) / 2);
-  const y = Math.round((height - h) / 2);
-  ctx.fillStyle = '#e9f1d8';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#5b6b4f';
-  ctx.fillRect(x, y, w, 2);
-  ctx.fillRect(x, y + h - 2, w, 2);
-  ctx.fillRect(x, y, 2, h);
-  ctx.fillRect(x + w - 2, y, 2, h);
-  lines.forEach((line, i) => {
-    const tx = line.center ? Math.round(x + (w - line.text.length * CHAR_W) / 2) : x + 16;
-    drawPixelText(ctx, line.text, tx, y + 12 + i * 14, line.color ?? UI_TEXT_COLOR, null);
-  });
-}
-
-/** Строки итогов: выручка, расходы по статьям, прибыль, продано штук (пользователь 2026-12-07). */
-export function summaryLines(day, stats, reputation = null) {
-  const lines = [
-    { text: `Итоги дня ${day}`, center: true },
-    { text: `Выручка: ${formatMoney(stats.revenueCents)}` },
-    ...(stats.incomeCents > stats.revenueCents ? [{ text: `Другие доходы: ${formatMoney(stats.incomeCents - stats.revenueCents)}` }] : []),
-    { text: 'Расходы:' },
-  ];
-  if (stats.expenses.length === 0) lines.push({ text: '  нет' });
-  for (const e of stats.expenses) lines.push({ text: `  ${e.label}: -${formatMoney(e.cents)}`, color: CLOSED_COLOR });
-  lines.push({ text: `Прибыль: ${formatMoney(stats.profitCents)}`, color: stats.profitCents >= 0 ? OPEN_COLOR : CLOSED_COLOR });
-  lines.push({ text: `Продано: ${stats.unitsSold} шт.` });
-  if (reputation) {
-    const delta = reputation.to - reputation.from;
-    const sign = delta > 0 ? '+' : '';
-    lines.push({
-      text: `Репутация: ${reputation.to}/100 (${sign}${delta})`,
-      color: delta > 0 ? OPEN_COLOR : delta < 0 ? CLOSED_COLOR : UI_TEXT_COLOR,
-    });
-  }
-  return lines;
-}
-
-const WORK_NAMES = { served: 'касса', stocked: 'полки', cleaned: 'уборка', caught: 'воры', repaired: 'ремонт' };
-
-/** Кто что сделал (совместная игра): «Аня: касса 12, полки 40». */
-export function playerLines(players) {
-  return players.map((p) => {
-    const done = Object.keys(WORK_NAMES).filter((key) => p[key] > 0).map((key) => `${WORK_NAMES[key]} ${p[key]}`);
-    return { text: `${p.nickname}: ${done.join(', ') || 'отдыхает'}` };
-  });
-}
-
-export function drawDaySummary(ctx, summary, width, height) {
-  const lines = summaryLines(summary.day, summary.stats, summary.reputation);
-  if (summary.goalDone) lines.push({ text: 'Задание дня выполнено', color: OPEN_COLOR });
-  // В сохранениях до 2026-12-24 списка игроков нет.
-  if (summary.players?.length > 0) lines.push({ text: 'Команда:' }, ...playerLines(summary.players).map((l) => ({ text: `  ${l.text}` })));
-  drawDialog(ctx, width, height, lines);
-}
-
-export function drawDefeat(ctx, defeat, width, height) {
-  drawDialog(ctx, width, height, [
-    { text: 'ПОРАЖЕНИЕ', center: true, color: CLOSED_COLOR },
-    { text: `${defeat.reason}.` },
-    { text: `День ${defeat.day}` },
-    ...summaryLines(defeat.day, defeat.stats).slice(1),
-  ]);
 }

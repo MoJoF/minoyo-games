@@ -2,13 +2,8 @@
 // прошлые дни — последние 7, всё время — деньги, покупатели, работа. Только просмотр.
 
 import { LEDGER_CATEGORY } from '../game/economy/ledger.js';
-import { formatMoney } from '../rendering/hud.js';
+import { formatMoney, signedMoney } from '../rendering/hud.js';
 import { empty, render, section, stat, stats } from './kit.js';
-
-/** «+$12» / «-$5»: знак видно и у доходов (дефис: в пиксельном шрифте нет знака «−»). */
-function signedMoney(cents) {
-  return cents > 0 ? `+${formatMoney(cents)}` : cents < 0 ? `-${formatMoney(-cents)}` : formatMoney(0);
-}
 
 export class FinancePanel {
   /** @param {HTMLElement} root  панель вкладки */
