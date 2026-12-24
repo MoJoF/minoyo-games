@@ -70,7 +70,7 @@ bindMenuButtons();
 bindEditor();
 bindOnline();
 bindVisibility();
-// Офлайн-кэш и установка — общие для всего сайта (/sw.js регистрирует главная страница)
+// Офлайн-кэш и установка — общие для всего сайта (/sw.js регистрируют главная страница и splash/splash.js)
 
 setSoundIcon(settings.sound);
 setMusicIcon(settings.music);

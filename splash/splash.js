@@ -4,7 +4,8 @@
    экран заливает красным, и надпись съезжает по разрезу.
 
    Обычный скрипт, не модуль: подключается в <head> и закрывает страницу раньше, чем она покажется.
-   - Главная: MinoyoSplash.play({ sound, done }) по кнопке «Включить консоль».
+   - Главная: MinoyoSplash.play({ sound, audio, done }), когда экран консоли приблизился на весь дисплей.
+     audio — звук страницы, уже включённый нажатием: новый без нажатия телефон может не включить.
    - Игры: <script src="…/splash/splash.js" data-auto> — играет сама, если игру открыли
      по прямой ссылке. Внутри консоли (в iframe) молчит: там её уже показали при включении.
    Пропуск — любая клавиша, касание или кнопка геймпада. Файлов нет: всё рисуется и звучит из кода.
@@ -206,7 +207,7 @@
   const held = list => list.some(p => p.buttons.some(b => b.pressed));
 
   let playing = false;
-  function play({ sound = true, done = () => {} } = {}) {
+  function play({ sound = true, audio = null, done = () => {} } = {}) {
     if (playing) return;
     let view, draw;
     const host = document.createElement('div');
@@ -225,7 +226,7 @@
     /* Звук возможен, только если браузер его уже разрешил (нажали кнопку). По прямой ссылке заставка обычно немая */
     let ac = null, bus = null;
     const AC = sound && (window.AudioContext || window.webkitAudioContext);
-    if (AC) try { ac = new AC(); const p = ac.resume(); if (p) p.catch(() => {}); } catch (e) { ac = null; }
+    if (AC) try { ac = audio || new AC(); const p = ac.resume(); if (p) p.catch(() => {}); } catch (e) { ac = null; }
 
     /* Пока идёт заставка, игра под ней не должна слышать нажатий */
     const realPads = navigator.getGamepads, KINDS = ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend', 'wheel'];
@@ -253,7 +254,8 @@
       if (over) return;
       over = true; playing = false; host.remove();
       KINDS.forEach(k => removeEventListener(k, swallow, { capture: true }));
-      if (ac) ac.close().catch(() => {});
+      if (ac && ac !== audio) ac.close().catch(() => {});
+      else if (bus) bus.disconnect();
       /* кнопку, которой пропустили, игра увидит только после того, как её отпустят */
       if (quiet) { const free = () => { if (held(readPads())) setTimeout(free, 50); else delete navigator.getGamepads; }; free(); }
     };
@@ -278,8 +280,13 @@
   const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch (e) { return false; } };
   window.MinoyoSplash = { play, seen };
 
+  /* Игра по прямой ссылке: работа без интернета (/sw.js). Внутри консоли его уже подключила главная */
+  const me = document.currentScript, direct = me && 'auto' in me.dataset && window.top === window;
+  if (direct && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+    addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));
+  }
+
   /* Игра по прямой ссылке: один раз за посещение, чтобы перезапуск страницы не показывал заставку снова.
      Адрес без «/» на конце сейчас сменится на адрес со «/» — ждём его. */
-  const me = document.currentScript;
-  if (me && 'auto' in me.dataset && window.top === window && !seen() && /\/$|\.html$/.test(location.pathname)) play();
+  if (direct && !seen() && /\/$|\.html$/.test(location.pathname)) play();
 })();

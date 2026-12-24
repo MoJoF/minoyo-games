@@ -1048,7 +1048,7 @@ function drawScreen(x, y, w, h) {
   b.beginPath(); b.rect(x, y, w, h); b.clip();
   const a = anim, ph = a ? a.phase : null, g = a ? GAMES[a.i] : null;
   R(x, y, w, h, '#0b0e16');
-  if (!consoleOn) {
+  if (!consoleOn || (intro && intro.dive < 1)) {
     // выключена: только блик на тёмном стекле
     for (let i = 0; i < h; i++) R(x + 78 - Math.round(i * 0.6), y + i, 12, 1, 'rgba(255,255,255,0.06)');
     for (let i = 0; i < h; i++) R(x + 96 - Math.round(i * 0.6), y + i, 4, 1, 'rgba(255,255,255,0.04)');
@@ -1094,7 +1094,10 @@ function drawScreen(x, y, w, h) {
    ================================================================ */
 let mode = 'title';     // title (консоль выключена) | intro | menu | busy | game
 let consoleOn = false, intro = null;
-const INTRO_BOOT = 1.7, INTRO_MOVE = 0.9;
+// включение: экран консоли приближается на весь дисплей (dive 0 → 1), играет заставка,
+// на том же экране загорается MINOYO (INTRO_BOOT), и камера отъезжает в меню (INTRO_MOVE)
+const INTRO_DIVE = 1.2, INTRO_BOOT = 1.7, INTRO_MOVE = 0.9;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');   // «меньше движения»: без приближения
 let sel = 0, hover = null, current = -1, power = false, zoom = 0, shake = 0;
 let anim = null, drag = null;
 // поворот консоли: rot 0 — лицо, 1 — задняя сторона; coverK — насколько открыта задняя крышка
@@ -1127,7 +1130,10 @@ function update(dt) {
   }
   for (const t of toys) t.swing *= Math.exp(-dt * 2.2);
   if (shake > 0) shake = Math.max(0, shake - dt);
-  if (intro) {
+  if (intro && intro.dive < 1) {
+    intro.dive = Math.min(1, intro.dive + dt / INTRO_DIVE);
+    if (intro.dive >= 1) introSplash();
+  } else if (intro) {
     intro.t += dt;
     if (intro.t >= INTRO_BOOT + INTRO_MOVE) { intro = null; mode = 'menu'; }
   }
@@ -1328,19 +1334,30 @@ function drawPowerButton() {
 function powerOn() {
   if (mode !== 'title') return;
   Audio8.unlock();
-  consoleOn = true; mode = 'intro'; intro = { t: 0 };
+  consoleOn = true; mode = 'intro'; hover = null;
+  intro = { t: 0, dive: calm.matches ? 1 : 0, zoom: !calm.matches };
+  if (intro.zoom) sfx('whoosh'); else introSplash();
+}
+
+const versionBtn = document.getElementById('version');
+function introSplash() {
   withSplash(!Audio8.muted, () => {
     Audio8.setWanted(true);
     sfx('power');
-    shake = 0.12;
   });
+}
+
+// Насколько камера въехала в экран консоли при включении: 0 — видно всё, 1 — экран во весь дисплей
+function introZoom() {
+  if (!intro || !intro.zoom) return 0;
+  return intro.dive < 1 ? intro.dive : 1 - Math.max(0, Math.min(1, (intro.t - INTRO_BOOT) / INTRO_MOVE));
 }
 
 // Сначала заставка студии, потом then. Главная под ней стоит на паузе
 function withSplash(sound, then) {
   if (!window.MinoyoSplash) { then(); return; }
   running = false;
-  MinoyoSplash.play({ sound, done() { startLoop(); then(); } });
+  MinoyoSplash.play({ sound, audio: Audio8.context, done() { startLoop(); then(); } });
 }
 
 // Сразу в меню, без экрана включения (ссылка на игру, кнопки для экранного диктора)
@@ -1420,11 +1437,25 @@ function render() {
     const e = ease(zoom);
     srcX = lerp(0, rx, e); srcY = lerp(0, ry, e); srcW = lerp(vw, rw, e); srcH = lerp(vh, rh, e);
   }
+  const iz = introZoom();
+  versionBtn.style.visibility = iz > 0 ? 'hidden' : '';
+  if (iz > 0) {
+    // то же для включения; консоль здесь крупнее и по пути в меню едет на своё место
+    const p = titlePose(menuK), s = screenRect(), A = vw / vh;
+    let rw = Math.min(s.w, s.h * A) * p.s - 1;
+    if (intro.dive >= 1) rw = Math.max(rw, 96 * p.s);    // на вертикальном телефоне отъезжаем, чтобы MINOYO поместилось
+    const rh = rw / A;
+    const mx = OX + p.tx + (s.x + s.w / 2 - p.cx) * p.s, my = OY + p.ty + (s.y + s.h / 2 - p.cy) * p.s;
+    const q = rw / vw, e = (1 - Math.pow(q, ease(iz))) / (1 - q);   // приближается с ровной скоростью, без рывка в конце
+    srcX = lerp(0, mx - rw / 2, e); srcY = lerp(0, my - rh / 2, e); srcW = lerp(vw, rw, e); srcH = lerp(vh, rh, e);
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(buf, srcX, srcY, srcW, srcH, 0, 0, cv.width, cv.height);
   if (scanPattern) { ctx.fillStyle = scanPattern; ctx.fillRect(0, 0, cv.width, cv.height); }
   ctx.fillStyle = vignette; ctx.fillRect(0, 0, cv.width, cv.height);
+  // стекло гаснет до черноты, с которой начинается заставка
+  if (intro && intro.zoom && intro.dive < 1 && iz > 0.7) { ctx.fillStyle = `rgba(0,0,0,${(iz - 0.7) / 0.3})`; ctx.fillRect(0, 0, cv.width, cv.height); }
 }
 
 let running = false, last = 0;
@@ -2067,6 +2098,7 @@ const Audio8 = (() => {
     unlock, toggle, sfx,
     setWanted(v) { wanted = v; sync(); },
     get muted() { return muted; },
+    get context() { return ac; },
     get started() { return !!ac && ac.state === 'running'; },
   };
 })();

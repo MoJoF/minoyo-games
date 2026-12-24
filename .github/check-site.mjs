@@ -32,13 +32,16 @@ for (const file of scripts) {
 // ---------- sw.js ----------
 
 const [, list] = readFileSync('sw.js', 'utf8').match(/const PRECACHE = \[([\s\S]*?)\n\];/);
-const cached = new Set([...list.matchAll(/^\s*'([^']+)'/gm)].map((m) => m[1]));
+const cached = new Set([...list.replace(/^\s*\/\/.*$/gm, '').matchAll(/'([^']+)'/g)].map((m) => m[1]));   // в строке бывает несколько файлов
 for (const path of cached) {
   const file = path.slice(1) + (path.endsWith('/') ? 'index.html' : '');
   if (!existsSync(file)) problems.push(`sw.js: нет файла ${path}`);
 }
+// Игры, общие части и значки — целиком; кроме заметок, тестов и крупных картинок The Capture (они кэшируются по мере игры)
+const OFFLINE = /^(arkanoid|capture|card|icons|monopoly|onoyo|splash|supermarket)\//;
+const ONLINE_ONLY = /\.md$|\/(tests|tools)\/|\/package\.json$|\/\.gitkeep$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
 for (const file of tracked) {
-  if (file.startsWith('supermarket/client/') && !cached.has(`/${file}`)) problems.push(`sw.js: ${file} не попал в PRECACHE`);
+  if (OFFLINE.test(file) && !ONLINE_ONLY.test(file) && !cached.has(`/${file}`)) problems.push(`sw.js: ${file} не попал в PRECACHE`);
 }
 
 if (problems.length > 0) {
