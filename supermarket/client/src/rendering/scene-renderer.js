@@ -1,7 +1,7 @@
 // Отрисовка сцены. Только отображает состояние, ничего не меняет.
 // Текстуры: атлас пользователя (пол, стены, оборудование, персонажи) и лист extra.png
 // (этап 15б, ВРЕМЕННО нарисован Claude): двери, тротуар, асфальт, разметка, грязь, швабра, значок вора,
-// декор (этап 15в, rendering/decor.js).
+// декор (этап 15в, rendering/decor.js). Пекарня, кафе, площадь — world.png (rooms-renderer.js, winter.js).
 
 import { GAME_CONFIG } from '../core/config.js';
 import { TILE } from '../game/world/tile-map.js';
@@ -9,11 +9,11 @@ import { staffLabel } from '../game/staff/roles.js';
 import { isDetainable } from '../game/security/theft.js';
 import { EQUIPMENT_TYPES, fillState, objectTiles, slotColumns } from '../game/world/equipment-catalog.js';
 import { objectAt, previewAt } from '../game/building/build-mode.js';
-import { getProduct } from '../game/data/products.js';
+import { BAKED, getProduct } from '../game/data/products.js';
 import { BOX_CAPACITY } from '../game/items/stock.js';
 import { RACK_COLUMNS } from '../game/items/rack.js';
 import { computeCamera } from '../game/world/camera.js';
-import { DAY_END_MINUTES } from '../game/economy/day-cycle.js';
+import { getRegular } from '../game/customers/regulars.js';
 import { isBroken } from '../game/world/breakdowns.js';
 import { walkFrame } from '../game/player/walk-animation.js';
 import { drawPixelText } from './pixel-shapes.js';
@@ -23,13 +23,17 @@ import { UI_TEXT_COLOR, UI_WARNING_COLOR, drawUiBox, drawUiKey, drawUiLabel, dra
 import { drawHud, formatMoney } from './hud.js';
 import { discountedPrice } from '../game/economy/discounts.js';
 import { alarmFlashAlpha } from './alarm-flash.js';
-import { drawWallDecor, groundDecorDrawables, sceneDecor } from './decor.js';
-import { atlasSpriteSize, drawAtlasSprite, drawCharacter, drawGoodsSprite, drawSheetRect, goodsSpriteSize } from './sprite-draw.js';
+import { drawWallDecor, groundDecorDrawables, lampLights, sceneDecor } from './decor.js';
+import { bakeCellRect, cafeDrawables, drawBakePicker, drawGuestWish, drawOvenState, ovenSprite } from './rooms-renderer.js';
+import { carDrawables, drawLotTile, drawStorefront, drawStreetLights, duskOf, winterDrawables } from './winter.js';
+import { customerText } from '../ui/customer-texts.js';
+import { pointIn, tutorialStep } from '../ui/tutorial.js';
+import { spriteSize, drawSprite, drawCharacter, drawGoodsSprite, drawSheetRect, goodsSpriteSize } from './sprite-draw.js';
 import { drawSnow } from './snow.js';
 import { drawRain } from './rain.js';
 
 // Подпись сцены для отладки (?debug=coords).
-const SCENE_LABELS = { hall: 'ТОРГОВЫЙ ЗАЛ', office: 'КАБИНЕТ', warehouse: 'СКЛАД' };
+const SCENE_LABELS = { hall: 'ТОРГОВЫЙ ЗАЛ', office: 'КАБИНЕТ', warehouse: 'СКЛАД', bakery: 'ПЕКАРНЯ', cafe: 'КАФЕ' };
 
 /** Тень под персонажем: нижний край тени чуть ниже линии ног. */
 const SHADOW_OFFSET_Y = 10;
@@ -49,9 +53,9 @@ export function isRowVisible(sortY, camY, viewHeight) {
 }
 
 /**
- * @param {{ interactLabel?: string, bubbleFor?: (playerId: string) => string | null, shadows?: boolean, decor?: boolean,
+ * @param {{ interactLabel?: string, bubbleFor?: (playerId: string) => string | null, shadows?: boolean, decor?: boolean, holiday?: boolean,
  *           touch?: boolean, debugCoords?: boolean }} [ui]
- *   shadows, decor — настройки графики (этап 15в); не заданы — включены.
+ *   shadows, decor, holiday — настройки графики (этап 15в); не заданы — включены.
  *   touch — сенсорное управление (HUD без нижнего левого угла); debugCoords — подпись сцены и клетки игрока (?debug=coords).
  */
 export function renderScene(ctx, game, alpha, assets, ui = {}) {
@@ -73,10 +77,13 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);
 
-  drawTiles(ctx, assets, map, cam, width, height, ts);
+  const time = ui.time ?? 0;
+  drawTiles(ctx, assets, map, cam, width, height, ts, game.rooms.parking);
   // Декор (этап 15в): плакаты — на стене сразу после пола, остальное сортируется с объектами.
-  const decor = ui.decor === false ? [] : sceneDecor(scene);
+  const holiday = ui.holiday !== false;
+  const decor = sceneDecor(scene, { decor: ui.decor !== false, holiday, rooms: game.rooms });
   drawWallDecor(ctx, assets, decor, cam, ts);
+  if (scene === game.hall && holiday) drawStorefront(ctx, assets, map, cam, height, ts, time);
   // Пятна лежат на полу под всем остальным (docs/05 §12).
   for (const spot of scene.dirt ?? []) drawDirt(ctx, assets, spot, cam, ts);
 
@@ -84,13 +91,18 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   // Ворота мигают, пока не кончилась тревога (вор с товаром прошёл через них); частота и яркость —
   // по настройке «Вспышки и мигание» (docs/10 §10, этап 12а).
   const alarmAlpha = alarmFlashAlpha(game.alarmSeconds, ui.flashes);
-  const drawables = scene.objects.map((object) => objectDrawable(object, ts, { alarmAlpha, capacity: game.slotCapacity }));
+  const drawables = scene.objects.map((object) => objectDrawable(object, ts, { alarmAlpha, capacity: game.slotCapacity, time }));
   for (const object of scene.objects) if (EQUIPMENT_TYPES[object.type].kind === 'robot') drawables.push(robotDrawable(object, ts, alpha));
   for (const item of scene.items ?? []) drawables.push(itemDrawable(item));
-  drawables.push(...groundDecorDrawables(decor, ts));
+  drawables.push(...groundDecorDrawables(decor, ts, { holiday }));
+  // Покупатели — в торговом зале и в кафе.
+  const customers = game.customers.customers.filter((c) => c.sceneId === scene.id);
+  for (const customer of customers) drawables.push(customerDrawable(customer, alpha));
+  if (scene.id === 'cafe') drawables.push(...cafeDrawables(game, ts));
   if (scene === game.hall) {
-    // Покупатели — в торговом зале; товары на ленте и пакет — поверх кассы.
-    for (const customer of game.customers.customers) drawables.push(customerDrawable(customer, alpha));
+    drawables.push(...carDrawables(game, map, ts));
+    if (holiday) drawables.push(...winterDrawables(time, ts));
+    // Товары на ленте и пакет — поверх кассы.
     for (const object of scene.objects) {
       if (EQUIPMENT_TYPES[object.type].kind === 'checkout') drawables.push(checkoutGoodsDrawable(object, game.customers.serviceAt(object.id), ts));
     }
@@ -127,9 +139,11 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   for (const item of visible) item.draw(ctx, assets, cam);
   // Снегопад над улицей (НГ-3а): поверх людей и коробок на улице, под никнеймами, подсказками и HUD.
   const isOutdoor = (col, row) => OUTDOOR.has(map.kindAt(col, row));
-  drawEvening(ctx, game.day, cam, width, height, ts, isOutdoor);
-  if (game.events?.is('rain')) drawRain(ctx, ui.time ?? 0, cam, width, height, ts, isOutdoor);
-  else if (ui.snow) drawSnow(ctx, ui.time ?? 0, cam, width, height, ts, isOutdoor);
+  const dusk = scene === game.hall ? duskOf(game.day) : 0;
+  drawEvening(ctx, dusk, cam, width, height, ts, isOutdoor);
+  drawStreetLights(ctx, assets, dusk, lampLights(decor, ts), holiday, time, cam, width, height, ts);
+  if (game.events?.is('rain')) drawRain(ctx, time, cam, width, height, ts, isOutdoor);
+  else if (ui.snow) drawSnow(ctx, time, cam, width, height, ts, isOutdoor);
   // Никнеймы над другими игроками; свой не показывается (docs/09). Над ними — облачко чата на 3 с (этап 14в).
   for (const other of others) {
     const top = drawPlayerName(ctx, assets, other, alpha, cam, width);
@@ -147,6 +161,7 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   for (const member of game.staff.members) {
     if (member.sceneId === scene.id) drawStaffLabel(ctx, assets, member, scene, alpha, cam, ts, width);
   }
+  for (const customer of customers) drawCustomerLabels(ctx, assets, game, customer, alpha, cam, width, time);
   // Значок над вором после первой кражи (docs/05 §9): thief-mark из extra.png.
   if (scene === game.hall) {
     for (const thief of game.customers.thieves) {
@@ -195,7 +210,12 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   }
   const slotTarget = hint?.slot ?? hint?.cell;
   const slotObject = slotTarget && scene.objects.find((o) => o.id === slotTarget.objectId);
+  const oven = hint?.bake && scene.objects.find((o) => o.id === hint.bake.ovenId);
   let frame = null;
+  if (oven) {
+    drawBakePicker(ctx, assets, game, oven, hint.bake.productId, cam, ts, width);
+    frame = bakeCellRect(oven, BAKED.findIndex((p) => p.id === hint.bake.productId), cam, ts);
+  }
   if (slotObject && hint.slot) frame = slotScreenRect(slotObject, slotTarget.index, cam, ts);
   if (slotObject && hint.cell) frame = cellScreenRect(slotObject, slotTarget.index, cam, ts);
   // Подсказки — в UI-текстурах (решение пользователя 2026-12-07).
@@ -205,6 +225,8 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   };
   if (frame && hint.slot) drawSlotLabel(ctx, assets, game, slotObject.slots[slotTarget.index], frame, width);
   // С пустыми руками у стеллажа — список его товара (пользователь 2026-12-07).
+  drawHintLabel(ctx, assets, scene, hint, cam, width);
+  if (!game.build) drawGuideArrow(ctx, pointIn(scene, tutorialStep(game)?.target), cam, width, height, time);
   if (hint?.repair) drawRepairLabel(ctx, assets, scene.objects.find((o) => `repair:${o.id}` === hint.id), cam, ts, width);
   const shelf = hint?.repair ? null : game.inspectedShelf;
   if (shelf) drawShelfList(ctx, assets, game, shelf, cam, ts, width);
@@ -276,7 +298,7 @@ function drawBuildOverlay(ctx, assets, game, build, scene, cam, ts, width, heigh
 }
 
 /**
- * Какую полку (слот торгового стеллажа или место складского) указали мышью или касанием.
+ * Какую полку (слот торгового стеллажа, место складского или выпечку у печи) указали мышью или касанием.
  * Ищется только среди текущих целей рядом с игроком. x, y — пиксели холста; cam — из renderScene.
  * @returns {string | null} id цели
  */
@@ -284,17 +306,19 @@ export function pickShelfTargetAt(game, x, y, cam) {
   const { tileSize: ts } = GAME_CONFIG;
   const scene = game.currentScene;
   for (const target of game.interaction.candidates) {
-    const ref = target.slot ?? target.cell;
+    const ref = target.slot ?? target.cell ?? (target.bake && { objectId: target.bake.ovenId });
     if (!ref) continue;
     const object = scene.objects.find((o) => o.id === ref.objectId);
     if (!object) continue;
-    const rect = target.slot ? slotScreenRect(object, ref.index, cam, ts) : cellScreenRect(object, ref.index, cam, ts);
+    const rect = target.bake
+      ? bakeCellRect(object, BAKED.findIndex((p) => p.id === target.bake.productId), cam, ts)
+      : target.slot ? slotScreenRect(object, ref.index, cam, ts) : cellScreenRect(object, ref.index, cam, ts);
     if (rect && x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h) return target.id;
   }
   return null;
 }
 
-function drawTiles(ctx, assets, map, cam, width, height, ts) {
+function drawTiles(ctx, assets, map, cam, width, height, ts, parking) {
   const col0 = Math.max(0, Math.floor(cam.x / ts));
   const col1 = Math.min(map.cols - 1, Math.floor((cam.x + width - 1) / ts));
   const row0 = Math.max(0, Math.floor(cam.y / ts));
@@ -302,7 +326,9 @@ function drawTiles(ctx, assets, map, cam, width, height, ts) {
 
   for (let row = row0; row <= row1; row += 1) {
     for (let col = col0; col <= col1; col += 1) {
-      drawTile(ctx, assets, map, map.kindAt(col, row), col, row, col * ts - cam.x, row * ts - cam.y, ts);
+      const kind = map.kindAt(col, row);
+      if (kind === TILE.LOT) drawLotTile(ctx, assets, col, row, col * ts - cam.x, row * ts - cam.y, ts, parking);
+      else drawTile(ctx, assets, map, kind, col, row, col * ts - cam.x, row * ts - cam.y, ts);
     }
   }
 }
@@ -341,7 +367,7 @@ function drawTile(ctx, assets, map, kind, col, row, x, y, ts) {
   }
 }
 
-const OUTDOOR = new Set([TILE.SIDEWALK, TILE.ASPHALT, TILE.ROAD_MARK]);
+const OUTDOOR = new Set([TILE.SIDEWALK, TILE.ASPHALT, TILE.ROAD_MARK, TILE.LOT]);
 const INTERIOR = new Set([TILE.FLOOR, TILE.DOOR, TILE.WALL_FACE]);
 /** Толщина тонкой стены (вид сбоку и сзади): 6 px текстуры ×2. */
 const BAR = 12;
@@ -562,6 +588,13 @@ const SHELF_LAYOUTS = {
     rows: [{ scale: 0.45, lift: 0, max: 3, gap: 1 }, { scale: 0.4, lift: 0, max: 3, gap: 1 }],
   },
   'veg-rack-scales': { boards: [9, 22], top: 1, left: 5, right: 59, rows: [BIN, BIN] },
+  'bakery-case': {
+    boards: [18, 28],
+    top: 9,
+    left: 2,
+    right: 46,
+    rows: [{ scale: 0.8, lift: 0, max: 2, gap: 1 }, { scale: 0.8, lift: 0, max: 2, gap: 1 }],
+  },
   'veg-basket': { boards: [8], top: 0, left: 1, right: 9, rows: [BIN] },
 };
 
@@ -584,7 +617,7 @@ function slotScreenRect(object, index, cam, ts) {
   const type = EQUIPMENT_TYPES[object.type];
   const layout = SHELF_LAYOUTS[type.sprite];
   if (!layout) return null;
-  const { w, h } = atlasSpriteSize(type.sprite);
+  const { w, h } = spriteSize(type.sprite);
   const bottom = (object.row + 1) * ts;
   const lift = type.mount === 'wall' ? WALL_MOUNT_LIFT : 0;
   const dx = object.col * ts + (type.cols * ts - w) / 2 - cam.x;
@@ -610,7 +643,7 @@ const RACK_LAYOUT = { bottoms: [13, 24, 35, 46], left: 3, right: 45, rowHeight: 
 
 function rackOrigin(object, cam, ts) {
   const type = EQUIPMENT_TYPES[object.type];
-  const { w, h } = atlasSpriteSize(type.sprite);
+  const { w, h } = spriteSize(type.sprite);
   const bottom = (object.row + 1) * ts;
   return { dx: object.col * ts + (type.cols * ts - w) / 2 - cam.x, dy: bottom - h - cam.y };
 }
@@ -739,7 +772,7 @@ function drawShelfList(ctx, assets, game, shelf, cam, ts, screenWidth) {
   const w = textW + LIST_PAD * 2;
   const h = lines.length * LIST_LINE + LIST_PAD * 2 - 3;
   const type = EQUIPMENT_TYPES[shelf.type];
-  const { h: spriteH } = atlasSpriteSize(type.sprite);
+  const { h: spriteH } = spriteSize(type.sprite);
   const lift = type.mount === 'wall' ? WALL_MOUNT_LIFT : 0;
   const spriteTop = (shelf.row + 1) * ts - spriteH - lift - cam.y;
   const left = shelf.col * ts - cam.x;
@@ -778,9 +811,9 @@ function drawPopups(ctx, game, scene, cam, ts) {
 /** Настенный стеллаж поднят над линией пола, чтобы висел на стене (пользователь: 4 + 3 px). Все новые — на этой же высоте. */
 const WALL_MOUNT_LIFT = 7;
 
-function objectDrawable(object, ts, { alarmAlpha = 0, capacity } = {}) {
+function objectDrawable(object, ts, { alarmAlpha = 0, capacity, time = 0 } = {}) {
   const type = EQUIPMENT_TYPES[object.type];
-  const { w, h } = atlasSpriteSize(type.sprite);
+  const { w, h } = spriteSize(type.sprite);
   const bottom = (object.row + 1) * ts;
   const lift = type.mount === 'wall' ? WALL_MOUNT_LIFT : 0;
   return {
@@ -790,7 +823,8 @@ function objectDrawable(object, ts, { alarmAlpha = 0, capacity } = {}) {
       const dx = object.col * ts + (type.cols * ts - w) / 2 - cam.x;
       const dy = bottom - h - lift - cam.y;
       if (type.kind === 'robot') drawRobotBase(ctx, object, cam, ts);
-      else drawAtlasSprite(ctx, assets, type.sprite, dx, dy);
+      else drawSprite(ctx, assets, type.kind === 'oven' ? ovenSprite(object) : type.sprite, dx, dy);
+      if (type.kind === 'oven') drawOvenState(ctx, assets, object, dx, dy, w, time);
       if (object.slots) drawShelfGoods(ctx, assets, object, type.sprite, dx, dy, capacity);
       if (object.cells) drawRackBoxes(ctx, assets, object, dx, dy);
       if (alarmAlpha > 0 && type.kind === 'gate') {
@@ -823,13 +857,13 @@ function robotDrawable(object, ts, alpha) {
   // В комнате прошлого положения нет: робот медленный, рывков не видно.
   const x = bot.prevX === undefined ? bot.x : bot.prevX + (bot.x - bot.prevX) * alpha;
   const y = bot.prevY === undefined ? bot.y : bot.prevY + (bot.y - bot.prevY) * alpha;
-  const { w, h } = atlasSpriteSize('robot-vacuum');
+  const { w, h } = spriteSize('robot-vacuum');
   return {
     sortY: y,
     draw: (ctx, assets, cam) => {
       const dx = Math.round(x - w / 2) - cam.x;
       const dy = Math.round(y - h + 4) - cam.y;
-      drawAtlasSprite(ctx, assets, 'robot-vacuum', dx, dy);
+      drawSprite(ctx, assets, 'robot-vacuum', dx, dy);
       if (isBroken(object)) drawBrokenMark(ctx, assets, dx + w / 2, dy);
     },
   };
@@ -849,16 +883,14 @@ function drawBrokenMark(ctx, assets, centerX, centerY) {
 function drawRepairLabel(ctx, assets, object, cam, ts, screenWidth) {
   if (!object) return;
   const type = EQUIPMENT_TYPES[object.type];
-  const top = (object.row + 1) * ts - atlasSpriteSize(type.sprite).h - cam.y;
+  const top = (object.row + 1) * ts - spriteSize(type.sprite).h - cam.y;
   drawUiLabel(ctx, assets.atlas, 'Сломано. Держите, чтобы починить', (object.col + type.cols / 2) * ts - cam.x, top - 1, screenWidth, UI_WARNING_COLOR);
 }
 
-/** Сумерки на улице: с 18:00 темнеет, к 22:00 — темнее всего. В зале светло. */
-const DUSK_FROM_MINUTES = 18 * 60;
+/** Вечером на улице темнеет, в зале светло. dusk — 0…1 (winter.js). */
 const DUSK_ALPHA = 0.42;
 
-function drawEvening(ctx, day, cam, width, height, ts, isOutdoor) {
-  const dusk = Math.min(1, (day.minutes - DUSK_FROM_MINUTES) / (DAY_END_MINUTES - DUSK_FROM_MINUTES));
+function drawEvening(ctx, dusk, cam, width, height, ts, isOutdoor) {
   if (dusk <= 0) return;
   ctx.fillStyle = `rgba(18, 20, 58, ${(dusk * DUSK_ALPHA).toFixed(3)})`;
   for (let row = Math.floor(cam.y / ts); row * ts < cam.y + height; row += 1) {
@@ -1024,6 +1056,58 @@ const OFFLINE_LABEL_COLOR = '#8a8f98';
 const STAFF_LABEL_COLOR = '#2b6cb0';
 const STAFF_CARRY_LIFT = 24;
 
+/** Стрелка обучения: качается над целью, а если цель за краем экрана — у края, остриём к ней. */
+const ARROW = ['..###..', '..###..', '..###..', '#######', '.#####.', '..###..', '...#...'];
+const ARROW_PX = 3;
+const ARROW_EDGE = { x: 40, top: 70, bottom: 96 };
+
+function drawGuideArrow(ctx, point, cam, width, height, time) {
+  if (!point) return;
+  const [tx, ty] = [point.x - cam.x, point.y - cam.y];
+  const x = Math.max(ARROW_EDGE.x, Math.min(width - ARROW_EDGE.x, tx));
+  const y = Math.max(ARROW_EDGE.top, Math.min(height - ARROW_EDGE.bottom, ty));
+  // Четверть оборота за шаг: рисунок остаётся пиксельным.
+  let turns = 0;
+  if (Math.abs(tx - x) > Math.abs(ty - y)) turns = tx > x ? 3 : 1;
+  else if (ty < y) turns = 2;
+  const swing = Math.round(Math.abs(Math.sin(time * 4)) * 8);
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.rotate((turns * Math.PI) / 2);
+  for (const [color, grow] of [['#5b3a1e', 2], ['#ffd34d', 0]]) {
+    ctx.fillStyle = color;
+    ARROW.forEach((line, row) => [...line].forEach((dot, col) => {
+      if (dot === '#') ctx.fillRect(col * ARROW_PX - 10 - grow, (row - ARROW.length) * ARROW_PX - swing - grow, ARROW_PX + grow * 2, ARROW_PX + grow * 2);
+    }));
+  }
+  ctx.restore();
+}
+
+/** Имя постоянного покупателя. */
+const REGULAR_NAME_COLOR = '#a0522d';
+
+/** Над покупателем: имя постоянного, что он говорит, чего ждёт в кафе. */
+function drawCustomerLabels(ctx, assets, game, customer, alpha, cam, width, time) {
+  const x = Math.round(customer.prevX + (customer.x - customer.prevX) * alpha) - cam.x;
+  const y = Math.round(customer.prevY + (customer.y - customer.prevY) * alpha) - cam.y;
+  const text = customerText(game, customer, time);
+  let top = y - HEAD_OFFSET;
+  if (customer.regular) top = drawUiLabel(ctx, assets.atlas, getRegular(customer.regular).name, x, top, width, REGULAR_NAME_COLOR).y - 1;
+  if (text) drawChatBubble(ctx, assets, text, x, top, width);
+  else if (customer.state === 'waiting') drawGuestWish(ctx, assets, customer, x, y);
+}
+
+/** Что сделает E: у печи — забрать выпечку, над гостем — подать кофе, под спорящими — помирить. */
+function drawHintLabel(ctx, assets, scene, hint, cam, width) {
+  if (!hint) return;
+  const x = hint.rect.x + hint.rect.w / 2 - cam.x;
+  const y = hint.rect.y - cam.y;
+  const oven = scene.objects.find((o) => o.id === hint.id && o.ready);
+  if (oven) drawUiLabel(ctx, assets.atlas, `Забрать: ${getProduct(oven.ready.productId).name}`, x, y - 24, width);
+  if (hint.guest) drawUiLabel(ctx, assets.atlas, 'Подать кофе', x, y - 50, width);
+  if (hint.quarrel) drawUiLabel(ctx, assets.atlas, 'Помирить', x, y + hint.rect.h + 26, width);
+}
+
 function customerDrawable(customer, alpha) {
   const cx = customer.prevX + (customer.x - customer.prevX) * alpha;
   const cy = customer.prevY + (customer.y - customer.prevY) * alpha;
@@ -1049,7 +1133,7 @@ const CHECKOUT_LAYOUT = {
 /** Где рисовать сидящего кассира (мировые px): центр стула, линия ног, верх монитора (ниже — не видно). */
 function cashierSeat(object, ts) {
   const type = EQUIPMENT_TYPES[object.type];
-  const { w, h } = atlasSpriteSize(type.sprite);
+  const { w, h } = spriteSize(type.sprite);
   const bottom = (object.row + 1) * ts;
   const left = object.col * ts + (type.cols * ts - w) / 2;
   const top = bottom - h;
@@ -1085,7 +1169,7 @@ function checkoutGoodsDrawable(object, customer, ts) {
     sortY: bottom + 0.5,
     draw: (ctx, assets, cam) => {
       if (!customer) return;
-      const { w, h } = atlasSpriteSize(type.sprite);
+      const { w, h } = spriteSize(type.sprite);
       const dx = object.col * ts + (type.cols * ts - w) / 2 - cam.x;
       const dy = bottom - h - cam.y;
       const beltY = dy + CHECKOUT_LAYOUT.belt * SPRITE_SCALE;
@@ -1101,9 +1185,9 @@ function checkoutGoodsDrawable(object, customer, ts) {
       }
       // Пакет — на короткой ленте, как только покупатель выложил товар (пользователь 2026-12-07).
       if (customer.basket.length > 0) {
-        const bag = atlasSpriteSize('bag');
+        const bag = spriteSize('bag');
         const [from, to] = CHECKOUT_LAYOUT.shortBelt.map((v) => dx + v * SPRITE_SCALE);
-        drawAtlasSprite(ctx, assets, 'bag', Math.round((from + to - bag.w) / 2), Math.round(beltY - bag.h));
+        drawSprite(ctx, assets, 'bag', Math.round((from + to - bag.w) / 2), Math.round(beltY - bag.h));
       }
     },
   };
@@ -1123,8 +1207,8 @@ function drawPlayer(ctx, assets, player, px, py, cam) {
   const footX = Math.round(px) - cam.x;
   const footY = Math.round(py) - cam.y;
   if (shadowsOn) {
-    const shadow = atlasSpriteSize('shadow');
-    drawAtlasSprite(ctx, assets, 'shadow', footX - shadow.w / 2, footY - SHADOW_OFFSET_Y);
+    const shadow = spriteSize('shadow');
+    drawSprite(ctx, assets, 'shadow', footX - shadow.w / 2, footY - SHADOW_OFFSET_Y);
   }
   drawCharacter(
     ctx,

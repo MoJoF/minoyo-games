@@ -24,6 +24,10 @@ export function captureSoundState(game, { room = 'solo', panel = 'closed' } = {}
     alarm: game.alarmSeconds > 0,
     summary: Boolean(game.daySummary),
     repaired: game.stats.repaired,
+    stars: game.stars.count,
+    rooms: Object.values(game.rooms).filter(Boolean).length,
+    baked: game.stats.baked,
+    cafeServed: game.stats.cafeServed,
     upgrades: Object.values(game.progression.upgrades).reduce((sum, step) => sum + step, 0),
     notices: [...game.notifications.visible],
     panel,
@@ -69,7 +73,10 @@ export function soundCues(prev, next) {
   // Заказ: вырос расход на закупки (коробки сразу на улице, docs/07 §8). Новый день обнуляет — не звук.
   if (next.purchases < prev.purchases) cues.add('delivery');
   if (next.summary && !prev.summary) cues.add('day-end');
-  if (next.upgrades > prev.upgrades) cues.add('upgrade');
+  if (next.upgrades > prev.upgrades || next.stars > prev.stars || next.rooms > prev.rooms) cues.add('upgrade');
+  // Печь зовёт в пекарне, кофе звенит в кафе.
+  if (next.sceneId === SCENE_ID.BAKERY && next.baked > prev.baked) cues.add('success');
+  if (next.sceneId === SCENE_ID.CAFE && next.cafeServed > prev.cafeServed) cues.add('payment');
 
   // Новые уведомления на экране.
   const shown = new Set(prev.notices);

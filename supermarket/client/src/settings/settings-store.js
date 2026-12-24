@@ -60,7 +60,7 @@ function defaultTouchItem() {
  * (graphics-presets.js detectPreset); без него — «Высокие».
  */
 export function defaultGraphics(preset = 'high') {
-  const graphics = { fpsLimit: DEFAULT_FPS_LIMIT, showFps: false, screenShake: true, effects: true, shadows: true, decor: true, flashes: 'normal' };
+  const graphics = { fpsLimit: DEFAULT_FPS_LIMIT, showFps: false, screenShake: true, effects: true, shadows: true, decor: true, holiday: true, flashes: 'normal' };
   return applyPreset(graphics, preset);
 }
 
@@ -86,7 +86,7 @@ function cleanGraphics(raw, problems, preset) {
   if (!raw || typeof raw !== 'object') return result;
   if (FPS_LIMITS.includes(raw.fpsLimit)) result.fpsLimit = raw.fpsLimit;
   else if (raw.fpsLimit !== undefined) problems.push('graphics.fpsLimit');
-  for (const key of ['showFps', 'screenShake', 'effects', 'shadows', 'decor']) {
+  for (const key of ['showFps', 'screenShake', 'effects', 'shadows', 'decor', 'holiday']) {
     if (isBool(raw[key])) result[key] = raw[key];
     else if (raw[key] !== undefined) problems.push(`graphics.${key}`);
   }

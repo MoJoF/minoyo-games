@@ -217,7 +217,7 @@ const devSession = [...params.keys()].some((key) => !NORMAL_PARAMS.has(key)) || 
 
 // Dev-параметры для проверки:
 //   ?start=street|shop|warehouse — игрок на тротуаре, в зале или на складе;
-//   ?sprites=goods|equipment|extra|characters — контрольный лист текстур вместо игры.
+//   ?sprites=goods|equipment|extra|world|characters — контрольный лист текстур вместо игры.
 const START_POINTS = {
   street: ['hall', 21, 8],
   shop: ['hall', 8, 8],
@@ -971,6 +971,7 @@ async function start() {
           // Тени под персонажами и декор (этап 15в): только отображение, симуляцию не меняют (docs/10 §3).
           shadows: settings.graphics.shadows,
           decor: settings.graphics.decor,
+          holiday: settings.graphics.holiday,
           // Снегопад над улицей (НГ-3а) — только с включёнными «Эффектами»; время — для движения снежинок.
           snow: settings.graphics.effects,
           time: performance.now() / 1000,

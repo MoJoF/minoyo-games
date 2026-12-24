@@ -17,8 +17,9 @@ const GROUPS = [{ title: 'Показать', items: [['open', 'Ещё не по�
 
 /** Темы карточек. */
 const THEMES = [
-  ['Торговля', 'coin', ['first-day', 'revenue', 'day-profit', 'units', 'customers', 'assortment', 'discounts', 'coffee']],
-  ['Магазин', 'rise', ['days', 'level', 'max-level', 'reputation', 'goals', 'upgrades', 'expansions']],
+  ['Торговля', 'coin', ['first-day', 'revenue', 'day-profit', 'units', 'customers', 'assortment', 'discounts', 'coffee', 'baked', 'cafe']],
+  ['Магазин', 'rise', ['stars', 'days', 'level', 'max-level', 'reputation', 'goals', 'upgrades', 'expansions']],
+  ['Покупатели', 'heart', ['friends', 'peace']],
   ['Команда и порядок', 'people', ['hired', 'full-staff', 'thieves', 'clean', 'boxes', 'repairs']],
 ];
 

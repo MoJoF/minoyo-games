@@ -7,6 +7,7 @@ import { goalTitle } from './event-texts.js';
 import { escapeHtml } from './html.js';
 import { icon } from './icons.js';
 import { bar, button, render, section, stat, stats } from './kit.js';
+import { starsRow } from './stars-panel.js';
 import { ensureFocus, handleMenuInput } from './menu-navigation.js';
 import { fitToCanvas } from './window.js';
 
@@ -118,6 +119,7 @@ export class DayScreen {
         <div class="ui-col">${moneyCard(summary.stats)}${team ? sales : ''}</div>
         <div class="ui-col">
           ${team ? '' : sales}
+          ${summary.star ? section('Новая звезда!', 'star', starsRow(summary.star), { className: 'star-won' }) : ''}
           ${goalCard(events.goal, summary.goalDone)}
           ${summary.reputation ? reputationCard(summary.reputation) : ''}
           ${team ? teamCard(summary.players) : ''}

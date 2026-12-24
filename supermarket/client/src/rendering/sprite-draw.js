@@ -2,7 +2,7 @@
 // Если ресурса нет, рисуется пурпурная заглушка того же размера (контролируемая обработка).
 
 import { reportError } from '../core/error-reporter.js';
-import { ATLAS_SPRITES, SPRITE_SCALE, characterFrame, goodsSprite } from './sprite-catalog.js';
+import { SPRITE_SCALE, characterFrame, goodsSprite, spriteOf } from './sprite-catalog.js';
 
 const MISSING_COLOR = '#ff00ff';
 const reportedMissing = new Set();
@@ -13,9 +13,9 @@ function reportOnce(key, message) {
   reportError('sprites', new Error(message));
 }
 
-/** Размер спрайта атласа на экране, px. */
-export function atlasSpriteSize(id) {
-  const rect = ATLAS_SPRITES[id];
+/** Размер спрайта (атлас или world.png) на экране, px. */
+export function spriteSize(id) {
+  const rect = spriteOf(id)?.rect;
   if (!rect) return { w: 0, h: 0 };
   return { w: rect[2] * SPRITE_SCALE, h: rect[3] * SPRITE_SCALE };
 }
@@ -49,14 +49,14 @@ export function drawSheetRect(ctx, image, rect, dx, dy, flip = false, scale = SP
   }
 }
 
-/** Спрайт атласа по id. */
-export function drawAtlasSprite(ctx, assets, id, dx, dy) {
-  const rect = ATLAS_SPRITES[id];
-  if (!rect) {
-    reportOnce(id, `Unknown atlas sprite "${id}"`);
+/** Спрайт по id: атлас или world.png. */
+export function drawSprite(ctx, assets, id, dx, dy) {
+  const sprite = spriteOf(id);
+  if (!sprite) {
+    reportOnce(id, `Unknown sprite "${id}"`);
     return;
   }
-  drawSheetRect(ctx, assets.atlas, rect, dx, dy);
+  drawSheetRect(ctx, assets[sprite.asset], sprite.rect, dx, dy);
 }
 
 /** Спрайт товара по id товара. */

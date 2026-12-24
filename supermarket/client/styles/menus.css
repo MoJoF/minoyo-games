@@ -1117,6 +1117,95 @@
   cursor: pointer;
 }
 
+/* ---------- Компьютер: звёзды, покупатели, первый день ---------- */
+
+.stars,
+.hearts {
+  display: inline-flex;
+  gap: 0.3em;
+}
+
+.stars i,
+.hearts i {
+  display: flex;
+  color: var(--m-raised);
+}
+
+.stars i.on {
+  color: var(--m-gold);
+}
+
+.hearts i.on {
+  color: var(--m-bad);
+}
+
+.star-head {
+  align-items: center;
+}
+
+.star-head .stars,
+.star-won .stars {
+  gap: 0.6em;
+  font-size: 2em;
+}
+
+.star-won {
+  align-items: center;
+  background: #4a3f22;
+}
+
+.ui-cols.flat {
+  padding: 0;
+}
+
+.star-goal {
+  display: grid;
+  grid-template-columns: 1em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4em 0.6em;
+  padding: 0.6em;
+  background: var(--m-window);
+  font-size: 0.9375em;
+}
+
+.star-goal .ui-bar {
+  grid-row: 2;
+  grid-column: 2 / -1;
+}
+
+.star-goal.done > .ui-icon {
+  color: var(--m-good);
+}
+
+.ui-row.locked .ui-pic {
+  opacity: 0.45;
+}
+
+.member-line.likes {
+  justify-content: flex-start;
+}
+
+.likes .ui-pic {
+  width: 2em;
+  height: 2em;
+}
+
+.wish {
+  color: var(--m-warn);
+  font-size: 0.9375em;
+}
+
+/* Первый день: что нажать. */
+.pointed {
+  position: relative;
+  animation: pointed 0.9s steps(2) infinite;
+}
+
+@keyframes pointed {
+  from { box-shadow: 0 0 0 0.25em var(--m-gold); }
+  to { box-shadow: 0 0 0 0.25em transparent; }
+}
+
 /* ---------- Компьютер: развитие, персонал ---------- */
 
 .ui-card.level-card {
@@ -1591,6 +1680,11 @@
 
 /* Палец крупнее курсора. */
 @media (pointer: coarse) {
+  .win-nav {
+    gap: 0.25em;
+    padding: 0.25em 0;
+  }
+
   .ui-btn,
   .ui-option,
   .menu-item,

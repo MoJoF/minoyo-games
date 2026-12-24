@@ -34,7 +34,7 @@ export const ACHIEVEMENTS = Object.freeze([
   {
     id: 'full-staff',
     name: 'Полный штат',
-    describe: () => 'Одновременно работают все 6 должностей',
+    describe: () => 'Одновременно работают люди шести должностей',
     steps: [6],
     value: (g) => new Set(g.staff.members.map((m) => m.role)).size,
   },
