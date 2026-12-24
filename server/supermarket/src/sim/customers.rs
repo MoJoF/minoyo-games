@@ -516,10 +516,10 @@ impl Game {
         c.body.walk_to(dt, &hall.map, customer_passable(hall, area), goals, route, speed)
     }
 
-    /// Шаг к выбранному стеллажу; его убрали — выбрать заново (состояние retry).
+    /// Шаг к выбранному стеллажу; его убрали или закрыли — выбрать заново (состояние retry).
     fn walk_to_shelf(&self, dt: f64, c: &mut Customer, retry: State) -> bool {
         let hall = &self.scenes[HALL];
-        let Some(shelf) = c.shelf.as_ref().and_then(|id| hall.object(id)) else {
+        let Some(shelf) = c.shelf.as_ref().and_then(|id| hall.object(id)).filter(|o| hall.is_reachable(o)) else {
             c.set(retry);
             return false;
         };
@@ -549,7 +549,7 @@ impl Game {
         let hall = &self.scenes[HALL];
         if c.pending.is_empty() && !c.rechecked && !c.skipped.is_empty() {
             c.rechecked = true;
-            (c.pending, c.skipped) = c.skipped.iter().copied().partition(|p| hall.has_product(*p));
+            (c.pending, c.skipped) = c.skipped.iter().copied().partition(|p| hall.offers(*p));
         }
         let Some(&product) = c.pending.first() else {
             if c.basket.is_empty() {
@@ -560,10 +560,10 @@ impl Game {
             }
             return;
         };
-        let mut shelf = nearest(hall.shelves().filter(|o| o.has_product(product)), c.body.tile());
+        let mut shelf = nearest(hall.open_shelves().filter(|o| o.has_product(product)), c.body.tile());
         if shelf.is_none() {
             // Товара нет: идёт к случайному стеллажу и обнаруживает это там.
-            let shelves: Vec<&Object> = hall.shelves().filter(|o| can_sell_on(product, o.equip)).collect();
+            let shelves: Vec<&Object> = hall.open_shelves().filter(|o| can_sell_on(product, o.equip)).collect();
             shelf = shelves.get(self.rng.below(shelves.len())).copied();
         }
         match shelf {
@@ -577,7 +577,7 @@ impl Game {
 
     fn take_product(&mut self, c: &mut Customer) {
         let product = c.pending[0];
-        let elsewhere = self.scenes[HALL].has_product(product);
+        let elsewhere = self.scenes[HALL].offers(product);
         let shelf = c.shelf.as_ref().and_then(|id| self.scenes[HALL].object_mut(id));
         let slot = shelf.and_then(|o| o.slots.iter_mut().find(|s| s.product == Some(product) && s.count > 0));
         match slot {
@@ -693,7 +693,7 @@ impl Game {
     fn update_thief(&mut self, dt: f64, c: &mut Customer) {
         match c.state {
             State::ThiefDecide => {
-                let stocked = self.scenes[HALL].shelves().filter(|o| !o.is_empty());
+                let stocked = self.scenes[HALL].open_shelves().filter(|o| !o.is_empty());
                 match nearest(stocked, c.body.tile()) {
                     Some(shelf) => {
                         c.shelf = Some(shelf.id.clone());

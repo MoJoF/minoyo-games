@@ -72,6 +72,8 @@ impl Notifications {
 pub const REPUTATION_MAX: f64 = 100.0;
 /// Штраф в конце дня за каждый отсутствующий товар.
 const MISSING_PENALTY: f64 = 1.0;
+/// Больше этого за день отсутствующие товары не отнимут.
+const MISSING_PENALTY_MAX: f64 = 5.0;
 /// Столько пятен в зале — проблема.
 pub const DIRT_SPOTS: usize = 3;
 /// Поломка без ремонта дольше — проблема, с.
@@ -160,7 +162,7 @@ impl Reputation {
         let mut missing_amount = 0.0;
         if missing > 0 {
             self.penalized_today = true;
-            missing_amount = self.change(-MISSING_PENALTY * missing as f64);
+            missing_amount = self.change(-(MISSING_PENALTY * missing as f64).min(MISSING_PENALTY_MAX));
         }
         if !self.penalized_today {
             self.change(if self.value < 50.0 { 2.0 } else { 1.0 } + recovery_bonus);

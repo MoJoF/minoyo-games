@@ -46,6 +46,7 @@ import { hasHallSlot } from '../reputation/reputation.js';
 import { RAIN_DIRT, RUSH_FLOW, RUSH_MINUTES, tradedCategories } from '../economy/events.js';
 import { ADVERTISING_BONUS } from '../economy/upgrades.js';
 import { isBroken } from '../world/breakdowns.js';
+import { isReachable, shelfStandTiles } from '../world/world-objects.js';
 
 /** 80% скорости игрока (пользователь 2026-12-07, как у сотрудников в docs/06). */
 export const CUSTOMER_SPEED = PLAYER_CONFIG.speed * 0.8;
@@ -150,22 +151,6 @@ export function customerPassable(scene, mode) {
     if (mode === 'inside') return kind === TILE.FLOOR;
     return kind === TILE.SIDEWALK || opening.has(key(col, row));
   };
-}
-
-/** Клетки, с которых покупатель берёт товар: перед стеллажом (ниже), иначе любая соседняя. */
-export function shelfStandTiles(object) {
-  const tiles = objectTiles(object);
-  const own = new Set(tiles.map((t) => key(t.col, t.row)));
-  const bottom = Math.max(...tiles.map((t) => t.row));
-  const front = tiles.filter((t) => t.row === bottom).map((t) => ({ col: t.col, row: t.row + 1 }));
-  const around = [];
-  for (const t of tiles) {
-    for (const [dc, dr] of [[-1, 0], [1, 0], [0, -1]]) {
-      const n = { col: t.col + dc, row: t.row + dr };
-      if (!own.has(key(n.col, n.row))) around.push(n);
-    }
-  }
-  return { front, around };
 }
 
 /** Клетка кассы по смещению из каталога (cashierSpot / customerSpot). */
@@ -443,7 +428,7 @@ export class CustomerSystem {
     switch (c.state) {
       case 'thief-decide': {
         // Ближайший стеллаж, где есть хоть что-то (любые товары, docs/05 §9).
-        const shelf = nearest(hall.objects.filter((o) => o.slots?.some((s) => s.count > 0)), c);
+        const shelf = nearest(hall.objects.filter((o) => o.slots?.some((s) => s.count > 0) && isReachable(hall.map, o)), c);
         if (shelf) {
           c.shelfId = shelf.id;
           this.#setState(c, 'thief-to-shelf');
@@ -455,7 +440,7 @@ export class CustomerSystem {
       }
       case 'thief-to-shelf': {
         const shelf = hall.objects.find((o) => o.id === c.shelfId);
-        if (!shelf) {
+        if (!shelf || !isReachable(hall.map, shelf)) {
           this.#setState(c, 'thief-decide');
           break;
         }
@@ -550,8 +535,8 @@ export class CustomerSystem {
         break;
       case 'to-shelf': {
         const shelf = hall.objects.find((o) => o.id === c.shelfId);
-        if (!shelf) {
-          this.#setState(c, 'shopping'); // стеллаж убрали — выбрать заново
+        if (!shelf || !isReachable(hall.map, shelf)) {
+          this.#setState(c, 'shopping'); // стеллаж убрали или закрыли — выбрать заново
           break;
         }
         if (this.#walk(dt, c, hall, 'inside', standGoals(shelf, customerPassable(hall, 'inside')), shelf.id)) {
@@ -620,7 +605,7 @@ export class CustomerSystem {
     let shelf = nearest(stocked, c);
     if (!shelf) {
       // Товара нет на полках: покупатель идёт к стеллажу его категории и там обнаруживает отсутствие.
-      const shelves = hall.objects.filter((o) => o.slots && canSellOn(productId, o.type));
+      const shelves = hall.objects.filter((o) => o.slots && canSellOn(productId, o.type) && isReachable(hall.map, o));
       shelf = shelves[Math.floor(this.rng() * shelves.length)];
     }
     if (!shelf) {
@@ -729,9 +714,9 @@ function shuffle(list, rng) {
   return list;
 }
 
-/** Стеллажи, где этот товар сейчас есть. */
+/** Стеллажи, где этот товар сейчас есть и к которым можно подойти. */
 function stockedShelves(hall, productId) {
-  return hall.objects.filter((o) => o.slots?.some((s) => s.productId === productId && s.count > 0));
+  return hall.objects.filter((o) => o.slots?.some((s) => s.productId === productId && s.count > 0) && isReachable(hall.map, o));
 }
 
 function nearest(objects, c) {

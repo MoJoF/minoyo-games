@@ -11,7 +11,6 @@ import { CATEGORIES, PRODUCTS, getProduct } from '../game/data/products.js';
 import { EQUIPMENT_NAMES } from '../game/building/build-mode.js';
 import { MAX_ORDER_BOXES, orderCostCents, orderUnitCents } from '../game/economy/orders.js';
 import { BOX_CAPACITY } from '../game/items/stock.js';
-import { MISSING_PENALTY } from '../game/reputation/reputation.js';
 import { stockSummary } from '../game/items/stock-summary.js';
 import { formatMoney } from '../rendering/hud.js';
 import { categoryLayout, orderCategories } from './category-menu.js';
@@ -209,7 +208,7 @@ export class OrderPanel {
     }).join('');
     const missingNames = PRODUCTS.filter((p) => missing.has(p.id)).map((p) => escapeHtml(p.name));
     const missingBlock = missingNames.length > 0
-      ? `<p class="order-missing">Нет в наличии, жалуются покупатели: ${missingNames.join(', ')}. Не выставите на полку до закрытия — в конце дня -${MISSING_PENALTY} к репутации за каждый.</p>`
+      ? `<p class="order-missing">Нет в наличии, жалуются покупатели: ${missingNames.join(', ')}. Выставите на полку до закрытия, иначе упадёт репутация.</p>`
       : '<p class="staff-dim">Жалоб на отсутствующие товары нет.</p>';
     // Где это продавать; если такого оборудования в зале нет — что купить.
     const { equipment } = CATEGORIES[this.category];

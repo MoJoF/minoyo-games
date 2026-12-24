@@ -15,7 +15,7 @@
 // Нет товара (решения пользователя 2026-12-08, заменяют ежечасный штраф −5):
 //   - покупатель не нашёл товар — уведомление сразу, товар попадает в список отсутствующих (missing);
 //   - товар выставили на полку зала — он сразу убирается из списка (снова кончится и на него пожалуются — вернётся);
-//   - в конце рабочего дня −1 за каждый товар списка; такой штраф тоже отменяет восстановление за день;
+//   - в конце рабочего дня −1 за каждый товар списка, но не больше 5; такой штраф тоже отменяет восстановление за день;
 //   - после закрытия дня список очищается;
 //   - только товары, у которых есть место на полке зала (слот с этим товаром или закреплённый за ним, S16г-4а):
 //     товар, который магазин не продаёт, в список не попадает; место убрали за день — товар уходит из списка.
@@ -39,6 +39,8 @@ export const PENALTY = Object.freeze({ queue: 4, dirt: 3, broken: 3, price: 3 })
 
 /** Штраф в конце дня за каждый отсутствующий товар (пользователь 2026-12-08). */
 export const MISSING_PENALTY = 1;
+/** Больше этого за день отсутствующие товары не отнимут: ассортимент вырос втрое (2026-12-24). */
+export const MISSING_PENALTY_MAX = 5;
 
 /** Текст причины в уведомлении. */
 export const REASON_TEXT = Object.freeze({
@@ -182,7 +184,7 @@ export class Reputation {
     let missingAmount = 0;
     if (missing > 0) {
       this.penalizedToday = true;
-      missingAmount = this.change(-MISSING_PENALTY * missing);
+      missingAmount = this.change(-Math.min(MISSING_PENALTY_MAX, MISSING_PENALTY * missing));
     }
     const recovery = this.penalizedToday ? 0 : this.change(recoveryFor(this.value) + recoveryBonus);
     return { missing, missingAmount, recovery };

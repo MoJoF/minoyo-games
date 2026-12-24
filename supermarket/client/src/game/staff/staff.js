@@ -33,7 +33,8 @@ import { TRAINING_SPEED } from '../economy/upgrades.js';
 import { dropItem, takeItem, EMPTY_BOX_REWARD_CENTS } from '../items/floor-items.js';
 import { canStockSlot, stockToSlot } from '../items/stock.js';
 import { putBox, takeBoxFromCell } from '../items/rack.js';
-import { CUSTOMER_SKINS, checkoutSpot, shelfStandTiles } from '../customers/customers.js';
+import { CUSTOMER_SKINS, checkoutSpot } from '../customers/customers.js';
+import { isReachable, shelfStandTiles } from '../world/world-objects.js';
 import { placeAt, tileOf, walkTo } from '../npc/walker.js';
 import { CLEAN_SECONDS, allDirt, playerCleaningIds, removeDirt } from '../cleaning/dirt.js';
 import { robotDirtIds } from '../cleaning/robot.js';
@@ -599,24 +600,28 @@ export class StaffSystem {
 
   // ---------- продавец ----------
 
+  /** Самое пустое место, для которого на складе есть товар; при равенстве — первое по порядку. */
   #chooseRestock(game) {
     const hall = game.hall;
     const busy = new Set(this.members.filter((x) => x.task?.type === 'restock').map((x) => `${x.task.shelfId}|${x.task.productId}`));
     // Стеллаж в переносе у игрока — не цель (docs/14 §4.5, S16д-5а).
     const moving = game.movingObjectIds?.() ?? new Set();
+    let best = null;
     for (const shelf of hall.objects) {
-      if (!shelf.slots || !EQUIPMENT_TYPES[shelf.type].slotCount || moving.has(shelf.id)) continue;
+      if (!shelf.slots || !EQUIPMENT_TYPES[shelf.type].slotCount || moving.has(shelf.id) || !isReachable(hall.map, shelf)) continue;
       for (const slot of shelf.slots) {
         const productId = slot.assignedProductId;
-        if (!productId || slot.count >= game.slotCapacity) continue; // не хватает хотя бы одного (пользователь 2026-12-08)
+        if (!productId || slot.count >= (best?.count ?? game.slotCapacity)) continue; // не хватает хотя бы одного (пользователь 2026-12-08)
         if (slot.count > 0 && slot.productId !== productId) continue;
         if (busy.has(`${shelf.id}|${productId}`)) continue;
         const source = this.#findBox(game, productId);
         if (!source) continue; // товара нет — другая задача
-        return { type: 'restock', shelfId: shelf.id, productId, source, step: 'to-source', timer: 0, objectId: null, stocked: false };
+        best = { count: slot.count, shelfId: shelf.id, productId, source };
       }
     }
-    return null;
+    if (!best) return null;
+    const { shelfId, productId, source } = best;
+    return { type: 'restock', shelfId, productId, source, step: 'to-source', timer: 0, objectId: null, stocked: false };
   }
 
   /**

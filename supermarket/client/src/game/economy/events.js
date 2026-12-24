@@ -36,6 +36,7 @@ export const WHOLESALE_MAX_BOXES = 3;
 
 export const GOAL_TYPES = Object.freeze(['serve', 'sell', 'revenue', 'clean']);
 export const MIN_GOAL_REWARD_CENTS = 50_00;
+export const GOAL_REPUTATION = 1;
 /** Задание первого дня: без случайностей. */
 export const FIRST_GOAL = Object.freeze({ type: 'serve', target: 30, rewardCents: 100_00, done: false });
 
@@ -173,6 +174,7 @@ export class DayEvents {
     this.goal.done = true;
     game.stats.goalsDone += 1;
     game.applyMoney('reward', this.goal.rewardCents);
+    game.rep.change(GOAL_REPUTATION);
     game.notifications.push(`Задание выполнено: +${dollars(this.goal.rewardCents)}`, 'success');
   }
 

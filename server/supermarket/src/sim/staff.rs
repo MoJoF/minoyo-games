@@ -659,23 +659,26 @@ impl Game {
     // ---------- продавец ----------
 
     /// По порядку стеллажей и полок: первая неполная полка, товар которой есть на складе.
+    /// Самое пустое место, для которого на складе есть товар; при равенстве — первое по порядку.
     fn choose_restock(&self) -> Option<Job> {
         let taken = |shelf: &Id, product: Product| {
             self.staff.tasks().any(|t| matches!(&t.job, Job::Restock { shelf: s, product: p, .. } if s == shelf && *p == product))
         };
-        let capacity = self.slot_capacity();
-        for shelf in self.scenes[HALL].shelves().filter(|o| !self.is_moving(&o.id)) {
+        let mut limit = self.slot_capacity();
+        let mut best = None;
+        for shelf in self.scenes[HALL].open_shelves().filter(|o| !self.is_moving(&o.id)) {
             for slot in &shelf.slots {
-                let Some(product) = slot.assigned.filter(|_| slot.count < capacity) else { continue };
+                let Some(product) = slot.assigned.filter(|_| slot.count < limit) else { continue };
                 if (slot.count > 0 && slot.product != Some(product)) || taken(&shelf.id, product) {
                     continue;
                 }
                 if let Some(source) = self.find_box(product) {
-                    return Some(Job::Restock { shelf: shelf.id.clone(), product, source });
+                    limit = slot.count;
+                    best = Some(Job::Restock { shelf: shelf.id.clone(), product, source });
                 }
             }
         }
-        None
+        best
     }
 
     /// Коробка с товаром на складе: сначала на стеллажах, потом на полу.

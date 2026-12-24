@@ -23,6 +23,7 @@ const INSPECTION_PENALTY: f64 = 2.0;
 const WHOLESALE_PERCENT: i64 = 160;
 const WHOLESALE_MAX_BOXES: usize = 3;
 const MIN_GOAL_REWARD_CENTS: i64 = 50_00;
+const GOAL_REPUTATION: f64 = 1.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -223,6 +224,7 @@ impl Game {
         let reward = goal.reward;
         self.stats.goals_done += 1;
         self.apply_money(Category::Reward, reward);
+        self.rep.change(GOAL_REPUTATION);
         self.notifications.push(format!("Задание выполнено: +{}", dollars(reward)), NoticeKind::Success);
     }
 

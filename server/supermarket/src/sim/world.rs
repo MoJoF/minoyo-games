@@ -341,6 +341,7 @@ impl ObjectIds {
 }
 
 pub type Refusal = &'static str;
+const NO_WAY: Refusal = "Нужно оставить проход";
 
 const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
@@ -440,7 +441,12 @@ impl Scene {
         if info.on_wall {
             // Нижний ряд стены «вид спереди», под ним пол.
             let on_wall = tiles.clone().all(|t| map.kind(t) == Kind::WallFace && map.kind(t.shift((0, 1))) == Kind::Floor);
-            return if on_wall { Ok(()) } else { Err("Это вешается только на стену") };
+            if !on_wall {
+                return Err("Это вешается только на стену");
+            }
+            // Полка за другим стеллажом: к ней не подойти.
+            let reachable = info.slot_count == 0 || self.can_reach(&tiles.collect::<Vec<_>>(), &[], &own);
+            return if reachable { Ok(()) } else { Err(NO_WAY) };
         }
         let wanted = if info.on_sidewalk { Kind::Sidewalk } else { Kind::Floor };
         for t in tiles.clone() {
@@ -477,9 +483,44 @@ impl Scene {
         // Новое оборудование не должно разрезать помещение.
         let placed: Vec<Tile> = tiles.collect();
         if self.regions(&placed, &own) > self.regions(&[], &[]) {
-            return Err("Нужно оставить проход");
+            return Err(NO_WAY);
+        }
+        // К новому объекту и к соседним должно быть можно подойти: иначе покупатель ждёт у полки, и день не закончится.
+        let closes = |o: &Object| {
+            if o.equip == Equip::VideoCamera {
+                return false;
+            }
+            let around: Vec<Tile> = o.tiles().collect();
+            self.can_reach(&around, &[], &[]) && !self.can_reach(&around, &placed, &own)
+        };
+        if !self.can_reach(&placed, &placed, &own) || others().any(closes) {
+            return Err(NO_WAY);
         }
         Ok(())
+    }
+
+    /// Можно подойти к объекту на клетках `object`; extra считаются занятыми, freed — свободными.
+    fn can_reach(&self, object: &[Tile], extra: &[Tile], freed: &[Tile]) -> bool {
+        let open = |t: Tile| {
+            matches!(self.map.kind(t), Kind::Floor | Kind::Sidewalk)
+                && !extra.contains(&t)
+                && (!self.map.is_blocked(t) || freed.contains(&t))
+        };
+        object.iter().flat_map(|t| SIDES.map(|side| t.shift(side))).any(|t| !object.contains(&t) && open(t))
+    }
+
+    pub fn is_reachable(&self, object: &Object) -> bool {
+        self.can_reach(&object.tiles().collect::<Vec<_>>(), &[], &[])
+    }
+
+    /// Стеллажи, к которым можно подойти.
+    pub fn open_shelves(&self) -> impl Iterator<Item = &Object> {
+        self.shelves().filter(|o| self.is_reachable(o))
+    }
+
+    /// Товар лежит там, где покупатель может его взять.
+    pub fn offers(&self, product: Product) -> bool {
+        self.open_shelves().any(|o| o.has_product(product))
     }
 
     /// Число связных областей проходимых клеток; extra считаются занятыми, freed — свободными.
