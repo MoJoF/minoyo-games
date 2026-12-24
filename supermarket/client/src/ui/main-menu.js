@@ -1,24 +1,23 @@
 // Главное меню (этап 13; решения пользователя 2026-12-07, S13): открывается при запуске игры и по
-// «Выйти из супермаркета». Один магазин:
-//   «Продолжить» — загрузить сохранённый магазин (есть сохранение);
-//   «Новый магазин» — начать заново; если магазин есть — с подтверждением, старый удаляется;
-//   «Удалить магазин» — с подтверждением (вместе с достижениями и статистикой, docs/12 §8).
-//   «Карта памяти» — магазин картинкой на другое устройство и обратно (card-window.js).
-//   «Присоединиться» (этап 14а) — никнейм и код комнаты; ждать, пока Host подтвердит вход.
-//   «Вернуться в комнату <код>» (этап 14б, S14б-5) — первой кнопкой, пока сервер ждёт игрока (30 с после обрыва,
-//   перезагрузки страницы или «Выйти» у Host); подтверждение Host не нужно.
-//   «Найти комнату» (этап 14в, S14в-4) — экран списка публичных комнат (room-browser.js); в «Присоединиться» —
-//   поле пароля. Исключённый из комнаты видит окно «Вас исключили из комнаты» с причиной (docs/09 §11).
+// «Выйти из супермаркета». Три карточки:
+//   «Мой магазин» — «Продолжить» (есть сохранение), «Новый магазин» и «Удалить» (с подтверждением: вместе с
+//     достижениями и статистикой, docs/12 §8);
+//   «Играть вместе» — «Найти комнату» (room-browser.js, S14в-4) и «Войти по коду» (этап 14а): ник, код, пароль,
+//     потом ждать, пока Host подтвердит вход;
+//   «Ещё» — настройки и карта памяти (магазин картинкой на другое устройство, card-window.js).
+// Сверху — срочное: «Вернуться в комнату» (этап 14б, S14б-5), пока сервер ждёт игрока, и новая версия игры.
+// Исключённый из комнаты видит окно «Вас исключили из комнаты» с причиной (docs/09 §11).
 // Управление как в меню паузы: стрелки / крестовина — пункт, E / A — нажать, Esc / B — «Нет» в подтверждении.
 
 import { formatMoney } from '../rendering/hud.js';
 import { ensureFocus, handleMenuInput } from './menu-navigation.js';
 import { PASSWORD_MAX } from '../net/protocol.js';
+import { escapeHtml as escape } from './html.js';
+import { button, message, section, stat, stats } from './kit.js';
+import { fitToCanvas } from './window.js';
 
 /** Длина никнейма, как на сервере (server/supermarket/src/wire.rs). ВРЕМЕННО. */
 export const MAX_NICKNAME = 16;
-
-const escape = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 export class MainMenu {
   /**
@@ -26,16 +25,17 @@ export class MainMenu {
    * @param {{ summary: () => ({ day: number|null, balanceCents: number|null, defeat: boolean } | null),
    *   onContinue: () => { ok: boolean, reason?: string }, onNew: () => void, onDelete: () => void }} actions
    */
-  constructor(root, { summary, onContinue, onNew, onDelete, onJoin = null, onCancelJoin = () => {}, nickname = () => '', resumable = () => null, onResume = null, onFind = null, card = null, updateReady = () => false, onUpdate = () => {}, version = '' }) {
+  constructor(root, { summary, onContinue, onNew, onDelete, onJoin = null, onCancelJoin = () => {}, nickname = () => '', resumable = () => null, onResume = null, onFind = null, onSettings = () => {}, card = null, updateReady = () => false, onUpdate = () => {}, version = '' }) {
     this.root = root;
     /** Окно «Карта памяти» (режим 'card'): { root, open } или null. */
     this.card = card;
-    /** Новая версия игры скачана (этап 17а, S17а-1а): над кнопками — «Доступна новая версия» и «Обновить». */
+    /** Новая версия игры скачана (этап 17а, S17а-1а): сверху — «Есть новая версия» и «Обновить». */
     this.updateReady = updateReady;
     this.onUpdate = onUpdate;
     /** Версия игры в правом нижнем углу (этап 17б, S17б-3а): 8 знаков версии сборки, при разработке — «dev». */
     this.version = version;
     this.onFind = onFind;
+    this.onSettings = onSettings;
     /** Причина исключения для окна «Вас исключили» (режим 'kicked'). */
     this.kickReason = '';
     this.resumable = resumable;
@@ -55,6 +55,7 @@ export class MainMenu {
     /** null | 'new' | 'delete' — ждём подтверждения. */
     this.confirm = null;
     this.message = '';
+    this.good = false;
     root.addEventListener('click', (event) => this.#onClick(event.target.closest('[data-main]')?.dataset.main));
   }
 
@@ -62,10 +63,12 @@ export class MainMenu {
     return !this.root.hidden;
   }
 
-  show(message = '') {
+  /** @param {string} [text]  сообщение сверху @param {boolean} [good]  хорошая новость или нет */
+  show(text = '', good = false) {
     this.confirm = null;
     this.mode = 'menu';
-    this.message = message;
+    this.message = text;
+    this.good = good;
     this.root.hidden = false;
     this.render();
   }
@@ -134,12 +137,15 @@ export class MainMenu {
 
   #onClick(action) {
     if (!action) return;
+    this.good = false;
     if (action === 'update') {
       this.onUpdate();
     } else if (action === 'resume') {
       this.#resume();
     } else if (action === 'find') {
       this.onFind?.();
+    } else if (action === 'settings') {
+      this.onSettings();
     } else if (action === 'kicked-ok') {
       this.mode = 'menu';
       this.render();
@@ -193,6 +199,7 @@ export class MainMenu {
       } else if (what === 'delete') {
         this.onDelete();
         this.message = 'Магазин удалён';
+        this.good = true;
         this.render();
       }
     } else if (action === 'no') {
@@ -216,82 +223,103 @@ export class MainMenu {
   }
 
   render(focusAction = null) {
-    const save = this.summary();
-    const about = save
-      ? `<p class="menu-note">Магазин: день ${save.day ?? '?'}, ${save.balanceCents === null ? '?' : formatMoney(save.balanceCents)}${save.defeat ? ' — поражение' : ''}</p>`
-      : '<p class="menu-note">Сохранённого магазина нет</p>';
-    let buttons;
-    if (this.mode === 'join') {
-      buttons = `
-        <label class="room-field">Никнейм
-          <input type="text" data-field="nickname" maxlength="${MAX_NICKNAME}" value="${escape(this.nickname())}" autocomplete="off">
-        </label>
-        <label class="room-field">Код комнаты
-          <input type="text" data-field="code" maxlength="6" autocomplete="off" autocapitalize="characters" value="${escape(this.joinCode ?? '')}">
-        </label>
-        <label class="room-field">Пароль (если есть)
-          <input type="text" data-field="password" maxlength="${PASSWORD_MAX}" autocomplete="off">
-        </label>
-        <button type="button" data-main="join-go">Войти</button>
-        <button type="button" data-main="join-back">Назад</button>`;
-    } else if (this.mode === 'card') {
-      buttons = '<button type="button" data-main="card-back">Назад</button>';
-    } else if (this.mode === 'kicked') {
-      buttons = `<p class="main-menu-kicked">Вас исключили из комнаты</p>
-        <p class="main-menu-question">Причина: ${escape(this.kickReason)}</p>
-        <button type="button" data-main="kicked-ok">OK</button>`;
-    } else if (this.mode === 'resuming') {
-      buttons = '<p class="main-menu-question">Возвращаемся в комнату…</p>';
-    } else if (this.mode === 'waiting') {
-      buttons = `<p class="main-menu-question">Ждём, пока Host подтвердит вход…</p>
-        <button type="button" data-main="cancel-join">Отмена</button>`;
-    } else if (this.confirm) {
-      const question = this.confirm === 'new'
-        ? 'Начать новый магазин? Текущий будет удалён безвозвратно — вместе с достижениями и статистикой.'
-        : 'Удалить магазин? Это нельзя отменить — достижения и статистика тоже удалятся.';
-      buttons = `<p class="main-menu-question">${question}</p>
-        <button type="button" data-main="yes">Да</button>
-        <button type="button" data-main="no">Нет</button>`;
-    } else {
-      const room = this.onResume ? this.resumable() : null;
-      this.resumeShown = room?.code ?? null;
-      const update = this.updateReady()
-        ? '<p class="menu-note">Доступна новая версия</p><button type="button" data-main="update">Обновить</button>'
-        : '';
-      buttons = `
-        ${update}
-        ${room ? `<button type="button" data-main="resume">Вернуться в комнату ${escape(room.code)}</button>` : ''}
-        ${save ? '<button type="button" data-main="continue">Продолжить</button>' : ''}
-        <button type="button" data-main="new">Новый магазин</button>
-        ${save ? '<button type="button" data-main="delete">Удалить магазин</button>' : ''}
-        ${this.card ? '<button type="button" data-main="card">Карта памяти</button>' : ''}
-        ${this.onFind ? '<button type="button" data-main="find">Найти комнату</button>' : ''}
-        ${this.onJoin ? '<button type="button" data-main="join">Присоединиться</button>' : ''}`;
-    }
-    this.root.innerHTML = `
-      <div class="menu-panel pause-panel main-menu-panel${this.mode === 'card' ? ' card-panel' : ''}">
-        <p class="menu-title">${this.mode === 'card' ? 'Карта памяти' : 'Supermarket Paradise'}</p>
-        ${this.mode === 'card' ? '' : about}
-        ${buttons}
-        ${this.message ? `<p class="menu-note main-menu-message" role="status">${escape(this.message)}</p>` : ''}
-      </div>
-      ${this.version ? `<p class="main-menu-version">Версия ${escape(this.version)}</p>` : ''}`;
-    if (this.mode === 'card') this.root.querySelector('.menu-title').after(this.card.root);
+    const html = this.mode === 'menu' && !this.confirm ? this.#homeHtml() : this.#dialogHtml();
+    this.root.innerHTML = `${html}${this.version ? `<p class="main-menu-version">Версия ${escape(this.version)}</p>` : ''}`;
+    if (this.mode === 'card') this.root.querySelector('.menu-head').after(this.card.root);
     const target = focusAction && this.root.querySelector(`[data-main="${focusAction}"]`);
     if (target) target.focus({ preventScroll: true });
     else ensureFocus(this.root);
+  }
+
+  /** Срочное сверху: вернуться в комнату, обновить игру. */
+  #bannersHtml() {
+    const room = this.onResume ? this.resumable() : null;
+    this.resumeShown = room?.code ?? null;
+    const banner = (text, action, name, iconName) => `<div class="main-banner"><span>${text}</span>${button(name, { main: action }, { kind: 'primary', iconName })}</div>`;
+    return `${room ? banner(`Комната ${escape(room.code)} ждёт вас`, 'resume', 'Вернуться', 'people') : ''}
+      ${this.updateReady() ? banner('Есть новая версия игры', 'update', 'Обновить', 'refresh') : ''}`;
+  }
+
+  #homeHtml() {
+    const save = this.summary();
+    const shop = save
+      ? `${stats(stat('День', save.day ?? '?'), stat('Деньги', save.balanceCents === null ? '?' : formatMoney(save.balanceCents), 'gold'))}
+        ${save.defeat ? '<p class="bad">Магазин закрылся: деньги кончились</p>' : ''}
+        ${button('Продолжить', { main: 'continue' }, { kind: 'primary big', iconName: 'play' })}
+        <div class="ui-actions even">
+          ${button('Новый магазин', { main: 'new' })}
+          ${button('Удалить', { main: 'delete' })}
+        </div>`
+      : `<p class="ui-dim">Откройте свой первый супермаркет</p>
+        ${button('Новый магазин', { main: 'new' }, { kind: 'primary big', iconName: 'play' })}`;
+    const together = `
+      ${this.onFind ? button('Найти комнату', { main: 'find' }, { iconName: 'search' }) : ''}
+      ${this.onJoin ? button('Войти по коду', { main: 'join' }, { iconName: 'key' }) : ''}
+      <p class="ui-dim">Чтобы позвать друзей к себе, откройте комнату в паузе своего магазина</p>`;
+    const more = `<div class="ui-actions even">
+      ${button('Настройки', { main: 'settings' }, { iconName: 'gear' })}
+      ${this.card ? button('Карта памяти', { main: 'card' }, { iconName: 'card' }) : ''}
+    </div>`;
+    return `<div class="main-home">
+      <h1 class="main-title">Supermarket <b>Paradise</b></h1>
+      ${this.#bannersHtml()}
+      ${message(this.message, this.good)}
+      <div class="ui-cols">
+        <div class="ui-col">${section('Мой магазин', 'shelf', shop)}</div>
+        <div class="ui-col">
+          ${this.onFind || this.onJoin ? section('Играть вместе', 'people', together) : ''}
+          ${section('Ещё', 'star', more)}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  /** Окно с одним вопросом или формой поверх пустого фона. */
+  #dialogHtml() {
+    const pair = (no, yes) => `<div class="ui-actions even">${no}${yes}</div>`;
+    let title = 'Войти по коду';
+    let body;
+    if (this.confirm) {
+      const fresh = this.confirm === 'new';
+      title = fresh ? 'Начать новый магазин?' : 'Удалить магазин?';
+      body = `<p class="menu-text">${fresh ? 'Прежний магазин исчезнет' : 'Магазин исчезнет'} навсегда вместе с достижениями</p>
+        ${pair(button('Нет', { main: 'no' }), button(fresh ? 'Начать новый' : 'Удалить', { main: 'yes' }, { kind: 'danger' }))}`;
+    } else if (this.mode === 'join') {
+      body = `
+        <label class="ui-field"><span>Ваш ник</span>
+          <input type="text" data-field="nickname" maxlength="${MAX_NICKNAME}" value="${escape(this.nickname())}" autocomplete="off">
+        </label>
+        <label class="ui-field"><span>Код комнаты</span>
+          <input type="text" class="code" data-field="code" maxlength="6" autocomplete="off" autocapitalize="characters" value="${escape(this.joinCode ?? '')}">
+        </label>
+        <label class="ui-field"><span>Пароль, если есть</span>
+          <input type="text" data-field="password" maxlength="${PASSWORD_MAX}" autocomplete="off">
+        </label>
+        ${pair(button('Назад', { main: 'join-back' }, { iconName: 'back' }), button('Войти', { main: 'join-go' }, { kind: 'primary', iconName: 'key' }))}`;
+    } else if (this.mode === 'card') {
+      title = 'Карта памяти';
+      body = button('Назад', { main: 'card-back' }, { iconName: 'back' });
+    } else if (this.mode === 'kicked') {
+      title = 'Вас исключили из комнаты';
+      body = `<p class="menu-text">Причина: ${escape(this.kickReason)}</p>${button('Понятно', { main: 'kicked-ok' }, { kind: 'primary' })}`;
+    } else if (this.mode === 'resuming') {
+      title = 'Возвращаемся в комнату…';
+      body = '';
+    } else {
+      title = 'Стучимся в комнату…';
+      body = `<p class="menu-text">Хозяин магазина должен вас впустить</p>${button('Отмена', { main: 'cancel-join' })}`;
+    }
+    return `<div class="menu-panel dialog${this.mode === 'card' ? ' card-panel' : ''}">
+      <header class="menu-head"><p class="menu-title${this.mode === 'kicked' ? ' bad' : ''}">${title}</p></header>
+      ${body}
+      ${message(this.message)}
+    </div>`;
   }
 
   /** Каждый кадр: меню повторяет положение и масштаб холста. */
   layout(canvasRect) {
     // Сервер перестал ждать — кнопка «Вернуться в комнату» исчезает.
     if (this.isOpen && this.mode === 'menu' && !this.confirm && this.onResume && (this.resumable()?.code ?? null) !== this.resumeShown) this.render();
-    Object.assign(this.root.style, {
-      left: `${canvasRect.left}px`,
-      top: `${canvasRect.top}px`,
-      width: `${canvasRect.width}px`,
-      height: `${canvasRect.height}px`,
-      fontSize: `${Math.max(6, (canvasRect.height / 360) * 8)}px`,
-    });
+    fitToCanvas(this.root, canvasRect);
   }
 }

@@ -1,10 +1,10 @@
-// Вкладка компьютера «Склад» (этап 12г, пользователь 2026-12-07: сводка по товарам).
-// Сверху — места на складских стеллажах, пустые коробки и коробки с товаром вне склада (ещё не занесены);
-// ниже — по каждому товару, сколько коробок и штук на складе (стеллажи и пол склада). Только просмотр.
+// Раздел компьютера «Склад» (этап 12г, пользователь 2026-12-07: сводка по товарам).
+// Сверху — место на складе и коробки, ниже — товары по категориям: сколько коробок и штук. Только просмотр.
 
-import { PRODUCTS } from '../game/data/products.js';
+import { CATEGORIES, PRODUCTS } from '../game/data/products.js';
 import { warehouseSummary } from '../game/items/stock-summary.js';
-import { escapeHtml } from './html.js';
+import { goodsIcon } from './icons.js';
+import { bar, button, empty, render, row, section, stat, stats } from './kit.js';
 
 export class WarehousePanel {
   /** @param {HTMLElement} root  панель вкладки */
@@ -18,23 +18,27 @@ export class WarehousePanel {
     const key = JSON.stringify([[...s.products], s.cells, s.freeCells, s.emptyBoxes, s.outsideBoxes, s.outsideUnits]);
     if (key === this.renderedKey) return;
     this.renderedKey = key;
-    this.root.innerHTML = this.#html(s);
+    render(this.root, this.#html(s));
   }
 
   #html(s) {
-    const rows = PRODUCTS.filter((p) => s.products.has(p.id)).map((p) => {
-      const { boxes, units } = s.products.get(p.id);
-      return `<tr><td class="cell-wrap">${escapeHtml(p.name)}</td><td>${boxes}</td><td>${units}</td></tr>`;
+    const used = s.cells - s.freeCells;
+    const groups = Object.entries(CATEGORIES).map(([category, { name }]) => {
+      const list = PRODUCTS.filter((p) => p.category === category && s.products.has(p.id));
+      if (list.length === 0) return '';
+      return `<h4>${name}</h4><div class="ui-grid">${list.map((p) => {
+        const { boxes, units } = s.products.get(p.id);
+        return row({ pic: goodsIcon(p.id), title: p.name, note: `Коробок: ${boxes}`, aside: `<b>${units} шт.</b>` });
+      }).join('')}</div>`;
     }).join('');
-    const totalBoxes = [...s.products.values()].reduce((sum, e) => sum + e.boxes, 0);
-    const totalUnits = [...s.products.values()].reduce((sum, e) => sum + e.units, 0);
-    return `
-      <p>Места на стеллажах: занято ${s.cells - s.freeCells} из ${s.cells}, свободно ${s.freeCells}.</p>
-      <p>Пустых коробок на складе: ${s.emptyBoxes}.</p>
-      <p>Не занесено на склад: ${s.outsideBoxes} кор. с товаром (${s.outsideUnits} шт.) <span class="staff-dim">— на улице, на полу, в руках.</span></p>
-      <h3>Товар на складе <span class="staff-dim">— ${totalBoxes} кор., ${totalUnits} шт.</span></h3>
-      ${rows
-        ? `<table class="panel-table"><thead><tr><th>Товар</th><th>Коробок</th><th>Штук</th></tr></thead><tbody>${rows}</tbody></table>`
-        : '<p class="staff-dim">На складе нет коробок с товаром.</p>'}`;
+    const boxes = [...s.products.values()].reduce((sum, e) => sum + e.boxes, 0);
+    const place = s.cells === 0
+      ? `${empty('На складе ещё нет стеллажей')}${button('Купить стеллаж', { goto: 'build' }, { iconName: 'hammer' })}`
+      : `<div class="ui-meter"><span>Занято</span>${bar(used / s.cells, used === s.cells ? 'bad' : '')}<b>${used} из ${s.cells}</b></div>`;
+    return `<div class="ui-stack" data-pane="warehouse">
+      ${section('Место на складе', 'shelf', `${place}
+        ${stats(stat('Коробок с товаром', boxes), stat('Пустых коробок', s.emptyBoxes), stat('Ещё не занесено', s.outsideBoxes, s.outsideBoxes ? 'gold' : ''))}`)}
+      ${section('Товары на складе', 'box', groups || `${empty('Пока пусто')}${button('Заказать товар', { goto: 'order' }, { iconName: 'cart' })}`)}
+    </div>`;
   }
 }

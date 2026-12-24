@@ -1,0 +1,1573 @@
+/* Меню игры: компьютер, пауза, настройки, достижения, комната, главное меню, поиск комнат, строительство.
+   Собраны из одних частей (ui/kit.js, ui/window.js): окно, карточка, строка, плитка, кнопка.
+   Размер шрифта ставит код по масштабу холста: 1em = 8 точек мира, экран — 80 × 45em.
+   Мельче 0.875em не писать: на телефоне не читается (пользователь 2026-12-08). */
+
+:root {
+  --m-back: #0d1219;
+  --m-window: #1f2a3a;
+  --m-card: #2b3a4f;
+  --m-raised: #3b4e69;
+  --m-line: #45587a;
+  --m-edge: #5b6b4f;
+  --m-text: #e9f1d8;
+  --m-dim: #a9b9cc;
+  --m-gold: #f5d76e;
+  --m-good: #7fd67f;
+  --m-bad: #ff9a90;
+  --m-warn: #ffb74d;
+}
+
+.good { color: var(--m-good); }
+.bad { color: var(--m-bad); }
+.warn { color: var(--m-warn); }
+.gold { color: var(--m-gold); }
+
+.menu-layer [hidden],
+.win [hidden],
+.win[hidden],
+.menu-layer[hidden],
+#build-bar[hidden],
+#build-bar [hidden],
+#new-game-button[hidden],
+#touch-editor[hidden] {
+  display: none;
+}
+
+/* ---------- Слой меню и окно ---------- */
+
+.menu-layer {
+  position: fixed;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: rgba(13, 18, 25, 0.6);
+  color: var(--m-text);
+  font-family: var(--font-pixel);
+  line-height: 1.4;
+}
+
+.win {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--m-window);
+  color: var(--m-text);
+  font-family: var(--font-pixel);
+  line-height: 1.4;
+}
+
+#computer-screen {
+  position: fixed;
+  z-index: 50;
+}
+
+.win.floating {
+  width: 72em;
+  height: 41em;
+  border: 0.25em solid var(--m-edge);
+  box-shadow: 0 0 0 0.25em var(--m-back);
+}
+
+/* Окно без разделов — по содержимому. */
+.win.floating.fit {
+  height: auto;
+  max-height: 41em;
+}
+
+.win-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1em;
+  height: 3.5em;
+  padding-left: 1em;
+  background: var(--m-card);
+  border-bottom: 0.25em solid var(--m-edge);
+}
+
+.win-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6em;
+  min-width: 0;
+  color: var(--m-gold);
+}
+
+.win-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.win-status {
+  display: flex;
+  gap: 0.5em;
+}
+
+.win-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.4em 0.6em;
+  background: var(--m-window);
+  white-space: nowrap;
+}
+
+.win-close {
+  align-self: stretch;
+  width: 3.5em;
+  border: 0;
+  background: #b3261e;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.win-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.win-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Разделы слева ---------- */
+
+.win-nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.75em;
+  box-sizing: border-box;
+  width: 16em;
+  padding: 0.75em 0;
+  overflow-y: auto;
+  background: #19222f;
+  border-right: 0.25em solid var(--m-edge);
+}
+
+.nav-title {
+  margin: 0;
+  padding: 0 0.85em 0.4em;
+  font-size: 0.875em;
+  color: var(--m-dim);
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.6em;
+  padding: 0.3em 0.75em;
+  border: 0;
+  background: transparent;
+  color: var(--m-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-item > span {
+  flex: 1;
+  font-size: 0.9375em;
+}
+
+.nav-item:hover {
+  background: var(--m-card);
+}
+
+.nav-item.active {
+  background: var(--m-text);
+  color: #223022;
+}
+
+.nav-badge {
+  padding: 0.15em 0.35em;
+  background: var(--m-gold);
+  color: #223022;
+  font-size: 0.875em;
+  font-style: normal;
+  line-height: 1;
+}
+
+.nav-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  margin-top: auto;
+  padding: 0 0.85em;
+  font-size: 0.875em;
+  color: var(--m-dim);
+}
+
+.nav-foot .ui-bar {
+  flex: none;
+}
+
+/* ---------- Содержимое ---------- */
+
+[data-pane] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Прокрутка видна всегда, когда есть куда листать. */
+.win [data-pane],
+.win-nav,
+.menu-layer [data-pane],
+.card-panel {
+  scrollbar-width: thin;
+  scrollbar-color: var(--m-raised) transparent;
+}
+
+.ui-stack,
+.ui-cols {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 0.75em;
+}
+
+.ui-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75em;
+}
+
+.ui-stack > * {
+  flex: none;
+}
+
+.ui-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.75em;
+}
+
+.ui-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+  min-width: 0;
+}
+
+.ui-masonry {
+  columns: 2;
+  column-gap: 0.75em;
+}
+
+.ui-masonry > * {
+  margin-bottom: 0.75em;
+  break-inside: avoid;
+}
+
+.ui-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5em;
+}
+
+.ui-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5em;
+}
+
+/* Карточка раздела */
+.ui-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  box-sizing: border-box;
+  padding: 0.75em;
+  background: var(--m-card);
+}
+
+.ui-card p,
+.ui-stack p,
+.room-dialog p,
+.menu-panel p,
+.main-home p {
+  margin: 0;
+}
+
+.ui-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  color: var(--m-gold);
+}
+
+.ui-card h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 1em;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.ui-aside {
+  color: var(--m-text);
+}
+
+.win h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0.25em 0 0;
+  font-size: 0.9375em;
+  font-weight: normal;
+  color: var(--m-dim);
+}
+
+.win b,
+.menu-layer b {
+  font-weight: normal;
+}
+
+.ui-dim {
+  font-size: 0.875em;
+  color: var(--m-dim);
+}
+
+.ui-dim .ui-dim,
+.ui-row-title .ui-dim {
+  font-size: 0.875em;
+}
+
+.ui-empty {
+  padding: 0.75em 0;
+  color: var(--m-dim);
+}
+
+.ui-note {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.4em 0;
+  font-size: 0.9375em;
+}
+
+.ui-note > span {
+  flex: 1;
+}
+
+.ui-message {
+  padding: 0.5em 0.75em;
+  background: rgba(255, 183, 77, 0.16);
+  color: var(--m-warn);
+  font-size: 0.9375em;
+}
+
+.ui-message.good {
+  background: rgba(127, 214, 127, 0.14);
+  color: var(--m-good);
+}
+
+/* Рисунки */
+.ui-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.ui-sprite {
+  display: block;
+  flex: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.ui-sprite image {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.ui-pic {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75em;
+  height: 2.75em;
+}
+
+.ui-pic.wide {
+  width: 6.5em;
+  height: 4.5em;
+}
+
+/* Плитки с числами */
+.ui-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5em;
+}
+
+.ui-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.4em;
+  min-width: 0;
+  padding: 0.5em 0.6em;
+  background: var(--m-window);
+}
+
+.ui-stat > span {
+  font-size: 0.875em;
+  color: var(--m-dim);
+}
+
+/* Полоса с подписью */
+.ui-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+}
+
+.ui-bar {
+  display: block;
+  flex: 1;
+  height: 0.75em;
+  background: var(--m-back);
+}
+
+.ui-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--m-good);
+}
+
+.ui-bar.gold > span {
+  background: var(--m-gold);
+}
+
+.ui-bar.bad > span {
+  background: var(--m-bad);
+}
+
+/* Строка списка */
+.ui-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  box-sizing: border-box;
+  min-height: 3.25em;
+  padding: 0.25em 0.6em;
+  background: var(--m-window);
+}
+
+.goods-list .ui-row {
+  background: var(--m-card);
+}
+
+.ui-row.chosen {
+  box-shadow: inset 0.25em 0 0 var(--m-good);
+}
+
+.ui-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25em;
+  min-width: 0;
+}
+
+.ui-row-title {
+  overflow-wrap: anywhere;
+}
+
+.ui-row-aside {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.mark {
+  display: inline-block;
+  margin-left: 0.5em;
+  color: var(--m-good);
+  font-size: 0.875em;
+  font-style: normal;
+}
+
+.ui-dim > .mark {
+  margin: 0;
+  font-size: 1em;
+}
+
+.mark.warn {
+  color: var(--m-warn);
+}
+
+.ui-lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-lines li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.45em 0;
+  border-top: 0.125em solid var(--m-raised);
+}
+
+.ui-lines li:first-child {
+  border-top: 0;
+}
+
+.touch-list li {
+  justify-content: flex-start;
+}
+
+.touch-pic {
+  width: 3em;
+  height: 3em;
+}
+
+.win kbd,
+#build-bar kbd {
+  padding: 0.35em 0.5em;
+  background: var(--m-window);
+  color: var(--m-gold);
+  font: inherit;
+  font-size: 0.9375em;
+  text-align: right;
+}
+
+.ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375em;
+}
+
+.ui-table th {
+  color: var(--m-dim);
+  font-weight: normal;
+}
+
+.ui-table th,
+.ui-table td {
+  padding: 0.4em 0.5em 0.4em 0;
+  text-align: left;
+}
+
+.ui-table tbody tr {
+  border-top: 0.125em solid var(--m-raised);
+}
+
+/* ---------- Кнопки и поля ---------- */
+
+.ui-btn,
+.ui-segments button,
+.ui-option,
+.menu-item {
+  box-sizing: border-box;
+  border: 0;
+  background: var(--m-raised);
+  color: var(--m-text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: inset 0 -0.25em 0 rgba(0, 0, 0, 0.25);
+  touch-action: manipulation;
+}
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  min-height: 2.75em;
+  padding: 0.5em 0.85em 0.65em;
+  text-align: center;
+}
+
+.ui-btn.small {
+  min-height: 2.5em;
+  padding: 0.4em 0.65em 0.55em;
+}
+
+.ui-btn.big {
+  min-height: 3.5em;
+}
+
+.ui-btn.primary {
+  background: #6fc46f;
+  color: #12240f;
+}
+
+.ui-btn.danger {
+  background: #a83a32;
+  color: #fff;
+}
+
+.ui-btn:hover:not(:disabled),
+.ui-option:hover,
+.menu-item:hover {
+  filter: brightness(1.12);
+}
+
+.ui-btn:active:not(:disabled) {
+  box-shadow: inset 0 0.25em 0 rgba(0, 0, 0, 0.25);
+}
+
+.ui-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Выбранный пункт виден всегда: меню управляются клавиатурой и геймпадом через фокус. */
+.win :focus,
+.menu-layer :focus,
+#new-game-button:focus,
+#touch-editor :focus,
+#build-bar :focus-visible {
+  outline: 0.25em solid var(--m-gold);
+  outline-offset: 0;
+}
+
+/* Разделы и крестик в выбор не входят: рамка — только у нажавшего Tab. */
+.win-nav :focus:not(:focus-visible),
+.win-head :focus:not(:focus-visible) {
+  outline: 0;
+}
+
+[data-answer]:empty {
+  display: none;
+}
+
+.ui-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.ui-actions.even > * {
+  flex: 1;
+}
+
+.push {
+  margin-left: auto;
+}
+
+.ui-segments {
+  display: flex;
+  background: var(--m-back);
+  padding: 0.25em;
+}
+
+.ui-segments button {
+  min-height: 2.4em;
+  padding: 0.4em 0.9em;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ui-segments button.active {
+  background: var(--m-text);
+  color: #223022;
+}
+
+/* Настройка: название слева, значение справа */
+.ui-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  min-height: 2.75em;
+  padding: 0.5em 0.75em;
+  background: var(--m-window);
+  box-shadow: none;
+  text-align: left;
+}
+
+.ui-option.waiting {
+  box-shadow: inset 0 0 0 0.25em var(--m-warn);
+}
+
+.ui-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  color: var(--m-gold);
+}
+
+.ui-choice i {
+  color: var(--m-dim);
+  font-style: normal;
+}
+
+.ui-choice.good {
+  color: var(--m-good);
+}
+
+.ui-choice b {
+  min-width: 6em;
+  text-align: center;
+}
+
+.ui-range {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0 0.75em;
+}
+
+.ui-range input {
+  flex: 1;
+  min-width: 6em;
+  height: 1.75em;
+  margin: 0;
+  accent-color: var(--m-good);
+}
+
+.ui-range input.muted {
+  opacity: 0.4;
+}
+
+.ui-range b {
+  min-width: 4em;
+  text-align: right;
+}
+
+.ui-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  min-width: 0;
+}
+
+.ui-field > span {
+  font-size: 0.875em;
+  color: var(--m-dim);
+}
+
+.win input[type='text'],
+.win input[type='number'],
+.win select,
+.menu-layer input[type='text'],
+.menu-layer select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75em;
+  padding: 0.4em 0.6em;
+  border: 0;
+  border-radius: 0;
+  background: var(--m-back);
+  color: var(--m-text);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.menu-layer input::placeholder,
+.win input::placeholder {
+  color: #7d8da1;
+  opacity: 1;
+}
+
+.menu-layer input.code {
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+}
+
+.ui-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  min-height: 2.5em;
+  cursor: pointer;
+}
+
+.win input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  margin: 0;
+  font-size: 1em;
+  background: var(--m-back);
+  cursor: pointer;
+}
+
+.win input[type='checkbox']:checked {
+  background: var(--m-good);
+  box-shadow: inset 0 0 0 0.375em var(--m-back);
+}
+
+.ui-inline {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5em;
+}
+
+.ui-inline .ui-field {
+  flex: 1;
+}
+
+.stepper {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+}
+
+.stepper .ui-btn {
+  width: 2.75em;
+  padding: 0;
+}
+
+.win .stepper input[type='number'],
+.stepper-value {
+  width: 3em;
+  padding: 0;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.stepper input::-webkit-inner-spin-button,
+.stepper input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.stepper-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4em;
+  background: var(--m-back);
+}
+
+/* Свой выпадающий список для клавиатуры и геймпада (menu-navigation.js) */
+.menu-picker {
+  position: fixed;
+  z-index: 110;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--m-back);
+  border: 0.25em solid var(--m-gold);
+  color: var(--m-text);
+}
+
+.menu-picker-item {
+  padding: 0.6em 0.8em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu-picker-item.active {
+  background: var(--m-gold);
+  color: var(--m-window);
+}
+
+.menu-picker-item.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Компьютер: рабочий день ---------- */
+
+.day-status {
+  font-size: 1.5em;
+}
+
+/* ---------- Компьютер: заказ, цены, скидки ---------- */
+
+.goods-layout {
+  display: grid;
+  flex: 1;
+  grid-template: minmax(0, 1fr) auto / 14em minmax(0, 1fr);
+  min-height: 0;
+}
+
+.cat-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  padding: 0.5em;
+}
+
+.cat-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  flex: 1 0 auto;
+  max-height: 4em;
+  min-height: 3em;
+  padding: 0 0.4em 0 0.15em;
+  border: 0;
+  background: var(--m-card);
+  color: var(--m-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cat-item > span:not(.ui-pic) {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875em;
+  line-height: 1.25;
+}
+
+.cat-item .nav-badge {
+  position: absolute;
+  top: 0.2em;
+  right: 0.2em;
+}
+
+.cat-item.active {
+  background: var(--m-text);
+  color: #223022;
+}
+
+.goods-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.goods-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  padding: 0.5em 0.5em 0 0;
+}
+
+.goods-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25em;
+  min-height: 0;
+  padding: 0.5em 0.5em 0.5em 0.25em;
+}
+
+.goods-list > * {
+  flex: none;
+}
+
+.goods-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.6em 0.75em;
+  background: var(--m-card);
+  border-top: 0.25em solid var(--m-edge);
+}
+
+.goods-top p,
+.goods-foot p {
+  margin: 0;
+}
+
+.foot-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+}
+
+.cart-sum {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 0.4em 0.75em;
+  min-width: 0;
+}
+
+.cart-sum .ui-dim {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.have {
+  display: flex;
+  gap: 1em;
+  font-size: 0.875em;
+  color: var(--m-dim);
+}
+
+.have > span {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.have .none {
+  color: var(--m-bad);
+}
+
+.price {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.25em;
+  align-items: flex-end;
+  min-width: 7em;
+}
+
+.price-cut {
+  display: flex;
+  flex: none;
+  gap: 0.75em;
+}
+
+.price-cut s {
+  color: var(--m-dim);
+}
+
+.price-cut s + b {
+  color: var(--m-good);
+}
+
+.price-input {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.win .price-input input {
+  width: 5.5em;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  cursor: pointer;
+}
+
+/* ---------- Компьютер: развитие, персонал ---------- */
+
+.ui-card.level-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 1em;
+}
+
+.level-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 5.5em;
+  padding: 0.6em;
+  background: var(--m-window);
+}
+
+.level-badge span {
+  font-size: 0.875em;
+  color: var(--m-dim);
+}
+
+.level-badge b {
+  font-size: 1.5em;
+}
+
+.level-badge.points b {
+  color: var(--m-gold);
+}
+
+.level-progress {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.6em;
+}
+
+.level-progress .ui-bar {
+  flex: none;
+  height: 1em;
+}
+
+.steps {
+  display: flex;
+  gap: 0.25em;
+}
+
+.steps i {
+  width: 1.25em;
+  height: 0.5em;
+  background: var(--m-raised);
+}
+
+.steps i.on {
+  background: var(--m-good);
+}
+
+.member {
+  display: flex;
+  gap: 0.6em;
+  padding: 0.6em;
+  background: var(--m-window);
+}
+
+.member-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5em;
+  min-width: 0;
+}
+
+.member-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+.member-line > input,
+.member-line > select {
+  flex: 1;
+}
+
+.member-actions {
+  flex-wrap: wrap;
+}
+
+.member-actions .ui-btn {
+  flex: 1 0 auto;
+}
+
+/* ---------- Достижения ---------- */
+
+.ach-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.6em;
+  border: 0;
+  background: var(--m-card);
+  color: var(--m-text);
+  font: inherit;
+  text-align: left;
+}
+
+.ach-card.earned {
+  box-shadow: inset 0 0 0 0.125em var(--m-gold);
+}
+
+.ach-icon {
+  flex: none;
+  width: 2em;
+  height: 2em;
+}
+
+.ach-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.3em;
+  min-width: 0;
+}
+
+.ach-text .ui-bar {
+  flex: none;
+  height: 0.5em;
+}
+
+.ach-card.earned .ach-text > span:first-child {
+  color: var(--m-gold);
+}
+
+/* ---------- Небольшие панели: пауза, вопросы, вход по коду ---------- */
+
+.menu-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+  box-sizing: border-box;
+  width: 32em;
+  max-height: 43em;
+  padding: 1em;
+  background: var(--m-window);
+  border: 0.25em solid var(--m-edge);
+  box-shadow: 0 0 0 0.25em var(--m-back);
+}
+
+.pause-main,
+.pause-confirm,
+.menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+}
+
+.menu-group {
+  gap: 0.4em;
+}
+
+.menu-group .nav-title {
+  padding: 0;
+}
+
+.menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+.menu-title {
+  font-size: 1.5em;
+  color: var(--m-gold);
+}
+
+.menu-title.bad {
+  color: var(--m-bad);
+}
+
+.menu-note {
+  font-size: 0.875em;
+  color: var(--m-dim);
+  overflow-wrap: anywhere;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  min-height: 3em;
+  padding: 0.5em 0.85em 0.65em;
+  text-align: left;
+}
+
+.menu-item > span {
+  flex: 1;
+}
+
+.menu-item small {
+  font-size: 0.875em;
+  color: var(--m-gold);
+}
+
+/* Короткая пиксельная анимация (3 шага): открытие и закрытие паузы, 150 мс (pause-menu.js). */
+@keyframes menu-open {
+  from { transform: scaleY(0.2); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes menu-close {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.2); }
+}
+
+.menu-opening {
+  animation: menu-open 150ms steps(3, end);
+}
+
+.menu-closing {
+  animation: menu-close 150ms steps(3, end) forwards;
+}
+
+/* ---------- Главное меню и комнаты ---------- */
+
+/* Закрывают мир целиком: фон — клетка пола. */
+#main-menu,
+#room-browser {
+  z-index: 66;
+  background: #16202c conic-gradient(#1a2533 90deg, transparent 0 180deg, #1a2533 0 270deg, transparent 0) 0 0 / 8em 8em;
+}
+
+#room-browser {
+  z-index: 67;
+}
+
+/* Из главного меню настройки открываются поверх него. */
+#settings-screen {
+  z-index: 67;
+}
+
+.main-home {
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+  width: 66em;
+}
+
+.main-title {
+  margin: 0;
+  font-size: 2.5em;
+  font-weight: normal;
+  text-align: center;
+  text-shadow: 0 0.125em 0 #000;
+}
+
+.main-title b {
+  color: var(--m-gold);
+}
+
+.main-home .ui-cols {
+  padding: 0;
+}
+
+.main-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.6em 0.75em;
+  background: var(--m-card);
+  box-shadow: inset 0.25em 0 0 var(--m-gold);
+}
+
+/* Версия игры (этап 17б, S17б-3а): правый нижний угол. */
+.main-menu-version {
+  position: absolute;
+  right: 0.5em;
+  bottom: 0.5em;
+  margin: 0;
+  font-size: 0.875em;
+  color: #6c7a8c;
+}
+
+.room-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+  width: 36em;
+  margin: 2em auto;
+}
+
+.room-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+
+.room-code b {
+  font-size: 1.5em;
+  letter-spacing: 0.2em;
+  color: var(--m-gold);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ui-card.asking {
+  box-shadow: inset 0.25em 0 0 var(--m-gold);
+}
+
+/* Ping игрока в списке комнаты (этап 14б). */
+.room-ping {
+  font-size: 0.875em;
+  color: var(--m-good);
+}
+
+.room-ping[data-bars='0'],
+.room-ping[data-bars='1'] {
+  color: var(--m-bad);
+}
+
+.room-ping[data-bars='2'],
+.room-ping[data-bars='3'] {
+  color: var(--m-gold);
+}
+
+.browser-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 26em minmax(0, 1fr);
+  gap: 0.75em;
+  min-height: 0;
+  padding: 0.75em;
+}
+
+.browser-rooms {
+  min-height: 0;
+}
+
+.browser-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.4em;
+  min-height: 0;
+  padding: 0.25em;
+}
+
+.room-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.75em;
+  min-height: 3.75em;
+  padding: 0.4em 0.75em;
+  border: 0;
+  background: var(--m-window);
+  color: var(--m-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.room-row b {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.room-row:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Карта памяти (/card/window.js) в главном меню. */
+.menu-panel.card-panel {
+  width: 58em;
+  overflow: auto;
+}
+
+.memcard {
+  gap: 0.6em 1.25em;
+}
+
+.memcard p {
+  font-size: 0.875em;
+}
+
+.memcard-status {
+  color: var(--m-gold);
+}
+
+.memcard-code {
+  padding: 0.5em;
+  border: 0;
+  background: var(--m-back);
+  color: var(--m-text);
+}
+
+/* ---------- Поверх игры: строительство, расстановка кнопок, новая игра ---------- */
+
+#build-bar {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  box-sizing: border-box;
+  padding: 0.5em 0.75em;
+  background: var(--m-window);
+  border-block: 0.25em solid var(--m-edge);
+  color: var(--m-text);
+  font-family: var(--font-pixel);
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.build-info {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0.25em 1em;
+  min-width: 0;
+}
+
+.build-info b {
+  font-weight: normal;
+  color: var(--m-gold);
+}
+
+#build-text kbd {
+  display: inline-flex;
+  padding: 0.25em 0.4em;
+  background: var(--m-back);
+}
+
+#build-reason {
+  color: var(--m-bad);
+}
+
+#build-reason:empty {
+  display: none;
+}
+
+.build-buttons {
+  display: flex;
+  flex: none;
+  gap: 0.4em;
+  pointer-events: auto;
+}
+
+/* Место — над всеми кнопками: их можно двигать. */
+#touch-editor {
+  position: fixed;
+  z-index: 66;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  width: 34em;
+  transform: translateX(-50%);
+  border: 0.25em solid var(--m-edge);
+  color: var(--m-text);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+#touch-editor b {
+  font-weight: normal;
+}
+
+#new-game-button {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  font-family: var(--font-pixel);
+  font-size: clamp(8px, 1.6vw, 16px);
+}
+
+/* Палец крупнее курсора. */
+@media (pointer: coarse) {
+  .ui-btn,
+  .ui-option,
+  .menu-item,
+  .nav-item {
+    min-height: 3.25em;
+  }
+
+  .ui-btn.small {
+    min-height: 3em;
+  }
+
+  .stepper .ui-btn {
+    width: 3.25em;
+  }
+}

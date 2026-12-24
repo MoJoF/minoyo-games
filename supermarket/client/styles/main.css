@@ -51,7 +51,6 @@ body {
   --joystick-size: calc(clamp(128px, 33vmin, 340px) * var(--joystick-scale));
   --knob-size: calc(var(--joystick-size) * 0.375);
   --action-size: calc(clamp(88px, 23vmin, 240px) * var(--action-scale));
-  --action-font: calc(var(--action-size) * 0.27);
   --small-size: calc(clamp(56px, 14vmin, 150px) * var(--action-scale));
   --edge-gap: clamp(24px, 4vmin, 56px);
 }
@@ -71,17 +70,53 @@ body {
   display: block;
 }
 
+/* В меню кнопки не нужны: пункты нажимают пальцем. */
+#touch-controls[hidden] {
+  display: none;
+}
+
+/* Кнопка целиком — спрайт листа touch.png (рисует tools/draw-touch.mjs, он же печатает места):
+   --x, --y — где лежит, --s — сторона; лист растягивается вместе с кнопкой. */
+#joystick-base,
+#joystick-knob,
+#touch-controls button,
+.touch-pic {
+  --sheet-w: 128;
+  --sheet-h: 170;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  background: url('../assets/sprites/touch.png') no-repeat;
+  background-size: calc(var(--sheet-w) / var(--s) * 100%) calc(var(--sheet-h) / var(--s) * 100%);
+  background-position: calc(var(--x) / (var(--sheet-w) - var(--s)) * 100%) calc(var(--y) / (var(--sheet-h) - var(--s)) * 100%);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#joystick-base { --x: 0; --y: 0; --s: 64; }
+#joystick-knob { --x: 66; --y: 0; --s: 24; }
+.pressed > #joystick-knob { --x: 92; }
+#interact-button, .touch-pic.interact { --x: 0; --y: 66; --s: 44; }
+#interact-button.pressed { --x: 46; }
+#take-button, .touch-pic.take { --x: 92; --y: 66; --s: 28; }
+#take-button.pressed { --x: 0; --y: 112; }
+#drop-button, .touch-pic.drop { --x: 30; --y: 112; --s: 28; }
+#drop-button.pressed { --x: 60; }
+#switch-prev, .touch-pic.prev { --x: 90; --y: 112; --s: 28; }
+#switch-prev.pressed { --x: 0; --y: 142; }
+#switch-next, .touch-pic.next { --x: 30; --y: 142; --s: 28; }
+#switch-next.pressed { --x: 60; }
+
 #joystick-base {
   position: fixed;
   left: calc(var(--edge-gap) + env(safe-area-inset-left, 0px));
   bottom: calc(var(--edge-gap) + env(safe-area-inset-bottom, 0px));
   width: var(--joystick-size);
   height: var(--joystick-size);
-  box-sizing: border-box;
-  border: 4px solid rgba(255, 255, 255, 0.55);
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.25);
-  touch-action: none;
 }
 
 #joystick-knob {
@@ -90,8 +125,6 @@ body {
   top: 50%;
   width: var(--knob-size);
   height: var(--knob-size);
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.7);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -102,16 +135,7 @@ body {
   bottom: calc(var(--edge-gap) + env(safe-area-inset-bottom, 0px));
   width: var(--action-size);
   height: var(--action-size);
-  box-sizing: border-box;
-  border: 4px solid rgba(255, 255, 255, 0.55);
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.25);
-  color: rgba(255, 255, 255, 0.85);
-  font-family: 'Press Start 2P', monospace;
-  font-size: var(--action-font);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 #switch-buttons {
@@ -122,460 +146,36 @@ body {
   gap: calc(var(--small-size) * 0.2);
 }
 
-#switch-buttons[hidden] {
-  display: none;
-}
-
+#drop-button,
+#take-button,
 #switch-buttons button {
   width: var(--small-size);
   height: var(--small-size);
-  box-sizing: border-box;
-  border: 4px solid rgba(255, 255, 255, 0.55);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.25);
-  color: rgba(255, 255, 255, 0.85);
-  font-family: 'Press Start 2P', monospace;
-  font-size: calc(var(--small-size) * 0.36);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
-/* Кнопка Q: меньше E, над ней; видна только когда в руках предмет (решение пользователя). */
+/* «Бросить»: меньше главной кнопки, над ней; видна, только когда в руках предмет (решение пользователя). */
 #drop-button {
   position: fixed;
   right: calc(var(--edge-gap) + (var(--action-size) - var(--small-size)) / 2 + env(safe-area-inset-right, 0px));
   bottom: calc(var(--edge-gap) * 1.5 + var(--action-size) + env(safe-area-inset-bottom, 0px));
-  width: var(--small-size);
-  height: var(--small-size);
-  box-sizing: border-box;
-  border: 4px solid rgba(255, 255, 255, 0.55);
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.25);
-  color: rgba(255, 255, 255, 0.85);
-  font-family: 'Press Start 2P', monospace;
-  font-size: calc(var(--small-size) * 0.36);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
-#drop-button[hidden] {
-  display: none;
-}
-
-/* Кнопка «забрать» (R): в ряду с Q, левее; видна, только когда с выбранной полки можно забрать товар.
-   Положение ВРЕМЕННОЕ, настраивается на этапе 12. */
+/* «Забрать»: в ряду с «Бросить», левее; видна, только когда с выбранной полки можно забрать товар. */
 #take-button {
   position: fixed;
   right: calc(var(--edge-gap) * 2 + var(--action-size) + env(safe-area-inset-right, 0px));
   bottom: calc(var(--edge-gap) * 1.5 + var(--action-size) + env(safe-area-inset-bottom, 0px));
-  width: var(--small-size);
-  height: var(--small-size);
-  box-sizing: border-box;
-  border: 4px solid rgba(255, 255, 255, 0.55);
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.25);
-  color: rgba(255, 255, 255, 0.85);
-  font-family: 'Press Start 2P', monospace;
-  font-size: calc(var(--small-size) * 0.36);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
-#take-button[hidden] {
+#switch-buttons[hidden],
+#take-button[hidden],
+#drop-button[hidden] {
   display: none;
-}
-
-#take-button.pressed,
-#drop-button.pressed,
-#interact-button.pressed {
-  background: rgba(255, 255, 255, 0.45);
 }
 
 /* ---------- Просьба повернуть устройство ---------- */
-
-/* ---------- Компьютер (ВРЕМЕННО: вид до этапа 12) ---------- */
-
-#computer-screen {
-  position: fixed;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  background: #1f2a3a;
-  color: #e9f1d8;
-  font-family: 'Press Start 2P', monospace;
-  font-size: clamp(8px, 1.6vw, 16px);
-  border: 4px solid #5b6b4f;
-}
-
-#computer-screen[hidden] {
-  display: none;
-}
-
-#computer-screen button {
-  font: inherit;
-  cursor: pointer;
-}
-
-/* Шесть вкладок помещаются в одну строку (вкладка «Скидки» — пользователь 2026-12-07). */
-#computer-screen .computer-tab {
-  font-size: 0.56em;
-  padding: 0.8em 0.5em;
-  white-space: nowrap;
-}
-
-/* Вкладки в две строки (этап 12г, пользователь 2026-12-07): перенос — после «Скидки». */
-.computer-tabs {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-.computer-tab-break {
-  flex-basis: 100%;
-  height: 0;
-}
-
-.computer-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: stretch;
-  background: #2b3a4f;
-  border-bottom: 4px solid #5b6b4f;
-}
-
-.computer-tab {
-  padding: 0.8em 0.9em;
-  border: 0;
-  background: transparent;
-  color: #9fb0c4;
-}
-
-.computer-tab.active {
-  background: #e9f1d8;
-  color: #2f3b2f;
-}
-
-#computer-close {
-  min-width: 3em;
-  border: 0;
-  background: #b3261e;
-  color: #fff;
-}
-
-.computer-body {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1em;
-  padding: 1.5em;
-  line-height: 1.4;
-}
-
-.computer-body p {
-  margin: 0;
-}
-
-.status-open {
-  color: #7fd67f;
-}
-
-.status-closed {
-  color: #ff8a80;
-}
-
-#workday-button,
-#deliver-button,
-#new-game-button {
-  padding: 1em 1.5em;
-  border: 4px solid #5b6b4f;
-  background: #e9f1d8;
-  color: #2f3b2f;
-}
-
-#workday-button:disabled,
-#deliver-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-#workday-button:focus-visible,
-#deliver-button:focus-visible,
-#computer-close:focus-visible,
-#new-game-button:focus-visible {
-  outline: 3px solid #e8d44d;
-}
-
-#workday-reason,
-.staff-message {
-  min-height: 1.4em;
-  color: #e8d44d;
-}
-
-.computer-body[hidden] {
-  display: none;
-}
-
-.computer-body[data-panel='staff'],
-.computer-body[data-panel='order'],
-.computer-body[data-panel='prices'],
-.computer-body[data-panel='discounts'],
-.computer-body[data-panel='build'],
-.computer-body[data-panel='warehouse'],
-.computer-body[data-panel='finance'],
-.computer-body[data-panel='development'] {
-  overflow-x: hidden;
-  overflow-y: auto;
-  gap: 0.5em;
-  padding: 1em;
-  font-size: 0.6em;
-}
-
-.staff-dim {
-  color: #9fb0c4;
-}
-
-.computer-body h3 {
-  margin: 0.4em 0 0;
-  font-size: 1em;
-  color: #e8d44d;
-}
-
-.panel-table {
-  border-collapse: collapse;
-}
-
-/* Отступ между колонками 1.2em (пользователь 2026-12-07). Переносится только текст в ячейках .cell-wrap. */
-.panel-table th {
-  padding: 0 1.2em 0.3em 0;
-  color: #9fb0c4;
-  font-weight: normal;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.panel-table .cell-wrap {
-  white-space: normal;
-}
-
-/* Кнопки сотрудника — второй строкой под ним. */
-.panel-table .staff-actions td {
-  padding-top: 0;
-  padding-bottom: 0.8em;
-}
-
-.panel-table td {
-  white-space: nowrap;
-  padding: 0.35em 1.2em 0.35em 0;
-  vertical-align: middle;
-}
-
-.panel-table input {
-  width: 8em;
-}
-
-.panel-table input[type='number'],
-.panel-table input[data-action='retail'],
-.price-bulk input {
-  width: 4.5em;
-}
-
-.panel-table input[type='checkbox'] {
-  width: auto;
-}
-
-/* Вкладка «Заказ»: слева меню категорий, справа — товары выбранной (НГ-4а). */
-.order-layout {
-  display: flex;
-  align-items: flex-start;
-  gap: 1.5em;
-  width: 100%;
-}
-
-.order-categories {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4em;
-  flex: 0 0 auto;
-  min-width: 9em;
-  padding-right: 1.2em;
-  border-right: 3px solid #5b6b4f;
-}
-
-.order-category {
-  padding: 0.6em 0.8em;
-  border: 3px solid #5b6b4f;
-  background: #2b3a4f;
-  color: #9fb0c4;
-  font: inherit;
-  text-align: left;
-}
-
-.order-category.active {
-  background: #e9f1d8;
-  color: #2f3b2f;
-}
-
-.order-category:focus-visible {
-  outline: 3px solid #e8d44d;
-}
-
-.order-main {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1em;
-  min-width: 0;
-}
-
-.order-qty {
-  white-space: nowrap;
-}
-
-.order-footer,
-.price-bulk {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6em;
-}
-
-.order-footer button,
-.price-bulk button,
-.price-bulk input {
-  padding: 0.4em 0.6em;
-  border: 3px solid #5b6b4f;
-  background: #e9f1d8;
-  color: #2f3b2f;
-  font: inherit;
-}
-
-.order-footer button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.order-footer button:focus-visible,
-.price-bulk button:focus-visible,
-.price-bulk input:focus-visible {
-  outline: 3px solid #e8d44d;
-}
-
-.price-blocked {
-  color: #ff8a80;
-}
-
-.panel-table button,
-.panel-table input,
-.panel-table select {
-  white-space: nowrap;
-  padding: 0.4em 0.6em;
-  border: 3px solid #5b6b4f;
-  background: #e9f1d8;
-  color: #2f3b2f;
-  font: inherit;
-}
-
-.panel-table button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.panel-table input:focus-visible,
-.panel-table button:focus-visible,
-.panel-table select:focus-visible,
-.computer-tab:focus-visible {
-  outline: 3px solid #e8d44d;
-}
-
-.efficiency-bar {
-  display: inline-block;
-  width: 6em;
-  height: 0.8em;
-  border: 2px solid #9fb0c4;
-}
-
-.efficiency-bar > span {
-  display: block;
-  height: 100%;
-  background: #7fd67f;
-}
-
-.staff-note {
-  color: #7fd67f;
-}
-
-#new-game-button {
-  position: fixed;
-  z-index: 60;
-  left: 50%;
-  bottom: 12%;
-  transform: translateX(-50%);
-  font-family: 'Press Start 2P', monospace;
-  cursor: pointer;
-}
-
-/* Панель режима строительства (этап 11а; ВРЕМЕННО: вид до этапа 12). */
-#build-bar {
-  position: fixed;
-  z-index: 40;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5em;
-  box-sizing: border-box;
-  padding: 0.3em 0.5em;
-  background: rgba(31, 42, 58, 0.9);
-  color: #e9f1d8;
-  font-family: 'Press Start 2P', monospace;
-  font-size: clamp(6px, 1vw, 11px);
-  pointer-events: none;
-}
-
-#build-bar[hidden] {
-  display: none;
-}
-
-#build-reason {
-  color: #ff8a80;
-}
-
-#build-bar .build-buttons {
-  display: flex;
-  gap: 0.4em;
-  pointer-events: auto;
-}
-
-#build-bar button {
-  font: inherit;
-  padding: 0.5em 0.7em;
-  border: 2px solid #5b6b4f;
-  background: #e9f1d8;
-  color: #2f3b2f;
-  cursor: pointer;
-}
-
-#build-bar button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-#build-bar button[hidden] {
-  display: none;
-}
-
-/* Выбранное помещение — залитая кнопка, как активная вкладка. Жёлтая рамка — только у пункта в фокусе
-   (раньше обе были жёлтыми рамками, и выбранный зал казался выделенным — пользователь 2026-12-07). */
-.build-scene.active {
-  background: #5b6b4f;
-  color: #f5d76e;
-}
-
-#new-game-button[hidden] {
-  display: none;
-}
 
 #rotate-overlay {
   display: none;
@@ -642,56 +242,12 @@ body {
   }
 }
 
-/* ---------- Меню паузы и настройки (этап 12а, docs/09 §7, docs/10) ---------- */
-/* Цвета — как у компьютера; без полупрозрачных панелей (docs/09 §1). Размер шрифта задаёт pause-menu.js
-   по масштабу холста: 1em = 8 пикселей мира. */
-
-#pause-menu,
-#main-menu,
-#settings-screen,
-#achievements-screen,
-#room-screen,
-#room-browser {
-  position: fixed;
-  z-index: 65;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  font-family: 'Press Start 2P', monospace;
-  color: #e9f1d8;
-  pointer-events: none;
-}
-
-#pause-menu[hidden],
-#main-menu[hidden],
-#settings-screen[hidden],
-#achievements-screen[hidden],
-#room-screen[hidden],
-#room-browser[hidden],
 #chat[hidden],
 #chat-button[hidden],
 #restart-menu-button[hidden],
-#touch-editor[hidden],
 #pause-button[hidden],
 #ping-button[hidden] {
   display: none;
-}
-
-/* Ping игрока в списке комнаты (этап 14б). ВРЕМЕННО: цвета. */
-.room-ping {
-  margin-left: 0.5em;
-  color: #9bd45a;
-}
-
-.room-ping[data-bars='0'],
-.room-ping[data-bars='1'] {
-  color: #ff9a9a;
-}
-
-.room-ping[data-bars='2'],
-.room-ping[data-bars='3'] {
-  color: #e8d44d;
 }
 
 /* Прозрачная кнопка над индикатором ping (этап 14б): сам индикатор — на верхнем холсте. */
@@ -703,241 +259,6 @@ body {
   background: transparent;
   cursor: pointer;
   touch-action: manipulation;
-}
-
-.menu-panel {
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75em;
-  box-sizing: border-box;
-  padding: 1.25em 1.5em;
-  background: #1f2a3a;
-  border: 0.5em solid #5b6b4f;
-  box-shadow: 0 0 0 0.25em #0d1219;
-}
-
-.pause-panel {
-  min-width: 22em;
-}
-
-/* Обёртки пунктов паузы и подтверждения выхода не меняют раскладку панели (S17г-5а). */
-.pause-main,
-.pause-confirm {
-  display: contents;
-}
-
-.pause-main[hidden],
-.pause-confirm[hidden] {
-  display: none;
-}
-
-.menu-panel button {
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.pause-panel button {
-  padding: 0.9em 1em;
-  border: 0.25em solid #5b6b4f;
-  background: #2b3a4f;
-  text-align: left;
-}
-
-/* Выбранный пункт виден всегда: меню управляется клавиатурой и геймпадом через фокус. */
-.menu-panel button:focus,
-.menu-panel input:focus,
-#touch-editor button:focus,
-#touch-editor input:focus {
-  outline: 0.25em solid #f5d76e;
-  outline-offset: 0;
-}
-
-.menu-panel button:disabled {
-  color: #6c7a8c;
-  cursor: default;
-}
-
-.menu-title {
-  margin: 0 0 0.25em;
-  font-size: 1.5em;
-  color: #f5d76e;
-}
-
-.menu-note {
-  margin: 0;
-  font-size: 0.75em;
-  color: #9fb0c4;
-}
-
-/* Короткая пиксельная анимация (3 шага): открытие и закрытие, ВРЕМЕННО 150 мс. */
-@keyframes menu-open {
-  from { transform: scaleY(0.2); }
-  to { transform: scaleY(1); }
-}
-
-@keyframes menu-close {
-  from { transform: scaleY(1); }
-  to { transform: scaleY(0.2); }
-}
-
-.menu-opening {
-  animation: menu-open 150ms steps(3, end);
-}
-
-.menu-closing {
-  animation: menu-close 150ms steps(3, end) forwards;
-}
-
-.settings-panel {
-  width: 92%;
-  height: 88%;
-  gap: 0;
-  padding: 0;
-}
-
-.settings-header {
-  display: flex;
-  align-items: stretch;
-  gap: 0.5em;
-  background: #2b3a4f;
-  border-bottom: 0.25em solid #5b6b4f;
-}
-
-.settings-header .menu-title {
-  margin: 0;
-  padding: 0.6em 0.75em;
-  font-size: 1em;
-  align-self: center;
-}
-
-.settings-tabs {
-  display: flex;
-  flex: 1;
-}
-
-.settings-tab {
-  padding: 0.75em 0.9em;
-  border: 0;
-  background: transparent;
-  color: #9fb0c4 !important;
-}
-
-.settings-tab.active {
-  background: #e9f1d8;
-  color: #2f3b2f !important;
-}
-
-.menu-close {
-  min-width: 3em;
-  border: 0;
-  background: #b3261e;
-  color: #fff !important;
-}
-
-.settings-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0.75em 1em;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5em;
-}
-
-.settings-body h3 {
-  margin: 0.5em 0 0;
-  font-size: 1em;
-  font-weight: normal;
-  color: #f5d76e;
-}
-
-.settings-option,
-.settings-wide {
-  display: flex;
-  justify-content: space-between;
-  gap: 1em;
-  padding: 0.7em 0.8em;
-  border: 0.25em solid #5b6b4f;
-  background: #2b3a4f;
-  text-align: left;
-}
-
-.settings-option.waiting {
-  border-color: #f5d76e;
-}
-
-.settings-value {
-  color: #f5d76e;
-  white-space: nowrap;
-}
-
-.settings-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75em;
-}
-
-.settings-mute {
-  flex: 0 0 16em;
-}
-
-.settings-row input[type='range'] {
-  flex: 1;
-  min-width: 4em;
-  accent-color: #7fd67f;
-}
-
-.settings-row input.muted {
-  opacity: 0.4;
-}
-
-.settings-volume {
-  min-width: 4em;
-  text-align: right;
-}
-
-.settings-buttons {
-  display: flex;
-  gap: 0.5em;
-}
-
-.settings-buttons button {
-  padding: 0.6em 1em;
-  border: 0.25em solid #5b6b4f;
-  background: #2b3a4f;
-}
-
-.settings-warning {
-  margin: 0;
-  /* Полный размер шрифта: 0.75em (6 px мира) плохо читается (этап 15г, пользователь 2026-12-08). */
-  font-size: 1em;
-  color: #f5a623;
-}
-
-.settings-note,
-.settings-message {
-  margin: 0;
-  font-size: 1em;
-  line-height: 1.4;
-  color: #9fb0c4;
-}
-
-.settings-message {
-  color: #7fd67f;
-}
-
-.settings-keys {
-  border-collapse: collapse;
-  font-size: 0.85em;
-}
-
-.settings-keys td {
-  padding: 0.35em 0.75em 0.35em 0;
-}
-
-.settings-keys td:last-child {
-  color: #f5d76e;
 }
 
 /* Кнопка паузы справа сверху под временем (S12а-1; положение ВРЕМЕННОЕ). Положение, размер и спрайт
@@ -956,53 +277,7 @@ body {
   touch-action: manipulation;
 }
 
-/* Расстановка сенсорного управления: панель сверху, все кнопки видны (их можно двигать). */
-#touch-editor {
-  position: fixed;
-  z-index: 66;
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px;
-  background: #1f2a3a;
-  border: 4px solid #5b6b4f;
-  color: #e9f1d8;
-  font-family: 'Press Start 2P', monospace;
-  font-size: 12px;
-}
-
-.touch-editor-title {
-  margin: 0;
-}
-
-.touch-editor-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.touch-editor-row input {
-  flex: 1;
-  min-width: 120px;
-}
-
-.touch-editor-buttons {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.touch-editor-buttons button {
-  padding: 10px 12px;
-  border: 3px solid #5b6b4f;
-  background: #2b3a4f;
-  color: inherit;
-  font: inherit;
-}
-
+/* Расстановка сенсорного управления: все кнопки видны, их можно двигать. */
 .touch-editing #touch-controls {
   display: block;
 }
@@ -1030,300 +305,6 @@ body {
   pointer-events: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-}
-
-/* Выбранный пункт компьютера — так же, как в настройках (пользователь 2026-12-07): видно всегда,
-   меню управляется клавиатурой и геймпадом через фокус. */
-#computer-screen .computer-body button:focus,
-#computer-screen .computer-body input:focus,
-#computer-screen .computer-body select:focus {
-  outline: 0.25em solid #f5d76e;
-  outline-offset: 0;
-}
-
-/* Свой выпадающий список для клавиатуры и геймпада (menu-navigation.js) */
-.menu-picker {
-  position: fixed;
-  z-index: 110;
-  max-height: 60vh;
-  overflow-y: auto;
-  background: #1f2a3a;
-  border: 0.25em solid #f5d76e;
-  color: #e8edf2;
-}
-
-.menu-picker-item {
-  padding: 0.35em 0.8em;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.menu-picker-item.active {
-  background: #f5d76e;
-  color: #1f2a3a;
-}
-
-.menu-picker-item.disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.order-have {
-  white-space: nowrap;
-}
-
-/* Отсутствующие товары, на которые жалуются покупатели (пользователь 2026-12-08). */
-.order-missing {
-  margin: 0;
-  color: #f5a623;
-}
-
-.order-row.order-missing-row td:first-child {
-  color: #f5a623;
-}
-
-/* «− число +» — второй строкой под товаром (пользователь 2026-12-08), как кнопки сотрудника. */
-.panel-table .order-row td {
-  padding-bottom: 0.1em;
-}
-
-.panel-table .order-qty-row td {
-  padding-top: 0;
-  padding-bottom: 0.8em;
-}
-
-/* В поле заказа не больше двух цифр (до 99 коробок). Поле — на своей строке под товаром: ширина хватает на «99». */
-.order-qty input[type='number'] {
-  width: 4em;
-}
-
-/* Что уже в корзине — отдельной строкой над итогом. */
-.order-cart {
-  flex: 1 0 100%;
-  color: #e8d44d;
-}
-
-.order-asked {
-  color: #7fd67f;
-}
-
-/* Ступени улучшения: купленные — зелёные. */
-.upgrade-step {
-  display: inline-block;
-  width: 0.9em;
-  height: 0.9em;
-  margin-right: 0.3em;
-  border: 2px solid #9fb0c4;
-}
-
-.upgrade-step.on {
-  background: #7fd67f;
-  border-color: #7fd67f;
-}
-
-.upgrade-table td:first-child {
-  width: 34em;
-  line-height: 1.5;
-}
-
-.upgrade-table td:nth-child(2) {
-  width: 8em;
-}
-
-.upgrade-points {
-  color: #f5d76e;
-}
-
-/* Шкала прогресса уровня во вкладке «Развитие». */
-.efficiency-bar.level-bar {
-  width: 12em;
-  vertical-align: middle;
-}
-
-/* Достижения (docs/12 §5): карточка — иконка, название, описание, шкала; полученные — цветная рамка. */
-.ach-percent {
-  margin: 0;
-  color: #f5d76e;
-}
-
-.ach-card {
-  display: flex;
-  align-items: center;
-  gap: 0.8em;
-  padding: 0.6em 0.8em;
-  border: 0.25em solid #3b464d;
-  background: #2b3a4f;
-  color: #9fb0c4;
-  text-align: left;
-}
-
-.ach-card.earned {
-  border-color: #f5d76e;
-  color: #e9f1d8;
-}
-
-.ach-icon {
-  flex: none;
-  width: 2.4em;
-  height: 2.4em;
-}
-
-.ach-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35em;
-  flex: 1;
-}
-
-.ach-name {
-  color: inherit;
-}
-
-.ach-card.earned .ach-name {
-  color: #f5d76e;
-}
-
-.ach-desc {
-  font-size: 0.8em;
-}
-
-.ach-bar {
-  display: block;
-  height: 0.5em;
-  border: 0.15em solid #5b6b70;
-}
-
-.ach-bar > span {
-  display: block;
-  height: 100%;
-  background: #7fd67f;
-}
-
-/* Главное меню (этап 13): закрывает мир целиком, поверх — как меню паузы. */
-#main-menu {
-  z-index: 66;
-  background: #0d1219;
-  pointer-events: auto;
-}
-
-.main-menu-panel {
-  max-width: 30em;
-}
-
-.main-menu-question {
-  margin: 0;
-  line-height: 1.6;
-}
-
-/* Мультиплеер (этап 14а): поля никнейма и кода, код комнаты, игроки, запросы на вход. */
-.room-panel,
-.main-menu-panel {
-  max-width: 34em;
-}
-
-.room-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4em;
-}
-
-.room-field input {
-  font: inherit;
-  padding: 0.4em;
-  background: #0d1219;
-  color: #e9f1d8;
-  border: 0.15em solid #e9f1d8;
-}
-
-.room-code b {
-  font-size: 1.5em;
-  letter-spacing: 0.2em;
-}
-
-.room-players {
-  margin: 0;
-  padding-left: 1.5em;
-  line-height: 1.6;
-}
-
-.room-request {
-  display: flex;
-  align-items: center;
-  gap: 0.75em;
-}
-
-.room-request span {
-  flex: 1;
-}
-
-/* ---------- Этап 14в: комнаты и чат. ВРЕМЕННО: вид до графики этапа 15. ---------- */
-
-/* Длинные панели «Мультиплеер» и «Найти комнату» прокручиваются внутри холста. */
-.room-panel {
-  max-height: 94%;
-  overflow-y: auto;
-}
-
-.room-name {
-  margin: 0;
-  color: #e9f1d8;
-}
-
-.room-check {
-  display: flex;
-  align-items: center;
-  gap: 0.6em;
-}
-
-.room-check input {
-  width: 1.2em;
-  height: 1.2em;
-}
-
-.room-field select {
-  font: inherit;
-  padding: 0.4em;
-  background: #0d1219;
-  color: #e9f1d8;
-  border: 0.15em solid #e9f1d8;
-}
-
-.pause-panel button.room-kick {
-  margin-left: 0.6em;
-  padding: 0.3em 0.5em;
-  font-size: 0.8em;
-}
-
-.main-menu-kicked {
-  margin: 0;
-  font-size: 1.5em;
-  line-height: 1.4;
-  color: #ff9a9a;
-}
-
-/* «Найти комнату»: поверх главного меню. */
-#room-browser {
-  z-index: 67;
-  background: #0d1219;
-  pointer-events: auto;
-}
-
-.browser-filters {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1em;
-}
-
-.browser-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4em;
-}
-
-.browser-list button[disabled] {
-  opacity: 0.55;
-  cursor: default;
 }
 
 /* Чат: левый нижний угол, поверх компьютера и меню паузы (docs/09 §12); положение — chat.js. */
@@ -1396,9 +377,10 @@ body {
 
 .chat-quick button {
   padding: 0.4em 0.5em;
-  border: 0.15em solid #5b6b4f;
-  background: #e9f1d8;
-  color: #2f3b2f;
+  border: 0;
+  background: #3b4e69;
+  box-shadow: inset 0 -0.2em 0 rgba(0, 0, 0, 0.25);
+  color: #e9f1d8;
   font: inherit;
   cursor: pointer;
 }
@@ -1413,14 +395,16 @@ body {
   border: 0.15em solid #f5d76e;
 }
 
-/* Перезапуск сервера (этап 14г): кнопка под надписью на затемнённом мире. ВРЕМЕННО: вид — до графики этапа 15. */
+/* Перезапуск сервера (этап 14г): кнопка под надписью на затемнённом мире. */
 #restart-menu-button {
   position: fixed;
   z-index: 71;
   box-sizing: border-box;
   padding: 0.5em 0.8em;
-  border: 0.15em solid #5b6b4f;
-  background: #e9f1d8;
+  border: 0.125em solid #7d7390;
+  border-radius: 0.25em;
+  background: #c8dcbe;
+  box-shadow: inset 0 -0.125em 0 #8b8fb0, inset 0 -0.25em 0 #fff7f0;
   color: #2f3b2f;
   font-family: 'Press Start 2P', monospace;
   line-height: 1;
@@ -1434,8 +418,10 @@ body {
   z-index: 68;
   box-sizing: border-box;
   padding: 0 0.6em;
-  border: 0.15em solid #5b6b4f;
-  background: #e9f1d8;
+  border: 0.125em solid #7d7390;
+  border-radius: 0.25em;
+  background: #c8dcbe;
+  box-shadow: inset 0 -0.125em 0 #8b8fb0, inset 0 -0.25em 0 #fff7f0;
   color: #2f3b2f;
   font-family: 'Press Start 2P', monospace;
   line-height: 1;
@@ -1570,47 +556,4 @@ body {
 
 #fatal-error button:focus {
   outline: 0.25em solid #f5d76e;
-}
-
-/* Версия игры в главном меню (этап 17б, S17б-3а): правый нижний угол. */
-.main-menu-version {
-  position: absolute;
-  right: 1em;
-  bottom: 1em;
-  margin: 0;
-  font-size: 0.75em;
-  color: #6c7a8c;
-}
-
-/* Карта памяти (/card/window.js) в главном меню. */
-.main-menu-panel.card-panel {
-  width: 58em;
-  max-width: 96%;
-  max-height: 96%;
-  overflow: auto;
-}
-
-.memcard {
-  gap: 0.75em 1.25em;
-}
-
-.memcard button {
-  padding: 0.8em 1em;
-  line-height: 1.4;
-}
-
-.memcard p {
-  font-size: 0.85em;
-  line-height: 1.6;
-}
-
-.memcard-status {
-  color: #f5d76e;
-}
-
-.memcard-code {
-  padding: 0.5em;
-  background: #0d1219;
-  color: #e9f1d8;
-  border: 0.15em solid #e9f1d8;
 }

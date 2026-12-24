@@ -15,8 +15,18 @@ function isTyping(target) {
   const tag = target?.tagName;
   // Ползунок громкости (этап 12а) — не поле для текста: Esc и выбор пунктов меню работают.
   // Выпадающий список тоже: E открывает свой список вариантов (пользователь 2026-12-07).
-  if (tag === 'INPUT' && target.type === 'range') return false;
+  // Галочка — тоже не поле.
+  if (tag === 'INPUT' && (target.type === 'range' || target.type === 'checkbox')) return false;
   return tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(target?.isContentEditable);
+}
+
+/** Стрелки уводят из строки текста в меню на соседний пункт: вверх и вниз — всегда, вбок — когда курсор на краю. */
+function leavesField(e) {
+  const field = e.target;
+  if (field.type !== 'text' || e.shiftKey || !field.closest?.('.win, .menu-layer')) return false;
+  if (e.code === 'ArrowUp' || e.code === 'ArrowDown') return true;
+  const edge = e.code === 'ArrowLeft' ? 0 : e.code === 'ArrowRight' ? field.value.length : -1;
+  return field.selectionStart === edge && field.selectionEnd === edge;
 }
 
 export class KeyboardInput {
@@ -30,7 +40,7 @@ export class KeyboardInput {
     target.addEventListener('keydown', (e) => {
       // Esc работает и в поле ввода: закрывает компьютер или меню (пользователь 2026-12-07), фокус уходит из поля.
       const escape = e.code === 'Escape';
-      if (!GAME_KEYS.has(e.code) || (isTyping(e.target) && !escape)) return;
+      if (!GAME_KEYS.has(e.code) || (isTyping(e.target) && !escape && !leavesField(e))) return;
       if (escape && isTyping(e.target)) e.target.blur?.();
       e.preventDefault?.();
       // Автоповтор при удержании не считается новым нажатием.

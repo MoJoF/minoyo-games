@@ -1,18 +1,13 @@
 // Экран компьютера (docs/09 §8): полноэкранный, заменяет HUD, мир продолжает симуляцию,
-// закрывается только кнопкой X. Вкладка «Рабочий день» с кнопкой «Начать рабочий день» /
-// «Закончить рабочий день» (пользователь 2026-12-07). Вкладки «Персонал» (этап 9), «Заказ» и «Цены»
-// (пользователь 2026-12-07: простой вариант до этапа 12).
-// «Скидки» (12б), «Склад», «Финансы и статистика», «Развитие» (12г). Вкладки — в две строки.
-// ВРЕМЕННО: внешний вид.
+// закрывается кнопкой X, B (○), Esc или Q. Разделы — слева, по группам (window.js); каждый — своя панель.
 // Управление — как в настройках (пользователь 2026-12-07): стрелки / крестовина / стик — пункты,
-// E / A (×) — нажать, LB / RB (L1 / R1) — вкладки, B (○) / Esc / Q — закрыть (как кнопка X).
-// Вкладки и X в выбор не входят; при открытии и смене вкладки фокус — на первом пункте.
+// E / A (×) — нажать, LB / RB (L1 / R1) или Z / X — разделы.
+// Разделы и X в выбор не входят; при открытии и смене раздела фокус — на первом пункте.
 
 import { formatClock } from '../game/economy/day-cycle.js';
 import { closeMenuPicker, ensureFocus, focusItemAt, focusedIndex, handleMenuInput } from './menu-navigation.js';
-import { eventTitle } from '../game/economy/events.js';
-import { goalProgress, goalTitle } from './event-texts.js';
 import { formatMoney } from '../rendering/hud.js';
+import { DayPanel } from './day-panel.js';
 import { OrderPanel } from './order-panel.js';
 import { PricePanel } from './price-panel.js';
 import { StaffPanel } from './staff-panel.js';
@@ -22,56 +17,61 @@ import { WarehousePanel } from './warehouse-panel.js';
 import { FinancePanel } from './finance-panel.js';
 import { DevelopmentPanel } from './development-panel.js';
 import { sendCommand } from '../net/command-bus.js';
+import { escapeHtml } from './html.js';
+import { icon } from './icons.js';
+import { fitToCanvas, navIds, nextId, windowHead, windowNav } from './window.js';
+
+const GROUPS = [
+  { title: 'Магазин', items: [['day', 'Рабочий день', 'sun'], ['development', 'Развитие', 'rise'], ['finance', 'Финансы', 'coin']] },
+  { title: 'Товары', items: [['order', 'Заказ', 'cart'], ['prices', 'Цены', 'tag'], ['discounts', 'Скидки', 'percent'], ['warehouse', 'Склад', 'box']] },
+  { title: 'Зал и люди', items: [['build', 'Строительство', 'hammer'], ['staff', 'Персонал', 'people']] },
+];
+
+const PANELS = {
+  day: DayPanel,
+  development: DevelopmentPanel,
+  finance: FinancePanel,
+  order: OrderPanel,
+  prices: PricePanel,
+  discounts: DiscountPanel,
+  warehouse: WarehousePanel,
+  build: BuildPanel,
+  staff: StaffPanel,
+};
 
 export class ComputerScreen {
   /**
    * @param {HTMLElement} root  #computer-screen
    * @param {HTMLCanvasElement} canvas  экран повторяет положение и размер холста
+   * @param {{ tabHint?: () => string, fps?: () => number | null }} [options]  tabHint — чем листать разделы («LB / RB»),
+   *   fps — счётчик кадров в шапке, null — не показывать
    */
-  constructor(root, canvas) {
+  constructor(root, canvas, { tabHint = () => '', fps = () => null } = {}) {
     this.root = root;
     this.canvas = canvas;
+    this.tabHint = tabHint;
+    this.fps = fps;
     this.game = null;
-    this.dayText = root.querySelector('#computer-day');
-    this.timeText = root.querySelector('#computer-time');
-    this.statusText = root.querySelector('#computer-status');
-    this.rentText = root.querySelector('#computer-rent');
-    this.customersText = root.querySelector('#computer-customers');
-    this.goalText = root.querySelector('#computer-goal');
-    this.eventText = root.querySelector('#computer-event');
-    this.deliverButton = root.querySelector('#deliver-button');
-    this.deliverButton.addEventListener('click', async () => {
-      if (!this.game) return;
-      const result = await sendCommand(this.game, 'event.deliver');
-      this.message = result.ok ? `Заказ отдан: +${formatMoney(result.rewardCents)}` : result.reason;
-    });
-    this.button = root.querySelector('#workday-button');
-    this.reasonText = root.querySelector('#workday-reason');
-    this.message = '';
     this.wasOpen = false;
     this.tab = 'day';
-    /** Вкладки с таблицами: перерисовываются, только пока открыты. */
-    this.tabPanels = {
-      staff: new StaffPanel(root.querySelector('[data-panel="staff"]')),
-      order: new OrderPanel(root.querySelector('[data-panel="order"]')),
-      prices: new PricePanel(root.querySelector('[data-panel="prices"]')),
-      discounts: new DiscountPanel(root.querySelector('[data-panel="discounts"]')),
-      build: new BuildPanel(root.querySelector('[data-panel="build"]')),
-      warehouse: new WarehousePanel(root.querySelector('[data-panel="warehouse"]')),
-      finance: new FinancePanel(root.querySelector('[data-panel="finance"]')),
-      development: new DevelopmentPanel(root.querySelector('[data-panel="development"]')),
-    };
-    this.tabs = [...root.querySelectorAll('.computer-tab')];
+    root.innerHTML = `
+      ${windowHead('', 'screen', { close: 'id="computer-close"', closeLabel: 'Закрыть компьютер' })}
+      <div class="win-main">
+        ${windowNav(GROUPS, this.tab, { foot: '<span data-hint></span>' })}
+        ${navIds(GROUPS).map((id) => `<div class="win-body" data-panel="${id}"${id === this.tab ? '' : ' hidden'}></div>`).join('')}
+      </div>`;
+    this.title = root.querySelector('.win-title > span');
+    this.status = root.querySelector('.win-status');
+    this.hint = root.querySelector('[data-hint]');
     this.panels = [...root.querySelectorAll('[data-panel]')];
-    for (const tab of this.tabs) tab.addEventListener('click', () => this.#showTab(tab.dataset.tab));
-
-    root.querySelector('#computer-close').addEventListener('click', () => this.#close());
-    this.button.addEventListener('click', async () => {
-      const game = this.game;
-      if (!game) return;
-      const result = await sendCommand(game, 'day.toggle');
-      this.message = result.ok ? '' : result.reason;
+    /** Открытый раздел перерисовывается при изменении данных, остальные ждут. */
+    this.tabPanels = Object.fromEntries(this.panels.map((el) => [el.dataset.panel, new PANELS[el.dataset.panel](el)]));
+    this.tabs = [...root.querySelectorAll('[data-tab]')];
+    root.addEventListener('click', (event) => {
+      const el = event.target.closest('[data-tab], [data-goto]');
+      if (el) this.#showTab(el.dataset.tab ?? el.dataset.goto);
     });
+    root.querySelector('#computer-close').addEventListener('click', () => this.#close());
   }
 
   /** Закрыть компьютер: сразу на экране, в мультиплеере — и на сервере. */
@@ -82,11 +82,9 @@ export class ComputerScreen {
     sendCommand(game, 'computer.close');
   }
 
-  /** Соседняя вкладка по кругу (LB / RB, L1 / R1). */
+  /** Соседний раздел по кругу (LB / RB, L1 / R1). */
   switchTab(dir) {
-    const names = this.tabs.map((tab) => tab.dataset.tab);
-    const index = names.indexOf(this.tab);
-    this.#showTab(names[(((index + dir) % names.length) + names.length) % names.length]);
+    this.#showTab(nextId(navIds(GROUPS), this.tab, dir));
   }
 
   /**
@@ -111,7 +109,7 @@ export class ComputerScreen {
   #showTab(name) {
     closeMenuPicker();
     this.tab = name;
-    /** Фокус — на первый пункт новой вкладки, когда она отрисуется. */
+    /** Фокус — на первый пункт нового раздела, когда он отрисуется. */
     this.focusFirst = true;
     for (const tab of this.tabs) {
       const active = tab.dataset.tab === name;
@@ -121,22 +119,21 @@ export class ComputerScreen {
     for (const panel of this.panels) panel.hidden = panel.dataset.panel !== name;
   }
 
-  /** Задание и событие дня; оптовый заказ отдаётся кнопкой. */
-  #updateEvents(game) {
-    const { goal, today } = game.events;
-    const progress = goalProgress(game);
-    const state = goal.done ? 'выполнено' : progress && `сейчас ${progress}`;
-    this.goalText.textContent = `Задание: ${goalTitle(goal)}. Награда ${formatMoney(goal.rewardCents)}${state ? ` (${state})` : ''}`;
-    this.goalText.className = goal.done ? 'status-open' : '';
-    this.eventText.hidden = !today;
-    const wholesale = today?.type === 'wholesale';
-    if (today) this.eventText.textContent = `${eventTitle(today)}${wholesale ? ` — заплатят ${formatMoney(today.rewardCents)}` : ''}${today.done ? ' (готово)' : ''}`;
-    const deliver = wholesale && !today.done;
-    this.deliverButton.hidden = !deliver;
-    if (!deliver) return;
-    const ready = Math.min(today.boxes, game.events.wholesaleReady(game));
-    this.deliverButton.textContent = `Отдать со склада: ${ready} из ${today.boxes} кор.`;
-    this.deliverButton.disabled = ready < today.boxes;
+  /** Шапка: магазин, день, время, открыт ли он, деньги — видны в любом разделе. */
+  #updateHead(game) {
+    const { day } = game;
+    const key = JSON.stringify([game.shopName, day.day, formatClock(day.minutes), day.isOpen, game.balanceCents, this.tabHint(), this.fps()]);
+    if (key === this.headKey) return;
+    this.headKey = key;
+    this.title.textContent = game.shopName || 'Мой магазин';
+    const fps = this.fps();
+    this.status.innerHTML = `${fps === null ? '' : `<span class="win-chip ui-dim">${fps} FPS</span>`}
+      <span class="win-chip">День ${day.day}</span>
+      <span class="win-chip">${icon('clock')}${formatClock(day.minutes)}</span>
+      <span class="win-chip ${day.isOpen ? 'good' : 'bad'}">${day.isOpen ? 'Открыт' : 'Закрыт'}</span>
+      <span class="win-chip gold">${icon('coin')}${escapeHtml(formatMoney(game.balanceCents))}</span>`;
+    const hint = this.tabHint();
+    this.hint.textContent = hint ? `${hint} — разделы` : '';
   }
 
   /** Вызывается каждый кадр: показывает экран, пока компьютер открыт. */
@@ -149,34 +146,17 @@ export class ComputerScreen {
       this.wasOpen = false;
       return;
     }
-    const rect = this.canvas.getBoundingClientRect();
-    Object.assign(this.root.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+    fitToCanvas(this.root, this.canvas.getBoundingClientRect());
     if (!this.wasOpen) {
       this.wasOpen = true;
-      this.message = '';
+      this.tabPanels.day.reset();
       this.focusFirst = true;
     }
+    this.#updateHead(game);
 
-    // Панели перерисовываются при изменении данных — выбранный пункт остаётся тем же по порядку.
+    // Панели перерисовываются при изменении данных — выбранный пункт остаётся (kit.js), пропал — ближайший по порядку.
     const focused = focusedIndex(this.root);
-    this.tabPanels[this.tab]?.update(game);
-    const day = game.day;
-    this.dayText.textContent = `День ${day.day}`;
-    this.timeText.textContent = `Время: ${formatClock(day.minutes)}`;
-    this.statusText.textContent = day.isOpen ? 'Магазин ОТКРЫТ' : 'Магазин ЗАКРЫТ';
-    this.statusText.className = day.isOpen ? 'status-open' : 'status-closed';
-    this.rentText.textContent = `Аренда в конце дня: ${formatMoney(game.rentCents)}`;
-    // План покупателей на день и сколько уже оплатили (docs/05 §2: засчитываются только оплатившие).
-    const plan = game.customers.plan;
-    this.customersText.textContent = day.phase === 'closed' ? '' : `Покупатели: оплатили ${plan.served} из ${plan.total}, в магазине ${game.customersInside}`;
-    this.#updateEvents(game);
-    const starting = day.phase === 'closed';
-    this.button.textContent = starting ? 'Начать рабочий день' : 'Закончить рабочий день';
-    // Почему кнопка сейчас не сработает (до 22:00, покупатели внутри) — видно сразу, без нажатия.
-    const blocked = starting ? day.startBlockReason() : day.endBlockReason(game.customersInside);
-    this.button.disabled = Boolean(blocked);
-    this.reasonText.textContent = blocked || this.message;
-
+    this.tabPanels[this.tab].update(game);
     if (this.focusFirst) {
       this.focusFirst = false;
       ensureFocus(this.root);

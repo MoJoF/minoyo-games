@@ -1,20 +1,26 @@
 // Раздел «Достижения» в меню паузы (docs/12 §5–6; список утверждён пользователем 2026-12-07).
 //
-//   Две вкладки: «Полученные» и «Незавершённые»; сверху — «N% завершено» (по карточкам, каждая ступень —
-//   отдельная карточка). Карточка: иконка, название, описание, шкала прогресса без чисел.
+//   Слева — «Незавершённые» и «Полученные» и общий процент (по карточкам, каждая ступень — отдельная карточка),
+//   справа — карточки по темам: иконка, название, описание, шкала прогресса без чисел.
 //   Полученные — яркая иконка и цветная рамка. Редкости нет.
-//   Управление как в настройках: пункты — стрелки / крестовина, вкладки — LB / RB, назад — B / Esc / X.
+//   Управление как в настройках: пункты — стрелки / крестовина, разделы — LB / RB, назад — B / Esc / X.
 // ВРЕМЕННО: иконка — простой пиксельный кубок одного вида (текстур достижений нет).
 
 import { CARDS, cardProgress } from '../game/achievements/achievements.js';
-import { ensureFocus, focusItemAt, focusedIndex } from './menu-navigation.js';
+import { escapeHtml as escape } from './html.js';
+import { icon } from './icons.js';
+import { bar, empty, render } from './kit.js';
+import { ensureFocus } from './menu-navigation.js';
+import { navIds, nextId, windowHead, windowNav } from './window.js';
 
-const TABS = [
-  ['earned', 'Полученные'],
-  ['open', 'Незавершённые'],
+const GROUPS = [{ title: 'Показать', items: [['open', 'Ещё не получены', 'flag'], ['earned', 'Полученные', 'trophy']] }];
+
+/** Темы карточек. */
+const THEMES = [
+  ['Торговля', 'coin', ['first-day', 'revenue', 'day-profit', 'units', 'customers', 'assortment', 'discounts', 'coffee']],
+  ['Магазин', 'rise', ['days', 'level', 'max-level', 'reputation', 'goals', 'upgrades', 'expansions']],
+  ['Команда и порядок', 'people', ['hired', 'full-staff', 'thieves', 'clean', 'boxes', 'repairs']],
 ];
-
-const escape = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 /** Пиксельный кубок 8×8 (SVG без сглаживания). */
 function trophy(earned) {
@@ -42,10 +48,9 @@ export class AchievementsScreen {
     this.tab = 'earned';
     this.renderedKey = '';
     root.addEventListener('click', (event) => {
-      const key = event.target.closest('[data-key]')?.dataset.key;
-      if (!key) return;
-      if (key === 'close') this.onBack();
-      else if (key.startsWith('tab:')) this.#setTab(key.slice(4));
+      if (event.target.closest('[data-key="close"]')) this.onBack();
+      const tab = event.target.closest('[data-tab]')?.dataset.tab;
+      if (tab) this.#setTab(tab);
     });
   }
 
@@ -54,7 +59,7 @@ export class AchievementsScreen {
   }
 
   show() {
-    // Есть полученные — сначала они; иначе сразу «Незавершённые».
+    // Есть полученные — сначала они; иначе сразу остальные.
     this.tab = this.game.achievements.earned.size > 0 ? 'earned' : 'open';
     this.root.hidden = false;
     this.renderedKey = '';
@@ -69,10 +74,9 @@ export class AchievementsScreen {
     this.onBack();
   }
 
-  /** Соседняя вкладка (LB / RB). */
+  /** Соседний раздел (LB / RB). */
   switchTab(dir) {
-    const ids = TABS.map(([id]) => id);
-    this.#setTab(ids[(((ids.indexOf(this.tab) + dir) % ids.length) + ids.length) % ids.length]);
+    this.#setTab(nextId(navIds(GROUPS), this.tab, dir));
   }
 
   #setTab(id) {
@@ -91,40 +95,39 @@ export class AchievementsScreen {
     const key = JSON.stringify([this.tab, earned.size, cards.map((card) => Math.floor(cardProgress(card, game) * 100))]);
     if (key === this.renderedKey) return;
     this.renderedKey = key;
-    const focused = focusedIndex(this.root);
-    this.root.innerHTML = this.#html(cards);
-    if (focusFirst || focused < 0) ensureFocus(this.root);
-    else focusItemAt(this.root, focused);
+    if (!render(this.root, this.#html(cards)) || focusFirst) ensureFocus(this.root);
+  }
+
+  #card(card) {
+    const done = this.game.achievements.earned.has(card.id);
+    // Карточка — кнопка без действия: на неё можно перейти стрелками / крестовиной, список прокручивается.
+    return `<button type="button" class="ach-card${done ? ' earned' : ''}" data-card="${card.id}">
+      ${trophy(done)}
+      <span class="ach-text">
+        <span>${escape(card.name)}</span>
+        <span class="ui-dim">${escape(card.description)}</span>
+        ${done ? '' : bar(cardProgress(card, this.game))}
+      </span>
+    </button>`;
   }
 
   #html(cards) {
-    const game = this.game;
-    const earned = game.achievements.earned;
-    const tabs = TABS.map(([id, text]) => `<button type="button" class="settings-tab${id === this.tab ? ' active' : ''}" data-key="tab:${id}" aria-selected="${id === this.tab}">${text}</button>`).join('');
-    const list = cards.map((card) => {
-      const done = earned.has(card.id);
-      const fill = Math.floor(cardProgress(card, game) * 100);
-      // Карточка — кнопка без действия: на неё можно перейти стрелками / крестовиной, список прокручивается.
-      return `<button type="button" class="ach-card${done ? ' earned' : ''}">
-        ${trophy(done)}
-        <span class="ach-text">
-          <span class="ach-name">${escape(card.name)}</span>
-          <span class="ach-desc">${escape(card.description)}</span>
-          <span class="ach-bar"><span style="width:${fill}%"></span></span>
-        </span>
-      </button>`;
+    const { earned, percent } = this.game.achievements;
+    const list = THEMES.map(([title, iconName, ids]) => {
+      const own = cards.filter((card) => ids.includes(card.achievement.id));
+      return own.length ? `<h4>${icon(iconName)}${title}</h4><div class="ui-grid">${own.map((card) => this.#card(card)).join('')}</div>` : '';
     }).join('');
-    const empty = this.tab === 'earned' ? 'Пока нет полученных достижений.' : 'Все достижения получены!';
     return `
-      <div class="menu-panel settings-panel">
-        <div class="settings-header">
-          <span class="menu-title">Достижения</span>
-          <div class="settings-tabs" role="tablist" data-nav-skip>${tabs}</div>
-          <button type="button" class="menu-close" data-key="close" aria-label="Назад" data-nav-skip>X</button>
-        </div>
-        <div class="settings-body">
-          <p class="ach-percent">${game.achievements.percent}% завершено</p>
-          ${list || `<p class="settings-note">${empty}</p>`}
+      <div class="win floating">
+        ${windowHead('Достижения', 'trophy')}
+        <div class="win-main">
+          ${windowNav(GROUPS, this.tab, {
+            badges: { earned: earned.size, open: CARDS.length - earned.size },
+            foot: `<span>Собрано ${percent}%</span>${bar(percent / 100, 'gold')}`,
+          })}
+          <div class="win-body"><div class="ui-stack" data-pane="ach-${this.tab}">
+            ${list || empty(this.tab === 'earned' ? 'Пока ни одного — всё впереди' : 'Всё собрано!')}
+          </div></div>
         </div>
       </div>`;
   }

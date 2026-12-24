@@ -7,6 +7,7 @@
 import { ATLAS_SPRITES } from './sprite-catalog.js';
 import { drawSheetRect } from './sprite-draw.js';
 import { drawPixelText } from './pixel-shapes.js';
+import { TOUCH_ICONS } from './touch-icons.js';
 
 /** Тёмный текст на светло-зелёной панели. */
 export const UI_TEXT_COLOR = '#2f3b2f';
@@ -129,13 +130,20 @@ function drawTriangle(ctx, cx, top, size) {
   }
 }
 
-/** Кнопка ui-button-small с буквой клавиши: E, Q, Y, B или △ (TRIANGLE) / ○ (CIRCLE). */
+/** Кнопка ui-button-small с буквой клавиши: E, Q, Y, B, △ (TRIANGLE) / ○ (CIRCLE) или знаком сенсорной кнопки. */
 export function drawUiKey(ctx, atlas, label, centerX, bottomY) {
   const [, , sw, sh] = ATLAS_SPRITES['ui-button-small'];
   const x = Math.round(centerX - sw / 2);
   const y = Math.round(bottomY - sh);
   drawSheetRect(ctx, atlas, ATLAS_SPRITES['ui-button-small'], x, y, false, 1);
   ctx.fillStyle = UI_TEXT_COLOR;
+  if (TOUCH_ICONS[label]) {
+    const left = Math.floor(x + sw / 2) - 4;
+    TOUCH_ICONS[label].split('/').forEach((row, j) => [...row].forEach((dot, i) => {
+      if (dot === '#') ctx.fillRect(left + i, y + 4 + j, 1, 1);
+    }));
+    return;
+  }
   if (label === 'TRIANGLE') {
     drawTriangle(ctx, Math.floor(x + sw / 2), y + 4, 8);
     return;

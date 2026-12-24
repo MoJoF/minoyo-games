@@ -1,11 +1,9 @@
-// Вкладка компьютера «Заказ» (docs/07 §8): корзина из нескольких товаров, одна кнопка «Оформить заказ»
+// Раздел компьютера «Заказ» (docs/07 §8): корзина из нескольких товаров, одна кнопка «Оформить заказ»
 // (пользователь 2026-12-07). Коробки (32 шт.) сразу появляются на улице, деньги списываются сразу.
-// Простой вариант до интерфейса этапа 12.
-// У каждого товара — сколько его уже есть: в зале, на складе, в остальных коробках (пользователь 2026-12-07).
-// Сверху — отсутствующие товары, на которые жаловались покупатели (пользователь 2026-12-08): если не выставить
-// их на полку до закрытия, в конце дня −1 к репутации за каждый. Строки таких товаров выделены.
-// Слева — меню категорий (НГ-4а 2026-12-08, category-menu.js), справа — товары выбранной. Корзина, итог и жалобы — общие для всех категорий. Чтобы таблица помещалась рядом с меню,
-// «− число +» — второй строкой под товаром, как кнопки у сотрудников (решение пользователя 2026-12-08).
+// Слева — категории (НГ-4а 2026-12-08, category-menu.js), справа — товары выбранной: что уже есть, цена коробки,
+// «− число +». Внизу всегда на виду корзина, общая для всех категорий.
+// Товар, на который жалуются покупатели, выделен (пользователь 2026-12-08): если не выставить его до закрытия,
+// в конце дня упадёт репутация.
 
 import { CATEGORIES, PRODUCTS, getProduct } from '../game/data/products.js';
 import { EQUIPMENT_NAMES } from '../game/building/build-mode.js';
@@ -15,7 +13,18 @@ import { stockSummary } from '../game/items/stock-summary.js';
 import { formatMoney } from '../rendering/hud.js';
 import { categoryLayout, orderCategories } from './category-menu.js';
 import { escapeHtml, holdRenderWhilePressed, isEditing } from './html.js';
+import { goodsIcon, icon } from './icons.js';
+import { button, message, render } from './kit.js';
 import { sendCommand } from '../net/command-bus.js';
+
+/** «1 коробка», «2 коробки», «5 коробок». */
+function boxesText(n) {
+  const tens = n % 100;
+  const one = n % 10;
+  if (tens >= 11 && tens <= 14) return `${n} коробок`;
+  if (one === 1) return `${n} коробка`;
+  return one >= 2 && one <= 4 ? `${n} коробки` : `${n} коробок`;
+}
 
 /** Прошлый заказ помнит браузер: «Повторить прошлый заказ». */
 const LAST_ORDER_KEY = 'supermarket.lastOrder';
@@ -63,10 +72,12 @@ export function boxesToRefill(game, stock = stockSummary(game)) {
   return result;
 }
 
-/** «в зале / на складе / в остальных коробках», шт. */
-function haveText(stock, productId) {
+/** Сколько товара уже есть, шт. */
+function haveHtml(stock, productId) {
   const have = stock.get(productId) ?? { hall: 0, warehouse: 0, elsewhere: 0 };
-  return `${have.hall} / ${have.warehouse} / ${have.elsewhere}`;
+  // Коробки на улице и в руках ещё нужно занести: для владельца это тоже «в коробках».
+  const boxed = have.warehouse + have.elsewhere;
+  return `<span class="${have.hall ? '' : 'none'}">${icon('shelf')}${have.hall}</span><span class="${boxed ? '' : 'none'}">${icon('box')}${boxed}</span>`;
 }
 
 export class OrderPanel {
@@ -81,6 +92,7 @@ export class OrderPanel {
     /** @type {{ productId: string, boxes: number }[]} */
     this.lastOrder = readLastOrder();
     this.message = '';
+    this.good = false;
     this.renderedKey = '';
     holdRenderWhilePressed(root);
     root.addEventListener('click', (event) => this.#onClick(event));
@@ -117,16 +129,18 @@ export class OrderPanel {
     if (action === 'checkout') {
       const lines = [...this.cart].map(([productId, boxes]) => ({ productId, boxes }));
       const result = await sendCommand(game, 'order.place', { lines });
+      this.good = result.ok;
       if (result.ok) {
         this.cart.clear();
         this.lastOrder = lines;
         writeLastOrder(lines);
-        this.message = `Заказано ${result.boxes} кор. на ${formatMoney(result.costCents)}. Коробки на улице у входа.`;
+        this.message = `Заказано ${boxesText(result.boxes)} на ${formatMoney(result.costCents)}. Коробки на улице у входа`;
       } else {
         this.message = result.reason;
       }
     } else {
       this.message = refillMessage;
+      this.good = true;
     }
     this.renderedKey = '';
   }
@@ -136,14 +150,7 @@ export class OrderPanel {
     const input = event.target.closest('input[data-action="boxes"]');
     if (!input || !this.game) return;
     this.#setBoxes(input.dataset.id, Number(input.value));
-    const line = this.root.querySelector(`[data-sum="${input.dataset.id}"]`);
-    if (line) line.textContent = this.#lineSum(input.dataset.id);
-    this.root.querySelector('.order-footer').innerHTML = this.#footer(this.game);
-  }
-
-  #lineSum(productId) {
-    const boxes = this.cart.get(productId) ?? 0;
-    return boxes ? formatMoney(orderCostCents(this.game, productId, boxes)) : '';
+    this.root.querySelector('.goods-foot').innerHTML = this.#footer(this.game);
   }
 
   #totals(game) {
@@ -158,15 +165,16 @@ export class OrderPanel {
 
   #footer(game) {
     const { boxes, cost } = this.#totals(game);
-    const reason = boxes === 0 ? 'Корзина пуста' : game.balanceCents < cost ? 'Недостаточно средств' : '';
-    const list = [...this.cart].map(([productId, n]) => `${getProduct(productId).name} x${n}`).join(', ');
-    return `<span class="order-cart">${escapeHtml(list)}</span>
-      <span>Итого: ${boxes} кор., ${formatMoney(cost)}. Баланс: ${formatMoney(game.balanceCents)}</span>
-      <button type="button" data-action="checkout" ${reason ? 'disabled' : ''}>Оформить заказ</button>
-      <button type="button" data-action="clear" ${boxes ? '' : 'disabled'}>Очистить</button>
-      <button type="button" data-action="refill">Чего не хватает на полках</button>
-      <button type="button" data-action="repeat" ${this.lastOrder.length ? '' : 'disabled'}>Повторить прошлый заказ</button>
-      <span class="staff-dim">${escapeHtml(boxes ? reason : '')}</span>`;
+    const poor = game.balanceCents < cost;
+    const list = [...this.cart].map(([productId, n]) => `${getProduct(productId).name} ×${n}`).join(', ');
+    return `
+      ${message(this.message, this.good)}
+      <div class="foot-line">
+        <div class="cart-sum">${icon('cart')}<b>${boxes ? boxesText(boxes) : 'Корзина пуста'}</b>${boxes ? `<b class="${poor ? 'bad' : 'gold'}">${formatMoney(cost)}</b>` : ''}
+          <span class="ui-dim">${poor ? 'Не хватает денег' : escapeHtml(list)}</span></div>
+        ${boxes ? button('', { action: 'clear' }, { iconName: 'trash', label: 'Очистить корзину' }) : ''}
+        ${button('Оформить заказ', { action: 'checkout' }, { kind: 'primary', disabled: boxes === 0 || poor })}
+      </div>`;
   }
 
   /** Перерисовка только при изменении данных; пока вводится число — не перерисовывать. */
@@ -177,58 +185,54 @@ export class OrderPanel {
     if (key === this.renderedKey) return;
     if (isEditing(this.root)) {
       // Пока вводится число, панель не перерисовывается — наличие обновить на месте.
-      for (const cell of this.root.querySelectorAll('[data-have]')) cell.textContent = haveText(stock, cell.dataset.have);
+      for (const cell of this.root.querySelectorAll('[data-have]')) cell.innerHTML = haveHtml(stock, cell.dataset.have);
       return;
     }
     this.renderedKey = key;
-    this.root.innerHTML = this.#html(game, stock);
+    render(this.root, this.#html(game, stock));
+  }
+
+  #row(game, stock, product) {
+    const { id } = product;
+    const name = escapeHtml(product.name);
+    const boxes = this.cart.get(id) ?? 0;
+    const asked = game.market.asked(id);
+    const mark = game.rep.missing.has(id)
+      ? '<i class="mark warn">Просят</i>'
+      : asked > 0 ? '<i class="mark">Спрашивают</i>' : '';
+    // Число — только для мыши и клавиатуры: геймпаду хватает «−» и «+».
+    return `<div class="ui-row${boxes ? ' chosen' : ''}">
+      ${goodsIcon(id)}
+      <div class="ui-row-text"><span class="ui-row-title">${name}${mark}</span><span class="have" data-have="${id}">${haveHtml(stock, id)}</span></div>
+      <div class="price"><b>${formatMoney(orderUnitCents(game, id) * BOX_CAPACITY)}</b><span class="ui-dim">коробка</span></div>
+      <div class="stepper">
+        ${button('-', { action: 'less', id }, { label: `Меньше: ${product.name}`, disabled: boxes === 0 })}
+        <input type="number" data-nav-skip data-action="boxes" data-id="${id}" min="0" max="${MAX_ORDER_BOXES}" value="${boxes}" aria-label="Коробок: ${name}">
+        ${button('+', { action: 'more', id }, { label: `Больше: ${product.name}`, disabled: boxes >= MAX_ORDER_BOXES })}
+      </div>
+    </div>`;
   }
 
   #html(game, stock) {
-    const missing = game.rep.missing;
-    const rows = PRODUCTS.filter((p) => p.category === this.category).map((p) => {
-      const unit = orderUnitCents(game, p.id);
-      const asked = game.market.asked(p.id);
-      const boxes = this.cart.get(p.id) ?? 0;
-      const missingClass = missing.has(p.id) ? ' order-missing-row' : '';
-      return `<tr class="order-row${missingClass}">
-        <td class="cell-wrap">${escapeHtml(p.name)}${asked > 0 ? ` <span class="order-asked">спрашивали: ${asked}</span>` : ''}</td>
-        <td class="order-have" data-have="${p.id}">${haveText(stock, p.id)}</td>
-        <td>${formatMoney(unit)}</td>
-        <td>${formatMoney(unit * BOX_CAPACITY)}</td>
-        <td data-sum="${p.id}">${this.#lineSum(p.id)}</td>
-      </tr>
-      <tr class="order-qty-row${missingClass}">
-        <td class="order-qty" colspan="5">
-          <button type="button" data-action="less" data-id="${p.id}" aria-label="Меньше" ${boxes ? '' : 'disabled'}>-</button>
-          <input type="number" data-action="boxes" data-id="${p.id}" min="0" max="${MAX_ORDER_BOXES}" value="${boxes}" aria-label="Коробок: ${escapeHtml(p.name)}">
-          <button type="button" data-action="more" data-id="${p.id}" aria-label="Больше" ${boxes < MAX_ORDER_BOXES ? '' : 'disabled'}>+</button>
-        </td>
-      </tr>`;
-    }).join('');
-    const missingNames = PRODUCTS.filter((p) => missing.has(p.id)).map((p) => escapeHtml(p.name));
-    const missingBlock = missingNames.length > 0
-      ? `<p class="order-missing">Нет в наличии, жалуются покупатели: ${missingNames.join(', ')}. Выставите на полку до закрытия, иначе упадёт репутация.</p>`
-      : '<p class="staff-dim">Жалоб на отсутствующие товары нет.</p>';
     // Где это продавать; если такого оборудования в зале нет — что купить.
     const { equipment } = CATEGORIES[this.category];
-    const names = equipment.map((id) => EQUIPMENT_NAMES[id]).join(', ');
     const placed = game.hall.objects.some((o) => equipment.includes(o.type));
     const place = placed
-      ? `<p class="staff-dim">Место: ${escapeHtml(names)}.</p>`
-      : `<p class="order-missing">Сначала поставьте в зал: ${escapeHtml(names)}.</p>`;
-    const sale = game.events.is('sale') && game.events.today.category === this.category ? '<p class="staff-note">Сегодня дешевле</p>' : '';
-    return categoryLayout(this.category, `
-      ${missingBlock}
-      ${place}
-      ${sale}
-      <p class="staff-dim">В коробке ${BOX_CAPACITY} шт. Доставка бесплатная, коробки сразу появляются на улице.</p>
-      <p class="staff-dim">«Есть», шт.: в зале на полках / в коробках на складе / в остальных коробках (улица, пол, в руках).</p>
-      <div class="order-footer">${this.#footer(game)}</div>
-      <p class="staff-message" role="status">${escapeHtml(this.message)}</p>
-      <table class="panel-table order-table">
-        <thead><tr><th>Товар</th><th title="в зале / на складе / в остальных коробках">Есть</th><th>За шт.</th><th>Коробка</th><th>Сумма</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>`);
+      ? ''
+      : `<p class="ui-note warn">${icon('hammer')}<span>Сначала поставьте в зал: ${escapeHtml(equipment.map((id) => EQUIPMENT_NAMES[id]).join(' или '))}</span>${button('Купить', { goto: 'build' }, { kind: 'small' })}</p>`;
+    const sale = game.events.is('sale') && game.events.today.category === this.category ? `<p class="ui-note good">${icon('percent')}<span>Сегодня дешевле</span></p>` : '';
+    const missing = new Map();
+    for (const id of game.rep.missing) missing.set(getProduct(id).category, (missing.get(getProduct(id).category) ?? 0) + 1);
+    const badges = new Map(orderCategories().map(({ id }) => [id, missing.has(id) ? '!' : [...this.cart.keys()].filter((p) => getProduct(p).category === id).length]));
+    return categoryLayout(this.category, {
+      name: 'order',
+      badges,
+      top: `<div class="ui-actions">
+          ${button('Чего не хватает', { action: 'refill' }, { iconName: 'shelf' })}
+          ${button('Прошлый заказ', { action: 'repeat' }, { iconName: 'refresh', disabled: this.lastOrder.length === 0 })}
+        </div>${place}${sale}`,
+      list: PRODUCTS.filter((p) => p.category === this.category).map((p) => this.#row(game, stock, p)).join(''),
+      foot: this.#footer(game),
+    });
   }
 }

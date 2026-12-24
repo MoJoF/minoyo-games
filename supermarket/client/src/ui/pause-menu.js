@@ -2,7 +2,8 @@
 //
 //   Открытие: Esc, кнопка паузы геймпада (Menu / Options), экранная кнопка «||».
 //   Мир не останавливается; персонаж стоит (game.menuOpen). Нельзя открыть во время уборки (game.menuBlockReason).
-//   Пункты: «Продолжить», «Настройки», «Достижения», «Выйти из супермаркета» (сохранить и в главное меню, этап 13).
+//   «Продолжить», «Магазин» — достижения и мультиплеер, «Игра» — настройки и выход (сохранить и в главное меню,
+//   этап 13).
 //   Выход — после подтверждения «Выйти в главное меню? Да / Нет» (docs/09 «Выход», S17г-5а): фокус на «Нет»,
 //   Esc / B — назад к паузе; под вопросом — что будет при выходе (exitNote).
 //   «Мультиплеер» (этап 14а): комната, код, игроки, запросы на вход — заменяет меню, как настройки.
@@ -14,9 +15,39 @@
 
 import { closeMenuPicker, ensureFocus, handleMenuInput } from './menu-navigation.js';
 import { isNetworked, sendCommand } from '../net/command-bus.js';
+import { formatClock } from '../game/economy/day-cycle.js';
+import { button } from './kit.js';
+import { icon } from './icons.js';
+import { fitToCanvas } from './window.js';
 
 /** Длительность пиксельной анимации открытия и закрытия, мс. ВРЕМЕННО (docs: «короткая»). */
 export const MENU_ANIMATION_MS = 150;
+
+/** Пункт меню: иконка, название и справа — коротко, что там сейчас. */
+const item = (action, name, iconName, note = '') => `<button type="button" class="menu-item" data-menu="${action}">${icon(iconName)}<span>${name}</span>${note ? `<small data-note="${note}"></small>` : ''}</button>`;
+
+const HTML = `
+  <div class="menu-panel pause-panel">
+    <div class="pause-main">
+      <header class="menu-head"><p class="menu-title">Пауза</p><p class="menu-note" data-about></p></header>
+      ${button('Продолжить', { menu: 'continue' }, { kind: 'primary big', iconName: 'play' })}
+      <div class="menu-group"><p class="nav-title">Магазин</p>
+        ${item('achievements', 'Достижения', 'trophy', 'achievements')}
+        ${item('room', 'Мультиплеер', 'people', 'room')}
+      </div>
+      <div class="menu-group"><p class="nav-title">Игра</p>
+        ${item('settings', 'Настройки', 'gear')}
+        ${item('exit', 'Выйти из супермаркета', 'exit')}
+      </div>
+    </div>
+    <div class="pause-confirm" hidden>
+      <header class="menu-head"><p class="menu-title">Выйти в главное меню?</p><p class="menu-note" data-exit-note></p></header>
+      <div class="ui-actions even">
+        ${button('Нет', { menu: 'exit-no' })}
+        ${button('Выйти', { menu: 'exit-yes' }, { kind: 'primary', iconName: 'exit' })}
+      </div>
+    </div>
+  </div>`;
 
 export class PauseMenu {
   /**
@@ -34,6 +65,7 @@ export class PauseMenu {
   constructor({ root, settings, touchEditor, achievements, room = null, game, notify, onClose = () => {}, onExit = () => {}, exitNote = () => '' }) {
     this.onExit = onExit;
     this.exitNote = exitNote;
+    root.innerHTML = HTML;
     this.main = root.querySelector('.pause-main');
     this.confirm = root.querySelector('.pause-confirm');
     this.room = room;
@@ -124,6 +156,7 @@ export class PauseMenu {
     this.achievements.hide();
     this.room?.hide();
     this.state = 'pause';
+    this.#about();
     this.main.hidden = false;
     this.confirm.hidden = true;
     this.root.hidden = false;
@@ -136,6 +169,15 @@ export class PauseMenu {
     }
     if (focus) this.root.querySelector(`[data-menu="${focus}"]`)?.focus({ preventScroll: true });
     ensureFocus(this.root);
+  }
+
+  /** Коротко о магазине под заголовком и у пунктов. */
+  #about() {
+    const { day, shopName, achievements, sessionList } = this.game;
+    const set = (selector, text) => { this.main.querySelector(selector).textContent = text; };
+    set('[data-about]', `${shopName || 'Мой магазин'} · день ${day.day} · ${formatClock(day.minutes)}`);
+    set('[data-note="achievements"]', `${achievements.percent}%`);
+    set('[data-note="room"]', isNetworked() ? `в комнате: ${sessionList.length}` : '');
   }
 
   /** «Выйти из супермаркета» — сначала вопрос (docs/09 «Выход»). Фокус на «Нет»: случайное нажатие не выводит. */
@@ -185,15 +227,11 @@ export class PauseMenu {
   /**
    * Ввод на один шаг симуляции, пока меню открыто (main.js).
    * @param {{ nav:{x:number,y:number}, select:boolean, back:boolean, tab?:number, padPresses:number[] }} input
-   *   tab — LB / RB (L1 / R1): соседняя вкладка настроек
+   *   tab — LB / RB (L1 / R1): соседний раздел настроек и достижений
    */
   handleInput({ nav, select, back, tab = 0, padPresses }) {
-    // Ожидание кнопки геймпада: любая новая кнопка назначается, остальной ввод геймпада не действует.
-    if (this.state === 'settings' && this.settings.capturing) {
-      for (const index of padPresses) {
-        if (this.settings.padPressed(index)) return;
-      }
-      if (back) this.settings.back();
+    if (this.state === 'settings') {
+      this.settings.handleInput({ nav, select, back, tab, padPresses });
       return;
     }
     // Открытый выпадающий список закрывается первым.
@@ -203,33 +241,20 @@ export class PauseMenu {
       return;
     }
     if (this.state === 'touch') return;
-    if (tab !== 0 && this.state === 'settings') {
-      closeMenuPicker();
-      this.settings.switchTab(tab);
-      return;
-    }
     if (tab !== 0 && this.state === 'achievements') {
       this.achievements.switchTab(tab);
       return;
     }
-    const root = { settings: this.settings.root, achievements: this.achievements.root, room: this.room?.root }[this.state] ?? this.root;
+    const root = { achievements: this.achievements.root, room: this.room?.root }[this.state] ?? this.root;
     handleMenuInput(root, { nav, select });
   }
 
   /** Каждый кадр: меню повторяет положение и масштаб холста. */
   layout(canvasRect) {
-    const fontSize = `${Math.max(6, (canvasRect.height / 360) * 8)}px`;
     // Раздел «Достижения» обновляется, пока открыт: новые карточки и прогресс видны сразу.
     this.achievements.update();
     this.room?.layout(canvasRect);
-    for (const el of [this.root, this.settings.root, this.achievements.root]) {
-      Object.assign(el.style, {
-        left: `${canvasRect.left}px`,
-        top: `${canvasRect.top}px`,
-        width: `${canvasRect.width}px`,
-        height: `${canvasRect.height}px`,
-        fontSize,
-      });
-    }
+    if (this.state === 'pause') this.#about();
+    for (const el of [this.root, this.settings.root, this.achievements.root]) fitToCanvas(el, canvasRect);
   }
 }

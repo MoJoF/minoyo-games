@@ -1,6 +1,7 @@
 // Раздел «Мультиплеер» в меню паузы (этап 14а; решение пользователя 2026-12-08: комната — из меню паузы).
 //
-//   Вне комнаты: никнейм, название магазина, видимость, пароль и «Открыть комнату» — магазин уходит на сервер,
+// Слева — люди, справа — комната.
+//   Вне комнаты: ник, название магазина, видимость, пароль и «Открыть комнату» — магазин уходит на сервер,
 //   игрок становится Host.
 //   Host: код и название комнаты, настройки доступа (меняются без закрытия, docs/03 §3), игроки с «Исключить»,
 //   запросы на вход «Принять / Отклонить», «Закрыть комнату» (магазин остаётся у Host).
@@ -14,9 +15,14 @@
 
 import { ensureFocus, handleMenuInput } from './menu-navigation.js';
 import { MAX_NICKNAME } from './main-menu.js';
+import { escapeHtml as escape } from './html.js';
+import { icon } from './icons.js';
+import { button, message, section } from './kit.js';
+import { fitToCanvas, windowHead } from './window.js';
 import { KICK_REASONS, MAX_KICK_REASON, MAX_SHOP_NAME, PASSWORD_MAX, defaultShopName, pingBars } from '../net/protocol.js';
 
-const escape = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+/** Мест в комнате, как на сервере. */
+const MAX_PLAYERS = 8;
 
 /** Своя причина исключения — последний вариант списка. */
 const OWN_REASON = 'own';
@@ -27,9 +33,6 @@ function pingText(session) {
   if (session.ping === null || session.ping === undefined) return '';
   return `<span class="room-ping" data-bars="${pingBars(session.ping)}">${session.ping} мс</span>`;
 }
-
-/** Замок у комнаты с паролем. ВРЕМЕННО: текстом до графики этапа 15. */
-export const LOCK_MARK = '[пароль]';
 
 export class RoomScreen {
   /**
@@ -46,11 +49,16 @@ export class RoomScreen {
     this.onLeave = onLeave;
     this.onBack = onBack;
     this.message = '';
+    /** Сообщение об удаче: показывается зелёным. */
+    this.goodMessage = '';
     this.busy = false;
     this.renderedKey = '';
     /** Окно исключения: { playerId, nickname } или null. */
     this.kicking = null;
-    root.addEventListener('click', (event) => this.#onClick(event.target.closest('[data-room]')));
+    root.addEventListener('click', (event) => {
+      if (event.target.closest('[data-key="close"]')) this.back();
+      else this.#onClick(event.target.closest('[data-room]'));
+    });
     root.addEventListener('change', (event) => this.#onChange(event.target));
   }
 
@@ -91,6 +99,7 @@ export class RoomScreen {
     const result = await this.net.setSettings(settings);
     this.busy = false;
     this.message = result.ok ? done : result.reason;
+    this.goodMessage = result.ok ? done : '';
     this.renderedKey = '';
     this.update();
   }
@@ -98,11 +107,10 @@ export class RoomScreen {
   async #onClick(button) {
     if (!button || this.busy) return;
     const action = button.dataset.room;
-    if (action === 'back') this.back();
     if (action === 'open') {
       const nickname = this.#field('nickname')?.value.trim() ?? '';
       if (!nickname) {
-        this.message = 'Введите никнейм';
+        this.message = 'Введите ник';
       } else {
         // Поля — до перерисовки «Подключение…».
         const typed = this.#field('password')?.value ?? '';
@@ -186,96 +194,97 @@ export class RoomScreen {
     this.#render();
   }
 
+  /** Поле «Кто может войти». */
+  #visibilityField(visibility) {
+    const option = (value, text) => `<option value="${value}" ${visibility === value ? 'selected' : ''}>${text}</option>`;
+    return `<label class="ui-field"><span>Кто найдёт комнату</span>
+      <select data-field="visibility">${option('private', 'Только по коду')}${option('public', 'Все в списке')}</select>
+    </label>`;
+  }
+
+  #textField(label, field, max, value = '', placeholder = '') {
+    return `<label class="ui-field"><span>${label}</span>
+      <input type="text" data-field="${field}" maxlength="${max}" value="${escape(value)}" placeholder="${escape(placeholder)}" autocomplete="off">
+    </label>`;
+  }
+
   #openForm() {
     const net = this.net;
     const nickname = net.nickname;
     const last = net.lastRoomSettings();
-    const visibility = last?.visibility ?? 'private';
-    return `
-      <p class="menu-note">Откройте комнату — до 8 игроков смогут вместе управлять этим магазином. Каждый вход подтверждаете вы.</p>
-      <label class="room-field">Никнейм
-        <input type="text" data-field="nickname" maxlength="${MAX_NICKNAME}" value="${escape(nickname)}" autocomplete="off">
-      </label>
-      <label class="room-field">Название магазина
-        <input type="text" data-field="name" maxlength="${MAX_SHOP_NAME}" value="${escape(this.game.shopName ?? '')}"
-          placeholder="${escape(defaultShopName(nickname || '…'))}" autocomplete="off">
-      </label>
-      <label class="room-field">Видимость
-        <select data-field="visibility">
-          <option value="private" ${visibility === 'private' ? 'selected' : ''}>Приватная — вход по коду</option>
-          <option value="public" ${visibility === 'public' ? 'selected' : ''}>Публичная — видна в списке</option>
-        </select>
-      </label>
-      <label class="room-field">${last?.hasPassword ? 'Новый пароль (необязательно)' : 'Пароль (необязательно)'}
-        <input type="text" data-field="password" maxlength="${PASSWORD_MAX}" autocomplete="off">
-      </label>
-      ${last?.hasPassword ? '<label class="room-check"><input type="checkbox" data-field="keep-password" checked> Оставить прежний пароль</label>' : ''}
-      <button type="button" data-room="open" ${this.busy ? 'disabled' : ''}>Открыть комнату</button>`;
+    return `<div class="ui-cols">
+      <div class="ui-col">
+        ${section('О вас', 'person', `
+          ${this.#textField('Ваш ник', 'nickname', MAX_NICKNAME, nickname)}
+          ${this.#textField('Название магазина', 'name', MAX_SHOP_NAME, this.game.shopName ?? '', defaultShopName(nickname || '…'))}`)}
+        <p class="ui-note">${icon('people')}<span>Позовите до ${MAX_PLAYERS - 1} друзей в свой магазин. Каждого впускаете вы</span></p>
+      </div>
+      <div class="ui-col">
+        ${section('Вход', 'lock', `
+          ${this.#visibilityField(last?.visibility ?? 'private')}
+          ${this.#textField(last?.hasPassword ? 'Новый пароль, если нужен' : 'Пароль, если нужен', 'password', PASSWORD_MAX)}
+          ${last?.hasPassword ? '<label class="ui-check"><input type="checkbox" data-field="keep-password" checked><span>Оставить прежний пароль</span></label>' : ''}`)}
+        ${button('Открыть комнату', { room: 'open' }, { kind: 'primary big', iconName: 'people', disabled: this.busy })}
+      </div>
+    </div>`;
   }
 
   #kickForm() {
     const { nickname } = this.kicking;
-    return `
-      <p class="main-menu-question">Исключить ${escape(nickname)} из комнаты? Вернуться он не сможет, пока комната открыта.</p>
-      <label class="room-field">Причина
+    return `<div class="room-dialog">${section(`Исключить: ${nickname}?`, 'exit', `
+      <p>Пока комната открыта, вернуться не получится</p>
+      <label class="ui-field"><span>Причина</span>
         <select data-field="kick-reason">
           ${KICK_REASONS.map((r) => `<option value="${escape(r)}">${escape(r)}</option>`).join('')}
           <option value="${OWN_REASON}">Своя причина…</option>
         </select>
       </label>
-      <label class="room-field">Своя причина
-        <input type="text" data-field="kick-text" maxlength="${MAX_KICK_REASON}" autocomplete="off">
-      </label>
-      <button type="button" data-room="kick-go">Исключить</button>
-      <button type="button" data-room="kick-cancel">Отмена</button>`;
+      ${this.#textField('Своя причина', 'kick-text', MAX_KICK_REASON)}
+      <div class="ui-actions even">
+        ${button('Отмена', { room: 'kick-cancel' })}
+        ${button('Исключить', { room: 'kick-go' }, { kind: 'danger', iconName: 'exit' })}
+      </div>`)}</div>`;
+  }
+
+  #playersHtml(host) {
+    const net = this.net;
+    const list = this.game.sessionList.map((p, i) => `<div class="ui-row">
+        ${icon(i === 0 ? 'star' : 'person')}
+        <div class="ui-row-text"><span class="ui-row-title">${escape(p.nickname)}</span><span class="ui-dim">${[i === 0 ? 'хозяин' : 'гость', p.id === net.playerId ? 'это вы' : ''].filter(Boolean).join(', ')}</span></div>
+        <div class="ui-row-aside">${pingText(p)}${host && p.id !== net.playerId ? button('', { room: 'kick', id: p.id, nickname: p.nickname }, { iconName: 'exit', kind: 'small', label: `Исключить: ${p.nickname}` }) : ''}</div>
+      </div>`).join('');
+    return section('Игроки', 'people', list, { aside: `${this.game.sessionList.length} из ${MAX_PLAYERS}` });
+  }
+
+  #requestsHtml() {
+    if (this.net.requests.length === 0) return '';
+    return section('Просятся войти', 'bell', this.net.requests.map((r) => `<div class="ui-row">
+        <div class="ui-row-text"><span class="ui-row-title">${escape(r.nickname)}</span></div>
+        <div class="ui-row-aside">
+          ${button('Нет', { room: 'reject', id: r.requestId }, { kind: 'small', label: `Не впускать: ${r.nickname}` })}
+          ${button('Впустить', { room: 'accept', id: r.requestId }, { kind: 'small primary', label: `Впустить: ${r.nickname}` })}
+        </div>
+      </div>`).join(''), { className: 'asking' });
   }
 
   #roomView() {
     const net = this.net;
     const host = net.role === 'host';
     const s = net.settings;
-    const players = this.game.sessionList.map((p, i) => {
-      const kick = host && p.id !== net.playerId
-        ? ` <button type="button" class="room-kick" data-room="kick" data-id="${escape(p.id)}" data-nickname="${escape(p.nickname)}">Исключить</button>`
-        : '';
-      return `<li>${escape(p.nickname)}${i === 0 ? ' (Host)' : ''}${p.id === net.playerId ? ' — вы' : ''} ${pingText(p)}${kick}</li>`;
-    }).join('');
-    const requests = host && net.requests.length > 0
-      ? `<p class="menu-note">Просятся войти:</p>${net.requests.map((r) => `
-          <div class="room-request"><span>${escape(r.nickname)}</span>
-            <button type="button" data-room="accept" data-id="${escape(r.requestId)}">Принять</button>
-            <button type="button" data-room="reject" data-id="${escape(r.requestId)}">Отклонить</button>
-          </div>`).join('')}`
-      : '';
-    const title = s ? `<p class="room-name">${escape(s.name)}${s.hasPassword ? ` ${LOCK_MARK}` : ''}</p>` : '';
+    const code = section(s?.name ?? 'Комната', s?.hasPassword ? 'lock' : 'shelf', `<p class="room-code"><span class="ui-dim">Код для друзей</span><b>${escape(net.code)}</b></p>`);
     const access = host && s
-      ? `
-        <label class="room-field">Название магазина
-          <input type="text" data-field="name" maxlength="${MAX_SHOP_NAME}" value="${escape(s.customName ?? '')}"
-            placeholder="${escape(s.name)}" autocomplete="off">
-        </label>
-        <button type="button" data-room="name">Сохранить название</button>
-        <label class="room-field">Видимость
-          <select data-field="visibility">
-            <option value="private" ${s.visibility === 'private' ? 'selected' : ''}>Приватная — вход по коду</option>
-            <option value="public" ${s.visibility === 'public' ? 'selected' : ''}>Публичная — видна в списке</option>
-          </select>
-        </label>
-        <label class="room-check"><input type="checkbox" data-field="accepting" ${s.accepting ? 'checked' : ''}> Принимать новых игроков</label>
-        <label class="room-field">${s.hasPassword ? 'Новый пароль' : 'Пароль'}
-          <input type="text" data-field="password" maxlength="${PASSWORD_MAX}" autocomplete="off">
-        </label>
-        <button type="button" data-room="password">Задать пароль</button>
-        ${s.hasPassword ? '<button type="button" data-room="no-password">Убрать пароль</button>' : ''}`
+      ? section('Вход', 'key', `
+        ${this.#visibilityField(s.visibility)}
+        <label class="ui-check"><input type="checkbox" data-field="accepting" ${s.accepting ? 'checked' : ''}><span>Пускать новых игроков</span></label>
+        <div class="ui-inline">${this.#textField(s.hasPassword ? 'Новый пароль' : 'Пароль', 'password', PASSWORD_MAX)}${button('Задать', { room: 'password' })}</div>
+        ${s.hasPassword ? button('Убрать пароль', { room: 'no-password' }) : ''}`)
+      + section('Название', 'tag', `<div class="ui-inline">${this.#textField('Как называется магазин', 'name', MAX_SHOP_NAME, s.customName ?? '', s.name)}${button('Сохранить', { room: 'name' })}</div>`)
       : '';
-    return `
-      ${title}
-      <p class="room-code">Код комнаты: <b>${escape(net.code)}</b></p>
-      <p class="menu-note">Игроки (${this.game.sessionList.length} / 8):</p>
-      <ul class="room-players">${players}</ul>
-      ${requests}
-      ${access}
-      <button type="button" data-room="leave">${host ? 'Закрыть комнату' : 'Выйти из комнаты'}</button>`;
+    return `<div class="ui-cols">
+      <div class="ui-col">${host ? this.#requestsHtml() : ''}${code}${this.#playersHtml(host)}</div>
+      <div class="ui-col">${access}
+        ${button(host ? 'Закрыть комнату' : 'Выйти из комнаты', { room: 'leave' }, { iconName: 'exit', kind: 'danger' })}</div>
+    </div>`;
   }
 
   #render() {
@@ -292,13 +301,13 @@ export class RoomScreen {
     const focusedRoom = active?.dataset?.room;
     const focusedId = active?.dataset?.id;
     const focusedField = active?.dataset?.field;
+    const scroll = this.root.querySelector('.win-body')?.scrollTop ?? 0;
     this.root.innerHTML = `
-      <div class="menu-panel pause-panel room-panel">
-        <p class="menu-title">Мультиплеер</p>
-        ${body}
-        ${this.message ? `<p class="menu-note main-menu-message" role="status">${escape(this.message)}</p>` : ''}
-        <button type="button" data-room="back">Назад</button>
+      <div class="win floating fit">
+        ${windowHead('Мультиплеер', 'people')}
+        <div class="win-body" data-pane="room">${message(this.message, this.message === this.goodMessage)}${body}</div>
       </div>`;
+    this.root.querySelector('.win-body').scrollTop = scroll;
     for (const [field, value] of typed) {
       const el = this.#field(field);
       if (el && (el.type === 'text' || el.tagName === 'SELECT')) el.value = value;
@@ -306,19 +315,13 @@ export class RoomScreen {
     const keepBox = this.#field('keep-password');
     if (keepBox && keep !== undefined) keepBox.checked = keep;
     const again = (focusedField && this.#field(focusedField))
-      || (focusedRoom && this.root.querySelector(`[data-room="${focusedRoom}"]${focusedId ? `[data-id="${CSS.escape(focusedId)}"]` : ''}`));
+      || (focusedRoom && this.root.querySelector(`[data-room="${focusedRoom}"]${focusedId ? `[data-id="${CSS.escape(focusedId)}"]` : ''}:not(:disabled)`));
     if (again) again.focus({ preventScroll: true });
     else ensureFocus(this.root);
   }
 
   layout(canvasRect) {
     this.update();
-    Object.assign(this.root.style, {
-      left: `${canvasRect.left}px`,
-      top: `${canvasRect.top}px`,
-      width: `${canvasRect.width}px`,
-      height: `${canvasRect.height}px`,
-      fontSize: `${Math.max(6, (canvasRect.height / 360) * 8)}px`,
-    });
+    fitToCanvas(this.root, canvasRect);
   }
 }
