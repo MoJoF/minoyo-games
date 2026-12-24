@@ -56,6 +56,7 @@ enum Action {
     TakeCourse,
     OpenRoom(Room),
     Deliver,
+    SkipTutorial,
     OpenMenu(bool),
     CloseMenu,
 }
@@ -105,6 +106,7 @@ fn parse(action: &str, p: &J) -> Result<Action, &'static str> {
         "upgrade.course" => Some(Action::TakeCourse),
         "room.open" => id("id").and_then(Room::parse).map(Action::OpenRoom),
         "event.deliver" => Some(Action::Deliver),
+        "tutorial.skip" => Some(Action::SkipTutorial),
         "menu.open" => match p.get("force") {
             None => Some(Action::OpenMenu(false)),
             Some(force) => force.bool().map(Action::OpenMenu),
@@ -141,7 +143,7 @@ impl Game {
         let Some(index) = self.sessions.iter().position(|s| s.id == *session) else {
             return refused("NO_PLAYER", "Игрок не в комнате");
         };
-        let free = matches!(action, Action::OpenMenu(_) | Action::CloseMenu);
+        let free = matches!(action, Action::SkipTutorial | Action::OpenMenu(_) | Action::CloseMenu);
         if !free && !self.sessions[index].uses_computer() {
             return refused("NOT_ALLOWED", "Компьютер не открыт");
         }
@@ -190,6 +192,7 @@ impl Game {
             Action::BuyUpgrade(upgrade) => self.buy_upgrade(upgrade).map(|step| obj! { "step" => step }),
             Action::OpenRoom(room) => done(self.open_room(room)),
             Action::Deliver => self.deliver_wholesale().map(|cents| obj! { "rewardCents" => cents }),
+            Action::SkipTutorial => done(self.skip_tutorial()),
             Action::OpenMenu(force) => done(self.open_menu(index, force)),
             Action::CloseMenu => {
                 self.sessions[index].menu_open = false;

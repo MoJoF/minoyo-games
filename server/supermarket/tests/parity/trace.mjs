@@ -388,6 +388,7 @@ function roomEvent() {
       () => command(pick(ids), 'menu.open', {}),
       () => command(pick(ids), 'menu.open', {}),
       () => command('нет', 'menu.open', {}),
+      () => command(pick(ids), 'tutorial.skip'),
       () => command(pick(ids), 'menu.close', 'текст'),
       () => command(pick(ids), 'menu.close', [1]),
       () => command(pick(ids), 'price.set', { productId: 'нет', cents: 5 }),

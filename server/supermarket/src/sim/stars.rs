@@ -4,7 +4,7 @@ use super::economy::Category;
 use super::events::traded_categories;
 use super::items::Item;
 use super::progress::{NoticeKind, DIRT_SPOTS};
-use super::{Game, HALL};
+use super::{Game, Outcome, HALL};
 
 pub const MAX_STARS: i64 = 5;
 /// Пятая звезда: на столько больше покупателей.
@@ -65,6 +65,16 @@ impl Game {
             self.notifications.push(format!("Новая звезда! Теперь у магазина: {}", self.stars.count), NoticeKind::Success);
         }
         reached
+    }
+
+    /// Игрок пропускает обучение: подсказок больше нет, но и подарка тоже.
+    pub(super) fn skip_tutorial(&mut self) -> Outcome {
+        if self.tutorial >= TUTORIAL_DONE {
+            return Err("Обучение уже закончено");
+        }
+        self.tutorial = TUTORIAL_DONE;
+        self.notifications.push("Обучение пропущено", NoticeKind::Info);
+        Ok(())
     }
 
     /// Шаг обучения засчитывается, как только сделан; в конце — награда.
@@ -130,5 +140,13 @@ mod tests {
         game.stats.customers_served = 3;
         game.update_tutorial();
         assert_eq!((game.tutorial, game.ledger.balance), (5, 1500_00 + 100_00));
+    }
+
+    #[test]
+    fn skipped_tutorial_gives_nothing() {
+        let mut game = Game::new(Rng::seeded(1), "p1".into());
+        assert!(game.skip_tutorial().is_ok() && game.skip_tutorial().is_err());
+        game.update_tutorial();
+        assert_eq!((game.tutorial, game.ledger.balance), (TUTORIAL_DONE, 1500_00));
     }
 }

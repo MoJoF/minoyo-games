@@ -21,6 +21,14 @@ export const TUTORIAL_STEPS = Object.freeze([
 
 export const TUTORIAL_DONE = TUTORIAL_STEPS.length;
 
+/** Игрок пропускает обучение: подсказок больше нет, но и подарка тоже. */
+export function skipTutorial(game) {
+  if (game.tutorial >= TUTORIAL_DONE) return { ok: false, reason: 'Обучение уже закончено' };
+  game.tutorial = TUTORIAL_DONE;
+  game.notifications.push('Обучение пропущено', 'info');
+  return { ok: true };
+}
+
 /** Шаг мира: сделанное засчитывается; в конце — награда. */
 export function updateTutorial(game) {
   if (game.tutorial >= TUTORIAL_DONE || !TUTORIAL_STEPS[game.tutorial].done(game)) return;

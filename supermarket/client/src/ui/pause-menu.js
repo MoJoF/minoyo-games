@@ -16,6 +16,7 @@
 import { closeMenuPicker, ensureFocus, handleMenuInput } from './menu-navigation.js';
 import { isNetworked, sendCommand } from '../net/command-bus.js';
 import { formatClock } from '../game/economy/day-cycle.js';
+import { TUTORIAL_DONE, TUTORIAL_REWARD_CENTS } from '../game/economy/tutorial.js';
 import { button } from './kit.js';
 import { icon } from './icons.js';
 import { fitToCanvas } from './window.js';
@@ -34,6 +35,7 @@ const HTML = `
       <div class="menu-group"><p class="nav-title">Магазин</p>
         ${item('achievements', 'Достижения', 'trophy', 'achievements')}
         ${item('room', 'Мультиплеер', 'people', 'room')}
+        ${item('skip-tutorial', 'Пропустить обучение', 'play', 'skip-tutorial')}
       </div>
       <div class="menu-group"><p class="nav-title">Игра</p>
         ${item('settings', 'Настройки', 'gear')}
@@ -61,8 +63,10 @@ export class PauseMenu {
    * @param {() => void} [parts.onClose]  меню закрыто
    * @param {() => void} [parts.onExit]  выход подтверждён
    * @param {() => string} [parts.exitNote]  что будет при выходе (под вопросом подтверждения)
+   * @param {() => boolean} [parts.canSkipTutorial]  гость комнаты обучение хозяина не пропускает
    */
-  constructor({ root, settings, touchEditor, achievements, room = null, game, notify, onClose = () => {}, onExit = () => {}, exitNote = () => '' }) {
+  constructor({ root, settings, touchEditor, achievements, room = null, game, notify, onClose = () => {}, onExit = () => {}, exitNote = () => '', canSkipTutorial = () => true }) {
+    this.canSkipTutorial = canSkipTutorial;
     this.onExit = onExit;
     this.exitNote = exitNote;
     root.innerHTML = HTML;
@@ -89,6 +93,7 @@ export class PauseMenu {
       if (action === 'settings') this.showSettings();
       if (action === 'achievements') this.showAchievements();
       if (action === 'room') this.showRoom();
+      if (action === 'skip-tutorial') this.#skipTutorial();
       if (action === 'exit') this.showExitConfirm();
       if (action === 'exit-yes') this.onExit();
       if (action === 'exit-no') this.showPause({ focus: 'exit' });
@@ -171,12 +176,21 @@ export class PauseMenu {
     ensureFocus(this.root);
   }
 
+  /** Обучение пропущено — сразу в игру; в комнате это решает сервер. */
+  async #skipTutorial() {
+    const result = await sendCommand(this.game, 'tutorial.skip');
+    if (result.ok) this.close();
+    else this.notify(result.reason);
+  }
+
   /** Коротко о магазине под заголовком и у пунктов. */
   #about() {
     const { day, shopName, achievements, sessionList } = this.game;
     const set = (selector, text) => { this.main.querySelector(selector).textContent = text; };
     set('[data-about]', `${shopName || 'Мой магазин'} · день ${day.day} · ${formatClock(day.minutes)}`);
     set('[data-note="achievements"]', `${achievements.percent}%`);
+    this.main.querySelector('[data-menu="skip-tutorial"]').hidden = this.game.tutorial >= TUTORIAL_DONE || !this.canSkipTutorial();
+    set('[data-note="skip-tutorial"]', `без подарка $${TUTORIAL_REWARD_CENTS / 100}`);
     set('[data-note="room"]', isNetworked() ? `в комнате: ${sessionList.length}` : '');
   }
 

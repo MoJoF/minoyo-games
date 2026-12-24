@@ -1,7 +1,9 @@
-// Отрисовка взаимодействия: жёлтая рамка активной цели, подсказка над головой, прогресс удержания,
+// Отрисовка взаимодействия: бирюзовые уголки у активной цели, подсказка над головой, прогресс удержания,
 // сообщение об отказе (docs/08 §5, docs/09 §3). Только отображает состояние.
 
-const FRAME_COLOR = '#ffd83a';
+/** Уголки вокруг цели (пользователь 2026-12-24): бирюзовые с тёмным контуром, чтобы не терялись на светлом. */
+const FRAME_COLOR = '#2fe0d0';
+const FRAME_OUTLINE = '#23304a';
 const PROGRESS_BG = '#1f2a3a';
 const PROGRESS_FILL = '#ffd83a';
 /** Текст отказа на UI-панели. */
@@ -13,13 +15,20 @@ const KEY_STEP = 20;
 /** Высота персонажа над ногами, чтобы подсказка встала над головой. */
 export const HEAD_OFFSET = 54;
 
-/** Тонкая (1 px) рамка. */
-export function drawFrame(ctx, x, y, w, h, color = FRAME_COLOR) {
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, w, 1);
-  ctx.fillRect(x, y + h - 1, w, 1);
-  ctx.fillRect(x, y, 1, h);
-  ctx.fillRect(x + w - 1, y, 1, h);
+/** Выделение: четыре уголка толщиной 2 px, стороны между ними открыты. */
+export function drawFrame(ctx, x, y, w, h) {
+  const arm = Math.round(Math.min(9, Math.max(4, Math.min(w, h) / 3)));
+  for (const [color, grow] of [[FRAME_OUTLINE, 1], [FRAME_COLOR, 0]]) {
+    ctx.fillStyle = color;
+    for (const right of [false, true]) {
+      for (const bottom of [false, true]) {
+        const armX = right ? x + w - arm : x;
+        const armY = bottom ? y + h - arm : y;
+        ctx.fillRect(armX - grow, (bottom ? y + h - 2 : y) - grow, arm + grow * 2, 2 + grow * 2);
+        ctx.fillRect((right ? x + w - 2 : x) - grow, armY - grow, 2 + grow * 2, arm + grow * 2);
+      }
+    }
+  }
 }
 
 export function drawProgress(ctx, progress, centerX, y, width = 24) {

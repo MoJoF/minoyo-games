@@ -121,6 +121,12 @@ export function drawHud(ctx, assets, game, width, height, { touch = false } = {}
   if (step) {
     const size = uiPanelSize(uiContentWidth(step, true));
     drawUiPanel(ctx, atlas, step, Math.round((width - size.w) / 2), height - 76, { icon: icon(assets, 'icon-info') });
+    // В самом начале — где пропустить обучение.
+    if (game.tutorial === 0) {
+      const hint = 'Знаете игру? Пропуск — в паузе';
+      const hintW = uiPanelSize(hint.length * CHAR_W).w;
+      drawUiPanel(ctx, atlas, hint, Math.round((width - hintW) / 2), height - 76 + size.h + GAP);
+    }
   }
 
   // Слева снизу: репутация со шкалой и уровень.

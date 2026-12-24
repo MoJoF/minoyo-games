@@ -10,6 +10,7 @@
 import { getProduct } from './data/products.js';
 import { ROLES } from './staff/roles.js';
 import { BUILD_SCENES } from './building/build-mode.js';
+import { skipTutorial } from './economy/tutorial.js';
 import { buyExpansion } from './building/expansion.js';
 import { placeCartOrder } from './economy/orders.js';
 import { buyUpgrade, getUpgrade, takeCourse } from './economy/upgrades.js';
@@ -108,6 +109,7 @@ const COMMANDS = {
     run: (game, p) => openRoom(game, p.id),
   },
   'event.deliver': { access: 'computer', run: (game) => game.events.deliver(game) },
+  'tutorial.skip': { access: 'any', run: (game) => skipTutorial(game) },
   'menu.open': { access: 'any', check: (p) => p.force === undefined || typeof p.force === 'boolean', run: (game, p) => game.openMenu({ force: p.force === true }) },
   'menu.close': { access: 'any', run: (game) => (game.closeMenu(), { ok: true }) },
 };
