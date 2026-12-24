@@ -65,6 +65,7 @@ function encodeSession(s) {
     nickname: s.nickname,
     order: s.order,
     skin: { ...p.skin },
+    street: { ...p.street },
     player: { sceneId: p.sceneId, x: p.x, y: p.y, direction: p.direction, isMoving: p.isMoving, walkDistance: p.walkDistance },
     carrying: pack(s.carrying),
     transfer: s.transfer ? { shelfId: s.transfer.shelfId, slot: s.transfer.slot } : null,
@@ -114,6 +115,7 @@ function applySession(game, data, own) {
   session.nickname = data.nickname;
   // Прежний сервер внешность не присылает: остаётся та, что по номеру входа.
   if (data.skin) session.player.skin = { ...data.skin };
+  if (data.street) session.player.street = { ...data.street };
   // Своё движение клиент предсказывает сам; позицию поправляет net-client по inputSeq.
   // Копии: клиент меняет присланные данные на месте, применяя изменения (net/delta.js).
   if (!own) Object.assign(session.player, data.player);

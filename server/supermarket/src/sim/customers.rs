@@ -13,6 +13,7 @@ use super::progress::{NoticeKind, Reason};
 use super::quarrel::Quarrel;
 use super::regulars::REGULARS;
 use super::rooms::{cafe_seat, free_seat, Room, CAFE_CHANCE, CAFE_PATIENCE_SECONDS, EAT_SECONDS, PARKING_EXTRA_ITEMS, PARKING_FLOW};
+use super::street;
 use super::upgrades::{Upgrade, ADVERTISING_BONUS, PATIENCE_MINUTES};
 use super::walk::{Body, Dir, Route, PLAYER_SPEED};
 use super::world::{Id, Kind, Object, Scene, SceneId, Tile, CAFE_DOOR, CAFE_DOOR_INSIDE, DESPAWN, ENTRANCE, EXIT};
@@ -365,7 +366,7 @@ pub(super) fn customer_passable(scene: &Scene, area: Area) -> impl Fn(Tile) -> b
         !scene.map.is_solid(t)
             && match area {
                 Area::Inside => scene.map.kind(t) == Kind::Floor,
-                Area::Street(opening) => scene.map.kind(t) == Kind::Sidewalk || opening.contains(&t),
+                Area::Street(opening) => (scene.map.kind(t) == Kind::Sidewalk && !street::taken(&scene.map, t)) || opening.contains(&t),
             }
     }
 }

@@ -11,9 +11,10 @@
 // Изменения применяются и сохраняются сразу (onChange).
 
 import { FPS_LIMITS } from '../core/config.js';
-import { FLASH_MODES, GAMEPAD_ACTIONS, SOUND_CHANNELS, DEFAULT_GAMEPAD_BINDINGS, rebind, resetGraphics } from '../settings/settings-store.js';
+import { FLASH_MODES, GAMEPAD_ACTIONS, SOUND_CHANNELS, DEFAULT_GAMEPAD_BINDINGS, PAD_LABELS, rebind, resetGraphics } from '../settings/settings-store.js';
 import { GRAPHICS_PRESETS, PRESET_TEXT, applyPreset, matchPreset } from '../settings/graphics-presets.js';
 import { MENU_BUTTONS, padButtonName } from '../input/gamepad.js';
+import { TEXT } from '../texts.js';
 import { escapeHtml as escape } from './html.js';
 import { icon } from './icons.js';
 import { button, message, render, section } from './kit.js';
@@ -43,6 +44,8 @@ const ACTION_TEXT = {
   redo: 'Повторить',
   pause: 'Пауза',
 };
+/** Знаки кнопок PlayStation → значки. */
+const PAD_SIGNS = { '×': 'cross', '○': 'circle', '□': 'square', '△': 'triangle' };
 /** Действия геймпада по назначению. */
 const PAD_SECTIONS = [
   ['В магазине', 'shelf', ['interact', 'drop', 'take', 'pause']],
@@ -158,6 +161,8 @@ export class SettingsScreen {
 
   /** Ввод на шаг симуляции; padPresses — новые кнопки геймпада, tab — соседний раздел. */
   handleInput({ nav, select, back, tab, padPresses }) {
+    // Взяли другой геймпад — названия кнопок сразу его.
+    if (this.tab === 'gamepad' && this.shownKind !== this.padKind()) this.render(this.root.querySelector(':focus')?.dataset.key);
     // Ожидание кнопки геймпада: любая новая кнопка назначается, остальной ввод геймпада не действует.
     if (this.capturing) {
       if (!padPresses.some((index) => this.padPressed(index)) && back) this.back();
@@ -273,7 +278,13 @@ export class SettingsScreen {
     if (key === 'cycle:preset') applyPreset(graphics, pick(GRAPHICS_PRESETS, matchPreset(graphics)));
     else if (key === 'cycle:fps') graphics.fpsLimit = pick(FPS_LIMITS, graphics.fpsLimit);
     else if (key === 'cycle:flashes') graphics.flashes = pick(FLASH_MODES, graphics.flashes);
-    else if (key.startsWith('toggle:')) graphics[key.slice(7)] = !graphics[key.slice(7)];
+    else if (key === 'cycle:pad-labels') {
+      this.settings.gamepad.labels = pick(PAD_LABELS, this.settings.gamepad.labels);
+      this.message = '';
+      this.onChange('gamepad');
+      this.render(key);
+      return;
+    } else if (key.startsWith('toggle:')) graphics[key.slice(7)] = !graphics[key.slice(7)];
     else return;
     this.message = '';
     this.onChange('general');
@@ -348,14 +359,22 @@ export class SettingsScreen {
 
   #gamepadHtml() {
     const kind = this.padKind();
-    const { bindings } = this.settings.gamepad;
-    const name = (index) => escape(padButtonName(kind, index));
+    this.shownKind = kind;
+    const { bindings, labels } = this.settings.gamepad;
+    const kindName = TEXT.padLabels[kind === 'playstation' ? 'playstation' : 'xbox'];
+    const name = (index) => {
+      const text = padButtonName(kind, index);
+      return PAD_SIGNS[text] ? `<span role="img" aria-label="${text}">${icon(PAD_SIGNS[text])}</span>` : escape(text);
+    };
     const sections = PAD_SECTIONS.map(([title, iconName, actions]) => section(title, iconName, actions.map((action) => {
       const waiting = this.capturing === action;
       return `<button type="button" class="ui-option${waiting ? ' waiting' : ''}" data-key="pad:${action}"><span>${ACTION_TEXT[action]}</span><kbd>${waiting ? 'Нажмите кнопку…' : name(bindings[action])}</kbd></button>`;
     }).join(''))).join('');
     return `
       ${this.capturing ? '<p class="ui-note">Нажмите кнопку на геймпаде. Esc — отмена</p>' : ''}
+      ${section(TEXT.padLabels.section, 'gamepad', `
+        ${this.#optionRow('cycle:pad-labels', TEXT.padLabels.title, labels === 'auto' ? TEXT.padLabels.auto(kindName) : kindName)}
+        <p class="ui-note">${TEXT.padLabels.note}</p>`)}
       ${sections}
       ${section('Меню', 'screen', `<ul class="ui-lines">
         <li><span>Нажать</span><kbd>${name(MENU_BUTTONS.CONFIRM)}</kbd></li>

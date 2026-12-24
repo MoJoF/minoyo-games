@@ -10,17 +10,22 @@ const EPSILON = 1e-6;
  * @param {import('./tile-map.js').TileMap} map
  * @param {number} tileSize
  * @param {{ x: number, y: number, w: number, h: number }} box  левый верхний угол и размер
+ * @param {{ left: number, right: number, top: number, bottom: number }[]} [solids]  вещи не по клеткам;
+ *   та, внутри которой прямоугольник уже стоит, не держит: из неё можно выйти
  * @returns {{ x: number, y: number }}
  */
-export function moveBox(map, tileSize, box, dx, dy) {
+export function moveBox(map, tileSize, box, dx, dy, solids = []) {
   const maxStep = tileSize / 2;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / maxStep));
   let { x, y } = box;
   const { w, h } = box;
+  const near = solids.filter((s) => !(x + w > s.left && x < s.right && y + h > s.top && y < s.bottom));
 
   for (let i = 0; i < steps; i += 1) {
     x = moveAxisX(map, tileSize, x, y, w, h, dx / steps);
+    for (const s of near) if (x + w > s.left && x < s.right && y + h > s.top && y < s.bottom) x = dx > 0 ? s.left - w : s.right;
     y = moveAxisY(map, tileSize, x, y, w, h, dy / steps);
+    for (const s of near) if (x + w > s.left && x < s.right && y + h > s.top && y < s.bottom) y = dy > 0 ? s.top - h : s.bottom;
   }
   return { x, y };
 }

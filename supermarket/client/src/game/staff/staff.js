@@ -32,6 +32,7 @@
 import { PLAYER_CONFIG } from '../../core/config.js';
 import { SCENE_ID } from '../world/scenes.js';
 import { TILE } from '../world/tile-map.js';
+import { streetTaken } from '../world/street-decor.js';
 import { EQUIPMENT_TYPES } from '../world/equipment-catalog.js';
 import { REPAIR_SECONDS, isBroken, repairObject } from '../world/breakdowns.js';
 import { TRAINING_SPEED } from '../economy/upgrades.js';
@@ -100,7 +101,7 @@ export function staffPassable(scene) {
   return (col, row) => {
     if (map.isSolid(col, row)) return false;
     const kind = map.kindAt(col, row);
-    return kind === TILE.FLOOR || kind === TILE.DOOR || kind === TILE.SIDEWALK;
+    return kind === TILE.FLOOR || kind === TILE.DOOR || (kind === TILE.SIDEWALK && !streetTaken(map, col, row));
   };
 }
 

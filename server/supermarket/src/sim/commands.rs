@@ -12,6 +12,7 @@ use super::items::{Item, BOX_CAPACITY};
 use super::math::round;
 use super::rooms::Room;
 use super::save::parse_skin;
+use super::street::Street;
 use super::staff::Role;
 use super::upgrades::{Upgrade, SALE_PERCENT, SUPPLIER_PERCENT};
 use super::world::{Id, SceneId};
@@ -59,6 +60,7 @@ enum Action {
     Deliver,
     SkipTutorial,
     SetSkin(usize),
+    SetStreet(Street),
     OpenMenu(bool),
     CloseMenu,
 }
@@ -110,6 +112,7 @@ fn parse(action: &str, p: &J) -> Result<Action, &'static str> {
         "event.deliver" => Some(Action::Deliver),
         "tutorial.skip" => Some(Action::SkipTutorial),
         "player.skin" => parse_skin(p).map(Action::SetSkin),
+        "player.street" => flag(p, "decor").zip(flag(p, "holiday")).map(|(decor, holiday)| Action::SetStreet(Street { decor, holiday })),
         "menu.open" => match p.get("force") {
             None => Some(Action::OpenMenu(false)),
             Some(force) => force.bool().map(Action::OpenMenu),
@@ -118,6 +121,10 @@ fn parse(action: &str, p: &J) -> Result<Action, &'static str> {
         _ => return Err("Неизвестная команда"),
     };
     parsed.ok_or(BAD)
+}
+
+fn flag(p: &J, key: &str) -> Option<bool> {
+    p.get(key)?.bool()
 }
 
 fn refused(code: &'static str, reason: &'static str) -> J {
@@ -146,7 +153,7 @@ impl Game {
         let Some(index) = self.sessions.iter().position(|s| s.id == *session) else {
             return refused("NO_PLAYER", "Игрок не в комнате");
         };
-        let free = matches!(action, Action::SkipTutorial | Action::SetSkin(_) | Action::OpenMenu(_) | Action::CloseMenu);
+        let free = matches!(action, Action::SkipTutorial | Action::SetSkin(_) | Action::SetStreet(_) | Action::OpenMenu(_) | Action::CloseMenu);
         if !free && !self.sessions[index].uses_computer() {
             return refused("NOT_ALLOWED", "Компьютер не открыт");
         }
@@ -198,6 +205,10 @@ impl Game {
             Action::SkipTutorial => done(self.skip_tutorial()),
             Action::SetSkin(skin) => {
                 self.sessions[index].skin = skin;
+                Ok(obj! {})
+            }
+            Action::SetStreet(street) => {
+                self.sessions[index].player.street = street;
                 Ok(obj! {})
             }
             Action::OpenMenu(force) => done(self.open_menu(index, force)),

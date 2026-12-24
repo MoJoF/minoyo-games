@@ -1,5 +1,5 @@
 // Декор (этап 15в, решения пользователя 2026-12-08): только отображение.
-// Не входит в симуляцию, сохранения и сеть, не мешает ходить, выключается настройкой «Декор» (docs/10 §3).
+// Вещи на улице и их столкновения — game/world/street-decor.js. Остальное не мешает ходить. Выключается настройкой «Декор» (docs/10 §3).
 // Места фиксированные. ВРЕМЕННО: места и рисунки предложены Claude и одобрены пользователем 2026-12-08.
 // Новогодние украшения улицы — пользователь 2026-12-24; большая ёлка и гирлянды — winter.js.
 //
@@ -10,12 +10,10 @@
 // until: помещение — предмет стоит, пока оно не открыто.
 
 import { TILE } from '../game/world/tile-map.js';
+import { GROUND_INSET, PARKING_SIGN, STREET_DECOR, STREET_HOLIDAY } from '../game/world/street-decor.js';
 import { objectTiles } from '../game/world/equipment-catalog.js';
 import { EXTRA_SPRITES, SPRITE_SCALE, WORLD_SPRITES } from './sprite-catalog.js';
 import { drawSheetRect } from './sprite-draw.js';
-
-/** Нижний край предмета на полу — чуть выше нижнего края клетки. */
-const GROUND_INSET = 2;
 
 /** id сцены -> предметы декора. col, row — клетка; dx — сдвиг по X в пикселях игры. */
 export const DECOR = Object.freeze({
@@ -23,13 +21,7 @@ export const DECOR = Object.freeze({
     // Плакаты на верхней стене зала (настенная полка начальной расстановки — колонки 9–11).
     { sprite: 'poster-sale', col: 6, row: 1, wall: true },
     { sprite: 'poster-fruit', col: 15, row: 1, wall: true },
-    // Тротуар: растения у проёмов, вывеска между выходами (почтовый ящик — в ряду 8), фонари у дороги.
-    { sprite: 'plant', col: 20, row: 3 },
-    { sprite: 'plant', col: 20, row: 11 },
-    { sprite: 'sign', col: 20, row: 6 },
-    { sprite: 'lamp', col: 21, row: 2, dx: 8 },
-    { sprite: 'lamp', col: 21, row: 7, dx: 8 },
-    { sprite: 'lamp', col: 21, row: 12, dx: 8 },
+    ...STREET_DECOR,
   ]),
   office: Object.freeze([
     { sprite: 'poster-fruit', col: 7, row: 1, wall: true },
@@ -54,35 +46,8 @@ export const DECOR = Object.freeze({
 
 /** Новогодние украшения: своя настройка. На их месте обычный декор не стоит. */
 export const HOLIDAY_DECOR = Object.freeze({
-  hall: Object.freeze([
-    { sprite: 'fir-small', col: 20, row: 3 },
-    { sprite: 'fir-small', col: 20, row: 11 },
-    { sprite: 'drift-1', col: 20, row: 0, dx: 6 },
-    { sprite: 'drift-2', col: 21, row: 4, dx: 6 },
-    // Площадь через дорогу.
-    { sprite: 'lamp', col: 27, row: 3 },
-    { sprite: 'lamp', col: 35, row: 3 },
-    { sprite: 'fir-small', col: 28, row: 1, dx: 4 },
-    { sprite: 'fir-small', col: 34, row: 1, dx: 4 },
-    { sprite: 'drift-1', col: 29, row: 2, dx: 12 },
-    { sprite: 'snowman', col: 28, row: 5, dx: 4 },
-    { sprite: 'bench', col: 34, row: 5, dx: 2 },
-    { sprite: 'gifts', col: 30, row: 6, dx: -14 },
-    { sprite: 'gifts', col: 32, row: 6, dx: 16 },
-    { sprite: 'drift-1', col: 34, row: 7, dx: 10 },
-    { sprite: 'drift-2', col: 27, row: 7, dx: 8 },
-    { sprite: 'candy-cane', col: 28, row: 8, dx: 8 },
-    { sprite: 'candy-cane', col: 34, row: 8, dx: -8 },
-    { sprite: 'fir-small', col: 28, row: 11, until: 'parking' },
-    { sprite: 'fir-small', col: 34, row: 10, until: 'parking' },
-    { sprite: 'fir-small', col: 32, row: 12, dx: 8, until: 'parking' },
-    { sprite: 'drift-1', col: 30, row: 10, until: 'parking' },
-    { sprite: 'drift-2', col: 33, row: 11, until: 'parking' },
-  ]),
+  hall: STREET_HOLIDAY,
 });
-
-/** Знак парковки: стоит всегда, когда она открыта. */
-const PARKING_SIGN = Object.freeze({ sprite: 'parking-sign', col: 27, row: 8, dx: -4 });
 
 /** Видим ли предмет: место существует и не занято оборудованием. */
 export function decorVisible(item, scene) {

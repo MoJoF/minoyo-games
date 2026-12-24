@@ -26,6 +26,7 @@ import { BASE_CATEGORY, CATEGORIES, PRODUCTS, canSellOn, getProduct } from '../d
 import { EQUIPMENT_TYPES, objectTiles } from '../world/equipment-catalog.js';
 import { CAFE_DOOR_INSIDE, ROOM_DOORS, SCENE_ID } from '../world/scenes.js';
 import { TILE } from '../world/tile-map.js';
+import { streetTaken } from '../world/street-decor.js';
 import { removeFromSlot } from '../items/stock.js';
 import { sellItems } from '../economy/sales.js';
 import { DAY_END_MINUTES, DAY_START_MINUTES } from '../economy/day-cycle.js';
@@ -162,7 +163,7 @@ export function customerPassable(scene, mode) {
     if (map.isSolid(col, row)) return false;
     const kind = map.kindAt(col, row);
     if (mode === 'inside') return kind === TILE.FLOOR;
-    return kind === TILE.SIDEWALK || opening.has(key(col, row));
+    return (kind === TILE.SIDEWALK && !streetTaken(map, col, row)) || opening.has(key(col, row));
   };
 }
 

@@ -1,8 +1,9 @@
 // Новый год на улице (пользователь 2026-12-24: «добавь на улицу новогодние декорации») и парковка на той же площади.
-// Только вид: по площади можно ходить, вещи не мешают. Ёлка, щит, гирлянды — с настройкой «Новогодние украшения»;
+// Сквозь вещи не пройти: их места и основания — game/world/street-decor.js. Ёлка, щит, гирлянды — с настройкой «Новогодние украшения»;
 // снег на земле, машины и разметка — всегда. Остальные украшения — в decor.js.
 
 import { DAY_END_MINUTES } from '../game/economy/day-cycle.js';
+import { BOARD, GROUND_INSET, TREE } from '../game/world/street-decor.js';
 import { TILE } from '../game/world/tile-map.js';
 import { drawPixelText } from './pixel-shapes.js';
 import { SPRITE_SCALE, WORLD_SPRITES } from './sprite-catalog.js';
@@ -62,8 +63,7 @@ export function carDrawables(game, map, ts) {
 }
 
 /** Главная ёлка, поздравление и гирлянды между фонарями площади (фонари — в decor.js). */
-const TREE = { col: 31, row: 6 };
-const BOARD = { col: 31, row: 8, text: 'С Новым годом!' };
+const BOARD_TEXT = 'С Новым годом!';
 const GARLANDS = [{ col: 27.5, row: 3 }, { col: 31.5, row: 3 }];
 /** Верх гирлянды над нижним краем фонаря, px. */
 const GARLAND_LIFT = 74;
@@ -71,7 +71,7 @@ const GARLAND_LIFT = 74;
 /** Верхний левый угол предмета, который стоит в клетке. */
 function placeOf({ col, row }, id, ts) {
   const { w, h } = spriteSize(id);
-  return { x: (col + 0.5) * ts - w / 2, y: (row + 1) * ts - 2 - h, w };
+  return { x: (col + 0.5) * ts - w / 2, y: (row + 1) * ts - GROUND_INSET - h, w };
 }
 
 export function winterDrawables(time, ts) {
@@ -94,7 +94,7 @@ export function winterDrawables(time, ts) {
       draw: (ctx, assets, cam) => {
         const [x, y] = [board.x - cam.x, board.y - cam.y];
         drawSprite(ctx, assets, 'board', x, y);
-        drawPixelText(ctx, BOARD.text, x + (board.w - BOARD.text.length * 8) / 2, y + 20, '#fff7f0', null);
+        drawPixelText(ctx, BOARD_TEXT, x + (board.w - BOARD_TEXT.length * 8) / 2, y + 20, '#fff7f0', null);
       },
     },
     ...GARLANDS.map(({ col, row }) => ({

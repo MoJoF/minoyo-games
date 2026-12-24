@@ -21,6 +21,7 @@ pub mod rooms;
 pub mod save;
 pub mod staff;
 pub mod stars;
+pub mod street;
 pub mod upgrades;
 pub mod walk;
 pub mod world;
@@ -40,7 +41,7 @@ use math::{hypot, round, Rng};
 use progress::{Card, NoticeKind, Notifications, Reputation};
 use quarrel::{CALM_SECONDS, QUARREL_CHECK_SECONDS};
 use regulars::Regulars;
-use rooms::{BAKE_COLUMNS, ROOM_COUNT, SERVE_SECONDS};
+use rooms::{Room, BAKE_COLUMNS, ROOM_COUNT, SERVE_SECONDS};
 use staff::Staff;
 use stars::Stars;
 use upgrades::{Upgrade, RENT_PERCENT, SHOES_SPEED};
@@ -544,12 +545,13 @@ impl Game {
     fn update_session(&mut self, dt: f64, index: usize, intent: &Intent, caught: &mut Vec<Catch>) {
         const STAND: (f64, f64) = (0.0, 0.0);
         let speed = self.player_speed();
+        let parking = self.is_open(Room::Parking);
         let session = &mut self.sessions[index];
         if session.computer_open || session.menu_open {
-            return session.player.update(dt, STAND, speed, &self.scenes);
+            return session.player.update(dt, STAND, speed, &self.scenes, parking);
         }
         if let Some(mut build) = session.build.take() {
-            session.player.update(dt, STAND, speed, &self.scenes);
+            session.player.update(dt, STAND, speed, &self.scenes, parking);
             self.update_build(dt, index, &mut build, intent);
             let session = &mut self.sessions[index];
             session.build = (!session.computer_open).then_some(build);
@@ -560,7 +562,7 @@ impl Game {
         }
         // Во время действия и перекладывания игрок неподвижен.
         let busy = session.interaction.is_holding() || session.transfer.is_some();
-        session.player.update(dt, if busy { STAND } else { intent.direction }, speed, &self.scenes);
+        session.player.update(dt, if busy { STAND } else { intent.direction }, speed, &self.scenes, parking);
 
         let targets = self.targets(index);
         let session = &mut self.sessions[index];
@@ -585,7 +587,7 @@ impl Game {
     /// За кассой: E сканирует товар покупателя, после последнего он платит; Q — выйти.
     fn update_cashier(&mut self, dt: f64, index: usize, intent: &Intent) {
         let session = &mut self.sessions[index];
-        session.player.update(dt, (0.0, 0.0), PLAYER_SPEED, &self.scenes);
+        session.player.update(dt, (0.0, 0.0), PLAYER_SPEED, &self.scenes, false);
         // Целей нет: выбор сбрасывается, сообщения продолжают гаснуть.
         let player = &session.player;
         let scene = &self.scenes[player.scene as usize];

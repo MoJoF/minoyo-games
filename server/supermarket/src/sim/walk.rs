@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 
 use super::math::hypot;
+use super::street::{self, Solid, Street};
 use super::world::{stand_point, tile, tile_of, Id, Kind, Scene, SceneId, Tile, TileMap, FOOT, TILE};
 
 /// Скорость игрока, px/с.
@@ -56,12 +57,14 @@ pub struct Player {
     pub dir: Dir,
     pub is_moving: bool,
     pub walk_distance: f64,
+    /// Какие вещи на улице видит игрок: только они и мешают пройти.
+    pub street: Street,
 }
 
 impl Player {
     pub fn at(scene: SceneId, t: Tile) -> Player {
         let (x, y) = stand_point(t);
-        Player { scene, x, y, dir: Dir::Down, is_moving: false, walk_distance: 0.0 }
+        Player { scene, x, y, dir: Dir::Down, is_moving: false, walk_distance: 0.0, street: Street::default() }
     }
 
     pub fn place(&mut self, scene: SceneId, t: Tile) {
@@ -69,7 +72,7 @@ impl Player {
         (self.x, self.y) = stand_point(t);
     }
 
-    pub fn update(&mut self, dt: f64, (mx, my): (f64, f64), speed: f64, scenes: &[Scene]) {
+    pub fn update(&mut self, dt: f64, (mx, my): (f64, f64), speed: f64, scenes: &[Scene], parking: bool) {
         self.is_moving = false;
         let scene = &scenes[self.scene as usize];
         let length = hypot(mx, my);
@@ -77,7 +80,8 @@ impl Player {
             self.dir = Dir::facing(mx, my, self.dir);
             let step = speed * dt;
             let (bx, by) = (self.x - FOOT_WIDTH / 2.0, self.y - FOOT);
-            let (bx, by) = move_box(&scene.map, bx, by, (mx / length) * step, (my / length) * step);
+            let solids = if self.scene == SceneId::Hall { street::solids(&scene.map, self.street, parking) } else { Vec::new() };
+            let (bx, by) = move_box(&scene.map, &solids, bx, by, (mx / length) * step, (my / length) * step);
             let (x, y) = (bx + FOOT_WIDTH / 2.0, by + FOOT);
             let travelled = hypot(x - self.x, y - self.y);
             if travelled > 1e-6 {
@@ -98,9 +102,11 @@ impl Player {
 const EPSILON: f64 = 1e-6;
 
 /// Сдвигает область ног с учётом стен: оси раздельно, большие сдвиги — подшагами.
-fn move_box(map: &TileMap, mut x: f64, mut y: f64, dx: f64, dy: f64) -> (f64, f64) {
+/// Вещь на улице, внутри которой игрок уже стоит, его не держит.
+fn move_box(map: &TileMap, solids: &[Solid], mut x: f64, mut y: f64, dx: f64, dy: f64) -> (f64, f64) {
     let steps = (dx.abs().max(dy.abs()) / (TILE / 2.0)).ceil().max(1.0);
     let cell = |v: f64| (v / TILE).floor() as i32;
+    let near: Vec<&Solid> = solids.iter().filter(|s| !s.hits(x, y, FOOT_WIDTH, FOOT)).collect();
     for _ in 0..steps as i32 {
         let (sx, sy) = (dx / steps, dy / steps);
         if sx != 0.0 {
@@ -113,6 +119,11 @@ fn move_box(map: &TileMap, mut x: f64, mut y: f64, dx: f64, dy: f64) -> (f64, f6
                 (true, false) => f64::from(col + 1) * TILE,
             };
         }
+        for s in &near {
+            if s.hits(x, y, FOOT_WIDTH, FOOT) {
+                x = if dx > 0.0 { s.left - FOOT_WIDTH } else { s.right };
+            }
+        }
         if sy != 0.0 {
             let to = y + sy;
             let row = if sy > 0.0 { cell(to + FOOT - EPSILON) } else { cell(to) };
@@ -122,6 +133,11 @@ fn move_box(map: &TileMap, mut x: f64, mut y: f64, dx: f64, dy: f64) -> (f64, f6
                 (true, true) => f64::from(row) * TILE - FOOT,
                 (true, false) => f64::from(row + 1) * TILE,
             };
+        }
+        for s in &near {
+            if s.hits(x, y, FOOT_WIDTH, FOOT) {
+                y = if dy > 0.0 { s.top - FOOT } else { s.bottom };
+            }
         }
     }
     (x, y)

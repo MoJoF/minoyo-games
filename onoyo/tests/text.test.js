@@ -106,7 +106,7 @@ test('дары в дневнике: имя, действие и сумма то�
 
 test('кнопки геймпада зовутся так, как на нём написано', () => {
   const xbox = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', ds5 = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', ds4 = 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)';
-  assert.deepEqual([xbox, ds5, ds4, '054c-0ce6-DualSense Wireless Controller', 'DUALSHOCK 4 Wireless Controller Extended Gamepad', ''].map(brandOf), ['xbox', 'ps5', 'ps4', 'ps5', 'ps4', 'xbox']);
+  assert.deepEqual([xbox, ds5, ds4, '054c-0ce6-DualSense Wireless Controller', 'DUALSHOCK 4 Wireless Controller Extended Gamepad', '', 'Wireless Controller', 'Xbox Wireless Controller'].map(brandOf), ['xbox', 'ps5', 'ps4', 'ps5', 'ps4', 'xbox', 'ps5', 'xbox']);
   for (const b in TEXT.padNames) assert.deepEqual(Object.keys(TEXT.padNames[b]), Object.keys(TEXT.padNames.xbox), b);
   const g = { seats: [{ dev: 'kb' }, { dev: 0 }, { dev: 3 }], brands: { 0: 'ps5', 3: 'xbox', last: 'ps5' }, brand: 'auto' };
   assert.equal(hint(TEXT.words.ask, g), 'E / ✕ — ответить'); assert.equal(hint(TEXT.couch.choose, g, 1), '✕ — готова'); assert.equal(hint(TEXT.couch.choose, g, 2), 'A — готова'); assert.equal(hint(TEXT.couch.choose, g, 0), 'E — готова');

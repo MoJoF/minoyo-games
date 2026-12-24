@@ -306,6 +306,8 @@ function choose(id) {
     plan(id, between(1, 5));
   } else {
     if (chance(0.25)) plan(id, 1, { dropPressed: true });
+    // Прогулка по улице: ёлки, фонари и скамейки не пускают.
+    if (chance(0.3)) teleport(id, 'hall', between(20, 35), below(13));
     for (let i = between(1, 3); i > 0; i -= 1) {
       const [x, y] = randomMove();
       plan(id, between(2, 40), { move: { x, y } });
@@ -393,6 +395,8 @@ function roomEvent() {
       () => set('lesson', between(3, 7)),
       () => command(pick(ids), 'player.skin', { sheet: pick(['male', 'female']), index: below(20) }),
       () => command(pick(ids), 'player.skin', pick([{ sheet: 'male', index: 20 }, { sheet: 'кот', index: 1 }, { sheet: 'female' }])),
+      () => command(pick(ids), 'player.street', { decor: chance(0.5), holiday: chance(0.6) }),
+      () => command(pick(ids), 'player.street', { decor: 1 }),
       () => command(pick(ids), 'menu.close', 'текст'),
       () => command(pick(ids), 'menu.close', [1]),
       () => command(pick(ids), 'price.set', { productId: 'нет', cents: 5 }),

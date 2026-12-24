@@ -7,7 +7,7 @@ const FRAME_OUTLINE = '#23304a';
 const PROGRESS_BG = '#1f2a3a';
 const PROGRESS_FILL = '#ffd83a';
 /** Текст отказа на UI-панели. */
-const MESSAGE_COLOR = '#8a2a2a';
+export const MESSAGE_COLOR = '#8a2a2a';
 
 /** Шаг между клавишами подсказки в ряд, px. */
 const KEY_STEP = 20;
@@ -48,7 +48,7 @@ export function drawProgress(ctx, progress, centerX, y, width = 24) {
  *           label: (text: string, centerX: number, bottomY: number, color?: string) => void }} ui
  *        отрисовка подсказок в UI-текстурах (ui-container.js)
  */
-export function drawInteraction(ctx, interaction, foot, cam, interactLabel, ui, { hintOffsetX = 0, frameRect = null, headStack = 0 } = {}) {
+export function drawInteraction(ctx, interaction, foot, cam, interactLabel, ui, { hintOffsetX = 0, frameRect = null, headStack = 0, hideMessage = false } = {}) {
   const target = interaction.hintTarget;
   if (frameRect) {
     // Рамка уже в координатах экрана (например, вокруг слота стеллажа).
@@ -67,7 +67,7 @@ export function drawInteraction(ctx, interaction, foot, cam, interactLabel, ui, 
     labels.forEach((label, i) => ui.key(label, foot.footX + hintOffsetX + i * KEY_STEP, headY));
   }
 
-  if (interaction.message) {
+  if (interaction.message && !hideMessage) {
     // Над подсказкой; headStack — высота того, что уже нарисовано над головой (иконка коробки со счётчиком).
     ui.label(interaction.message.text, foot.footX, headY - Math.max(headStack, 18) - 1, MESSAGE_COLOR);
   }

@@ -13,6 +13,7 @@ use super::items::{can_stock, stock_to_slot, Item, ItemKind, EMPTY_BOX_REWARD_CE
 use super::math::hypot;
 use super::quarrel::CALM_SECONDS;
 use super::rooms::{Room, BAKE_BATCH};
+use super::street;
 use super::upgrades::{Upgrade, TRAINING_SPEED};
 use super::walk::{Body, Dir, Route, PLAYER_SPEED};
 use super::world::{tile, Id, Kind, Object, Scene, SceneId, Tile, ENTRANCE};
@@ -367,7 +368,14 @@ impl Staff {
 }
 
 fn staff_passable(scene: &Scene) -> impl Fn(Tile) -> bool + '_ {
-    |t| !scene.map.is_solid(t) && matches!(scene.map.kind(t), Kind::Floor | Kind::Door | Kind::Sidewalk)
+    |t| {
+        !scene.map.is_solid(t)
+            && match scene.map.kind(t) {
+                Kind::Floor | Kind::Door => true,
+                Kind::Sidewalk => !street::taken(&scene.map, t),
+                _ => false,
+            }
+    }
 }
 
 /// Клетка и соседние: встать рядом с предметом или пятном.

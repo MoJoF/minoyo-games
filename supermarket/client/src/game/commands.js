@@ -119,6 +119,15 @@ const COMMANDS = {
       return { ok: true };
     },
   },
+  // Настройки графики игрока: чего он на улице не видит, то ему и не мешает.
+  'player.street': {
+    access: 'any',
+    check: (p) => typeof p.decor === 'boolean' && typeof p.holiday === 'boolean',
+    run: (game, p) => {
+      game.player.street = { decor: p.decor, holiday: p.holiday };
+      return { ok: true };
+    },
+  },
   'menu.open': { access: 'any', check: (p) => p.force === undefined || typeof p.force === 'boolean', run: (game, p) => game.openMenu({ force: p.force === true }) },
   'menu.close': { access: 'any', run: (game) => (game.closeMenu(), { ok: true }) },
 };

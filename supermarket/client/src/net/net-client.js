@@ -933,7 +933,7 @@ export class NetClient {
     const shownY = p.y;
     Object.assign(p, { sceneId: server.sceneId, x: server.x, y: server.y });
     // Первые inputOwed шагов сервер уже сделал продолжением прежнего движения (этап 16б): их не повторять.
-    for (const step of this.pending.slice(own.inputOwed ?? 0)) p.update(step.dt, step.move, game.scenes);
+    for (const step of this.pending.slice(own.inputOwed ?? 0)) p.update(step.dt, step.move, game.scenes, game.playerSpeed, game.rooms.parking);
     // Рисуется от прежней позиции: поправка не дёргает персонажа, если сцена та же.
     if (Math.hypot(p.x - shownX, p.y - shownY) < SNAP_DISTANCE) {
       p.prevX = shownX;
@@ -972,7 +972,7 @@ export class NetClient {
     if (own && online && canPredict(own) && !this.paused) {
       const move = { x: intent.move.x, y: intent.move.y };
       this.pending.push({ seq: this.seq, move, dt });
-      game.asSession(own.id, () => own.player.update(dt, move, game.scenes, game.playerSpeed));
+      game.asSession(own.id, () => own.player.update(dt, move, game.scenes, game.playerSpeed, game.rooms.parking));
     } else if (own) {
       own.player.prevX = own.player.x;
       own.player.prevY = own.player.y;

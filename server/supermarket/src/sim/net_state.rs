@@ -153,6 +153,7 @@ fn session_json(s: &Session) -> J {
         "nickname" => s.nickname.clone(),
         "order" => s.order,
         "skin" => skin_json(s.skin),
+        "street" => obj! { "decor" => p.street.decor, "holiday" => p.street.holiday },
         "player" => obj! {
             "sceneId" => p.scene.id(),
             "x" => p.x,

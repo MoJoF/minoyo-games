@@ -69,8 +69,9 @@ const PRESSED_THRESHOLD = 0.5;
  */
 export function gamepadKind(id = '') {
   const text = id.toLowerCase();
-  if (/playstation|dualshock|dualsense|sony|054c/.test(text)) return 'playstation';
+  // Сначала Xbox: «Xbox Wireless Controller» — тоже «wireless controller», а просто так зовётся геймпад PlayStation.
   if (/xbox|xinput|microsoft|045e/.test(text)) return 'xbox';
+  if (/playstation|dualshock|dualsense|sony|054c|\bps[345]\b|wireless controller/.test(text)) return 'playstation';
   return 'generic';
 }
 
@@ -138,14 +139,16 @@ export class GamepadInput {
     this.getPads = getPads;
     /** Раскладка действий; меняется экраном настроек. */
     this.bindings = { ...DEFAULT_GAMEPAD_BINDINGS };
+    /** Номер геймпада, который трогали последним: им играют, его кнопки в подсказках. */
+    this.current = null;
   }
 
-  /** Опрашивает первый подключённый геймпад. null — геймпада нет. */
+  /** Опрашивает геймпад, который трогали последним; пока не трогали — первый. null — геймпада нет. */
   poll() {
-    const pads = this.getPads?.() ?? [];
-    for (const pad of Array.from(pads)) {
-      if (pad?.connected) return readGamepad(pad, this.bindings);
-    }
-    return null;
+    const pads = Array.from(this.getPads?.() ?? []).filter((pad) => pad?.connected).map((pad) => ({ index: pad.index, state: readGamepad(pad, this.bindings) }));
+    const now = pads.find(({ index }) => index === this.current);
+    const chosen = now?.state.active ? now : pads.find(({ state }) => state.active) ?? now ?? pads[0];
+    this.current = chosen?.index ?? null;
+    return chosen?.state ?? null;
   }
 }

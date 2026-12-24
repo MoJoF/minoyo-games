@@ -5,6 +5,7 @@
 import { TILE } from '../world/tile-map.js';
 import { findDoor } from '../world/scenes.js';
 import { moveBox } from '../world/collision.js';
+import { streetSolids } from '../world/street-decor.js';
 import { facingFromVector } from './walk-animation.js';
 
 export class Player {
@@ -26,6 +27,8 @@ export class Player {
     this.config = config;
     this.tileSize = tileSize;
     this.skin = skin;
+    /** Какие вещи на улице видит игрок (настройки графики): только они и мешают пройти. */
+    this.street = { decor: true, holiday: true };
     /** 'down' | 'left' | 'up' | 'right' */
     this.direction = 'down';
     /** Сдвинулся ли игрок на последнем шаге (упор в стену не считается). */
@@ -50,8 +53,9 @@ export class Player {
    * @param {{ x: number, y: number }} move  вектор намерения, компоненты -1..1
    * @param {Map<string, { map: import('../world/tile-map.js').TileMap, doors: object[] }>} scenes
    * @param {number} [speed]  px/с; растёт с улучшением «Удобная обувь» (game.playerSpeed)
+   * @param {boolean} [parking]  парковка открыта: на площади другие вещи
    */
-  update(dt, move, scenes, speed = this.config.speed) {
+  update(dt, move, scenes, speed = this.config.speed, parking = false) {
     this.prevX = this.x;
     this.prevY = this.y;
     this.isMoving = false;
@@ -65,12 +69,14 @@ export class Player {
       const step = speed * dt;
       const { footprintWidth: w, footprintHeight: h } = this.config;
       const box = { x: this.x - w / 2, y: this.y - h, w, h };
+      const { map } = scenes.get(this.sceneId);
       const moved = moveBox(
-        scenes.get(this.sceneId).map,
+        map,
         this.tileSize,
         box,
         (move.x / length) * step,
         (move.y / length) * step,
+        this.sceneId === 'hall' ? streetSolids(map, this.street, parking) : [],
       );
       const newX = moved.x + w / 2;
       const newY = moved.y + h;

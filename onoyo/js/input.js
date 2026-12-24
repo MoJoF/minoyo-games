@@ -111,7 +111,8 @@ export function createInput(canvas) {
       const ax = Math.abs(g.axes[0]) > 0.6 ? Math.sign(g.axes[0]) : 0, ay = Math.abs(g.axes[1]) > 0.6 ? Math.sign(g.axes[1]) : 0;
       if (ax && ax !== p.ax) p.ui.add(ax < 0 ? 'Pad14' : 'Pad15'); if (ay && ay !== p.ay) p.ui.add(ay < 0 ? 'Pad12' : 'Pad13'); p.ax = ax; p.ay = ay;
     }
-    const gp = inp.split ? null : navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected && g.mapping === 'standard') : null;
+    const live = (g) => g && (g.buttons.some((b) => b.pressed) || Math.hypot(g.axes[0], g.axes[1]) > 0.5), cur = all.find((g) => g.index === inp.hot);
+    const gp = inp.split ? null : (live(cur) ? cur : all.find(live) || cur || all[0]) || null; if (gp) inp.hot = gp.index;   // играют тем геймпадом, который трогали последним
     if (gp) {
       inp.brands.last = inp.brands[gp.index];
       const dead = (a, b) => { const m = Math.hypot(a, b); if (m < 0.2) return [0, 0]; const s = Math.min(1, (m - 0.2) / 0.75) / m; return [a * s, b * s]; };

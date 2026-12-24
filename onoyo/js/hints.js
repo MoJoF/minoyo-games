@@ -10,7 +10,7 @@ export function devices(g) { const D = new Set(g.seats.map((s, i) => deviceOf(g,
 export const BRANDS = ['auto', 'xbox', 'ps4', 'ps5'];
 /** Чей это геймпад — по имени, которое сообщает браузер. 054c — номер Sony, 05c4, 09cc и 0ba0 — DualShock 4. */
 export function brandOf(id = '') {
-  if (!/054c|dualsense|dualshock|playstation|\bps[345]\b/i.test(id)) return 'xbox';
+  if (/045e|xbox|xinput/i.test(id) || !/054c|dualsense|dualshock|playstation|wireless controller|\bps[345]\b/i.test(id)) return 'xbox';   // просто «Wireless Controller» зовётся геймпад PlayStation
   return /05c4|09cc|0ba0|dualshock|ps4/i.test(id) ? 'ps4' : 'ps5';
 }
 /** Как зовутся кнопки у игрока i; без i — на общих подсказках: по первому геймпаду за столом. */

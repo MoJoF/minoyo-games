@@ -10,11 +10,11 @@ import { icon } from './icons.js';
 import { button } from './kit.js';
 import { canvasFontSize } from './window.js';
 
-/** Знаки кнопок PlayStation, которых нет в подписях буквами. */
-const PAD_SIGNS = { CROSS: '×', CIRCLE: '○', SQUARE: '□', TRIANGLE: '△' };
+/** Знаки кнопок PlayStation — значками. */
+const PAD_SIGNS = ['CROSS', 'CIRCLE', 'SQUARE', 'TRIANGLE'];
 
 /** Кнопка устройства в тексте: буква или знак кнопки на экране. */
-const keyHtml = (label) => `<kbd>${TOUCH_ICONS[label] ? icon(label.toLowerCase()) : PAD_SIGNS[label] ?? label}</kbd>`;
+const keyHtml = (label) => `<kbd>${TOUCH_ICONS[label] || PAD_SIGNS.includes(label) ? icon(label.toLowerCase()) : label}</kbd>`;
 
 export class BuildBar {
   /**

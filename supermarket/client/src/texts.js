@@ -18,6 +18,17 @@ export const TEXT = Object.freeze({
     option: (number) => `Персонаж ${number}`,
   },
 
+  // Настройки → Геймпад: чьи кнопки показывать в подсказках.
+  padLabels: {
+    section: 'Подсказки',
+    title: 'Показывать кнопки',
+    xbox: 'Xbox',
+    playstation: 'PlayStation',
+    // Игра узнала геймпад сама; name — Xbox или PlayStation.
+    auto: (name) => `Авто: ${name}`,
+    note: 'Если кнопки не те, выберите свой геймпад. Через Steam и DS4Windows геймпад PlayStation виден как Xbox.',
+  },
+
   // Подбирает брошенный вором товар, а полки заняты.
   noShelfSpace: 'Нет места на полках',
 

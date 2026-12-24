@@ -46,6 +46,9 @@ const OLD_DEFAULT_BINDINGS = Object.freeze({ interact: 3, drop: 1, take: 2, undo
 /** Кнопки, которые можно назначить: всё, кроме крестовины (12–15). */
 export const BINDABLE_BUTTONS = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16]);
 
+/** Чьи кнопки в подсказках: узнать по геймпаду или всегда одни. */
+export const PAD_LABELS = Object.freeze(['auto', 'xbox', 'playstation']);
+
 /** Границы размера сенсорных элементов относительно размера по умолчанию. ВРЕМЕННО. */
 export const TOUCH_SCALE_MIN = 0.6;
 export const TOUCH_SCALE_MAX = 1.6;
@@ -68,7 +71,7 @@ export function defaultSettings(preset = 'high') {
   return {
     graphics: defaultGraphics(preset),
     sound: Object.fromEntries(SOUND_CHANNELS.map((channel) => [channel, { volume: 100, on: true }])),
-    gamepad: { bindings: { ...DEFAULT_GAMEPAD_BINDINGS } },
+    gamepad: { bindings: { ...DEFAULT_GAMEPAD_BINDINGS }, labels: 'auto' },
     touch: { joystick: defaultTouchItem(), action: defaultTouchItem() },
   };
 }
@@ -187,6 +190,8 @@ export function loadSettings(storage, { preset = 'high' } = {}) {
     } else {
       problems.push('gamepad.bindings');
     }
+    if (PAD_LABELS.includes(gamepad.labels)) settings.gamepad.labels = gamepad.labels;
+    else if (gamepad.labels !== undefined) problems.push('gamepad.labels');
   }
   const touch = readRecord(storage, STORAGE_KEYS.touch, problems);
   if (touch) {
@@ -206,7 +211,7 @@ export function saveProfile(storage, settings, profile) {
   if (!storage) return { ok: false, reason: 'хранилище недоступно' };
   const data = {
     general: { graphics: settings.graphics, sound: settings.sound },
-    gamepad: { layout: GAMEPAD_LAYOUT, bindings: settings.gamepad.bindings },
+    gamepad: { layout: GAMEPAD_LAYOUT, bindings: settings.gamepad.bindings, labels: settings.gamepad.labels },
     touch: settings.touch,
   }[profile];
   if (!data) return { ok: false, reason: `неизвестный профиль ${profile}` };

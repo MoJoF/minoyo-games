@@ -749,7 +749,7 @@ export class Game {
     if (this.cashier) return this.#updateCashier(dt, intent);
     // Во время действия с удержанием и перекладывания игрок неподвижен (docs/08 §7).
     const busy = this.interaction.isHolding || this.transfer !== null;
-    this.player.update(dt, busy ? { x: 0, y: 0 } : intent.move, this.scenes, this.playerSpeed);
+    this.player.update(dt, busy ? { x: 0, y: 0 } : intent.move, this.scenes, this.playerSpeed, this.rooms.parking);
 
     const scene = this.currentScene;
     const events = this.interaction.update({

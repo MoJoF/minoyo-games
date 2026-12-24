@@ -18,7 +18,7 @@ import { isBroken } from '../game/world/breakdowns.js';
 import { walkFrame } from '../game/player/walk-animation.js';
 import { drawPixelText } from './pixel-shapes.js';
 import { ATLAS_SPRITES, EXTRA_SPRITES, SPRITE_SCALE } from './sprite-catalog.js';
-import { HEAD_OFFSET, drawInteraction } from './interaction-renderer.js';
+import { HEAD_OFFSET, MESSAGE_COLOR, drawInteraction } from './interaction-renderer.js';
 import { UI_TEXT_COLOR, UI_WARNING_COLOR, drawUiBox, drawUiKey, drawUiLabel, drawUiTextBlock, uiPanelSize } from './ui-container.js';
 import { drawHud, formatMoney } from './hud.js';
 import { discountedPrice } from '../game/economy/discounts.js';
@@ -234,9 +234,11 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   const shelf = hint?.repair ? null : game.inspectedShelf;
   if (shelf) drawShelfList(ctx, assets, game, shelf, cam, ts, width);
   if (frame && hint.cell) drawCellLabel(ctx, assets, slotObject.cells[slotTarget.index], frame, width);
+  // У кассы без покупателя краснеет сама надпись «Нет покупателя» (drawCashierHints), второй над ней нет.
   drawInteraction(ctx, game.interaction, { footX, footY }, cam, hintLabel, hints, {
     hintOffsetX: carrying ? 11 : 0,
     frameRect: frame,
+    hideMessage: refusedAtCheckout(game),
     // За кассой над головой уже клавиши и счётчик товаров: сообщение — выше них.
     headStack: carrying ? (carrying.kind === 'mop' ? MOP_STACK_HEIGHT : CARRIED_STACK_HEIGHT) : game.cashier ? CASHIER_STACK_HEIGHT : 0,
   });
@@ -1231,14 +1233,18 @@ function checkoutGoodsDrawable(object, customer, ts) {
   };
 }
 
+const NO_CUSTOMER = 'Нет покупателя';
+/** Игрок только что нажал «сканировать», а покупателя нет. */
+const refusedAtCheckout = (game) => Boolean(game.cashier) && !game.customers.serviceAt(game.cashier.checkoutId) && game.interaction.message?.text === NO_CUSTOMER;
+
 /** За кассой: над головой E — сканировать (если есть покупатель) и Q — выйти; сколько отсканировано. */
 function drawCashierHints(ctx, assets, game, footX, footY, ui, width) {
   const headY = footY - HEAD_OFFSET;
   const customer = game.customers.serviceAt(game.cashier.checkoutId);
   const keys = customer ? [ui.interactLabel ?? 'E', ui.dropLabel ?? 'Q'] : [ui.dropLabel ?? 'Q'];
   keys.forEach((label, i) => drawUiKey(ctx, assets.atlas, label, footX - ((keys.length - 1) * 20) / 2 + i * 20, headY));
-  const text = customer ? `Товар ${customer.scanned + 1}/${customer.basket.length}` : 'Нет покупателя';
-  drawUiLabel(ctx, assets.atlas, text, footX, headY - 20, width);
+  const text = customer ? `Товар ${customer.scanned + 1}/${customer.basket.length}` : NO_CUSTOMER;
+  drawUiLabel(ctx, assets.atlas, text, footX, headY - 20, width, refusedAtCheckout(game) ? MESSAGE_COLOR : undefined);
 }
 
 function drawPlayer(ctx, assets, player, px, py, cam) {

@@ -81,6 +81,8 @@ export class InputManager {
     this.gamepadKind = 'generic';
     /** ?pad=xbox|playstation — подсказки всегда с кнопками этого геймпада (проверка без геймпада). */
     this.forcedPadKind = null;
+    /** Выбор в настройках: 'auto' — по имени геймпада, иначе всегда этот вид. */
+    this.padLabels = 'auto';
     this.move = { x: 0, y: 0 };
     this.interactLatched = false;
     this.#padInteractWasDown = false;
@@ -293,9 +295,9 @@ export class InputManager {
     this.clearLatches();
   }
 
-  /** Семейство геймпада для подписей: принудительное (?pad=) или подключённое. */
+  /** Семейство геймпада для подписей: принудительное (?pad=), выбранное в настройках или подключённое. */
   get padKind() {
-    return this.forcedPadKind ?? this.gamepadKind;
+    return this.forcedPadKind ?? (this.padLabels === 'auto' ? this.gamepadKind : this.padLabels);
   }
 
   #addSwitch(dir) {
@@ -344,7 +346,7 @@ export class InputManager {
   /** Ключ таблицы подписей: принудительный геймпад, иначе последнее устройство. */
   labelDevice() {
     if (this.forcedPadKind) return this.forcedPadKind;
-    return this.lastDevice === 'gamepad' ? this.gamepadKind : this.lastDevice;
+    return this.lastDevice === 'gamepad' ? this.padKind : this.lastDevice;
   }
 
   /** Подпись действия: у геймпада — по текущей раскладке (кнопки могут быть переназначены, этап 12а). */

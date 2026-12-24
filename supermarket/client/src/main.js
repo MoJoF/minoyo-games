@@ -144,6 +144,7 @@ const autoPreset = detectPreset(browserDevice(window));
 const { settings, problems: settingsProblems } = loadSettings(storage, { preset: autoPreset });
 if (settingsProblems.length > 0) reportError('settings', new Error(`Настройки заменены значениями по умолчанию: ${settingsProblems.join('; ')}`));
 gamepadInput.bindings = settings.gamepad.bindings;
+input.padLabels = settings.gamepad.labels;
 const touchElements = {
   root: document.documentElement,
   joystick: [document.getElementById('joystick-base')],
@@ -188,6 +189,7 @@ let lastSoundState = null;
 /** Применяет изменённый профиль и сохраняет его. */
 function applySettings(profile) {
   loop?.setFpsLimit(settings.graphics.fpsLimit);
+  input.padLabels = settings.gamepad.labels;
   applySound();
   if (gamepadInput.bindings !== settings.gamepad.bindings) {
     gamepadInput.bindings = settings.gamepad.bindings;
@@ -759,6 +761,21 @@ function layoutOverlays() {
 }
 
 /** Уведомления и FPS — на верхнем холсте: видны поверх меню паузы и компьютера (docs/09 §10). */
+/** Симуляция знает, какие вещи на улице игрок видит: сквозь выключенные в настройках он проходит. */
+let streetSent = '';
+function syncStreet() {
+  const { decor, holiday } = settings.graphics;
+  const { street } = game.player;
+  if (street.decor === decor && street.holiday === holiday) {
+    streetSent = '';
+    return;
+  }
+  const key = `${decor}${holiday}`;
+  if (streetSent === key) return; // уже отправлено, сервер ещё не ответил
+  streetSent = key;
+  sendCommand(game, 'player.street', { decor, holiday });
+}
+
 /** Звуки событий кадра (этап 15а): сравнение с прошлым кадром — одинаково в одиночной игре и в комнате. */
 function playSoundCues() {
   const state = captureSoundState(game, {
@@ -960,6 +977,7 @@ async function start() {
       if (pointTake) pointer.startTakeHolding();
       // Нажатия и переключения «защёлкнуты» менеджером и снимаются здесь, один раз на шаг.
       // В комнате мультиплеера намерение уходит на сервер, а мир приходит от него (этап 14а).
+      syncStreet();
       const step = net.active ? (d, intent) => net.step(d, intent) : (d, intent) => game.update(d, intent);
       const intent = {
         move: input.getMoveVector(),
