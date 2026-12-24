@@ -18,6 +18,7 @@ import { draw as note } from './notes.js';
 import { createLidar } from './lidar.js';
 import { footstep, SOFT } from './feet.js';
 import { createStory } from './story.js';
+import { createNudge, SHINE } from './nudge.js';
 import { createCardWindow } from '../../card/window.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('game'), hudRoot = $('hud'), save = load(), inp = createInput(canvas); let R = null;
@@ -31,7 +32,7 @@ const lobby = { heroes: {}, wish: {} };
 // ---------------------------------------------------------------- игра: начало и конец
 function enter(w, host) {
   const m = mapOf(w.lv, w.seed), L = LEVELS[w.lv], p = w.pl.find((q) => q.id === myId()); if (!p) return; if (!g || g.m !== m) R.setLevel(m, L.look, L.on ? L.on(w) : []);
-  g = { w, m, L, host, me: p.id, acc: 0, n: 0, yaw: p.a, pitch: 0, low: 0, li: 0, tp: p.tp, px: p.x, pz: p.z, fy: p.y, eye: 1.6, bob: 0, sd: 0, side: 1, dark: 1, open: 2.2, at: new Map(), out: [], far: 8, shout: new Map(), told: new Set(), wantLock: true, ended: false, gone: 0, ran: 0 };
+  g = { w, m, L, host, me: p.id, acc: 0, n: 0, yaw: p.a, pitch: 0, low: 0, li: 0, tp: p.tp, px: p.x, pz: p.z, fy: p.y, eye: 1.6, bob: 0, sd: 0, side: 1, dark: 1, open: 2.2, at: new Map(), out: [], far: 8, shout: new Map(), told: new Set(), wantLock: true, ended: false, gone: 0, ran: 0, nudge: createNudge() };
   if (L.scan) g.dots = createLidar(m); papers(true); hud.clear(); hudRoot.hidden = false; menu.hide(); inp.clear(); inp.playing = true; inp.lock(); const T = TEXT.levels[L.id]; hud.card(T.name, T.lead); const solo = w.pl.length === 1;
   const G = g, tips = [['move', TEXT.tips.move[inp.dev], () => G.gone > 4], ['run', TEXT.tips.run, () => G.ran > 1], L.scan ? ['scan', TEXT.tips.scan, () => G.lamp] : ['light', TEXT.tips.light, () => G.lamp]]; if (!solo) tips.push(['call', TEXT.tips.call, () => G.called]); if (w.it.some((i) => i.kind === 'fuse')) tips.push(['fuse', TEXT.tips.fuse]); if (story.enter(g, p.hero)) tips.push(['tale' + p.hero, TEXT.tips['tale' + p.hero], () => story.on]); for (const [k, t, done] of tips) tip(k, t, done); save.played = true; persist();
   if (host) w.ev.push({ type: 'say', by: w.pl[Math.floor(Math.random() * w.pl.length)].id, key: 'start', n: Math.floor(Math.random() * 1000), late: 1 });
@@ -154,7 +155,13 @@ function words(v, dt) {
   const { w, m, L } = g, p = me(), alone = w.pl.length === 1, T = TEXT.levels[L.id], [key, ...n] = L.goal(w), G = (alone && T.goalSolo[key]) || T.goal[key], use = inp.playing && !story.held ? promptOf(w, m, p) : null, own = inp.playing && !use && story.near(p) ? story.prompt() : '', W = innerWidth, H = innerHeight, mates = [];
   for (const q of w.pl) { if (q.id === g.me || q.away) continue; const o = g.at.get('p' + q.id) || q, d = Math.hypot(o.x - v.cam.x, o.z - v.cam.z), shout = (g.shout.get(q.id) || 0) > time, clear = d < 14 && inSight(w, m, v.cam, o); if (!shout && !clear) continue; const name = TEXT.heroes[q.hero].name + (q.tl && !shout ? ` ${TEXT.story.busy[q.hero]}` : ''); let [sx, sy, depth] = R.project(v, o.x, (o.y ?? 0) + (q.low ? 1.35 : 2.02), o.z, W, H); if (depth <= 0.1) { if (!shout) continue; sx = turn(g.yaw, heading(o.x - v.cam.x, o.z - v.cam.z)) > 0 ? 1 : 0; sy = 0.5; } if (!shout && (sx < 0 || sx > 1)) continue; mates.push({ id: q.id, hero: q.hero, x: clamp(sx * W, 70, W - 70), y: clamp(sy * H, 60, H - 60), text: shout ? `${name}, ${Math.round(d)} м` : name, shout }); }
   const ask = inp.playing && g.wantLock && inp.dev === 'keyboard' && !inp.locked; if (ask && (inp.mx || inp.mz)) g.wantLock = false;   // играет без мыши
-  hud.draw({ goal: w.done ? '' : typeof G === 'function' ? G(...n) : G, prompt: use ? T.use?.[use] ?? T.use?.[use.replace(/\d+$/, '')] ?? TEXT.use[use] : own, scan: !!L.scan, stuck: ['exitShut', 'exitWait'].includes(use), st: p.st, tired: p.tired, low: g.low, li: g.li, solo: alone, busy: story.on, mates, guide: ask ? TEXT.hud.guide : '' }, dt); if (story.tale) story.mark(v, R.project, sees(m, w.dr, v.cam.x, v.cam.z, story.tale.x, story.tale.z), g.yaw);
+  hud.draw({ goal: w.done ? '' : typeof G === 'function' ? G(...n) : G, prompt: use ? T.use?.[use] ?? T.use?.[use.replace(/\d+$/, '')] ?? TEXT.use[use] : own, scan: !!L.scan, stuck: ['exitShut', 'exitWait'].includes(use), st: p.st, tired: p.tired, low: g.low, li: g.li, solo: alone, busy: story.on, glint: glint(v, dt), mates, guide: ask ? TEXT.hud.guide : '' }, dt); if (story.tale) story.mark(v, R.project, sees(m, w.dr, v.cam.x, v.cam.z, story.tale.x, story.tale.z), g.yaw);
+}
+/** Намёк заблудившемуся: звон со стороны цели, слова героя и огонёк — или у края экрана, если цель за спиной. */
+function glint(v, dt) {
+  const { w, m, L, nudge: N } = g, p = me(), c = v.cam; if (!save.set.nudge || story.on || !inp.playing) return null; const t = N.update(dt, w, m, p, L);
+  if (t) { const a = heading(t.x - c.x, t.z - c.z); snd.play('chime', { at: { x: c.x + Math.sin(a) * 7, z: c.z - Math.cos(a) * 7 }, vol: 0.9, rate: 0.75, far: 26 }); speak(p, 'lost'); } const q = N.at; if (!q) return null;
+  const W = innerWidth, H = innerHeight, k = Math.min(1, (SHINE - N.left) * 1.4, N.left * 0.9); let [x, y, depth] = R.project(v, q.x, floorAt(m, q.x, q.z) + q.y, q.z, W, H); if (depth <= 0.1 || x < 0.03 || x > 0.97) { x = turn(g.yaw, heading(q.x - c.x, q.z - c.z)) > 0 ? 1 : 0; y = 0.45; } return { x: clamp(x * W, 36, W - 36), y: clamp(y * H, 80, H - 100), k };
 }
 hud.onGuide = () => { snd.startAudio(); inp.lock(); };
 

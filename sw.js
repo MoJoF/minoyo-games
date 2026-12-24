@@ -518,6 +518,7 @@ const PRECACHE = [
   '/almost/js/mesh.js',
   '/almost/js/net.js',
   '/almost/js/notes.js',
+  '/almost/js/nudge.js',
   '/almost/js/painter.js',
   '/almost/js/plants.js',
   '/almost/js/quest.js',

@@ -5,7 +5,7 @@ import { named, promptText, STICK } from './input.js';
 const el = (cls, text = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 export function createHud(root, inp) {
   const was = new Map(), set = (key, v, f) => { if (was.get(key) !== v) { was.set(key, v); f(v); } }, add = (...a) => { const e = el(...a); root.append(e); return e; };
-  const dot = add('dot'), goal = add('goal', '', 'p'), mates = add('mates'), prompt = add('prompt', '', 'button'), talk = add('talk', '', 'p'), tip = add('tip', '', 'p'), breath = add('breath'), card = add('card'), stick = add('stick'), guide = add('guide', '', 'p');
+  const dot = add('dot'), goal = add('goal', '', 'p'), mates = add('mates'), prompt = add('prompt', '', 'button'), talk = add('talk', '', 'p'), tip = add('tip', '', 'p'), breath = add('breath'), card = add('card'), stick = add('stick'), guide = add('guide', '', 'p'), glint = add('glint');
   const bar = document.createElement('i'), knob = document.createElement('i'), title = document.createElement('h2'), lead = document.createElement('p'); breath.append(bar); stick.append(knob); card.append(title, lead); prompt.tabIndex = -1; prompt.type = 'button'; stick.style.position = 'absolute';
   const btns = Object.fromEntries(['low', 'light', 'call', 'pause'].map((k) => { const b = add('btn ' + k, TEXT.touch[k], 'button'); b.type = 'button'; b.tabIndex = -1; b.addEventListener('pointerdown', (e) => { e.preventDefault(); inp.press(k); }); return [k, b]; }));
   prompt.addEventListener('pointerdown', (e) => { e.preventDefault(); inp.press('use'); }); for (const e of [talk, tip]) e.setAttribute('role', 'status');
@@ -23,6 +23,7 @@ export function createHud(root, inp) {
       const touch = inp.dev === 'touch'; set('touch', touch, (v) => { root.classList.toggle('touch', v); for (const b of Object.values(btns)) b.hidden = !v; }); set('solo', s.solo && touch, () => { btns.call.hidden = !touch || s.solo; });
       set('goal', s.goal, (v) => { goal.textContent = v; goal.hidden = !v; if (v) goal.animate?.([{ opacity: 0.15 }, { opacity: 1 }], 900); below(); }); const p = s.prompt ? promptText(s.prompt, inp.dev, inp.brand, TEXT) : ''; set('prompt', p + s.stuck, () => { prompt.textContent = p; prompt.hidden = !p; prompt.classList.toggle('stuck', !!s.stuck); }); set('dot', !!p && !s.stuck, (v) => dot.classList.toggle('on', v));
       set('st', Math.round(s.st * 100), (v) => { bar.style.transform = `scaleX(${v / 100})`; breath.style.opacity = v >= 100 ? 0 : 1; }); set('tired', !!s.tired, (v) => breath.classList.toggle('tired', v)); set('low', !!s.low, (v) => btns.low.classList.toggle('on', v)); set('scan', !!s.scan, (v) => { btns.light.textContent = v ? TEXT.touch.scan : TEXT.touch.light; }); set('li', !!s.li, (v) => btns.light.classList.toggle('on', v));
+      const G = s.glint; set('glint', G ? 1 : 0, (v) => { glint.hidden = !v; }); if (G) { glint.style.opacity = G.k.toFixed(2); glint.style.transform = `translate(${G.x.toFixed(1)}px, ${G.y.toFixed(1)}px)`; }
       set('guide', s.guide || '', (v) => { guide.textContent = v; guide.hidden = !v; });
       if (sayT > 0) { sayT -= dt; if (sayT <= 0) talk.hidden = true; } if (sayT <= 0 && said.length) { const [who, t] = said.shift(); talk.textContent = ''; if (who) { const b = el(who, TEXT.heroes[who].name + ':', 'b'); talk.append(b); } talk.append(t); talk.hidden = false; sayT = 1.8 + t.length * 0.055; }
       if (tipT > 0) { tipT -= dt; if (now?.done?.()) tipT = Math.min(tipT, 0.7); if (tipT <= 0) { tip.hidden = true; now = null; } }
@@ -32,5 +33,5 @@ export function createHud(root, inp) {
       const live = new Set(); for (const m of s.mates) { live.add(m.id); let t = tags.get(m.id); if (!t) { t = el('mate ' + m.hero); mates.append(t); tags.set(m.id, t); } if (t.textContent !== m.text) t.textContent = m.text; t.classList.toggle('shout', !!m.shout); t.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px) translate(-50%, -100%)`; } for (const [i, t] of tags) if (!live.has(i)) { t.remove(); tags.delete(i); }
     },
   };
-  for (const e of [prompt, talk, tip, stick, guide]) e.hidden = true; mates.style.cssText = 'position:absolute;inset:0'; guide.addEventListener('pointerdown', () => { if (hud.onGuide) hud.onGuide(); }); return hud;
+  for (const e of [prompt, talk, tip, stick, guide, glint]) e.hidden = true; mates.style.cssText = 'position:absolute;inset:0'; guide.addEventListener('pointerdown', () => { if (hud.onGuide) hud.onGuide(); }); return hud;
 }
