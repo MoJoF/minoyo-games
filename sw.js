@@ -1,5 +1,5 @@
 // --- SERVICE WORKER: весь сайт Minoyo Project — одно приложение (PWA), работает без интернета ---
-// Ставится с главной страницы и обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/.
+// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/.
 // Стратегия «сначала сеть»: онлайн всегда берётся свежая версия и кладётся в кэш,
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
@@ -459,14 +459,8 @@ const PRECACHE = [
   '/onoyo/icons/cover.webp',
 ];
 
-// Страница, которая открывается без сети, если нужной в кэше нет
-const FALLBACKS = [
-  ['/capture/', '/capture/index.html'],
-  ['/supermarket/', '/supermarket/index.html'],
-  ['/arkanoid/', '/arkanoid/index.html'],
-  ['/monopoly/', '/monopoly/index.html'],
-  ['/onoyo/', '/onoyo/index.html'],
-];
+// Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
+const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -491,10 +485,7 @@ self.addEventListener('activate', (event) => {
 });
 
 function fallbackFor(pathname) {
-  for (const [prefix, page] of FALLBACKS) {
-    if (pathname === prefix.slice(0, -1) || pathname.startsWith(prefix)) return page;
-  }
-  return '/index.html';
+  return GAMES.find((game) => `${pathname}/`.startsWith(game)) ?? '/';
 }
 
 self.addEventListener('fetch', (event) => {
@@ -515,10 +506,12 @@ self.addEventListener('fetch', (event) => {
       return res;
     } catch (err) {
       const cached = await caches.match(req, { ignoreSearch: true });
-      if (cached) return cached;
+      // Сайт переадресует /игра/index.html на /игра/, а такой сохранённый ответ браузер страницей не откроет
+      if (cached && !(navigate && cached.redirected)) return cached;
       if (navigate) {
-        const page = await caches.match(fallbackFor(url.pathname));
-        if (page) return page;
+        // Именно переход, а не чужая страница по этому адресу: иначе собьются относительные пути к файлам
+        const page = fallbackFor(url.pathname);
+        if (page !== url.pathname && await caches.match(page)) return Response.redirect(page + url.search, 302);
       }
       throw err;
     }
