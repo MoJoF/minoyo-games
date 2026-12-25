@@ -90,6 +90,8 @@ export function createSound(set) {
     poke(t) { tone(210, t, { type: 'triangle', vol: 0.09, r: 0.07, bend: 0.7 }); hiss(t + 0.08, 0.2, { vol: 0.04, f: 500 }); }, whee(t) { tone(420, t, { type: 'triangle', vol: 0.07, a: 0.05, r: 0.32, bend: 2 }); tone(425, t + 0.08, { vol: 0.05, a: 0.05, r: 0.32, bend: 2.1 }); }, scratch(t) { hiss(t, 0.14, { vol: 0.16, f: 1800, a: 0.03, q: 2 }); tone(300, t, { type: 'sawtooth', vol: 0.05, r: 0.2, bend: 0.3, cut: 1500 }); },
     quack(t) { for (const d of [0, 0.13]) tone(760, t + d, { type: 'sawtooth', vol: 0.055, a: 0.01, r: 0.09, bend: 0.66, cut: 1900 }); }, wake(t) { tone(150, t, { type: 'sawtooth', vol: 0.07, a: 0.08, r: 0.6, bend: 0.8, cut: 700 }); tone(72, t + 0.5, { vol: 0.2, r: 0.16, bend: 0.6 }); }, snore(t) { for (let i = 0; i < 2; i++) { hiss(t + i * 1.3, 0.6, { vol: 0.07, f: 210, a: 0.3, q: 2 }); hiss(t + 0.75 + i * 1.3, 0.4, { vol: 0.03, f: 1600, a: 0.1 }); } },
     sip(t) { hiss(t, 0.3, { vol: 0.05, f: 2600, a: 0.16, q: 2 }); tone(980, t + 0.42, { type: 'triangle', vol: 0.06, r: 0.2 }); }, lull(t, e) { const n = [67, 71, 74, 71, 72, 69, 67, 62][(e?.i || 0) % 8]; string(n, t, 0.17, 1.5, world); string(n - 12, t + 0.03, 0.08, 1.5, world); },
+    /** Ботинком по роялю: глухой удар и клавиши невпопад. */
+    stomp(t, e) { const n = [48, 57, 52, 63, 50, 66, 55, 59][(e?.i || 0) % 8]; tone(92, t, { vol: 0.16, r: 0.08, bend: 0.6 }); for (const d of [0, 1, 6]) string(n + d, t + 0.01 + d * 0.004, 0.06, 0.9, world, sour + 0.1); },
   };
   return {
     start, tick, get ready() { return C?.state === 'running'; }, play(k, e) { if (C?.state === 'running' && set.sfx > 0) FX[k]?.(now() + 0.01, e); },

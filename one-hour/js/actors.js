@@ -2,7 +2,7 @@
 // x — вперёд, y — вбок, z — вверх.
 import { figure } from './draw.js';
 import { ground, level } from './levels.js';
-import { SLOTS, momAt } from './sim.js';
+import { SLOTS, above, momAt } from './sim.js';
 
 /** Облик грузчиков: одежда, голова и что на ней. tone — цвет метки игрока. */
 export const LOOKS = [
@@ -103,8 +103,10 @@ function neighbours(s, L, t, add, grand) {
   if (L.valve) { const [x, y, z] = L.valve.wheel, a = s.f.valve ? 0.5 : 0, f = figure(x, y, z, Math.PI / 2); for (let i = 0; i < 4; i++) { const u = a + (i * Math.PI) / 4; f.rod([0, Math.cos(u) * 5, Math.sin(u) * 5], [0, -Math.cos(u) * 5, -Math.sin(u) * 5], 1.6, 'red'); } add(f.parts); if (!s.f.valve) { const q = figure(x - 14, y + 1, z + 17, 0); for (let i = 0; i < 6; i++) { const u = (t * 1.7 + i / 6) % 1; q.ball((i % 3) * 2 - 2, u * 9, -u * u * 38, 2.2, 2.2, 3.4, 'water'); } add(q.parts, []); } }
   if (L.box) { const [x, y] = L.box.spot, on = s.ring && s.ring.off <= 0, k = on ? Math.abs(Math.sin(t * 7)) * 0.8 : 0, f = figure(x, y, 50, 0); f.box(0, 0, 5, 8, 20, 9 + k, 'soot').box(4.2, 0, 7.6, 0.6, 8, 2, on ? 'glow' : 'night').box(0, 0, 11.6, 1.6, 14, 1.4, 'iron'); for (const e of [-6, 6]) f.ball(4.2, e, 4.4, 1.2, 6 + k, 6 + k, 'grey').ball(4.6, e, 4.4, 1.2, 2.6, 2.6, 'eye'); add(f.parts); }
   if (s.sofa) {
-    const q = s.sofa, c = Math.cos(q.a), d = Math.sin(q.a), sat = q.st === 'rest', at = (u, v = 0) => [q.x + c * u - d * v, q.y + d * u + c * v], za = ground(L, ...at(20)), zb = ground(L, ...at(-20)), tilt = Math.max(-0.6, Math.min(0.6, (za - zb) / 40)), f = couch(q, (za + zb) / 2, tilt, sat); add(f.parts, f.parts.slice(0, 2));
-    [['sofa1', 38, Math.PI], ['sofa2', -38, 0]].forEach(([look, u, turn], i) => { if (sat) { const [x, y] = at(i ? -11 : 11, -1); add(person(look, x, y, (za + zb) / 2 + 6, q.a - Math.PI / 2, { sit: true, still: true, blink: (t + i) % 4 < 0.12 })); return; } const [x, y] = at(u), e = Math.sign(u); add(person(look, x, y, ground(L, x, y), q.a + turn, { walk: q.step, still: !q.moving, hands: [f.put(e * 27, e * 6, 4), f.put(e * 27, -e * 6, 4)], blink: (t + i) % 4 < 0.12 })); });
+    // идут напролом — каждый ступает на то, что под ним: на пол, на крышку рояля, на голову. Диван поднимают над всем, что ниже
+    const q = s.sofa, c = Math.cos(q.a), d = Math.sin(q.a), sat = q.st === 'rest', at = (u, v = 0) => [q.x + c * u - d * v, q.y + d * u + c * v], foot = (u) => ground(L, ...at(u)) + (q.go ? above(s, ...at(u)) : 0), [za, zb] = q.go ? [foot(38), foot(-38)] : [foot(20), foot(-20)], slope = (za - zb) / (q.go ? 76 : 40), mid = (za + zb) / 2;
+    const over = q.go ? Math.max(0, ...[-26, -13, 0, 13, 26].map((u) => foot(u) - 10 - mid - u * slope)) : 0, tilt = Math.max(-0.7, Math.min(0.7, slope)), f = couch(q, mid + over, tilt, sat); add(f.parts, f.parts.slice(0, 2));
+    [['sofa1', 38, Math.PI], ['sofa2', -38, 0]].forEach(([look, u, turn], i) => { if (sat) { const [x, y] = at(i ? -11 : 11, -1); add(person(look, x, y, mid + 6, q.a - Math.PI / 2, { sit: true, still: true, blink: (t + i) % 4 < 0.12 })); return; } const e = Math.sign(u); add(person(look, ...at(u), foot(u), q.a + turn, { walk: q.step, still: !q.moving, socks: i === 1, hands: [f.put(e * 27, e * 6, 4), f.put(e * 27, -e * 6, 4)], blink: (t + i) % 4 < 0.12 })); });
   }
   for (const q of s.npc) {
     const z = ground(L, q.x, q.y), pose = { walk: q.step, still: !q.go && !q.hop, blink: (t * 0.9 + q.id.length * 1.3) % 4 < 0.12, sit: q.sit, hop: q.hop ? t + q.id.length : 0, tss: q.tss && !q.go, phone: q.phone };

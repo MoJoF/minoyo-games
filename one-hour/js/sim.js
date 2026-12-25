@@ -65,10 +65,15 @@ export function out(x, y, r, b) {
   const e = [[x - b.x0, -1, 0], [b.x1 - x, 1, 0], [y - b.y0, 0, -1], [b.y1 - y, 0, 1]].sort((p, q) => p[0] - q[0])[0]; return [e[1], e[2], e[0] + r];
 }
 export function pianoCircles(p) { const c = Math.cos(p.a), s = Math.sin(p.a); return CIRCLES.map(([x, y]) => [p.x + x * c - y * s, p.y + x * s + y * c, x]); }
-/** Всё круглое, обо что бьются: вещи на полу, соседи, мама с коляской, диван. */
-export function bodies(s) { const all = s.items.filter((i) => i.held === -1 && !i.hid && SIZE[i.kind] > 4).map((i) => ({ x: i.x, y: i.y, r: SIZE[i.kind], kind: i.kind })); for (const q of s.npc) if (q.r) all.push({ x: q.x, y: q.y, r: q.r, kind: 'npc', id: q.id }); if (s.sofa) all.push(...sofaAt(s.sofa)); return s.mom ? all.concat(momAt(s.mom)) : all; }
+/** Всё круглое, обо что бьются: вещи на полу, соседи, мама с коляской, диван. Когда диван идёт поверху (go), он никому не мешает. */
+export function bodies(s) { const all = s.items.filter((i) => i.held === -1 && !i.hid && SIZE[i.kind] > 4).map((i) => ({ x: i.x, y: i.y, r: SIZE[i.kind], kind: i.kind })); for (const q of s.npc) if (q.r) all.push({ x: q.x, y: q.y, r: q.r, kind: 'npc', id: q.id }); if (s.sofa && !s.sofa.go) all.push(...sofaAt(s.sofa)); return s.mom ? all.concat(momAt(s.mom)) : all; }
 /** Диван и двое, что его несут. */
 export const sofaAt = ({ x, y, a }) => [-37, -20, 0, 20, 37].map((d) => ({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, r: Math.abs(d) > 30 ? 5 : 11, kind: 'sofa' }));
+/** Стоит ли точка на крышке рояля: 0 — рядом, 1 — на ней. У края растёт плавно: это шаг наверх. */
+const climb = (v) => { const u = clamp(v, 0, 1); return u * u * (3 - 2 * u); };
+export function lid(p, x, y) { const c = Math.cos(p.a), d = Math.sin(p.a), u = (x - p.x) * c + (y - p.y) * d, v = -(x - p.x) * d + (y - p.y) * c; return climb((7 - Math.max(Math.abs(u) - 26, Math.abs(v) - 18)) / 9); }
+/** Насколько выше пола ступит тот, кто идёт напролом: по крышке рояля, а где люди — по головам. */
+export function above(s, x, y) { const p = s.piano; let h = lid(p, x, y) * (p.over ? 34 : 21); for (const m of s.men.concat(s.npc)) h = Math.max(h, (m.down > 0 ? 9 : 31) * climb((12 - Math.hypot(m.x - x, m.y - y)) / 8)); return h; }
 /** Коляска и мама за ней. */
 export const momAt = ({ x, y, a }) => [{ x, y, r: 9, kind: 'mom' }, { x: x - Math.cos(a) * 19, y: y - Math.sin(a) * 19, r: 6, kind: 'mom' }];
 /** Отодвинуть человека от стен, рояля и вещей. true — что-то мешало. */
@@ -217,11 +222,11 @@ export function stroll(s, p, L, dt) {
 }
 /** Вечером мама возвращается снизу домой: ей нужны и марш, и площадка. */
 function home(s, p, L, dt, m) { const { way } = L.mom; if (m.leg === 2 && !m.go) { if (p.z < 88) return; m.go = 1; chat(s, 'momGo'); } push(s, p, m, way[m.leg], dt, () => { m.leg++; if (m.leg === way.length) { s.mom = null; s.f.gone = 1; } }); }
-/** Катит коляску к точке; рояль на дороге — стоит и просит подвинуть. there — что сделать, когда доехала. */
-export function push(s, p, m, [tx, ty], dt, there, { at = momAt, v = 30, turn = 2.2, words = 'momWait' } = {}) {
+/** Катит коляску к точке; рояль на дороге — стоит и просит подвинуть, а с free идёт и по нему. there — что сделать, когда доехала. */
+export function push(s, p, m, [tx, ty], dt, there, { at = momAt, v = 30, turn = 2.2, words = 'momWait', free = false } = {}) {
   const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy); if (d < 1) { there(); return; }
   const off = Math.atan2(Math.sin(Math.atan2(dy, dx) - m.a), Math.cos(Math.atan2(dy, dx) - m.a)), to = Math.abs(off) > 0.04 ? { x: m.x, y: m.y, a: m.a + clamp(off, -turn * dt, turn * dt) } : { x: m.x + (dx / d) * Math.min(d, v * dt), y: m.y + (dy / d) * Math.min(d, v * dt), a: m.a };
-  const was = at(m), stuck = pianoCircles(p).some(([x, y]) => at(to).some((b, i) => { const q = Math.hypot(b.x - x, b.y - y); return q < R + b.r + 1 && q < Math.hypot(was[i].x - x, was[i].y - y); }));
+  const was = at(m), stuck = !free && pianoCircles(p).some(([x, y]) => at(to).some((b, i) => { const q = Math.hypot(b.x - x, b.y - y); return q < R + b.r + 1 && q < Math.hypot(was[i].x - x, was[i].y - y); }));
   if (stuck) { m.wait += dt; if (m.wait > 2 && Math.floor(m.wait / 6) !== Math.floor((m.wait - dt) / 6)) chat(s, words, s.n % T.talk[words].length); m.moving = 0; return; } m.wait = 0; m.moving = 1; m.step += Math.hypot(to.x - m.x, to.y - m.y) + Math.abs(to.a - m.a) * 12; Object.assign(m, to);
 }
 /** Что делать сейчас — ключ в T.task. */

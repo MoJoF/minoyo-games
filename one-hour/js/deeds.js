@@ -3,7 +3,7 @@
 // task — что писать сверху, idle — куда идти ботам, когда рояль не нужен.
 import { ground, level } from './levels.js';
 import { anyone, chat, cry, emit, mutter, once, song } from './say.js';
-import { bodies, inside, momAt, out, pianoCircles, push, sofaAt, stroll, walls } from './sim.js';
+import { bodies, inside, lid, momAt, out, pianoCircles, push, sofaAt, stroll, walls } from './sim.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), near = (m, [x, y], r) => Math.hypot(m.x - x, m.y - y) < r, speed = (p) => Math.hypot(p.vx, p.vy);
 export const npc = (s, id) => s.npc.find((q) => q.id === id);
@@ -16,10 +16,12 @@ function walk(s, q, [x, y], v, dt) {
 /** Свободная точка рядом с роялем: сюда спрыгивает кот. */
 function beside(s, L) { const p = s.piano, all = walls(s, L); for (let i = 0; i < 12; i++) { const a = p.a + Math.PI / 2 + i * 2.6, x = p.x + Math.cos(a) * 36, y = p.y + Math.sin(a) * 36; if (L.floors.some((f) => x > f.x0 + 6 && x < f.x1 - 6 && y > f.y0 + 6 && y < f.y1 - 6) && all.every((b) => !out(x, y, 7, b)) && Math.abs(ground(L, x, y) - p.z) < 22) return [x, y]; } return [p.x, p.y]; }
 
+/** Кот спрыгнул. */
+function leap(s) { const c = s.cat, [x, y] = beside(s, level(s.place)); emit(s, 'meow'); if (c.item !== undefined) { Object.assign(s.items[c.item], { hid: 0, x, y }); s.cat = null; } else Object.assign(c, { on: 0, x, y, t: 0 }); }
 /** Кот на крышке: ходит туда-сюда и чуть кренит рояль. Рояль опрокинули — спрыгнул. */
 export function aside(s, p, dt) {
-  const c = s.cat; c.t += dt; if (c.on) { const want = Math.floor(c.t / 3.4) % 2 ? 8 : -7; c.walk = Math.abs(want - c.y) > 0.6 ? 1 : 0; c.y += clamp(want - c.y, -9 * dt, 9 * dt); if (!p.over) p.tv += c.y * 0.07 * dt; if (p.over) { emit(s, 'meow'); const [x, y] = beside(s, level(s.place)); if (c.item !== undefined) { Object.assign(s.items[c.item], { hid: 0, x, y }); s.cat = null; } else Object.assign(c, { on: 0, x, y, t: 0 }); } }
-  else if (p.over || speed(p) > 20) c.t = 0; else if (c.t > 3) { Object.assign(c, { on: 1, y: 0, t: 0 }); emit(s, 'meow'); }
+  const c = s.cat; c.t += dt; if (c.on) { const want = Math.floor(c.t / 3.4) % 2 ? 8 : -7; c.walk = Math.abs(want - c.y) > 0.6 ? 1 : 0; c.y += clamp(want - c.y, -9 * dt, 9 * dt); if (!p.over) p.tv += c.y * 0.07 * dt; if (p.over) leap(s); }
+  else if (p.over || speed(p) > 20 || s.sofa?.go) c.t = 0; else if (c.t > 3) { Object.assign(c, { on: 1, y: 0, t: 0 }); emit(s, 'meow'); }
 }
 /** Хозяйка идёт следом за роялем по его же пути и держится поодаль. */
 export function trail(s, p, L, dt) {
@@ -57,13 +59,19 @@ function listen(s, p, L, dt) {
 }
 
 // ---------------------------------------------------------------- диван
-function couch(s, p, L, dt, hold) {
-  const { way } = L.sofa, q = s.sofa, f = s.f; if (!q) return; if (q.st === 'rest') return;
-  if (q.leg === hold + 1 && !q.go && !niche(s, L)) { q.moving = 0; q.idle = (q.idle || 0) + dt; if (q.idle > 7 && !s.talk.length) { q.idle = 0; chat(s, 'sofaWait', s.n % 3); mutter(s, anyone(s), 'sofa'); } return; } if (q.leg > hold) q.go = 1;
-  push(s, p, q, way[q.leg], dt, () => { q.leg++; if (q.leg === 3 && L.sofa.rest > 0) { q.st = 'rest'; q.pokes = 0; s.talk = []; chat(s, 'sofaRest'); song(s, 1); emit(s, 'put'); } if (q.leg === way.length) { s.sofa = null; f.passed = 1; } }, { at: sofaAt, v: 34, turn: 1.7, words: 'sofaWait' });
+/**
+ * Проход узкий, назад никто не сдаёт. Встретили рояль — встали. Днём сперва садятся отдохнуть, пока не поторопят; вечером дорогу уже знают.
+ * Потом идут напролом (go): по головам и по крышке рояля. От каждого шага он качается; накренился сильно — замирают и ждут, пока выровняют.
+ */
+const SWAY = 0.34;   // насколько рояль качает от шага
+function couch(s, p, L, dt) {
+  const { way, rest } = L.sofa, q = s.sofa, f = s.f; if (!q || q.st === 'rest') return; const day = rest > 0, on = q.go && sofaAt(q).some((b) => lid(p, b.x, b.y) > 0.3);
+  if (!q.go && (q.wait > 0.5 || (day && q.leg > 2))) { if (day) { q.st = 'rest'; q.pokes = 0; s.talk = []; chat(s, 'sofaRest'); song(s, 1); emit(s, 'put'); } else { q.go = 1; chat(s, 'sofa2Over'); } return; }
+  if (on && !q.on) { q.on = 1; if (day) { s.talk = []; chat(s, 'sofaOver'); } if (s.cat?.on) leap(s); } if (q.on && !on && !f.passed) { f.passed = 1; chat(s, day ? 'sofaGo' : 'sofa2Go'); }
+  const lying = p.over && !on && sofaAt(q).some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 52), shaky = on && !p.over && Math.abs(p.tip) > 0.3; if (q.go && (lying || shaky)) { q.moving = 0; q.idle = (q.idle || 0) + dt; if (q.idle > 1 && !s.talk.length) { q.idle = -6; chat(s, 'sofaWait', lying ? 2 : s.n % 2); } return; }
+  const was = Math.floor(q.step / 9); push(s, p, q, way[q.leg], dt, () => { q.leg++; if (q.leg === way.length) { s.sofa = null; f.passed = 1; } }, { at: sofaAt, v: on ? 21 : 34, turn: 1.7, words: 'sofaWait', free: !!q.go });
+  const n = Math.floor(q.step / 9); if (on && n !== was) { emit(s, 'stomp', { i: n }); if (!p.over) p.tv += (n % 4 < 2 ? 1 : -1) * SWAY; if (n % 6 === 0) mutter(s, anyone(s), 'feet', n % 12 === 0); }
 }
-/** Рояль целиком в нише: диван пройдёт. */
-const niche = (s, L) => pianoCircles(s.piano).every(([x, y]) => (L.size[0] < L.size[1] ? x : y) > L.sofa.clear);
 
 const loaded = (p, L) => !p.over && p.z > 14 && pianoCircles(p).every(([x]) => x > L.load.x0 + 4 && x < L.load.x1);
 const drinks = (s) => { const all = s.men.filter((m) => !m.bot); return all.length > 0 && all.every((m) => m.tea); };
@@ -86,10 +94,10 @@ export const FLOORS = {
   },
   sofa: {
     begin(s) { if (!s.f.passed) delete s.f.met; },
-    step(s, p, L, dt) { const f = s.f; if (s.t > 1) chat(s, 'sofaStart'); if (!f.passed && p.z > 44 && once(s, 'met')) { song(s, 0); s.talk = []; chat(s, 'sofaMeet'); const [x, y] = L.sofa.way[0]; s.sofa = { x, y, a: Math.PI / 2, leg: 1, step: 0, wait: 0, st: 'go' }; } const was = f.passed; couch(s, p, L, dt, 1); if (s.sofa?.leg === 4 && s.sofa.st === 'go') chat(s, 'sofaGo'); if (f.passed && !was) s.talk = s.talk.filter((t) => t.key !== 'sofaWait'); if (p.z > 80) chat(s, 'sofaEnd'); },
-    offer(s, m) { const q = s.sofa, far = m.x > 58 && !s.piano.over ? 115 : 18; if (q?.st === 'rest' && m.item < 0 && m.slot < 0 && sofaAt(q).some((b) => near(m, [b.x, b.y], b.r + far))) return { k: 'poke' }; return undefined; },   // из ниши торопят криком: рояль мог загородить выход
-    act(s, m, o) { if (o.k !== 'poke') return false; const q = s.sofa; emit(s, 'poke'); if (!s.talk.some((t) => t.key === 'poke')) cry(s, 'poke', Math.min(2, q.pokes)); q.pokes++; if (q.pokes >= 3) q.st = 'go'; return true; },
-    task: (s) => (s.f.passed ? 'go7' : !s.f.met ? 'sofaUp' : s.sofa?.st === 'rest' ? 'poke' : s.sofa?.go ? 'sofaBye' : 'nook'),
+    step(s, p, L, dt) { const f = s.f; if (s.t > 1) chat(s, 'sofaStart'); if (!f.passed && p.z > 44 && once(s, 'met')) { song(s, 0); s.talk = []; chat(s, 'sofaMeet'); const [x, y] = L.sofa.way[0]; s.sofa = { x, y, a: Math.PI / 2, leg: 1, step: 0, wait: 0, st: 'go' }; } couch(s, p, L, dt); if (p.z > 80) chat(s, 'sofaEnd'); },
+    offer(s, m) { const q = s.sofa, p = s.piano, far = p.z > 46 && Math.abs(p.pitch) < 0.05 && !p.over ? 100 : 18; if (q?.st === 'rest' && m.item < 0 && m.slot < 0 && sofaAt(q).some((b) => near(m, [b.x, b.y], b.r + far))) return { k: 'poke' }; return undefined; },   // торопить можно и криком из-за рояля: он загородил проход
+    act(s, m, o) { if (o.k !== 'poke') return false; const q = s.sofa; emit(s, 'poke'); if (!s.talk.some((t) => t.key === 'poke')) cry(s, 'poke', Math.min(2, q.pokes)); q.pokes++; if (q.pokes >= 3) { q.st = 'go'; q.go = 1; } return true; },
+    task: (s) => (s.f.passed ? 'go7' : !s.f.met ? 'sofaUp' : s.sofa?.st === 'rest' ? 'poke' : s.sofa?.go ? 'sofaBye' : 'sofaMeet'),
   },
   party: {
     begin(s, L) { const [x, y, a, b] = L.party.ring; ['bday', 'g1', 'g2', 'g3', 'g4'].forEach((look, i) => add(s, i ? `guest${i}` : 'bday', look, [x + a * Math.cos(-i * 0.5), y + b * Math.sin(-i * 0.5)], 0, { r: 5, hop: 1 })); s.ring = { a: 0, d: 1, t: 0, off: 0 }; },
@@ -139,8 +147,8 @@ export const FLOORS = {
   },
   party2: { step(s, p) { if (s.t > 1) chat(s, 'party2Start'); if (s.t > 1.2 && once(s, 'met')) song(s, 0); if (p.z < 24) chat(s, 'party2End'); }, task: (s) => (s.piano.z > 40 ? 'lazy' : 'home') },
   sofa2: {
-    step(s, p, L, dt) { const f = s.f; if (s.t > 1.2 && once(s, 'met')) song(s, 0); if (s.t > 2 && !f.passed && !s.sofa) { chat(s, 'sofa2Meet'); const [x, y] = L.sofa.way[0]; s.sofa = { x, y, a: Math.PI, leg: 1, step: 0, wait: 0, st: 'go' }; } couch(s, p, L, dt, 1); if (s.sofa?.leg >= 4) chat(s, 'sofa2Go'); },
-    task: (s) => (s.f.passed ? 'home' : s.sofa?.go ? 'sofaBye' : 'nook2'),
+    step(s, p, L, dt) { const f = s.f; if (s.t > 1.2 && once(s, 'met')) song(s, 0); if (s.t > 2 && !f.passed && !s.sofa) { chat(s, 'sofa2Meet'); const [x, y] = L.sofa.way[0]; s.sofa = { x, y, a: Math.PI, leg: 1, step: 0, wait: 0, st: 'go' }; } couch(s, p, L, dt); },
+    task: (s) => (!s.f.passed && s.sofa?.go ? 'sofaBye' : 'home'),
   },
   flood2: { begin(s, L) { s.wet = 0.5; add(s, 'mop', 'mop', L.mop.way[1], 0, { r: 6, leg: 0, mop: 1 }); }, step(s, p, L, dt) { mopping(s, L, dt); if (s.t > 1) chat(s, 'flood2Start'); if (s.t > 1.2 && once(s, 'met')) song(s, 0); if (speed(p) > 16) mutter(s, anyone(s), 'wet'); if (p.z < 10) chat(s, 'flood2End'); }, task: () => 'home' },
   ded2: {

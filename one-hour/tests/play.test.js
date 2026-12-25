@@ -7,7 +7,7 @@ import { glyphOf, width, wrap } from '../js/font.js';
 import { padOf } from '../js/input.js';
 import { PLACES, level } from '../js/levels.js';
 import { flagsOf, fresh, readSave } from '../js/saves.js';
-import { begin, crew, fits, helpers, offer, pianoCircles, replace, sofaAt, spot, step, task, words } from '../js/sim.js';
+import { above, begin, crew, fits, helpers, lid, offer, pianoCircles, replace, sofaAt, spot, step, task, words } from '../js/sim.js';
 import { SONGS } from '../js/sound.js';
 import { ALL, crewOf, pram, stairs, yard } from './pilot.js';
 import { nextCard } from '../js/credits.js';
@@ -35,14 +35,18 @@ test('кота можно посадить на крышку: он ходит и
 });
 test('на мокром падает тот, кто резко развернулся, а кот в руках не выскальзывает', () => { const go = (item) => { const s = one('flood'), m = s.men[0]; s.npc[0].r = 0; Object.assign(m, { x: 150, y: 60, item }); if (item >= 0) s.items[item].held = m.id; let fell = 0; for (const x of [1, -1]) { s.inp[1].x = x; run(s, 0.7, () => { fell ||= m.down > 0; }); } return fell; }; assert.equal(go(-1), true); assert.equal(go(0), false); });
 test('вентиль: вода уходит, пол высыхает, с котом или без него', () => { const s = one('flood', { x: 60, y: 60, a: 0 }), L = level('flood'); assert.equal(task(s), 'valve'); put(s, L.valve.at); assert.equal(offer(s, s.men[0]).k, 'valve'); assert.equal(s.wet, 1); press(s); run(s, 12); assert.ok(s.f.valve && s.wet < 0.2); assert.equal(task(s), 'go6'); });
-test('диван ждёт, пока рояль не уберут в нишу, потом садятся отдохнуть, и встают с третьего тычка', () => {
-  const way = one('sofa', { x: 28, y: 230, a: Math.PI / 2 }); run(way, 40); assert.ok(way.sofa && way.sofa.leg <= 2 && !way.f.passed); assert.equal(task(way), 'nook'); assert.ok(sofaAt(way.sofa).every((b) => pianoCircles(way.piano).every(([x, y]) => Math.hypot(x - b.x, y - b.y) > b.r)));
-  const s = one('sofa', { x: 74, y: 174, a: Math.PI / 2 }); run(s, 30); assert.equal(s.sofa.st, 'rest'); assert.equal(task(s), 'poke'); put(s, [s.sofa.x + 26, s.sofa.y]); for (let i = 0; i < 3; i++) { assert.equal(offer(s, s.men[0]).k, 'poke'); press(s); run(s, 0.4); } assert.equal(s.sofa.st, 'go'); const q = one('sofa', { x: 72, y: 171, a: 2.96 }); run(q, 30); put(q, [92, 146]); assert.equal(offer(q, q.men[0]).k, 'poke', 'из-за рояля в нише тоже докричишься'); q.piano.over = 2; assert.notEqual(offer(q, q.men[0])?.k, 'poke', 'упавший рояль важнее'); run(s, 40); assert.ok(s.f.passed && !s.sofa); assert.equal(task(s), 'go7');
+test('диван навстречу: садятся отдохнуть, встают с третьего тычка и идут прямо по роялю', () => {
+  const s = one('sofa', { x: 28, y: 330, a: Math.PI / 2 }); run(s, 20); assert.equal(s.sofa.st, 'rest'); assert.equal(task(s), 'poke'); assert.ok(sofaAt(s.sofa).every((b) => pianoCircles(s.piano).every(([x, y]) => Math.hypot(x - b.x, y - b.y) > b.r)), 'сели поодаль от рояля');
+  run(s, 30); assert.equal(s.sofa.st, 'rest', 'сами не встанут'); put(s, [58, 330]); s.piano.over = 2; assert.notEqual(offer(s, s.men[0])?.k, 'poke', 'упавший рояль важнее'); s.piano.over = 0; for (let i = 0; i < 3; i++) { assert.equal(offer(s, s.men[0]).k, 'poke', 'докричишься и из-за рояля'); press(s); run(s, 0.4); } assert.ok(s.sofa.go); assert.equal(task(s), 'sofaBye');
+  const at = [s.piano.x, s.piano.y]; let on = 0, high = 0, pushed = 0; run(s, 30, () => { if (!s.sofa) return; on += sofaAt(s.sofa).some((b) => lid(s.piano, b.x, b.y) > 0.9); high = Math.max(high, above(s, s.sofa.x, s.sofa.y)); pushed = Math.max(pushed, Math.hypot(s.piano.x - at[0], s.piano.y - at[1])); }); assert.ok(on > 200 && high > 20, 'прошли по крышке'); assert.ok(pushed < 3, `рояль сдвинули на ${pushed}`); assert.ok(s.f.passed && !s.sofa); assert.equal(task(s), 'go7'); assert.ok(s.ev.length);
 });
-test('на шестом проход узкий: рядом диван и рояль не встанут, а в нишу рояль входит', () => {
-  for (const place of ['sofa', 'sofa2']) { const L = level(place), across = (p) => pianoCircles(p).map(([x]) => x), wide = L.floors.find((f) => f.x0 === 0 && f.y0 < 110 && f.y1 === 300).x1;
-    for (const a of [Math.PI / 2, -Math.PI / 2]) { assert.ok(fits(place, { x: 28, y: 250, a }), 'рояль в проход входит'); for (const y of [40, 110, 250]) for (let x = 20; x < 60; x++) if (Math.max(...across({ x, y, a })) + 8 <= wide) assert.ok(Math.min(...across({ x, y, a })) < L.sofa.clear, `${place}: диван разминётся с роялем в ${x}, ${y}`); assert.ok([70, 74, 78].some((x) => fits(place, { x, y: 174, a }) && Math.min(...across({ x, y: 174, a })) > L.sofa.clear), 'в нишу входит'); }
-  }
+test('под чужими шагами рояль качается, а когда он накренился — ждут', () => {
+  const go = (tip) => { const s = one('sofa', { x: 28, y: 330, a: Math.PI / 2 }); run(s, 20); s.sofa.st = 'go'; s.sofa.go = 1; let k = 0, seen = 0; while (!s.sofa.on && k++ < 1200) run(s, 1 / 60); run(s, 0.5); if (tip) { const { x, y } = s.sofa; run(s, 1.5, () => { s.piano.tip = 0.4; s.piano.tv = 0; }); assert.ok(Math.hypot(s.sofa.x - x, s.sofa.y - y) < 0.01, 'идут по накренившемуся'); return 0; } run(s, 3, () => { seen = Math.max(seen, Math.abs(s.piano.tip)); }); return seen; }; go(1); assert.ok(go(0) > 0.05, 'рояль не шелохнулся');
+  const s = one('sofa', { x: 28, y: 330, a: Math.PI / 2 }); run(s, 20); Object.assign(s.sofa, { st: 'go', go: 1 }); s.piano.over = 2; s.piano.tip = Math.PI / 2; run(s, 12); assert.ok(s.sofa && !s.sofa.on, 'по лежачему не ходят');
+});
+test('на шестом нет ниши: где бы рояль ни стоял в проходе, рядом с диваном он не встанет', () => {
+  for (const place of ['sofa', 'sofa2']) { const L = level(place); assert.ok(fits(place, { x: 28, y: 200, a: Math.PI / 2 }), 'рояль в проход входит'); let tried = 0;
+    for (let y = 100; y <= 290; y += 5) for (let x = 10; x < 130; x += 2) for (const a of [Math.PI / 2, -Math.PI / 2, 1.2, 1.9, 0]) { if (!fits(place, { x, y, a })) continue; tried++; const least = Math.min(...pianoCircles({ x, y, a }).map(([q]) => q)) - 8; assert.ok(least < 35, `${place}: рояль спрятался в ${x}, ${y}`); } assert.ok(tried > 100); assert.ok(L.floors.every((f) => !(f.x0 > 40 && f.y0 >= 100 && f.y1 <= 300)), 'лишняя площадка сбоку'); }
 });
 test('в узком проходе никого не выносит за перила', () => { for (const place of ['sofa', 'sofa2']) { const L = level(place); for (const [n, b] of [[1, 3], [4, 0]]) { const old = globalThis.LOG; let off = 0, looks = 0; globalThis.LOG = (s) => { looks++; for (const m of s.men) if (!L.floors.some((f) => m.x > f.x0 - 1 && m.x < f.x1 + 1 && m.y > f.y0 - 1 && m.y < f.y1 + 1)) off++; }; try { ALL[place](n, b, 7919); } finally { globalThis.LOG = old; } assert.ok(looks > 500, 'автопилот не подсматривали'); assert.equal(off, 0, place); } } });
 test('гости затягивают в танец, вырваться можно кнопкой, а музыку — выключить', () => {
@@ -113,6 +117,11 @@ test('реплика не повторяется, пока не прозвуча
   for (const k of Object.keys(T.mutter.rude)) for (const [rude, set] of [[true, T.mutter.rude[k]], [false, T.mutter.soft[k]]]) for (const blame of [-1, 3]) for (const seed of [1, 50, 777]) {
     const s = begin(k === 'hush' ? 'hush' : 'top', crewOf(4), { seed }), m = s.men[0], n = set.length - (blame < 0 ? set.filter((l) => l.includes('{кто}')).length : 0), said = []; s.blame = blame; for (let i = 0; i < n; i++) { m.say = null; mutter(s, m, k); said.push(words(m.say, rude)); } assert.equal(new Set(said).size, n, `${k}: ${said.join(' / ')}`); }
   const s = begin('top', crewOf(1), { lines: { pull: [5, 5] } }); mutter(s, s.men[0], 'pull'); assert.ok(s.lines.pull.every((v) => v > 5));   // на новом этаже счёт продолжается
+});
+test('маты разные: ни одно слово не лезет в каждую реплику', () => {
+  const all = Object.values(T.mutter.rude).flat(), share = (w) => all.filter((l) => w.test(l)).length / all.length; assert.ok(share(/(?<![а-яё])бля(?![а-яё])/i) < 0.02, '«бля» опять на каждом шагу');
+  const many = new Map(); for (const l of all) for (const w of new Set(l.toLowerCase().match(/[а-яё]{4,}/g))) many.set(w, (many.get(w) || 0) + 1); for (const [w, n] of many) assert.ok(n / all.length < 0.1, `«${w}» — в ${n} репликах из ${all.length}`);
+  for (const [k, l] of Object.entries(T.mutter.rude)) if (l.length > 20) for (const w of [/бля/i, /(?<![а-яё])сук/i, /ёпт/i, /нахуй/i]) assert.ok(l.filter((q) => w.test(q)).length / l.length < 0.3, `${k}: ${w} слишком часто`);
 });
 test('на каждом этаже есть свои реплики, и только там', () => {
   for (const place of ['yard', 'stairs', 'pram', 'ded', 'flood', 'sofa', 'party', 'top', 'sofa2']) { const own = 'on' + place[0].toUpperCase() + place.slice(1), s = begin(place, crewOf(2), { seed: 3 }), got = new Set(); for (let i = 0; i < 60; i++) for (const m of s.men) { m.say = null; mutter(s, m, 'pull'); got.add(m.say.k); }

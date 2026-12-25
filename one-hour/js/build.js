@@ -48,16 +48,13 @@ export function corner(k, lx, { paint, low, top }) {
 }
 /**
  * Планировка «коридором»: снизу прямым маршем к задней стене, а вдоль неё — длинная площадка; второй марш в её левом конце.
- * nook — ниша сбоку от площадки, [x0, x1, глубина]. lane — ширина прохода у стены и марша наверх: где он узкий, двоим не разойтись.
+ * lane — ширина прохода у стены и марша наверх: где он узкий, двоим не разойтись.
  */
-export function corridor(k, { paint, low, top, W = 480, nook = null, lane = 100 }) {
+export function corridor(k, { paint, low, top, W = 480, lane = 100 }) {
   k.floor(300, 200, W, 340, 0, low).floor(400, 100, W, 200, 0, low).stairs(300, 100, 400, 200, 'y', 50, 0, 10, 'step').floor(lane < 100 ? 300 : 100, 0, W, 100, 50, top, 50).stairs(0, 0, 100, lane, 'x', 100, 50, 10, 'step'); if (lane < 100) k.floor(100, 0, 300, lane, 50, top, 50);
   const { back, side } = walls(k, paint), edge = lane - 2; back(100, W - 100, 50); for (let i = 0; i < 5; i++) back(80 - i * 20, 20, 60 + i * 10); side(-8, lane + 8, 100);
   k.wall(-20, -20, W + 20, 0).wall(-20, -20, 0, 120).wall(292, lane, 300, 360).wall(400, 100, 408, 204).wall(400, 100, W + 20, 108).wall(W, -20, W + 20, 360).wall(280, 340, W + 20, 360);
-  if (nook) {
-    const [a, b, d] = nook, far = lane + d; k.floor(a, lane, b, far, 50, top, 50).wall(-20, lane, a, far + 40).wall(b, lane, 300, far + 40).wall(a, far, b, far + 40);   // толстые: сквозь тонкую стенку тех, кто держит рояль за бок, выносило бы за перила
-    fence(k, 100, a, edge, 50); fence(k, b, 300, edge, 50); fence(k, a, b, far - 2, 50); fenceY(k, lane, far - 2, a, 50); fenceY(k, lane, far - 2, b - 2, 50);
-  } else { k.wall(-20, lane, 300, lane + 8); fence(k, 100, 300, edge, 50); }
+  k.wall(-20, lane, 300, lane + (lane < 100 ? 84 : 8)); fence(k, 100, 300, edge, 50);   // за узким проходом стена толстая: сквозь тонкую тех, кто держит рояль за бок, выносило бы за перила
   if (lane < 100) fenceY(k, lane, 100, 300, 50); fence(k, 0, 100, edge, 99.5, 49.5); fence(k, 402, W, 98, 50); fenceY(k, 100, 200, 300, 49.5, -0.5); fenceY(k, 100, 200, 398, 49.5, -0.5);
   k.box(W - 3, 108, 0, 3, 232, 6, 'plinth').box(300, 337, 0, W - 300, 3, 6, 'plinth').box(W - 3, 0, 50, 3, 98, 6, 'plinth'); return { W, D: 340 };
 }

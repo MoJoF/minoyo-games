@@ -11,7 +11,7 @@ import { aim, createInput } from './input.js';
 import { PLACES, ground as groundAt, level } from './levels.js';
 import { createNet } from './net.js';
 import { flagsOf, fresh, load, readSave, store } from './saves.js';
-import { after, begin, clockOf, crew, helpers, lineOf, momAt, offer, replace, sofaAt, step, task, tuned, words } from './sim.js';
+import { above, after, begin, clockOf, crew, helpers, lineOf, momAt, offer, replace, sofaAt, step, task, tuned, words } from './sim.js';
 import { SONGS, createSound, record } from './sound.js';
 import { createTrailer } from './trailer.js';
 import { DIM, GOLD, INK, PAPER, RUST, bright, bubble, disc, dusk, menu, middle, panel, rect, text, tuneBar } from './ui.js';
@@ -169,7 +169,7 @@ function stage(s, X, Y, opts) { lay(V, scene(s.place), Math.round(X - V.w / 2), 
 let show = null;
 function drawTitle() { show ||= begin('yard', []); const k = V.w > V.h, sway = save.set.calm ? 0 : Math.sin(time * 0.15) * 14; stage(show, k ? -205 + sway : -140 + sway, k ? 165 : 215, {}); }
 
-const headOf = (m) => { const L = level(S.place); const z = groundAt(L, m.x, m.y); return [m.x - m.y - V.ox, (m.x + m.y) / 2 - z - 31 - V.oy]; };
+const headOf = (m) => { const L = level(S.place); const z = groundAt(L, m.x, m.y) + (m.kind === 'sofa' && S.sofa?.go ? above(S, m.x, m.y) : 0); return [m.x - m.y - V.ox, (m.x + m.y) / 2 - z - 31 - V.oy]; };
 function drawPlay(s) {
   const p = s.piano, me = s.men.filter((m) => mine().includes(m.id)), tall = V.w < 300; let X = p.x - p.y, Y = (p.x + p.y) / 2 - p.z; if (me.length) { const L = level(s.place), k = tall ? 0.55 : 0.4, a = me.map((m) => [m.x - m.y, (m.x + m.y) / 2 - groundAt(L, m.x, m.y)]), mx = a.reduce((q, v) => q + v[0], 0) / a.length, my = a.reduce((q, v) => q + v[1], 0) / a.length; X = mix(X, mx, k); Y = mix(Y, my, k); } Y -= 8;
   if (!cam) cam = [X, Y]; else { const u = 0.08; cam[0] = mix(cam[0], X, u); cam[1] = mix(cam[1], Y, u); } const shake = !save.set.calm && s.bang > 0.4 ? Math.round(Math.sin(time * 90) * 1.6) : 0; stage(s, cam[0] + shake, cam[1]);
