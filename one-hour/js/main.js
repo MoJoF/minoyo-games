@@ -68,7 +68,7 @@ function bots(d) { const people = online() ? net.players.length : new Set(seats.
 const botLine = () => { const n = online() ? net.players.length : new Set(seats.values()).size; return `– ${helpers(Math.max(1, n), save.set.bots)} +`; };
 
 // ---------------------------------------------------------------- переходы
-const say = (s, t = 5) => { toast = { s, t }; $('live').textContent = s; };
+const say = (s, t = 7) => { toast = { s, t }; $('live').textContent = s; };
 function home() { net.leave(); far = null; S = null; mode = 'menu'; stack = [{ id: 'title', at: 0 }]; seats.clear(); cam = null; snd.pause(false); snd.place(['easy'], ''); snd.state(2, save.hits); }
 function openCrew(dev) { seats.clear(); seat(dev); stack.push({ id: 'crew', at: 0 }); }
 /** Начать: с предыстории, если это первый раз, или с сохранённого места. */
@@ -77,7 +77,7 @@ function start() {
 }
 const skip = () => { if (net.room && !net.isHost) { net.say({ skip: 1 }); return; } cut = LONG; };
 function enter(s, guest = false) {
-  S = s; mode = 'play'; stack = []; cam = null; wipe = save.set.calm ? 0 : 1; heard = s.n; walked.clear(); if (!guest) { far = null; s.seed = 1 + Math.floor(Math.random() * 2e9); s.clock = s.clock || save.clock || 0; if (save.at) save.at = null; keep(); } const L = level(s.place); snd.place(L.songs, L.air); say(T.places[s.place].name, 3);
+  S = s; mode = 'play'; stack = []; cam = null; wipe = save.set.calm ? 0 : 1; heard = s.n; walked.clear(); if (!guest) { far = null; s.seed = 1 + Math.floor(Math.random() * 2e9); s.clock = s.clock || save.clock || 0; if (save.at) save.at = null; keep(); } const L = level(s.place); snd.place(L.songs, L.air); say(T.places[s.place].name, 4.5);
 }
 function next() { const to = after(S.place); if (!to) { finish(); return; } const { hits: h, slides, flips, work } = S; save.place = to; save.f = {}; save.clock = 0; enter(begin(to, team(), { hits: h, slides, flips, work, lines: S.lines })); }
 /** Довезли: титры. Дальше игра начинается с начала, а песни и настройки остаются. У гостя по сети своя игра не трогается. */
@@ -87,7 +87,7 @@ function keep() { if (S && !far && mode === 'play') { const { x, y, a } = S.pian
 
 /** Всё новое, что случилось: звуки, песни, сообщения. */
 function events() {
-  for (const e of S.ev) { if (e.n <= heard) continue; heard = e.n; if (e.k === 'song') { if (!save.songs.includes(e.id)) { save.songs.push(e.id); say(T.hud.song + T.songs[e.id], 6); snd.play('song'); } if (!far) keep(); } else if (e.k === 'say') { const m = S.men.find((o) => o.id === e.id); if (m?.say) snd.play('voice', { who: m.look, len: words(m.say, save.set.rude).length, soft: m.say.k === 'hush' ? 1 : 0 }); } else { snd.play(e.k, e); shake(e.k); } }
+  for (const e of S.ev) { if (e.n <= heard) continue; heard = e.n; if (e.k === 'song') { if (!save.songs.includes(e.id)) { save.songs.push(e.id); say(T.hud.song + T.songs[e.id], 8); snd.play('song'); } if (!far) keep(); } else if (e.k === 'say') { const m = S.men.find((o) => o.id === e.id); if (m?.say) snd.play('voice', { who: m.look, len: words(m.say, save.set.rude).length, soft: m.say.k === 'hush' ? 1 : 0 }); } else { snd.play(e.k, e); shake(e.k); } }
   const l = S.talk[0]; const key = l && `${l.key}${l.i}`; if (key && key !== events.last) { const q = lineOf(l), who = q.w === 'any' ? S.men.find((m) => m.id === l.who)?.look ?? 0 : q.w; snd.play('voice', { who, len: q.s.length }); $('live').textContent = q.s; } events.last = key;
   for (const m of S.men) { const w = walked.get(m.id) || 0; if (m.step - w > 13) { walked.set(m.id, m.step); if (w) snd.play('step'); } } const v = Math.hypot(S.piano.vx, S.piano.vy); if (v > 7 && time - rolled > 0.17) { rolled = time; snd.play('roll'); } snd.state(S.men.filter((m) => m.slot >= 0).length, S.hits);
 }

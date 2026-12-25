@@ -25,7 +25,7 @@ for (const place of PLACES.slice(3)) for (const [n, b] of [[1, 3], [2, 0], [4, 0
 const one = (place, at, f = {}, n = 1) => { const s = begin(place, crewOf(n, 0), { at, f }); s.inp = {}; for (const m of s.men) s.inp[m.id] = { x: 0, y: 0, l: 0, n: 0 }; step(s, s.inp, 1 / 60); return s; }, press = (s, i = 0) => { s.inp[s.men[i].id].n++; step(s, s.inp, 1 / 60); }, put = (s, [x, y], i = 0) => Object.assign(s.men[i], { x, y, slot: -1, want: undefined });
 const LAND = { x: 230, y: 56, a: 0 };
 test('дед играет, пока рояль держат ровно: качнули — начинает фразу сначала, а не всё сначала', () => {
-  const s = one('ded', LAND, {}, 2); s.men.forEach((m, i) => { m.slot = 2 + i; }); const go = (sec) => run(s, sec, () => { s.piano.tip = s.piano.tv = 0; }); go(14 + PHRASE * BEAT * 1.3); assert.equal(task(s), 'dedHold'); assert.ok(s.play.i > PHRASE && s.mute === 1, `сыграл ${s.play.i}`);
+  const s = one('ded', LAND, {}, 2); s.men.forEach((m, i) => { m.slot = 2 + i; }); const go = (sec) => run(s, sec, () => { s.piano.tip = s.piano.tv = 0; }); for (let i = 0; i < 30 && !s.play?.i; i++) go(1); assert.ok(s.play.i > 0, 'дед так и не сел'); go(PHRASE * BEAT * 1.1); assert.equal(task(s), 'dedHold'); assert.ok(s.play.i > PHRASE && s.mute === 1, `сыграл ${s.play.i}`);
   s.piano.tip = 0.45; step(s, s.inp, 1 / 60); assert.equal(s.play.i, PHRASE); assert.equal(s.play.miss, 1); go(PHRASE * BEAT * 3 + 4); assert.ok(s.f.played && s.mute === 0, `доиграл до ${s.play.i}`); assert.equal(task(s), 'go5');
 });
 test('деду не подойти к клавишам — просит развернуть, а не садится в стену', () => { const s = one('ded', { x: 230, y: 40, a: Math.PI / 2 }); const heard = new Set(); run(s, 40, () => s.talk.forEach((t) => heard.add(t.key))); assert.ok(!s.f.played && !npc(s, 'ded').sit); assert.equal(task(s), 'dedKeys'); assert.ok(heard.has('dedTurn')); });
@@ -117,6 +117,10 @@ test('реплика не повторяется, пока не прозвуча
   for (const k of Object.keys(T.mutter.rude)) for (const [rude, set] of [[true, T.mutter.rude[k]], [false, T.mutter.soft[k]]]) for (const blame of [-1, 3]) for (const seed of [1, 50, 777]) {
     const s = begin(k === 'hush' ? 'hush' : 'top', crewOf(4), { seed }), m = s.men[0], n = set.length - (blame < 0 ? set.filter((l) => l.includes('{кто}')).length : 0), said = []; s.blame = blame; for (let i = 0; i < n; i++) { m.say = null; mutter(s, m, k); said.push(words(m.say, rude)); } assert.equal(new Set(said).size, n, `${k}: ${said.join(' / ')}`); }
   const s = begin('top', crewOf(1), { lines: { pull: [5, 5] } }); mutter(s, s.men[0], 'pull'); assert.ok(s.lines.pull.every((v) => v > 5));   // на новом этаже счёт продолжается
+});
+test('облачко висит, пока его не прочтут, и удар его сразу не сбивает', () => {
+  const life = (hit) => { const s = one('yard'), m = s.men[0]; mutter(s, m, 'free'); const say = m.say; let t = 0; while (m.say === say && t < 20) { if (hit && t > 0.3) mutter(s, m, 'hit', true); run(s, 0.1); t += 0.1; } return [t, words(say, true).length]; };
+  for (let i = 0; i < 5; i++) { const [t, n] = life(false); assert.ok(t > 3 + n * 0.06, `${n} букв за ${t} с`); } assert.ok(life(true)[0] >= 1.9, 'реплику перебили на полуслове');
 });
 test('маты разные: ни одно слово не лезет в каждую реплику', () => {
   const all = Object.values(T.mutter.rude).flat(), share = (w) => all.filter((l) => w.test(l)).length / all.length; assert.ok(share(/(?<![а-яё])бля(?![а-яё])/i) < 0.02, '«бля» опять на каждом шагу');

@@ -46,7 +46,7 @@ export const helpers = (people, want = null) => Math.max(people === 1 ? 1 : 0, M
 function grumble(s, dt, speed, force) {
   reply(s, dt);
   for (const m of s.men) {
-    if (m.say && (m.say.t += dt) > 3.2) m.say = null; m.quiet = Math.max(0, (m.quiet ?? 3 + m.look * 2.3) - dt); if (m.quiet > 0 || s.t < 4 || s.talk.length || s.men.some((o) => o !== m && o.say)) continue;
+    if (m.say && (m.say.t += dt) > (m.say.d || 5)) m.say = null; m.quiet = Math.max(0, (m.quiet ?? 3 + m.look * 2.3) - dt); if (m.quiet > 0 || s.t < 4 || s.talk.length || s.men.some((o) => o !== m && o.say)) continue;
     if (m.slot >= 0) { const pulls = Math.hypot(m.mx, m.my) > 0.3, slope = Math.hypot(s.piano.pitch || 0, s.piano.roll || 0) > 0.15; if (pulls && speed < 3 && force > 40) mutter(s, m, (s.n + m.look) % 2 ? 'stuck' : 'pull'); else if (pulls || slope) mutter(s, m, slope ? 'stairs' : 'pull'); }
     else if (!m.bot && Math.hypot(m.mx, m.my) < 0.1) mutter(s, m, 'free');
   }
