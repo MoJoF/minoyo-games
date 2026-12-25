@@ -20,8 +20,10 @@ export function begin(place, team, keep = {}) {
     place, t: 0, clock: 0, piano: { x: at.x, y: at.y, a: at.a, vx: 0, vy: 0, w: 0, lift: [0, 0], z: 0, tip: 0, tv: 0, over: 0, up: 0 }, slow: 0, blame: -1, seed: keep.seed || 7, men: [], items: L.items.map((i, id) => ({ id, held: -1, ...i })), f: { ...keep.f }, door: 0, shut: 0,
     hits: keep.hits || 0, slides: keep.slides || 0, flips: keep.flips || 0, rolls: 0, work: keep.work || [0, 0, 0, 0], wait: 0, bang: 0, talk: [], ev: [], n: 0, end: 0 };
   if (s.f.pram) Object.assign(s.items.find((i) => i.kind === 'pram') || {}, { x: 214, y: 262 });
-  crew(s, team); return s;
+  settle(L, s.piano); crew(s, team); return s;
 }
+/** Поставить рояль на пол под ним: высота и уклон. Нужно и до первого шага: заставка и титульный экран рисуют место без шагов. */
+function settle(L, p) { const c = Math.cos(p.a), d = Math.sin(p.a), at = (x, y) => ground(L, p.x + x * c - y * d, p.y + x * d + y * c), a = at(-20, 0), b = at(20, 0); p.pitch = (b - a) / 40; p.roll = (at(0, 12) - at(0, -12)) / 24; p.z = (a + b) / 2; }
 /** Где встать новому человеку: у начала места, а если рояль уже увезли — рядом с ним, где не зажмёт. */
 function room(s, L, i, men) {
   const p = s.piano, { start } = L, all = walls(s, L), free = ([x, y]) => all.every((b) => b.low || !out(x, y, 6, b)) && pianoCircles(p).every(([a, b]) => Math.hypot(a - x, b - y) > R + 6) && s.items.every((q) => SIZE[q.kind] < 5 || Math.hypot(q.x - x, q.y - y) > SIZE[q.kind] + 6) && men.every((m) => Math.hypot(m.x - x, m.y - y) > 9);
@@ -159,8 +161,8 @@ export function step(s, inputs, dt) {
     } else { const v = WALK * (m.item >= 0 ? 0.8 : 1); m.x += x * v * dt; m.y += y * v * dt; if (h > 0.1) { m.a = Math.atan2(y, x); m.step += h * v * dt; } }
   }
   // рояль: тяга, уклон, трение. Без рук на лестнице он едет сам и разгоняется
-  const c = Math.cos(p.a), d = Math.sin(p.a), at = (x, y) => ground(L, p.x + x * c - y * d, p.y + x * d + y * c), ends = [at(-20, 0), at(20, 0)], sides = [at(0, -12), at(0, 12)], tilt = (ends[1] - ends[0]) / 40, cant = (sides[1] - sides[0]) / 24, gx = -(tilt * c - cant * d) * 80, gy = -(tilt * d + cant * c) * 80, steep = Math.hypot(gx, gy);
-  p.pitch = tilt; p.roll = cant; p.z = (ends[0] + ends[1]) / 2;
+  settle(L, p); const c = Math.cos(p.a), d = Math.sin(p.a), tilt = p.pitch, cant = p.roll, gx = -(tilt * c - cant * d) * 80, gy = -(tilt * d + cant * c) * 80, steep = Math.hypot(gx, gy);
+
   if (p.over) fx = fy = tq = 0; const speed = Math.hypot(p.vx, p.vy), idle = Math.hypot(fx, fy) < 4, grip = p.over ? (steep > 8 ? 4 : 70) : held ? 10 + held * 14 * (idle ? 1 : 0.2) : 8, drag = (held ? 1.7 : 0.35) + speed * 0.012, side = -fx * d + fy * c - (gx * d - gy * c) * 1.8; const heavy = p.over ? 1.8 : 1; fx += gx * heavy; fy += gy * heavy;
   const force = Math.hypot(fx, fy); if (speed < 1.5 && force < grip && Math.abs(tq) < 200) p.vx = p.vy = p.w = 0; else { const v = speed || 1, k = Math.min(grip * dt, speed); p.vx += (fx - (p.vx / v) * (k / dt) - p.vx * drag) * dt; p.vy += (fy - (p.vy / v) * (k / dt) - p.vy * drag) * dt; p.w += (tq / INERTIA) * dt; p.w *= Math.exp(-(held ? 2.6 : 1.2) * dt); }
   p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.w * dt; p.lift = p.lift.map((v, i) => clamp(v + (up[i] ? 5 : -6) * dt, 0, 1));
@@ -202,7 +204,7 @@ export function task(s) {
   return !f.pram ? 'pram' : !f.first ? 'first' : f.near && !f.talked ? 'near' : s.piano.z < 146 ? 'top' : !f.lift ? 'call' : 'lift';
 }
 /** Вернуть рояль на начало места: если совсем застряли. */
-export function replace(s) { const { start } = level(s.place); Object.assign(s.piano, start, { vx: 0, vy: 0, w: 0, lift: [0, 0], tip: 0, tv: 0, over: 0, up: 0 }); for (const m of s.men) { m.slot = -1; if (m.item >= 0) { s.items[m.item].held = -1; m.item = -1; } } crew(s, s.men.splice(0).map(({ id, look, bot }) => ({ id, look, bot }))); }
+export function replace(s) { const L = level(s.place), { start } = L; Object.assign(s.piano, start, { vx: 0, vy: 0, w: 0, lift: [0, 0], tip: 0, tv: 0, over: 0, up: 0 }); settle(L, s.piano); for (const m of s.men) { m.slot = -1; if (m.item >= 0) { s.items[m.item].held = -1; m.item = -1; } } crew(s, s.men.splice(0).map(({ id, look, bot }) => ({ id, look, bot }))); }
 /** Насколько рояль ещё строит, в процентах. */
 export const tuned = (hits) => Math.round(100 * Math.exp(-hits / 45));
 /** Часы: в каждом месте время идёт само, но до следующего места не доходит. */
