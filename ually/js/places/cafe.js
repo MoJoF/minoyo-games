@@ -1,8 +1,7 @@
 // Кафе на углу. Внутри — стойка у правой стены и столик у окна, снаружи — второй столик, вывеска на столбе и спуск в метро.
 // Передних стен нет, от них остался низкий порог: так видно, что внутри.
 import { line } from '../iso.js';
-import { GLYPHS } from '../font.js';
-import { books, chair, frame, print, table, tiles, wall } from '../kit.js';
+import { GLOW, books, chair, frame, letters, print, shine, tiles, wall } from '../kit.js';
 import { TEXT } from '../../texts.js';
 
 export const W = 184, D = 122, H = 60, FLOOR = 3;
@@ -53,11 +52,6 @@ const BIKE = [
 ];
 const BUSH = ['   .#.  .#.  .#.   ', ' .##.#.#.##.##.#.. ', '.#.####.###.####.#.', '.##.##.###.##.###..', ' .#####.####.####. '];
 
-const GLOW = 14;   // светится сама: видна белой и в темноте
-/** Слово на вывеске — тем же шрифтом, что и весь текст, вдвое крупнее. */
-function letters(word, c) { const rows = []; for (let y = 0; y < 7; y++) { const r = [...word].map((l) => (GLYPHS.get(l) || [])[y] || '').map((s) => [...s].map((p) => (p === '#' ? c + c : '  ')).join('')).join('  '); rows.push(r, r); } return rows; }
-/** Светлое на рисунке горит само. */
-const shine = (f, on) => (on ? (u, v) => { const t = f(u, v); return t === 1 ? GLOW : t; } : f);
 /** Стул, перевёрнутый ножками вверх. */
 function upturned(k, [x, y, z]) {
   k.box([x, y, z], [10, 10, 2], { tone: 0.5, top: 0.9, ghost: true }); for (const [a, b] of [[0, 0], [8, 0], [0, 8], [8, 8]]) k.box([x + a, y + b, z + 2], [2, 2, 8], { tone: 0.4, top: 0.95, ghost: true });
@@ -94,8 +88,8 @@ export function build(k, st = {}) {
   k.next(); round(k, STREET, 0); if (st.chairB) chair(k, [131, 101, 0], [11, 11, 10]); else upturned(k, [STREET[0] - 5, STREET[1] - 5, 14]); if (st.coffee) k.art([...STREET, 14], COFFEE);
 
   // вывеска на столбе и провод
-  k.next(); k.box([148, 14, 0], [3, 3, 40], { tone: 0.4, right: 0.2 }); const word = letters(TEXT.cafe.sign, st.sign ? '.' : '#'), wide = Math.max(...word.map((r) => r.length)) + 8;
-  k.box([149.5 - wide / 2, 15, 38], [wide, 4, 20], { left: frame(wide, 20, 1, line(0.5), shine(print(word, 18, st.sign ? 0.05 : 0.8, 3, 2), st.sign)), tone: 0.6, right: 0.3, ghost: true });
+  k.next(); k.box([148, 14, 0], [3, 3, 40], { tone: 0.4, right: 0.2 }); const word = letters(TEXT.cafe.sign, st.sign ? '.' : '#'), wide = Math.max(...word.map((r) => r.length)) + 8, tall = word.length + 6;
+  k.box([149.5 - wide / 2, 15, 38], [wide, 4, tall], { left: frame(wide, tall, 1, line(0.5), shine(print(word, tall - 2, st.sign ? 0.05 : 0.8, 3, 2), st.sign)), tone: 0.6, right: 0.3, ghost: true });
   k.next(); const wire = { tone: 0.05, ghost: true, clear: true }; k.box([IN[0], 10, 8], [1, 6, 7], { right: frame(6, 7, 1, line(1), 0.9), tone: 0.8, ghost: true }); if (st.sign) k.box([107, 12, 10], [3, 2, 2], wire); k.box([st.sign ? 109 : 122, 12, 0], [st.sign ? 39 : 26, 1.01, 1], wire); if (!st.sign) k.box([118, 11, 0], [4, 3, 3], { ...wire, top: 0.9 });
 
   // у переднего порога: диванчик, полка с книгами и вешалка; у входа меловая доска

@@ -1,5 +1,6 @@
 // Мебель и узоры, общие для всех мест. Узор — это (u, v) => светлота; линия — line(светлота).
 import { line } from './iso.js';
+import { glyphOf, riseOf } from './font.js';
 
 const mod = (a, n) => ((a % n) + n) % n;
 /** Доски вдоль u: ширина w, стыки через len. */
@@ -14,6 +15,19 @@ export const bricks = (tone, a = 14, b = 6) => (u, v) => { const row = Math.floo
 export const frame = (w, h, n, edge, inside) => (u, v) => (u < n || v < n || u >= w - n || v >= h - n ? edge : typeof inside === 'function' ? inside(u - n, v - n) : inside);
 /** Рисунок на грани строками, как в art: верхняя строка — верх грани. Пробел — фон back. */
 export const print = (rows, h, back, left = 0, down = 0, flip = false) => { const w = Math.max(...rows.map((r) => r.length)); return (u, v) => { const x = Math.floor(u) - left, c = rows[Math.floor(h - v) - down]?.[flip ? w - 1 - x : x]; return c === '#' ? 0 : c === '.' ? 1 : c === '-' ? line(typeof back === 'function' ? back(u, v) : back) : typeof back === 'function' ? back(u, v) : back; }; };
+/** Светится само: видно белым и в темноте. */
+export const GLOW = 14;
+/** Слово на вывеске — тем же шрифтом, что и весь текст, вдвое крупнее; c — какой точкой писать. */
+export function letters(word, c) { const rows = [], tall = [...word].some((l) => glyphOf(l)?.length === 9 && riseOf(l)) ? 9 : 7; for (let y = 0; y < tall; y++) { const r = [...word].map((l) => (glyphOf(l) || [])[y] || '').map((s, i) => [...s.padEnd(word[i] === ' ' ? 2 : 5, ' ')].map((p) => (p === '#' ? c + c : '  ')).join('')).join('  '); rows.push(r, r); } return rows; }
+/** Светлое на рисунке горит само. */
+export const shine = (f, on) => (on ? (u, v) => { const t = f(u, v); return t === 1 ? GLOW : t; } : f);
+
+/** Циферблат: стрелки на час h и минуту m. */
+export function face(size, h, m) {
+  const c = size / 2, R = c - 1.2, hand = (a, len, thick) => { const x = Math.sin(a) * len, y = Math.cos(a) * len; return (u, v) => { const t = Math.max(0, Math.min(1, (u * x + v * y) / (len * len))); return Math.hypot(u - x * t, v - y * t) < thick; }; };
+  const hour = hand(((h % 12) + m / 60) / 12 * Math.PI * 2, R * 0.55, 0.95), min = hand(m / 60 * Math.PI * 2, R * 0.86, 0.72);
+  return (a, b) => { const u = a - c, v = b - c, d = Math.hypot(u, v); return d > c ? 0.3 : d > R ? 0 : hour(u, v) || min(u, v) ? 0 : 1; };
+}
 
 /** Стол или стул без спинки: крышка на четырёх ножках. */
 export function table(k, [x, y, z], [w, d, h], o = {}) {

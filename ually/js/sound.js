@@ -1,5 +1,7 @@
 // Звук: музыка, голоса, шаги и тишина. Файлов нет, всё собирается из генераторов.
 // Музыка и голоса — только в наушниках, без них слышно место: холодильник, часы, капли. Чем больше в месте сделано, тем полнее мелодия.
+import { heft } from './font.js';
+
 const hz = (n) => 440 * 2 ** ((n - 69) / 12);   // номер ноты → частота; 60 — до первой октавы
 /**
  * Треки. У каждого места свои три, играют по очереди; названия — в texts.js, раздел songs.
@@ -58,17 +60,81 @@ export const SONGS = {
       { chords: [[51, 55, 60, 63], [50, 53, 58, 62], [51, 55, 58, 62], [50, 55, 58, 63], [51, 55, 60, 63], [50, 53, 58, 62], [51, 56, 60, 67], [51, 56, 58, 60]], bass: [32, 31, 36, 39, 32, 31, 29, 34], high: [79, 82, 79, 82, 84, 82, 80, 82], lead: [[[0, 75], [0.5, 74]], [[0, 70]], [[0, 67], [0.5, 70]], [[0, 74]], [[0, 72], [0.5, 75]], [[0, 74], [0.5, 70]], [[0, 68], [0.5, 72]], [[0, 70]]] },
       { chords: [[51, 55, 58, 62], [51, 55, 60, 63], [51, 55, 60, 67], [50, 55, 58, 62], [51, 56, 60, 67], [50, 53, 58, 65], [51, 55, 60, 63], [51, 56, 58, 60]], bass: [36, 34, 32, 39, 29, 31, 32, 34], high: [84, 82, 84, 82, 84, 82, 79, 82], lead: [[[0, 79], [0.5, 75]], [[0, 74]], [[0, 72], [0.5, 75]], [[0, 79]], [[0, 80], [0.5, 79]], [[0, 77], [0.5, 74]], [[0, 75]], [[0, 77], [0.5, 74]]] }],
   },
+  // метро
+  change: {   // ми-бемоль мажор, шкатулка и щипки, будто мелочь в кармане
+    len: 3.4, pad: 0.35, cut: 560, voice: 'box', comp: 'pluck', roll: [0, null, 2, 1, null, 3, null, 2], form: [0, 1, 0, 1], parts: [
+      { chords: [[55, 58, 62, 65], [55, 58, 60, 63], [56, 60, 63, 67], [53, 56, 60, 63], [53, 58, 62, 65], [51, 55, 58, 62], [53, 56, 60, 63], [56, 58, 62, 67]], bass: [39, 36, 32, 34, 31, 36, 29, 34], high: [82, 79, 84, 80, 82, 86, 84, 82], lead: [[[0, 79], [0.5, 75]], [[0.25, 74], [0.625, 70]], [[0, 72], [0.375, 75], [0.625, 79]], [[0, 77]], [[0, 74], [0.5, 77]], [[0.125, 79], [0.5, 82]], [[0, 80], [0.375, 79], [0.625, 75]], [[0, 74], [0.5, 72]]] },
+      { chords: [[56, 60, 63, 67], [55, 58, 62, 65], [53, 56, 60, 67], [55, 58, 62, 63], [58, 60, 63, 67], [56, 58, 62, 65], [53, 58, 62, 67], [55, 58, 60, 65]], bass: [32, 31, 29, 39, 32, 34, 31, 36], high: [84, 82, 80, 79, 82, 86, 82, 79], lead: [[[0, 84], [0.5, 82]], [[0, 79], [0.375, 77], [0.625, 74]], [[0, 75], [0.5, 80]], [[0, 79]], [[0.25, 75], [0.5, 77], [0.75, 79]], [[0, 82], [0.5, 80]], [[0, 77], [0.5, 74]], [[0, 75]]] }],
+  },
+  peg: {   // ре минор, гитара на платформе, перебор на двенадцать долей
+    len: 5.2, pad: 0.22, cut: 600, voice: 'pluck', comp: 'pluck', roll: [-1, 1, 2, 3, 2, 1, -1, 1, 3, 2, 1, null], form: [0, 1, 0], parts: [
+      { chords: [[57, 62, 65, 69], [55, 60, 64, 67], [57, 60, 64, 69], [57, 58, 62, 65], [55, 58, 62, 65], [57, 62, 65, 69], [57, 62, 64, 67], [55, 61, 64, 67]], bass: [38, 40, 41, 34, 31, 41, 33, 33], high: [81, 79, 84, 82, 82, 81, 79, 81], lead: [[[0, 74], [0.5, 77]], [[0, 76], [0.25, 74], [0.5, 72]], [[0, 69], [0.5, 72]], [[0, 74], [0.5, 70]], [[0, 70], [0.25, 72], [0.5, 74]], [[0, 77], [0.5, 81]], [[0, 79], [0.5, 76]], [[0, 73], [0.5, 76]]] },
+      { chords: [[58, 62, 65, 70], [55, 60, 64, 67], [55, 60, 64, 69], [57, 60, 65, 69], [57, 58, 62, 65], [58, 60, 64, 67], [57, 60, 64, 65], [55, 61, 64, 69]], bass: [34, 36, 33, 38, 31, 36, 41, 33], high: [82, 84, 84, 81, 82, 84, 81, 81], lead: [[[0, 82], [0.5, 81]], [[0, 79], [0.25, 76], [0.5, 79]], [[0, 76], [0.5, 72]], [[0, 77]], [[0, 74], [0.25, 77], [0.5, 82]], [[0, 79], [0.5, 76]], [[0, 81], [0.5, 77]], [[0, 76], [0.5, 73]]] }],
+  },
+  eight: {   // фа-диез минор, ровный стук колёс и пианино над ним
+    len: 3, pad: 0.55, cut: 500, voice: 'felt', comp: 'felt', roll: [0, 0, null, 2, 1, 1, null, 3], form: [0, 1, 0, 1, 0], parts: [
+      { chords: [[54, 57, 61, 64], [57, 61, 62, 66], [52, 57, 61, 64], [52, 56, 59, 64], [54, 57, 59, 62], [54, 57, 61, 66], [52, 57, 59, 64], [52, 56, 59, 61]], bass: [30, 38, 37, 40, 35, 33, 40, 37], high: [85, 81, 83, 83, 78, 81, 83, 80], lead: [[[0, 73], [0.5, 76]], [[0, 74], [0.5, 69]], [[0, 73], [0.375, 71], [0.5, 69]], [[0, 71]], [[0, 66], [0.5, 69]], [[0, 73], [0.5, 78]], [[0, 76], [0.5, 71]], [[0, 68]]] },
+      { chords: [[57, 61, 64, 66], [56, 59, 61, 64], [56, 59, 61, 68], [57, 61, 64, 66], [57, 61, 62, 66], [57, 59, 62, 64], [56, 61, 64, 69], [54, 56, 59, 61]], bass: [38, 40, 37, 30, 35, 40, 33, 37], high: [81, 80, 83, 85, 86, 81, 80, 83], lead: [[[0, 78], [0.5, 76]], [[0, 80], [0.375, 78], [0.5, 76]], [[0, 73]], [[0, 76], [0.5, 73]], [[0, 74], [0.5, 78]], [[0, 83], [0.5, 81]], [[0, 80], [0.5, 76]], [[0, 73], [0.5, 71]]] }],
+  },
+  // парк
+  pond: {   // ми мажор, тихая вода: редкое пианино, шкатулка кругами по воде
+    len: 6.2, pad: 0.8, cut: 540, voice: 'felt', comp: 'box', roll: [2, null, 4, null, null, 3, null, null, 1, null], form: [0, 1, 0, 1], parts: [
+      { chords: [[52, 59, 63, 66, 68], [52, 59, 61, 63, 68], [52, 56, 59, 61, 63], [52, 54, 59, 64, 66]], bass: [40, 37, 33, 35], high: [83, 80, 83, 78], lead: [[[0.04, 75], [0.3, 80], [0.6, 78]], [[0.06, 76], [0.5, 71]], [[0.04, 73], [0.3, 75], [0.5, 80], [0.8, 83]], [[0.1, 78], [0.6, 76]]] },
+      { chords: [[54, 57, 61, 64, 68], [51, 54, 59, 63, 66], [52, 56, 59, 61, 64], [54, 57, 59, 64, 66]], bass: [30, 32, 33, 35], high: [85, 83, 80, 78], lead: [[[0.04, 81], [0.4, 80], [0.6, 73]], [[0.1, 78], [0.5, 75]], [[0.04, 76], [0.3, 73], [0.6, 80]], [[0.1, 78], [0.6, 71]]] }],
+  },
+  lantern: {   // ля минор, медленный вальс: шкатулка над щипками
+    len: 2.6, pad: 0.3, cut: 560, voice: 'box', comp: 'pluck', roll: [-1, null, 2, 3, null, 1], form: [0, 1, 0, 1, 0], parts: [
+      { chords: [[57, 60, 64, 71], [53, 57, 60, 64], [55, 60, 64, 67], [55, 59, 62, 64], [57, 60, 62, 65], [55, 57, 60, 64], [53, 57, 60, 67], [56, 59, 62, 64]], bass: [33, 41, 40, 31, 38, 33, 41, 40], high: [83, 84, 79, 83, 81, 84, 79, 80], lead: [[[0, 76], [0.5, 81]], [[0, 79], [0.33, 76], [0.67, 72]], [[0, 74], [0.5, 76]], [[0, 71]], [[0, 77], [0.5, 74]], [[0, 72], [0.33, 74], [0.67, 76]], [[0, 81], [0.5, 79]], [[0, 80], [0.67, 76]]] },
+      { chords: [[53, 57, 60, 64], [55, 59, 62, 67], [55, 59, 62, 64], [57, 60, 64, 69], [53, 57, 60, 62], [53, 59, 62, 67], [55, 59, 60, 64], [56, 59, 62, 64]], bass: [41, 43, 40, 33, 38, 31, 36, 40], high: [84, 86, 83, 81, 81, 79, 83, 80], lead: [[[0, 84], [0.67, 81]], [[0, 83], [0.5, 79]], [[0, 79], [0.33, 83], [0.67, 79]], [[0, 76]], [[0, 77], [0.5, 81]], [[0, 79], [0.33, 77], [0.67, 74]], [[0, 76], [0.5, 72]], [[0, 71], [0.5, 74]]] }],
+  },
+  oats: {   // си минор, щипки над пианино, вразвалочку, как утки
+    len: 3.8, pad: 0.4, cut: 580, voice: 'pluck', comp: 'felt', roll: [0, null, 2, null, 1, 3, null, 2], form: [0, 1, 0, 1], parts: [
+      { chords: [[54, 59, 62, 66], [55, 59, 62, 66], [57, 61, 62, 66], [57, 61, 64, 66], [55, 59, 62, 66], [57, 59, 62, 66], [54, 57, 59, 62], [54, 58, 61, 64]], bass: [35, 31, 38, 33, 40, 35, 31, 30], high: [83, 86, 81, 85, 83, 81, 78, 82], lead: [[[0, 78], [0.375, 74], [0.5, 71]], [[0, 74], [0.5, 73]], [[0, 69], [0.25, 74], [0.5, 78]], [[0, 76]], [[0, 79], [0.375, 78], [0.5, 74]], [[0, 73], [0.5, 71]], [[0, 69], [0.5, 66]], [[0, 70], [0.5, 73]]] },
+      { chords: [[55, 59, 62, 66], [57, 61, 64, 69], [54, 57, 61, 64], [54, 57, 61, 62], [55, 59, 62, 64], [57, 61, 64, 66], [57, 59, 62, 66], [57, 62, 64, 69]], bass: [31, 33, 30, 35, 40, 42, 31, 33], high: [86, 85, 81, 85, 83, 81, 86, 85], lead: [[[0, 83], [0.5, 81]], [[0, 76], [0.25, 78], [0.5, 81]], [[0, 85], [0.5, 81]], [[0, 78]], [[0, 76], [0.375, 79], [0.5, 83]], [[0, 81], [0.5, 76]], [[0, 78], [0.5, 74]], [[0, 76], [0.5, 73]]] }],
+  },
+  // лес
+  signpost: {   // соль минор, неторопливый шаг: пианино, под ним щипки
+    len: 3.4, pad: 0.4, cut: 540, voice: 'felt', comp: 'pluck', roll: [-1, null, 1, 3, null, 2, 1, null], form: [0, 1, 0, 1], parts: [
+      { chords: [[58, 62, 65, 69], [55, 58, 62, 67], [58, 60, 62, 65], [57, 60, 62, 65], [58, 60, 63, 67], [55, 58, 62, 69], [55, 58, 62, 65], [54, 57, 60, 62]], bass: [31, 39, 34, 41, 36, 34, 39, 38], high: [82, 79, 77, 81, 84, 82, 79, 78], lead: [[[0, 74], [0.375, 72], [0.5, 70]], [[0, 67], [0.5, 70]], [[0, 72], [0.375, 74], [0.5, 77]], [[0, 72]], [[0, 75], [0.375, 74], [0.5, 70]], [[0, 74], [0.5, 69]], [[0, 70], [0.5, 67]], [[0, 69], [0.5, 66]]] },
+      { chords: [[55, 58, 62, 65], [57, 60, 65, 67], [58, 62, 65, 67], [57, 60, 62, 65], [55, 58, 62, 70], [55, 58, 62, 63], [55, 57, 60, 63], [54, 57, 60, 66]], bass: [39, 41, 31, 38, 39, 36, 33, 38], high: [82, 84, 86, 81, 82, 79, 81, 78], lead: [[[0, 79], [0.5, 77]], [[0, 77], [0.375, 75], [0.5, 72]], [[0, 74], [0.25, 77], [0.5, 82]], [[0, 81], [0.5, 77]], [[0, 79], [0.375, 77], [0.5, 74]], [[0, 75], [0.5, 72]], [[0, 72], [0.5, 75]], [[0, 74], [0.5, 78]]] }],
+  },
+  deer: {   // ре-бемоль мажор, очень медленно: поёт тихий орган, шкатулка роняет капли
+    len: 7, pad: 0.75, cut: 500, voice: 'reed', comp: 'box', roll: [3, null, null, 4, null, null, 2, null, null, null], form: [0, 1, 0, 1], parts: [
+      { chords: [[49, 56, 60, 63, 65], [49, 53, 56, 60, 65], [49, 53, 58, 65, 68], [51, 56, 58, 61, 63]], bass: [37, 34, 30, 32], high: [84, 80, 85, 82], lead: [[[0.06, 72], [0.35, 75], [0.6, 80]], [[0.06, 77], [0.55, 73]], [[0.06, 70], [0.3, 73], [0.55, 77]], [[0.1, 75], [0.55, 73]]] },
+      { chords: [[49, 54, 58, 61, 65], [51, 56, 60, 63, 68], [51, 54, 58, 61, 65], [51, 56, 58, 61, 66]], bass: [30, 29, 39, 32], high: [85, 84, 82, 80], lead: [[[0.06, 82], [0.4, 80], [0.65, 77]], [[0.06, 80], [0.5, 75]], [[0.06, 78], [0.3, 77], [0.6, 73]], [[0.1, 75], [0.6, 68]]] }],
+  },
+  knock: {   // до мажор, у костра: в мелодии то одна нота, то две одинаковых, как стук по котелку
+    len: 3, pad: 0.45, cut: 600, voice: 'pluck', comp: 'felt', roll: [-1, null, 2, 3, null, 2, null, 1], form: [0, 1, 0, 1, 0], parts: [
+      { chords: [[55, 59, 62, 64], [55, 59, 62, 67], [55, 60, 64, 67], [57, 60, 64, 67], [57, 60, 62, 65], [55, 60, 62, 65], [55, 59, 62, 64], [55, 57, 59, 62]], bass: [36, 35, 33, 41, 38, 31, 40, 31], high: [84, 83, 84, 81, 81, 79, 83, 83], lead: [[[0, 76]], [[0, 74], [0.25, 74]], [[0, 72], [0.5, 76]], [[0, 79]], [[0, 77], [0.25, 77], [0.5, 74]], [[0, 72], [0.5, 74]], [[0, 71], [0.25, 71], [0.5, 67]], [[0, 69], [0.5, 74]]] },
+      { chords: [[57, 60, 64, 69], [55, 59, 62, 64], [55, 59, 62, 67], [55, 59, 60, 64], [57, 60, 64, 65], [56, 60, 62, 65], [55, 60, 62, 64], [55, 60, 62, 65]], bass: [41, 43, 40, 33, 38, 41, 40, 31], high: [84, 86, 83, 84, 81, 80, 79, 79], lead: [[[0, 81], [0.5, 79]], [[0, 76], [0.25, 76], [0.5, 74]], [[0, 79], [0.5, 83]], [[0, 84]], [[0, 81], [0.25, 81], [0.5, 77]], [[0, 80], [0.5, 77]], [[0, 79], [0.5, 76]], [[0, 74], [0.5, 72]]] }],
+  },
+  // дом
+  homeward: {   // фа минор, усталые шаги: пианино над щипками
+    len: 3.6, pad: 0.5, cut: 540, voice: 'felt', comp: 'pluck', roll: [-1, null, 2, 1, null, 3, 2, null], form: [0, 1, 0, 0], parts: [
+      { chords: [[56, 60, 63, 67], [53, 56, 60, 65], [55, 60, 63, 67], [55, 58, 63, 65], [49, 53, 56, 60], [55, 58, 60, 63], [53, 56, 60, 63], [53, 55, 58, 60]], bass: [41, 37, 32, 43, 34, 36, 37, 36], high: [84, 80, 79, 82, 84, 82, 80, 79], lead: [[[0, 72], [0.375, 75], [0.5, 72]], [[0, 77], [0.5, 75]], [[0, 72], [0.5, 70]], [[0.25, 70], [0.5, 67]], [[0, 68], [0.375, 72], [0.5, 77]], [[0, 75], [0.5, 70]], [[0, 68], [0.5, 72]], [[0, 67]]] },
+      { chords: [[55, 58, 60, 63], [55, 58, 63, 67], [56, 60, 63, 67], [55, 58, 60, 63], [53, 56, 60, 65], [55, 58, 63, 65], [53, 56, 58, 61], [55, 58, 60, 65]], bass: [32, 43, 41, 36, 37, 39, 34, 36], high: [84, 82, 84, 82, 80, 82, 85, 79], lead: [[[0, 79], [0.5, 75]], [[0, 77], [0.375, 75], [0.5, 70]], [[0, 72], [0.5, 75]], [[0, 79]], [[0, 80], [0.375, 79], [0.5, 77]], [[0, 75], [0.5, 82]], [[0, 77], [0.5, 73]], [[0, 72], [0.5, 70]]] }],
+  },
+  cups: {   // си мажор, вальс: шкатулка над мягким пианино, будто ложечка в чашке
+    len: 2.6, pad: 0.35, cut: 560, voice: 'box', comp: 'felt', roll: [-1, 2, 3, null, 1, 3], form: [0, 1, 0, 1, 0], parts: [
+      { chords: [[54, 58, 63, 66], [54, 59, 63, 66], [56, 59, 63, 68], [54, 58, 61, 63], [54, 58, 61, 66], [54, 59, 63, 70], [56, 59, 64, 68], [54, 59, 61, 64]], bass: [35, 32, 40, 42, 39, 32, 37, 42], high: [82, 83, 83, 85, 85, 83, 80, 83], lead: [[[0, 78], [0.67, 75]], [[0, 71], [0.33, 73], [0.67, 75]], [[0, 76], [0.67, 80]], [[0, 78]], [[0, 82], [0.67, 78]], [[0, 75], [0.33, 78], [0.67, 80]], [[0, 76], [0.67, 73]], [[0, 71], [0.67, 73]]] },
+      { chords: [[56, 59, 63, 68], [55, 59, 61, 64], [54, 59, 63, 66], [54, 60, 63, 68], [56, 59, 63, 64], [54, 58, 61, 64], [54, 58, 63, 66], [54, 59, 63, 68]], bass: [40, 40, 39, 32, 37, 42, 35, 35], high: [87, 83, 83, 84, 80, 82, 82, 83], lead: [[[0, 83], [0.67, 80]], [[0, 79], [0.67, 76]], [[0, 78], [0.33, 75], [0.67, 71]], [[0, 72], [0.67, 75]], [[0, 76], [0.33, 80], [0.67, 83]], [[0, 82], [0.67, 76]], [[0, 75], [0.67, 78]], [[0, 71]]] }],
+  },
+  us: {   // ре мажор, как в самой первой песне, только теперь это вальс и мелодию ведут двое
+    len: 2.5, pad: 0.45, cut: 640, voice: 'felt', comp: 'pluck', roll: [-1, 1, 2, 3, 2, 1], form: [0, 0, 1, 0, 1, 0], parts: [
+      { chords: [[54, 57, 61, 66], [54, 57, 62, 66], [55, 59, 62, 66], [55, 57, 61, 64], [57, 61, 64, 66], [54, 57, 61, 62], [55, 59, 62, 64], [54, 57, 62, 66]], bass: [38, 35, 43, 33, 42, 35, 33, 38], high: [81, 78, 83, 81, 85, 81, 79, 81], lead: [[[0, 78], [0, 74], [0.33, 76], [0.33, 73], [0.67, 73], [0.67, 69]], [[0, 74], [0, 71], [0.67, 69], [0.67, 66]], [[0, 71], [0, 67], [0.33, 74], [0.33, 71], [0.67, 78], [0.67, 74]], [[0, 76], [0, 73]], [[0, 81], [0, 73], [0.67, 78], [0.67, 69]], [[0, 78], [0, 74], [0.33, 74], [0.33, 71], [0.67, 76], [0.67, 73]], [[0, 79], [0, 71], [0.67, 76], [0.67, 69]], [[0, 74], [0, 66]]] },
+      { chords: [[54, 59, 62, 67], [57, 61, 64, 66], [55, 59, 62, 66], [55, 57, 61, 64], [55, 58, 62, 64], [57, 62, 66, 69], [56, 59, 62, 64], [57, 62, 64, 67]], bass: [43, 42, 40, 33, 43, 42, 44, 33], high: [83, 85, 83, 81, 82, 81, 80, 81], lead: [[[0, 83], [0, 74], [0.67, 81], [0.67, 78]], [[0, 81], [0, 76], [0.33, 78], [0.33, 73], [0.67, 76], [0.67, 69]], [[0, 79], [0, 71], [0.67, 78], [0.67, 74]], [[0, 76], [0, 73]], [[0, 82], [0, 74], [0.67, 79], [0.67, 70]], [[0, 81], [0, 74], [0.67, 78], [0.67, 69]], [[0, 76], [0, 71], [0.33, 80], [0.33, 74], [0.67, 83], [0.67, 76]], [[0, 81], [0, 76], [0.67, 79], [0.67, 73]]] }],
+  },
 };
 /** Какие треки играют в каком месте. */
-export const TRACKS = { room: ['six', 'kettle', 'ficus'], stairs: ['echo', 'frog', 'bulb'], cafe: ['usual', 'cinnamon', 'neon'] };
+export const TRACKS = { room: ['six', 'kettle', 'ficus'], stairs: ['echo', 'frog', 'bulb'], cafe: ['usual', 'cinnamon', 'neon'], metro: ['change', 'peg', 'eight'], park: ['pond', 'lantern', 'oats'], forest: ['signpost', 'deer', 'knock'], home: ['homeward', 'cups', 'us'] };
 const bars = (S) => S.form.reduce((n, p) => n + S.parts[p].chords.length, 0);
 /** Такт с номером i: из какой он части и какой там по счёту. */
 export function barOf(S, i) { for (const p of S.form) { const n = S.parts[p].chords.length; if (i < n) return [S.parts[p], i]; i -= n; } return [S.parts[S.form[0]], 0]; }
 export const lengthOf = (S) => bars(S) * S.len;
-const PITCH = { mom: 208, lady: 184, tim: 320, timmom: 224, old: 104, rita: 248, post: 132 };   // высота голосов
+const PITCH = { mom: 208, lady: 184, tim: 320, timmom: 224, old: 104, rita: 248, post: 132, duty: 196, busker: 118, speaker: 230 };   // высота голосов
 
 export function createSound(set) {
-  let C = null, out, music, tone, wet, world, hush, noise, wow; let list = [], spot = null, bus = null, next = 0, alive = 0, on = false; const spots = {}; let ambience = '', tickAt = 0, timer = 0;
+  let C = null, out, music, tone, wet, world, hush, noise, wow; let list = [], spot = null, bus = null, next = 0, alive = 0, on = false, loud = false, clear = false, power = 1; const spots = {}; let ambience = '', tickAt = 0, timer = 0;
   const now = () => C.currentTime, to = (p, v, t = 0.4) => p.setTargetAtTime(v, now(), t / 3), gain = (v, dest) => { const g = C.createGain(); g.gain.value = v; if (dest) g.connect(dest); return g; };
   function filter(type, f, q, dest) { const b = C.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(dest); return b; }
   /** Эхо комнаты: затухающий глухой шум. */
@@ -112,7 +178,10 @@ export function createSound(set) {
   function drip(at) { const f = 900 + Math.random() * 700; note(f, at, { vol: 0.05, a: 0.003, r: 0.12, bend: 1.6, dest: hush, send: 0 }); note(f * 0.8, at + 0.21, { vol: 0.014, a: 0.003, r: 0.2, bend: 1.5, dest: hush, send: 0 }); }
   function tick() {
     if (!C || C.state !== 'running') return; const t = now();
-    if (spot && on) {
+    if (trial) {
+      const S = SONGS[trial.id], was = alive; if (!trial.at) { fresh(); trial.at = next = t + 0.12; } if (trial.bar < bars(S) && next < t) { trial.at += t + 0.12 - next; next = t + 0.12; }   // страница спала — продолжаем с того же такта
+      alive = 3; while (trial.bar < bars(S) && next < t + 1.2) { playBar(S, trial.bar++, next); next += S.len; } alive = was; if (t > trial.at + lengthOf(S) + 1.5) { const { id } = trial; over?.(id); }
+    } else if (spot && (on || loud)) {
       if (!bus || next < t) { next = t + 0.15; fresh(); if (!spot.bar) told?.(list[spot.i]); }
       while (next < t + 1.2) { const S = SONGS[list[spot.i]]; playBar(S, spot.bar++, next); next += S.len; if (spot.bar >= bars(S)) { spot.bar = 0; spot.i = (spot.i + 1) % list.length; next += 3.5; soon = next; } }   // трек доиграл — пауза и следующий
       if (soon && t >= soon) { soon = 0; told?.(list[spot.i]); }
@@ -124,10 +193,19 @@ export function createSound(set) {
     room: { hum: [[50, 0.05], [100, 0.028], [150, 0.007]], every: () => 1, sound: (t) => hiss(t, 0.025, { vol: 0.09, f: 3100, q: 5, dest: hush }) },   // холодильник и часы
     stairs: { hum: [[62, 0.035], [93, 0.016]], every: () => 1.6 + Math.random() * 4, sound: drip },
     cafe: { hum: [[50, 0.03], [120, 0.022], [240, 0.006]], every: () => 5 + Math.random() * 6, sound: (t) => { hiss(t, 1.5, { vol: 0.05, f: 3600, to: 2400, q: 0.7, a: 0.35, dest: hush }); for (let i = 0; i < 5; i++) note(150 + Math.random() * 70, t + 1.6 + i * 0.12, { vol: 0.03, a: 0.004, r: 0.09, bend: 1.4, dest: hush, send: 0 }); } },   // кофемашина
+    metro: { hum: [[44, 0.045], [88, 0.028], [176, 0.008]], every: () => 9 + Math.random() * 9, sound: (t) => { hiss(t, 5, { vol: 0.22, type: 'lowpass', f: 150, to: 95, q: 0.5, a: 2, dest: hush }); hiss(t + 1.4, 2.4, { vol: 0.018, f: 900, to: 500, q: 1, a: 1, dest: hush }); } },   // лампы и далёкий поезд в тоннеле
+    park: { hum: [[73, 0.012], [110, 0.007]], every: () => 0.9 + Math.random() * 1.6, sound: (t) => { if (Math.random() < 0.2) { for (const d of [0, 0.17]) note(290, t + d, { type: 'sawtooth', vol: 0.05, a: 0.02, hold: 0.03, r: 0.07, bend: 1.25, cut: 900, dest: hush, send: 0 }); return; } const f = 3900 + Math.random() * 500; for (let i = 0; i < 4; i++) note(f, t + i * 0.055, { vol: 0.022, a: 0.006, r: 0.035, dest: hush, send: 0 }); } },   // сверчки, иногда лягушка
+    forest: { hum: [[58, 0.014], [87, 0.008]], every: () => 0.35 + Math.random() * 1.1, sound(t) { if (Math.random() < 0.07) { for (const [d, f, v] of [[0, 392, 0.04], [0.55, 370, 0.05], [0.95, 370, 0.03]]) note(f, t + d, { vol: v, a: 0.06, hold: 0.12, r: 0.2, bend: 0.94, dest: hush, send: 0 }); return; } for (let i = 0, n = 1 + Math.floor(Math.random() * 4); i < n; i++) hiss(t + Math.random() * 0.25, 0.02 + Math.random() * 0.03, { vol: 0.04 + Math.random() * 0.08, f: 1200 + Math.random() * 2400, q: 1.5, a: 0.002, dest: hush }); } },   // костёр потрескивает, изредка сова
+    home: { hum: [[50, 0.03], [100, 0.016]], every: () => 1, sound(t) { hiss(t, 0.025, { vol: 0.07, f: 2700, q: 5, dest: hush }); if (Math.random() < 0.13) for (let i = 0, f = 3300 + Math.random() * 900, n = 2 + Math.floor(Math.random() * 3); i < n; i++) note(f * (1 + (i % 2) * 0.12), t + 0.3 + i * 0.11, { vol: 0.02, a: 0.01, r: 0.06, bend: 0.8, dest: hush, send: 0 }); } },   // часы, холодильник и первые воробьи за окном
   };
-  let hum = [], told = null, soon = 0;
+  /** Вода, которая шумит без остановки, — фонтан: 0 — тихо, 1 — бьёт. */
+  let rush = 0, fall = null;
+  function pour() { if (!C) return; if (rush && !fall) { const g = gain(0, hush), s = C.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(filter('bandpass', 1500, 0.35, g)); s.start(); fall = { g, s }; } if (!fall) return; to(fall.g.gain, 0.16 * rush, 0.8); if (!rush) { const { s } = fall; fall = null; s.stop(now() + 2); } }
+  let hum = [], told = null, soon = 0, trial = null, over = null;   // trial — песня, которую слушают в меню
   function mood() {
-    if (!C) return; to(music.gain, on ? set.music : 0, on ? 1.2 : 0.25); to(hush.gain, on ? 0.05 : 0.9, 0.5); to(world.gain, set.sfx, 0.2);
+    if (!C) return; pour(); to(music.gain, trial ? set.music || 0.5 : on && !power ? (loud ? set.music * 0.3 : 0) : on || loud ? set.music : 0, trial ? 0.3 : on || loud ? 1.2 : 0.25);
+    // садится батарейка — звук глуше и плывёт сильнее; села — сквозь наушники еле слышно пластинку в комнате; без наушников та звучит ярче всего
+    to(tone.frequency, trial ? 1500 : on ? (power ? 700 + 800 * power : 260) : loud ? 2600 : 1500, 0.6); to(wow.gain, on && !trial ? 5 + (1 - power) * 11 : 5, 0.6); to(hush.gain, trial ? 0 : on ? 0.05 : 0.9, 0.5); to(world.gain, set.sfx, 0.2);
     if (hum.name === ambience) return; for (const o of hum) o.stop(now() + 0.3); hum = []; hum.name = ambience; if (!ambience) return;
     for (const [f, v] of AIR[ambience].hum) { const o = C.createOscillator(); o.frequency.value = f; o.connect(gain(v, hush)); o.start(); hum.push(o); }
   }
@@ -150,14 +228,48 @@ export function createSound(set) {
     drink(t) { for (let i = 0; i < 3; i++) { hiss(t + i * 0.42, 0.2, { vol: 0.05, f: 1100, to: 1900, q: 2, a: 0.08 }); note(170, t + i * 0.42 + 0.24, { vol: 0.09, a: 0.01, r: 0.1, bend: 1.5, dest: world, send: 0 }); } FX.cup(t + 1.35); },
     steps(t) { for (let i = 0; i < 6; i++) FX.step(t + i * 0.17, i); },
     song(t) { [76, 81, 85].forEach((n, i) => { note(hz(n), t + i * 0.13, { vol: 0.06, a: 0.004, r: 0.7, dest: world, send: 0 }); note(hz(n) * 2.76, t + i * 0.13, { vol: 0.01, a: 0.003, r: 0.2, dest: world, send: 0 }); }); },   // открылась песня
+    token(t) { for (const [d, f, v] of [[0, 2500, 0.05], [0.09, 3300, 0.03], [0.2, 2100, 0.03]]) note(f, t + d, { vol: v, a: 0.002, r: 0.16, dest: world, send: 0 }); note(210, t + 0.42, { type: 'triangle', vol: 0.2, a: 0.002, r: 0.08, bend: 0.7, dest: world, send: 0 }); hiss(t + 0.42, 0.05, { vol: 0.15, f: 1700, q: 1.6 }); },   // жетон провалился, створка открылась
+    clip(t) { for (const d of [0, 0.09]) { note(d ? 760 : 540, t + d, { type: 'triangle', vol: 0.12, a: 0.002, r: 0.05, bend: 0.8, dest: world, send: 0 }); hiss(t + d, 0.025, { vol: 0.11, f: 2300, q: 2 }); } },
+    tick(t) { note(980, t, { type: 'triangle', vol: 0.2, a: 0.001, r: 0.06, bend: 0.7, dest: world, send: 0 }); hiss(t, 0.03, { vol: 0.22, f: 2600, q: 2, a: 0.002 }); },
+    wind(t) { for (let i = 0; i < 9; i++) FX.tick(t + i * 0.055); for (const [n, v] of [[1, 0.1], [2.4, 0.03]]) note(660 * n, t + 0.62, { vol: v, a: 0.003, r: 0.9, dest: world, send: 0 }); for (let i = 0; i < 4; i++) FX.tick(t + 1.1 + i * 0.5); },
+    doors(t) { hiss(t, 0.5, { vol: 0.12, f: 2600, to: 1500, q: 0.7, a: 0.03 }); for (const d of [0.36, 0.44]) note(120, t + d, { vol: 0.2, a: 0.003, r: 0.12, bend: 0.6, dest: world, send: 0 }); },
+    /** Поезд приезжает: гул растёт, колёса стучат всё реже, в конце скрип и выдох. */
+    train(t) {
+      hiss(t, 4.1, { vol: 0.55, type: 'lowpass', f: 420, to: 90, q: 0.5, a: 1.1 }); hiss(t, 3.2, { vol: 0.05, f: 1100, to: 420, q: 0.8, a: 0.9 }); note(58, t, { type: 'sawtooth', vol: 0.09, a: 0.8, hold: 1.4, r: 1.6, cut: 240, bend: 0.6, dest: world, send: 0 });
+      for (let i = 0; i < 9; i++) { const at = 3.8 * (1 - Math.sqrt(1 - (i + 0.5) / 9.6)); for (const d of [0, 0.09]) { note(92, t + at + d, { vol: 0.15, a: 0.003, r: 0.07, bend: 0.7, dest: world, send: 0 }); hiss(t + at + d, 0.03, { vol: 0.07, f: 1500, q: 1.5 }); } }
+      note(1720, t + 2.5, { vol: 0.014, a: 0.4, hold: 0.4, r: 0.5, bend: 0.86, dest: world, send: 0 }); hiss(t + 3.75, 0.45, { vol: 0.09, f: 3000, to: 1600, q: 0.6, a: 0.02 });
+    },
+    depart(t) { hiss(t, 4.2, { vol: 0.45, type: 'lowpass', f: 90, to: 380, q: 0.5, a: 2.4 }); note(38, t, { type: 'sawtooth', vol: 0.09, a: 1, hold: 1.4, r: 1.4, cut: 260, bend: 1.7, dest: world, send: 0 }); for (let i = 0; i < 7; i++) { const at = 0.5 + Math.sqrt(i / 7) * 2.6; for (const d of [0, 0.09]) note(92, t + at + d, { vol: 0.13, a: 0.003, r: 0.07, bend: 0.7, dest: world, send: 0 }); } },
+    /** Вентиль: три скрипа, и вода стихает. */
+    valve(t) { for (let i = 0; i < 3; i++) { note(410 + i * 45, t + i * 0.34, { type: 'sawtooth', vol: 0.045, a: 0.04, hold: 0.06, r: 0.1, bend: 1.3, cut: 1500, dest: world, send: 0 }); hiss(t + i * 0.34, 0.2, { vol: 0.04, f: 1900, q: 3, a: 0.05 }); } hiss(t, 2.4, { vol: 0.12, f: 1600, to: 500, q: 0.4, a: 0.05 }); drip(t + 2.5); },
+    splash(t) { hiss(t, 0.5, { vol: 0.14, f: 900, to: 1900, q: 0.7, a: 0.03 }); for (let i = 0; i < 7; i++) note(420 + Math.random() * 500, t + 0.12 + i * 0.07, { vol: 0.05, a: 0.004, r: 0.09, bend: 1.5, dest: world, send: 0 }); },
+    oats(t) { for (let i = 0; i < 14; i++) { hiss(t + i * 0.05 + Math.random() * 0.03, 0.03, { vol: 0.07, f: 2600 + Math.random() * 1200, q: 2 }); if (i > 4) note(800 + Math.random() * 500, t + 0.15 + i * 0.05, { vol: 0.025, a: 0.003, r: 0.05, bend: 1.4, dest: world, send: 0 }); } },
+    ducks(t) { for (const [d, f] of [[0, 330], [0.24, 300], [0.62, 350], [0.82, 320], [0.98, 295]]) { note(f, t + d, { type: 'sawtooth', vol: 0.085, a: 0.015, hold: 0.05, r: 0.08, bend: 0.8, cut: 1700, dest: world, send: 0 }); hiss(t + d, 0.11, { vol: 0.03, f: 1300, q: 3, a: 0.02 }); } },
+    /** Указатель: скрип и щелчок. */
+    creak(t) { note(330, t, { type: 'sawtooth', vol: 0.05, a: 0.05, hold: 0.1, r: 0.16, bend: 1.45, cut: 1400, dest: world, send: 0 }); hiss(t, 0.3, { vol: 0.045, f: 1700, q: 3, a: 0.06 }); note(210, t + 0.32, { type: 'triangle', vol: 0.18, a: 0.002, r: 0.09, bend: 0.7, dest: world, send: 0 }); hiss(t + 0.32, 0.04, { vol: 0.1, f: 1300, q: 1.5 }); },
+    hoof(t, n = 0) { note(n & 1 ? 150 : 132, t, { vol: 0.16, a: 0.003, r: 0.07, bend: 0.6, dest: world, send: 0 }); hiss(t, 0.04, { vol: 0.05, f: 900, q: 1 }); },
+    /** Поварёшкой по котелку: n — сколько раз. */
+    knock(t, n = 1) { for (let i = 0; i < n; i++) { const at = t + i * 0.3; for (const [f, v, r] of [[640, 0.26, 0.5], [1490, 0.11, 0.35], [2570, 0.045, 0.2]]) note(f, at, { vol: v, a: 0.002, r, dest: world, send: 0 }); hiss(at, 0.03, { vol: 0.14, f: 2200, q: 1.5, a: 0.002 }); } },
+    low(t) { [784, 659, 523].forEach((f, i) => note(f, t + i * 0.2, { type: 'triangle', vol: 0.09, a: 0.005, hold: 0.08, r: 0.07, dest: world, send: 0 })); },   // в наушниках садится батарейка
     ui(t) { hiss(t, 0.03, { vol: 0.06, f: 2100, q: 3 }); },
+    /** Выключатель торшера. */
+    switch(t) { for (const [d, f] of [[0, 420], [0.07, 300]]) { note(f, t + d, { type: 'triangle', vol: 0.18, a: 0.002, r: 0.05, bend: 0.7, dest: world, send: 0 }); hiss(t + d, 0.03, { vol: 0.14, f: 2400, q: 2 }); } },
+    /** Чайник: щелчок, вода шумит всё громче, булькает, и он выключается сам. */
+    boil(t) { FX.switch(t); hiss(t + 0.15, 3, { vol: 0.12, f: 500, to: 1900, q: 0.6, a: 2.1 }); for (let i = 0; i < 14; i++) note(170 + Math.random() * 130, t + 1.3 + i * 0.12 + Math.random() * 0.04, { vol: 0.05, a: 0.004, r: 0.07, bend: 1.5, dest: world, send: 0 }); FX.clip(t + 3.1); },
+    /** Игла опускается на пластинку: щелчок и потрескивание. */
+    needle(t) { note(130, t, { vol: 0.2, a: 0.003, r: 0.1, bend: 0.6, dest: world, send: 0 }); hiss(t, 1.8, { vol: 0.03, f: 4200, q: 0.5, a: 0.1 }); for (let i = 0; i < 12; i++) hiss(t + 0.1 + Math.random() * 1.5, 0.012, { vol: 0.1, f: 2600 + Math.random() * 1500, q: 1.5, a: 0.001 }); },
+    /** Не та пластинка: несколько чужих нот, и иглу снимают. */
+    scratch(t, n = 0) { (n ? [67, 67, 72, 72, 76, 72] : [76, 75, 76, 71, 74, 69]).forEach((k, i) => note(hz(k), t + 0.1 + i * 0.16, { type: n ? 'square' : 'triangle', vol: n ? 0.035 : 0.08, a: 0.006, hold: 0.06, r: 0.09, cut: 1700, dest: world, send: 0 })); hiss(t + 1.12, 0.26, { vol: 0.14, f: 900, to: 3200, q: 2.5, a: 0.03 }); note(130, t + 1.4, { vol: 0.16, a: 0.003, r: 0.09, bend: 0.6, dest: world, send: 0 }); },
+    /** Наушники сели: три ноты вниз и щелчок. */
+    dead(t) { [659, 523, 330].forEach((f, i) => note(f, t + i * 0.22, { type: 'triangle', vol: 0.1, a: 0.005, hold: 0.1, r: 0.14, bend: i === 2 ? 0.6 : 1, dest: world, send: 0 })); hiss(t + 0.85, 0.04, { vol: 0.12, f: 1500, q: 2 }); },
+    bell(t) { for (const d of [0, 1.1]) for (const [at, f] of [[0, 988], [0.34, 784]]) for (const [k, v, r] of [[1, 0.14, 0.9], [2.01, 0.04, 0.5], [3.9, 0.015, 0.2]]) note(f * k, t + d + at, { vol: v, a: 0.003, r, dest: world, send: 0 }); },   // звонок в дверь, два раза
     draw(t) { for (let i = 0; i < 16; i++) hiss(t + i * 0.14 + Math.random() * 0.05, 0.1, { vol: 0.02 + Math.random() * 0.02, f: 2300 + Math.random() * 1500, q: 1.2, a: 0.03 }); },
   };
   /** Голос за стеной: слогов столько, сколько букв, а слов не разобрать. */
   function murmur(who, text, pan = 0) {
-    if (!C || C.state !== 'running' || !on) return; const base = PITCH[who]; if (!base) return; const n = Math.max(2, Math.round(text.length / 3.1)), step = 0.15, t0 = now() + 0.05, o = C.createOscillator(), g = gain(0), end = filter('lowpass', 1300, 0.5, g); let last = g;
-    if (C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(p); last = p; } const vol = gain(set.sfx, out); last.connect(vol); last.connect(gain(0.35 * set.sfx, wet)); o.type = 'sawtooth';
-    const F = [filter('bandpass', 600, 5, end), filter('bandpass', 1300, 7, end)]; for (const f of F) o.connect(f); const ask = text.trim().endsWith('?');
+    if (!C || C.state !== 'running' || !(on || clear)) return; const base = PITCH[who]; if (!base) return; const n = Math.max(2, Math.round(heft(text) / 3.1)), step = 0.15, t0 = now() + 0.05, o = C.createOscillator(), g = gain(0), end = filter('lowpass', on ? 1300 : 2800, 0.5, g); let last = g;
+    if (C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(p); last = p; } const vol = gain(set.sfx, out); last.connect(vol); last.connect(gain((on ? 0.35 : 0.1) * set.sfx, wet)); o.type = 'sawtooth';
+    const F = [filter('bandpass', 600, 5, end), filter('bandpass', 1300, 7, end)]; for (const f of F) o.connect(f); const ask = /[?？]\S?$/.test(text);
     for (let i = 0; i < n; i++) { const t = t0 + i * step, u = i / n, v = [[700, 1150], [450, 1700], [340, 850], [520, 1450]][Math.floor(Math.random() * 4)]; o.frequency.setTargetAtTime(base * (1.12 - 0.2 * u + (ask && u > 0.7 ? 0.35 : 0) + (Math.random() - 0.5) * 0.16), t, 0.03); F.forEach((f, j) => f.frequency.setTargetAtTime(v[j], t, 0.025)); const gap = Math.random() < 0.16; g.gain.setTargetAtTime(gap ? 0.02 : 0.3 + Math.random() * 0.14, t, 0.02); g.gain.setTargetAtTime(0.05, t + step * 0.62, 0.025); }
     g.gain.setTargetAtTime(0, t0 + n * step, 0.05); o.start(t0); o.stop(t0 + n * step + 0.4); quiet = () => { try { g.gain.cancelScheduledValues(now()); g.gain.setTargetAtTime(0, now(), 0.03); } catch { /* уже стих */ } };
   }
@@ -175,12 +287,22 @@ export function createSound(set) {
   return {
     tapeBar, tapeMix, start, murmur, tick, get ready() { return C?.state === 'running'; }, hushVoice: () => quiet(),
     play(name, n) { if (C && C.state === 'running') FX[name](now() + 0.01, n); },
-    /** Где мы: имя места или '' — тишина. */
-    place(name) { list = TRACKS[name] || []; spot = list.length ? (spots[name] ||= { i: 0, bar: 0 }) : null; ambience = name; next = 0; soon = 0; mood(); },
+    /** Где мы: имя места или '' — тишина; air — чем оно шумит, если не как обычно. */
+    place(name, air = name) { list = TRACKS[name] || []; spot = list.length ? (spots[name] ||= { i: 0, bar: 0 }) : null; ambience = air; next = 0; soon = 0; mood(); },
     /** Какой трек сейчас; turn — включить соседний; onTrack — сказать, когда начался новый. */
     get track() { return spot && list[spot.i]; }, turn(d) { if (!spot) return; spot.i = (spot.i + d + list.length) % list.length; spot.bar = 0; next = 0; soon = 0; }, onTrack(f) { told = f; },
-    phones(v) { on = v; if (v) { next = 0; soon = 0; } else quiet(); mood(); },   // музыка продолжается с того же такта, а не с начала
-    alive(n) { alive = n; }, volume: () => mood(),
+    /** Включить песню этого места по имени. */
+    tune(id) { const i = list.indexOf(id); if (i < 0 || spot.i === i) return; spot.i = i; spot.bar = 0; next = 0; soon = 0; },
+    /** Послушать песню целиком, прямо в меню и без наушников; '' — хватит. onOver — что делать, когда она доиграла. */
+    demo(id) { if (!id && !trial) return; trial = id ? { id, bar: 0, at: 0 } : null; next = 0; soon = 0; if (!trial && bus) fresh(); mood(); tick(); }, onOver(f) { over = f; },
+    /** Что слушают сейчас и какая часть уже прозвучала. */
+    get demoing() { return trial && { id: trial.id, part: C && trial.at ? Math.max(0, Math.min(1, (now() - trial.at) / lengthOf(SONGS[trial.id]))) : 0 }; },
+    phones(v) { const was = on || loud; on = v; if (!v) quiet(); else if (!was) { next = 0; soon = 0; } mood(); },   // музыка продолжается с того же такта, а не с начала
+    /** Что слышно без наушников: loud — музыку, clear — голоса; power — сколько осталось в батарейке, 0 — села. */
+    room(o = {}) { const was = on || loud; loud = !!o.loud; clear = !!o.clear; power = o.power ?? 1; if (!was && loud) { next = 0; soon = 0; } mood(); },
+    /** Какие из песен места сейчас играют по кругу. */
+    choose(ids) { if (list.join() === ids.join()) return; list = ids; if (spot) { spot.i = 0; spot.bar = 0; } next = 0; soon = 0; },
+    alive(n) { alive = n; }, rush(v) { if (rush === v) return; rush = v; pour(); }, volume: () => mood(),
     sleep(v) { if (!C) return; if (v) C.suspend?.().catch(() => {}); else C.resume?.().catch(() => {}); },
   };
 }

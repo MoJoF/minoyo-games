@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v55';
+const VERSION = 'minoyo-v56';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -24,7 +24,7 @@ const PRECACHE = [
   // Заставка студии: главная и игры по прямой ссылке
   '/splash/splash.js',
 
-  // Карта памяти: общая для Onoyo, Арканоида, The Capture и Supermarket Paradise
+  // Карта памяти: общая для Onoyo, Арканоида, The Capture, Supermarket Paradise и Ually
   '/card/card.css',
   '/card/code.js',
   '/card/draw.js',
@@ -469,19 +469,28 @@ const PRECACHE = [
   '/ually/index.html',
   '/ually/texts.js',
   '/ually/css/style.css',
+  '/ually/js/cjk.js',
+  '/ually/js/credits.js',
   '/ually/js/font.js',
   '/ually/js/input.js',
   '/ually/js/iso.js',
   '/ually/js/juna.js',
   '/ually/js/kit.js',
   '/ually/js/main.js',
+  '/ually/js/mist.js',
+  '/ually/js/people.js',
   '/ually/js/saves.js',
   '/ually/js/screen.js',
   '/ually/js/sound.js',
   '/ually/js/story.js',
   '/ually/js/ui.js',
+  '/ually/js/water.js',
   '/ually/js/world.js',
   '/ually/js/places/cafe.js',
+  '/ually/js/places/forest.js',
+  '/ually/js/places/home.js',
+  '/ually/js/places/metro.js',
+  '/ually/js/places/park.js',
   '/ually/js/places/room.js',
   '/ually/js/places/stairs.js',
   '/ually/icons/icon.svg',

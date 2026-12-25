@@ -1,4 +1,7 @@
 // Пиксельный шрифт игры: строки сверху вниз через пробел, '#' — точка. Буквы высотой 7, у строчных бывает хвостик ещё на 2 строки ниже.
+import { LANG } from '../texts.js';
+import { CJK } from './cjk.js';
+
 const RAW = `
 А .###. #...# #...# ##### #...# #...# #...#
 Б ##### #.... #.... ####. #...# #...# ####.
@@ -142,30 +145,76 @@ z .... .... #### ...# .##. #... ####
 ○ .###. #...# #...# #...# #...# #...# .###.
 ♪ ..#.. ..##. ..#.# ..#.. ###.. ###.. .....
 ▶ #.... ##... ###.. ####. ###.. ##... #....
+◀ ....# ...## ..### .#### ..### ...## ....#
+ß .##. #..# #..# #.#. #..# #..# #.#.
+ç .... .... .### #... #... #... .### ..#. .#..
+Ç .###. #...# #.... #.... #.... #...# .###. ..#.. .#...
+œ ....... ....... .##.##. #..#..# #..#### #..#... .##.###
+Œ .###### #..#... #..#... #..###. #..#... #..#... .######
+æ ....... ....... ##.##.. ..#..#. .###### #..#... .##.##.
+¿ ..#.. ..... ..#.. .##.. #.... #...# .###.
+¡ # . # # # # #
+„ ... ... ... ... ... ... #.# #.#
 `;
 export const GLYPHS = new Map();
 for (const l of RAW.split('\n')) { if (!l) continue; const [c, ...rows] = l.split(' '); GLYPHS.set(c, rows); }
 // Одинаковые на вид буквы двух алфавитов
 for (const [a, b] of ['AА', 'BВ', 'CС', 'EЕ', 'HН', 'KК', 'MМ', 'OО', 'PР', 'TТ', 'XХ', 'aа', 'cс', 'eе', 'oо', 'pр', 'xх', 'yу']) GLYPHS.set(a, GLYPHS.get(b));
-const dotted = (c) => ['.#.#.', ...GLYPHS.get(c)];
-GLYPHS.set('Ё', dotted('Е')); GLYPHS.set('ё', ['.....', '.#.#.', ...GLYPHS.get('е').slice(2)]); GLYPHS.set('Й', ['.###.', ...GLYPHS.get('И')]); GLYPHS.set('й', ['.###.', ...GLYPHS.get('и').slice(1)]);
-const UP = new Set('ЁЙ');   // у этих значок над буквой: строка начинается на точку выше
-export const LINE = 11;     // от строки до строки
+const UP = new Map();       // у этих букв значок сверху: на сколько точек выше начинается рисунок
+const above = (c, base, ...mark) => { const g = GLYPHS.get(base); GLYPHS.set(c, [...mark, ...g]); UP.set(c, mark.length); };
+above('Ё', 'Е', '.#.#.'); GLYPHS.set('ё', ['.....', '.#.#.', ...GLYPHS.get('е').slice(2)]); above('Й', 'И', '.###.'); GLYPHS.set('й', ['.###.', ...GLYPHS.get('и').slice(1)]);
+// Буквы со значками для немецкого, испанского и французского. У строчной между значком и буквой остаётся пустая строка
+const MARKS = { acute: ['...#.', '..#..'], grave: ['.#...', '..#..'], hat: ['..#..', '.#.#.'], dots: ['.....', '.#.#.'], wave: ['.##.#', '#.##.'] };
+for (const [mark, small, big] of [['acute', 'áa ée óo úu', 'ÁA ÉE ÓO ÚU'], ['grave', 'àa èe ùu', 'ÀA ÈE'], ['hat', 'âa êe ôo ûu', 'ÂA ÊE ÔO'], ['dots', 'äa ëe öo üu', 'ÄA ÖO ÜU'], ['wave', 'ñn', 'ÑN']]) {
+  const M = MARKS[mark]; for (const [c, base] of small.split(' ')) { GLYPHS.set(c, [...M, '.....', ...GLYPHS.get(base).slice(2)]); UP.set(c, 1); } for (const [c, base] of big.split(' ')) above(c, base, ...(mark === 'dots' ? [M[1], M[0]] : M));
+}
+for (const [c, ...mark] of [['í', '.#', '#.', '..'], ['î', '.#.', '#.#', '...'], ['ï', '...', '#.#', '...']]) { const w = mark[0].length; GLYPHS.set(c, [...mark, ...Array(5).fill(w === 2 ? '#.' : '.#.')]); UP.set(c, 1); }
+above('Í', 'I', '..#', '.#.');
+
+/** Китайские, японские и корейские знаки: клетка 9 на 9, на точку выше и на точку ниже обычной буквы. Знаки препинания в ней стоят в углу, лишнее отрезаем. */
+const BITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', AFTER = '、。，．！？：；」』）》”’', BEFORE = '「『（《“‘', ROUND = '…·～';
+function unpack([chars, data]) {
+  const out = new Map(); [...chars].forEach((c, n) => {
+    const bits = [...data.slice(n * 14, n * 14 + 14)].map((d) => BITS.indexOf(d).toString(2).padStart(6, '0')).join(''); let rows = Array.from({ length: 9 }, (_, j) => bits.slice(j * 9, j * 9 + 9).replace(/0/g, '.').replace(/1/g, '#'));
+    if ((AFTER + BEFORE + ROUND).includes(c)) { const a = Math.min(...rows.map((r) => (r.includes('#') ? r.indexOf('#') : 9))), b = Math.max(...rows.map((r) => r.lastIndexOf('#'))) + 1, l = AFTER.includes(c) ? 0 : 1, r = BEFORE.includes(c) ? 0 : ROUND.includes(c) ? 1 : 2; rows = rows.map((s) => '.'.repeat(l) + s.slice(a, b) + '.'.repeat(r)); } out.set(c, rows);
+  }); return out;
+}
+let asian = new Map(); const names = ['zhName', 'jaName', 'koName'].flatMap((k) => [...unpack(CJK[k])]);   // названия языков в меню видны всем
+export let LINE = 11;       // от строки до строки
+/** На каком языке пишем: от этого зависят рисунки знаков и высота строки. */
+export function speak(lang) { asian = new Map([...names, ...(CJK[lang] ? unpack(CJK[lang]) : [])]); LINE = CJK[lang] ? 13 : 11; }
+speak(LANG);
 const SPACE = 3;
 
-const glyph = (c) => GLYPHS.get(c) || GLYPHS.get('?');
+/** Рисунок знака, строки сверху вниз; undefined — такого нет. */
+export const glyphOf = (c) => asian.get(c) || GLYPHS.get(c);
+/** На сколько точек рисунок поднимается над обычной буквой. */
+export const riseOf = (c) => (asian.has(c) ? 1 : UP.get(c) || 0);
+const glyph = (c) => glyphOf(c) || GLYPHS.get('?');
 /** Ширина строки в точках. */
 export function width(s) { let w = 0; for (const c of s) w += c === ' ' || c === '\u00a0' ? SPACE + 1 : glyph(c)[0].length + 1; return Math.max(0, w - 1); }
 /** Обходит точки строки: put(x, y). */
 export function write(s, x, y, put, k = 1) {
   for (const c of s) {
-    if (c === ' ' || c === '\u00a0') { x += (SPACE + 1) * k; continue; } const g = glyph(c), up = UP.has(c) ? 1 : 0;
+    if (c === ' ' || c === '\u00a0') { x += (SPACE + 1) * k; continue; } const g = glyph(c), up = riseOf(c);
     for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++) if (g[j][i] === '#') for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) put(x + i * k + a, y + (j - up) * k + b);
     x += (g[0].length + 1) * k;
   }
   return x;
 }
-/** Переносит текст по словам, чтобы строка была не шире max. */
-export function wrap(s, max) {
-  const out = []; for (const part of String(s).split('\n')) { let cur = ''; for (const word of part.split(' ')) { const next = cur ? `${cur} ${word}` : word; if (cur && width(next) > max) { out.push(cur); cur = word; } else cur = next; } out.push(cur); } return out;
+const WIDE = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/, HANGUL = /[\uac00-\ud7af]/, GLUE = '?!:;»';   // GLUE — перед ними по-французски стоит пробел, но на новую строку они не уходят
+const TAIL = new Set(`${AFTER}…ー～っゃゅょぁぃぅぇぉッャュョァィゥェォ,.!?`), HEAD = new Set(BEFORE);     // чем строка не начинается и чем не кончается
+/** Делит на куски, которые нельзя разорвать: слова, а у китайского и японского — отдельные знаки. Второе в паре — был ли перед куском пробел. */
+function pieces(s) {
+  const out = []; let cur = '', gap = false, was = ''; const push = () => { if (cur) out.push([cur, gap]); cur = ''; };
+  [...s].forEach((c, i, all) => {
+    if (c === ' ' && !(cur && (GLUE.includes(all[i + 1] || ' ') || was === '«'))) { push(); gap = true; was = ''; return; }
+    if (cur && (WIDE.test(c) || WIDE.test(was)) && !TAIL.has(c) && !HEAD.has(was)) { push(); gap = false; } cur += c; was = c;
+  }); push(); return out;
 }
+/** Переносит текст, чтобы строка была не шире max: по словам, а где слова без пробелов — по знакам. */
+export function wrap(s, max) {
+  const out = []; for (const part of String(s).split('\n')) { let cur = ''; for (const [piece, gap] of pieces(part)) { const next = cur ? cur + (gap ? ' ' : '') + piece : piece; if (cur && width(next) > max) { out.push(cur); cur = piece; } else cur = next; } out.push(cur); } return out;
+}
+/** Длина текста на слух и для чтения, в буквах: один иероглиф или корейский слог стоит двух с лишним. */
+export function heft(s) { let n = 0; for (const c of s) n += WIDE.test(c) || HANGUL.test(c) ? 2.2 : 1; return n; }

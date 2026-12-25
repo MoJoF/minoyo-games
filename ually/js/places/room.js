@@ -63,6 +63,6 @@ export function build(k, st = {}) {
 }
 export const LOOK = {
   // окно открыто: солнце кладёт на пол светлую полосу, а небо подсвечивает всю комнату, и тень остаётся только за мебелью
-  silent: (st) => (st.blinds ? { day: true, base: [0.48, 1, 0.7], sun: { to: [-1, -0.22, 0.42], power: 1.2 }, lamps: [{ at: [4, 42, 60], far: 330, power: 1.35 }] } : { day: true, base: [0.71, 0.62, 0.45] }),
-  heard: (st) => ({ day: false, base: [0.06, 0.1, 0.05], lamps: [{ at: [54, 66, 30], far: 74, power: 0.85, soft: true }] }),
+  silent: (st) => (st.blinds ? { day: true, crisp: true, grooves: true, base: [0.48, 1, 0.7], sun: { to: [-1, -0.22, 0.42], power: 1.2 }, lamps: [{ at: [4, 42, 60], far: 330, power: 1.35 }] } : { day: true, grooves: true, base: [0.71, 0.62, 0.45] }),
+  heard: (st) => ({ day: false, grooves: true, base: [0.06, 0.1, 0.05], lamps: [{ at: [54, 66, 30], far: 74, power: 0.85, soft: true }] }),
 };

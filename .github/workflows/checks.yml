@@ -33,6 +33,8 @@ jobs:
         run: node --test onoyo/tests/*.test.js
       - name: Almost
         run: node --test almost/tests/*.test.js
+      - name: Ually
+        run: node --test ually/tests/*.test.js
 
   supermarket:
     name: Supermarket
