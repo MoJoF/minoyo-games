@@ -25,9 +25,13 @@ def('soil', '#6a5449', (x, y) => (noise(x / 2, y / 2) > 0.7 ? -0.8 : 0)); def('p
 def('wood', '#a5835f', (x, y, z, f) => (grid(f ? z : y, 5) ? -0.8 : 0)); def('iron', '#5c626b'); def('pole', '#8d8477'); def('paper', '#ddd3bd', (x, y, z, f) => (f && grid(z, 2.5) ? -1.2 : 0)); def('bark', '#6f5a4c', (x, y, z) => (noise(x, y, z / 4) > 0.6 ? -0.8 : 0));
 def('sand', '#c4ad82', (x, y) => (noise(x / 3, y / 3) > 0.75 ? -0.5 : 0)); def('truck', '#7391a0', (x, y, z, f) => (f && z > 26 && z < 28 ? -1 : 0)); def('tyre', '#3f3c45');
 def('tile', '#a89c88', (x, y) => ((Math.floor(x / 14) + Math.floor(y / 14)) & 1 ? -0.95 : 0)); def('tile2', '#9d9488', (x, y, z, f) => (f ? (grid(z, 25) ? -0.7 : 0) : (Math.floor(x / 15) + Math.floor(y / 15)) & 1 ? -0.8 : 0));
-def('tile3', '#a39a90', (x, y) => (Math.floor(x / 20) + Math.floor(y / 20)) & 1 ? -0.75 : grid(x, 20) || grid(y, 20) ? -0.3 : 0); def('tile4', '#a3978c', (x, y, z, f) => (f ? (grid(z, 25) ? -0.7 : 0) : grid(x, 12) || grid(y, 12) ? -0.7 : noise(x / 12, y / 12) > 0.75 ? -0.8 : 0));
+def('tile3', '#a39a90', (x, y, z, f) => f ? (grid(z, 25) ? -0.7 : 0) : (Math.floor(x / 20) + Math.floor(y / 20)) & 1 ? -0.75 : grid(x, 20) || grid(y, 20) ? -0.3 : 0); def('tile4', '#a3978c', (x, y, z, f) => (f ? (grid(z, 25) ? -0.7 : 0) : grid(x, 12) || grid(y, 12) ? -0.7 : noise(x / 12, y / 12) > 0.75 ? -0.8 : 0));
 def('step', '#a49c93', (x, y, z, f) => (f ? 0 : (Math.round(z / 5) & 1 ? -0.66 : 0) + (noise(x / 2, y / 2) > 0.9 ? -0.6 : 0))); def('paint', '#7f9c8c', (x, y, z) => (noise(x / 5, y / 5, z / 7) > 0.93 ? -0.5 : 0)); def('paint2', '#7f8fa8', (x, y, z) => (noise(x / 5, y / 5, z / 7) > 0.93 ? -0.5 : 0)); def('mat', '#9a6a58', (x, y) => (grid(y, 5) ? -0.8 : 0)); def('mat2', '#6f7a5c', (x, y) => (grid(x + y, 6) ? -0.8 : 0)); def('chalk', '#cfc7b2', (x, y, z) => (noise(x / 9, y / 9, z / 6) > 0.92 ? -0.5 : 0));
 def('mail', '#6f7fa0', (x, y, z, f) => (f && grid(z, 9) ? -1 : 0)); def('door2', '#8a5f4e', (x, y, z, f) => (f && (grid(z, 15) || grid(y, 9)) ? -0.9 : 0)); def('brass', '#c9a45c'); def('glow', '#f0b45c'); def('pot', '#a86a50');
+def('tile5', '#9f9a8e', (x, y, z, f) => (f ? (grid(z, 25) ? -0.7 : 0) : ((Math.floor(x / 10) + Math.floor(y / 10)) & 1 ? -0.55 : 0) + (noise(x / 10, y / 10) > 0.86 ? -0.6 : 0))); def('tile6', '#a8988a', (x, y, z, f) => { if (f) return grid(z, 25) ? -0.7 : 0; const r = Math.floor(y / 12), u = x + (r & 1 ? 12 : 0); return grid(y, 12) || grid(u, 24) ? -0.7 : noise(u / 24, r) > 0.7 ? -0.5 : 0; });
+def('parquet', '#a98560', (x, y, z, f) => { if (f) return grid(z, 25) ? -0.7 : 0; const a = Math.floor(x / 12) + Math.floor(y / 12) & 1; return grid(a ? x : y, 4) ? -0.7 : a ? -0.3 : 0; }); def('wallp', '#a7867f', (x, y, z, f) => { const u = f === 1 ? y : x; return ((Math.floor(u) % 14) + 14) % 14 < 5 ? 0.5 : ((Math.floor(u) % 14) + 14) % 14 === 9 && Math.floor(z) % 9 < 3 ? -0.8 : 0; });
+def('moss', '#8c9270', (x, y, z) => (noise(x / 5, y / 5, z / 7) > 0.93 ? -0.5 : 0)); def('teal', '#6f9698', (x, y, z) => (noise(x / 5, y / 5, z / 7) > 0.9 ? -0.6 : 0)); def('dusty', '#a8817d', (x, y, z) => (noise(x / 5, y / 5, z / 7) > 0.93 ? -0.5 : 0)); def('mustard', '#b29a63', (x, y, z) => (noise(x / 5, y / 5, z / 7) > 0.93 ? -0.5 : 0)); def('plum', '#857a98', (x, y, z) => (noise(x / 5, y / 5, z / 7) > 0.93 ? -0.5 : 0));
+def('sepia', '#a08a6c'); def('night', '#48507a'); def('water', '#7fa9b8'); def('sunset', '#e0955f', (x, y, z) => (z > 98 ? -1 : z > 90 ? -0.4 : z < 80 ? 1 : 0)); def('rug', '#9a5f5c', (x, y) => { const u = Math.abs(x - 95), v = Math.abs(y - 57); return u > 34 || v > 26 ? 0.9 : grid(u + v, 9) ? -0.9 : 0; }); def('orange', '#c08452'); def('duck', '#e0bd58'); def('soot', '#6e6470');
 def('skin', '#d9a884'); def('skin2', '#b98a68'); def('eye', '#322c3a'); def('red', '#b7604f'); def('mint', '#7fae9a'); def('blue', '#64789f'); def('ochre', '#c69a4c'); def('navy', '#4b5068'); def('jean', '#66738a'); def('hair', '#5c4336'); def('ginger', '#b56a3f'); def('grey', '#aaa6a4'); def('boot', '#4a4048'); def('white', '#ddd8cc'); def('pink', '#c58f94'); def('lilac', '#93829f');
 def('lacquer', '#4b3a40', (x, y, z, f) => 0); def('lid', '#5c464a'); def('keys', '#e6dfcf'); def('gold', '#c8a259'); def('card', '#b99870'); def('clay', '#b0604a'); def('tarp', '#7d8a6a', (x, y, z) => (noise(x / 8, y / 8, z / 5) > 0.7 ? -0.7 : 0)); def('cream', '#d9cfb8');
 
@@ -57,12 +61,23 @@ export function bake(L) {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const k = j * w + i; if (!F.id[k]) continue; let t = F.tone[k]; const id = F.id[k], z = F.dep[k], edge = (q) => F.id[q] !== id && F.dep[q] < z - 5;
     if ((i && edge(k - 1)) || (i < w - 1 && edge(k + 1)) || (j && edge(k - w)) || (j < h - 1 && edge(k + w))) t -= 1.4; else if (j < h - 1 && F.id[k + w] === id && F.tone[k] % 0.1 < 1 && F.dep[k + w] < z - 0.3 && FACE[0] - (t % 100) < 0.6) t += 0.7;   // контур и светлая кромка
+    if (L.dark) { const X = i + F.ox + 0.5, Y = j + F.oy + 0.5, x = Y + X / 2 + z, y = Y - X / 2 + z; t -= L.dark; for (const [a, b, c, r, v] of L.lamps || []) { const d = Math.hypot(a - x, b - y, (c - z) * 0.8) / r; if (d < 1) t += v * (1 - d * d); } }
     F.tone[k] = t; F.col[k] = tint(F.mat[k] & 127, t, i, j);
   }
+  // где на полу стоит вода: по этой карте потом бегут блики
+  if (L.wet) { F.wet = new Uint8Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; if (!F.id[k] || Math.abs(F.dep[k] - L.boxes[F.id[k] - 1].z1) > 0.01) continue; const X = i + F.ox + 0.5, Y = j + F.oy + 0.5, z = F.dep[k], x = Y + X / 2 + z, y = Y - X / 2 + z; if (TOP.has(F.mat[k] & 127) && L.wet.some(([a, b, c, d]) => x > a && x < c && y > b && y < d)) F.wet[k] = 1; } }
   return F;
 }
-const baked = {};
-export const scene = (id) => (baked[id] ||= bake(level(id)));
+const TOP = new Set(['tile5', 'step'].map(mat)), baked = new Map();
+/** Готовая обстановка. Держим только три последних места: на телефоне память не резиновая. */
+export function scene(id) { let F = baked.get(id); if (!F) { F = bake(level(id)); for (const k of baked.keys()) if (baked.size > 2) baked.delete(k); } baked.delete(id); baked.set(id, F); return F; }
+/** Вода на полу: бегущие блики. much — сколько её, от 0 до 1. */
+export function shine(V, much, t) {
+  const F = V.F; if (!F?.wet || much <= 0.02) return; const dx = V.ox - F.ox, dy = V.oy - F.oy; for (let j = Math.max(0, -dy); j < Math.min(V.h, F.h - dy); j++) for (let i = Math.max(0, -dx); i < Math.min(V.w, F.w - dx); i++) { const q = (j + dy) * F.w + i + dx; if (!F.wet[q]) continue; const k = j * V.w + i; if (V.id[k]) continue; const X = i + V.ox, Y = j + V.oy, row = Math.floor(Y / 3), run = X + noise(row, 7) * 90 + (row & 1 ? t : -t) * 7, spark = Y % 3 === 0 && noise(Math.floor(run / 11), row) > 1.02 - much * 0.2, c = V.col[k];
+    if (spark) V.col[k] = RAMPS[NAMES.water][4]; else if (BAYER[(X & 3) + (Y & 3) * 4] < much * 1.3) V.col[k] = (0xff000000 | (((c & 0xfefefe) >>> 1) + ((RAMPS[NAMES.water][2] & 0xfefefe) >>> 1))) >>> 0; }
+}
+/** Свет этажа: весь кадр умножается на цвет c. */
+export function glow(V, c) { const [r, g, b] = c.map((v) => Math.round(v * 256)), C = V.col; for (let k = 0; k < C.length; k++) { const q = C[k], R = ((q & 255) * r) >> 8, G = (((q >>> 8) & 255) * g) >> 8, B = (((q >>> 16) & 255) * b) >> 8; C[k] = (0xff000000 | ((B > 255 ? 255 : B) << 16) | ((G > 255 ? 255 : G) << 8) | (R > 255 ? 255 : R)) >>> 0; } }
 
 // ---------------------------------------------------------------- движущиеся предметы
 /** Поворот: рысканье a, наклон вдоль p и вбок r. Строки — оси предмета в мире. */

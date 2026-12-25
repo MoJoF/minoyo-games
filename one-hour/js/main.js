@@ -3,14 +3,15 @@
 import { T } from '../texts.js';
 import { createCardWindow } from '../../card/window.js';
 import { LOOKS, cast, person } from './actors.js';
+import { CARDS, LAST, drawCredits, nextCard } from './credits.js';
 import { CUES, LONG, drawCut } from './cut.js';
-import { lay, outline, paint, rgb, scene, shadows, view } from './draw.js';
+import { glow, lay, outline, paint, rgb, scene, shadows, shine, view } from './draw.js';
 import { LINE, width, wrap } from './font.js';
 import { aim, createInput } from './input.js';
 import { PLACES, ground as groundAt, level } from './levels.js';
 import { createNet } from './net.js';
 import { flagsOf, fresh, load, readSave, store } from './saves.js';
-import { after, begin, clockOf, crew, helpers, lineOf, momAt, offer, replace, step, task, tuned, words } from './sim.js';
+import { after, begin, clockOf, crew, helpers, lineOf, momAt, offer, replace, sofaAt, step, task, tuned, words } from './sim.js';
 import { SONGS, createSound, record } from './sound.js';
 import { DIM, GOLD, INK, PAPER, RUST, bright, bubble, disc, dusk, menu, middle, panel, rect, text, tuneBar } from './ui.js';
 
@@ -36,7 +37,7 @@ const net = createNet({
   msg(from, d) {
     if (!d || typeof d !== 'object') return; if (net.isHost) { if (Array.isArray(d.i)) { const [x, y, l, n] = d.i.map(Number); if ([x, y, l, n].every(Number.isFinite)) inputs[from] = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), l, n }; } if (d.skip && mode === 'cut') skip(); return; }
     if (typeof d.c === 'number') { if (mode !== 'cut') { mode = 'cut'; cueAt = CUES.filter((q) => q[0] < d.c).length; stack = []; snd.place(['easy']); } cut = Math.max(cut - 0.3, d.c); looks = Array.isArray(d.l) ? d.l : [0]; }
-    if (d.s?.piano && PLACES.includes(d.s.place)) { if (mode !== 'play' || S?.place !== d.s.place) enter(d.s, true); far = { from: far ? blend() : d.s, to: d.s, at: performance.now(), n: 0 }; }
+    if (d.s?.piano && PLACES.includes(d.s.place) && mode !== 'credits') { if (mode !== 'play' || S?.place !== d.s.place) enter(d.s, true); far = { from: far ? blend() : d.s, to: d.s, at: performance.now(), n: 0 }; }
   },
   lost() { say(T.hud.lost); }, close() { home(); say(T.net.closed); }, error(t) { dialing = false; say(t); if (stack.at(-1)?.id === 'room') stack.pop(); },
 });
@@ -77,19 +78,21 @@ const skip = () => { if (net.room && !net.isHost) { net.say({ skip: 1 }); return
 function enter(s, guest = false) {
   S = s; mode = 'play'; stack = []; cam = null; wipe = save.set.calm ? 0 : 1; heard = s.n; walked.clear(); if (!guest) { far = null; s.seed = 1 + Math.floor(Math.random() * 2e9); s.clock = s.clock || save.clock || 0; if (save.at) save.at = null; keep(); } const L = level(s.place); snd.place(L.songs, L.air); say(T.places[s.place].name, 3);
 }
-function next() { const to = after(S.place); if (!to) { save.done = true; keep(); stack = [{ id: 'end', at: 0 }]; return; } const { hits: h, slides, flips, work } = S; save.place = to; save.f = {}; save.clock = 0; enter(begin(to, team(), { hits: h, slides, flips, work })); }
+function next() { const to = after(S.place); if (!to) { finish(); return; } const { hits: h, slides, flips, work } = S; save.place = to; save.f = {}; save.clock = 0; enter(begin(to, team(), { hits: h, slides, flips, work })); }
+/** Довезли: титры. Дальше игра начинается с начала, а песни и настройки остаются. У гостя по сети своя игра не трогается. */
+function finish() { const guest = !!far; mode = 'credits'; cut = 0; far = null; stack = []; wipe = save.set.calm ? 0 : 1; if (!save.songs.includes('hour')) save.songs.push('hour'); const { songs, set } = save; Object.assign(save, guest ? {} : fresh(), { songs, set, done: true }); store(save); snd.place(['hour']); snd.state(4, 0); }
 /** Записать, где мы. Гость по сети хранит только свои песни. */
-function keep() { if (S && !far) { const { x, y, a } = S.piano; Object.assign(save, { place: S.place, at: { x, y, a: Math.atan2(Math.sin(a), Math.cos(a)) }, f: flagsOf(S.place, S.f), hits: S.hits, slides: S.slides, flips: S.flips, clock: S.clock, work: S.work.map(Math.round) }); } store(save); }
+function keep() { if (S && !far && mode === 'play') { const { x, y, a } = S.piano; Object.assign(save, { place: S.place, at: { x, y, a: Math.atan2(Math.sin(a), Math.cos(a)) }, f: flagsOf(S.place, S.f), hits: S.hits, slides: S.slides, flips: S.flips, clock: S.clock, work: S.work.map(Math.round) }); } store(save); }
 
 /** Всё новое, что случилось: звуки, песни, сообщения. */
 function events() {
-  for (const e of S.ev) { if (e.n <= heard) continue; heard = e.n; if (e.k === 'song') { if (!save.songs.includes(e.id)) { save.songs.push(e.id); say(T.hud.song + T.songs[e.id], 6); snd.play('song'); } if (!far) keep(); } else if (e.k === 'say') { const m = S.men.find((o) => o.id === e.id); if (m?.say) snd.play('voice', { who: m.look, len: words(m.say, save.set.rude).length }); } else { snd.play(e.k, e); shake(e.k); } }
+  for (const e of S.ev) { if (e.n <= heard) continue; heard = e.n; if (e.k === 'song') { if (!save.songs.includes(e.id)) { save.songs.push(e.id); say(T.hud.song + T.songs[e.id], 6); snd.play('song'); } if (!far) keep(); } else if (e.k === 'say') { const m = S.men.find((o) => o.id === e.id); if (m?.say) snd.play('voice', { who: m.look, len: words(m.say, save.set.rude).length, soft: m.say.k === 'hush' ? 1 : 0 }); } else { snd.play(e.k, e); shake(e.k); } }
   const l = S.talk[0]; const key = l && `${l.key}${l.i}`; if (key && key !== events.last) { const q = lineOf(l), who = q.w === 'any' ? S.men.find((m) => m.id === l.who)?.look ?? 0 : q.w; snd.play('voice', { who, len: q.s.length }); $('live').textContent = q.s; } events.last = key;
   for (const m of S.men) { const w = walked.get(m.id) || 0; if (m.step - w > 13) { walked.set(m.id, m.step); if (w) snd.play('step'); } } const v = Math.hypot(S.piano.vx, S.piano.vy); if (v > 7 && time - rolled > 0.17) { rolled = time; snd.play('roll'); } snd.state(S.men.filter((m) => m.slot >= 0).length, S.hits);
 }
 const mix = (a, b, u) => a + (b - a) * u, turnTo = (a, b, u) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
 /** Гость видит плавное движение между двумя присланными состояниями. */
-function blend() { const { from, to, at } = far, u = Math.min(1.25, (performance.now() - at) / 70), out = { ...to, piano: { ...to.piano, x: mix(from.piano.x, to.piano.x, u), y: mix(from.piano.y, to.piano.y, u), a: turnTo(from.piano.a, to.piano.a, u), z: mix(from.piano.z, to.piano.z, u), tip: Math.abs(to.piano.tip - from.piano.tip) > 1.2 ? to.piano.tip : mix(from.piano.tip, to.piano.tip, u) } }; const move = (list, old) => list.map((m) => { const o = old.find((q) => q.id === m.id); return o ? { ...m, x: mix(o.x, m.x, u), y: mix(o.y, m.y, u), a: turnTo(o.a, m.a, u), step: mix(o.step || 0, m.step || 0, u) } : m; }); out.men = move(to.men, from.men); out.items = move(to.items, from.items); if (to.mom && from.mom) out.mom = move([{ id: 0, ...to.mom }], [{ id: 0, ...from.mom }])[0]; return out; }
+function blend() { const { from, to, at } = far, u = Math.min(1.25, (performance.now() - at) / 70), out = { ...to, piano: { ...to.piano, x: mix(from.piano.x, to.piano.x, u), y: mix(from.piano.y, to.piano.y, u), a: turnTo(from.piano.a, to.piano.a, u), z: mix(from.piano.z, to.piano.z, u), tip: Math.abs(to.piano.tip - from.piano.tip) > 1.2 ? to.piano.tip : mix(from.piano.tip, to.piano.tip, u) } }; const move = (list, old) => list.map((m) => { const o = old.find((q) => q.id === m.id); return o ? { ...m, x: mix(o.x, m.x, u), y: mix(o.y, m.y, u), a: turnTo(o.a, m.a, u), step: mix(o.step || 0, m.step || 0, u) } : m; }); out.men = move(to.men, from.men); out.items = move(to.items, from.items); out.npc = move(to.npc || [], from.npc || []); if (to.sofa && from.sofa) out.sofa = move([{ id: 0, ...to.sofa }], [{ id: 0, ...from.sofa }])[0]; if (to.mom && from.mom) out.mom = move([{ id: 0, ...to.mom }], [{ id: 0, ...from.mom }])[0]; return out; }
 const slim = (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
 
 // ---------------------------------------------------------------- меню
@@ -126,7 +129,7 @@ function cardKey(k, dev) { if (k === 'back' || k === 'menu') { closeCard(); retu
 
 function press({ k, dev }) {
   if (carding()) { cardKey(k, dev); return; } const top = stack.at(-1);
-  if (mode === 'cut') { if (k === 'menu' || k === 'back') skip(); return; }
+  if (mode === 'cut') { if (k === 'menu' || k === 'back') skip(); return; } if (mode === 'credits' && !top) { if (k === 'use') cut = nextCard(cut); else if (k === 'menu' || k === 'back') cut = nextCard(1e-6) * CARDS; return; }
   if (!top) { const who = whose(dev); if (k === 'menu') { stack.push({ id: 'pause', at: 0 }); inp.clear(); snd.play('ui'); } else if (k === 'use') { if (who) count.set(who, (count.get(who) || 0) + 1); else if (!online()) seat(dev); } return; }
   if (top.id === 'crew') { if (k === 'back' && !seats.has(dev) && dev === 'wasd' && seats.has('arrows')) dev = 'arrows'; if (k === 'use') { if (seats.has(dev)) { snd.play('ok'); if (top.mid) crewed(); else start(); } else if (!top.mid && dev.startsWith('pad') && seats.size === 1 && seats.has('touch')) { seats.set(dev, seats.get('touch')); seats.delete('touch'); snd.play('ok'); } else seat(dev); } else if (top.mid && (k === 'menu' || (k === 'back' && (seats.size < 2 || !seats.has(dev))))) crewed(); else if (k === 'left' || k === 'right') bots(k === 'left' ? -1 : 1); else if (k === 'back' || k === 'menu') { seats.delete(dev); if (!seats.size || k === 'menu') leave(); } return; }
   if (top.id === 'code') { const n = codes.length + 2, col = grid().cols; if (k === 'back' || k === 'menu') { leave(); return; } if (k === 'left') top.at = (top.at + n - 1) % n; if (k === 'right') top.at = (top.at + 1) % n; if (k === 'up') top.at = Math.max(0, top.at - col); if (k === 'down') top.at = Math.min(n - 1, top.at + col); if (k === 'use') letter(top.at); snd.play('ui'); return; }
@@ -139,7 +142,7 @@ inp.busy = () => carding(); inp.onFirst = () => { snd.start(); };
 inp.onTap = (cx, cy, kind) => {
   const [x, y] = spotOf(cx, cy), dev = kind === 'mouse' ? 'wasd' : 'touch'; for (const b of buttons) if ((x - b.x) ** 2 + (y - b.y) ** 2 < (b.r + 5) ** 2) { if (b.k === 'lift') return 'lift'; inp.press(b.k, dev); return true; }
   const top = stack.at(-1), hit = hits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (hit) { if (hit.k) { inp.press(hit.k, hit.dev || dev); return true; } if (top.id === 'code') { letter(hit.i); snd.play('ui'); return true; } top.at = hit.i; top.side = hit.side; const it = SCREENS[top.id]().items[hit.i]; if (it.turn && !it.act) { it.turn(x < hit.x + hit.w - 22 ? -1 : 1); snd.play('ui'); } else inp.press('use', dev); return true; }
-  return !!top;
+  if (mode === 'credits' && !top) { inp.press('use', dev); return true; } return !!top;
 };
 
 // ---------------------------------------------------------------- рисование
@@ -158,7 +161,7 @@ const faces = [];
 function drawFaces() { faces.forEach(([look, x, y], i) => { const X = x + V.ox, Y = y + V.oy, z = 3000, px = Y + z + X / 2, py = Y + z - X / 2; const P = person(look, px, py, z, 0.785, { still: true, blink: (time + i) % 3 < 0.1 }, 1); paint(V, P, 200 + i); outline(V, P, 200 + i); }); faces.length = 0; }
 
 /** Сцена с камерой. at — куда смотрим, в точках мира. */
-function stage(s, X, Y, opts) { lay(V, scene(s.place), Math.round(X - V.w / 2), Math.round(Y - V.h / 2)); const C = cast(s, time, opts); shadows(V, C.flatMap((c) => c.solid)); for (const c of C) paint(V, c.parts, c.id); for (const c of C) outline(V, c.parts, c.id); }
+function stage(s, X, Y, opts) { lay(V, scene(s.place), Math.round(X - V.w / 2), Math.round(Y - V.h / 2)); const C = cast(s, time, opts); if (s.wet) shine(V, s.wet, time); shadows(V, C.flatMap((c) => c.solid)); for (const c of C) paint(V, c.parts, c.id); for (const c of C) outline(V, c.parts, c.id); const L = level(s.place); if (L.light) glow(V, s.ring?.off <= 0 && !save.set.calm ? L.light.map((v, i) => v + Math.sin(time * 2.6 + i * 2.1) * 0.1) : L.light); }
 let show = null;
 function drawTitle() { show ||= begin('yard', []); const k = V.w > V.h, sway = save.set.calm ? 0 : Math.sin(time * 0.15) * 14; stage(show, k ? -205 + sway : -140 + sway, k ? 165 : 215, {}); }
 
@@ -170,11 +173,12 @@ function drawPlay(s) {
   // метки игроков и подсказки, что сделает кнопка
   const tags = [], many = s.men.filter((m) => !m.bot).length > 1; for (const m of s.men) { const [x, y] = headOf(m), own = me.includes(m); if (many && !m.bot && !m.say) for (let i = 0; i < 3; i++) rect(V, x - 3 + i, y - 1 + i, 7 - i * 2, 1, rgb(LOOKS[m.look].tone)); if (!own || stack.length) continue; const o = offer(s, m); if (!o || o.k === 'drop' && s.t > 60) continue; const dev = toolOf(m.id); if (dev !== 'touch' && !m.say && o.k !== 'drop') { const q = `${inp.names(dev).use} ${T.do[o.k]}`, w = width(q) + 8; let Y = y - 14; for (const t of tags) if (Math.abs(t[0] - x) < (t[2] + w) / 2 && Math.abs(t[1] - Y) < 14) Y = t[1] + 14; tags.push([x, Y, w]); panel(V, x - w / 2, Y, w, 13, PAPER); text(V, q, x - w / 2 + 4, Y + 3, INK); } }
   // облачка: сначала общий разговор, потом кто что бормочет
-  const todo = wrap(inp.named(T.task[task(s)]), V.w - 24), keepTop = top + 16 + todo.length * LINE, l = s.talk[0]; if (l) { const q = lineOf(l), L = level(s.place), man = q.w === 'any' ? s.men.find((m) => m.id === l.who) || s.men[0] : null; if (man) taken.push(bubble(V, q.s, ...headOf(man), { who: T.heroes[man.look], tone: rgb(LOOKS[man.look].tone), keep: keepTop, taken })); else { const at = q.w === 'gran' ? [L.gran[0] - L.gran[1] - V.ox, (L.gran[0] + L.gran[1]) / 2 - 28 - V.oy] : q.w === 'near' ? [132 - 9 - V.ox, 70 - 132 - V.oy] : q.w === 'mom' && s.mom ? headOf(momAt(s.mom)[1]) : [V.w / 2, keepTop]; taken.push(bubble(V, q.s, ...at, { who: T.who[q.w], keep: keepTop, max: 150, taken })); } }
+  const todo = wrap(inp.named(T.task[task(s)]), V.w - 24), keepTop = top + 16 + todo.length * LINE + (level(s.place).quiet ? 14 : 0), l = s.talk[0]; if (l) { const q = lineOf(l), L = level(s.place), man = q.w === 'any' ? s.men.find((m) => m.id === l.who) || s.men[0] : null; if (man) taken.push(bubble(V, q.s, ...headOf(man), { who: T.heroes[man.look], tone: rgb(LOOKS[man.look].tone), keep: keepTop, taken })); else { const who = q.w === 'guest' ? s.npc.find((n) => n.id.startsWith('guest')) : s.npc.find((n) => n.id === q.w), pair = q.w === 'sofa1' ? 4 : q.w === 'sofa2' ? 0 : -1; const at = who ? headOf(who) : s.sofa && pair >= 0 ? headOf(sofaAt(s.sofa)[pair]) : q.w === 'kid' && L.nan ? [L.nan.door[0] - V.ox, L.nan.door[0] / 2 - 50 - 34 - V.oy] : q.w === 'gran' && L.gran ? [L.gran[0] - L.gran[1] - V.ox, (L.gran[0] + L.gran[1]) / 2 - 28 - V.oy] : q.w === 'near' ? [132 - 9 - V.ox, 70 - 132 - V.oy] : q.w === 'mom' && s.mom ? headOf(momAt(s.mom)[1]) : [V.w / 2, keepTop]; taken.push(bubble(V, q.s, ...at, { who: T.who[q.w], keep: keepTop, max: 150, taken })); } }
   for (const m of s.men) if (m.say && m.id !== l?.who) taken.push(bubble(V, words(m.say, save.set.rude), ...headOf(m), { think: true, max: 112, keep: keepTop, taken }));
   // часы, место, строй рояля, что делать
   const c = clockOf(s), clock = `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`; panel(V, left, top, width(clock) + 9, 13, INK, INK); text(V, clock, left + 5, top + 3, GOLD); if (V.w > 330) bright(V, T.places[s.place].name, left + width(clock) + 14, top + 3);
   const mx = touch ? right - 24 : right; tuneBar(V, mx - 51, top + 1, tuned(s.hits) / 100); if (V.w > 330) bright(V, T.hud.tune, mx - 55 - width(T.hud.tune), top + 3); todo.forEach((q, i) => bright(V, q, (V.w - width(q)) / 2, top + 16 + i * LINE, PAPER));
+  if (level(s.place).quiet) { const w = 70, l = width(T.hud.noise), x = Math.round((V.w - w - l - 6) / 2), y = top + 17 + todo.length * LINE, n = Math.min(1, s.noise || 0); bright(V, T.hud.noise, x, y + 1); rect(V, x + l + 5, y - 1, w + 2, 11, PAPER); rect(V, x + l + 6, y, w, 9, INK); rect(V, x + l + 8, y + 2, (w - 4) * n, 5, n > 0.7 ? RUST : n > 0.4 ? GOLD : rgb('#7fae9a')); }
   if (snd.song && save.set.music > 0 && !toast) { const q = `♪ ${T.songs[snd.song]}`; bright(V, q, left, V.h - safe[2] - 12, rgb('#cfc4ae')); }
   buttons = []; if (touch && !stack.length) { const o = offer(s, me[0]), by = V.h - safe[2] - 34, bx = right - 26; disc(V, bx, by, 23, o ? PAPER : rgb('#8f8a8c')); const w = wrap(o ? T.do[o.k] : '…', 40); w.forEach((q, i) => middle(V, q, by - 3 - (w.length - 1) * 5 + i * 10, INK, 1, bx)); buttons.push({ x: bx, y: by, r: 23, k: 'use' }); if (me[0].slot >= 0) { const lx = bx - 50, ly = by + 6, on = inp.devs.get('touch').lift; disc(V, lx, ly, 18, on ? GOLD : PAPER); text(V, '↑', lx - 4, ly - 6, INK, 2); buttons.push({ x: lx, y: ly, r: 18, k: 'lift' }); } disc(V, right - 9, top + 8, 9, PAPER); text(V, '☰', right - 11, top + 5, INK); buttons.push({ x: right - 9, y: top + 8, r: 9, k: 'menu' }); }
   if (inp.stick && touch) { const [a, b] = spotOf(inp.stick.x, inp.stick.y), [q, r] = spotOf(inp.stick.cx, inp.stick.cy), d = Math.hypot(q - a, r - b) || 1, k = Math.min(1, 16 / d); for (let i = 0; i < 40; i++) { const u = (i / 40) * 6.283; rect(V, a + Math.cos(u) * 20, b + Math.sin(u) * 20, 1, 1, PAPER); } disc(V, a + (q - a) * k, b + (r - b) * k, 7, PAPER); }
@@ -183,8 +187,8 @@ function drawPlay(s) {
 function curtain() { if (wipe <= 0) return; const n = 12, h = V.h / n; for (let i = 0; i < n; i++) { const u = Math.max(0, Math.min(1, wipe * 1.6 - i * 0.05)); rect(V, i % 2 ? V.w * (1 - u) : 0, Math.floor(i * h), Math.ceil(V.w * u), Math.ceil(h) + 1, rgb('#2c2a3a')); } }
 
 function draw() {
-  hits = []; buttons = []; const top = stack.at(-1); if (mode === 'cut') { const can = drawCut(V, cut, looks, save.set.calm); if (can) { const q = inp.last === 'touch' ? T.intro.skip.replace('{menu}', '▶') : inp.named(T.intro.skip); bright(V, q, V.w - width(q) - 6 - safe[1], V.h - 12 - safe[2]); hits.push({ x: V.w - width(q) - 20, y: V.h - 34, w: 300, h: 60, k: 'menu' }); } } else if (mode === 'play') drawPlay(far ? blend() : S); else drawTitle();
-  if (top) { buttons = []; hits = []; if (mode === 'play' || top.id !== 'title') dusk(V); if (top.id === 'crew') drawCrew(); else if (top.id === 'code') drawCode(top.at); else { const m = SCREENS[top.id](); top.at = Math.min(top.at, m.items.length - 1); if (top.id === 'title') logoAt(m); hits = menu(V, m, top.at, top.side); } if (faces.length) drawFaces(); }
+  hits = []; buttons = []; const top = stack.at(-1); if (mode === 'cut') { const can = drawCut(V, cut, looks, save.set.calm); if (can) { const q = inp.last === 'touch' ? T.intro.skip.replace('{menu}', '▶') : inp.named(T.intro.skip); bright(V, q, V.w - width(q) - 6 - safe[1], V.h - 12 - safe[2]); hits.push({ x: V.w - width(q) - 20, y: V.h - 34, w: 300, h: 60, k: 'menu' }); } } else if (mode === 'play') drawPlay(far ? blend() : S); else if (mode === 'credits') drawCredits(V, cut, save.set.calm); else drawTitle();
+  if (top) { buttons = []; hits = []; if (mode !== 'menu' || top.id !== 'title') dusk(V); if (top.id === 'crew') drawCrew(); else if (top.id === 'code') drawCode(top.at); else { const m = SCREENS[top.id](); top.at = Math.min(top.at, m.items.length - 1); if (top.id === 'title') logoAt(m); hits = menu(V, m, top.at, top.side); } if (faces.length) drawFaces(); }
   if (toast) { const L = wrap(toast.s, V.w - 40), w = Math.max(...L.map(width)) + 14, y = V.h - safe[2] - 14 - L.length * LINE - (buttons.length && V.w < 330 ? 58 : 0); panel(V, (V.w - w) / 2, y, w, L.length * LINE + 7, INK, INK); L.forEach((s, i) => middle(V, s, y + 5 + i * LINE, GOLD)); }
   curtain(); c2d.putImageData(image, 0, 0);
 }
@@ -196,17 +200,18 @@ function frame(ms) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, (ms - was) / 1000 || 0); was = ms; time += dt; inp.poll(); for (const q of inp.take()) press(q); if (toast && (toast.t -= dt) < 0) toast = null; wipe = Math.max(0, wipe - dt * 1.5); const paused = stack.length && !online();
   if (mode === 'cut') { cut += dt; while (cueAt < CUES.length && CUES[cueAt][0] < cut) { if (cut - CUES[cueAt][0] < 0.5) snd.play(CUES[cueAt][1], CUES[cueAt][2]); cueAt++; } snd.state(cut > 6.5 ? 1 : 0, 0); if (!net.room || net.isHost) { if (online() && ms - sentAt > 200) { sentAt = ms; net.say({ c: cut, l: looks }); } if (cut >= LONG) enter(begin('yard', team(), { hits: 0 })); } }
   else if (mode === 'play') {
-    const my = stack.length ? {} : gather(); if (far) { if (ms - sentAt > 33) { sentAt = ms; const q = my[net.you] || { x: 0, y: 0, l: 0, n: count.get(net.you) || 0 }; net.say({ i: [slim('', q.x), slim('', q.y), q.l, q.n] }); } S = far.to; events(); if (S.end > 1.4 && !after(S.place) && !stack.length) stack = [{ id: 'end', at: 0 }]; }
+    const my = stack.length ? {} : gather(); if (far) { if (ms - sentAt > 33) { sentAt = ms; const q = my[net.you] || { x: 0, y: 0, l: 0, n: count.get(net.you) || 0 }; net.say({ i: [slim('', q.x), slim('', q.y), q.l, q.n] }); } S = far.to; events(); if (S.end > 1.4 && !after(S.place)) finish(); }
     else if (!paused) {
       for (const id of mine()) inputs[id] = my[id] || { x: 0, y: 0, l: 0, n: count.get(id) || 0 }; spare = Math.min(0.1, spare + dt); while (spare >= DT) { step(S, inputs, DT); spare -= DT; } events(); if (S.end > 1.4 && !stack.some((q) => q.id === 'end')) { if (online()) net.say({ s: JSON.parse(JSON.stringify(S, slim)) }); next(); }
       if (online() && ms - sentAt > 66) { sentAt = ms; net.say({ s: JSON.parse(JSON.stringify(S, slim)) }); } if (ms - savedAt > 3000) { savedAt = ms; keep(); }
     }
     for (const [d] of seats) { const off = inp.devs.get(d)?.live === false; if (off && !unplugged.has(d) && !stack.length && !online()) { stack.push({ id: 'pause', at: 0 }); say(T.hud.unplugged); } if (off) unplugged.add(d); else unplugged.delete(d); }
   }
-  snd.pause(mode === 'play' && !!paused); snd.tick(); draw();
+  else if (mode === 'credits' && !stack.length) { cut += dt; if (cut > LAST) stack = [{ id: 'end', at: 0 }]; }
+  snd.pause(mode === 'play' && (!!paused || !!S?.mute)); snd.tick(); draw();
 }
 snd.onOver((id) => { const open = Object.keys(SONGS).filter((k) => k === 'easy' || save.songs.includes(k)); if (stack.at(-1)?.id === 'music') snd.demo(open[(open.indexOf(id) + 1) % open.length]); });
 addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { snd.sleep(document.hidden); if (document.hidden) { if (mode === 'play') keep(); inp.clear(); if (mode === 'play' && !stack.length && !online()) stack.push({ id: 'pause', at: 0 }); } }); addEventListener('pagehide', () => { if (mode === 'play') keep(); });
 try { resize(); snd.place(['easy']); snd.state(2, save.hits); const b = net.back(); if (b) { dialing = true; net.enter(b.name || '', b.room, b.key); } requestAnimationFrame(frame); } catch (e) { $('fail').textContent = T.fail; $('fail').hidden = false; throw e; }
 /** Ручка для проверок в браузере. Игроку она не мешает. */
-window.onehour = { get mode() { return mode; }, get S() { return S; }, get stack() { return stack; }, get net() { return net; }, get save() { return save; }, get view() { return V; }, get scale() { return scale; }, get cut() { return cut; }, set cut(v) { cut = v; }, press: (k, d) => inp.press(k, d), seats, sound: snd };
+window.onehour = { get mode() { return mode; }, get S() { return S; }, get stack() { return stack; }, get net() { return net; }, get save() { return save; }, get view() { return V; }, get scale() { return scale; }, get cut() { return cut; }, set cut(v) { cut = v; }, finish, press: (k, d) => inp.press(k, d), seats, sound: snd };

@@ -1,26 +1,6 @@
 // Места: обстановка, стены, полы и предметы. Здесь только «что где стоит»; что с этим делают — в sim.js, как рисуется — в draw.js.
-// Оси: x — вправо-вниз, y — влево-вниз, z — вверх. Единица — одна точка экрана.
-const rect = (x0, y0, x1, y1, more) => ({ x0, y0, x1, y1, ...more });
-
-function builder() {
-  const L = { boxes: [], walls: [], floors: [], items: [] };
-  const k = {
-    L,
-    /** Объём для рисования; solid — об него бьются, low — порог: край рояля можно перенести над ним. */
-    box(x, y, z, w, d, h, mat, o = {}) { L.boxes.push({ x0: x, y0: y, z0: z, x1: x + w, y1: y + d, z1: z + h, mat, tag: o.tag }); if (o.solid || o.low) L.walls.push(rect(x, y, x + w, y + d, { low: !!o.low, tag: o.tag })); return k; },
-    wall(x0, y0, x1, y1, tag) { L.walls.push(rect(x0, y0, x1, y1, { tag })); return k; },
-    floor(x0, y0, x1, y1, z, mat, deep = 4) { L.floors.push(rect(x0, y0, x1, y1, { a: z, b: z, axis: 'x' })); if (mat) k.box(x0, y0, z - deep, x1 - x0, y1 - y0, deep, mat); return k; },
-    /** Наклон: a — высота у меньшей координаты, b — у большей. */
-    slope(x0, y0, x1, y1, axis, a, b) { L.floors.push(rect(x0, y0, x1, y1, { a, b, axis })); return k; },
-    /** Лестница: рисуется ступенями, а под ногами — ровный наклон. */
-    stairs(x0, y0, x1, y1, axis, a, b, n, mat, base = 0) {
-      k.slope(x0, y0, x1, y1, axis, a, b); const len = axis === 'x' ? x1 - x0 : y1 - y0;
-      for (let i = 0; i < n; i++) { const z = a + ((b - a) * (i + 0.5)) / n, s = (len * i) / n, w = len / n; if (axis === 'x') k.box(x0 + s, y0, base, w, y1 - y0, z - base, mat); else k.box(x0, y0 + s, base, x1 - x0, w, z - base, mat); } return k;
-    },
-    item(kind, x, y, a = 0) { L.items.push({ kind, x, y, a }); return k; },
-  };
-  return k;
-}
+import { H, builder, corner } from './build.js';
+import { UP } from './floors.js';
 
 function yard() {
   const k = builder(), W = 430, D = 330;
@@ -53,7 +33,7 @@ function yard() {
 }
 
 function stairs() {
-  const k = builder(), H = 62;
+  const k = builder();
   k.floor(190, 190, 390, 330, 0, 'tile').floor(180, 84, 300, 190, 0, 'tile');
   k.stairs(300, 90, 384, 190, 'y', 50, 0, 10, 'step').floor(290, 0, 384, 90, 50, 'tile2', 50);
   k.stairs(190, 0, 290, 84, 'x', 100, 50, 10, 'step').floor(96, 0, 190, 90, 100, 'tile2', 100);
@@ -82,22 +62,8 @@ function stairs() {
 
 /** Третий этаж: снизу вверх по маршу на площадку с квартирами, оттуда вдоль стены и ещё на полэтажа. */
 function pram() {
-  const k = builder(), H = 62;
-  k.floor(88, 84, 400, 200, 0, 'tile3').floor(188, 200, 400, 340, 0, 'tile3').floor(-40, 148, 0, 184, 50);
-  k.stairs(88, 200, 188, 284, 'x', 50, 0, 10, 'step').floor(0, 0, 88, 284, 50, 'tile4', 50);
-  k.stairs(88, 0, 188, 84, 'x', 50, 100, 10, 'step').floor(188, 0, 300, 84, 100, 'tile4', 100).stairs(300, 0, 340, 84, 'x', 100, 120, 4, 'step');
-  const back = (x, w, z) => k.box(x, -8, 0, w, 8, z + 26, 'paint2').box(x, -8, z + 26, w, 8, H - 26, 'chalk'), side = (y, d, z) => k.box(-8, y, 0, 8, d, z + 26, 'paint2').box(-8, y, z + 26, 8, d, H - 26, 'chalk');
-  back(-8, 96, 50); for (let i = 0; i < 5; i++) back(88 + i * 20, 20, 60 + i * 10); back(188, 112, 100); back(300, 20, 110); back(320, 20, 120); side(0, 284, 50);
-  k.wall(-60, -20, 440, 0).wall(-20, -20, 0, 300).wall(-20, 284, 188, 304).wall(168, 284, 188, 360).wall(168, 340, 420, 360).wall(400, 60, 420, 360).wall(88, 84, 404, 92).wall(88, 84, 96, 200).wall(88, 192, 188, 200).wall(340, -20, 360, 84);
-  // стена нижней площадки: проём, откуда пришли, и окно
-  k.box(300, 76, 0, 100, 8, 26, 'paint2').box(300, 76, 26, 100, 8, 60, 'chalk').box(322, 84, 0, 60, 1, 58, 'dark').box(318, 84, 0, 4, 3, 62, 'plinth').box(382, 84, 0, 4, 3, 62, 'plinth').box(318, 84, 58, 68, 3, 4, 'plinth');
-  k.box(200, 84, 34, 44, 1, 40, 'frame').box(202, 85, 36, 19, 0.6, 36, 'lit').box(223, 85, 36, 19, 0.6, 36, 'lit').box(196, 84, 29, 52, 7, 4, 'plinth').box(204, 85, 33, 6, 5, 5, 'pot').box(203, 84.5, 38, 8, 6, 6, 'leaf').box(232, 85, 33, 6, 5, 5, 'pot').box(231, 84.5, 38, 8, 6, 9, 'petal');
-  k.box(254, 84, 8, 30, 4, 14, 'chalk');
-  // перила: по обе стороны первого марша, край площадки, второй марш
-  const rail = (x, y, z) => k.box(x, y, z, 2, 2, 13, 'iron').box(x - 0.5, y - 0.5, z + 13, 3, 3, 2, 'wood'), bar = (x, y, z, w, d) => k.box(x, y, z + 13, w, d, 2, 'wood');
-  for (let i = 0; i < 48; i++) { const u = i / 48; bar(88 + 98 * u, 198, 49.5 - 50 * u, 2.6, 2.4); bar(88 + 98 * u, 84, 49.5 + 50 * u, 2.6, 2.4); } for (let i = 0; i <= 12; i++) { const u = i / 12; rail(88 + 98 * u, 198, 50 - 50 * u); rail(88 + 98 * u, 84, 50 + 50 * u); }
-  for (let i = 1; i < 9; i++) rail(88, 84 + i * 12.6, 50); bar(88, 84, 50, 2.4, 116); for (let i = 1; i < 9; i++) rail(188 + i * 12.4, 84, 100); bar(188, 84, 100, 112, 2.4);
-  k.box(0, 281, 50, 88, 3, 6, 'plinth').box(188, 337, 0, 212, 3, 6, 'plinth').box(397, 92, 0, 3, 248, 6, 'plinth');
+  const k = builder(); corner(k, 88, { paint: 'paint2', low: 'tile3', top: 'tile4' }); k.floor(-40, 148, 0, 184, 50);
+  k.box(204, 85, 33, 6, 5, 5, 'pot').box(203, 84.5, 38, 8, 6, 6, 'leaf').box(232, 85, 33, 6, 5, 5, 'pot').box(231, 84.5, 38, 8, 6, 9, 'petal');
   // площадка: окно, лифт, квартиры, коврики, обувь, рисунки на стене
   k.box(14, 0, 50, 58, 1.4, 50, 'iron').box(80, 0, 72, 6, 1.6, 8, 'iron');
   k.box(0, 148, 50, 1, 36, 48, 'dark').box(4, 152, 50, 16, 28, 0.7, 'mat').box(0, 222, 50, 1.4, 30, 46, 'door2').box(1.5, 246, 71, 1, 3, 3, 'brass').box(4, 224, 50, 14, 26, 0.7, 'mat2');
@@ -110,8 +76,23 @@ function pram() {
     lift: { x: 43, y: 2, z: 50, a: Math.PI / 2 }, mom: { door: { y: 148, w: 36, z: 50 }, way: [[50, 166], [50, 242], [224, 242], [352, 242], [352, 66]] } });
 }
 
-export const PLACES = ['yard', 'stairs', 'pram'];
-const made = {}, make = { yard, stairs, pram };
+// Дорога обратно: те же этажи, только сверху вниз. Поэтому здесь лишь то, что меняется: откуда, куда, песни, свет и чем заняты соседи.
+const NIGHT = { light: [0.82, 0.86, 1.08], dark: 0.8 }, right = [[115, 28], [115, 72], [222, 28], [222, 72]], hall = { start: { x: 170, y: 50, a: 0 }, spawn: right, exit: (p) => p.y > 236 && p.z < 1 }, lamp = [[250, 40, 100, 130, 1.4], [350, 180, 70, 110, 1.1]];
+const swap = (o) => ({ start: { x: o.start.y, y: o.start.x, a: Math.PI / 2 - o.start.a }, spawn: o.spawn.map(([x, y]) => [y, x]), exit: (p) => o.exit({ ...p, x: p.y, y: p.x }) }), lamps = (l) => l.map(([x, y, ...q]) => [y, x, ...q]);
+const DOWN = {
+  hush2: () => ({ ...UP.hush(true), ...hall, exit: (p, f) => f.asleep && hall.exit(p), songs: ['down'], light: [0.8, 0.8, 1.06] }),
+  party2: () => ({ ...UP.party(true), start: { x: 104, y: 42, a: Math.PI }, spawn: [[150, 24], [150, 62], [60, 80], [36, 40]], exit: (p) => p.x > 300 && p.z < 1, songs: ['down'], light: [0.86, 0.84, 1.02] }),
+  sofa2: () => { const L = UP.sofa(); return { ...L, ...swap({ ...hall, spawn: right }), songs: ['gravity'], ...NIGHT, lamps: lamps(lamp), sofa: { way: [...L.sofa.way].reverse(), rest: -1 } }; },
+  flood2: () => ({ ...UP.flood(true), start: { x: 42, y: 60, a: Math.PI / 2 }, spawn: [[24, 104], [62, 104], [84, 60], [84, 30]], exit: (p) => p.y > 236 && p.z < 1, songs: ['gravity'], ...NIGHT, lamps: [[40, 60, 100, 120, 1.4], [240, 100, 80, 120, 1], [150, 260, 60, 130, 1]] }),
+  ded2: () => ({ ...UP.ded(), ...hall, exit: (p, f) => f.played && hall.exit(p), songs: ['encore', 'waltz'], ...NIGHT, lamps: lamp }),
+  pram2: () => { const L = pram(); return { ...L, items: [], start: { x: 246, y: 42, a: Math.PI }, spawn: [[284, 24], [284, 62], [206, 20], [206, 66]], exit: (p, f) => f.gone && p.z < 1 && p.y > 200, songs: ['encore'], ...NIGHT, lamps: [[40, 160, 100, 130, 1.4], [300, 200, 80, 140, 1.1], [240, 40, 150, 90, 1]], mom: { ...L.mom, way: [[352, 66], [352, 242], [224, 242], [50, 242], [50, 166], [-16, 166]] } }; },
+  stairs2: () => ({ ...stairs(), items: [{ kind: 'bike', x: 366, y: 26, a: 0.2 }], start: { x: 138, y: 228, a: -Math.PI / 2 }, spawn: [[116, 272], [160, 272], [116, 178], [160, 178]], call: null, ride: { at: [102, 272], r: 26 }, near: null, exit: (p) => p.z < 1 && p.y > 262 && p.x > 200, songs: ['home'], ...NIGHT, lamps: [[130, 230, 205, 100, 1.4], [340, 40, 110, 110, 1.2], [280, 240, 60, 130, 1.1]] }),
+  yard2: () => ({ ...yard(), items: [{ kind: 'box', x: 212, y: 296, a: 0 }], start: { x: 314, y: 62, a: -Math.PI / 2 }, spawn: [[284, 66], [344, 66], [300, 108], [330, 108]], door: null, gran: null, gran0: [244, 57], exit: (p, f) => f.bye, songs: ['home'], light: [0.76, 0.8, 1.08], dark: 0.75, lamps: [[314, 60, 60, 90, 2], [120, 245, 60, 110, 1.4], [400, 110, 70, 90, 1.2]], load: { x0: 60, x1: 140, at: [152, 245], r: 34 } }),
+};
+export const PLACES = ['yard', 'stairs', 'pram', ...Object.keys(UP), ...Object.keys(DOWN)];
+const made = {}, make = { yard, stairs, pram, ...UP, ...DOWN };
+/** Обратная ли это дорога: там с нами хозяйка и кот. */
+export const homeward = (id) => id in DOWN;
 export const level = (id) => (made[id] ||= make[id]());
 /** Высота пола в точке. */
 export function ground(L, x, y) {

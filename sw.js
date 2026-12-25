@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v60';
+const VERSION = 'minoyo-v61';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -502,6 +502,11 @@ const PRECACHE = [
   '/one-hour/texts.js',
   '/one-hour/css/style.css',
   '/one-hour/js/actors.js',
+  '/one-hour/js/build.js',
+  '/one-hour/js/credits.js',
+  '/one-hour/js/deeds.js',
+  '/one-hour/js/floors.js',
+  '/one-hour/js/say.js',
   '/one-hour/js/cut.js',
   '/one-hour/js/draw.js',
   '/one-hour/js/font.js',
