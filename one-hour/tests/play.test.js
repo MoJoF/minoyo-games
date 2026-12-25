@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { T } from '../texts.js';
 import { glyphOf, width, wrap } from '../js/font.js';
+import { padOf } from '../js/input.js';
 import { PLACES, level } from '../js/levels.js';
 import { flagsOf, fresh, readSave } from '../js/saves.js';
 import { begin, crew, fits, helpers, replace, spot, step, task, words } from '../js/sim.js';
@@ -44,6 +45,11 @@ test('у каждой буквы есть рисунок', () => { const none = 
 test('реплики влезают в облачко телефона', () => { for (const l of Object.values(T.talk).flat()) assert.ok(wrap(l.s, 128).length <= 4, l.s); for (const set of [T.mutter.rude, T.mutter.soft]) for (const l of Object.values(set).flat()) { const w = wrap(l.replace('{кто}', 'Маргарита'), 112); assert.ok(w.length <= 4 && w.every((q) => width(q) <= 112), l); } });
 test('в коде нет слов', () => { for (const f of readdirSync(new URL('js/', ROOT))) { if (f === 'font.js') continue; const code = read(`js/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}),])\/\/.*$/gm, '').replace("'{кто}'", '').replace("'{кто}'", ''); assert.ok(!/[а-яё]/i.test(code), `${f}: ${/.{0,30}[а-яё]+.{0,20}/i.exec(code)?.[0]}`); } });
 test('песни разные, такты сходятся', () => { const seen = new Set(); for (const [id, S] of Object.entries(SONGS)) { assert.ok(T.songs[id]); const bars = S.lead.split('|').map((b) => b.trim().split(/\s+/)); assert.equal(bars.length, S.chords.split(' ').length); assert.ok(bars.every((b) => b.length === S.eight), id); assert.ok(!seen.has(S.lead)); seen.add(S.lead); } assert.equal(new Set(PLACES.flatMap((p) => level(p).songs)).size, 6); });
+test('геймпад понятен и с раскладкой браузера, и без неё', () => {
+  const pad = (id, mapping, down = [], axes = [0, 0]) => ({ id, mapping, connected: true, axes, buttons: Array.from({ length: 14 }, (_, i) => ({ pressed: down.includes(i), value: 0 })) });
+  assert.ok(padOf(pad('Xbox', 'standard', [0])).on[0]); const ps = padOf(pad('Wireless Controller (054c)', '', [1, 0])); assert.ok(ps.on[0] && ps.on[2] && !ps.on[1]); const hat = (v) => padOf(pad('USB pad', '', [], [0, 0, 0, 0, 0, 0, 0, 0, 0, v])).on.slice(12, 16).map(Number).join('');
+  assert.deepEqual([hat(-1), hat(-1 + 4 / 7), hat(-1 + 8 / 7), hat(-1 + 12 / 7), hat(3.28), hat(0)], ['1000', '0001', '0100', '0010', '0000', '0000']); assert.equal(padOf({ ...pad('мышь', ''), buttons: [] }), null); assert.equal(padOf(null), null);
+});
 test('сохранение читается, чужое и испорченное отбрасывается', () => {
   const s = { ...fresh(), place: 'stairs', at: STEPS, f: flagsOf('stairs', { pram: 1, sliding: 1, said_pram: 1 }), hits: 7, songs: ['left', 'нет'], set: { music: 5, sfx: 0.3, rude: false, bots: 3 } }, r = readSave(JSON.stringify(s)); assert.deepEqual(r.f, { pram: 1, said_pram: 1 }); assert.deepEqual(r.at, STEPS); assert.deepEqual(r.songs, ['left']); assert.deepEqual([r.set.music, r.set.rude, r.set.bots, r.hits], [1, false, 3, 7]);
   for (const bad of ['', '{}', 'null', '[]', '{"v":2}', '{"v":1,"place":"moon"}']) assert.equal(readSave(bad), null); assert.equal(readSave({ ...s, at: { x: 5, y: 5, a: 0 } }).at, null); assert.ok(readSave(fresh()));

@@ -7,8 +7,18 @@ const STICK = 44;
 export const brandOf = (id = '') => (/045e|xbox|xinput/i.test(id) || !/054c|dualsense|dualshock|playstation|wireless controller|\bps[345]\b/i.test(id) ? 'xbox' : 'ps');
 export function dead(x, y, zone = 0.22) { const l = Math.hypot(x, y); if (l < zone) return [0, 0]; const k = Math.min(1, (l - zone) / (0.95 - zone)) / l; return [x * k, y * k]; }
 
+/**
+ * Геймпад в одном виде: левый стик и 17 кнопок по стандартной раскладке. Если браузер раскладку не узнал,
+ * берём обычный порядок кнопок; у PlayStation он свой, а крестовина бывает девятой осью. null — это не геймпад.
+ */
+export function padOf(g) {
+  if (!g?.connected || g.axes.length < 2 || g.buttons.length < 8) return null; const on = g.buttons.map((b) => b.pressed || b.value > 0.5); if (g.mapping === 'standard') return { x: g.axes[0], y: g.axes[1], on, sure: true };
+  const out = on.slice(0, 12); if (brandOf(g.id) === 'ps') [out[0], out[1], out[2]] = [on[1], on[2], on[0]]; while (out.length < 16) out.push(false); const h = ((g.axes[9] ?? 9) + 1) * 3.5, k = Math.round(h); if (k >= 0 && k < 8 && Math.abs(h - k) < 0.1) { out[12] = k === 7 || k < 2; out[15] = k > 0 && k < 4; out[13] = k > 2 && k < 6; out[14] = k > 4; }
+  return { x: g.axes[0], y: g.axes[1], on: out, sure: false };
+}
+
 export function createInput(canvas) {
-  const make = (id) => ({ id, kind: id.startsWith('pad') ? 'pad' : id, brand: 'xbox', x: 0, y: 0, lift: false, n: 0, held: new Set(), live: true }), devs = new Map(['wasd', 'arrows', 'touch'].map((i) => [i, make(i)])); let queue = [], stick = null; const old = [], tilt = [];
+  const make = (id) => ({ id, kind: id.startsWith('pad') ? 'pad' : id, brand: 'xbox', x: 0, y: 0, lift: false, n: 0, held: new Set(), live: true }), devs = new Map(['wasd', 'arrows', 'touch'].map((i) => [i, make(i)])); let queue = [], stick = null; const old = [], tilt = [], awake = [];
   const inp = { devs, last: matchMedia('(pointer: coarse)').matches ? 'touch' : 'wasd', stick: null, onTap: null, onFirst: null, onType: null, busy: () => false, fingers: new Map(),
     /** Нажатия с прошлого кадра: { k, dev }. */
     take() { const q = queue; queue = []; return q; }, press(k, dev = inp.last) { const d = devs.get(dev); if (k === 'use' && d) d.n++; queue.push({ k, dev }); }, clear() { for (const d of devs.values()) d.held.clear(); queue = []; stick = null; inp.stick = null; inp.fingers.clear(); } };
@@ -28,11 +38,14 @@ export function createInput(canvas) {
     const f = devs.get('touch'); f.x = f.y = 0; f.lift = [...inp.fingers.values()].includes('lift'); if (stick) { const dx = stick.cx - stick.x, dy = stick.cy - stick.y, l = Math.hypot(dx, dy), k = l < 8 ? 0 : Math.min(1, l / STICK) / l; f.x = dx * k; f.y = dy * k; }
     let pads = []; try { pads = [...navigator.getGamepads()]; } catch { /* браузер без геймпадов */ }
     for (let i = 0; i < 4; i++) {
-      const g = pads[i], id = `pad${i}`; if (!g || !g.connected || g.mapping !== 'standard') { if (devs.has(id)) { const d = devs.get(id); d.live = false; d.x = d.y = 0; d.lift = false; } old[i] = null; continue; } if (!devs.has(id)) devs.set(id, make(id)); const d = devs.get(id); d.live = true; d.brand = brandOf(g.id);
-      const now = g.buttons.map((b) => b.pressed || b.value > 0.5); [d.x, d.y] = dead(g.axes[0], g.axes[1]); if (now[12] || now[13] || now[14] || now[15]) { d.x = now[15] - now[14]; d.y = now[13] - now[12]; } d.lift = !!(now[2] || now[5] || now[7]); if (now.some(Boolean) || d.x || d.y) inp.last = id;
-      now.forEach((v, b) => { if (v && !old[i]?.[b] && old[i]) { first(); if (PAD[b]) inp.press(PAD[b], id); } }); old[i] = now; const [lx, ly] = [g.axes[0], g.axes[1]], a = Math.abs(ly) > 0.6 ? (ly < 0 ? 'up' : 'down') : Math.abs(lx) > 0.6 ? (lx < 0 ? 'left' : 'right') : ''; if (a && a !== tilt[i]) queue.push({ k: a, dev: id }); tilt[i] = a;
+      const g = pads[i], id = `pad${i}`, P = padOf(g); if (P && (P.sure || P.on.some(Boolean))) awake[i] = true; if (!P) awake[i] = false;   // незнакомое устройство слушаем только после первой кнопки: у него может «залипать» ось
+      if (!awake[i]) { if (devs.has(id)) { const d = devs.get(id); d.live = false; d.x = d.y = 0; d.lift = false; } old[i] = null; continue; } if (!devs.has(id)) devs.set(id, make(id)); const d = devs.get(id); d.live = true; d.brand = brandOf(g.id);
+      const now = P.on; [d.x, d.y] = dead(P.x, P.y); if (now[12] || now[13] || now[14] || now[15]) { d.x = now[15] - now[14]; d.y = now[13] - now[12]; } d.lift = !!(now[2] || now[5] || now[7]); if (now.some(Boolean) || d.x || d.y) inp.last = id;
+      now.forEach((v, b) => { if (v && !old[i]?.[b] && old[i]) { first(); if (PAD[b]) inp.press(PAD[b], id); } }); old[i] = now; const [lx, ly] = [P.x, P.y], a = Math.abs(ly) > 0.6 ? (ly < 0 ? 'up' : 'down') : Math.abs(lx) > 0.6 ? (lx < 0 ? 'left' : 'right') : ''; if (a && a !== tilt[i]) queue.push({ k: a, dev: id }); tilt[i] = a;
     }
   };
+  /** Встряхнуть геймпад: сила 0…1, сколько мс. Не умеет — ничего не будет. */
+  inp.rumble = (dev, power, ms) => { if (!dev?.startsWith('pad')) return; try { navigator.getGamepads()[+dev.slice(3)]?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: power, weakMagnitude: power * 0.6 })?.catch?.(() => {}); } catch { /* браузер без вибрации */ } };
   /** Имена кнопок устройства. */
   inp.names = (dev = inp.last) => { const d = devs.get(dev); return dev === 'touch' ? T.touch : dev === 'arrows' ? T.arrows : dev.startsWith('pad') ? T.pads[d?.brand || 'xbox'] : T.keys; };
   inp.named = (s, dev) => { const K = inp.names(dev); return s.replace(/\{([a-z]+)\}/g, (all, k) => K[k] ?? all); };
