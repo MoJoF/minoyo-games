@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0820">
-<meta name="description" content="Minoyo Project — игровая приставка в браузере: The Capture, Supermarket Paradise, Арканоид, Монополия, Onoyo и Almost. Вставь картридж и играй.">
+<meta name="description" content="Minoyo Project — игровая приставка в браузере: The Capture, Supermarket Paradise, Арканоид, Монополия и Onoyo. Вставь картридж и играй.">
 <title>Minoyo Project</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -104,7 +104,6 @@
   <a href="/arkanoid/">Арканоид</a>
   <a href="/monopoly/">Монополия</a>
   <a href="/onoyo/">Onoyo</a>
-  <a href="/almost/">Almost (в разработке)</a>
 </noscript>
 <script src="/splash/splash.js"></script>
 <script>
@@ -120,7 +119,7 @@ const OWNER = {
   stats: [
     ['Класс', 'игродел'],
     ['Платформа', 'браузер'],
-    ['Игр в коллекции', '6'],
+    ['Игр в коллекции', ''],   // число подставляется после списка игр
   ],
   about: 'Привет! Я Minoyo — делаю маленькие браузерные игры. Без установки и регистрации: вставь картридж — и играй.',
 };
@@ -130,7 +129,7 @@ const DONATE = { url: 'https://www.donationalerts.com/r/minoyo', note: ['Все 
 // Сервер раздела «Предложения» (server/ideas); админ-панель к нему — /admin/
 const IDEAS_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8086' : 'https://market.aurora-friend.store/ideas';
 
-const GAMES = [
+const ALL_GAMES = [
   {
     id: 'capture', url: '/capture/', name: 'The Capture', label: ['THE', 'CAPTURE'],
     tag: 'Танки · тактика',
@@ -163,11 +162,15 @@ const GAMES = [
   },
   {
     id: 'almost', url: '/almost/', name: 'Almost', label: ['ALMOST'], wip: true,
+    hidden: true,   // автор вернётся к игре позже: убрать эту строку, и картридж снова на полке
     tag: 'Backrooms · 1–3 игрока',
     desc: 'Жёлтые комнаты без конца. Никто не нападёт, но вы здесь не одни. Найдите выход. Готовы два уровня.',
     accent: '#ecd98a', shell: ['#8a7430', '#d9c36a', '#544519'],
   },
 ];
+// на главной — только не спрятанные; спрятанная игра по прямой ссылке по-прежнему открывается
+const GAMES = ALL_GAMES.filter(g => !g.hidden);
+OWNER.stats[2][1] = String(GAMES.length);
 
 // Скриншоты игр для наклеек картриджей и экрана консоли (186x102, WebP/SVG)
 const SHOTS = {
@@ -2368,7 +2371,7 @@ const Install = (() => {
    грузится сразу, и кнопки быть не может — тогда говорим, что обновилось.
    ================================================================ */
 /* Менять в каждом обновлении сайта, даже если правилась только одна игра: по этой записи приложение узнаёт о новой версии. Строки — до 34 знаков. */
-const NEWS = { id: '24.12-17', date: '24.12', lines: ['Almost: у героев свои истории', 'Плёнки, звонки и рисунки', '48 глав в шестнадцати местах'] };
+const NEWS = { id: '25.12-1', date: '25.12', lines: ['Обновили главную'] };
 const Update = (() => {
   const GAP = 30e3, EVERY = 15 * 60e3, KEY = 'minoyo-update', SEEN = 'minoyo-news', SOON = 7000;
   const btn = document.getElementById('update'), ver = document.getElementById('version'), label = 'версия ' + NEWS.date;
