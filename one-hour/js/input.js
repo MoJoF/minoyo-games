@@ -18,7 +18,7 @@ export function padOf(g) {
 }
 
 export function createInput(canvas) {
-  const make = (id) => ({ id, kind: id.startsWith('pad') ? 'pad' : id, brand: 'xbox', x: 0, y: 0, lift: false, n: 0, held: new Set(), live: true }), devs = new Map(['wasd', 'arrows', 'touch'].map((i) => [i, make(i)])); let queue = [], stick = null; const old = [], tilt = [], awake = [];
+  const make = (id) => ({ id, kind: id.startsWith('pad') ? 'pad' : id, brand: 'xbox', x: 0, y: 0, lift: false, n: 0, held: new Set(), live: true }), devs = new Map(['wasd', 'arrows', 'touch'].map((i) => [i, make(i)])); let queue = [], stick = null; const old = [], tilt = [], awake = []; let born = 0;
   const inp = { devs, last: matchMedia('(pointer: coarse)').matches ? 'touch' : 'wasd', stick: null, onTap: null, onFirst: null, onType: null, busy: () => false, fingers: new Map(),
     /** Нажатия с прошлого кадра: { k, dev }. */
     take() { const q = queue; queue = []; return q; }, press(k, dev = inp.last) { const d = devs.get(dev); if (k === 'use' && d) d.n++; queue.push({ k, dev }); }, clear() { for (const d of devs.values()) d.held.clear(); queue = []; stick = null; inp.stick = null; inp.fingers.clear(); } };
@@ -36,12 +36,13 @@ export function createInput(canvas) {
   inp.poll = () => {
     for (const id of ['wasd', 'arrows']) { const d = devs.get(id), on = (k) => (d.held.has(k) ? 1 : 0); d.x = on('right') - on('left'); d.y = on('down') - on('up'); d.lift = !!on('lift'); }
     const f = devs.get('touch'); f.x = f.y = 0; f.lift = [...inp.fingers.values()].includes('lift'); if (stick) { const dx = stick.cx - stick.x, dy = stick.cy - stick.y, l = Math.hypot(dx, dy), k = l < 8 ? 0 : Math.min(1, l / STICK) / l; f.x = dx * k; f.y = dy * k; }
-    let pads = []; try { pads = [...navigator.getGamepads()]; } catch { /* браузер без геймпадов */ }
-    for (let i = 0; i < 4; i++) {
+    born ||= performance.now(); let pads = []; try { pads = [...navigator.getGamepads()]; } catch { /* браузер без геймпадов */ }
+    for (let i = 0; i < Math.max(pads.length, old.length); i++) {   // после переподключения номер бывает и пятым, и шестым
       const g = pads[i], id = `pad${i}`, P = padOf(g); if (P && (P.sure || P.on.some(Boolean))) awake[i] = true; if (!P) awake[i] = false;   // незнакомое устройство слушаем только после первой кнопки: у него может «залипать» ось
       if (!awake[i]) { if (devs.has(id)) { const d = devs.get(id); d.live = false; d.x = d.y = 0; d.lift = false; } old[i] = null; continue; } if (!devs.has(id)) devs.set(id, make(id)); const d = devs.get(id); d.live = true; d.brand = brandOf(g.id);
       const now = P.on; [d.x, d.y] = dead(P.x, P.y); if (now[12] || now[13] || now[14] || now[15]) { d.x = now[15] - now[14]; d.y = now[13] - now[12]; } d.lift = !!(now[2] || now[5] || now[7]); if (now.some(Boolean) || d.x || d.y) inp.last = id;
-      now.forEach((v, b) => { if (v && !old[i]?.[b] && old[i]) { first(); if (PAD[b]) inp.press(PAD[b], id); } }); old[i] = now; const [lx, ly] = [P.x, P.y], a = Math.abs(ly) > 0.6 ? (ly < 0 ? 'up' : 'down') : Math.abs(lx) > 0.6 ? (lx < 0 ? 'left' : 'right') : ''; if (a && a !== tilt[i]) queue.push({ k: a, dev: id }); tilt[i] = a;
+      const fresh = !old[i] && performance.now() - born > 1500;   // браузер показывает геймпад только с первым нажатием — оно уже считается. А кнопку, зажатую с прошлого экрана, не слушаем
+      now.forEach((v, b) => { if (v && (old[i] ? !old[i][b] : fresh)) { first(); if (PAD[b]) inp.press(PAD[b], id); } }); old[i] = now; const [lx, ly] = [P.x, P.y], a = Math.abs(ly) > 0.6 ? (ly < 0 ? 'up' : 'down') : Math.abs(lx) > 0.6 ? (lx < 0 ? 'left' : 'right') : ''; if (a && a !== tilt[i]) queue.push({ k: a, dev: id }); tilt[i] = a;
     }
   };
   /** Встряхнуть геймпад: сила 0…1, сколько мс. Не умеет — ничего не будет. */
