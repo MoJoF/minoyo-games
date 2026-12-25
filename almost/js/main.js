@@ -190,8 +190,14 @@ function idle(dt) {
   if (!ghost.on) { R.setLevel(ghost.m, LEVELS[0].look); ghost.on = true; } snd.listen(ghost.x, ghost.z, 0, () => true); air([]); for (const k of ['panel', 'sign', 'fuse', 'drone']) snd.loop(k, 'hum', 0); snd.loop('bed', 'hum', 0.07, { cut: 2600 }); snd.loop('tune', 'tune', 0.55, { cut: 5200, line: 'music', slow: 1.2 });
   const cam = { x: ghost.x, y: 1.55, z: ghost.z, a: ghost.a - 0.16 + Math.sin(time * 0.11) * 0.14, pi: Math.sin(time * 0.17) * 0.02 }; R.draw({ cam, ...lens(), boxes: boxes(ghost.w, ghost.m, time), sprites: sprites(ghost.w, ghost.m, cam, (i, o) => o, 0, time, 30), torches: [], flick: flicker(time), power: 1, fade: 0.12 * (1 - Math.min(1, time / 2)), fear: 0, bright: save.set.bright, t: time });
 }
+/** Счётчик кадров: среднее за полсекунды, иначе число мелькает и его не прочесть. */
+const meter = { e: $('fps'), t: 0, n: 0 };
+function count(ms) {
+  const { e } = meter, on = save.set.fps; if (e.hidden === on) { e.hidden = !on; e.textContent = ''; meter.t = meter.n = 0; } if (!on) return;
+  meter.t += ms; meter.n++; if (meter.t < 500) return; e.textContent = TEXT.settings.fpsNow(Math.round(meter.n * 1000 / meter.t)); meter.t = meter.n = 0;
+}
 function frame(t) {
-  requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0, (t - prev) / 1000)); prev = t; if (R.ready) time += dt; fit(); adapt(dt); inp.poll(dt);
+  requestAnimationFrame(frame); count(t - prev); const dt = Math.min(0.1, Math.max(0, (t - prev) / 1000)); prev = t; if (R.ready) time += dt; fit(); adapt(dt); inp.poll(dt);
   if (!g) { idle(dt); return; } if (ghost) ghost.on = false; if (inp.playing) { const [a, b] = inp.look(), p = me(); if (story.held) story.look(a, b); else if (p) { g.yaw += a; g.pitch = clamp(g.pitch + b, -1.25, 1.25); } hands(); if (g) story.update(dt); } if (!g) return;
   live(dt); if (!g || !me()) return; track(dt); const v = view(dt); if (!v) return; R.draw(v); words(v, dt); hears(v, dt);
 }
