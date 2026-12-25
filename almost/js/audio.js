@@ -6,7 +6,7 @@ let ctx = null, out = null, busy = true; const lines = {}, level = { sfx: 0.8, m
 /** Начать готовить звуки: звать при загрузке страницы. */
 export function prepare() {
   const plain = () => { const all = []; for (const n in STOCK) for (let i = 0; i < STOCK[n]; i++) if (!ready.has(n + i)) all.push([n, i]); const next = () => { const j = all.shift(); if (!j) { busy = false; return; } ready.set(j[0] + j[1], sound(...j)); setTimeout(next, 20); }; next(); };
-  try { const w = new Worker(new URL('./smith.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data }) => { if (data) ready.set(...data); else { busy = false; w.terminate(); } }; w.onerror = () => { w.terminate(); plain(); }; } catch { plain(); }
+  try { const w = new Worker(new URL('./smith.js', import.meta.url), { type: 'module', name: 'smith' }); w.onmessage = ({ data }) => { if (data) ready.set(...data); else { busy = false; w.terminate(); } }; w.onerror = () => { w.terminate(); plain(); }; } catch { plain(); }
 }
 export function startAudio() { if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { setup(new A()); } catch (e) { console.warn('звук не завёлся', e); ctx = null; } }
 /** Собирает звук в данном контексте; для проверок сюда передают OfflineAudioContext. */

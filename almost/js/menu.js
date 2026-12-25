@@ -1,5 +1,6 @@
 // Меню: обычные кнопки страницы. По ним ходят мышью, пальцем, стрелками и геймпадом.
-import { TEXT } from '../texts.js';
+import { LANG, setLang, TEXT } from '../texts.js';
+import { COOP } from './flags.js';
 import { HEROES } from './sim.js';
 import { LEVELS, ready } from './levels/index.js';
 import { named } from './input.js';
@@ -26,7 +27,7 @@ export function createMenu(root, app) {
   const S = {
     title() {
       const s = box(); s.classList.add('title'); const h = el('h1', 'logo', TEXT.title.slice(0, -1)); h.append(el('span', '', TEXT.title.slice(-1))); const p = btn(M.play, () => show('hero'), 'item main');
-      s.append(h, list(p, btn(M.net, () => show('net')), btn(M.tales, () => show('tales')), btn(M.card, () => show('card')), btn(M.settings, () => show('settings')), btn(M.help, () => show('help')))); back = null; return s;
+      s.append(h, list(p, COOP ? btn(M.net, () => show('net')) : null, btn(M.tales, () => show('tales')), btn(M.card, () => show('card')), btn(M.settings, () => show('settings')), btn(M.help, () => show('help')))); back = null; return s;
     },
     hero() {
       const s = box(M.hero, true), go = ready(app.save.open).length > 1 ? () => show('level') : () => app.solo(0);
@@ -40,6 +41,7 @@ export function createMenu(root, app) {
       const s = box(M.settings), T = TEXT.settings, set = app.save.set; const show1 = { sens: (v) => v.toFixed(1), fov: (v) => v + '°', bright: (v) => Math.round(v * 100) + '%', sfx: (v) => Math.round(v * 100) + '%', music: (v) => Math.round(v * 100) + '%' };
       const label = { sens: T.look, fov: T.fov, bright: T.bright, sfx: T.sfx, music: T.music }; for (const k of ['sens', 'fov', 'bright', 'sfx', 'music']) { const r = el('label', 'row'), i = el('input'), o = el('output', '', show1[k](set[k])); i.type = 'range'; [i.min, i.max, i.step] = RANGES[k]; i.value = set[k]; i.oninput = () => { set[k] = +i.value; o.textContent = show1[k](set[k]); app.tune(); }; r.append(el('span', '', label[k]), o, i); s.append(r); }
       const flip = (name, get, next) => { const r = el('div', 'row'), b = btn(get(), () => { next(); b.textContent = get(); app.tune(); }); b.setAttribute('aria-label', name); r.append(el('span', '', name), b); s.append(r); };
+      if (from !== 'pause') flip(T.lang, () => T.langName, () => setLang(LANG === 'ru' ? 'en' : 'ru'));   // посреди уровня не меняем: страница откроется заново
       flip(T.lines, () => T.lineNames[set.lines], () => { set.lines = LINES[(LINES.indexOf(set.lines) + 1) % LINES.length]; }); flip(T.bob, () => (set.bob ? T.on : T.off), () => { set.bob = !set.bob; }); flip(T.invert, () => (set.invert ? T.on : T.off), () => { set.invert = !set.invert; }); flip(T.nudge, () => (set.nudge ? T.on : T.off), () => { set.nudge = !set.nudge; }); flip(T.fps, () => (set.fps ? T.on : T.off), () => { set.fps = !set.fps; }); s.append(list(goBack(() => show(from || 'title')))); return s;
     },
     // ---- истории: чья → какая глава → чтение. from — откуда пришли: из начала или из паузы

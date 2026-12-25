@@ -1,5 +1,6 @@
 // Almost: главный файл. Связывает мир (sim.js), экран (gl.js), звук (audio.js), управление (input.js), меню и сеть.
-import { TEXT } from '../texts.js';
+import { LANG, TEXT } from '../texts.js';
+import { COOP } from './flags.js';
 import { LAST, LEVELS } from './levels/index.js';
 import { act, createWorld, DT, HEROES, mapOf, promptOf, step, target, walk } from './sim.js';
 import { cellOf, floorAt, ray, sees } from './map.js';
@@ -28,6 +29,7 @@ if (!R) { $('fail').textContent = TEXT.fail; $('fail').hidden = false; }
 let g = null, time = 0, prev = 0, ghost = null, pulse = null;   // g — идущая игра; ghost — вид за меню
 const hud = createHud(hudRoot, inp), one = (list, n = Math.random() * 1000) => list[Math.floor(n) % list.length], persist = () => store(save), story = createStory($('tale'), { inp, snd, save, persist, hud, hudRoot });
 const lobby = { heroes: {}, wish: {} };
+document.documentElement.lang = LANG;
 
 // ---------------------------------------------------------------- игра: начало и конец
 function enter(w, host) {
@@ -153,7 +155,7 @@ function adapt(dt) {
 /** Надписи и друзья на экране. */
 function words(v, dt) {
   const { w, m, L } = g, p = me(), alone = w.pl.length === 1, T = TEXT.levels[L.id], [key, ...n] = L.goal(w), G = (alone && T.goalSolo[key]) || T.goal[key], use = inp.playing && !story.held ? promptOf(w, m, p) : null, own = inp.playing && !use && story.near(p) ? story.prompt() : '', W = innerWidth, H = innerHeight, mates = [];
-  for (const q of w.pl) { if (q.id === g.me || q.away) continue; const o = g.at.get('p' + q.id) || q, d = Math.hypot(o.x - v.cam.x, o.z - v.cam.z), shout = (g.shout.get(q.id) || 0) > time, clear = d < 14 && inSight(w, m, v.cam, o); if (!shout && !clear) continue; const name = TEXT.heroes[q.hero].name + (q.tl && !shout ? ` ${TEXT.story.busy[q.hero]}` : ''); let [sx, sy, depth] = R.project(v, o.x, (o.y ?? 0) + (q.low ? 1.35 : 2.02), o.z, W, H); if (depth <= 0.1) { if (!shout) continue; sx = turn(g.yaw, heading(o.x - v.cam.x, o.z - v.cam.z)) > 0 ? 1 : 0; sy = 0.5; } if (!shout && (sx < 0 || sx > 1)) continue; mates.push({ id: q.id, hero: q.hero, x: clamp(sx * W, 70, W - 70), y: clamp(sy * H, 60, H - 60), text: shout ? `${name}, ${Math.round(d)} м` : name, shout }); }
+  for (const q of w.pl) { if (q.id === g.me || q.away) continue; const o = g.at.get('p' + q.id) || q, d = Math.hypot(o.x - v.cam.x, o.z - v.cam.z), shout = (g.shout.get(q.id) || 0) > time, clear = d < 14 && inSight(w, m, v.cam, o); if (!shout && !clear) continue; const name = TEXT.heroes[q.hero].name + (q.tl && !shout ? ` ${TEXT.story.busy[q.hero]}` : ''); let [sx, sy, depth] = R.project(v, o.x, (o.y ?? 0) + (q.low ? 1.35 : 2.02), o.z, W, H); if (depth <= 0.1) { if (!shout) continue; sx = turn(g.yaw, heading(o.x - v.cam.x, o.z - v.cam.z)) > 0 ? 1 : 0; sy = 0.5; } if (!shout && (sx < 0 || sx > 1)) continue; mates.push({ id: q.id, hero: q.hero, x: clamp(sx * W, 70, W - 70), y: clamp(sy * H, 60, H - 60), text: shout ? `${name}, ${TEXT.hud.metres(Math.round(d))}` : name, shout }); }
   const ask = inp.playing && g.wantLock && inp.dev === 'keyboard' && !inp.locked; if (ask && (inp.mx || inp.mz)) g.wantLock = false;   // играет без мыши
   hud.draw({ goal: w.done ? '' : typeof G === 'function' ? G(...n) : G, prompt: use ? T.use?.[use] ?? T.use?.[use.replace(/\d+$/, '')] ?? TEXT.use[use] : own, scan: !!L.scan, stuck: ['exitShut', 'exitWait'].includes(use), st: p.st, tired: p.tired, low: g.low, li: g.li, solo: alone, busy: story.on, glint: glint(v, dt), mates, guide: ask ? TEXT.hud.guide : '' }, dt); if (story.tale) story.mark(v, R.project, sees(m, w.dr, v.cam.x, v.cam.z, story.tale.x, story.tale.z), g.yaw);
 }
@@ -208,10 +210,10 @@ function fit() { const d = Math.min(devicePixelRatio || 1, Math.sqrt(2.2e6 / Mat
 function tune() { const s = save.set; inp.sens = s.sens; inp.invert = s.invert; snd.setVolume('sfx', s.sfx); snd.setVolume('music', s.music); persist(); }
 const opened = (s) => Math.min(s.open, LEVELS.length);
 const app = {
-  save, inp, persist, tune, inNet, solo, resume, quit, leaveNet, playing: () => !!g, again, invite: new URLSearchParams(location.search).get('room') || '', nextLevel: 0, next: () => { if (inNet()) app.startNet(app.nextLevel); else solo(app.nextLevel); },
+  save, inp, persist, tune, inNet, solo, resume, quit, leaveNet, playing: () => !!g, again, invite: (COOP && new URLSearchParams(location.search).get('room')) || '', nextLevel: 0, next: () => { if (inNet()) app.startNet(app.nextLevel); else solo(app.nextLevel); },
   net(name, code) { snd.startAudio(); net.enter(name, code); }, room: () => ({ code: net.room, you: net.you, host: net.host, players: net.players, heroes: lobby.heroes }), wish(h) { save.hero = h; persist(); if (net.isHost) { lobby.wish[net.you] = h; lobby.heroes = cast(lobby.heroes, net.players, lobby.wish); tellLobby(); menu.refresh(); } else net.say({ k: 'hero', hero: h }); },
   startNet(lv) { built(lv, () => { const w = createWorld(lv, seed(), net.players.map((p) => ({ id: p.id, hero: lobby.heroes[p.id] }))); w.pl.forEach((p) => { p.away = net.players.find((q) => q.id === p.id)?.away ? 1 : 0; }); enter(w, true); net.say(pack(w, [])); }); },
-  cardWindow: () => createCardWindow({ game: 'ALMOST', look: { cover: 'icons/cover.webp', size: TEXT.card.size, stripe: '#d3bd68' }, main: 'item main', side: 'item', limits: { longest: 2e4, heaviest: 2e5 }, read: () => (save.played ? { text: JSON.stringify(save), lines: TEXT.card.lines(TEXT.heroes[save.hero].name, opened(save)), tag: save.hero } : null), parse: readSave, about: (s) => TEXT.card.about(TEXT.heroes[s.hero].name, opened(s)), write: (s) => { Object.assign(save, fresh(), s); tune(); return persist(); } }),
+  cardWindow: () => createCardWindow({ game: 'ALMOST', words: TEXT.card.window, locale: LANG === 'ru' ? 'ru-RU' : 'en-GB', look: { cover: 'icons/cover.webp', size: TEXT.card.size, stripe: '#d3bd68' }, main: 'item main', side: 'item', limits: { longest: 2e4, heaviest: 2e5 }, read: () => (save.played ? { text: JSON.stringify(save), lines: TEXT.card.lines(TEXT.heroes[save.hero].name, opened(save)), tag: save.hero } : null), parse: readSave, about: (s) => TEXT.card.about(TEXT.heroes[s.hero].name, opened(s)), write: (s) => { Object.assign(save, fresh(), s); tune(); return persist(); } }),
 };
 const menu = createMenu($('menu'), app); inp.onNav = (d) => menu.nav(d); inp.onFirst = snd.startAudio; inp.onLost = () => { if (g && inp.playing && inp.dev === 'keyboard') pause(); }; inp.onDev = (d) => { document.documentElement.dataset.dev = d; };
 if (R) { tune(); snd.prepare(); const was = net.back(); if (was) { menu.show('net'); menu.status(TEXT.net.connecting); net.enter(was.name, was.room, was.key); } else menu.show(app.invite ? 'net' : 'title'); requestAnimationFrame((t) => { prev = t; frame(t); }); }
