@@ -82,7 +82,7 @@ const swap = (o) => ({ start: { x: o.start.y, y: o.start.x, a: Math.PI / 2 - o.s
 const DOWN = {
   hush2: () => ({ ...UP.hush(true), ...hall, exit: (p, f) => f.asleep && hall.exit(p), songs: ['down'], light: [0.8, 0.8, 1.06] }),
   party2: () => ({ ...UP.party(true), start: { x: 104, y: 42, a: Math.PI }, spawn: [[150, 24], [150, 62], [60, 80], [36, 40]], exit: (p) => p.x > 300 && p.z < 1, songs: ['down'], light: [0.86, 0.84, 1.02] }),
-  sofa2: () => { const L = UP.sofa(); return { ...L, ...swap({ ...hall, spawn: right }), songs: ['gravity'], ...NIGHT, lamps: lamps(lamp), sofa: { way: [...L.sofa.way].reverse(), rest: -1 } }; },
+  sofa2: () => { const L = UP.sofa(); return { ...L, ...swap({ ...hall, start: { x: 170, y: 28, a: 0 }, spawn: [[115, 16], [115, 42], [222, 16], [222, 42]] }), songs: ['gravity'], ...NIGHT, lamps: lamps(lamp), sofa: { ...L.sofa, way: [...L.sofa.way].reverse(), rest: -1 } }; },
   flood2: () => ({ ...UP.flood(true), start: { x: 42, y: 60, a: Math.PI / 2 }, spawn: [[24, 104], [62, 104], [84, 60], [84, 30]], exit: (p) => p.y > 236 && p.z < 1, songs: ['gravity'], ...NIGHT, lamps: [[40, 60, 100, 120, 1.4], [240, 100, 80, 120, 1], [150, 260, 60, 130, 1]] }),
   ded2: () => ({ ...UP.ded(), ...hall, exit: (p, f) => f.played && hall.exit(p), songs: ['encore', 'waltz'], ...NIGHT, lamps: lamp }),
   pram2: () => { const L = pram(); return { ...L, items: [], start: { x: 246, y: 42, a: Math.PI }, spawn: [[284, 24], [284, 62], [206, 20], [206, 66]], exit: (p, f) => f.gone && p.z < 1 && p.y > 200, songs: ['encore'], ...NIGHT, lamps: [[40, 160, 100, 130, 1.4], [300, 200, 80, 140, 1.1], [240, 40, 150, 90, 1]], mom: { ...L.mom, way: [[352, 66], [352, 242], [224, 242], [50, 242], [50, 166], [-16, 166]] } }; },

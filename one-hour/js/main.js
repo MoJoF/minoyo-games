@@ -78,11 +78,11 @@ const skip = () => { if (net.room && !net.isHost) { net.say({ skip: 1 }); return
 function enter(s, guest = false) {
   S = s; mode = 'play'; stack = []; cam = null; wipe = save.set.calm ? 0 : 1; heard = s.n; walked.clear(); if (!guest) { far = null; s.seed = 1 + Math.floor(Math.random() * 2e9); s.clock = s.clock || save.clock || 0; if (save.at) save.at = null; keep(); } const L = level(s.place); snd.place(L.songs, L.air); say(T.places[s.place].name, 3);
 }
-function next() { const to = after(S.place); if (!to) { finish(); return; } const { hits: h, slides, flips, work } = S; save.place = to; save.f = {}; save.clock = 0; enter(begin(to, team(), { hits: h, slides, flips, work })); }
+function next() { const to = after(S.place); if (!to) { finish(); return; } const { hits: h, slides, flips, work } = S; save.place = to; save.f = {}; save.clock = 0; enter(begin(to, team(), { hits: h, slides, flips, work, lines: S.lines })); }
 /** Довезли: титры. Дальше игра начинается с начала, а песни и настройки остаются. У гостя по сети своя игра не трогается. */
-function finish() { const guest = !!far; mode = 'credits'; cut = 0; far = null; stack = []; wipe = save.set.calm ? 0 : 1; if (!save.songs.includes('hour')) save.songs.push('hour'); const { songs, set } = save; Object.assign(save, guest ? {} : fresh(), { songs, set, done: true }); store(save); snd.place(['hour']); snd.state(4, 0); }
+function finish() { const guest = !!far; mode = 'credits'; cut = 0; far = null; stack = []; wipe = save.set.calm ? 0 : 1; if (!save.songs.includes('hour')) save.songs.push('hour'); const { songs, lines, set } = save; Object.assign(save, guest ? {} : fresh(), { songs, lines, set, done: true }); store(save); snd.place(['hour']); snd.state(4, 0); }
 /** Записать, где мы. Гость по сети хранит только свои песни. */
-function keep() { if (S && !far && mode === 'play') { const { x, y, a } = S.piano; Object.assign(save, { place: S.place, at: { x, y, a: Math.atan2(Math.sin(a), Math.cos(a)) }, f: flagsOf(S.place, S.f), hits: S.hits, slides: S.slides, flips: S.flips, clock: S.clock, work: S.work.map(Math.round) }); } store(save); }
+function keep() { if (S && !far && mode === 'play') { const { x, y, a } = S.piano; Object.assign(save, { place: S.place, at: { x, y, a: Math.atan2(Math.sin(a), Math.cos(a)) }, f: flagsOf(S.place, S.f), hits: S.hits, slides: S.slides, flips: S.flips, clock: S.clock, work: S.work.map(Math.round), lines: S.lines }); } store(save); }
 
 /** Всё новое, что случилось: звуки, песни, сообщения. */
 function events() {
@@ -93,7 +93,7 @@ function events() {
 const mix = (a, b, u) => a + (b - a) * u, turnTo = (a, b, u) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
 /** Гость видит плавное движение между двумя присланными состояниями. */
 function blend() { const { from, to, at } = far, u = Math.min(1.25, (performance.now() - at) / 70), out = { ...to, piano: { ...to.piano, x: mix(from.piano.x, to.piano.x, u), y: mix(from.piano.y, to.piano.y, u), a: turnTo(from.piano.a, to.piano.a, u), z: mix(from.piano.z, to.piano.z, u), tip: Math.abs(to.piano.tip - from.piano.tip) > 1.2 ? to.piano.tip : mix(from.piano.tip, to.piano.tip, u) } }; const move = (list, old) => list.map((m) => { const o = old.find((q) => q.id === m.id); return o ? { ...m, x: mix(o.x, m.x, u), y: mix(o.y, m.y, u), a: turnTo(o.a, m.a, u), step: mix(o.step || 0, m.step || 0, u) } : m; }); out.men = move(to.men, from.men); out.items = move(to.items, from.items); out.npc = move(to.npc || [], from.npc || []); if (to.sofa && from.sofa) out.sofa = move([{ id: 0, ...to.sofa }], [{ id: 0, ...from.sofa }])[0]; if (to.mom && from.mom) out.mom = move([{ id: 0, ...to.mom }], [{ id: 0, ...from.mom }])[0]; return out; }
-const slim = (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+const HOME = ['lines', 'reply'], slim = (k, v) => (HOME.includes(k) ? undefined : typeof v === 'number' ? Math.round(v * 100) / 100 : v);   // HOME нужно только хозяину комнаты
 
 // ---------------------------------------------------------------- меню
 const bar = (v) => String(Math.round(v * 10));
@@ -102,7 +102,7 @@ const vol = (k, s) => ({ text: s, value: `– ${bar(save.set[k])} +`, turn: (d) 
 const back = { text: M.back, act: () => leave() }, codes = [...'ABCDEFGHJKMNPQRSTUVWXYZ23456789'];
 const SCREENS = {
   title: () => ({ left: V.w > V.h, low: true, wide: 160, items: [save.place && { text: M.go, act: (d) => openCrew(d) }, !save.place && { text: M.play, act: (d) => openCrew(d) }, { text: M.net, act: go('net') }, save.place && { text: M.fresh, act: go('sure') }, { text: M.music, act: go('music') }, { text: M.set, act: go('set') }, { text: M.card, act: () => openCard() }, { text: M.about, act: go('about') }].filter(Boolean) }),
-  sure: () => ({ notes: [M.sure], items: [{ text: M.yes, act: (d) => { Object.assign(save, fresh(), { songs: save.songs, set: save.set, done: save.done }); store(save); stack = [{ id: 'title', at: 0 }]; openCrew(d); } }, { text: M.no, act: () => leave() }] }),
+  sure: () => ({ notes: [M.sure], items: [{ text: M.yes, act: (d) => { Object.assign(save, fresh(), { songs: save.songs, lines: save.lines, set: save.set, done: save.done }); store(save); stack = [{ id: 'title', at: 0 }]; openCrew(d); } }, { text: M.no, act: () => leave() }] }),
   set: () => ({ title: M.set, items: [vol('music', M.tune), vol('sfx', M.sound), flip('rude', M.rude), flip('calm', M.calm), flip('rumble', M.rumble), { text: M.keys, act: go('help') }, back] }),
   help: () => ({ title: M.keys, notes: T.menu.help.map((s) => inp.named(s)), items: [back] }),
   about: () => ({ title: T.title.join(' '), notes: M.made, items: [back] }),
@@ -198,7 +198,7 @@ function logoAt(m) { const k = 3, left = V.w > V.h, x = left ? Math.min(14, V.w 
 let was = 0, spare = 0;
 function frame(ms) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, (ms - was) / 1000 || 0); was = ms; time += dt; inp.poll(); for (const q of inp.take()) press(q); if (toast && (toast.t -= dt) < 0) toast = null; wipe = Math.max(0, wipe - dt * 1.5); const paused = stack.length && !online();
-  if (mode === 'cut') { cut += dt; while (cueAt < CUES.length && CUES[cueAt][0] < cut) { if (cut - CUES[cueAt][0] < 0.5) snd.play(CUES[cueAt][1], CUES[cueAt][2]); cueAt++; } snd.state(cut > 6.5 ? 1 : 0, 0); if (!net.room || net.isHost) { if (online() && ms - sentAt > 200) { sentAt = ms; net.say({ c: cut, l: looks }); } if (cut >= LONG) enter(begin('yard', team(), { hits: 0 })); } }
+  if (mode === 'cut') { cut += dt; while (cueAt < CUES.length && CUES[cueAt][0] < cut) { if (cut - CUES[cueAt][0] < 0.5) snd.play(CUES[cueAt][1], CUES[cueAt][2]); cueAt++; } snd.state(cut > 6.5 ? 1 : 0, 0); if (!net.room || net.isHost) { if (online() && ms - sentAt > 200) { sentAt = ms; net.say({ c: cut, l: looks }); } if (cut >= LONG) enter(begin('yard', team(), { hits: 0, lines: save.lines })); } }
   else if (mode === 'play') {
     const my = stack.length ? {} : gather(); if (far) { if (ms - sentAt > 33) { sentAt = ms; const q = my[net.you] || { x: 0, y: 0, l: 0, n: count.get(net.you) || 0 }; net.say({ i: [slim('', q.x), slim('', q.y), q.l, q.n] }); } S = far.to; events(); if (S.end > 1.4 && !after(S.place)) finish(); }
     else if (!paused) {

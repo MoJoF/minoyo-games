@@ -3,7 +3,7 @@
 import { T } from '../texts.js';
 import { FLOORS, aside, trail } from './deeds.js';
 import { PLACES, ground, homeward, level } from './levels.js';
-import { anyone, chat, emit, lasts, mutter, song } from './say.js';
+import { anyone, chat, emit, lasts, mutter, reply, song } from './say.js';
 
 export { lineOf, words } from './say.js';
 
@@ -23,7 +23,7 @@ export const spot = (p, i) => { const c = Math.cos(p.a), s = Math.sin(p.a), [x, 
 export function begin(place, team, keep = {}) {
   const L = level(place), at = keep.at || L.start, s = {
     place, t: 0, clock: 0, piano: { x: at.x, y: at.y, a: at.a, vx: 0, vy: 0, w: 0, lift: [0, 0], z: 0, tip: 0, tv: 0, over: 0, up: 0 }, slow: 0, blame: -1, seed: keep.seed || 7, men: [], items: L.items.map((i, id) => ({ id, held: -1, ...i })), f: { ...keep.f }, door: 0, shut: 0,
-    hits: keep.hits || 0, slides: keep.slides || 0, flips: keep.flips || 0, rolls: 0, work: keep.work || [0, 0, 0, 0], wait: 0, bang: 0, talk: [], ev: [], n: 0, end: 0, mom: null, npc: [], sofa: null, cat: null, wet: 0, noise: 0, mute: 0, play: null };
+    hits: keep.hits || 0, slides: keep.slides || 0, flips: keep.flips || 0, rolls: 0, work: keep.work || [0, 0, 0, 0], wait: 0, bang: 0, talk: [], ev: [], n: 0, end: 0, mom: null, npc: [], sofa: null, cat: null, wet: 0, noise: 0, mute: 0, play: null, reply: null, lines: Object.fromEntries(Object.entries(keep.lines || {}).map(([k, v]) => [k, [...v]])) };
   if (s.f.sled) Object.assign(s.items.find((i) => i.kind === 'sled') || {}, { x: 214, y: 262 });
   if (s.f.lift) s.f.liftT = 1; settle(L, s.piano); if (homeward(place)) s.cat = { on: 1, x: 0, y: 0, t: 0 }; FLOORS[place]?.begin?.(s, L); crew(s, team); return s;
 }
@@ -44,9 +44,10 @@ export const helpers = (people, want = null) => Math.max(people === 1 ? 1 : 0, M
 
 /** Кто что бормочет, пока ничего не случилось. */
 function grumble(s, dt, speed, force) {
+  reply(s, dt);
   for (const m of s.men) {
     if (m.say && (m.say.t += dt) > 3.2) m.say = null; m.quiet = Math.max(0, (m.quiet ?? 3 + m.look * 2.3) - dt); if (m.quiet > 0 || s.t < 4 || s.talk.length || s.men.some((o) => o !== m && o.say)) continue;
-    if (m.slot >= 0) { const pulls = Math.hypot(m.mx, m.my) > 0.3, slope = Math.hypot(s.piano.pitch || 0, s.piano.roll || 0) > 0.15; if (pulls && speed < 3 && force > 40) mutter(s, m, 'stuck'); else if (pulls || slope) mutter(s, m, slope ? 'stairs' : 'pull'); }
+    if (m.slot >= 0) { const pulls = Math.hypot(m.mx, m.my) > 0.3, slope = Math.hypot(s.piano.pitch || 0, s.piano.roll || 0) > 0.15; if (pulls && speed < 3 && force > 40) mutter(s, m, (s.n + m.look) % 2 ? 'stuck' : 'pull'); else if (pulls || slope) mutter(s, m, slope ? 'stairs' : 'pull'); }
     else if (!m.bot && Math.hypot(m.mx, m.my) < 0.1) mutter(s, m, 'free');
   }
 }

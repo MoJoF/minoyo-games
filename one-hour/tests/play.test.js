@@ -11,6 +11,7 @@ import { begin, crew, fits, helpers, offer, pianoCircles, replace, sofaAt, spot,
 import { SONGS } from '../js/sound.js';
 import { ALL, crewOf, pram, stairs, yard } from './pilot.js';
 import { nextCard } from '../js/credits.js';
+import { fill, mutter, reply } from '../js/say.js';
 import { BEAT, PHRASE, npc } from '../js/deeds.js';
 
 const ROOT = new URL('../', import.meta.url), read = (f) => readFileSync(new URL(f, ROOT), 'utf8'), run = (s, sec, f = () => {}) => { for (let i = 0; i < sec * 60; i++) { f(s, i / 60); step(s, s.inp || {}, 1 / 60); } return s; };
@@ -35,9 +36,15 @@ test('кота можно посадить на крышку: он ходит и
 test('на мокром падает тот, кто резко развернулся, а кот в руках не выскальзывает', () => { const go = (item) => { const s = one('flood'), m = s.men[0]; s.npc[0].r = 0; Object.assign(m, { x: 150, y: 60, item }); if (item >= 0) s.items[item].held = m.id; let fell = 0; for (const x of [1, -1]) { s.inp[1].x = x; run(s, 0.7, () => { fell ||= m.down > 0; }); } return fell; }; assert.equal(go(-1), true); assert.equal(go(0), false); });
 test('вентиль: вода уходит, пол высыхает, с котом или без него', () => { const s = one('flood', { x: 60, y: 60, a: 0 }), L = level('flood'); assert.equal(task(s), 'valve'); put(s, L.valve.at); assert.equal(offer(s, s.men[0]).k, 'valve'); assert.equal(s.wet, 1); press(s); run(s, 12); assert.ok(s.f.valve && s.wet < 0.2); assert.equal(task(s), 'go6'); });
 test('диван ждёт, пока рояль не уберут в нишу, потом садятся отдохнуть, и встают с третьего тычка', () => {
-  const way = one('sofa', { x: 50, y: 230, a: Math.PI / 2 }); run(way, 40); assert.ok(way.sofa && way.sofa.leg <= 2 && !way.f.passed); assert.equal(task(way), 'nook'); assert.ok(sofaAt(way.sofa).every((b) => pianoCircles(way.piano).every(([x, y]) => Math.hypot(x - b.x, y - b.y) > b.r)));
-  const s = one('sofa', { x: 142, y: 178, a: 0 }); run(s, 30); assert.equal(s.sofa.st, 'rest'); assert.equal(task(s), 'poke'); put(s, [s.sofa.x + 26, s.sofa.y]); for (let i = 0; i < 3; i++) { assert.equal(offer(s, s.men[0]).k, 'poke'); press(s); run(s, 0.4); } assert.equal(s.sofa.st, 'go'); run(s, 40); assert.ok(s.f.passed && !s.sofa); assert.equal(task(s), 'go7');
+  const way = one('sofa', { x: 28, y: 230, a: Math.PI / 2 }); run(way, 40); assert.ok(way.sofa && way.sofa.leg <= 2 && !way.f.passed); assert.equal(task(way), 'nook'); assert.ok(sofaAt(way.sofa).every((b) => pianoCircles(way.piano).every(([x, y]) => Math.hypot(x - b.x, y - b.y) > b.r)));
+  const s = one('sofa', { x: 74, y: 174, a: Math.PI / 2 }); run(s, 30); assert.equal(s.sofa.st, 'rest'); assert.equal(task(s), 'poke'); put(s, [s.sofa.x + 26, s.sofa.y]); for (let i = 0; i < 3; i++) { assert.equal(offer(s, s.men[0]).k, 'poke'); press(s); run(s, 0.4); } assert.equal(s.sofa.st, 'go'); const q = one('sofa', { x: 72, y: 171, a: 2.96 }); run(q, 30); put(q, [92, 146]); assert.equal(offer(q, q.men[0]).k, 'poke', 'из-за рояля в нише тоже докричишься'); q.piano.over = 2; assert.notEqual(offer(q, q.men[0])?.k, 'poke', 'упавший рояль важнее'); run(s, 40); assert.ok(s.f.passed && !s.sofa); assert.equal(task(s), 'go7');
 });
+test('на шестом проход узкий: рядом диван и рояль не встанут, а в нишу рояль входит', () => {
+  for (const place of ['sofa', 'sofa2']) { const L = level(place), across = (p) => pianoCircles(p).map(([x]) => x), wide = L.floors.find((f) => f.x0 === 0 && f.y0 < 110 && f.y1 === 300).x1;
+    for (const a of [Math.PI / 2, -Math.PI / 2]) { assert.ok(fits(place, { x: 28, y: 250, a }), 'рояль в проход входит'); for (const y of [40, 110, 250]) for (let x = 20; x < 60; x++) if (Math.max(...across({ x, y, a })) + 8 <= wide) assert.ok(Math.min(...across({ x, y, a })) < L.sofa.clear, `${place}: диван разминётся с роялем в ${x}, ${y}`); assert.ok([70, 74, 78].some((x) => fits(place, { x, y: 174, a }) && Math.min(...across({ x, y: 174, a })) > L.sofa.clear), 'в нишу входит'); }
+  }
+});
+test('в узком проходе никого не выносит за перила', () => { for (const place of ['sofa', 'sofa2']) { const L = level(place); for (const [n, b] of [[1, 3], [4, 0]]) { const old = globalThis.LOG; let off = 0, looks = 0; globalThis.LOG = (s) => { looks++; for (const m of s.men) if (!L.floors.some((f) => m.x > f.x0 - 1 && m.x < f.x1 + 1 && m.y > f.y0 - 1 && m.y < f.y1 + 1)) off++; }; try { ALL[place](n, b, 7919); } finally { globalThis.LOG = old; } assert.ok(looks > 500, 'автопилот не подсматривали'); assert.equal(off, 0, place); } } });
 test('гости затягивают в танец, вырваться можно кнопкой, а музыку — выключить', () => {
   const s = one('party', { x: 150, y: 244, a: Math.PI }), m = s.men[0]; m.slot = 1; run(s, 1); put(s, [54, 150]); run(s, 6, () => { if (!m.dance) put(s, [54, 150]); }); assert.ok(s.ev.some((e) => e.k === 'whee')); s.npc.forEach((q) => { q.x = 54; q.y = 150; }); m.free = 0; m.dance = 0; put(s, [54, 150]); step(s, s.inp, 1 / 60); assert.ok(m.dance > 0); assert.equal(offer(s, m).k, 'loose'); for (let i = 0; i < 6 && m.dance > 0; i++) press(s); assert.ok(!(m.dance > 0) && m.free > 0);
   put(s, [30, 172]); assert.equal(offer(s, m).k, 'mute'); press(s); assert.ok(s.ring.off > 10 && s.f.danced); run(s, 3); assert.equal(s.mute, 1); assert.equal(task(s), 'dash'); run(s, 20); assert.equal(s.mute, 0); assert.ok(s.ring.off <= 0);
@@ -101,8 +108,35 @@ test('маты и вежливость: виновника называют, а 
   const all = Array.from({ length: 20 }, (_, i) => words({ k: 'over', i, b: 3 }, false)); assert.ok(all.includes('Как вам не стыдно, Геннадий?'));
 });
 const strings = (o) => (typeof o === 'string' ? [o] : o && typeof o === 'object' ? Object.values(o).flatMap(strings) : []);
-test('у каждой буквы есть рисунок', () => { const none = new Set(strings(T).join('').replace(/\{[a-zа-я]+\}/gi, '').split('').filter((c) => c !== ' ' && !glyphOf(c))); assert.deepEqual([...none], []); });
-test('реплики влезают в облачко телефона', () => { for (const l of Object.values(T.talk).flat()) assert.ok(wrap(l.s, 128).length <= 4, l.s); for (const set of [T.mutter.rude, T.mutter.soft]) for (const l of Object.values(set).flat()) { const w = wrap(l.replace('{кто}', 'Маргарита'), 112); assert.ok(w.length <= 4 && w.every((q) => width(q) <= 112), l); } });
+test('у каждой буквы есть рисунок', () => { const none = new Set(strings(T).map((l) => fill(l) + fill(l, '', true, true)).join('').replace(/\{[a-zа-я]+\}/gi, '').split('').filter((c) => c !== ' ' && !glyphOf(c))); assert.deepEqual([...none], []); });
+test('реплика не повторяется, пока не прозвучали остальные', () => {
+  for (const k of Object.keys(T.mutter.rude)) for (const [rude, set] of [[true, T.mutter.rude[k]], [false, T.mutter.soft[k]]]) for (const blame of [-1, 3]) for (const seed of [1, 50, 777]) {
+    const s = begin(k === 'hush' ? 'hush' : 'top', crewOf(4), { seed }), m = s.men[0], n = set.length - (blame < 0 ? set.filter((l) => l.includes('{кто}')).length : 0), said = []; s.blame = blame; for (let i = 0; i < n; i++) { m.say = null; mutter(s, m, k); said.push(words(m.say, rude)); } assert.equal(new Set(said).size, n, `${k}: ${said.join(' / ')}`); }
+  const s = begin('top', crewOf(1), { lines: { pull: [5, 5] } }); mutter(s, s.men[0], 'pull'); assert.ok(s.lines.pull.every((v) => v > 5));   // на новом этаже счёт продолжается
+});
+test('на каждом этаже есть свои реплики, и только там', () => {
+  for (const place of ['yard', 'stairs', 'pram', 'ded', 'flood', 'sofa', 'party', 'top', 'sofa2']) { const own = 'on' + place[0].toUpperCase() + place.slice(1), s = begin(place, crewOf(2), { seed: 3 }), got = new Set(); for (let i = 0; i < 60; i++) for (const m of s.men) { m.say = null; mutter(s, m, 'pull'); got.add(m.say.k); }
+    assert.equal(got.has(own), own in T.mutter.rude, place); assert.ok(got.has('pull')); assert.ok([...got].every((k) => !k.startsWith('on') || k === own)); }
+});
+test('Марго говорит о себе в женском роде, и у неё есть свои реплики', () => {
+  assert.equal(fill('Я в носках мокр{ый|ая}. {кто}, [он|она]!', 'Марго', false, true), 'Я в носках мокрый. Марго, она!'); assert.equal(fill('видел{|а} [он|она]', '', true), 'видела он');
+  for (const place of ['yard', 'hush', 'sofa2']) { const s = begin(place, crewOf(4), { seed: 11 }), she = [0, 0], bare = /(?<![а-яё])(ебал|видел|раздавил|представил|понял|сам|позавидовал|рад|мокрый|святой|полезным) (я|этого|нахуй|еле|за)/i; assert.equal(T.heroes[1], 'Марго');
+    for (const k of ['pull', 'stairs', 'tip', 'over', 'free', 'slip', 'back', 'me', 'hush', 'wet', 'baby', 'sofa']) for (let i = 0; i < 120; i++) for (const m of s.men) { m.say = null; mutter(s, m, k); const own = m.say.k.startsWith('she'); if (own) assert.equal(m.look, 1); if (m.look === 1) { she[own ? 1 : 0]++; assert.ok(!bare.test(words(m.say, true)), words(m.say, true)); assert.ok(!bare.test(words(m.say, false)), words(m.say, false)); } }
+    assert.ok(she[1] > she[0] / 3, `${place} ${she}`); }
+  for (const set of [T.mutter.rude, T.mutter.soft]) for (const [k, l] of Object.entries(set)) if (k.startsWith('she')) assert.ok(l.length > 3 && set[k[3].toLowerCase() + k.slice(4)], k);
+});
+test('на реплику отвечают: названный оправдывается, остальные спорят, а на ответ не отвечают', () => {
+  const s = begin('yard', crewOf(4), { seed: 5 }), seen = { me: 0, back: 0 }; s.blame = 2; s.t = 9;
+  for (let i = 0; i < 80; i++) { for (const m of s.men) m.say = null; s.reply = null; const m = s.men[i % 2]; mutter(s, m, 'over', true); const first = words(m.say, true), named = first.includes(T.heroes[2]); if (!s.reply) continue; reply(s, 1); assert.ok(s.reply, 'ответ не сразу'); reply(s, 1); assert.equal(s.reply, null);
+    const who = s.men.find((o) => o !== m && o.say); assert.ok(who); const kind = who.say.k.replace('sheMe', 'me').replace('sheBack', 'back'); assert.equal(kind, named ? 'me' : 'back'); if (named) assert.equal(who.look, 2); seen[kind]++; assert.ok(words(who.say, true) && words(who.say, false) && T.mutter.soft[who.say.l || who.say.k].includes(words(who.say, false))); }
+  assert.ok(seen.me > 5 && seen.back > 5, JSON.stringify(seen)); const q = begin('hush', crewOf(3), { seed: 5 }); for (let i = 0; i < 20; i++) { for (const m of q.men) m.say = null; mutter(q, q.men[0], 'pull'); assert.ok(!q.reply); } const one = begin('yard', crewOf(1), {}); one.men.length = 1; mutter(one, one.men[0], 'pull'); assert.ok(!one.reply);
+});
+test('игра помнит, что уже говорили, и после перезапуска начинает с нового', () => {
+  const s = begin('top', crewOf(2), { seed: 9 }), said = new Set(); for (let i = 0; i < 40; i++) { s.men[0].say = null; mutter(s, s.men[0], 'pull'); said.add(words(s.men[0].say, true)); }
+  const r = readSave(JSON.stringify({ ...fresh(), lines: { ...s.lines, чужое: [1, 2], stairs: [1], tip: ['a', 2], hit: [-1, 3] } })); assert.deepEqual(r.lines, { pull: s.lines.pull }); const q = begin('top', crewOf(2), { seed: 1234, lines: r.lines });
+  for (let i = 0; i < 40; i++) { q.men[0].say = null; mutter(q, q.men[0], 'pull'); const w = words(q.men[0].say, true); assert.ok(!said.has(w), w); } assert.deepEqual(r.lines.pull, s.lines.pull); assert.deepEqual(readSave(JSON.stringify({ v: 1, place: '' })).lines, {});
+});
+test('реплики влезают в облачко телефона', () => { for (const l of Object.values(T.talk).flat()) assert.ok(wrap(l.s, 128).length <= 4, l.s); for (const set of [T.mutter.rude, T.mutter.soft]) for (const l of Object.values(set).flat()) { for (const she of [false, true]) { const f = fill(l, 'Маргарита', she, she), w = wrap(f, 112); assert.ok(!/[{}[\]|]/.test(f), l); assert.ok(w.length <= 4 && w.every((q) => width(q) <= 112), l); } } });
 test('в коде нет слов', () => { for (const f of readdirSync(new URL('js/', ROOT))) { if (f === 'font.js') continue; const code = read(`js/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}),])\/\/.*$/gm, '').replace("'{кто}'", '').replace("'{кто}'", ''); assert.ok(!/[а-яё]/i.test(code), `${f}: ${/.{0,30}[а-яё]+.{0,20}/i.exec(code)?.[0]}`); } });
 test('песни разные, такты сходятся', () => { const seen = new Set(); for (const [id, S] of Object.entries(SONGS)) { assert.ok(T.songs[id]); const bars = S.lead.split('|').map((b) => b.trim().split(/\s+/)); assert.equal(bars.length, S.chords.split(' ').length); assert.ok(bars.every((b) => b.length === S.eight), id); assert.ok(!seen.has(S.lead)); seen.add(S.lead); } assert.equal(new Set(PLACES.flatMap((p) => level(p).songs)).size, 25); });
 test('геймпад понятен и с раскладкой браузера, и без неё', () => {

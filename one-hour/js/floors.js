@@ -31,13 +31,13 @@ export function flood(dry = false) {
     wet: [[0, 0, 100, 284], [100, 200, 196, 284], [100, 0, 200, 84]].map(([a, b, c, d]) => [...k.at(a, b), ...k.at(c, d)]), valve: { at: k.at(16, 160), r: 26, wheel: [...k.at(7, 160.5), 76.5] }, mop: { door: [...k.at(0, 117), 50], way: [k.at(24, 130), k.at(24, 212)] } });
 }
 
-/** Шестой: навстречу несут диван. Разойтись можно, только если загнать рояль в нишу. */
+/** Шестой: навстречу несут диван. Проход узкий, в нём помещается или диван, или рояль: пропустить можно, только загнав рояль в нишу. */
 export function sofa() {
-  const k = builder(true), { W, D } = corridor(k, { paint: 'dusty', low: 'tile6', top: 'tile4', nook: [120, 236, 92] }); flat(k, 250, 50); flat(k, 330, 50); shaft(k, 404, 50);
+  const k = builder(true), { W, D } = corridor(k, { paint: 'dusty', low: 'tile6', top: 'tile4', nook: [132, 216, 44], lane: 58 }); flat(k, 250, 50); flat(k, 330, 50); shaft(k, 404, 50);
   k.box(150, 0, 80, 44, 1, 30, 'frame').box(152, 1, 82, 19, 0.6, 26, 'lit').box(173, 1, 82, 19, 0.6, 26, 'lit').box(298, 0, 78, 12, 1, 15, 'paper').box(378, 0, 76, 14, 1, 11, 'cream').box(380, 1, 79, 6, 0.4, 5, 'ochre');
-  plant(k, 122, 178, 50); k.box(224, 176, 50, 8, 12, 9, 'card'); k.box(410, 109, 0, 48, 4, 26, 'chalk').box(452, 116, 0, 20, 52, 12, 'card', { solid: true }).box(454, 120, 12, 15, 20, 10, 'card');
+  plant(k, 464, 84, 50); k.box(446, 86, 50, 12, 8, 9, 'card'); k.box(410, 109, 0, 48, 4, 26, 'chalk').box(452, 116, 0, 20, 52, 12, 'card', { solid: true }).box(454, 120, 12, 15, 20, 10, 'card');
   const [sx, sy] = k.at(350, 286); return Object.assign(k.L, { size: [D, W], start: { x: sx, y: sy, a: k.turn(Math.PI / 2) }, spawn: [[350, 236], [328, 240], [374, 240], [424, 236]].map((q) => k.at(...q)), exit: (p, f) => f.passed && p.y < 52, songs: ['first', 'smoke'], air: 'stairs', light: [1.06, 0.97, 0.86],
-    sofa: { way: [[-30, 48], [66, 48], [250, 46], [350, 46], [350, 260], [352, 390]].map((q) => k.at(...q)), rest: 1 } });
+    sofa: { way: [[-30, 24], [66, 24], [250, 24], [350, 46], [350, 260], [352, 390]].map((q) => k.at(...q)), rest: 1, clear: 45 } });
 }
 
 /** Седьмой: день рождения. Гости водят хоровод прямо на площадке. */

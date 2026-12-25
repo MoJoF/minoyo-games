@@ -63,7 +63,7 @@ function couch(s, p, L, dt, hold) {
   push(s, p, q, way[q.leg], dt, () => { q.leg++; if (q.leg === 3 && L.sofa.rest > 0) { q.st = 'rest'; q.pokes = 0; s.talk = []; chat(s, 'sofaRest'); song(s, 1); emit(s, 'put'); } if (q.leg === way.length) { s.sofa = null; f.passed = 1; } }, { at: sofaAt, v: 34, turn: 1.7, words: 'sofaWait' });
 }
 /** Рояль целиком в нише: диван пройдёт. */
-const niche = (s, L) => pianoCircles(s.piano).every(([x, y]) => (L.size[0] < L.size[1] ? x : y) > 68);
+const niche = (s, L) => pianoCircles(s.piano).every(([x, y]) => (L.size[0] < L.size[1] ? x : y) > L.sofa.clear);
 
 const loaded = (p, L) => !p.over && p.z > 14 && pianoCircles(p).every(([x]) => x > L.load.x0 + 4 && x < L.load.x1);
 const drinks = (s) => { const all = s.men.filter((m) => !m.bot); return all.length > 0 && all.every((m) => m.tea); };
@@ -87,7 +87,7 @@ export const FLOORS = {
   sofa: {
     begin(s) { if (!s.f.passed) delete s.f.met; },
     step(s, p, L, dt) { const f = s.f; if (s.t > 1) chat(s, 'sofaStart'); if (!f.passed && p.z > 44 && once(s, 'met')) { song(s, 0); s.talk = []; chat(s, 'sofaMeet'); const [x, y] = L.sofa.way[0]; s.sofa = { x, y, a: Math.PI / 2, leg: 1, step: 0, wait: 0, st: 'go' }; } const was = f.passed; couch(s, p, L, dt, 1); if (s.sofa?.leg === 4 && s.sofa.st === 'go') chat(s, 'sofaGo'); if (f.passed && !was) s.talk = s.talk.filter((t) => t.key !== 'sofaWait'); if (p.z > 80) chat(s, 'sofaEnd'); },
-    offer(s, m) { const q = s.sofa; if (q?.st === 'rest' && m.item < 0 && m.slot < 0 && sofaAt(q).some((b) => near(m, [b.x, b.y], b.r + 18))) return { k: 'poke' }; return undefined; },
+    offer(s, m) { const q = s.sofa, far = m.x > 58 && !s.piano.over ? 115 : 18; if (q?.st === 'rest' && m.item < 0 && m.slot < 0 && sofaAt(q).some((b) => near(m, [b.x, b.y], b.r + far))) return { k: 'poke' }; return undefined; },   // из ниши торопят криком: рояль мог загородить выход
     act(s, m, o) { if (o.k !== 'poke') return false; const q = s.sofa; emit(s, 'poke'); if (!s.talk.some((t) => t.key === 'poke')) cry(s, 'poke', Math.min(2, q.pokes)); q.pokes++; if (q.pokes >= 3) q.st = 'go'; return true; },
     task: (s) => (s.f.passed ? 'go7' : !s.f.met ? 'sofaUp' : s.sofa?.st === 'rest' ? 'poke' : s.sofa?.go ? 'sofaBye' : 'nook'),
   },
