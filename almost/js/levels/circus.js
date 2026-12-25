@@ -3,7 +3,7 @@ import { TEXT } from '../../texts.js';
 import { CELL, cellOf } from '../map.js';
 import { LAYER as L } from '../textures.js';
 import { edge, spanning } from '../gen.js';
-import { clamp } from '../math.js';
+import { clamp, heading } from '../math.js';
 import { depth, facing, site, tri } from '../site.js';
 import { decor, E, N, NOTE, S, W } from '../decor.js';
 import { quest } from '../quest.js';
@@ -18,7 +18,7 @@ export function build(seed) {
     m.floor[c] = L.sand; m.ceil[c] = L.stripes; m.roof[c] = 4.8; if (!aisle && d > 8.6) { const k = d > 12.4 ? 3 : d > 10.6 ? 2 : 1; m.floor[c] = L.boards; m.y[c] = 0.42 * k; m.stuff[c] = 1; } if (Math.abs(d - 6.6) < 0.36 && !aisle) { m.wall[c] = L.gold; m.top[c] = 5; }
   });
   { const n = 16, parts = []; for (let k = 0; k < 11; k++) { const r = (R + 1.1) * (1 - k / 11.2), y = k * 0.62; for (let q = 0; q < n / 2; q++) parts.push({ a: q * Math.PI * 2 / n, r, y }); } for (const p of parts) m.solids.push({ kind: 'own', x: tx, z: tz, y: 0, up: 4.95 + p.y, a: p.a, w: p.r * 2, h: 0.64, d: 1, parts: [[0, 0.32, 0, p.r * 2 * Math.cos(Math.PI / n), 0.64, p.r * 2 * Math.sin(Math.PI / n) + 0.02, tri(L.stripes)]] }); D.beam(tx, 11.8, tz, 0.12, 2.4, 0.12, L.metal); D.beam(tx + 0.6, 13.4, tz, 1.1, 0.7, 0.03, L.curtain); }
-  for (let k = 0; k < 64; k++) { const a = k / 64 * 6.283 + 0.02, d = [9.4, 11.3, 13.1][k % 3], x = tx + Math.sin(a) * d, z = tz + Math.cos(a) * d; if (Math.abs(x - tx) > 2.2 && rng() < 0.82) B.prop('sit' + (k * 7 + (k >> 3)) % 3, x, z); }
+  for (let k = 0; k < 64; k++) { const a = k / 64 * 6.283 + 0.02, d = [9.4, 11.3, 13.1][k % 3], x = tx + Math.sin(a) * d, z = tz + Math.cos(a) * d; if (Math.abs(x - tx) > 2.2 && rng() < 0.82) B.prop('sit' + (k * 7 + (k >> 3)) % 3, x, z, { a: heading(tx - x, tz - z) }); }
   { let j = c2(tz); while (!m.wall[j * SIZE + c2(tx)] || m.wall[j * SIZE + c2(tx)] === L.gold) j--; const z = (j + 1) * CELL; D.beam(tx, 0, z + 0.06, 3, 3.4, 0.1, L.curtain); D.beam(tx, 3.3, z + 0.1, 3.4, 0.3, 0.16, L.gold); marks.exit = { x: tx, z, a: S, out: B.open(tx, z + 0.9) }; D.glow({ x: tx, y: 1.5, z: z + 0.13, w: 0.7, h: 3, d: 0.02, layer: L.lamp, self: 1.6, on: 3 }); } m.lamps.push({ x: tx, z: tz, kind: 0, bare: 1, on: 3, far: 16, k: 2.6 }, { x: tx, z: tz - 9, kind: 0, bare: 1, on: 3, far: 8, k: 1.4 }, { x: tx, z: tz + R + 2.4, kind: 0, bare: 1, far: 9, k: 1.4 }); D.beam(tx, 3.1, tz + R + 1, 5, 0.9, 0.16, [NOTE + 1, L.gold, L.gold]);
   // силомер
   const force = [66, 57]; D.beam(...[force[0], 0, force[1]], 1.5, 0.35, 1.1, L.paintB, 0, true); D.beam(force[0], 0.35, force[1] - 0.3, 0.7, 4, 0.16, L.gold, 0, true); D.beam(force[0], 4.35, force[1] - 0.3, 1.6, 0.7, 0.2, [NOTE + 2, L.paintB, L.paintB]); D.beam(force[0], 0.35, force[1] + 0.25, 0.4, 0.14, 0.4, L.felt); D.beam(force[0] + 1.4, 0, force[1] + 0.3, 0.07, 1.1, 0.07, L.oldwood); D.beam(force[0] + 1.4, 1.05, force[1] + 0.3, 0.42, 0.22, 0.22, L.felt); marks.push({ x: force[0], z: force[1] + 0.3, a: S, out: B.open(force[0], force[1] + 1.2) }); m.lamps.push({ x: force[0], z: force[1] + 1, kind: 0, bare: 1, far: 8, k: 1.3 });

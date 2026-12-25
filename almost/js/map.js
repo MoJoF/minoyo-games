@@ -108,3 +108,5 @@ export function downhill(m, F, c) {
   }
   return best;
 }
+/** Куда смотреть из точки, чтобы видеть того, кто идёт по полю F: место в нескольких шагах вниз по полю. Дороги нет — null. */
+export function towards(m, F, x, z, steps = 5) { const from = cellOf(m, x, z); let c = from; if (c < 0 || !(F[c] < 6e4)) return null; for (let k = 0; k < steps; k++) c = downhill(m, F, c); return c === from ? null : midOf(m, c); }

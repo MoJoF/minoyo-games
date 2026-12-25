@@ -105,7 +105,7 @@ export const DYE = { H, COAT, HIDE, TEE, BOOT, SOLE, JEAN, SKIN, EYE: EYES.richa
 export function parts(view) {
   const L = [{ id: 'torso', box: view === 2 ? [-31, 116, 30, 358] : [-57, 116, 57, 358], paint: (g) => torso(g, view) }, ...seat(view)], two = (id, f, box) => { for (const [n, s] of view === 2 ? [['', 1]] : [['A', -1], ['B', 1]]) L.push({ id: id + n, box, paint: (g) => f(g, s, view) }); };
   two('arm', arm, [-19, -12, 19, A + 38]); two('leg', (g, s, v) => trouser(g, s, v, JEAN, { L1, LEG, k: 1.08, cuff: false }), [-27, -20, 27, LEG + 6]); two('foot', boot, view === 2 ? [-20, -15, 39, 28] : [-18, -15, 18, 28]); L.push(...faces(view)); const top = { q: 0.6 };
-  if (view === 0) L.push({ id: 'back', box: [-73, -94, 73, 56], q: 0.42, paint: behind }, { id: 'head', box: [-75, -95, 75, 92], q: 0.62, paint: (g) => { front(g, SKIN, EYES.richard, { man: true, tilt: 2 }); shadeOnFace(g); } }, { id: 'hair', box: [-101, -128, 101, 28], ...top, paint: over }, ...LENS(SKIN));
+  if (view === 0) L.push({ id: 'back', box: [-73, -94, 73, 56], q: 0.42, paint: behind }, { id: 'head', box: [-75, -95, 75, 92], q: 0.62, paint: (g) => { front(g, SKIN, EYES.richard, { man: true, tilt: 2 }); shadeOnFace(g); } }, { id: 'hair', box: [-101, -128, 101, 66], ...top, paint: over }, ...LENS(SKIN));
   else if (view === 1) L.push({ id: 'head', box: [-101, -128, 101, 66], ...top, paint: back }); else L.push({ id: 'head', box: [-67, -95, 66, 92], q: 0.6, paint: (g) => side(g, SKIN, EYES.richard, { man: true }) }, { id: 'hair', box: [-101, -128, 80, 58], ...top, paint: overSide }, ...TORCH);
   return L;
 }

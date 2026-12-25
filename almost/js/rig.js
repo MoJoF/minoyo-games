@@ -1,7 +1,6 @@
-// Кукла: скелет, походка и то, как части тела гнутся по суставам. Рисунков здесь нет, поэтому всё проверяется тестами.
-// Фигура — плоский рисунок, всегда повёрнутый к камере. Сторон три: спереди, сзади и сбоку, поворотов между ними нет.
-// Место сустава — [вперёд, вправо, вверх]: сбоку видно первое и третье, спереди и сзади — второе и третье. Так одна походка годится всем сторонам.
-// Части (руки, ноги, волосы) — полосы: у каждой ось с суставами, полоса плавно гнётся вдоль оси.
+// Скелет и походка героев. Рисунков здесь нет, поэтому всё проверяется тестами. Объёмное тело на скелет надевает flesh.js.
+// Место сустава — [вперёд, вправо, вверх] в единицах рисунка.
+// Здесь же плоский портрет для меню: части рисунка — полосы, у каждой ось с суставами.
 import { clamp, heading, lerp, smooth, turn } from './math.js';
 
 export const GROUND = 626, FOOT = 24;   // высота земли на рисунке; щиколотка над землёй
@@ -16,10 +15,9 @@ MEN.lev = { ...MEN.richard, unit: 1.96 / 640, stride: 1.02, seed: 4 };
 MEN.girl = { ...MEN.rachel, as: 'rachel', unit: 1.5 / 640, head: 222, neck: 292, sh: 308, hip: 414, knee: 516, ankle: 602, wide: 35, hipw: 15, arm: [58, 54, 26], face: 0.62, sit: 96, stride: 0.6, seed: 5 };
 /** Метров за полный шаг (левой и правой): по ним же звучат шаги. */
 export const PACE = { walk: 1.5, run: 2.3, low: 0.92 };
-export const TURN = [0.8, 2.34];        // до какого угла видно спереди и с какого — сзади
 
 /** Как фигура движется сейчас: значения плавно догоняют то, что происходит в мире. */
-export const calm = (kind) => ({ kind, t: MEN[kind].seed * 1.7, v: 0, go: 0, run: 0, low: 0, li: 0, call: 0, look: 0, dir: 0, cyc: 0, puff: 0, turn: 0, tail: [0, 0, 0, 0], view: -1 });
+export const calm = (kind) => ({ kind, t: MEN[kind].seed * 1.7, v: 0, go: 0, run: 0, low: 0, li: 0, call: 0, look: 0, dir: 0, cyc: 0, puff: 0, turn: 0, tail: [0, 0, 0, 0] });
 /**
  * Шаг движения. o — игрок из мира; dx, dz — на сколько метров сдвинулся; a — куда смотрит; was — куда смотрел.
  * Возвращает true, когда нога коснулась пола: тогда звучит шаг.
@@ -74,60 +72,33 @@ export function bones(q) {
   return { M, legs, arms, pelvis, waist, neck, head: hd, roll, nod, look: q.look, breath, low, tail: q.tail };
 }
 
-/** Полоса: рисунок cell, её суставы на рисунке at и где они сейчас — pts. more: k размер, wide ширина у суставов, flip зеркально, shade затемнение, n рядов. */
-const strip = (cell, at, pts, more = {}) => ({ cell, at, pts, k: 1, wide: null, flip: 1, shade: 1, n: 14, round: 15, ...more });
+/** Полоса: рисунок cell, её суставы на рисунке at и где они сейчас — pts. more: k размер, n рядов, round — скругление у суставов. */
+const strip = (cell, at, pts, more = {}) => ({ cell, at, pts, k: 1, n: 14, round: 15, ...more });
 /** Жёсткая часть: стоит в точке, повёрнута на угол an. */
-const rigid = (cell, [x, y], an, more = {}) => { const k = (more.k || 1) * (more.sy || 1); return strip(cell, [0, 80], [[x, y], [x - Math.sin(an) * 80 * k, y + Math.cos(an) * 80 * k]], { n: 1, ...more }); };
-/**
- * Плоская фигура. r — угол между тем, куда она смотрит, и камерой: 0 — смотрит на нас, +π/2 — вправо. Из угла берётся только сторона.
- * Возвращает сторону (0 спереди, 1 сзади, 2 сбоку) и полосы в порядке рисования.
- */
-export function figure(q, r) {
-  r = turn(0, r); const B = bones(q), { M } = B, long = (M.as || q.kind) === 'rachel', ab = Math.abs(r), edge = (v) => (q.view === v ? 0.09 : 0), view = ab < TURN[0] + edge(0) - (q.view === 2 ? 0.05 : 0) ? 0 : ab > TURN[1] - edge(1) + (q.view === 2 ? 0.05 : 0) ? 1 : 2; q.view = view;
-  const c = [1, -1, 0][view], s = view === 2 ? (r < 0 ? -1 : 1) : 0, P = ([f, sd, h]) => [f * s - sd * c, GROUND - h], Z = ([f, sd]) => f * c + sd * s, flip = s || 1, L = [], put = (...a) => L.push(strip(...a)), tail = B.tail, drift = (k) => tail[0] * s * k - tail[1] * c * k;
-  const body = 1 + B.breath * 0.006;
-  const letter = (sd) => (view === 2 ? '' : (view === 0) === (sd > 0) ? 'A' : 'B'), legs = B.legs.slice().sort((a, b) => Z(a.knee) + Z(a.hip) - Z(b.knee) - Z(b.hip)), arms = B.arms.slice().sort((a, b) => Z(a.sh) - Z(b.sh)), a1 = M.knee - M.hip, a2 = M.ankle - M.knee;
-  const leg = (g, i) => { const dim = view === 2 && i === 0 ? 0.72 : 1, id = letter(g.sd), [ax, ay] = P(g.ankle); const e = g.pitch; if (view === 2) L.push(rigid('foot', [ax, ay], -e * flip, { flip, shade: dim })); else L.push(rigid('foot' + id, [ax, ay], 0, { sy: 1 + (view === 0 ? -0.75 : 0.55) * Math.sin(e) * c * (view === 0 ? 1 : -1), shade: 1 })); put('leg' + id, [0, a1, a1 + a2], [P(g.hip), P(g.knee), P(g.ankle)], { flip, shade: dim, n: 20, round: 20 }); };
-  const arm = (g, dim = 1) => { put('arm' + letter(g.sd), [0, M.arm[0], M.arm[0] + M.arm[1], M.arm[0] + M.arm[1] + M.arm[2]], [P(g.sh), P(g.el), P(g.wr), P(g.tip)], { flip, shade: dim, n: 24, round: 15 }); if (g.sd > 0 && q.li > 0.4) torch(g); };
-  const torch = (g) => { const [x, y] = P(add(g.wr, add(g.tip, g.wr, -1), 0.62)); if (view === 2) L.push(rigid('torch', [x, y], -q.look * flip, { flip })); else if (view === 0) L.push(rigid('lens', [x, y - 4], 0, { shade: 3 })); };
-  const trunk = () => put('torso', [M.neck, (M.hip + M.sh) / 2, M.hip], [P(B.neck), P(B.waist), P(B.pelvis)], { flip, wide: [body * (1 + B.breath * 0.004), body, body], n: 12, round: 26 });
-  const hang = (id, from, len, sway, more = {}) => put(id, [from, from + len / 3, from + len * 2 / 3, from + len], more.pts, { flip, n: 14, round: len / 7, ...more });
-  // юбка: сверху держится на талии, подол отстаёт и расходится от шага
-  const skirt = () => { if (!long) return; const y0 = 300, y1 = 458, [px, py] = P(B.pelvis), top = [px + (P(B.waist)[0] - px) * (0.55 - B.low * 0.4), py - (M.hip - y0)], K = legs.map((g) => P(g.knee)[0]), mid = (K[0] + K[1]) / 2, open = Math.abs(K[0] - K[1]), hem = Math.min(GROUND - 16, top[1] + (y1 - y0)), x = lerp(top[0], mid, 0.6) + drift(0.55); put('skirt', [y0, (y0 + y1) / 2, y1], [top, [lerp(top[0], x, 0.42 + B.low * 0.5) + drift(0.1), lerp(top[1], hem, 0.5)], [x, hem]], { flip, wide: [body + B.low * (view === 2 ? 0.45 : 0.1), 1.05 + B.low * (view === 2 ? 0.5 : 0.85), 1 + clamp((open - 34) / 190, 0, 0.42) + B.low * 0.2], n: 16, round: 40 }); };
-  // голова: лицо и волосы лежат друг на друге и наклоняются вместе
-  const k = M.face, [hx, hy] = P(B.head), nod = view === 2 ? (B.nod - B.look * 0.6) * flip : 0, an = B.roll * (view === 1 ? -1 : 1) + nod, layer = (cell, more = {}) => L.push(rigid(cell, [hx, hy], an, { k, flip, ...more }));
-  // длинные волосы: цепочка от затылка вниз
-  const locks = (cell, dx, from, len, stiff, more = {}) => { const x0 = hx + dx * k, y0 = hy + from * k, floor = GROUND - 8, pts = [0, 1, 2, 3].map((i) => { const t = i / 3; return [x0 + drift(stiff) * t ** 1.6 + Math.sin(q.t * 1.3 + i + dx) * t * 1.2 + (P(B.waist)[0] - hx) * t * 0.35 * (view === 2 ? 1 : 0.4), Math.min(floor - (3 - i) * 14, y0 + len * k * t - Math.abs(drift(stiff)) * t * 0.16)]; }); hang(cell, from, len, 0, { pts, k, ...more }); };
-  const blink = (q.t * 0.9 + M.seed * 1.3) % 3.4 < 0.12;
-  // спереди рука ложится поверх корпуса, только когда предплечье его перекрывает; сзади рук за спиной не бывает
-  const over = (g) => view === 0 && Z(g.wr) > Z(B.pelvis) + 10 && Math.abs(P(g.wr)[0] - P(B.pelvis)[0]) < M.wide * 0.92, behind = (g) => !over(g);
-  const seat = () => { if (!long) { const [x0, y0] = P(B.pelvis), [x1, y1] = P(B.waist); L.push(rigid('hips', [x0, y0], Math.atan2(x1 - x0, y0 - y1) * 0.8, { flip, sy: view === 2 ? 1 : 1 - B.low * 0.5 })); } };
-
-  if (view === 0) {
-    if (long) locks('tail', 0, 20, 455, 0.75); else layer('back');
-    const hid = arms.filter(behind), out = arms.filter((g) => !behind(g)), squat = B.low > 0.45; hid.forEach((g) => arm(g)); if (squat) seat(); legs.forEach(leg); if (!squat) seat(); skirt(); trunk(); out.filter((g) => !(g.sd < 0 && q.call > 0)).forEach((g) => arm(g));
-    layer('head'); if (blink) layer('lids'); if (q.call > 0.3 || q.say) layer('talk'); if (long) { locks('lockA', -72, 0, 300, 0.42); locks('lockB', 72, 0, 300, 0.42); } layer('hair'); out.filter((g) => g.sd < 0 && q.call > 0).forEach((g) => arm(g));
-  } else if (view === 1) {
-    arms.forEach((g) => arm(g)); if (B.low > 0.45) seat(); legs.forEach(leg); if (B.low <= 0.45) seat(); skirt(); trunk(); if (long) { locks('tail', 0, 40, 435, 0.75); layer('band'); } else layer('head');
-  } else {
-    arm(arms[0], 0.74); leg(legs[0], 0); seat(); leg(legs[1], 1); skirt(); trunk(); if (long) locks('tail', -36 * flip, 10, 470, 0.85); layer('head'); if (blink) layer('lids'); layer('hair'); arm(arms[1]);
-  }
-  return { view, strips: L };
+export const rigid = (cell, [x, y], an = 0, more = {}) => { const k = more.k || 1; return strip(cell, [0, 80], [[x, y], [x - Math.sin(an) * 80 * k, y + Math.cos(an) * 80 * k]], { n: 1, ...more }); };
+/** Герой анфас, стоит спокойно: полосы рисунка в порядке рисования. Из них собран портрет для меню; в игре у героев объёмные тела (flesh.js). */
+export function portrait(kind) {
+  const B = bones(calm(kind)), { M } = B, long = (M.as || kind) === 'rachel', P = ([, sd, h]) => [-sd, GROUND - h], L = [], put = (...a) => L.push(strip(...a)), letter = (sd) => (sd > 0 ? 'A' : 'B'), a1 = M.knee - M.hip, a2 = M.ankle - M.knee, [b1, b2, b3] = M.arm, k = M.face, [hx, hy] = P(B.head), layer = (cell) => L.push(rigid(cell, [hx, hy], 0, { k }));
+  /** Длинные волосы: полоса от затылка вниз. */
+  const locks = (cell, dx, from, len) => put(cell, [from, from + len / 3, from + len * 2 / 3, from + len], [0, 1, 2, 3].map((i) => [hx + dx * k, hy + (from + len * i / 3) * k]), { k, round: len / 7 });
+  if (long) locks('tail', 0, 20, 455); else layer('back'); for (const g of B.arms) put('arm' + letter(g.sd), [0, b1, b1 + b2, b1 + b2 + b3], [g.sh, g.el, g.wr, g.tip].map(P), { n: 24 });
+  for (const g of B.legs) { L.push(rigid('foot' + letter(g.sd), P(g.ankle), 0)); put('leg' + letter(g.sd), [0, a1, a1 + a2], [g.hip, g.knee, g.ankle].map(P), { n: 20, round: 20 }); }
+  if (long) { const [px, py] = P(B.pelvis), top = py - (M.hip - 300); put('skirt', [300, 379, 458], [[px, top], [px, top + 79], [px, top + 158]], { n: 16, round: 40 }); } else L.push(rigid('hips', P(B.pelvis), 0)); put('torso', [M.neck, (M.hip + M.sh) / 2, M.hip], [B.neck, B.waist, B.pelvis].map(P), { n: 12, round: 26 });
+  layer('head'); if (long) { locks('lockA', -72, 0, 300); locks('lockB', 72, 0, 300); } layer('hair'); if (long) { layer('band'); L.push(rigid('bow', [hx - 80 * k, hy - 28 * k], 0, { k })); } return L;
 }
 
-/** Точка на оси полосы в месте y рисунка: [x, y, направление вниз (2), ширина]. У суставов ось скруглена. */
-export function spine(S, y) {
-  const { at, pts, k, round } = S, n = at.length, at1 = (v) => { let j = 0; while (j < n - 2 && v > at[j + 1]) j++; const t = (v - at[j]) / (at[j + 1] - at[j]), a = pts[j], b = pts[j + 1]; if (v < at[0] || v > at[n - 1]) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = v < at[0] ? a : b, m = (v - (v < at[0] ? at[0] : at[n - 1])) * k; return [e[0] + (b[0] - a[0]) / l * m, e[1] + (b[1] - a[1]) / l * m]; } return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
-  let p, d; for (let j = 1; j < n - 1; j++) { const w = Math.min(round, (at[j] - at[j - 1]) * 0.49, (at[j + 1] - at[j]) * 0.49); if (Math.abs(y - at[j]) >= w) continue; const t = (y - at[j] + w) / (2 * w), a = at1(at[j] - w), b = pts[j], c = at1(at[j] + w), u = 1 - t; p = [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; d = [u * (b[0] - a[0]) + t * (c[0] - b[0]), u * (b[1] - a[1]) + t * (c[1] - b[1])]; break; }
-  if (!p) { p = at1(y); const a = at1(y - 0.5), b = at1(y + 0.5); d = [b[0] - a[0], b[1] - a[1]]; }
-  let l = Math.hypot(...d); if (l < 1e-4) { d = [0, 1]; l = 1; } let w = 1; if (S.wide) { const W = S.wide; if (y <= at[0]) w = W[0]; else if (y >= at[n - 1]) w = W[n - 1]; else for (let j = 0; j < n - 1; j++) if (y <= at[j + 1]) { w = lerp(W[j], W[j + 1], smooth(0, 1, (y - at[j]) / (at[j + 1] - at[j]))); break; } } return [p[0], p[1], d[0] / l, d[1] / l, w];
+/** Точка на оси с суставами at → pts в месте y: p — где она, T — куда идёт ось. У суставов ось скруглена на round. Годится и для плоского рисунка, и для объёмного тела. */
+export function bend(at, pts, k, round, y) {
+  const n = at.length, mix = (a, b, t) => a.map((v, q) => v + (b[q] - v) * t), from = (a, b) => a.map((v, q) => v - b[q]), size = (v) => Math.hypot(...v) || 1, on = (v) => { let j = 0; while (j < n - 2 && v > at[j + 1]) j++; const a = pts[j], b = pts[j + 1]; if (v >= at[0] && v <= at[n - 1]) return mix(a, b, (v - at[j]) / (at[j + 1] - at[j])); const d = from(b, a), m = (v < at[0] ? v - at[0] : v - at[n - 1]) * k / size(d); return (v < at[0] ? a : b).map((q, i) => q + d[i] * m); };
+  let p, d; for (let j = 1; j < n - 1; j++) { const w = Math.min(round, (at[j] - at[j - 1]) * 0.49, (at[j + 1] - at[j]) * 0.49); if (Math.abs(y - at[j]) >= w) continue; const t = (y - at[j] + w) / (2 * w), a = on(at[j] - w), b = pts[j], c = on(at[j] + w); p = mix(mix(a, b, t), mix(b, c, t), t); d = mix(from(b, a), from(c, b), t); break; }
+  if (!p) { p = on(y); d = from(on(y + 0.5), on(y - 0.5)); } const l = Math.hypot(...d); return { p, T: l < 1e-4 ? d.map((_, i) => (i === 1 ? 1 : 0)) : d.map((v) => v / l) };
 }
-export const POINT = 5;   // чисел на вершину: место (2), место на картинке (2), затемнение
+export const POINT = 4;   // чисел на вершину плоской картинки: место (2), место на листе (2)
 /** Полосы → вершины и треугольники. cells: { имя: { box, uv } }; unit — метров в единице рисунка. Возвращает новые концы массивов. */
 export function skin(strips, cells, unit, V, I, v = 0, i = 0) {
   for (const S of strips) {
     const C = cells[S.cell]; if (!C) continue; const [x0, y0, x1, y1] = C.box, [u0, v0, u1, v1] = C.uv, base = v / POINT;
-    for (let a = 0; a <= S.n; a++) { const t = a / S.n, [cx, cy, tx, ty, w] = spine(S, y0 + (y1 - y0) * t); for (let b = 0; b < 3; b++) { const X = (x0 + (x1 - x0) * b / 2) * S.k * w * S.flip; V[v++] = (cx + ty * X) * unit; V[v++] = (GROUND - (cy - tx * X)) * unit; V[v++] = u0 + (u1 - u0) * b / 2; V[v++] = v0 + (v1 - v0) * t; V[v++] = S.shade; } }
+    for (let a = 0; a <= S.n; a++) { const t = a / S.n, { p: [cx, cy], T: [tx, ty] } = bend(S.at, S.pts, S.k, S.round, y0 + (y1 - y0) * t); for (let b = 0; b < 3; b++) { const X = (x0 + (x1 - x0) * b / 2) * S.k; V[v++] = (cx + ty * X) * unit; V[v++] = (GROUND - (cy - tx * X)) * unit; V[v++] = u0 + (u1 - u0) * b / 2; V[v++] = v0 + (v1 - v0) * t; } }
     for (let a = 0; a < S.n; a++) for (let b = 0; b < 2; b++) { const p = base + a * 3 + b; I[i++] = p; I[i++] = p + 1; I[i++] = p + 4; I[i++] = p; I[i++] = p + 4; I[i++] = p + 3; }
   }
   return [v, i];

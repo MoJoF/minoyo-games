@@ -1,8 +1,9 @@
 // Что показать: собирает из мира всё, что рисует gl.js, — двери, щиток, выход, вещи и друзей.
 import { LAYER } from './textures.js';
-import { figure, MEN, SIZES, STILL } from './sprites.js';
+import { SIZES, STILL } from './sprites.js';
+import { FOLK } from './folk.js';
 import { heading, smooth, turn } from './math.js';
-import { CELL, cellOf, floorAt, ray, sees } from './map.js';
+import { CELL, cellOf, floorAt, ray, sees, towards } from './map.js';
 
 const DOOR = [1, 2.1, 0.06];
 /** Коробка на стене: s — { x, z, a } место на стене; across — вправо вдоль стены, y — высота, out — от стены. */
@@ -32,11 +33,19 @@ export function boxes(w, m, t, cam = null, far = 90, on = [], dim = null) {
   if (m.glows) for (const q of m.glows) if (!(cam && Math.hypot(q.x - cam.x, q.z - cam.z) > far * 1.3)) { const yes = (q.on === undefined || on[q.on]) && !(q.off !== undefined && on[q.off]), k = !yes || q.kind === 2 ? 0 : (q.kind === 1 ? 0.35 + 0.65 * flicker(t) : 1) * (dim ? dim(q) : 1); B.push({ ...q, fl: 0, ce: 40, self: q.self * k }); }
   return B;
 }
+/** Те, кто не показывает лица: ближе этого угла к лицу не зайти, фигура поворачивается вместе с нами. */
+const SHY = 2.1, shy = (kind) => /^(back|pion)/.test(kind), poses = new WeakMap();
+/** Куда повёрнут стоящий. p.a — если место велит само; стул стоит лицом к дороге от начала, странные и пугала — почти к ней, прохожие — кто куда. */
+function stance(m, p, cam) {
+  if (p.a !== undefined && !shy(p.kind)) return p.a; let T = poses.get(m); if (!T) poses.set(m, T = new Map()); const key = `${p.kind} ${p.x.toFixed(2)} ${p.z.toFixed(2)}`; let a = T.get(key);
+  if (a === undefined) { const r = Math.abs(Math.sin(p.x * 12.99 + p.z * 78.23) * 43758.5) % 1, to = p.a === undefined && !shy(p.kind) && m.spots?.way && towards(m, m.spots.way, p.x, p.z); a = p.a ?? (to ? heading(to[0] - p.x, to[1] - p.z) + (p.kind === 'chair' ? 0 : r - 0.5) : r * Math.PI * 2); }
+  if (shy(p.kind)) { const to = heading(cam.x - p.x, cam.z - p.z), d = turn(to, a); if (Math.abs(d) < SHY) a = to + (d < 0 ? -SHY : SHY); } T.set(key, a); return a;
+}
 /** cam — откуда смотрим; at(id, o) — сглаженное место игрока и его кукла: { x, z, a, rig }; me — себя не рисуем. */
 export function sprites(w, m, cam, at, me, t, far, folk = []) {
   const L = [], put = (x, z, y, shadow, more = {}) => { if (Math.hypot(x - cam.x, z - cam.z) < far * 1.25) L.push({ x, y: y + (more.fl ?? floorAt(m, x, z)), z, shadow, fl: floorAt(m, x, z), tilt: slope(x, z), ...more }); }, slope = (x, z) => { const c = cellOf(m, x, z), r = c < 0 ? 0 : m.rise[c] / CELL; return r ? (m.dir[c] ? [0, r] : [r, 0]) : null; };
-  const body = (q, shadow) => { if (q.rig) put(q.x, q.z, 0, shadow, { ...figure(q.rig, turn(q.a, heading(cam.x - q.x, cam.z - q.z))), kind: MEN[q.rig.kind].as || q.rig.kind, unit: MEN[q.rig.kind].unit, rig: q.rig, ...(q.y === undefined ? {} : { fl: q.y }) }); };
-  for (const p of [...m.props, ...folk]) if (p.rig) body(p, 0.95); else if (SIZES[p.kind]) put(p.x, p.z, 0, p.kind === 'chair' ? 0.95 : /^(odd|back|sit|pion)/.test(p.kind) ? 1.15 : /^(tree|pine|fir|spruce)/.test(p.kind) ? 2.6 : 0.7, { ...STILL[p.kind], under: p.under, dry: p.dry, ...(p.up ? { fl: floorAt(m, p.x, p.z) + p.up } : {}), ...(p.self ? { self: p.self } : {}) }); else if (p.kind === 'box') put(p.x, p.z, 0, 1.05);
+  const body = (q, shadow) => { if (q.rig) put(q.x, q.z, 0, shadow, { rig: q.rig, a: q.a, ...(q.y === undefined ? {} : { fl: q.y }) }); };
+  for (const p of [...m.props, ...folk]) if (p.rig) body(p, 0.95); else if (SIZES[p.kind]) put(p.x, p.z, 0, /^(chair|camera|dial)$/.test(p.kind) ? 0.95 : /^(odd|back|sit|pion)/.test(p.kind) ? 1.15 : /^(tree|pine|fir|spruce)/.test(p.kind) ? 2.6 : 0.7, { ...(FOLK[p.kind] ? { solid: p.kind, a: stance(m, p, cam) } : STILL[p.kind]), under: p.under, dry: p.dry, ...(p.up ? { fl: floorAt(m, p.x, p.z) + p.up } : {}), ...(p.self ? { self: p.self } : {}) }); else if (p.kind === 'box') put(p.x, p.z, 0, 1.05);
   for (const i of w.it) if (!i.by && !i.on) { const d = Math.hypot(cam.x - i.x, cam.z - i.z) || 1; put(i.x + (cam.x - i.x) / d * 0.06, i.z + (cam.z - i.z) / d * 0.06, i.up ? i.up - 0.07 : -0.04, i.up ? 0 : 0.4, { ...STILL[i.kind], self: 0.22 + 0.12 * Math.sin(t * 3 + i.id) }); }
   for (const p of w.pl) if (p.id !== me && !p.away) body(at('p' + p.id, p), 0.9 + p.low * 0.25);
   return L;

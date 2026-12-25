@@ -64,7 +64,7 @@ export function createStory(root, { inp, snd, save, persist, hud, hudRoot }) {
     const s = tale.stage, K = run.cast, wide = s.room >= 1.5, put = (kind, p) => { const q = { rig: calm(kind), ...p, a: s.a + Math.PI, y: floorAt(m, p.x, p.z), o: { low: 0 }, to: null, back: 0 }; K[kind] = q; return q; };
     if (!K.lev && ((who === 'lev' && !run.gone) || ['comes', 'waves', 'sits', 'stands', 'front', 'back'].includes(c))) { run.gone = false; if (c === 'comes' && wide) { const q = put('lev', spot(s.room)); q.to = spot(0); } else { put('lev', spot(0)); blink(); } }
     const L = K.lev; if (L) { if (c === 'waves') L.rig.call = 1; if (c === 'sits') L.o.low = 1; if (c === 'stands' || c === 'comes') L.o.low = 0; if (c === 'back') L.back = 1; if (c === 'front') L.back = 0; if (c === 'leaves') { run.gone = true; L.o.low = 0; if (wide) { L.to = spot(s.room + 0.4); L.off = true; } else { delete K.lev; blink(); } } }
-    if (c === 'girl') { put('girl', s.room >= 1 ? spot(0.72, 0.2) : spot(0.4, 0.5)); blink(); } if (c === 'alone' && K.girl) { delete K.girl; blink(); }
+    if (c === 'girl') { put('girl', s.room >= 1 ? spot(0.72, 0.2) : spot(0.4, 0.5)).rig.coat = CHAPTERS.indexOf(tale.id) >= CHAPTERS.indexOf('snow'); blink(); } if (c === 'alone' && K.girl) { delete K.girl; blink(); }
   }
   function moveCast(dt) {
     const s = tale.stage, face = heading(tale.x - s.x, tale.z - s.z); for (const [k, q] of Object.entries(run.cast)) {
@@ -107,7 +107,7 @@ export function createStory(root, { inp, snd, save, persist, hud, hudRoot }) {
     },
     get filming() { return shift > 0.5; },
     /** Вещи истории и те, кто в кадре: для scene.js. */
-    folk() { if (!tale) return []; const L = shift > 0.35 ? [] : [{ kind: tale.kind, x: tale.x, z: tale.z, self: 0.12 }]; for (const q of tale.trail) L.push({ kind: 'whirl', x: q.x, z: q.z, up: q.up, self: 0.06 }); if (run) for (const [k, q] of Object.entries(run.cast)) { L.push(q); if (k === 'girl' && CHAPTERS.indexOf(tale.id) >= CHAPTERS.indexOf('snow')) L.push({ kind: 'coat', x: q.x + Math.sin(q.a) * 0.05, z: q.z - Math.cos(q.a) * 0.05 }); } return L; },
+    folk() { if (!tale) return []; const L = shift > 0.35 ? [] : [{ kind: tale.kind, x: tale.x, z: tale.z, a: tale.a, self: 0.12 }]; for (const q of tale.trail) L.push({ kind: 'whirl', x: q.x, z: q.z, up: q.up, self: 0.06 }); if (run) L.push(...Object.values(run.cast)); return L; },
     /** Знак на экране: где глава. Далёкую не показываем, найденную — только пока не прочитана. */
     mark(v, project, sees, yaw) {
       const d = tale && !run && !known() ? Math.hypot(tale.x - v.cam.x, tale.z - v.cam.z) : 99; if (d > 28 || d < 1.3) { cue.hidden = true; return; } const y = floorAt(m, tale.x, tale.z) + (tale.kind === 'camera' ? 1.95 : 1.15), W = innerWidth, H = innerHeight; let [sx, sy, depth] = project(v, tale.x, y, tale.z, W, H); if (depth <= 0.1 || sx < 0.03 || sx > 0.97) { sx = turn(yaw, heading(tale.x - v.cam.x, tale.z - v.cam.z)) > 0 ? 1 : 0; sy = 0.45; }

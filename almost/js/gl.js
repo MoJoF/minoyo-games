@@ -5,11 +5,15 @@ import { bake, FULL } from './light.js';
 import { KIT, NOTES, TILE, SURFACES } from './textures.js';
 import { EACH as LEAF, leaf, LEAFS, plant, tuft } from './plants.js';
 import { EACH as DOT, MOST } from './lidar.js';
-import { figure, LEVELS, pageOf, PAGES } from './sprites.js';
-import { POINT, skin } from './rig.js';
+import { LEVELS, pageOf, PAGES } from './sprites.js';
+import { MEN, POINT, skin } from './rig.js';
+import { clay, EACH as SOLID } from './solid.js';
+import { flesh } from './flesh.js';
+import { FOLK, still } from './folk.js';
 import { ask, face } from './artist.js';
 import { CELL } from './map.js';
 
+const ROUGH = 12;   // дальше стольких метров стоящие рисуются из крупных граней
 const HEAD = `#version 300 es
 precision highp float; precision highp sampler2DArray;`;
 /** Общий свет: лампы из карты света, фонарики игроков, дымка. */
@@ -67,15 +71,28 @@ void main() {
   if (vGlow > .5) { float on = vGlow < 1.5 ? 1. : vGlow < 2.5 ? uFlick : 0.; c = mix(c * .55 + t * .03, t * uLamp * 2.5, on * uPower); }
   c += t * uSelf; o = vec4(mist(c, vPos), 1.);
 }`;
-/** Фигуры: плоские, всегда повёрнуты к камере. aQ — место на рисунке в метрах, aUV — на листе, aDim — затемнение; больше единицы — светится само. */
+/** Плоские картинки (деревья, мелочи) и тени: всегда повёрнуты к камере. aQ — место на рисунке в метрах, aUV — на листе. */
 const SPRITE_VS = `${HEAD}
-layout(location=0) in vec2 aQ; layout(location=1) in vec2 aUV; layout(location=2) in float aDim; uniform mat4 uVP; uniform vec3 uAt; uniform vec2 uRight, uTilt; uniform float uFlat;
-out vec2 vQ; out vec3 vPos; out float vDim; void main() { vQ = aUV; vDim = aDim; vec3 p = uAt; if (uFlat > 0.) { p.xz += aQ * uFlat; p.y += dot(aQ * uFlat, uTilt); } else { p.xz += uRight * aQ.x; p.y += aQ.y; } vPos = p; gl_Position = uVP * vec4(p, 1.); }`;
+layout(location=0) in vec2 aQ; layout(location=1) in vec2 aUV; uniform mat4 uVP; uniform vec3 uAt; uniform vec2 uRight, uTilt; uniform float uFlat;
+out vec2 vQ; out vec3 vPos; void main() { vQ = aUV; vec3 p = uAt; if (uFlat > 0.) { p.xz += aQ * uFlat; p.y += dot(aQ * uFlat, uTilt); } else { p.xz += uRight * aQ.x; p.y += aQ.y; } vPos = p; gl_Position = uVP * vec4(p, 1.); }`;
 const SPRITE_FS = `${HEAD}
-in vec2 vQ; in vec3 vPos; in float vDim; uniform sampler2DArray uArt; uniform vec3 uAt; uniform float uLayer, uSelf, uFlat, uFloor; out vec4 o; ${LIGHT}
+in vec2 vQ; in vec3 vPos; uniform sampler2DArray uArt; uniform vec3 uAt; uniform float uLayer, uSelf, uFlat, uFloor; out vec4 o; ${LIGHT}
 void main() { if (uFlat > 0.) { float d = length(vQ - .5) * 2.; o = vec4(0., 0., 0., (1. - smoothstep(.1, 1., d)) * .6); return; }
   vec4 t = texture(uArt, vec3(vQ, uLayer), -.6); if (t.a < .004) discard; t.rgb /= t.a; t.rgb *= t.rgb; float foot = mix(.62, 1., smoothstep(0., .5, vPos.y - uFloor));
-  vec3 c = t.rgb * (uAmb * 1.25 + uLamp * lampAt(uAt.xz) * .8 + dayAt(texture(uLight, uAt.xz / uSize).a, normalize(uSunD + vec3(0., .6, 0.)), .85) * .8 + torches(vPos, vec3(0., 1., 0.), 1.) * .8) * min(vDim, 1.) * foot; c += t.rgb * (uSelf + max(vDim - 1., 0.)); o = vec4(mist(c, vPos) * t.a, t.a); }`;
+  vec3 c = t.rgb * (uAmb * 1.25 + uLamp * lampAt(uAt.xz) * .8 + dayAt(texture(uLight, uAt.xz / uSize).a, normalize(uSunD + vec3(0., .6, 0.)), .85) * .8 + torches(vPos, vec3(0., 1., 0.), 1.) * .8) * foot; c += t.rgb * uSelf; o = vec4(mist(c, vPos) * t.a, t.a); }`;
+/** Объёмные тела: люди, стулья, камера. Свет ламп приходит с той стороны, где светлее, поэтому видно, что фигура круглая. uTurn — куда повёрнута. */
+const BODY_VS = `${HEAD}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec2 aMore; uniform mat4 uVP; uniform vec3 uAt; uniform vec2 uTurn; out vec3 vPos, vN, vFrom; out vec2 vUV; flat out float vLayer; out float vDim; ${LIGHT}
+vec3 spin(vec3 p) { return vec3(p.x * uTurn.y + p.z * uTurn.x, p.y, p.x * uTurn.x - p.z * uTurn.y); }
+void main() { vPos = uAt + spin(aPos); vN = spin(aN); vUV = aUV; vLayer = aMore.x; vDim = aMore.y; vec2 p = uAt.xz, e = vec2(.7, 0.); float l = lampAt(p); vFrom = normalize(vec3(lampAt(p + e) - lampAt(p - e), .5 * l + .02, lampAt(p + e.yx) - lampAt(p - e.yx))); gl_Position = uVP * vec4(vPos, 1.); }`;
+const BODY_FS = `${HEAD}
+in vec3 vPos, vN, vFrom; in vec2 vUV; flat in float vLayer; in float vDim; uniform sampler2DArray uArt; uniform vec3 uAt; uniform float uSelf, uFloor; out vec4 o; ${LIGHT}
+void main() {
+  vec4 t = texture(uArt, vec3(vUV, vLayer), -.6); float cut = clamp((t.a - .5) / max(fwidth(t.a), .02) + .5, 0., 1.); if (cut < .06) discard; t.rgb /= t.a; t.rgb *= t.rgb;
+  vec3 n = normalize(vN), v = normalize(uCam - vPos); float see = dot(n, v), dim = min(vDim, 1.); if (see < -.3) { n = -n; dim *= .5; see = -see; }   // изнанка волос и подола темнее
+  float up = n.y * .5 + .5, foot = mix(.6, 1., smoothstep(0., .5, vPos.y - uFloor)), rim = mix(.62, 1., smoothstep(-.05, .5, see));
+  vec3 c = t.rgb * (uAmb * 1.25 * mix(.7, 1.05, up) + uLamp * lampAt(vPos.xz) * (.56 + .4 * dot(n, vFrom)) + dayAt(texture(uLight, uAt.xz / uSize).a, normalize(n + uSunD * .5), mix(.6, 1., up)) * .8 + torches(vPos, n, .35) * .9) * dim * foot * rim + t.rgb * (uSelf + max(vDim - 1., 0.));
+  o = vec4(mist(c, vPos), cut); }`;
 /** Трава и пшеница: верхушки качаются, а под ногами расступаются. uWave: x — 1, если волна сходится к игроку; y — сила; */
 const PLANT_VS = `${HEAD}
 layout(location=0) in vec3 aC; layout(location=1) in vec4 aAt; layout(location=2) in vec3 aK; uniform mat4 uVP; uniform vec3 uEye; uniform vec2 uWave; uniform float uClock; out vec3 vPos, vLeaf; out float vTall;
@@ -142,7 +159,7 @@ void main() {
 export function createRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' }); if (!gl) return null;
   let P, world, cube, dyn, tex, art, light, frame, crop, dots, leafs, notes, kit = [], dress = 0, level = null, cols = 0, rows = 0, turn = 0, cells = [], left = 0; const touch = matchMedia('(pointer: coarse)').matches, SHEET = touch ? 768 : 1024, WALL = touch ? TILE : TILE * 2;
-  const V = new Float32Array(16000 * POINT), I = new Uint16Array(48000);   // фигуры собираются заново каждый кадр
+  const V = new Float32Array(4000 * POINT), I = new Uint16Array(12000), M = clay(48000); let live, bodies = new Map();   // герои собираются из глины M заново каждый кадр; остальные тела неподвижны и лежат в bodies
   const program = (vs, fs) => {
     const p = gl.createProgram(); for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p)); const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name.replace('[0]', '')] = gl.getUniformLocation(p, name); } return { p, u };
@@ -169,11 +186,15 @@ export function createRenderer(canvas) {
   function dressUp(list, again) {
     if (!again && list.join() === kit.join()) return; kit = list; const my = ++dress, t = turn; let n = list.length; api.dressed = !n; list.forEach((l, k) => ask(['wall', l, WALL], (r) => { if (my !== dress || t !== turn || api.lost) return; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, SURFACES + k, WALL, WALL, 1, gl.RGBA, gl.UNSIGNED_BYTE, r.data); if (!--n) { gl.generateMipmap(gl.TEXTURE_2D_ARRAY); api.dressed = true; } }));
   }
-  /** Лист стороны ещё не нарисован — показываем фигуру спереди; нет и его — пока не показываем. */
-  const ready = (q) => { if (!q.strips) return null; if (cells[pageOf(q.kind, q.view)]) return q; return q.rig && cells[pageOf(q.kind, 0)] ? { ...q, ...figure(q.rig, 0) } : null; };
+  /** Место, нормаль, рисунок и лист вершины объёмного тела. */
+  const limbs = (o, V, I, how) => { gl.bindVertexArray(o.vao); gl.bindBuffer(gl.ARRAY_BUFFER, o.v); gl.bufferData(gl.ARRAY_BUFFER, V, how); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, how); [[0, 3, 0], [1, 3, 3], [2, 2, 6], [3, 2, 8]].forEach(([at, n, off]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, SOLID * 4, off * 4); }); gl.bindVertexArray(null); return o; }, room = () => ({ vao: gl.createVertexArray(), v: gl.createBuffer(), i: gl.createBuffer() });
+  /** Неподвижное тело: строится один раз, когда готов его лист. rough — облегчённое, для тех, кто далеко. */
+  function body(kind, rough) { const key = kind + (rough ? '~' : ''); if (bodies.has(key)) return bodies.get(key); const n = pageOf(...FOLK[kind]); if (!cells[n]) return null; const C = still(kind, cells[n], n, rough), o = limbs(room(), C.V.subarray(0, C.v), C.I.subarray(0, C.i), gl.STATIC_DRAW); o.n = C.i; bodies.set(key, o); return o; }
+  /** Герой в этой позе: дописывает его в глину и говорит, какие треугольники его. Рисунков ещё нет — пока не показываем. */
+  function hero(q) { const who = MEN[q.kind].as || q.kind, layers = [0, 1, 2].map((v) => pageOf(who, v)), C = layers.map((n) => cells[n]), from = M.i; if (!C.every(Boolean) || M.v > M.V.length * 0.75) return null; const n = pageOf(...FOLK.coat); flesh(M, q, { cells: C, layers, coat: q.coat && cells[n] ? { cells: cells[n], layer: n } : null }); return [from, M.i - from]; }
   function setup() {
-    P = { world: program(WORLD_VS, WORLD_FS), sprite: program(SPRITE_VS, SPRITE_FS), glow: program(FULL_VS, GLOW_FS), full: program(FULL_VS, FULL_FS), plant: program(PLANT_VS, PLANT_FS), sky: program(FULL_VS.replace('0., 1.)', '1., 1.)'), SKY_FS), dot: program(DOT_VS, DOT_FS), fall: program(FALL_VS, FALL_FS) }; crop = null; world = null; cube = mesh(buildCube()); cols = rows = 0; frame = null;
-    dyn = { vao: gl.createVertexArray(), v: gl.createBuffer(), i: gl.createBuffer() }; gl.bindVertexArray(dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.v); gl.bufferData(gl.ARRAY_BUFFER, V.byteLength, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, dyn.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I.byteLength, gl.DYNAMIC_DRAW); [[0, 2, 0], [1, 2, 2], [2, 1, 4]].forEach(([at, n, off]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, POINT * 4, off * 4); }); gl.bindVertexArray(null);
+    P = { world: program(WORLD_VS, WORLD_FS), sprite: program(SPRITE_VS, SPRITE_FS), glow: program(FULL_VS, GLOW_FS), full: program(FULL_VS, FULL_FS), plant: program(PLANT_VS, PLANT_FS), sky: program(FULL_VS.replace('0., 1.)', '1., 1.)'), SKY_FS), dot: program(DOT_VS, DOT_FS), fall: program(FALL_VS, FALL_FS), body: program(BODY_VS, BODY_FS) }; bodies = new Map(); live = limbs(room(), M.V, M.I, gl.DYNAMIC_DRAW); crop = null; world = null; cube = mesh(buildCube()); cols = rows = 0; frame = null;
+    dyn = { vao: gl.createVertexArray(), v: gl.createBuffer(), i: gl.createBuffer() }; gl.bindVertexArray(dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.v); gl.bufferData(gl.ARRAY_BUFFER, V.byteLength, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, dyn.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I.byteLength, gl.DYNAMIC_DRAW); [[0, 2, 0], [1, 2, 2]].forEach(([at, n, off]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, POINT * 4, off * 4); }); gl.bindVertexArray(null);
     tex = stack(WALL, SURFACES + KIT, Math.log2(WALL) + 1, true); notes = stack(TILE, NOTES, Math.log2(TILE) + 1, false); leafs = stack(TILE / 2, LEAFS, Math.log2(TILE), false); for (let k = 0; k < LEAFS; k++) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, TILE / 2, TILE / 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, leaf(k, TILE / 2)); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     dots = { vao: gl.createVertexArray(), v: gl.createBuffer(), of: null }; gl.bindVertexArray(dots.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dots.v); gl.bufferData(gl.ARRAY_BUFFER, MOST * DOT * 4, gl.DYNAMIC_DRAW); [[0, 3, 0], [1, 2, 3]].forEach(([at, n, off]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, DOT * 4, off * 4); }); gl.bindVertexArray(null); art = stack(SHEET, PAGES.length, LEVELS, false); light = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, light); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   }
@@ -218,6 +239,10 @@ export function createRenderer(canvas) {
       if (api.lost || !level) return; const W = canvas.width, H = canvas.height; if (!api.ready || v.fade >= 1) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; } const k = Math.max(1, Math.min(W, H) / v.lines); size(Math.max(2, Math.round(W / k)), Math.max(2, Math.round(H / k)));
       const { m } = level, look = v.mood ? { ...level.look, ...v.mood } : level.look, sky = look.sky, sun = look.sun ? [Math.sin(look.sun.a) * Math.cos(look.sun.up), Math.sin(look.sun.up), -Math.cos(look.sun.a) * Math.cos(look.sun.up)] : [0, 1, 0], vp = matrix(v.cam, v.fov, W / H); fan = api.whole ? 1e9 : spread(v.cam, v.fov, W / H); gl.bindFramebuffer(gl.FRAMEBUFFER, frame.main); gl.viewport(0, 0, cols, rows); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(...look.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, light); gl.activeTexture(gl.TEXTURE0);
+      const dx = Math.sin(v.cam.a), dz = -Math.cos(v.cam.a), ahead = (q) => (q.x - v.cam.x) * dx + (q.z - v.cam.z) * dz, seen = v.sprites.filter((q) => ahead(q) > -1.2 && !aside(v.cam, q.x - v.cam.x, q.z - v.cam.z, 3.4)).sort((a, b) => ahead(b) - ahead(a));
+      // объёмные тела: герои — из глины, остальные уже лежат в видеокарте. Ближние первыми: они закроют дальних. В полной темноте тел не видно, и точки лидара они закрывать не должны
+      const crowd = []; M.v = M.i = 0; for (let i = seen.length - 1; i >= 0; i--) { const q = seen[i]; if (v.dots && !q.self) continue; if (q.rig) { const r = hero(q.rig); if (r) crowd.push([q, live, r[0], r[1]]); } else if (q.solid) { const o = body(q.solid, Math.hypot(q.x - v.cam.x, q.z - v.cam.z) > ROUGH); if (o) crowd.push([q, o, 0, o.n]); } }
+      if (M.v) { gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, live.v); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.V, 0, M.v); gl.bindVertexArray(live.vao); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, M.I, 0, M.i); gl.bindVertexArray(null); }
       let eye = vp, flip = 0; const mirror = !!look.mirror;   // flip — рисуем отражение: всё то же самое, но вниз головой
       const common = ({ p, u }) => {
         gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, eye); gl.uniform1i(u.uLight, 1); gl.uniform2f(u.uSize, m.w * CELL, m.h * CELL); gl.uniform3fv(u.uLamp, look.lamp); gl.uniform3fv(u.uAmb, look.ambient); gl.uniform3fv(u.uFog, look.fog); gl.uniform1f(u.uFar, v.far || look.far); gl.uniform1f(u.uFlick, v.flick); gl.uniform1f(u.uPower, v.power); gl.uniform3f(u.uCam, v.cam.x, v.cam.y, v.cam.z); gl.uniform3fv(u.uSky, look.day || [0, 0, 0]); gl.uniform3fv(u.uSun, look.sunlight || [0, 0, 0]); gl.uniform3fv(u.uSunD, sun); gl.uniform1f(u.uHaze, sky ? 1 : 0.25 + 0.75 * v.power); gl.uniform1f(u.uTime, v.t % 3600);
@@ -226,6 +251,10 @@ export function createRenderer(canvas) {
       const place = () => {
       common(P.world); const u = P.world.u; gl.uniform1f(u.uMirror, mirror ? (flip ? -1 : 1) : 0); if (mirror && !flip) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.uniform1i(u.uTex, 0); gl.uniform1i(u.uNote, 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, notes); gl.activeTexture(gl.TEXTURE0); const wet = look.water; gl.uniform4f(u.uWater, wet ? slot(wet.layer) : -9, wet ? slot(wet.bed) : 0, wet ? wet.deep : 0, wet ? wet.wave ?? 0.6 : 0); gl.uniform3fv(u.uTint, wet ? wet.tint : [0, 0, 0]); gl.uniform3f(u.uOff, 0, 0, 0); gl.uniform3f(u.uScale, 1, 1, 1); gl.uniform4f(u.uTurn, 0, 1, 0, 1); gl.uniform3f(u.uLayers, -1, -1, -1); gl.uniform1f(u.uSelf, 0); gl.bindVertexArray(world.vao); for (const c of around(v.cam, (v.far || look.far) * 1.45)) gl.drawElements(gl.TRIANGLES, c.n, gl.UNSIGNED_INT, c.from * 4); gl.disable(gl.BLEND);
       gl.bindVertexArray(cube.vao); for (const b of v.boxes) { if ((flip ? b.dry : b.under) || aside(v.cam, b.x - v.cam.x, b.z - v.cam.z, (b.w + b.h + b.d) * 0.6)) continue; gl.uniform3f(u.uOff, b.x, b.y, b.z); gl.uniform2f(u.uBase, b.fl || 0, b.ce || m.H); gl.uniform3f(u.uScale, b.w, b.h, b.d); const t = b.tip || 0; gl.uniform4f(u.uTurn, Math.sin(b.a), Math.cos(b.a), Math.sin(t), Math.cos(t)); gl.uniform3f(u.uLayers, slot(b.layer), slot(b.edge ?? b.layer), slot(b.top ?? b.edge ?? b.layer)); gl.uniform1f(u.uSelf, b.self || 0); gl.drawElements(gl.TRIANGLES, cube.n, gl.UNSIGNED_INT, 0); }
+      if (crowd.length) {
+        common(P.body); const u = P.body.u; gl.bindTexture(gl.TEXTURE_2D_ARRAY, art); gl.uniform1i(u.uArt, 0); if (frame.main !== frame.f[0]) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        for (const [q, o, from, n] of crowd) { if (flip ? q.dry : q.under) continue; gl.uniform3f(u.uAt, q.x, q.y, q.z); gl.uniform2f(u.uTurn, Math.sin(q.a), Math.cos(q.a)); gl.uniform1f(u.uSelf, q.self || 0); gl.uniform1f(u.uFloor, q.fl || 0); gl.bindVertexArray(o.vao); gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, from * 2); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      }
       if (api.lush && !api.bald) {
         common(P.plant); const u = P.plant.u, far = (v.far || look.far) * 1.3; gl.uniform3f(u.uEye, v.cam.x, v.cam.y, v.cam.z); gl.uniform2fv(u.uWave, look.sway || [0, 0.08]); gl.uniform1f(u.uClock, v.t % 3600); gl.uniform1i(u.uLeaf, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, leafs); gl.bindVertexArray(crop.vao); gl.bindBuffer(gl.ARRAY_BUFFER, crop.k); if (frame.main !== frame.f[0]) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         for (const [q, d] of around(v.cam, far, crop.chunks)) { const n = Math.ceil(q.n * Math.min(1, Math.max(0.14, 1.06 - 1.5 * d / far)) * (touch ? 0.6 : 1) * (v.thick ?? 1)); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, LEAF * 4, q.from * LEAF * 4); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, LEAF * 4, q.from * LEAF * 4 + 16); gl.drawElementsInstanced(gl.TRIANGLES, crop.n, gl.UNSIGNED_SHORT, 0, n); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -241,9 +270,9 @@ export function createRenderer(canvas) {
         const D = v.dots, { p, u } = P.dot; gl.bindBuffer(gl.ARRAY_BUFFER, dots.v); if (dots.of !== D) { dots.of = D; D.fresh(); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D.data); } else for (const [a, n] of D.fresh()) gl.bufferSubData(gl.ARRAY_BUFFER, a * DOT * 4, D.data, a * DOT, n * DOT);
         gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform3f(u.uEye, v.cam.x, v.cam.y, v.cam.z); gl.uniform1f(u.uClock, v.t); gl.uniform1f(u.uPx, rows); gl.bindVertexArray(dots.vao); gl.drawArrays(gl.POINTS, 0, D.count);
       }
-      // фигуры: сначала тени на полу, потом сами, от дальних к ближним — края у них полупрозрачные
-      const s = P.sprite.u, dx = Math.sin(v.cam.a), dz = -Math.cos(v.cam.a), ahead = (q) => (q.x - v.cam.x) * dx + (q.z - v.cam.z) * dz, seen = v.sprites.filter((q) => ahead(q) > -1.2 && !aside(v.cam, q.x - v.cam.x, q.z - v.cam.z, 3.4)).sort((a, b) => ahead(b) - ahead(a)), jobs = []; V.set([-0.5, -0.5, 0, 0, 1, 0.5, -0.5, 1, 0, 1, 0.5, 0.5, 1, 1, 1, -0.5, 0.5, 0, 1, 1]); I.set([0, 1, 2, 0, 2, 3]); let nv = 4 * POINT, ni = 6;
-      for (const o of seen) { const q = ready(o); if (!q || nv > V.length * 0.8) continue; const from = ni, n = pageOf(q.kind, q.view); [nv, ni] = skin(q.strips, cells[n], q.unit, V, I, nv, ni); jobs.push([q, n, from, ni - from]); }
+      // тени на полу и плоские картинки, от дальних к ближним — края у них полупрозрачные
+      const s = P.sprite.u, jobs = []; V.set([-0.5, -0.5, 0, 0, 0.5, -0.5, 1, 0, 0.5, 0.5, 1, 1, -0.5, 0.5, 0, 1]); I.set([0, 1, 2, 0, 2, 3]); let nv = 4 * POINT, ni = 6;
+      for (const q of seen) { if (!q.strips || nv > V.length * 0.8) continue; const from = ni, n = pageOf(q.kind, q.view); if (!cells[n]) continue; [nv, ni] = skin(q.strips, cells[n], q.unit, V, I, nv, ni); jobs.push([q, n, from, ni - from]); }
       gl.bindVertexArray(dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.v); gl.bufferSubData(gl.ARRAY_BUFFER, 0, V, 0, nv); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, I, 0, ni);
       const people = () => {
       common(P.sprite); gl.bindTexture(gl.TEXTURE_2D_ARRAY, art); gl.uniform1i(s.uArt, 0); gl.uniform2f(s.uRight, Math.cos(v.cam.a), Math.sin(v.cam.a)); gl.bindVertexArray(dyn.vao); gl.enable(gl.BLEND); gl.depthMask(false);

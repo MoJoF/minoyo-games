@@ -1,12 +1,13 @@
 // Листы с частями фигур: герои, стоящие люди и вещи. Рисунки — в папке art, здесь раскладка по листам и портреты.
-// На каждую фигуру три листа: спереди, сзади, сбоку. Фигура в игре — плоская картинка, собранная из частей листа.
+// На героя три листа: спереди, сзади, сбоку. Тела, на которые рисунки надеты, — в flesh.js (герои) и folk.js (люди, стулья, камера).
 import { PARTS } from './art/index.js';
 import { sheet } from './art/sheet.js';
-import { calm, figure, GROUND, MEN, POINT, skin } from './rig.js';
+import { GROUND, POINT, portrait, rigid, skin } from './rig.js';
+import { measure } from './solid.js';
 
-export const BODIES = ['aurora', 'richard', 'rachel', 'lev'], THINGS = ['fuse', 'chair', 'sign'], ODD = ['odd0', 'odd1', 'odd2', 'odd3'];
-/** Листы, где каждая фигура — один рисунок: что на каком листе лежит. */
-const SHEETS = { odd: [ODD.slice(0, 2), ODD.slice(2)], crowd: [['back0', 'back1', 'back2', 'back3'], ['sit0', 'sit1', 'sit2'], ['pion0', 'pion1', 'pion2', 'statue']], gear: [['ticket', 'can', 'key', 'horse'], ['tree0', 'tree1', 'rock'], ['tree2', 'pine', 'bush', 'scare'], ['log', 'star', 'fir', 'spruce']], tale: [['camera', 'dial', 'stool'], ['whirl', 'coat']], things: [THINGS] };
+export const BODIES = ['aurora', 'richard', 'rachel', 'lev'], THINGS = ['fuse', 'sign', 'chair'], ODD = ['odd0', 'odd1', 'odd2', 'odd3'];
+/** Что на каком листе лежит. */
+const SHEETS = { odd: [ODD.slice(0, 2), ODD.slice(2)], crowd: [['back0', 'back1', 'back2', 'back3'], ['sit0', 'sit1', 'sit2'], ['pion0', 'pion1', 'pion2', 'statue', 'scare']], gear: [['ticket', 'can', 'key', 'horse'], ['tree0', 'tree1', 'rock'], ['tree2', 'pine', 'bush'], ['log', 'star', 'fir', 'spruce']], tale: [['camera', 'dial', 'stool'], ['whirl', 'coat']], things: [THINGS] };
 /** Все листы: [кто, сторона или номер листа]. */
 const sides = (b) => [0, 1, 2].map((v) => [b, v]);
 export const PAGES = [...BODIES.slice(0, 3).flatMap(sides), ...Object.entries(SHEETS).flatMap(([k, L]) => L.map((_, i) => [k, i])), ...BODIES.slice(3).flatMap(sides)];   // Льва рисуем последним: он нужен только в истории Авроры
@@ -35,20 +36,22 @@ export function canvasPage(kind, view, size) {
 export const LEVELS = 5;   // уменьшенных копий листа вместе с ним самим: мельче соседние части сливаются
 /** Лист для видеокарты: цвет умножен на прозрачность, поэтому края без каймы. Уменьшенные копии считаем здесь, в фоне. */
 export function page(kind, view, size) {
-  const P = canvasPage(kind, view, size), d = P.c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, size, size).data; for (let p = 0; p < d.length; p += 4) { const a = d[p + 3]; if (a < 255) { d[p] = d[p] * a / 255; d[p + 1] = d[p + 1] * a / 255; d[p + 2] = d[p + 2] * a / 255; } }
+  const P = canvasPage(kind, view, size), d = P.c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, size, size).data; measure(P.cells, d, size); for (let p = 0; p < d.length; p += 4) { const a = d[p + 3]; if (a < 255) { d[p] = d[p] * a / 255; d[p + 1] = d[p + 1] * a / 255; d[p + 2] = d[p + 2] * a / 255; } }
   const levels = [{ size, data: new Uint8Array(d.buffer) }];
   while (levels.length < LEVELS) { const { size: S, data: A } = levels[levels.length - 1], n = S >> 1, B = new Uint8Array(n * n * 4); for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++) for (let c = 0, i = (y * S + x) * 8; c < 4; c++, i++) B[o++] = (A[i] + A[i + 4] + A[i + S * 4] + A[i + S * 4 + 4] + 2) >> 2; levels.push({ size: n, data: B }); }
   return { levels, cells: P.cells };
 }
 /** Вещь: одна плоская часть. Рисунок стоит на 640, а земля фигур выше, поэтому сдвиг. */
-const still = (cell, [kind, view]) => ({ kind, view, unit: SIZES[cell], strips: [{ cell, at: [0, 80], pts: [[-144, GROUND - 640], [-144, GROUND - 560]], k: 1, wide: null, flip: 1, shade: 1, n: 1, round: 0 }] });
+const still = (cell, [kind, view]) => ({ kind, view, unit: SIZES[cell], strips: [rigid(cell, [-144, GROUND - 640])] });
+/** Где лежит рисунок вещи или человека: [лист, номер]. */
+export const WHERE = Object.fromEntries(Object.entries(SHEETS).flatMap(([k, L]) => L.flatMap((names, i) => names.map((t) => [t, [k, i]]))));
 export const STILL = Object.fromEntries(Object.entries(SHEETS).flatMap(([k, L]) => L.flatMap((names, i) => names.map((t) => [t, still(t, [k, i])]))));
-/** Собирает фигуру из листа на обычном холсте: для портретов и проверок. z — точек на единицу рисунка, x — где середина. */
+/** Собирает полосы F из листа на обычном холсте: для портретов. z — точек на единицу рисунка, x — где середина. */
 export function compose(g, F, P, z, x = 144) {
-  const V = [], I = []; skin(F.strips, P.cells, 1, V, I); const at = (n) => { const o = n * POINT; return [(V[o] + x) * z, (GROUND - V[o + 1]) * z, V[o + 2] * P.size, V[o + 3] * P.size]; };
+  const V = [], I = []; skin(F, P.cells, 1, V, I); const at = (n) => { const o = n * POINT; return [(V[o] + x) * z, (GROUND - V[o + 1]) * z, V[o + 2] * P.size, V[o + 3] * P.size]; };
   for (let i = 0; i < I.length; i += 3) {   // каждый треугольник чуть шире, чем нужно: между соседями нет щелей
     const T = [at(I[i]), at(I[i + 1]), at(I[i + 2])], [a, b, c] = T, d = (b[2] - a[2]) * (c[3] - a[3]) - (c[2] - a[2]) * (b[3] - a[3]); if (!d) continue; const m = (j) => [((b[j] - a[j]) * (c[3] - a[3]) - (c[j] - a[j]) * (b[3] - a[3])) / d, ((c[j] - a[j]) * (b[2] - a[2]) - (b[j] - a[j]) * (c[2] - a[2])) / d], [xu, xv] = m(0), [yu, yv] = m(1), mx = (a[0] + b[0] + c[0]) / 3, my = (a[1] + b[1] + c[1]) / 3;
     g.save(); g.beginPath(); for (const [px, py] of T) { const l = Math.hypot(px - mx, py - my) || 1; g.lineTo(px + (px - mx) / l * 1.2, py + (py - my) / l * 1.2); } g.clip(); g.transform(xu, yu, xv, yv, a[0] - xu * a[2] - xv * a[3], a[1] - yu * a[2] - yv * a[3]); const u0 = Math.max(0, Math.min(a[2], b[2], c[2]) - 4), v0 = Math.max(0, Math.min(a[3], b[3], c[3]) - 4), w = Math.min(P.size, Math.max(a[2], b[2], c[2]) + 4) - u0, h = Math.min(P.size, Math.max(a[3], b[3], c[3]) + 4) - v0; g.drawImage(P.c, u0, v0, w, h, u0, v0, w, h); g.restore();
   }
 }
-export { calm, figure, MEN };
+export { portrait };

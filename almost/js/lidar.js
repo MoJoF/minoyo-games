@@ -4,8 +4,11 @@ import { CELL, floorAt } from './map.js';
 import { shape, spin } from './stuff.js';
 
 export const MOST = 42000, EACH = 5;   // точек в запасе; чисел на точку: место (3), когда появилась, вид (0 стены, 1 вещи, 2 люди, 3 маяк)
-/** Кто стоит: плоский силуэт, повёрнутый к лучу, — голова, туловище, руки, ноги. u — поперёк, v — от пола, метров. */
-const body = (u, v) => { u = Math.abs(u); return (u / 0.13) ** 2 + ((v - 1.72) / 0.19) ** 2 < 1 || (v > 0.86 && v < 1.55 && u < 0.27 - (v - 0.86) * 0.05) || (v > 0.72 && v < 1.42 && u > 0.29 && u < 0.38) || (v <= 0.9 && v > 0 && u > 0.03 && u < 0.17); };
+/** Кто стоит: голова, туловище, руки, ноги. u — поперёк луча, v — от пола, метров. Возвращает, насколько это место выпукло к лучу; 0 — мимо. */
+const body = (u, v) => {
+  u = Math.abs(u); const h = 1 - (u / 0.13) ** 2 - ((v - 1.72) / 0.19) ** 2, w = 0.27 - (v - 0.86) * 0.05, round = (x, r) => Math.sqrt(Math.max(0, 1 - (x / r) ** 2)); if (h > 0) return 0.01 + 0.15 * Math.sqrt(h); if (v > 0.86 && v < 1.55 && u < w) return 0.01 + 0.14 * round(u, w);
+  if (v > 0.72 && v < 1.42 && u > 0.29 && u < 0.38) return 0.01 + 0.05 * round(u - 0.335, 0.045); return v <= 0.9 && v > 0 && u > 0.03 && u < 0.17 ? 0.01 + 0.08 * round(u - 0.1, 0.07) : 0;
+};
 
 export function createLidar(m) {
   const data = new Float32Array(MOST * EACH), near = new Map(); let at = 0, count = 0, from = 0, to = 0;
@@ -15,7 +18,7 @@ export function createLidar(m) {
   for (const p of m.props) if (p.kind.startsWith('odd') || p.kind === 'mast') put({ kind: p.kind === 'mast' ? 3 : 2, x: p.x, z: p.z, y: floorAt(m, p.x, p.z) }, p.x, p.z, 0.4);
   /** Сколько метров до вещи o по лучу; вне её — бесконечность. */
   function hit(o, x, y, z, dx, dy, dz) {
-    if (o.kind > 1) { const l = Math.hypot(dx, dz); if (l < 0.05) return 1e9; const t = ((o.x - x) * dx + (o.z - z) * dz) / (l * l), u = ((o.x - x) * dz - (o.z - z) * dx) / l, v = y + dy * t - o.y; return t > 0.1 && (o.kind === 3 ? Math.abs(u) < 0.12 && v > 0 && v < 1.5 : body(u, v)) ? t : 1e9; }
+    if (o.kind > 1) { const l = Math.hypot(dx, dz); if (l < 0.05) return 1e9; const t = ((o.x - x) * dx + (o.z - z) * dz) / (l * l), u = ((o.x - x) * dz - (o.z - z) * dx) / l, v = y + dy * t - o.y; if (t < 0.1) return 1e9; if (o.kind === 3) return Math.abs(u) < 0.12 && v > 0 && v < 1.5 ? t : 1e9; const q = body(u, v); return q ? Math.max(0.05, t - q / l) : 1e9; }
     const X = x - o.x, Z = z - o.z, px = X * o.c + Z * o.s, pz = -X * o.s + Z * o.c, vx = dx * o.c + dz * o.s, vz = -dx * o.s + dz * o.c; let a = 0.05, b = 1e9; for (const [p, v, lo, hi] of [[px, vx, -o.w, o.w], [y - o.y, dy, 0, o.h], [pz, vz, -o.d, o.d]]) { if (Math.abs(v) < 1e-6) { if (p < lo || p > hi) return 1e9; continue; } const s = (lo - p) / v, e = (hi - p) / v; a = Math.max(a, Math.min(s, e)); b = Math.min(b, Math.max(s, e)); } return a < b ? a : 1e9;
   }
   /** Луч из точки: [метров, вид] или null. */

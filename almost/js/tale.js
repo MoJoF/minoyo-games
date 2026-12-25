@@ -1,6 +1,6 @@
 // Истории героев: где в месте ждёт глава и в каком порядке идут её строки. Экрана здесь нет, поэтому всё проверяется тестами.
 // Место главы выводится из зерна уровня и героя: у каждого своё, и по сети о нём ничего не говорят.
-import { blocked, cellOf, CELL, downhill, field, floorAt, midOf, ray, straight } from './map.js';
+import { blocked, cellOf, CELL, downhill, field, floorAt, midOf, ray, straight, towards } from './map.js';
 import { heading, makeRng } from './math.js';
 import { LEVELS } from './levels/index.js';
 
@@ -20,7 +20,7 @@ function errands(w, m) { const s = m.spots, L = [...w.it, ...(s.marks || []), s.
 const thick = (m, c) => { for (const k of [0, 1, -1, m.w, -m.w]) { const g = m.grow[c + k]; if (g && g !== 2) return true; } return false; };
 
 /**
- * Где стоит глава: { x, z, a, stage: где стоит Лев и куда смотрит камера, trail: вертушки }.
+ * Где стоит глава: { x, z, a — куда вещь повёрнута лицом, stage: где стоит Лев и куда смотрит камера, trail: вертушки }.
  * Недалеко от дороги, по которой всё равно идти, но не вплотную к делам места.
  */
 export function placeTale(w, m, lv, hero) {
@@ -34,7 +34,7 @@ export function placeTale(w, m, lv, hero) {
     }
     if (best) break;
   }
-  if (!best) return null; const F = field(m, null, best.x, best.z); return { hero, kind: KIND[hero], x: best.x, z: best.z, far: best.s / 10, stage: best.stage, trail: hero === 'rachel' ? trail(m, S, F, cellOf(m, sx, sz), best) : [] };
+  if (!best) return null; const F = field(m, null, best.x, best.z), to = towards(m, S, best.x, best.z) || [sx, sz]; return { hero, kind: KIND[hero], x: best.x, z: best.z, a: best.stage && hero === 'aurora' ? best.stage.a : heading(to[0] - best.x, to[1] - best.z), far: best.s / 10, stage: best.stage, trail: hero === 'rachel' ? trail(m, S, F, cellOf(m, sx, sz), best) : [] };
 }
 /** Свободное место перед камерой: брат стоит в d метрах, и за спиной у него как можно дальше видно. side — куда ему уйти из кадра. */
 function scene(m, x, z, d) {

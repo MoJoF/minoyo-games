@@ -1,6 +1,5 @@
 // Вещи и зелень: билет, канистра, ключ, карусельная лошадь, деревья и кусты. Середина рисунка — x = 144, земля — y = 640.
 import { TEXT } from '../../texts.js';
-import { SCARE } from './crowd.js';
 import { blend, crease, dice, dusk, fill, flecks, form, glow, ink, line, oval, path, soft, taper, tube, within } from './kit.js';
 
 const tone = (base, shade, deep, light, line) => ({ base, shade, deep, light, line });
@@ -68,4 +67,4 @@ const GEAR = {
   bush(g) { const r = dice(1637); for (let k = 0; k < 14; k++) bough(g, [[144 + (r() - 0.5) * 70, 640, 4], [144 + (r() - 0.5) * 130, 570, 3], [144 + (r() - 0.5) * 200, 520, 1.6]]); crown(g, r, [[84, 580, 46], [144, 556, 56], [206, 578, 48], [116, 602, 40], [178, 604, 40], [58, 610, 30], [232, 610, 30]], ['#8b9a52', '#6f8142', '#576a35', '#43552a', '#313f1f'], 60, 5); },
 };
 const BOX = { ticket: [44, 474, 244, 606], can: [54, 356, 244, 642], key: [54, 452, 240, 644], horse: [0, 144, 300, 644], tree0: [44, 220, 252, 644], tree1: [4, 240, 288, 644], tree2: [0, 220, 288, 644], pine: [36, 158, 256, 644], bush: [22, 496, 268, 644], rock: [4, 470, 286, 644], log: [40, 526, 254, 644], star: [40, 444, 248, 644], fir: [18, 146, 274, 644], spruce: [18, 146, 274, 644] };
-export const parts = (view) => [...[['ticket', 'can', 'key', 'horse'], ['tree0', 'tree1', 'rock'], ['tree2', 'pine', 'bush'], ['log', 'star', 'fir', 'spruce']][view].map((id) => ({ id, box: BOX[id], paint: GEAR[id] })), ...(view === 2 ? [SCARE] : [])];
+export const parts = (view) => [['ticket', 'can', 'key', 'horse'], ['tree0', 'tree1', 'rock'], ['tree2', 'pine', 'bush'], ['log', 'star', 'fir', 'spruce']][view].map((id) => ({ id, box: BOX[id], paint: GEAR[id] }));
