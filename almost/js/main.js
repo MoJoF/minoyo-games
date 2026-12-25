@@ -16,7 +16,7 @@ import * as snd from './audio.js';
 import { fresh, load, readSave, store } from './saves.js';
 import { draw as note } from './notes.js';
 import { createLidar } from './lidar.js';
-import { footstep, SOFT } from './feet.js';
+import { footstep, loud, SOFT } from './feet.js';
 import { createStory } from './story.js';
 import { createNudge, SHINE } from './nudge.js';
 import { createCardWindow } from '../../card/window.js';
@@ -122,9 +122,9 @@ function track(dt) {
   for (const id of g.at.keys()) if (!ids.has(id)) g.at.delete(id);
 }
 /** Звук шага — по тому, что под ногами. Бегом — громче и чуть ниже. */
-function foot(x, z, run, o) { const { m } = g, c = cellOf(m, x, z), k = footstep(m.floor[c], m.grow[c], run); snd.play(k, { ...o, rate: run && !SOFT.includes(k) ? 0.94 : 1 }); }
+function foot(x, z, run, o) { const { m } = g, c = cellOf(m, x, z), k = footstep(m.floor[c], m.grow[c], run); snd.play(k, { ...o, vol: o.vol * loud(k), rate: run && !SOFT.includes(k) ? 0.94 : 1 }); }
 /** Шаги: звучат, когда нога коснулась пола, и слышны оттуда, где он идёт. Свои шаги считает view. */
-function tread(o, q) { if (o.id !== g.me && !o.low) foot(o.x, o.z, o.run, { at: q, vol: 0.9, far: o.run ? 16 : 9 }); }
+function tread(o, q) { if (o.id !== g.me && !o.low) foot(o.x, o.z, o.run, { at: q, vol: 1.2, far: o.run ? 16 : 9 }); }
 
 function view(dt) {
   const { w, m, L } = g, p = me(), set = save.set, k = g.acc / DT, x = lerp(g.px, p.x, k), z = lerp(g.pz, p.z, k), going = p.mv > 0.3; g.eye = lerp(g.eye, p.low ? 0.92 : 1.6, 1 - Math.exp(-dt * 9)); g.fy = p.vy > 0 ? Math.max(p.y, g.fy - Math.max(p.vy, 2) * dt) : lerp(g.fy, p.y, 1 - Math.exp(-dt * 11)); const dist = going ? p.mv * dt : 0; g.bob += dist * 4.2; g.sd += dist; g.gone += dist; if (p.run && going) g.ran += dt;

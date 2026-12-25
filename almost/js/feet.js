@@ -6,5 +6,8 @@ const KINDS = {
 };
 const OF = Object.fromEntries(Object.entries(KINDS).flatMap(([k, list]) => list.map((l) => [l, k])));
 export const SOFT = ['step', 'run'];
+/** Громкость шага. Звонкие и шуршащие полы тише: при той же силе ухо слышит их громче ковра. */
+const HUSH = { tap: 0.68, wood: 0.72, gravel: 0.72, splash: 0.72, grass: 0.8, soil: 0.85, iron: 0.85, sand: 0.88, snow: 0.88, stone: 1, puff: 1.1 };
+export const loud = (kind) => 0.42 * (HUSH[kind] || 1);
 /** floor — вид пола, grow — что растёт в этой клетке (plants.js), run — бегом ли. Возвращает имя звука из synth.js. */
 export function footstep(floor, grow = 0, run = 0) { if (grow) return grow === 4 ? 'puff' : 'grass'; return OF[floor] || (run ? 'run' : 'step'); }
