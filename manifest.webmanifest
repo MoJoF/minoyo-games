@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Minoyo Project",
   "short_name": "Minoyo",
-  "description": "Портативная консоль Minoyo: The Capture, Supermarket Paradise, Арканоид, Монополия, Onoyo и Ually в одном приложении, работает без интернета.",
+  "description": "Портативная консоль Minoyo: The Capture, Supermarket Paradise, Арканоид, Монополия, Onoyo, Ually и «Буквально на час» в одном приложении, работает без интернета.",
   "lang": "ru",
   "start_url": "/",
   "scope": "/",
@@ -24,6 +24,7 @@
     { "name": "Арканоид", "url": "/#arkanoid", "icons": [{ "src": "/arkanoid/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Монополия", "url": "/#monopoly", "icons": [{ "src": "/monopoly/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Onoyo (в разработке)", "url": "/#onoyo", "icons": [{ "src": "/onoyo/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
-    { "name": "Ually", "url": "/#ually", "icons": [{ "src": "/ually/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+    { "name": "Ually", "url": "/#ually", "icons": [{ "src": "/ually/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Буквально на час (в разработке)", "url": "/#one-hour", "icons": [{ "src": "/one-hour/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
   ]
 }

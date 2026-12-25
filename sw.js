@@ -24,7 +24,7 @@ const PRECACHE = [
   // Заставка студии: главная и игры по прямой ссылке
   '/splash/splash.js',
 
-  // Карта памяти: общая для Onoyo, Арканоида, The Capture, Supermarket Paradise и Ually
+  // Карта памяти: общая для Onoyo, Арканоида, The Capture, Supermarket Paradise, Ually и «Буквально на час»
   '/card/card.css',
   '/card/code.js',
   '/card/draw.js',

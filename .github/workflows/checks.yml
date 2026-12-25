@@ -35,6 +35,8 @@ jobs:
         run: node --test almost/tests/*.test.js
       - name: Ually
         run: node --test ually/tests/*.test.js
+      - name: Буквально на час
+        run: node --test one-hour/tests/*.test.js
 
   supermarket:
     name: Supermarket
@@ -78,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [almost, arkanoid, capture, ideas, monopoly, onoyo]
+        game: [almost, arkanoid, capture, ideas, monopoly, one-hour, onoyo]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
