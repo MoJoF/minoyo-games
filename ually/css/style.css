@@ -1,0 +1,20 @@
+:root { --dark: #3b3a4a; --light: #ddd2be; }   /* цвета меняет js/main.js: у каждого места своя пара */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--dark); color: var(--dark); font: 16px/1.4 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+#game { position: fixed; left: 0; top: 0; display: block; outline: none; touch-action: none; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+/* по этому блоку игра узнаёт, где вырез экрана */
+#safe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+/* реплики для чтения вслух */
+#live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+#fail { position: fixed; inset: 0; margin: 0; padding: 24px; display: grid; place-items: center; text-align: center; background: var(--light); }
+
+/* карта памяти */
+#card { position: fixed; inset: 0; overflow: auto; background: var(--light); color: var(--dark); padding: calc(env(safe-area-inset-top, 0px) + 20px) calc(env(safe-area-inset-right, 0px) + 20px) calc(env(safe-area-inset-bottom, 0px) + 20px) calc(env(safe-area-inset-left, 0px) + 20px); }
+#card > div { max-width: 640px; margin: 0 auto; display: grid; gap: 16px; }
+#card h2 { margin: 0; font-size: 24px; }
+#card button { font: inherit; min-height: 46px; padding: 8px 14px; border: 3px solid var(--dark); border-radius: 0; background: var(--light); color: var(--dark); text-align: left; cursor: pointer; touch-action: manipulation; }
+#card button.main { background: var(--dark); color: var(--light); }
+#card button:is(:hover, :focus-visible) { outline: 3px solid var(--dark); outline-offset: 3px; }
+#card button:disabled { opacity: 0.45; cursor: default; }
+#card textarea { border: 3px solid var(--dark); border-radius: 0; background: var(--light); color: var(--dark); padding: 8px; user-select: text; -webkit-user-select: text; }

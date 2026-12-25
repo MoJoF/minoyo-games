@@ -687,21 +687,28 @@ function buildBackground() {
    РИСОВАНИЕ СЦЕНЫ
    ================================================================ */
 let T = 0;
+// Юна из ually/icons/icon.svg, пиксель в пиксель; k — глаза, которыми она моргает
 const SPR_AVATAR = [
-  '..pppppppp..',
-  '.hhhhhhhhhh.',
-  'phhhhhhhhhhp',
-  'phhssssssshp',
-  'pssksssskssp',
-  'psrssssssrsp',
-  '.ssssmmssss.',
-  '..ssssssss..',
-  '....ssss....',
-  '..tttyyttt..',
-  '.tttttttttt.',
-  'tttttttttttt',
+  '..................',
+  '..................',
+  '......######......',
+  '....##########....',
+  '...###......###...',
+  '..##..........##..',
+  '..##..........#...',
+  '..##...........#..',
+  '.####..##.#.#..##.',
+  '.####.#######.###.',
+  '.##.#.#k##k##.###.',
+  '.##.#.#.##.######.',
+  '.####.#######..#..',
+  '.#....#######...#.',
+  '.#...#.#####.#..#.',
+  '.#..#.##...##.#.#.',
+  '..##.##.....##.#..',
+  '....###.....###...',
 ];
-const PAL_AVATAR = { p: '#62e5ed', h: '#3b2a52', s: '#ffcfa3', k: '#1a1426', r: '#ff9aa8', m: '#b5485c', t: '#a08bff', y: '#ffd166' };
+const PAL_AVATAR = { '#': '#ddd2be', k: '#3b3a4a', back: '#3b3a4a' };
 
 function drawStars() {
   for (const s of stars) {
@@ -809,10 +816,10 @@ function drawOwner() {
   panel(r, 'Хозяин платформы', '#ffd166');
   const x = r.x + 9, y = r.y + 13;
   R(x - 2, y - 2, 40, 40, '#f4f0ff');
-  R(x - 1, y - 1, 38, 38, '#2b1d55');
+  R(x - 1, y - 1, 38, 38, PAL_AVATAR.back);
   const blink = (T % 4.2) < 0.14;
-  sprite(SPR_AVATAR, blink ? { ...PAL_AVATAR, k: PAL_AVATAR.s } : PAL_AVATAR, x, y, 3);
-  if (NY) sprite(['...rrrrrr...', '..rrrrrrrrr.', '.rrrrrrrr.ww', 'wwwwwwwwwwww'], { r: '#e8384f', w: '#ffffff' }, x, y - 6, 3);
+  sprite(SPR_AVATAR, blink ? { ...PAL_AVATAR, k: PAL_AVATAR['#'] } : PAL_AVATAR, x, y, 2);
+  if (NY) sprite(['......rrrrr.......', '....rrrrrrrrr.....', '...rrrrrrrrrrrrww.', '...rrrrrrrrrrrrww.', '..wwwwwwwwwwwwww..', '..wwwwwwwwwwwwww..'], { r: '#e8384f', w: '#ffffff' }, x, y - 6, 2);
   const tx = x + 46;
   text(OWNER.name, tx, y, '#ffffff', 2, 'left', '#3b2b72');
   text(OWNER.role, tx, y + 18, '#62e5ed');

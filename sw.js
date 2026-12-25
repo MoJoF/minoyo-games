@@ -1,11 +1,11 @@
 // --- SERVICE WORKER: весь сайт Minoyo Project — одно приложение (PWA), работает без интернета ---
-// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/.
+// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/, /ually/.
 // Almost спрятана с главной и без интернета не докачивается.
 // Стратегия «сначала сеть»: онлайн всегда берётся свежая версия и кладётся в кэш,
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v54';
+const VERSION = 'minoyo-v55';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -464,10 +464,32 @@ const PRECACHE = [
   '/onoyo/icons/icon.svg',
   '/onoyo/icons/cover.webp',
 
+  // Ually
+  '/ually/',
+  '/ually/index.html',
+  '/ually/texts.js',
+  '/ually/css/style.css',
+  '/ually/js/font.js',
+  '/ually/js/input.js',
+  '/ually/js/iso.js',
+  '/ually/js/juna.js',
+  '/ually/js/kit.js',
+  '/ually/js/main.js',
+  '/ually/js/saves.js',
+  '/ually/js/screen.js',
+  '/ually/js/sound.js',
+  '/ually/js/story.js',
+  '/ually/js/ui.js',
+  '/ually/js/world.js',
+  '/ually/js/places/cafe.js',
+  '/ually/js/places/room.js',
+  '/ually/js/places/stairs.js',
+  '/ually/icons/icon.svg',
+  '/ually/icons/cover.webp',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/'];
+const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/ually/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

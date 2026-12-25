@@ -3,7 +3,7 @@
 const HEAD = [137, 80, 78, 71, 13, 10, 26, 10], TYPE = 'onYo';   // строчные буквы в имени куска значат: «не обязателен, свой, при правке файла оставить»
 export const HEAVY = 3e7;                                        // файлы тяжелее даже не читаем
 /** Чьи бывают карты: этим словом начинается код сохранения. */
-export const GAMES = { ONOYO: 'Onoyo', ARKANOID: 'Арканоид', CAPTURE: 'The Capture', MARKET: 'Supermarket Paradise', ALMOST: 'Almost' };
+export const GAMES = { ONOYO: 'Onoyo', ARKANOID: 'Арканоид', CAPTURE: 'The Capture', MARKET: 'Supermarket Paradise', ALMOST: 'Almost', UALLY: 'Ually' };
 const ANY = new RegExp(`(${Object.keys(GAMES).join('|')})[01]\\.`);
 /** Из какой игры код: 'ONOYO', 'CAPTURE'… или null. */
 export const gameOf = (code) => ANY.exec(code)?.[1] ?? null;
