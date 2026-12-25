@@ -1,0 +1,50 @@
+// Правила, тексты, сохранение и файлы. Запуск: node --test one-hour/tests/
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+import { T } from '../texts.js';
+import { glyphOf, width, wrap } from '../js/font.js';
+import { PLACES, level } from '../js/levels.js';
+import { flagsOf, fresh, readSave } from '../js/saves.js';
+import { begin, crew, fits, helpers, replace, spot, step, task, words } from '../js/sim.js';
+import { SONGS } from '../js/sound.js';
+import { crewOf, stairs, yard } from './pilot.js';
+
+const ROOT = new URL('../', import.meta.url), read = (f) => readFileSync(new URL(f, ROOT), 'utf8'), run = (s, sec, f = () => {}) => { for (let i = 0; i < sec * 60; i++) { f(s, i / 60); step(s, s.inp || {}, 1 / 60); } return s; };
+const held = (place, at, slots, q = {}) => { const s = begin(place, crewOf(slots.length, 0), { at }); s.inp = {}; s.men.forEach((m, i) => { m.slot = slots[i]; [m.x, m.y] = spot(s.piano, slots[i]); s.inp[m.id] = { x: 0, y: 0, l: 0, n: 0, ...q }; }); return s; };
+const STEPS = { x: 342, y: 110, a: Math.PI / 2 }, FLAT = { x: 250, y: 220, a: Math.PI };
+
+for (const [n, b] of [[1, 2], [2, 0], [3, 0], [4, 0]]) for (const [name, go] of [['двор', yard], ['подъезд', stairs]]) test(`${name}: ${n} чел. и ${b} бот. проходят от начала до конца`, () => { const r = go(n, b); assert.ok(r.s.end, `рояль в ${r.s.piano.x | 0}, ${r.s.piano.y | 0}`); assert.equal(r.seen.filter((k) => k === 'song').length, 3); });
+
+test('на лестнице без рук рояль уезжает, кувыркается и сам на ступенях не остаётся', () => { const s = run(begin('stairs', crewOf(2, 0), { at: STEPS }), 14); assert.ok(s.flips > 0 && s.slides > 0 && s.piano.z < 6 && s.piano.over !== 1); });
+test('двое удерживают рояль на лестнице, хотя он и ползёт', () => { const s = run(held('stairs', STEPS, [1, 2]), 5); assert.ok(!s.piano.over && s.piano.y < 135); });
+test('все тянут вбок изо всех сил — рояль падает, и кого-то сбивает', () => { const s = run(held('yard', FLAT, [0, 1, 2, 3], { y: 1 }), 3); assert.ok(s.flips === 1 && s.piano.over === 2); assert.equal(task(s), 'flip'); });
+test('вполсилы тот же рояль не падает', () => { assert.equal(run(held('yard', FLAT, [0, 1, 2, 3], { y: 0.3 }), 2).flips, 0); });
+test('перевёрнутый поднимают вместе, и вдвоём быстрее, чем одному', () => { const time = (n) => { const s = held('yard', FLAT, [0, 2].slice(0, n), { l: 1 }); Object.assign(s.piano, { over: 2, tip: Math.PI / 2 }); let t = 0; while (s.piano.over && t < 20) { step(s, s.inp, 1 / 60); t += 1 / 60; } return t; }; assert.ok(time(2) < time(1) && time(1) < 5); });
+test('крен выправляет тот, кто поднимает просевший борт', () => { const lean = (l) => { const s = held('yard', FLAT, [5], { l }); s.piano.tip = 0.45; s.piano.tv = 0.9; let top = 0; run(s, 1, () => { top = Math.max(top, s.piano.tip); }); return top; }; assert.ok(lean(1) < lean(0)); });
+test('рояль не проходит сквозь стены, как его ни дёргай', () => { for (const place of PLACES) { let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, s = held(place, null, [0, 1, 2, 3]); run(s, 60, (_, t) => { if (Math.floor(t * 60) % 40 === 0) for (const q of Object.values(s.inp)) Object.assign(q, { x: rnd() * 2 - 1, y: rnd() * 2 - 1, l: rnd() > 0.7 ? 1 : 0, n: q.n + (rnd() > 0.8 ? 1 : 0) }); const p = s.piano; assert.ok([p.x, p.y, p.a, p.tip].every(Number.isFinite)); assert.ok(fits(place, { x: p.x, y: p.y, a: Math.atan2(Math.sin(p.a), Math.cos(p.a)) }), `${place}: ${p.x | 0}, ${p.y | 0}, ${p.a}`); }); } });
+test('никто не появляется зажатым: каждый может отойти', () => { for (const place of PLACES) for (let i = 0; i < 4; i++) { const far = Math.max(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => { const s = begin(place, crewOf(4, 0)), m = s.men[i], [a, b] = [m.x, m.y]; s.inp = { [m.id]: { x, y, l: 0, n: 0 } }; run(s, 0.5); return Math.hypot(m.x - a, m.y - b); })); assert.ok(far > 20, `${place}, ${i}`); } });
+test('бригада меняется на ходу, «поставить заново» возвращает рояль', () => { const s = held('yard', FLAT, [0, 1]); crew(s, crewOf(4, 0)); assert.equal(s.men.length, 4); crew(s, crewOf(1, 2)); assert.deepEqual(s.men.map((m) => !!m.bot), [false, true, true]); s.piano.over = 2; replace(s); assert.ok(!s.piano.over && s.piano.x === level('yard').start.x && s.men.length === 3); });
+test('ботов от одного до трёх, а в полной бригаде их нет', () => { assert.deepEqual([helpers(1), helpers(1, 0), helpers(1, 3), helpers(2), helpers(2, 2), helpers(3, 3), helpers(4, 3)], [2, 1, 3, 0, 2, 1, 0]); });
+
+test('боты не идеальны: за минуту на лестнице кто-то да выпускает рояль, но место всё равно проходят', () => {
+  let drops = 0, flips = 0; for (const seed of [11, 222, 3333]) for (const go of [yard, stairs]) { const r = go(1, 2, seed); assert.ok(r.s.end, `зерно ${seed}`); drops += r.seen.filter((k) => k === 'drop').length; flips += r.s.flips; } assert.ok(drops > 3 && flips > 1, `${drops}, ${flips}`);
+  const a = stairs(1, 1, 5).s, b = stairs(1, 1, 5).s; assert.deepEqual([a.t, a.flips, a.piano.x], [b.t, b.flips, b.piano.x]);
+});
+test('бот, отпустивший рояль, возвращается сам', () => { const s = held('yard', FLAT, [1]); crew(s, crewOf(1, 1)); let off = 0, back = 0, was = false; run(s, 90, (_, t) => { s.inp[1].x = Math.floor(t) % 4 < 2 ? 0.5 : -0.5; const on = s.men[1].slot >= 0; if (was && !on) off++; if (!was && on) back++; was = on; }); assert.ok(off > 0 && back >= off, `${off}, ${back}`); });
+
+test('маты и вежливость: виновника называют, а без виновника имён нет', () => {
+  assert.deepEqual(Object.keys(T.mutter.rude), Object.keys(T.mutter.soft)); const bad = /бля|хуй|хуё|пизд|еба|ёб|сука|хули|нахуй|жоп/i;
+  for (const [k, list] of Object.entries(T.mutter.soft)) { for (const l of list) assert.ok(!bad.test(l), l); for (let i = 0; i < 40; i++) for (const b of [-1, 3]) for (const rude of [true, false]) assert.ok(!words({ k, i, b }, rude).includes('{')); }
+  const all = Array.from({ length: 20 }, (_, i) => words({ k: 'over', i, b: 3 }, false)); assert.ok(all.includes('Как вам не стыдно, Геннадий?'));
+});
+const strings = (o) => (typeof o === 'string' ? [o] : o && typeof o === 'object' ? Object.values(o).flatMap(strings) : []);
+test('у каждой буквы есть рисунок', () => { const none = new Set(strings(T).join('').replace(/\{[a-zа-я]+\}/gi, '').split('').filter((c) => c !== ' ' && !glyphOf(c))); assert.deepEqual([...none], []); });
+test('реплики влезают в облачко телефона', () => { for (const l of Object.values(T.talk).flat()) assert.ok(wrap(l.s, 128).length <= 4, l.s); for (const set of [T.mutter.rude, T.mutter.soft]) for (const l of Object.values(set).flat()) { const w = wrap(l.replace('{кто}', 'Маргарита'), 112); assert.ok(w.length <= 4 && w.every((q) => width(q) <= 112), l); } });
+test('в коде нет слов', () => { for (const f of readdirSync(new URL('js/', ROOT))) { if (f === 'font.js') continue; const code = read(`js/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}),])\/\/.*$/gm, '').replace("'{кто}'", '').replace("'{кто}'", ''); assert.ok(!/[а-яё]/i.test(code), `${f}: ${/.{0,30}[а-яё]+.{0,20}/i.exec(code)?.[0]}`); } });
+test('песни разные, такты сходятся', () => { const seen = new Set(); for (const [id, S] of Object.entries(SONGS)) { assert.ok(T.songs[id]); const bars = S.lead.split('|').map((b) => b.trim().split(/\s+/)); assert.equal(bars.length, S.chords.split(' ').length); assert.ok(bars.every((b) => b.length === S.eight), id); assert.ok(!seen.has(S.lead)); seen.add(S.lead); } assert.equal(new Set(PLACES.flatMap((p) => level(p).songs)).size, 6); });
+test('сохранение читается, чужое и испорченное отбрасывается', () => {
+  const s = { ...fresh(), place: 'stairs', at: STEPS, f: flagsOf('stairs', { pram: 1, sliding: 1, said_pram: 1 }), hits: 7, songs: ['left', 'нет'], set: { music: 5, sfx: 0.3, rude: false, bots: 3 } }, r = readSave(JSON.stringify(s)); assert.deepEqual(r.f, { pram: 1, said_pram: 1 }); assert.deepEqual(r.at, STEPS); assert.deepEqual(r.songs, ['left']); assert.deepEqual([r.set.music, r.set.rude, r.set.bots, r.hits], [1, false, 3, 7]);
+  for (const bad of ['', '{}', 'null', '[]', '{"v":2}', '{"v":1,"place":"moon"}']) assert.equal(readSave(bad), null); assert.equal(readSave({ ...s, at: { x: 5, y: 5, a: 0 } }).at, null); assert.ok(readSave(fresh()));
+});
+test('все файлы игры есть в sw.js', () => { const sw = read('../sw.js'), listed = [...sw.matchAll(/'\/one-hour\/([^']*)'/g)].map((m) => m[1]).filter(Boolean), want = ['index.html', 'texts.js', 'css/style.css', 'icons/icon.svg', 'icons/cover.webp', ...readdirSync(new URL('js/', ROOT)).map((f) => `js/${f}`)]; assert.deepEqual([...new Set(listed)].sort(), want.sort()); });

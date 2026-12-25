@@ -26,6 +26,11 @@
 		reverse_proxy almost:8087
 	}
 
+	# Буквально на час: /one-hour/ws → one-hour:8088/ws
+	handle_path /one-hour/* {
+		reverse_proxy one-hour:8088
+	}
+
 	# Раздел «Предложения» главной страницы: /ideas/list → ideas:8086/list
 	handle_path /ideas/* {
 		reverse_proxy ideas:8086

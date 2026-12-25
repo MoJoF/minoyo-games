@@ -12,6 +12,7 @@
 | `monopoly` | `monopoly/`    | `wss://market.aurora-friend.store/monopoly/ws`  |
 | `onoyo`    | `onoyo/`       | `wss://market.aurora-friend.store/onoyo/ws`     |
 | `almost`   | `almost/`      | `wss://market.aurora-friend.store/almost/ws`    |
+| `one-hour` | `one-hour/`    | `wss://market.aurora-friend.store/one-hour/ws`  |
 | `ideas`    | `ideas/`       | `https://market.aurora-friend.store/ideas/` — раздел «Предложения» и админ-панель сайта |
 
 Наружу открыты только порты 80 и 443 (Caddy). Серверы игр доступны только через него.
@@ -54,7 +55,7 @@ sh ~/minoyo-games/server/update.sh ab51399    # откат на коммит
 ## Полезные команды
 
 ```sh
-docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, monopoly, onoyo, almost, ideas, caddy)
+docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, monopoly, onoyo, almost, one-hour, ideas, caddy)
 docker compose restart game
 docker compose ps
 curl https://market.aurora-friend.store/            # Supermarket Paradise server: … rooms
@@ -63,6 +64,7 @@ curl https://market.aurora-friend.store/capture/    # capture-server ok: rooms �
 curl https://market.aurora-friend.store/monopoly/   # monopoly-server ok: rooms …, connections …
 curl https://market.aurora-friend.store/onoyo/      # onoyo-server ok: rooms …, connections …
 curl https://market.aurora-friend.store/almost/     # almost-server ok: rooms …, connections …
+curl https://market.aurora-friend.store/one-hour/   # one-hour-server ok: rooms …, connections …
 ```
 
 ## Резервные копии магазинов и предложений
@@ -85,6 +87,7 @@ curl https://market.aurora-friend.store/almost/     # almost-server ok: rooms �
 | `MONOPOLY_ORIGINS` | Монополия  | То же для Монополии; `http://localhost:*` — любой порт |
 | `ONOYO_ORIGINS`    | Onoyo       | То же, что для арканоида                         |
 | `ALMOST_ORIGINS`   | Almost      | То же, что для арканоида                         |
+| `ONE_HOUR_ORIGINS` | Буквально на час | То же, что для арканоида                    |
 | `IDEAS_ORIGINS`    | Предложения | То же                                            |
 | `IDEAS_ADMIN_PASSWORD` | Предложения | Пароль админ-панели `/admin/`; если его нет, придумает `update.sh` |
 

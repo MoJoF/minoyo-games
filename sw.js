@@ -1,11 +1,11 @@
 // --- SERVICE WORKER: весь сайт Minoyo Project — одно приложение (PWA), работает без интернета ---
-// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/, /ually/.
+// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/, /ually/, /one-hour/.
 // Almost спрятана с главной и без интернета не докачивается.
 // Стратегия «сначала сеть»: онлайн всегда берётся свежая версия и кладётся в кэш,
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v56';
+const VERSION = 'minoyo-v57';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -495,10 +495,30 @@ const PRECACHE = [
   '/ually/js/places/stairs.js',
   '/ually/icons/icon.svg',
   '/ually/icons/cover.webp',
+
+  // Буквально на час
+  '/one-hour/',
+  '/one-hour/index.html',
+  '/one-hour/texts.js',
+  '/one-hour/css/style.css',
+  '/one-hour/js/actors.js',
+  '/one-hour/js/cut.js',
+  '/one-hour/js/draw.js',
+  '/one-hour/js/font.js',
+  '/one-hour/js/input.js',
+  '/one-hour/js/levels.js',
+  '/one-hour/js/main.js',
+  '/one-hour/js/net.js',
+  '/one-hour/js/saves.js',
+  '/one-hour/js/sim.js',
+  '/one-hour/js/sound.js',
+  '/one-hour/js/ui.js',
+  '/one-hour/icons/icon.svg',
+  '/one-hour/icons/cover.webp',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/ually/'];
+const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/ually/', '/one-hour/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
