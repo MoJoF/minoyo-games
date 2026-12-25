@@ -1,10 +1,11 @@
 // --- SERVICE WORKER: весь сайт Minoyo Project — одно приложение (PWA), работает без интернета ---
-// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/, /almost/.
+// Подключается на главной и на странице игры, открытой по прямой ссылке (splash/splash.js); обслуживает все игры: /capture/, /supermarket/, /arkanoid/, /monopoly/, /onoyo/.
+// Almost спрятана с главной и без интернета не докачивается.
 // Стратегия «сначала сеть»: онлайн всегда берётся свежая версия и кладётся в кэш,
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные картинки, которых нет в списке (арты и диалоги The Capture), кэшируются по мере игры.
-const VERSION = 'minoyo-v53';
+const VERSION = 'minoyo-v54';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -23,7 +24,7 @@ const PRECACHE = [
   // Заставка студии: главная и игры по прямой ссылке
   '/splash/splash.js',
 
-  // Карта памяти: общая для Onoyo, Арканоида, The Capture, Supermarket Paradise и Almost
+  // Карта памяти: общая для Onoyo, Арканоида, The Capture и Supermarket Paradise
   '/card/card.css',
   '/card/code.js',
   '/card/draw.js',
@@ -463,88 +464,10 @@ const PRECACHE = [
   '/onoyo/icons/icon.svg',
   '/onoyo/icons/cover.webp',
 
-  // Almost
-  '/almost/',
-  '/almost/index.html',
-  '/almost/css/style.css',
-  '/almost/texts.js',
-  '/almost/js/art/aurora.js',
-  '/almost/js/art/body.js',
-  '/almost/js/art/cloth.js',
-  '/almost/js/art/crowd.js',
-  '/almost/js/art/face.js',
-  '/almost/js/art/gear.js',
-  '/almost/js/art/index.js',
-  '/almost/js/art/kit.js',
-  '/almost/js/art/lev.js',
-  '/almost/js/art/odd.js',
-  '/almost/js/art/rachel.js',
-  '/almost/js/art/richard.js',
-  '/almost/js/art/sheet.js',
-  '/almost/js/art/tale.js',
-  '/almost/js/art/things.js',
-  '/almost/js/artist.js',
-  '/almost/js/audio.js',
-  '/almost/js/coop.js',
-  '/almost/js/crayon.js',
-  '/almost/js/decor.js',
-  '/almost/js/feet.js',
-  '/almost/js/flesh.js',
-  '/almost/js/folk.js',
-  '/almost/js/gen.js',
-  '/almost/js/gl.js',
-  '/almost/js/hud.js',
-  '/almost/js/input.js',
-  '/almost/js/levels/camp.js',
-  '/almost/js/levels/circus.js',
-  '/almost/js/levels/clouds.js',
-  '/almost/js/levels/dark.js',
-  '/almost/js/levels/district.js',
-  '/almost/js/levels/garage.js',
-  '/almost/js/levels/index.js',
-  '/almost/js/levels/lake.js',
-  '/almost/js/levels/meadow.js',
-  '/almost/js/levels/nobody.js',
-  '/almost/js/levels/pools.js',
-  '/almost/js/levels/road.js',
-  '/almost/js/levels/school.js',
-  '/almost/js/levels/snow.js',
-  '/almost/js/levels/station.js',
-  '/almost/js/levels/wheat.js',
-  '/almost/js/levels/yellow.js',
-  '/almost/js/lidar.js',
-  '/almost/js/light.js',
-  '/almost/js/main.js',
-  '/almost/js/map.js',
-  '/almost/js/math.js',
-  '/almost/js/menu.js',
-  '/almost/js/mesh.js',
-  '/almost/js/net.js',
-  '/almost/js/notes.js',
-  '/almost/js/nudge.js',
-  '/almost/js/painter.js',
-  '/almost/js/plants.js',
-  '/almost/js/quest.js',
-  '/almost/js/rig.js',
-  '/almost/js/saves.js',
-  '/almost/js/scene.js',
-  '/almost/js/sim.js',
-  '/almost/js/site.js',
-  '/almost/js/skins.js',
-  '/almost/js/smith.js',
-  '/almost/js/solid.js',
-  '/almost/js/sprites.js',
-  '/almost/js/story.js',
-  '/almost/js/stuff.js',
-  '/almost/js/synth.js',
-  '/almost/js/tale.js',
-  '/almost/js/textures.js',
-  '/almost/icons/cover.webp',
-  '/almost/icons/icon.svg',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/almost/'];
+const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

@@ -37,9 +37,10 @@ for (const path of cached) {
   const file = path.slice(1) + (path.endsWith('/') ? 'index.html' : '');
   if (!existsSync(file)) problems.push(`sw.js: нет файла ${path}`);
 }
-// Игры, общие части и значки — целиком; кроме заметок, тестов и крупных картинок The Capture (они кэшируются по мере игры)
+// Игры, общие части и значки — целиком; кроме заметок, тестов и крупных картинок The Capture (они кэшируются по мере игры).
+// Almost пока спрятана с главной и в список не входит; вернётся на полку — убрать «^almost\/» из исключений
 const OFFLINE = /^(almost|arkanoid|capture|card|icons|monopoly|onoyo|splash|supermarket)\//;
-const ONLINE_ONLY = /\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
+const ONLINE_ONLY = /^almost\/|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
 for (const file of tracked) {
   if (OFFLINE.test(file) && !ONLINE_ONLY.test(file) && !cached.has(`/${file}`)) problems.push(`sw.js: ${file} не попал в PRECACHE`);
 }
