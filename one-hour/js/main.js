@@ -13,6 +13,7 @@ import { createNet } from './net.js';
 import { flagsOf, fresh, load, readSave, store } from './saves.js';
 import { after, begin, clockOf, crew, helpers, lineOf, momAt, offer, replace, sofaAt, step, task, tuned, words } from './sim.js';
 import { SONGS, createSound, record } from './sound.js';
+import { createTrailer } from './trailer.js';
 import { DIM, GOLD, INK, PAPER, RUST, bright, bubble, disc, dusk, menu, middle, panel, rect, text, tuneBar } from './ui.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('game'), c2d = canvas.getContext('2d', { alpha: false }), DT = 1 / 60;
@@ -101,7 +102,7 @@ const M = T.menu, go = (id) => () => { stack.push({ id, at: 0 }); if (id === 'mu
 const vol = (k, s) => ({ text: s, value: `– ${bar(save.set[k])} +`, turn: (d) => { save.set[k] = Math.round(Math.max(0, Math.min(1, save.set[k] + d * 0.1)) * 10) / 10; snd.volume(); store(save); } }), flip = (k, s) => ({ text: s, value: save.set[k] ? M.on : M.off, turn: () => { save.set[k] = !save.set[k]; store(save); }, act: () => { save.set[k] = !save.set[k]; store(save); } });
 const back = { text: M.back, act: () => leave() }, codes = [...'ABCDEFGHJKMNPQRSTUVWXYZ23456789'];
 const SCREENS = {
-  title: () => ({ left: V.w > V.h, low: true, wide: 160, items: [save.place && { text: M.go, act: (d) => openCrew(d) }, !save.place && { text: M.play, act: (d) => openCrew(d) }, { text: M.net, act: go('net') }, save.place && { text: M.fresh, act: go('sure') }, { text: M.music, act: go('music') }, { text: M.set, act: go('set') }, { text: M.card, act: () => openCard() }, { text: M.about, act: go('about') }].filter(Boolean) }),
+  title: () => ({ left: V.w > V.h, low: true, wide: 160, items: [save.place && { text: M.go, act: (d) => openCrew(d) }, !save.place && { text: M.play, act: (d) => openCrew(d) }, { text: M.net, act: go('net') }, save.place && { text: M.fresh, act: go('sure') }, { text: save.set.rude ? M.trailer : M.trailerRude, act: () => { snd.sleep(true); film.open(Math.max(save.set.music, save.set.sfx)); } }, { text: M.music, act: go('music') }, { text: M.set, act: go('set') }, { text: M.card, act: () => openCard() }, { text: M.about, act: go('about') }].filter(Boolean) }),
   sure: () => ({ notes: [M.sure], items: [{ text: M.yes, act: (d) => { Object.assign(save, fresh(), { songs: save.songs, lines: save.lines, set: save.set, done: save.done }); store(save); stack = [{ id: 'title', at: 0 }]; openCrew(d); } }, { text: M.no, act: () => leave() }] }),
   set: () => ({ title: M.set, items: [vol('music', M.tune), vol('sfx', M.sound), flip('rude', M.rude), flip('calm', M.calm), flip('rumble', M.rumble), { text: M.keys, act: go('help') }, back] }),
   help: () => ({ title: M.keys, notes: T.menu.help.map((s) => inp.named(s)), items: [back] }),
@@ -127,7 +128,10 @@ const carding = () => !$('card').hidden;
 /** Карта памяти — обычные кнопки: с геймпада ходим по ним и нажимаем. Клавиатура ходит сама. */
 function cardKey(k, dev) { if (k === 'back' || k === 'menu') { closeCard(); return; } if (!dev?.startsWith('pad')) return; const all = [...$('card').querySelectorAll('button, textarea')].filter((b) => !b.disabled && b.getClientRects().length), i = all.indexOf(document.activeElement); if (k === 'up' || k === 'down') all[(i + (k === 'down' ? 1 : all.length - (i < 0 ? 0 : 1))) % all.length]?.focus(); else if (k === 'use') document.activeElement?.click(); }
 
+const film = createTrailer($('trailer'), () => { snd.sleep(document.hidden); inp.clear(); canvas.focus(); });
+
 function press({ k, dev }) {
+  if (film.on) { film.key(k); return; }
   if (carding()) { cardKey(k, dev); return; } const top = stack.at(-1);
   if (mode === 'cut') { if (k === 'menu' || k === 'back') skip(); return; } if (mode === 'credits' && !top) { if (k === 'use') cut = nextCard(cut); else if (k === 'menu' || k === 'back') cut = nextCard(1e-6) * CARDS; return; }
   if (!top) { const who = whose(dev); if (k === 'menu') { stack.push({ id: 'pause', at: 0 }); inp.clear(); snd.play('ui'); } else if (k === 'use') { if (who) count.set(who, (count.get(who) || 0) + 1); else if (!online()) seat(dev); } return; }
@@ -138,7 +142,7 @@ function press({ k, dev }) {
 }
 function letter(i) { if (i === codes.length) typed = typed.slice(0, -1); else if (i === codes.length + 1) leave(); else if (typed.length < 5) { typed += codes[i]; if (typed.length === 5) { dialing = true; stack.pop(); net.enter('', typed); } } }
 inp.onType = (e) => { if (stack.at(-1)?.id !== 'code' || e.key.length !== 1 && e.key !== 'Backspace') return false; const c = e.key.toUpperCase(); if (e.key === 'Backspace') { letter(codes.length); return true; } if (codes.includes(c)) { letter(codes.indexOf(c)); return true; } return false; };
-inp.busy = () => carding(); inp.onFirst = () => { snd.start(); };
+inp.busy = () => carding(); inp.onFirst = () => { if (!film.on) snd.start(); };
 inp.onTap = (cx, cy, kind) => {
   const [x, y] = spotOf(cx, cy), dev = kind === 'mouse' ? 'wasd' : 'touch'; for (const b of buttons) if ((x - b.x) ** 2 + (y - b.y) ** 2 < (b.r + 5) ** 2) { if (b.k === 'lift') return 'lift'; inp.press(b.k, dev); return true; }
   const top = stack.at(-1), hit = hits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (hit) { if (hit.k) { inp.press(hit.k, hit.dev || dev); return true; } if (top.id === 'code') { letter(hit.i); snd.play('ui'); return true; } top.at = hit.i; top.side = hit.side; const it = SCREENS[top.id]().items[hit.i]; if (it.turn && !it.act) { it.turn(x < hit.x + hit.w - 22 ? -1 : 1); snd.play('ui'); } else inp.press('use', dev); return true; }
@@ -197,7 +201,7 @@ function logoAt(m) { const k = 3, left = V.w > V.h, x = left ? Math.min(14, V.w 
 // ---------------------------------------------------------------- цикл
 let was = 0, spare = 0;
 function frame(ms) {
-  requestAnimationFrame(frame); const dt = Math.min(0.1, (ms - was) / 1000 || 0); was = ms; time += dt; inp.poll(); for (const q of inp.take()) press(q); if (toast && (toast.t -= dt) < 0) toast = null; wipe = Math.max(0, wipe - dt * 1.5); const paused = stack.length && !online();
+  requestAnimationFrame(frame); const dt = Math.min(0.1, (ms - was) / 1000 || 0); was = ms; time += dt; inp.poll(); for (const q of inp.take()) press(q); if (film.on) return; if (toast && (toast.t -= dt) < 0) toast = null; wipe = Math.max(0, wipe - dt * 1.5); const paused = stack.length && !online();
   if (mode === 'cut') { cut += dt; while (cueAt < CUES.length && CUES[cueAt][0] < cut) { if (cut - CUES[cueAt][0] < 0.5) snd.play(CUES[cueAt][1], CUES[cueAt][2]); cueAt++; } snd.state(cut > 6.5 ? 1 : 0, 0); if (!net.room || net.isHost) { if (online() && ms - sentAt > 200) { sentAt = ms; net.say({ c: cut, l: looks }); } if (cut >= LONG) enter(begin('yard', team(), { hits: 0, lines: save.lines })); } }
   else if (mode === 'play') {
     const my = stack.length ? {} : gather(); if (far) { if (ms - sentAt > 33) { sentAt = ms; const q = my[net.you] || { x: 0, y: 0, l: 0, n: count.get(net.you) || 0 }; net.say({ i: [slim('', q.x), slim('', q.y), q.l, q.n] }); } S = far.to; events(); if (S.end > 1.4 && !after(S.place)) finish(); }
@@ -211,7 +215,7 @@ function frame(ms) {
   snd.pause(mode === 'play' && (!!paused || !!S?.mute)); snd.tick(); draw();
 }
 snd.onOver((id) => { const open = Object.keys(SONGS).filter((k) => k === 'easy' || save.songs.includes(k)); if (stack.at(-1)?.id === 'music') snd.demo(open[(open.indexOf(id) + 1) % open.length]); });
-addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { snd.sleep(document.hidden); if (document.hidden) { if (mode === 'play') keep(); inp.clear(); if (mode === 'play' && !stack.length && !online()) stack.push({ id: 'pause', at: 0 }); } }); addEventListener('pagehide', () => { if (mode === 'play') keep(); });
+addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { snd.sleep(document.hidden || film.on); if (document.hidden) { film.away(); if (mode === 'play') keep(); inp.clear(); if (mode === 'play' && !stack.length && !online()) stack.push({ id: 'pause', at: 0 }); } }); addEventListener('pagehide', () => { if (mode === 'play') keep(); });
 try { resize(); snd.place(['easy']); snd.state(2, save.hits); const b = net.back(); if (b) { dialing = true; net.enter(b.name || '', b.room, b.key); } requestAnimationFrame(frame); } catch (e) { $('fail').textContent = T.fail; $('fail').hidden = false; throw e; }
 /** Ручка для проверок в браузере. Игроку она не мешает. */
 window.onehour = { get mode() { return mode; }, get S() { return S; }, get stack() { return stack; }, get net() { return net; }, get save() { return save; }, get view() { return V; }, get scale() { return scale; }, get cut() { return cut; }, set cut(v) { cut = v; }, finish, press: (k, d) => inp.press(k, d), seats, sound: snd };

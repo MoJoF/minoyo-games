@@ -4,7 +4,7 @@
 //   node .github/check-site.mjs
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,13 +37,18 @@ for (const path of cached) {
   const file = path.slice(1) + (path.endsWith('/') ? 'index.html' : '');
   if (!existsSync(file)) problems.push(`sw.js: нет файла ${path}`);
 }
-// Игры, общие части и значки — целиком; кроме заметок, тестов и крупных картинок The Capture (они кэшируются по мере игры).
+// Игры, общие части и значки — целиком; кроме заметок, тестов, крупных картинок The Capture и трейлера
+// (они кэшируются, когда их открыли: незачем каждому гостю сайта качать видео).
 // Almost пока спрятана с главной и в список не входит; вернётся на полку — убрать «^almost\/» из исключений
 const OFFLINE = /^(almost|arkanoid|capture|card|icons|monopoly|one-hour|onoyo|splash|supermarket|ually)\//;
-const ONLINE_ONLY = /^almost\/|^ually\/(itch|licenses)\/|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
+const ONLINE_ONLY = /^almost\/|^ually\/(itch|licenses)\/|^one-hour\/trailer\.mp4$|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
 for (const file of tracked) {
   if (OFFLINE.test(file) && !ONLINE_ONLY.test(file) && !cached.has(`/${file}`)) problems.push(`sw.js: ${file} не попал в PRECACHE`);
 }
+
+// ---------- размер файлов ----------
+// Cloudflare Pages не публикует файлы больше 25 МиБ, и из-за одного такого не обновится весь сайт
+for (const file of tracked) if (statSync(file).size > 25 * 1024 * 1024) problems.push(`${file} больше 25 МиБ: сайт с ним не опубликуется`);
 
 if (problems.length > 0) {
   console.error(problems.join('\n'));

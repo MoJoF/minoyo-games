@@ -9,6 +9,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2c2a3a; col
 #live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 #fail { position: fixed; inset: 0; margin: 0; padding: 24px; display: grid; place-items: center; text-align: center; background: var(--light); }
 
+/* трейлер из главного меню */
+#trailer { position: fixed; inset: 0; outline: none; background: #000; color: var(--light); display: grid; place-items: center; cursor: pointer; touch-action: manipulation; }
+#trailer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#trailer p { position: relative; margin: 0 24px; padding: 8px 14px; background: #000; text-align: center; }
+#trailer button { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); right: calc(env(safe-area-inset-right, 0px) + 10px); width: 46px; height: 46px; padding: 0; border: 3px solid var(--light); border-radius: 0; background: #000; color: var(--light); font-family: inherit; font-size: 26px; line-height: 1; opacity: 0.55; cursor: pointer; touch-action: manipulation; }
+#trailer button:is(:hover, :focus-visible) { opacity: 1; outline: none; }
+
 /* карта памяти */
 #card { position: fixed; inset: 0; overflow: auto; background: var(--light); color: var(--dark); padding: calc(env(safe-area-inset-top, 0px) + 20px) calc(env(safe-area-inset-right, 0px) + 20px) calc(env(safe-area-inset-bottom, 0px) + 20px) calc(env(safe-area-inset-left, 0px) + 20px); }
 /* игру открыли с главной: слева вверху кнопка «извлечь картридж», заголовок карты встаёт под ней */
