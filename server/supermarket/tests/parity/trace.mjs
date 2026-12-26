@@ -265,7 +265,7 @@ function buildMore(id) {
     for (let i = 0; i < 40 && !canPlace(scene, typeId, at.col, at.row, { ignoreId: build.held?.id }).ok; i += 1) {
       at = { col: below(cols), row: below(rows) };
     }
-  } else if (chance(0.8)) {
+  } else if (chance(0.8) && scene.objects.length > 0) {
     const empty = scene.objects.filter(isObjectEmpty);
     const [t] = [...objectTiles(pick(empty.length > 0 && chance(0.7) ? empty : scene.objects))];
     at = { col: t.col, row: t.row };
