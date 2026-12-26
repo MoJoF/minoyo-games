@@ -60,10 +60,10 @@ import { INDICATOR_SIZE, RESTART_BUTTON_Y, drawConnectionDetails, drawConnection
 import { restoreGame, serializeGame } from './game/save/save-format.js';
 import { loadSkin, saveSkin } from './settings/character-store.js';
 import { playerSkin, sameSkin } from './game/player/player-session.js';
-import { COUCH_FRAME, Couch } from './couch/couch.js';
+import { Couch } from './couch/couch.js';
 import { CouchDevices, padId } from './input/couch-devices.js';
 import { renderSplit } from './rendering/split-renderer.js';
-import { loadCouchSkins, saveCouchSkins } from './settings/couch-store.js';
+import { loadCouchNames, loadCouchSkins, saveCouchNames, saveCouchSkins } from './settings/couch-store.js';
 import { CouchScreen } from './ui/couch-screen.js';
 
 // Старый браузер (S17г-2а): loading-boot.js уже показал «Браузер не поддерживается» — игру не запускать.
@@ -537,6 +537,7 @@ function saveCouch() {
   const [first, ...others] = couch.seats.map((seat) => seat.skin);
   saveSkin(storage, first);
   saveCouchSkins(storage, others);
+  saveCouchNames(storage, couch.seats.map((seat) => seat.name));
 }
 
 /** Все выбрали персонажей: открыть свой магазин на нескольких игроков; магазина ещё нет — новый, с обучением. */
@@ -550,7 +551,6 @@ function startCouch(players) {
   if (saved) couch.attach();
   else startNewShop(players[0].skin, { lessons: true });
   saveCouch();
-  view.setBase(COUCH_FRAME);
   couchScreen.hide();
   mainMenu.hide();
   return { ok: true };
@@ -640,6 +640,7 @@ function openSavedShop() {
 const couchScreen = new CouchScreen(document.getElementById('couch-screen'), {
   devices: couchDevices,
   skins: () => [loadSkin(storage), ...loadCouchSkins(storage)],
+  names: () => loadCouchNames(storage),
   onStart: startCouch,
   onBack: () => mainMenu.render('couch'),
 });
@@ -1129,6 +1130,7 @@ async function start() {
       if (spriteSheetGroup) {
         renderSpriteSheet(view.ctx, assets, spriteSheetGroup, VIEW.width, VIEW.height);
       } else {
+        if (couch.active) couch.arrange(view);
         layoutOverlays();
         switchButtons.hidden = game.interaction.candidates.length < 2;
         // Кнопка Q видна, только когда в руках предмет (решение пользователя).

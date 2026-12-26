@@ -1848,3 +1848,37 @@
 .couch-hint {
   color: var(--m-gold);
 }
+
+.couch-seat [data-name] {
+  cursor: pointer;
+}
+
+.couch-typing i {
+  font-style: normal;
+  color: var(--m-text);
+}
+
+.name-keys,
+.name-foot {
+  display: grid;
+  grid-template-columns: repeat(7, 2em);
+  gap: 0.1em;
+}
+
+.name-foot {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 0.4em;
+}
+
+.name-key {
+  height: 2em;
+  background: var(--m-raised);
+  line-height: 2em;
+  text-align: center;
+  cursor: pointer;
+}
+
+.name-key.active {
+  background: var(--seat);
+  color: var(--m-back);
+}

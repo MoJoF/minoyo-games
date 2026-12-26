@@ -5,12 +5,10 @@ import { LOCAL_SESSION_ID, moveIntent } from '../game/game.js';
 import { captureSoundState, soundCues } from '../audio/sound-cues.js';
 import { takeNav } from '../input/couch-devices.js';
 import { TEXT } from '../texts.js';
-import { splitView } from './split-view.js';
+import { FRAMES, arrange } from './groups.js';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
-/** Наименьший кадр мира: он больше обычного, иначе в четверти экрана видно слишком мало магазина. */
-export const COUCH_FRAME = Object.freeze({ width: 960, height: 450 });
 
 const sessionId = (index) => (index === 0 ? LOCAL_SESSION_ID : `couch-${index + 1}`);
 const IDLE = () => moveIntent({ x: 0, y: 0 });
@@ -20,17 +18,19 @@ export class Couch {
   constructor({ game, devices }) {
     this.game = game;
     this.devices = devices;
-    /** @type {{ id: string, device: string, skin: object, sounds: object | null }[]} */
+    /** @type {{ id: string, device: string, skin: object, name: string, sounds: object | null }[]} */
     this.seats = [];
+    /** Как сейчас поделён экран (groups.js). */
+    this.layout = { level: 0, apart: new Set(), groups: [] };
   }
 
   get active() {
     return this.seats.length > 0;
   }
 
-  /** @param {{ device: string, skin: object }[]} players */
+  /** @param {{ device: string, skin: object, name: string }[]} players  name — пусто: «Игрок N» */
   start(players) {
-    this.seats = players.map(({ device, skin }, i) => ({ id: sessionId(i), device, skin, sounds: null }));
+    this.seats = players.map(({ device, skin, name }, i) => ({ id: sessionId(i), device, skin, name, sounds: null }));
     this.devices.reset();
   }
 
@@ -40,7 +40,7 @@ export class Couch {
     game.focusId = LOCAL_SESSION_ID;
     this.seats.forEach((seat, i) => {
       const session = game.addSession({ id: seat.id, order: i });
-      session.nickname = TEXT.couch.player(i + 1);
+      session.nickname = seat.name || TEXT.couch.player(i + 1);
       session.player.skin = { ...seat.skin };
     });
   }
@@ -148,14 +148,22 @@ export class Couch {
     for (const input of this.devices.inputs.values()) input.clearLatches();
   }
 
-  /** Части экрана в порядке игроков. */
-  panes(width, height) {
-    return splitView(width, height, this.seats.length, this.wideIndex);
+  /** Каждый кадр до отрисовки: поделить экран и отодвинуть камеру, насколько нужно. */
+  arrange(view) {
+    const sizes = FRAMES.map((base) => view.measure(base));
+    // Мельче пикселя экрана не рисуем: пропадали бы детали.
+    const usable = sizes.filter((size, i) => i === 0 || size.scale >= 1);
+    this.layout = arrange(this.game, usable, this.layout);
+    view.setBase(FRAMES[this.layout.level]);
+  }
+
+  seatOf(session) {
+    return this.seats.findIndex((seat) => seat.id === session.id);
   }
 
   /** Место окна компьютера на странице: часть экрана того, кто за ним, CSS px. */
   busyRect(canvasRect, width, height) {
-    const pane = this.panes(width, height)[Math.max(0, this.wideIndex)];
+    const pane = this.layout.groups.find((g) => g.busy)?.pane ?? { x: 0, y: 0, w: width, h: height };
     const kx = canvasRect.width / width;
     const ky = canvasRect.height / height;
     return { left: canvasRect.left + pane.x * kx, top: canvasRect.top + pane.y * ky, width: pane.w * kx, height: pane.h * ky };

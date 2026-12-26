@@ -40,18 +40,19 @@ export class CanvasView {
 
   /** Наименьший кадр мира: разделённому экрану нужен больше обычного. */
   setBase(base = GAME_CONFIG) {
+    if (this.base === base) return;
     this.base = base;
     this.resize();
   }
 
+  /** Каким будет кадр с такой основой. Большой кадр разделённого экрана не ограничен обычным пределом. */
+  measure(base) {
+    const limits = base === GAME_CONFIG ? [] : [base.width * 2.2, base.height * 1.5];
+    return computeCanvasScale(window.innerWidth, window.innerHeight, base.width, base.height, window.devicePixelRatio || 1, ...limits);
+  }
+
   resize() {
-    const { scale, width, height, left, top, cssWidth, cssHeight } = computeCanvasScale(
-      window.innerWidth,
-      window.innerHeight,
-      this.base.width,
-      this.base.height,
-      window.devicePixelRatio || 1,
-    );
+    const { scale, width, height, left, top, cssWidth, cssHeight } = this.measure(this.base);
     VIEW.width = width;
     VIEW.height = height;
     const eject = ejectRight();

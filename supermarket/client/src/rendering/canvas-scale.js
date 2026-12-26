@@ -18,11 +18,13 @@ const MAX_HEIGHT = 540;
  * @param {number} baseWidth  наименьшая ширина кадра (640)
  * @param {number} baseHeight  наименьшая высота кадра (360)
  * @param {number} [pixelRatio=1]  window.devicePixelRatio
+ * @param {number} [maxWidth]  предел кадра, px мира
+ * @param {number} [maxHeight]
  * @returns {{ scale: number, width: number, height: number, left: number, top: number, cssWidth: number, cssHeight: number }}
  *   scale — физических пикселей экрана на один пиксель мира; width/height — размер кадра в пикселях мира;
  *   left/top/cssWidth/cssHeight — место холста в окне, CSS px.
  */
-export function computeCanvasScale(windowWidth, windowHeight, baseWidth, baseHeight, pixelRatio = 1) {
+export function computeCanvasScale(windowWidth, windowHeight, baseWidth, baseHeight, pixelRatio = 1, maxWidth = MAX_WIDTH, maxHeight = MAX_HEIGHT) {
   const ratio = pixelRatio > 0 ? pixelRatio : 1;
   const screenW = Math.max(1, windowWidth * ratio);
   const screenH = Math.max(1, windowHeight * ratio);
@@ -32,8 +34,8 @@ export function computeCanvasScale(windowWidth, windowHeight, baseWidth, baseHei
 
   // Округление вверх: последний пиксель мира может чуть выйти за край окна, зато нет полосы.
   const frame = (screen, base, max) => Math.min(max, Math.max(base, Math.ceil(screen / scale - 0.001)));
-  const width = frame(screenW, baseWidth, MAX_WIDTH);
-  const height = frame(screenH, baseHeight, MAX_HEIGHT);
+  const width = frame(screenW, baseWidth, maxWidth);
+  const height = frame(screenH, baseHeight, maxHeight);
 
   return {
     scale,

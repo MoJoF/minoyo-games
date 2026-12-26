@@ -75,6 +75,9 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   const py = player.prevY + (player.y - player.prevY) * alpha;
   // Камера следует за серединой спрайта, а не за ногами; при строительстве — за курсором.
   const focus = build ? { x: (build.cursor.col + 0.5) * ts, y: (build.cursor.row + 0.5) * ts } : { x: px, y: py - ts };
+  // Общий кадр нескольких игроков за одним экраном: камера посередине между ними.
+  const group = ui.group ?? null;
+  if (group) Object.assign(focus, groupFocus(group, alpha, ts));
   const cam = computeCamera(focus.x, focus.y, width, height, map.cols * ts, map.rows * ts);
 
   ctx.fillStyle = '#000';
@@ -122,7 +125,8 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   // За кассой игрок сидит на стуле кассы (пользователь 2026-12-07): поверх текстуры, ноги скрыты стойкой.
   const seatObject = game.cashier && scene.objects.find((o) => o.id === game.cashier.checkoutId);
   const seat = seatObject ? cashierSeat(seatObject, ts) : null;
-  if (playerHere) {
+  if (group) for (const session of group) drawables.push(sessionDrawable(session, scene, alpha, ts, width));
+  else if (playerHere) {
     drawables.push(
       seat
         ? { sortY: seat.sortY, draw: () => drawSeated(ctx, assets, player, seat, cam, width) }
@@ -130,7 +134,7 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
     );
   }
   // Другие игроки мультиплеера (этап 14а) — как сотрудники: фигурка, предмет в руках, за кассой — на стуле.
-  const others = otherPlayers(game, scene, ts);
+  const others = otherPlayers(game, scene, ts, group);
   for (const other of others) {
     const drawable = staffDrawable(other.figure, other.seat, alpha, width);
     // Игрок без связи — полупрозрачный (решение пользователя 2026-12-08, этап 14б).
@@ -196,6 +200,24 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
     drawUiTextBlock(ctx, assets.atlas, [SCENE_LABELS[scene.id], `X: ${tileX}  Y: ${tileY}`], 4, height - 70);
   }
 
+  if (group) {
+    for (const { session, labels } of ui.groupHints) {
+      game.asSession(session.id, () => drawOwnHints(ctx, assets, game, { scene, cam, alpha, ts, width, height, time, ui: { ...ui, ...labels } }));
+    }
+  } else drawOwnHints(ctx, assets, game, { scene, cam, alpha, ts, width, height, time, ui });
+  drawPopups(ctx, game, scene, cam, ts);
+  if (withHud) drawHud(ctx, assets, game, width, height, { touch: ui.touch });
+  // Уведомления — на отдельном холсте поверх меню паузы и компьютера (docs/09 §10, этап 12а): main.js.
+  return cam;
+}
+
+/** Над головой своего игрока: что в руках, какие кнопки нажать, выбранная полка и стрелка обучения. */
+function drawOwnHints(ctx, assets, game, { scene, cam, alpha, ts, width, height, time, ui }) {
+  const { player } = game;
+  const px = player.prevX + (player.x - player.prevX) * alpha;
+  const py = player.prevY + (player.y - player.prevY) * alpha;
+  const seatObject = game.cashier && scene.objects.find((o) => o.id === game.cashier.checkoutId);
+  const seat = seatObject ? cashierSeat(seatObject, ts) : null;
   // Подсказки над головой — от того места, где персонаж нарисован (сидя за кассой — от стула).
   const footX = Math.round(seat ? seat.x : px) - cam.x;
   const footY = Math.round(seat ? seat.footY : py) - cam.y;
@@ -245,10 +267,33 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
     headStack: carrying ? (carrying.kind === 'mop' ? MOP_STACK_HEIGHT : CARRIED_STACK_HEIGHT) : game.cashier ? CASHIER_STACK_HEIGHT : 0,
   });
   if (game.cashier) drawCashierHints(ctx, assets, game, footX, footY, ui, width);
-  drawPopups(ctx, game, scene, cam, ts);
-  if (withHud) drawHud(ctx, assets, game, width, height, { touch: ui.touch });
-  // Уведомления — на отдельном холсте поверх меню паузы и компьютера (docs/09 §10, этап 12а): main.js.
-  return cam;
+}
+
+/** Где сейчас нарисован игрок: у ног или на стуле кассы. */
+export function sessionFoot(session, scene, alpha) {
+  const { player, cashier } = session;
+  const seatObject = cashier && scene.objects.find((o) => o.id === cashier.checkoutId);
+  const seat = seatObject ? cashierSeat(seatObject, GAME_CONFIG.tileSize) : null;
+  return {
+    x: seat ? seat.x : player.prevX + (player.x - player.prevX) * alpha,
+    y: seat ? seat.footY : player.prevY + (player.y - player.prevY) * alpha,
+    seat,
+  };
+}
+
+/** Середина между игроками общего кадра. */
+function groupFocus(group, alpha, ts) {
+  const at = group.map(({ player: p }) => ({ x: p.prevX + (p.x - p.prevX) * alpha, y: p.prevY + (p.y - p.prevY) * alpha }));
+  const middle = (values) => (Math.min(...values) + Math.max(...values)) / 2;
+  return { x: middle(at.map((p) => p.x)), y: middle(at.map((p) => p.y)) - ts };
+}
+
+function sessionDrawable(session, scene, alpha, ts, width) {
+  const { x, y, seat } = sessionFoot(session, scene, alpha);
+  return {
+    sortY: seat ? seat.sortY : y,
+    draw: (ctx, assets, cam) => (seat ? drawSeated(ctx, assets, session.player, seat, cam, width) : drawPlayer(ctx, assets, session.player, x, y, cam)),
+  };
 }
 
 const BUILD_OK = '#4caf50';
@@ -995,12 +1040,12 @@ function drawStaffLabel(ctx, assets, member, scene, alpha, cam, ts, width) {
  * Другие игроки в этой сцене (этап 14а): фигурка в виде сотрудника (те же поля) и стул кассы, если он за ней.
  * @returns {{ figure: object, seat: object | null, nickname: string }[]}
  */
-function otherPlayers(game, scene, ts) {
+function otherPlayers(game, scene, ts, group = null) {
   const own = game.focusSession;
   const result = [];
   for (const session of game.sessionList ?? []) {
     const p = session.player;
-    if (session === own || p.sceneId !== scene.id) continue;
+    if (session === own || group?.includes(session) || p.sceneId !== scene.id) continue;
     const seatObject = session.cashier && scene.objects.find((o) => o.id === session.cashier.checkoutId);
     const figure = {
       x: p.x, y: p.y, prevX: p.prevX, prevY: p.prevY, skin: p.skin, direction: p.direction,
