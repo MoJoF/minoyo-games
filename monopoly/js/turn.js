@@ -306,7 +306,7 @@ export async function handleGameOver() {
       { t: `Объектов в собственности: ${props}`, color: '#cbd5e1' },
     ],
     lineSize: 34, lineH: 46, btnH: 96,
-    buttons,
+    buttons, hostOnly: true,
   });
   if (v === 'rematch' && net.role === 'host' && net.started) {
     busy = false;

@@ -172,6 +172,12 @@ export function netMessage(m) {
 
     case 'roster':
       netApplyRoster(m.players || []);
+      /* вернувшийся посреди партии не получает started — берём признак из состава,
+         иначе он считает игру локальной и жмёт кнопки за всех */
+      if (net.role === 'guest') {
+        net.started = !!m.started;
+        if (net.started && activeModal && activeModal.type === 'net') activeModal = null;
+      }
       invalidate();
       break;
 
@@ -305,6 +311,16 @@ export function controlsSeat(i) {
 export function canControlTurn() {
   return controlsSeat(current);
 }
+/* чьё это окно: того, кого спрашивают (аукцион, обмен), иначе — того, чей ход */
+export function modalSeat(m) {
+  return m.askSeat != null ? m.askSeat : current;
+}
+/* отвечать может только он; за отключившегося — хост, итоги и «заново» — только хост */
+export function canAnswer(m) {
+  if (m.local || !net.started) return true;
+  if (m.spec.hostOnly) return net.role === 'host';
+  return controlsSeat(modalSeat(m));
+}
 export function netGuestOwns(seat) {
   const r = net.roster.find(p => p.seat === seat);
   return !!(r && r.connected && r.seat !== 0);
@@ -320,11 +336,10 @@ export function netHostIntent(m) {
     onAction(m.v);
   } else if (m.k === 'modal') {
     if (!m.v || typeof m.v !== 'object') return;
-    const asked = activeModal && activeModal.type === 'choice' && activeModal.askSeat != null ? activeModal.askSeat : null;
-    if (from !== current && from !== asked && !gameOver) return;
-    if (activeModal && activeModal.type === 'choice' && !activeModal.local && activeModal.id === m.v.id) {
-      resolveModal(m.v.value);
-    }
+    const am = activeModal;
+    if (!am || am.type !== 'choice' || am.local || am.id !== m.v.id) return;
+    if (am.spec.hostOnly || from !== modalSeat(am)) return;
+    resolveModal(m.v.value);
   } else if (m.k === 'trade') {
     /* гость предлагает обмен: хост проверяет сделку и спрашивает партнёра */
     if (gameOver || (busy && !debt)) return;

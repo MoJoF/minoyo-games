@@ -7,7 +7,7 @@ import { BOARD } from './data.js';
 import { drawButton, ellipsis, fillRR, fitSize, mw, rrPath, txt } from './engine.js';
 import { addLog } from './rules.js';
 import { choose } from './turn.js';
-import { netSend } from './net.js';
+import { controlsSeat, netSend } from './net.js';
 import { achUnlock } from './achv.js';
 import { fxToast } from './fx.js';
 import { invalidate, updateUI } from './state.js';
@@ -20,6 +20,7 @@ export function tradeable(p, c) {
 export function openTrade() {
   const me = players[current];
   if (!me || busy || gameOver || phase === 'setup' || phase === 'over' || activeModal) return;
+  if (!controlsSeat(me.id)) return;               /* за чужое место обмен не открыть */
   openTradeWith(me.id, null);
 }
 

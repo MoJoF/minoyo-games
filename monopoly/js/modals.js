@@ -6,7 +6,7 @@
 import { PCOLORS, SKIN_NAMES } from './data.js';
 import { drawButton, drawIcon, ellipsis, fillRR, fitSize, mw, rrPath, spaced, txt, wrap } from './engine.js';
 import { tokenTexture } from './board.js';
-import { drawNetModal } from './net.js';
+import { canAnswer, drawNetModal, modalSeat } from './net.js';
 import { drawAchvModal, skinsUnlocked } from './achv.js';
 import { drawTradeModal } from './trade.js';
 import { drawDebtModal } from './debt.js';
@@ -81,6 +81,15 @@ export function drawChoiceModal(c, spec) {
     });
     cy += bh + bgap;
   }
+}
+
+/* чужое окно показываем без кнопок: видно, что происходит, но решает другой */
+function viewSpec(m) {
+  const spec = m.spec;
+  if (canAnswer(m)) return spec;
+  const who = spec.hostOnly ? null : players[modalSeat(m)];
+  const wait = { t: who ? `Ждём, что решит ${who.name}…` : 'Ждём решения хоста…', color: '#fcd34d' };
+  return Object.assign({}, spec, { buttons: [], lines: (spec.lines || []).concat(wait) });
 }
 
 export function drawSetupModal(c) {
@@ -238,6 +247,6 @@ export function drawModalCard(c) {
   else if (activeModal.type === 'trade') drawTradeModal(c);
   else if (activeModal.type === 'debt') drawDebtModal(c);
   else if (activeModal.type === 'achv') drawAchvModal(c);
-  else drawChoiceModal(c, activeModal.spec);
+  else drawChoiceModal(c, viewSpec(activeModal));
 }
 
