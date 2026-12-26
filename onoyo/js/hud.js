@@ -178,7 +178,8 @@ function drawAll(R, g) {
   }
   function panels() {
     const X = X0, Y = Y0, couch = g.mine.length > 1; let low = Y + 5, wideTo = 0;
-    if (couch) { const cw = Math.min(30, Math.floor((W - 24) / heroes.length)); wideTo = X + (cw >= 18 ? heroes.length * (cw + 1) : 48); if (cw >= 18) heroes.forEach((e, i) => small(e, X + i * (cw + 1), Y, cw)); else heroes.forEach((e, i) => small(e, X + (i % 2) * 24, Y + (i >> 1) * 4, 22)); low = cw >= 18 ? Y + 4 : Y + 8; }
+    if (couch) { const all = Math.min(30, Math.floor((W - 24) / heroes.length)), slim = Math.floor((Math.floor(W / 2) - 18 - X) / heroes.length) - 1, compass = tour && g.showMap && !w.arena && !w.snow, cw = compass && all > 22 ? clamp(slim, 22, all) : all;   // полосы уже, чтобы между ними и заданием встал компас
+      wideTo = X + (cw >= 18 ? heroes.length * (cw + 1) : 48); if (cw >= 18) heroes.forEach((e, i) => small(e, X + i * (cw + 1), Y, cw)); else heroes.forEach((e, i) => small(e, X + (i % 2) * 24, Y + (i >> 1) * 4, 22)); low = cw >= 18 ? Y + 4 : Y + 8; }
     else {
       const hp = h.hp / h.maxHp, hero = HEROES[h.kind], dev = deviceOf(g, g.me), key = (id) => (dev === 'touch' ? '***' : `[${button(id, dev, brand(g, g.me), boardsOf(g, g.me))}]`), rich = h.pips;
       if (dev === 'touch' || !hot) {   // коротко: одна строка жизни. На телефоне остальное и так написано на кнопках, а в пути не нужно
@@ -206,7 +207,9 @@ function drawAll(R, g) {
     }
     const book = tour && !T && !w.arena && !w.snow && W >= 80 ? hint(HUD.map, g) : ''; if (book) ui.text(W - book.length - 3, H - 1, ` ${book} `, DIM, 0.6);
     if (tour && g.showMap && !w.arena && !w.snow) {   // компас: между полосами слева и заданием справа; не помещается — под ними
-      const M = Math.floor(W / 2), side = Math.min(38, Math.floor(W * 0.36)) + 4, U = Math.min(30, M - (wideTo || X + 36) - 2, edge - side - M - 1), wide = U >= 13; if (wide || (!T && H >= 30)) drawCompass(C, h, M, wide ? Y : Math.max(low, Y + 7) + 1, wide ? U : Math.min(20, M - 4));
+      const M = Math.floor(W / 2), side = Math.min(38, Math.floor(W * 0.36)) + 4, from = (wideTo || X + 36) + 2, to = edge - side - 1, U = Math.min(30, M - from, to - M), gap = Math.min(20, Math.floor((to - from) / 2));
+      if (U >= 13) drawCompass(C, h, M, Y, U); else if (couch && gap >= 13) drawCompass(C, h, from + gap, Y, gap);   // посередине тесно — посередине свободного места, но всё равно вверху
+      else if (!T && H >= 30) { const u = Math.min(20, M - 4); drawCompass(C, h, M, couch && wideTo <= W && M + u + 2 < to ? low : Math.max(low, Y + 7) + 1, u); }
     }
     if (w.school) low = drawSchool(C, w, X, Y, low, edge);
     if (T && g.mode === 'play' && !w.over && !(w.school && !lesson(w))) drawTouch(ui, T, g, h, ux, uy, hot);
