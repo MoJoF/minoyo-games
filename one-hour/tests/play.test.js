@@ -11,7 +11,7 @@ import { above, begin, crew, fits, helpers, lid, offer, pianoCircles, replace, s
 import { SONGS } from '../js/sound.js';
 import { ALL, crewOf, pram, stairs, yard } from './pilot.js';
 import { nextCard } from '../js/credits.js';
-import { chat, fill, mutter, reply, spoken } from '../js/say.js';
+import { chat, fill, mutter, nickOf, reply, spoken } from '../js/say.js';
 import { BEAT, PHRASE, npc } from '../js/deeds.js';
 
 const ROOT = new URL('../', import.meta.url), read = (f) => readFileSync(new URL(f, ROOT), 'utf8'), run = (s, sec, f = () => {}) => { for (let i = 0; i < sec * 60; i++) { f(s, i / 60); step(s, s.inp || {}, 1 / 60); } return s; };
@@ -124,7 +124,7 @@ test('облачко висит, пока его не прочтут, и уда�
 });
 test('маты разные: ни одно слово не лезет в каждую реплику', () => {
   const all = Object.values(T.mutter.rude).flat(), share = (w) => all.filter((l) => w.test(l)).length / all.length; assert.ok(share(/(?<![а-яё])бля(?![а-яё])/i) < 0.02, '«бля» опять на каждом шагу');
-  const many = new Map(); for (const l of all) for (const w of new Set(l.toLowerCase().match(/[а-яё]{4,}/g))) many.set(w, (many.get(w) || 0) + 1); for (const [w, n] of many) assert.ok(n / all.length < 0.1, `«${w}» — в ${n} репликах из ${all.length}`);
+  const many = new Map(); for (const l of all) for (const w of new Set(l.toLowerCase().replaceAll('{рояль}', '').match(/[а-яё]{4,}/g))) many.set(w, (many.get(w) || 0) + 1); for (const [w, n] of many) assert.ok(n / all.length < 0.1, `«${w}» — в ${n} репликах из ${all.length}`);
   for (const [k, l] of Object.entries(T.mutter.rude)) if (l.length > 20) for (const w of [/бля/i, /(?<![а-яё])сук/i, /ёпт/i, /нахуй/i]) assert.ok(l.filter((q) => w.test(q)).length / l.length < 0.3, `${k}: ${w} слишком часто`);
 });
 test('на каждом этаже есть свои реплики, и только там', () => {
@@ -138,13 +138,19 @@ test('Марго говорит о себе в женском роде, и у н
     assert.ok(she[1] > she[0] / 3, `${place} ${she}`); }
   for (const set of [T.mutter.rude, T.mutter.soft]) for (const [k, l] of Object.entries(set)) if (k.startsWith('she')) assert.ok(l.length > 3 && set[k[3].toLowerCase() + k.slice(4)], k);
 });
-const own = (l) => l.split(' // ').slice(1), find = (say, rude) => (rude ? T.mutter.rude[say.k] : T.mutter.soft[say.l || say.k]).find((l) => fill(l.split(' // ')[0], (rude ? T.heroes : T.polite)[say.b], !!say.she, say.b === 1) === words(say, rude));
+const own = (l) => l.split(' // ').slice(1), find = (say, rude) => (rude ? T.mutter.rude[say.k] : T.mutter.soft[say.l || say.k]).find((l) => fill(l.split(' // ')[0], (rude ? T.heroes : T.polite)[say.b], !!say.she, say.b === 1, nickOf(say, rude)) === words(say, rude));
 test('на реплику отвечают: своим ответом, а если его нет — названный оправдывается, остальные поддакивают', () => {
   const s = begin('yard', crewOf(4), { seed: 5 }), seen = { me: 0, back: 0, own: 0, third: 0 }; s.blame = 2; s.t = 9;
   for (let i = 0; i < 300; i++) { for (const m of s.men) m.say = null; s.reply = null; const m = s.men[i % 2]; mutter(s, m, 'pull'); if (!s.reply) continue; const lines = [true, false].map((rude) => find(m.say, rude)), who = s.men.find((o) => o.id === s.reply.id); reply(s, 1); assert.ok(s.reply, 'ответ не сразу'); reply(s, 1); assert.ok(who.say && who !== m);
-    lines.forEach((l, q) => { const rude = !q, named = l.includes('{кто}'), said = words(who.say, rude); if (own(l).length) { seen.own++; assert.equal(said, fill(own(l)[0], (rude ? T.heroes : T.polite)[m.look], !!who.say.she, m.look === 1)); } else { assert.equal(rude ? who.say.k.replace('sheMe', 'me').replace('sheBack', 'back') : (who.say.l || who.say.k).replace('sheMe', 'me').replace('sheBack', 'back'), named ? 'me' : 'back', l); seen[named ? 'me' : 'back']++; } if (named) assert.equal(who.look, 2); });
-    if (!lines.some((l) => own(l).length > 1)) { assert.equal(s.reply, null, 'на ответ не отвечают'); continue; } reply(s, 2); assert.ok(m.say); lines.forEach((l, q) => assert.equal(words(m.say, !q), own(l)[1] ? fill(own(l)[1], '', !!m.say.she, false) : '')); seen.third++; }
+    lines.forEach((l, q) => { const rude = !q, named = l.includes('{кто}'), said = words(who.say, rude); if (own(l).length) { seen.own++; assert.equal(said, fill(own(l)[0], (rude ? T.heroes : T.polite)[m.look], !!who.say.she, m.look === 1, nickOf(who.say, rude))); } else { assert.equal(rude ? who.say.k.replace('sheMe', 'me').replace('sheBack', 'back') : (who.say.l || who.say.k).replace('sheMe', 'me').replace('sheBack', 'back'), named ? 'me' : 'back', l); seen[named ? 'me' : 'back']++; } if (named) assert.equal(who.look, 2); });
+    if (!lines.some((l) => own(l).length > 1)) { assert.equal(s.reply, null, 'на ответ не отвечают'); continue; } reply(s, 2); assert.ok(m.say); lines.forEach((l, q) => assert.equal(words(m.say, !q), own(l)[1] ? fill(own(l)[1], '', !!m.say.she, false, nickOf(m.say, !q)) : '')); seen.third++; }
   assert.ok(Object.values(seen).every((n) => n > 5), JSON.stringify(seen)); const q = begin('hush', crewOf(3), { seed: 5 }); for (let i = 0; i < 20; i++) { for (const m of q.men) m.say = null; mutter(q, q.men[0], 'pull'); assert.ok(!q.reply); } const one = begin('yard', crewOf(1), {}); one.men.length = 1; mutter(one, one.men[0], 'pull'); assert.ok(!one.reply);
+});
+test('рояль обзывают по-разному: прозвища идут по кругу, у каждого в игре одно и то же, и счёт помнит сохранение', () => {
+  assert.equal(fill('{Рояль}, стой!', '', false, false, 'комод'), 'Комод, стой!'); assert.equal(fill('А тут {рояль} ждёт. {Рояль}!', '', false, false, 'гроб, блядь'), 'А тут гроб, блядь, ждёт. Гроб, блядь!');
+  for (const [q, set] of [[0, T.mutter.rude], [1, T.mutter.soft]]) { const s = begin('yard', crewOf(4), { seed: 5 }), said = []; for (let i = 0; said.length < set.piano.length && i < 9000; i++) { const m = s.men[i % 4]; for (const o of s.men) o.say = null; if (i % 3 || !s.reply) mutter(s, m, ['pull', 'tip', 'over', 'hit'][i % 5 % 4]); else reply(s, 2); for (const o of s.men) if (o.say) { const w = words(o.say, !q), n = nickOf(o.say, !q); if (o.say.p?.[q]) { assert.ok(w.toLowerCase().includes(n.toLowerCase()), w); said.push(n); } assert.ok(!/[{}]/.test(w), w); } }
+    assert.equal(new Set(said).size, set.piano.length); const kept = readSave(JSON.stringify({ ...fresh(), lines: s.lines })); assert.deepEqual(kept.lines.piano, s.lines.piano); }
+  for (const k of ['pull', 'stairs', 'tip', 'over', 'flip', 'slide', 'stuck', 'down']) assert.ok(T.mutter.rude[k].filter((l) => /\{рояль\}/i.test(l)).length / T.mutter.rude[k].length > 0.08, k);
 });
 test('на беду не поддакивают, а новая реплика отменяет запоздалый ответ', () => {
   const s = begin('yard', crewOf(4), { seed: 5 }); s.blame = 2; for (const k of ['tip', 'topple', 'over', 'hit', 'slide', 'fall']) for (let i = 0; i < 40; i++) { for (const m of s.men) m.say = null; const m = s.men[0]; mutter(s, m, k); if (s.reply) for (const [q, rude] of [[0, true], [1, false]]) { const l = find(m.say, rude); assert.equal(!s.reply.no[q], own(l).length > 0 || l.includes('{кто}'), l); } }
@@ -165,16 +171,16 @@ test('«застряли» — только если давно толкают �
 });
 test('слова о том, что случилось сию секунду, не встают в очередь за чужим разговором', () => { const s = one('yard'); s.talk = [{ key: 'yardStart', i: 0, t: 0, who: 1 }]; chat(s, 'slid'); assert.equal(s.talk.length, 1); assert.ok(!s.f.said_slid); s.talk = []; chat(s, 'slid'); assert.equal(s.talk[0].key, 'slid'); });
 test('маты есть в каждой реплике, когда они включены, и ни в одной, когда выключены', () => {
-  const mat = /бля|ху[йяеёиюл]|пизд|пизж|[её]б[аеёиклнтуыя]|(?<![а-яё])[её]б(?![а-яё])|долбоёб|(?<![а-яё])ебо|сук|жоп|муд[аио]|говн|ср[ау][лкн]|засран|усрё|обос[ср]|ёпт|ссык|мать|мразь|раком|(?<![а-яё])(на|ни)?хер/i, talk = Object.values(T.talk).flat(); for (const l of Object.values(T.mutter.rude).flat()) assert.ok(mat.test(l), l);
+  const mat = /бля|ху[йяеёиюл]|пизд|пизж|[её]б[аеёиклнтуыя]|(?<![а-яё])[её]б(?![а-яё])|долбоёб|(?<![а-яё])ебо|сук|жоп|муд[аио]|говн|ср[ау][лкн]|засран|усрё|обос[ср]|ёпт|ссык|мать|мразь|раком|(?<![а-яё])(на|ни)?хер/i, talk = Object.values(T.talk).flat(); for (const l of Object.values(T.mutter.rude).flat()) assert.ok(mat.test(l) || /\{рояль\}/i.test(l), l);
   for (const l of [...talk.filter((q) => q.r), ...T.intro.reveal.filter((q) => q.r)]) { assert.ok(mat.test(l.r), l.r); assert.ok(!/бля|ху[йяеёию]|пизд|сук[аи]|жоп/i.test(l.s), l.s); assert.equal(spoken(l, true), l.r); assert.equal(spoken(l, false), l.s); } assert.ok(talk.filter((q) => q.r).length > 60); for (const l of talk) if (['host', 'gran', 'nan', 'mom'].includes(l.w)) assert.ok(!l.r, l.s);
 });
 test('игра помнит, что уже говорили, и после перезапуска начинает с нового', () => {
   const s = begin('top', crewOf(2), { seed: 9 }), said = new Set(); for (let i = 0; i < 40; i++) { s.men[0].say = null; mutter(s, s.men[0], 'pull'); said.add(words(s.men[0].say, true)); }
-  const r = readSave(JSON.stringify({ ...fresh(), lines: { ...s.lines, чужое: [1, 2], stairs: [1], tip: ['a', 2], hit: [-1, 3] } })); assert.deepEqual(r.lines, { pull: s.lines.pull }); const q = begin('top', crewOf(2), { seed: 1234, lines: r.lines });
+  const r = readSave(JSON.stringify({ ...fresh(), lines: { ...s.lines, чужое: [1, 2], stairs: [1], tip: ['a', 2], hit: [-1, 3] } })); assert.deepEqual(r.lines, { pull: s.lines.pull, piano: s.lines.piano }); const q = begin('top', crewOf(2), { seed: 1234, lines: r.lines });
   for (let i = 0; i < 40; i++) { q.men[0].say = null; mutter(q, q.men[0], 'pull'); const w = words(q.men[0].say, true); assert.ok(!said.has(w), w); } assert.deepEqual(r.lines.pull, s.lines.pull); assert.deepEqual(readSave(JSON.stringify({ v: 1, place: '' })).lines, {});
 });
-test('реплики влезают в облачко телефона', () => { for (const l of Object.values(T.talk).flat()) for (const q of [l.s, l.r || '']) assert.ok(wrap(q, 128).length <= 4, q); for (const set of [T.mutter.rude, T.mutter.soft]) for (const l of Object.values(set).flat().flatMap((q) => q.split(' // '))) { for (const she of [false, true]) { const f = fill(l, 'Маргарита', she, she), w = wrap(f, 112); assert.ok(!/[{}[\]|]/.test(f), l); assert.ok(w.length <= 4 && w.every((q) => width(q) <= 112), l); } } });
-test('в коде нет слов', () => { for (const f of readdirSync(new URL('js/', ROOT))) { if (f === 'font.js') continue; const code = read(`js/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}),])\/\/.*$/gm, '').replace("'{кто}'", '').replace("'{кто}'", ''); assert.ok(!/[а-яё]/i.test(code), `${f}: ${/.{0,30}[а-яё]+.{0,20}/i.exec(code)?.[0]}`); } });
+test('реплики влезают в облачко телефона', () => { for (const l of Object.values(T.talk).flat()) for (const q of [l.s, l.r || '']) assert.ok(wrap(q, 128).length <= 4, q); for (const set of [T.mutter.rude, T.mutter.soft]) for (const l of Object.values(set).flat().flatMap((q) => q.split(' // '))) { for (const she of [false, true]) for (const p of /\{рояль\}/i.test(l) ? set.piano : ['-']) { const f = fill(l, 'Маргарита', she, she, p), w = wrap(f, 112); assert.ok(!/[{}[\]|]/.test(f), l); assert.ok(w.length <= 4 && w.every((q) => width(q) <= 112), l); } } });
+test('в коде нет слов', () => { for (const f of readdirSync(new URL('js/', ROOT))) { if (f === 'font.js') continue; const code = read(`js/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}),])\/\/.*$/gm, '').replaceAll("'{кто}'", '').replace("'{рояль}'", ''); assert.ok(!/[а-яё]/i.test(code), `${f}: ${/.{0,30}[а-яё]+.{0,20}/i.exec(code)?.[0]}`); } });
 test('песни разные, такты сходятся', () => { const seen = new Set(); for (const [id, S] of Object.entries(SONGS)) { assert.ok(T.songs[id]); const bars = S.lead.split('|').map((b) => b.trim().split(/\s+/)); assert.equal(bars.length, S.chords.split(' ').length); assert.ok(bars.every((b) => b.length === S.eight), id); assert.ok(!seen.has(S.lead)); seen.add(S.lead); } assert.equal(new Set(PLACES.flatMap((p) => level(p).songs)).size, 25); });
 test('геймпад понятен и с раскладкой браузера, и без неё', () => {
   const pad = (id, mapping, down = [], axes = [0, 0]) => ({ id, mapping, connected: true, axes, buttons: Array.from({ length: 14 }, (_, i) => ({ pressed: down.includes(i), value: 0 })) });
