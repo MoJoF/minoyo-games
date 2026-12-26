@@ -38,6 +38,10 @@ export async function startAuction(cell, reason) {
     const v = await choose({
       title: 'АУКЦИОН', titleColor: '#b45309', titleTextColor: '#ffffff',
       askSeat: nextId,
+      view: {
+        kind: 'auction', lot: cell.name, color: cell.color, price, highBid: auction.highBid, highBy: auction.highBy,
+        asked: nextId, minBid, canBid, order: order.slice(), out: [...out],
+      },
       lines: [
         { t: cell.name + ' — цена ' + fmt(price), color: '#fde68a' },
         { t: auction.highBy === null ? 'Ставок пока нет.' : `Лидер: ${players[auction.highBy].name} — ${fmt(auction.highBid)}.`, color: '#e2e8f0' },

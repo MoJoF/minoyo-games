@@ -135,7 +135,9 @@ export async function tradeOfferFlow(o) {
   trade = null;
   activeModal = null;
   invalidate();
+  const side = s => ({ money: s.money, cells: s.cells.map(i => ({ name: BOARD[i].name, color: BOARD[i].color, price: BOARD[i].price })) });
   const v = await choose({
+    view: { kind: 'trade', from: o.from, to: o.to, give: side(o.give), get: side(o.get) },
     title: 'ОБМЕН', titleColor: '#0f766e', titleTextColor: '#ffffff',
     askSeat: o.to,
     lines: offerLines(o),

@@ -282,6 +282,7 @@ export async function drawCard(p, kind) {
   /* оформление карточки зависит от выбранного скина (классика / неон) */
   const neon = cardSkin === 1;
   await choose({
+    view: { kind: 'card', deck: kind, text: card.t, fx: card.fx, player: p.id, neon },
     title: kind === 'chance' ? 'ШАНС' : 'КАЗНА',
     titleColor: neon ? (kind === 'chance' ? '#0f766e' : '#6d28d9') : (kind === 'chance' ? '#b45309' : '#1d4ed8'),
     lines: [{ t: card.t, color: '#f8fafc' }], lineSize: 34, lineH: 47, btnH: 96,
@@ -365,6 +366,7 @@ export async function applyCardEffect(p, fx) {
     case 'minigame': {
       const stake = fx.stake || 50;
       const guess = await choose({
+        view: { kind: 'bet', stake, pay: { lo: stake * 2, seven: stake * 3, hi: stake * 2 } },
         title: fx.title || 'СТАВКА', titleColor: '#7c3aed', titleTextColor: '#ffffff',
         lines: [
           { t: 'Угадайте сумму двух кубиков.', color: '#e2e8f0' },
@@ -392,6 +394,7 @@ export async function applyCardEffect(p, fx) {
         await pay(p, stake, null);
       }
       await choose({
+        view: { kind: 'result', d1, d2, win, delta, guess },
         title: win ? 'ВЫ ВЫИГРАЛИ!' : 'НЕ ПОВЕЗЛО', titleColor: win ? '#16a34a' : '#7c3aed', titleTextColor: '#ffffff',
         lines: [
           { t: `Кубы: ${d1} + ${d2} = ${sum}`, color: '#f8fafc' },

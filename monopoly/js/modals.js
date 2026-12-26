@@ -10,6 +10,8 @@ import { canAnswer, drawNetModal, modalSeat } from './net.js';
 import { drawAchvModal, skinsUnlocked } from './achv.js';
 import { drawTradeModal } from './trade.js';
 import { drawDebtModal } from './debt.js';
+import { drawPopup } from './popups.js';
+import { T } from '../texts.js';
 /* ---------------------------- modals ---------------------------- */
 export function titleBg(cell) {
   switch (cell.type) {
@@ -81,15 +83,6 @@ export function drawChoiceModal(c, spec) {
     });
     cy += bh + bgap;
   }
-}
-
-/* чужое окно показываем без кнопок: видно, что происходит, но решает другой */
-function viewSpec(m) {
-  const spec = m.spec;
-  if (canAnswer(m)) return spec;
-  const who = spec.hostOnly ? null : players[modalSeat(m)];
-  const wait = { t: who ? `Ждём, что решит ${who.name}…` : 'Ждём решения хоста…', color: '#fcd34d' };
-  return Object.assign({}, spec, { buttons: [], lines: (spec.lines || []).concat(wait) });
 }
 
 export function drawSetupModal(c) {
@@ -240,6 +233,20 @@ function tokenTextureIcon(c, i, x, y, r) {
   tokenTexture(c, setupSkins[i] | 0, x, y, r);
 }
 
+/* чужое окно показываем без кнопок: видно, что происходит, но решает другой */
+function waitText(m) {
+  if (canAnswer(m)) return null;
+  const p = m.spec.hostOnly ? null : players[modalSeat(m)];
+  return p ? T.wait(p.name) : T.waitHost;
+}
+
+/* игровые окна: своя вёрстка из popups.js, запасной вариант — общий список строк */
+function drawGameModal(c) {
+  const spec = activeModal.spec, wait = waitText(activeModal);
+  if (drawPopup(c, spec, wait)) return;
+  drawChoiceModal(c, wait ? Object.assign({}, spec, { buttons: [], lines: (spec.lines || []).concat({ t: wait, color: '#fcd34d' }) }) : spec);
+}
+
 export function drawModalCard(c) {
   if (!activeModal) return;
   if (activeModal.type === 'setup') drawSetupModal(c);
@@ -247,6 +254,6 @@ export function drawModalCard(c) {
   else if (activeModal.type === 'trade') drawTradeModal(c);
   else if (activeModal.type === 'debt') drawDebtModal(c);
   else if (activeModal.type === 'achv') drawAchvModal(c);
-  else drawChoiceModal(c, viewSpec(activeModal));
+  else drawGameModal(c);
 }
 

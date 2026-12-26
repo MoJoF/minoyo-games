@@ -75,6 +75,7 @@ export function confirmRestart() {
   if (activeModal || busy) return;
   if (net.role === 'guest') { addLog('Новую игру начинает хост комнаты.', '#fcd34d'); return; }
   choose({
+    view: { kind: 'confirm' },
     title: 'НОВАЯ ИГРА', titleColor: '#334155', hostOnly: true,
     lines: [{ t: 'Начать партию заново?', color: '#f8fafc' }, { t: 'Текущий прогресс будет потерян.', color: '#94a3b8' }],
     buttons: [

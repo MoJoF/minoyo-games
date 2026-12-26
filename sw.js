@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v64';
+const VERSION = 'minoyo-v65';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -391,6 +391,8 @@ const PRECACHE = [
   '/monopoly/js/trade.js',
   '/monopoly/js/debt.js',
   '/monopoly/js/bots.js',
+  '/monopoly/js/popups.js',
+  '/monopoly/texts.js',
   '/monopoly/icons/icon-192.png',
   '/monopoly/icons/icon-512.png',
   '/monopoly/icons/icon-maskable-512.png',

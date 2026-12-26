@@ -16,6 +16,7 @@ import { openTrade } from './trade.js';
 import { openSetup } from './setup.js';
 import { controlsSeat, netSend } from './net.js';
 import { invalidate, updateUI } from './state.js';
+import { cellView, deedView } from './popups.js';
 /* ---------------------------- landing ---------------------------- */
 export function rentLines(c) {
   if (c.type === 'prop') {
@@ -46,11 +47,12 @@ export function rentLines(c) {
   ];
 }
 
-export function buySpec(c) {
+export function buySpec(c, p) {
   return {
     title: c.name, titleColor: titleBg(c), titleTextColor: titleFg(c),
     lines: rentLines(c), lineSize: 30, lineH: 40, btnH: 92,
     botInfo: { kind: 'buy', price: c.price, group: c.group },
+    view: deedView(BOARD.indexOf(c), p),
     buttons: [
       { label: `Купить за ${c.price} $`, value: 'buy', fill: '#16a34a', color: '#ffffff' },
       { label: 'Пропустить', value: 'pass', fill: '#334155', color: '#e2e8f0' },
@@ -64,7 +66,7 @@ export async function landOnProperty(p, c, opts) {
     addLog(`${p.name} попадает на «${c.name}» (цена ${c.price} $).`, '#cbd5e1');
     let v = null;
     if (p.money >= c.price) {
-      v = await choose(buySpec(c));
+      v = await choose(buySpec(c, p));
       if (v === 'buy' && p.money >= c.price) {
         p.money -= c.price;
         c.owner = p.id;
@@ -295,10 +297,15 @@ export async function handleGameOver() {
   }
   const props = w ? countProps(w) : 0;
   achGameEnd(w, { mode: gameMode, teams, anyBankrupt: players.some(q => q.bankrupt) });
-  const title = teams ? (w ? `КОМАНДА ${w.team + 1} ПОБЕЖДАЛА!` : 'ПОБЕДА!') : 'ПОБЕДА!';
+  const title = teams ? (w ? `КОМАНДА ${w.team + 1} ПОБЕДИЛА!` : 'ПОБЕДА!') : 'ПОБЕДА!';
   const buttons = [{ label: 'Новая игра', value: 'ok', fill: 'grad:gold', color: '#1f2937', stroke: 'rgba(255,255,255,.4)' }];
   if (net.role === 'host' && net.started) buttons.push({ label: 'Реванш с теми же игроками', value: 'rematch', fill: '#0f766e', color: '#ffffff', stroke: 'rgba(255,255,255,.3)' });
+  /* таблица итогов: победитель, затем по деньгам, банкроты в конце */
+  const rows = players.slice()
+    .sort((a, b) => (b === w) - (a === w) || a.bankrupt - b.bankrupt || b.money - a.money)
+    .map(q => ({ id: q.id, money: q.money, props: countProps(q), bankrupt: !!q.bankrupt }));
   const v = await choose({
+    view: w ? { kind: 'gameover', winner: w.id, rows } : null,
     title, titleColor: '#f59e0b', titleTextColor: '#1f2937', stars: true, starColor: '#1f2937',
     lines: [
       { t: `Победитель — ${w ? w.name : '—'}!`, color: '#f8fafc' },
@@ -349,6 +356,7 @@ export function infoSpec(i, forTap) {
   const c = BOARD[i];
   const owner = cellOwner(c);
   const lines = [], btns = [];
+  let hint = null;
   if (c.type === 'prop' || c.type === 'rail' || c.type === 'util') {
     lines.push.apply(lines, rentLines(c));
     if (c.mort) lines.push({ t: 'В ИПОТЕКЕ — аренда не платится', color: '#f472b6' });
@@ -362,8 +370,9 @@ export function infoSpec(i, forTap) {
       if (forTap && owner && owner.id === current && controlsSeat(owner.id) && !owner.bankrupt && !gameOver) {
         const p = owner;
         if (ownsGroup(p, c.group) && c.houses < 5 && !c.mort && !canBuild(p, c)) {
-          if (p.money < houseCost(c)) lines.push({ t: c.houses === 4 ? 'Не хватает денег на отель' : 'Не хватает денег на дом', color: '#fca5a5' });
-          else lines.push({ t: 'Дома строятся равномерно', color: '#fcd34d' });
+          if (p.money < houseCost(c)) hint = { t: c.houses === 4 ? 'Не хватает денег на отель' : 'Не хватает денег на дом', color: '#fca5a5' };
+          else hint = { t: 'Дома строятся равномерно', color: '#fcd34d' };
+          lines.push(hint);
         }
         if (canBuild(p, c)) btns.push({ label: `${c.houses === 4 ? 'Построить отель' : 'Построить дом'} · ${houseCost(c)} $`, value: 'build', fill: '#16a34a', color: '#ffffff' });
         if (canSell(p, c)) btns.push({ label: `${c.houses === 5 ? 'Продать отель' : 'Продать дом'} · +${Math.floor(c.house / 2)} $`, value: 'sell', fill: '#b45309', color: '#ffffff' });
@@ -395,8 +404,9 @@ export function infoSpec(i, forTap) {
     for (const t of (infos[c.type] || [])) lines.push({ t, color: '#cbd5e1' });
   }
   btns.push({ label: 'Закрыть', value: 'close', fill: '#334155', color: '#e2e8f0' });
+  const view = c.price ? Object.assign(deedView(i), { hint }) : cellView(i);
   /* local: окно просмотра клетки не участвует в сетевой синхронизации */
-  return { title: c.name, titleColor: titleBg(c), titleTextColor: titleFg(c), lines, buttons: btns, lineSize: 29, lineH: 38, local: true };
+  return { title: c.name, titleColor: titleBg(c), titleTextColor: titleFg(c), lines, buttons: btns, lineSize: 29, lineH: 38, local: true, view };
 }
 
 export async function openCellInfo(i) {
