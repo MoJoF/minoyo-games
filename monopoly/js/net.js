@@ -3,7 +3,7 @@
    Модуль вынесен из index.html; порядок зависимостей — в js/main.js.
    ============================================================================ */
 
-import { BOARD, PCOLORS } from './data.js';
+import { BOARD, PCOLORS, applyBoard, seasonInfo } from './data.js';
 import { drawButton, drawIcon, ellipsis, fillRR, fitSize, mw, rrPath, sp, spaced, tokenXY, txt } from './engine.js';
 import { Sfx, ensureMusic } from './audio.js';
 import { addLog, animToken, canBuild, canMortgage, canSell, canUnmortgage, checkMonopoly, houseCost, mortgageValue, tokenAnimGen, unmortgageCost } from './rules.js';
@@ -251,6 +251,15 @@ export function netApplyState(s) {
   turnDeadline = s.turnDeadline || 0;
   timerOn = !!s.turnDeadline;
   const cells = s.cells || [];
+  /* доску выбирает хост: гость не знает режим, пока не получит снимок */
+  if (cells.length && cells.length !== BOARD.length) {
+    applyBoard(cells.length === 20 ? 'quick' : 'full');
+    boardCacheKey = '';
+    tokenVisual = players.map((p, i) => tokenXY(i, p.pos));
+    prevPos.length = 0;                 /* на новой доске без анимации со старых клеток */
+  }
+  /* вернувшийся посреди партии не проходил startGame: сезон берём по календарю */
+  if (!seasonFx && s.phase !== 'setup') seasonFx = seasonInfo();
   BOARD.forEach((c, i) => {
     if (cells[i]) { c.owner = cells[i].owner; c.houses = cells[i].houses; c.mort = !!cells[i].mort; }
   });
