@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v62';
+const VERSION = 'minoyo-v63';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -230,6 +230,12 @@ const PRECACHE = [
   '/supermarket/client/src/ui/room-screen.js',
   '/supermarket/client/src/ui/room-browser.js',
   '/supermarket/client/src/ui/character-screen.js',
+  '/supermarket/client/src/ui/couch-screen.js',
+  '/supermarket/client/src/couch/couch.js',
+  '/supermarket/client/src/couch/split-view.js',
+  '/supermarket/client/src/input/couch-devices.js',
+  '/supermarket/client/src/rendering/split-renderer.js',
+  '/supermarket/client/src/settings/couch-store.js',
   '/supermarket/client/src/ui/chat.js',
   '/supermarket/client/src/ui/kit.js',
   '/supermarket/client/src/ui/window.js',

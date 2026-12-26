@@ -30,6 +30,7 @@ export class CanvasView {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context is not available');
     this.ctx = ctx;
+    this.base = GAME_CONFIG;
     this.#disableSmoothing();
 
     window.addEventListener('resize', () => this.resize());
@@ -37,12 +38,18 @@ export class CanvasView {
     this.resize();
   }
 
+  /** Наименьший кадр мира: разделённому экрану нужен больше обычного. */
+  setBase(base = GAME_CONFIG) {
+    this.base = base;
+    this.resize();
+  }
+
   resize() {
     const { scale, width, height, left, top, cssWidth, cssHeight } = computeCanvasScale(
       window.innerWidth,
       window.innerHeight,
-      GAME_CONFIG.width,
-      GAME_CONFIG.height,
+      this.base.width,
+      this.base.height,
       window.devicePixelRatio || 1,
     );
     VIEW.width = width;

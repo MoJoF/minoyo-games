@@ -1769,3 +1769,82 @@
     width: 3.25em;
   }
 }
+
+/* ---------- За одним экраном: кто играет (couch-screen.js) ---------- */
+#couch-screen {
+  z-index: 67;
+}
+
+.win.couch-win {
+  width: auto;
+}
+
+.couch-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1em;
+  padding: 1em;
+  text-align: center;
+}
+
+.couch-main p {
+  margin: 0;
+}
+
+.couch-seats {
+  display: grid;
+  grid-template-columns: repeat(4, 16em);
+  gap: 0.75em;
+}
+
+.couch-seat {
+  --seat: var(--m-line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75em;
+  min-height: 22em;
+  box-sizing: border-box;
+  padding: 1em 0.5em;
+  background: var(--m-card);
+  border: 0.25em solid var(--seat);
+  line-height: 1.5;
+}
+
+/* Цвета игроков — те же, что в rendering/split-renderer.js. */
+.couch-seat.p1 { --seat: #ff7a6b; }
+.couch-seat.p2 { --seat: #6bb7ff; }
+.couch-seat.p3 { --seat: #7fd67f; }
+.couch-seat.p4 { --seat: #f5d76e; }
+
+.couch-seat > b {
+  color: var(--seat);
+}
+
+.couch-seat.free {
+  justify-content: center;
+  border-style: dashed;
+  background: none;
+  color: var(--m-dim);
+}
+
+.couch-figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75em;
+}
+
+.couch-figure i {
+  font-style: normal;
+}
+
+.couch-seat.ready .couch-state {
+  color: var(--m-good);
+}
+
+.couch-hint {
+  color: var(--m-gold);
+}

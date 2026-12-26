@@ -68,8 +68,10 @@ export class PauseMenu {
    * @param {import('./character-screen.js').CharacterScreen} parts.character
    * @param {(skin: object) => void} [parts.onCharacter]  выбран другой персонаж
    * @param {() => boolean} [parts.canSkipTutorial]  гость комнаты обучение хозяина не пропускает
+   * @param {() => boolean} [parts.isCouch]  играют за одним экраном: комнату по сети не открыть
    */
-  constructor({ root, settings, touchEditor, achievements, character, onCharacter = () => {}, room = null, game, notify, onClose = () => {}, onExit = () => {}, exitNote = () => '', canSkipTutorial = () => true }) {
+  constructor({ root, settings, touchEditor, achievements, character, onCharacter = () => {}, room = null, game, notify, onClose = () => {}, onExit = () => {}, exitNote = () => '', canSkipTutorial = () => true, isCouch = () => false }) {
+    this.isCouch = isCouch;
     this.canSkipTutorial = canSkipTutorial;
     this.character = character;
     this.onCharacter = onCharacter;
@@ -200,6 +202,7 @@ export class PauseMenu {
     set('[data-note="achievements"]', `${achievements.percent}%`);
     this.main.querySelector('[data-menu="skip-tutorial"]').hidden = this.game.tutorial >= TUTORIAL_DONE || !this.canSkipTutorial();
     set('[data-note="skip-tutorial"]', `без подарка $${TUTORIAL_REWARD_CENTS / 100}`);
+    this.main.querySelector('[data-menu="room"]').hidden = this.isCouch();
     set('[data-note="room"]', isNetworked() ? `в комнате: ${sessionList.length}` : '');
   }
 

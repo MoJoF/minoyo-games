@@ -18,7 +18,7 @@ import { drawSheetRect } from './sprite-draw.js';
 import { MAX_STARS } from '../game/economy/stars.js';
 import { eventShort, goalShort } from '../ui/event-texts.js';
 import { tutorialStep } from '../ui/tutorial.js';
-import { UI_TEXT_COLOR, UI_WARNING_COLOR, drawUiPanel, uiContentWidth, uiPanelSize } from './ui-container.js';
+import { UI_TEXT_COLOR, UI_WARNING_COLOR, drawUiPanel, drawUiTextBlock, uiContentWidth, uiPanelSize } from './ui-container.js';
 
 const MARGIN = 6;
 /** Под временем справа — кнопка паузы (main.js): панели дня левее неё. */
@@ -83,10 +83,11 @@ export function hudClockLeft(width) {
 }
 
 /**
- * @param {{ touch?: boolean }} [options]  touch — сенсорное управление: репутация и уровень в верхнем ряду
+ * @param {{ touch?: boolean, tutorial?: boolean }} [options]  touch — сенсорное управление: репутация и уровень
+ *   в верхнем ряду; tutorial — подсказка обучения (на разделённом экране у каждого игрока своя)
  * @returns {number} нижний край HUD слева сверху (под ним — отладочные строки)
  */
-export function drawHud(ctx, assets, game, width, height, { touch = false } = {}) {
+export function drawHud(ctx, assets, game, width, height, { touch = false, tutorial = true } = {}) {
   const atlas = assets.atlas;
   // Слева сверху: баланс и день.
   const balance = drawUiPanel(ctx, atlas, formatMoney(game.balanceCents), VIEW.hudLeft, MARGIN, { icon: icon(assets, 'icon-coin') });
@@ -117,12 +118,7 @@ export function drawHud(ctx, assets, game, width, height, { touch = false } = {}
   const eventY = drawRight(goalShort(game), SECOND_ROW, game.events.goal.done ? OPEN_COLOR : undefined);
   const event = eventShort(game.events.today);
   if (event) drawRight(event, eventY);
-  // Обучение: следующий шаг — по центру внизу.
-  const step = game.build ? '' : tutorialStep(game)?.text;
-  if (step) {
-    const size = uiPanelSize(uiContentWidth(step, true));
-    drawUiPanel(ctx, atlas, step, Math.round((width - size.w) / 2), height - 76, { icon: icon(assets, 'icon-info') });
-  }
+  if (tutorial) drawTutorialHint(ctx, assets, game, width, height);
 
   // Слева снизу: репутация со шкалой и уровень.
   const rep = Math.max(0, Math.min(100, Math.round(game.reputation)));
@@ -145,6 +141,21 @@ export function drawHud(ctx, assets, game, width, height, { touch = false } = {}
   }
 
   return y;
+}
+
+/** Обучение: следующий шаг — по центру внизу; в узком окне — в две строки. */
+export function drawTutorialHint(ctx, assets, game, width, height) {
+  const step = game.build ? '' : tutorialStep(game)?.text;
+  if (!step) return;
+  const size = uiPanelSize(uiContentWidth(step, true));
+  if (size.w <= width - 8) {
+    drawUiPanel(ctx, assets.atlas, step, Math.round((width - size.w) / 2), height - 76, { icon: icon(assets, 'icon-info') });
+    return;
+  }
+  const cut = step.lastIndexOf(' ', Math.ceil(step.length / 2) + 4);
+  const lines = [step.slice(0, cut), step.slice(cut + 1)];
+  const w = Math.max(...lines.map((line) => line.length)) * CHAR_W + 12;
+  drawUiTextBlock(ctx, assets.atlas, lines, Math.round((width - w) / 2), height - 76, { color: UI_TEXT_COLOR });
 }
 
 /** Звёзды магазина — полоска у панели уровня: полученные яркие. */

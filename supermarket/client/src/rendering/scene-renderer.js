@@ -60,7 +60,9 @@ export function isRowVisible(sortY, camY, viewHeight) {
  */
 export function renderScene(ctx, game, alpha, assets, ui = {}) {
   shadowsOn = ui.shadows !== false;
-  const { width, height } = VIEW;
+  // На разделённом экране у каждого игрока своя часть кадра, а HUD общий (split-renderer.js).
+  const { width, height } = ui.view ?? VIEW;
+  const withHud = ui.hud !== false;
   const { tileSize: ts } = GAME_CONFIG;
   // Режим строительства: показывается выбранная сцена, камера — за курсором (этап 11а).
   const build = game.build;
@@ -181,7 +183,7 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   if (build) {
     drawBuildOverlay(ctx, assets, game, build, scene, cam, ts, width, height);
     drawPopups(ctx, game, scene, cam, ts);
-    drawHud(ctx, assets, game, width, height, { touch: ui.touch });
+    if (withHud) drawHud(ctx, assets, game, width, height, { touch: ui.touch });
     return cam;
   }
 
@@ -244,7 +246,7 @@ export function renderScene(ctx, game, alpha, assets, ui = {}) {
   });
   if (game.cashier) drawCashierHints(ctx, assets, game, footX, footY, ui, width);
   drawPopups(ctx, game, scene, cam, ts);
-  drawHud(ctx, assets, game, width, height, { touch: ui.touch });
+  if (withHud) drawHud(ctx, assets, game, width, height, { touch: ui.touch });
   // Уведомления — на отдельном холсте поверх меню паузы и компьютера (docs/09 §10, этап 12а): main.js.
   return cam;
 }

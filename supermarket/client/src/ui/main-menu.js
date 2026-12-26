@@ -2,7 +2,7 @@
 // «Выйти из супермаркета». Три карточки:
 //   «Мой магазин» — «Продолжить» (есть сохранение), «Новый магазин» и «Удалить» (с подтверждением: вместе с
 //     достижениями и статистикой, docs/12 §8);
-//   «Играть вместе» — «Найти комнату» (room-browser.js, S14в-4) и «Войти по коду» (этап 14а): ник, код, пароль,
+//   «Играть вместе» — «За одним экраном» (couch-screen.js), «Найти комнату» (room-browser.js, S14в-4) и «Войти по коду» (этап 14а): ник, код, пароль,
 //     потом ждать, пока Host подтвердит вход;
 //   «Ещё» — настройки и карта памяти (магазин картинкой на другое устройство, card-window.js).
 // Сверху — срочное: «Вернуться в комнату» (этап 14б, S14б-5), пока сервер ждёт игрока, и новая версия игры.
@@ -15,6 +15,7 @@ import { PASSWORD_MAX } from '../net/protocol.js';
 import { escapeHtml as escape } from './html.js';
 import { button, message, section, stat, stats } from './kit.js';
 import { fitToCanvas } from './window.js';
+import { TEXT } from '../texts.js';
 
 /** Длина никнейма, как на сервере (server/supermarket/src/wire.rs). ВРЕМЕННО. */
 export const MAX_NICKNAME = 16;
@@ -25,7 +26,7 @@ export class MainMenu {
    * @param {{ summary: () => ({ day: number|null, balanceCents: number|null, defeat: boolean } | null),
    *   onContinue: () => { ok: boolean, reason?: string }, onNew: () => void, onDelete: () => void }} actions
    */
-  constructor(root, { summary, onContinue, onNew, onDelete, onJoin = null, onCancelJoin = () => {}, nickname = () => '', resumable = () => null, onResume = null, onFind = null, onSettings = () => {}, card = null, updateReady = () => false, onUpdate = () => {}, version = '' }) {
+  constructor(root, { summary, onContinue, onNew, onDelete, onJoin = null, onCancelJoin = () => {}, nickname = () => '', resumable = () => null, onResume = null, onFind = null, onCouch = null, onSettings = () => {}, card = null, updateReady = () => false, onUpdate = () => {}, version = '' }) {
     this.root = root;
     /** Окно «Карта памяти» (режим 'card'): { root, open } или null. */
     this.card = card;
@@ -35,6 +36,8 @@ export class MainMenu {
     /** Версия игры в правом нижнем углу (этап 17б, S17б-3а): 8 знаков версии сборки, при разработке — «dev». */
     this.version = version;
     this.onFind = onFind;
+    /** «За одним экраном»: выбор игроков (couch-screen.js). */
+    this.onCouch = onCouch;
     this.onSettings = onSettings;
     /** Причина исключения для окна «Вас исключили» (режим 'kicked'). */
     this.kickReason = '';
@@ -144,6 +147,8 @@ export class MainMenu {
       this.#resume();
     } else if (action === 'find') {
       this.onFind?.();
+    } else if (action === 'couch') {
+      this.onCouch?.();
     } else if (action === 'settings') {
       this.onSettings();
     } else if (action === 'kicked-ok') {
@@ -252,6 +257,7 @@ export class MainMenu {
       : `<p class="ui-dim">Откройте свой первый супермаркет</p>
         ${button('Новый магазин', { main: 'new' }, { kind: 'primary big', iconName: 'play' })}`;
     const together = `
+      ${this.onCouch ? button(TEXT.couch.title, { main: 'couch' }, { iconName: 'screen' }) : ''}
       ${this.onFind ? button('Найти комнату', { main: 'find' }, { iconName: 'search' }) : ''}
       ${this.onJoin ? button('Войти по коду', { main: 'join' }, { iconName: 'key' }) : ''}
       <p class="ui-dim">Чтобы позвать друзей к себе, откройте комнату в паузе своего магазина</p>`;
@@ -266,7 +272,7 @@ export class MainMenu {
       <div class="ui-cols">
         <div class="ui-col">${section('Мой магазин', 'shelf', shop)}</div>
         <div class="ui-col">
-          ${this.onFind || this.onJoin ? section('Играть вместе', 'people', together) : ''}
+          ${this.onCouch || this.onFind || this.onJoin ? section('Играть вместе', 'people', together) : ''}
           ${section('Ещё', 'star', more)}
         </div>
       </div>

@@ -60,6 +60,11 @@ import { INDICATOR_SIZE, RESTART_BUTTON_Y, drawConnectionDetails, drawConnection
 import { restoreGame, serializeGame } from './game/save/save-format.js';
 import { loadSkin, saveSkin } from './settings/character-store.js';
 import { playerSkin, sameSkin } from './game/player/player-session.js';
+import { COUCH_FRAME, Couch } from './couch/couch.js';
+import { CouchDevices, padId } from './input/couch-devices.js';
+import { renderSplit } from './rendering/split-renderer.js';
+import { loadCouchSkins, saveCouchSkins } from './settings/couch-store.js';
+import { CouchScreen } from './ui/couch-screen.js';
 
 // Старый браузер (S17г-2а): loading-boot.js уже показал «Браузер не поддерживается» — игру не запускать.
 if (window.spBrowserUnsupported) throw new Error('Браузер не поддерживается');
@@ -213,6 +218,9 @@ let lastCam = null;
  * (replaceGame): меню и панели держат ссылку на этот объект.
  */
 const game = new Game();
+// ---------- За одним экраном: 2–4 игрока, у каждого свой геймпад или клавиатура ----------
+const couchDevices = new CouchDevices({ target: window, getPads: () => navigator.getGamepads?.() ?? [], gamepad: () => settings.gamepad });
+const couch = new Couch({ game, devices: couchDevices });
 // Отладочные параметры (?debug, ?start, ?time, ?sprites…): без главного меню и без автосохранения —
 // проверки не затирают настоящий магазин (этап 13). ?pad= (подписи кнопок), ?debug=expose (доступ из консоли),
 // ?debug=coords (подпись сцены и клетки игрока)
@@ -420,13 +428,23 @@ if (debug.has('expose')) {
   window.net = net;
   // Проверка геймпада и подписей кнопок в Edge (этап 16в, tools/check/devices.mjs).
   window.input = input;
+  window.couch = couch;
 }
-const computerScreen = new ComputerScreen(document.getElementById('computer-screen'), view.canvas, {
+/** Где на странице окно компьютера и панель строительства: весь холст или часть экрана того, кто ими занят. */
+const busyArea = {
+  getBoundingClientRect: () => {
+    const rect = view.canvas.getBoundingClientRect();
+    return couch.active ? couch.busyRect(rect, VIEW.width, VIEW.height) : rect;
+  },
+};
+/** Устройство того, кто сейчас за компьютером или строит. */
+const busyInput = () => (couch.active && couch.input(couch.seats[Math.max(0, couch.wideIndex)])) || input;
+const computerScreen = new ComputerScreen(document.getElementById('computer-screen'), busyArea, {
   // На сенсорном экране разделы нажимают пальцем — подсказка не нужна.
-  tabHint: () => (isTouchUi() && input.lastDevice !== 'gamepad' ? '' : input.getMenuTabLabel()),
+  tabHint: () => (isTouchUi() && busyInput().lastDevice !== 'gamepad' ? '' : busyInput().getMenuTabLabel()),
   fps: () => (settings.graphics.showFps ? fpsMonitor.current : null),
 });
-const buildBar = new BuildBar(document.getElementById('build-bar'), view.canvas);
+const buildBar = new BuildBar(document.getElementById('build-bar'), busyArea);
 // ---------- Меню паузы и настройки (docs/09 §7, docs/10; этап 12а) ----------
 const settingsScreen = new SettingsScreen(document.getElementById('settings-screen'), {
   settings,
@@ -451,7 +469,11 @@ const pauseMenu = new PauseMenu({
   achievements: new AchievementsScreen(document.getElementById('achievements-screen'), { game }),
   character: characterScreen,
   onCharacter: (skin) => {
-    saveSkin(storage, skin);
+    // За одним экраном персонажа меняет тот, кто нажал паузу.
+    const seat = couch.seats.find((s) => s.id === game.focusId);
+    if (seat) seat.skin = skin;
+    if (seat) saveCouch();
+    else saveSkin(storage, skin);
     sendCommand(game, 'player.skin', skin);
   },
   room: new RoomScreen(document.getElementById('room-screen'), {
@@ -486,6 +508,7 @@ const pauseMenu = new PauseMenu({
   // «Выйти из супермаркета» после «Да»: сохранить и в главное меню (этап 13, S13-4).
   onExit: exitShop,
   canSkipTutorial: () => !net.isGuest,
+  isCouch: () => couch.active,
 });
 
 /** Сохранить магазин и выйти в главное меню; из комнаты гость просто уходит. */
@@ -502,7 +525,35 @@ function exitShop() {
   }
   saveNow();
   pauseMenu.close();
+  if (couch.active) {
+    couch.stop();
+    view.setBase();
+  }
   mainMenu.show('Магазин сохранён', true);
+}
+
+/** Запомнить персонажей: первый — общий с одиночной игрой, остальные отдельно. */
+function saveCouch() {
+  const [first, ...others] = couch.seats.map((seat) => seat.skin);
+  saveSkin(storage, first);
+  saveCouchSkins(storage, others);
+}
+
+/** Все выбрали персонажей: открыть свой магазин на нескольких игроков; магазина ещё нет — новый, с обучением. */
+function startCouch(players) {
+  const saved = saveSummary(storage) !== null;
+  if (saved) {
+    const result = openSavedShop();
+    if (!result.ok) return result;
+  }
+  couch.start(players);
+  if (saved) couch.attach();
+  else startNewShop(players[0].skin, { lessons: true });
+  saveCouch();
+  view.setBase(COUCH_FRAME);
+  couchScreen.hide();
+  mainMenu.hide();
+  return { ok: true };
 }
 
 // ---------- Сохранения (этап 13, docs/11; решения пользователя 2026-12-07 — S13) ----------
@@ -534,6 +585,8 @@ function replaceGame(next) {
   savedDefeat = Boolean(game.defeat);
   lastCam = null;
   input.clearLatches();
+  // Новый магазин после поражения: игроки те же.
+  if (couch.active) couch.attach();
 }
 
 /** Новый магазин: прежнее сохранение удаляется (с подтверждением в главном меню). */
@@ -542,6 +595,7 @@ function startNewShop(skin, { lessons }) {
   deleteSave(storage);
   const next = new Game();
   next.player.skin = skin;
+  if (couch.active) couch.seats[0].skin = skin;
   if (!lessons) next.tutorial = TUTORIAL_DONE;
   replaceGame(next);
   saveNow();
@@ -566,23 +620,35 @@ function chooseNewShop({ onBack = () => {} } = {}) {
   });
 }
 
+/** Загрузить свой магазин; повреждён — последняя целая резервная копия. @returns {{ ok: boolean, reason?: string }} */
+function openSavedShop() {
+  const result = readSave(storage);
+  if (!result.game) {
+    reportError('save', new Error(`Сохранение не загружается: ${result.problems.join('; ')}`));
+    return { ok: false, reason: 'Сохранение повреждено и не загружается. Можно начать новый магазин.' };
+  }
+  replaceGame(result.game);
+  if (result.source === 'backup') {
+    // Основное повреждено — загружена последняя целая резервная копия (docs/11 §15).
+    reportError('save', new Error(`Загружена резервная копия ${result.backupIndex}: ${result.problems.join('; ')}`));
+    game.notifications.push('Сохранение было повреждено — загружена резервная копия', 'warning');
+    saveNow();
+  }
+  return { ok: true };
+}
+
+const couchScreen = new CouchScreen(document.getElementById('couch-screen'), {
+  devices: couchDevices,
+  skins: () => [loadSkin(storage), ...loadCouchSkins(storage)],
+  onStart: startCouch,
+  onBack: () => mainMenu.render('couch'),
+});
+
 const mainMenu = new MainMenu(document.getElementById('main-menu'), {
   summary: () => saveSummary(storage),
-  onContinue: () => {
-    const result = readSave(storage);
-    if (!result.game) {
-      reportError('save', new Error(`Сохранение не загружается: ${result.problems.join('; ')}`));
-      return { ok: false, reason: 'Сохранение повреждено и не загружается. Можно начать новый магазин.' };
-    }
-    replaceGame(result.game);
-    if (result.source === 'backup') {
-      // Основное повреждено — загружена последняя целая резервная копия (docs/11 §15).
-      reportError('save', new Error(`Загружена резервная копия ${result.backupIndex}: ${result.problems.join('; ')}`));
-      game.notifications.push('Сохранение было повреждено — загружена резервная копия', 'warning');
-      saveNow();
-    }
-    return { ok: true };
-  },
+  onContinue: openSavedShop,
+  // Кто открыл экран с геймпада, уже играет первым.
+  onCouch: () => couchScreen.show(input.lastDevice === 'gamepad' && gamepadInput.current !== null ? padId(gamepadInput.current) : null),
   onNew: () => chooseNewShop({ onBack: () => mainMenu.render('new') }),
   onDelete: () => deleteSave(storage),
   // «Карта памяти»: магазин с карты встаёт на место прежнего; комната, которая ещё ждёт, — от прежнего.
@@ -669,7 +735,8 @@ function anyMenuOpen() {
 }
 
 function openPause(options) {
-  if (pauseMenu.open(options)) input.clearLatches();
+  // За одним экраном меню закрывает всех: магазин стоит, пока оно открыто.
+  if (pauseMenu.open(couch.active ? { ...options, frozen: true } : options)) input.clearLatches();
 }
 const pauseButton = document.getElementById('pause-button');
 pauseButton.addEventListener('click', () => {
@@ -726,6 +793,7 @@ function layoutOverlays() {
   mainMenu.layout(rect);
   roomBrowser.layout(rect);
   characterScreen.layout(rect);
+  couchScreen.layout(rect);
   dayScreen.update(rect, mainMenu.isOpen || pauseMenu.isOpen || characterScreen.visible);
   chatBox.layout(rect, chatButtonBox(), VIEW.width, VIEW.height, mainMenu.isOpen);
   Object.assign(overlayCanvas.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
@@ -740,7 +808,7 @@ function layoutOverlays() {
     backgroundPosition: `${-PAUSE_SPRITE[0] * k}px ${-PAUSE_SPRITE[1] * k}px`,
   });
   pauseButton.hidden = anyMenuOpen();
-  touchControls.hidden = !touchEditor.active && (mainMenu.isOpen || pauseMenu.isOpen || game.computerOpen || game.defeat || game.daySummary);
+  touchControls.hidden = !touchEditor.active && (couch.active || mainMenu.isOpen || pauseMenu.isOpen || game.computerOpen || game.defeat || game.daySummary);
   const box = indicatorBox();
   Object.assign(pingButton.style, {
     left: `${rect.left + box.x * k}px`,
@@ -778,6 +846,11 @@ function syncStreet() {
 
 /** Звуки событий кадра (этап 15а): сравнение с прошлым кадром — одинаково в одиночной игре и в комнате. */
 function playSoundCues() {
+  if (couch.active) {
+    for (const cue of couch.sounds(pauseMenu.state)) sfx.play(cue);
+    lastSoundState = null;
+    return;
+  }
   const state = captureSoundState(game, {
     room: net.active ? `${net.code}:${net.playerId}` : 'solo',
     panel: pauseMenu.state,
@@ -881,6 +954,36 @@ const spriteSheetGroup = params.get('sprites');
 // ?debug=input показывает последнее устройство и подпись кнопки взаимодействия (временно, до HUD этапа 12).
 const showInputDebug = debug.has('input');
 
+/** Автосохранение: новый день — с резервной копией; поражение — сразу; иначе раз в 30 с. */
+function autosave() {
+  if (game.day.day !== savedDay) {
+    savedDay = game.day.day;
+    saveNow({ rotate: true });
+  } else if (Boolean(game.defeat) !== savedDefeat) {
+    savedDefeat = Boolean(game.defeat);
+    saveNow();
+  } else if (performance.now() - lastSaveAt >= AUTOSAVE_INTERVAL_MS) {
+    saveNow();
+  }
+}
+
+/** Шаг игры за одним экраном: нажатия каждого игрока — его сессии. */
+function stepCouch(dt) {
+  input.clearLatches();
+  pointer.consume();
+  const { intents, pausedBy } = couch.read({ computer: computerScreen, buildBar });
+  if (pausedBy) {
+    game.focusId = pausedBy.id;
+    openPause();
+    return;
+  }
+  const { decor, holiday } = settings.graphics;
+  for (const { player } of game.sessionList) Object.assign(player.street, { decor, holiday });
+  game.update(dt, intents);
+  couch.focusBusy();
+  autosave();
+}
+
 async function start() {
   // Шрифт и текстуры нужно дождаться до первой отрисовки.
   const [assets] = await Promise.all([
@@ -897,6 +1000,12 @@ async function start() {
       if (input.lastDevice === 'gamepad' && audio.ctx?.state !== 'running') audio.unlock();
       // Главное меню: мир стоит; выбор пункта тем же нажатием не должен сработать в игре.
       if (mainMenu.isOpen) {
+        if (couchScreen.visible) {
+          couchDevices.poll();
+          couchScreen.update();
+          input.clearLatches();
+          return;
+        }
         const keyNav = input.consumeMenuNav();
         const padNav = input.consumeNav();
         const screen = characterScreen.visible ? characterScreen : roomBrowser.isOpen ? roomBrowser : settingsScreen.visible ? settingsScreen : mainMenu;
@@ -909,6 +1018,15 @@ async function start() {
         });
         if (!mainMenu.isOpen) input.clearLatches();
         return;
+      }
+      if (couch.active) {
+        couchDevices.poll();
+        if (!pauseMenu.isOpen && !dayScreen.choosing) {
+          stepCouch(dt);
+          return;
+        }
+        // Общие меню слушают любое устройство через input, в игру эти нажатия не идут.
+        couch.ignoreInput();
       }
       // Меню паузы (этап 12а): пока оно открыто, стрелки / крестовина / стик выбирают пункт,
       // E / A (×) — нажимает, Esc / Q / B (○) / кнопка паузы — назад, LB / RB (L1 / R1) — вкладки.
@@ -960,7 +1078,7 @@ async function start() {
         if (input.consumePause()) openPause();
       }
       // После возврата на вкладку мир стоит, пока игрок не нажмёт «Продолжить» (docs/10 §5).
-      if (pauseMenu.frozen) return;
+      if (pauseMenu.frozen || couch.active) return;
       // Мышь/касание по полке стеллажа: какую полку указали — по последней отрисованной камере.
       const point = pointer.consume();
       // Режим строительства: мышь и касание двигают курсор по клеткам, клик мыши — как E (этап 11а).
@@ -997,20 +1115,12 @@ async function start() {
       };
       if (perfProbe) perfProbe.time('sim', () => step(dt, intent));
       else step(dt, intent);
-      // Автосохранение: новый день — с резервной копией; поражение — сразу; иначе раз в 30 с.
-      if (game.day.day !== savedDay) {
-        savedDay = game.day.day;
-        saveNow({ rotate: true });
-      } else if (Boolean(game.defeat) !== savedDefeat) {
-        savedDefeat = Boolean(game.defeat);
-        saveNow();
-      } else if (performance.now() - lastSaveAt >= AUTOSAVE_INTERVAL_MS) {
-        saveNow();
-      }
+      autosave();
     },
     render: (alpha) => {
       const frameStart = perfProbe ? performance.now() : 0;
       input.poll(); // кадры чаще шагов симуляции: короткие нажатия не теряются
+      if (couch.active || couchScreen.visible) couchDevices.poll();
       // Меню паузы (с настройками, достижениями, мультиплеером) или компьютер — музыка тише и «за стеной» (НГ-2а).
       music.setMuffled(pauseMenu.isOpen || game.computerOpen);
       // Средний FPS ниже 30 за 5 с — предупреждение, не чаще раза в минуту (S12а-6, ВРЕМЕННО).
@@ -1027,7 +1137,7 @@ async function start() {
         // Кнопка «забрать» видна, только когда с выбранной полки можно забрать товар (или сбор идёт).
         takeButton.hidden = !(game.interaction.hintTarget?.actions?.take || game.transfer);
         computerScreen.update(game);
-        buildBar.update(game, input.getLabels());
+        buildBar.update(game, busyInput().getLabels());
         const sceneOptions = {
           interactLabel: input.getInteractLabel(),
           dropLabel: input.getDropLabel(),
@@ -1047,9 +1157,10 @@ async function start() {
           // Облачко чата над отправителем на 3 с (этап 14в).
           bubbleFor: net.active ? (id) => net.bubbleFor(id) : null,
         };
-        lastCam = perfProbe
-          ? perfProbe.time('draw', () => renderScene(view.ctx, game, alpha, assets, sceneOptions))
-          : renderScene(view.ctx, game, alpha, assets, sceneOptions);
+        const draw = couch.active
+          ? () => (renderSplit(view.ctx, couch, alpha, assets, sceneOptions), null)
+          : () => renderScene(view.ctx, game, alpha, assets, sceneOptions);
+        lastCam = perfProbe ? perfProbe.time('draw', draw) : draw();
         drawOverlay(assets);
         playSoundCues();
         if (showInputDebug) {
