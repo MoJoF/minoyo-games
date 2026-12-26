@@ -5,7 +5,7 @@ import { FLOORS, aside, trail } from './deeds.js';
 import { PLACES, ground, homeward, level } from './levels.js';
 import { anyone, chat, emit, lasts, mutter, reply, song } from './say.js';
 
-export { lineOf, words } from './say.js';
+export { lineOf, spoken, words } from './say.js';
 
 // Рояль: x — вдоль, от клавиш (−26) к хвосту (+26). Из этих кругов сложен его силуэт, r — их радиус
 export const CIRCLES = [[-18, -10], [-18, 0], [-18, 10], [-4, -10], [-4, 7], [10, -10], [10, -1], [18, -10]], R = 8;
@@ -44,16 +44,17 @@ export const helpers = (people, want = null) => Math.max(people === 1 ? 1 : 0, M
 
 /** Кто что бормочет, пока ничего не случилось. */
 function grumble(s, dt, speed, force) {
-  reply(s, dt);
+  reply(s, dt); s.jam = s.hug && speed < 3 && force > 40 && s.men.some((m) => m.slot >= 0 && Math.hypot(m.mx, m.my) > 0.3) ? (s.jam || 0) + dt : 0; s.hug = Math.sign(s.hug || 0) * Math.max(0, Math.abs(s.hug || 0) - dt);   // hug — сколько ещё помнить, что упёрлись: плюс — в стену, минус — в бордюр; jam — сколько уже толкаем и ни с места
   for (const m of s.men) {
     if (m.say && (m.say.t += dt) > (m.say.d || 5)) m.say = null; m.quiet = Math.max(0, (m.quiet ?? 3 + m.look * 2.3) - dt); if (m.quiet > 0 || s.t < 4 || s.talk.length || s.men.some((o) => o !== m && o.say)) continue;
-    if (m.slot >= 0) { const pulls = Math.hypot(m.mx, m.my) > 0.3, slope = Math.hypot(s.piano.pitch || 0, s.piano.roll || 0) > 0.15; if (pulls && speed < 3 && force > 40) mutter(s, m, (s.n + m.look) % 2 ? 'stuck' : 'pull'); else if (pulls || slope) mutter(s, m, slope ? 'stairs' : 'pull'); }
-    else if (!m.bot && Math.hypot(m.mx, m.my) < 0.1) mutter(s, m, 'free');
+    if (s.piano.over || (s.f.placed && !s.f.turn) || s.f.shut) continue;   // рояль лежит, за столом или уже в кузове — ворчать не о чем
+    if (m.slot >= 0) { const pulls = Math.hypot(m.mx, m.my) > 0.3, slope = Math.hypot(s.piano.pitch || 0, s.piano.roll || 0) > 0.15; if (s.jam > 1.2) mutter(s, m, s.hug < 0 ? 'kerb' : 'stuck'); else if (pulls || slope) mutter(s, m, slope ? 'stairs' : 'pull'); }
+    else if (!m.bot && Math.hypot(m.mx, m.my) < 0.1) mutter(s, m, speed > 4 && s.men.some((o) => o.slot >= 0) ? 'free' : 'idle');
   }
 }
 
 /** Мокро ли здесь и насколько. */
-const slick = (s, L, x, y) => (s.wet > 0.02 && L.wet && L.wet.some(([a, b, c, d]) => x > a && x < c && y > b && y < d) ? s.wet : 0);
+export const slick = (s, L, x, y) => (s.wet > 0.02 && L.wet && L.wet.some(([a, b, c, d]) => x > a && x < c && y > b && y < d) ? s.wet : 0);
 
 /** Стены, что есть сейчас: постоянные и те, что появились по ходу дела. */
 export function walls(s, L) {
@@ -147,7 +148,7 @@ function balance(s, p, dt, { side, prop, heave, held, speed, steep }) {
   }
   const calm = STIFF + held * 0.8, k = Math.abs(p.tip) < TIP ? -calm * p.tip : Math.sign(p.tip) * 9 * (Math.abs(p.tip) - TIP + 0.12);
   p.tv += (side * 0.046 - prop * 3.4 + p.w * speed * 0.035 + k) * dt; p.tv *= Math.exp(-(1.5 + held * 0.25) * dt); p.tip += p.tv * dt; if (Math.abs(p.tip) > 0.24) mutter(s, s.men.find((m) => m.slot >= 0), 'tip');
-  if (Math.abs(p.tip) > 1.05 || (steep > 14 && speed > 22 && !held)) { p.over = 1; if (!p.tv) p.tv = 2; s.rolls = 0; s.flips++; s.hits++; s.slow = 0.9; emit(s, 'over'); mutter(s, s.men.find((m) => m.slot >= 0) || anyone(s), 'slide', true); if (homeward(s.place)) chat(s, 'hostOver'); for (const m of s.men) { if (m.slot < 0) continue; if (SLOTS[m.slot][1] * p.tip > 0 && !m.bot) knock(s, m); m.slot = -1; } }
+  if (Math.abs(p.tip) > 1.05 || (steep > 14 && speed > 22 && !held)) { p.over = 1; if (!p.tv) p.tv = 2; s.rolls = 0; s.flips++; s.hits++; s.slow = 0.9; emit(s, 'over'); mutter(s, s.men.find((m) => m.slot >= 0) || anyone(s), 'topple', true); if (homeward(s.place)) chat(s, 'hostOver'); for (const m of s.men) { if (m.slot < 0) continue; if (SLOTS[m.slot][1] * p.tip > 0 && !m.bot) knock(s, m); m.slot = -1; } }
 }
 
 /** Один шаг. inputs[id] = { x, y — куда, l — поднимает край, n — сколько раз нажал кнопку }. */
@@ -178,9 +179,9 @@ export function step(s, inputs, dt) {
   grumble(s, dt, speed, force); const round = bodies(s); let hard = 0, what = null, kick = 0;
   for (let n = 0; n < 3; n++) for (const [x, y, lx] of pianoCircles(p)) {
     const touch = (o, b, soft) => { if (!o) return; const [nx, ny, deep] = o, rx = x - p.x, ry = y - p.y, rn = rx * ny - ry * nx, w = 1 + (rn * rn) / INERTIA, vn = p.vx * nx + p.vy * ny + p.w * rn; p.x += (nx * deep * 0.8) / w; p.y += (ny * deep * 0.8) / w; p.a += (rn * deep * 0.8) / w / INERTIA; if (vn < 0) { const j = (-1.12 * vn) / w; p.vx += nx * j; p.vy += ny * j; p.w += (rn * j) / INERTIA; kick += (-nx * d + ny * c) * j * (soft ? 1.6 : 1); if (!soft && -vn > hard) { hard = -vn; what = b; } } };
-    for (const b of all) { if (b.low && (Math.abs(lx) < 15 || p.lift[lx < 0 ? 0 : 1] > 0.6)) continue; const o = out(x, y, b.low ? 5 : R, b); touch(o, b, b.low); if (o && b.low && b.tag === 'kerb') s.f.kerb = 1; } for (const b of round) touch(ball({ x, y }, R, b.x, b.y, b.r), b);
+    for (const b of all) { if (b.low && (Math.abs(lx) < 15 || p.lift[lx < 0 ? 0 : 1] > 0.6)) continue; const o = out(x, y, b.low ? 5 : R, b); touch(o, b, b.low); if (o) s.hug = b.low ? -0.3 : 0.3; if (o && b.low && b.tag === 'kerb') s.f.kerb = 1; } for (const b of round) touch(ball({ x, y }, R, b.x, b.y, b.r), b);
   }
-  if (!p.over) p.tv += clamp(kick, -70, 70) * 0.047; if (hard > HARD && s.bang === 0) { s.bang = 0.6; s.hits++; emit(s, 'hit', { v: Math.round(Math.min(60, hard)) }); if (hard > 46) for (const m of s.men) if (m.slot >= 0 && !m.bot && (m.look + s.hits) % 2) knock(s, m); if (what?.tag === 'bed') chat(s, 'yardBed'); if (what?.kind === 'sled') chat(s, 'sled'); if (what?.kind === 'mom') chat(s, 'woke'); if (homeward(s.place) && s.hits % 3 === 0) chat(s, 'hostHit', (s.hits / 3) % T.talk.hostHit.length); else if (s.hits % 4 === 0 && !L.quiet) chat(s, 'hit', (s.hits / 4 - 1) % T.talk.hit.length); else mutter(s, s.men.find((m) => m.slot >= 0) || anyone(s), 'hit', true); }
+  if (!p.over) p.tv += clamp(kick, -70, 70) * 0.047; if (hard > HARD && s.bang === 0) { s.bang = 0.6; s.hits++; emit(s, 'hit', { v: Math.round(Math.min(60, hard)) }); if (hard > 46) for (const m of s.men) if (m.slot >= 0 && !m.bot && (m.look + s.hits) % 2) knock(s, m); if (what?.tag === 'bed') chat(s, 'yardBed'); if (what?.kind === 'sled') chat(s, 'sled'); if (what?.kind === 'mom') chat(s, 'woke'); if (homeward(s.place) && s.hits % 3 === 0) chat(s, 'hostHit', (s.hits / 3) % T.talk.hostHit.length); else if (s.hits % 4 === 0 && !L.quiet) chat(s, 'hit', (s.hits / 4 - 1) % T.talk.hit.length); else mutter(s, s.men.find((m) => m.slot >= 0) || anyone(s), what?.kind === 'npc' || what?.kind === 'mom' ? 'bump' : L.air !== 'yard' && !what?.kind && s.hits % 2 ? 'wall' : 'hit', true); }
   for (const m of s.men) {
     if (m.slot >= 0) {   // держащийся идёт за роялем, а если его прижали к стене слишком далеко — отпускает
       const [x, y] = spot(p, m.slot), px = m.x, py = m.y; m.x = x; m.y = y; for (const b of all) if (!b.low) { const o = out(m.x, m.y, 4, b); if (o) { m.x += o[0] * o[2]; m.y += o[1] * o[2]; } } m.a = Math.atan2(p.y - y, p.x - x); m.step += Math.hypot(m.x - px, m.y - py); if (Math.hypot(m.x - x, m.y - y) > 15) { m.slot = -1; emit(s, 'drop'); } else if (Math.hypot(m.x - px, m.y - py) / dt > FAST && s.t > 1 && m.held > 0.4) knock(s, m); m.held = m.slot >= 0 ? (m.held || 0) + dt : 0;

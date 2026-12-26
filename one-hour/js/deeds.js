@@ -3,7 +3,7 @@
 // task — что писать сверху, idle — куда идти ботам, когда рояль не нужен.
 import { ground, level } from './levels.js';
 import { anyone, chat, cry, emit, mutter, once, song } from './say.js';
-import { bodies, inside, lid, momAt, out, pianoCircles, push, sofaAt, stroll, walls } from './sim.js';
+import { bodies, inside, lid, momAt, out, pianoCircles, push, slick, sofaAt, stroll, walls } from './sim.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), near = (m, [x, y], r) => Math.hypot(m.x - x, m.y - y) < r, speed = (p) => Math.hypot(p.vx, p.vy);
 export const npc = (s, id) => s.npc.find((q) => q.id === id);
@@ -86,7 +86,7 @@ export const FLOORS = {
     begin(s, L) { s.wet = s.f.valve ? 0.12 : 1; add(s, 'mop', 'mop', L.mop.way[0], 0, { r: 6, leg: 1, mop: 1 }); if (s.f.cat) { const i = s.items.find((q) => q.kind === 'cat'); i.hid = 1; s.cat = { on: 1, item: i.id, y: 0, t: 0 }; } },
     step(s, p, L, dt) {
       const f = s.f; if (s.t > 1) chat(s, 'floodStart'); mopping(s, L, dt); if (p.z > 3 && once(s, 'rise')) song(s, 0); if (s.t > 7 && !f.cat && s.items.some((i) => i.kind === 'cat' && i.held === -1)) chat(s, 'floodCat'); if (p.z > 44 && !f.valve) chat(s, 'floodValve'); if (f.valve) { s.wet = Math.max(0.12, s.wet - dt / 8); if (s.wet < 0.7) chat(s, 'floodDry'); }
-      if (s.wet > 0.5 && speed(p) > 16) mutter(s, anyone(s), 'wet'); if (p.z > 92 && f.valve) { chat(s, 'floodEnd'); if (s.cat) { const [x, y] = beside(s, L); Object.assign(s.items[s.cat.item], { hid: 0, x, y }); s.cat = null; } }
+      if (slick(s, L, p.x, p.y) > 0.5 && speed(p) > 16) mutter(s, anyone(s), 'wet'); if (p.z > 92 && f.valve) { chat(s, 'floodEnd'); if (s.cat) { const [x, y] = beside(s, L); Object.assign(s.items[s.cat.item], { hid: 0, x, y }); s.cat = null; } }
     },
     offer(s, m, L) { if (m.item >= 0 && s.items[m.item].kind === 'cat' && !s.piano.over && pianoCircles(s.piano).some(([x, y]) => near(m, [x, y], 26))) return { k: 'lid' }; if (!s.f.valve && m.item < 0 && m.slot < 0 && near(m, L.valve.at, L.valve.r)) return { k: 'valve' }; return undefined; },
     act(s, m, o) { if (o.k === 'lid') { const i = s.items[m.item]; Object.assign(i, { held: -1, hid: 1 }); m.item = -1; s.cat = { on: 1, item: i.id, y: 0, t: 0 }; emit(s, 'meow'); chat(s, 'floodLid'); if (once(s, 'cat')) song(s, 1); return true; } if (o.k === 'valve') { s.f.valve = 1; emit(s, 'valve'); return true; } return false; },
@@ -150,7 +150,7 @@ export const FLOORS = {
     step(s, p, L, dt) { const f = s.f; if (s.t > 1.2 && once(s, 'met')) song(s, 0); if (s.t > 2 && !f.passed && !s.sofa) { chat(s, 'sofa2Meet'); const [x, y] = L.sofa.way[0]; s.sofa = { x, y, a: Math.PI, leg: 1, step: 0, wait: 0, st: 'go' }; } couch(s, p, L, dt); },
     task: (s) => (!s.f.passed && s.sofa?.go ? 'sofaBye' : 'home'),
   },
-  flood2: { begin(s, L) { s.wet = 0.5; add(s, 'mop', 'mop', L.mop.way[1], 0, { r: 6, leg: 0, mop: 1 }); }, step(s, p, L, dt) { mopping(s, L, dt); if (s.t > 1) chat(s, 'flood2Start'); if (s.t > 1.2 && once(s, 'met')) song(s, 0); if (speed(p) > 16) mutter(s, anyone(s), 'wet'); if (p.z < 10) chat(s, 'flood2End'); }, task: () => 'home' },
+  flood2: { begin(s, L) { s.wet = 0.5; add(s, 'mop', 'mop', L.mop.way[1], 0, { r: 6, leg: 0, mop: 1 }); }, step(s, p, L, dt) { mopping(s, L, dt); if (s.t > 1) chat(s, 'flood2Start'); if (s.t > 1.2 && once(s, 'met')) song(s, 0); if (slick(s, L, p.x, p.y) && speed(p) > 16) mutter(s, anyone(s), 'wet'); if (p.z < 10) chat(s, 'flood2End'); }, task: () => 'home' },
   ded2: {
     begin(s, L) { if (!s.f.played) add(s, 'ded', 'ded', L.ded.home); s.door = 1; },
     step(s, p, L, dt) { const f = s.f; if (s.t > 1) chat(s, 'ded2Start'); if (s.t > 1.2 && once(s, 'met')) song(s, 0); if (!f.played && s.t > 4) { maestro(s, p, L, dt, 48, 96); if (f.played) { s.talk = []; chat(s, 'ded2End'); song(s, 1); } } else if (f.played) bow(s, L, dt); },
