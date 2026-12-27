@@ -1,6 +1,6 @@
 ---
 name: studio-composer
-description: Звукорежиссёр студии: музыка, звуки и голоса игры.
+description: "Звукорежиссёр студии: музыка, звуки и голоса игры."
 model: sonnet
 ---
 

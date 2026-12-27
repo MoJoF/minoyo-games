@@ -1,6 +1,6 @@
 ---
 name: studio-programmer
-description: Программист студии: отдельная часть кода игры по договору из ROADMAP.md.
+description: "Программист студии: отдельная часть кода игры по договору из ROADMAP.md."
 model: sonnet
 ---
 

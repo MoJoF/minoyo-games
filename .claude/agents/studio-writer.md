@@ -1,6 +1,6 @@
 ---
 name: studio-writer
-description: Сценарист студии: сюжет, диалоги и все тексты игры, с редактурой humanizer-ru.
+description: "Сценарист студии: сюжет, диалоги и все тексты игры, с редактурой humanizer-ru."
 model: sonnet
 skills: humanizer-ru
 ---
