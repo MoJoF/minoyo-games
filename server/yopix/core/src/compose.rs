@@ -62,14 +62,14 @@ fn add(doc: &Document, frame: FrameId, region: Rect, parent: Option<LayerId>, wa
 
 /// Накладывает содержимое слоя.
 fn draw(doc: &Document, layer: &Layer, frame: FrameId, region: Rect, out: &mut [u8]) {
-    let Some((_, cel)) = doc.cel(layer.id, frame) else { return };
+    let Some(cel) = doc.source(layer.id, frame) else { return };
     let Some(area) = cel.rect().intersect(&region) else { return };
-    let opacity = scale(cel.opacity, layer.opacity);
+    let opacity = scale(cel.opacity(), layer.opacity);
     for y in area.y..area.bottom() as i32 {
         let start = ((y - region.y) as usize * region.width as usize + (area.x - region.x) as usize) * 4;
         let row = &mut out[start..start + area.width as usize * 4];
         for (target, x) in row.as_chunks_mut::<4>().0.iter_mut().zip(area.x..) {
-            let mut top = color_of(doc, cel.pixels.pixel((x - cel.x) as u32, (y - cel.y) as u32));
+            let mut top = color_of(doc, cel.at(x, y));
             top[3] = scale(top[3], opacity);
             *target = blend(layer.blend, *target, top);
         }

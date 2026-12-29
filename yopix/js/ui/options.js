@@ -1,10 +1,13 @@
 // Полоса настроек текущего инструмента.
 import { t } from '../i18n.js';
+import { TILE_MODES } from '../tiles.js';
 import { TOOLS } from '../tools.js';
 import { actionKey, choice, el, icon, key } from './dom.js';
 import { DITHERS } from './dialogs.js';
 
-const MAX_SIZE = 64, MODES = ['replace', 'add', 'subtract', 'intersect'], TURNS = [1, 2, 4];
+/** Значки способов ставить тайлы. */
+const TILE_ICONS = { brush: 'pencil', rectangle: 'rectangle', flood: 'bucket', pick: 'pipette' };
+const MAX_SIZE = 64, MODES = ['replace', 'add', 'subtract', 'intersect'], TURNS = [1, 2, 4], TURNING = ['flipX', 'flipY', 'turnLeft', 'turnRight'];
 
 export function createOptions({ bus, session, actions, current }) {
   const bar = el('div.options', { role: 'toolbar', 'aria-label': t('options.title') });
@@ -45,6 +48,20 @@ export function createOptions({ bus, session, actions, current }) {
     const selection = current()?.selection, place = selection?.floating?.place;
     return place?.[name] ?? selection?.bounds?.[name] ?? '';
   };
+
+  /** Кнопки действий, которые гаснут сами. */
+  const buttons = (ids) => ids.map((id) => {
+    const made = actionKey(actions, id);
+    updates.push(made.update);
+    return made.node;
+  });
+
+  /** Один из нескольких способов: [значение, значок, ключ названия]. */
+  const several = (name, list) => () => el('div.choice', { role: 'group', 'aria-label': t(`options.${name}`) }, ...list.map(([value, iconName, label]) => {
+    const node = key(iconName, t(label), () => session.set({ [name]: value }));
+    updates.push(() => node.setAttribute('aria-pressed', String(session.get(name) === value)));
+    return node;
+  }));
 
   const BUILD = {
     size: slider('size', 1, MAX_SIZE),
@@ -88,16 +105,21 @@ export function createOptions({ bus, session, actions, current }) {
     byPoints: toggle('byPoints', 'polygon'),
     spacing: slider('spacing', 0, 64),
     stampColor: toggle('stampColor', 'palette'),
-    selectMode: () => el('div.choice', { role: 'group', 'aria-label': t('options.selectMode') }, ...MODES.map((mode) => {
-      const node = key(`mode-${mode}`, t(`options.${mode}`), () => session.set({ selectMode: mode }));
-      updates.push(() => node.setAttribute('aria-pressed', String(session.get('selectMode') === mode)));
-      return node;
-    })),
-    transform: () => el('div.choice', {}, ...['flipX', 'flipY', 'turnLeft', 'turnRight'].map((id) => {
-      const made = actionKey(actions, id);
-      updates.push(made.update);
-      return made.node;
-    }), number('width', side('width'), (place, width) => ({ ...place, width })), number('height', side('height'), (place, height) => ({ ...place, height })),
+    selectMode: several('selectMode', MODES.map((mode) => [mode, `mode-${mode}`, `options.${mode}`])),
+    tileMode: several('tileMode', TILE_MODES.map((mode) => [mode, TILE_ICONS[mode], `tiles.${mode}`])),
+    turnTiles: () => el('div.choice', {}, ...buttons(TURNING)),
+    slices: () => {
+      const list = el('select', { 'aria-label': t('slices.title'), onchange: () => { current().slice = Number(list.value) || null; list.blur(); bus.emit('slice:chosen'); } }), hint = el('span.option', { textContent: t('slices.hint') });
+      updates.push(() => {
+        const slices = current()?.info.slices ?? [];
+        list.replaceChildren(el('option', { value: '', textContent: t('slices.none') }), ...slices.map(({ id, name }) => el('option', { value: id, textContent: name })));
+        list.value = current()?.slice ?? '';
+        list.hidden = !slices.length;
+        hint.hidden = !!slices.length;
+      });
+      return el('div.choice', {}, list, hint, ...buttons(['sliceSettings', 'deleteSlice']));
+    },
+    transform: () => el('div.choice', {}, ...buttons(TURNING), number('width', side('width'), (place, width) => ({ ...place, width })), number('height', side('height'), (place, height) => ({ ...place, height })),
     number('angle', () => current()?.selection.floating?.place.angle ?? 0, (place, angle) => ({ ...place, angle }))),
   };
 
@@ -118,7 +140,7 @@ export function createOptions({ bus, session, actions, current }) {
   bus.on('session:changed', ({ keys }) => (keys.includes('tool') ? build() : update()));
   bus.on('selection:changed', update);
   bus.on('project:changed', update);
-  bus.on('project:opened', update);
+  for (const event of ['project:opened', 'project:cursor', 'slice:chosen', 'tiles:changed']) bus.on(event, update);
   build();
   return bar;
 }

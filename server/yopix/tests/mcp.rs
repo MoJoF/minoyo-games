@@ -50,11 +50,11 @@ async fn introduces_itself() {
     let tools = c.ask("tools/list", json!({})).await["tools"].as_array().unwrap().clone();
     let names: Vec<&str> = tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
     for name in ["list_projects", "create_project", "get_project", "duplicate_project", "delete_project", "apply_batch", "undo", "redo", "preview", "preview_animation",
-        "read_pixels", "inspect", "inspect_animation", "prepare_upload", "import_file", "place_image", "export"] {
+        "read_pixels", "inspect", "inspect_animation", "prepare_upload", "import_file", "place_image", "import_tiles", "inspect_tiles", "read_map", "export"] {
         assert!(names.contains(&name), "нет {name}");
     }
     let schema = tools.iter().find(|tool| tool["name"] == "apply_batch").unwrap()["inputSchema"].to_string();
-    for command in ["draw_rows", "merge_layer_down", "replace_color", "create_tag"] {
+    for command in ["draw_rows", "merge_layer_down", "replace_color", "create_tag", "place_tiles"] {
         assert!(schema.contains(command), "{command} нет в схеме");
     }
     println!("описания инструментов: {} знаков", serde_json::to_string(&tools).unwrap().chars().count());
@@ -140,6 +140,34 @@ async fn mistakes_are_explained() {
     // Пакет выполнен, а показать не получилось: это не отказ.
     let (done, blocks) = c.call("apply_batch", json!({ "project": id, "revision": 1, "commands": [{ "type": "rename_sprite", "name": "Лягушка" }], "view": { "frame": 7 } })).await;
     assert!(done["revision"] == 2 && blocks[1]["text"].as_str().unwrap().contains("unknown_frame"));
+}
+
+#[tokio::test]
+async fn builds_a_level() {
+    let s = Server::start("mcp-level").await;
+    let c = Client(&s);
+    let (made, _) = c.call("create_project", json!({ "name": "Уровень", "width": 32, "height": 16, "palette": ["#2b2137", "#639448"] })).await;
+    let id = made["id"].as_str().unwrap();
+    let (done, _) = c.call("apply_batch", json!({ "project": id, "revision": 1, "commands": [
+        { "type": "create_tileset", "name": "Земля", "width": 8, "height": 8, "as": "$t" },
+        { "type": "add_tile", "tileset": "$t", "rows": ["aaaaaaaa", "bbbbbbbb"], "legend": { "a": 1, "b": 0 } },
+        { "type": "create_layer", "name": "Карта", "kind": "tilemap", "tileset": "$t", "as": "$m" },
+        { "type": "place_tiles", "layer": "$m", "frame": 1, "x": 0, "y": 1, "rows": [[1, { "tile": 1, "flip_y": true }]], "width": 4 }
+    ] })).await;
+    let (set, map) = (done["created"][0]["id"].clone(), done["created"][2]["id"].clone());
+    let (read, _) = c.call("read_map", json!({ "project": id, "layer": map })).await;
+    let turned = json!({ "tile": 1, "flip_y": true });
+    assert_eq!(read["rows"], json!([[0, 0, 0, 0], [1, turned, 1, turned]]));
+    // Картинка самого рисунка режется обратно на те же тайлы.
+    let (ready, blocks) = c.call("export", json!({ "project": id, "format": "png" })).await;
+    assert_eq!(ready["files"].as_array().unwrap().len(), 1);
+    let (cut, _) = c.call("import_tiles", json!({ "project": id, "revision": done["revision"], "tileset": set, "data": blocks[1]["data"] })).await;
+    assert_eq!(cut["revision"], json!(done["revision"].as_u64().unwrap() + 1));
+    let (seen, blocks) = c.call("inspect_tiles", json!({ "project": id, "tileset": set })).await;
+    assert_eq!((&seen["tiles"], &seen["repeats"]), (&json!(2), &json!([{ "tile": 2, "like": turned }])));
+    assert_eq!(blocks[1]["mimeType"], "image/png");
+    let (files, _) = c.call("export", json!({ "project": id, "format": "tilemap" })).await;
+    assert_eq!(files["files"].as_array().unwrap().len(), 2);
 }
 
 #[tokio::test]

@@ -81,6 +81,17 @@ export class Workspace {
     }
   }
 
+  /** Весь первый кадр файла, вместе с пустыми краями: { width, height, pixels }. */
+  readWhole(bytes, options) {
+    const doc = this.#core.open(bytes, options);
+    try {
+      const { width, height, frames } = doc.info();
+      return { width, height, pixels: doc.compose(frames[0].id, { x: 0, y: 0, width, height }) };
+    } finally {
+      doc.close();
+    }
+  }
+
   /**
    * Открывает рисунок из памяти браузера.
    * @returns {Promise<'opened' | 'busy' | 'missing'>} busy, если он открыт в другой вкладке браузера

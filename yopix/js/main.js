@@ -20,7 +20,11 @@ import { editActions } from './edit-actions.js';
 import { connectPointer } from './pointer.js';
 import { Renderer } from './renderer.js';
 import { Session } from './session.js';
+import { createSliceView } from './slices.js';
 import { stampSize } from './stamps.js';
+import { tileActions } from './tile-actions.js';
+import { createTileGrid } from './tile-view.js';
+import { cellUnder, placeOf } from './tiles.js';
 import { TOOL_ORDER, TOOLS } from './tools.js';
 import { ask } from './ui/dialogs.js';
 import { actionKey, el, icon, key, showKey } from './ui/dom.js';
@@ -30,6 +34,7 @@ import { createOptions } from './ui/options.js';
 import { createPalette } from './ui/palette.js';
 import { createDock } from './ui/panel.js';
 import { createTabs } from './ui/tabs.js';
+import { createTiles } from './ui/tiles.js';
 import { createTimeline } from './ui/timeline.js';
 import { fitView, keepVisible, nextZoom, zoomAt } from './view.js';
 import { Workspace } from './workspace.js';
@@ -43,6 +48,7 @@ const MENU = [
   ['flipX', 'flipY', 'turnLeft', 'turnRight'],
   ['canvasSize', 'spriteSize', 'crop', 'convertMode'],
   ['newGroup', 'ungroup', 'flatten', 'layerVisible', 'layerLocked', 'layerReference'],
+  ['newTileset', 'importTiles', 'newMap', 'layerToTiles', 'layerToPixels'],
   ['tileX', 'tileY'],
   ['layoutAll', 'layoutDraw', 'layoutAnimate', 'focus', 'sideLeft'],
   ['language'],
@@ -91,7 +97,7 @@ async function start() {
 
   const pictures = new FramePictures(bus, current), player = new Player({ bus, session, renderer, pictures, current });
   renderer.underlays.push(createOnion(session, pictures));
-  renderer.overlays.push(createHandles(session));
+  renderer.overlays.push(createTileGrid(session), createSliceView(session), createHandles(session));
 
   const blank = () => workspace.create({ name: t('app.untitled'), width: 64, height: 64, mode: 'rgba', layerName: t('app.layer', { n: 1 }) });
 
@@ -115,6 +121,17 @@ async function start() {
   };
   new ResizeObserver(measure).observe(canvas.parentElement);
 
+  /** Рамка вокруг пикселя под курсором: кисть, а у тайлов клетки, которые займёт узор. */
+  renderer.cursorBox = ([x, y]) => {
+    const { options = [], map } = TOOLS[session.get('tool')], tiles = current()?.tiles, size = options.includes('size') ? session.get('size') : 1;
+    if (map && tiles?.grid) {
+      const mode = session.get('tileMode'), [wide, high] = mode === 'brush' ? [tiles.pattern[0].length, tiles.pattern.length] : [1, 1];
+      return placeOf(tiles.grid, cellUnder(tiles.grid, [x, y]), wide, high);
+    }
+    const [width, height] = options.includes('spacing') ? stampSize(session.get('stamp')) : [size, size];
+    return { x: x - Math.floor(width / 2), y: y - Math.floor(height / 2), width, height };
+  };
+
   // ---------- действия ----------
   const actions = new Actions(), hasProject = () => !!current(), clipboard = new Clipboard();
   const files = fileActions({ bus, session, workspace, clipboard, drafts, cloud });
@@ -131,6 +148,7 @@ async function start() {
     ...switches(session, renderer),
     ...editActions({ bus, session, current, clipboard }),
     ...paletteActions({ bus, session, current }),
+    ...tileActions({ bus, session, workspace, failed: files.failed }),
     ...layerActions({ session, current, player, renderer }),
   });
 
@@ -149,10 +167,10 @@ async function start() {
   });
   $('tools').append(...tools);
   const parts = { bus, session, actions, current, renderer, player };
-  const panels = { palette: createPalette(parts).node, layers: createLayers(parts).node, timeline: createTimeline(parts).node };
-  $('side').append(panels.palette, panels.layers);
+  const panels = { tiles: createTiles(parts).node, palette: createPalette(parts).node, layers: createLayers(parts).node, timeline: createTimeline(parts).node };
+  $('side').append(panels.tiles, panels.palette, panels.layers);
   $('timeline').append(panels.timeline);
-  $('dock').append(...createDock(bus, session, panels, { palette: 'palette', layers: 'layers', timeline: 'timeline' }));
+  $('dock').append(...createDock(bus, session, panels, { tiles: 'tiles', palette: 'palette', layers: 'layers', timeline: 'timeline' }));
 
   const zoom = el('output'), cell = el('output'), size = el('output'), kept = el('output.kept');
   $('status').append(size, kept, cell, button('zoomOut'), zoom, button('zoomIn'));
@@ -182,9 +200,7 @@ async function start() {
   bus.on('project:cursor', ({ project }) => { renderer.show(project); refresh(); });
   bus.on('player:changed', refresh);
   bus.on('session:changed', () => {
-    const { does, options = [] } = TOOLS[session.get('tool')];
-    const size = options.includes('size') ? session.get('size') : 1;
-    renderer.cursorSize = options.includes('spacing') ? stampSize(session.get('stamp')) : [size, size];
+    const { does } = TOOLS[session.get('tool')];
     renderer.request();
     canvas.dataset.does = does;
     Object.assign(document.body.dataset, { layout: session.get('layout'), side: session.get('sideLeft') ? 'left' : 'right' });
@@ -192,6 +208,7 @@ async function start() {
   });
   bus.on('selection:changed', () => { renderer.preview(current()?.selection.preview() ?? null); refresh(); });
   bus.on('view:changed', refresh);
+  for (const event of ['tiles:changed', 'slice:chosen']) bus.on(event, () => { renderer.request(); refresh(); });
   bus.on('pointer:cell', (event) => { cell.textContent = event.cell ? t('status.cell', { x: event.cell[0], y: event.cell[1] }) : ''; });
 
   let hush = 0;

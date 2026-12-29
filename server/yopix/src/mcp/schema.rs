@@ -9,8 +9,14 @@ pub fn slim(schema: &mut Map<String, Value>) {
             schema.remove(word);
         }
     }
-    if schema.get("default").is_some_and(|value| value.is_null() || value.as_array().is_some_and(Vec::is_empty)) {
+    if schema.get("default").is_some_and(|value| value.is_null() || value == false || value == 0 || value.as_array().is_some_and(Vec::is_empty)) {
         schema.remove("default");
+    }
+    if schema.get("minimum").is_some_and(|value| value == 0) {
+        schema.remove("minimum");
+    }
+    if schema.get("const").is_some_and(Value::is_string) {
+        schema.remove("type");
     }
     if let Some(Value::Array(kinds)) = schema.get_mut("type") {
         kinds.retain(|kind| kind != "null");
@@ -56,7 +62,7 @@ mod tests {
         slim(schema.as_object_mut().unwrap());
         assert_eq!(schema, json!({ "properties": {
             "title": { "type": "string", "description": "Имя" },
-            "size": { "type": "integer", "minimum": 0, "default": 1 },
+            "size": { "type": "integer", "default": 1 },
             "tag": { "$ref": "#/$defs/Tag", "description": "Тег" },
             "ref": { "anyOf": [{ "type": "integer" }, { "type": "string" }] },
         } }));

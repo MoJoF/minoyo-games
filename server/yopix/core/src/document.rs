@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::blend::Blend;
 use crate::color::{ColorMode, Rgba};
 use crate::limits::MAX_COORDINATE;
+use crate::tiles::{Cell, Slice, Tileset, TilesetId};
 use crate::{Error, Limits, Pixels, Rect};
 
 pub(crate) const DEFAULT_DURATION: u32 = 100;
@@ -55,6 +56,9 @@ pub struct Layer {
     /// Группа, в которой лежит слой. В списке содержимое группы стоит сразу под ней, без чужих слоёв внутри.
     #[serde(default)]
     pub parent: Option<LayerId>,
+    /// Набор тайлов, из которых сложен слой-карта.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tileset: Option<TilesetId>,
 }
 
 /// Что это за слой.
@@ -69,6 +73,8 @@ pub enum Kind {
     Reference,
     /// Группа слоёв. Своих пикселей у неё нет.
     Group,
+    /// Карта из тайлов.
+    Tilemap,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,13 +102,17 @@ pub struct CelData {
     pub x: i32,
     pub y: i32,
     pub opacity: u8,
+    /// Пиксели, а у карты клетки: по четыре байта, номер тайла и поворот.
     pub pixels: Pixels,
+    /// Размер тайла; None у обычного содержимого.
+    pub tile: Option<(u32, u32)>,
 }
 
 impl CelData {
     /// Место и размер на холсте.
     pub fn rect(&self) -> Rect {
-        Rect::new(self.x, self.y, self.pixels.width(), self.pixels.height())
+        let (width, height) = self.tile.unwrap_or((1, 1));
+        Rect::new(self.x, self.y, self.pixels.width() * width, self.pixels.height() * height)
     }
 }
 
@@ -123,6 +133,10 @@ pub struct Structure {
     #[serde(with = "written::cels")]
     pub cels: BTreeMap<(LayerId, FrameId), DataId>,
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    pub tilesets: Vec<Tileset>,
+    #[serde(default)]
+    pub slices: Vec<Slice>,
     /// Следующий свободный номер, общий для слоёв, кадров, тегов и содержимого.
     pub next_id: u32,
 }
@@ -202,6 +216,8 @@ impl Document {
             frames: vec![frame],
             cels: BTreeMap::new(),
             tags: Vec::new(),
+            tilesets: Vec::new(),
+            slices: Vec::new(),
             next_id: 2,
         };
         Ok(Document { structure, data: BTreeMap::new(), revision: 0 })
@@ -218,23 +234,29 @@ impl Document {
         limits.check("слои", s.layers.len() as u64, limits.layers as u64)?;
         limits.check("кадры", s.frames.len() as u64, limits.frames as u64)?;
         limits.check("теги", s.tags.len() as u64, limits.tags as u64)?;
+        limits.check("наборы тайлов", s.tilesets.len() as u64, limits.tilesets as u64)?;
+        limits.check("тайлы", s.tilesets.iter().map(|set| set.tiles.len() as u64).sum(), limits.tiles as u64)?;
+        limits.check("области", s.slices.len() as u64, limits.slices as u64)?;
         let bytes: u64 = data.values().map(|d| d.pixels.bytes().len() as u64).sum();
         limits.check("пиксели документа", bytes, limits.pixel_bytes as u64)?;
-        for name in [&s.name].into_iter().chain(s.layers.iter().map(|l| &l.name)).chain(s.tags.iter().map(|t| &t.name)) {
+        for name in [&s.name].into_iter().chain(s.layers.iter().map(|l| &l.name)).chain(s.tags.iter().map(|t| &t.name)).chain(s.tilesets.iter().map(|t| &t.name)).chain(s.slices.iter().map(|t| &t.name)) {
             check_name(name)?;
         }
         if s.frames.iter().any(|f| !(1..=MAX_DURATION).contains(&f.duration_ms)) {
             return Err(Error::BadDuration);
         }
         let reachable = -MAX_COORDINATE..=MAX_COORDINATE;
-        if data.values().any(|d| !reachable.contains(&d.x) || !reachable.contains(&d.y) || d.pixels.width().max(d.pixels.height()) > MAX_COORDINATE as u32) {
+        // У повреждённого файла размер карты мог бы не поместиться и в u32.
+        let side = |pixels: u32, tile: u32| u64::from(pixels) * u64::from(tile);
+        let long = |d: &CelData| { let (w, h) = d.tile.unwrap_or((1, 1)); side(d.pixels.width(), w).max(side(d.pixels.height(), h)) > MAX_COORDINATE as u64 };
+        if data.values().any(|d| !reachable.contains(&d.x) || !reachable.contains(&d.y) || long(d)) {
             return Err(Error::BadCoordinate);
         }
         if s.next_id > u32::MAX / 2 {
             return Err(broken("номера кончились"));
         }
         if !s.mode.is_indexed() {
-            data.values_mut().for_each(|d| d.pixels.each(|color| s.mode.stored(color)));
+            data.values_mut().filter(|d| d.tile.is_none()).for_each(|d| d.pixels.each(|color| s.mode.stored(color)));
         }
         let doc = Document { structure, data, revision };
         doc.check().map_err(Error::Broken)?;
@@ -244,7 +266,7 @@ impl Document {
     /// Готовый документ из одинаковых по размеру картинок RGBA: один слой, на каждую картинку кадр с её длительностью.
     pub fn from_pictures(name: &str, size: (u32, u32), palette: Vec<Rgba>, layer: &str, pictures: Vec<(u32, Vec<u8>)>, limits: &Limits) -> Result<Self, Error> {
         let mut doc = Document::new(name, size.0, size.1, ColorMode::Rgba, palette, limits)?;
-        let layer = Layer { id: LayerId(2), name: check_name(layer)?, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: Kind::Paint, parent: None };
+        let layer = Layer { id: LayerId(2), name: check_name(layer)?, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: Kind::Paint, parent: None, tileset: None };
         let (mut frames, mut cels, mut data, mut next_id) = (Vec::new(), BTreeMap::new(), BTreeMap::new(), 3);
         for (index, (duration_ms, bytes)) in pictures.into_iter().enumerate() {
             let pixels = Pixels::from_bytes(size.0, size.1, 4, bytes).ok_or(Error::BadBitmap("размер не сходится с числом байт"))?;
@@ -253,7 +275,7 @@ impl Document {
             if let Some(area) = pixels.drawn() {
                 let cropped = Pixels::from_bytes(area.width, area.height, 4, pixels.read(area)).ok_or(Error::BadSize)?;
                 cels.insert((layer.id, frame), DataId(next_id + 1));
-                data.insert(DataId(next_id + 1), CelData { x: area.x, y: area.y, opacity: 255, pixels: cropped });
+                data.insert(DataId(next_id + 1), CelData { x: area.x, y: area.y, opacity: 255, pixels: cropped, tile: None });
             }
             next_id += 2;
         }
@@ -350,8 +372,9 @@ impl Document {
         let s = &self.structure;
         let layers: BTreeSet<_> = s.layers.iter().map(|l| l.id).collect();
         let frames: BTreeSet<_> = s.frames.iter().map(|f| f.id).collect();
-        let used: BTreeSet<_> = s.cels.values().copied().collect();
-        let ids: Vec<u32> = layers.iter().map(|l| l.0).chain(frames.iter().map(|f| f.0)).chain(self.data.keys().map(|d| d.0)).chain(s.tags.iter().map(|t| t.id.0)).collect();
+        let mut used: BTreeSet<_> = s.cels.values().copied().collect();
+        self.check_tiles(&mut used)?;
+        let ids: Vec<u32> = layers.iter().map(|l| l.0).chain(frames.iter().map(|f| f.0)).chain(self.data.keys().map(|d| d.0)).chain(s.tags.iter().map(|t| t.id.0)).chain(s.tilesets.iter().map(|t| t.id.0)).chain(s.slices.iter().map(|t| t.id.0)).collect();
         if layers.len() != s.layers.len() || frames.len() != s.frames.len() || ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
             return Err("номера повторяются".into());
         }
@@ -373,7 +396,8 @@ impl Document {
         }
         check_palette(s.mode, &s.palette).map_err(|e| e.to_string())?;
         for (id, data) in &self.data {
-            let expected = data.rect().area() as usize * s.mode.bytes_per_pixel();
+            let cells = data.pixels.width() as usize * data.pixels.height() as usize;
+            let expected = cells * if data.tile.is_some() { 4 } else { s.mode.bytes_per_pixel() };
             if expected == 0 || data.pixels.bytes().len() != expected {
                 return Err(format!("{id:?}: размер не сходится с числом байт"));
             }
@@ -384,11 +408,51 @@ impl Document {
         }
     }
 
+    /// Целы ли наборы тайлов, карты и области. Добавляет к `used` содержимое тайлов.
+    fn check_tiles(&self, used: &mut BTreeSet<DataId>) -> Result<(), String> {
+        let s = &self.structure;
+        for set in &s.tilesets {
+            let ids: BTreeSet<u16> = set.tiles.iter().map(|tile| tile.id).collect();
+            if ids.len() != set.tiles.len() || ids.iter().any(|&id| id == 0 || id >= set.next) || set.width.min(set.height) < 2 {
+                return Err(format!("набор тайлов {}: номера или размер", set.id.0));
+            }
+            for tile in &set.tiles {
+                let whole = |d: &CelData| d.tile.is_none() && d.opacity == 255 && d.rect() == Rect::new(0, 0, set.width, set.height);
+                if !used.insert(tile.data) || !self.data.get(&tile.data).is_some_and(whole) {
+                    return Err(format!("тайл {} из набора {} испорчен", tile.id, set.id.0));
+                }
+            }
+        }
+        for layer in &s.layers {
+            let set = layer.tileset.map(|id| s.tilesets.iter().find(|set| set.id == id).ok_or_else(|| format!("у карты {} нет набора тайлов", layer.id.0))).transpose()?;
+            if set.is_some() != (layer.kind == Kind::Tilemap) {
+                return Err(format!("слой {}: карта без тайлов или тайлы без карты", layer.id.0));
+            }
+            let known: BTreeSet<u16> = set.iter().flat_map(|set| &set.tiles).map(|tile| tile.id).collect();
+            for (_, _, _, data) in self.cels().filter(|(id, ..)| *id == layer.id) {
+                if data.tile != set.map(Tileset::size) {
+                    return Err(format!("на слое {} чужое содержимое", layer.id.0));
+                }
+                let right = |&bytes: &[u8; 4]| {
+                    let cell = Cell::read(bytes);
+                    cell.write() == bytes && (cell.tile == 0 || known.contains(&cell.tile)) && (!cell.turn || data.tile.is_some_and(|(w, h)| w == h))
+                };
+                if data.tile.is_some() && !data.pixels.bytes().as_chunks::<4>().0.iter().all(right) {
+                    return Err(format!("на карте {} клетка с неизвестным тайлом", layer.id.0));
+                }
+            }
+        }
+        match s.slices.iter().find(|slice| crate::execute::checked((*slice).clone()).is_err()) {
+            Some(slice) => Err(format!("область {}: неверные размеры", slice.id.0)),
+            None => Ok(()),
+        }
+    }
+
     /// Нарисованный номер цвета, которого нет среди первых `length`. В режиме RGBA такого не бывает.
     pub(crate) fn color_beyond(&self, length: usize) -> Option<u8> {
         match self.structure.mode {
             ColorMode::Rgba | ColorMode::Grayscale => None,
-            ColorMode::Indexed { .. } => self.data.values().flat_map(|d| d.pixels.bytes()).copied().find(|&i| usize::from(i) >= length),
+            ColorMode::Indexed { .. } => self.data.values().filter(|d| d.tile.is_none()).flat_map(|d| d.pixels.bytes()).copied().find(|&i| usize::from(i) >= length),
         }
     }
 }

@@ -18,7 +18,7 @@ export class Renderer {
     this.#session = session;
     this.#c = canvas.getContext('2d');
     this.cell = null;        // пиксель под курсором
-    this.cursorSize = [1, 1];   // ширина и высота кисти
+    this.cursorBox = ([x, y]) => ({ x, y, width: 1, height: 1 });   // рамка курсора вокруг пикселя под ним
     this.overlays = [];      // функции (c, project, dpr), которые рисуют поверх: выделение, направляющие
     this.underlays = [];     // функции (c, project), которые рисуют под кадром: соседние кадры
   }
@@ -172,13 +172,13 @@ export class Renderer {
     this.waiting = setTimeout(() => this.request(), ANTS);
   }
 
-  #cursor([cellX, cellY], zoom, dpr) {
-    const c = this.#c, line = Math.max(1, Math.round(dpr)), [wide, high] = this.cursorSize, [x, y] = [cellX - Math.floor(wide / 2), cellY - Math.floor(high / 2)];
+  #cursor(cell, zoom, dpr) {
+    const c = this.#c, line = Math.max(1, Math.round(dpr)), { x, y, width, height } = this.cursorBox(cell);
     COLORS.cursor.forEach((color, i) => {
       const out = line * (i ? 0 : 1);
       c.strokeStyle = color;
       c.lineWidth = line;
-      c.strokeRect(x * zoom - out + line / 2, y * zoom - out + line / 2, zoom * wide + out * 2 - line, zoom * high + out * 2 - line);
+      c.strokeRect(x * zoom - out + line / 2, y * zoom - out + line / 2, zoom * width + out * 2 - line, zoom * height + out * 2 - line);
     });
   }
 }

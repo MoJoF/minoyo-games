@@ -3,7 +3,7 @@
 use super::{draw, editable_cell};
 use crate::color::Ink;
 use crate::command::{Place, Ref};
-use crate::document::CelData;
+use crate::document::{CelData, FrameId, LayerId};
 use crate::stamp::{Stamp, SMOOTH};
 use crate::transaction::Transaction;
 use crate::{Error, Rect, MAX_COORDINATE};
@@ -26,6 +26,9 @@ pub fn placed(tx: &mut Transaction, stamp: Stamp, place: &Place) -> Result<Stamp
 
 pub fn transform(tx: &mut Transaction, layer: &Ref, frame: &Ref, place: &Place, copy: bool) -> Result<(), Error> {
     let cell = editable_cell(tx, layer, frame)?;
+    if tx.doc().tileset_of(cell.0).is_some() {
+        return shift_map(tx, cell, place, copy);
+    }
     let (id, data) = tx.doc().cel(cell.0, cell.1).ok_or(Error::NoCel)?;
     let (rect, blank, opacity) = (data.rect(), tx.doc().mode().blank(), data.opacity);
     tx.spend(rect.area())?;
@@ -54,7 +57,7 @@ pub fn transform(tx: &mut Transaction, layer: &Ref, frame: &Ref, place: &Place, 
                     pixels.set((x - moved.rect.x) as u32, (y - moved.rect.y) as u32, pixel);
                 }
             }
-            let data = CelData { x: moved.rect.x, y: moved.rect.y, opacity, pixels };
+            let data = CelData { x: moved.rect.x, y: moved.rect.y, opacity, pixels, tile: None };
             if tx.doc().data[&id] != data {
                 tx.touch(id, data.rect());
                 tx.put(id, data);
@@ -71,6 +74,20 @@ pub fn transform(tx: &mut Transaction, layer: &Ref, frame: &Ref, place: &Place, 
     draw::lay(tx, cell, moved.rect, Ink::Over, |x, y| moved.at(x, y))?;
     let outline = Stamp::new(frame_rect.unwrap_or(rect), |x, y| selection.covers(x, y).then_some([0; 4])).placed(place);
     tx.selection = Some(outline.mask(tx.doc().canvas()));
+    Ok(())
+}
+
+/// Карту можно только сдвинуть целиком.
+fn shift_map(tx: &mut Transaction, cell: (LayerId, FrameId), place: &Place, copy: bool) -> Result<(), Error> {
+    let only_shift = Place { dx: place.dx, dy: place.dy, ..Place::default() } == *place;
+    if !only_shift || copy || tx.selection.is_some() {
+        return Err(Error::NotForMap);
+    }
+    let (id, data) = tx.doc().cel(cell.0, cell.1).ok_or(Error::NoCel)?;
+    let (rect, opacity) = (data.rect(), data.opacity);
+    let (x, y) = (rect.x.saturating_add(place.dx), rect.y.saturating_add(place.dy));
+    check_corner(Rect { x, y, ..rect })?;
+    tx.place(id, x, y, opacity);
     Ok(())
 }
 

@@ -89,7 +89,7 @@ fn yopix_round_trip() {
         assert_eq!(yopix::save(&back).unwrap(), bytes, "тот же документ, тот же файл");
         // Новые номера после открытия не совпадают со старыми.
         let mut e = Editor::new(back, Limits::default());
-        e.apply(e.document().revision(), &[Command::CreateLayer { name: "Ещё".into(), index: None, parent: None, kind: yopix_core::Kind::Paint, alias: None }]).unwrap();
+        e.apply(e.document().revision(), &[Command::CreateLayer { name: "Ещё".into(), index: None, parent: None, kind: yopix_core::Kind::Paint, tileset: None, alias: None }]).unwrap();
         e.document().check().unwrap();
     }
 }
@@ -195,7 +195,7 @@ fn gif_round_trip() {
 #[test]
 fn gif_with_too_many_colors_stays_close() {
     let mut e = Editor::new(Document::new("Радуга", 40, 40, ColorMode::Rgba, vec![], &Limits::default()).unwrap(), Limits::default());
-    e.apply(0, &[Command::CreateLayer { name: "а".into(), index: None, parent: None, kind: yopix_core::Kind::Paint, alias: None }]).unwrap();
+    e.apply(0, &[Command::CreateLayer { name: "а".into(), index: None, parent: None, kind: yopix_core::Kind::Paint, tileset: None, alias: None }]).unwrap();
     let dots = (0..1600).map(|i| json!({"type": "draw_path", "layer": 2, "frame": 1, "points": [[i % 40, i / 40]], "color": format!("#{:02x}{:02x}80", i % 40 * 6, i / 40 * 6)}));
     for part in dots.collect::<Vec<_>>().chunks(500) {
         e.apply(e.document().revision(), &from_value::<Vec<Command>>(json!(part)).unwrap()).unwrap();
@@ -263,4 +263,89 @@ fn sequence_and_bundle() {
 fn colors_become_a_palette() {
     let doc = read(&save(&frog(ColorMode::Rgba), json!({"format": "png"}))[0].bytes).unwrap();
     assert_eq!(doc.palette(), [[255, 0, 0, 255]]);
+}
+
+/// Набор 2 из двух тайлов 2×2 и карта на слое 5; обычный слой 8 под ней.
+fn town(mode: ColorMode) -> Document {
+    draw(mode, json!([
+        {"type": "create_tileset", "name": "Город", "width": 2, "height": 2},
+        {"type": "add_tile", "tileset": 2, "rows": ["rb", ".b"], "legend": {"r": 1, "b": 2}},
+        {"type": "add_tile", "tileset": 2, "rows": ["bb", "bb"], "legend": {"b": 2}},
+        {"type": "create_layer", "name": "Земля", "kind": "tilemap", "tileset": 2},
+        {"type": "place_tiles", "layer": 5, "frame": 1, "x": 0, "y": 0, "rows": [[2, 1, {"tile": 1, "flip_x": true, "turn": true}], [0, 0, {"tile": 2, "flip_y": true}]]},
+        {"type": "create_slice", "name": "Ноги", "x": 2, "y": 1, "width": 4, "height": 5, "center": [1, 1, 2, 3], "pivot": [2, 5]},
+    ]))
+}
+
+#[test]
+fn maps_and_slices_round_trip() {
+    for mode in [ColorMode::Rgba, ColorMode::Indexed { transparent: 0 }] {
+        let doc = town(mode);
+        let bytes = yopix::save(&doc).unwrap();
+        let back = read(&bytes).unwrap();
+        assert_eq!((back.structure(), back.contents(), shots(&back)), (doc.structure(), doc.contents(), shots(&doc)));
+        let spoil = |change: &dyn Fn(&mut Value)| {
+            let broken = altered(&bytes, "document.json", |content| {
+                let mut json: Value = serde_json::from_slice(&content).unwrap();
+                change(&mut json["document"]);
+                Some(serde_json::to_vec(&json).unwrap())
+            });
+            read(&broken).unwrap_err().code()
+        };
+        assert_eq!(spoil(&|doc| doc["tilesets"][0]["width"] = json!(3)), "broken_document");
+        assert_eq!(spoil(&|doc| doc["tilesets"][0]["tiles"][0]["id"] = json!(9)), "broken_document");
+        assert_eq!(spoil(&|doc| doc["layers"][0]["tileset"] = json!(null)), "broken_document");
+        assert_eq!(spoil(&|doc| doc["slices"][0]["center"] = json!([0, 0, 90, 1])), "broken_document");
+        let map = doc.contents().iter().find(|(_, data)| data.tile.is_some()).unwrap().0 .0;
+        let stray = altered(&bytes, &format!("pixels/{map}.map"), |mut cells| { cells[0] = 77; Some(cells) });
+        assert_eq!(read(&stray).unwrap_err().code(), "broken_document");
+    }
+}
+
+#[test]
+fn tiles_for_tiled() {
+    let doc = town(ColorMode::Rgba);
+    let files = save(&doc, json!({"format": "tileset", "columns": 1, "extrude": 1, "spacing": 1, "scale": 2}));
+    assert_eq!(files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Жаба- прыг-скок-tiles.png", "Жаба- прыг-скок-tiles.tsj"]);
+    let set: Value = serde_json::from_slice(&files[1].bytes).unwrap();
+    assert_eq!((&set["tilewidth"], &set["tilecount"], &set["columns"], &set["margin"], &set["spacing"], &set["imagewidth"], &set["imageheight"]), (&json!(4), &json!(2), &json!(1), &json!(1), &json!(3), &json!(6), &json!(13)));
+    let files = save(&doc, json!({"format": "tilemap"}));
+    let map: Value = serde_json::from_slice(&files[0].bytes).unwrap();
+    assert_eq!((&map["width"], &map["height"], &map["tilewidth"]), (&json!(4), &json!(3), &json!(2)));
+    assert_eq!(map["layers"][0]["data"], json!([2, 1, 0x8000_0000u32 + 0x2000_0000 + 1, 0, 0, 0, 0x4000_0000 + 2, 0, 0, 0, 0, 0]));
+    assert_eq!((&map["tilesets"][0]["firstgid"], map["tilesets"][0]["image"].as_str().unwrap()), (&json!(1), files[1].name.as_str()));
+    assert_eq!(export(&frog(ColorMode::Rgba), &from_value(json!({"format": "tilemap"})).unwrap()).unwrap_err().code(), "not_map");
+    assert_eq!(export(&frog(ColorMode::Rgba), &from_value(json!({"format": "tileset"})).unwrap()).unwrap_err().code(), "empty_tileset");
+}
+
+#[test]
+fn dense_sheet_keeps_every_frame() {
+    let doc = frog(ColorMode::Rgba);
+    let files = save(&doc, json!({"format": "sheet", "layout": "packed", "extrude": 1, "spacing": 1, "padding": 2}));
+    let description: Value = serde_json::from_slice(&files[1].bytes).unwrap();
+    let sheet = read(&files[0].bytes).unwrap();
+    let (pixels, width) = (&shots(&sheet)[0], sheet.canvas().width as usize);
+    for (index, frame) in description["frames"].as_array().unwrap().iter().enumerate() {
+        let number = |part: &str, name: &str| frame[part][name].as_u64().unwrap() as usize;
+        // Кадр, собранный обратно по описанию, совпадает с исходным.
+        let mut back = vec![0; 8 * 6 * 4];
+        for (row, column) in (0..number("frame", "h")).flat_map(|row| (0..number("frame", "w")).map(move |column| (row, column))) {
+            let from = ((number("frame", "y") + row) * width + number("frame", "x") + column) * 4;
+            let to = ((number("spriteSourceSize", "y") + row) * 8 + number("spriteSourceSize", "x") + column) * 4;
+            back[to..to + 4].copy_from_slice(&pixels[from..from + 4]);
+        }
+        assert_eq!(back, shots(&doc)[index], "кадр {index}");
+    }
+    assert_eq!(description["frames"][0]["frame"], description["frames"][1]["frame"], "одинаковые кадры лежат один раз");
+    assert_eq!(save(&doc, json!({"format": "sheet", "layout": "packed", "extrude": 1, "spacing": 1, "padding": 2}))[0].bytes, files[0].bytes);
+}
+
+#[test]
+fn sheet_tells_about_slices() {
+    let doc = town(ColorMode::Rgba);
+    let id = doc.slices()[0].id.0;
+    let files = save(&doc, json!({"format": "sheet", "scale": 2, "pivot": id}));
+    let description: Value = serde_json::from_slice(&files[1].bytes).unwrap();
+    assert_eq!(description["frames"][0]["pivot"], json!({"x": 0.5, "y": 1.0}));
+    assert_eq!(description["meta"]["slices"], json!([{"name": "Ноги", "keys": [{"frame": 0, "bounds": {"x": 4, "y": 2, "w": 8, "h": 10}, "center": {"x": 2, "y": 2, "w": 4, "h": 6}, "pivot": {"x": 4, "y": 10}}]}]));
 }

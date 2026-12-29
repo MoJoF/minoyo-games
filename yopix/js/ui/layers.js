@@ -37,13 +37,20 @@ export function createLayers({ bus, session, actions, current, renderer }) {
     return el(`li.layer${chosen ? '.chosen' : ''}${isSeen(layers, layer) ? '' : '.unseen'}`, {
       role: 'option', 'aria-selected': String(chosen), style: `--depth:${ancestorsOf(layers, layer).length}`, onclick: () => project.select({ layer: layer.id }), ondblclick: () => actions.run('layerSettings'),
     }, toggle(layer, 'visible', 'eye', 'eyeOff'), layer.kind === 'group' ? fold(project, layer) : null, el('span', { textContent: layer.name }),
-    layer.kind === 'reference' ? el('i.icon.icon-reference', { title: t('layers.reference') }) : null, toggle(layer, 'locked', 'lock', 'unlock'));
+    layer.kind === 'tilemap' ? el('i.icon.icon-map', { title: t('layers.tilemap') }) : null, layer.kind === 'reference' ? el('i.icon.icon-reference', { title: t('layers.reference') }) : null, toggle(layer, 'locked', 'lock', 'unlock'));
+  }
+
+  /** Прокручивает список к строке. scrollIntoView сдвинул бы и всю колонку панелей. */
+  function showRow(line) {
+    if (!line) return;
+    const frame = list.getBoundingClientRect(), box = line.getBoundingClientRect();
+    if (box.top < frame.top) list.scrollTop -= frame.top - box.top; else if (box.bottom > frame.bottom) list.scrollTop += box.bottom - frame.bottom;
   }
 
   function update() {
     const project = current(), layer = project?.info.layers.find((one) => one.id === project.layer);
     list.replaceChildren(...(project ? shownLayers(project.info.layers, project.folded).toReversed().map((one) => row(project, one)) : []));
-    list.querySelector('.chosen')?.scrollIntoView({ block: 'nearest' });
+    showRow(list.querySelector('.chosen'));
     opacity.disabled = blend.disabled = !layer;
     blend.value = layer?.blend ?? 'normal';
     opacity.value = layer?.opacity ?? 255;

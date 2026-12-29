@@ -2,6 +2,7 @@
 import { between } from './animation.js';
 import { ancestorsOf } from './layer-tree.js';
 import { Selection } from './selection.js';
+import { TileKit } from './tile-kit.js';
 
 /** Один открытый документ. Все изменения рисунка проходят через run, undo и redo. */
 export class Project {
@@ -25,6 +26,9 @@ export class Project {
     this.anchor = null;           // откуда тянется отрезок, выбранный в таймлайне: { layer, frame }
     this.folded = new Set();      // свёрнутые группы
     this.selection = new Selection(this, bus);
+    this.tiles = new TileKit(this, bus);
+    this.slice = null;            // выбранная именованная область
+    this.draft = null;            // её рамка, пока область тянут: { id?, x, y, width, height }
     this.refresh();
     this.layer = this.info.layers.at(-1)?.id ?? null;
     this.frame = this.info.frames[0].id;
@@ -42,6 +46,7 @@ export class Project {
     const keep = (list, old, id) => (list.some((item) => item.id === id) || !old ? id : list[Math.min(old.findIndex((item) => item.id === id), list.length - 1)]?.id ?? null);
     this.layer = keep(this.info.layers, before?.layers, this.layer) ?? this.info.layers.at(-1)?.id ?? null;
     this.frame = keep(this.info.frames, before?.frames, this.frame);
+    this.slice = keep(this.info.slices, before?.slices, this.slice);
     const alive = (list, id) => list.some((item) => item.id === id);
     if (this.anchor && !(alive(this.info.frames, this.anchor.frame) && alive(this.info.layers, this.anchor.layer))) this.anchor = null;
     if (before && (before.width !== this.info.width || before.height !== this.info.height)) this.selection.set(null);
@@ -119,6 +124,21 @@ export class Project {
   copy(layer = null) {
     this.selection.commit();
     return this.#doc.copy(this.frame, this.selection.prefix, layer);
+  }
+
+  /** Клетки выбранного слоя-карты. */
+  readMap() {
+    return this.#doc.map(this.layer, this.frame);
+  }
+
+  /** Картинки тайлов набора столбиком; null, если набор пуст. */
+  tilePictures(tileset) {
+    return this.#doc.tiles(tileset);
+  }
+
+  /** Одинаковые тайлы и швы. */
+  checkTiles(tileset) {
+    return this.#doc.checkTiles(tileset);
   }
 
   /** Файл .yopix. */

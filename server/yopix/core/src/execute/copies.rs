@@ -72,6 +72,7 @@ pub fn copy_cel(tx: &mut Transaction, layer: &Ref, frame: &Ref, to_layer: Option
     // Копировать можно и с заблокированного слоя: он не меняется.
     let from = if moves { editable_cell(tx, layer, frame)? } else { (tx.doc().layers()[layer_at(tx, layer)?].id, tx.doc().frames()[frame_at(tx, frame)?].id) };
     let to = editable_cell(tx, to_layer.unwrap_or(layer), to_frame.unwrap_or(frame))?;
+    super::tiles::same_tiles(tx, from.0, to.0)?;
     let (data, _) = tx.doc().cel(from.0, from.1).ok_or(Error::NoCel)?;
     if from == to {
         return Ok(());
@@ -91,6 +92,9 @@ pub fn merge_down(tx: &mut Transaction, layer: &Ref) -> Result<(), Error> {
     let top = paintable(tx, at)?;
     let under = below(&tx.doc().structure, at).filter(|&at| tx.doc().layers()[at].kind != Kind::Group).ok_or(Error::NothingBelow)?;
     let bottom = paintable(tx, under)?;
+    if [at, under].iter().any(|&at| tx.doc().layers()[at].kind == Kind::Tilemap) {
+        return Err(Error::NotForMap);
+    }
     let (strength, mode) = (tx.doc().layers()[at].opacity, tx.doc().layers()[at].blend);
     let frames: Vec<FrameId> = tx.doc().frames().iter().map(|f| f.id).collect();
     // Одинаковые пары содержимого сливаются один раз: связанные Cel остаются связанными.
@@ -146,7 +150,7 @@ fn flatten(tx: &mut Transaction, upper: DataId, lower: Option<DataId>, strength:
         };
         pixels.set((x - rect.x) as u32, (y - rect.y) as u32, result);
     }
-    Ok(CelData { x: rect.x, y: rect.y, opacity: 255, pixels })
+    Ok(CelData { x: rect.x, y: rect.y, opacity: 255, pixels, tile: None })
 }
 
 /// Копия содержимого под новым номером.

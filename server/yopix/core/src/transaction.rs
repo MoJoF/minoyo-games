@@ -8,6 +8,7 @@ use crate::history::{Change, Entry};
 use crate::dither::Dither;
 use crate::mask::{cells, Mask};
 use crate::symmetry::Symmetry;
+use crate::tiles::{Cell, TilesetId};
 use crate::{Error, Limits, Pixels, Rect};
 
 /// Что уже записано о содержимом в этом пакете.
@@ -26,6 +27,7 @@ pub(crate) struct Transaction<'a> {
     work: u64,
     pub layer_names: HashMap<String, LayerId>,
     pub frame_names: HashMap<String, FrameId>,
+    pub tileset_names: HashMap<String, TilesetId>,
     /// Что выделено: маска размером с холст. None: рисовать можно везде.
     pub selection: Option<Mask>,
     /// Как повторять нарисованное.
@@ -54,6 +56,7 @@ impl<'a> Transaction<'a> {
             work: 0,
             layer_names: HashMap::new(),
             frame_names: HashMap::new(),
+            tileset_names: HashMap::new(),
             selection: None,
             symmetry: Symmetry::default(),
             texture: None,
@@ -106,9 +109,10 @@ impl<'a> Transaction<'a> {
         self.record_whole(id, old);
     }
 
-    /// Удаляет содержимое, на которое не указывает больше ни один Cel.
+    /// Удаляет содержимое, на которое не указывает больше ни один Cel и ни один тайл.
     pub fn release(&mut self, id: DataId) {
-        if self.doc.structure.cels.values().any(|&used| used == id) {
+        let structure = &self.doc.structure;
+        if structure.cels.values().any(|&used| used == id) || structure.tilesets.iter().any(|set| set.tiles.iter().any(|tile| tile.data == id)) {
             return;
         }
         if let Some(old) = self.doc.data.remove(&id) {
@@ -139,10 +143,19 @@ impl<'a> Transaction<'a> {
 
     /// Проверяет, что в документ влезет ещё одно содержимое такого размера, и создаёт пустые пиксели для него.
     pub fn allocate(&self, rect: Rect, replaces: Option<DataId>) -> Result<Pixels, Error> {
+        let mode = self.doc.structure.mode;
+        self.blank(rect.width, rect.height, &mode.blank()[..mode.bytes_per_pixel()], replaces)
+    }
+
+    /// То же для карты: столько-то пустых клеток.
+    pub fn allocate_map(&self, columns: u32, rows: u32, replaces: Option<DataId>) -> Result<Pixels, Error> {
+        self.blank(columns, rows, &Cell::default().write(), replaces)
+    }
+
+    fn blank(&self, width: u32, height: u32, value: &[u8], replaces: Option<DataId>) -> Result<Pixels, Error> {
         let freed = replaces.and_then(|id| self.doc.data.get(&id)).map_or(0, |d| d.pixels.bytes().len());
-        let blank = self.doc.structure.mode.blank();
-        self.reserve((self.doc.pixel_bytes() - freed) as u64 + rect.area() * self.doc.structure.mode.bytes_per_pixel() as u64)?;
-        Ok(Pixels::filled(rect.width, rect.height, &blank[..self.doc.structure.mode.bytes_per_pixel()]))
+        self.reserve((self.doc.pixel_bytes() - freed) as u64 + u64::from(width) * u64::from(height) * value.len() as u64)?;
+        Ok(Pixels::filled(width, height, value))
     }
 
     /// Ошибка, если документ с таким числом байт не помещается в предел.
@@ -151,18 +164,20 @@ impl<'a> Transaction<'a> {
         if total > max { Err(Error::Limit { what: "байт под пиксели", max }) } else { Ok(()) }
     }
 
-    /// Расширяет содержимое так, чтобы в него вошла область холста `area`.
+    /// Расширяет содержимое так, чтобы в него вошла область холста `area`. У карты область состоит из целых клеток.
     pub fn grow(&mut self, id: DataId, area: Rect) -> Result<(), Error> {
         let Some(old) = self.doc.data.get(&id) else { return Ok(()) };
         if old.rect().contains(&area) {
             return Ok(());
         }
         let rect = old.rect().union(&area);
-        let mut pixels = self.allocate(rect, Some(id))?;
+        let (width, height) = old.tile.unwrap_or((1, 1));
+        let mut pixels = if old.tile.is_some() { self.allocate_map(rect.width / width, rect.height / height, Some(id))? } else { self.allocate(rect, Some(id))? };
         let whole = Rect::new(0, 0, old.pixels.width(), old.pixels.height());
-        pixels.swap(old.rect().relative_to(rect.x, rect.y), &mut old.pixels.read(whole));
-        let opacity = old.opacity;
-        self.put(id, CelData { x: rect.x, y: rect.y, opacity, pixels });
+        let inner = Rect::new((old.x - rect.x) / width as i32, (old.y - rect.y) / height as i32, whole.width, whole.height);
+        pixels.swap(inner, &mut old.pixels.read(whole));
+        let (opacity, tile) = (old.opacity, old.tile);
+        self.put(id, CelData { x: rect.x, y: rect.y, opacity, pixels, tile });
         Ok(())
     }
 
@@ -179,6 +194,23 @@ impl<'a> Transaction<'a> {
             let (at_x, at_y) = ((x - data.x) as u32, (y - data.y) as u32);
             let new = if ink == Ink::Over && !mode.is_indexed() { over(data.pixels.pixel(at_x, at_y), new) } else { new };
             data.pixels.set(at_x, at_y, new);
+        }
+        if data.pixels.read(local) != before {
+            self.entry.touched.push((id, area));
+            self.record_area(id, local, before);
+        }
+    }
+
+    /// Меняет клетки карты внутри `area`; `value` получает угол клетки на холсте.
+    pub fn place_cells(&mut self, id: DataId, area: Rect, value: impl Fn(i32, i32) -> Option<Cell>) {
+        let Some(data) = self.doc.data.get_mut(&id) else { return };
+        let (Some((width, height)), Some(area)) = (data.tile, area.intersect(&data.rect())) else { return };
+        let local = Rect::new((area.x - data.x) / width as i32, (area.y - data.y) / height as i32, area.width / width, area.height / height);
+        let before = data.pixels.read(local);
+        for (column, row) in cells(local) {
+            if let Some(new) = value(data.x + column * width as i32, data.y + row * height as i32) {
+                data.pixels.set(column as u32, row as u32, new.write());
+            }
         }
         if data.pixels.read(local) != before {
             self.entry.touched.push((id, area));

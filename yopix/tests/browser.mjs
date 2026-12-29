@@ -454,6 +454,116 @@ const checks = {
     return problems.filter((text) => !/копия рисунка не открылась/.test(text));
   },
 
+  async 'тайлы и области: набор, карта, узор, проверка, экспорт'() {
+    const { page, drag, info, pixel, problems } = await open({ acceptDownloads: true });
+    const run = (id) => page.evaluate((name) => { window.yopix.actions.run(name); }, id), closed = () => page.waitForSelector('dialog', { state: 'detached' });
+    const map = () => page.evaluate(() => window.yopix.workspace.current.tiles.map.rows), pattern = () => page.evaluate(() => window.yopix.workspace.current.tiles.pattern);
+    /** Щёлкает тайл на панели: 0 это пустая клетка. */
+    const pick = async (index, to = index) => {
+      const box = await page.locator('.tile-sheet').boundingBox(), spot = (n) => [box.x + 17 + n * 34, box.y + 17];
+      await page.mouse.move(...spot(index));
+      await page.mouse.down();
+      await page.mouse.move(...spot(to), { steps: 3 });
+      await page.mouse.up();
+    };
+    await page.keyboard.press('n');
+    await drag([[5, 5]]);
+    await page.waitForSelector('#toast.bad');
+    assert.ok(await page.isHidden('.panel-tiles'), 'без наборов панели нет');
+    // Новый набор 16×16 сразу с картой. Рисуем на карте карандашом: правится сам тайл.
+    await run('newTileset');
+    await page.click('button[type=submit]');
+    await closed();
+    let now = await info();
+    assert.deepEqual([now.tilesets[0].tiles, now.layers.at(-1).kind], [[1], 'tilemap']);
+    await drag([[2, 2], [40, 2]]);
+    assert.deepEqual((await map())[0], [1, 1, 1, 0]);
+    await page.keyboard.press('b');
+    await drag([[17, 1]]);
+    assert.deepEqual([await pixel(1, 1), await pixel(33, 1), await pixel(49, 1)], ['43,33,55,255', '43,33,55,255', '0,0,0,0'], 'правка видна везде, где стоит тайл');
+    // Копия тайла другого цвета, узор из двух тайлов прямоугольником, поворот узора.
+    await run('copyTile');
+    assert.deepEqual(await pattern(), [[2]]);
+    await pick(1, 2);
+    assert.deepEqual(await pattern(), [[1, 2]]);
+    await page.click('[aria-label="Прямоугольником"]');
+    await drag([[1, 17], [63, 62]]);
+    assert.deepEqual((await map()).slice(1), [[1, 2, 1, 2], [1, 2, 1, 2], [1, 2, 1, 2]]);
+    await page.keyboard.press('Shift+h');
+    assert.deepEqual((await pattern())[0].map((cell) => [cell.tile, cell.flip_x]), [[2, true], [1, true]]);
+    // Взять с карты, стереть правой кнопкой и пустой клеткой, залить.
+    await page.keyboard.down('Alt');
+    await drag([[20, 20]]);
+    await page.keyboard.up('Alt');
+    assert.deepEqual(await pattern(), [[2]]);
+    await page.click('[aria-label="Кистью"]');
+    await drag([[1, 17]], 'right');
+    await pick(0);
+    await drag([[17, 17]]);
+    assert.deepEqual((await map())[1], [0, 0, 1, 2]);
+    await pick(2);
+    await page.click('[aria-label^="Залить такие же"]');
+    await drag([[50, 3]]);
+    assert.deepEqual((await map())[0], [1, 1, 1, 2]);
+    assert.equal((await info()).undo, 8, 'каждое действие отменяется одним шагом');
+    // Повторы: оба тайла одинаковые, остаётся первый.
+    await run('checkTiles');
+    await page.waitForSelector('dialog :text("Повторы: 2")');
+    await page.click('button[type=submit]');
+    await closed();
+    now = await info();
+    assert.deepEqual([now.tilesets[0].tiles, (await map())[0]], [[1], [1, 1, 1, 1]]);
+    // Области: обвести, потянуть за угол, точка опоры и середина.
+    await page.keyboard.press('s');
+    await drag([[4, 4], [19, 19]]);
+    now = await info();
+    const { x, y, width, height } = now.slices[0];
+    assert.deepEqual([x, y, width, height], [4, 4, 16, 16]);
+    await drag([[8, 8], [12, 10]]);
+    const corner = await page.evaluate(() => { const { view } = window.yopix.workspace.current, box = document.getElementById('canvas').getBoundingClientRect(); return [box.left + view.x + 24 * view.zoom, box.top + view.y + 22 * view.zoom, view.zoom]; });
+    await page.mouse.move(corner[0], corner[1]);
+    await page.mouse.down();
+    await page.mouse.move(corner[0] + 8 * corner[2], corner[1] + 2 * corner[2], { steps: 4 });
+    await page.mouse.up();
+    now = await info();
+    assert.deepEqual([now.slices[0].x, now.slices[0].y, now.slices[0].width, now.slices[0].height], [8, 6, 24, 18]);
+    if (shots) await page.screenshot({ path: join(shots, 'slices.png') });
+    await run('sliceSettings');
+    await page.check('[name=pivot]');
+    await page.check('[name=center]');
+    await page.fill('[name=left]', '3');
+    await page.click('button[type=submit]');
+    await closed();
+    now = await info();
+    assert.deepEqual([now.slices[0].pivot, now.slices[0].center], [[12, 17], [3, 6, 13, 6]]);
+    // Экспорт карты: в архиве описание и картинка набора.
+    await run('export');
+    await page.selectOption('[name=format]', 'tilemap');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('button[type=submit]')]), bytes = await readFile(await file.path());
+    assert.ok(bytes.includes('.tmj') && bytes.includes('.png'));
+    await closed();
+    // Обычный слой становится картой и обратно.
+    await run('layerToPixels');
+    assert.equal((await info()).layers.at(-1).kind, 'paint');
+    await run('layerToTiles');
+    await page.click('button[type=submit]');
+    await closed();
+    now = await info();
+    assert.deepEqual([now.layers.at(-1).kind, now.tilesets[0].tiles.length], ['tilemap', 1], 'тайл нашёлся в наборе');
+    // Картинка режется на тайлы нового набора.
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), run('importTiles')]);
+    await chooser.setFiles(join(site, 'yopix/tests/tiles.png'));
+    await page.selectOption('[name=tileset]', '');
+    await page.click('.sizes button:has-text("8")');
+    await page.click('button[type=submit]');
+    await closed();
+    now = await info();
+    assert.deepEqual([now.tilesets[1].width, now.tilesets[1].tiles.length, now.tilesets[1].name, now.layers.length], [8, 3, 'tiles', 3]);
+    assert.equal(await page.evaluate(() => window.yopix.workspace.current.tiles.set.name), 'tiles', 'карта для нового набора уже выбрана');
+    if (shots) await page.screenshot({ path: join(shots, 'tiles.png') });
+    return problems;
+  },
+
   async 'пальцы: одним рисуют, двумя двигают и приближают'() {
     const { page, at, info, problems } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
     const touch = await page.context().newCDPSession(page), send = (type, points) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });

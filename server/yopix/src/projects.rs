@@ -170,7 +170,7 @@ impl Projects {
     pub fn create(&self, new: New) -> Result<Listed, Problem> {
         let doc = Document::new(&new.name, new.width, new.height, new.mode, new.palette, &self.limits)?;
         let mut editor = Editor::new(doc, self.limits.clone());
-        editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, parent: None, kind: Kind::Paint, alias: None }])?;
+        editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, parent: None, kind: Kind::Paint, tileset: None, alias: None }])?;
         self.add(editor.into_document())
     }
 

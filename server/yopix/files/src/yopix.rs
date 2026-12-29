@@ -5,6 +5,7 @@
 //! document.json         слои, кадры, палитра, теги, клетки и список содержимого без пикселей
 //! pixels/<номер>.rgba   пиксели строками, четыре байта на каждый
 //! pixels/<номер>.idx    то же в индексном режиме, один байт на каждый
+//! pixels/<номер>.map    клетки карты: номер тайла (два байта, младший первым), поворот и ноль
 //! thumbnail.png         первый кадр, не больше 256 пикселей по стороне
 //! ```
 //!
@@ -51,25 +52,38 @@ struct Content {
     width: u32,
     height: u32,
     opacity: u8,
+    /// Размер тайла, если это карта; тогда ширина и высота в клетках.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tile: Option<(u32, u32)>,
 }
 
-fn entry_name(id: DataId, mode: ColorMode) -> String {
-    format!("pixels/{}.{}", id.0, if mode.is_indexed() { "idx" } else { "rgba" })
+impl Content {
+    fn entry_name(&self, mode: ColorMode) -> String {
+        let kind = if self.tile.is_some() { "map" } else if mode.is_indexed() { "idx" } else { "rgba" };
+        format!("pixels/{}.{kind}", self.id.0)
+    }
+
+    fn bytes_per_pixel(&self, mode: ColorMode) -> usize {
+        if self.tile.is_some() { 4 } else { mode.bytes_per_pixel() }
+    }
+
+    fn size(&self, mode: ColorMode) -> u64 {
+        (u64::from(self.width) * u64::from(self.height)).saturating_mul(self.bytes_per_pixel(mode) as u64)
+    }
 }
 
 /// Записывает документ.
 pub fn save(doc: &Document) -> Result<Vec<u8>, FileError> {
     let contents = doc.contents().iter().map(|(&id, data)| {
-        let rect = data.rect();
-        Content { id, x: rect.x, y: rect.y, width: rect.width, height: rect.height, opacity: data.opacity }
+        Content { id, x: data.x, y: data.y, width: data.pixels.width(), height: data.pixels.height(), opacity: data.opacity, tile: data.tile }
     });
     let written = Written { document: doc.structure(), contents: contents.collect() };
     let project = Project { format: "yopix".into(), version: VERSION, revision: doc.revision() };
     let mut archive = Writer::default();
     archive.add("project.json", &serde_json::to_vec_pretty(&project).map_err(FileError::broken)?)?;
     archive.add("document.json", &serde_json::to_vec(&written).map_err(FileError::broken)?)?;
-    for (&id, data) in doc.contents() {
-        archive.add(&entry_name(id, doc.mode()), data.pixels.bytes())?;
+    for (content, data) in written.contents.iter().zip(doc.contents().values()) {
+        archive.add(&content.entry_name(doc.mode()), data.pixels.bytes())?;
     }
     archive.add_packed("thumbnail.png", &thumbnail(doc)?)?;
     archive.finish()
@@ -137,8 +151,8 @@ pub fn load(bytes: &[u8], limits: &Limits) -> Result<Document, FileError> {
     let (project, written, archive) = describe(bytes)?;
     let mode = written.document.mode;
     // Сначала пределы, потом чтение: обещанный размер мог бы занять всю память.
-    let promised: u64 = written.contents.iter().map(|c| u64::from(c.width) * u64::from(c.height)).fold(0, u64::saturating_add);
-    if promised.saturating_mul(mode.bytes_per_pixel() as u64) > limits.pixel_bytes as u64 {
+    let promised: u64 = written.contents.iter().map(|c| c.size(mode)).fold(0, u64::saturating_add);
+    if promised > limits.pixel_bytes as u64 {
         return Err(Error::Limit { what: "пиксели документа", max: limits.pixel_bytes as u64 }.into());
     }
     if written.contents.iter().map(|c| c.id).collect::<BTreeSet<_>>().len() != written.contents.len() {
@@ -146,10 +160,9 @@ pub fn load(bytes: &[u8], limits: &Limits) -> Result<Document, FileError> {
     }
     let mut data = BTreeMap::new();
     for content in &written.contents {
-        let size = u64::from(content.width) * u64::from(content.height) * mode.bytes_per_pixel() as u64;
-        let bytes = archive.read(&entry_name(content.id, mode), size)?;
-        let pixels = Pixels::from_bytes(content.width, content.height, mode.bytes_per_pixel(), bytes).ok_or_else(|| FileError::broken("не хватает пикселей"))?;
-        data.insert(content.id, CelData { x: content.x, y: content.y, opacity: content.opacity, pixels });
+        let bytes = archive.read(&content.entry_name(mode), content.size(mode))?;
+        let pixels = Pixels::from_bytes(content.width, content.height, content.bytes_per_pixel(mode), bytes).ok_or_else(|| FileError::broken("не хватает пикселей"))?;
+        data.insert(content.id, CelData { x: content.x, y: content.y, opacity: content.opacity, pixels, tile: content.tile });
     }
     Ok(Document::restore(written.document, project.revision, data, limits)?)
 }

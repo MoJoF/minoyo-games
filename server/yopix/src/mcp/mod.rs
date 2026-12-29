@@ -23,9 +23,9 @@ use rmcp::{tool, tool_handler, tool_router, ErrorData, RoleServer, ServerHandler
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use yopix_core::{analyze, rows, ColorMode, Command, Document, FrameId, Hex, LayerId, Limits, Rect, TagId};
+use yopix_core::{analyze, repeats, rows, seams, ColorMode, Command, Document, FrameId, Hex, LayerId, Rect, TagId, TilesetId};
 use yopix_files::export::duration;
-use yopix_files::view::{contact_sheet, show, Backdrop, View};
+use yopix_files::view::{contact_sheet, show, show_tiles, Backdrop, View};
 use yopix_files::{Cut, Export, Exported};
 
 use crate::api::App;
@@ -205,6 +205,53 @@ struct PlaceImage {
     /// Куда попадёт левый верхний угол.
     x: i32,
     y: i32,
+    /// В индексном рисунке заменять цвета ближайшими из палитры.
+    #[serde(default)]
+    nearest: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct InspectTiles {
+    project: String,
+    tileset: u32,
+    /// Во сколько раз увеличить; без него подбирается само.
+    scale: Option<u32>,
+    /// Цвет фона под прозрачным.
+    #[schemars(with = "Option<Hex>")]
+    background: Option<Backdrop>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReadMap {
+    project: String,
+    /// Слой-карта.
+    layer: u32,
+    /// Номер кадра; без него первый.
+    frame: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ImportTiles {
+    project: String,
+    /// Версия, которую вы видели последней.
+    revision: u64,
+    /// PNG или GIF в base64.
+    data: Option<String>,
+    /// Ключ из prepare_upload.
+    upload: Option<String>,
+    tileset: u32,
+    /// Рамка вокруг всех тайлов на картинке.
+    #[serde(default)]
+    margin: u32,
+    /// Промежуток между тайлами.
+    #[serde(default)]
+    gap: u32,
+    /// Взять и пустые, и повторные тайлы, чтобы порядок остался как на картинке.
+    #[serde(default)]
+    keep_all: bool,
     /// В индексном рисунке заменять цвета ближайшими из палитры.
     #[serde(default)]
     nearest: bool,
@@ -419,17 +466,48 @@ impl Studio {
     async fn place_image(&self, Parameters(ask): Parameters<PlaceImage>) -> Answer {
         let bytes = self.bytes(ask.data.as_deref(), ask.upload.as_deref());
         self.answer(move |projects| {
-            let image = yopix_files::open(&bytes?, "", "Слой", None, &Limits { pixel_bytes: projects.limits().pixel_bytes, ..projects.limits().clone() })?;
-            let Rect { width, height, .. } = image.canvas();
-            let pixels = yopix_core::compose_final(&image, image.frames()[0].id, image.canvas())?;
-            let command = json!({ "type": "draw_bitmap", "layer": ask.layer, "frame": ask.frame, "x": ask.x, "y": ask.y, "width": width, "height": height, "data": BASE64_STANDARD.encode(pixels), "nearest": ask.nearest });
-            let batch = Batch { revision: ask.revision, commands: json!([command]), dry_run: false, key: None, by: NAME.into() };
-            Ok(vec![text(&json!(projects.apply(number(&ask.project)?, batch)?))])
+            let command = json!({ "type": "draw_bitmap", "layer": ask.layer, "frame": ask.frame, "x": ask.x, "y": ask.y, "nearest": ask.nearest });
+            with_image(projects, &ask.project, ask.revision, &bytes?, command)
         })
         .await
     }
 
-    #[tool(description = "Выгружает файл: yopix (проект целиком), png (кадр), gif, sequence (PNG каждого кадра в ZIP), sheet (лист кадров PNG и JSON). Даёт ссылки на 15 минут: скачайте через curl -o. PNG сразу и показывает, если он небольшой.", annotations(read_only_hint = true))]
+    #[tool(description = "Режет картинку (PNG или GIF) на тайлы и добавляет их в набор. Пустые и повторные пропускает.", annotations(destructive_hint = false))]
+    async fn import_tiles(&self, Parameters(ask): Parameters<ImportTiles>) -> Answer {
+        let bytes = self.bytes(ask.data.as_deref(), ask.upload.as_deref());
+        self.answer(move |projects| {
+            let command = json!({ "type": "cut_tiles", "tileset": ask.tileset, "margin": ask.margin, "gap": ask.gap, "unique": !ask.keep_all, "nearest": ask.nearest });
+            with_image(projects, &ask.project, ask.revision, &bytes?, command)
+        })
+        .await
+    }
+
+    #[tool(description = "Показывает тайлы набора с их номерами и проверяет: какие повторяются (в том числе повёрнутыми; их уберёт merge_tiles) и у каких при повторении виден шов. seams: across слева направо и down сверху вниз, [перепад цвета через край, обычный перепад внутри].", annotations(read_only_hint = true))]
+    async fn inspect_tiles(&self, Parameters(ask): Parameters<InspectTiles>) -> Answer {
+        self.answer(move |projects| {
+            projects.view(number(&ask.project)?, |doc| {
+                let set = doc.tileset(TilesetId(ask.tileset))?;
+                let board = show_tiles(doc, set, ask.scale, ask.background)?;
+                let same: Vec<Value> = repeats(doc, set, true).into_iter().map(|(tile, like)| json!({ "tile": tile, "like": like })).collect();
+                let visible: Vec<_> = seams(doc, set)?.into_iter().filter(|seam| seam.visible).collect();
+                Ok(vec![text(&json!({ "revision": doc.revision(), "columns": board.columns, "scale": board.scale, "tiles": set.tiles.len(), "repeats": same, "seams": visible })), png(&board.png)])
+            })
+        })
+        .await
+    }
+
+    #[tool(description = "Клетки слоя-карты строками: номера тайлов, как в команде place_tiles. column и row это место первой клетки.", annotations(read_only_hint = true))]
+    async fn read_map(&self, Parameters(ask): Parameters<ReadMap>) -> Answer {
+        self.answer(move |projects| {
+            projects.view(number(&ask.project)?, |doc| {
+                let map = doc.map(LayerId(ask.layer), frame_of(doc, ask.frame))?;
+                Ok(vec![text(&json!({ "revision": doc.revision(), "column": map.column, "row": map.row, "rows": map.rows }))])
+            })
+        })
+        .await
+    }
+
+    #[tool(description = "Выгружает файл: yopix (проект целиком), png (кадр), gif, sequence (PNG каждого кадра в ZIP), sheet (лист кадров PNG и JSON), tileset (тайлы PNG и описание для Tiled), tilemap (карта для Tiled с картинками тайлов). Даёт ссылки на 15 минут: скачайте через curl -o. PNG сразу и показывает, если он небольшой.", annotations(read_only_hint = true))]
     async fn export(&self, Parameters(ask): Parameters<ExportFile>) -> Answer {
         let links = self.links.clone();
         self.answer(move |projects| {
@@ -444,6 +522,16 @@ impl Studio {
         })
         .await
     }
+}
+
+/// Отправляет команду, дополнив её размером и пикселями картинки из файла.
+fn with_image(projects: &Projects, project: &str, revision: u64, bytes: &[u8], mut command: Value) -> Blocks {
+    let image = yopix_files::open(bytes, "", "Слой", None, projects.limits())?;
+    let Rect { width, height, .. } = image.canvas();
+    let pixels = yopix_core::compose_final(&image, image.frames()[0].id, image.canvas())?;
+    (command["width"], command["height"], command["format"], command["data"]) = (json!(width), json!(height), json!("rgba"), json!(BASE64_STANDARD.encode(pixels)));
+    let batch = Batch { revision, commands: json!([command]), dry_run: false, key: None, by: NAME.into() };
+    Ok(vec![text(&json!(projects.apply(number(project)?, batch)?))])
 }
 
 fn frame_of(doc: &Document, frame: Option<u32>) -> FrameId {

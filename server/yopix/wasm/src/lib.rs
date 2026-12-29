@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use yopix_core::{compose, info, ColorMode, Command, Document, Editor, Failure, FrameId, Hex, Kind, LayerId, Limits, Outcome, Rect};
+use yopix_core::{compose, info, repeats, seams, ColorMode, Command, Document, Editor, Failure, FrameId, Hex, Kind, LayerId, Limits, Outcome, Rect, TilesetId};
 use yopix_files::{export, open as open_file, yopix, Cut, Export, FileError};
 
 #[derive(Default)]
@@ -134,7 +134,7 @@ pub unsafe extern "C" fn yp_create(address: *mut u8, length: usize) -> i32 {
         let palette = new.palette.iter().map(|hex| hex.0).collect();
         let doc = Document::new(&new.name, new.width, new.height, new.mode, palette, &Limits::default())?;
         let mut editor = Editor::new(doc, Limits::default());
-        editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, parent: None, kind: Kind::Paint, alias: None }])?;
+        editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, parent: None, kind: Kind::Paint, tileset: None, alias: None }])?;
         open(editors, editor.into_document())
     })
 }
@@ -291,5 +291,33 @@ pub unsafe extern "C" fn yp_preview(id: u32, frame: u32, address: *mut u8, lengt
     with_editor(id, |editor| {
         let ask: Ask = from_json(&bytes)?;
         picture(editor.preview(&ask.commands, FrameId(frame), ask.region)?)
+    })
+}
+
+/// Все тайлы набора столбиком, по порядку показа. Ответ как у `yp_preview`: четыре числа и пиксели RGBA; пусто, если тайлов нет.
+#[no_mangle]
+pub extern "C" fn yp_tiles(id: u32, tileset: u32) -> i32 {
+    with_editor(id, |editor| {
+        let doc = editor.document();
+        let set = doc.tileset(TilesetId(tileset))?;
+        let pixels = set.tiles.iter().map(|tile| doc.tile_picture(set, tile.id)).collect::<Result<Vec<_>, _>>()?.concat();
+        let area = Rect::new(0, 0, set.width, set.height * set.tiles.len() as u32);
+        picture((!pixels.is_empty()).then_some((area, pixels)))
+    })
+}
+
+/// Клетки слоя-карты: `{"x", "y", "column", "row", "rows"}`.
+#[no_mangle]
+pub extern "C" fn yp_map(id: u32, layer: u32, frame: u32) -> i32 {
+    with_editor(id, |editor| to_json(&editor.document().map(LayerId(layer), FrameId(frame))?))
+}
+
+/// Повторы и швы набора: `{"repeats": [[тайл, клетка-замена]], "seams": [...]}`.
+#[no_mangle]
+pub extern "C" fn yp_check_tiles(id: u32, tileset: u32) -> i32 {
+    with_editor(id, |editor| {
+        let doc = editor.document();
+        let set = doc.tileset(TilesetId(tileset))?;
+        to_json(&json!({ "repeats": repeats(doc, set, true), "seams": seams(doc, set)? }))
     })
 }

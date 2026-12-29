@@ -40,9 +40,11 @@ export function createDock(bus, session, panels, icons) {
   const show = () => Object.values(panels).forEach((panel, index) => {
     const open = panel.dataset.panel === session.get('sheet');
     panel.classList.toggle('sheet', open);
+    buttons[index].hidden = panel.hidden;               // панель «Тайлы» есть не у каждого рисунка
     buttons[index].setAttribute('aria-pressed', String(open));
   });
   bus.on('session:changed', ({ keys }) => { if (keys.includes('sheet')) show(); });
+  for (const event of ['project:opened', 'project:changed']) bus.on(event, show);
   show();
   return buttons;
 }

@@ -7,7 +7,7 @@ use crate::FileError;
 /// Больше этого пикселей в одной готовой картинке не бывает.
 const MAX_PIXELS: u64 = 64 << 20;
 /// Наибольшая сторона: дальше картинку не открывает часть игровых движков и видеокарт.
-const MAX_SIDE: u32 = 16_384;
+pub const MAX_SIDE: u32 = 16_384;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picture {
@@ -62,6 +62,12 @@ impl Picture {
             let (source, target) = (from.at(area.x as u32, area.y as u32 + line), self.at(x, y + line));
             self.bytes[target..target + row].copy_from_slice(&from.bytes[source..source + row]);
         }
+    }
+
+    /// Пиксели части `area`, строка за строкой.
+    pub fn cut(&self, area: Rect) -> Vec<u8> {
+        let row = |line: u32| { let start = self.at(area.x as u32, area.y as u32 + line); &self.bytes[start..start + area.width as usize * 4] };
+        (0..area.height).flat_map(row).copied().collect()
     }
 
     /// Самый маленький прямоугольник со всеми непрозрачными пикселями; None, если картинка пуста.

@@ -28,13 +28,21 @@ impl Dice {
         if ids.is_empty() || self.roll(25) == 0 { 99_999 } else { ids[self.roll(ids.len() as u64) as usize] }
     }
 
+    fn tile(&mut self, doc: &Document) -> Value {
+        let known: Vec<_> = doc.tilesets().iter().flat_map(|set| &set.tiles).map(|tile| u32::from(tile.id)).collect();
+        json!({"tile": if self.roll(9) == 0 { 0 } else { self.pick(&known) % 60_000 }, "flip_x": self.roll(2) == 0, "flip_y": self.roll(2) == 0, "turn": self.roll(3) == 0})
+    }
+
     fn command(&mut self, doc: &Document) -> Value {
         let layers: Vec<_> = doc.layers().iter().map(|l| l.id.0).collect();
         let (layer, other) = (self.pick(&layers), self.pick(&layers));
         let frames: Vec<_> = doc.frames().iter().map(|f| f.id.0).collect();
         let (frame, to) = (self.pick(&frames), self.pick(&frames));
+        let sets: Vec<_> = doc.tilesets().iter().map(|set| set.id.0).collect();
+        let maps: Vec<_> = doc.layers().iter().filter(|l| l.tileset.is_some()).map(|l| l.id.0).collect();
+        let (set, tile) = (self.pick(&sets), 1 + self.roll(5));
         let ink = if self.roll(2) == 0 { "over" } else { "replace" };
-        match self.roll(57) {
+        match self.roll(72) {
             0 => json!({"type": "create_layer", "name": "Слой", "index": 0, "kind": if self.roll(3) == 0 { "group" } else { "paint" }}),
             40 | 41 => json!({"type": "group_layers", "layers": [layer, other], "name": "Группа"}),
             42 => json!({"type": "ungroup", "layer": layer}),
@@ -54,6 +62,19 @@ impl Dice {
             54 => json!({"type": "apply_palette", "layer": layer, "dither": "bayer4", "strength": self.roll(101)}),
             56 => json!({"type": "draw_text", "layer": layer, "frame": frame, "x": self.near(), "y": self.near(), "text": "Жук 7\nabc", "color": self.color(), "scale": 1 + self.roll(2), "ink": ink}),
             55 => json!({"type": "set_palette", "remap": true, "colors": (0..4 + self.roll(3)).map(|_| format!("#{:08x}", self.roll(1 << 31))).collect::<Vec<_>>()}),
+            57 => json!({"type": "create_tileset", "name": "Т", "width": 2 + self.roll(4), "height": 2 + self.roll(3)}),
+            58 if self.roll(3) == 0 => json!({"type": "delete_tileset", "tileset": set}),
+            58 | 59 => json!({"type": "add_tile", "tileset": set, "index": 0, "rows": ["ab", "b."], "legend": {"a": self.color(), "b": self.color()}}),
+            60 => json!({"type": "set_tile", "tileset": set, "tile": tile, "index": self.roll(3), "rows": ["ab"], "legend": {"a": self.color(), "b": self.color()}}),
+            61 => json!({"type": "delete_tile", "tileset": set, "tile": tile, "replace": if self.roll(2) == 0 { self.tile(doc) } else { json!(0) }}),
+            62 => json!({"type": "merge_tiles", "tileset": set, "mirrored": self.roll(2) == 0}),
+            63 | 64 => json!({"type": "layer_to_tiles", "layer": layer, "tileset": set, "mirrored": self.roll(2) == 0}),
+            65 => json!({"type": "layer_to_pixels", "layer": layer}),
+            66..=68 => json!({"type": "place_tiles", "layer": self.pick(&maps), "frame": frame, "x": self.roll(8) as i64 - 2, "y": self.roll(8) as i64 - 2, "flood": self.roll(3) == 0,
+                "rows": [[self.tile(doc), null], [0, self.tile(doc)]], "width": 1 + self.roll(5), "height": 1 + self.roll(5)}),
+            69 => json!({"type": "create_layer", "name": "Карта", "kind": "tilemap", "tileset": set}),
+            70 => json!({"type": "create_slice", "name": "Обл", "x": self.near(), "y": self.near(), "width": 1 + self.roll(5), "height": 1 + self.roll(5), "center": [0, 0, 1, 1], "pivot": [self.near(), 0]}),
+            71 => json!({"type": "delete_slice", "slice": doc.slices().first().map_or(1, |s| s.id.0)}),
             1 => json!({"type": "create_frame"}),
             2 => json!({"type": "delete_layer", "layer": layer}),
             3 => json!({"type": "delete_frame", "frame": frame}),
@@ -99,7 +120,7 @@ impl Dice {
 fn portrait(doc: &Document) -> String {
     let cels: Vec<_> = doc.layers().iter().flat_map(|l| doc.frames().iter().map(move |f| doc.cel(l.id, f.id))).collect();
     let pictures: Vec<_> = doc.frames().iter().map(|f| compose(doc, f.id, doc.canvas()).unwrap()).collect();
-    format!("{:?} {:?} {:?} {:?} {:?} {cels:?} {pictures:?}", doc.mode(), doc.tags(), doc.layers(), doc.frames(), doc.palette())
+    format!("{:?} {:?} {:?} {:?} {:?} {cels:?} {pictures:?} {:?} {:?} {:?}", doc.mode(), doc.tags(), doc.layers(), doc.frames(), doc.palette(), doc.tilesets(), doc.slices(), doc.contents())
 }
 
 fn play(seed: u64, mode: ColorMode) -> (usize, usize) {

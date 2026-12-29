@@ -1,7 +1,7 @@
 //! Картинки, по которым рисунок проверяют глазами: увеличенные, на заметном фоне, с линейкой.
 
 use serde::Deserialize;
-use yopix_core::{compose, compose_final, compose_layer, over, Document, FrameId, Hex, LayerId, Rect, Rgba, TagId};
+use yopix_core::{compose, compose_final, compose_layer, over, Document, FrameId, Hex, LayerId, Rect, Rgba, TagId, Tileset};
 
 use crate::export::duration;
 use crate::picture::Picture;
@@ -169,6 +169,15 @@ fn with_ruler(picture: &Picture, region: Rect, scale: u32) -> Result<Picture, Fi
     Ok(sheet)
 }
 
+/// Тайлы набора рядом, над каждым его номер.
+pub fn show_tiles(doc: &Document, set: &Tileset, scale: Option<u32>, background: Option<Backdrop>) -> Result<Board, FileError> {
+    let tiles = set.tiles.iter().map(|tile| {
+        let bytes = doc.tile_picture(set, tile.id)?;
+        Ok((u32::from(tile.id), Picture { width: set.width, height: set.height, bytes }))
+    });
+    board(set.size(), tiles.collect::<Result<Vec<_>, FileError>>()?, scale, background)
+}
+
 /// Кадры анимации рядом на одной картинке, над каждым его номер.
 pub struct Contact {
     pub png: Vec<u8>,
@@ -180,15 +189,35 @@ pub struct Contact {
 
 /// Раскладывает кадры по порядку проигрывания.
 pub fn contact_sheet(doc: &Document, tag: Option<u32>, scale: Option<u32>, background: Option<Backdrop>) -> Result<Contact, FileError> {
-    const GAP: u32 = 6;
-    const TITLE: u32 = 5 * DOT + 4;
     let frames = doc.play_order(tag.map(TagId))?;
     if frames.len() > MAX_FRAMES {
         return Err(yopix_core::Error::Limit { what: "кадры на одном листе: смотрите по тегам", max: MAX_FRAMES as u64 }.into());
     }
-    let (canvas, count) = (doc.canvas(), frames.len() as u32);
-    let sheet_size = |columns: u32, scale: u32| (columns * (canvas.width * scale + GAP) + GAP, count.div_ceil(columns) * (canvas.height * scale + TITLE + GAP) + GAP);
-    // Лучше тот расклад, где кадры крупнее.
+    let canvas = doc.canvas();
+    let pictures = frames.iter().map(|&frame| Ok((frame.0, piece(doc, frame, None, false, canvas)?))).collect::<Result<Vec<_>, FileError>>()?;
+    let Board { png, columns, scale } = board((canvas.width, canvas.height), pictures, scale, background)?;
+    Ok(Contact { png, frames: frames.iter().map(|&frame| (frame, duration(doc, frame))).collect(), columns, scale })
+}
+
+/// Лист с подписанными номерами картинками одного размера.
+pub struct Board {
+    pub png: Vec<u8>,
+    pub columns: u32,
+    pub scale: u32,
+}
+
+fn board((cell_width, cell_height): (u32, u32), pictures: Vec<(u32, Picture)>, scale: Option<u32>, background: Option<Backdrop>) -> Result<Board, FileError> {
+    const GAP: u32 = 6;
+    const TITLE: u32 = 5 * DOT + 4;
+    let count = pictures.len() as u32;
+    if count == 0 {
+        return Err(yopix_core::Error::EmptyTileset.into());
+    }
+    // Мелкой картинке нужно место хотя бы под её номер.
+    let widest = pictures.iter().map(|(number, _)| number_width(*number)).max().unwrap_or(0);
+    let side = |scale: u32| (cell_width * scale).max(widest);
+    let sheet_size = |columns: u32, scale: u32| (columns * (side(scale) + GAP) + GAP, count.div_ceil(columns) * (cell_height * scale + TITLE + GAP) + GAP);
+    // Лучше тот расклад, где картинки крупнее.
     let best = |columns: u32| (1..=16).rev().find(|&scale| { let (w, h) = sheet_size(columns, scale); w.max(h) <= SIDE });
     let (columns, fitting) = (1..=count).filter_map(|columns| best(columns).map(|scale| (columns, scale))).max_by_key(|&(columns, scale)| (scale, columns)).unwrap_or((count.isqrt().max(1), 1));
     let scale = scale.unwrap_or(fitting).max(1);
@@ -197,12 +226,12 @@ pub fn contact_sheet(doc: &Document, tag: Option<u32>, scale: Option<u32>, backg
     fits(width, height)?;
     let mut sheet = Picture::empty(width, height)?;
     sheet.block(0, 0, width, height, PAPER);
-    for (index, &frame) in frames.iter().enumerate() {
+    for (index, (number, picture)) in pictures.into_iter().enumerate() {
         let (column, row) = (index as u32 % columns, index as u32 / columns);
-        let (x, y) = (GAP + column * (canvas.width * scale + GAP), GAP + row * (canvas.height * scale + TITLE + GAP));
-        let picture = on_background(piece(doc, frame, None, false, canvas)?.scaled(scale)?, scale, background);
-        sheet.number(frame.0, x, y);
+        let (x, y) = (GAP + column * (side(scale) + GAP), GAP + row * (cell_height * scale + TITLE + GAP));
+        let picture = on_background(picture.scaled(scale)?, scale, background);
+        sheet.number(number, x, y);
         sheet.paste(&picture, Rect::new(0, 0, picture.width, picture.height), x, y + TITLE);
     }
-    Ok(Contact { png: write_png(&sheet, &[])?, frames: frames.iter().map(|&frame| (frame, duration(doc, frame))).collect(), columns, scale })
+    Ok(Board { png: write_png(&sheet, &[])?, columns, scale })
 }

@@ -1,7 +1,11 @@
 // Мышь, перо и пальцы на холсте. Рисуют одним касанием, двигают и приближают двумя пальцами, колесом или средней кнопкой.
 import { toHex } from './color.js';
 import { currentFrame, handleAt, pullHandle } from './handles.js';
+import { t } from './i18n.js';
 import { paletteColors } from './palette-actions.js';
+import { boxOf } from './shapes.js';
+import { grabSlice, pullSlice } from './slices.js';
+import { cellUnder, readCell } from './tiles.js';
 import { TOOLS, collectPoint, collects, modeCommands, rampOf, tileCommands, wrapCell } from './tools.js';
 import { cellAt, nextZoom, zoomAt } from './view.js';
 
@@ -29,6 +33,7 @@ export function connectPointer({ canvas, bus, session, renderer, current, setVie
   let pinch = null;                // два пальца: { middle, distance }
   let penSeen = false;             // есть перо: пальцем больше не рисуем, только двигаем
   let spaceDown = false;
+  let ghost = false;               // под курсором видно, какие тайлы встанут
 
   const spot = (event) => {
     const box = canvas.getBoundingClientRect(), dpr = canvas.width / box.width;
@@ -37,7 +42,7 @@ export function connectPointer({ canvas, bus, session, renderer, current, setVie
 
   const context = (project, second = false) => ({
     layer: project.layer, frame: project.frame, color: session.get(second ? 'back' : 'front'), options: session.options, second,
-    ramp: rampOf(session.get('ramp'), project.info.palette), palette: paletteColors(project.info),
+    ramp: rampOf(session.get('ramp'), project.info.palette), palette: paletteColors(project.info), grid: project.tiles.grid, pattern: project.tiles.pattern,
   });
   const drawing = (project, { tool, points, second }) => [...modeCommands(session.options, project.canvas, tool.options), ...tool.commands(context(project, second), points)];
   const seams = () => tileCommands(session.options);
@@ -79,6 +84,37 @@ export function connectPointer({ canvas, bus, session, renderer, current, setVie
       finish: () => {},
       cancel: (project) => project.selection.adjust(() => stroke.place),
     },
+    pickTile: {
+      show: (project) => {
+        const { grid, map } = project.tiles;
+        project.tiles.pattern = [[readCell(map, cellUnder(grid, stroke.points.at(-1)))]];
+      },
+      finish: () => { if (session.get('tileMode') === 'pick') session.set({ tileMode: 'brush' }); },
+      cancel: () => {},
+    },
+    slice: {
+      show: (project) => {
+        const { grab, points, from, to } = stroke;
+        project.draft = grab ? { id: grab.slice.id, ...pullSlice(grab, from, to) } : boxOf(points[0], points.at(-1));
+        renderer.request();
+      },
+      finish: (project, { grab, points }) => {
+        const { draft } = project;
+        project.draft = null;
+        if (!grab && String(points[0]) === String(points.at(-1))) project.slice = null;   // щелчок мимо снимает выбор
+        else if (!grab) {
+          const made = project.run([{ type: 'create_slice', name: t('app.slice', { n: project.info.slices.length + 1 }), ...draft }]);
+          if (made) project.slice = made.created[0].id;
+        } else {
+          const { id, ...box } = draft;
+          project.slice = id;
+          if (Object.keys(box).some((key) => box[key] !== grab.slice[key])) project.run([{ type: 'set_slice', slice: id, ...box }]);
+        }
+        renderer.request();
+        bus.emit('slice:chosen');
+      },
+      cancel: (project) => { project.draft = null; renderer.request(); },
+    },
     handle: {
       show: () => {},                       // ручка тянется в extend: ей нужна точка, а не пиксель
       finish: () => {},
@@ -97,15 +133,20 @@ export function connectPointer({ canvas, bus, session, renderer, current, setVie
   function begin(event, project) {
     const tool = TOOLS[session.get('tool')], cell = cellAt(project.view, ...spot(event)), second = event.button === 2, frame = currentFrame(session, project);
     const grabbed = frame && handleAt(frame, exact(project, event), devicePixelRatio / project.view.zoom);
-    if (tool.does === 'draw' && event.altKey) { stroke = { does: 'pick', tool: TOOLS.pipette }; }
+    if (tool.map && !project.tiles.grid) { bus.emit('toast:show', { key: 'needMap', bad: true }); return; }
+    if (tool.map && (event.altKey || session.get('tileMode') === 'pick')) stroke = { does: 'pickTile', tool };
+    else if (tool.does === 'slice') {
+      const from = exact(project, event);
+      stroke = { does: 'slice', tool: { collect: 'drag' }, from, to: from, grab: grabSlice(project.info.slices, project.slice, from, devicePixelRatio / project.view.zoom) };
+    } else if (tool.does === 'draw' && event.altKey) { stroke = { does: 'pick', tool: TOOLS.pipette }; }
     else if (grabbed) stroke = { does: 'handle', handle: grabbed, tool: { collect: 'drag' } };
     else if (tool.does === 'move' || (tool.does === 'select' && !event.shiftKey && !event.altKey && project.selection.contains(cell))) stroke = { does: 'move', tool: { collect: 'drag' } };
     else stroke = { does: tool.does, tool };
-    if (stroke.does !== 'pick' && project.layer === null) { bus.emit('toast:show', { key: 'needLayer', bad: true }); stroke = null; return; }
+    if (!['pick', 'slice'].includes(stroke.does) && project.layer === null) { bus.emit('toast:show', { key: 'needLayer', bad: true }); stroke = null; return; }
     if (['move', 'handle'].includes(stroke.does)) {
       if (!project.selection.lift(event.altKey)) { stroke = null; return; }
       stroke.place = project.selection.floating.place;
-    } else if (stroke.does !== 'pick') project.selection.commit();
+    } else if (!['pick', 'pickTile'].includes(stroke.does)) project.selection.commit();
     Object.assign(stroke, { id: event.pointerId, second, mode: modeOf(event), since: event.timeStamp, points: [] });
     // Shift с карандашом: прямая от конца прошлого мазка.
     if (stroke.does === 'draw' && tool.collect === 'path' && event.shiftKey && project.lastPoint) stroke.points = [project.lastPoint];
@@ -117,6 +158,7 @@ export function connectPointer({ canvas, bus, session, renderer, current, setVie
       project.selection.adjust(() => pullHandle(project.selection.frame.rect, stroke.place, stroke.handle, exact(project, event), event.shiftKey));
       return;
     }
+    if (stroke.does === 'slice') stroke.to = exact(project, event);
     const { tool } = stroke, before = stroke.points, seen = event.getCoalescedEvents?.() ?? [];
     for (const step of seen.length ? seen : [event]) {
       const under = cellAt(project.view, ...spot(step)), cell = tool.spot ? wrapCell(under, project.canvas, session.options) : under, straight = event.shiftKey && tool.straighten && stroke.points.length;
@@ -163,12 +205,20 @@ export function connectPointer({ canvas, bus, session, renderer, current, setVie
     return true;
   }
 
+  /** Показывает тайлы, которые встанут от щелчка. */
+  function showGhost(project, cell) {
+    const tool = TOOLS[session.get('tool')], wanted = !!cell && !stroke && tool.map && project.tiles.grid && session.get('tileMode') !== 'pick' && !project.selection.floating;
+    if (wanted) renderer.preview(project.previewDraw(drawing(project, { tool, points: [cell], second: false }))); else if (ghost && !stroke) renderer.preview(null);
+    ghost = wanted;
+  }
+
   function hover(point) {
     const project = current(), cell = point && project ? cellAt(project.view, ...point) : null;
     if (String(cell) === String(renderer.cell)) return;
     renderer.cell = cell;
     renderer.request();
     if (polygon && cell) showPolygon(project, cell);
+    if (project) showGhost(project, cell);
     bus.emit('pointer:cell', { cell });
   }
 
@@ -244,8 +294,9 @@ export function connectPointer({ canvas, bus, session, renderer, current, setVie
     hover(spot(event));
   }, { passive: false });
 
-  bus.on('project:opened', () => { stroke = null; polygon = null; });
-  bus.on('session:changed', ({ keys }) => { if (keys.includes('tool') || keys.includes('byPoints')) { cancel(); dropPolygon(); } });
+  bus.on('project:opened', () => { stroke = null; polygon = null; ghost = false; });
+  bus.on('project:changed', () => { ghost = false; });
+  bus.on('session:changed', ({ keys }) => { if (keys.includes('tool') || keys.includes('byPoints')) { cancel(); dropPolygon(); if (current()) showGhost(current(), null); } });
 
   return {
     /** Пробел зажат: мышь двигает холст. */

@@ -7,6 +7,7 @@ use crate::archive::Writer;
 use crate::picture::Picture;
 use crate::raster::{write_gif, write_png};
 use crate::sheet::{self, SheetOptions};
+use crate::tiled::{build_map, build_tileset, TileOptions};
 use crate::yopix::save;
 use crate::FileError;
 
@@ -45,6 +46,23 @@ pub enum Export {
         #[serde(flatten)]
         options: SheetOptions,
     },
+    /// Набор тайлов: картинка и описание для редактора Tiled. Без `tileset` первый.
+    Tileset {
+        tileset: Option<u32>,
+        #[serde(default = "one")]
+        scale: u32,
+        #[serde(flatten)]
+        options: TileOptions,
+    },
+    /// Карта для Tiled и движков, которые его понимают: описание и картинки её наборов. Без `layer` все слои-карты.
+    Tilemap {
+        frame: Option<u32>,
+        layer: Option<u32>,
+        #[serde(default = "one")]
+        scale: u32,
+        #[serde(flatten)]
+        options: TileOptions,
+    },
 }
 
 fn one() -> u32 {
@@ -52,7 +70,7 @@ fn one() -> u32 {
 }
 
 /// Готовый файл.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Exported {
     pub name: String,
     pub mime: &'static str,
@@ -86,13 +104,28 @@ pub fn export(doc: &Document, what: &Export) -> Result<Vec<Exported>, FileError>
         }
         Export::Sheet { tag, scale, options } => {
             let (picture, description) = sheet::build(doc, tag.map(TagId), *scale, options, &name)?;
-            let json = serde_json::to_vec_pretty(&description).map_err(FileError::broken)?;
-            vec![
-                Exported { name: format!("{name}.png"), mime: "image/png", bytes: write_png(&picture, png_palette(doc))? },
-                Exported { name: format!("{name}.json"), mime: "application/json", bytes: json },
-            ]
+            vec![image(doc, format!("{name}.png"), &picture)?, described(format!("{name}.json"), &description)?]
+        }
+        Export::Tileset { tileset, scale, options } => {
+            let name = format!("{name}-tiles");
+            let (picture, description) = build_tileset(doc, *tileset, *scale, options, &format!("{name}.png"))?;
+            vec![image(doc, format!("{name}.png"), &picture)?, described(format!("{name}.tsj"), &description)?]
+        }
+        Export::Tilemap { frame, layer, scale, options } => {
+            let frame = frame.map_or(doc.frames()[0].id, FrameId);
+            let (description, pictures) = build_map(doc, frame, *layer, *scale, options, |set| format!("{name}-tiles-{}.png", set.id.0))?;
+            let pictures = pictures.into_iter().map(|(name, picture)| image(doc, name, &picture)).collect::<Result<Vec<_>, _>>()?;
+            [vec![described(format!("{name}.tmj"), &description)?], pictures].concat()
         }
     })
+}
+
+fn image(doc: &Document, name: String, picture: &Picture) -> Result<Exported, FileError> {
+    Ok(Exported { name, mime: "image/png", bytes: write_png(picture, png_palette(doc))? })
+}
+
+fn described(name: String, description: &impl serde::Serialize) -> Result<Exported, FileError> {
+    Ok(Exported { name, mime: "application/json", bytes: serde_json::to_vec_pretty(description).map_err(FileError::broken)? })
 }
 
 /// Несколько файлов одним ZIP; один файл остаётся как есть.
@@ -108,11 +141,13 @@ pub fn bundle(mut files: Vec<Exported>) -> Result<Exported, FileError> {
     Ok(Exported { name: format!("{name}.zip"), mime: "application/zip", bytes: archive.finish()? })
 }
 
+pub fn check_scale(scale: u32) -> Result<(), FileError> {
+    if (1..=MAX_SCALE).contains(&scale) { Ok(()) } else { Err(Error::Limit { what: "увеличение", max: u64::from(MAX_SCALE) }.into()) }
+}
+
 /// Кадр целиком. Без слоя складывает все видимые, кроме образцов.
 pub fn shot(doc: &Document, frame: FrameId, layer: Option<LayerId>, scale: u32) -> Result<Picture, FileError> {
-    if !(1..=MAX_SCALE).contains(&scale) {
-        return Err(Error::Limit { what: "увеличение", max: u64::from(MAX_SCALE) }.into());
-    }
+    check_scale(scale)?;
     let canvas = doc.canvas();
     let bytes = match layer {
         Some(layer) => compose_layer(doc, layer, frame, canvas)?,

@@ -44,7 +44,7 @@ let pixels = compose(editor.document(), FrameId(1), editor.document().canvas())?
 Чужому файлу программа не верит: размеры, число слоёв и кадров, ссылки и палитра проверяются до чтения пикселей, распаковка
 останавливается на обещанном размере, контрольные суммы сверяются. Имена внутри архива никогда не становятся путями на диске.
 
-Экспорт (`files/src/export.rs`): `png`, `gif`, `sequence` (PNG в ZIP), `sheet` (PNG и JSON). JSON листа записан в том же виде,
+Экспорт (`files/src/export.rs`): `png`, `gif`, `sequence` (PNG в ZIP), `sheet` (PNG и JSON), `tileset` и `tilemap` (PNG и описание для Tiled). JSON листа записан в том же виде,
 что у TexturePacker («JSON array»). В настоящих движках он пока не проверен.
 
 ZIP свой (`files/src/archive.rs`): крейт `zip` в браузерной сборке требует wasm-bindgen. В тестах архивы сверяются с ним.
@@ -81,6 +81,7 @@ Streamable HTTP на официальном `rmcp`, без сессий: каж�
 | `apply_batch`, `undo`, `redo` | все команды ядра, пакетом; `dry_run`, `key`, `view` (сразу показать результат) |
 | `preview`, `preview_animation` | картинка в ответе: увеличение, область, линейка, фон; кадры рядом |
 | `read_pixels`, `inspect`, `inspect_animation` | пиксели строками, цвета, одинокие пиксели, движение опоры |
+| `inspect_tiles`, `read_map`, `import_tiles` | тайлы с номерами, повторы и швы, клетки карты, нарезка картинки |
 | `prepare_upload`, `import_file`, `place_image`, `export` | файлы; большие идут по временным ссылкам `/uploads/…` и `/files/…` |
 
 Ещё есть восемь заготовок (prompts) и ресурсы `yopix://docs/drawing`, `yopix://docs/commands`, `yopix://projects/{project}/info`.

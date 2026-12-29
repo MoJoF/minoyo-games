@@ -50,7 +50,7 @@ impl Change {
             + match self {
                 Change::Structure(s) => {
                     let names: usize = s.layers.iter().map(|l| l.name.len() + mem::size_of_val(l)).sum();
-                    names + s.tags.iter().map(|t| t.name.len() + mem::size_of_val(t)).sum::<usize>() + s.palette.len() * 4 + mem::size_of_val(&s.frames[..]) + s.cels.len() * 24
+                    names + s.tags.iter().map(|t| t.name.len() + mem::size_of_val(t)).sum::<usize>() + s.palette.len() * 4 + mem::size_of_val(&s.frames[..]) + s.cels.len() * 24 + s.tilesets.iter().map(|t| t.name.len() + 64 + mem::size_of_val(&t.tiles[..])).sum::<usize>() + s.slices.len() * 96
                 }
                 Change::Data(_, Some(data)) => data.pixels.bytes().len(),
                 Change::Pixels { bytes, .. } => bytes.len(),

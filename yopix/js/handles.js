@@ -34,11 +34,12 @@ const spotOf = ({ center, width, height, angle }, [sx, sy], out = 0) => {
  * @param {object} frame рамка из frameOf
  * @param {number[]} point место в пикселях рисунка, с дробной частью
  * @param {number} unit сколько пикселей рисунка в одном CSS-пикселе
+ * @param {boolean} turns есть ли у рамки ручка поворота
  * @returns {number[] | 'turn' | null}
  */
-export function handleAt(frame, point, unit) {
+export function handleAt(frame, point, unit, turns = true) {
   const far = ([x, y]) => Math.hypot(x - point[0], y - point[1]) / unit;
-  if (far(spotOf(frame, [0, -1], STEM * unit)) <= REACH) return 'turn';
+  if (turns && far(spotOf(frame, [0, -1], STEM * unit)) <= REACH) return 'turn';
   const near = SPOTS.map((spot) => [spot, far(spotOf(frame, spot))]).sort((a, b) => a[1] - b[1])[0];
   // У маленькой рамки ручки не должны закрывать середину: за неё двигают.
   const inside = turn([point[0] - frame.center[0], point[1] - frame.center[1]], -frame.angle);
@@ -76,19 +77,19 @@ export function currentFrame(session, project) {
   return place ? frameOf(place.rect, place.place) : null;
 }
 
-/** Рисует рамку с ручками. Подходит для Renderer.overlays. */
-export const createHandles = (session) => (c, project, dpr) => {
-  const frame = currentFrame(session, project);
-  if (!frame) return;
-  const { zoom } = project.view, unit = dpr / zoom, side = Math.round(SIZE * dpr), at = (spot, out) => spotOf(frame, spot, out).map((n) => n * zoom);
+/** Рисует рамку с ручками. turns: и с ручкой поворота. */
+export function drawFrame(c, frame, zoom, dpr, turns = true) {
+  const unit = dpr / zoom, side = Math.round(SIZE * dpr), at = (spot, out) => spotOf(frame, spot, out).map((n) => n * zoom);
   const top = at([0, -1]), handle = at([0, -1], STEM * unit);
   c.lineWidth = Math.max(1, Math.round(dpr));
   c.strokeStyle = COLORS[0];
   c.beginPath();
   [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach((spot, i) => c[i ? 'lineTo' : 'moveTo'](...at(spot)));
   c.closePath();
-  c.moveTo(...top);
-  c.lineTo(...handle);
+  if (turns) {
+    c.moveTo(...top);
+    c.lineTo(...handle);
+  }
   c.stroke();
   const box = ([x, y], color) => {
     c.fillStyle = COLORS[0];
@@ -97,5 +98,11 @@ export const createHandles = (session) => (c, project, dpr) => {
     c.fillRect(Math.round(x - side / 2) + 2 * dpr, Math.round(y - side / 2) + 2 * dpr, side - 4 * dpr, side - 4 * dpr);
   };
   SPOTS.forEach((spot) => box(at(spot), COLORS[1]));
-  box(handle, COLORS[2]);
+  if (turns) box(handle, COLORS[2]);
+}
+
+/** Рамка вокруг поднятых пикселей. Подходит для Renderer.overlays. */
+export const createHandles = (session) => (c, project, dpr) => {
+  const frame = currentFrame(session, project);
+  if (frame) drawFrame(c, frame, project.view.zoom, dpr);
 };

@@ -131,7 +131,7 @@ mod tests {
         let mut editor = Editor::new(Document::new("Проба", 6, 4, ColorMode::Rgba, palette, &limits).unwrap(), limits);
         let color = |c: Rgba| Color::Hex(Hex(c));
         let legend = BTreeMap::from([('r', color([255, 0, 0, 255])), ('n', color([250, 0, 0, 255])), ('h', color([0, 255, 0, 128]))]);
-        let layer = Command::CreateLayer { name: "Слой".into(), index: None, parent: None, kind: crate::Kind::Paint, alias: Some("$a".into()) };
+        let layer = Command::CreateLayer { name: "Слой".into(), index: None, parent: None, kind: crate::Kind::Paint, tileset: None, alias: Some("$a".into()) };
         let draw = Command::DrawRows { layer: Ref::Alias("$a".into()), frame: Ref::Id(1), x: 1, y: 0, rows: rows.iter().map(|r| r.to_string()).collect(), legend, ink: Ink::Over };
         editor.apply(0, &[layer, draw]).unwrap();
         editor

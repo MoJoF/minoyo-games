@@ -6,33 +6,42 @@ mod effects;
 mod layers;
 mod palette;
 mod select;
+mod slices;
 mod sprite;
 mod tags;
+mod tiles;
 mod transform;
 
 pub(crate) use draw::{bounds, color_source};
+pub(crate) use slices::checked;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
+use crate::color::Color;
 use crate::command::{Command, Ref};
 use crate::dither::{Dither, STEPS};
 use crate::document::{check_name, Frame, FrameId, Kind, LayerId, DEFAULT_DURATION, MAX_DURATION};
 use crate::mask::Mask;
+use crate::stamp::Stamp;
 use crate::symmetry::Symmetry;
+use crate::tiles::Slice;
 use crate::transaction::{Texture, Transaction};
 use crate::{Error, Rect, MAX_COORDINATE};
 
 /// Выполняет команду. Возвращает номер созданного слоя или кадра. После ошибки пакет надо откатить.
 pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<u32>, Error> {
     match command {
-        Command::CreateLayer { name, index, parent, kind, alias } => {
-            return layers::create(tx, layers::New { name, index: *index, parent: parent.as_ref(), kind: *kind, alias: alias.as_deref() }).map(Some);
+        Command::CreateLayer { name, index, parent, kind, tileset, alias } => {
+            return layers::create(tx, layers::New { name, index: *index, parent: parent.as_ref(), kind: *kind, tileset: tileset.as_ref(), alias: alias.as_deref() }).map(Some);
         }
         Command::SetLayer { layer, name, visible, locked, opacity, blend, reference } => {
             let at = layer_at(tx, layer)?;
             let name = name.as_deref().map(check_name).transpose()?;
             if reference.is_some() && tx.doc().layers()[at].kind == Kind::Group {
                 return Err(Error::LayerIsGroup);
+            }
+            if reference.is_some() && tx.doc().layers()[at].kind == Kind::Tilemap {
+                return Err(Error::NotForMap);
             }
             let layer = &mut tx.structure().layers[at];
             layer.name = name.unwrap_or_else(|| std::mem::take(&mut layer.name));
@@ -181,8 +190,55 @@ pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<
         Command::CollectPalette { max } => palette::collect(tx, usize::from(*max))?,
         Command::ApplyPalette { layer, frame, dither, strength } => palette::apply(tx, layer.as_ref(), frame.as_ref(), (*dither, *strength))?,
         Command::ConvertMode { mode, dither, strength } => palette::convert(tx, *mode, (*dither, *strength))?,
+        Command::CreateTileset { name, width, height, alias } => return tiles::create(tx, name, (*width, *height), alias.as_deref()).map(Some),
+        Command::SetTileset { tileset, name } => tiles::rename(tx, tileset, name)?,
+        Command::DeleteTileset { tileset } => tiles::delete(tx, tileset)?,
+        Command::AddTile { tileset, index, like, rows, legend } => {
+            let picture = tile_picture(tx, rows, legend)?;
+            return tiles::add(tx, tileset, *index, *like, picture).map(Some);
+        }
+        Command::SetTile { tileset, tile, index, rows, legend } => {
+            let picture = tile_picture(tx, rows, legend)?;
+            tiles::set(tx, tileset, *tile, *index, picture)?;
+        }
+        Command::DeleteTile { tileset, tile, replace } => tiles::remove(tx, tileset, *tile, *replace)?,
+        Command::MergeTiles { tileset, mirrored } => tiles::merge(tx, tileset, *mirrored)?,
+        Command::CutTiles { tileset, width, height, format, data, nearest, margin, gap, unique } => {
+            let picture = draw::bitmap(tx, shape(0, 0, *width, *height)?, *format, data, *nearest)?;
+            return tiles::cut(tx, tileset, &picture, (*margin, *gap), *unique);
+        }
+        Command::PlaceTiles { layer, frame, x, y, rows, width, height, flood } => {
+            tiles::place(tx, layer, frame, &tiles::Layout { x: *x, y: *y, rows, size: (*width, *height), flood: *flood })?;
+        }
+        Command::LayerToTiles { layer, tileset, mirrored } => tiles::from_pixels(tx, layer, tileset, *mirrored)?,
+        Command::LayerToPixels { layer } => tiles::to_pixels(tx, layer)?,
+        Command::CreateSlice { name, x, y, width, height, center, pivot } => return slices::create(tx, name, Rect::new(*x, *y, *width, *height), *center, *pivot).map(Some),
+        Command::SetSlice { slice, name, x, y, width, height, center, pivot } => {
+            let at = slices::slice_at(tx, *slice)?;
+            let old = tx.doc().slices()[at].clone();
+            let new = slices::checked(Slice {
+                id: old.id,
+                name: name.as_deref().map_or(Ok(old.name), check_name)?,
+                x: x.unwrap_or(old.x),
+                y: y.unwrap_or(old.y),
+                width: width.unwrap_or(old.width),
+                height: height.unwrap_or(old.height),
+                center: center.unwrap_or(old.center),
+                pivot: pivot.unwrap_or(old.pivot),
+            })?;
+            tx.structure().slices[at] = new;
+        }
+        Command::DeleteSlice { slice } => {
+            let at = slices::slice_at(tx, *slice)?;
+            tx.structure().slices.remove(at);
+        }
     }
     Ok(None)
+}
+
+/// Картинка тайла из строк; None, если строк нет.
+fn tile_picture(tx: &mut Transaction, rows: &[String], legend: &BTreeMap<char, Color>) -> Result<Option<Stamp>, Error> {
+    if rows.is_empty() { Ok(None) } else { draw::picture(tx, rows, legend).map(Some) }
 }
 
 fn create_frame(tx: &mut Transaction, index: Option<usize>, duration_ms: Option<u32>, alias: Option<&str>) -> Result<u32, Error> {

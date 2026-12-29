@@ -4,7 +4,7 @@
 
 | Команда | Поля |
 |---|---|
-| `create_layer` | `name`, `index?` (место снизу, без него наверх), `parent?` (группа), `kind?` (`paint`, `group`, `reference`), `as?` |
+| `create_layer` | `name`, `index?` (место снизу, без него наверх), `parent?` (группа), `kind?` (`paint`, `group`, `reference`, `tilemap`), `tileset?` (для `tilemap`), `as?` |
 | `set_layer` | `layer`, `name?`, `visible?`, `locked?`, `opacity?` (0–255), `blend?`, `reference?` |
 | `move_layer` | `layer`, `index` (среди слоёв той же группы), `parent?` (0 выносит из групп) |
 | `group_layers` | `layers`, `name`, `as?` |
@@ -51,6 +51,19 @@
 | `collect_palette` | `max` (1–256): палитра из цветов рисунка |
 | `apply_palette` | `layer?`, `frame?`, `dither?`, `strength?`: каждый цвет заменяется ближайшим из палитры |
 | `convert_mode` | `mode` (`rgba`, `indexed`, `grayscale`), `dither?`, `strength?` |
+| `create_tileset` | `name`, `width`, `height` (2–256), `as?` |
+| `set_tileset`, `delete_tileset` | `tileset`; у первой ещё `name` |
+| `add_tile` | `tileset`, `index?`, `like?` (копия тайла, можно повёрнутая), `rows?`, `legend?` |
+| `set_tile` | `tileset`, `tile`, `index?` (место в наборе), `rows?`, `legend?` (нарисовать заново) |
+| `delete_tile` | `tileset`, `tile`, `replace?`: что встанет вместо него на картах |
+| `merge_tiles` | `tileset`, `mirrored?`: оставить один тайл из одинаковых |
+| `cut_tiles` | `tileset`, `width`, `height`, `data`, `format`, `margin?`, `gap?`, `unique?` (да), `nearest?`: нарезать картинку |
+| `place_tiles` | `layer`, `frame`, `x`, `y` (в клетках), `rows` (`[[1, 2, null]]`), `width?`, `height?`, `flood?` |
+| `layer_to_tiles` | `layer`, `tileset`, `mirrored?`: обычный слой становится картой |
+| `layer_to_pixels` | `layer`: карта становится обычным слоем |
+| `create_slice` | `name`, `x`, `y`, `width`, `height`, `center?`, `pivot?` |
+| `set_slice` | `slice`, `name?`, `x?`, `y?`, `width?`, `height?`, `center?`, `pivot?` (null убирает) |
+| `delete_slice` | `slice` |
 
 - **Слой и кадр** задаются номером или временным именем: `"as": "$hair"` в `create_layer`, потом `"layer": "$hair"`.
   Имя живёт до конца пакета.
@@ -68,4 +81,10 @@
 - **Узор** (`dither`, `pattern`): `none`, `bayer2` (на половине шахматная доска), `bayer4`, `bayer8`, `lines`.
 - **`place`**: `dx`, `dy`, `flip_x`, `flip_y`, `width`, `height`, `angle` (градусы по часовой стрелке), `smooth` (ровные края
   при косом повороте). Порядок всегда один: отразить, растянуть, повернуть, сдвинуть.
+- **Тайлы.** У каждого набора свои номера тайлов: 1, 2, 3 по порядку добавления; они не меняются от перестановки. Клетка карты это номер,
+  0 (пусто) или `{"tile": 3, "flip_x": true, "flip_y": true, "turn": true}`; в `place_tiles` null оставляет клетку прежней.
+  `turn` меняет местами строки и столбцы, отражения идут после. С `width` и `height` узор из `rows` повторяется на столько клеток.
+  Обычные инструменты на слое-карте рисуют в самих тайлах: правка видна везде, где тайл стоит, а в пустых клетках появляются новые.
+- **Области** (`slice`): `center` (`[x, y, ширина, высота]`) это середина рамки, которая тянется, `pivot` (`[x, y]`) точка опоры;
+  оба от угла области. Они попадают в JSON листа кадров.
 - **Рисование за краем холста** обрезается. Уже нарисованное, если его сдвинуть за край, сохраняется.

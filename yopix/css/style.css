@@ -152,6 +152,14 @@ kbd { font: inherit; font-size: 12px; color: #b9c49a; }
 .mini .icon { width: 18px; height: 18px; }
 @media (pointer: coarse) { .layer, .mini { min-height: 44px; } .mini { width: 44px; } }
 
+/* ---------- тайлы ---------- */
+.tile-scroll { max-height: 210px; margin-bottom: 8px; padding: 3px; overflow-y: auto; background: var(--panel-deep); }
+.tile-sheet { display: block; margin: auto; cursor: pointer; }
+.panel-tiles .panel-keys output { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tile-checks { display: flex; flex-wrap: wrap; gap: 12px; max-height: 40dvh; margin: 0 0 14px; padding: 0; overflow-y: auto; list-style: none; }
+.tile-checks li { display: grid; gap: 4px; justify-items: center; }
+.tile-checks canvas { width: 96px; height: 96px; object-fit: contain; background: #cfd3b4; image-rendering: pixelated; }
+
 /* ---------- таймлайн ---------- */
 #timeline { --cell: 24px; --name: 120px; }
 @media (pointer: coarse) { #timeline { --cell: 32px; } }
@@ -226,7 +234,7 @@ dialog.wide { width: min(640px, calc(100vw - 32px)); }
 @media (max-width: 900px), (orientation: portrait) {
   body { grid-template: 'top' auto 'options' auto 'stage' minmax(0, 1fr) 'status' auto 'tools' auto 'timeline' auto 'side' auto / minmax(0, 1fr); }
   #tools { flex-flow: row wrap; justify-content: center; }
-  #side { display: grid; grid-template-columns: 1fr 1fr; align-items: start; max-height: 32dvh; }
+  #side { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: start; max-height: 32dvh; }
 }
 @media (max-height: 640px) and (orientation: landscape) { #tools { display: grid; grid-template-columns: auto auto; align-content: start; } }
 

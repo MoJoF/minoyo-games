@@ -1,6 +1,6 @@
 // Действия со слоями, кадрами и Cel.
 import { t } from './i18n.js';
-import { siblingsOf, stepLayer } from './layer-tree.js';
+import { placeAbove, siblingsOf, stepLayer } from './layer-tree.js';
 import { askDuration, askLayer, askTag } from './ui/dialogs.js';
 
 /** @returns {Record<string, import('./actions.js').Action>} */
@@ -27,8 +27,6 @@ export function layerActions({ session, current, player, renderer }) {
   const several = () => project().cells.frames, isGroup = () => layerNow()?.kind === 'group';
   /** Слой прямо под этим в той же группе. */
   const below = () => { const siblings = siblingsOf(info().layers, layerNow()); return siblings[siblings.indexOf(layerNow()) - 1]; };
-  /** Место прямо над выбранным слоем, в той же группе. */
-  const above = () => (hasLayer() ? { index: siblingsOf(info().layers, layerNow()).indexOf(layerNow()) + 1, parent: layerNow().parent ?? 0 } : {});
   const count = (group) => info().layers.filter((layer) => (layer.kind === 'group') === group).length + 1;
   const step = (way) => ({
     run: () => project().run([{ type: 'move_layer', layer: project().layer, ...stepLayer(info().layers, project().layer, way, project().folded) }]),
@@ -36,11 +34,11 @@ export function layerActions({ session, current, player, renderer }) {
   });
 
   return {
-    newLayer: { icon: 'plus', key: 'Shift+N', run: () => create('layer', { type: 'create_layer', name: t('app.layer', { n: count(false) }), ...above() }), ready: hasProject },
+    newLayer: { icon: 'plus', key: 'Shift+N', run: () => create('layer', { type: 'create_layer', name: t('app.layer', { n: count(false) }), ...placeAbove(info().layers, layerNow()) }), ready: hasProject },
     newGroup: { icon: 'folder', key: 'Ctrl+G', run: () => create('layer', { type: 'group_layers', layers: project().cells.layers, name: t('app.group', { n: count(true) }) }), ready: hasLayer },
     ungroup: { key: 'Ctrl+Shift+G', run: () => project().run([{ type: 'ungroup', layer: project().layer }]), ready: isGroup },
     flatten: { run: () => project().run([{ type: 'flatten' }]), ready: () => hasProject() && info().layers.length > 1 },
-    layerReference: { run: () => setLayer({ reference: layerNow().kind !== 'reference' }), ready: () => hasLayer() && !isGroup(), on: () => hasLayer() && layerNow().kind === 'reference' },
+    layerReference: { run: () => setLayer({ reference: layerNow().kind !== 'reference' }), ready: () => hasLayer() && ['paint', 'reference'].includes(layerNow().kind), on: () => hasLayer() && layerNow().kind === 'reference' },
     duplicateLayer: { icon: 'duplicate', run: () => create('layer', { type: 'duplicate_layer', layer: project().layer }), ready: hasLayer },
     mergeDown: {
       icon: 'merge', key: 'Ctrl+E',

@@ -13,6 +13,10 @@ pub struct Limits {
     pub layers: usize,
     pub frames: usize,
     pub tags: usize,
+    pub tilesets: usize,
+    /// Тайлов во всех наборах вместе.
+    pub tiles: usize,
+    pub slices: usize,
     /// Команд в одном пакете.
     pub commands: usize,
     /// Память под пиксели всех Cel документа, в байтах.
@@ -38,6 +42,9 @@ impl Default for Limits {
             layers: 64,
             frames: 256,
             tags: 64,
+            tilesets: 16,
+            tiles: 2048,
+            slices: 128,
             commands: 512,
             pixel_bytes: 64 << 20,
             work: 64 << 20,

@@ -32,6 +32,11 @@ test('каждый инструмент выполняется ядром, у к
   for (const [name, tool] of Object.entries(TOOLS)) {
     assert.ok(TEXTS.ru.tools[name] && SHAPES[name], name);
     const { project, toasts } = open(), context = { layer: 2, frame: 1, color: '#ff0000', options: { ...options, ...busy }, ramp: null, palette: ['#ff0000', '#0000ff'], second: false };
+    if (tool.map) {
+      project.run([{ type: 'create_tileset', name: 'Т', width: 2, height: 2, as: '$t' }, { type: 'add_tile', tileset: '$t', rows: ['a'], legend: { a: 0 } }, { type: 'create_layer', name: 'К', kind: 'tilemap', tileset: '$t' }]);
+      project.select({ layer: project.info.layers.at(-1).id });
+      Object.assign(context, { layer: project.layer, grid: project.tiles.grid, pattern: project.tiles.pattern });
+    }
     const points = [[1, 1], [4, 1], [4, 3]].reduce((list, point) => collectPoint(list, point, tool.collect), []);
     if (tool.does === 'draw') assert.ok(project.draw([...modeCommands({ ...options, ...busy }, project.canvas, tool.options), ...tool.commands(context, points)]), name);
     if (tool.does === 'select') assert.ok(project.selection.peek(tool.area(context, points), 'replace').length, name);

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use base64::prelude::{Engine, BASE64_STANDARD};
 
 use super::layers::frame_id;
-use super::{check_point, editable_cell, layer_at};
+use super::{tiles, check_point, editable_cell, layer_at};
 use crate::color::{difference, nearest, Color, ColorMode, Ink, Pixel, Rgba};
 use crate::command::{BitmapFormat, Ref};
 use crate::compose::{color_of, compose_final};
@@ -59,10 +59,10 @@ pub fn stroke(tx: &mut Transaction, layer: &Ref, frame: &Ref, mask: Option<Mask>
         return lay(tx, cell, mask.rect(), ink, |x, y| if mask.covers(x, y) { textured(x, y) } else { None });
     }
     // Тени: цвет берётся не из команды, а из ряда, по тому пикселю, что уже нарисован.
-    let Some((_, data)) = tx.doc().cel(cell.0, cell.1) else { return Ok(()) };
+    let Some(data) = tx.doc().source(cell.0, cell.1) else { return Ok(()) };
     let Some(area) = mask.rect().intersect(&data.rect()) else { return Ok(()) };
     let shaded = Stamp::new(area, |x, y| {
-        let old = data.pixels.pixel((x - data.x) as u32, (y - data.y) as u32);
+        let old = data.at(x, y);
         let place = tx.ramp.iter().position(|&color| color == old)?;
         let next = tx.ramp.get(place + 1).copied()?;
         (mask.covers(x, y) && textured(x, y) == Some(value)).then_some(next)
@@ -133,6 +133,9 @@ pub fn lay(tx: &mut Transaction, cell: (LayerId, FrameId), area: Rect, ink: Ink,
         // Прозрачное поверх ничего не меняет.
         if allowed { value(x, y).filter(|&pixel| ink == Ink::Replace || pixel != blank) } else { None }
     };
+    if tx.doc().tileset_of(cell.0).is_some() {
+        return tiles::draw(tx, cell, area, ink, value);
+    }
     let id = match (tx.doc().cel(cell.0, cell.1).map(|(id, _)| id), bounds(area, |x, y| value(x, y).is_some_and(|pixel| pixel != blank))) {
         (Some(id), None) => id,
         (None, None) => return Ok(()),
@@ -143,7 +146,7 @@ pub fn lay(tx: &mut Transaction, cell: (LayerId, FrameId), area: Rect, ink: Ink,
         (None, Some(rect)) => {
             let pixels = tx.allocate(rect, None)?;
             let id = DataId(tx.next_id()?);
-            tx.put(id, CelData { x: rect.x, y: rect.y, opacity: 255, pixels });
+            tx.put(id, CelData { x: rect.x, y: rect.y, opacity: 255, pixels, tile: None });
             tx.structure().cels.insert(cell, id);
             id
         }
@@ -251,7 +254,7 @@ pub fn bitmap(tx: &mut Transaction, rect: Rect, format: BitmapFormat, data: &str
     Ok(Stamp { rect, cells })
 }
 
-/// Содержимое незаблокированных слоёв: всё или только названный слой и кадр.
+/// Содержимое незаблокированных слоёв: всё или только названный слой и кадр. Вместо карт берёт их тайлы.
 pub fn editable(tx: &Transaction, layer: Option<&Ref>, frame: Option<&Ref>) -> Result<Vec<DataId>, Error> {
     let doc = tx.doc();
     let layer = layer.map(|layer| layer_at(tx, layer)).transpose()?.map(|at| &doc.layers()[at]);
@@ -262,7 +265,14 @@ pub fn editable(tx: &Transaction, layer: Option<&Ref>, frame: Option<&Ref>) -> R
     // Группа в команде значит все слои в ней.
     let wanted = |l: &Layer| layer.is_none_or(|w| w.id == l.id || doc.structure.ancestors(l).any(|group| group.id == w.id));
     let layers: Vec<LayerId> = doc.layers().iter().filter(|l| !doc.structure.is_locked(l) && wanted(l)).map(|l| l.id).collect();
-    let mut found: Vec<DataId> = doc.cels().filter(|(l, f, ..)| layers.contains(l) && frame.is_none_or(|wanted| wanted == *f)).map(|(_, _, id, _)| id).collect();
+    let chosen = doc.cels().filter(|(l, f, ..)| layers.contains(l) && frame.is_none_or(|wanted| wanted == *f));
+    let mut found: Vec<DataId> = chosen.filter(|(.., data)| data.tile.is_none()).map(|(_, _, id, _)| id).collect();
+    // Пока выделена часть холста, тайлы не трогаем: у них своих мест на холсте нет.
+    let sets = doc.tilesets().iter().filter(|set| tx.selection.is_none() && {
+        let mut maps = doc.layers().iter().filter(|l| l.tileset == Some(set.id)).peekable();
+        if maps.peek().is_none() { layer.is_none() } else { maps.all(|l| layers.contains(&l.id)) }
+    });
+    found.extend(sets.flat_map(|set| &set.tiles).map(|tile| tile.data));
     found.sort_unstable();
     found.dedup();
     Ok(found)
@@ -297,9 +307,9 @@ pub fn color_source(doc: &Document, cell: (LayerId, FrameId), all_layers: bool) 
             [picture[at], picture[at + 1], picture[at + 2], picture[at + 3]]
         }));
     }
-    let data = doc.cel(cell.0, cell.1).map(|(_, data)| data);
-    Ok(Box::new(move |x, y| match data {
-        Some(data) if data.rect().contains(&Rect::new(x, y, 1, 1)) => color_of(doc, data.pixels.pixel((x - data.x) as u32, (y - data.y) as u32)),
+    let data = doc.source(cell.0, cell.1);
+    Ok(Box::new(move |x, y| match &data {
+        Some(data) if data.rect().contains(&Rect::new(x, y, 1, 1)) => color_of(doc, data.at(x, y)),
         _ => [0; 4],
     }))
 }

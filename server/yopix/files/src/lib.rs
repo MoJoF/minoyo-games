@@ -9,9 +9,11 @@ mod archive;
 mod error;
 pub mod export;
 pub mod import;
+mod pack;
 mod picture;
 mod raster;
 mod sheet;
+mod tiled;
 pub mod view;
 pub mod yopix;
 

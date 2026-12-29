@@ -12,6 +12,7 @@ use crate::color::{Color, Hex, Ink};
 use crate::dither::Dither;
 use crate::document::{Direction, Kind};
 use crate::mask::Brush;
+use crate::tiles::Cell;
 
 /// Ссылка на слой или кадр: номер либо временное имя вида `$hair`, данное полем `as` раньше в том же пакете.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -28,13 +29,15 @@ pub enum Ref {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     /// Новый слой. `parent` кладёт его в группу. Без `index` встаёт там на самый верх.
-    /// `kind`: paint это обычный слой, group группа, reference образец, который не попадает в готовые файлы.
+    /// `kind`: paint это обычный слой, group группа, reference образец, который не попадает в готовые файлы,
+    /// tilemap карта из набора `tileset`.
     CreateLayer {
         name: String,
         index: Option<usize>,
         parent: Option<Ref>,
         #[serde(default)]
         kind: Kind,
+        tileset: Option<Ref>,
         #[serde(rename = "as")]
         alias: Option<String>,
     },
@@ -386,6 +389,107 @@ pub enum Command {
         #[serde(default = "half")]
         strength: u8,
     },
+    /// Новый набор тайлов одного размера, сторона от 2 до 256. Тайлы в нём получают номера 1, 2, 3 и дальше.
+    CreateTileset {
+        name: String,
+        width: u32,
+        height: u32,
+        #[serde(rename = "as")]
+        alias: Option<String>,
+    },
+    SetTileset { tileset: Ref, name: String },
+    /// Удаляет набор, если он не нужен ни одной карте.
+    DeleteTileset { tileset: Ref },
+    /// Новый тайл: пустой, нарисованный строками как в `draw_rows` или копия другого (`like`), можно повёрнутая.
+    AddTile {
+        tileset: Ref,
+        index: Option<usize>,
+        like: Option<Cell>,
+        #[serde(default)]
+        rows: Vec<String>,
+        #[serde(default)]
+        legend: BTreeMap<char, Color>,
+    },
+    /// Перерисовывает тайл строками или ставит на место `index`. Номер тайла не меняется.
+    SetTile {
+        tileset: Ref,
+        tile: u16,
+        index: Option<usize>,
+        #[serde(default)]
+        rows: Vec<String>,
+        #[serde(default)]
+        legend: BTreeMap<char, Color>,
+    },
+    /// Удаляет тайл. На картах его место займёт `replace` или пустота.
+    DeleteTile {
+        tileset: Ref,
+        tile: u16,
+        #[serde(default)]
+        replace: Cell,
+    },
+    /// Оставляет один тайл из одинаковых, карты поправятся сами. `mirrored` считает одинаковыми и повёрнутые.
+    MergeTiles {
+        tileset: Ref,
+        #[serde(default)]
+        mirrored: bool,
+    },
+    /// Режет присланную картинку на тайлы слева направо, сверху вниз. `data` как в `draw_bitmap`.
+    /// `margin` это рамка вокруг, `gap` промежуток. С `unique` пустые и уже известные тайлы пропускаются.
+    CutTiles {
+        tileset: Ref,
+        width: u32,
+        height: u32,
+        format: BitmapFormat,
+        data: String,
+        #[serde(default)]
+        nearest: bool,
+        #[serde(default)]
+        margin: u32,
+        #[serde(default)]
+        gap: u32,
+        #[serde(default = "yes")]
+        unique: bool,
+    },
+    /// Ставит тайлы на слой-карту. `x`, `y` считаются в клетках. В `rows` номера тайлов: 0 стирает, null оставляет как было,
+    /// `{"tile": 3, "flip_x": true}` поворачивает (`turn` меняет местами строки и столбцы, потом отражения).
+    /// С `width` и `height` узор повторяется на столько клеток. `flood` заливает соседние клетки с тем же тайлом, что в точке.
+    PlaceTiles {
+        layer: Ref,
+        frame: Ref,
+        x: i32,
+        y: i32,
+        rows: Vec<Vec<Option<Cell>>>,
+        width: Option<u32>,
+        height: Option<u32>,
+        #[serde(default)]
+        flood: bool,
+    },
+    /// Режет нарисованный слой на тайлы набора и делает его картой. Повторы не заводятся; с `mirrored` и повёрнутые.
+    LayerToTiles {
+        layer: Ref,
+        tileset: Ref,
+        #[serde(default)]
+        mirrored: bool,
+    },
+    /// Карта становится обычным слоем с пикселями. Набор тайлов остаётся.
+    LayerToPixels { layer: Ref },
+    /// Именованная область рисунка. `center` это середина, которая тянется (рамки окон и кнопки): `[x, y, ширина, высота]`
+    /// от угла области. `pivot` точка опоры, тоже от угла.
+    CreateSlice { name: String, x: i32, y: i32, width: u32, height: u32, center: Option<[u32; 4]>, pivot: Option<[i32; 2]> },
+    /// Меняет только то, что указано. `center` или `pivot`, равные null, убирают их.
+    SetSlice {
+        slice: u32,
+        name: Option<String>,
+        x: Option<i32>,
+        y: Option<i32>,
+        width: Option<u32>,
+        height: Option<u32>,
+        #[serde(default, deserialize_with = "written")]
+        center: Option<Option<[u32; 4]>>,
+        #[serde(default, deserialize_with = "written")]
+        pivot: Option<Option<[i32; 2]>>,
+    },
+    DeleteSlice { slice: u32 },
 }
 
 /// Цветовой режим в `convert_mode`.
@@ -485,6 +589,11 @@ fn one() -> u32 {
 
 fn half() -> u8 {
     50
+}
+
+/// Отличает `null` от поля, которого нет.
+fn written<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(from).map(Some)
 }
 
 fn yes() -> bool {

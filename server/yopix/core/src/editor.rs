@@ -24,7 +24,7 @@ pub struct Editor {
 pub struct Created {
     /// Номер команды в пакете, с нуля.
     pub command: usize,
-    /// Номер нового слоя или кадра.
+    /// Номер нового слоя, кадра, тега, набора, тайла или области.
     pub id: u32,
 }
 
@@ -173,9 +173,18 @@ fn copy_selected(tx: &Transaction, frame: FrameId, layer: Option<LayerId>) -> Re
 fn outcome(doc: &Document, created: Vec<Created>, entry: &Entry) -> Outcome {
     let mut areas: BTreeMap<FrameId, Rect> = BTreeMap::new();
     for (id, rect) in &entry.touched {
-        let Some(rect) = rect.intersect(&doc.canvas()) else { continue };
-        for ((_, frame), _) in doc.structure.cels.iter().filter(|(_, data)| *data == id) {
-            areas.entry(*frame).and_modify(|area| *area = area.union(&rect)).or_insert(rect);
+        let mut show = |frame: FrameId, rect: Rect| {
+            if let Some(rect) = rect.intersect(&doc.canvas()) {
+                areas.entry(frame).and_modify(|area| *area = area.union(&rect)).or_insert(rect);
+            }
+        };
+        doc.structure.cels.iter().filter(|(_, data)| *data == id).for_each(|((_, frame), _)| show(*frame, *rect));
+        // Правка тайла видна на всех картах, где он стоит.
+        let Some((set, tile)) = doc.tilesets().iter().find_map(|set| set.tiles.iter().find(|tile| tile.data == *id).map(|tile| (set.id, tile.id))) else { continue };
+        for (layer, frame, _, map) in doc.cels() {
+            if doc.tileset_of(layer).is_some_and(|other| other.id == set) {
+                doc.shown(map, tile).into_iter().for_each(|rect| show(frame, rect));
+            }
         }
     }
     Outcome {

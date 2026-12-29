@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::tiles::set_at;
 use super::{check_name, check_place, delete_cels, frame_at, layer_at, remember, unlocked};
 use crate::blend::Blend;
 use crate::color::ColorMode;
@@ -17,6 +18,8 @@ pub struct New<'a> {
     pub index: Option<usize>,
     pub parent: Option<&'a Ref>,
     pub kind: Kind,
+    /// Набор тайлов: нужен карте и только ей.
+    pub tileset: Option<&'a Ref>,
     pub alias: Option<&'a str>,
 }
 
@@ -25,9 +28,13 @@ pub fn create(tx: &mut Transaction, new: New) -> Result<u32, Error> {
     let parent = new.parent.map_or(Ok(None), |parent| group(tx, parent))?;
     check_place(None, tx.doc().layers().len(), tx.limits.layers, "слои")?;
     let at = place(&tx.doc().structure, parent, new.index)?;
+    if new.tileset.is_some() != (new.kind == Kind::Tilemap) {
+        return Err(Error::NotMap);
+    }
+    let tileset = new.tileset.map(|set| set_at(tx, set).map(|at| tx.doc().tilesets()[at].id)).transpose()?;
     let id = LayerId(tx.next_id()?);
     remember(&mut tx.layer_names, new.alias, id)?;
-    tx.structure().layers.insert(at, Layer { id, name, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: new.kind, parent });
+    tx.structure().layers.insert(at, Layer { id, name, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: new.kind, parent, tileset });
     Ok(id.0)
 }
 
@@ -64,7 +71,7 @@ pub fn gather(tx: &mut Transaction, layers: &[Ref], name: &str, alias: Option<&s
     let id = LayerId(tx.next_id()?);
     remember(&mut tx.layer_names, alias, id)?;
     let structure = tx.structure();
-    structure.layers.insert(highest + 1, Layer { id, name, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: Kind::Group, parent });
+    structure.layers.insert(highest + 1, Layer { id, name, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: Kind::Group, parent, tileset: None });
     let mut block = Vec::new();
     for top in tops {
         let Some(at) = structure.layers.iter().position(|l| l.id == top) else { continue };
@@ -151,7 +158,7 @@ pub fn flatten(tx: &mut Transaction, layer: Option<&Ref>) -> Result<(), Error> {
         }
         None => {
             let name = old.first().map_or_else(|| structure.name.clone(), |l| l.name.clone());
-            structure.layers.insert(at.min(structure.layers.len()), Layer { id, name, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: Kind::Paint, parent: None });
+            structure.layers.insert(at.min(structure.layers.len()), Layer { id, name, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: Kind::Paint, parent: None, tileset: None });
             structure.cels.extend(cels);
         }
     }
@@ -168,9 +175,9 @@ fn picture(tx: &mut Transaction, parent: Option<LayerId>, shown: &[LayerId], fra
     let doc = tx.doc();
     if let ColorMode::Indexed { transparent } = doc.mode() {
         // В палитре нет полупрозрачных смесей: виден верхний непустой пиксель.
-        for data in shown.iter().filter_map(|&layer| doc.cel(layer, frame)).map(|(_, data)| data) {
+        for data in shown.iter().filter_map(|&layer| doc.source(layer, frame)) {
             for (x, y) in cells(data.rect()) {
-                let pixel = data.pixels.pixel((x - data.x) as u32, (y - data.y) as u32);
+                let pixel = data.at(x, y);
                 if pixel[0] != transparent {
                     pixels.set((x - rect.x) as u32, (y - rect.y) as u32, pixel);
                 }
@@ -182,8 +189,22 @@ fn picture(tx: &mut Transaction, parent: Option<LayerId>, shown: &[LayerId], fra
         pixels.each(|color| doc.mode().stored(color));
     }
     let id = DataId(tx.next_id()?);
-    tx.put(id, CelData { x: rect.x, y: rect.y, opacity: 255, pixels });
+    tx.put(id, CelData { x: rect.x, y: rect.y, opacity: 255, pixels, tile: None });
     Ok(Some(id))
+}
+
+/// Карта в виде обычных пикселей; непрозрачность Cel остаётся у Cel.
+pub fn plain(tx: &mut Transaction, layer: LayerId, frame: FrameId) -> Result<DataId, Error> {
+    let source = tx.doc().source(layer, frame).ok_or(Error::NoCel)?;
+    let (rect, opacity) = (source.rect(), source.opacity());
+    let mut pixels = tx.allocate(rect, None)?;
+    for (x, y) in cells(rect) {
+        pixels.set((x - rect.x) as u32, (y - rect.y) as u32, source.at(x, y));
+    }
+    tx.spend(rect.area())?;
+    let id = DataId(tx.next_id()?);
+    tx.put(id, CelData { x: rect.x, y: rect.y, opacity, pixels, tile: None });
+    Ok(id)
 }
 
 /// Группа по ссылке из команды; 0 значит вне групп.

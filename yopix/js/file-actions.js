@@ -93,5 +93,5 @@ export function fileActions({ bus, session, workspace, clipboard, drafts, cloud 
     nextTab: { key: 'Alt+PageDown', run: () => workspace.step(1), ready: () => workspace.projects.length > 1 },
     previousTab: { key: 'Alt+PageUp', run: () => workspace.step(-1), ready: () => workspace.projects.length > 1 },
   };
-  return { actions, open, place };
+  return { actions, open, place, failed };
 }

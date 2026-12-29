@@ -31,6 +31,7 @@ const DEFAULTS = {
   selectMode: 'replace',
   selectRound: false,        // рамка выделения овалом
   byPoints: false,           // лассо по точкам, а не от руки
+  tileMode: 'brush',         // как ставить тайлы: brush, rectangle, flood, pick
   text: 'YoPix',             // надпись
   textScale: 1,
   loop: 'forward',           // направление, когда играет вся анимация

@@ -1,15 +1,17 @@
 // Инструменты. Каждый описывает, какие точки собирать и какие команды ядра из них получаются. Рисует только ядро.
 import { boxOf, toSquare, toStraight } from './shapes.js';
+import { cellUnder, placing } from './tiles.js';
 
 /**
  * @typedef {object} Tool
  * @property {string} key клавиша
- * @property {'draw' | 'select' | 'pick' | 'move' | 'pan'} does рисует, выделяет, берёт цвет, двигает пиксели, двигает холст
+ * @property {'draw' | 'select' | 'pick' | 'move' | 'slice' | 'pan'} does рисует, выделяет, берёт цвет, двигает пиксели, правит области, двигает холст
  * @property {'path' | 'drag' | 'clicks'} [collect] path: все пройденные пиксели; drag: начало и конец; clicks: точки по одной
  * @property {(context: ToolContext, points: number[][]) => object[]} [commands] команды рисования для этих точек
  * @property {(context: ToolContext, points: number[][]) => object} [area] что выделить
  * @property {(start: number[], point: number[]) => number[]} [straighten] куда сдвинуть конец, если зажат Shift
  * @property {string[]} [options] какие настройки показать: ключи из session.js
+ * @property {boolean} [map] работает только на слое-карте
  * @property {boolean} [spot] важна одна точка под указателем. Без шва она может быть и на копии рисунка
  *
  * @typedef {object} ToolContext
@@ -20,6 +22,8 @@ import { boxOf, toSquare, toStraight } from './shapes.js';
  * @property {string[] | null} ramp выбранный ряд цветов; null, если его нет
  * @property {string[]} palette цвета палитры
  * @property {boolean} second рисуют правой кнопкой
+ * @property {import('./tiles.js').Grid | null} grid сетка карты; null на обычном слое
+ * @property {import('./tiles.js').Cell[][]} pattern выбранный узор из тайлов
  */
 
 const brush = ({ size, brush: shape }) => ({ size, brush: shape });
@@ -83,6 +87,10 @@ export const TOOLS = {
     key: 'Y', does: 'draw', collect: 'drag', options: ['text', 'textScale'],
     commands: (c, points) => [{ type: 'draw_text', ...target(c), x: points.at(-1)[0], y: points.at(-1)[1], text: c.options.text, scale: c.options.textScale, color: c.color }],
   },
+  tiles: {
+    key: 'N', does: 'draw', collect: 'path', map: true, options: ['tileMode', 'turnTiles'],
+    commands: (c, points) => [{ type: 'place_tiles', ...target(c), ...placing(c.options.tileMode, c.second ? [[0]] : c.pattern, points.map((point) => cellUnder(c.grid, point))) }],
+  },
   select: {
     key: 'M', does: 'select', collect: 'drag', straighten: toSquare, options: ['selectMode', 'selectRound'],
     area: (c, [a, b]) => ({ shape: c.options.selectRound ? 'ellipse' : 'rectangle', ...boxOf(a, b) }),
@@ -95,6 +103,7 @@ export const TOOLS = {
     area: (c, points) => ({ shape: 'color', ...target(c), x: points.at(-1)[0], y: points.at(-1)[1], ...sample(c.options) }),
   },
   move: { key: 'V', does: 'move', options: ['transform'] },
+  slice: { key: 'S', does: 'slice', options: ['slices'] },
   hand: { key: 'H', does: 'pan' },
 };
 

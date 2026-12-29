@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::color::{hex, ColorMode};
 use crate::document::{DataId, Document, Frame, FrameId, Layer, LayerId, Tag};
+use crate::tiles::{Slice, TilesetId};
 
 /// Документ целиком, кроме пикселей.
 #[derive(Serialize)]
@@ -19,6 +20,18 @@ pub struct Info<'a> {
     pub frames: &'a [Frame],
     pub tags: &'a [Tag],
     pub cels: Vec<CelInfo>,
+    pub tilesets: Vec<TilesetInfo<'a>>,
+    pub slices: &'a [Slice],
+}
+
+#[derive(Serialize)]
+pub struct TilesetInfo<'a> {
+    pub id: TilesetId,
+    pub name: &'a str,
+    pub width: u32,
+    pub height: u32,
+    /// Номера тайлов в порядке показа.
+    pub tiles: Vec<u16>,
 }
 
 /// Одна занятая клетка таймлайна.
@@ -52,5 +65,7 @@ pub fn info(doc: &Document) -> Info<'_> {
         frames: doc.frames(),
         tags: doc.tags(),
         cels: cels.collect(),
+        tilesets: doc.tilesets().iter().map(|set| TilesetInfo { id: set.id, name: &set.name, width: set.width, height: set.height, tiles: set.tiles.iter().map(|tile| tile.id).collect() }).collect(),
+        slices: doc.slices(),
     }
 }

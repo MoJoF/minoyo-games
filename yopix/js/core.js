@@ -123,13 +123,28 @@ class CoreDocument {
     return readPicture(this.#io.answer(this.#wasm.yp_copy(this.#id, frame, ...this.#io.giveJson({ commands, layer }))));
   }
 
+  /** Все тайлы набора одним столбиком, RGBA; null, если их нет. */
+  tiles(tileset) {
+    return readPicture(this.#io.answer(this.#wasm.yp_tiles(this.#id, tileset)));
+  }
+
+  /** Клетки слоя-карты: { x, y, column, row, rows }. */
+  map(layer, frame) {
+    return this.#io.answerJson(this.#wasm.yp_map(this.#id, layer, frame));
+  }
+
+  /** Проверка набора: { repeats: [[тайл, клетка]], seams: [{ tile, across, down, visible }] }. */
+  checkTiles(tileset) {
+    return this.#io.answerJson(this.#wasm.yp_check_tiles(this.#id, tileset));
+  }
+
   /** Файл .yopix. */
   save() {
     return this.#io.answer(this.#wasm.yp_save(this.#id));
   }
 
   /**
-   * Готовый файл: { format: 'yopix' | 'png' | 'gif' | 'sequence' | 'sheet', ...настройки }.
+   * Готовый файл: { format: 'yopix' | 'png' | 'gif' | 'sequence' | 'sheet' | 'tileset' | 'tilemap', ...настройки }.
    * @returns {{name: string, mime: string, bytes: Uint8Array}}
    */
   export(what) {

@@ -44,3 +44,8 @@ export function dropLayer(layers, id, overId) {
   const up = layers.indexOf(over) > layers.indexOf(layer), rest = siblingsOf(layers, over).filter((one) => one !== layer);
   return { index: rest.indexOf(over) + (up ? 1 : 0), parent: over.parent ?? 0 };
 }
+
+/** Место прямо над слоем, в той же группе: поля команд create_layer и move_layer. */
+export function placeAbove(layers, layer) {
+  return layer ? { index: siblingsOf(layers, layer).indexOf(layer) + 1, parent: layer.parent ?? 0 } : {};
+}

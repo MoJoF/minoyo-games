@@ -79,14 +79,14 @@ pub fn convert(tx: &mut Transaction, mode: Mode, pattern: Pattern) -> Result<(),
 }
 
 fn all(tx: &Transaction) -> Vec<DataId> {
-    tx.doc().data.keys().copied().collect()
+    tx.doc().data.iter().filter(|(_, data)| data.tile.is_none()).map(|(&id, _)| id).collect()
 }
 
 /// Не больше `max` цветов, которыми нарисован весь рисунок.
 fn used(tx: &mut Transaction, max: usize) -> Result<Vec<Rgba>, Error> {
     tx.spend(tx.doc().pixel_bytes() as u64)?;
     let doc = tx.doc();
-    let colors: Vec<Vec<u8>> = doc.data.values().map(|data| cells(data.rect()).flat_map(|(x, y)| color_of(doc, data.pixels.pixel((x - data.x) as u32, (y - data.y) as u32))).collect()).collect();
+    let colors: Vec<Vec<u8>> = doc.data.values().filter(|data| data.tile.is_none()).map(|data| cells(data.rect()).flat_map(|(x, y)| color_of(doc, data.pixels.pixel((x - data.x) as u32, (y - data.y) as u32))).collect()).collect();
     Ok(reduce(&color_counts(colors.iter().map(|bytes| &bytes[..])), max))
 }
 
