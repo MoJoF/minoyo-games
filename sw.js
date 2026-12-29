@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v72';
+const VERSION = 'minoyo-v71';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -529,27 +529,10 @@ const PRECACHE = [
   '/one-hour/js/ui.js',
   '/one-hour/icons/icon.svg',
   '/one-hour/icons/cover.webp',
-
-  // Потоп
-  '/flood/',
-  '/flood/index.html',
-  '/flood/css/style.css',
-  '/flood/icons/icon.svg',
-  '/flood/texts.js',
-  '/flood/js/body.js',
-  '/flood/js/game.js',
-  '/flood/js/input.js',
-  '/flood/js/level.js',
-  '/flood/js/main.js',
-  '/flood/js/net.js',
-  '/flood/js/render.js',
-  '/flood/js/saves.js',
-  '/flood/js/sound.js',
-  '/flood/js/water.js',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/flood/', '/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/ually/', '/one-hour/'];
+const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/ually/', '/one-hour/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
