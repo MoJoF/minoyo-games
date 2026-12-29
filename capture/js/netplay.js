@@ -29,7 +29,7 @@ import { blowWind } from "./boiler.js";
 import { hurtFromHost } from "./alerts.js";
 import { replayEffect, setEventRecorder, shakeScreen, updateEffects } from "./effects.js";
 import { playSound, setSoundRecorder } from "./sound.js";
-import { announce, playCutscene, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
+import { announce, renderScoreboard, setStatus, showMissionResult, showResult, updateHud } from "./ui.js";
 import { DEFAULT_STATUS } from "./config.js";
 import { rumble } from "./gamepad.js";
 import { cleanCouchName, humanCap, couch, localControls } from "./couch.js";
@@ -1138,14 +1138,10 @@ function applyEvent(event) {
   } else if (kind === "treeLit") {
     // Ёлка зажглась на победе (campaign.js, runWaveFx → lightTree)
     game.treeLitAt = game.elapsed;
-  } else if (kind === "sceneTalk") {
-    // Разговор между сценами (campaign.js, switchScene): окно закроется, когда хост построит следующую сцену
-    playCutscene(event[1], null, event[2] || "sad");
   } else if (kind === "missionResult") {
     game.phase = "finished";
-    // Итог считал хост; гость сохраняет его у себя, а новые задания мира — по своему прогрессу. outroSeen — отметка
-    // хоста (он мог уже показать аутро до отправки снимка): у гостя аутро финала показывается своё
-    const info = { ...event[1], outroSeen: false };
+    // Итог считал хост; гость сохраняет его у себя, а новые задания мира — по своему прогрессу.
+    const info = { ...event[1] };
     // Миссия «по местам» (снежки): свои строки таблицы — танки этого экрана; звёзды и строка итогов — по своему месту
     if (info.standings) {
       const own = ownNetIds();

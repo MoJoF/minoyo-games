@@ -261,7 +261,7 @@ function activate() {
   else current.click();
 }
 
-// Правый стик в меню — прокрутка окна (длинная история миссии, список миссий, галерея)
+// Правый стик в меню — прокрутка окна (длинная история миссии, список миссий)
 function scrollMenu(gamepad, dt) {
   const stick = deadzone(gamepad.axes[2] || 0, gamepad.axes[3] || 0);
   if (!stick.y) return;

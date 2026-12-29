@@ -6,7 +6,7 @@ import { MISSIONS, WORLDS } from "./missions.js";
 import { TEXT } from "./texts.js";
 
 // Имя в сохранении → где лежит в браузере
-const KEYS = { campaign: "capture.campaign", side: "capture.side", relics: "capture.relics", kills: "capture.kills", dialogs: "capture.dialogs", settings: "capture.settings" };
+const KEYS = { campaign: "capture.campaign", side: "capture.side", relics: "capture.relics", kills: "capture.kills", settings: "capture.settings" };
 const PROGRESS = ["campaign", "side", "relics", "kills"]; // пусто здесь — сохранять нечего
 
 const isMap = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -35,7 +35,6 @@ function clean(from) {
     side: keep(from.side, (ids) => Array.isArray(ids) && ids.every(isWord)),
     relics: keep(from.relics, (found) => found === true),
     kills: Object.fromEntries(Object.entries(keep(from.kills, isMap)).map(([world, byType]) => [world, keep(byType, isCount)])),
-    dialogs: keep(from.dialogs, () => true),
     settings: chosen
   };
 }

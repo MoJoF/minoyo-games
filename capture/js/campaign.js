@@ -19,7 +19,7 @@ import { createPoints, nearestEnemy, pointGoal, updatePoints } from "./modes.js"
 import { hasLineOfFire, isBlocked, moveBody } from "./world.js";
 import { streamAt, surfaceAt } from "./terrain.js";
 import { playSound } from "./sound.js";
-import { announce, closeCutscene, playCutscene, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
+import { announce, renderScoreboard, setStatus, showMissionResult, updateHud } from "./ui.js";
 import { explosion, floatText, jamWave, pickupBurst, recordEvent, shakeScreen, sparks, stunWave } from "./effects.js";
 import { bossPace, sightOf, updateBot } from "./ai.js";
 import { mendGoal, setupRammer, setupRepairer } from "./factory-foes.js";
@@ -359,8 +359,7 @@ export function clearCheckpoint() {
 // Хост: цель сцены выполнена — затухание, потом следующая сцена (switchScene, после шага боя)
 function startSceneTransition(reason) {
   const mission = game.mission;
-  // talk — разговор между сценами (def.talk): окно диалога на тёмном экране, следующая сцена — когда он кончился
-  mission.transition = { timer: 0, color: mission.def.fadeOut || "black", next: mission.def.sceneIndex + 1, talk: mission.def.talk || null, talkState: null };
+  mission.transition = { timer: 0, color: mission.def.fadeOut || "black", next: mission.def.sceneIndex + 1 };
   game.controlsLocked = true;
   if (!mission.def.quietEnd) playSound("pointCaptured");
   if (reason) announce(reason);
@@ -384,17 +383,6 @@ function switchScene() {
   const mission = game.mission;
   const transition = mission && mission.transition;
   if (!transition || transition.timer < SCENE_FADE_OUT + SCENE_HOLD) return;
-  if (transition.talk && transition.talkState !== "done") {
-    if (!transition.talkState) {
-      // Окно диалога — у хоста и у гостей (событие sceneTalk); пропустить может каждый у себя, сцену меняет хост
-      transition.talkState = "playing";
-      recordEvent(["sceneTalk", transition.talk.lines, transition.talk.music]);
-      playCutscene(transition.talk.lines, () => {
-        transition.talkState = "done";
-      }, transition.talk.music || "sad");
-    }
-    return;
-  }
   startMission(game.settings, mission.def.id, transition.next, sceneCarry(mission));
   game.fade = { alpha: 1, color: transition.color };
   game.controlsLocked = true;
@@ -403,7 +391,6 @@ function switchScene() {
 // Гость: хост перешёл на другую сцену (номер — в снимке) — строим её карту сами, танки придут снимками
 export function enterSceneGuest(index) {
   if (!game.mission) return;
-  closeCutscene(); // разговор между сценами: хост уже пошёл дальше
   startMission(game.settings, game.mission.def.id, index, null);
 }
 
@@ -2524,7 +2511,7 @@ const OBJECTIVES = {
   // (считает хост, следующий поворот — когда съехал и въехал снова, не чаще раза в 0.5 с). Все на месте —
   // последняя консоль (реплика Бор). Её броня не опускается ниже 1 (minHealth): тогда управление блокируется,
   // секции крутятся сами, мир распадается (game.gbBreak), реплики «Горна», Гайки, Ежа → последний выстрел →
-  // белый экран, музыка обрывается → миссия выполнена (аутро — def.outro).
+  // белый экран, музыка обрывается → миссия выполнена.
   gornPocket(spec, mission) {
     const run = spec.runner;
     const pads = game.map.gb.puzzle.pads;
@@ -2718,7 +2705,7 @@ const OBJECTIVES = {
           return;
         }
         if (stage === "white") {
-          // Белый экран, тишина — потом миссия выполнена (аутро — катсцена def.outro)
+          // Белый экран, тишина — потом миссия выполнена
           game.controlsLocked = true;
           game.fade = { alpha: Math.min(1, since() / 0.35), color: "white" };
           if (!state.ended && since() >= spec.whiteHold) {
@@ -4934,14 +4921,10 @@ function finishMission(success, reason) {
     worldQuests,
     nextId: success ? nextMissionId(def.id) : null,
     finale: Boolean(success && def.finale),
-    // Катсцена перед итогами (ui.js, playCutscene): финал DLC — всегда, сцена-диалог миссии — после первой победы
-    outro: success ? def.outro || (firstWin && def.dialogAfter) || null : null,
-    outroMusic: def.outro ? def.outroMusic || "sad" : null,
-    newModules, // катсцена перед итогами (ui.js, playCutscene)
+    newModules,
     // Таблица мест (снежки); гость пересчитает свои строку итогов и звёзды (netplay.js)
     standings,
-    summary: places ? places.summary : null,
-    storyAfter: success ? def.storyAfter || null : null
+    summary: places ? places.summary : null
   };
   recordEvent(["missionResult", info]); // гостям сетевой игры
   showMissionResult(info);

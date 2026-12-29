@@ -59,12 +59,12 @@ export function initAudio() {
 
 // Сирена тревоги (финал «Завода»): воет, пока game.alarm, — пила, высота качается вверх-вниз раз в SIREN_CYCLE с
 // (в такт с красным светом, render.js). Идёт по каналу эффектов. Зовётся раз в кадр (main.js). Во время диалога
-// (окно катсцены, game.inCutscene) молчит. В депо «Рождества» (map.depot) сирена молчит — остаётся только красный свет.
+// В депо «Рождества» (map.depot) сирена молчит — остаётся только красный свет.
 export const SIREN_CYCLE = 1.8;
 let siren = null;
 export function updateSiren() {
   const silent = Boolean(game.map && game.map.depot);
-  const want = Boolean(game.alarm) && !silent && !game.inCutscene && game.phase === "running" && context && context.state === "running";
+  const want = Boolean(game.alarm) && !silent && game.phase === "running" && context && context.state === "running";
   if (want && !siren) {
     const now = context.currentTime;
     const osc = context.createOscillator();
@@ -1025,8 +1025,6 @@ export function playSound(name, position) {
   }
   if (!context || !enabled || !SOUNDS[name]) return;
   if (game.demo && SHOT_SOUNDS.has(name)) return;
-  // Сцена-диалог перед миссией идёт поверх боя ботов из меню — его звуки там лишние
-  if (game.demo && game.cutsceneMusic) return;
   const now = context.currentTime;
   if (now - (lastPlayed.get(name) || 0) < 0.03) return;
   lastPlayed.set(name, now);

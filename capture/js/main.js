@@ -12,10 +12,9 @@ import { initAudio, isMusicEnabled, isSoundEnabled, onMusicChange, onSoundChange
 import {
   dom, hideOverlay, initMenu, missionResultInfo, overlayState, readMenuSettings, renderScoreboard, selectMission, setStatus,
   showMenu, showPause, updateHud, renderPadHints, applyRoomSettings, joinRoomFromMenu, onLoadoutChange, refreshMenu, showToast,
-  showFinale, showMissionResult, openMenuPage, goBack, closePanel, menuPageName, cutscenePlaying, playMissionDialog, menuShoulder, menuSection, menuStart, menuKey, focusMenuKey, couchPanelOpen
+  showFinale, showMissionResult, openMenuPage, goBack, closePanel, menuPageName, menuShoulder, menuSection, menuStart, menuKey, focusMenuKey, couchPanelOpen
 } from "./ui.js";
 import { startDemo, updateDemo } from "./demo.js";
-import { artOpen, artStep, closeArt } from "./gallery.js";
 import { updateEffects } from "./effects.js";
 import * as net from "./net.js";
 import * as netplay from "./netplay.js";
@@ -46,7 +45,7 @@ function newMatch() {
   const settings = readMenuSettings();
   if (settings.tab === "campaign") {
     if (!isMissionUnlocked(settings.mission)) return;
-    withMissionDialog(settings.mission, () => startMission(readMenuSettings(), settings.mission));
+    launch(() => startMission(readMenuSettings(), settings.mission));
     return;
   }
   startMatch(settings);
@@ -57,18 +56,14 @@ function playMission(missionId) {
   initAudio();
   releaseAllInput();
   selectMission(missionId);
-  withMissionDialog(missionId, () => startMission(readMenuSettings(), missionId));
+  launch(() => startMission(readMenuSettings(), missionId));
 }
 
-// Перед миссией — сцена-диалог (один раз; js/dialogs.js). В сетевой комнате бой начинается у всех сразу — без сцены.
-function withMissionDialog(missionId, start) {
-  const go = () => {
-    releaseAllInput();
-    start();
-    beginPlay();
-  };
-  if (net.inRoom()) go();
-  else playMissionDialog(missionId, go);
+// Запуск боя из меню: отпустить зажатые кнопки, построить миссию, начать.
+function launch(start) {
+  releaseAllInput();
+  start();
+  beginPlay();
 }
 
 // --- Сетевая комната ---
@@ -360,9 +355,8 @@ onFullscreenChange((fullscreen, byRequest) => {
 let padAnnounced = false;
 bindGamepad({
   // Меню открыто (в том числе пауза и итоги) — стик водит фокус по кнопкам.
-  inMenu: () => Boolean(overlayState()) && !cutscenePlaying(),
+  inMenu: () => Boolean(overlayState()),
   onPause: () => {
-    if (cutscenePlaying()) return; // идёт диалог: A — дальше, B — пропустить; окно миссии под ним не трогаем
     if (game.phase === "running" || game.phase === "paused") togglePause();
   },
   // B в меню: на шаг назад (вложенный экран → страница → заставка), из паузы — обратно в бой.
@@ -382,36 +376,24 @@ bindGamepad({
   },
   onPadKind: () => renderPadHints(),
   // Меню ждёт геймпад нового игрока у экрана — A на свободном геймпаде отдаёт его.
-  onPadA: (index) => {
-    // Открыт арт галереи: A закрывает его, как Enter
-    if (artOpen()) return closeArt();
-    return overlayState() === "menu" && couchPanelOpen() && claimPad(index, isMenuPad(index));
-  },
-  // Просмотр арта: влево/вправо — соседний арт; вверх/вниз ничего не делают (фокус под картинкой не бегает)
-  onMenuStep: (dx) => {
-    if (!artOpen()) return false;
-    if (dx) artStep(dx);
-    return true;
-  },
+  onPadA: (index) => overlayState() === "menu" && couchPanelOpen() && claimPad(index, isMenuPad(index)),
   onShoulder: (step) => {
     if (keyboardOpen()) switchLayout(step);
-    else if (artOpen()) artStep(step);
     else menuShoulder(step);
   },
   onSection: (step) => {
-    if (!keyboardOpen() && !artOpen()) menuSection(step);
+    if (!keyboardOpen()) menuSection(step);
   },
   // Start в меню — главная кнопка окна: «В бой», «Готово», «Продолжить»…
   onMenuStart: () => {
     if (closeKeyboard()) return;
-    if (!artOpen()) menuStart();
+    menuStart();
   },
   onMenuKey: (name) => {
     if (keyboardOpen()) (name === "X" ? eraseLetter : typeSpace)();
-    else if (!artOpen()) menuKey(name);
+    else menuKey(name);
   },
   onEditText: (input) => openKeyboard(input, focusMenuKey),
-  canFocus: () => !artOpen(),
   // Держали Back: игра открыта сама по себе — уходим на главную; внутри консоли картридж вынимает она сама (/index.html)
   onExit: () => {
     if (window.parent === window) document.querySelector(".back-link").click();

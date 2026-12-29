@@ -13,14 +13,12 @@
 //   siege — атакует объект миссии (склад, грузовик); points — отбивает точки.
 //
 // Сюжет: story — абзацы для окна миссии (всего до ~400 знаков, чтобы читалось на телефоне),
-// storyAfter — пара строк на экране итогов после победы, связка со следующей миссией.
 // У сообщений и волн может быть from — кто говорит по рации (см. CAST): «Бор: …».
 
 // --- Сюжет ---
 // Долина Семи Рек против корпорации «Кронверк», чьи машины без экипажей валят лес, вычерпывают реки
 // и забирают топливо. Мы — остатки армии Долины. Путь: лес → пустыня → зима → завод.
 // Полная история с боссами следующих миров — в ROADMAP.md, раздел 4а.
-import { DIALOGS } from "./dialogs.js";
 import { TEXT } from "./texts.js";
 import { buildUnder } from "./under.js";
 import { desertScenes, forestScenes, winterScenes } from "./boss-scenes.js";
@@ -677,7 +675,6 @@ const edgeOfForest = {
     TEXT["forest-1"]["story[0]"],
     TEXT["forest-1"]["story[1]"]
   ],
-  storyAfter: TEXT["forest-1"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 420 },
   map: forestMap({
@@ -776,7 +773,6 @@ const sawmill = {
     TEXT["forest-2"]["story[0]"],
     TEXT["forest-2"]["story[1]"]
   ],
-  storyAfter: TEXT["forest-2"].storyAfter,
   lives: 3,
   star3: { type: "health", value: 0.5, label: TEXT["forest-2"]["star3.label"] },
   map: forestMap({
@@ -858,7 +854,6 @@ const convoy = {
     TEXT["forest-3"]["story[0]"],
     TEXT["forest-3"]["story[1]"]
   ],
-  storyAfter: TEXT["forest-3"].storyAfter,
   lives: 4,
   star3: { type: "objective", label: TEXT["forest-3"]["star3.label"] },
   map: forestMap({
@@ -949,7 +944,6 @@ const glades = {
     TEXT["forest-4"]["story[0]"],
     TEXT["forest-4"]["story[1]"]
   ],
-  storyAfter: TEXT["forest-4"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 420 },
   map: forestMap({
@@ -1036,7 +1030,6 @@ const fortress = {
     TEXT["forest-5"]["story[0]"],
     TEXT["forest-5"]["story[1]"]
   ],
-  storyAfter: TEXT["forest-5"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 480 },
   map: forestMap({
@@ -1124,7 +1117,6 @@ const dreadnought = {
     TEXT["forest-6"]["story[0]"],
     TEXT["forest-6"]["story[1]"]
   ],
-  storyAfter: TEXT["forest-6"].storyAfter,
   lives: 3,
   boss: true,
   star3: { type: "time", value: 360 },
@@ -1187,7 +1179,6 @@ const dustyRoad = {
     TEXT["desert-1"]["story[0]"],
     TEXT["desert-1"]["story[1]"]
   ],
-  storyAfter: TEXT["desert-1"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 420 },
   map: desertMap({
@@ -1298,7 +1289,6 @@ const oreConvoy = {
     TEXT["desert-2"]["story[0]"],
     TEXT["desert-2"]["story[1]"]
   ],
-  storyAfter: TEXT["desert-2"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 90 },
   storm: { first: 52, every: 999, duration: 22 },
@@ -1368,7 +1358,6 @@ const oasis = {
     TEXT["desert-3"]["story[0]"],
     TEXT["desert-3"]["story[1]"]
   ],
-  storyAfter: TEXT["desert-3"].storyAfter,
   lives: 3,
   star3: { type: "health", value: 0.5, label: TEXT["desert-3"]["star3.label"] },
   storm: { first: 38, every: 62, duration: 22 },
@@ -1454,7 +1443,6 @@ const deepMine = {
     TEXT["desert-4"]["story[0]"],
     TEXT["desert-4"]["story[1]"]
   ],
-  storyAfter: TEXT["desert-4"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 480 },
   map: desertMap({
@@ -1542,7 +1530,6 @@ const windCanyon = {
     TEXT["desert-5"]["story[0]"],
     TEXT["desert-5"]["story[1]"]
   ],
-  storyAfter: TEXT["desert-5"].storyAfter,
   lives: 4,
   star3: { type: "health", value: 0.5, label: TEXT["desert-5"]["star3.label"] },
   storm: { first: 30, every: 55, duration: 24 },
@@ -1651,7 +1638,6 @@ const anvil = {
     TEXT["desert-6"]["story[0]"],
     TEXT["desert-6"]["story[1]"]
   ],
-  storyAfter: TEXT["desert-6"].storyAfter,
   lives: 3,
   boss: true,
   star3: { type: "time", value: 420 },
@@ -1806,7 +1792,6 @@ const wastesAlone = {
   title: TEXT["wastes-1"].title,
   brief: TEXT["wastes-1"].brief,
   story: [TEXT["wastes-1"]["story[0]"], TEXT["wastes-1"]["story[1]"]],
-  storyAfter: TEXT["wastes-1"].storyAfter,
   lives: 3,
   star3: { type: "time", value: 840 },
   companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE,
@@ -1818,7 +1803,6 @@ const wastesAlone = {
     victory: TEXT["wastes-1"]["gate.victory"] },
   waves: []
 };
-const wastesTalk = (key) => ({ lines: TEXT["wastes-1"][key] });
 wastesAlone.scenes = [
   // Сцена 1 «Ворота»: грузовик Гайки уходит на север, следом — набег с востока; 90 с удержать станцию
   {
@@ -1837,7 +1821,6 @@ wastesAlone.scenes = [
       { at: 58, enemies: [raid("heavy", 1100), raid("trooper", 950), raid("shotgun", 1250)] },
       { at: 72, enemies: [raid("scout", 1000), raid("scout", 1200), e("trooper", 2900, 2000, "siege")] }
     ],
-    talk: wastesTalk("talk[0]")
   },
   // Сцена 2 «Дюны»: четыре угнанные цистерны с охраной уходят по колее на восток — подбить три, пока не ушли
   {
@@ -1859,7 +1842,6 @@ wastesAlone.scenes = [
     waves: [
       { at: 0, enemies: [e("turret", 2050, 560), e("trooper", 1700, 1250, "guard", 360), e("scout", 2900, 1250, "guard", 360)] }
     ],
-    talk: wastesTalk("talk[1]")
   },
   // Сцена 3 «Водокачка»: тараны с севера и востока идут на водокачку — продержаться 75 с
   {
@@ -1876,7 +1858,6 @@ wastesAlone.scenes = [
       { at: 28, every: 12, limit: 4, enemies: [raid("rammer", 1050), raid("trooper", 1200)] },
       { at: 45, enemies: [e("rammer", 1350, 40, "siege"), e("heavy", 1450, 60, "siege"), raid("scout", 1000)] }
     ],
-    talk: wastesTalk("talk[2]")
   },
   // Сцена 4 «Ущелье»: вожак налётчиков Шакал — сбить, пока не ушёл из ущелья на север
   {
@@ -2005,7 +1986,6 @@ const wastesCaravan = {
   title: TEXT["wastes-2"].title,
   brief: TEXT["wastes-2"].brief,
   story: [TEXT["wastes-2"]["story[0]"], TEXT["wastes-2"]["story[1]"]],
-  storyAfter: TEXT["wastes-2"].storyAfter,
   lives: 3,
   star3: { type: "time", value: 780 },
   companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE,
@@ -2015,7 +1995,6 @@ const wastesCaravan = {
   objective: { type: "escort", route: caravanRoute, truck: { health: 50, speed: 80, label: TEXT["wastes-2"]["truck"] }, nearDistance: 360 },
   waves: []
 };
-const caravanTalk = (key) => ({ lines: TEXT["wastes-2"][key] });
 wastesCaravan.scenes = [
   // Сцена 1 «Тракт»: водовоз идёт по колее на восток; дважды из-под песка вылезает засада
   {
@@ -2031,7 +2010,6 @@ wastesCaravan.scenes = [
       sandAmbush({ on: "route:3", text: TEXT["wastes-2"]["trail.waves[2]"] }, [e("runner", 2550, 900, "siege"), e("shotgun", 2650, 560, "siege"), e("runner", 2750, 980, "siege")]),
       { on: "route:4", enemies: [e("heavy", 3350, 1050, "siege"), e("trooper", 3350, 600, "siege")] }
     ],
-    talk: caravanTalk("talk[0]")
   },
   // Сцена 2 «Буря»: всю сцену — песчаная буря (видно только рядом, турели слепнут); враги рыщут в пыли
   {
@@ -2049,7 +2027,6 @@ wastesCaravan.scenes = [
       sandAmbush({ on: "route:2", from: CAST.soyka, text: TEXT["wastes-2"]["storm.waves[2]"] }, [e("scout", 1700, 1250, "siege"), e("trooper", 1950, 1250, "siege"), e("lancer", 1800, 750, "siege")]),
       { on: "route:4", enemies: [e("heavy", 2900, 600, "siege"), e("scout", 3000, 200, "siege"), e("runner", 2600, 900, "hunt")] }
     ],
-    talk: caravanTalk("talk[1]")
   },
   // Сцена 3 «Русло»: по дну высохшей реки, на берегах — гаубицы; водовоз ждёт, пока рядом опасно
   {
@@ -2068,7 +2045,6 @@ wastesCaravan.scenes = [
       sandAmbush({ on: "route:2", from: CAST.soyka, text: TEXT["wastes-2"]["bed.waves[1]"] }, [e("shotgun", 1450, 1200, "siege"), e("scout", 1600, 1150, "siege")]),
       { on: "route:3", enemies: [e("runner", 1500, 120, "hunt"), e("trooper", 1400, 200, "siege")] }
     ],
-    talk: caravanTalk("talk[2]")
   },
   // Сцена 4 «Белый Камень»: пока жители чинят насос, водовоз у пруда — продержаться 80 с
   {
@@ -2091,7 +2067,6 @@ wastesCaravan.scenes = [
 
 // --- DLC «Защитница Пустошей», уровни 3–10 (W4–W11; механики — js/wastes.js) ---
 const wt = (n, key) => TEXT["wastes-" + n][key];
-const wtalk = (n, key) => ({ lines: TEXT["wastes-" + n][key] });
 const wmsg = (n, list) => list.map(([at, key, from]) => ({ at, text: wt(n, key), ...(from ? { from } : {}) }));
 // Ночная карта (уровень «Ночь дронов») и пещера чёрных песков (theme.blackout — свет только вокруг танка, js/render.js)
 const nightMap = (map, id) => ({ ...map, id, theme: { ...map.theme, night: true } });
@@ -2140,7 +2115,7 @@ const mastField = nightMap(desertMap({
 }), "wastes-3-mast");
 
 const wastesDrones = {
-  id: "wastes-3", title: wt(3, "title"), brief: wt(3, "brief"), story: [wt(3, "story[0]"), wt(3, "story[1]")], storyAfter: wt(3, "storyAfter"),
+  id: "wastes-3", title: wt(3, "title"), brief: wt(3, "brief"), story: [wt(3, "story[0]"), wt(3, "story[1]")],
   lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: dryNight, start: p(1300, 1100), respawn: [p(1300, 1100)],
   objective: { type: "gather", items: lampSpots, item: "lantern", label: wt(3, "lamps.label"), victory: wt(3, "lamps.victory") },
@@ -2157,7 +2132,6 @@ wastesDrones.scenes = [
       { on: "gift:2", text: wt(3, "lamps.waves[1]"), enemies: [e("drone", 3100, 300), e("drone", 3100, 1900), e("drone", 100, 300)] },
       { on: "gift:3", enemies: [e("drone", 1350, 40), e("drone", 3100, 1100), e("runner", 3120, 1050, "hunt"), e("runner", 3120, 1150, "hunt")] }
     ],
-    talk: wtalk(3, "talk[0]")
   },
   // Сцена 2 «Генератор»: свет погас — генератор станции под роем 2 минуты
   {
@@ -2172,7 +2146,6 @@ wastesDrones.scenes = [
       { at: 60, text: wt(3, "gen.waves[3]"), enemies: [e("drone", 100, 2100), e("drone", 3100, 2100), e("drone", 100, 100), e("drone", 3100, 100), raid("heavy", 1100)] },
       { at: 88, enemies: [e("drone", 1350, 40), e("drone", 1450, 40), raid("wasp", 1000), raid("scout", 1200)] }
     ],
-    talk: wtalk(3, "talk[1]")
   },
   // Сцена 3 «Пеленг»: по пеленгу через ночной каньон к мачте-ретранслятору; дроны из засад
   {
@@ -2185,7 +2158,6 @@ wastesDrones.scenes = [
       { zone: { x: 1900, y: 900, r: 300 }, text: wt(3, "canyon.waves[2]"), enemies: [e("drone", 2600, 300), e("drone", 2700, 1200), e("runner", 2900, 400, "hunt"), e("wasp", 2950, 350, "hunt")] },
       { zone: { x: 2500, y: 520, r: 280 }, enemies: [e("drone", 3100, 900), e("drone", 3150, 100), e("heavy", 2950, 250, "guard", 300)] }
     ],
-    talk: wtalk(3, "talk[2]")
   },
   // Сцена 4 «Мачта»: над мачтой висит «Матка роя» — сбить её и весь рой
   {
@@ -2254,7 +2226,7 @@ const sandsRun = blackMap(desertMap({
 }));
 
 const wastesBlack = {
-  id: "wastes-4", title: wt(4, "title"), brief: wt(4, "brief"), story: [wt(4, "story[0]"), wt(4, "story[1]")], storyAfter: wt(4, "storyAfter"),
+  id: "wastes-4", title: wt(4, "title"), brief: wt(4, "brief"), story: [wt(4, "story[0]"), wt(4, "story[1]")],
   lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: stormDunes, start: p(300, 900), respawn: [p(300, 900)],
   objective: { type: "reach", zone: { x: 3150, y: 900, r: 120 }, label: wt(4, "storm.goal") },
@@ -2271,7 +2243,6 @@ wastesBlack.scenes = [
       { at: 8, enemies: [e("runner", 1500, 300, "hunt"), e("runner", 1500, 1500, "hunt")] },
       { zone: { x: 1800, y: 850, r: 320 }, from: CAST.soyka, text: wt(4, "storm.waves[2]"), enemies: [e("heavy", 2700, 900, "guard", 400), e("scout", 2900, 600, "hunt"), e("wasp", 2900, 1200, "hunt")] }
     ],
-    talk: wtalk(4, "talk[0]")
   },
   // Сцена 2 «Лабиринт»: темнота, свет — только вокруг танка; монолог Сойки по ходу; осыпи и слепые патрули
   {
@@ -2287,7 +2258,6 @@ wastesBlack.scenes = [
       { zone: { x: 2400, y: 300, r: 250 }, from: CAST.soyka, text: wt(4, "maze.waves[4]"), enemies: [] },
       { zone: { x: 1000, y: 300, r: 250 }, from: CAST.soyka, text: wt(4, "maze.waves[5]"), enemies: [] }
     ],
-    talk: wtalk(4, "talk[1]")
   },
   // Сцена 3 «Голиаф»: в зале — остов сверхтяжёлого «Голиафа»; снять с него катушку, пока «Кронверк» не забрал
   {
@@ -2298,7 +2268,6 @@ wastesBlack.scenes = [
       { at: 0, enemies: [e("trooper", 900, 900, "guard", 250), e("trooper", 1500, 900, "guard", 250), e("heavy", 1200, 500, "guard", 280), e("shotgun", 700, 600, "guard", 250), e("shotgun", 1700, 600, "guard", 250)] },
       { zone: { x: 1200, y: 1100, r: 260 }, from: CAST.soyka, text: wt(4, "hall.waves[1]"), enemies: [e("runner", 300, 800, "hunt"), e("runner", 2100, 800, "hunt")] }
     ],
-    talk: wtalk(4, "talk[2]")
   },
   // Сцена 4 «Пески в движении»: пещеру засыпает — 70 с до выхода, с потолка падают камни
   {
@@ -2365,7 +2334,7 @@ const dummy = (x, y) => ({ ...e("turret", x, y), name: wt(5, "yard.dummy") });
 const targetCluster = (x, y) => [dummy(x - 120, y), dummy(x + 120, y), dummy(x, y - 120), dummy(x, y + 120)];
 
 const wastesCross = {
-  id: "wastes-5", title: wt(5, "title"), brief: wt(5, "brief"), story: [wt(5, "story[0]"), wt(5, "story[1]")], storyAfter: wt(5, "storyAfter"),
+  id: "wastes-5", title: wt(5, "title"), brief: wt(5, "brief"), story: [wt(5, "story[0]"), wt(5, "story[1]")],
   lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_CROSS, squadPalette: SOYKA_PALETTE, quadDrops: {},
   loadout: { weapon: "cross" },
   map: scrapyard, start: p(300, 950), respawn: [p(300, 950)],
@@ -2383,7 +2352,6 @@ wastesCross.scenes = [
       { afterClear: true, from: CAST.gaika, text: wt(5, "yard.waves[1]"), enemies: [...targetCluster(1700, 700), ...targetCluster(1700, 1250)] },
       { afterClear: true, from: CAST.soyka, text: wt(5, "yard.waves[2]"), enemies: [e("scout", 2600, 800, "hunt"), e("scout", 2600, 1100, "hunt"), e("runner", 2700, 950, "hunt"), e("runner", 2700, 600, "hunt")] }
     ],
-    talk: wtalk(5, "talk[0]")
   },
   // Сцена 2 «Склад»: склад «Кронверка» — лёгкие машины лезут со всех сторон; 75 с
   {
@@ -2395,7 +2363,6 @@ wastesCross.scenes = [
       { at: 14, every: 11, limit: 5, enemies: [e("runner", 60, 1050, "hunt"), e("scout", 2540, 1150, "hunt"), e("wasp", 1250, 60, "hunt"), e("runner", 1350, 2140, "hunt")] },
       { at: 40, from: CAST.soyka, text: wt(5, "store.waves[2]"), enemies: [e("bomber", 60, 1100, "hunt"), e("bomber", 2540, 1100, "hunt"), e("shotgun", 1300, 60, "hunt")] }
     ],
-    talk: wtalk(5, "talk[1]")
   },
   // Сцена 3 «Рудовоз»: рудовозы «Кронверка» с охраной идут по рельсам — остановить три из четырёх
   {
@@ -2408,7 +2375,6 @@ wastesCross.scenes = [
     },
     messages: wmsg(5, [[0.6, "ore.messages[0]"], [3, "ore.messages[1]", CAST.soyka]]),
     waves: [{ at: 0, enemies: [e("turret", 1500, 850), e("trooper", 2300, 1100, "guard", 350)] }],
-    talk: wtalk(5, "talk[2]")
   },
   // Сцена 4 «Ёж»: тяжёлый «Ёж» прикрывается щитом — бить, пока щит опущен; с ним свита
   {
@@ -2470,7 +2436,7 @@ const fuelDump = desertMap({
 });
 
 const wastesKolibri = {
-  id: "wastes-6", title: wt(6, "title"), brief: wt(6, "brief"), story: [wt(6, "story[0]"), wt(6, "story[1]")], storyAfter: wt(6, "storyAfter"),
+  id: "wastes-6", title: wt(6, "title"), brief: wt(6, "brief"), story: [wt(6, "story[0]"), wt(6, "story[1]")],
   lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: meetOasis, start: p(1400, 1200), respawn: [p(1400, 1250)],
   objective: { type: "survive", duration: 70 },
@@ -2487,7 +2453,6 @@ wastesKolibri.scenes = [
       { at: 15, every: 13, limit: 4, enemies: [e("runner", 2740, 1050, "hunt"), e("trooper", 60, 1100, "hunt"), e("wasp", 1400, 1960, "hunt")] },
       { at: 40, enemies: [e("heavy", 2740, 1000, "hunt"), e("shotgun", 60, 1050, "hunt"), e("lancer", 1400, 1960, "hunt")] }
     ],
-    talk: wtalk(6, "talk[0]")
   },
   // Сцена 2 «Конвой»: конвой «Пастуха» — четыре грузовика с охраной; остановить три
   {
@@ -2500,7 +2465,6 @@ wastesKolibri.scenes = [
     },
     messages: wmsg(6, [[0.6, "convoy.messages[0]"], [3, "convoy.messages[1]", CAST.kolibri]]),
     waves: [{ at: 0, enemies: [e("turret", 2200, 900), e("trooper", 1500, 1200, "guard", 350)] }],
-    talk: wtalk(6, "talk[1]")
   },
   // Сцена 3 «Каньон турелей»: «Чёрные» отвлекают — турели и гаубицы в каньоне сбить все
   {
@@ -2513,7 +2477,6 @@ wastesKolibri.scenes = [
         e("turret", 1050, 800), e("turret", 1550, 700), e("howitzer", 1300, 300), e("heavy", 1300, 500, "guard", 300)] },
       { zone: { x: 1300, y: 1500, r: 350 }, from: CAST.kolibri, text: wt(6, "canyon.waves[1]"), enemies: [e("runner", 1300, 100, "hunt"), e("runner", 1200, 120, "hunt")] }
     ],
-    talk: wtalk(6, "talk[2]")
   },
   // Сцена 4 «Склад топлива»: цистерны «Пастуха» — взорвать четыре, склад взлетает на воздух
   {
@@ -2582,7 +2545,7 @@ const deadEnd = desertMap({
 const trainTexts = () => ({ car: wt(7, "train.car"), stop: wt(7, "train.stop") });
 
 const wastesTrain = {
-  id: "wastes-7", title: wt(7, "title"), brief: wt(7, "brief"), story: [wt(7, "story[0]"), wt(7, "story[1]")], storyAfter: wt(7, "storyAfter"),
+  id: "wastes-7", title: wt(7, "title"), brief: wt(7, "brief"), story: [wt(7, "story[0]"), wt(7, "story[1]")],
   lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: embankment, start: p(300, 1250), respawn: [p(300, 1250)],
   objective: { type: "eliminate" },
@@ -2599,7 +2562,6 @@ wastesTrain.scenes = [
       { at: 10, enemies: [e("scout", 2200, 1500, "hunt"), e("runner", 2400, 1500, "hunt")] },
       { at: 30, from: CAST.pastukh, text: wt(7, "bank.waves[1]"), enemies: [e("wasp", 4100, 1200, "hunt"), e("trooper", 4100, 1300, "hunt")] }
     ],
-    talk: wtalk(7, "talk[0]")
   },
   // Сцена 2 «Стрелка»: стрелочный пост держит «Кронверк» — взять, чтобы перевести поезд на мост
   {
@@ -2610,7 +2572,6 @@ wastesTrain.scenes = [
       { at: 0, enemies: [e("trooper", 1200, 900, "guard", 300), e("heavy", 1400, 1100, "guard", 300), e("shotgun", 1500, 900, "guard", 300), e("turret", 1700, 700)] },
       { at: 20, every: 15, limit: 4, enemies: [e("scout", 2540, 900, "siege"), e("runner", 2540, 1600, "siege")] }
     ],
-    talk: wtalk(7, "talk[1]")
   },
   // Сцена 3 «Мост»: поезд на мосту — сбить четыре платформы, пока не ушёл; к путям — только по мосту
   {
@@ -2622,7 +2583,6 @@ wastesTrain.scenes = [
       { at: 0, enemies: [e("trooper", 1700, 1300, "guard", 250), e("trooper", 1700, 700, "guard", 250)] },
       { at: 25, from: CAST.pastukh, text: wt(7, "bridge.waves[1]"), enemies: [e("runner", 3700, 1500, "hunt"), e("runner", 100, 1500, "hunt"), e("wasp", 3700, 500, "hunt")] }
     ],
-    talk: wtalk(7, "talk[2]")
   },
   // Сцена 4 «Тупик»: паровоз загнан в тупик — броня больше не спасает, сбить его
   {
@@ -2682,7 +2642,7 @@ const ambushRidge = desertMap({
 });
 
 const wastesMirage = {
-  id: "wastes-8", title: wt(8, "title"), brief: wt(8, "brief"), story: [wt(8, "story[0]"), wt(8, "story[1]")], storyAfter: wt(8, "storyAfter"),
+  id: "wastes-8", title: wt(8, "title"), brief: wt(8, "brief"), story: [wt(8, "story[0]"), wt(8, "story[1]")],
   lives: 3, star3: { type: "time", value: 780 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: heatField, start: p(300, 1900), respawn: [p(300, 1900)],
   objective: { type: "eliminate" },
@@ -2701,7 +2661,6 @@ wastesMirage.scenes = [
       { afterClear: true, from: CAST.soyka, text: wt(8, "heat.waves[2]"), enemies: [e("lancer", 2800, 500, "hunt"), e("shotgun", 2700, 400, "hunt"),
         mirage(e("heavy", 2600, 300, "hunt")), mirage(e("heavy", 2850, 700, "hunt")), mirage(e("berserk", 2500, 500, "hunt")), mirage(e("bastion", 2700, 650, "hunt"))] }
     ],
-    talk: wtalk(8, "talk[0]")
   },
   // Сцена 2 «Зеркала»: солнечные зеркала ловят солнце и бьют зайчиком по танку — разбить все четыре
   {
@@ -2713,7 +2672,6 @@ wastesMirage.scenes = [
       { at: 0, enemies: [e("trooper", 1400, 1300, "guard", 300), e("shotgun", 1400, 800, "guard", 300), e("turret", 1400, 450)] },
       { at: 15, every: 18, limit: 4, enemies: [mirage(e("heavy", 60, 1200, "hunt")), mirage(e("heavy", 2740, 1200, "hunt")), e("runner", 1400, 60, "hunt")] }
     ],
-    talk: wtalk(8, "talk[1]")
   },
   // Сцена 3 «Глушилка»: на бархане мачта-глушилка — пока стоит, миражи лезут без конца
   {
@@ -2725,7 +2683,6 @@ wastesMirage.scenes = [
       { at: 6, every: 10, limit: 8, texts: [wt(8, "jam.waves[1]")], enemies: [mirage(e("heavy", 2900, 1700, "hunt")), mirage(e("berserk", 100, 900, "hunt")), mirage(e("trooper", 1500, 60, "hunt"))] },
       { zone: { x: 1900, y: 1000, r: 300 }, enemies: [e("scout", 2900, 200, "hunt"), e("shotgun", 2900, 800, "hunt")] }
     ],
-    talk: wtalk(8, "talk[2]")
   },
   // Сцена 4 «Засада»: глушилки нет — настоящая засада «Пастуха» со всех сторон; 70 с
   {
@@ -2737,7 +2694,6 @@ wastesMirage.scenes = [
       { at: 15, every: 12, limit: 4, enemies: [e("runner", 60, 1100, "hunt"), e("lancer", 2540, 1100, "hunt"), e("wasp", 1300, 60, "hunt")] },
       { at: 40, enemies: [e("heavy", 60, 1100, "hunt"), e("heavy", 2540, 1100, "hunt"), e("bomber", 1300, 2140, "hunt")] }
     ],
-    talk: wtalk(8, "talk[3]")
   }
 ];
 
@@ -2787,7 +2743,7 @@ const quarryFall = desertMap({
 });
 
 const wastesLair = {
-  id: "wastes-9", title: wt(9, "title"), brief: wt(9, "brief"), story: [wt(9, "story[0]"), wt(9, "story[1]")], storyAfter: wt(9, "storyAfter"),
+  id: "wastes-9", title: wt(9, "title"), brief: wt(9, "brief"), story: [wt(9, "story[0]"), wt(9, "story[1]")],
   lives: 3, star3: { type: "time", value: 840 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: quarryDumps, start: p(300, 1900), respawn: [p(300, 1900)],
   objective: { type: "eliminate" },
@@ -2804,7 +2760,6 @@ wastesLair.scenes = [
       { zone: { x: 1600, y: 1400, r: 350 }, from: CAST.soyka, text: wt(9, "dumps.waves[1]"), enemies: [e("heavy", 2300, 900, "hunt"), e("lancer", 2400, 700, "hunt"), e("medic", 2500, 800, "hunt")] },
       { zone: { x: 2300, y: 900, r: 320 }, enemies: [e("turret", 2800, 450), e("trooper", 2900, 600, "hunt"), e("bomber", 3000, 300, "hunt")] }
     ],
-    talk: wtalk(9, "talk[0]")
   },
   // Сцена 2 «Цех»: здесь «Пастух» собирает машины — взорвать три сборочных стенда
   {
@@ -2816,7 +2771,6 @@ wastesLair.scenes = [
       { at: 0, enemies: [e("trooper", 1200, 700, "guard", 300), e("gunner", 1600, 1000, "guard", 350), e("trooper", 2000, 1300, "guard", 300), e("turret", 2400, 700)] },
       { at: 18, every: 16, limit: 4, from: CAST.pastukh, texts: [wt(9, "shop.waves[1]")], enemies: [e("runner", 1400, 60, "hunt"), e("scout", 1400, 1940, "hunt"), e("medic", 2740, 1000, "hunt")] }
     ],
-    talk: wtalk(9, "talk[1]")
   },
   // Сцена 3 «Пастух»: командный тягач чинит своих и уходит от укрытия к укрытию — сбить, пока не ушёл из карьера
   {
@@ -2835,7 +2789,6 @@ wastesLair.scenes = [
         e("trooper", 1300, 1000, "guard", 300), e("turret", 1700, 800), e("shotgun", 1300, 400, "guard", 300), e("bastion", 1700, 300, "guard", 400)] },
       { zone: { x: 1500, y: 1300, r: 300 }, from: CAST.pastukh, text: wt(9, "boss.waves[1]"), enemies: [e("runner", 900, 100, "hunt"), e("runner", 2100, 100, "hunt")] }
     ],
-    talk: wtalk(9, "talk[2]")
   },
   // Сцена 4 «Обвал»: карьер рушится — 60 с до выхода, камни сверху
   {
@@ -2878,7 +2831,7 @@ const barkhanCore = factoryMap({
 });
 
 const wastesFinale = {
-  id: "wastes-10", title: wt(10, "title"), brief: wt(10, "brief"), story: [wt(10, "story[0]"), wt(10, "story[1]")], storyAfter: wt(10, "storyAfter"),
+  id: "wastes-10", title: wt(10, "title"), brief: wt(10, "brief"), story: [wt(10, "story[0]"), wt(10, "story[1]")],
   lives: 4, star3: { type: "time", value: 900 }, companion: SOYKA_TANK, squadPalette: SOYKA_PALETTE, quadDrops: {},
   map: dryKey, start: p(1300, 1100), respawn: [p(1300, 1100)],
   objective: { type: "survive", duration: 75 },
@@ -2895,7 +2848,6 @@ wastesFinale.scenes = [
       { at: 14, every: 12, limit: 5, enemies: [raid("rammer", 1100), e("scout", 1350, 40, "hunt"), e("runner", 60, 1120, "hunt")] },
       { at: 35, enemies: [raid("heavy", 1100), raid("lancer", 1000), e("wasp", 1350, 40, "hunt")] }
     ],
-    talk: wtalk(10, "talk[0]")
   },
   // Сцена 2 «Гусеницы»: «Бархан» идёт по пустоши на Сухой Ключ — сбить обе гусеницы на ходу
   {
@@ -2904,7 +2856,6 @@ wastesFinale.scenes = [
       texts: { track: wt(10, "tracks.one"), drop: wt(10, "tracks.drop") }, lost: wt(10, "tracks.lost"), victory: wt(10, "tracks.victory") },
     messages: wmsg(10, [[0.6, "tracks.messages[0]"], [3, "tracks.messages[1]", CAST.soyka], [30, "tracks.messages[2]", CAST.kolibri]]),
     waves: [{ at: 20, every: 25, limit: 4, enemies: [e("wasp", 4200, 300, "hunt"), e("scout", 4200, 1700, "hunt")] }],
-    talk: wtalk(10, "talk[1]")
   },
   // Сцена 3 «Палуба»: «Бархан» встал — на палубу; сбить палубные орудия и охрану
   {
@@ -2916,9 +2867,8 @@ wastesFinale.scenes = [
         e("trooper", 1000, 1000, "guard", 300), e("gunner", 1800, 600, "guard", 350), e("trooper", 2300, 1000, "guard", 300)] },
       { zone: { x: 1500, y: 750, r: 350 }, from: CAST.pastukh, text: wt(10, "deck.waves[1]"), enemies: [e("berserk", 2750, 750, "hunt"), e("runner", 2750, 600, "hunt"), e("runner", 2750, 900, "hunt")] }
     ],
-    talk: wtalk(10, "talk[2]")
   },
-  // Сцена 4 «Ядро»: сердце «Бархана» — взорвать ядро; за ним — клип
+  // Сцена 4 «Ядро»: сердце «Бархана» — взорвать ядро
   {
     map: barkhanCore, start: p(150, 850), respawn: [p(150, 850)], allies: blackPack(250, 700), bossMusic: true,
     objective: { type: "destroy", style: "generator", label: wt(10, "core.target"), w: 110, h: 110, health: 40, targets: [p(1100, 850)], victory: wt(10, "core.victory") },
@@ -2927,9 +2877,6 @@ wastesFinale.scenes = [
       { at: 0, enemies: [e("heavy", 900, 600, "guard", 250), e("heavy", 1300, 1100, "guard", 250), e("medic", 1100, 600, "guard", 250)] },
       { at: 12, every: 12, limit: 5, enemies: [e("runner", 2140, 300, "hunt"), e("scout", 2140, 1400, "hunt"), e("wasp", 1100, 60, "hunt")] }
     ],
-    // Клип после победы: картинки сменяют друг друга под тему wastes (ui.js, playCutscene: третье поле — картинка)
-    outro: TEXT["wastes-10"].clip,
-    outroMusic: "wastes"
   }
 ];
 
@@ -2953,7 +2900,6 @@ const pass = {
     TEXT["winter-1"]["story[0]"],
     TEXT["winter-1"]["story[1]"]
   ],
-  storyAfter: TEXT["winter-1"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 450 },
   map: winterMap({
@@ -3048,7 +2994,6 @@ const iceLake = {
     TEXT["winter-2"]["story[0]"],
     TEXT["winter-2"]["story[1]"]
   ],
-  storyAfter: TEXT["winter-2"].storyAfter,
   lives: 4,
   star3: { type: "health", value: 0.5, label: TEXT["winter-2"]["star3.label"] },
   map: winterMap({
@@ -3120,7 +3065,6 @@ const lodge = {
     TEXT["winter-3"]["story[0]"],
     TEXT["winter-3"]["story[1]"]
   ],
-  storyAfter: TEXT["winter-3"].storyAfter,
   lives: 5,
   star3: { type: "objective", label: TEXT["winter-3"]["star3.label"] },
   storm: { first: 45, every: 70, duration: 26 },
@@ -3193,7 +3137,6 @@ const northman = {
     TEXT["winter-4"]["story[0]"],
     TEXT["winter-4"]["story[1]"]
   ],
-  storyAfter: TEXT["winter-4"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 360 },
   map: winterMap({
@@ -3262,7 +3205,6 @@ const poleAntennas = {
     TEXT["winter-5"]["story[0]"],
     TEXT["winter-5"]["story[1]"]
   ],
-  storyAfter: TEXT["winter-5"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 480 },
   storm: { first: 40, every: 60, duration: 22 },
@@ -3344,7 +3286,6 @@ const blizzard = {
     TEXT["winter-6"]["story[0]"],
     TEXT["winter-6"]["story[1]"]
   ],
-  storyAfter: TEXT["winter-6"].storyAfter,
   lives: 3,
   boss: true,
   star3: { type: "time", value: 420 },
@@ -3400,7 +3341,6 @@ const checkpoint = {
     TEXT["factory-1"]["story[0]"],
     TEXT["factory-1"]["story[1]"]
   ],
-  storyAfter: TEXT["factory-1"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 450 },
   map: factoryMap({
@@ -3508,7 +3448,6 @@ const adminBuilding = {
     TEXT["factory-2"]["story[0]"],
     TEXT["factory-2"]["story[1]"]
   ],
-  storyAfter: TEXT["factory-2"].storyAfter,
   lives: 4,
   star3: { type: "health", value: 0.5, label: TEXT["factory-2"]["star3.label"] },
   map: factoryMap({
@@ -3601,7 +3540,6 @@ const sortingYard = {
     TEXT["factory-3"]["story[0]"],
     TEXT["factory-3"]["story[1]"]
   ],
-  storyAfter: TEXT["factory-3"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 420 },
   map: factoryMap({
@@ -3685,7 +3623,6 @@ const slagChannels = {
     TEXT["factory-4"]["story[0]"],
     TEXT["factory-4"]["story[1]"]
   ],
-  storyAfter: TEXT["factory-4"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 480 },
   storm: { first: 50, every: 75, duration: 22 },
@@ -3771,7 +3708,6 @@ const pressHall = {
     TEXT["factory-5"]["story[0]"],
     TEXT["factory-5"]["story[1]"]
   ],
-  storyAfter: TEXT["factory-5"].storyAfter,
   lives: 4,
   star3: { type: "health", value: 0.5, label: TEXT["factory-5"]["star3.label"] },
   map: factoryMap({
@@ -3876,7 +3812,6 @@ const gornHall = {
     TEXT["factory-6"]["story[0]"],
     TEXT["factory-6"]["story[1]"]
   ],
-  storyAfter: TEXT["factory-6"].storyAfter,
   lives: 4,
   boss: true,
   finale: true, // после победы — финальный экран кампании (ui.js, showFinale)
@@ -4023,7 +3958,6 @@ const christmasEve = {
     TEXT["xmas-1"]["story[0]"],
     TEXT["xmas-1"]["story[1]"]
   ],
-  storyAfter: TEXT["xmas-1"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 450 },
   map: festiveMap({
@@ -4111,7 +4045,6 @@ const fair = {
     TEXT["xmas-2"]["story[0]"],
     TEXT["xmas-2"]["story[1]"]
   ],
-  storyAfter: TEXT["xmas-2"].storyAfter,
   lives: 4,
   star3: { type: "health", value: 0.5, label: TEXT["xmas-2"]["star3.label"] },
   map: festiveMap({
@@ -4205,7 +4138,6 @@ const stolenGifts = {
     TEXT["xmas-3"]["story[0]"],
     TEXT["xmas-3"]["story[1]"]
   ],
-  storyAfter: TEXT["xmas-3"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 480 },
   map: festiveMap({
@@ -4285,7 +4217,6 @@ const sleighPath = {
     TEXT["xmas-4"]["story[0]"],
     TEXT["xmas-4"]["story[1]"]
   ],
-  storyAfter: TEXT["xmas-4"].storyAfter,
   lives: 4,
   star3: { type: "health", value: 0.5, label: TEXT["xmas-4"]["star3.label"] },
   // sleighs: сани вместо грузовика (C1, render.js → drawSleigh) — с полозьями, следом и бубенчиком
@@ -4362,7 +4293,6 @@ const hillStars = {
     TEXT["xmas-5"]["story[0]"],
     TEXT["xmas-5"]["story[1]"]
   ],
-  storyAfter: TEXT["xmas-5"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 450 },
   // torch: очаг у старта — от него берут огонь для звёзд (render.js рисует огонь и звёзды вместо знамени и точек)
@@ -4450,7 +4380,6 @@ const bubenets = {
     TEXT["xmas-6"]["story[0]"],
     TEXT["xmas-6"]["story[1]"]
   ],
-  storyAfter: TEXT["xmas-6"].storyAfter,
   lives: 3,
   boss: true,
   star3: { type: "time", value: 720 }, // все четыре сцены финала: площадь, перевал, депо, котёл
@@ -4774,8 +4703,6 @@ bellForestMap.forest = forestLayout;
         }
       },
       quietEnd: true,
-      outro: TEXT["xmas-6"]["boiler.outro"],
-      outroMusic: "festive"
     }
   ];
 }
@@ -5441,7 +5368,6 @@ const simEntry = {
     TEXT["glitch-1"]["story[0]"],
     TEXT["glitch-1"]["story[1]"]
   ],
-  storyAfter: TEXT["glitch-1"].storyAfter,
   lives: 4,
   star3: { type: "time", value: 360 },
   map: simMap({
@@ -5506,7 +5432,6 @@ const simShaft = {
     TEXT["glitch-2"]["story[0]"],
     TEXT["glitch-2"]["story[1]"]
   ],
-  storyAfter: TEXT["glitch-2"].storyAfter,
   lives: 6,
   star3: { type: "time", value: 420 },
   map: simMap({
@@ -5580,7 +5505,6 @@ const simBelt = {
     TEXT["glitch-3"]["story[0]"],
     TEXT["glitch-3"]["story[1]"]
   ],
-  storyAfter: TEXT["glitch-3"].storyAfter,
   lives: 5,
   star3: { type: "time", value: 210 },
   map: simMap({
@@ -5660,7 +5584,6 @@ const simMemory = {
     TEXT["glitch-4"]["story[0]"],
     TEXT["glitch-4"]["story[1]"]
   ],
-  storyAfter: TEXT["glitch-4"].storyAfter,
   lives: 6,
   star3: { type: "time", value: 360 },
   pilot: { name: CAST.gaika, hull: "light", weapon: "mender", module: "repair", palette: 2 },
@@ -5750,7 +5673,6 @@ const simPixel = {
     TEXT["glitch-5"]["story[0]"],
     TEXT["glitch-5"]["story[1]"]
   ],
-  storyAfter: TEXT["glitch-5"].storyAfter,
   lives: 5,
   star3: { type: "time", value: 300 },
   map: simMap({
@@ -5829,7 +5751,6 @@ const simDebug = {
     TEXT["glitch-6"]["story[0]"],
     TEXT["glitch-6"]["story[1]"]
   ],
-  storyAfter: TEXT["glitch-6"].storyAfter,
   lives: 5,
   star3: { type: "time", value: 150 },
   glitchFloor: { from: 15, every: [8, 4], count: [1, 3], ramp: 120 },
@@ -5881,9 +5802,6 @@ const simBoss = {
     TEXT["glitch-7"]["story[0]"],
     TEXT["glitch-7"]["story[1]"]
   ],
-  storyAfter: TEXT["glitch-7"].storyAfter,
-  // Катсцена после победы (тёмный экран, окно диалога, грустная музыка) — до итогов миссии
-  outro: TEXT["glitch-7"].outro,
   lives: 6,
   star3: { type: "time", value: 300 },
   map: simMap({
@@ -5963,7 +5881,6 @@ const snowballs = {
   title: TEXT["winter-7"].title,
   brief: TEXT["winter-7"].brief,
   story: [TEXT["winter-7"]["story[0]"], TEXT["winter-7"]["story[1]"]],
-  storyAfter: TEXT["winter-7"].storyAfter,
   bonus: "winter-6", // открывается после этой миссии, в свою цепочку (основную не задерживает)
   lives: 3,
   star3: { type: "objective", label: TEXT["winter-7"]["star3.label"] },
@@ -6130,12 +6047,6 @@ for (const world of WORLDS) {
   for (const mission of world.missions) {
     mission.side = [...(SIDE_QUESTS[mission.id] || []), ...(MORE_SIDE_QUESTS[mission.id] || []), ...(SIM_SIDE_QUESTS[mission.id] || [])];
     if (RELICS[mission.id]) mission.relic = { ...RELICS[mission.id], ...world.relic };
-    // Сцены-диалоги перед миссией и после первой победы (js/dialogs.js)
-    const dialog = DIALOGS[mission.id];
-    if (dialog) {
-      mission.dialog = dialog.before || null;
-      mission.dialogAfter = dialog.after || null;
-    }
     clearSideSites(mission.map, mission);
   }
 }
@@ -6146,7 +6057,6 @@ for (const world of WORLDS) {
 {
   const [fireworks, zyablik] = MORE_SIDE_QUESTS["xmas-6"];
   const text = (key) => TEXT["xmas-6"][key];
-  const talk = (index, music) => ({ lines: TEXT["xmas-6"]["talk[" + index + "]"], music });
   const XMAS_SIDE = {
     plaza: [fireworks, zyablik],
     // Перевал: все 6 катящихся вагонов сбить (врезались в сани или упали в пропасть — не в счёт)
@@ -6166,9 +6076,9 @@ for (const world of WORLDS) {
     ]
   };
   const [plaza, pass, depot, boiler, forest] = bubenets.scenes;
-  Object.assign(plaza, { side: XMAS_SIDE.plaza, relic: { ...bubenets.relic, x: 2620, y: 1250 }, talk: talk(0, "festive") });
-  Object.assign(pass, { side: XMAS_SIDE.pass, music: "chase", talk: talk(1, "depot") });
-  Object.assign(depot, { side: XMAS_SIDE.depot, music: "depot", talk: talk(2, "boiler") });
+  Object.assign(plaza, { side: XMAS_SIDE.plaza, relic: { ...bubenets.relic, x: 2620, y: 1250 } });
+  Object.assign(pass, { side: XMAS_SIDE.pass, music: "chase" });
+  Object.assign(depot, { side: XMAS_SIDE.depot, music: "depot" });
   Object.assign(boiler, { music: "boiler" });
   // «Снеговики молчат» — в лесу: в тупике котёл держится недолго, до телепорта
   Object.assign(forest, { side: XMAS_SIDE.boiler, music: "boiler" });
@@ -6503,8 +6413,6 @@ const FINALE_SIDE = {
       items: [p(1330, 1054), p(2080, 854), p(2840, 1054)], reward: "droneShield", hint: { at: 13, from: CAST.gaika, text: sideText("carts.hint.text") } }
   ]
 };
-// Разговор между сценами (окно диалога, как перед миссией): реплики — TEXT["factory-6"]["talk[N]"], music — тема окна
-const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index + "]"], music });
 {
   const [guards] = gornHall.waves;
   gornHall.scenes = [
@@ -6522,7 +6430,7 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
         label: TEXT["factory-6"]["hall.zone"], chip: TEXT["factory-6"]["hall.chip"]
       },
       // Без тревоги (она — со второй сцены); тема — обычная, пока не подъехали, у «Горна» музыка обрывается
-      fadeOut: "black", quietEnd: true, calmMusic: true, side: FINALE_SIDE.hall, relic: gornHall.relic, talk: finaleTalk(0, "finale")
+      fadeOut: "black", quietEnd: true, calmMusic: true, side: FINALE_SIDE.hall, relic: gornHall.relic
     },
     // Туннель под заводом: убежать вниз от стены с измельчителем. У одного экрана — экран делится по игрокам
     {
@@ -6559,7 +6467,7 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
           stunReady: { from: CAST.gaika, text: TEXT["factory-6"]["core.stunReady"] }
         }
       },
-      fadeOut: "white", quietEnd: true, side: FINALE_SIDE.tunnel, talk: finaleTalk(1, "finale")
+      fadeOut: "white", quietEnd: true, side: FINALE_SIDE.tunnel
     },
     // Цех поршней: платформер, камера всё время немного трясётся. Поршни, площадки, два нападения с переворотом
     // гравитации, проход в комнату, консоль 2, стены сдвигаются — затухание
@@ -6605,7 +6513,7 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
         consoleLine: { from: CAST.gaika, text: TEXT["factory-6"]["press.consoleLine"] },
         closeLine: { from: CAST.gaika, text: TEXT["factory-6"]["press.close"] }
       },
-      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.press, talk: finaleTalk(2, "sad")
+      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.press
     },
     // Гайка, Ёж и Стриж бегут помочь: связь с Искрой потеряна. Подъём к подвесной ленте, крюки над цехом сборки,
     // сектор «Гамма» (тревога, нападение, Дредноут), снова крюки, второй цех и панель управления — затухание.
@@ -6664,7 +6572,7 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
           doneLine: { from: CAST.gaika, text: TEXT["factory-6"]["shop.done"] }
         }
       },
-      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.hooks, talk: finaleTalk(3, "sad")
+      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.hooks
     },
     // Фаза 3: комната, где кончилась фаза 2, — стены не расходятся, пол проваливается; падение в трубе (только башня,
     // дроны), зависание и полувиртуальный платформер: волна слева, полки появляются перед танком, лифты, портал
@@ -6699,7 +6607,7 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
           exit: { x: 9300, y: 1040, r: 50, h: 160 }
         }
       },
-      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.fall, talk: finaleTalk(4, "sad")
+      fadeOut: "black", quietEnd: true, side: FINALE_SIDE.fall
     },
     // Фаза 3б: «карманный» мир (8 бит): платформер по искажённому миру, раннер «T-DINO-RXE», головоломка из четырёх
     // секций, последняя консоль; мир распадается → белый экран, музыка обрывается → аутро. Это последняя сцена
@@ -6744,8 +6652,6 @@ const finaleTalk = (index, music) => ({ lines: TEXT["factory-6"]["talk[" + index
         }
       },
       quietEnd: true, side: FINALE_SIDE.pocket,
-      outro: TEXT["factory-6"]["pocket.outro"],
-      outroMusic: "sad"
     }
   ];
   gornHall.side = Object.values(FINALE_SIDE).flat();

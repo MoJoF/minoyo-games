@@ -45,7 +45,7 @@
 
 /* Страницы с выбором — одного размера: окно не прыгает, пока ходишь по экранам */
 .overlay:is([data-view="campaign"], [data-view="versus"], [data-view="lobby"], [data-view="tank"], [data-view="map"], [data-view="rules"],
-  [data-view="mode"], [data-view="mission"], [data-view="quests"], [data-view="couch"], [data-view="gallery"]) .dialog {
+  [data-view="mode"], [data-view="mission"], [data-view="quests"], [data-view="couch"]) .dialog {
   --wide: 940px;
   height: min(690px, 100%);
 }
@@ -585,12 +585,6 @@ body.pad-nav .dialog select:focus {
   gap: 11px;
 }
 
-.home-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 11px;
-}
-
 .home-button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -853,7 +847,7 @@ body.pad-nav .dialog select:focus {
   background: var(--panel);
 }
 
-/* Картинка сцены перед миссией под названием; нет картинки — цвет мира */
+/* Название миссии на цвете мира */
 .mission-banner {
   --tint: #2d5a45;
   display: grid;
@@ -862,7 +856,7 @@ body.pad-nav .dialog select:focus {
   padding: 16px 18px;
   background:
     linear-gradient(to top, rgba(11, 17, 25, 0.94) 4%, rgba(11, 17, 25, 0.45) 45%, rgba(11, 17, 25, 0) 80%),
-    var(--picture, none) center 38% / cover no-repeat, var(--tint);
+    var(--tint);
 }
 
 .mission-banner.desert { --tint: #8a6234; }
@@ -2081,16 +2075,6 @@ body.pad-nav .dialog select:focus {
   line-height: 1.5;
 }
 
-.mission-after {
-  margin: 13px 0 0;
-  padding: 14px 18px;
-  border-radius: 18px;
-  background: var(--panel);
-  color: #d4dee7;
-  font-size: 15px;
-  line-height: 1.55;
-}
-
 .result-table {
   width: 100%;
   margin: 0;
@@ -2149,95 +2133,6 @@ body.pad-nav .dialog select:focus {
   border-radius: 50%;
 }
 
-/* --- Галерея --- */
-.gallery-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px;
-}
-
-.gallery-tile {
-  position: relative;
-  display: grid;
-  overflow: hidden;
-  aspect-ratio: 16 / 9;
-  place-items: center;
-  padding: 0;
-  border: 2px solid var(--edge);
-  border-radius: 18px;
-  background: linear-gradient(135deg, #243142, #161f2b);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.gallery-tile.boss {
-  border-color: rgba(255, 209, 95, 0.7);
-}
-
-.gallery-tile img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.25s ease;
-}
-
-.gallery-tile:is(:hover, :focus-visible) img {
-  transform: scale(1.05);
-}
-
-.gallery-tile:focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 2px;
-}
-
-.gallery-caption {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  padding: 26px 10px 9px;
-  background: linear-gradient(transparent, rgba(8, 11, 18, 0.9));
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
-}
-
-.gallery-tile.locked {
-  border-style: dashed;
-  background: rgba(0, 0, 0, 0.2);
-  cursor: default;
-}
-
-.gallery-tile.locked .gallery-caption {
-  position: static;
-  padding: 10px;
-  background: none;
-  color: #8797a7;
-  font-weight: 600;
-}
-
-.gallery-tile.locked .icon {
-  display: block;
-  width: 26px;
-  height: 26px;
-  margin: 0 auto 8px;
-  opacity: 0.7;
-}
-
-.gallery-tile.missing {
-  cursor: default;
-}
-
-.gallery-soon {
-  color: #9fb0c3;
-  font-size: 13px;
-  transform: translateY(-8px);
-}
-
 /* --- Геймпад: подсказки под окном, LB / RB у вкладок, клавиатура на экране --- */
 .menu-hints {
   display: none;
@@ -2275,7 +2170,6 @@ body.pad-connected .overlay:not(.home) {
 .pad-key,
 body.pad-connected .overlay.sections .dialog-titles::before,
 body.pad-connected .overlay.sections .dialog-titles::after,
-body.pad-connected .art-viewer-step::before,
 body.pad-connected .shoulder-tabs::before,
 body.pad-connected .shoulder-tabs::after {
   display: inline-grid;
@@ -2332,43 +2226,6 @@ body.pad-connected .shoulder-tabs::before {
 
 body.pad-connected .shoulder-tabs::after {
   margin: 0 5px;
-  content: var(--pad-rb, "RB");
-}
-
-/* Просмотр арта: стрелки по бокам, рядом с ними — LB / RB */
-.art-viewer-step {
-  position: absolute;
-  top: 50%;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 14px 10px;
-  border: 0;
-  border-radius: 16px;
-  background: rgba(10, 16, 24, 0.55);
-  color: #fff;
-  font: inherit;
-  cursor: pointer;
-  transform: translateY(-50%);
-}
-
-.art-viewer-step .icon {
-  width: 32px;
-  height: 32px;
-}
-
-.art-viewer-step:hover {
-  background: rgba(40, 58, 78, 0.85);
-}
-
-.art-viewer-step.prev { left: 12px; }
-.art-viewer-step.next { right: 12px; }
-
-body.pad-connected .art-viewer-step.prev::before {
-  content: var(--pad-lb, "LB");
-}
-
-body.pad-connected .art-viewer-step.next::before {
   content: var(--pad-rb, "RB");
 }
 
@@ -2525,10 +2382,6 @@ body.pad-connected .art-viewer-step.next::before {
 
   .garage-podium .tank-canvas { width: 260px; height: 210px; }
 
-  .gallery-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   #settingsPicture {
     grid-row: 1 / span 2;
     grid-column: 2;
@@ -2652,7 +2505,7 @@ body:not(.in-match) #pauseButton,
   }
 
   .overlay:is([data-view="campaign"], [data-view="versus"], [data-view="lobby"], [data-view="tank"], [data-view="map"], [data-view="rules"],
-    [data-view="mode"], [data-view="mission"], [data-view="quests"], [data-view="couch"], [data-view="gallery"]) .dialog {
+    [data-view="mode"], [data-view="mission"], [data-view="quests"], [data-view="couch"]) .dialog {
     height: 100%;
   }
 
@@ -2883,10 +2736,6 @@ body:not(.in-match) #pauseButton,
   }
 
   .home-button.primary,
-  .home-row {
-    grid-column: 1 / -1;
-  }
-
   .home-button.small {
     min-height: 46px;
   }

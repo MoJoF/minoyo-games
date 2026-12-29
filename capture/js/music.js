@@ -118,7 +118,7 @@ const FACTORY = {
 // Главное меню: бодрый синт-рок. Пила с фильтром ведёт мелодию, бас восьмыми, бочка и малый, хэты восьмыми,
 // короткие аккорды на «и», тарелка в начале каждой фразы. Ля минор, 132 удара в минуту.
 // «Защитница Пустошей» (DLC): свой пустынный рок-гимн — бас восьмыми, рамочный барабан и тарелки, мелодия
-// ведущим синтом. Ми минор. Играет во всех уровнях DLC (map.theme.music) и под клип финала
+// ведущим синтом. Ми минор. Играет во всех уровнях DLC (map.theme.music)
 const WASTES = {
   bpm: 118,
   volume: 0.25,
@@ -172,23 +172,6 @@ const SIM = {
   ],
   harmony: "Am Dm C E Am F G Am Am F G E Am F E Am",
   layers: ["arp", "triBass", "hats", "kit"]
-};
-
-// Грустная (катсцена после «Сбоя»): медленная челеста над долгим фоном и тихим басом — мотив «Тренажёра»,
-// только втрое медленнее и без ритма. Ля минор, 58 ударов.
-const SAD = {
-  bpm: 58,
-  volume: 0.4,
-  parts: [
-    { lead: "glass", text: `
-      A5:1 C6:1 E6:1 D6:1 | C6:2 A5:2 | F5:1 A5:1 C6:1 B5:1 | A5:3 -:1 |
-      G5:1 B5:1 D6:1 C6:1 | B5:2 G5:2 | E5:1 G#5:1 B5:1 D6:1 | C6:2 B5:2` },
-    { lead: "glass", soft: true, text: `
-      A5:1 C6:1 E6:2 | D6:1 C6:1 A5:2 | F5:1 A5:1 D6:1.5 C6:0.5 | B5:4 |
-      C6:1 A5:1 F5:2 | E5:1 G#5:1 B5:2 | A5:4 | -:4` }
-  ],
-  harmony: "Am F F Am G Em E Am Am Dm Dm E F E Am Am",
-  layers: ["pad", "longBass"]
 };
 
 // Финал «Завода» (со второй сцены — туннеля): напряжённая и быстрая. Рубленая пила в ре миноре, бас восьмыми,
@@ -303,7 +286,7 @@ const SNOWBALL = {
   layers: ["umpa", "offChords", "hats"]
 };
 
-const THEMES = { wastes: WASTES, snowball: SNOWBALL, chase: CHASE, depot: DEPOT, boiler: BOILER, pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM, sad: SAD };
+const THEMES = { wastes: WASTES, snowball: SNOWBALL, chase: CHASE, depot: DEPOT, boiler: BOILER, pocket: POCKET, finale: FINALE, forest: FOREST, desert: DESERT, winter: WINTER, festive: FESTIVE, factory: FACTORY, menu: MENU, sim: SIM };
 
 // --- Слои: события одного такта из его аккорда ---
 const LAYERS = {
@@ -401,7 +384,6 @@ function wantedSong() {
   if (getVolume("music") <= 0 || !isMusicEnabled()) return null;
   // Прослушивание темы: ?music=имя[:boss]
   if (PREVIEW && THEMES[PREVIEW.split(":")[0]]) return PREVIEW;
-  if (game.cutsceneMusic) return game.cutsceneMusic; // катсцена (ui.js, playCutscene)
   if (game.demo) return "menu"; // главное меню: за ним бой ботов
   if (game.phase !== "running" || !game.mission || !game.map || !game.map.theme) return null;
   if (game.musicOff) return null; // сцена выключила музыку (финал «Завода»: подъехали к «Горну»)

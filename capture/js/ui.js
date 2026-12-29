@@ -10,7 +10,6 @@ import { MISSIONS, SPEAKERS, UPCOMING_WORLDS, WORLDS } from "./missions.js";
 import { PARTY_SIZE, isMissionUnlocked, loadProgress, moduleLocked, partyOf, starLabels } from "./campaign.js";
 import { REWARD_TEXT, loadRelics, loadSideProgress, sideDoneCount } from "./sidequests.js";
 import { loadKillStats, worldQuestProgress } from "./worldquests.js";
-import { closeArt, galleryCount, renderGallery } from "./gallery.js";
 import * as net from "./net.js";
 import { getVolume, onVolumeChange, setVolume } from "./sound.js";
 import { drawMapPreview, drawTankPreview, setSharpness, sharpness } from "./render.js";
@@ -48,7 +47,6 @@ export const dom = {
   homeButtons: [...document.querySelectorAll(".home-button")],
   homeCampaignNote: $("homeCampaignNote"),
   homeFriendsNote: $("homeFriendsNote"),
-  homeGalleryNote: $("homeGalleryNote"),
   // С друзьями: выбор «по сети или на одном экране», лобби
   friendsStart: $("friendsStart"),
   friendsChoices: $("friendsChoices"),
@@ -82,7 +80,6 @@ export const dom = {
   panel: $("menuPanel"),
   garage: $("garage"),
   missionStory: $("missionStory"),
-  galleryPanel: $("galleryPanel"),
   // Списки-хранилище: что выбрано
   modeSelect: $("modeSelect"),
   lineupSelect: $("lineupSelect"),
@@ -102,7 +99,6 @@ export const dom = {
   standingsHead: $("standingsHead"),
   standingsBody: $("standingsBody"),
   missionStars: $("missionStars"),
-  missionAfter: $("missionAfter"),
   pauseTiles: $("pauseTiles"),
   // Низ окна
   tankButton: $("tankButton"),
@@ -485,8 +481,7 @@ export function initMenu() {
   }
   for (const homeButton of dom.homeButtons) {
     homeButton.addEventListener("click", () => {
-      if (homeButton.dataset.page === "gallery") showGallery();
-      else if (homeButton.dataset.page === "card") openCard();
+      if (homeButton.dataset.page === "card") openCard();
       else openMenuPage(homeButton.dataset.page);
     });
   }
@@ -1180,8 +1175,6 @@ function missionBrief(mission, progress, sideProgress) {
   const stars = progress[mission.id] || 0;
   const banner = el("div", "mission-banner " + mission.world, el("span", "banner-place", missionPlace(mission)), el("h3", "", mission.title),
     el("span", "banner-stars", ...starSpans(stars)));
-  // Картинка сцены перед миссией (images/dialogs); нет сцены — остаётся цвет мира
-  if (mission.dialog) banner.style.setProperty("--picture", "url(\"" + new URL(dialogBackground(mission.id, false), location.href) + "\")");
   let story = null;
   if (mission.story) {
     story = actionButton("story-link", "story", showMissionStory, icon("book"), TEXT.ui["renderCampaign.1"]);
@@ -1273,15 +1266,13 @@ function showSections(view) {
   show(dom.audioSettings, "settings");
   show(dom.pauseTiles, "pause");
   show(dom.missionStory, "mission-story", "finale");
-  show(dom.galleryPanel, "gallery");
   show(dom.resultTable, "result");
   show(dom.missionStars, "mission-result");
   show(dom.couchPanel, "couch");
   dom.standingsTable.hidden = true;
-  dom.missionAfter.hidden = true;
   dom.head.hidden = view === "home";
   dom.body.hidden = view === "home";
-  dom.foot.hidden = view === "home" || view === "friends" || view === "gallery" || view === "card";
+  dom.foot.hidden = view === "home" || view === "friends" || view === "card";
   dom.back.hidden = view === "pause" || view === "result" || view === "mission-result" || view === "finale" || (view === "lobby" && net.inRoom());
   dom.kicker.hidden = true;
   dom.headNote.hidden = true;
@@ -1502,8 +1493,6 @@ function updateHomeNotes() {
   const world = WORLDS.find((candidate) => candidate.id === mission.world);
   dom.homeCampaignNote.textContent = (world ? world.title + " · " : "") + "«" + mission.title + "»";
   dom.homeFriendsNote.textContent = couch.players.length ? couchCount() : TEXT.ui["updateHomeNotes.2"];
-  const { open, total } = galleryCount();
-  dom.homeGalleryNote.textContent = TEXT.ui["updateHomeNotes.3"](open, total);
 }
 
 // Открыть страницу меню (кнопки заставки). Кампания и свободный бой — в одиночку (с игроками у экрана).
@@ -1547,7 +1536,7 @@ export function menuShoulder(step) {
   const tabs = [...row.children];
   const next = tabs[(tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true") + step + tabs.length) % tabs.length];
   next.click();
-  const chosen = dom.body.querySelector(".selected") || dom.body.querySelector(".mission-card, .gallery-tile:not(.locked)");
+  const chosen = dom.body.querySelector(".selected") || dom.body.querySelector(".mission-card");
   if (chosen && chosen.getClientRects().length) {
     chosen.focus({ preventScroll: true });
     chosen.scrollIntoView({ block: "nearest" });
@@ -1556,12 +1545,12 @@ export function menuShoulder(step) {
 
 // Геймпад в меню: LT / RT — соседний раздел. На странице — следующая страница, во вложенном экране — соседний экран
 // (карта → правила → танк), чтобы не возвращаться ради каждого назад.
-const SECTIONS = ["campaign", "versus", "friends", "gallery", "settings"];
+const SECTIONS = ["campaign", "versus", "friends", "settings"];
 
 function sectionRow() {
   const tanks = (list) => list.map((tank) => ({ panel: "tank", key: tank.key }));
   if (overlayKind === "pause") return menuPanel ? [...tanks(pauseTanks()), { panel: "settings" }] : [];
-  if (overlayKind !== "menu" && overlayKind !== "gallery") return [];
+  if (overlayKind !== "menu") return [];
   if (!menuPanel) return ["home", "lobby"].includes(currentView()) ? [] : SECTIONS.map((page) => ({ page }));
   const own = tanks([menuTank(), ...couch.players.map(couchTank)]);
   if (menuPanel === "card") return [];
@@ -1579,8 +1568,7 @@ export function menuSection(step) {
   const view = currentView();
   const now = row.findIndex((item) => (item.page || item.panel) === view && (item.panel !== "tank" || item.key === garageKey));
   const next = row[(now + step + row.length) % row.length];
-  if (next.page === "gallery") showGallery();
-  else if (next.page) openMenuPage(next.page);
+  if (next.page) openMenuPage(next.page);
   else {
     const came = cameKey; // «Назад» вернёт туда, откуда открыли первый экран
     garageKey = next.key || "me";
@@ -1650,7 +1638,6 @@ export function goBack() {
   if (dom.overlay.hidden) return false;
   if (closePanel()) return true;
   if (overlayKind === "mission-story") closeMissionStory();
-  else if (overlayKind === "gallery") galleryBack();
   else if (overlayKind !== "menu" || menuPage === "home" || net.inRoom()) return false;
   else if (menuPage === "friends" && localLobby) {
     localLobby = false;
@@ -1748,23 +1735,6 @@ function showOverlay(kind, title, copy, primary, secondary) {
   if (opened) padFocusPrimary();
 }
 
-// Галерея артов (заставка → «Галерея»): плитки по мирам, js/gallery.js. Главная кнопка — назад на заставку.
-export function showGallery() {
-  showOverlay("gallery", TEXT.ui["showGallery.1"], "", TEXT.ui["applyMenuPage.3"], null);
-  const { open, total } = galleryCount();
-  dom.headNote.hidden = false;
-  dom.headNote.textContent = open + " / " + total;
-  renderGallery(dom.galleryPanel);
-  cameFrom = "gallery";
-  const first = dom.galleryPanel.querySelector(".gallery-tile:not(.locked)") || dom.galleryPanel.querySelector("button");
-  if (document.body.classList.contains("pad-nav")) (first || dom.back).focus({ preventScroll: true });
-}
-
-// «Назад» из галереи: сначала закрыть открытый арт, потом — на заставку.
-export function galleryBack() {
-  if (!closeArt()) openMenuPage("home");
-}
-
 export function overlayState() {
   return dom.overlay.hidden ? null : overlayKind;
 }
@@ -1787,11 +1757,6 @@ function showMissionStory() {
   showOverlay("mission-story", mission.title, missionPlace(mission), TEXT.ui["applyMenuPage.4"], "");
   applyPrimary(TEXT.ui["applyMenuPage.4"]);
   const story = (mission.story || []).map((text) => el("p", "", text));
-  if (mission.dialog) {
-    // Пересмотреть сцену-диалог перед миссией
-    story.push(actionButton("story-link scene-link", "scene",
-      () => playMissionDialog(mission.id, () => dom.primaryButton.focus({ preventScroll: true }), true), TEXT.ui["showMissionStory.6"]));
-  }
   dom.missionStory.replaceChildren(...story);
   dom.primaryButton.focus({ preventScroll: true });
 }
@@ -1819,227 +1784,8 @@ export function missionResultInfo() {
   return missionResult;
 }
 
-// --- Катсцена: тёмный экран и окно диалога (финал DLC «Сбой» — монолог Гайки под грустную музыку) ---
-// lines: [[кто, текст], …] — кто из SPEAKERS. Дальше — клик, пробел, Enter или A; «Пропустить» — Esc, B или кнопка.
-// Пока идёт, game.cutsceneMusic говорит music.js, какую тему играть.
-// background — картинка-фон сцены (images/dialogs/…, промпты — DIALOGS.md); нет файла — тёмный экран, как раньше.
-let cutscene = null;
-const TYPE_SPEED = 38; // букв в секунду
-
-export function cutscenePlaying() {
-  return Boolean(cutscene);
-}
-
-export function playCutscene(lines, onDone, music = "sad", background = null) {
-  if (cutscene) endCutscene(false);
-  const root = document.createElement("div");
-  root.className = "cutscene";
-  root.setAttribute("role", "dialog");
-  root.setAttribute("aria-live", "polite");
-  const backdrop = document.createElement("div");
-  backdrop.className = "cutscene-bg";
-  if (background) {
-    // Показываем, только когда картинка загрузилась: пока её нет — тёмный экран
-    const image = new Image();
-    image.onload = () => {
-      backdrop.style.backgroundImage = "url(\"" + background + "\")";
-      backdrop.classList.add("loaded");
-    };
-    image.src = background;
-  }
-  const box = document.createElement("div");
-  box.className = "cutscene-box";
-  const face = document.createElement("span");
-  face.className = "cutscene-face";
-  const body = document.createElement("div");
-  body.className = "cutscene-body";
-  const who = document.createElement("span");
-  who.className = "cutscene-who";
-  const text = document.createElement("p");
-  text.className = "cutscene-text";
-  const foot = document.createElement("div");
-  foot.className = "cutscene-foot";
-  const count = document.createElement("small");
-  const hint = document.createElement("small");
-  hint.className = "cutscene-hint";
-  hint.textContent = TEXT.ui["playCutscene.1"](padLabel("A"));
-  foot.append(count, hint);
-  body.append(who, text, foot);
-  box.append(face, body);
-  const skip = document.createElement("button");
-  skip.type = "button";
-  skip.className = "cutscene-skip";
-  skip.textContent = TEXT.ui["playCutscene.2"];
-  root.append(backdrop, box, skip);
-  document.body.append(root);
-
-  cutscene = { root, face, who, text, count, hint, lines, index: -1, shown: 0, full: "", onDone, frame: 0, last: 0, pads: [] };
-  game.cutsceneMusic = music;
-  game.inCutscene = true; // идёт диалог: сирена тревоги молчит (sound.js)
-  skip.addEventListener("click", (event) => {
-    event.stopPropagation();
-    endCutscene(true);
-  });
-  root.addEventListener("click", () => advanceCutscene());
-  window.addEventListener("keydown", cutsceneKey, true);
-  requestAnimationFrame(() => root.classList.add("visible"));
-  // Первая реплика — когда экран уже потемнел
-  cutscene.startAt = performance.now() + 1200;
-  cutscene.frame = requestAnimationFrame(tickCutscene);
-}
-
-function showLine(index) {
-  const scene = cutscene;
-  scene.index = index;
-  const [speakerName, line, picture] = scene.lines[index];
-  // Третье поле реплики — своя картинка-фон (клип финала «Защитницы Пустошей»): меняется плавно; нет файла — прежний фон
-  if (picture) showCutscenePicture(scene, picture);
-  // "" — рассказчик: без значка и имени, курсивом
-  scene.root.classList.toggle("narration", !speakerName);
-  const speaker = !speakerName ? { icon: "", role: "", color: "#8d9aa8" } : SPEAKERS[speakerName] || { icon: "•", role: "", color: "#e8d3a0" };
-  scene.root.style.setProperty("--speaker", speaker.color);
-  fillFace(scene.face, speaker);
-  const role = document.createElement("small");
-  role.textContent = speaker.role;
-  scene.who.replaceChildren(speakerName, " ", role);
-  scene.full = line;
-  scene.shown = 0;
-  scene.text.textContent = "";
-  scene.count.textContent = index + 1 + " / " + scene.lines.length;
-  scene.hint.hidden = true;
-  scene.root.classList.add("talking");
-}
-
-function showCutscenePicture(scene, picture) {
-  const backdrop = scene.root.querySelector(".cutscene-bg");
-  const image = new Image();
-  image.onload = () => {
-    if (cutscene !== scene) return;
-    backdrop.classList.remove("loaded");
-    requestAnimationFrame(() => {
-      backdrop.style.backgroundImage = "url(\"" + picture + "\")";
-      backdrop.classList.add("loaded");
-    });
-  };
-  image.src = picture;
-}
-
-function advanceCutscene() {
-  const scene = cutscene;
-  if (!scene || performance.now() < scene.startAt) return;
-  if (scene.index >= 0 && scene.shown < scene.full.length) {
-    // Реплика ещё печатается — показать целиком
-    scene.shown = scene.full.length;
-    scene.text.textContent = scene.full;
-    scene.hint.hidden = false;
-    return;
-  }
-  if (scene.index + 1 >= scene.lines.length) endCutscene(true);
-  else showLine(scene.index + 1);
-}
-
-function cutsceneKey(event) {
-  if (!cutscene) return;
-  const key = event.key.toLowerCase();
-  if (key === " " || key === "enter") {
-    if (!event.repeat) advanceCutscene();
-  } else if (key === "escape") {
-    endCutscene(true);
-  } else if (key !== "f" && key !== "а" && key !== "m" && key !== "ь") {
-    return; // остальное (звук, полный экран) — как обычно
-  }
-  event.preventDefault();
-  event.stopImmediatePropagation();
-}
-
-function tickCutscene(time) {
-  const scene = cutscene;
-  if (!scene) return;
-  const dt = scene.last ? Math.min(0.1, (time - scene.last) / 1000) : 0;
-  scene.last = time;
-  if (scene.index < 0 && performance.now() >= scene.startAt) showLine(0);
-  if (scene.index >= 0 && scene.shown < scene.full.length) {
-    scene.shown = Math.min(scene.full.length, scene.shown + TYPE_SPEED * dt);
-    scene.text.textContent = scene.full.slice(0, Math.floor(scene.shown));
-    if (scene.shown >= scene.full.length) scene.hint.hidden = false;
-  }
-  // Геймпад: A — дальше, B — пропустить
-  const list = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-  list.forEach((pad, number) => {
-    const before = scene.pads[number] || [];
-    const now = [0, 1].map((index) => Boolean(pad.buttons[index] && pad.buttons[index].pressed));
-    if (now[0] && !before[0]) advanceCutscene();
-    else if (now[1] && !before[1]) endCutscene(true);
-    scene.pads[number] = now;
-  });
-  if (cutscene === scene) scene.frame = requestAnimationFrame(tickCutscene);
-}
-
-// Закрыть окно диалога без продолжения (гость: хост уже перешёл к следующей сцене)
-export function closeCutscene() {
-  endCutscene(false);
-}
-
-function endCutscene(callDone) {
-  const scene = cutscene;
-  if (!scene) return;
-  cutscene = null;
-  game.cutsceneMusic = null;
-  game.inCutscene = false;
-  cancelAnimationFrame(scene.frame);
-  window.removeEventListener("keydown", cutsceneKey, true);
-  scene.root.classList.remove("visible");
-  setTimeout(() => scene.root.remove(), 600);
-  if (callDone && scene.onDone) scene.onDone();
-}
-
-// Музыка сцены — тема мира миссии (спокойная, без боссовой вариации).
-const WORLD_SONGS = { forest: "forest", desert: "desert", winter: "winter", factory: "factory", xmas: "festive", glitch: "sim", wastes: "wastes" };
-function worldSong(worldId) {
-  return WORLD_SONGS[worldId] || "menu";
-}
-
-// Фоны сцен: images/dialogs/<id миссии>.jpeg — перед боем, <id>-after.jpeg — после победы (промпты — DIALOGS.md)
-function dialogBackground(missionId, after) {
-  return "images/dialogs/" + missionId + (after ? "-after" : "") + ".jpeg";
-}
-
-// Сцена перед миссией: один раз (запоминаем), потом — только кнопкой «▶ Сцена» в окне истории.
-const DIALOG_KEY = "capture.dialogs";
-function seenDialogs() {
-  try {
-    return JSON.parse(localStorage.getItem(DIALOG_KEY)) || {};
-  } catch (error) {
-    return {};
-  }
-}
-
-export function playMissionDialog(missionId, done, force = false) {
-  const mission = MISSIONS.find((candidate) => candidate.id === missionId);
-  const seen = seenDialogs();
-  if (!mission || !mission.dialog || (!force && seen[missionId]) || cutscene) {
-    done();
-    return;
-  }
-  seen[missionId] = true;
-  try {
-    localStorage.setItem(DIALOG_KEY, JSON.stringify(seen));
-  } catch (error) {
-    // без хранилища сцена просто покажется ещё раз
-  }
-  playCutscene(mission.dialog, done, worldSong(mission.world), dialogBackground(missionId, false));
-}
-
 export function showMissionResult(info) {
   missionResult = info;
-  // Финал DLC: сперва катсцена (один раз на этот итог), потом итоги миссии
-  if (info.success && info.outro && info.outro.length && !info.outroSeen) {
-    info.outroSeen = true;
-    playCutscene(info.outro, () => {
-      if (missionResult === info) showMissionResult(info);
-    }, info.outroMusic || worldSong(info.world), dialogBackground(info.id, true));
-    return;
-  }
   const title = info.success ? TEXT.ui["showMissionResult.1"] : TEXT.ui["showMissionResult.2"];
   const copy = info.summary || TEXT.ui["showMissionResult.3"](info.reason, info.time, info.kills);
   // Проигрыш — «Ещё раз»; в миссии из сцен (финалы «Завода» и «Рождества») она начинает с той сцены, где проиграли (main.js)
@@ -2105,8 +1851,6 @@ export function showMissionResult(info) {
     return item;
   }));
   if (info.newModules && info.newModules.length) refreshModuleOptions();
-  dom.missionAfter.textContent = info.storyAfter || "";
-  dom.missionAfter.hidden = !info.storyAfter;
   if (info.nextId) {
     selectedMission = info.nextId;
     viewWorld = null;
@@ -2135,14 +1879,8 @@ function renderStandings(rows) {
   }));
 }
 
-// Финал кампании (после «Горна»): эпилог, итоги по мирам основной кампании и отряд.
+// Финал кампании (после «Горна»): итоги по мирам основной кампании и отряд.
 // У гостя «Назад» возвращает к итогам миссии (дальше решает хост), у остальных — «К миссиям».
-const FINALE_STORY = [
-  TEXT.ui["FINALE_STORY[0]"],
-  TEXT.ui["FINALE_STORY[1]"],
-  TEXT.ui["FINALE_STORY[2]"],
-  TEXT.ui["FINALE_STORY[3]"]
-];
 const FINALE_CREDITS = TEXT.ui.FINALE_CREDITS;
 
 export function showFinale() {
@@ -2160,11 +1898,6 @@ export function showFinale() {
   showOverlay("finale", TEXT.ui["showFinale.1"], TEXT.ui["showFinale.2"](stars, missions.length * 3, found, withRelic.length, quests.filter((entry) => entry.done).length, quests.length),
   guest ? TEXT.ui["showFinale.3"] : TEXT.ui["showFinale.4"], guest ? "" : TEXT.ui["showFinale.5"]);
   applyPrimary(guest ? TEXT.ui["showFinale.6"] : TEXT.ui["showFinale.7"], false);
-  const story = FINALE_STORY.map((text) => {
-    const paragraph = document.createElement("p");
-    paragraph.textContent = text;
-    return paragraph;
-  });
   const credits = document.createElement("div");
   credits.className = "mission-task finale-credits";
   const label = document.createElement("strong");
@@ -2180,7 +1913,7 @@ export function showFinale() {
   totals.className = "mission-goals";
   totals.textContent = TEXT.ui["showFinale.9"](worlds.length, missions.length, destroyed);
   credits.append(totals);
-  dom.missionStory.replaceChildren(...story, credits);
+  dom.missionStory.replaceChildren(credits);
   dom.primaryButton.focus({ preventScroll: true });
 }
 
