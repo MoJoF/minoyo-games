@@ -3,6 +3,7 @@
 import { h, refill, segmented } from '../dom.js';
 import { icon } from '../icons.js';
 import { TEXTS } from '../../texts.js';
+import { startCamera } from '../../adapters/ar/camera.js';
 import { startWebXR } from '../../adapters/ar/webxr.js';
 import { Arrangement, CARD } from '../../features/ar/arrangement.js';
 import { drawFace } from '../../features/ar/card-face.js';
@@ -48,8 +49,10 @@ class Pictures {
  * Открывает раскладку в AR. Вызывать из обработчика нажатия.
  * @param {object} ctx
  * @param {object} layout
+ * @param {{mode: 'yes'|'camera', motion?: Promise<string>}} options mode из arSupport, motion из askMotion
  */
-export async function openArSession(ctx, layout) {
+export async function openArSession(ctx, layout, { mode, motion }) {
+  const start = mode === 'camera' ? startCamera : startWebXR, hints = mode === 'camera' ? { ...T.hints, ...T.cameraHints } : T.hints;
   const { library } = ctx, pictures = new Pictures(library), rowsByCard = new Map();
   const arrangement = new Arrangement(() => [...library.placements.values()].filter((row) => row.layoutId === layout.id && library.notes.has(row.noteId)));
   let frame = null, renderer = null, device = null, shown = null, noteToPlace = false;
@@ -62,14 +65,14 @@ export async function openArSession(ctx, layout) {
   const edit = (change) => () => { change(); save(); };
 
   function hint() {
-    if (!frame) return T.hints.starting;
-    if (!frame.camera) return T.hints.lost;
+    if (!frame) return hints.starting;
+    if (!frame.camera) return hints.lost;
     if (arrangement.step !== 'ready') {
-      const text = frame.hit ? T.hints[arrangement.step] : T.hints.search;
-      return layout.description ? `${text} ${T.hints.where(layout.description)}` : text;
+      const text = frame.hit ? hints[arrangement.step] : hints.search;
+      return layout.description ? `${text} ${hints.where(layout.description)}` : text;
     }
-    if (frame.limited) return T.hints.limited;
-    return arrangement.selected ? T.hints.selected : arrangement.objects().length ? T.hints.ready : T.hints.empty;
+    if (frame.limited) return hints.limited;
+    return arrangement.selected ? hints.selected : arrangement.objects().length ? hints.ready : hints.empty;
   }
 
   /** Обновляет кнопки, только когда что-то поменялось: кадров 30–60 в секунду. */
@@ -175,7 +178,7 @@ export async function openArSession(ctx, layout) {
   refresh();
   try {
     // Поверх камеры виден только один элемент страницы. Это body: в нём и панель, и редактор, и окна
-    device = await startWebXR({ overlay: document.body, onFrame, onReset: () => { if (arrangement.origin) toast(T.reset); arrangement.forget(); }, onEnd: close });
+    device = await start({ motion, overlay: document.body, onFrame, onReset: () => { if (arrangement.origin) toast(T.reset); arrangement.forget(); }, onEnd: close });
     renderer = new Renderer(device.gl, ACCENT);
   } catch (error) {
     if (device) await device.end(); else close();
