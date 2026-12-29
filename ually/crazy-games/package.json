@@ -1,9 +1,11 @@
 {
-  "name": "ually-itch",
+  "name": "ually-crazy-games",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "images": "node images.mjs",
+    "videos": "node videos.mjs"
   },
   "devDependencies": {
     "acorn": "^8.19.2",

@@ -1,12 +1,12 @@
-// Сборка Ually для itch.io: npm install, потом node build.mjs.
-// Получается dist/ (index.html и один файл со всем кодом) и dist/ually-itch.zip — его и загружают на itch.io.
-//   node build.mjs --check — то же самое в dist-check/, но с ручкой window.ually для проверок. На itch.io её не загружать.
+// Сборка Ually для CrazyGames: npm install, потом node build.mjs.
+// Получается dist/ (index.html, ually.js, font-license.txt — их и загружают) и dist/ually-crazygames.zip с тем же самым.
+//   node build.mjs --check — то же в dist-check/, но с ручкой window.ually для проверок. На CrazyGames её не загружать.
 //
 // Что отличается от версии на сайте:
-//  • весь JavaScript (и заставка, и карта памяти) — в ually.js, стили и значок вписаны в index.html;
-//  • слова зашифрованы, код сжат и запутан. Это защита от любопытного взгляда, а не от упорного взломщика:
-//    ключ лежит в самой игре, иначе она не смогла бы прочесть свои же слова;
-//  • нет service worker. Сетевой игры в Ually не было и на сайте, убирать нечего.
+//  • подключён SDK CrazyGames (sdk.js): сохранение в их модуле Data, язык и устройство от них, выключенный на сайте звук, начало и конец игры;
+//  • нет своей кнопки «на весь экран» (она у CrazyGames своя) и заставки студии (игрок должен сразу попадать в игру);
+//  • весь JavaScript в ually.js, стили и значок в index.html, нет service worker;
+//  • слова зашифрованы, код сжат и запутан. Это защита от любопытного взгляда, а не от упорного взломщика.
 import { build, transform } from 'esbuild';
 import * as acorn from 'acorn';
 import { analyze } from 'eslint-scope';
@@ -75,14 +75,18 @@ export function t(i) {
 }`;
 
 // ---------------------------------------------------------------- подмены файлов
-// Заставка играет при каждом запуске, но не после смены языка: там страница просто открывается заново.
-// Щелчок по заставке не отдаёт окну itch.io клавиатуру, поэтому после неё забираем её сами.
-const ENTRY = `
-require('../splash/splash.js');
-require('./js/main.js');
-if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') {
-  window.MinoyoSplash.play({ done() { window.focus(); document.getElementById('game').focus({ preventScroll: true }); } });
-}`;
+const ENTRY = `require('./crazy-games/sdk.js').boot(() => require('./js/main.js'));`;
+/** Где в игре появляется SDK: [файл, что найти, на что заменить]. */
+const HOOKS = [
+  ['ually/js/saves.js', 'localStorage.getItem(KEY)', 'window.UallyCG.store.getItem(KEY)'],
+  ['ually/js/saves.js', 'localStorage.setItem(KEY, ', 'window.UallyCG.store.setItem(KEY, '],
+  ['ually/texts.js', 'globalThis.navigator?.languages || []', 'window.UallyCG.languages || globalThis.navigator?.languages || []'],
+  ['ually/js/input.js', "dev: matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'", "dev: window.UallyCG.device || (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys')"],
+  ['ually/js/fullscreen.js', /^export const canFull = .*$/m, 'export const canFull = () => false;'],
+  ['ually/js/sound.js', 'limit.connect(C.destination);', 'if (ctx) limit.connect(C.destination); else { const site = C.createGain(); limit.connect(site); site.connect(C.destination); window.UallyCG.audio((off) => { site.gain.value = off ? 0 : 1; }); }'],
+  ['ually/js/main.js', 'update(dt); if (mode !==', "update(dt); window.UallyCG.playing(mode === 'play' || mode === 'pad' || mode === 'dial'); if (mode !=="],
+  ['ually/js/main.js', 'function finish() { ', 'function finish() { window.UallyCG.happy(); '],
+];
 
 // Слова (и азбука иероглифов в cjk.js) шифруются заранее: таблица должна быть полной, когда соберётся сам шифр.
 const hidden = new Map(['ually/texts.js', 'ually/js/cjk.js', 'card/text.js', 'card/png.js'].map((f) => [f, encrypt(read(join(ROOT, f)))]));
@@ -94,6 +98,7 @@ const patch = {
     b.onLoad({ filter: /\.js$/, namespace: 'file' }, (a) => {
       const file = relative(ROOT, a.path).replace(/\\/g, '/');
       let src = hidden.get(file) ?? read(a.path);
+      for (const [at, from, to] of HOOKS) if (at === file) src = swap(src, from, to, file);
       if (file === 'ually/js/main.js') {
         src = swap(src, "'icons/cover.webp'", `'${dataUrl(join(GAME, 'icons/cover.webp'), 'image/webp')}'`, file);
         if (!CHECK) src = swap(src, /^window\.ually = .*$/m, '', file);
@@ -150,6 +155,7 @@ const html = `<!DOCTYPE html>
 <p id="live" aria-live="polite"></p>
 <section id="card" hidden></section>
 <p id="fail" hidden></p>
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 <script src="ually.js"></script>
 </body>
 </html>
@@ -159,7 +165,7 @@ const files = [['index.html', Buffer.from(html)], ['ually.js', Buffer.from(code)
 for (const [name, data] of files) writeFileSync(join(DIST, name), data);
 
 console.log('4/4 архив…');
-/** Обычный zip: itch.io ждёт index.html в корне архива. */
+/** Обычный zip: index.html лежит в корне архива. */
 function zip(files) {
   const parts = [], list = [];
   let at = 0;
@@ -174,6 +180,6 @@ function zip(files) {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
   return Buffer.concat([...parts, dir, end]);
 }
-const archive = zip(files), name = CHECK ? 'check.zip' : 'ually-itch.zip', kb = (n) => `${Math.round(n / 1024)} КБ`;
+const archive = zip(files), name = CHECK ? 'check.zip' : 'ually-crazygames.zip', kb = (n) => `${Math.round(n / 1024)} КБ`;
 writeFileSync(join(DIST, name), archive);
 console.log(`Готово: ually.js ${kb(Buffer.byteLength(code))}, слов зашифровано ${table.length}, ${relative(HERE, join(DIST, name)).replace(/\\/g, '/')} ${kb(archive.length)}`);

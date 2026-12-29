@@ -18,9 +18,10 @@ export function createInput(canvas) {
     e.preventDefault(); use('keys'); if (way) held.add(way); if (e.repeat && !way) return; queue.push({ k: k || way || 'digit', digit, again: e.repeat });
   });
   addEventListener('keyup', (e) => { if (WAY[e.code]) held.delete(WAY[e.code]); }); addEventListener('blur', () => { held.clear(); stick = null; inp.stick = null; });
-  // Палец или мышь: onTap вернёт true, если попали по кнопке; иначе это ходьба — палец работает как стик, мышь ведёт Юну за собой
+  // Палец или мышь: onTap вернёт true, если попали по кнопке; иначе это ходьба — палец работает как стик, мышь ведёт Юну за собой.
+  // Фокус забираем сами: preventDefault отменяет и его, а в чужой рамке (CrazyGames, itch.io) без фокуса не работают клавиши.
   canvas.addEventListener('pointerdown', (e) => {
-    first(); if (e.button > 0) return; e.preventDefault(); use(e.pointerType === 'mouse' ? 'keys' : 'touch'); if (inp.onTap?.(e.clientX, e.clientY) || stick) return;
+    first(); if (e.button > 0) return; e.preventDefault(); window.focus?.(); canvas.focus?.({ preventScroll: true }); use(e.pointerType === 'mouse' ? 'keys' : 'touch'); if (inp.onTap?.(e.clientX, e.clientY) || stick) return;
     try { canvas.setPointerCapture(e.pointerId); } catch { /* палец уже подняли */ } stick = { id: e.pointerId, mouse: e.pointerType === 'mouse', x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY }; inp.stick = stick;
   });
   canvas.addEventListener('pointermove', (e) => { if (stick?.id === e.pointerId) { stick.cx = e.clientX; stick.cy = e.clientY; } });

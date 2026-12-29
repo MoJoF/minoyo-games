@@ -41,7 +41,7 @@ for (const path of cached) {
 // (они кэшируются, когда их открыли: незачем каждому гостю сайта качать видео).
 // Almost пока спрятана с главной и в список не входит; вернётся на полку — убрать «^almost\/» из исключений
 const OFFLINE = /^(almost|arkanoid|capture|card|icons|monopoly|one-hour|onoyo|splash|supermarket|ually)\//;
-const ONLINE_ONLY = /^almost\/|^ually\/(itch|licenses)\/|^one-hour\/trailer\.mp4$|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
+const ONLINE_ONLY = /^almost\/|^ually\/(itch|crazy-games|licenses)\/|^one-hour\/trailer\.mp4$|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
 for (const file of tracked) {
   if (OFFLINE.test(file) && !ONLINE_ONLY.test(file) && !cached.has(`/${file}`)) problems.push(`sw.js: ${file} не попал в PRECACHE`);
 }
