@@ -1,0 +1,7 @@
+[workspace]
+members = ["core"]
+resolver = "2"
+
+[profile.release]
+lto = "thin"   # полная LTO на VPS с 1 ГБ памяти может не влезть
+strip = true

@@ -1,0 +1,29 @@
+//! Ядро YoPix. Одно и то же для сервера и для браузера (WASM).
+//!
+//! Документ меняется только командами через [`Editor`]: пакет выполняется целиком или не выполняется совсем.
+//! Ядро не знает про сеть, диск, время и случайность, а цвета считает в целых числах, поэтому одинаковые команды
+//! на любой машине дают одинаковые пиксели и одинаковые номера слоёв и кадров.
+
+mod color;
+mod command;
+mod compose;
+mod document;
+mod editor;
+mod error;
+mod execute;
+mod geometry;
+mod history;
+mod limits;
+mod mask;
+mod pixels;
+mod transaction;
+
+pub use color::{Color, ColorMode, Hex, Ink, Rgba};
+pub use command::{Command, Ref};
+pub use compose::compose;
+pub use document::{CelData, DataId, Document, Frame, FrameId, Layer, LayerId};
+pub use editor::{Area, Created, Editor, Outcome};
+pub use error::{Error, Failure};
+pub use geometry::Rect;
+pub use limits::{Limits, MAX_COORDINATE};
+pub use pixels::Pixels;

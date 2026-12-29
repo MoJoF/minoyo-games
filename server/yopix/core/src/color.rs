@@ -1,0 +1,139 @@
+//! Цвета, цветовые режимы и наложение. Только целые числа: сервер и браузер обязаны считать одинаково.
+
+use serde::Deserialize;
+
+/// Красный, зелёный, синий, непрозрачность. Цвет не умножен на непрозрачность.
+pub type Rgba = [u8; 4];
+
+/// Чем хранится пиксель документа.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColorMode {
+    /// Четыре байта на пиксель.
+    Rgba,
+    /// Один байт: номер цвета в палитре. Номер `transparent` означает пустоту, какой бы цвет под ним ни стоял.
+    Indexed { transparent: u8 },
+}
+
+impl ColorMode {
+    pub fn bytes_per_pixel(self) -> usize {
+        match self {
+            ColorMode::Rgba => 4,
+            ColorMode::Indexed { .. } => 1,
+        }
+    }
+
+    /// Байты пустого пикселя.
+    pub fn blank(self) -> Vec<u8> {
+        match self {
+            ColorMode::Rgba => vec![0; 4],
+            ColorMode::Indexed { transparent } => vec![transparent],
+        }
+    }
+}
+
+/// Цвет строкой: `#rrggbb` или `#rrggbbaa`. Полностью прозрачный всегда хранится как четыре нуля.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Hex(pub Rgba);
+
+impl TryFrom<String> for Hex {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        const EXPECTED: &str = "цвет пишется как #rrggbb или #rrggbbaa";
+        let digits = text.strip_prefix('#').ok_or(EXPECTED)?;
+        if !matches!(digits.len(), 6 | 8) || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(EXPECTED);
+        }
+        let mut color = [0, 0, 0, 255];
+        for (i, byte) in color.iter_mut().enumerate().take(digits.len() / 2) {
+            *byte = u8::from_str_radix(&digits[i * 2..i * 2 + 2], 16).map_err(|_| EXPECTED)?;
+        }
+        Ok(Hex(if color[3] == 0 { [0; 4] } else { color }))
+    }
+}
+
+/// Цвет в команде: номер в палитре или сам цвет.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged, expecting = "цвет: номер в палитре от 0 до 255 или строка #rrggbb, #rrggbbaa")]
+pub enum Color {
+    Index(u8),
+    Hex(Hex),
+}
+
+/// Как новый цвет ложится на старый.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ink {
+    /// Поверх, с учётом непрозрачности. Прозрачный цвет ничего не меняет.
+    #[default]
+    Over,
+    /// Вместо старого. Прозрачный цвет стирает.
+    Replace,
+}
+
+/// Произведение двух долей, где 255 это единица. С округлением к ближайшему.
+pub fn scale(a: u8, b: u8) -> u8 {
+    ((u32::from(a) * u32::from(b) + 127) / 255) as u8
+}
+
+/// Накладывает цвет `top` на `bottom` (обычное наложение, оба цвета не умножены на непрозрачность).
+///
+/// Веса точные: `top` весит `a·255`, `bottom` весит `b·(255 − a)`. Округление одно, в самом конце.
+/// Там, где обе непрозрачности нулевые, результат `[0, 0, 0, 0]`.
+pub fn over(bottom: Rgba, top: Rgba) -> Rgba {
+    match top[3] {
+        0 => return bottom,
+        255 => return top,
+        _ => {}
+    }
+    let top_weight = u32::from(top[3]) * 255;
+    let bottom_weight = u32::from(bottom[3]) * (255 - u32::from(top[3]));
+    let total = top_weight + bottom_weight;
+    let mix = |i: usize| ((u32::from(top[i]) * top_weight + u32::from(bottom[i]) * bottom_weight + total / 2) / total) as u8;
+    [mix(0), mix(1), mix(2), ((total + 127) / 255) as u8]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_colors() {
+        let hex = |s: &str| Hex::try_from(s.to_string()).map(|h| h.0);
+        assert_eq!(hex("#FF8000"), Ok([255, 128, 0, 255]));
+        assert_eq!(hex("#ff800040"), Ok([255, 128, 0, 64]));
+        assert_eq!(hex("#ff800000"), Ok([0; 4]), "прозрачный один");
+        for bad in ["", "#", "ff8000", "#ff80", "#ff80000", "#gg0000", "#+10203", "#яяя"] {
+            assert!(hex(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn over_edges() {
+        let red = [255, 0, 0, 255];
+        assert_eq!(over(red, [1, 2, 3, 0]), red, "прозрачный сверху не меняет");
+        assert_eq!(over(red, [1, 2, 3, 255]), [1, 2, 3, 255], "непрозрачный закрывает");
+        assert_eq!(over([0; 4], [10, 20, 30, 128]), [10, 20, 30, 128], "на пустом цвет не темнеет");
+        assert_eq!(over([0, 0, 0, 255], [255, 255, 255, 128]), [128, 128, 128, 255]);
+        assert_eq!(over([0, 0, 255, 128], [255, 0, 0, 128]), [170, 0, 85, 192]);
+    }
+
+    #[test]
+    fn over_never_loses_opacity() {
+        for a in 0..=255u8 {
+            for b in 0..=255u8 {
+                let out = over([9, 9, 9, b], [9, 9, 9, a]);
+                assert!(out[3] >= a.max(b), "{a} на {b}");
+                assert!(out[3] == 0 || out[..3] == [9, 9, 9], "свой цвет на своём не меняется");
+            }
+        }
+    }
+
+    #[test]
+    fn scale_keeps_ends() {
+        for v in 0..=255 {
+            assert_eq!((scale(v, 255), scale(255, v), scale(v, 0)), (v, v, 0));
+        }
+    }
+}

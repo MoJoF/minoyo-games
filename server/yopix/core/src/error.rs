@@ -1,0 +1,115 @@
+//! Ошибки ядра: код для программ и понятный текст для человека и для Claude.
+
+use std::fmt;
+
+/// Почему команда не выполнена.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// Документ успел измениться после того, как клиент его видел.
+    Conflict { expected: u64, actual: u64 },
+    /// Превышен предел из [`crate::Limits`].
+    Limit { what: &'static str, max: u64 },
+    UnknownLayer(String),
+    UnknownFrame(String),
+    /// На этом слое в этом кадре ничего нет.
+    NoCel,
+    LayerLocked,
+    LastFrame,
+    BadSize,
+    BadName,
+    BadAlias(String),
+    BadIndex { max: usize },
+    BadCoordinate,
+    BadDuration,
+    EmptyPath,
+    ColorNotInPalette,
+    /// Палитра пуста, длиннее 256 цветов или в ней нет прозрачного номера.
+    BadPalette,
+    /// Из палитры убирают цвет, которым что-то нарисовано.
+    PaletteColorInUse(u8),
+    OutsideCanvas,
+    NothingToUndo,
+    NothingToRedo,
+}
+
+impl Error {
+    /// Постоянный код ошибки: по нему редактор берёт свой текст, а клиент решает, что делать.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Error::Conflict { .. } => "conflict",
+            Error::Limit { .. } => "limit",
+            Error::UnknownLayer(_) => "unknown_layer",
+            Error::UnknownFrame(_) => "unknown_frame",
+            Error::NoCel => "no_cel",
+            Error::LayerLocked => "layer_locked",
+            Error::LastFrame => "last_frame",
+            Error::BadSize => "bad_size",
+            Error::BadName => "bad_name",
+            Error::BadAlias(_) => "bad_alias",
+            Error::BadIndex { .. } => "bad_index",
+            Error::BadCoordinate => "bad_coordinate",
+            Error::BadDuration => "bad_duration",
+            Error::EmptyPath => "empty_path",
+            Error::ColorNotInPalette => "color_not_in_palette",
+            Error::BadPalette => "bad_palette",
+            Error::PaletteColorInUse(_) => "palette_color_in_use",
+            Error::OutsideCanvas => "outside_canvas",
+            Error::NothingToUndo => "nothing_to_undo",
+            Error::NothingToRedo => "nothing_to_redo",
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Conflict { expected, actual } => write!(f, "Документ изменился: у вас версия {expected}, сейчас {actual}"),
+            Error::Limit { what, max } => write!(f, "Слишком много: {what}, предел {max}"),
+            Error::UnknownLayer(name) => write!(f, "Нет слоя {name}"),
+            Error::UnknownFrame(name) => write!(f, "Нет кадра {name}"),
+            Error::NoCel => f.write_str("На этом слое в этом кадре ничего нет"),
+            Error::LayerLocked => f.write_str("Слой заблокирован"),
+            Error::LastFrame => f.write_str("Последний кадр удалить нельзя"),
+            Error::BadSize => f.write_str("Ширина и высота должны быть не меньше 1"),
+            Error::BadName => f.write_str("Имя должно быть от 1 до 100 знаков, без переводов строки и управляющих знаков"),
+            Error::BadAlias(name) => write!(f, "Временное имя {name} занято или не начинается с «$»"),
+            Error::BadIndex { max } => write!(f, "Место должно быть от 0 до {max}"),
+            Error::BadCoordinate => write!(f, "Координаты должны быть от -{0} до {0}", crate::MAX_COORDINATE),
+            Error::BadDuration => f.write_str("Кадр длится от 1 до 65535 мс"),
+            Error::EmptyPath => f.write_str("В линии нет ни одной точки"),
+            Error::ColorNotInPalette => f.write_str("Такого цвета нет в палитре"),
+            Error::BadPalette => f.write_str("В палитре от 1 до 256 цветов, и прозрачный номер должен быть среди них"),
+            Error::PaletteColorInUse(index) => write!(f, "Цветом {index} что-то нарисовано, убрать его из палитры нельзя"),
+            Error::OutsideCanvas => f.write_str("Область выходит за холст"),
+            Error::NothingToUndo => f.write_str("Отменять нечего"),
+            Error::NothingToRedo => f.write_str("Повторять нечего"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Отказ целого пакета: документ остался таким, каким был.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    /// Номер команды в пакете, с нуля. None: дело не в отдельной команде.
+    pub command: Option<usize>,
+    pub error: Error,
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        Failure { command: None, error }
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.command {
+            Some(index) => write!(f, "Команда {index}: {}", self.error),
+            None => self.error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for Failure {}
