@@ -115,8 +115,8 @@ test('редактор: избранное не меняет время прав
 });
 
 test('библиотека: ссылка на удалённое пространство не сохраняется', async () => {
-  const repo = { all: async () => [], save: async (x) => x, remove: async () => {} };
-  let n = 0; const library = new Library({ notes: repo, spaces: repo, categories: repo }, { now: () => 7, uuid: () => `id${n += 1}` });
+  const repo = { all: async () => [], save: async (x) => x, remove: async () => {} }, layouts = { all: async () => ({ layouts: [], placements: [] }) };
+  let n = 0; const library = new Library({ notes: repo, spaces: repo, categories: repo, layouts }, { now: () => 7, uuid: () => `id${n += 1}` });
   await library.load();
   const space = await library.saveGroup('spaces', { name: 'Дом', color: COLORS[1] });
   const draft = library.draftNote('text', { spaceId: space.id }); assert.equal(draft.color, COLORS[1]);

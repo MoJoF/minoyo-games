@@ -14,7 +14,8 @@ export function colorPicker(value, onchange) {
     COLORS.map((color, i) => h('label', { vars: { '--c': color } }, h('input', { type: 'radio', name, value: color, checked: color === value, 'aria-label': TEXTS.colors[i], onchange: () => onchange(color) }), h('span', {}))));
 }
 
-function open(content, props = {}) {
+/** Окно с содержимым content(close). @returns {Promise<any>} то, что передали в close, или null */
+export function openDialog(content, props = {}) {
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'dialog', ...props });
     dialog.append(...content((answer) => { dialog.returnValue = ''; resolve(answer); dialog.close(); }).flat().filter(Boolean));
@@ -26,7 +27,7 @@ function open(content, props = {}) {
 
 /** @returns {Promise<boolean>} */
 export async function confirmDialog({ title, text, action, cancel = T.cancel }) {
-  return Boolean(await open((close) => [
+  return Boolean(await openDialog((close) => [
     h('h2', { id: 'dialog-title' }, title), h('p', {}, text),
     h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'button', autofocus: true, onclick: () => close(false) }, cancel), h('button', { type: 'button', class: 'button danger', onclick: () => close(true) }, action)),
   ], { role: 'alertdialog', 'aria-labelledby': 'dialog-title' }));
@@ -38,7 +39,7 @@ export async function confirmDialog({ title, text, action, cancel = T.cancel }) 
  * @returns {Promise<string|null>} null — передумали
  */
 export function choiceDialog({ title, lines, options }) {
-  return open((close) => [
+  return openDialog((close) => [
     h('h2', { id: 'dialog-title' }, title), lines.map((text) => h('p', {}, text)),
     h('div', { class: 'choices' }, options.map(({ value, label, hint, danger }) => h('button', { type: 'button', class: `choice${danger ? ' danger' : ''}`, onclick: () => close(value) }, h('strong', {}, label), h('span', {}, hint)))),
     h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'button', autofocus: true, onclick: () => close(null) }, T.cancel)),
@@ -49,20 +50,20 @@ export function choiceDialog({ title, lines, options }) {
  * Создание и правка пространства или категории.
  * @returns {Promise<{name: string, color: string, description?: string}|null>}
  */
-export function groupDialog({ title, placeholder, record = null, description = false }) {
-  return open((close) => {
+export function groupDialog({ title, placeholder, record = null, description = false, color: withColor = true, about: aboutText = {} }) {
+  return openDialog((close) => {
     let color = record?.color ?? COLORS[0];
     const name = h('input', { type: 'text', required: true, maxlength: 80, placeholder, value: record?.name ?? '', autofocus: true, autocomplete: 'off' });
-    const about = description && h('textarea', { rows: 2, maxlength: 1000, value: record?.description ?? '' });
+    const about = description && h('textarea', { rows: 2, maxlength: 1000, placeholder: aboutText.placeholder, value: record?.description ?? '' });
     return [h('form', { onsubmit: (event) => {
       event.preventDefault();
       name.setCustomValidity(''); name.value = name.value.trim(); if (!name.reportValidity()) return;
-      close({ name: name.value, color, ...(about && { description: about.value.trim() }) });
+      close({ name: name.value, ...(withColor && { color }), ...(about && { description: about.value.trim() }) });
     } },
     h('h2', { id: 'dialog-title' }, title),
     h('label', { class: 'field' }, h('span', {}, T.name), name),
-    about && h('label', { class: 'field' }, h('span', {}, T.description), about),
-    h('div', { class: 'field' }, h('span', {}, T.color), colorPicker(color, (value) => { color = value; })),
+    about && h('label', { class: 'field' }, h('span', {}, aboutText.label ?? T.description), about, aboutText.hint && h('span', {}, aboutText.hint)),
+    withColor && h('div', { class: 'field' }, h('span', {}, T.color), colorPicker(color, (value) => { color = value; })),
     h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'button', onclick: () => close(null) }, T.cancel), h('button', { type: 'submit', class: 'button primary' }, T.save)))];
   }, { 'aria-labelledby': 'dialog-title' });
 }
@@ -85,7 +86,7 @@ export function categoriesDialog(library, attempt) {
   };
   render();
   const off = library.subscribe(render);
-  return open((close) => [
+  return openDialog((close) => [
     h('h2', { id: 'dialog-title' }, C.title), list,
     h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'button', onclick: () => edit(null) }, icon('plus'), C.create), h('button', { type: 'button', class: 'button primary', onclick: () => close(null) }, TEXTS.editor.done)),
   ], { 'aria-labelledby': 'dialog-title' }).finally(off);

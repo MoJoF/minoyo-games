@@ -1,6 +1,7 @@
 import { h, refill, segmented } from '../dom.js';
 import { TEXTS, plural } from '../../texts.js';
 import { backupPane, snapshotsPane } from './backup-panes.js';
+import { arSupport } from '../../adapters/ar/support.js';
 import { installPane } from './install-pane.js';
 
 const T = TEXTS.settings;
@@ -12,7 +13,8 @@ const size = (bytes) => {
 };
 
 export function settingsScreen(ctx) {
-  const storage = h('div', {}), totals = h('p', { class: 'muted' });
+  const storage = h('div', {}), totals = h('p', { class: 'muted' }), ar = h('p', {}, TEXTS.ar.checking);
+  arSupport().then((answer) => { ar.textContent = TEXTS.ar.support[answer]; });
   async function showStorage(note = null) {
     const [estimate, persisted] = await Promise.all([navigator.storage?.estimate?.() ?? {}, navigator.storage?.persisted?.() ?? false]);
     refill(storage, h('p', {}, estimate.quota ? T.used(size(estimate.usage), size(estimate.quota)) : T.usedUnknown), h('p', {}, persisted ? T.persisted : T.notPersisted),
@@ -29,6 +31,7 @@ export function settingsScreen(ctx) {
     h('section', { class: 'pane' }, h('h2', {}, T.theme), segmented(T.theme, Object.entries(T.themes), ctx.settings.theme ?? 'system', (value) => ctx.setSetting('theme', value))),
     copies.el, snapshots.el, install.el,
     h('section', { class: 'pane' }, h('h2', {}, T.storage), storage),
+    h('section', { class: 'pane' }, h('h2', {}, T.ar), ar),
     h('section', { class: 'pane' }, h('h2', {}, T.about), h('p', {}, T.local), totals));
   return { el, update };
 }

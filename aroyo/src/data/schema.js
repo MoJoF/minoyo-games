@@ -73,6 +73,33 @@ export function normalizeGroup(raw, { description = false } = {}) {
   return group;
 }
 
+const number = (value, fallback, min = -Infinity, max = Infinity) => (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
+
+export const CARD_SIZES = ['compact', 'standard', 'expanded'], SCALE = { min: 0.4, max: 4 };
+
+/** Проверяет раскладку: одно реальное место с заметками. */
+export function normalizeLayout(raw) {
+  const { color: unused, ...layout } = normalizeGroup(raw, { description: true });
+  return { ...layout, platformAnchor: id(raw.platformAnchor) };
+}
+
+/**
+ * Проверяет размещение заметки. Координаты в метрах от начала раскладки, поворот — единичный кватернион.
+ * @throws {DataError} нет идентификаторов или координат
+ */
+export function normalizePlacement(raw) {
+  const { position: p, rotation: r } = raw ?? {};
+  if (!id(raw?.noteId) || !id(raw.layoutId)) throw new DataError('Размещение не связано с заметкой или раскладкой');
+  if (![p?.x, p?.y, p?.z].every(Number.isFinite)) throw new DataError('У размещения нет координат');
+  const length = Math.hypot(r?.x, r?.y, r?.z, r?.w), turned = Number.isFinite(length) && length > 1e-6;
+  return {
+    id: requireId(raw), noteId: raw.noteId, layoutId: raw.layoutId,
+    mode: raw.mode === 'surface' ? 'surface' : 'free', size: CARD_SIZES.includes(raw.size) ? raw.size : 'standard',
+    position: { x: p.x, y: p.y, z: p.z }, rotation: turned ? { x: r.x / length, y: r.y / length, z: r.z / length, w: r.w / length } : { x: 0, y: 0, z: 0, w: 1 },
+    scale: number(raw.scale, 1, SCALE.min, SCALE.max), createdAt: time(raw.createdAt, 1), updatedAt: time(raw.updatedAt, 1),
+  };
+}
+
 /** Проверяет вложение: обе картинки должны быть настоящими файлами. */
 export function normalizeAttachment(raw) {
   const isImage = (blob) => blob instanceof Blob && blob.size > 0 && blob.type.startsWith('image/');
@@ -121,5 +148,8 @@ export function normalizeData(raw) {
   const spaces = unique(raw?.spaces, (row) => normalizeGroup(row, { description: true })), categories = unique(raw.categories, (row) => normalizeGroup(row));
   const has = (rows) => { const ids = new Set(rows.map((row) => row.id)); return (value) => (ids.has(value) ? value : null); }, space = has(spaces), category = has(categories);
   const notes = unique(raw.notes, normalizeNote).map((note) => ({ ...note, spaceId: space(note.spaceId), categoryId: category(note.categoryId) }));
-  return { notes, spaces, categories, settings: normalizeSettings(raw.settings) };
+  // До этапа AR раскладок в копиях не было
+  const layouts = unique(raw.layouts ?? [], normalizeLayout), note = has(notes), layout = has(layouts);
+  const placements = unique(raw.placements ?? [], normalizePlacement).filter((row) => note(row.noteId) && layout(row.layoutId));
+  return { notes, spaces, categories, layouts, placements, settings: normalizeSettings(raw.settings) };
 }

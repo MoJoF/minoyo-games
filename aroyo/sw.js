@@ -2,7 +2,7 @@
 // VERSION меняем, когда добавили или удалили файл. Полноту списка проверяет tests/offline.test.js.
 // Заметок здесь нет: они в IndexedDB, service worker их не касается.
 
-const VERSION = 'ar-notepad-v1', PREFIX = 'ar-notepad-', PATIENCE = 3000;
+const VERSION = 'ar-notepad-v2', PREFIX = 'ar-notepad-', PATIENCE = 3000;
 
 const FILES = [
   './',
@@ -12,6 +12,8 @@ const FILES = [
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png',
+  'src/adapters/ar/support.js',
+  'src/adapters/ar/webxr.js',
   'src/app.js',
   'src/core/installer.js',
   'src/data/backup.js',
@@ -20,16 +22,23 @@ const FILES = [
   'src/data/repositories/archive.js',
   'src/data/repositories/attachments.js',
   'src/data/repositories/groups.js',
+  'src/data/repositories/layouts.js',
   'src/data/repositories/notes.js',
   'src/data/repositories/settings.js',
   'src/data/schema.js',
   'src/data/zip.js',
+  'src/features/ar/arrangement.js',
+  'src/features/ar/card-face.js',
   'src/features/backup/backup.js',
   'src/features/backup/rules.js',
   'src/features/library.js',
   'src/features/notes/editor-session.js',
   'src/features/notes/image.js',
   'src/features/notes/query.js',
+  'src/spatial/gestures.js',
+  'src/spatial/math.js',
+  'src/spatial/renderer.js',
+  'src/styles/ar.css',
   'src/styles/base.css',
   'src/styles/panels.css',
   'src/styles/screens.css',
@@ -39,8 +48,10 @@ const FILES = [
   'src/ui/components/thumbs.js',
   'src/ui/dom.js',
   'src/ui/icons.js',
+  'src/ui/panels/ar-session.js',
   'src/ui/panels/checklist-editor.js',
   'src/ui/panels/editor.js',
+  'src/ui/screens/ar.js',
   'src/ui/screens/backup-panes.js',
   'src/ui/screens/home.js',
   'src/ui/screens/install-pane.js',

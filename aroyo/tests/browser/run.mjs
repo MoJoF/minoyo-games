@@ -1,5 +1,5 @@
 // Проверка в настоящем Chrome: node tests/browser/run.mjs [папка для снимков экрана]
-// Четыре части (сценарии, копии и офлайн, телефоны, большие экраны) идут одновременно, у каждой свой Chrome с чистым профилем.
+// Пять частей (сценарии, копии и офлайн, AR на поддельном устройстве, телефоны, большие экраны) идут одновременно, у каждой свой Chrome с чистым профилем.
 // Путь к браузеру, если он не нашёлся сам, — в переменной CHROME.
 
 import { spawn } from 'node:child_process';
@@ -13,7 +13,7 @@ import { unpackBackup } from '../../src/data/backup.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), SHOTS = process.argv[2], PART = process.env.PART;
 if (!PART) {
-  const codes = await Promise.all(['scenarios', 'backup', 'phones', 'large'].map((part) => new Promise((resolve) => { spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, PART: part } }).on('close', resolve); })));
+  const codes = await Promise.all(['scenarios', 'backup', 'ar', 'phones', 'large'].map((part) => new Promise((resolve) => { spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, PART: part } }).on('close', resolve); })));
   process.exit(codes.some(Boolean) ? 1 : 0);
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -35,6 +35,7 @@ const URL_ = `http://localhost:${server.address().port}/`;
 
 const profile = mkdtempSync(join(tmpdir(), 'ar-notepad-'));
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
+process.on('exit', () => chrome.kill());   // и при падении самой проверки
 let port;
 for (let i = 0; i < 100 && !port; i += 1) { await sleep(100); try { [port] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n'); } catch { /* браузер ещё запускается */ } }
 if (!port) throw new Error('Chrome не запустился');
@@ -258,6 +259,90 @@ await check('при зависшей связи открывается за не
   // Обрывы сети браузер сам пишет в консоль: в этих двух проверках они и нужны
   for (let i = problems.length - 1; i >= 0; i -= 1) if (problems[i].includes('net::ERR_') || problems[i].includes('Работа без интернета')) problems.splice(i, 1);
 });
+} else if (PART === 'ar') {
+const xr = (code) => t.eval(`fakeXR.${code}`), frames = async (n = 3) => { const from = await t.eval('return fakeXR.frames'); await t.until(`fakeXR.frames >= ${from + n}`, 'кадры AR'); };
+const aim = async (x, y, z, eye = '') => { await xr(`aim({ x: ${x}, y: ${y}, z: ${z} }${eye && `, ${eye}`})`); await frames(); };
+const status = () => t.eval("return document.querySelector('.ar-status').textContent");
+const touch = (type, ...points) => t.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+const tapAt = async ([x, y]) => { await touch('touchStart', [x, y]); await touch('touchEnd'); await sleep(30); };
+const spot = (x, y, z) => t.eval(`const p = fakeXR.project({ x: ${x}, y: ${y}, z: ${z} }); return [p.x, p.y]`);
+const button = (text) => t.eval(`const b = [...document.querySelectorAll('.ar button, dialog button, .layout button')].findLast((el) => el.textContent.trim() === '${text}' || el.getAttribute('aria-label') === '${text}'); if (!b) throw new Error('Нет кнопки ${text}'); if (b.disabled) throw new Error('Кнопка выключена: ${text}'); b.dataset.test = '1'; document.querySelectorAll('[data-test]').forEach((el) => el !== b && delete el.dataset.test);`).then(() => t.click('[data-test]'));
+const placed = async (n = 0) => (await t.rows('placements')).sort((a, b) => a.createdAt - b.createdAt)[n];
+const enter = async () => { await t.click('.layout .button.primary'); await t.until("window.fakeXR.session && document.querySelector('.ar-bar button')", 'сессия'); await frames(); };
+const markBoth = async () => { await aim(-0.3, 0.75, -0.5); await button('Отметить'); await aim(0.3, 0.75, -0.5); await button('Отметить'); await t.until("document.querySelector('[data-key=add]')", 'раскладка готова'); };
+const add = async (title) => { await button('Поставить заметку'); await t.eval(`[...document.querySelectorAll('.pick-list button')].find((b) => b.textContent.includes('${title}')).click()`); await t.until("document.querySelector('.ar-bar .segmented')", 'заметка выбрана'); };
+
+await check('без AR раздел честно говорит об этом, раскладку завести можно', async () => {
+  await t.eval("location.hash = '#/ar'"); await t.until("document.querySelector('.screen .muted')?.textContent.includes('не умеет AR')"); await t.shot('20-ar-нет');
+});
+
+await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "import('/tests/browser/fake-xr.js')" });
+await t.eval(`const { openDatabase, transact, request } = await import('/src/data/db.js'), db = await openDatabase(), base = { content: '', categoryId: null, spaceId: null, isFavorite: false, isArchived: false, createdAt: 5, updatedAt: 5 };
+  await transact(db, ['notes'], 'readwrite', async ({ notes }) => {
+    await request(notes.put({ ...base, id: 'n1', type: 'text', title: 'Кофемашина', content: 'Чистить от накипи раз в месяц. Таблетки лежат во втором ящике справа, под полотенцами.', color: '#F2D388' }));
+    await request(notes.put({ ...base, id: 'n2', type: 'checklist', title: 'Перед выходом', color: '#9FD8C4', items: ['Выключить плиту', 'Закрыть окно', 'Ключи'].map((text, i) => ({ id: 'i' + i, text, done: i === 0 })) }));
+  }); db.close();`);
+await t.go(`${URL_}#/ar`); await t.send('Page.reload'); await t.until('window.fakeXR'); await t.eval("location.hash = '#/home'"); await sleep(50); await t.eval("location.hash = '#/ar'"); await t.until("document.querySelector('.screen .muted')?.textContent.includes('умеет AR.') && document.querySelector('.layouts')");
+
+await check('новая раскладка открывает камеру и просит две точки', async () => {
+  await t.click('.screen > div > .button'); await t.type('Кухня'); await t.eval("document.querySelector('.dialog textarea').focus()"); await t.type('Левый и правый углы столешницы'); await t.click('.dialog .primary'); await t.until('fakeXR.session'); await frames();
+  assert.equal(await t.eval('return fakeXR.options.domOverlay.root === document.body'), true); assert.match(await status(), /первую точку.*Левый и правый углы/); await t.shot('21-ar-первая');
+  await aim(-0.3, 0.75, -0.5); await button('Отметить'); await frames(); assert.match(await status(), /вторую/);
+  await aim(-0.27, 0.75, -0.5); await button('Отметить'); await t.until("document.querySelector('.toast.on')"); assert.match(await status(), /вторую/);
+  await aim(0.3, 0.75, -0.5); await t.shot('22-ar-вторая'); await button('Отметить'); await t.until("document.querySelector('[data-key=add]')");
+});
+
+await check('заметка встаёт на стол, на стену и в воздух', async () => {
+  await aim(0, 0.75, -0.5); await add('Кофемашина'); const p = await placed(); assert.equal(p.mode, 'surface'); assert.ok(Math.abs(p.position.x - 0.3) < 0.01 && Math.abs(p.position.y) < 0.01, JSON.stringify(p.position)); await t.shot('23-ar-заметка');
+  await aim(0.5, 1.6, -1.6); await tapAt([200, 200]); await add('Перед выходом'); const wall = await placed(1); assert.equal(wall.mode, 'surface'); assert.ok(wall.position.z < -1 && Math.abs(wall.rotation.w) > 0.99); await button('Убрать'); await sleep(80); assert.equal((await t.rows('placements')).length, 1);
+});
+
+await check('касания: выбор, перетаскивание, щипок с поворотом, размер', async () => {
+  await aim(0, 0.75, -0.5); await tapAt([20, 420]); await frames(); assert.equal((await t.texts('.ar-bar .segmented')).length, 0, 'нажатие мимо снимает выбор');
+  const from = await spot(0, 0.81, -0.52); await tapAt(from); await frames(); assert.equal((await t.texts('.ar-bar .segmented')).length, 1);
+  const before = await placed(); await touch('touchStart', from); for (let i = 1; i <= 5; i += 1) await touch('touchMove', [from[0] - 14 * i, from[1] + 4 * i]); await touch('touchEnd'); await sleep(100);
+  const moved = await placed(); assert.ok(moved.position.x < before.position.x - 0.05 && Math.abs(moved.position.y - before.position.y) < 1e-6, JSON.stringify(moved.position));
+  await touch('touchStart', [100, 380]); await touch('touchStart', [100, 380], [200, 380]); for (let i = 1; i <= 5; i += 1) await touch('touchMove', [100 - 8 * i, 380], [200 + 8 * i, 380 + 6 * i]); await touch('touchEnd'); await sleep(100);
+  const turned = await placed(); assert.ok(turned.scale > 1.6 && turned.scale < 2.1, `масштаб ${turned.scale}`); assert.ok(Math.abs(turned.rotation.y - moved.rotation.y) > 0.03); assert.deepEqual(turned.position, moved.position);
+  await t.click('.ar-bar .segmented label:nth-child(3)'); await sleep(80); assert.equal((await placed()).size, 'expanded');
+});
+
+await check('пункты списка отмечаются прямо в AR', async () => {
+  await t.click('.ar-bar .segmented label:nth-child(1)'); await button('Готово'); await aim(0.2, 0.75, -0.55); await add('Перед выходом'); await t.click('.ar-bar .segmented label:nth-child(3)'); await sleep(100); await frames(); await t.shot('24-ar-список');
+  const { position: p } = await placed(1); let done = false;
+  for (let v = 0.26; v > 0.08 && !done; v -= 0.012) { await tapAt(await spot(p.x - 0.3, 0.75 + v * 0.94, -0.5 + p.z - v * 0.34)); await sleep(340); done = (await t.rows('notes')).find((n) => n.id === 'n2').items[1].done; }
+  assert.ok(done, 'второй пункт не отметился');
+});
+
+await check('два нажатия открывают редактор поверх камеры, правка видна', async () => {
+  const at = await spot((await placed(1)).position.x - 0.3, 0.77, -0.5 + (await placed(1)).position.z); await sleep(350); const length = await t.eval('return history.length');
+  await tapAt(at); await tapAt(at); await t.until(`!${closed}`); await t.click('.editor-title'); await t.type('!'); await t.shot('25-ar-редактор'); await done(); assert.equal(await t.eval('return history.length'), length); assert.ok(await t.eval('return fakeXR.session !== null')); assert.ok((await t.rows('notes')).find((n) => n.id === 'n2').title.includes('!'));
+});
+
+await check('новая заметка пишется в AR и сразу встаёт на место', async () => {
+  await button('Готово'); await aim(-0.35, 0.75, -0.6); await button('Поставить заметку'); await button('Написать новую'); await t.until(`!${closed}`); await t.type('Полить базилик'); await done(); await t.until("document.querySelector('.ar-bar .segmented')"); assert.equal((await t.rows('placements')).length, 3); await button('Готово'); await aim(0, 0.8, -0.6); await t.shot('26-ar-раскладка');
+});
+
+await check('потеря места и сброс координат: заметки целы, точки просят снова', async () => {
+  await xr('lost = true'); await frames(); assert.match(await status(), /потерял место/); await xr('lost = false'); await frames(); assert.match(await status(), /Нажмите на заметку/);
+  await t.eval("fakeXR.session.local.dispatchEvent(new Event('reset'))"); await frames(); assert.match(await status(), /Нажмите на заметку/, 'с якорем сброс не мешает');
+  await button('Отметить точки заново'); await frames(); assert.match(await status(), /первую точку/); assert.equal((await t.rows('placements')).length, 3);
+});
+
+await check('после выхода раскладка возвращается по тем же точкам', async () => {
+  await button('Выйти'); await t.until("!document.querySelector('.ar') && !document.querySelector('.nav').hidden"); assert.ok((await t.texts('.layout')).join().includes('3\u00a0заметки')); await t.shot('27-ar-раскладки');
+  await enter(); await markBoth(); await aim(0, 0.75, -0.5, '{ x: 0.2, y: 1.4, z: 0.2 }'); const { position: p } = await placed(2); await tapAt(await spot(p.x - 0.3, 0.78, -0.5 + p.z)); await frames(); await button('Открыть'); await t.until(`!${closed}`); assert.equal(await t.eval("return document.querySelector('.editor-text').value"), 'Полить базилик'); await done();
+});
+
+await check('постоянный якорь: в следующий раз точки не нужны', async () => {
+  await button('Выйти'); await sleep(50); await xr('keepAnchors = true'); await enter(); await markBoth(); await t.until("true"); await sleep(100); assert.equal((await t.rows('layouts'))[0].platformAnchor, 'anchor-0');
+  await button('Выйти'); await sleep(50); await enter(); await t.until("document.querySelector('[data-key=add]')", 'место узнано'); await button('Выйти'); await sleep(50);
+});
+
+await check('камера запрещена: понятный ответ, приложение работает', async () => {
+  await xr('denied = true'); await t.click('.layout .button.primary'); await t.until("document.querySelector('.toast').textContent.includes('доступа к камере')"); assert.equal(await t.eval("return document.documentElement.className"), ''); const at = problems.findIndex((p) => p.startsWith('AR не запустился')); assert.ok(at >= 0); problems.splice(at, 1);
+  await button('Удалить: Кухня'); await t.click('.dialog .danger'); await t.until("!document.querySelector('.layout')"); assert.equal((await t.rows('placements')).length, 0); assert.equal((await t.rows('notes')).length, 3);
+});
 } else {
 // Неудобные данные: длинные слова, много пунктов, пустые названия, все цвета
 await t.eval(`const db = await new Promise((ok) => { const r = indexedDB.open('ar-notepad'); r.onsuccess = () => ok(r.result); });
@@ -275,7 +360,7 @@ await t.send('Page.reload'); await t.until("document.querySelector('.card')");
 const SIZES = { phones: [[320, 568, 'dark'], [390, 844, 'light'], [844, 390, 'dark']], large: [[820, 1180, 'light'], [1440, 900, 'light'], [1441, 900, 'dark']] };
 for (const [w, h, theme] of SIZES[PART]) await check(`${w}×${h}: ничего не вылезает за край`, async () => {
   await t.size(w, h); await t.eval(`document.documentElement.dataset.theme = '${theme}'`);
-  for (const hash of ['home', 'notes', 'spaces', 'space/s2', 'settings']) {
+  for (const hash of ['home', 'notes', 'spaces', 'space/s2', 'ar', 'settings']) {
     await t.eval(`location.hash = '#/${hash}'; await new Promise((r) => setTimeout(r, 50)); ${SETTLED}`);
     const wide = await t.eval("return [...document.querySelectorAll('#view *, .nav *')].filter((el) => { const b = el.getBoundingClientRect(); return b.width && !el.closest('svg') && (b.right > innerWidth + 1 || b.left < -1); }).slice(0, 3).map((el) => el.outerHTML.slice(0, 90)).concat(document.documentElement.scrollWidth > innerWidth ? ['прокрутка вбок'] : [])");
     assert.deepEqual(wide, [], hash); await t.shot(`размер-${w}-${hash.replace('/', '-')}`);

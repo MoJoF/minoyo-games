@@ -29,7 +29,8 @@ export const createNotesRepository = (db) => ({
     return note;
   },
 
-  remove: (id) => transact(db, STORES, 'readwrite', async (stores) => {
+  remove: (id) => transact(db, [...STORES, 'placements'], 'readwrite', async (stores) => {
+    for (const key of await request(stores.placements.index('noteId').getAllKeys(id))) await request(stores.placements.delete(key));
     await request(stores.notes.delete(id));
     await sweepNote(stores, id);
   }),

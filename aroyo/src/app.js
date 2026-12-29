@@ -4,6 +4,7 @@ import { openDatabase } from './data/db.js';
 import { createNotesRepository } from './data/repositories/notes.js';
 import { createGroupsRepository } from './data/repositories/groups.js';
 import { createArchiveRepository } from './data/repositories/archive.js';
+import { createLayoutsRepository } from './data/repositories/layouts.js';
 import { createSettingsRepository } from './data/repositories/settings.js';
 import { NOTE_TYPES } from './data/schema.js';
 import { Backup } from './features/backup/backup.js';
@@ -15,6 +16,7 @@ import { toast } from './ui/components/dialogs.js';
 import { Thumbs } from './ui/components/thumbs.js';
 import { createInstaller } from './core/installer.js';
 import { EditorPanel } from './ui/panels/editor.js';
+import { arScreen } from './ui/screens/ar.js';
 import { homeScreen } from './ui/screens/home.js';
 import { notesScreen } from './ui/screens/notes.js';
 import { settingsScreen } from './ui/screens/settings.js';
@@ -38,6 +40,7 @@ function start(db, saved) {
     notes: createNotesRepository(db),
     spaces: createGroupsRepository(db, { store: 'spaces', noteField: 'spaceId', description: true }),
     categories: createGroupsRepository(db, { store: 'categories', noteField: 'categoryId' }),
+    layouts: createLayoutsRepository(db),
   }, { channel });
   const thumbs = new Thumbs(library), backup = new Backup({ archive: createArchiveRepository(db), library });
 
@@ -50,10 +53,10 @@ function start(db, saved) {
   };
 
   // Кнопка «Назад» закрывает редактор: пока он открыт, в истории лежит лишняя запись
-  const editor = new EditorPanel({ library, attempt, onClosed: () => { if (history.state?.editor) history.back(); } });
+  const editor = new EditorPanel({ library, attempt, onClosed: (noteId) => { if (history.state?.editor) history.back(); ctx.ar?.editorClosed(noteId); } });
   const openEditor = async (note, options) => {
     let opened = false; await attempt(async () => { opened = await editor.open(note, options); });
-    if (opened && !history.state?.editor) history.pushState({ editor: true }, '');
+    if (opened && !history.state?.editor && !ctx.ar) history.pushState({ editor: true }, '');
   };
   addEventListener('popstate', async () => {
     if (editor.noteId && !history.state?.editor && !await editor.close()) history.pushState({ editor: true }, '');
@@ -62,6 +65,8 @@ function start(db, saved) {
   const route = () => { const [, name = 'home', id = null] = location.hash.split('/'); return { name, id }; };
   const ctx = {
     library, thumbs, attempt, backup, settings: saved, installer,
+    /** Идущая AR-сессия или null. Пока она есть, история не трогается: «Назад» там завершает AR. */
+    ar: null,
     setSetting: (key, value) => { ctx.settings = { ...ctx.settings, [key]: value }; if (key === 'theme') applyTheme(value); return attempt(() => settingsRepo.set(key, value)); },
     /** Настройки могли прийти из загруженной копии. */
     refreshSettings: async () => { ctx.settings = await settingsRepo.all(); applyTheme(ctx.settings.theme); show(); },
@@ -75,7 +80,7 @@ function start(db, saved) {
   };
 
   const SCREENS = {
-    home: () => homeScreen(ctx), spaces: () => spacesScreen(ctx), space: (id) => spaceScreen(ctx, id), settings: () => settingsScreen(ctx),
+    home: () => homeScreen(ctx), spaces: () => spacesScreen(ctx), space: (id) => spaceScreen(ctx, id), ar: () => arScreen(ctx), settings: () => settingsScreen(ctx),
     notes: () => notesScreen(ctx, { head: h('h1', {}, TEXTS.nav.notes) }),
   };
   let screen = null;
@@ -87,7 +92,7 @@ function start(db, saved) {
 
   const menu = h('div', { id: 'create-menu', class: 'create-menu', popover: 'auto' }, NOTE_TYPES.map((type) => h('button', { type: 'button', onclick: () => { menu.hidePopover(); ctx.createNote(type); } }, icon(type), TEXTS.types[type])));
   const link = (name) => h('a', { href: `#/${name}`, dataset: { route: name } }, icon(name), h('span', {}, TEXTS.nav[name]));
-  refill(nav, link('home'), link('notes'), h('button', { type: 'button', class: 'create', popovertarget: 'create-menu', 'aria-label': TEXTS.nav.create, title: TEXTS.nav.create }, icon('plus')), link('spaces'), link('settings'));
+  refill(nav, link('home'), link('notes'), h('button', { type: 'button', class: 'create', popovertarget: 'create-menu', 'aria-label': TEXTS.nav.create, title: TEXTS.nav.create }, icon('plus')), link('spaces'), link('ar'), link('settings'));
   nav.setAttribute('aria-label', TEXTS.nav.label);
   document.body.append(menu, editor.el);
 
