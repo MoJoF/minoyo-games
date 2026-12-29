@@ -6078,10 +6078,8 @@ const ALL_WORLDS = [
     id: "wastes",
     title: TEXT["world:wastes"].title,
     // DLC «Защитница Пустошей» (IDEAS.md, план W1–W9): отряд едет вместе с Сойкой.
-    // Открывается после победы над «Наковальней». Пока в проверке — wip (виден только с ?unlock=all; по сети
-    // ссылка с ?unlock=all нужна и гостям, иначе они не знают миссий DLC)
+    // Открывается после победы над «Наковальней»
     dlc: true,
-    wip: true,
     requires: "desert-6",
     relic: { name: TEXT["world:wastes"]["relic.name"], kind: "shard" },
     missions: WASTES_MISSIONS,

@@ -1,4 +1,5 @@
 // --- БОЙ: движение танков, стрельба, снаряды, урон, гибель, возрождение, бонусы ---
+import { BEAM_SECTOR, BEND_ANGLE, CROSS_SECTOR, bendAngle, inSector } from "./aim-assist.js";
 import { markHurt } from "./alerts.js";
 import {
   BUFF_DURATION, INVULNERABLE_AFTER_RESPAWN, PALETTE, PICKUPS, PICKUP_IDS, PICKUP_RADIUS, PICKUP_RESPAWN,
@@ -325,9 +326,26 @@ function afterShot(actor) {
   if (actor.invulnerable > 0) actor.invulnerable = 0;
 }
 
+// Враги, к которым можно довернуть снаряд: в пределах дальности, на виду и не в дыму
+function assistTargets(actor, range) {
+  return [...game.actors.filter((target) => target.team !== actor.team && target.kind !== "mine" && !airborne(target) &&
+    !(target.bossState && ["hidden", "dying"].includes(target.bossState.mode))), ...liveGuardian(), ...hittableGadgets(actor.team)]
+    .filter((target) => target.alive !== false && Math.hypot(target.x - actor.x, target.y - actor.y) <= range + (target.radius || 0) &&
+      !hiddenBySmoke(target, actor) && hasLineOfFire(actor, target));
+}
+
+// Куда летит снаряд: ботам — точно по башне, человеку — с лёгким доворотом (js/aim-assist.js). Навесные мины
+// бьют в точку, а самонаводящиеся ракеты доворачивают сами.
+function shotAngle(actor, weapon) {
+  const angle = Math.atan2(actor.aimY, actor.aimX);
+  if (!actor.human || weapon.lob || weapon.homing) return angle;
+  // У луча «Рельсотрона» нет скорости полёта — он бьёт сразу, без упреждения
+  return bendAngle(angle, actor, assistTargets(actor, weapon.range * reachBonus(actor)), weapon.speed || Infinity, BEND_ANGLE);
+}
+
 function fireProjectile(actor) {
   const weapon = weaponOf(actor);
-  const baseAngle = Math.atan2(actor.aimY, actor.aimX) + (Math.random() * 2 - 1) * weapon.spread;
+  const baseAngle = shotAngle(actor, weapon) + (Math.random() * 2 - 1) * weapon.spread;
   let side = 0;
   if (weapon.twin) {
     actor.barrelSide = actor.barrelSide === 1 ? -1 : 1;
@@ -453,12 +471,15 @@ function fireFlame(actor) {
 const liveGuardian = () => (game.guardian && game.guardian.alive ? [game.guardian] : []);
 
 // --- Тесла: мгновенный разряд в ближайшего врага и перескок ещё на двоих ---
-function teslaTarget(from, candidates, range, aimAngle) {
+// sector — половина угла перед башней, где луч берёт врага; своих («Медик» чинит) берёт с любой стороны
+function teslaTarget(from, candidates, range, aimAngle, sector = BEAM_SECTOR) {
   let best = null;
   let bestScore = Infinity;
   for (const target of candidates) {
     const distance = Math.hypot(target.x - from.x, target.y - from.y);
     if (distance > range + target.radius) continue;
+    const friend = target.team === from.team && !target.gadget;
+    if (aimAngle !== undefined && !friend && !inSector(from, target, aimAngle, sector)) continue;
     if (!hasLineOfFire(from, target)) continue;
     // Первая цель — ближайшая к линии прицела, дальше — просто ближайшая
     let score = distance;
@@ -553,7 +574,8 @@ function teslaDischarge(actor, weapon, aimX, aimY, inBurst = false) {
   const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team), ...liveGuardian()];
   const hit = [];
   let from = actor;
-  let target = teslaTarget(actor, enemies, weapon.range * reachBonus(actor), Math.atan2(aimY, aimX));
+  let target = teslaTarget(actor, enemies, weapon.range * reachBonus(actor), Math.atan2(aimY, aimX),
+    weapon.cross ? CROSS_SECTOR : BEAM_SECTOR);
   let startX = originX;
   let startY = originY;
   while (target && hit.length < weapon.chainDamage.length) {
@@ -702,8 +724,9 @@ function damageCover(obstacle, amount, x, y, attacker, team, quiet = false) {
 function fireBeam(actor) {
   const weapon = weaponOf(actor);
   if (!actor.alive || actor.ammo <= 0) return;
-  const directionX = actor.aimX;
-  const directionY = actor.aimY;
+  const angle = shotAngle(actor, weapon);
+  const directionX = Math.cos(angle);
+  const directionY = Math.sin(angle);
   const tip = actor.radius + 14 * actor.scale;
   const originX = actor.x + directionX * tip;
   const originY = actor.y + directionY * tip;
