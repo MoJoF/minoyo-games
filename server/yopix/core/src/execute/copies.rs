@@ -2,10 +2,12 @@
 
 use std::collections::HashMap;
 
-use super::{check_name, check_place, delete_cels, editable_cell, frame_at, layer_at, remember, unlocked};
-use crate::color::{over, scale, ColorMode, Pixel};
+use super::layers::below;
+use super::{check_name, check_place, delete_cels, editable_cell, frame_at, layer_at, paintable, remember};
+use crate::blend::{blend, Blend};
+use crate::color::{scale, ColorMode, Pixel};
 use crate::command::Ref;
-use crate::document::{CelData, DataId, Frame, FrameId, Layer, LayerId};
+use crate::document::{CelData, DataId, Frame, FrameId, Kind, Layer, LayerId};
 use crate::mask::cells;
 use crate::transaction::Transaction;
 use crate::{Error, Rect};
@@ -14,25 +16,37 @@ const MAX_NAME: usize = 100;
 
 pub fn duplicate_layer(tx: &mut Transaction, layer: &Ref, name: Option<&str>, alias: Option<&str>) -> Result<u32, Error> {
     let at = layer_at(tx, layer)?;
-    let source = tx.doc().layers()[at].clone();
-    let copied: String = format!("{} 2", source.name).chars().take(MAX_NAME).collect();
+    let source: Vec<Layer> = tx.doc().layers()[tx.doc().structure.family(at)].to_vec();
+    let copied: String = format!("{} 2", tx.doc().layers()[at].name).chars().take(MAX_NAME).collect();
     let name = check_name(name.unwrap_or(&copied))?;
-    let index = check_place(Some(at + 1), tx.doc().layers().len(), tx.limits.layers, "слои")?;
-    let id = LayerId(tx.next_id()?);
+    check_place(None, tx.doc().layers().len() + source.len() - 1, tx.limits.layers, "слои")?;
+    let mut ids: HashMap<LayerId, LayerId> = HashMap::new();
+    for layer in &source {
+        ids.insert(layer.id, LayerId(tx.next_id()?));
+    }
+    let id = ids[&tx.doc().layers()[at].id];
     remember(&mut tx.layer_names, alias, id)?;
-    let old = tx.doc().cels().filter(|(l, ..)| *l == source.id).map(|(_, frame, data, _)| (frame, data)).collect::<Vec<_>>();
-    tx.structure().layers.insert(index, Layer { id, name, locked: false, ..source });
-    let mut copies: HashMap<DataId, DataId> = HashMap::new();
-    for (frame, data) in old {
-        let copy = match copies.get(&data) {
+    let old = tx.doc().cels().filter_map(|(l, frame, data, _)| ids.get(&l).map(|&new| (new, frame, data))).collect::<Vec<_>>();
+    let copies = source.into_iter().map(|layer| Layer {
+        id: ids[&layer.id],
+        name: if ids[&layer.id] == id { name.clone() } else { layer.name },
+        locked: false,
+        parent: layer.parent.map(|parent| ids.get(&parent).copied().unwrap_or(parent)),
+        ..layer
+    });
+    let copies: Vec<Layer> = copies.collect();
+    tx.structure().layers.splice(at + 1..at + 1, copies);
+    let mut done: HashMap<DataId, DataId> = HashMap::new();
+    for (layer, frame, data) in old {
+        let copy = match done.get(&data) {
             Some(&copy) => copy,
             None => {
                 let copy = duplicate_data(tx, data)?;
-                copies.insert(data, copy);
+                done.insert(data, copy);
                 copy
             }
         };
-        tx.structure().cels.insert((id, frame), copy);
+        tx.structure().cels.insert((layer, frame), copy);
     }
     Ok(id.0)
 }
@@ -74,11 +88,10 @@ pub fn copy_cel(tx: &mut Transaction, layer: &Ref, frame: &Ref, to_layer: Option
 
 pub fn merge_down(tx: &mut Transaction, layer: &Ref) -> Result<(), Error> {
     let at = layer_at(tx, layer)?;
-    if at == 0 {
-        return Err(Error::NothingBelow);
-    }
-    let (top, bottom) = (unlocked(tx, at)?, unlocked(tx, at - 1)?);
-    let strength = tx.doc().layers()[at].opacity;
+    let top = paintable(tx, at)?;
+    let under = below(&tx.doc().structure, at).filter(|&at| tx.doc().layers()[at].kind != Kind::Group).ok_or(Error::NothingBelow)?;
+    let bottom = paintable(tx, under)?;
+    let (strength, mode) = (tx.doc().layers()[at].opacity, tx.doc().layers()[at].blend);
     let frames: Vec<FrameId> = tx.doc().frames().iter().map(|f| f.id).collect();
     // Одинаковые пары содержимого сливаются один раз: связанные Cel остаются связанными.
     let mut merged: HashMap<(DataId, Option<DataId>), DataId> = HashMap::new();
@@ -88,7 +101,7 @@ pub fn merge_down(tx: &mut Transaction, layer: &Ref) -> Result<(), Error> {
         let id = match merged.get(&(upper, lower)) {
             Some(&id) => id,
             None => {
-                let data = flatten(tx, upper, lower, strength)?;
+                let data = flatten(tx, upper, lower, strength, mode)?;
                 let id = DataId(tx.next_id()?);
                 tx.put(id, data);
                 merged.insert((upper, lower), id);
@@ -106,7 +119,7 @@ pub fn merge_down(tx: &mut Transaction, layer: &Ref) -> Result<(), Error> {
 }
 
 /// Одно содержимое из двух. Непрозрачность Cel и верхнего слоя переходит в пиксели; в палитре полупрозрачности нет.
-fn flatten(tx: &mut Transaction, upper: DataId, lower: Option<DataId>, strength: u8) -> Result<CelData, Error> {
+fn flatten(tx: &mut Transaction, upper: DataId, lower: Option<DataId>, strength: u8, how: Blend) -> Result<CelData, Error> {
     let (mode, blank) = (tx.doc().mode(), tx.doc().mode().blank());
     let top = tx.doc().data[&upper].clone();
     let bottom = lower.map(|id| tx.doc().data[&id].clone());
@@ -118,7 +131,7 @@ fn flatten(tx: &mut Transaction, upper: DataId, lower: Option<DataId>, strength:
             return blank;
         }
         let mut pixel = data.pixels.pixel((x - data.x) as u32, (y - data.y) as u32);
-        if mode == ColorMode::Rgba {
+        if !mode.is_indexed() {
             pixel[3] = scale(pixel[3], opacity);
         }
         pixel
@@ -127,7 +140,7 @@ fn flatten(tx: &mut Transaction, upper: DataId, lower: Option<DataId>, strength:
         let under = bottom.as_ref().map_or(blank, |b| read(b, x, y, b.opacity));
         let above = read(&top, x, y, scale(top.opacity, strength));
         let result = match mode {
-            ColorMode::Rgba => crate::color::tidy(over(under, above)),
+            ColorMode::Rgba | ColorMode::Grayscale => mode.stored(blend(how, under, above)),
             ColorMode::Indexed { .. } if above == blank => under,
             ColorMode::Indexed { .. } => above,
         };

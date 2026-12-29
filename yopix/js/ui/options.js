@@ -1,26 +1,29 @@
 // Полоса настроек текущего инструмента.
 import { t } from '../i18n.js';
 import { TOOLS } from '../tools.js';
-import { actionKey, el, icon, key } from './dom.js';
+import { actionKey, choice, el, icon, key } from './dom.js';
+import { DITHERS } from './dialogs.js';
 
-const MAX_SIZE = 64, MODES = ['replace', 'add', 'subtract', 'intersect'];
+const MAX_SIZE = 64, MODES = ['replace', 'add', 'subtract', 'intersect'], TURNS = [1, 2, 4];
 
 export function createOptions({ bus, session, actions, current }) {
   const bar = el('div.options', { role: 'toolbar', 'aria-label': t('options.title') });
   let updates = [];
 
   /** Переключатель со значком. */
-  const toggle = (name, iconName) => () => {
+  const toggle = (name, iconName, needed = () => true) => () => {
     const node = key(iconName, t(`options.${name}`), () => session.set({ [name]: !session.get(name) }));
-    updates.push(() => node.setAttribute('aria-pressed', String(session.get(name))));
+    updates.push(() => { node.setAttribute('aria-pressed', String(session.get(name))); node.hidden = !needed(); });
     return node;
   };
+  const patterned = () => session.get('dither') !== 'none';
 
   /** Ползунок с числом. */
-  const slider = (name, min, max) => () => {
+  const slider = (name, min, max, needed = () => true) => () => {
     const input = el('input', { type: 'range', min, max, oninput: () => session.set({ [name]: Number(input.value) }) }), value = el('output');
-    updates.push(() => { input.value = session.get(name); value.textContent = session.get(name); });
-    return el('label.option', {}, el('span', { textContent: t(`options.${name}`) }), input, value);
+    const node = el('label.option', {}, el('span', { textContent: t(`options.${name}`) }), input, value);
+    updates.push(() => { input.value = session.get(name); value.textContent = session.get(name); node.hidden = !needed(); });
+    return node;
   };
 
   /** Поле, которое меняет поднятые пиксели. */
@@ -57,6 +60,34 @@ export function createOptions({ bus, session, actions, current }) {
     allLayers: toggle('allLayers', 'layers'),
     mirrorX: toggle('mirrorX', 'mirrorX'),
     mirrorY: toggle('mirrorY', 'mirrorY'),
+    /** Нажатия перебирают: без поворота, вдвое, вчетверо. */
+    turns: () => {
+      const node = key('turns', t('options.turns'), () => session.set({ turns: TURNS[(TURNS.indexOf(session.get('turns')) + 1) % TURNS.length] })), badge = el('b.badge');
+      node.append(badge);
+      updates.push(() => { node.setAttribute('aria-pressed', String(session.get('turns') > 1)); badge.textContent = session.get('turns') > 1 ? session.get('turns') : ''; });
+      return node;
+    },
+    dither: () => {
+      const input = choice('dither', DITHERS.map((name) => [name, t(`dither.${name}`)]), session.get('dither'));
+      input.setAttribute('aria-label', t('dither.title'));
+      input.title = t('dither.title');
+      input.onchange = () => { session.set({ dither: input.value }); input.blur(); };
+      return input;
+    },
+    ditherLevel: slider('ditherLevel', 0, 100, patterned),
+    ditherBack: toggle('ditherBack', 'swap', patterned),
+    radial: toggle('radial', 'radial'),
+    smooth: toggle('smooth', 'smooth'),
+    text: () => {
+      const input = el('textarea', { rows: 1, maxLength: 1000, 'aria-label': t('tools.text'), oninput: () => session.set({ text: input.value }) });
+      updates.push(() => { if (document.activeElement !== input) input.value = session.get('text'); });
+      return input;
+    },
+    textScale: slider('textScale', 1, 16),
+    selectRound: toggle('selectRound', 'ellipse'),
+    byPoints: toggle('byPoints', 'polygon'),
+    spacing: slider('spacing', 0, 64),
+    stampColor: toggle('stampColor', 'palette'),
     selectMode: () => el('div.choice', { role: 'group', 'aria-label': t('options.selectMode') }, ...MODES.map((mode) => {
       const node = key(`mode-${mode}`, t(`options.${mode}`), () => session.set({ selectMode: mode }));
       updates.push(() => node.setAttribute('aria-pressed', String(session.get('selectMode') === mode)));

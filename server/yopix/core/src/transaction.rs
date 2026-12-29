@@ -2,10 +2,12 @@
 
 use std::collections::HashMap;
 
-use crate::color::{over, ColorMode, Ink, Pixel};
+use crate::color::{over, Ink, Pixel, Rgba};
 use crate::document::{CelData, DataId, Document, FrameId, LayerId, Structure};
 use crate::history::{Change, Entry};
+use crate::dither::Dither;
 use crate::mask::{cells, Mask};
+use crate::symmetry::Symmetry;
 use crate::{Error, Limits, Pixels, Rect};
 
 /// Что уже записано о содержимом в этом пакете.
@@ -26,8 +28,20 @@ pub(crate) struct Transaction<'a> {
     pub frame_names: HashMap<String, FrameId>,
     /// Что выделено: маска размером с холст. None: рисовать можно везде.
     pub selection: Option<Mask>,
-    /// Оси зеркального рисования: сумма координат двух зеркальных пикселей.
-    pub mirror: (Option<i32>, Option<i32>),
+    /// Как повторять нарисованное.
+    pub symmetry: Symmetry,
+    /// Узор для фигур и линий.
+    pub texture: Option<Texture>,
+    /// Ряд цветов для теней: вместо закраски пиксель берёт следующий цвет ряда.
+    pub ramp: Vec<Rgba>,
+}
+
+/// Узор: `share` пикселей из 64 красится основным цветом, остальные вторым или никак.
+#[derive(Clone, Copy)]
+pub(crate) struct Texture {
+    pub pattern: Dither,
+    pub share: i64,
+    pub second: Option<Pixel>,
 }
 
 impl<'a> Transaction<'a> {
@@ -41,7 +55,9 @@ impl<'a> Transaction<'a> {
             layer_names: HashMap::new(),
             frame_names: HashMap::new(),
             selection: None,
-            mirror: (None, None),
+            symmetry: Symmetry::default(),
+            texture: None,
+            ramp: Vec::new(),
         }
     }
 
@@ -49,15 +65,9 @@ impl<'a> Transaction<'a> {
         self.doc
     }
 
-    /// Часть плоскости, где рисование может попасть на холст: сам холст и его отражения.
+    /// Часть плоскости, где рисование может попасть на холст: сам холст и всё, что на него отражается.
     pub fn reach(&self) -> Rect {
-        let canvas = self.doc.canvas();
-        let flip = |axis: Option<i32>, size: u32| axis.map_or((0, size), |sum| {
-            let start = (sum + 1 - size as i32).min(0);
-            (start, ((sum + 1).max(size as i32) - start) as u32)
-        });
-        let ((x, width), (y, height)) = (flip(self.mirror.0, canvas.width), flip(self.mirror.1, canvas.height));
-        Rect::new(x, y, width, height)
+        self.symmetry.reach(self.doc.canvas())
     }
 
     /// Что записано для отмены.
@@ -167,7 +177,7 @@ impl<'a> Transaction<'a> {
         for (x, y) in cells(area) {
             let Some(new) = value(x, y) else { continue };
             let (at_x, at_y) = ((x - data.x) as u32, (y - data.y) as u32);
-            let new = if (mode, ink) == (ColorMode::Rgba, Ink::Over) { over(data.pixels.pixel(at_x, at_y), new) } else { new };
+            let new = if ink == Ink::Over && !mode.is_indexed() { over(data.pixels.pixel(at_x, at_y), new) } else { new };
             data.pixels.set(at_x, at_y, new);
         }
         if data.pixels.read(local) != before {

@@ -10,7 +10,7 @@ use axum::http::StatusCode;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::sync::broadcast;
-use yopix_core::{info, Area, Command, ColorMode, Document, Editor, Limits, Outcome, Rgba};
+use yopix_core::{Area, ColorMode, Command, Document, Editor, info, Kind, Limits, Outcome, Rgba};
 use yopix_files::yopix::{self, Summary};
 use yopix_files::{export, Cut, Export, Exported};
 
@@ -170,7 +170,7 @@ impl Projects {
     pub fn create(&self, new: New) -> Result<Listed, Problem> {
         let doc = Document::new(&new.name, new.width, new.height, new.mode, new.palette, &self.limits)?;
         let mut editor = Editor::new(doc, self.limits.clone());
-        editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, alias: None }])?;
+        editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, parent: None, kind: Kind::Paint, alias: None }])?;
         self.add(editor.into_document())
     }
 

@@ -30,10 +30,10 @@ impl Pixels {
         crate::execute::bounds(Rect::new(0, 0, self.width, self.height), |x, y| self.at(x as u32, y as u32)[3] > 0)
     }
 
-    /// Приводит прозрачные пиксели RGBA к одному виду: четыре нуля.
-    pub(crate) fn tidy(&mut self) {
+    /// Меняет каждый пиксель RGBA.
+    pub(crate) fn each(&mut self, change: impl Fn(crate::Rgba) -> crate::Rgba) {
         for pixel in self.bytes.as_chunks_mut::<4>().0 {
-            *pixel = crate::color::tidy(*pixel);
+            *pixel = change(*pixel);
         }
     }
 

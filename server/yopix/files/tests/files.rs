@@ -42,10 +42,45 @@ fn save(doc: &Document, what: Value) -> Vec<Exported> {
     export(doc, &from_value::<Export>(what).unwrap()).unwrap()
 }
 
+/// Группа с наложением и образец поверх лягушки.
+fn grouping() -> Value {
+    json!([
+        {"type": "group_layers", "layers": [2, 3], "name": "Вся", "as": "$g"}, {"type": "set_layer", "layer": "$g", "blend": "overlay", "opacity": 99},
+        {"type": "create_layer", "name": "Образец", "kind": "reference", "as": "$r"}, {"type": "fill", "layer": "$r", "frame": 1, "color": 2},
+    ])
+}
+
+#[test]
+fn references_stay_out_of_pictures() {
+    let doc = frog(ColorMode::Rgba);
+    let mut e = Editor::new(doc.clone(), Limits::default());
+    e.apply(e.document().revision(), &from_value::<Vec<Command>>(grouping()).unwrap()[2..]).unwrap();
+    let png = |doc: &Document| save(doc, json!({"format": "png", "frame": 1})).remove(0).bytes;
+    assert_ne!(shots(e.document()), shots(&doc), "в редакторе образец виден");
+    assert_eq!(png(e.document()), png(&doc), "а в файле его нет");
+}
+
+#[test]
+fn torn_groups_are_refused() {
+    let mut e = Editor::new(frog(ColorMode::Rgba), Limits::default());
+    e.apply(e.document().revision(), &from_value::<Vec<Command>>(grouping()).unwrap()).unwrap();
+    let bytes = yopix::save(e.document()).unwrap();
+    for parent in ["2", "77"] {
+        let broken = altered(&bytes, "document.json", |content| {
+            let mut json: Value = serde_json::from_slice(&content).unwrap();
+            json["document"]["layers"][1]["parent"] = parent.parse::<u32>().unwrap().into();
+            Some(serde_json::to_vec(&json).unwrap())
+        });
+        assert!(read(&broken).is_err(), "группа {parent}");
+    }
+}
+
 #[test]
 fn yopix_round_trip() {
-    for mode in [ColorMode::Rgba, ColorMode::Indexed { transparent: 0 }] {
-        let doc = frog(mode);
+    for mode in [ColorMode::Rgba, ColorMode::Indexed { transparent: 0 }, ColorMode::Grayscale] {
+        let mut e = Editor::new(frog(mode), Limits::default());
+        e.apply(e.document().revision(), &from_value::<Vec<Command>>(grouping()).unwrap()).unwrap();
+        let doc = e.into_document();
         let bytes = yopix::save(&doc).unwrap();
         let back = read(&bytes).unwrap();
         assert_eq!((describe(&back), shots(&back)), (describe(&doc), shots(&doc)));
@@ -54,7 +89,7 @@ fn yopix_round_trip() {
         assert_eq!(yopix::save(&back).unwrap(), bytes, "тот же документ, тот же файл");
         // Новые номера после открытия не совпадают со старыми.
         let mut e = Editor::new(back, Limits::default());
-        e.apply(e.document().revision(), &[Command::CreateLayer { name: "Ещё".into(), index: None, alias: None }]).unwrap();
+        e.apply(e.document().revision(), &[Command::CreateLayer { name: "Ещё".into(), index: None, parent: None, kind: yopix_core::Kind::Paint, alias: None }]).unwrap();
         e.document().check().unwrap();
     }
 }
@@ -160,7 +195,7 @@ fn gif_round_trip() {
 #[test]
 fn gif_with_too_many_colors_stays_close() {
     let mut e = Editor::new(Document::new("Радуга", 40, 40, ColorMode::Rgba, vec![], &Limits::default()).unwrap(), Limits::default());
-    e.apply(0, &[Command::CreateLayer { name: "а".into(), index: None, alias: None }]).unwrap();
+    e.apply(0, &[Command::CreateLayer { name: "а".into(), index: None, parent: None, kind: yopix_core::Kind::Paint, alias: None }]).unwrap();
     let dots = (0..1600).map(|i| json!({"type": "draw_path", "layer": 2, "frame": 1, "points": [[i % 40, i / 40]], "color": format!("#{:02x}{:02x}80", i % 40 * 6, i / 40 * 6)}));
     for part in dots.collect::<Vec<_>>().chunks(500) {
         e.apply(e.document().revision(), &from_value::<Vec<Command>>(json!(part)).unwrap()).unwrap();

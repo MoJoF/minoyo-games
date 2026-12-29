@@ -21,7 +21,7 @@ fn parse(commands: Value) -> Vec<Command> {
 fn fill_in(mut commands: Value) -> Value {
     for command in commands.as_array_mut().unwrap() {
         let kind = command["type"].as_str().unwrap().to_string();
-        if kind.starts_with("draw_") || kind.starts_with("fill") || kind == "transform" {
+        if kind.starts_with("draw_") || kind.starts_with("fill") || ["transform", "outline"].contains(&&kind[..]) {
             let fields = command.as_object_mut().unwrap();
             fields.entry("layer").or_insert(json!(2));
             fields.entry("frame").or_insert(json!(1));
@@ -243,4 +243,104 @@ fn heavy_commands_are_stopped() {
     }
     assert_eq!(code(&mut e, json!([{"type": "draw_path", "points": [[0, 0]], "size": 65, "color": "#ff0000"}])), "bad_brush");
     assert_eq!(code(&mut e, json!([{"type": "draw_ellipse", "x": 0, "y": 0, "width": 4_000_000_000u32, "height": 2, "color": "#ff0000"}])), "bad_coordinate");
+}
+
+#[test]
+fn symmetry_and_seamless() {
+    let blank = ["......"; 4];
+    let dot = json!({"type": "draw_path", "points": [[1, 0]], "color": 1});
+    assert_eq!(after(blank, json!([{"type": "mirror", "turns": 2}, dot])), [".r....", "......", "......", "....r."]);
+    assert_eq!(after(blank, json!([{"type": "tile", "x": true}, {"type": "draw_path", "points": [[5, 1], [7, 1]], "color": 1}])), ["......", "rr...r", "......", "......"]);
+    assert_eq!(after(blank, json!([{"type": "tile", "x": true, "y": true}, {"type": "draw_rectangle", "x": -1, "y": -1, "width": 2, "height": 2, "filled": true, "color": 1}])), ["r....r", "......", "......", "r....r"]);
+    assert_eq!(after(blank, json!([{"type": "tile", "x": true}, {"type": "mirror"}, {"type": "draw_rows", "x": 5, "rows": ["rb"], "legend": {"r": 1, "b": 2}}])), ["b....r", "......", "......", "......"]);
+    // Ведро без шва проходит сквозь край, но не сквозь стенку.
+    assert_eq!(after(["..r.r.", "..r.r.", "..r.r.", "..r.r."], json!([{"type": "tile", "x": true}, {"type": "fill_area", "x": 0, "y": 0, "color": 2}])), ["bbr.rb"; 4]);
+    let mut e = editor(ColorMode::Rgba);
+    assert_eq!(apply(&mut e, json!([{"type": "mirror", "turns": 3}])).unwrap_err().error.code(), "bad_turns");
+}
+
+#[test]
+fn textures_and_shades() {
+    let blank = ["......"; 4];
+    let fill = json!({"type": "fill", "color": 1});
+    assert_eq!(after(blank, json!([{"type": "dither", "pattern": "bayer2"}, fill])), ["r.r.r.", ".r.r.r", "r.r.r.", ".r.r.r"]);
+    assert_eq!(after(blank, json!([{"type": "dither", "pattern": "bayer2", "level": 25, "second": 2}, fill])), ["rbrbrb", "bbbbbb", "rbrbrb", "bbbbbb"]);
+    assert_eq!(after(blank, json!([{"type": "dither", "pattern": "lines"}, {"type": "dither", "pattern": "none"}, fill])), ["rrrrrr"; 4]);
+    let shade = |colors: Value| json!([{"type": "shade", "colors": colors}, {"type": "draw_rectangle", "x": 0, "y": 0, "width": 4, "height": 4, "filled": true, "color": 1}]);
+    assert_eq!(after(["rgb.r.", "......", "......", "r....."], shade(json!([1, 2, 3]))), ["bgg.r.", "......", "......", "b....."], "последний цвет ряда и чужие цвета остаются");
+    let mut e = editor(ColorMode::Rgba);
+    assert_eq!(apply(&mut e, json!([{"type": "shade", "colors": [1]}])).unwrap_err().error.code(), "few_colors");
+}
+
+#[test]
+fn picture_brushes() {
+    let blank = ["......"; 4];
+    let brush = |more: Value| {
+        let mut command = json!({"type": "draw_brush", "points": [[1, 1], [4, 1]], "rows": ["r.", ".b"], "legend": {"r": 1, "b": 2}});
+        command.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!([command])
+    };
+    assert_eq!(after(blank, brush(json!({}))), ["r..r..", ".b..b.", "......", "......"]);
+    assert_eq!(after(blank, brush(json!({"color": 3}))), ["g..g..", ".g..g.", "......", "......"]);
+    assert_eq!(after(blank, brush(json!({"spacing": 1}))), ["rrrr..", ".bbbb.", "......", "......"]);
+    let mirrored = json!([{"type": "mirror", "x": 5}, {"type": "draw_brush", "points": [[1, 1]], "rows": ["r.", ".b"], "legend": {"r": 1, "b": 2}}]);
+    assert_eq!(after(blank, mirrored), ["r....r", ".b..b.", "......", "......"], "отпечаток отражается вместе с рисунком");
+    let mut e = editor(ColorMode::Rgba);
+    let wide = json!([{"type": "draw_brush", "points": [[1, 1]], "rows": ["r".repeat(65)], "legend": {"r": 1}}]);
+    assert_eq!(apply(&mut e, wide).unwrap_err().error.code(), "bad_brush");
+}
+
+#[test]
+fn gradients() {
+    let blank = ["......"; 4];
+    let gradient = |more: Value| {
+        let mut command = json!({"type": "draw_gradient", "from": [0, 0], "to": [6, 0], "colors": [1, 2, 3]});
+        command.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        command
+    };
+    assert_eq!(after(blank, json!([gradient(json!({}))])), ["rrbbgg"; 4]);
+    assert_eq!(after(blank, json!([{"type": "select", "area": {"shape": "rectangle", "x": 1, "y": 1, "width": 4, "height": 2}}, gradient(json!({}))])), ["......", ".rbbg.", ".rbbg.", "......"]);
+    assert_eq!(after(blank, json!([gradient(json!({"colors": [1, 2], "from": [1, 1], "to": [4, 1], "radial": true}))]))[1], "rrrbbb");
+    let woven = after(blank, json!([gradient(json!({"colors": [1, 2], "dither": "bayer4"}))])).concat();
+    let blue = |part: &str| part.matches('b').count();
+    let columns: Vec<usize> = (0..6).map(|x| (0..4).filter(|y| woven.as_bytes()[y * 6 + x] == b'b').count()).collect();
+    assert!(columns[0] == 0 && columns[5] >= 3 && blue(&woven) > 6 && blue(&woven) < 14, "{columns:?}");
+
+    let mut e = editor(ColorMode::Rgba);
+    apply(&mut e, json!([gradient(json!({"colors": ["#ff000000", "#0064c8"], "smooth": true, "to": [5, 0]}))])).unwrap();
+    let row = compose(e.document(), FrameId(1), Rect::new(0, 0, 6, 1)).unwrap();
+    assert_eq!((&row[..4], &row[20..]), (&[0, 0, 0, 0][..], &[0, 100, 200, 255][..]));
+    assert!(row.chunks(4).skip(1).all(|p| p[..3] == [0, 100, 200]), "прозрачный конец не затемняет цвет");
+    assert_eq!(apply(&mut e, json!([gradient(json!({"colors": [1]}))])).unwrap_err().error.code(), "few_colors");
+}
+
+#[test]
+fn outlines() {
+    let spot = ["......", "..rr..", "......", "......"];
+    assert_eq!(after(spot, json!([{"type": "outline", "color": 2}])), ["..bb..", ".brrb.", "..bb..", "......"]);
+    assert_eq!(after(spot, json!([{"type": "outline", "color": 2, "corners": true}])), [".bbbb.", ".brrb.", ".bbbb.", "......"]);
+    let block = [".rrrr.", ".rrrr.", ".rrrr.", "......"];
+    assert_eq!(after(block, json!([{"type": "outline", "color": 2, "inside": true}])), [".bbbb.", ".brrb.", ".bbbb.", "......"]);
+    let half = json!({"type": "select", "area": {"shape": "rectangle", "x": 0, "y": 0, "width": 3, "height": 4}});
+    assert_eq!(after(spot, json!([half, {"type": "outline", "color": 2}])), ["..b...", ".brr..", "..b...", "......"], "вокруг выделенной части, соседнее не закрывает");
+    let frame = json!({"type": "select", "area": {"shape": "rectangle", "x": 1, "y": 1, "width": 4, "height": 3}});
+    assert_eq!(after(spot, json!([frame, {"type": "outline", "color": 3, "inside": true, "selection": true}])), ["......", ".gggg.", ".g..g.", ".gggg."]);
+}
+
+#[test]
+fn letters() {
+    let text = |more: Value| {
+        let mut command = json!({"type": "draw_text", "x": 0, "y": -3, "text": "г.", "color": 1});
+        command.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!([command])
+    };
+    assert_eq!(after(["......"; 4], text(json!({}))), ["r.....", "r.....", "r.....", "r...r."].map(|row| row.to_string()));
+    assert_eq!(after(["......"; 4], text(json!({"text": ".", "y": -12, "scale": 2}))), ["rr....", "rr....", "......", "......"]);
+    assert_eq!(after(["g....."; 4], json!([{"type": "mirror", "x": 5}, text(json!({"text": "I", "y": 0}))[0]])), ["rrrrrr", "gr..r.", "gr..r.", "gr..r."]);
+    let mut e = editor(ColorMode::Rgba);
+    let before = e.document().revision();
+    assert_eq!(apply(&mut e, text(json!({"text": "漢"}))).unwrap_err().error.code(), "no_glyph");
+    assert_eq!(apply(&mut e, text(json!({"scale": 99}))).unwrap_err().error.code(), "bad_text");
+    apply(&mut e, text(json!({"text": "  "}))).unwrap();
+    assert_eq!(e.document().revision(), before);
 }

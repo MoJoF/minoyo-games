@@ -14,6 +14,8 @@ pub(crate) type Pixel = [u8; 4];
 pub enum ColorMode {
     /// Четыре байта на пиксель.
     Rgba,
+    /// Те же четыре байта, но красный, зелёный и синий всегда равны.
+    Grayscale,
     /// Один байт: номер цвета в палитре. Номер `transparent` означает пустоту, какой бы цвет под ним ни стоял.
     Indexed { transparent: u8 },
 }
@@ -21,7 +23,7 @@ pub enum ColorMode {
 impl ColorMode {
     pub fn bytes_per_pixel(self) -> usize {
         match self {
-            ColorMode::Rgba => 4,
+            ColorMode::Rgba | ColorMode::Grayscale => 4,
             ColorMode::Indexed { .. } => 1,
         }
     }
@@ -29,9 +31,25 @@ impl ColorMode {
     /// Пустой пиксель.
     pub(crate) fn blank(self) -> Pixel {
         match self {
-            ColorMode::Rgba => [0; 4],
+            ColorMode::Rgba | ColorMode::Grayscale => [0; 4],
             ColorMode::Indexed { transparent } => [transparent, 0, 0, 0],
         }
+    }
+
+    /// Хранятся номера палитры, а не сами цвета.
+    pub fn is_indexed(self) -> bool {
+        matches!(self, ColorMode::Indexed { .. })
+    }
+
+    /// Номер палитры, который означает пустоту.
+    pub(crate) fn transparent(self) -> Option<u8> {
+        if let ColorMode::Indexed { transparent } = self { Some(transparent) } else { None }
+    }
+
+    /// Цвет, каким его хранит неиндексный документ: в оттенках серого остаётся только светлота.
+    pub(crate) fn stored(self, color: Rgba) -> Rgba {
+        let color = tidy(color);
+        if self == ColorMode::Grayscale { gray(color) } else { color }
     }
 }
 
@@ -73,18 +91,24 @@ pub(crate) fn tidy(color: Rgba) -> Rgba {
     if color[3] == 0 { [0; 4] } else { color }
 }
 
+/// Серый той же светлоты. Веса как у глаза, сумма 256.
+pub(crate) fn gray([r, g, b, a]: Rgba) -> Rgba {
+    let value = ((u32::from(r) * 77 + u32::from(g) * 150 + u32::from(b) * 29 + 128) >> 8) as u8;
+    [value, value, value, a]
+}
+
 /// Насколько цвета различаются: наибольшая разница по каналу.
 pub(crate) fn difference(a: Rgba, b: Rgba) -> u8 {
     a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0)
 }
 
 /// Номер ближайшего цвета палитры. Зелёный весит больше, синий меньше: примерно так видит глаз. None, если выбирать не из чего.
-pub(crate) fn nearest(palette: &[Rgba], transparent: u8, color: Rgba) -> Option<u8> {
+pub(crate) fn nearest(palette: &[Rgba], transparent: Option<u8>, color: Rgba) -> Option<u8> {
     let distance = |c: &Rgba| {
         let d = |i: usize| i32::from(c[i]).abs_diff(i32::from(color[i])).pow(2);
         d(0) * 3 + d(1) * 6 + d(2) * 2 + d(3) * 6
     };
-    let usable = palette.iter().enumerate().filter(|&(i, _)| i != usize::from(transparent));
+    let usable = palette.iter().enumerate().filter(|&(i, _)| transparent.is_none_or(|t| i != usize::from(t)));
     usable.min_by_key(|(_, c)| distance(c)).map(|(i, _)| i as u8)
 }
 

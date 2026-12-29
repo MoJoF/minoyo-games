@@ -1,7 +1,7 @@
 //! Картинки, по которым рисунок проверяют глазами: увеличенные, на заметном фоне, с линейкой.
 
 use serde::Deserialize;
-use yopix_core::{compose, compose_layer, over, Document, FrameId, Hex, LayerId, Rect, Rgba, TagId};
+use yopix_core::{compose, compose_final, compose_layer, over, Document, FrameId, Hex, LayerId, Rect, Rgba, TagId};
 
 use crate::export::duration;
 use crate::picture::Picture;
@@ -33,6 +33,8 @@ pub struct View {
     pub layer: Option<u32>,
     /// Часть холста [x, y, ширина, высота]; без неё весь.
     pub region: Option<[u32; 4]>,
+    /// Показать и слои-образцы, которых не будет в готовом файле.
+    pub references: bool,
     /// Во сколько раз увеличить; без него подбирается само. 1 показывает, каким спрайт будет в игре.
     pub scale: Option<u32>,
     /// Линейка: линии через 8 пикселей и координаты по краям. Нужна, чтобы назвать точное место.
@@ -109,10 +111,11 @@ fn on_background(mut picture: Picture, scale: u32, background: Option<Backdrop>)
     picture
 }
 
-fn piece(doc: &Document, frame: FrameId, layer: Option<LayerId>, region: Rect) -> Result<Picture, FileError> {
+fn piece(doc: &Document, frame: FrameId, layer: Option<LayerId>, references: bool, region: Rect) -> Result<Picture, FileError> {
     let bytes = match layer {
         Some(layer) => compose_layer(doc, layer, frame, region)?,
-        None => compose(doc, frame, region)?,
+        None if references => compose(doc, frame, region)?,
+        None => compose_final(doc, frame, region)?,
     };
     Ok(Picture { width: region.width, height: region.height, bytes })
 }
@@ -136,7 +139,7 @@ pub fn show(doc: &Document, view: &View) -> Result<Shown, FileError> {
     let scale = view.scale.unwrap_or_else(|| comfortable(region.width, region.height));
     fits(region.width.saturating_mul(scale), region.height.saturating_mul(scale))?;
     let frame = view.frame.map_or(doc.frames()[0].id, FrameId);
-    let mut picture = on_background(piece(doc, frame, view.layer.map(LayerId), region)?.scaled(scale.max(1))?, scale, view.background);
+    let mut picture = on_background(piece(doc, frame, view.layer.map(LayerId), view.references, region)?.scaled(scale.max(1))?, scale, view.background);
     if view.ruler {
         picture = with_ruler(&picture, region, scale)?;
     }
@@ -197,7 +200,7 @@ pub fn contact_sheet(doc: &Document, tag: Option<u32>, scale: Option<u32>, backg
     for (index, &frame) in frames.iter().enumerate() {
         let (column, row) = (index as u32 % columns, index as u32 / columns);
         let (x, y) = (GAP + column * (canvas.width * scale + GAP), GAP + row * (canvas.height * scale + TITLE + GAP));
-        let picture = on_background(piece(doc, frame, None, canvas)?.scaled(scale)?, scale, background);
+        let picture = on_background(piece(doc, frame, None, false, canvas)?.scaled(scale)?, scale, background);
         sheet.number(frame.0, x, y);
         sheet.paste(&picture, Rect::new(0, 0, picture.width, picture.height), x, y + TITLE);
     }

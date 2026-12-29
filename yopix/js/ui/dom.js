@@ -20,10 +20,13 @@ export function el(tag, props = {}, ...children) {
 /** Значок из icons.js. */
 export const icon = (name) => el(`i.icon.icon-${name}`, { 'aria-hidden': 'true' });
 
+/** Выпадающий список. options: пары [значение, надпись]. */
+export const choice = (name, options, value) => el('select', { name }, ...options.map(([id, textContent]) => el('option', { value: id, textContent, selected: id === value })));
+
 /** Сочетание клавиш для подсказки: на Mac с Cmd. */
 export function showKey(key) {
   const mac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent);
-  return key.split(' ')[0].replace('Ctrl', mac ? '⌘' : 'Ctrl').replace('Equal', '+').replace('Minus', '−').replace('Space', '␣');
+  return key.split(' ')[0].replace('Ctrl', mac ? '⌘' : 'Ctrl').replace('Equal', '+').replace('Minus', '−').replace('Space', '␣').replace('Backquote', '`');
 }
 
 /** Кнопка со значком. Название видно в подсказке и слышно в программе чтения с экрана. */

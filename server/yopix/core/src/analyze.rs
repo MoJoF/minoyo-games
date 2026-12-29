@@ -5,7 +5,7 @@ use std::collections::btree_map::{BTreeMap, Entry};
 use serde::Serialize;
 
 use crate::color::{difference, hex, Rgba};
-use crate::compose::{compose, compose_layer};
+use crate::compose::{compose_final, compose_layer};
 use crate::document::{Document, FrameId, LayerId};
 use crate::error::Error;
 use crate::geometry::Rect;
@@ -50,7 +50,7 @@ pub struct Analysis {
 fn picture(doc: &Document, frame: FrameId, layer: Option<LayerId>, region: Rect) -> Result<Vec<u8>, Error> {
     match layer {
         Some(layer) => compose_layer(doc, layer, frame, region),
-        None => compose(doc, frame, region),
+        None => compose_final(doc, frame, region),
     }
 }
 
@@ -131,7 +131,7 @@ mod tests {
         let mut editor = Editor::new(Document::new("Проба", 6, 4, ColorMode::Rgba, palette, &limits).unwrap(), limits);
         let color = |c: Rgba| Color::Hex(Hex(c));
         let legend = BTreeMap::from([('r', color([255, 0, 0, 255])), ('n', color([250, 0, 0, 255])), ('h', color([0, 255, 0, 128]))]);
-        let layer = Command::CreateLayer { name: "Слой".into(), index: None, alias: Some("$a".into()) };
+        let layer = Command::CreateLayer { name: "Слой".into(), index: None, parent: None, kind: crate::Kind::Paint, alias: Some("$a".into()) };
         let draw = Command::DrawRows { layer: Ref::Alias("$a".into()), frame: Ref::Id(1), x: 1, y: 0, rows: rows.iter().map(|r| r.to_string()).collect(), legend, ink: Ink::Over };
         editor.apply(0, &[layer, draw]).unwrap();
         editor

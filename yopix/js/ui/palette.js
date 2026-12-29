@@ -2,7 +2,10 @@
 import { fromHsv, parseHex, toHex, toHsv } from '../color.js';
 import { t } from '../i18n.js';
 import { el, key } from './dom.js';
+import { createMenu } from './menu.js';
 import { createPanel } from './panel.js';
+
+const MENU = [['palettePreset', 'paletteOpen', 'paletteSave'], ['paletteCollect', 'paletteSort'], ['paletteApply', 'recolor', 'convertMode']];
 
 export function createPalette({ bus, session, actions, current }) {
   let which = 'front';                                       // какой из двух цветов правят ползунки
@@ -31,8 +34,22 @@ export function createPalette({ bus, session, actions, current }) {
     if (at >= 0) setPalette((colors) => colors.filter((_, index) => index !== at));
   });
   const swap = key('swap', t('actions.swap'), () => actions.run('swap'), actions.get('swap').key);
+  /** Ряд цветов для теней и градиента: первый и последний цвет показывают по очереди. С Shift то же без кнопки. */
+  let from = null;                                           // null: ряд не выбирают; -1: ждём первый цвет; иначе его номер
+  const ramp = key('ramp', t('palette.ramp'), () => {
+    from = session.get('ramp').length || from !== null ? null : -1;
+    if (from === null) session.set({ ramp: [] });
+    mark();
+  });
+  function chooseRamp(index) {
+    const colors = current().info.palette;
+    if (from < 0) { from = index; session.set({ ramp: [colors[index]] }); return; }
+    const row = colors.slice(Math.min(from, index), Math.max(from, index) + 1);
+    from = null;
+    session.set({ ramp: index < colors.indexOf(row.at(-1)) ? row.toReversed() : row });
+  }
   const panel = createPanel(session, 'palette', el('div.wells', {}, el('div.well-pair', {}, back, front), hex, swap),
-    el('div.sliders', {}, hue, saturation, value, alpha), list, el('div.palette-keys', {}, add, remove));
+    el('div.sliders', {}, hue, saturation, value, alpha), list, el('div.palette-keys', {}, createMenu(actions, MENU, t('palette.menu')), ramp, add, remove));
 
   function mark() {
     const color = parseHex(session.get(which)), same = toHex(fromHsv(hsv)) === toHex(color.slice(0, 3));
@@ -48,7 +65,10 @@ export function createPalette({ bus, session, actions, current }) {
     paint(saturation, fromHsv([hsv[0], 0, hsv[2]]), fromHsv([hsv[0], 100, hsv[2]]));
     paint(value, [0, 0, 0], fromHsv([hsv[0], hsv[1], 100]));
     paint(alpha, [...color.slice(0, 3), 0], color.slice(0, 3));
+    const row = session.get('ramp');
+    ramp.setAttribute('aria-pressed', String(from !== null || row.length > 1));
     for (const swatch of list.children) {
+      swatch.classList.toggle('ramp', row.includes(swatch.dataset.color));
       swatch.classList.toggle('front', swatch.dataset.color === session.get('front'));
       swatch.classList.toggle('back', swatch.dataset.color === session.get('back'));
     }
@@ -61,7 +81,10 @@ export function createPalette({ bus, session, actions, current }) {
     shown = now;
     list.replaceChildren(...colors.map((color, index) => (index === skip ? null : el('button.swatch', {
       type: 'button', title: color, 'aria-label': t('palette.pick', { color }), 'data-color': color, style: `--color:${color}`,
-      onclick: () => session.set({ [which]: color }),
+      onclick: (event) => {
+        if (event.shiftKey && from === null) from = colors.indexOf(session.get(which));
+        if (from === null) session.set({ [which]: color }); else chooseRamp(index);
+      },
       oncontextmenu: (event) => { event.preventDefault(); session.set({ back: color }); },
     }))).filter(Boolean));
     mark();

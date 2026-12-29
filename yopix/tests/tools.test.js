@@ -9,7 +9,7 @@ import { SHAPES } from '../js/icons.js';
 import { Project } from '../js/project.js';
 import { Session } from '../js/session.js';
 import { boundsOf, boxOf, flipPlace, inRuns, outlineOf, STILL, toSquare, toStraight } from '../js/shapes.js';
-import { collectPoint, mirrorCommands, TOOLS } from '../js/tools.js';
+import { collectPoint, modeCommands, rampOf, TOOLS, wrapCell } from '../js/tools.js';
 import { TEXTS } from '../texts.js';
 
 const core = await loadCore(readFileSync(new URL('../core.wasm', import.meta.url)));
@@ -28,12 +28,12 @@ function open() {
 const box = (x, y, width, height) => ({ shape: 'rectangle', x, y, width, height });
 
 test('каждый инструмент выполняется ядром, у каждого есть название и значок', () => {
-  const options = new Session(new EventBus(), null).options;
+  const options = new Session(new EventBus(), null).options, busy = { mirrorX: true, turns: 4, tileX: true, dither: 'bayer4', ditherBack: true };
   for (const [name, tool] of Object.entries(TOOLS)) {
     assert.ok(TEXTS.ru.tools[name] && SHAPES[name], name);
-    const { project, toasts } = open(), context = { layer: 2, frame: 1, color: '#ff0000', options };
+    const { project, toasts } = open(), context = { layer: 2, frame: 1, color: '#ff0000', options: { ...options, ...busy }, ramp: null, palette: ['#ff0000', '#0000ff'], second: false };
     const points = [[1, 1], [4, 1], [4, 3]].reduce((list, point) => collectPoint(list, point, tool.collect), []);
-    if (tool.does === 'draw') assert.ok(project.draw([...mirrorCommands({ mirrorX: true }, project.canvas), ...tool.commands(context, points)]), name);
+    if (tool.does === 'draw') assert.ok(project.draw([...modeCommands({ ...options, ...busy }, project.canvas, tool.options), ...tool.commands(context, points)]), name);
     if (tool.does === 'select') assert.ok(project.selection.peek(tool.area(context, points), 'replace').length, name);
     assert.deepEqual(toasts, [], name);
   }

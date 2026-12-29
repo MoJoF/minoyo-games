@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::blend::Blend;
 use crate::color::{ColorMode, Rgba};
 use crate::limits::MAX_COORDINATE;
 use crate::{Error, Limits, Pixels, Rect};
@@ -47,6 +48,27 @@ pub struct Layer {
     pub visible: bool,
     pub locked: bool,
     pub opacity: u8,
+    #[serde(default)]
+    pub blend: Blend,
+    #[serde(default)]
+    pub kind: Kind,
+    /// Группа, в которой лежит слой. В списке содержимое группы стоит сразу под ней, без чужих слоёв внутри.
+    #[serde(default)]
+    pub parent: Option<LayerId>,
+}
+
+/// Что это за слой.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// Обычный слой с пикселями.
+    #[default]
+    Paint,
+    /// Образец для срисовывания: виден в редакторе, но не попадает в готовые файлы.
+    Reference,
+    /// Группа слоёв. Своих пикселей у неё нет.
+    Group,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +128,43 @@ pub struct Structure {
 }
 
 impl Structure {
+    /// Слой, под которым лежит этот: сама группа, её группа и так далее.
+    pub fn ancestors<'a>(&'a self, layer: &'a Layer) -> impl Iterator<Item = &'a Layer> {
+        std::iter::successors(self.parent(layer), |group| self.parent(group))
+    }
+
+    fn parent(&self, layer: &Layer) -> Option<&Layer> {
+        let id = layer.parent?;
+        self.layers.iter().find(|l| l.id == id)
+    }
+
+    /// Места слоя вместе со всем, что лежит в нём, если это группа. Последнее место это сам слой.
+    pub fn family(&self, at: usize) -> std::ops::RangeInclusive<usize> {
+        let id = self.layers[at].id;
+        let inside = self.layers[..at].iter().rev().take_while(|layer| self.ancestors(layer).any(|group| group.id == id)).count();
+        at - inside..=at
+    }
+
+    /// Стоит ли замок на слое или на группе, где он лежит.
+    pub fn is_locked(&self, layer: &Layer) -> bool {
+        layer.locked || self.ancestors(layer).any(|group| group.locked)
+    }
+
+    /// Цело ли дерево групп: содержимое каждой группы стоит сразу под ней.
+    fn check_groups(&self) -> Result<(), String> {
+        let mut open: Vec<LayerId> = Vec::new();
+        for layer in self.layers.iter().rev() {
+            while open.last() != layer.parent.as_ref() {
+                open.pop().ok_or_else(|| format!("слой {} лежит не в своей группе", layer.id.0))?;
+            }
+            if layer.kind == Kind::Group {
+                open.push(layer.id);
+            }
+        }
+        let group = |id: &LayerId| self.layers.iter().any(|l| l.id == *id && l.kind == Kind::Group);
+        if self.cels.keys().any(|(layer, _)| group(layer)) { Err("у группы есть пиксели".into()) } else { Ok(()) }
+    }
+
     /// Места первого и последнего кадра тега в списке кадров.
     pub fn span(&self, tag: &Tag) -> (usize, usize) {
         let place = |id: FrameId| self.frames.iter().position(|f| f.id == id).unwrap_or(0);
@@ -174,8 +233,8 @@ impl Document {
         if s.next_id > u32::MAX / 2 {
             return Err(broken("номера кончились"));
         }
-        if s.mode == ColorMode::Rgba {
-            data.values_mut().for_each(|d| d.pixels.tidy());
+        if !s.mode.is_indexed() {
+            data.values_mut().for_each(|d| d.pixels.each(|color| s.mode.stored(color)));
         }
         let doc = Document { structure, data, revision };
         doc.check().map_err(Error::Broken)?;
@@ -185,7 +244,7 @@ impl Document {
     /// Готовый документ из одинаковых по размеру картинок RGBA: один слой, на каждую картинку кадр с её длительностью.
     pub fn from_pictures(name: &str, size: (u32, u32), palette: Vec<Rgba>, layer: &str, pictures: Vec<(u32, Vec<u8>)>, limits: &Limits) -> Result<Self, Error> {
         let mut doc = Document::new(name, size.0, size.1, ColorMode::Rgba, palette, limits)?;
-        let layer = Layer { id: LayerId(2), name: check_name(layer)?, visible: true, locked: false, opacity: 255 };
+        let layer = Layer { id: LayerId(2), name: check_name(layer)?, visible: true, locked: false, opacity: 255, blend: Blend::Normal, kind: Kind::Paint, parent: None };
         let (mut frames, mut cels, mut data, mut next_id) = (Vec::new(), BTreeMap::new(), BTreeMap::new(), 3);
         for (index, (duration_ms, bytes)) in pictures.into_iter().enumerate() {
             let pixels = Pixels::from_bytes(size.0, size.1, 4, bytes).ok_or(Error::BadBitmap("размер не сходится с числом байт"))?;
@@ -308,6 +367,7 @@ impl Document {
         if let Some((cell, _)) = s.cels.iter().find(|((layer, frame), _)| !layers.contains(layer) || !frames.contains(frame)) {
             return Err(format!("Cel {cell:?} на несуществующем слое или кадре"));
         }
+        s.check_groups()?;
         if used != self.data.keys().copied().collect() {
             return Err("содержимое потеряно или никому не нужно".into());
         }
@@ -327,7 +387,7 @@ impl Document {
     /// Нарисованный номер цвета, которого нет среди первых `length`. В режиме RGBA такого не бывает.
     pub(crate) fn color_beyond(&self, length: usize) -> Option<u8> {
         match self.structure.mode {
-            ColorMode::Rgba => None,
+            ColorMode::Rgba | ColorMode::Grayscale => None,
             ColorMode::Indexed { .. } => self.data.values().flat_map(|d| d.pixels.bytes()).copied().find(|&i| usize::from(i) >= length),
         }
     }
@@ -345,7 +405,7 @@ pub(crate) fn check_name(name: &str) -> Result<String, Error> {
 /// Годится ли палитра для режима.
 pub(crate) fn check_palette(mode: ColorMode, palette: &[Rgba]) -> Result<(), Error> {
     let enough = match mode {
-        ColorMode::Rgba => true,
+        ColorMode::Rgba | ColorMode::Grayscale => true,
         ColorMode::Indexed { transparent } => usize::from(transparent) < palette.len(),
     };
     if enough && palette.len() <= 256 { Ok(()) } else { Err(Error::BadPalette) }

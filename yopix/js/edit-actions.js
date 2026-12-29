@@ -1,6 +1,7 @@
 // Действия меню «Правка»: буфер, выделение, превращения, размер картинки.
 import { boundsOf, flipPlace } from './shapes.js';
-import { askCanvasSize, askSpriteSize } from './ui/dialogs.js';
+import { toStamp } from './stamps.js';
+import { askCanvasSize, askOutline, askSpriteSize } from './ui/dialogs.js';
 
 /** @returns {Record<string, import('./actions.js').Action>} */
 export function editActions({ bus, session, current, clipboard }) {
@@ -49,6 +50,22 @@ export function editActions({ bus, session, current, clipboard }) {
     right: { key: 'Right', run: nudge(1, 0), ready: canNudge },
     up: { key: 'Up', run: nudge(0, -1), ready: canNudge },
     down: { key: 'Down', run: nudge(0, 1), ready: canNudge },
+    outline: {
+      key: 'Shift+O',
+      run: async () => {
+        const form = await askOutline(selected()), { layer, frame } = current();
+        if (form) current().draw([{ type: 'outline', layer, frame, color: session.get('front'), ...form }]);
+      },
+      ready: hasLayer,
+    },
+    makeStamp: {
+      key: 'Ctrl+B',
+      run: () => {
+        const project = current(), picture = project.copy(project.layer), stamp = picture && toStamp(picture);
+        if (stamp) session.set({ stamp, stampColor: false, tool: 'stamp' }); else say(picture ? 'stampTooBig' : 'nothingToCopy');
+      },
+      ready: hasLayer,
+    },
     canvasSize: { run: async () => { const command = await askCanvasSize(current().info); if (command) current().run([command]); }, ready: () => !!current() },
     spriteSize: { run: async () => { const command = await askSpriteSize(current().info); if (command) current().run([command]); }, ready: () => !!current() },
     crop: {

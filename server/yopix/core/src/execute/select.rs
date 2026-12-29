@@ -56,9 +56,9 @@ pub fn similar(tx: &mut Transaction, cell: (LayerId, FrameId), [x, y]: [i32; 2],
     tx.spend(canvas.area() * 2)?;
     let color = color_source(tx.doc(), cell, all_layers)?;
     let wanted = color(x, y);
-    let selection = tx.selection.as_ref();
+    let (selection, around) = (tx.selection.as_ref(), tx.symmetry.tile);
     let same = |x: i32, y: i32| selection.is_none_or(|mask| mask.covers(x, y)) && difference(color(x, y), wanted) <= tolerance;
-    Ok(Some(if contiguous { Mask::flood(canvas, [x, y], same) } else { Mask::new(canvas, same) }))
+    Ok(Some(if contiguous { Mask::flood(canvas, [x, y], around, same) } else { Mask::new(canvas, same) }))
 }
 
 /// Всё непустое на слое в кадре.

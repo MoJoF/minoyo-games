@@ -1,5 +1,6 @@
 // Открытый документ в редакторе: ядро плюс то, что помнит вкладка (выбранный слой и кадр, вид, выделение).
 import { between } from './animation.js';
+import { ancestorsOf } from './layer-tree.js';
 import { Selection } from './selection.js';
 
 /** Один открытый документ. Все изменения рисунка проходят через run, undo и redo. */
@@ -22,6 +23,7 @@ export class Project {
     this.view = null;
     this.playTag = null;          // какой тег проигрывать; null значит всю анимацию
     this.anchor = null;           // откуда тянется отрезок, выбранный в таймлайне: { layer, frame }
+    this.folded = new Set();      // свёрнутые группы
     this.selection = new Selection(this, bus);
     this.refresh();
     this.layer = this.info.layers.at(-1)?.id ?? null;
@@ -153,6 +155,14 @@ export class Project {
     this.anchor = anchor;
     Object.assign(this, { layer, frame });
     this.#bus.emit('project:cursor', { project: this });
+  }
+
+  /** Сворачивает или раскрывает группу. Выбранный слой не прячется: вместо него выбирается сама группа. */
+  fold(group) {
+    if (!this.folded.delete(group)) this.folded.add(group);
+    const layer = this.info.layers.find((one) => one.id === this.layer), hiding = layer && ancestorsOf(this.info.layers, layer).findLast((one) => this.folded.has(one.id));
+    if (hiding) this.select({ layer: hiding.id });
+    this.#bus.emit('project:folded', { project: this });
   }
 
   close() {

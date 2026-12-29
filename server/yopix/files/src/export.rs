@@ -1,7 +1,7 @@
 //! Готовые файлы для игр и сайтов.
 
 use serde::Deserialize;
-use yopix_core::{compose, compose_layer, Document, Error, FrameId, LayerId, TagId};
+use yopix_core::{compose_final, compose_layer, Document, Error, FrameId, LayerId, TagId};
 
 use crate::archive::Writer;
 use crate::picture::Picture;
@@ -108,7 +108,7 @@ pub fn bundle(mut files: Vec<Exported>) -> Result<Exported, FileError> {
     Ok(Exported { name: format!("{name}.zip"), mime: "application/zip", bytes: archive.finish()? })
 }
 
-/// Кадр целиком. Без слоя складывает все видимые.
+/// Кадр целиком. Без слоя складывает все видимые, кроме образцов.
 pub fn shot(doc: &Document, frame: FrameId, layer: Option<LayerId>, scale: u32) -> Result<Picture, FileError> {
     if !(1..=MAX_SCALE).contains(&scale) {
         return Err(Error::Limit { what: "увеличение", max: u64::from(MAX_SCALE) }.into());
@@ -116,7 +116,7 @@ pub fn shot(doc: &Document, frame: FrameId, layer: Option<LayerId>, scale: u32) 
     let canvas = doc.canvas();
     let bytes = match layer {
         Some(layer) => compose_layer(doc, layer, frame, canvas)?,
-        None => compose(doc, frame, canvas)?,
+        None => compose_final(doc, frame, canvas)?,
     };
     Picture { width: canvas.width, height: canvas.height, bytes }.scaled(scale)
 }
@@ -133,7 +133,7 @@ pub fn duration(doc: &Document, frame: FrameId) -> u32 {
 
 /// С палитрой пишем только индексный документ: у обычного её порядок ни на что не влияет.
 fn png_palette(doc: &Document) -> &[yopix_core::Rgba] {
-    if doc.mode() == yopix_core::ColorMode::Rgba { &[] } else { doc.palette() }
+    if doc.mode().is_indexed() { doc.palette() } else { &[] }
 }
 
 /// Имя файла из имени документа: без знаков, которые запрещает какая-нибудь система.

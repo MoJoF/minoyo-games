@@ -218,6 +218,99 @@ const checks = {
     return problems;
   },
 
+  async 'профессиональные инструменты: группы, градиент, тени, кисть, ручки, без шва'() {
+    const { page, drag, at, info, pixel, problems } = await open();
+    const menu = async (name, label = 'Меню') => { await page.click(`button[aria-label="${label}"]`); await page.click(`.menu:popover-open .menu-item:has-text("${name}")`); };
+    const submit = async () => { await page.click('button[type=submit]'); await page.waitForSelector('dialog', { state: 'detached' }); };
+    const swatch = (color) => page.locator(`.swatch[data-color="${color}"]`);
+    // Ряд цветов кнопкой: четыре зелёных. Градиент и тени берут его.
+    await page.click('button[aria-label^="Ряд цветов"]');
+    await swatch('#3c6b45').click();
+    await swatch('#d3dc86').click();
+    await page.keyboard.press('t');
+    await page.selectOption('[name=dither]', 'bayer4');
+    await drag([[4, 4], [60, 60]]);
+    assert.deepEqual([await pixel(0, 0), await pixel(63, 63)], ['60,107,69,255', '211,220,134,255']);
+    await page.keyboard.press('j');
+    await drag([[0, 1], [0, 0]]);
+    assert.equal(await pixel(0, 0), '100,148,73,255', 'тень сдвинула пиксель на один цвет');
+    await drag([[0, 1], [0, 0]], 'right');
+    assert.equal(await pixel(0, 0), '60,107,69,255', 'правая кнопка вернула');
+
+    await page.selectOption('[name=blend]', 'multiply');
+    await page.keyboard.press('Shift+N');
+    await page.keyboard.press('u');
+    await page.selectOption('[name=dither]', 'none');
+    await page.click('.options button[aria-label="С заливкой"]');
+    await drag([[10, 10], [19, 15]]);
+    await page.keyboard.press('Shift+O');
+    await submit();
+    assert.equal(await pixel(9, 12), '43,33,55,255', 'обводка');
+    await page.keyboard.press('Control+z');
+    // Ручки: тянем угол, потом поворачиваем.
+    await page.keyboard.press('m');
+    await drag([[10, 10], [19, 15]]);
+    await page.keyboard.press('v');
+    const corner = async (x, y) => { const [px, py] = await at(x, y), zoom = await page.evaluate(() => window.yopix.workspace.current.view.zoom); return [px - zoom / 2, py - zoom / 2]; };
+    const pull = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 5 }); await page.mouse.up(); };
+    await pull(await corner(20, 16), await corner(30, 22));
+    const place = () => page.evaluate(() => window.yopix.workspace.current.selection.floating.place);
+    assert.deepEqual([(await place()).width, (await place()).height], [20, 12]);
+    const top = await corner(20, 10);
+    if (shots) await page.screenshot({ path: join(shots, 'handles.png') });
+    await pull([top[0], top[1] - 26], [top[0] + 200, (await corner(20, 16))[1]]);
+    assert.equal((await place()).angle, 90);
+    await page.keyboard.press('Enter');
+    assert.deepEqual([await pixel(20, 7), await pixel(11, 15)], ['43,33,55,255', await pixel(11, 15)]);
+    await page.keyboard.press('Control+b');                 // кисть из выделенного
+    assert.equal(await page.textContent('.option-tool'), 'Кисть-картинка');
+    await page.keyboard.press('Control+d');
+
+    await page.keyboard.press('Control+g');
+    assert.equal(await page.locator('.layer').count(), 3);
+    await page.click('button[aria-label="Группа: Группа 1"]');
+    assert.equal(await page.locator('.layer').count(), 2, 'свёрнута');
+    await page.keyboard.press('b');
+    await drag([[1, 1], [2, 1]]);
+    await page.waitForSelector('#toast.bad:has-text("Это группа")');
+    await page.keyboard.press('Control+e');
+    assert.deepEqual((await info()).layers.map((layer) => layer.kind), ['paint', 'paint'], 'группа сведена в слой');
+
+    await page.keyboard.press('q');
+    await page.click('.options button[aria-label^="По точкам"]');
+    for (const point of [[40, 40], [50, 40], [50, 50]]) await page.mouse.click(...await at(...point));
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => window.yopix.workspace.current.selection.contains([49, 45])), true, 'лассо по точкам');
+    await page.keyboard.press('Control+d');
+    await page.keyboard.press('y');
+    await page.fill('.options textarea', 'Да');
+    await page.mouse.click(...await at(40, 40));
+    assert.equal(await pixel(42, 40), '43,33,55,255', 'надпись');
+    await page.keyboard.press('b');
+    await menu('Без шва слева направо');
+    await page.click('.options button[aria-label^="Ровная"]');
+    await drag([[60, 30], [68, 30]]);
+    assert.deepEqual([await pixel(62, 30), await pixel(3, 30)], ['43,33,55,255', '43,33,55,255'], 'мазок перешёл через край');
+    if (shots) await page.screenshot({ path: join(shots, 'pro.png') });
+    await menu('Цветовой режим', 'Палитра');
+    await page.selectOption('dialog [name=mode]', 'indexed');
+    await submit();
+    assert.ok((await info()).mode.indexed);
+    await menu('Готовые палитры', 'Палитра');
+    if (shots) await page.screenshot({ path: join(shots, 'presets.png') });
+    await page.click('.preset:has-text("Четыре зелёных")');
+    await submit();
+    assert.equal((await info()).palette.length, 5);
+    assert.equal(await pixel(62, 30), '31,43,28,255', 'рисунок перешёл на новую палитру');
+    await page.keyboard.press('Backquote');
+    assert.equal(await page.isVisible('#side'), false);
+    await page.keyboard.press('Backquote');
+    await menu('Панели слева');
+    await menu('Для анимации');
+    if (shots) await page.screenshot({ path: join(shots, 'left.png') });
+    return problems;
+  },
+
   async 'анимация: кадры, теги, проигрывание, соседние кадры'() {
     const { page, drag, pixel, info, problems } = await open();
     const project = (what) => page.evaluate((what) => { const p = window.yopix.workspace.current; return what === 'cells' ? p.cells : p[what]; }, what);

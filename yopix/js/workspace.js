@@ -1,6 +1,6 @@
 // Открытые документы и какой из них показан.
 import { newId } from './drafts.js';
-import { SWAMP } from './palettes.js';
+import { PRESETS, SWAMP } from './palettes.js';
 import { Project } from './project.js';
 
 /** Прозрачный номер в палитре индексного документа. */
@@ -24,13 +24,13 @@ export class Workspace {
 
   /**
    * Создаёт рисунок с одним слоем и показывает его. Пустой в память браузера не попадает, пока в нём ничего нет.
-   * @param {{name: string, width: number, height: number, indexed: boolean, layerName: string}} options
+   * @param {{name: string, width: number, height: number, mode: 'rgba' | 'indexed' | 'grayscale', layerName: string}} options
    */
-  create({ name, width, height, indexed, layerName }) {
+  create({ name, width, height, mode, layerName }) {
     const doc = this.#core.create({
       name, width, height,
-      mode: indexed ? { indexed: { transparent: TRANSPARENT } } : 'rgba',
-      palette: indexed ? ['#00000000', ...SWAMP] : SWAMP,
+      mode: mode === 'indexed' ? { indexed: { transparent: TRANSPARENT } } : mode,
+      palette: mode === 'indexed' ? ['#00000000', ...SWAMP] : mode === 'grayscale' ? PRESETS.gray : SWAMP,
       layer: layerName,
     });
     this.#add(new Project(doc, this.#bus, newId()));

@@ -22,13 +22,19 @@ export class Selection {
     return this.#shown;
   }
 
-  /** Поднятые пиксели: { place } или null. */
+  /** Поднятые пиксели: { rect, place } или null. rect это их место в документе, place что с ними сделали. */
   get floating() {
     return this.#floating;
   }
 
   get bounds() {
     return boundsOf(this.runs);
+  }
+
+  /** Что можно тянуть за ручки: где пиксели лежат в документе и что с ними уже сделали. null, если ничего не выделено и не поднято. */
+  get frame() {
+    if (this.#floating) return this.#floating;
+    return this.#runs && { rect: this.bounds, place: STILL };
   }
 
   contains(cell) {
@@ -40,15 +46,15 @@ export class Selection {
     return this.#runs ? [{ type: 'select', area: { shape: 'runs', runs: this.#runs } }] : [];
   }
 
-  /** Что получится, если добавить область. Ничего не меняет. */
-  peek(area, mode) {
-    return this.#project.peekSelection([...this.prefix, { type: 'select', area, mode }]);
+  /** Что получится, если добавить область. before: команды перед выбором, например рисование без шва. Ничего не меняет. */
+  peek(area, mode, before = []) {
+    return this.#project.peekSelection([...this.prefix, ...before, { type: 'select', area, mode }]);
   }
 
   /** Выделяет область. Пустой результат снимает выделение. */
-  select(area, mode = 'replace') {
+  select(area, mode = 'replace', before = []) {
     this.commit();
-    this.set(this.peek(area, mode));
+    this.set(this.peek(area, mode, before));
   }
 
   set(runs) {
@@ -70,6 +76,8 @@ export class Selection {
       this.#floating = null;
       return false;
     }
+    this.#shown = null;
+    this.#floating.rect = this.bounds;
     this.#changed();
     return true;
   }
@@ -78,7 +86,7 @@ export class Selection {
   paste(bitmap) {
     this.commit();
     const { layer, frame } = this.#project;
-    this.#floating = { pasted: true, place: STILL, commands: (place) => [{ type: 'draw_bitmap', layer, frame, ...bitmap, nearest: true, place }] };
+    this.#floating = { pasted: true, rect: { x: bitmap.x, y: bitmap.y, width: bitmap.width, height: bitmap.height }, place: STILL, commands: (place) => [{ type: 'draw_bitmap', layer, frame, ...bitmap, nearest: true, place }] };
     if (!this.#project.check(this.#pending())) this.#floating = null;
     this.#changed();
   }

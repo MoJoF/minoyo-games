@@ -7,8 +7,10 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::blend::Blend;
 use crate::color::{Color, Hex, Ink};
-use crate::document::Direction;
+use crate::dither::Dither;
+use crate::document::{Direction, Kind};
 use crate::mask::Brush;
 
 /// Ссылка на слой или кадр: номер либо временное имя вида `$hair`, данное полем `as` раньше в том же пакете.
@@ -25,27 +27,46 @@ pub enum Ref {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
-    /// Новый слой. Без `index` встаёт на самый верх.
+    /// Новый слой. `parent` кладёт его в группу. Без `index` встаёт там на самый верх.
+    /// `kind`: paint это обычный слой, group группа, reference образец, который не попадает в готовые файлы.
     CreateLayer {
         name: String,
         index: Option<usize>,
+        parent: Option<Ref>,
+        #[serde(default)]
+        kind: Kind,
         #[serde(rename = "as")]
         alias: Option<String>,
     },
     /// Меняет только то, что указано. Работает и на заблокированном слое: иначе его не разблокировать.
-    SetLayer { layer: Ref, name: Option<String>, visible: Option<bool>, locked: Option<bool>, opacity: Option<u8> },
-    /// Ставит слой на место `index`, считая снизу.
-    MoveLayer { layer: Ref, index: usize },
-    /// Копия слоя сразу над ним. Кадры, которые были связаны, связаны и в копии.
+    /// `blend` это режим наложения, `reference` делает слой образцом или снова обычным.
+    /// Замок, видимость и непрозрачность группы действуют на всё, что в ней.
+    SetLayer { layer: Ref, name: Option<String>, visible: Option<bool>, locked: Option<bool>, opacity: Option<u8>, blend: Option<Blend>, reference: Option<bool> },
+    /// Ставит слой на место `index`, считая снизу среди слоёв той же группы. Группа переезжает со всем, что в ней.
+    /// `parent` переносит слой в другую группу, 0 выносит из всех групп.
+    MoveLayer { layer: Ref, index: usize, parent: Option<Ref> },
+    /// Складывает слои в новую группу. Она встаёт на место верхнего из них.
+    GroupLayers {
+        layers: Vec<Ref>,
+        name: String,
+        #[serde(rename = "as")]
+        alias: Option<String>,
+    },
+    /// Разбирает группу: слои остаются на том же месте.
+    Ungroup { layer: Ref },
+    /// Сводит группу в один обычный слой с её именем и настройками. Без `layer` сводит весь рисунок, образцы остаются отдельно.
+    /// Скрытые слои при этом пропадают.
+    Flatten { layer: Option<Ref> },
+    /// Копия слоя или группы сразу сверху. Кадры, которые были связаны, связаны и в копии.
     DuplicateLayer {
         layer: Ref,
         name: Option<String>,
         #[serde(rename = "as")]
         alias: Option<String>,
     },
-    /// Сливает слой с тем, что под ним, во всех кадрах. Остаётся нижний слой.
+    /// Сливает слой с тем, что под ним в той же группе, во всех кадрах. Остаётся нижний слой.
     MergeLayerDown { layer: Ref },
-    /// Удаляет слой вместе с его содержимым во всех кадрах.
+    /// Удаляет слой вместе с его содержимым во всех кадрах, а группу вместе со слоями в ней.
     DeleteLayer { layer: Ref },
 
     /// Новый пустой кадр. Без `index` встаёт в конец, без `duration_ms` длится 100 мс.
@@ -170,6 +191,68 @@ pub enum Command {
         #[serde(default)]
         ink: Ink,
     },
+    /// Рисует маленькой картинкой вместо карандаша: она ставится серединой в каждую точку. `spacing` повторяет её и по пути
+    /// между точками, через столько пикселей. С `color` от картинки берётся только форма. Сторона картинки до 64.
+    DrawBrush {
+        layer: Ref,
+        frame: Ref,
+        points: Vec<[i32; 2]>,
+        rows: Vec<String>,
+        legend: BTreeMap<char, Color>,
+        #[serde(default)]
+        spacing: u32,
+        color: Option<Color>,
+        #[serde(default)]
+        ink: Ink,
+    },
+    /// Надпись встроенным пиксельным шрифтом: прописная буква 7 пикселей в высоту. `x`, `y` это левый верхний угол, строки через \n.
+    /// Есть латиница, кириллица, цифры и знаки.
+    DrawText {
+        layer: Ref,
+        frame: Ref,
+        x: i32,
+        y: i32,
+        text: String,
+        color: Color,
+        /// Во сколько раз крупнее, до 16.
+        #[serde(default = "one")]
+        scale: u32,
+        #[serde(default)]
+        ink: Ink,
+    },
+    /// Переход между цветами от точки `from` до точки `to`, внутри выделения. `dither` смешивает соседние цвета узором,
+    /// `smooth` добавляет настоящие промежуточные цвета (в палитре не действует), без них получаются ровные полосы.
+    DrawGradient {
+        layer: Ref,
+        frame: Ref,
+        from: [i32; 2],
+        to: [i32; 2],
+        colors: Vec<Color>,
+        /// Кругами от точки `from`, а не полосами.
+        #[serde(default)]
+        radial: bool,
+        #[serde(default)]
+        dither: Dither,
+        #[serde(default)]
+        smooth: bool,
+        #[serde(default)]
+        ink: Ink,
+    },
+    /// Обводит нарисованное на слое снаружи, а с `inside` по внутреннему краю. Если что-то выделено, обводит только это.
+    /// `corners` добавляет пиксели на углах. `selection` обводит само выделение, что бы в нём ни было.
+    Outline {
+        layer: Ref,
+        frame: Ref,
+        color: Color,
+        #[serde(default)]
+        inside: bool,
+        #[serde(default)]
+        corners: bool,
+        #[serde(default)]
+        selection: bool,
+        #[serde(default)]
+        ink: Ink,
+    },
     /// Готовые пиксели в base64, строками сверху вниз. После команды выделено то, что легло на холст.
     /// В индексном документе цвета RGBA ищутся в палитре: `nearest` разрешает взять ближайший.
     DrawBitmap {
@@ -230,9 +313,28 @@ pub enum Command {
         #[serde(default)]
         mode: SelectMode,
     },
-    /// Зеркальное рисование до конца пакета: линии, фигуры и ведро повторяются с другой стороны оси.
+    /// Зеркальное рисование до конца пакета: линии, фигуры, ведро, строки и кисть повторяются с другой стороны оси.
     /// Число это сумма координат двух зеркальных пикселей: для середины холста шириной 64 нужно `"x": 63`.
-    Mirror { x: Option<i32>, y: Option<i32> },
+    /// `turns` 2 или 4 повторяет ещё и поворотом вокруг середины. Пустая команда всё выключает.
+    Mirror { x: Option<i32>, y: Option<i32>, turns: Option<u8> },
+    /// Рисование без шва до конца пакета: что ушло за край холста, появляется с другой стороны.
+    Tile {
+        #[serde(default)]
+        x: bool,
+        #[serde(default)]
+        y: bool,
+    },
+    /// Узор до конца пакета: линии, фигуры и ведро закрашивают только `level` процентов пикселей, а остальные красят цветом `second`
+    /// или не трогают. `none` выключает.
+    Dither {
+        pattern: Dither,
+        #[serde(default = "half")]
+        level: u8,
+        second: Option<Color>,
+    },
+    /// Тени до конца пакета: линии, фигуры и ведро не красят своим цветом, а сдвигают каждый пиксель на следующий цвет ряда `colors`.
+    /// Чтобы осветлять, дайте ряд от тёмного к светлому, чтобы затемнять, наоборот. Пустой ряд выключает.
+    Shade { colors: Vec<Color> },
     /// Поднимает выделенные пиксели (без выделения весь Cel), меняет и кладёт обратно. `copy` оставляет прежние на месте.
     /// Выделение переезжает вместе с пикселями.
     Transform {
@@ -258,8 +360,44 @@ pub enum Command {
     ScaleSprite { width: u32, height: u32 },
     RenameSprite { name: String },
 
-    /// Заменяет палитру целиком. В индексном режиме нельзя убрать цвет, которым что-то нарисовано.
-    SetPalette { colors: Vec<Hex> },
+    /// Заменяет палитру целиком. В индексном режиме рисунок перекрашивается вслед за номерами, а с `remap` каждый пиксель
+    /// ищет в новой палитре свой прежний цвет или ближайший. Без `remap` нельзя убрать цвет, которым что-то нарисовано.
+    SetPalette {
+        colors: Vec<Hex>,
+        #[serde(default)]
+        remap: bool,
+    },
+    /// Собирает палитру из цветов рисунка, не больше `max`. Похожие объединяет.
+    CollectPalette { max: u16 },
+    /// Заменяет каждый цвет ближайшим из палитры. Без `layer` на всех незаблокированных слоях, без `frame` во всех кадрах.
+    ApplyPalette {
+        layer: Option<Ref>,
+        frame: Option<Ref>,
+        #[serde(default)]
+        dither: Dither,
+        #[serde(default = "half")]
+        strength: u8,
+    },
+    /// Меняет цветовой режим всего рисунка. Для indexed берётся нынешняя палитра, а если она пуста, собирается из рисунка.
+    ConvertMode {
+        mode: Mode,
+        #[serde(default)]
+        dither: Dither,
+        #[serde(default = "half")]
+        strength: u8,
+    },
+}
+
+/// Цветовой режим в `convert_mode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    Rgba,
+    /// Только цвета палитры.
+    Indexed,
+    /// Оттенки серого.
+    Grayscale,
 }
 
 /// Чем записаны пиксели в `draw_bitmap`.
@@ -343,6 +481,10 @@ pub enum SelectMode {
 
 fn one() -> u32 {
     1
+}
+
+fn half() -> u8 {
+    50
 }
 
 fn yes() -> bool {

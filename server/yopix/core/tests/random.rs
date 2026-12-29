@@ -29,12 +29,31 @@ impl Dice {
     }
 
     fn command(&mut self, doc: &Document) -> Value {
-        let layer = self.pick(&doc.layers().iter().map(|l| l.id.0).collect::<Vec<_>>());
+        let layers: Vec<_> = doc.layers().iter().map(|l| l.id.0).collect();
+        let (layer, other) = (self.pick(&layers), self.pick(&layers));
         let frames: Vec<_> = doc.frames().iter().map(|f| f.id.0).collect();
         let (frame, to) = (self.pick(&frames), self.pick(&frames));
         let ink = if self.roll(2) == 0 { "over" } else { "replace" };
-        match self.roll(40) {
-            0 => json!({"type": "create_layer", "name": "Слой", "index": 0}),
+        match self.roll(57) {
+            0 => json!({"type": "create_layer", "name": "Слой", "index": 0, "kind": if self.roll(3) == 0 { "group" } else { "paint" }}),
+            40 | 41 => json!({"type": "group_layers", "layers": [layer, other], "name": "Группа"}),
+            42 => json!({"type": "ungroup", "layer": layer}),
+            43 => json!({"type": "move_layer", "layer": layer, "index": self.roll(3), "parent": if self.roll(3) == 0 { 0 } else { other }}),
+            44 => json!({"type": "flatten", "layer": if self.roll(3) == 0 { json!(null) } else { json!(layer) }}),
+            45 => json!({"type": "set_layer", "layer": layer, "blend": (["multiply", "screen", "hue", "soft_light"][self.roll(4) as usize]), "reference": if self.roll(3) == 0 { json!(self.roll(2) == 0) } else { json!(null) }}),
+            46 => json!({"type": "tile", "x": self.roll(2) == 0, "y": self.roll(2) == 0}),
+            47 => json!({"type": "dither", "pattern": (["bayer2", "bayer4", "lines"][self.roll(3) as usize]), "level": self.roll(101), "second": if self.roll(2) == 0 { self.color() } else { json!(null) }}),
+            48 => json!({"type": "shade", "colors": [1, 2, 3]}),
+            49 => json!({"type": "draw_brush", "layer": layer, "frame": frame, "points": [[self.near(), self.near()], [self.near(), self.near()]], "spacing": self.roll(3), "rows": ["ab", "a."],
+                "legend": {"a": self.color(), "b": self.color()}, "ink": ink}),
+            50 => json!({"type": "draw_gradient", "layer": layer, "frame": frame, "from": [self.near(), self.near()], "to": [self.near(), self.near()], "colors": [self.color(), self.color()],
+                "radial": self.roll(2) == 0, "dither": if self.roll(2) == 0 { "bayer8" } else { "none" }, "smooth": self.roll(2) == 0, "ink": ink}),
+            51 => json!({"type": "outline", "layer": layer, "frame": frame, "color": self.color(), "inside": self.roll(2) == 0, "corners": self.roll(2) == 0, "selection": self.roll(2) == 0, "ink": ink}),
+            52 => json!({"type": "convert_mode", "mode": (["rgba", "indexed", "grayscale"][self.roll(3) as usize]), "dither": "bayer2"}),
+            53 => json!({"type": "collect_palette", "max": 1 + self.roll(8)}),
+            54 => json!({"type": "apply_palette", "layer": layer, "dither": "bayer4", "strength": self.roll(101)}),
+            56 => json!({"type": "draw_text", "layer": layer, "frame": frame, "x": self.near(), "y": self.near(), "text": "Жук 7\nabc", "color": self.color(), "scale": 1 + self.roll(2), "ink": ink}),
+            55 => json!({"type": "set_palette", "remap": true, "colors": (0..4 + self.roll(3)).map(|_| format!("#{:08x}", self.roll(1 << 31))).collect::<Vec<_>>()}),
             1 => json!({"type": "create_frame"}),
             2 => json!({"type": "delete_layer", "layer": layer}),
             3 => json!({"type": "delete_frame", "frame": frame}),
@@ -57,7 +76,7 @@ impl Dice {
             19 => json!({"type": "replace_color", "from": self.color(), "to": self.color(), "layer": if self.roll(2) == 0 { json!(layer) } else { json!(null) }}),
             20 => json!({"type": "select", "area": {"shape": "rectangle", "x": self.near(), "y": self.near(), "width": 1 + self.roll(9), "height": 1 + self.roll(9)}}),
             21 => json!({"type": "select", "area": {"shape": "invert"}}),
-            22 => json!({"type": "mirror", "x": self.near(), "y": if self.roll(2) == 0 { json!(self.near()) } else { json!(null) }}),
+            22 => json!({"type": "mirror", "x": self.near(), "y": if self.roll(2) == 0 { json!(self.near()) } else { json!(null) }, "turns": 1 << self.roll(3)}),
             23 | 24 => json!({"type": "transform", "layer": layer, "frame": frame, "copy": self.roll(3) == 0, "place": {"dx": self.near(), "dy": self.near(),
                 "flip_x": self.roll(2) == 0, "angle": self.roll(12) * 30, "smooth": self.roll(2) == 0, "width": if self.roll(3) == 0 { json!(1 + self.roll(9)) } else { json!(null) }}}),
             25 => json!({"type": "resize_canvas", "width": 8 + self.roll(8), "height": 8 + self.roll(8), "x": self.near(), "y": self.near()}),
@@ -80,11 +99,11 @@ impl Dice {
 fn portrait(doc: &Document) -> String {
     let cels: Vec<_> = doc.layers().iter().flat_map(|l| doc.frames().iter().map(move |f| doc.cel(l.id, f.id))).collect();
     let pictures: Vec<_> = doc.frames().iter().map(|f| compose(doc, f.id, doc.canvas()).unwrap()).collect();
-    format!("{:?} {:?} {:?} {:?} {cels:?} {pictures:?}", doc.tags(), doc.layers(), doc.frames(), doc.palette())
+    format!("{:?} {:?} {:?} {:?} {:?} {cels:?} {pictures:?}", doc.mode(), doc.tags(), doc.layers(), doc.frames(), doc.palette())
 }
 
 fn play(seed: u64, mode: ColorMode) -> (usize, usize) {
-    let limits = Limits { layers: 5, frames: 5, ..Limits::default() };
+    let limits = Limits { layers: 7, frames: 5, ..Limits::default() };
     let palette = vec![[0; 4], [255, 0, 0, 255], [0, 80, 255, 90], [9, 9, 9, 255]];
     let mut e = Editor::new(Document::new("Проба", 12, 10, mode, palette, &limits).unwrap(), limits);
     let mut dice = Dice(seed);

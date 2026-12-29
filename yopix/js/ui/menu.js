@@ -11,7 +11,7 @@ import { el, key, showKey } from './dom.js';
 export function createMenu(actions, groups, label = t('actions.menu')) {
   const items = groups.flatMap((group) => group.map((id) => {
     const action = actions.get(id);
-    const node = el('button.menu-item', { type: 'button', role: 'menuitem', onclick: () => { list.hidePopover(); actions.run(id); } },
+    const node = el('button.menu-item', { type: 'button', role: action.on ? 'menuitemcheckbox' : 'menuitem', onclick: () => { list.hidePopover(); actions.run(id); } },
       el('span', { textContent: t(`actions.${id}`) }), el('kbd', { textContent: action.key ? showKey(action.key) : '' }));
     return { node, action };
   }));
@@ -26,6 +26,9 @@ export function createMenu(actions, groups, label = t('actions.menu')) {
     list.style.left = `${Math.max(gap, Math.min(from.left, innerWidth - box.width - gap))}px`;
     list.style.top = `${Math.max(gap, below ? from.bottom + gap : from.top - gap - box.height)}px`;
   });
-  list.addEventListener('beforetoggle', () => { for (const { node, action } of items) node.disabled = action.ready?.() === false; });
+  list.addEventListener('beforetoggle', () => { for (const { node, action } of items) {
+    node.disabled = action.ready?.() === false;
+    if (action.on) node.setAttribute('aria-checked', String(action.on()));
+  } });
   return el('div.menu-place', {}, button, list);
 }

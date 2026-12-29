@@ -1,9 +1,11 @@
 // Окна поверх редактора.
 import { DEFAULT_ADDRESS } from '../cloud.js';
 import { hasText, t } from '../i18n.js';
-import { el } from './dom.js';
+import { choice, el } from './dom.js';
 
-const SIZES = [16, 32, 48, 64, 96, 128, 256];
+const SIZES = [16, 32, 48, 64, 96, 128, 256], COLOR_MODES = ['rgba', 'indexed', 'grayscale'];
+/** Узоры, которые знает ядро. */
+export const DITHERS = ['none', 'bayer2', 'bayer4', 'bayer8', 'lines'];
 
 /**
  * Показывает окно и ждёт ответа.
@@ -13,7 +15,7 @@ const SIZES = [16, 32, 48, 64, 96, 128, 256];
  * @returns {Promise<FormData | null>} заполненная форма; null, если окно закрыли
  */
 export function ask(title, fields, ok) {
-  const form = el('form', { method: 'dialog' }, el('h2', { textContent: title }), ...fields, el('div.dialog-keys', {},
+  const form = el('form', { method: 'dialog' }, el('h2', { textContent: title }), ...fields.filter(Boolean), el('div.dialog-keys', {},
     el('button.wide-key.quiet', { type: 'button', textContent: t('create.cancel'), onclick: () => dialog.close() }),
     el('button.wide-key', { type: 'submit', value: 'ok', textContent: ok })));
   const dialog = el('dialog.panel', { 'aria-label': title }, form);
@@ -30,17 +32,20 @@ export function ask(title, fields, ok) {
 /** Поле с подписью. */
 export const field = (label, input) => el('label.field', {}, el('span', { textContent: label }), input);
 
+/** Список цветовых режимов. */
+const modes = (value) => choice('mode', COLOR_MODES.map((mode) => [mode, t(`create.${mode}`)]), value);
+
 /** Спрашивает, каким сделать новый рисунок. null, если передумали. */
 export async function askNew() {
   const side = (name) => el('input', { name, type: 'number', min: 1, max: 1024, value: 64, required: true });
   const width = side('width'), height = side('height');
   const sizes = el('div.sizes', {}, ...SIZES.map((size) => el('button.wide-key.quiet', { type: 'button', textContent: size, onclick: () => { width.value = height.value = size; } })));
-  const mode = el('select', { name: 'mode' }, el('option', { value: 'rgba', textContent: t('create.rgba') }), el('option', { value: 'indexed', textContent: t('create.indexed') }));
+  const mode = modes('rgba');
   const form = await ask(t('create.title'), [
     field(t('create.name'), el('input', { name: 'name', value: t('app.untitled'), maxLength: 100, required: true })), sizes,
     el('div.pair', {}, field(t('create.width'), width), field(t('create.height'), height)), field(t('create.mode'), mode),
   ], t('create.ok'));
-  return form && { name: form.get('name'), width: Number(form.get('width')), height: Number(form.get('height')), indexed: form.get('mode') === 'indexed' };
+  return form && { name: form.get('name'), width: Number(form.get('width')), height: Number(form.get('height')), mode: form.get('mode') };
 }
 
 const size = (name, value) => el('input', { name, type: 'number', min: 1, max: 1024, value, required: true });
@@ -65,10 +70,62 @@ export async function askSpriteSize({ width, height }) {
   return form && { type: 'scale_sprite', width: Number(form.get('width')), height: Number(form.get('height')) };
 }
 
-/** Имя слоя. Возвращает поля для set_layer или null. */
-export async function askLayer({ name }) {
-  const form = await ask(t('layers.title'), [field(t('create.name'), el('input', { name: 'name', value: name, maxLength: 100, required: true }))], t('resize.ok'));
-  return form && { name: form.get('name') };
+/** Имя слоя и образец ли это. Возвращает поля для set_layer или null. */
+export async function askLayer({ name, kind }) {
+  const reference = el('input', { type: 'checkbox', name: 'reference', checked: kind === 'reference' }), group = kind === 'group';
+  const form = await ask(t(group ? 'layers.groupTitle' : 'layers.title'), [
+    field(t('create.name'), el('input', { name: 'name', value: name, maxLength: 100, required: true })), group ? null : el('label.check', {}, reference, t('layers.reference')),
+  ], t('resize.ok'));
+  return form && { name: form.get('name'), ...(group ? {} : { reference: !!form.get('reference') }) };
+}
+
+/** Галочка с подписью. */
+const checkbox = (name, label, checked = false) => el('label.check', {}, el('input', { type: 'checkbox', name, checked }), label);
+
+/** Как обвести. Возвращает поля для команды outline или null. */
+export async function askOutline(selected) {
+  const form = await ask(t('actions.outline'), [el('p.hint', { textContent: t('outline.hint') }), checkbox('inside', t('outline.inside')), checkbox('corners', t('outline.corners')),
+    selected ? checkbox('selection', t('outline.selection')) : null], t('outline.ok'));
+  return form && { inside: !!form.get('inside'), corners: !!form.get('corners'), selection: !!form.get('selection') };
+}
+
+/** Узор и его сила: ими смешивают цвета, которых нет в палитре. */
+function ditherFields() {
+  const strength = field(t('dither.strength'), el('input', { name: 'strength', type: 'range', min: 0, max: 100, value: 50 })), pattern = choice('dither', DITHERS.map((name) => [name, t(`dither.${name}`)]), 'none');
+  pattern.onchange = () => { strength.hidden = pattern.value === 'none'; };
+  pattern.onchange();
+  return { nodes: [field(t('dither.title'), pattern), strength], read: (form) => ({ dither: form.get('dither'), strength: Number(form.get('strength')) }) };
+}
+
+/** Новый цветовой режим: { mode, dither, strength } или null. now: нынешний, как его пишет ядро. */
+export async function askMode(now) {
+  const mode = modes(now.indexed ? 'indexed' : now), { nodes, read } = ditherFields(), hint = el('p.hint'), more = el('div', {}, ...nodes);
+  mode.onchange = () => { more.hidden = mode.value !== 'indexed'; hint.textContent = t(`modes.${mode.value}`); };
+  mode.onchange();
+  const form = await ask(t('actions.convertMode'), [field(t('create.mode'), mode), hint, more], t('resize.ok'));
+  return form && { mode: form.get('mode'), ...read(form) };
+}
+
+/** Как перевести рисунок в цвета палитры: { dither, strength, only } или null. */
+export async function askApply() {
+  const { nodes, read } = ditherFields(), form = await ask(t('actions.paletteApply'), [...nodes, checkbox('only', t('export.only'))], t('resize.ok'));
+  return form && { ...read(form), only: !!form.get('only') };
+}
+
+/** Сколько цветов собрать в палитру. null, если передумали. */
+export async function askCollect() {
+  const max = el('input', { name: 'max', type: 'number', min: 1, max: 256, value: 32, required: true });
+  const counts = el('div.sizes', {}, ...[4, 8, 16, 32, 64, 256].map((n) => el('button.wide-key.quiet', { type: 'button', textContent: n, onclick: () => { max.value = n; } })));
+  const form = await ask(t('actions.paletteCollect'), [field(t('palette.max'), max), counts], t('resize.ok'));
+  return form && Number(form.get('max'));
+}
+
+/** Выбор готовой палитры: её имя или null. */
+export async function askPreset(presets) {
+  const rows = Object.entries(presets).map(([name, colors], index) => el('label.preset', {}, el('input', { type: 'radio', name: 'preset', value: name, checked: !index }), t(`palette.presets.${name}`),
+    el('span.preset-colors', {}, ...colors.map((color) => el('i', { style: `background:${color}` })))));
+  const form = await ask(t('actions.palettePreset'), rows, t('resize.ok'));
+  return form && form.get('preset');
 }
 
 /** Длительность кадра в миллисекундах; кадры в секунду считаются рядом. null, если передумали. */
@@ -141,7 +198,6 @@ export async function askCut() {
 
 /** Что и как экспортировать. Возвращает аргумент для project.export или null. */
 export async function askExport({ info, layer, frame }) {
-  const choice = (name, options, value) => el('select', { name }, ...options.map(([id, textContent]) => el('option', { value: id, textContent, selected: id === value })));
   const format = choice('format', ['png', 'gif', 'sequence', 'sheet'].map((id) => [id, t(`export.${id}`)]), info.frames.length > 1 ? 'gif' : 'png');
   const range = field(t('export.range'), choice('tag', [['', t('export.all')], ...info.tags.map((tag) => [String(tag.id), tag.name])], ''));
   const scale = el('input', { name: 'scale', type: 'number', min: 1, max: 32, value: 1, required: true });

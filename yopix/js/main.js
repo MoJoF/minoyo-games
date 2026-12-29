@@ -11,13 +11,16 @@ import { currentLanguage, hasText, setLanguage, startLanguage, t } from './i18n.
 import { FramePictures } from './frame-pictures.js';
 import { installIcons } from './icons.js';
 import { layerActions } from './layer-actions.js';
+import { createHandles } from './handles.js';
 import { createOnion } from './onion.js';
+import { paletteActions } from './palette-actions.js';
 import { Player } from './player.js';
 import { Clipboard } from './clipboard.js';
 import { editActions } from './edit-actions.js';
 import { connectPointer } from './pointer.js';
 import { Renderer } from './renderer.js';
 import { Session } from './session.js';
+import { stampSize } from './stamps.js';
 import { TOOL_ORDER, TOOLS } from './tools.js';
 import { ask } from './ui/dialogs.js';
 import { actionKey, el, icon, key, showKey } from './ui/dom.js';
@@ -35,11 +38,13 @@ import { Workspace } from './workspace.js';
 const MENU = [
   ['new', 'open', 'library', 'save', 'export', 'openSheet', 'placePicture', 'rename', 'closeTab'],
   ['server', 'toServer'],
-  ['cut', 'copy', 'paste', 'erase'],
+  ['cut', 'copy', 'paste', 'erase', 'outline', 'makeStamp'],
   ['selectAll', 'deselect', 'invert', 'selectCel', 'grow', 'shrink'],
   ['flipX', 'flipY', 'turnLeft', 'turnRight'],
-  ['canvasSize', 'spriteSize', 'crop'],
-  ['layerVisible', 'layerLocked'],
+  ['canvasSize', 'spriteSize', 'crop', 'convertMode'],
+  ['newGroup', 'ungroup', 'flatten', 'layerVisible', 'layerLocked', 'layerReference'],
+  ['tileX', 'tileY'],
+  ['layoutAll', 'layoutDraw', 'layoutAnimate', 'focus', 'sideLeft'],
   ['language'],
 ];
 
@@ -51,6 +56,17 @@ function storage() {
   } catch {
     return null;   // хранилище запрещено настройками браузера: редактор работает, но настройки не помнит
   }
+}
+
+/** Переключатели вида: повтор холста и раскладка панелей. */
+function switches(session, renderer) {
+  const toggle = (name) => ({ run: () => { session.set({ [name]: !session.get(name) }); renderer.request(); }, on: () => session.get(name) });
+  const layout = (name) => ({ run: () => session.set({ layout: name }), on: () => session.get('layout') === name });
+  return {
+    tileX: toggle('tileX'), tileY: toggle('tileY'), sideLeft: toggle('sideLeft'),
+    layoutAll: layout('all'), layoutDraw: layout('draw'), layoutAnimate: layout('animate'),
+    focus: { key: 'Backquote', run: () => session.set({ layout: session.get('layout') === 'focus' ? 'all' : 'focus' }), on: () => session.get('layout') === 'focus' },
+  };
 }
 
 async function start() {
@@ -75,8 +91,9 @@ async function start() {
 
   const pictures = new FramePictures(bus, current), player = new Player({ bus, session, renderer, pictures, current });
   renderer.underlays.push(createOnion(session, pictures));
+  renderer.overlays.push(createHandles(session));
 
-  const blank = () => workspace.create({ name: t('app.untitled'), width: 64, height: 64, indexed: false, layerName: t('app.layer', { n: 1 }) });
+  const blank = () => workspace.create({ name: t('app.untitled'), width: 64, height: 64, mode: 'rgba', layerName: t('app.layer', { n: 1 }) });
 
   // ---------- вид ----------
   const setView = (view) => {
@@ -111,7 +128,9 @@ async function start() {
     grid: { icon: 'grid', key: 'Shift+G', run: () => { session.set({ grid: !session.get('grid') }); renderer.request(); }, on: () => session.get('grid') },
     swap: { icon: 'swap', key: 'X', run: () => session.set({ front: session.get('back'), back: session.get('front') }) },
     language: { icon: 'toad', run: () => setLanguage(currentLanguage() === 'ru' ? 'en' : 'ru') },
+    ...switches(session, renderer),
     ...editActions({ bus, session, current, clipboard }),
+    ...paletteActions({ bus, session, current }),
     ...layerActions({ session, current, player, renderer }),
   });
 
@@ -164,8 +183,11 @@ async function start() {
   bus.on('player:changed', refresh);
   bus.on('session:changed', () => {
     const { does, options = [] } = TOOLS[session.get('tool')];
-    renderer.cursorSize = options.includes('size') ? session.get('size') : 1;
+    const size = options.includes('size') ? session.get('size') : 1;
+    renderer.cursorSize = options.includes('spacing') ? stampSize(session.get('stamp')) : [size, size];
+    renderer.request();
     canvas.dataset.does = does;
+    Object.assign(document.body.dataset, { layout: session.get('layout'), side: session.get('sideLeft') ? 'left' : 'right' });
     refresh();
   });
   bus.on('selection:changed', () => { renderer.preview(current()?.selection.preview() ?? null); refresh(); });

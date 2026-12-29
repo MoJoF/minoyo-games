@@ -38,6 +38,11 @@ impl Stamp {
         self.cells[(y - self.rect.y) as usize * self.rect.width as usize + (x - self.rect.x) as usize]
     }
 
+    /// Ставит пиксель внутри `rect`.
+    pub fn set(&mut self, x: i32, y: i32, value: Pixel) {
+        self.cells[(y - self.rect.y) as usize * self.rect.width as usize + (x - self.rect.x) as usize] = Some(value);
+    }
+
     /// Какие пиксели холста закрывает кусок.
     pub fn mask(&self, canvas: Rect) -> Mask {
         Mask::new(canvas, |x, y| self.rect.contains(&Rect::new(x, y, 1, 1)) && self.at(x, y).is_some())

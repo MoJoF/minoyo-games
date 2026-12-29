@@ -2,6 +2,9 @@
 
 mod copies;
 mod draw;
+mod effects;
+mod layers;
+mod palette;
 mod select;
 mod sprite;
 mod tags;
@@ -12,34 +15,38 @@ pub(crate) use draw::{bounds, color_source};
 use std::collections::HashMap;
 
 use crate::command::{Command, Ref};
-use crate::document::{check_name, check_palette, Frame, FrameId, Layer, LayerId, DEFAULT_DURATION, MAX_DURATION};
+use crate::dither::{Dither, STEPS};
+use crate::document::{check_name, Frame, FrameId, Kind, LayerId, DEFAULT_DURATION, MAX_DURATION};
 use crate::mask::Mask;
-use crate::transaction::Transaction;
+use crate::symmetry::Symmetry;
+use crate::transaction::{Texture, Transaction};
 use crate::{Error, Rect, MAX_COORDINATE};
 
 /// Выполняет команду. Возвращает номер созданного слоя или кадра. После ошибки пакет надо откатить.
 pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<u32>, Error> {
     match command {
-        Command::CreateLayer { name, index, alias } => return create_layer(tx, name, *index, alias.as_deref()).map(Some),
-        Command::SetLayer { layer, name, visible, locked, opacity } => {
+        Command::CreateLayer { name, index, parent, kind, alias } => {
+            return layers::create(tx, layers::New { name, index: *index, parent: parent.as_ref(), kind: *kind, alias: alias.as_deref() }).map(Some);
+        }
+        Command::SetLayer { layer, name, visible, locked, opacity, blend, reference } => {
             let at = layer_at(tx, layer)?;
             let name = name.as_deref().map(check_name).transpose()?;
+            if reference.is_some() && tx.doc().layers()[at].kind == Kind::Group {
+                return Err(Error::LayerIsGroup);
+            }
             let layer = &mut tx.structure().layers[at];
             layer.name = name.unwrap_or_else(|| std::mem::take(&mut layer.name));
             layer.visible = visible.unwrap_or(layer.visible);
             layer.locked = locked.unwrap_or(layer.locked);
             layer.opacity = opacity.unwrap_or(layer.opacity);
+            layer.blend = blend.unwrap_or(layer.blend);
+            layer.kind = reference.map_or(layer.kind, |on| if on { Kind::Reference } else { Kind::Paint });
         }
-        Command::MoveLayer { layer, index } => {
-            let at = layer_at(tx, layer)?;
-            shift(&mut tx.structure().layers, at, *index)?;
-        }
-        Command::DeleteLayer { layer } => {
-            let at = layer_at(tx, layer)?;
-            let id = unlocked(tx, at)?;
-            tx.structure().layers.remove(at);
-            delete_cels(tx, |cell| cell.0 == id);
-        }
+        Command::MoveLayer { layer, index, parent } => layers::move_to(tx, layer, *index, parent.as_ref())?,
+        Command::GroupLayers { layers, name, alias } => return layers::gather(tx, layers, name, alias.as_deref()).map(Some),
+        Command::Ungroup { layer } => layers::ungroup(tx, layer)?,
+        Command::Flatten { layer } => layers::flatten(tx, layer.as_ref())?,
+        Command::DeleteLayer { layer } => layers::delete(tx, layer)?,
         Command::DuplicateLayer { layer, name, alias } => return copies::duplicate_layer(tx, layer, name.as_deref(), alias.as_deref()).map(Some),
         Command::MergeLayerDown { layer } => copies::merge_down(tx, layer)?,
         Command::CreateFrame { index, duration_ms, alias } => return create_frame(tx, *index, *duration_ms, alias.as_deref()).map(Some),
@@ -113,6 +120,18 @@ pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<
             draw::stroke(tx, layer, frame, mask, color, *ink)?;
         }
         Command::DrawRows { layer, frame, x, y, rows, legend, ink } => draw::rows(tx, layer, frame, [*x, *y], rows, legend, *ink)?,
+        Command::DrawBrush { layer, frame, points, rows, legend, spacing, color, ink } => {
+            let brush = draw::picture(tx, rows, legend)?;
+            draw::brush(tx, layer, frame, points, brush, *spacing, color.as_ref(), *ink)?;
+        }
+        Command::DrawText { layer, frame, x, y, text, color, scale, ink } => {
+            let letters = draw::text(tx, [*x, *y], text, *scale)?;
+            draw::stroke(tx, layer, frame, letters, color, *ink)?;
+        }
+        Command::DrawGradient { layer, frame, from, to, colors, radial, dither, smooth, ink } => {
+            effects::gradient(tx, layer, frame, &effects::Gradient { from: *from, to: *to, colors, radial: *radial, dither: *dither, smooth: *smooth }, *ink)?;
+        }
+        Command::Outline { layer, frame, color, inside, corners, selection, ink } => effects::outline(tx, layer, frame, color, [*inside, *corners, *selection], *ink)?,
         Command::DrawBitmap { layer, frame, x, y, width, height, format, data, nearest, place, ink } => {
             let stamp = draw::bitmap(tx, shape(*x, *y, *width, *height)?, *format, data, *nearest)?;
             let stamp = transform::placed(tx, stamp, place)?;
@@ -131,7 +150,26 @@ pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<
         }
         Command::ReplaceColor { from, to, tolerance, layer, frame } => draw::replace_color(tx, from, to, *tolerance, layer.as_ref(), frame.as_ref())?,
         Command::Select { area, mode } => select::select(tx, area, *mode)?,
-        Command::Mirror { x, y } => tx.mirror = (*x, *y),
+        Command::Mirror { x, y, turns } => {
+            let turns = turns.unwrap_or(1);
+            if ![1, 2, 4].contains(&turns) {
+                return Err(Error::BadTurns);
+            }
+            check_point([x.unwrap_or(0), y.unwrap_or(0)])?;
+            tx.symmetry = Symmetry { x: *x, y: *y, turns, ..tx.symmetry };
+        }
+        Command::Tile { x, y } => tx.symmetry.tile = (*x, *y),
+        Command::Dither { pattern, level, second } => {
+            let second = second.map(|color| draw::pixel(tx, color)).transpose()?;
+            let texture = Texture { pattern: *pattern, share: (i64::from((*level).min(100)) * STEPS + 50) / 100, second };
+            tx.texture = (*pattern != Dither::None).then_some(texture);
+        }
+        Command::Shade { colors } => {
+            if colors.len() == 1 {
+                return Err(Error::FewColors);
+            }
+            tx.ramp = colors.iter().map(|&color| draw::pixel(tx, color)).collect::<Result<_, _>>()?;
+        }
         Command::Transform { layer, frame, place, copy } => transform::transform(tx, layer, frame, place, *copy)?,
         Command::ResizeCanvas { width, height, x, y } => sprite::resize_canvas(tx, *width, *height, *x, *y)?,
         Command::ScaleSprite { width, height } => sprite::scale(tx, *width, *height)?,
@@ -139,25 +177,12 @@ pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<
             let name = check_name(name)?;
             tx.structure().name = name;
         }
-        Command::SetPalette { colors } => {
-            let palette: Vec<_> = colors.iter().map(|hex| hex.0).collect();
-            check_palette(tx.doc().mode(), &palette)?;
-            if let Some(index) = tx.doc().color_beyond(palette.len()) {
-                return Err(Error::PaletteColorInUse(index));
-            }
-            tx.structure().palette = palette;
-        }
+        Command::SetPalette { colors, remap } => palette::set(tx, colors.iter().map(|hex| hex.0).collect(), *remap)?,
+        Command::CollectPalette { max } => palette::collect(tx, usize::from(*max))?,
+        Command::ApplyPalette { layer, frame, dither, strength } => palette::apply(tx, layer.as_ref(), frame.as_ref(), (*dither, *strength))?,
+        Command::ConvertMode { mode, dither, strength } => palette::convert(tx, *mode, (*dither, *strength))?,
     }
     Ok(None)
-}
-
-fn create_layer(tx: &mut Transaction, name: &str, index: Option<usize>, alias: Option<&str>) -> Result<u32, Error> {
-    let name = check_name(name)?;
-    let index = check_place(index, tx.doc().layers().len(), tx.limits.layers, "слои")?;
-    let id = LayerId(tx.next_id()?);
-    remember(&mut tx.layer_names, alias, id)?;
-    tx.structure().layers.insert(index, Layer { id, name, visible: true, locked: false, opacity: 255 });
-    Ok(id.0)
 }
 
 fn create_frame(tx: &mut Transaction, index: Option<usize>, duration_ms: Option<u32>, alias: Option<&str>) -> Result<u32, Error> {
@@ -184,13 +209,18 @@ fn delete_cels(tx: &mut Transaction, doomed: impl Fn((LayerId, FrameId)) -> bool
 
 /// Слой и кадр, если слой не заблокирован.
 fn editable_cell(tx: &Transaction, layer: &Ref, frame: &Ref) -> Result<(LayerId, FrameId), Error> {
-    let layer = unlocked(tx, layer_at(tx, layer)?)?;
+    let layer = paintable(tx, layer_at(tx, layer)?)?;
     Ok((layer, tx.doc().frames()[frame_at(tx, frame)?].id))
 }
 
 fn unlocked(tx: &Transaction, at: usize) -> Result<LayerId, Error> {
     let layer = &tx.doc().layers()[at];
-    if layer.locked { Err(Error::LayerLocked) } else { Ok(layer.id) }
+    if tx.doc().structure.is_locked(layer) { Err(Error::LayerLocked) } else { Ok(layer.id) }
+}
+
+/// Слой, на котором можно рисовать: не заблокирован и не группа.
+fn paintable(tx: &Transaction, at: usize) -> Result<LayerId, Error> {
+    if tx.doc().layers()[at].kind == Kind::Group { Err(Error::LayerIsGroup) } else { unlocked(tx, at) }
 }
 
 /// Место слоя в списке по ссылке из команды.

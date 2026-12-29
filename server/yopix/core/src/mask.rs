@@ -139,40 +139,19 @@ impl Mask {
     }
 
     /// Место одинаковых пикселей вокруг точки: вверх, вниз, влево и вправо, без углов. `same` говорит, подходит ли пиксель.
-    pub fn flood(rect: Rect, start: [i32; 2], same: impl Fn(i32, i32) -> bool) -> Mask {
+    /// `around` по каждой стороне говорит, продолжается ли место с противоположного края.
+    pub fn flood(rect: Rect, start: [i32; 2], around: (bool, bool), same: impl Fn(i32, i32) -> bool) -> Mask {
         let mut mask = Mask::empty(rect);
         let mut waiting = vec![start];
+        let wrap = |at: i32, from: i32, size: u32, on: bool| if on { from + (at - from).rem_euclid(size as i32) } else { at };
         while let Some([x, y]) = waiting.pop() {
+            let (x, y) = (wrap(x, rect.x, rect.width, around.0), wrap(y, rect.y, rect.height, around.1));
             if rect.contains(&Rect::new(x, y, 1, 1)) && !mask.covers(x, y) && same(x, y) {
                 mask.set(x, y);
                 waiting.extend([[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]);
             }
         }
         mask
-    }
-
-    /// Вместе с отражениями по осям. Ось это сумма координат двух зеркальных пикселей.
-    pub fn mirrored(self, (x, y): (Option<i32>, Option<i32>), canvas: Rect) -> Mask {
-        let flip = |mask: Mask, turn: &dyn Fn(i32, i32) -> [i32; 2]| {
-            let rect = mask.rect;
-            let [ax, ay] = turn(rect.x, rect.y);
-            let [bx, by] = turn(rect.right() as i32 - 1, rect.bottom() as i32 - 1);
-            let other = Rect::new(ax.min(bx), ay.min(by), rect.width, rect.height);
-            Mask::new(rect.union(&other), |x, y| {
-                let [fx, fy] = turn(x, y);
-                mask.covers(x, y) || mask.covers(fx, fy)
-            })
-        };
-        let mask = x.map_or_else(|| self.clone(), |sum| flip(self.clone(), &|x, y| [sum - x, y]));
-        let mask = match y {
-            Some(sum) => flip(mask, &|x, y| [x, sum - y]),
-            None => mask,
-        };
-        match mask.rect.intersect(&canvas) {
-            Some(rect) if rect != mask.rect => Mask::new(rect, |x, y| mask.covers(x, y)),
-            Some(_) => mask,
-            None => Mask::empty(Rect::new(0, 0, 1, 1)),
-        }
     }
 
     /// Шире на `by` пикселей во все стороны, при отрицательном уже. Края холста не сужают выделение, которое до них дошло.
@@ -244,7 +223,7 @@ pub struct Line {
 }
 
 /// Пиксели ломаной по порядку, без повторов подряд.
-fn trace(points: &[[i32; 2]], closed: bool) -> Vec<[i32; 2]> {
+pub fn trace(points: &[[i32; 2]], closed: bool) -> Vec<[i32; 2]> {
     let mut trace: Vec<[i32; 2]> = points.first().copied().into_iter().collect();
     for pair in points.windows(2) {
         line(pair[0], pair[1], &mut trace);
@@ -379,15 +358,15 @@ mod tests {
     }
 
     #[test]
-    fn floods_grows_mirrors() {
+    fn floods_and_grows() {
         let wall = Mask::polygon(&[[0, 2], [2, 0]], false, CANVAS).unwrap();
-        let corner = Mask::flood(CANVAS, [0, 0], |x, y| !wall.covers(x, y));
+        let corner = Mask::flood(CANVAS, [0, 0], (false, false), |x, y| !wall.covers(x, y));
         assert_eq!(draw(Some(corner.clone())), ["##....", "#.....", "......", "......"], "через угол заливка не протекает");
         assert_eq!(draw(Some(corner.grown(1))), ["###...", "##....", "#.....", "......"]);
         assert_eq!(draw(Some(corner.grown(1).grown(-1))), draw(Some(corner.clone())));
         assert_eq!(corner.runs(), [[0, 0, 2], [0, 1, 1]]);
-        assert_eq!(draw(Some(corner.clone().mirrored((Some(5), None), CANVAS))), ["##..##", "#....#", "......", "......"]);
-        assert_eq!(draw(Some(corner.mirrored((Some(5), Some(3)), CANVAS))), ["##..##", "#....#", "#....#", "##..##"]);
+        let around = Mask::flood(CANVAS, [0, 0], (true, false), |x, y| y == 0 && !(2..5).contains(&x));
+        assert_eq!(draw(Some(around)), ["##...#", "......", "......", "......"], "без шва заливка выходит с другой стороны");
     }
 
     #[test]

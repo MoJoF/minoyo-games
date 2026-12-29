@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use yopix_core::{compose, info, ColorMode, Command, Document, Editor, Failure, FrameId, Hex, LayerId, Limits, Outcome, Rect};
+use yopix_core::{compose, info, ColorMode, Command, Document, Editor, Failure, FrameId, Hex, Kind, LayerId, Limits, Outcome, Rect};
 use yopix_files::{export, open as open_file, yopix, Cut, Export, FileError};
 
 #[derive(Default)]
@@ -134,7 +134,7 @@ pub unsafe extern "C" fn yp_create(address: *mut u8, length: usize) -> i32 {
         let palette = new.palette.iter().map(|hex| hex.0).collect();
         let doc = Document::new(&new.name, new.width, new.height, new.mode, palette, &Limits::default())?;
         let mut editor = Editor::new(doc, Limits::default());
-        editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, alias: None }])?;
+        editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, parent: None, kind: Kind::Paint, alias: None }])?;
         open(editors, editor.into_document())
     })
 }

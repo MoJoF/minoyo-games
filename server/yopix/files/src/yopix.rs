@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use yopix_core::{compose, CelData, ColorMode, DataId, Document, Error, Limits, Pixels, Structure};
+use yopix_core::{compose_final, CelData, ColorMode, DataId, Document, Error, Limits, Pixels, Structure};
 
 use crate::archive::{Reader, Writer};
 use crate::picture::Picture;
@@ -54,7 +54,7 @@ struct Content {
 }
 
 fn entry_name(id: DataId, mode: ColorMode) -> String {
-    format!("pixels/{}.{}", id.0, if mode == ColorMode::Rgba { "rgba" } else { "idx" })
+    format!("pixels/{}.{}", id.0, if mode.is_indexed() { "idx" } else { "rgba" })
 }
 
 /// Записывает документ.
@@ -78,7 +78,7 @@ pub fn save(doc: &Document) -> Result<Vec<u8>, FileError> {
 /// Первый кадр в PNG: если он больше 256 пикселей, уменьшенный в целое число раз.
 pub fn thumbnail(doc: &Document) -> Result<Vec<u8>, FileError> {
     let canvas = doc.canvas();
-    let full = Picture { width: canvas.width, height: canvas.height, bytes: compose(doc, doc.frames()[0].id, canvas)? };
+    let full = Picture { width: canvas.width, height: canvas.height, bytes: compose_final(doc, doc.frames()[0].id, canvas)? };
     let step = canvas.width.max(canvas.height).div_ceil(THUMBNAIL);
     let mut small = Picture::empty(canvas.width.div_ceil(step), canvas.height.div_ceil(step))?;
     let width = small.width;

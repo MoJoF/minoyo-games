@@ -1,6 +1,6 @@
 // Холст: показывает собранный ядром кадр и поверх него сетку, рамку и курсор. Документ не меняет.
 import { outlineOf } from './shapes.js';
-import { checkSize, visibleCells } from './view.js';
+import { checkSize, tileCorners, visibleCells } from './view.js';
 
 const GRID_FROM = 8;         // сетка видна, когда пиксель рисунка не меньше этого, в CSS-пикселях
 const COLORS = { check: ['#cfd3b4', '#bcc19c'], edge: '#29361f', grid: '#29361f2e', cursor: ['#29361f', '#fff6da'] };
@@ -18,7 +18,7 @@ export class Renderer {
     this.#session = session;
     this.#c = canvas.getContext('2d');
     this.cell = null;        // пиксель под курсором
-    this.cursorSize = 1;     // сторона кисти
+    this.cursorSize = [1, 1];   // ширина и высота кисти
     this.overlays = [];      // функции (c, project, dpr), которые рисуют поверх: выделение, направляющие
     this.underlays = [];     // функции (c, project), которые рисуют под кадром: соседние кадры
   }
@@ -89,7 +89,16 @@ export class Renderer {
     c.clearRect(0, 0, screen.width, screen.height);
     if (!project?.view) return;
     const { view, canvas } = project, dpr = devicePixelRatio || 1, seen = visibleCells(view, screen, canvas);
-    const width = canvas.width * view.zoom, height = canvas.height * view.zoom, edge = Math.max(1, Math.round(3 * dpr));
+    const width = canvas.width * view.zoom, height = canvas.height * view.zoom, copies = tileCorners(view, screen, canvas, this.#session.options);
+    const edge = Math.max(1, Math.round((copies.length ? 1 : 3) * dpr));
+    c.imageSmoothingEnabled = view.zoom < 1;
+    for (const [x, y] of copies) {
+      c.setTransform(1, 0, 0, 1, view.x + x * view.zoom, view.y + y * view.zoom);
+      c.fillStyle = this.#checker(checkSize(view.zoom, dpr));
+      c.fillRect(0, 0, width, height);
+      c.drawImage(this.#film ?? this.#picture, 0, 0, width, height);
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = COLORS.edge;
     c.fillRect(view.x - edge, view.y, width + edge * 2, height);
     c.fillRect(view.x, view.y - edge, width, height + edge * 2);
@@ -97,7 +106,6 @@ export class Renderer {
     c.fillStyle = this.#checker(checkSize(view.zoom, dpr));
     c.fillRect(0, 0, width, height);
     if (!seen) return;
-    c.imageSmoothingEnabled = view.zoom < 1;
     const part = [seen.x, seen.y, seen.width, seen.height], place = part.map((n) => n * view.zoom);
     if (this.#film) {
       c.drawImage(this.#film, ...part, ...place);
@@ -165,12 +173,12 @@ export class Renderer {
   }
 
   #cursor([cellX, cellY], zoom, dpr) {
-    const c = this.#c, line = Math.max(1, Math.round(dpr)), size = this.cursorSize, [x, y] = [cellX - Math.floor(size / 2), cellY - Math.floor(size / 2)];
+    const c = this.#c, line = Math.max(1, Math.round(dpr)), [wide, high] = this.cursorSize, [x, y] = [cellX - Math.floor(wide / 2), cellY - Math.floor(high / 2)];
     COLORS.cursor.forEach((color, i) => {
       const out = line * (i ? 0 : 1);
       c.strokeStyle = color;
       c.lineWidth = line;
-      c.strokeRect(x * zoom - out + line / 2, y * zoom - out + line / 2, zoom * size + out * 2 - line, zoom * size + out * 2 - line);
+      c.strokeRect(x * zoom - out + line / 2, y * zoom - out + line / 2, zoom * wide + out * 2 - line, zoom * high + out * 2 - line);
     });
   }
 }

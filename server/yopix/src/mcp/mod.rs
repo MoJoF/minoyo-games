@@ -421,7 +421,7 @@ impl Studio {
         self.answer(move |projects| {
             let image = yopix_files::open(&bytes?, "", "Слой", None, &Limits { pixel_bytes: projects.limits().pixel_bytes, ..projects.limits().clone() })?;
             let Rect { width, height, .. } = image.canvas();
-            let pixels = yopix_core::compose(&image, image.frames()[0].id, image.canvas())?;
+            let pixels = yopix_core::compose_final(&image, image.frames()[0].id, image.canvas())?;
             let command = json!({ "type": "draw_bitmap", "layer": ask.layer, "frame": ask.frame, "x": ask.x, "y": ask.y, "width": width, "height": height, "data": BASE64_STANDARD.encode(pixels), "nearest": ask.nearest });
             let batch = Batch { revision: ask.revision, commands: json!([command]), dry_run: false, key: None, by: NAME.into() };
             Ok(vec![text(&json!(projects.apply(number(&ask.project)?, batch)?))])
@@ -456,7 +456,7 @@ fn animation(doc: &Document, tag: Option<u32>) -> Result<Value, Problem> {
     let mut frames = Vec::new();
     let mut before: Option<Vec<u8>> = None;
     for &frame in &order {
-        let pixels = yopix_core::compose(doc, frame, doc.canvas())?;
+        let pixels = yopix_core::compose_final(doc, frame, doc.canvas())?;
         let changed = before.as_ref().map(|old| old.as_chunks::<4>().0.iter().zip(pixels.as_chunks::<4>().0).filter(|(a, b)| a != b).count());
         let drawn = drawn(doc, &pixels);
         frames.push(json!({ "frame": frame, "duration_ms": duration(doc, frame), "drawn": drawn, "bottom": drawn.map(|rect| rect.bottom() - 1), "changed_pixels": changed }));

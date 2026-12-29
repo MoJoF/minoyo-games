@@ -16,7 +16,23 @@ const DEFAULTS = {
   allLayers: false,
   mirrorX: false,
   mirrorY: false,
+  turns: 1,                  // сколько раз повторить рисунок поворотом: 1, 2 или 4
+  tileX: false,              // рисование без шва: что ушло за край, появляется с другой стороны
+  tileY: false,
+  dither: 'none',            // узор заливки: none, bayer2, bayer4, bayer8, lines
+  ditherLevel: 50,           // сколько процентов пикселей закрашивать узором
+  ditherBack: false,         // остальные пиксели красить запасным цветом
+  radial: false,             // градиент кругами
+  smooth: false,             // градиент с настоящими промежуточными цветами
+  ramp: [],                  // ряд цветов для теней и градиента; пусто, если не выбран
+  stamp: { rows: ['.a.', 'aaa', '.a.'], legend: { a: '#fff6da' } },   // кисть-картинка
+  stampColor: true,          // рисовать кистью-картинкой основным цветом, а не её собственными
+  spacing: 4,                // через сколько пикселей повторять кисть-картинку
   selectMode: 'replace',
+  selectRound: false,        // рамка выделения овалом
+  byPoints: false,           // лассо по точкам, а не от руки
+  text: 'YoPix',             // надпись
+  textScale: 1,
   loop: 'forward',           // направление, когда играет вся анимация
   onion: false,
   onionBefore: 1,
@@ -24,6 +40,8 @@ const DEFAULTS = {
   onionOpacity: 50,          // проценты для ближайшего кадра
   onionTint: true,
   closedPanels: [],
+  layout: 'all',             // all: всё, draw: без кадров, animate: кадры повыше, focus: только холст и инструменты
+  sideLeft: false,           // панели слева: удобнее левше
   sheet: '',                 // какая панель выдвинута на телефоне; пусто, если никакая
 };
 

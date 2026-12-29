@@ -52,6 +52,17 @@ export function visibleCells(view, screen, canvas) {
 }
 
 /**
+ * Копии рисунка вокруг него самого, когда рисуют без шва.
+ * @param {{tileX: boolean, tileY: boolean}} options по каким сторонам повторять
+ * @returns {number[][]} левые верхние углы копий, которые видны на экране, в пикселях рисунка; сам рисунок не входит, а совсем крошечный не повторяется
+ */
+export function tileCorners(view, screen, canvas, { tileX, tileY }) {
+  const [left, top] = cellAt(view, 0, 0), [right, bottom] = cellAt(view, screen.width - 1, screen.height - 1);
+  const steps = (on, from, to, size) => (on && size * view.zoom >= 8 ? Array.from({ length: Math.floor(to / size) - Math.floor(from / size) + 1 }, (_, i) => (Math.floor(from / size) + i) * size) : [0]);
+  return steps(tileY, top, bottom, canvas.height).flatMap((y) => steps(tileX, left, right, canvas.width).map((x) => [x, y])).filter(([x, y]) => x || y);
+}
+
+/**
  * Клетка фона под прозрачным: целое число пикселей рисунка, но не мельче 24 CSS-пикселей, чтобы её не путали с самими пикселями.
  * @param {number} zoom точек экрана на пиксель рисунка
  * @param {number} dpr точек экрана в CSS-пикселе

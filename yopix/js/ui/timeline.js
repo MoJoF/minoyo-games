@@ -1,6 +1,7 @@
 // Таймлайн: строки это слои, столбцы это кадры. Клетка занята, если на слое в этом кадре что-то есть.
 import { editTag } from '../layer-actions.js';
 import { t } from '../i18n.js';
+import { ancestorsOf, dropLayer, isSeen, shownLayers } from '../layer-tree.js';
 import { actionKey, el } from './dom.js';
 import { createMenu } from './menu.js';
 import { createPanel } from './panel.js';
@@ -71,12 +72,14 @@ export function createTimeline({ bus, session, actions, current, player, rendere
     drag = null;
     marker.hidden = true;
     if (!over) return;
-    const layerIndex = (one) => project.info.layers.findIndex((other) => other.id === one.id);
     if (layer && frame) {
       const to = { layer: (over.layer ?? layer).id, frame: (over.frame ?? frame).id };
       if (!project.info.cels.some((cel) => cel.layer === layer.id && cel.frame === frame.id)) return;
       if (project.run([{ type: 'copy_cel', layer: layer.id, frame: frame.id, to_layer: to.layer, to_frame: to.frame, move: !(event.ctrlKey || event.metaKey || event.altKey) }])) project.select(to);
-    } else if (layer && over.layer) project.run([{ type: 'move_layer', layer: layer.id, index: layerIndex(over.layer) }]);
+    } else if (layer && over.layer) {
+      const place = dropLayer(project.info.layers, layer.id, over.layer.id);
+      if (place) project.run([{ type: 'move_layer', layer: layer.id, ...place }]);
+    }
     else if (frame && over.frame) project.run([{ type: 'move_frame', frame: frame.id, index: frames.indexOf(over.frame) }]);
   };
   grid.onpointercancel = () => { drag = null; marker.hidden = true; };
@@ -98,7 +101,7 @@ export function createTimeline({ bus, session, actions, current, player, rendere
     const project = current();
     if (!project) return;
     const { info } = project;
-    layers = info.layers.toReversed();
+    layers = shownLayers(info.layers, project.folded).toReversed();
     frames = info.frames;
     grid.style.gridTemplateColumns = `var(--name) repeat(${frames.length}, var(--cell))`;
     grid.style.gridTemplateRows = `18px 22px repeat(${Math.max(1, layers.length)}, var(--cell))`;
@@ -117,7 +120,7 @@ export function createTimeline({ bus, session, actions, current, player, rendere
       nodes.push(node);
     });
     for (const layer of layers) {
-      nodes.push(place(el(`span.layer-name${layer.visible ? '' : '.unseen'}`, { textContent: layer.name }), layer, frames[0]));
+      nodes.push(place(el(`span.layer-name${isSeen(info.layers, layer) ? '' : '.unseen'}${layer.kind === 'group' ? '.group' : ''}`, { textContent: layer.name, style: `--depth:${ancestorsOf(info.layers, layer).length}` }), layer, frames[0]));
       nodes.at(-1).style.gridColumn = 1;
       frames.forEach((frame, index) => {
         const cel = cels.get(`${layer.id} ${frame.id}`);
@@ -135,12 +138,13 @@ export function createTimeline({ bus, session, actions, current, player, rendere
 
   /** Подсветка выбранного отрезка. */
   function chosen() {
-    const project = current(), { layers: rows, frames: columns } = project.cells;
+    const project = current(), { frames: columns } = project.cells, rows = project.cells.layers.filter((id) => layers.some((layer) => layer.id === id));
     const node = el('div.chosen-cells'), at = (id) => frames.findIndex((frame) => frame.id === id) + 2, row = (id) => layers.findIndex((layer) => layer.id === id) + HEAD_ROWS + 1;
     if (!rows.length) return [];
     node.style.gridArea = `${row(rows.at(-1))} / ${at(columns[0])} / ${row(rows[0]) + 1} / ${at(columns.at(-1)) + 1}`;
     const number = el('div.chosen-frame');
     number.style.gridArea = `2 / ${at(project.frame)}`;
+    if (!rows.includes(project.layer)) return [node, number];   // выбранный слой внутри свёрнутой группы
     const name = el('div.chosen-layer');
     name.style.gridArea = `${row(project.layer)} / 1`;
     return [node, number, name];
@@ -163,6 +167,7 @@ export function createTimeline({ bus, session, actions, current, player, rendere
   }
 
   bus.on('project:opened', build);
+  bus.on('project:folded', build);
   bus.on('project:changed', ({ outcome }) => { if (outcome.structure) build(); else update(); });
   bus.on('project:cursor', () => {
     grid.querySelectorAll('.chosen-cells, .chosen-frame, .chosen-layer').forEach((node) => node.remove());
