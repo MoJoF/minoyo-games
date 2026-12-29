@@ -31,6 +31,11 @@
 		reverse_proxy one-hour:8088
 	}
 
+	# Потоп: /flood/ws → flood:8089/ws
+	handle_path /flood/* {
+		reverse_proxy flood:8089
+	}
+
 	# Раздел «Предложения» главной страницы: /ideas/list → ideas:8086/list
 	handle_path /ideas/* {
 		reverse_proxy ideas:8086

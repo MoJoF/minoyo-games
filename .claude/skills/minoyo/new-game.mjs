@@ -28,7 +28,7 @@ const files = walk(id);
 for (const f of files) writeFileSync(f, readFileSync(f, 'utf8').replaceAll('__ID__', id).replaceAll('__NAME__', name).replaceAll('__MARK__', mark));
 writeFileSync(join(id, 'ROADMAP.md'), `# ${name}\n\n## Договор\n\nКакие файлы у какой части.\n\n## Сделано\n\n- Заготовка: меню, управление, сохранения, карта памяти.\n`);
 
-const cached = [`/${id}/`, ...files.filter((f) => !/(^|\/)tests\/|package\.json$/.test(f)).map((f) => `/${f}`).sort()];
+const cached = [`/${id}/`, ...files.filter((f) => !/(^|\/)tests\/|package\.json$/.test(f)).map((f) => `/${f.replaceAll('\\', '/')}`).sort()];
 edit('sw.js', /\n\];/, `\n\n  // ${name}\n${cached.map((p) => `  '${p}',`).join('\n')}\n];`);
 edit('sw.js', /const GAMES = \[/, `const GAMES = ['/${id}/', `);
 edit('sw.js', /const VERSION = 'minoyo-v(\d+)'/, (all, n) => `const VERSION = 'minoyo-v${Number(n) + 1}'`);
