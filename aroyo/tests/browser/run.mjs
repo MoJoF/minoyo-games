@@ -1,5 +1,5 @@
 // Проверка в настоящем Chrome: node tests/browser/run.mjs [папка для снимков экрана]
-// Пять частей (сценарии, копии и офлайн, AR на поддельном устройстве, телефоны, большие экраны) идут одновременно, у каждой свой Chrome с чистым профилем.
+// Шесть частей (сценарии, копии и офлайн, AR на поддельном устройстве, режим камеры, телефоны, большие экраны) идут одновременно, у каждой свой Chrome с чистым профилем.
 // Путь к браузеру, если он не нашёлся сам, — в переменной CHROME.
 
 import { spawn } from 'node:child_process';
@@ -13,7 +13,7 @@ import { unpackBackup } from '../../src/data/backup.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), SHOTS = process.argv[2], PART = process.env.PART;
 if (!PART) {
-  const codes = await Promise.all(['scenarios', 'backup', 'ar', 'phones', 'large'].map((part) => new Promise((resolve) => { spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, PART: part } }).on('close', resolve); })));
+  const codes = await Promise.all(['scenarios', 'backup', 'ar', 'camera', 'phones', 'large'].map((part) => new Promise((resolve) => { spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, PART: part } }).on('close', resolve); })));
   process.exit(codes.some(Boolean) ? 1 : 0);
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -273,7 +273,7 @@ const markBoth = async () => { await aim(-0.3, 0.75, -0.5); await button('Отм
 const add = async (title) => { await button('Поставить заметку'); await t.eval(`[...document.querySelectorAll('.pick-list button')].find((b) => b.textContent.includes('${title}')).click()`); await t.until("document.querySelector('.ar-bar .segmented')", 'заметка выбрана'); };
 
 await check('без AR раздел честно говорит об этом, раскладку завести можно', async () => {
-  await t.eval("location.hash = '#/ar'"); await t.until("document.querySelector('.screen .muted')?.textContent.includes('не умеет AR')"); await t.shot('20-ar-нет');
+  await t.size(1200, 800); await t.send('Page.reload'); await t.until("document.querySelector('.screen')"); await t.eval("location.hash = '#/ar'"); await t.until("document.querySelector('.screen .muted')?.textContent.includes('нужен телефон')"); await t.shot('20-ar-нет'); await t.size(390, 844);
 });
 
 await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "import('/tests/browser/fake-xr.js')" });
@@ -343,6 +343,41 @@ await check('камера запрещена: понятный ответ, пр�
   await xr('denied = true'); await t.click('.layout .button.primary'); await t.until("document.querySelector('.toast').textContent.includes('доступа к камере')"); assert.equal(await t.eval("return document.documentElement.className"), ''); const at = problems.findIndex((p) => p.startsWith('AR не запустился')); assert.ok(at >= 0); problems.splice(at, 1);
   await button('Удалить: Кухня'); await t.click('.dialog .danger'); await t.until("!document.querySelector('.layout')"); assert.equal((await t.rows('placements')).length, 0); assert.equal((await t.rows('notes')).length, 3);
 });
+} else if (PART === 'camera') {
+// Как на iPhone: WebXR нет, датчик поворота даётся только в ответ на нажатие
+await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.motion = 'granted'; DeviceOrientationEvent.requestPermission = async () => { if (!navigator.userActivation.isActive) throw new DOMException('нужно нажатие', 'NotAllowedError'); return window.motion; };
+  // Своя картинка вместо камеры: поддельная камера Chrome без экрана не всегда отдаёт кадры
+  navigator.mediaDevices.getUserMedia = async (wanted) => { window.wanted = wanted; const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const g = c.getContext('2d'); let n = 0;
+    const paint = () => { g.fillStyle = '#b9b2a6'; g.fillRect(0, 0, 1080, 1920); g.fillStyle = '#7d6149'; g.fillRect(0, 700, 1080, 1220); g.fillStyle = n % 2 ? '#fff' : '#eee'; g.fillRect(0, 0, 9, 9); n += 1; }; paint(); const stream = c.captureStream(30), timer = setInterval(paint, 40); stream.getVideoTracks()[0].stop = new Proxy(stream.getVideoTracks()[0].stop, { apply(f, self) { clearInterval(timer); window.stopped = true; return Reflect.apply(f, self, []); } }); return stream; };` });
+const turnTo = async (alpha, beta) => { await t.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: (alpha + 360) % 360, beta, gamma: 0 }); await sleep(120); };
+const status = () => t.eval("return document.querySelector('.ar-status').textContent");
+const button = (text) => t.eval(`const b = [...document.querySelectorAll('.ar button, .layout button')].find((el) => el.textContent.trim() === '${text}'); if (!b || b.disabled) throw new Error('Нет кнопки ${text}'); document.querySelectorAll('[data-test]').forEach((el) => delete el.dataset.test); b.dataset.test = '1';`).then(() => t.click('[data-test]'));
+const markBoth = async (shift = 0) => { await turnTo(20 + shift, 40); await button('Отметить'); await turnTo(-20 + shift, 40); await button('Отметить'); await t.until("document.querySelector('[data-key=add]')", 'раскладка готова'); };
+const tap = async (x, y) => { await t.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await t.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(60); };
+await turnTo(0, 88); await t.go(`${URL_}#/ar`); await t.send('Page.reload'); await t.until("document.querySelector('.screen .muted')?.textContent.includes('упрощённый режим')");
+
+await check('камера: раскладка открывается, стол появляется при наклоне', async () => {
+  await t.shot('30-камера-раздел'); await t.click('.screen > div > .button'); await t.type('Стол'); await t.click('.dialog .primary'); await t.until("document.querySelector('.ar-camera')?.videoWidth > 100 && document.querySelector('.ar-bar button')", 'камера');
+  const light = await t.eval("const v = document.querySelector('.ar-camera'), c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); g.drawImage(v, 0, 0, 8, 8); return [v.readyState, v.paused, v.videoWidth, v.videoHeight, Math.max(...g.getImageData(0, 0, 8, 8).data.filter((_, i) => i % 4 < 3))]"); assert.equal(await t.eval('return window.wanted.video.facingMode.ideal'), 'environment'); assert.ok(light[4] > 40 && !light[1], `видео чёрное: ${light}`);
+  assert.match(await status(), /Наклоните телефон вниз/); await turnTo(0, 40); assert.match(await status(), /первую точку/); await markBoth(); assert.match(await status(), /Наведите телефон/);
+});
+
+await check('камера: заметка остаётся в своей стороне при повороте', async () => {
+  await turnTo(0, 45); await button('Поставить заметку'); await t.eval("document.querySelector('.dialog .button').click()"); await t.until(`!${closed}`); await t.type('Полить фикус'); await done(); await t.until("document.querySelector('.ar-bar .segmented')"); await t.shot('31-камера-заметка');
+  await button('Готово'); await turnTo(-14, 45); await t.shot('32-камера-поворот'); await tap(195, 400); assert.equal((await t.texts('.ar-bar .segmented')).length, 0, 'заметка уехала из середины'); 
+  await turnTo(0, 45); await tap(195, 400); assert.equal((await t.texts('.ar-bar .segmented')).length, 1); const [p] = await t.rows('placements'); assert.equal(p.mode, 'surface'); assert.ok(Math.abs(p.position.y) < 1e-6);
+});
+
+await check('камера: после паузы и нового входа две точки возвращают раскладку', async () => {
+  await t.eval("Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange'));"); await sleep(60); assert.match(await status(), /первую точку/);
+  await button('Выйти'); await t.until("!document.querySelector('.ar-camera') && !document.querySelector('.ar')"); assert.ok(await t.eval('return window.stopped'), 'камера выключена'); await button('Открыть в AR'); await t.until("document.querySelector('.ar-bar button')");
+  await markBoth(130); await turnTo(130, 45); await tap(195, 400); assert.equal((await t.texts('.ar-bar .segmented')).length, 1, 'заметка на прежнем месте'); await button('Выйти'); await sleep(80);
+});
+
+await check('камера: нет доступа к датчику или камере — понятный ответ', async () => {
+  const refuse = async (text) => { await button('Открыть в AR'); await t.until(`document.querySelector('.toast').textContent.includes('${text}')`); assert.equal(await t.eval("return document.documentElement.className + document.querySelectorAll('video, .ar').length"), '0'); const at = problems.findIndex((p) => p.startsWith('AR не запустился')); assert.ok(at >= 0); problems.splice(at, 1); };
+  await t.eval("window.motion = 'denied'"); await refuse('датчику поворота'); await t.eval("window.realAsk = DeviceOrientationEvent.requestPermission; DeviceOrientationEvent.requestPermission = async () => { throw new DOMException('поздно', 'NotAllowedError'); }"); await refuse('Нажмите «Открыть в AR»'); await t.eval("DeviceOrientationEvent.requestPermission = window.realAsk; window.motion = 'granted'; navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('нет', 'NotAllowedError'); };"); await refuse('доступа к камере');
+});
 } else {
 // Неудобные данные: длинные слова, много пунктов, пустые названия, все цвета
 await t.eval(`const db = await new Promise((ok) => { const r = indexedDB.open('ar-notepad'); r.onsuccess = () => ok(r.result); });
@@ -376,7 +411,7 @@ await check('длинный список открывается частями',
 
 await check(`ошибок в консоли нет (${PART})`, async () => assert.deepEqual(problems, []));
 
-await t.send('Browser.close').catch(() => {}); server.closeAllConnections(); server.close(); chrome.kill();
-await sleep(500); try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { console.log(`Не удалось убрать временный профиль: ${profile}`); }
+await t.send('Browser.close').catch(() => {}); server.closeAllConnections(); server.close();
+const gone = chrome.exitCode === null && new Promise((resolve) => chrome.once('exit', resolve)); await Promise.race([gone, sleep(3000)]); chrome.kill(); await sleep(300); try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { console.log(`Не удалось убрать временный профиль: ${profile}`); }
 console.log(`${PART}: ${failed ? `не прошло ${failed}` : 'всё прошло'}`);
 process.exit(failed ? 1 : 0);

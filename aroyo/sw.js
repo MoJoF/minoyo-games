@@ -2,7 +2,7 @@
 // VERSION меняем, когда добавили или удалили файл. Полноту списка проверяет tests/offline.test.js.
 // Заметок здесь нет: они в IndexedDB, service worker их не касается.
 
-const VERSION = 'ar-notepad-v2', PREFIX = 'ar-notepad-', PATIENCE = 3000;
+const VERSION = 'ar-notepad-v3', PREFIX = 'ar-notepad-', PATIENCE = 3000;
 
 const FILES = [
   './',
@@ -12,6 +12,7 @@ const FILES = [
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png',
+  'src/adapters/ar/camera.js',
   'src/adapters/ar/support.js',
   'src/adapters/ar/webxr.js',
   'src/app.js',
@@ -37,6 +38,7 @@ const FILES = [
   'src/features/notes/query.js',
   'src/spatial/gestures.js',
   'src/spatial/math.js',
+  'src/spatial/orientation.js',
   'src/spatial/renderer.js',
   'src/styles/ar.css',
   'src/styles/base.css',

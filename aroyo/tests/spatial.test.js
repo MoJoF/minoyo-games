@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../src/spatial/math.js';
+import { cameraProjection, cameraRotation } from '../src/spatial/orientation.js';
 import { Arrangement, CARD } from '../src/features/ar/arrangement.js';
 import { normalizeData, normalizePlacement } from '../src/data/schema.js';
 
@@ -33,6 +34,19 @@ test('карточка на столе стоит лицом к человеку
   const table = M.poseOnSurface(surface(at(0, 0.7, -1), M.UP), at(2, 1.5, -1), 0.15), front = M.rotate(table.rotation, M.FORWARD);
   assert.ok(front.x > 0.9 && front.y > 0.1 && Math.abs(front.z) < 1e-6);
   const wall = M.poseOnSurface(surface(at(0, 1.5, -2), at(0, 0, 1)), at(0, 1.5, 0), 0.2); near(M.rotate(wall.rotation, M.FORWARD), at(0, 0, 1)); near(wall.position, at(0, 1.4, -2));
+});
+
+test('датчик поворота: куда смотрит камера и где верх экрана', () => {
+  const see = (...angles) => { const q = cameraRotation(...angles); return [M.rotate(q, at(0, 0, -1)), M.rotate(q, M.UP)]; }, is = ([a, b], [c, d]) => { near(a, c, 'взгляд'); near(b, d, 'верх'); };
+  is(see(0, 0, 0, 0), [at(0, -1, 0), at(0, 0, -1)]);        // лежит на столе — камера смотрит в стол
+  is(see(0, 90, 0, 0), [at(0, 0, -1), at(0, 1, 0)]);        // стоит — смотрит вперёд
+  is(see(90, 90, 0, 0), [at(-1, 0, 0), at(0, 1, 0)]);       // повернулись влево
+  near(see(0, 0, -90, 90)[1], at(0, 1, 0));                 // лёг набок — картинка по-прежнему не завалена
+});
+
+test('проекция камеры: видео заполняет экран, пропорции целы', () => {
+  const view = { width: 390, height: 844 }, p = cameraProjection(view, { width: 1080, height: 1920 });
+  assert.ok(Math.abs(p[0] * view.width - p[5] * view.height) < 1e-3); assert.ok(Math.abs(1 / p[5] - Math.tan((65 * Math.PI) / 360)) < 1e-6);
 });
 
 const row = (patch = {}) => normalizePlacement({ id: 'p', noteId: 'n', layoutId: 'l', mode: 'free', position: at(0, 0, 0), rotation: still, createdAt: 1, updatedAt: 1, ...patch });
