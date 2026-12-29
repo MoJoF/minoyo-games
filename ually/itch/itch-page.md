@@ -43,6 +43,7 @@ Ually is a short story game about a girl in an empty city. Without headphones yo
 | Use, talk, next line | E, Space or Enter | A / ✕ | hand button |
 | Headphones on and off | Q or H | X / □ or Y / △ | headphones button |
 | Menu | P or Esc | ☰ / Options | button in the corner |
+| Full screen | F | from the menu with mouse or keys | button next to the menu |
 
 In fullscreen, Esc leaves fullscreen first, so use P for the menu.
 
@@ -68,6 +69,6 @@ Ually — короткая история о девочке в пустом го
 - Восемь языков: игра берёт язык браузера, поменять можно в меню.
 - Сохранение можно вынуть картинкой — «картой памяти» — и вставить на другом устройстве.
 
-Лучше играть в наушниках. В полном экране Esc сначала выходит из него, поэтому меню удобнее открывать клавишей P.
+Лучше играть в наушниках. Развернуть на весь экран — кнопка рядом с меню или клавиша F. В полном экране Esc сначала выходит из него, поэтому меню удобнее открывать клавишей P.
 
 **Предупреждение:** в игре есть одиночество и поиски мамы, рассказано об этом мягко. В заставке студии — короткая яркая вспышка.

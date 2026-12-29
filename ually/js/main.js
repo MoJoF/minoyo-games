@@ -8,6 +8,7 @@ import { createCredits } from './credits.js';
 import { createScreen } from './screen.js';
 import { TRACKS, createSound, record } from './sound.js';
 import { createUi } from './ui.js';
+import { canFull, isFull, toggleFull } from './fullscreen.js';
 import { createWorld } from './world.js';
 import { ORDER, PLACES, opened } from './story.js';
 import { begun, fresh, load, readSave, store, together } from './saves.js';
@@ -113,6 +114,9 @@ function arrived() { if (save.place === 'room' && !st().awake) say(TEXT.room.wak
 function colors(pal = place().pal) { const [a, b] = pal, r = document.documentElement.style; r.setProperty('--dark', a); r.setProperty('--light', b); document.querySelector('meta[name=theme-color]').content = b; }
 
 // ---------------------------------------------------------------- меню
+/** Полный экран. Браузер даёт его только в ответ на нажатие, а касание считается нажатием, когда палец подняли. Кнопки геймпада он нажатием не считает — тогда звучит отказ. */
+function fullscreen() { const go = () => toggleFull().then((ok) => { if (!ok) snd.play('nope'); }); if (inp.dev === 'touch') addEventListener('pointerup', go, { once: true }); else go(); }
+const fullButton = () => (canFull() ? { on: isFull(), act: fullscreen } : null);
 const bar = (v) => `${Math.round(v * 10)} / 10`, turn = (v, d) => { const n = Math.round(v * 10) + d; return (n > 10 ? 0 : n < 0 ? 10 : n) / 10; }, M = TEXT.menu;
 function items() {
   if (menu.ask) return [{ text: M.no, act: () => { menu.ask = false; menu.at = 0; } }, { text: M.yes, act: restart }];
@@ -126,6 +130,7 @@ function items() {
     { text: M.music, value: bar(save.set.music), act: (d) => { save.set.music = turn(save.set.music, d || 1); snd.volume(); } },
     { text: M.sfx, value: bar(save.set.sfx), act: (d) => { save.set.sfx = turn(save.set.sfx, d || 1); snd.volume(); } },
     { text: M.calm, value: save.set.calm ? M.yes : M.no, act: () => { save.set.calm = !save.set.calm; } },
+    canFull() && { text: M.full, value: isFull() ? M.yes : M.no, once: true, act: fullscreen },
     { text: M.tapes, act: () => { menu.tapes = shelf().at(-1); menu.side = 0; menu.at = opened(save).includes(TRACKS[menu.tapes][0]) ? 1 : 0; } }, { text: M.card, act: () => openCard() }, { text: M.lang, value: NAMES[LANG], once: true, act: () => { menu.lang = true; menu.at = Object.keys(NAMES).indexOf(LANG); } }, { text: M.about, act: () => { menu.about = true; menu.at = 0; $('live').textContent = M.made.join(' '); } }, begun(save) && { text: M.again, act: () => { menu.ask = true; menu.at = 0; } },
   ].filter(Boolean);
 }
@@ -158,7 +163,8 @@ async function give(id) {
   const a = document.createElement('a'), url = URL.createObjectURL(file); a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); tapes[id].state = 'saved'; $('live').textContent = Z.saved;
 }
 let menu0 = 'title';
-function pause() { menu0 = mode; mode = 'menu'; menu = { at: 0, ask: false, side: 0 }; inp.clear(); snd.play('ui'); }
+function pause() { if (mode === 'menu') return;   // второе меню поверх первого запомнило бы «вернуться в меню»
+  menu0 = mode; mode = 'menu'; menu = { at: 0, ask: false, side: 0 }; inp.clear(); snd.play('ui'); }
 /** Стереть всё, кроме настроек; done — игра пройдена, и это тоже запомним. */
 function wipe(done) { news = null; ride = null; ask = null; lead = null; mix = null; menu = null; talk = null; source = null; hint = null; leaving = null; Object.assign(save, fresh(), { set: save.set, done }); snd.rush(0); store(save); }
 function restart() { wipe(save.done); world = null; snd.phones(false); toTitle(); }
@@ -184,7 +190,7 @@ function begin() { mode = 'play'; snd.start(); onward(); enter(save.at); }
 /** Сохранение с конца готовой части: если дальше уже что-то построили, идём туда. */
 function onward() { if (!save.end) return; save.end = false; save.at = null; save.place = ORDER[ORDER.indexOf(save.place) + 1] || save.place; }
 function key({ k, digit, again, tilt }) {
-  if (mode === 'card') { cardKey(k); return; } if (again && mode !== 'menu' && mode !== 'dial') return;
+  if (mode === 'card') { cardKey(k); return; } if (k === 'full') { if (canFull()) fullscreen(); return; } if (again && mode !== 'menu' && mode !== 'dial') return;
   if (mode === 'title') { if (k === 'menu') pause(); else if (!tilt) begin(); return; }
   if (mode === 'end') { if (k === 'menu') pause(); else if (!tilt) { if (roll.next()) toTitle(); else $('live').textContent = roll.said(); } return; }
   if (mode === 'menu') { const L = items(), n = L.length; if (k === 'up') menu.at = (menu.at + n - 1) % n; else if (k === 'down') menu.at = (menu.at + 1) % n; else if (k === 'left' || k === 'right') { if (L[menu.at].two) menu.side = k === 'right' ? 1 : 0; else if (L[menu.at].value && !L[menu.at].once) L[menu.at].act(k === 'left' ? -1 : 1); } else if (k === 'use') { if (L[menu.at].two && menu.side) L[menu.at].more(); else L[menu.at].act(); } else if (k === 'menu' || k === 'back') { if (menu.ask) menu.ask = false; else if (menu.tapes) leaveTapes(); else if (menu.about) leaveAbout(); else if (menu.lang) leaveLang(); else { menu = null; mode = menu0; } } snd.play('ui'); store(save); return; }
@@ -238,7 +244,7 @@ const NOTE = ['  ##', '  # ', '  # ', '### ', '### '], notes = (at) => ({ show, 
 const steam = (at) => ({ show, line }) => { const [X, Y] = scr.where(...at); for (let i = 0; i < 5; i++) { const t = (clock * 0.42 + i / 5) % 1; show(X - 1 + Math.round(Math.sin(t * 7 + i) * 2), Y - Math.round(t * 15), near(...at) + 14, line); } };
 function draw(dt) {
   ui.hits = []; const ink = () => (scr.day ? 0 : 1);
-  if (mode === 'title' || (menu && menu0 === 'title' && !world)) { roll.title(clock - titleAt, begun(save) ? TEXT.resume : TEXT.start, together(save), !!menu); ui.buttons({ touch: false, act: pause }); } else if (mode === 'end' || (menu && menu0 === 'end')) { roll.draw(!!menu); ui.buttons({ touch: false, act: pause }); } else if (world) {
+  if (mode === 'title' || (menu && menu0 === 'title' && !world)) { roll.title(clock - titleAt, begun(save) ? TEXT.resume : TEXT.start, together(save), !!menu); if (!menu) ui.buttons({ touch: false, act: pause, full: fullButton() }); } else if (mode === 'end' || (menu && menu0 === 'end')) { roll.draw(!!menu); if (!menu) ui.buttons({ touch: false, act: pause, full: fullButton() }); } else if (world) {
     camera(dt); const awake = (save.place !== 'room' || st().awake) && !st().sat, L = [], w = world, phonesOn = save.st.room.phones ? (save.on ? 'on' : 'neck') : '';
     if (!save.on && part >= 1 && !mix) for (const p of place().steam?.(st()) || []) L.push(steam(p)); if (part >= 1 && !calm()) for (const p of place().spray?.(st()) || []) L.push(spray(p)); if (part >= 1 && !mix && !calm()) for (const p of place().notes?.(st()) || []) L.push(notes(p)); for (const r of rings) L.push(scr.ring(r.at[0], r.at[1], r.at[2], 4 + r.age * 30, r.age));
     if (part > 0.9 && !(leaving?.t > 0.15)) { for (const p of place().fire?.(st()) || []) L.push(flame(p)); L.push(...beast()); }
@@ -246,7 +252,7 @@ function draw(dt) {
     const thing = awake && part > 0.9 && !leaving && w.face !== 'back' && place().held?.(st()); if (thing) L.push(scr.held(thing, w.x, w.y, w.z, w.left));
     scr.time = calm() ? 0 : clock + 1; scr.haze = leaving ? Math.max(0, 1 - leaving.t * 3) : part < 1 ? 0 : calm() ? 1 : Math.min(1, shown / 1.6); scr.world(view, leaving ? 1 - leaving.t : part, L, mix, slide()); footer = 0;
     if (mode === 'play') {
-      const T = TEXT.places[save.place]; ui.clock(place().time?.(st()) || T.time, shown < 4.5 ? T.name : '', (save.on ? st().dead : !aloud().loud) ? '' : `♪ ${TEXT.songs[playing()]}`, save.on ? place().power?.(st()) : undefined); ui.buttons({ touch: touch(), use: !!(target || talk), phones: !!save.st.room.phones, on: save.on, act: (k) => inp.press(k) }); if (inp.stick && !inp.stick.mouse) ui.stick(inp.stick);
+      const T = TEXT.places[save.place]; ui.clock(place().time?.(st()) || T.time, shown < 4.5 ? T.name : '', (save.on ? st().dead : !aloud().loud) ? '' : `♪ ${TEXT.songs[playing()]}`, save.on ? place().power?.(st()) : undefined); ui.buttons({ touch: touch(), use: !!(target || talk), phones: !!save.st.room.phones, on: save.on, act: (k) => inp.press(k), full: fullButton() }); if (inp.stick && !inp.stick.mouse) ui.stick(inp.stick);
       if (talk) { const [who, text] = talk.lines[talk.i]; footer = ui.talk({ who: TEXT.who[who], text, n: Math.floor(talk.n), voice: who !== 'juna' && !aloud().clear, full: talk.n >= text.length && !ask, touch: touch() }, () => { if (!ask || talk.n < text.length) inp.press('use'); }); if (ask && talk.n >= text.length) ui.choice(ask.answers.map((a) => a.text), ask.at, footer, touch(), answer); }
       else if (target && part >= 1 && !leaving) { const [X, Y] = scr.where(...target.at), K = inp.dev === 'pad' ? TEXT.pads[inp.brand] : TEXT.keys; ui.prompt(touch() ? '' : K.use, TEXT[save.place].do[target.id], X, Y, () => inp.press('use'), scr.H - ui.foot(touch()) - 6); }
       if (hint && !talk && !mix) ui.hint(named(TEXT.hints[hint.id][inp.dev], inp, TEXT)); else if (news?.on && !place().hush?.(st())) ui.hint(Z.news(TEXT.songs[news.id]));

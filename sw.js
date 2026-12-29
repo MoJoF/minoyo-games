@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v65';
+const VERSION = 'minoyo-v66';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -482,6 +482,7 @@ const PRECACHE = [
   '/ually/js/cjk.js',
   '/ually/js/credits.js',
   '/ually/js/font.js',
+  '/ually/js/fullscreen.js',
   '/ually/js/input.js',
   '/ually/js/iso.js',
   '/ually/js/juna.js',

@@ -2,7 +2,7 @@
 import { LINE, width, wrap } from './font.js';
 import { face } from './kit.js';
 
-const HAND = ['   ##      ', '  #..#     ', '  #..#     ', '  #..###   ', '  #..#..## ', ' ##..#..#.#', '#.#.......#', '#.........#', ' #........#', '  #......# ', '   ######  '], CUPS = ['   #####   ', '  #     #  ', ' #       # ', ' #       # ', '###     ###', '#.#     #.#', '#.#     #.#', '###     ###'], BARS = ['#########', '', '', '#########', '', '', '#########'], WAVE = ['   #  ', ' #  # ', '  # # ', '  # # ', ' #  # ', '   #  '];
+const HAND = ['   ##      ', '  #..#     ', '  #..#     ', '  #..###   ', '  #..#..## ', ' ##..#..#.#', '#.#.......#', '#.........#', ' #........#', '  #......# ', '   ######  '], CUPS = ['   #####   ', '  #     #  ', ' #       # ', ' #       # ', '###     ###', '#.#     #.#', '#.#     #.#', '###     ###'], BARS = ['#########', '', '', '#########', '', '', '#########'], GROW = ['###   ###', '#       #', '', '', '', '#       #', '###   ###'], SHRINK = ['  #   #  ', '###   ###', '', '', '', '###   ###', '  #   #  '], WAVE = ['   #  ', ' #  # ', '  # # ', '  # # ', ' #  # ', '   #  '];
 export function createUi(s) {
   const u = { hits: [] }, ink = () => (s.day ? 0 : 1), paper = () => (s.day ? 1 : 0);
   const icon = (rows, cx, cy, v) => { const w = Math.max(...rows.map((r) => r.length)), x = Math.round(cx - w / 2), y = Math.round(cy - rows.length / 2); rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') s.set(x + i, y + j, v); })); };
@@ -11,9 +11,11 @@ export function createUi(s) {
   u.tap = (x, y) => { for (let i = u.hits.length - 1; i >= 0; i--) { const b = u.hits[i]; if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) { b.act(); return true; } } return false; };
   const round = (cx, cy, r, line, fill) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d <= r + 0.3) s.set(cx + i, cy + j, d > r - 1 ? line : fill); } };
 
-  /** Кнопки для пальцев и значок меню. */
-  u.buttons = ({ touch, use, phones, on, act }) => {
-    const { t, r, b } = s.safe, mx = s.W - r - 14, my = t + 13; s.box(mx - 8, my - 7, 17, 15, ink(), paper()); icon(BARS, mx, my, ink()); hit(mx - 16, my - 14, 34, 32, () => act('menu')); if (!touch) return;
+  /** Кнопки для пальцев, значок меню и рядом полный экран: full — { on, act }, null — браузер так не умеет. */
+  u.buttons = ({ touch, use, phones, on, act, full }) => {
+    const { t, r, b } = s.safe, mx = s.W - r - 14, my = t + 13; s.box(mx - 8, my - 7, 17, 15, ink(), paper()); icon(BARS, mx, my, ink()); hit(mx - 10, my - 14, 28, 32, () => act('menu'));
+    if (full) { const x = mx - 20; s.box(x - 8, my - 7, 17, 15, ink(), paper()); icon(full.on ? SHRINK : GROW, x, my, ink()); hit(x - 14, my - 14, 24, 32, full.act); }
+    if (!touch) return;
     const y = s.H - b - 22, x = s.W - r - 22; round(x, y, 15, ink(), use ? ink() : paper()); icon(HAND, x, y, use ? paper() : ink()); hit(x - 18, y - 18, 40, 40, () => act('use')); if (phones) { round(x - 38, y, 15, ink(), on ? ink() : paper()); icon(CUPS, x - 38, y, on ? paper() : ink()); hit(x - 56, y - 18, 36, 40, () => act('phones')); }
   };
   /** Сколько места снизу занимают кнопки для пальцев. */

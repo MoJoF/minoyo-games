@@ -1,5 +1,5 @@
-// Ввод: клавиатура, мышь, касания и геймпад сводятся к одному: куда идти (mx, my — по экрану) и нажатия use, phones, menu, back, up, down, left, right.
-const KEYS = { KeyE: 'use', Space: 'use', Enter: 'use', NumpadEnter: 'use', KeyQ: 'phones', KeyH: 'phones', Escape: 'menu', KeyP: 'menu', Backspace: 'back' };
+// Ввод: клавиатура, мышь, касания и геймпад сводятся к одному: куда идти (mx, my — по экрану) и нажатия use, phones, menu, full, back, up, down, left, right.
+const KEYS = { KeyE: 'use', Space: 'use', Enter: 'use', NumpadEnter: 'use', KeyQ: 'phones', KeyH: 'phones', Escape: 'menu', KeyP: 'menu', KeyF: 'full', Backspace: 'back' };
 const WAY = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 const PAD = { 0: 'use', 1: 'back', 2: 'phones', 3: 'phones', 9: 'menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 export const STICK = 46;   // на сколько пикселей увести палец, чтобы идти в полную силу

@@ -40,11 +40,11 @@ npm run build
 1. itch.io → **Upload new project**, поля — из [itch-page.md](itch-page.md).
 2. **Kind of project:** HTML.
 3. Загрузите `dist/ually-itch.zip` и отметьте **This file will be played in the browser**.
-4. **Embed options:** Embed in page, размер **1280 × 720**. Включите **Fullscreen button** и **Mobile friendly**, ориентация **Default**: игра идёт и стоя, и лёжа. «SharedArrayBuffer support» не нужен.
+4. **Embed options:** Embed in page, размер **1280 × 720**. **Fullscreen button** можно не включать: у игры своя кнопка в правом верхнем углу (и клавиша F). Включите **Mobile friendly**, ориентация **Default**: игра идёт и стоя, и лёжа. «SharedArrayBuffer support» не нужен.
 5. **Cover image:** `images/cover.png`.
 6. **Screenshots:** `images/screenshot-*.png` по порядку номеров.
 7. Баннер `images/banner.png` ставится в **Edit theme → Banner**. Там же цвета, чтобы баннер слился со страницей: фон `#3a2416`, текст `#f0c480`, ссылки `#f3b8a0`.
-8. Сохраните как **Draft**, откройте страницу и проверьте: звук после первого нажатия, клавиши сразу после заставки, полный экран, геймпад, телефон. Потом переключайте в **Public**.
+8. Сохраните как **Draft**, откройте страницу и проверьте: звук после первого нажатия, клавиши сразу после заставки, кнопка полного экрана (её проверяли только с подменой в Chrome без окна), геймпад, телефон. Потом переключайте в **Public**.
 
 ## Что решить перед публикацией
 

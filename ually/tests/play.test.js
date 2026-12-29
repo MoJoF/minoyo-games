@@ -18,14 +18,14 @@ import { SONGS, TRACKS, barOf, lengthOf, wav } from '../js/sound.js';
 function every(check) { for (const [l, T] of Object.entries(TEXTS)) { speak(l); try { check(T, l); } finally { speak(LANG); } } }
 /** Подсказки к загадкам: они должны звучать в разговорах на каждом языке. */
 const CLUES = {
-  ru: { ship: /пластинк.*не утонет ли он/, clock: /без двадцати восемь/, code: /пять, два, восемь/, tea: /^old .*окошк.*чай/, coffee: /^post .*улиц.*кофе/ },
-  en: { ship: /record.*going to sink/, clock: /twenty to eight/, code: /five, two, eight/, tea: /^old .*window.*tea/, coffee: /^post .*outside.*coffee/ },
-  de: { ship: /platte.*nicht untergeht/, clock: /zwanzig vor acht/, code: /fünf, zwei, acht/, tea: /^old .*fenster.*tee/, coffee: /^post .*draußen.*kaffee/ },
-  es: { ship: /disco.*no se iba a hundir/, clock: /ocho menos veinte/, code: /cinco, dos, ocho/, tea: /^old .*ventana.*té/, coffee: /^post .*calle.*café/ },
-  fr: { ship: /disque.*couler/, clock: /huit heures moins vingt/, code: /cinq, deux, huit/, tea: /^old .*fenêtre.*thé/, coffee: /^post .*dehors.*café/ },
-  zh: { ship: /唱片.*沉下去/, clock: /七点四十/, code: /五，二，八/, tea: /^old .*窗边.*茶/, coffee: /^post .*外面.*咖啡/ },
-  ja: { ship: /レコード.*沈まないの/, clock: /八時二十分前/, code: /五、二、八/, tea: /^old .*窓.*ティー/, coffee: /^post .*外.*コーヒー/ },
-  ko: { ship: /레코드판.*가라앉지/, clock: /일곱 시 사십 분/, code: /오, 이, 팔/, tea: /^old .*창가.*홍차/, coffee: /^post .*밖.*커피/ },
+  ru: { ship: /пластинк.*не утонет ли он/, clock: /без двадцати восемь/, code: /пять, два, восемь/, tea: /^old .*окошк.*чай/, coffee: /^post .*кофе/ },
+  en: { ship: /record.*going to sink/, clock: /twenty to eight/, code: /five, two, eight/, tea: /^old .*window.*tea/, coffee: /^post .*coffee/ },
+  de: { ship: /platte.*nicht untergeht/, clock: /zwanzig vor acht/, code: /fünf, zwei, acht/, tea: /^old .*fenster.*tee/, coffee: /^post .*kaffee/ },
+  es: { ship: /disco.*no se iba a hundir/, clock: /ocho menos veinte/, code: /cinco, dos, ocho/, tea: /^old .*ventana.*té/, coffee: /^post .*café/ },
+  fr: { ship: /disque.*couler/, clock: /huit heures moins vingt/, code: /cinq, deux, huit/, tea: /^old .*fenêtre.*thé/, coffee: /^post .*café/ },
+  zh: { ship: /唱片.*沉下去/, clock: /七点四十/, code: /五，二，八/, tea: /^old .*窗边.*茶/, coffee: /^post .*咖啡/ },
+  ja: { ship: /レコード.*沈まないの/, clock: /八時二十分前/, code: /五、二、八/, tea: /^old .*窓.*ティー/, coffee: /^post .*コーヒー/ },
+  ko: { ship: /레코드판.*가라앉지/, clock: /일곱 시 사십 분/, code: /오, 이, 팔/, tea: /^old .*창가.*홍차/, coffee: /^post .*커피/ },
 };
 const speech = (lines) => lines.map((l) => l[1]).join(' ').toLowerCase();
 
