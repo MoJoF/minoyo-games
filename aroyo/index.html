@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <!-- Заметки не должны утечь: странице запрещены любые чужие адреса -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>AR Notepad</title>
+  <meta name="description" content="Заметки, списки, картинки и ссылки, которые хранятся на вашем устройстве.">
+  <meta name="theme-color" content="#e4eae7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141a1d" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/styles/base.css">
+  <link rel="stylesheet" href="src/styles/screens.css">
+  <link rel="stylesheet" href="src/styles/panels.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <main id="view"></main>
+  <nav id="nav" class="nav" hidden></nav>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
