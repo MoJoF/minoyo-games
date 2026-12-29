@@ -25,6 +25,7 @@ export class Autosave {
     this.#drafts = drafts;
     this.#bus = bus;
     bus.on('project:changed', ({ project }) => this.plan(project));
+    bus.on('sync:changed', ({ project }) => this.#remember(project));
   }
 
   /** Записывает после короткой паузы. */
@@ -43,15 +44,26 @@ export class Autosave {
     this.#waiting.delete(project);
     if (!this.#drafts) { this.#say(project, 'failed'); return; }
     try {
-      const started = performance.now(), { name, width, height } = project.info, bytes = project.save();
+      const started = performance.now(), { name, width, height } = project.info, bytes = project.save(), remote = project.sync?.memo ?? null;
       this.#cost = performance.now() - started;
       const thumbnail = await thumbnailOf(project);
-      await this.#drafts.save({ id: project.id, name, width, height, tab: project.tab, bytes, thumbnail });
+      await this.#drafts.save({ id: project.id, name, width, height, tab: project.tab, bytes, thumbnail, remote });
       if (!this.#waiting.has(project)) this.#say(project, 'saved');
     } catch (error) {
       console.error('Рисунок не сохранился в браузере', error);
       if (project.saved !== 'failed') this.#bus.emit('toast:show', { key: error.name === 'QuotaExceededError' ? 'noRoom' : 'notSaved', bad: true });
       this.#say(project, 'failed');
+    }
+  }
+
+  /** Очередь правок к серверу изменилась, а сам рисунок нет: файл переписывать незачем. */
+  async #remember(project) {
+    if (project.saved !== 'saved') { if (!project.saved) this.plan(project); return; }
+    try {
+      await this.#drafts?.mark(project.id, { remote: project.sync?.memo ?? null });
+    } catch (error) {
+      console.error('Не записалось, что уже отправлено на сервер', error);
+      this.plan(project);
     }
   }
 

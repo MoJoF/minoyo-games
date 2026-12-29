@@ -1,10 +1,13 @@
 // Проверка редактора в настоящем браузере: node yopix/tests/browser.mjs [папка для снимков]
 // Нужен Playwright с Chromium. В CI не входит: там проверяется логика (tests/*.test.js).
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -49,7 +52,100 @@ async function open({ context: given, ...options } = {}) {
   return { page, context, at, drag, info, pixel, problems };
 }
 
+/** Настоящий сервер YoPix с пустым хранилищем. null, если он не собран: cargo build в server/yopix/. */
+async function startServer() {
+  const program = join(site, 'server/yopix/target/debug/yopix-server');
+  if (!await access(program).then(() => true, () => false)) return null;
+  const data = await mkdtemp(join(tmpdir(), 'yopix-')), port = 20000 + Math.floor(Math.random() * 20000), token = 'browser-test-token-browser-test';
+  let child;
+  const run = async () => {
+    child = spawn(program, { env: { PORT: port, BIND: '127.0.0.1', DATA_DIR: data, YOPIX_TOKEN: token, ALLOWED_ORIGINS: 'http://localhost:*', RUST_LOG: 'warn' }, stdio: ['ignore', 'inherit', 'inherit'] });
+    for (let i = 0; i < 100; i++) {
+      if (await fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.ok, () => false)) return;
+      await sleep(50);
+    }
+    throw new Error('сервер не запустился');
+  };
+  const kill = () => new Promise((done) => { child.once('exit', done); child.kill(); });
+  await run();
+  const address = `http://127.0.0.1:${port}`;
+  const ask = async (method, path, body) => (await fetch(`${address}/api/v1${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'X-Client': 'claude' }, body: body && JSON.stringify(body) })).json();
+  return { address, token, ask, run, kill, stop: async () => { await kill(); await rm(data, { recursive: true }); } };
+}
+
 const checks = {
+  async 'сервер: перенос, чужие правки, обрыв связи, столкновение'() {
+    const remote = await startServer();
+    if (!remote) { console.log('  пропущено: сервер не собран'); return []; }
+    try {
+      const { page, context, drag, pixel, info, problems } = await open();
+      const menu = async (name) => { await page.click('button[aria-label^="Меню"]'); await page.click(`.menu-item:has-text("${name}")`); };
+      const state = (text) => page.waitForFunction((wanted) => document.querySelector('.kept').textContent === wanted, text);
+      const only = async () => (await remote.ask('GET', '/projects'))[0];
+      await drag([[3, 3], [9, 3]]);
+      await menu('Сервер…');
+      await page.fill('dialog input[type=url]', remote.address);
+      await page.fill('dialog input[type=password]', 'не тот токен'.replace(/[^ -~]/g, 'x'));
+      await page.click('dialog button[type=submit]');
+      await page.waitForFunction(() => document.querySelector('dialog .hint').textContent === 'Неверный токен');
+      problems.length = 0;                               // браузер сам пишет в консоль о каждом отказе сервера
+      await page.fill('dialog input[type=password]', remote.token);
+      await page.click('dialog button[type=submit]');
+      await page.waitForSelector('dialog', { state: 'detached' });
+      await menu('Перенести на сервер');
+      await state('На сервере');
+      await drag([[3, 5], [9, 5]]);
+      await state('На сервере');
+      const one = await only();
+      const draw = async (points, color) => remote.ask('POST', `/projects/${one.id}/commands`, { revision: (await only()).revision, commands: [{ type: 'draw_path', layer: 2, frame: 1, points, color }] });
+
+      await draw([[20, 20], [30, 20]], '#00ff00');       // рисует Claude
+      await page.waitForFunction(() => window.yopix.workspace.current.colorAt([25, 20])[1] === 255);
+      await page.keyboard.press('Control+z');            // а отменить может и человек
+      await state('На сервере');
+      assert.equal(await pixel(25, 20), '0,0,0,0');
+      if (shots) await page.screenshot({ path: join(shots, 'server.png') });
+
+      await remote.kill();
+      await drag([[3, 9], [9, 9]]);
+      await state('Нет связи с сервером, правки ждут');
+      await page.waitForFunction(() => window.yopix.workspace.current.saved === 'saved');
+      await page.reload();                               // очередь переживает перезагрузку страницы
+      await page.waitForSelector('body.ready');
+      assert.equal(await pixel(5, 9), '43,33,55,255');
+      await remote.run();
+      await state('На сервере');
+      const doc = await remote.ask('GET', `/projects/${one.id}`);
+      assert.equal(doc.revision, (await only()).revision);
+
+      await context.setOffline(true);
+      await drag([[3, 12], [9, 12]]);
+      await draw([[3, 12], [9, 12]], '#ff0000');
+      await context.setOffline(false);
+      await page.waitForFunction(() => window.yopix.workspace.projects.length === 2);
+      await state('На сервере');
+      assert.equal(await pixel(5, 12), '255,0,0,255', 'на сервере вариант Claude');
+      assert.match(await page.textContent('#tabs'), /мой вариант/);
+      assert.equal(await page.evaluate(() => window.yopix.workspace.projects[1].colorAt([5, 12]).join()), '43,33,55,255', 'мой вариант рядом');
+
+      const other = await open({ context: await browser.newContext({ viewport: { width: 1000, height: 700 }, locale: 'ru-RU', serviceWorkers: 'block' }) });
+      await other.page.evaluate(([address, token]) => window.yopix.cloud.connect(address, token), [remote.address, remote.token]);
+      await other.page.keyboard.press('Control+Shift+O');
+      await other.page.click('.library:last-of-type .library-open');
+      await other.page.waitForFunction(() => window.yopix.workspace.current.sync?.state === 'synced');
+      assert.equal(await other.pixel(5, 12), '255,0,0,255');
+      await other.drag([[40, 40], [50, 40]]);
+      await page.waitForFunction(() => window.yopix.workspace.current.colorAt([45, 40])[3] === 255);
+      await remote.ask('DELETE', `/projects/${one.id}`);
+      await page.waitForFunction(() => !window.yopix.workspace.current.sync);
+      assert.equal((await info()).width, 64);
+      const usual = /Failed to load resource|ERR_/;       // обрыв связи мы устроили сами
+      return [...problems, ...other.problems].filter((text) => !usual.test(text));
+    } finally {
+      await remote.stop();
+    }
+  },
+
   async 'мышь: рисование, правая кнопка, отмена, приближение'() {
     const { page, drag, info, pixel, problems } = await open();
     await drag([[3, 3], [20, 3]]);

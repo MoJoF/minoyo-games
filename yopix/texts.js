@@ -15,7 +15,7 @@ export const TEXTS = {
     },
     actions: {
       new: 'Новый рисунок', open: 'Открыть…', library: 'Мои рисунки', save: 'Сохранить в файл', export: 'Экспорт…', openSheet: 'Открыть лист кадров…', placePicture: 'Вставить картинку из файла…',
-      rename: 'Переименовать…', closeTab: 'Закрыть', nextTab: 'Следующий рисунок', previousTab: 'Прошлый рисунок',
+      rename: 'Переименовать…', server: 'Сервер…', toServer: 'Перенести на сервер', closeTab: 'Закрыть', nextTab: 'Следующий рисунок', previousTab: 'Прошлый рисунок',
       undo: 'Отменить', redo: 'Вернуть', zoomIn: 'Ближе', zoomOut: 'Дальше', fit: 'Показать целиком', grid: 'Сетка',
       swap: 'Поменять цвета местами', language: 'English', menu: 'Меню',
       cut: 'Вырезать', copy: 'Копировать', paste: 'Вставить', erase: 'Стереть', selectAll: 'Выделить всё', deselect: 'Снять выделение', invert: 'Выделить остальное',
@@ -44,7 +44,12 @@ export const TEXTS = {
       waiting: 'Сохраняется…', saved: 'Сохранено в браузере', failed: 'Не сохранено!',
       closeTitle: 'Рисунок не сохранён', closeText: 'Браузер не дал места, и последние правки пропадут. Их ещё можно сохранить в файл.', closeOk: 'Всё равно закрыть',
     },
-    library: { hint: 'Рисунки хранятся в этом браузере. Важное сохраняйте ещё и в файл.', close: 'Закрыть', remove: 'Удалить', sure: 'Точно удалить?', open: 'Открыт', empty: 'Здесь появятся ваши рисунки' },
+    sync: { synced: 'На сервере', sending: 'Отправляется…', offline: 'Нет связи с сервером, правки ждут', denied: 'Сервер не принял токен', copy: '{name} (мой вариант)' },
+    server: {
+      address: 'Адрес', token: 'Токен', connect: 'Подключиться', disconnect: 'Отключиться', connecting: 'Подключаемся…',
+      hint: 'На сервере рисунок видит и меняет Claude. Токен запомнит только этот браузер.',
+    },
+    library: { server: 'На сервере', serverEmpty: 'На сервере пусто', hint: 'Рисунки хранятся в этом браузере. Важное сохраняйте ещё и в файл.', close: 'Закрыть', remove: 'Удалить', sure: 'Точно удалить?', open: 'Открыт', empty: 'Здесь появятся ваши рисунки' },
     cut: { width: 'Ширина кадра', height: 'Высота кадра', ok: 'Разрезать' },
     sheet: { columns: 'Кадров в строке (0: сама решит)', padding: 'Отступ от края', spacing: 'Между кадрами', extrude: 'Повторить край' },
     export: {
@@ -53,7 +58,7 @@ export const TEXTS = {
       gifNote: 'В GIF нет полупрозрачности и бывает не больше 255 цветов.', ok: 'Скачать',
     },
     toast: { fileSaved: 'Сохранено в файл', notSaved: 'Рисунок не сохранился в браузере. Сохраните его в файл', noRoom: 'В браузере кончилось место. Сохраните рисунок в файл и удалите лишние',
-      recovered: 'Последняя копия повреждена, открыта предыдущая', busy: 'Этот рисунок открыт в другой вкладке браузера', missing: 'Этого рисунка больше нет', needLayer: 'Сначала добавьте слой', copied: 'Скопировано', nothingToCopy: 'Здесь нечего копировать' },
+      recovered: 'Последняя копия повреждена, открыта предыдущая', busy: 'Этот рисунок открыт в другой вкладке браузера', missing: 'Этого рисунка больше нет', keptCopy: 'Рисунок тем временем изменили на сервере. Ваш вариант открыт соседней вкладкой', goneFromServer: 'Рисунок удалили на сервере. У вас он остался', needLayer: 'Сначала добавьте слой', copied: 'Скопировано', nothingToCopy: 'Здесь нечего копировать' },
     errors: {
       layer_locked: 'Слой заблокирован', color_not_in_palette: 'Этого цвета нет в палитре. Добавьте его или выберите другой',
       palette_color_in_use: 'Этим цветом уже что-то нарисовано', bad_name: 'Имя должно быть от 1 до 100 знаков',
@@ -61,6 +66,8 @@ export const TEXTS = {
       nothing_below: 'Под этим слоем ничего нет', bad_range: 'Первый кадр стоит после последнего',
       unknown_format: 'Нужен файл .yopix, PNG или GIF', broken_file: 'Файл повреждён', broken_document: 'Файл повреждён', newer_file: 'Файл из более новой версии YoPix. Обновите страницу',
       limit: 'Это слишком много для одного рисунка',
+      offline: 'Сервер не отвечает', wrong_token: 'Неверный токен', closed: 'На сервере не задан токен', too_many_attempts: 'Слишком много попыток. Подождите 15 минут',
+      wrong_origin: 'Сервер не пускает с этого сайта', bad_address: 'Это не похоже на адрес', server: 'По этому адресу нет сервера YoPix', storage: 'На сервере кончилось место', too_many_projects: 'На сервере слишком много рисунков. Удалите лишние',
     },
   },
   en: {
@@ -77,7 +84,7 @@ export const TEXTS = {
     },
     actions: {
       new: 'New drawing', open: 'Open…', library: 'My drawings', save: 'Save to a file', export: 'Export…', openSheet: 'Open a sprite sheet…', placePicture: 'Place a picture from a file…',
-      rename: 'Rename…', closeTab: 'Close', nextTab: 'Next drawing', previousTab: 'Previous drawing',
+      rename: 'Rename…', server: 'Server…', toServer: 'Move to the server', closeTab: 'Close', nextTab: 'Next drawing', previousTab: 'Previous drawing',
       undo: 'Undo', redo: 'Redo', zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit to screen', grid: 'Grid',
       swap: 'Swap colors', language: 'Русский', menu: 'Menu',
       cut: 'Cut', copy: 'Copy', paste: 'Paste', erase: 'Erase', selectAll: 'Select all', deselect: 'Deselect', invert: 'Select the rest',
@@ -106,7 +113,12 @@ export const TEXTS = {
       waiting: 'Saving…', saved: 'Saved in the browser', failed: 'Not saved!',
       closeTitle: 'The drawing is not saved', closeText: 'The browser gave no room, and the latest edits will be lost. You can still save them to a file.', closeOk: 'Close anyway',
     },
-    library: { hint: 'Drawings are kept in this browser. Save important ones to a file too.', close: 'Close', remove: 'Delete', sure: 'Really delete?', open: 'Open', empty: 'Your drawings will appear here' },
+    sync: { synced: 'On the server', sending: 'Sending…', offline: 'No connection, edits are waiting', denied: 'The server refused the token', copy: '{name} (my version)' },
+    server: {
+      address: 'Address', token: 'Token', connect: 'Connect', disconnect: 'Disconnect', connecting: 'Connecting…',
+      hint: 'Claude sees and edits drawings on the server. Only this browser will remember the token.',
+    },
+    library: { server: 'On the server', serverEmpty: 'Nothing on the server', hint: 'Drawings are kept in this browser. Save important ones to a file too.', close: 'Close', remove: 'Delete', sure: 'Really delete?', open: 'Open', empty: 'Your drawings will appear here' },
     cut: { width: 'Frame width', height: 'Frame height', ok: 'Cut' },
     sheet: { columns: 'Frames per row (0: automatic)', padding: 'Outer margin', spacing: 'Between frames', extrude: 'Repeat the edge' },
     export: {
@@ -115,7 +127,7 @@ export const TEXTS = {
       gifNote: 'GIF has no partial transparency and at most 255 colors.', ok: 'Download',
     },
     toast: { fileSaved: 'Saved to a file', notSaved: 'The drawing was not saved in the browser. Save it to a file', noRoom: 'The browser is out of room. Save the drawing to a file and delete old ones',
-      recovered: 'The last copy is damaged, the previous one is open', busy: 'This drawing is open in another browser tab', missing: 'This drawing is gone', needLayer: 'Add a layer first', copied: 'Copied', nothingToCopy: 'Nothing to copy here' },
+      recovered: 'The last copy is damaged, the previous one is open', busy: 'This drawing is open in another browser tab', missing: 'This drawing is gone', keptCopy: 'The drawing was changed on the server meanwhile. Your version is open in the next tab', goneFromServer: 'The drawing was deleted on the server. You still have it', needLayer: 'Add a layer first', copied: 'Copied', nothingToCopy: 'Nothing to copy here' },
     errors: {
       layer_locked: 'The layer is locked', color_not_in_palette: 'This color is not in the palette. Add it or pick another one',
       palette_color_in_use: 'Something is already drawn with this color', bad_name: 'A name takes 1 to 100 characters',
@@ -123,6 +135,8 @@ export const TEXTS = {
       nothing_below: 'There is nothing below this layer', bad_range: 'The first frame comes after the last one',
       unknown_format: 'A .yopix, PNG or GIF file is needed', broken_file: 'The file is damaged', broken_document: 'The file is damaged', newer_file: 'The file is from a newer YoPix. Reload the page',
       limit: 'That is too much for one drawing',
+      offline: 'The server does not answer', wrong_token: 'Wrong token', closed: 'No token is set on the server', too_many_attempts: 'Too many attempts. Wait 15 minutes',
+      wrong_origin: 'The server does not allow this site', bad_address: 'This does not look like an address', server: 'There is no YoPix server at this address', storage: 'The server is out of room', too_many_projects: 'Too many drawings on the server. Delete some',
     },
   },
 };

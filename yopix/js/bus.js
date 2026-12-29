@@ -5,6 +5,7 @@
  * project:changed   { project, outcome }           документ изменился; outcome от ядра: revision, structure, areas
  * project:list      {}                             открыли, закрыли или переименовали вкладку
  * project:saved     { project }                    изменилось project.saved: сохранён ли в браузере
+ * sync:changed      { project }                    изменилась связь рисунка с сервером: project.sync и его state
  * project:empty     {}                             закрыли последнюю вкладку
  * project:cursor    { project }                    выбран другой слой или кадр
  * session:changed   { keys: string[] }             изменились настройки работы: инструмент, цвета, сетка и другие

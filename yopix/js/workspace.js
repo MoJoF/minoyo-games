@@ -7,14 +7,15 @@ import { Project } from './project.js';
 const TRANSPARENT = 0;
 
 export class Workspace {
-  #core; #bus; #drafts; #autosave; #mayLose;
+  #core; #bus; #drafts; #autosave; #cloud; #mayLose;
 
-  /** @param {{core: object, bus: EventBus, drafts: Drafts | null, autosave: Autosave, mayLose: (project: Project) => Promise<boolean>}} parts mayLose спрашивает, закрыть ли несохранённое */
-  constructor({ core, bus, drafts, autosave, mayLose }) {
+  /** @param {{core: object, bus: EventBus, drafts: Drafts | null, autosave: Autosave, cloud: Cloud, mayLose: (project: Project) => Promise<boolean>}} parts mayLose спрашивает, закрыть ли несохранённое */
+  constructor({ core, bus, drafts, autosave, cloud, mayLose }) {
     this.#core = core;
     this.#bus = bus;
     this.#drafts = drafts;
     this.#autosave = autosave;
+    this.#cloud = cloud;
     this.#mayLose = mayLose;
     this.projects = [];
     this.current = null;
@@ -43,6 +44,33 @@ export class Workspace {
     this.#autosave.write(project);
   }
 
+  /** Открывает рисунок с сервера. Если он уже есть в этом браузере, то вместе с правками, которые не успели уйти. */
+  async openRemote(id) {
+    const known = (await this.#drafts?.list() ?? []).find((draft) => draft.remote?.id === id), open = this.projects.find((project) => project.sync?.id === id);
+    if (open) { this.show(open); return 'opened'; }
+    if (known) return this.openDraft(known.id);
+    const project = new Project(this.#core.open(await this.#cloud.file(id), { name: '', layer: '', cut: null }), this.#bus, newId());
+    this.#add(project);
+    this.#cloud.link(project, { id, revision: project.info.revision });
+    return 'opened';
+  }
+
+  /** Кладёт рисунок из файла соседней вкладкой, не показывая её. */
+  addCopy(bytes, name) {
+    const project = new Project(this.#core.open(bytes, { name, layer: name, cut: null }), this.#bus, newId());
+    project.run([{ type: 'rename_sprite', name }]);
+    this.projects.push(project);
+    this.#drafts?.hold(project.id);
+    this.#number();
+    this.#autosave.write(project);
+    this.#bus.emit('project:list');
+  }
+
+  /** Читает файл в документ ядра. */
+  reopen(bytes) {
+    return this.#core.open(bytes, { name: '', layer: '', cut: null });
+  }
+
   /** Картинка из файла без новой вкладки: первый кадр. null, если она пустая. */
   read(bytes, options) {
     const doc = this.#core.open(bytes, options);
@@ -64,7 +92,9 @@ export class Workspace {
     const draft = await this.#drafts.get(id);
     if (!draft) { this.#drafts.release(id); return 'missing'; }
     try {
-      this.#add(new Project(this.#readDraft(draft), this.#bus, id));
+      const project = new Project(this.#readDraft(draft), this.#bus, id);
+      this.#add(project);
+      if (draft.remote) this.#cloud.link(project, draft.remote);
     } catch (error) {
       this.#drafts.release(id);
       throw error;
@@ -137,6 +167,7 @@ export class Workspace {
     if (saved === 'waiting' || saved === 'failed') await this.#autosave.write(project);
     if (project.saved === 'failed' && !await this.#mayLose(project)) return;
     this.#autosave.forget(project);
+    this.#cloud.forget(project);
     this.projects.splice(this.projects.indexOf(project), 1);
     this.#number();
     if (this.current === project) {

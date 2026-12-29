@@ -1,5 +1,6 @@
 // Окна поверх редактора.
-import { t } from '../i18n.js';
+import { DEFAULT_ADDRESS } from '../cloud.js';
+import { hasText, t } from '../i18n.js';
 import { el } from './dom.js';
 
 const SIZES = [16, 32, 48, 64, 96, 128, 256];
@@ -97,6 +98,33 @@ export async function askTag(tag) {
 export async function askName(name) {
   const form = await ask(t('actions.rename'), [field(t('create.name'), el('input', { name: 'name', value: name, maxLength: 100, required: true }))], t('resize.ok'));
   return form && form.get('name');
+}
+
+/** Подключение к серверу. Окно закрывается, только когда сервер ответил. */
+export function askServer(cloud) {
+  const address = el('input', { type: 'url', value: cloud.settings?.address ?? DEFAULT_ADDRESS, required: true }), token = el('input', { type: 'password', value: cloud.settings?.token ?? '', required: true, autocomplete: 'off' });
+  const note = el('p.hint', { role: 'status', textContent: t('server.hint') }), ok = el('button.wide-key', { type: 'submit', textContent: t('server.connect') });
+  const form = el('form', {}, el('h2', { textContent: t('actions.server') }), field(t('server.address'), address), field(t('server.token'), token), note, el('div.dialog-keys', {},
+    cloud.ready ? el('button.wide-key.quiet', { type: 'button', textContent: t('server.disconnect'), onclick: () => { cloud.disconnect(); dialog.close(); } }) : null,
+    el('button.wide-key.quiet', { type: 'button', textContent: t('create.cancel'), onclick: () => dialog.close() }), ok));
+  const dialog = el('dialog.panel', { 'aria-label': t('actions.server'), onclose: () => dialog.remove() }, form);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    ok.disabled = true;
+    note.classList.remove('bad');
+    note.textContent = t('server.connecting');
+    try {
+      await cloud.connect(address.value, token.value.trim());
+      dialog.close();
+    } catch (error) {
+      if (error.name !== 'ServerError') console.error(error);
+      note.classList.add('bad');
+      note.textContent = hasText(`errors.${error.code}`) ? t(`errors.${error.code}`) : error.message;
+    }
+    ok.disabled = false;
+  };
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 /** Числовое поле с подписью. */

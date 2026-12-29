@@ -1,5 +1,28 @@
+[package]
+name = "yopix-server"
+version = "0.1.0"
+edition = "2021"
+description = "Сервер YoPix: рисунки на диске, HTTP API для редактора и MCP для Claude"
+publish = false
+
+[dependencies]
+yopix-core = { path = "core" }
+yopix-files = { path = "files" }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+getrandom = "0.3"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = { version = "0.1", default-features = false, features = ["sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util"] }
+
 [workspace]
 members = ["core", "files", "wasm"]
+default-members = [".", "core", "files", "wasm"]
 resolver = "2"
 
 [profile.release]

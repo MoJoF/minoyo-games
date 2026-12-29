@@ -89,13 +89,37 @@ pub fn thumbnail(doc: &Document) -> Result<Vec<u8>, FileError> {
     write_png(&small, &[])
 }
 
+/// Что видно в списке рисунков.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Summary {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub frames: usize,
+    pub layers: usize,
+    pub revision: u64,
+}
+
+/// Кратко о документе.
+pub fn summary(doc: &Document) -> Summary {
+    let canvas = doc.canvas();
+    Summary { name: doc.name().into(), width: canvas.width, height: canvas.height, frames: doc.frames().len(), layers: doc.layers().len(), revision: doc.revision() }
+}
+
+/// То же из файла, не распаковывая пиксели.
+pub fn peek(bytes: &[u8]) -> Result<Summary, FileError> {
+    let (project, written, _) = describe(bytes)?;
+    let s = written.document;
+    Ok(Summary { name: s.name, width: s.width, height: s.height, frames: s.frames.len(), layers: s.layers.len(), revision: project.revision })
+}
+
 /// Похоже ли на `.yopix`: первые байты архива.
 pub fn looks_like(bytes: &[u8]) -> bool {
     bytes.starts_with(b"PK\x03\x04")
 }
 
-/// Читает документ. Любая неправильность в файле это ошибка, а не испорченный документ.
-pub fn load(bytes: &[u8], limits: &Limits) -> Result<Document, FileError> {
+/// Читает всё, кроме пикселей.
+fn describe(bytes: &[u8]) -> Result<(Project, Written<Structure>, Reader<'_>), FileError> {
     let archive = Reader::new(bytes)?;
     let project: Project = serde_json::from_slice(&archive.read("project.json", MAX_JSON)?).map_err(FileError::broken)?;
     if project.format != "yopix" || project.version == 0 {
@@ -104,7 +128,13 @@ pub fn load(bytes: &[u8], limits: &Limits) -> Result<Document, FileError> {
     if project.version > VERSION {
         return Err(FileError::Newer(project.version));
     }
-    let written: Written<Structure> = serde_json::from_slice(&archive.read("document.json", MAX_JSON)?).map_err(FileError::broken)?;
+    let written = serde_json::from_slice(&archive.read("document.json", MAX_JSON)?).map_err(FileError::broken)?;
+    Ok((project, written, archive))
+}
+
+/// Читает документ. Любая неправильность в файле это ошибка, а не испорченный документ.
+pub fn load(bytes: &[u8], limits: &Limits) -> Result<Document, FileError> {
+    let (project, written, archive) = describe(bytes)?;
     let mode = written.document.mode;
     // Сначала пределы, потом чтение: обещанный размер мог бы занять всю память.
     let promised: u64 = written.contents.iter().map(|c| u64::from(c.width) * u64::from(c.height)).fold(0, u64::saturating_add);

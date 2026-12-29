@@ -263,6 +263,11 @@ impl Document {
         self.revision
     }
 
+    /// Тот же документ под другой версией: когда им заменяют другой, версия должна продолжать расти.
+    pub fn with_revision(self, revision: u64) -> Self {
+        Document { revision, ..self }
+    }
+
     /// Содержимое слоя в кадре; None, если там пусто. У связанных Cel номер содержимого одинаковый.
     pub fn cel(&self, layer: LayerId, frame: FrameId) -> Option<(DataId, &CelData)> {
         let id = *self.structure.cels.get(&(layer, frame))?;

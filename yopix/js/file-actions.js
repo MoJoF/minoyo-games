@@ -1,16 +1,16 @@
 // Действия меню «Файл»: открыть, сохранить, экспортировать, список рисунков, вкладки.
 import { download, pickFiles, saveToDisk } from './files.js';
 import { t } from './i18n.js';
-import { askCut, askExport, askName, askNew } from './ui/dialogs.js';
+import { askCut, askExport, askName, askNew, askServer } from './ui/dialogs.js';
 import { showLibrary } from './ui/library.js';
 
 const PICTURES = '.png,.gif,image/png,image/gif', ALL = `.yopix,${PICTURES}`;
 
 /** @returns {Record<string, import('./actions.js').Action>} */
-export function fileActions({ bus, session, workspace, clipboard, drafts }) {
+export function fileActions({ bus, session, workspace, clipboard, drafts, cloud }) {
   const current = () => workspace.current, hasProject = () => !!current();
   const failed = (error) => {
-    if (error.name !== 'CoreError') console.error(error);
+    if (!['CoreError', 'ServerError'].includes(error.name)) console.error(error);
     bus.emit('toast:show', { code: error.code ?? 'file', text: error.message, bad: true });
   };
   const layerName = () => t('app.layer', { n: 1 });
@@ -47,7 +47,17 @@ export function fileActions({ bus, session, workspace, clipboard, drafts }) {
       },
     },
     placePicture: { run: async () => { const [file] = await pickFiles(PICTURES); if (file) place(file); }, ready: () => (current()?.layer ?? null) !== null },
-    library: { icon: 'folder', key: 'Ctrl+Shift+O', run: () => showLibrary({ workspace, drafts, bus }), ready: () => !!drafts },
+    library: { icon: 'folder', key: 'Ctrl+Shift+O', run: () => showLibrary({ workspace, drafts, cloud, bus, failed }), ready: () => !!drafts || cloud.ready },
+    server: { icon: 'cloud', run: () => askServer(cloud) },
+    toServer: { icon: 'cloud', ready: () => cloud.ready && hasProject() && !current().sync, run: async () => {
+      const project = current();
+      project.selection.commit();
+      try {
+        await cloud.upload(project);
+      } catch (error) {
+        failed(error);
+      }
+    } },
     save: {
       icon: 'save', key: 'Ctrl+S', ready: hasProject,
       run: async () => {

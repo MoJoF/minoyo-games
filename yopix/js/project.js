@@ -17,6 +17,7 @@ export class Project {
     this.id = id;
     this.tab = 0;                 // место вкладки
     this.saved = '';              // waiting, saved, failed; пусто, пока сохранять нечего
+    this.sync = null;             // связь с сервером: Sync; null у рисунка, который живёт только в браузере
     this.handle = null;           // файл на диске, куда его уже сохраняли
     this.view = null;
     this.playTag = null;          // какой тег проигрывать; null значит всю анимацию
@@ -47,7 +48,7 @@ export class Project {
   /** Выполняет пакет команд. Возвращает итог ядра; null, если ядро отказало: человек увидит почему. */
   run(commands) {
     this.selection.commit();
-    return this.#change(() => this.#doc.apply(commands));
+    return this.#change(() => this.#doc.apply(commands), { commands });
   }
 
   /** То же, но рисует только внутри выделения. */
@@ -58,12 +59,37 @@ export class Project {
 
   /** Пока пиксели подняты, отмена возвращает их на место. */
   undo() {
-    return this.selection.cancel() || !this.info.undo ? null : this.#change(() => this.#doc.undo());
+    if (this.selection.cancel()) return;
+    if (this.info.undo) this.#change(() => this.#doc.undo(), 'undo'); else this.sync?.ask('undo');
   }
 
   redo() {
     this.selection.commit();
-    return this.info.redo ? this.#change(() => this.#doc.redo()) : null;
+    if (this.info.redo) this.#change(() => this.#doc.redo(), 'redo'); else this.sync?.ask('redo');
+  }
+
+  /** Есть ли что отменить и что вернуть. Сервер помнит и то, что было до открытия рисунка. */
+  get can() {
+    const far = this.sync?.state === 'synced' ? this.sync.can : { undo: 0, redo: 0 };
+    return { undo: this.info.undo > 0 || far.undo > 0, redo: this.info.redo > 0 || far.redo > 0 };
+  }
+
+  /**
+   * Повторяет шаг, уже сделанный на сервере. Поднятые пиксели остаются поднятыми.
+   * @param {{commands: object[]} | 'undo' | 'redo'} step
+   * @returns {object | null} итог ядра; null, если шаг не повторяется
+   */
+  absorb(step) {
+    if (!step.commands && !this.info[step]) return null;
+    return this.#change(() => (step.commands ? this.#doc.apply(step.commands) : this.#doc[step]()), null);
+  }
+
+  /** Подменяет документ целиком. История отмены начинается заново. */
+  replace(doc) {
+    this.#doc.close();
+    this.#doc = doc;
+    this.refresh();
+    this.#changed({ revision: this.info.revision, structure: true, areas: [], created: [] });
   }
 
   /** Как выглядел бы текущий кадр после команд; null, если так же или команды не выполнятся. region собирает часть кадра, даже если пиксели те же. */
@@ -143,12 +169,19 @@ export class Project {
     }
   }
 
-  #change(work) {
-    const outcome = this.#ask(work, true);
+  /** step: что сказать серверу; null, если шаг оттуда и пришёл. */
+  #change(work, step) {
+    const outcome = this.#ask(work, !!step);
     if (outcome && outcome.revision !== this.info.revision) {
       this.refresh();
-      this.#bus.emit('project:changed', { project: this, outcome });
+      if (step) this.sync?.add(step, outcome);
+      this.#changed(outcome);
     }
     return outcome;
+  }
+
+  #changed(outcome) {
+    this.#bus.emit('project:changed', { project: this, outcome });
+    if (this.selection.floating) this.#bus.emit('selection:changed');    // под поднятыми пикселями теперь другая картинка
   }
 }

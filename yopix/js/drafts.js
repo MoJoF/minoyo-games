@@ -14,6 +14,7 @@ const STORE = 'drafts';
  * @property {Uint8Array} bytes файл .yopix
  * @property {Uint8Array | null} previous он же одним сохранением раньше
  * @property {Blob | null} thumbnail картинка для списка
+ * @property {import('./sync.js').Memo | null} remote рисунок на сервере и правки, которые туда ещё не ушли
  */
 
 /** Случайное имя записи. */

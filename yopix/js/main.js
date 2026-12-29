@@ -2,6 +2,7 @@
 import { Actions, comboOf } from './actions.js';
 import { Autosave } from './autosave.js';
 import { EventBus } from './bus.js';
+import { Cloud } from './cloud.js';
 import { loadCore } from './core.js';
 import { Drafts } from './drafts.js';
 import { fileActions } from './file-actions.js';
@@ -33,6 +34,7 @@ import { Workspace } from './workspace.js';
 /** Меню: группы действий. */
 const MENU = [
   ['new', 'open', 'library', 'save', 'export', 'openSheet', 'placePicture', 'rename', 'closeTab'],
+  ['server', 'toServer'],
   ['cut', 'copy', 'paste', 'erase'],
   ['selectAll', 'deselect', 'invert', 'selectCel', 'grow', 'shrink'],
   ['flipX', 'flipY', 'turnLeft', 'turnRight'],
@@ -61,7 +63,14 @@ async function start() {
     console.error('Браузер не дал места для рисунков', error);   // частное окно или запрет в настройках: рисовать можно, сохранять в файл тоже
     return null;
   })]);
-  const autosave = new Autosave(drafts, bus), workspace = new Workspace({ core, bus, drafts, autosave, mayLose: async () => !!await ask(t('saved.closeTitle'), [el('p', { textContent: t('saved.closeText') })], t('saved.closeOk')) });
+  const cloud = new Cloud({
+    bus, storage: storage(), reopen: (bytes) => workspace.reopen(bytes),
+    keep: (project, bytes) => {
+      workspace.addCopy(bytes, t('sync.copy', { name: project.info.name }).slice(0, 100));
+      bus.emit('toast:show', { key: 'keptCopy', bad: true });
+    },
+  });
+  const autosave = new Autosave(drafts, bus), workspace = new Workspace({ core, bus, drafts, autosave, cloud, mayLose: async () => !!await ask(t('saved.closeTitle'), [el('p', { textContent: t('saved.closeText') })], t('saved.closeOk')) });
   const canvas = $('canvas'), renderer = new Renderer(canvas, session), current = () => workspace.current;
 
   const pictures = new FramePictures(bus, current), player = new Player({ bus, session, renderer, pictures, current });
@@ -91,11 +100,11 @@ async function start() {
 
   // ---------- действия ----------
   const actions = new Actions(), hasProject = () => !!current(), clipboard = new Clipboard();
-  const files = fileActions({ bus, session, workspace, clipboard, drafts });
+  const files = fileActions({ bus, session, workspace, clipboard, drafts, cloud });
   actions.add({
     ...files.actions,
-    undo: { icon: 'undo', key: 'Ctrl+Z', run: () => current().undo(), ready: () => !!current()?.info.undo },
-    redo: { icon: 'redo', key: 'Ctrl+Shift+Z Ctrl+Y', run: () => current().redo(), ready: () => !!current()?.info.redo },
+    undo: { icon: 'undo', key: 'Ctrl+Z', run: () => current().undo(), ready: () => !!current()?.can.undo },
+    redo: { icon: 'redo', key: 'Ctrl+Shift+Z Ctrl+Y', run: () => current().redo(), ready: () => !!current()?.can.redo },
     zoomIn: { icon: 'plus', key: 'Equal Ctrl+Equal NumpadAdd', run: () => zoomBy(1), ready: hasProject },
     zoomOut: { icon: 'minus', key: 'Minus Ctrl+Minus NumpadSubtract', run: () => zoomBy(-1), ready: hasProject },
     fit: { icon: 'fit', key: '0 Ctrl+0', run: fit, ready: hasProject },
@@ -133,8 +142,9 @@ async function start() {
     live.forEach((update) => update());
     const project = current();
     document.title = project ? `${project.info.name} — ${t('app.name')}` : t('app.name');
-    kept.textContent = project?.saved ? t(`saved.${project.saved}`) : '';
-    kept.classList.toggle('bad', project?.saved === 'failed');
+    const lost = project?.saved === 'failed', sync = project?.sync?.state;
+    kept.textContent = sync && !lost ? t(`sync.${sync}`) : project?.saved ? t(`saved.${project.saved}`) : '';
+    kept.classList.toggle('bad', lost || sync === 'denied');
     size.textContent = project ? t('status.size', project.info) : '';
     zoom.textContent = project?.view ? `${Math.round((project.view.zoom / (devicePixelRatio || 1)) * 100)}%` : '';
   };
@@ -144,6 +154,7 @@ async function start() {
     refresh();
   });
   bus.on('project:saved', refresh);
+  bus.on('sync:changed', refresh);
   bus.on('project:empty', () => blank());
   bus.on('project:changed', ({ project, outcome }) => {
     if (project === current()) { if (outcome.structure) renderer.show(project); else renderer.update(outcome.areas); }
@@ -201,6 +212,7 @@ async function start() {
     if (picture && !typing(event.target)) files.place(picture);
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) autosave.flush(); });
+  addEventListener('online', () => cloud.hurry());
   addEventListener('beforeunload', (event) => { if (workspace.projects.some((project) => project.saved === 'waiting' || project.saved === 'failed')) event.preventDefault(); });
 
   bus.emit('session:changed', { keys: [] });   // курсор и подсветка по сохранённым настройкам
@@ -209,7 +221,7 @@ async function start() {
   if (!workspace.projects.length) blank();
   $('loading').remove();
   document.body.classList.add('ready');
-  window.yopix = { workspace, session, actions, renderer };   // для проверок в браузере и для любопытных
+  window.yopix = { workspace, session, actions, renderer, cloud };   // для проверок в браузере и для любопытных
 }
 
 start().catch((error) => {
