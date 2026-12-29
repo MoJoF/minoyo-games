@@ -6,6 +6,8 @@ pub mod config;
 mod error;
 pub mod guard;
 pub mod projects;
+mod links;
+mod mcp;
 mod store;
 
 pub use error::Problem;

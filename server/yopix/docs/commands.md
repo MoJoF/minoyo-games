@@ -1,0 +1,52 @@
+# Команды ядра YoPix
+
+Пакет это список JSON-объектов с полем `type`. Поля со знаком `?` можно не указывать. Незнакомое поле считается ошибкой.
+
+| Команда | Поля |
+|---|---|
+| `create_layer` | `name`, `index?` (место снизу, без него наверх), `as?` |
+| `set_layer` | `layer`, `name?`, `visible?`, `locked?`, `opacity?` (0–255) |
+| `move_layer` | `layer`, `index` |
+| `delete_layer` | `layer` |
+| `create_frame` | `index?`, `duration_ms?` (100), `as?` |
+| `set_frame` | `frame`, `duration_ms` |
+| `move_frame` | `frame`, `index` |
+| `delete_frame` | `frame` |
+| `set_cel` | `layer`, `frame`, `x?`, `y?`, `opacity?` |
+| `delete_cel` | `layer`, `frame` |
+| `link_cel` | `layer`, `frame`, `to`: кадр `to` показывает то же, что `frame` |
+| `unlink_cel` | `layer`, `frame` |
+| `duplicate_layer` | `layer`, `name?`, `as?`: копия встаёт над образцом |
+| `merge_layer_down` | `layer`: во всех кадрах сразу |
+| `duplicate_frame` | `frame`, `link?`, `as?`: копия встаёт следом; `link` связывает содержимое, а не копирует |
+| `copy_cel` | `layer`, `frame`, `to_layer?`, `to_frame?`, `move?` |
+| `create_tag` | `name`, `from`, `to`, `direction?` (`forward`, `reverse`, `ping_pong`), `repeat?` (0: без конца) |
+| `set_tag` | `tag`, `name?`, `from?`, `to?`, `direction?`, `repeat?` |
+| `delete_tag` | `tag` |
+| `draw_path` | `layer`, `frame`, `points` (`[[x, y], …]`), `color`, `closed?`, `size?` (1–64), `brush?` (`square`, `round`), `pixel_perfect?`, `ink?` |
+| `draw_rectangle`, `draw_ellipse` | `layer`, `frame`, `x`, `y`, `width`, `height`, `color`, `filled?`, `ink?` |
+| `draw_polygon` | `layer`, `frame`, `points`, `color`, `filled?`, `ink?` |
+| `draw_rows` | `layer`, `frame`, `rows` (`["..aab.."]`), `legend` (`{"a": "#ffcc99"}`), `x?`, `y?`, `ink?` |
+| `draw_bitmap` | `layer`, `frame`, `x`, `y`, `width`, `height`, `data` (base64), `format?` (`rgba`, `indexed`), `nearest?`, `place?`, `ink?` |
+| `fill` | `layer`, `frame`, `color`, `ink?`: всё выделенное |
+| `fill_area` | `layer`, `frame`, `x`, `y`, `color`, `tolerance?`, `contiguous?`, `all_layers?`, `ink?` |
+| `replace_color` | `from`, `to`, `tolerance?`, `layer?`, `frame?` |
+| `select` | `area`, `mode?` (`replace`, `add`, `subtract`, `intersect`) |
+| `mirror` | `x?`, `y?`: сумма координат двух зеркальных пикселей |
+| `transform` | `layer`, `frame`, `place?`, `copy?` |
+| `resize_canvas` | `width`, `height`, `x?`, `y?`: где окажется прежний левый верхний угол |
+| `scale_sprite` | `width`, `height` |
+| `rename_sprite` | `name` |
+| `set_palette` | `colors` (`["#rrggbb", …]`) |
+
+- **Слой и кадр** задаются номером или временным именем: `"as": "$hair"` в `create_layer`, потом `"layer": "$hair"`.
+  Имя живёт до конца пакета.
+- **Цвет**: `#rrggbb`, `#rrggbbaa` или номер в палитре. В индексном документе цвет обязан быть в палитре.
+- **`ink`**: `over` кладёт цвет поверх, `replace` вместо старого. Ластик: `"color": "#00000000", "ink": "replace"`.
+- **Мазок** карандаша это один `draw_path` со всеми точками. Полупрозрачный мазок не темнеет там, где пересёк себя.
+- **`select` и `mirror`** действуют до конца пакета и сами документ не меняют. `area` это объект с полем `shape`:
+  `all`, `none`, `invert`, `rectangle`, `ellipse`, `polygon` (`points`), `color` (палочка: `layer`, `frame`, `x`, `y`, `tolerance?`,
+  `contiguous?`, `all_layers?`), `cel` (`layer`, `frame`), `runs` (`[[x, y, длина], …]`), `grow` (`by`, отрицательное сужает).
+- **`place`**: `dx`, `dy`, `flip_x`, `flip_y`, `width`, `height`, `angle` (градусы по часовой стрелке), `smooth` (ровные края
+  при косом повороте). Порядок всегда один: отразить, растянуть, повернуть, сдвинуть.
+- **Рисование за краем холста** обрезается. Уже нарисованное, если его сдвинуть за край, сохраняется.

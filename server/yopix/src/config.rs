@@ -21,6 +21,8 @@ pub struct Config {
     /// Сколько рисунков держать в памяти вместе с их историей отмены.
     pub max_open: usize,
     pub max_body: usize,
+    /// Адрес, по которому сервер виден снаружи: из него складываются ссылки на готовые файлы.
+    pub public_url: String,
 }
 
 impl Config {
@@ -35,7 +37,8 @@ impl Config {
             Some(value) => value.parse::<usize>().ok().filter(|&n| n > 0).ok_or(format!("{name}: нужно число больше нуля, а не «{value}»")),
         };
         let bind = get("BIND").unwrap_or_else(|| "0.0.0.0".into());
-        let addr = format!("{bind}:{}", number("PORT", 8122)?).parse().map_err(|_| "неверные BIND или PORT".to_string())?;
+        let port = number("PORT", 8122)?;
+        let addr = format!("{bind}:{port}").parse().map_err(|_| "неверные BIND или PORT".to_string())?;
         let token = get("YOPIX_TOKEN").map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
         if token.as_ref().is_some_and(|t| t.len() < MIN_TOKEN) {
             return Err(format!("YOPIX_TOKEN короче {MIN_TOKEN} знаков: его слишком легко подобрать"));
@@ -52,6 +55,7 @@ impl Config {
             max_projects: number("MAX_PROJECTS", 300)?,
             max_open: number("MAX_OPEN", 6)?,
             max_body: number("MAX_BODY_MB", 16)? << 20,
+            public_url: get("PUBLIC_URL").filter(|v| !v.is_empty()).unwrap_or_else(|| format!("http://localhost:{port}")).trim_end_matches('/').to_string(),
         })
     }
 }

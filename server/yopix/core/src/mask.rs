@@ -7,6 +7,7 @@ use crate::Rect;
 
 /// Форма кисти.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Brush {
     #[default]

@@ -13,6 +13,7 @@ use crate::mask::Brush;
 
 /// Ссылка на слой или кадр: номер либо временное имя вида `$hair`, данное полем `as` раньше в том же пакете.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged, expecting = "номер или временное имя вида \"$имя\"")]
 pub enum Ref {
     Id(u32),
@@ -21,6 +22,7 @@ pub enum Ref {
 
 /// Одна команда. Поля без пояснений говорят сами за себя; «Option» можно не указывать.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     /// Новый слой. Без `index` встаёт на самый верх.
@@ -262,6 +264,7 @@ pub enum Command {
 
 /// Чем записаны пиксели в `draw_bitmap`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum BitmapFormat {
     /// Четыре байта на пиксель.
@@ -273,6 +276,7 @@ pub enum BitmapFormat {
 
 /// Что сделать с поднятыми пикселями. Порядок: отразить, растянуть, повернуть вокруг середины, сдвинуть.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields)]
 pub struct Place {
     pub dx: i32,
@@ -292,6 +296,7 @@ pub struct Place {
 
 /// Что выделить.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Area {
     /// Весь холст.
@@ -326,6 +331,7 @@ pub enum Area {
 
 /// Как новое выделение сочетается с прежним.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SelectMode {
     #[default]

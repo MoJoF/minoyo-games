@@ -11,6 +11,7 @@ use crate::FileError;
 
 /// Как разложить кадры.
 #[derive(Clone, Debug, Default, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default)]
 pub struct SheetOptions {
     /// Кадров в строке; 0 значит поровну по ширине и высоте.

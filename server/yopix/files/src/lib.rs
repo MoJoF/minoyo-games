@@ -2,6 +2,7 @@
 //!
 //! - [`yopix`]: свой формат, в нём документ хранится без потерь.
 //! - [`import`]: PNG и GIF превращаются в новый документ.
+//! - [`view`]: картинки для проверки глазами, с фоном и линейкой.
 //! - [`export`]: картинка, анимация, последовательность и лист кадров с описанием.
 
 mod archive;
@@ -11,6 +12,7 @@ pub mod import;
 mod picture;
 mod raster;
 mod sheet;
+pub mod view;
 pub mod yopix;
 
 pub use error::FileError;

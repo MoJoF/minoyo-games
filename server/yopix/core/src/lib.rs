@@ -4,6 +4,7 @@
 //! Ядро не знает про сеть, диск, время и случайность, а цвета считает в целых числах, поэтому одинаковые команды
 //! на любой машине дают одинаковые пиксели и одинаковые номера слоёв и кадров.
 
+mod analyze;
 mod color;
 mod command;
 mod compose;
@@ -21,7 +22,8 @@ mod quantize;
 mod stamp;
 mod transaction;
 
-pub use color::{hex, Color, ColorMode, Hex, Ink, Rgba};
+pub use analyze::{analyze, rows, Analysis, Rows};
+pub use color::{hex, over, Color, ColorMode, Hex, Ink, Rgba};
 pub use command::{Area as Shape, BitmapFormat, Command, Place, Ref, SelectMode};
 pub use compose::{compose, compose_layer};
 pub use document::{CelData, DataId, Direction, Document, Frame, FrameId, Layer, LayerId, Structure, Tag, TagId};

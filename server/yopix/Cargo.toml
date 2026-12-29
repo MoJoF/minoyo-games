@@ -7,9 +7,12 @@ publish = false
 
 [dependencies]
 yopix-core = { path = "core" }
-yopix-files = { path = "files" }
+yopix-files = { path = "files", features = ["schema"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.22"
 getrandom = "0.3"
+rmcp = { version = "3.17", default-features = false, features = ["server", "macros", "base64", "transport-streamable-http-server"] }
+schemars = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }

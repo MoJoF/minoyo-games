@@ -33,6 +33,10 @@ impl Problem {
         Problem::new(StatusCode::NOT_FOUND, "unknown_project", "Такого рисунка на сервере нет")
     }
 
+    pub fn no_link() -> Self {
+        Problem::new(StatusCode::NOT_FOUND, "unknown_link", "Ссылка не существует или устарела. Попросите новую")
+    }
+
     /// Диск подвёл. Подробность уходит в журнал: в ней пути сервера.
     pub fn storage(error: impl std::fmt::Display) -> Self {
         tracing::error!("хранилище: {error}");

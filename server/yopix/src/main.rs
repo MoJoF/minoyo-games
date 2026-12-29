@@ -1,7 +1,8 @@
 //! Запуск сервера YoPix.
 //!
 //! Настройки в переменных окружения: PORT (8122), BIND (0.0.0.0), DATA_DIR (data), YOPIX_TOKEN (от 24 знаков; без него доступ
-//! закрыт), ALLOWED_ORIGINS (через запятую), MAX_SIDE, MAX_DOCUMENT_MB, MAX_HISTORY_MB, MAX_BODY_MB, MAX_PROJECTS, MAX_OPEN, RUST_LOG.
+//! закрыт), ALLOWED_ORIGINS (через запятую), PUBLIC_URL (адрес снаружи, для ссылок на файлы),
+//! MAX_SIDE, MAX_DOCUMENT_MB, MAX_HISTORY_MB, MAX_BODY_MB, MAX_PROJECTS, MAX_OPEN, RUST_LOG.
 
 use std::net::SocketAddr;
 use std::sync::Arc;

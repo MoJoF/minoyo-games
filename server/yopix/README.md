@@ -6,7 +6,8 @@
 - `files/`: файлы. Свой `.yopix`, PNG, GIF, листы кадров. Работает с байтами в памяти.
 - `wasm/`: то же ядро для браузера. Собранный файл лежит в `yopix/core.wasm`.
 
-- `src/`: сервер. Рисунки на диске, HTTP API для редактора, поток изменений.
+- `src/`: сервер. Рисунки на диске, HTTP API для редактора, поток изменений, MCP для Claude (`src/mcp/`).
+- `docs/`: то, что сервер рассказывает Claude: как рисовать и какие есть команды.
 
 ```sh
 cd server/yopix
@@ -65,55 +66,30 @@ ZIP свой (`files/src/archive.rs`): крейт `zip` в браузерной 
 страницы. Если рисунок тем временем изменили, а правки не пересеклись, моя повторяется поверх чужой. Если пересеклись, мой вариант
 открывается соседней вкладкой, и человек решает сам.
 
+## MCP
+
+```sh
+claude mcp add --transport http yopix http://localhost:8122/mcp --header "Authorization: Bearer $YOPIX_TOKEN"
+```
+
+Streamable HTTP на официальном `rmcp`, без сессий: каждый вызов сам называет рисунок и версию. Правки идут одним `apply_batch`,
+остальное смотрит, считает и переносит файлы:
+
+| Инструменты | Что делают |
+|---|---|
+| `list_projects`, `create_project`, `get_project`, `duplicate_project`, `delete_project` | рисунки |
+| `apply_batch`, `undo`, `redo` | все команды ядра, пакетом; `dry_run`, `key`, `view` (сразу показать результат) |
+| `preview`, `preview_animation` | картинка в ответе: увеличение, область, линейка, фон; кадры рядом |
+| `read_pixels`, `inspect`, `inspect_animation` | пиксели строками, цвета, одинокие пиксели, движение опоры |
+| `prepare_upload`, `import_file`, `place_image`, `export` | файлы; большие идут по временным ссылкам `/uploads/…` и `/files/…` |
+
+Ещё есть восемь заготовок (prompts) и ресурсы `yopix://docs/drawing`, `yopix://docs/commands`, `yopix://projects/{project}/info`.
+Как с этим работать, написано в скилле `.claude/skills/yopix-art/`.
+
+Всё, что меняет рисунок, это команды ядра, поэтому доступно оно везде одинаково: в редакторе, в HTTP (`/commands`) и в MCP
+(`apply_batch`). Только в редакторе живут настройки человека: инструмент, вид, поднятые пиксели. Только в MCP: анализ, `read_pixels`,
+картинки с линейкой.
+
 ## Команды
 
-Пакет это список JSON-объектов с полем `type`. Поля со знаком `?` можно не указывать. Незнакомое поле считается ошибкой.
-
-| Команда | Поля |
-|---|---|
-| `create_layer` | `name`, `index?` (место снизу, без него наверх), `as?` |
-| `set_layer` | `layer`, `name?`, `visible?`, `locked?`, `opacity?` (0–255) |
-| `move_layer` | `layer`, `index` |
-| `delete_layer` | `layer` |
-| `create_frame` | `index?`, `duration_ms?` (100), `as?` |
-| `set_frame` | `frame`, `duration_ms` |
-| `move_frame` | `frame`, `index` |
-| `delete_frame` | `frame` |
-| `set_cel` | `layer`, `frame`, `x?`, `y?`, `opacity?` |
-| `delete_cel` | `layer`, `frame` |
-| `link_cel` | `layer`, `frame`, `to`: кадр `to` показывает то же, что `frame` |
-| `unlink_cel` | `layer`, `frame` |
-| `duplicate_layer` | `layer`, `name?`, `as?`: копия встаёт над образцом |
-| `merge_layer_down` | `layer`: во всех кадрах сразу |
-| `duplicate_frame` | `frame`, `link?`, `as?`: копия встаёт следом; `link` связывает содержимое, а не копирует |
-| `copy_cel` | `layer`, `frame`, `to_layer?`, `to_frame?`, `move?` |
-| `create_tag` | `name`, `from`, `to`, `direction?` (`forward`, `reverse`, `ping_pong`), `repeat?` (0: без конца) |
-| `set_tag` | `tag`, `name?`, `from?`, `to?`, `direction?`, `repeat?` |
-| `delete_tag` | `tag` |
-| `draw_path` | `layer`, `frame`, `points` (`[[x, y], …]`), `color`, `closed?`, `size?` (1–64), `brush?` (`square`, `round`), `pixel_perfect?`, `ink?` |
-| `draw_rectangle`, `draw_ellipse` | `layer`, `frame`, `x`, `y`, `width`, `height`, `color`, `filled?`, `ink?` |
-| `draw_polygon` | `layer`, `frame`, `points`, `color`, `filled?`, `ink?` |
-| `draw_rows` | `layer`, `frame`, `rows` (`["..aab.."]`), `legend` (`{"a": "#ffcc99"}`), `x?`, `y?`, `ink?` |
-| `draw_bitmap` | `layer`, `frame`, `x`, `y`, `width`, `height`, `data` (base64), `format?` (`rgba`, `indexed`), `nearest?`, `place?`, `ink?` |
-| `fill` | `layer`, `frame`, `color`, `ink?`: всё выделенное |
-| `fill_area` | `layer`, `frame`, `x`, `y`, `color`, `tolerance?`, `contiguous?`, `all_layers?`, `ink?` |
-| `replace_color` | `from`, `to`, `tolerance?`, `layer?`, `frame?` |
-| `select` | `area`, `mode?` (`replace`, `add`, `subtract`, `intersect`) |
-| `mirror` | `x?`, `y?`: сумма координат двух зеркальных пикселей |
-| `transform` | `layer`, `frame`, `place?`, `copy?` |
-| `resize_canvas` | `width`, `height`, `x?`, `y?`: где окажется прежний левый верхний угол |
-| `scale_sprite` | `width`, `height` |
-| `rename_sprite` | `name` |
-| `set_palette` | `colors` (`["#rrggbb", …]`) |
-
-- **Слой и кадр** задаются номером или временным именем: `"as": "$hair"` в `create_layer`, потом `"layer": "$hair"`.
-  Имя живёт до конца пакета.
-- **Цвет**: `#rrggbb`, `#rrggbbaa` или номер в палитре. В индексном документе цвет обязан быть в палитре.
-- **`ink`**: `over` кладёт цвет поверх, `replace` вместо старого. Ластик: `"color": "#00000000", "ink": "replace"`.
-- **Мазок** карандаша это один `draw_path` со всеми точками. Полупрозрачный мазок не темнеет там, где пересёк себя.
-- **`select` и `mirror`** действуют до конца пакета и сами документ не меняют. `area` это объект с полем `shape`:
-  `all`, `none`, `invert`, `rectangle`, `ellipse`, `polygon` (`points`), `color` (палочка: `layer`, `frame`, `x`, `y`, `tolerance?`,
-  `contiguous?`, `all_layers?`), `cel` (`layer`, `frame`), `runs` (`[[x, y, длина], …]`), `grow` (`by`, отрицательное сужает).
-- **`place`**: `dx`, `dy`, `flip_x`, `flip_y`, `width`, `height`, `angle` (градусы по часовой стрелке), `smooth` (ровные края
-  при косом повороте). Порядок всегда один: отразить, растянуть, повернуть, сдвинуть.
-- **Рисование за краем холста** обрезается. Уже нарисованное, если его сдвинуть за край, сохраняется.
+Список всех команд с полями: [docs/commands.md](docs/commands.md). Его же отдаёт MCP ресурсом `yopix://docs/commands`.

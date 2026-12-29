@@ -40,6 +40,17 @@ impl ColorMode {
 #[serde(try_from = "String")]
 pub struct Hex(pub Rgba);
 
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for Hex {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Hex".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "description": "#rrggbb или #rrggbbaa" })
+    }
+}
+
 impl TryFrom<String> for Hex {
     type Error = &'static str;
 
@@ -84,6 +95,7 @@ pub fn hex([r, g, b, a]: Rgba) -> String {
 
 /// Цвет в команде: номер в палитре или сам цвет.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged, expecting = "цвет: номер в палитре от 0 до 255 или строка #rrggbb, #rrggbbaa")]
 pub enum Color {
     Index(u8),
@@ -92,6 +104,7 @@ pub enum Color {
 
 /// Как новый цвет ложится на старый.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Ink {
     /// Поверх, с учётом непрозрачности. Прозрачный цвет ничего не меняет.

@@ -9,6 +9,7 @@ use crate::{yopix, FileError};
 
 /// Как разрезать картинку на кадры: размер клетки, отступ от края и промежуток между клетками.
 #[derive(Clone, Copy, Debug, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Cut {
     pub width: u32,

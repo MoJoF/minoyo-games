@@ -290,6 +290,14 @@ impl Projects {
         })
     }
 
+    /// Копия рисунка под новым именем.
+    pub fn duplicate(&self, id: ProjectId, name: String) -> Result<Listed, Problem> {
+        let doc = self.view(id, |doc| Ok(doc.clone()))?;
+        let mut editor = Editor::new(doc, self.limits.clone());
+        editor.apply(editor.document().revision(), &[Command::RenameSprite { name }])?;
+        self.add(editor.into_document())
+    }
+
     pub fn undo(&self, id: ProjectId, revision: u64, key: Option<String>, by: String) -> Result<Changed, Problem> {
         self.change(id, by, key, Step::Undo, |editor| Ok(editor.undo(revision)?))
     }

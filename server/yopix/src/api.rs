@@ -14,6 +14,9 @@
 //! POST   /api/v1/projects/{id}/commands        {"revision", "commands", "dry_run"?, "key"?}
 //! POST   /api/v1/projects/{id}/undo, /redo     {"revision", "key"?}
 //! GET    /api/v1/events                        поток изменений (SSE)
+//! *      /mcp                                  MCP, Streamable HTTP
+//! GET    /files/{ключ}/{имя}                   файл, выгруженный через MCP; ключ живёт 15 минут
+//! PUT    /uploads/{ключ}                       файл для загрузки через MCP; ключ живёт 15 минут
 //! ```
 //!
 //! Ошибка: `{"error": {"code", "message", "command", "revision"}}`. Не та версия: 409, в `revision` нынешняя.
@@ -28,7 +31,7 @@ use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::sse::{self, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{middleware, Json, Router};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -43,6 +46,8 @@ use yopix_files::{Export, Exported};
 
 use crate::config::Config;
 use crate::guard::{protect, Guard};
+use crate::links::Links;
+use crate::mcp;
 use crate::projects::{Batch, New, ProjectId, Projects};
 use crate::Problem;
 
@@ -94,12 +99,17 @@ pub fn router(config: &Config, projects: Arc<Projects>) -> Router {
         .nest("/projects/{id}", one)
         .route("/events", get(events))
         .fallback(|| async { Problem::new(StatusCode::NOT_FOUND, "unknown_address", "Такого адреса нет") });
+    let app = App::new(projects);
+    let links = Arc::new(Links::new(config.public_url.clone()));
     Router::new()
         .nest("/api/v1", api)
+        .route_service("/mcp", mcp::service(config, app.clone(), links.clone()))
         .layer(DefaultBodyLimit::max(config.max_body))
         .layer(middleware::from_fn_with_state(guard, protect))
+        .route("/files/{key}/{name}", get(download).with_state(links.clone()))
+        .route("/uploads/{key}", put(upload).layer(DefaultBodyLimit::max(config.max_body)).with_state(links))
         .route("/healthz", get(|| async { "yopix-server ok\n" }))
-        .with_state(App::new(projects))
+        .with_state(app)
 }
 
 /// JSON в теле. Свой, чтобы ошибка была в общем виде.
@@ -136,13 +146,31 @@ fn client(headers: &HeaderMap) -> String {
     headers.get("x-client").and_then(|v| v.to_str().ok()).unwrap_or_default().chars().take(64).collect()
 }
 
+/// Имя файла для ссылки и заголовка: русские буквы в процентной кодировке.
+pub fn encoded(name: &str) -> String {
+    name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
 fn attachment(file: Exported) -> Response {
-    // Имя бывает русским, а в заголовке можно только латиницу: пишем его в процентной кодировке.
-    let encoded: String = file.name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    let encoded = encoded(&file.name);
     ([(header::CONTENT_TYPE, file.mime.to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{encoded}"))], file.bytes).into_response()
 }
 
 type Reply<T = Json<Value>> = Result<T, Problem>;
+
+/// Отдаёт выгруженный файл. Токен не нужен: ключ в ссылке случайный и скоро перестанет работать.
+async fn download(State(links): State<Arc<Links>>, Path((key, _)): Path<(String, String)>) -> Reply<Response> {
+    let file = links.file(&key).ok_or_else(Problem::no_link)?;
+    Ok(attachment(Exported { name: file.name.clone(), mime: file.mime, bytes: file.bytes.clone() }))
+}
+
+async fn upload(State(links): State<Arc<Links>>, Path(key): Path<String>, request: Request) -> Reply {
+    links.expects(&key).then_some(()).ok_or_else(Problem::no_link)?;    // до чтения тела: чужому незачем его принимать
+    let bytes = whole(request, &()).await?;
+    let size = bytes.len();
+    links.receive(&key, bytes.to_vec())?;
+    Ok(Json(json!({ "ok": true, "bytes": size })))
+}
 
 async fn list(State(app): State<App>) -> Reply {
     app.run(|projects| Ok(Json(json!(projects.list())))).await

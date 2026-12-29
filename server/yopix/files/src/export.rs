@@ -14,6 +14,7 @@ const MAX_SCALE: u32 = 32;
 
 /// Что сохранить. `tag` берёт только кадры этого тега, `scale` увеличивает в целое число раз.
 #[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "format", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Export {
     /// Проект целиком, без потерь.
@@ -121,12 +122,12 @@ pub fn shot(doc: &Document, frame: FrameId, layer: Option<LayerId>, scale: u32) 
 }
 
 /// Кадры тега по порядку в документе, каждый один раз.
-pub(crate) fn frames_of(doc: &Document, tag: Option<TagId>) -> Result<Vec<FrameId>, FileError> {
+pub fn frames_of(doc: &Document, tag: Option<TagId>) -> Result<Vec<FrameId>, FileError> {
     let shown = doc.play_order(tag)?;
     Ok(doc.frames().iter().map(|frame| frame.id).filter(|id| shown.contains(id)).collect())
 }
 
-pub(crate) fn duration(doc: &Document, frame: FrameId) -> u32 {
+pub fn duration(doc: &Document, frame: FrameId) -> u32 {
     doc.frames().iter().find(|f| f.id == frame).map_or(100, |f| f.duration_ms)
 }
 
