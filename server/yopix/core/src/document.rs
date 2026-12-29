@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::color::{ColorMode, Rgba};
+use crate::limits::MAX_COORDINATE;
 use crate::{Error, Limits, Pixels, Rect};
 
 pub(crate) const DEFAULT_DURATION: u32 = 100;
@@ -12,19 +13,19 @@ pub(crate) const MAX_DURATION: u32 = 65_535;
 const MAX_NAME: usize = 100;
 
 /// Номер слоя: не меняется и не повторяется, пока слой есть в документе или в истории.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct LayerId(pub u32);
 
 /// Номер кадра. Это не место кадра по порядку.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct FrameId(pub u32);
 
 /// Номер содержимого Cel. У связанных Cel он общий.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct DataId(pub u32);
 
 /// Номер тега анимации.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct TagId(pub u32);
 
 /// Как проигрывать кадры.
@@ -38,7 +39,7 @@ pub enum Direction {
     PingPong,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layer {
     pub id: LayerId,
     pub name: String,
@@ -47,14 +48,14 @@ pub struct Layer {
     pub opacity: u8,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Frame {
     pub id: FrameId,
     pub duration_ms: u32,
 }
 
 /// Именованный отрезок анимации: «ходьба», «прыжок».
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tag {
     pub id: TagId,
     pub name: String,
@@ -82,18 +83,21 @@ impl CelData {
     }
 }
 
-/// Всё, кроме пикселей: занимает мало, поэтому для отмены копируется целиком.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Structure {
+/// Всё, кроме пикселей: занимает мало, поэтому для отмены копируется целиком. В таком же виде лежит в файле `.yopix`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Structure {
     pub name: String,
     pub width: u32,
     pub height: u32,
     pub mode: ColorMode,
+    #[serde(with = "written::palette")]
     pub palette: Vec<Rgba>,
     /// Снизу вверх.
     pub layers: Vec<Layer>,
     pub frames: Vec<Frame>,
     /// Какое содержимое стоит на слое в кадре. Связанные Cel указывают на одно и то же, поэтому циклов не бывает.
+    #[serde(with = "written::cels")]
     pub cels: BTreeMap<(LayerId, FrameId), DataId>,
     pub tags: Vec<Tag>,
     /// Следующий свободный номер, общий для слоёв, кадров, тегов и содержимого.
@@ -125,9 +129,7 @@ impl Document {
         if width == 0 || height == 0 {
             return Err(Error::BadSize);
         }
-        if width.max(height) > limits.side {
-            return Err(Error::Limit { what: "сторона холста", max: u64::from(limits.side) });
-        }
+        limits.check("сторона холста", u64::from(width.max(height)), u64::from(limits.side))?;
         check_palette(mode, &palette)?;
         let frame = Frame { id: FrameId(1), duration_ms: DEFAULT_DURATION };
         let structure = Structure {
@@ -143,6 +145,70 @@ impl Document {
             next_id: 2,
         };
         Ok(Document { structure, data: BTreeMap::new(), revision: 0 })
+    }
+
+    /// Собирает документ из сохранённых частей. Чужому файлу не верит: проверяет пределы и целостность.
+    pub fn restore(structure: Structure, revision: u64, mut data: BTreeMap<DataId, CelData>, limits: &Limits) -> Result<Self, Error> {
+        let broken = |reason: &str| Error::Broken(reason.to_string());
+        let s = &structure;
+        if s.width == 0 || s.height == 0 {
+            return Err(Error::BadSize);
+        }
+        limits.check("сторона холста", u64::from(s.width.max(s.height)), u64::from(limits.side))?;
+        limits.check("слои", s.layers.len() as u64, limits.layers as u64)?;
+        limits.check("кадры", s.frames.len() as u64, limits.frames as u64)?;
+        limits.check("теги", s.tags.len() as u64, limits.tags as u64)?;
+        let bytes: u64 = data.values().map(|d| d.pixels.bytes().len() as u64).sum();
+        limits.check("пиксели документа", bytes, limits.pixel_bytes as u64)?;
+        for name in [&s.name].into_iter().chain(s.layers.iter().map(|l| &l.name)).chain(s.tags.iter().map(|t| &t.name)) {
+            check_name(name)?;
+        }
+        if s.frames.iter().any(|f| !(1..=MAX_DURATION).contains(&f.duration_ms)) {
+            return Err(Error::BadDuration);
+        }
+        let reachable = -MAX_COORDINATE..=MAX_COORDINATE;
+        if data.values().any(|d| !reachable.contains(&d.x) || !reachable.contains(&d.y) || d.pixels.width().max(d.pixels.height()) > MAX_COORDINATE as u32) {
+            return Err(Error::BadCoordinate);
+        }
+        if s.next_id > u32::MAX / 2 {
+            return Err(broken("номера кончились"));
+        }
+        if s.mode == ColorMode::Rgba {
+            data.values_mut().for_each(|d| d.pixels.tidy());
+        }
+        let doc = Document { structure, data, revision };
+        doc.check().map_err(Error::Broken)?;
+        Ok(doc)
+    }
+
+    /// Готовый документ из одинаковых по размеру картинок RGBA: один слой, на каждую картинку кадр с её длительностью.
+    pub fn from_pictures(name: &str, size: (u32, u32), palette: Vec<Rgba>, layer: &str, pictures: Vec<(u32, Vec<u8>)>, limits: &Limits) -> Result<Self, Error> {
+        let mut doc = Document::new(name, size.0, size.1, ColorMode::Rgba, palette, limits)?;
+        let layer = Layer { id: LayerId(2), name: check_name(layer)?, visible: true, locked: false, opacity: 255 };
+        let (mut frames, mut cels, mut data, mut next_id) = (Vec::new(), BTreeMap::new(), BTreeMap::new(), 3);
+        for (index, (duration_ms, bytes)) in pictures.into_iter().enumerate() {
+            let pixels = Pixels::from_bytes(size.0, size.1, 4, bytes).ok_or(Error::BadBitmap("размер не сходится с числом байт"))?;
+            let frame = FrameId(if index == 0 { 1 } else { next_id });
+            frames.push(Frame { id: frame, duration_ms: duration_ms.clamp(1, MAX_DURATION) });
+            if let Some(area) = pixels.drawn() {
+                let cropped = Pixels::from_bytes(area.width, area.height, 4, pixels.read(area)).ok_or(Error::BadSize)?;
+                cels.insert((layer.id, frame), DataId(next_id + 1));
+                data.insert(DataId(next_id + 1), CelData { x: area.x, y: area.y, opacity: 255, pixels: cropped });
+            }
+            next_id += 2;
+        }
+        doc.structure = Structure { layers: vec![layer], frames, cels, next_id, ..doc.structure };
+        Document::restore(doc.structure, 0, data, limits)
+    }
+
+    /// Всё, кроме пикселей: для записи в файл.
+    pub fn structure(&self) -> &Structure {
+        &self.structure
+    }
+
+    /// Содержимое Cel по номерам.
+    pub fn contents(&self) -> &BTreeMap<DataId, CelData> {
+        &self.data
     }
 
     pub fn name(&self) -> &str {
@@ -277,4 +343,43 @@ pub(crate) fn check_palette(mode: ColorMode, palette: &[Rgba]) -> Result<(), Err
         ColorMode::Indexed { transparent } => usize::from(transparent) < palette.len(),
     };
     if enough && palette.len() <= 256 { Ok(()) } else { Err(Error::BadPalette) }
+}
+
+/// Как в файле записано то, для чего в JSON нет прямого вида.
+mod written {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::{BTreeMap, DataId, FrameId, LayerId, Rgba};
+    use crate::color::{hex, Hex};
+
+    /// Палитра: строки `#rrggbb`.
+    pub mod palette {
+        use super::*;
+
+        pub fn serialize<S: Serializer>(palette: &[Rgba], to: S) -> Result<S::Ok, S::Error> {
+            to.collect_seq(palette.iter().map(|&color| hex(color)))
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Rgba>, D::Error> {
+            Ok(Vec::<Hex>::deserialize(from)?.into_iter().map(|hex| hex.0).collect())
+        }
+    }
+
+    /// Занятые клетки: `[слой, кадр, содержимое]`.
+    pub mod cels {
+        use super::*;
+
+        type Cels = BTreeMap<(LayerId, FrameId), DataId>;
+
+        pub fn serialize<S: Serializer>(cels: &Cels, to: S) -> Result<S::Ok, S::Error> {
+            cels.iter().map(|(&(layer, frame), &data)| (layer, frame, data)).collect::<Vec<_>>().serialize(to)
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Cels, D::Error> {
+            let list = Vec::<(LayerId, FrameId, DataId)>::deserialize(from)?;
+            let count = list.len();
+            let cels: Cels = list.into_iter().map(|(layer, frame, data)| ((layer, frame), data)).collect();
+            if cels.len() == count { Ok(cels) } else { Err(serde::de::Error::custom("клетка занята дважды")) }
+        }
+    }
 }

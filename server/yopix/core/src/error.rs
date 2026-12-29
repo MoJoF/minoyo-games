@@ -37,6 +37,8 @@ pub enum Error {
     /// Из палитры убирают цвет, которым что-то нарисовано.
     PaletteColorInUse(u8),
     OutsideCanvas,
+    /// Сохранённый документ повреждён.
+    Broken(String),
     NothingToUndo,
     NothingToRedo,
 }
@@ -52,6 +54,7 @@ impl Error {
             Error::UnknownTag(_) => "unknown_tag",
             Error::BadRange => "bad_range",
             Error::NothingBelow => "nothing_below",
+            Error::Broken(_) => "broken_document",
             Error::NoCel => "no_cel",
             Error::LayerLocked => "layer_locked",
             Error::LastFrame => "last_frame",
@@ -85,6 +88,7 @@ impl fmt::Display for Error {
             Error::UnknownTag(id) => write!(f, "Нет тега {id}"),
             Error::BadRange => f.write_str("Первый кадр отрезка стоит после последнего"),
             Error::NothingBelow => f.write_str("Под этим слоем ничего нет, слить его не с чем"),
+            Error::Broken(why) => write!(f, "Документ повреждён: {why}"),
             Error::NoCel => f.write_str("На этом слое в этом кадре ничего нет"),
             Error::LayerLocked => f.write_str("Слой заблокирован"),
             Error::LastFrame => f.write_str("Последний кадр удалить нельзя"),

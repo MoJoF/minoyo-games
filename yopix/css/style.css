@@ -56,7 +56,14 @@ button { cursor: pointer; touch-action: manipulation; }
 
 /* ---------- части экрана ---------- */
 #top { grid-area: top; display: flex; align-items: center; gap: 4px; min-width: 0; }
-#title { flex: 1; min-width: 0; margin: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; color: var(--ink); text-align: center; }
+#tabs { display: flex; flex: 1; gap: 4px; min-width: 0; margin: 0 10px; overflow-x: auto; scrollbar-width: none; }
+.tab { display: flex; flex: 0 1 180px; min-width: 72px; height: 36px; background: var(--moss-dot); box-shadow: inset 0 -3px var(--ink); }
+.tab.chosen { background: var(--cream); }
+.tab button { border: 0; background: none; color: var(--ink); }
+.tab-name { flex: 1; min-width: 0; padding: 0 0 0 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tab-close { flex: none; width: 34px; font-size: 20px; }
+#tabs.single .tab { flex: 0 1 auto; margin: auto; background: none; box-shadow: none; }
+#tabs.single .tab-close { display: none; }
 #tools { grid-area: tools; display: flex; flex-flow: column wrap; align-content: flex-start; gap: 4px; min-height: 0; }
 #options { grid-area: options; min-width: 0; }
 #stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; }
@@ -175,6 +182,15 @@ dialog h2 { margin: 0 0 14px; font-size: 18px; }
 .anchors { display: grid; grid-template-columns: repeat(3, 32px); gap: 4px; }
 .anchors .anchor { width: 32px; height: 32px; min-height: 0; margin: 0; appearance: none; -webkit-appearance: none; border: 3px solid var(--ink); background: var(--panel-deep); }
 .anchors .anchor:checked { background: var(--gold); }
+.hint { margin: 0 0 10px; color: #c9cfae; font-size: 13px; }
+dialog.wide { width: min(640px, calc(100vw - 32px)); }
+.library { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 0 0 14px; padding: 0; list-style: none; }
+.library li { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.library-open { display: grid; gap: 4px; padding: 8px; border: 3px solid var(--ink); background: var(--panel-deep); text-align: left; }
+.library-open > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-open span { font-size: 11px; }
+.library img { width: 100%; height: 100px; background: #cfd2ae; object-fit: contain; image-rendering: pixelated; }
+.kept.bad { color: #7a1c10; font-weight: 700; }
 .dialog-keys { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 #toast { position: fixed; z-index: 10; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); margin: 0; padding: 10px 14px; transform: translateX(-50%); background: var(--cream); color: var(--brown); box-shadow: 0 calc(-1 * var(--px)) var(--ink), 0 var(--px) var(--ink), calc(-1 * var(--px)) 0 var(--ink), var(--px) 0 var(--ink); }
 #toast.bad { background: #ffd0b8; }
@@ -204,7 +220,7 @@ dialog h2 { margin: 0 0 14px; font-size: 18px; }
 @media (max-width: 600px) { body { grid-template: 'top' auto 'options' auto 'stage' minmax(0, 1fr) 'tools' auto 'dock' auto / minmax(0, 1fr); } #status { grid-area: stage; align-self: end; justify-self: end; z-index: 1; } }
 @media (max-height: 500px) and (min-width: 601px) {
   body { grid-template: 'top top options dock' auto 'tools stage stage stage' minmax(0, 1fr) / auto auto minmax(0, 1fr) auto; }
-  #title { display: none; }
+  #tabs { display: none; }
   #tools { grid-template-columns: auto auto; overflow-y: auto; scrollbar-width: none; }
   #status { grid-area: stage; align-self: end; justify-self: end; z-index: 1; }
   #side { top: calc(var(--key) + var(--gap) * 2); bottom: auto; left: auto; width: 280px; max-height: calc(100dvh - var(--key) - var(--gap) * 3); }

@@ -21,11 +21,11 @@ const server = createServer(async (request, response) => {
   }
 });
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
-const url = `http://localhost:${server.address().port}/yopix/`, browser = await chromium.launch();
+const url = `http://localhost:${server.address().port}/yopix/`, browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } });
 
 /** Открывает редактор. Любая ошибка в консоли проваливает проверку. */
-async function open(options = {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU', serviceWorkers: 'block', ...options });
+async function open({ context: given, ...options } = {}) {
+  const context = given ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU', serviceWorkers: 'block', ...options });
   const page = await context.newPage(), problems = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (error) => problems.push(error.message));
@@ -180,6 +180,89 @@ const checks = {
     await page.click('.layer .mini');
     assert.equal(await pixel(22, 20), '0,0,0,0', 'слой скрыт');
     return problems;
+  },
+
+  async 'файлы: экспорт, сохранение, вкладки, восстановление'() {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU', serviceWorkers: 'block', acceptDownloads: true });
+    await context.addInitScript(() => { delete window.showSaveFilePicker; });   // окно выбора места из проверки не нажать
+    const { page, drag, pixel, info, problems } = await open({ context });
+    const menu = async (name) => { await page.click('button[aria-label="Меню"]'); await page.click(`.menu-item:has-text("${name}")`); };
+    const saved = async (action) => {
+      const [file] = await Promise.all([page.waitForEvent('download'), action()]);
+      return { name: file.suggestedFilename(), path: await file.path() };
+    };
+    const openFile = async (name, ...files) => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), menu(name)]);
+      await chooser.setFiles(files);
+    };
+    const submit = async () => { await page.click('button[type=submit]'); await page.waitForSelector('dialog', { state: 'detached' }); };
+    const kept = () => page.waitForFunction(() => window.yopix.workspace.current.saved === 'saved');
+
+    await drag([[4, 4], [8, 4]]);
+    await page.keyboard.press('Shift+D');
+    await menu('Переименовать');
+    await page.fill('[name=name]', 'Жаба');
+    await submit();
+    const project = await saved(() => page.keyboard.press('Control+s'));
+    assert.equal(project.name, 'Жаба.yopix');
+    const gif = await saved(async () => { await page.keyboard.press('Control+Shift+E'); await page.click('.sizes button:has-text("×2")'); await submit(); });
+    assert.equal(gif.name, 'Жаба.gif');
+    const sheet = await saved(async () => { await page.keyboard.press('Control+Shift+E'); await page.selectOption('[name=format]', 'sheet'); if (shots) await page.screenshot({ path: join(shots, 'export.png') }); await submit(); });
+    assert.equal(sheet.name, 'Жаба.zip');
+    const png = await saved(async () => { await page.keyboard.press('Control+Shift+E'); await page.selectOption('[name=format]', 'png'); await submit(); });
+    await kept();
+
+    await openFile('Открыть…', project.path, gif.path);
+    await page.waitForFunction(() => window.yopix.workspace.projects.length === 3);
+    assert.deepEqual([(await info()).width, (await info()).frames.length, await pixel(9, 9)], [128, 2, '43,33,55,255'], 'GIF вдвое больше');
+    await openFile('Открыть лист', png.path);
+    await page.fill('[name=width]', '32');
+    await submit();
+    await page.waitForFunction(() => window.yopix.workspace.projects.length === 4);
+    assert.deepEqual([(await info()).width, (await info()).frames.length], [32, 1], 'пустые клетки в конце отброшены');
+    const broken = await page.evaluate(() => window.yopix.workspace.projects.length);
+    await openFile('Открыть…', { name: 'битый.yopix', mimeType: 'application/zip', buffer: Buffer.from('PK\x03\x04 не архив') });
+    await page.waitForSelector('#toast.bad:has-text("Файл повреждён")');
+    assert.equal(await page.evaluate(() => window.yopix.workspace.projects.length), broken);
+    await kept();
+    if (shots) await page.screenshot({ path: join(shots, 'tabs.png') });
+
+    // Перезагрузка возвращает вкладки, а испорченная последняя копия заменяется предыдущей.
+    await page.click('.tab-name >> nth=0');
+    await drag([[20, 20], [22, 20]]);
+    await kept();
+    await page.evaluate(() => new Promise((resolve) => {
+      const request = indexedDB.open('yopix', 1);
+      request.onsuccess = () => {
+        const store = request.result.transaction('drafts', 'readwrite').objectStore('drafts'), all = store.getAll();
+        all.onsuccess = () => { store.put({ ...all.result.find((draft) => draft.tab === 0), bytes: new Uint8Array([80, 75, 3, 4]) }).onsuccess = resolve; };
+      };
+    }));
+    await page.reload();
+    await page.waitForSelector('body.ready');
+    assert.equal(await page.locator('.tab').count(), 4);
+    await page.click('.tab-name >> nth=0');
+    assert.deepEqual([await pixel(5, 4), (await info()).name], ['43,33,55,255', 'Жаба']);
+
+    // Во второй вкладке браузера те же рисунки заняты.
+    const second = await context.newPage();
+    await second.goto(page.url());
+    await second.waitForSelector('body.ready');
+    assert.deepEqual(await second.evaluate(() => [window.yopix.workspace.projects.length, window.yopix.workspace.current.info.name]), [1, 'Без имени']);
+    await second.close();
+
+    while (await page.locator('.tab-close:visible').count()) await page.click('.tab-close >> nth=0');
+    await page.keyboard.press('Alt+w');
+    await page.waitForFunction(() => window.yopix.workspace.current?.info.name === 'Без имени');
+    await menu('Мои рисунки');
+    if (shots) await page.screenshot({ path: join(shots, 'library.png') });
+    assert.equal(await page.locator('.library li').count(), 4);
+    await page.click('.library li:has-text("Жаба") >> nth=0 >> text=Удалить');
+    await page.click('text=Точно удалить?');
+    await page.waitForFunction(() => document.querySelectorAll('.library li').length === 3);
+    await page.click('.library-open >> nth=0');
+    await page.waitForFunction(() => window.yopix.workspace.projects.length === 2);
+    return problems.filter((text) => !/копия рисунка не открылась/.test(text));
   },
 
   async 'пальцы: одним рисуют, двумя двигают и приближают'() {

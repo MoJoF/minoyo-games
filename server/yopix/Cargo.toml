@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "wasm"]
+members = ["core", "files", "wasm"]
 resolver = "2"
 
 [profile.release]
@@ -12,6 +12,20 @@ inherits = "release"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# Файлы открывают и сохраняют редко, а качают ядро все: здесь важнее размер.
+[profile.wasm.package.yopix-files]
+opt-level = "s"
+[profile.wasm.package.yopix-wasm]
+opt-level = "s"
+[profile.wasm.package.png]
+opt-level = "s"
+[profile.wasm.package.gif]
+opt-level = "s"
+[profile.wasm.package.weezl]
+opt-level = "s"
+[profile.wasm.package.serde_json]
+opt-level = "s"
 
 # Проверка случайными пакетами без этого идёт в несколько раз дольше
 [profile.test]

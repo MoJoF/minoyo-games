@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use yopix_core::{compose, info, ColorMode, Command, Document, Editor, Failure, FrameId, Hex, LayerId, Limits, Outcome, Rect};
+use yopix_files::{export, open as open_file, yopix, Cut, Export, FileError};
 
 #[derive(Default)]
 struct State {
@@ -31,6 +32,11 @@ impl<E: Into<Failure>> From<E> for Trouble {
         let failure = error.into();
         Trouble(json!({ "code": failure.error.code(), "message": failure.error.to_string(), "command": failure.command }))
     }
+}
+
+/// Ошибка файла: своя, а не из пакета команд.
+fn refused(error: FileError) -> Trouble {
+    Trouble(json!({ "code": error.code(), "message": error.to_string(), "command": null }))
 }
 
 type Reply = Result<Vec<u8>, Trouble>;
@@ -130,6 +136,48 @@ pub unsafe extern "C" fn yp_create(address: *mut u8, length: usize) -> i32 {
         let mut editor = Editor::new(doc, Limits::default());
         editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, alias: None }])?;
         open(editors, editor.into_document())
+    })
+}
+
+/// Открывает `.yopix`, PNG или GIF. Впереди байт файла четыре байта длины и JSON `{"name", "layer", "cut"}`. Ответ: номер документа.
+///
+/// # Safety
+/// Байты положены в память от `yp_alloc(length)`.
+#[no_mangle]
+pub unsafe extern "C" fn yp_open(address: *mut u8, length: usize) -> i32 {
+    #[derive(Deserialize)]
+    struct Ask {
+        name: String,
+        layer: String,
+        cut: Option<Cut>,
+    }
+    let bytes = take(address, length);
+    respond(|editors| {
+        let (size, rest) = bytes.split_first_chunk::<4>().ok_or_else(|| misuse("нет заголовка"))?;
+        let (header, file) = rest.split_at_checked(u32::from_le_bytes(*size) as usize).ok_or_else(|| misuse("заголовок длиннее файла"))?;
+        let ask: Ask = from_json(header)?;
+        open(editors, open_file(file, &ask.name, &ask.layer, ask.cut, &Limits::default()).map_err(refused)?)
+    })
+}
+
+/// Документ в формате `.yopix`.
+#[no_mangle]
+pub extern "C" fn yp_save(id: u32) -> i32 {
+    with_editor(id, |editor| yopix::save(editor.document()).map_err(refused))
+}
+
+/// Готовит файл: в аргументе [`Export`]. Ответ: четыре байта длины, JSON `{"name", "mime"}` и сам файл. Несколько файлов приходят одним ZIP.
+///
+/// # Safety
+/// Байты положены в память от `yp_alloc(length)`.
+#[no_mangle]
+pub unsafe extern "C" fn yp_export(id: u32, address: *mut u8, length: usize) -> i32 {
+    let bytes = take(address, length);
+    with_editor(id, |editor| {
+        let what: Export = from_json(&bytes)?;
+        let file = export(editor.document(), &what).and_then(yopix_files::export::bundle).map_err(refused)?;
+        let header = to_json(&json!({ "name": file.name, "mime": file.mime }))?;
+        Ok([&(header.len() as u32).to_le_bytes()[..], &header, &file.bytes].concat())
     })
 }
 

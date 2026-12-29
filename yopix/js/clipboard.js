@@ -23,9 +23,13 @@ export class Clipboard {
   /** Копирует выделенное с текущего слоя. false, если там пусто. */
   copy(project) {
     const found = project.copy(project.layer);
-    if (!found) return false;
-    this.#kept = { rect: found.rect, data: toBase64(found.pixels) };
-    return true;
+    this.take(found);
+    return !!found;
+  }
+
+  /** Берёт готовую картинку: { rect, pixels }. */
+  take(picture) {
+    if (picture) this.#kept = { rect: picture.rect, data: toBase64(picture.pixels) };
   }
 
   paste(project) {

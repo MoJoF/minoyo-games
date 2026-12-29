@@ -1,0 +1,17 @@
+[package]
+name = "yopix-files"
+version = "0.1.0"
+edition = "2021"
+description = "Файлы YoPix: свой формат .yopix, PNG, GIF и листы кадров. Работает с байтами в памяти, диска не касается"
+publish = false
+
+[dependencies]
+yopix-core = { path = "../core" }
+flate2 = "1"
+gif = { version = "0.14", default-features = false, features = ["std", "raii_no_panic"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }

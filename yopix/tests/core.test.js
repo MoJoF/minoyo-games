@@ -60,3 +60,20 @@ test('документы не мешают друг другу, место за�
   assert.equal(create({ name: 'Третий' }).info().name, 'Третий');
   assert.equal(b.info().name, 'Второй');
 });
+
+test('файлы: туда и обратно, битое не открывается', () => {
+  const doc = core.create({ name: 'Жаба', width: 6, height: 4, mode: 'rgba', palette: ['#ff0000'], layer: 'Слой' });
+  doc.apply([{ type: 'draw_path', layer: 2, frame: 1, points: [[1, 1], [4, 2]], color: 1 - 1 }, { type: 'create_frame', duration_ms: 70 }]);
+  const canvas = { x: 0, y: 0, width: 6, height: 4 }, options = { name: 'имя.png', layer: 'Слой', cut: null };
+  const back = core.open(doc.save(), options);
+  assert.deepEqual({ ...back.info(), undo: 0 }, { ...doc.info(), undo: 0 });
+  assert.deepEqual(back.compose(1, canvas), doc.compose(1, canvas));
+  const png = doc.export({ format: 'png', scale: 2 });
+  assert.deepEqual([png.name, png.mime], ['Жаба.png', 'image/png']);
+  assert.deepEqual([core.open(png.bytes, options).info()].map(({ name, width }) => [name, width]), [['имя', 12]]);
+  assert.equal(core.open(png.bytes, { ...options, cut: { width: 6, height: 4 } }).info().frames.length, 4);
+  assert.equal(doc.export({ format: 'sheet' }).name, 'Жаба.zip');
+  assert.throws(() => core.open(new Uint8Array([1, 2, 3]), options), { code: 'unknown_format' });
+  assert.throws(() => core.open(doc.save().subarray(0, 90), options), { code: 'broken_file' });
+  assert.throws(() => doc.export({ format: 'png', scale: 99 }), { code: 'limit' });
+});

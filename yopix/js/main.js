@@ -1,7 +1,11 @@
 // Запуск редактора: собирает части вместе.
 import { Actions, comboOf } from './actions.js';
+import { Autosave } from './autosave.js';
 import { EventBus } from './bus.js';
 import { loadCore } from './core.js';
+import { Drafts } from './drafts.js';
+import { fileActions } from './file-actions.js';
+import { acceptDrops } from './files.js';
 import { currentLanguage, hasText, setLanguage, startLanguage, t } from './i18n.js';
 import { FramePictures } from './frame-pictures.js';
 import { installIcons } from './icons.js';
@@ -14,20 +18,21 @@ import { connectPointer } from './pointer.js';
 import { Renderer } from './renderer.js';
 import { Session } from './session.js';
 import { TOOL_ORDER, TOOLS } from './tools.js';
-import { askNew } from './ui/dialogs.js';
+import { ask } from './ui/dialogs.js';
 import { actionKey, el, icon, key, showKey } from './ui/dom.js';
 import { createLayers } from './ui/layers.js';
 import { createMenu } from './ui/menu.js';
 import { createOptions } from './ui/options.js';
 import { createPalette } from './ui/palette.js';
 import { createDock } from './ui/panel.js';
+import { createTabs } from './ui/tabs.js';
 import { createTimeline } from './ui/timeline.js';
 import { fitView, keepVisible, nextZoom, zoomAt } from './view.js';
 import { Workspace } from './workspace.js';
 
 /** Меню: группы действий. */
 const MENU = [
-  ['new'],
+  ['new', 'open', 'library', 'save', 'export', 'openSheet', 'placePicture', 'rename', 'closeTab'],
   ['cut', 'copy', 'paste', 'erase'],
   ['selectAll', 'deselect', 'invert', 'selectCel', 'grow', 'shrink'],
   ['flipX', 'flipY', 'turnLeft', 'turnRight'],
@@ -52,11 +57,17 @@ async function start() {
   $('loading').textContent = t('app.loading');
   installIcons();
   const bus = new EventBus(), session = new Session(bus, storage());
-  const workspace = new Workspace(await loadCore(fetch(new URL('../core.wasm', import.meta.url))), bus);
+  const [core, drafts] = await Promise.all([loadCore(fetch(new URL('../core.wasm', import.meta.url))), Drafts.open().catch((error) => {
+    console.error('Браузер не дал места для рисунков', error);   // частное окно или запрет в настройках: рисовать можно, сохранять в файл тоже
+    return null;
+  })]);
+  const autosave = new Autosave(drafts, bus), workspace = new Workspace({ core, bus, drafts, autosave, mayLose: async () => !!await ask(t('saved.closeTitle'), [el('p', { textContent: t('saved.closeText') })], t('saved.closeOk')) });
   const canvas = $('canvas'), renderer = new Renderer(canvas, session), current = () => workspace.current;
 
   const pictures = new FramePictures(bus, current), player = new Player({ bus, session, renderer, pictures, current });
   renderer.underlays.push(createOnion(session, pictures));
+
+  const blank = () => workspace.create({ name: t('app.untitled'), width: 64, height: 64, indexed: false, layerName: t('app.layer', { n: 1 }) });
 
   // ---------- вид ----------
   const setView = (view) => {
@@ -79,9 +90,10 @@ async function start() {
   new ResizeObserver(measure).observe(canvas.parentElement);
 
   // ---------- действия ----------
-  const actions = new Actions(), hasProject = () => !!current();
+  const actions = new Actions(), hasProject = () => !!current(), clipboard = new Clipboard();
+  const files = fileActions({ bus, session, workspace, clipboard, drafts });
   actions.add({
-    new: { icon: 'plus', key: 'Alt+N', run: async () => { const options = await askNew(); if (options) workspace.create({ ...options, layerName: t('app.layer', { n: 1 }) }); } },
+    ...files.actions,
     undo: { icon: 'undo', key: 'Ctrl+Z', run: () => current().undo(), ready: () => !!current()?.info.undo },
     redo: { icon: 'redo', key: 'Ctrl+Shift+Z Ctrl+Y', run: () => current().redo(), ready: () => !!current()?.info.redo },
     zoomIn: { icon: 'plus', key: 'Equal Ctrl+Equal NumpadAdd', run: () => zoomBy(1), ready: hasProject },
@@ -90,14 +102,14 @@ async function start() {
     grid: { icon: 'grid', key: 'Shift+G', run: () => { session.set({ grid: !session.get('grid') }); renderer.request(); }, on: () => session.get('grid') },
     swap: { icon: 'swap', key: 'X', run: () => session.set({ front: session.get('back'), back: session.get('front') }) },
     language: { icon: 'toad', run: () => setLanguage(currentLanguage() === 'ru' ? 'en' : 'ru') },
-    ...editActions({ bus, session, current, clipboard: new Clipboard() }),
+    ...editActions({ bus, session, current, clipboard }),
     ...layerActions({ session, current, player, renderer }),
   });
 
   // ---------- части интерфейса ----------
   const live = [];                                            // кнопки, которые гаснут и загораются сами
   const button = (id) => { const made = actionKey(actions, id); live.push(made.update); return made.node; };
-  $('top').append(createMenu(actions, MENU), button('undo'), button('redo'), el('h1', { id: 'title' }), button('grid'), button('fit'));
+  $('top').append(createMenu(actions, MENU), button('undo'), button('redo'), createTabs({ bus, actions, workspace }), button('save'), button('export'), button('grid'), button('fit'));
   $('options').append(createOptions({ bus, session, actions, current }));
 
   const tools = TOOL_ORDER.map((id) => {
@@ -114,21 +126,25 @@ async function start() {
   $('timeline').append(panels.timeline);
   $('dock').append(...createDock(bus, session, panels, { palette: 'palette', layers: 'layers', timeline: 'timeline' }));
 
-  const zoom = el('output'), cell = el('output'), size = el('output');
-  $('status').append(size, cell, button('zoomOut'), zoom, button('zoomIn'));
+  const zoom = el('output'), cell = el('output'), size = el('output'), kept = el('output.kept');
+  $('status').append(size, kept, cell, button('zoomOut'), zoom, button('zoomIn'));
 
   const refresh = () => {
     live.forEach((update) => update());
     const project = current();
-    $('title').textContent = project?.info.name ?? '';
+    document.title = project ? `${project.info.name} — ${t('app.name')}` : t('app.name');
+    kept.textContent = project?.saved ? t(`saved.${project.saved}`) : '';
+    kept.classList.toggle('bad', project?.saved === 'failed');
     size.textContent = project ? t('status.size', project.info) : '';
     zoom.textContent = project?.view ? `${Math.round((project.view.zoom / (devicePixelRatio || 1)) * 100)}%` : '';
   };
   bus.on('project:opened', ({ project }) => {
     renderer.show(project);
-    if (project && !project.view) fit();
+    if (!project.view) fit();
     refresh();
   });
+  bus.on('project:saved', refresh);
+  bus.on('project:empty', () => blank());
   bus.on('project:changed', ({ project, outcome }) => {
     if (project === current()) { if (outcome.structure) renderer.show(project); else renderer.update(outcome.areas); }
     refresh();
@@ -169,6 +185,8 @@ async function start() {
       if (pointer.confirm()) { event.preventDefault(); return; }
       if (current()?.selection.floating) { current().selection.commit(); event.preventDefault(); return; }
     }
+    // Своего в буфере нет: пусть браузер пришлёт событие paste с картинкой из другой программы.
+    if (comboOf(event) === 'Ctrl+V' && clipboard.empty) return;
     const combo = comboOf(event), tool = TOOL_ORDER.find((id) => TOOLS[id].key === combo), action = actions.find(combo);
     if (tool) session.set({ tool }); else if (action) actions.run(action); else return;
     event.preventDefault();
@@ -176,9 +194,19 @@ async function start() {
   addEventListener('keyup', (event) => { if (event.code === 'Space') pointer.space = false; });
   addEventListener('blur', () => { pointer.space = false; });
 
+  acceptDrops(window, files.open);
+  // Картинка из другой программы. Своя копия хранится отдельно и помнит место, поэтому Ctrl+V для неё это обычное действие.
+  addEventListener('paste', (event) => {
+    const picture = [...(event.clipboardData?.files ?? [])].find((file) => /^image\/(png|gif)$/.test(file.type));
+    if (picture && !typing(event.target)) files.place(picture);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autosave.flush(); });
+  addEventListener('beforeunload', (event) => { if (workspace.projects.some((project) => project.saved === 'waiting' || project.saved === 'failed')) event.preventDefault(); });
+
   bus.emit('session:changed', { keys: [] });   // курсор и подсветка по сохранённым настройкам
   measure();
-  workspace.create({ name: t('app.untitled'), width: 64, height: 64, indexed: false, layerName: t('app.layer', { n: 1 }) });
+  await workspace.restore();
+  if (!workspace.projects.length) blank();
   $('loading').remove();
   document.body.classList.add('ready');
   window.yopix = { workspace, session, actions, renderer };   // для проверок в браузере и для любопытных

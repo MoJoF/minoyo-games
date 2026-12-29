@@ -1,0 +1,125 @@
+//! Формат `.yopix`: обычный ZIP.
+//!
+//! ```text
+//! project.json          {"format": "yopix", "version": 1, "revision": 12}
+//! document.json         слои, кадры, палитра, теги, клетки и список содержимого без пикселей
+//! pixels/<номер>.rgba   пиксели строками, четыре байта на каждый
+//! pixels/<номер>.idx    то же в индексном режиме, один байт на каждый
+//! thumbnail.png         первый кадр, не больше 256 пикселей по стороне
+//! ```
+//!
+//! Одинаковые документы дают одинаковые файлы: времени и имени машины внутри нет.
+//! Имена внутри архива никогда не становятся путями на диске, лишние записи не читаются.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use yopix_core::{compose, CelData, ColorMode, DataId, Document, Error, Limits, Pixels, Structure};
+
+use crate::archive::{Reader, Writer};
+use crate::picture::Picture;
+use crate::raster::write_png;
+use crate::FileError;
+
+/// Версия формата. Растёт, когда старый YoPix уже не смог бы открыть новый файл.
+pub const VERSION: u32 = 1;
+/// Описание документа без пикселей больше не бывает: 64 слоя на 256 кадров это около мегабайта.
+const MAX_JSON: u64 = 8 << 20;
+const THUMBNAIL: u32 = 256;
+
+#[derive(Serialize, Deserialize)]
+struct Project {
+    format: String,
+    version: u32,
+    revision: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Written<S> {
+    document: S,
+    contents: Vec<Content>,
+}
+
+/// Содержимое Cel без пикселей.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Content {
+    id: DataId,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    opacity: u8,
+}
+
+fn entry_name(id: DataId, mode: ColorMode) -> String {
+    format!("pixels/{}.{}", id.0, if mode == ColorMode::Rgba { "rgba" } else { "idx" })
+}
+
+/// Записывает документ.
+pub fn save(doc: &Document) -> Result<Vec<u8>, FileError> {
+    let contents = doc.contents().iter().map(|(&id, data)| {
+        let rect = data.rect();
+        Content { id, x: rect.x, y: rect.y, width: rect.width, height: rect.height, opacity: data.opacity }
+    });
+    let written = Written { document: doc.structure(), contents: contents.collect() };
+    let project = Project { format: "yopix".into(), version: VERSION, revision: doc.revision() };
+    let mut archive = Writer::default();
+    archive.add("project.json", &serde_json::to_vec_pretty(&project).map_err(FileError::broken)?)?;
+    archive.add("document.json", &serde_json::to_vec(&written).map_err(FileError::broken)?)?;
+    for (&id, data) in doc.contents() {
+        archive.add(&entry_name(id, doc.mode()), data.pixels.bytes())?;
+    }
+    archive.add_packed("thumbnail.png", &thumbnail(doc)?)?;
+    archive.finish()
+}
+
+/// Первый кадр в PNG: если он больше 256 пикселей, уменьшенный в целое число раз.
+pub fn thumbnail(doc: &Document) -> Result<Vec<u8>, FileError> {
+    let canvas = doc.canvas();
+    let full = Picture { width: canvas.width, height: canvas.height, bytes: compose(doc, doc.frames()[0].id, canvas)? };
+    let step = canvas.width.max(canvas.height).div_ceil(THUMBNAIL);
+    let mut small = Picture::empty(canvas.width.div_ceil(step), canvas.height.div_ceil(step))?;
+    let width = small.width;
+    for (index, pixel) in small.bytes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (index as u32 % width * step, index as u32 / width * step);
+        *pixel = full.pixels()[(y * full.width + x) as usize];
+    }
+    write_png(&small, &[])
+}
+
+/// Похоже ли на `.yopix`: первые байты архива.
+pub fn looks_like(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"PK\x03\x04")
+}
+
+/// Читает документ. Любая неправильность в файле это ошибка, а не испорченный документ.
+pub fn load(bytes: &[u8], limits: &Limits) -> Result<Document, FileError> {
+    let archive = Reader::new(bytes)?;
+    let project: Project = serde_json::from_slice(&archive.read("project.json", MAX_JSON)?).map_err(FileError::broken)?;
+    if project.format != "yopix" || project.version == 0 {
+        return Err(FileError::UnknownFormat);
+    }
+    if project.version > VERSION {
+        return Err(FileError::Newer(project.version));
+    }
+    let written: Written<Structure> = serde_json::from_slice(&archive.read("document.json", MAX_JSON)?).map_err(FileError::broken)?;
+    let mode = written.document.mode;
+    // Сначала пределы, потом чтение: обещанный размер мог бы занять всю память.
+    let promised: u64 = written.contents.iter().map(|c| u64::from(c.width) * u64::from(c.height)).fold(0, u64::saturating_add);
+    if promised.saturating_mul(mode.bytes_per_pixel() as u64) > limits.pixel_bytes as u64 {
+        return Err(Error::Limit { what: "пиксели документа", max: limits.pixel_bytes as u64 }.into());
+    }
+    if written.contents.iter().map(|c| c.id).collect::<BTreeSet<_>>().len() != written.contents.len() {
+        return Err(FileError::broken("содержимое записано дважды"));
+    }
+    let mut data = BTreeMap::new();
+    for content in &written.contents {
+        let size = u64::from(content.width) * u64::from(content.height) * mode.bytes_per_pixel() as u64;
+        let bytes = archive.read(&entry_name(content.id, mode), size)?;
+        let pixels = Pixels::from_bytes(content.width, content.height, mode.bytes_per_pixel(), bytes).ok_or_else(|| FileError::broken("не хватает пикселей"))?;
+        data.insert(content.id, CelData { x: content.x, y: content.y, opacity: content.opacity, pixels });
+    }
+    Ok(Document::restore(written.document, project.revision, data, limits)?)
+}

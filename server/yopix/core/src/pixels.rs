@@ -19,6 +19,24 @@ impl Pixels {
         Pixels { width, height, bytes_per_pixel: blank.len(), bytes: blank.repeat(count) }
     }
 
+    /// Готовые байты строками сверху вниз. None, если их не столько, сколько нужно, или прямоугольник пуст.
+    pub fn from_bytes(width: u32, height: u32, bytes_per_pixel: usize, bytes: Vec<u8>) -> Option<Self> {
+        let expected = u64::from(width) * u64::from(height) * bytes_per_pixel as u64;
+        (expected > 0 && bytes.len() as u64 == expected).then_some(Pixels { width, height, bytes_per_pixel, bytes })
+    }
+
+    /// Самый маленький прямоугольник со всеми непрозрачными пикселями RGBA; None, если их нет.
+    pub(crate) fn drawn(&self) -> Option<Rect> {
+        crate::execute::bounds(Rect::new(0, 0, self.width, self.height), |x, y| self.at(x as u32, y as u32)[3] > 0)
+    }
+
+    /// Приводит прозрачные пиксели RGBA к одному виду: четыре нуля.
+    pub(crate) fn tidy(&mut self) {
+        for pixel in self.bytes.as_chunks_mut::<4>().0 {
+            *pixel = crate::color::tidy(*pixel);
+        }
+    }
+
     pub fn width(&self) -> u32 {
         self.width
     }

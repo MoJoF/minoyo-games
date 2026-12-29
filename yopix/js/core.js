@@ -15,7 +15,7 @@ const encoder = new TextEncoder(), decoder = new TextDecoder();
 /**
  * Запускает ядро.
  * @param {BufferSource | Response | Promise<Response>} source байты core.wasm или ответ сервера с ними
- * @returns {Promise<{create: (options: object) => CoreDocument}>}
+ * @returns {Promise<{create: (options: object) => CoreDocument, open: (bytes: Uint8Array, options: object) => CoreDocument}>}
  */
 export async function loadCore(source) {
   const waiting = await source;
@@ -30,6 +30,14 @@ export async function loadCore(source) {
     new Uint8Array(wasm.memory.buffer, address, data.length).set(data);
     return [address, data.length];
   }
+  /** Кладёт JSON и следом байты: четыре байта длины, JSON, байты. */
+  function giveBoth(value, data) {
+    const header = encoder.encode(JSON.stringify(value)), all = new Uint8Array(4 + header.length + data.length);
+    new DataView(all.buffer).setUint32(0, header.length, true);
+    all.set(header, 4);
+    all.set(data, 4 + header.length);
+    return give(all);
+  }
   const giveJson = (value) => give(encoder.encode(JSON.stringify(value)));
 
   /** Копия ответа: память ядра при следующем вызове изменится. */
@@ -40,9 +48,17 @@ export async function loadCore(source) {
   }
   const answerJson = (failed) => JSON.parse(decoder.decode(answer(failed)));
 
+  const io = { giveJson, answer, answerJson };
+
   return {
+    /**
+     * Открывает файл .yopix, PNG или GIF. Бросает CoreError, если файл не подходит или повреждён.
+     * @param {Uint8Array} bytes файл
+     * @param {{name: string, layer: string, cut: object | null}} options имя файла, имя слоя для картинок, как разрезать на кадры
+     */
+    open: (bytes, options) => new CoreDocument(wasm, answerJson(wasm.yp_open(...giveBoth(options, bytes))), io),
     /** Новый документ: { name, width, height, mode: 'rgba' | { indexed: { transparent } }, palette: ['#rrggbb'], layer: имя первого слоя }. */
-    create: (options) => new CoreDocument(wasm, answerJson(wasm.yp_create(...giveJson(options))), { giveJson, answer, answerJson }),
+    create: (options) => new CoreDocument(wasm, answerJson(wasm.yp_create(...giveJson(options))), io),
   };
 }
 
@@ -105,6 +121,21 @@ class CoreDocument {
    */
   copy(frame, commands, layer = null) {
     return readPicture(this.#io.answer(this.#wasm.yp_copy(this.#id, frame, ...this.#io.giveJson({ commands, layer }))));
+  }
+
+  /** Файл .yopix. */
+  save() {
+    return this.#io.answer(this.#wasm.yp_save(this.#id));
+  }
+
+  /**
+   * Готовый файл: { format: 'yopix' | 'png' | 'gif' | 'sequence' | 'sheet', ...настройки }.
+   * @returns {{name: string, mime: string, bytes: Uint8Array}}
+   */
+  export(what) {
+    const answer = this.#io.answer(this.#wasm.yp_export(this.#id, ...this.#io.giveJson(what)));
+    const length = new DataView(answer.buffer).getUint32(0, true);
+    return { ...JSON.parse(decoder.decode(answer.subarray(4, 4 + length))), bytes: answer.subarray(4 + length) };
   }
 
   close() {

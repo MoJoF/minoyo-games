@@ -92,3 +92,50 @@ export async function askTag(tag) {
   if (form.get('remove')) return { remove: true };
   return { name: form.get('name'), direction: form.get('direction'), repeat: Number(form.get('repeat')), ...(form.get('fit') ? { fit: true } : {}) };
 }
+
+/** Имя рисунка. null, если передумали. */
+export async function askName(name) {
+  const form = await ask(t('actions.rename'), [field(t('create.name'), el('input', { name: 'name', value: name, maxLength: 100, required: true }))], t('resize.ok'));
+  return form && form.get('name');
+}
+
+/** Числовое поле с подписью. */
+const number = (label, name, value, min, max) => field(label, el('input', { name, type: 'number', min, max, value, required: true }));
+
+/** Как разрезать картинку на кадры. */
+export async function askCut() {
+  const form = await ask(t('actions.openSheet'), [
+    el('div.pair', {}, number(t('cut.width'), 'width', 32, 1, 1024), number(t('cut.height'), 'height', 32, 1, 1024)),
+    el('div.pair', {}, number(t('sheet.padding'), 'padding', 0, 0, 1024), number(t('sheet.spacing'), 'spacing', 0, 0, 1024)),
+  ], t('cut.ok'));
+  return form && Object.fromEntries(['width', 'height', 'padding', 'spacing'].map((name) => [name, Number(form.get(name))]));
+}
+
+/** Что и как экспортировать. Возвращает аргумент для project.export или null. */
+export async function askExport({ info, layer, frame }) {
+  const choice = (name, options, value) => el('select', { name }, ...options.map(([id, textContent]) => el('option', { value: id, textContent, selected: id === value })));
+  const format = choice('format', ['png', 'gif', 'sequence', 'sheet'].map((id) => [id, t(`export.${id}`)]), info.frames.length > 1 ? 'gif' : 'png');
+  const range = field(t('export.range'), choice('tag', [['', t('export.all')], ...info.tags.map((tag) => [String(tag.id), tag.name])], ''));
+  const scale = el('input', { name: 'scale', type: 'number', min: 1, max: 32, value: 1, required: true });
+  const scales = el('div.sizes', {}, ...[1, 2, 4, 8, 10].map((n) => el('button.wide-key.quiet', { type: 'button', textContent: `×${n}`, onclick: () => { scale.value = n; show(); } })));
+  const result = el('p.hint'), check = (name) => el('label.check', {}, el('input', { type: 'checkbox', name }), t(`export.${name}`));
+  const only = check('only'), gif = el('p.hint', { textContent: t('export.gifNote') });
+  const sheet = el('div', {}, el('div.pair', {}, number(t('sheet.columns'), 'columns', 0, 0, 256), number(t('sheet.padding'), 'padding', 0, 0, 256)),
+    el('div.pair', {}, number(t('sheet.spacing'), 'spacing', 0, 0, 256), number(t('sheet.extrude'), 'extrude', 0, 0, 16)), check('trim'));
+  const show = () => {
+    const chosen = format.value, times = scale.valueAsNumber || 1;
+    only.hidden = chosen !== 'png' || layer === null;
+    range.hidden = chosen === 'png' || !info.tags.length;
+    sheet.hidden = chosen !== 'sheet';
+    gif.hidden = chosen !== 'gif';
+    result.textContent = t('export.size', { width: info.width * times, height: info.height * times });
+  };
+  format.onchange = scale.oninput = show;
+  show();
+  const form = await ask(t('export.title'), [field(t('export.format'), format), range, field(t('export.scale'), scale), scales, only, sheet, result, gif], t('export.ok'));
+  if (!form) return null;
+  const chosen = form.get('format'), times = Number(form.get('scale')), tag = form.get('tag') ? Number(form.get('tag')) : null;
+  if (chosen === 'png') return { format: chosen, scale: times, frame, layer: form.get('only') ? layer : null };
+  if (chosen !== 'sheet') return { format: chosen, scale: times, tag };
+  return { format: chosen, scale: times, tag, trim: !!form.get('trim'), ...Object.fromEntries(['columns', 'padding', 'spacing', 'extrude'].map((name) => [name, Number(form.get(name))])) };
+}

@@ -2,8 +2,6 @@
 import { between } from './animation.js';
 import { Selection } from './selection.js';
 
-let nextKey = 1;
-
 /** Один открытый документ. Все изменения рисунка проходят через run, undo и redo. */
 export class Project {
   #bus; #doc;
@@ -11,11 +9,15 @@ export class Project {
   /**
    * @param {CoreDocument} doc документ из core.js
    * @param {EventBus} bus шина событий
+   * @param {string} id имя в памяти браузера
    */
-  constructor(doc, bus) {
+  constructor(doc, bus, id = '') {
     this.#doc = doc;
     this.#bus = bus;
-    this.key = nextKey++;
+    this.id = id;
+    this.tab = 0;                 // место вкладки
+    this.saved = '';              // waiting, saved, failed; пусто, пока сохранять нечего
+    this.handle = null;           // файл на диске, куда его уже сохраняли
     this.view = null;
     this.playTag = null;          // какой тег проигрывать; null значит всю анимацию
     this.anchor = null;           // откуда тянется отрезок, выбранный в таймлайне: { layer, frame }
@@ -89,6 +91,16 @@ export class Project {
   copy(layer = null) {
     this.selection.commit();
     return this.#doc.copy(this.frame, this.selection.prefix, layer);
+  }
+
+  /** Файл .yopix. */
+  save() {
+    return this.#doc.save();
+  }
+
+  /** Готовый файл: { name, mime, bytes }. Бросает CoreError. */
+  export(what) {
+    return this.#doc.export(what);
   }
 
   compose(frame, rect) {

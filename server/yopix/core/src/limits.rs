@@ -1,5 +1,7 @@
 //! Пределы: защищают сервер от слишком больших документов и слишком долгих пакетов.
 
+use crate::Error;
+
 /// Дальше этой координаты от начала холста рисовать и ставить Cel нельзя.
 pub const MAX_COORDINATE: i32 = 16_384;
 
@@ -20,6 +22,13 @@ pub struct Limits {
     /// Память под историю отмены, в байтах. Последний шаг остаётся всегда, даже если он больше.
     pub history_bytes: usize,
     pub history_steps: usize,
+}
+
+impl Limits {
+    /// Ошибка, если `value` больше предела.
+    pub(crate) fn check(&self, what: &'static str, value: u64, max: u64) -> Result<(), Error> {
+        if value > max { Err(Error::Limit { what, max }) } else { Ok(()) }
+    }
 }
 
 impl Default for Limits {
