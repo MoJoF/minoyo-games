@@ -4,6 +4,7 @@ use serde::Deserialize;
 use yopix_core::{compose_final, compose_layer, Document, Error, FrameId, LayerId, TagId};
 
 use crate::archive::Writer;
+use crate::aseprite;
 use crate::picture::Picture;
 use crate::raster::{write_gif, write_png};
 use crate::sheet::{self, SheetOptions};
@@ -20,6 +21,8 @@ const MAX_SCALE: u32 = 32;
 pub enum Export {
     /// Проект целиком, без потерь.
     Yopix,
+    /// Проект для Aseprite.
+    Aseprite,
     /// Один кадр. Без `frame` это первый. С `layer` только один слой, даже скрытый.
     Png {
         frame: Option<u32>,
@@ -82,6 +85,7 @@ pub fn export(doc: &Document, what: &Export) -> Result<Vec<Exported>, FileError>
     let name = file_name(doc.name());
     let one = |extension: &str, mime: &'static str, bytes: Vec<u8>| vec![Exported { name: format!("{name}.{extension}"), mime, bytes }];
     Ok(match what {
+        Export::Aseprite => one("aseprite", "application/octet-stream", aseprite::write(doc)?),
         Export::Yopix => one("yopix", "application/zip", save(doc)?),
         Export::Png { frame, layer, scale } => {
             let frame = frame.map_or(doc.frames()[0].id, FrameId);

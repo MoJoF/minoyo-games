@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 import { askCut, askExport, askName, askNew, askServer } from './ui/dialogs.js';
 import { showLibrary } from './ui/library.js';
 
-const PICTURES = '.png,.gif,image/png,image/gif', ALL = `.yopix,${PICTURES}`;
+const PICTURES = '.png,.gif,image/png,image/gif', ALL = `.yopix,.aseprite,.ase,${PICTURES}`;
 
 /** @returns {Record<string, import('./actions.js').Action>} */
 export function fileActions({ bus, session, workspace, clipboard, drafts, cloud }) {
@@ -19,7 +19,8 @@ export function fileActions({ bus, session, workspace, clipboard, drafts, cloud 
   async function open(files, cut = null) {
     for (const file of files) {
       try {
-        workspace.open(new Uint8Array(await file.arrayBuffer()), { name: file.name, layer: layerName(), cut });
+        const lost = workspace.open(new Uint8Array(await file.arrayBuffer()), { name: file.name, layer: layerName(), cut });
+        if (lost.length) bus.emit('toast:show', { text: t('lost.title', { list: lost.map((one) => t(`lost.${one}`)).join(', ') }) });
       } catch (error) {
         failed(error);
       }

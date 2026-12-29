@@ -35,7 +35,7 @@ fn shots(doc: &Document) -> Vec<Vec<u8>> {
 }
 
 fn read(bytes: &[u8]) -> Result<Document, FileError> {
-    open(bytes, "прыжок.png", "Слой", None, &Limits::default())
+    open(bytes, "прыжок.png", "Слой", None, &Limits::default()).map(|opened| opened.doc)
 }
 
 fn save(doc: &Document, what: Value) -> Vec<Exported> {
@@ -216,7 +216,7 @@ fn sheet_and_back() {
     assert_eq!(description["meta"]["size"], json!({"w": 24, "h": 20}));
     assert_eq!(description["meta"]["frameTags"], json!([{"name": "Прыжок", "from": 1, "to": 2, "direction": "pingpong", "repeat": "3"}]));
     let cut = Cut { width: 8, height: 6, padding: 3, spacing: 2 };
-    let back = open(&files[0].bytes, "лист.png", "Слой", Some(cut), &Limits::default()).unwrap();
+    let back = open(&files[0].bytes, "лист.png", "Слой", Some(cut), &Limits::default()).unwrap().doc;
     assert_eq!(shots(&back), shots(&doc), "пустая клетка в конце кадром не стала");
     assert!(open(&files[0].bytes, "", "Слой", Some(Cut { width: 100, ..cut }), &Limits::default()).is_err());
 

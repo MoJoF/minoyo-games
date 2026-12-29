@@ -180,7 +180,7 @@ struct InspectAnimation {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ImportFile {
-    /// Файл .yopix, PNG или GIF в base64: годится для маленьких.
+    /// Файл .yopix, .aseprite, PNG или GIF в base64: годится для маленьких.
     data: Option<String>,
     /// Ключ из prepare_upload, если файл отправлен по ссылке.
     upload: Option<String>,
@@ -452,12 +452,16 @@ impl Studio {
         .await
     }
 
-    #[tool(description = "Создаёт рисунок из файла .yopix, PNG или GIF. PNG можно разрезать на кадры.", annotations(destructive_hint = false))]
+    #[tool(description = "Создаёт рисунок из файла .yopix, .aseprite, PNG или GIF. PNG можно разрезать на кадры. Чего YoPix из .aseprite не перенял, сказано в lost.", annotations(destructive_hint = false))]
     async fn import_file(&self, Parameters(ask): Parameters<ImportFile>) -> Answer {
         let bytes = self.bytes(ask.data.as_deref(), ask.upload.as_deref());
         self.answer(move |projects| {
-            let id = projects.import(&bytes?, &ask.name, "Слой 1", ask.cut)?.id;
-            Ok(vec![text(&about(projects, id)?)])
+            let made = projects.import(&bytes?, &ask.name, "Слой 1", ask.cut)?;
+            let mut about = about(projects, made.listed.id)?;
+            if !made.lost.is_empty() {
+                about["lost"] = json!(made.lost.iter().map(ToString::to_string).collect::<Vec<_>>());
+            }
+            Ok(vec![text(&about)])
         })
         .await
     }
@@ -507,7 +511,7 @@ impl Studio {
         .await
     }
 
-    #[tool(description = "Выгружает файл: yopix (проект целиком), png (кадр), gif, sequence (PNG каждого кадра в ZIP), sheet (лист кадров PNG и JSON), tileset (тайлы PNG и описание для Tiled), tilemap (карта для Tiled с картинками тайлов). Даёт ссылки на 15 минут: скачайте через curl -o. PNG сразу и показывает, если он небольшой.", annotations(read_only_hint = true))]
+    #[tool(description = "Выгружает файл: yopix (проект целиком), aseprite, png (кадр), gif, sequence (PNG каждого кадра в ZIP), sheet (лист кадров PNG и JSON), tileset (тайлы PNG и описание для Tiled), tilemap (карта для Tiled с картинками тайлов). Даёт ссылки на 15 минут: скачайте через curl -o. PNG сразу и показывает, если он небольшой.", annotations(read_only_hint = true))]
     async fn export(&self, Parameters(ask): Parameters<ExportFile>) -> Answer {
         let links = self.links.clone();
         self.answer(move |projects| {
@@ -526,7 +530,7 @@ impl Studio {
 
 /// Отправляет команду, дополнив её размером и пикселями картинки из файла.
 fn with_image(projects: &Projects, project: &str, revision: u64, bytes: &[u8], mut command: Value) -> Blocks {
-    let image = yopix_files::open(bytes, "", "Слой", None, projects.limits())?;
+    let image = yopix_files::open(bytes, "", "Слой", None, projects.limits())?.doc;
     let Rect { width, height, .. } = image.canvas();
     let pixels = yopix_core::compose_final(&image, image.frames()[0].id, image.canvas())?;
     (command["width"], command["height"], command["format"], command["data"]) = (json!(width), json!(height), json!("rgba"), json!(BASE64_STANDARD.encode(pixels)));

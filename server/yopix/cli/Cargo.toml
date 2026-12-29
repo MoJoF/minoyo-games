@@ -1,0 +1,15 @@
+[package]
+name = "yopix-cli"
+version = "0.1.0"
+edition = "2021"
+description = "YoPix из командной строки: описание файла, рисование командами, выгрузка. Без сервера и браузера"
+publish = false
+
+[[bin]]
+name = "yopix"
+path = "src/main.rs"
+
+[dependencies]
+yopix-core = { path = "../core" }
+yopix-files = { path = "../files" }
+serde_json = "1"

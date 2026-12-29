@@ -5,6 +5,7 @@ use yopix_core::{color_counts, Document, Limits, Rect, Rgba};
 
 use crate::picture::Picture;
 use crate::raster::{read_gif, read_png};
+use crate::aseprite::{self, Lost};
 use crate::{yopix, FileError};
 
 /// Как разрезать картинку на кадры: размер клетки, отступ от края и промежуток между клетками.
@@ -20,10 +21,28 @@ pub struct Cut {
     pub spacing: u32,
 }
 
-/// Открывает `.yopix`, PNG или GIF. `name` и `layer` нужны картинкам: у них нет своих имён.
-pub fn open(bytes: &[u8], name: &str, layer: &str, cut: Option<Cut>, limits: &Limits) -> Result<Document, FileError> {
+/// Открытый файл.
+#[derive(Debug)]
+pub struct Opened {
+    pub doc: Document,
+    /// Чему из файла не нашлось места в документе. Бывает только у файлов Aseprite.
+    pub lost: Vec<Lost>,
+}
+
+impl From<Document> for Opened {
+    fn from(doc: Document) -> Self {
+        Opened { doc, lost: Vec::new() }
+    }
+}
+
+/// Открывает `.yopix`, `.aseprite`, PNG или GIF. `name` и `layer` нужны картинкам: у них нет своих имён.
+pub fn open(bytes: &[u8], name: &str, layer: &str, cut: Option<Cut>, limits: &Limits) -> Result<Opened, FileError> {
     if yopix::looks_like(bytes) {
-        return yopix::load(bytes, limits);
+        return Ok(yopix::load(bytes, limits)?.into());
+    }
+    if aseprite::looks_like(bytes) {
+        let (doc, lost) = aseprite::read(bytes, name, limits)?;
+        return Ok(Opened { doc, lost });
     }
     let (frames, palette) = if bytes.starts_with(b"\x89PNG") {
         let (picture, palette) = read_png(bytes, limits)?;
@@ -40,11 +59,11 @@ pub fn open(bytes: &[u8], name: &str, layer: &str, cut: Option<Cut>, limits: &Li
     let size = frames.first().map_or((0, 0), |(picture, _): &(Picture, u32)| (picture.width, picture.height));
     let palette = if palette.is_empty() { few_colors(&frames) } else { palette };
     let pictures = frames.into_iter().map(|(picture, duration)| (duration, picture.bytes)).collect();
-    Ok(Document::from_pictures(&title(name), size, palette, layer, pictures, limits)?)
+    Ok(Document::from_pictures(&title(name), size, palette, layer, pictures, limits)?.into())
 }
 
 /// Имя документа из имени файла: без расширения и недопустимых знаков.
-fn title(file: &str) -> String {
+pub(crate) fn title(file: &str) -> String {
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
     let clean: String = stem.chars().filter(|c| !c.is_control()).take(100).collect();
     if clean.trim().is_empty() { "Рисунок".into() } else { clean }

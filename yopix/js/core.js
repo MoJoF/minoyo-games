@@ -52,11 +52,14 @@ export async function loadCore(source) {
 
   return {
     /**
-     * Открывает файл .yopix, PNG или GIF. Бросает CoreError, если файл не подходит или повреждён.
+     * Открывает файл .yopix, .aseprite, PNG или GIF. Чего из файла YoPix не перенял, видно в `lost` документа. Бросает CoreError, если файл не подходит или повреждён.
      * @param {Uint8Array} bytes файл
      * @param {{name: string, layer: string, cut: object | null}} options имя файла, имя слоя для картинок, как разрезать на кадры
      */
-    open: (bytes, options) => new CoreDocument(wasm, answerJson(wasm.yp_open(...giveBoth(options, bytes))), io),
+    open: (bytes, options) => {
+      const { id, lost } = answerJson(wasm.yp_open(...giveBoth(options, bytes)));
+      return new CoreDocument(wasm, id, io, lost);
+    },
     /** Новый документ: { name, width, height, mode: 'rgba' | { indexed: { transparent } }, palette: ['#rrggbb'], layer: имя первого слоя }. */
     create: (options) => new CoreDocument(wasm, answerJson(wasm.yp_create(...giveJson(options))), io),
   };
@@ -73,7 +76,9 @@ function readPicture(bytes) {
 class CoreDocument {
   #wasm; #id; #io;
 
-  constructor(wasm, id, io) {
+  constructor(wasm, id, io, lost = []) {
+    /** Чего из открытого файла YoPix не перенял: ключи из texts.lost. */
+    this.lost = lost;
     this.#wasm = wasm;
     this.#id = id;
     this.#io = io;
@@ -144,7 +149,7 @@ class CoreDocument {
   }
 
   /**
-   * Готовый файл: { format: 'yopix' | 'png' | 'gif' | 'sequence' | 'sheet' | 'tileset' | 'tilemap', ...настройки }.
+   * Готовый файл: { format: 'yopix' | 'aseprite' | 'png' | 'gif' | 'sequence' | 'sheet' | 'tileset' | 'tilemap', ...настройки }.
    * @returns {{name: string, mime: string, bytes: Uint8Array}}
    */
   export(what) {

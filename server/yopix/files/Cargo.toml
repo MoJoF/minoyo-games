@@ -2,7 +2,7 @@
 name = "yopix-files"
 version = "0.1.0"
 edition = "2021"
-description = "Файлы YoPix: свой формат .yopix, PNG, GIF и листы кадров. Работает с байтами в памяти, диска не касается"
+description = "Файлы YoPix: свой формат .yopix, Aseprite, PNG, GIF и листы кадров. Работает с байтами в памяти, диска не касается"
 publish = false
 
 [dependencies]
@@ -18,4 +18,6 @@ schemars = { version = "1", optional = true }
 schema = ["dep:schemars", "yopix-core/schema"]
 
 [dev-dependencies]
+asefile = "0.3.8"
+aseprite-io = "0.2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }

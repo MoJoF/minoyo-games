@@ -5,7 +5,7 @@ use std::fmt;
 /// Ошибка работы с файлом. Исходный документ при ней не меняется: читаем всегда в новый.
 #[derive(Debug)]
 pub enum FileError {
-    /// Не `.yopix`, не PNG и не GIF.
+    /// Ни один из форматов, которые мы читаем.
     UnknownFormat,
     /// Файл повреждён; внутри подробность.
     Broken(String),
@@ -33,7 +33,7 @@ impl FileError {
 impl fmt::Display for FileError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            FileError::UnknownFormat => f.write_str("Такой файл YoPix не открывает: нужен .yopix, PNG или GIF"),
+            FileError::UnknownFormat => f.write_str("Такой файл YoPix не открывает: нужен .yopix, .aseprite, PNG или GIF"),
             FileError::Broken(why) => write!(f, "Файл повреждён: {why}"),
             FileError::Newer(version) => write!(f, "Файл сохранён более новой версией YoPix (формат {version})"),
             FileError::Core(error) => error.fmt(f),

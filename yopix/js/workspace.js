@@ -36,12 +36,16 @@ export class Workspace {
     this.#add(new Project(doc, this.#bus, newId()));
   }
 
-  /** Открывает файл новой вкладкой. Бросает CoreError, если файл не годится; открытые рисунки при этом целы. */
+  /**
+   * Открывает файл новой вкладкой. Бросает CoreError, если файл не годится; открытые рисунки при этом целы.
+   * @returns {string[]} чего из файла YoPix не перенял
+   */
   open(bytes, options) {
-    const project = new Project(this.#core.open(bytes, options), this.#bus, newId());
+    const doc = this.#core.open(bytes, options), project = new Project(doc, this.#bus, newId());
     if (!project.info.palette.length) project.run([{ type: 'set_palette', colors: SWAMP }]);
     this.#add(project);
     this.#autosave.write(project);
+    return doc.lost;
   }
 
   /** Открывает рисунок с сервера. Если он уже есть в этом браузере, то вместе с правками, которые не успели уйти. */

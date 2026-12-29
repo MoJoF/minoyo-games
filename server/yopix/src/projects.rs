@@ -12,7 +12,8 @@ use serde_json::{json, Value};
 use tokio::sync::broadcast;
 use yopix_core::{Area, ColorMode, Command, Document, Editor, info, Kind, Limits, Outcome, Rgba};
 use yopix_files::yopix::{self, Summary};
-use yopix_files::{export, Cut, Export, Exported};
+use yopix_files::aseprite::Lost;
+use yopix_files::{export, Cut, Export, Exported, Opened};
 
 use crate::store::{millis, Store};
 pub use crate::store::ProjectId;
@@ -61,6 +62,15 @@ pub struct Changed {
     pub outcome: Outcome,
     pub undo: usize,
     pub redo: usize,
+}
+
+/// Рисунок из файла и то, чего YoPix из него не перенял.
+#[derive(Debug, Serialize)]
+pub struct Imported {
+    #[serde(flatten)]
+    pub listed: Listed,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<Lost>,
 }
 
 /// Новый рисунок.
@@ -174,9 +184,10 @@ impl Projects {
         self.add(editor.into_document())
     }
 
-    /// Рисунок из файла `.yopix`, PNG или GIF.
-    pub fn import(&self, bytes: &[u8], name: &str, layer: &str, cut: Option<Cut>) -> Result<Listed, Problem> {
-        self.add(yopix_files::open(bytes, name, layer, cut, &self.limits)?)
+    /// Рисунок из файла `.yopix`, `.aseprite`, PNG или GIF.
+    pub fn import(&self, bytes: &[u8], name: &str, layer: &str, cut: Option<Cut>) -> Result<Imported, Problem> {
+        let Opened { doc, lost } = yopix_files::open(bytes, name, layer, cut, &self.limits)?;
+        Ok(Imported { listed: self.add(doc)?, lost })
     }
 
     pub fn delete(&self, id: ProjectId) -> Result<(), Problem> {

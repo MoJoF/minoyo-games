@@ -128,11 +128,11 @@ impl Cell {
         u8::from(self.flip_x) | u8::from(self.flip_y) << 1 | u8::from(self.turn) << 2
     }
 
-    pub(crate) fn read(bytes: Pixel) -> Self {
+    pub fn read(bytes: Pixel) -> Self {
         Cell::new(u16::from_le_bytes([bytes[0], bytes[1]]), bytes[2])
     }
 
-    pub(crate) fn write(self) -> Pixel {
+    pub fn write(self) -> Pixel {
         let [low, high] = self.tile.to_le_bytes();
         [low, high, self.turns(), 0]
     }

@@ -198,11 +198,12 @@ export async function askCut() {
 
 /** Что и как экспортировать. Возвращает аргумент для project.export или null. */
 export async function askExport({ info, layer, frame }) {
-  const format = choice('format', ['png', 'gif', 'sequence', 'sheet', ...(info.tilesets.length ? ['tileset'] : []), ...(info.layers.some((one) => one.kind === 'tilemap') ? ['tilemap'] : [])].map((id) => [id, t(`export.${id}`)]), info.frames.length > 1 ? 'gif' : 'png');
+  const format = choice('format', ['png', 'gif', 'sequence', 'sheet', 'aseprite', ...(info.tilesets.length ? ['tileset'] : []), ...(info.layers.some((one) => one.kind === 'tilemap') ? ['tilemap'] : [])].map((id) => [id, t(`export.${id}`)]), info.frames.length > 1 ? 'gif' : 'png');
   const range = field(t('export.range'), choice('tag', [['', t('export.all')], ...info.tags.map((tag) => [String(tag.id), tag.name])], ''));
   const scale = el('input', { name: 'scale', type: 'number', min: 1, max: 32, value: 1, required: true });
   const scales = el('div.sizes', {}, ...[1, 2, 4, 8, 10].map((n) => el('button.wide-key.quiet', { type: 'button', textContent: `×${n}`, onclick: () => { scale.value = n; show(); } })));
   const result = el('p.hint'), check = (name) => el('label.check', {}, el('input', { type: 'checkbox', name }), t(`export.${name}`));
+  const scaling = [field(t('export.scale'), scale), scales];
   const only = check('only'), gif = el('p.hint', { textContent: t('export.gifNote') });
   const list = (name, options) => choice(name, options, ''), columns = number(t('sheet.columns'), 'columns', 0, 0, 256), padding = number(t('sheet.padding'), 'padding', 0, 0, 256), trim = check('trim');
   const packing = field(t('sheet.layout'), choice('layout', ['grid', 'packed'].map((id) => [id, t(`sheet.${id}`)]), 'grid')), layout = packing.querySelector('select');
@@ -210,23 +211,25 @@ export async function askExport({ info, layer, frame }) {
   const set = field(t('tiles.set'), list('tileset', info.tilesets.map(({ id, name }) => [String(id), name])));
   const sheet = el('div', {}, packing, el('div.pair', {}, columns, padding), el('div.pair', {}, number(t('sheet.spacing'), 'spacing', 0, 0, 256), number(t('sheet.extrude'), 'extrude', 0, 0, 16)), trim, ...(pivot ? [pivot] : []));
   const show = () => {
-    const chosen = format.value, tiled = chosen === 'tileset' || chosen === 'tilemap', times = scale.valueAsNumber || 1;
+    const chosen = format.value, whole = chosen === 'aseprite', tiled = chosen === 'tileset' || chosen === 'tilemap', times = scale.valueAsNumber || 1;
     only.hidden = chosen !== 'png' || layer === null;
-    range.hidden = chosen === 'png' || tiled || !info.tags.length;
+    range.hidden = chosen === 'png' || tiled || whole || !info.tags.length;
     sheet.hidden = chosen !== 'sheet' && !tiled;
     packing.hidden = padding.hidden = trim.hidden = tiled;
     if (pivot) pivot.hidden = tiled;
     columns.hidden = !tiled && layout.value === 'packed';
     set.hidden = chosen !== 'tileset';
-    result.hidden = tiled;
+    for (const node of scaling) node.hidden = whole;
+    result.hidden = tiled || whole;
     gif.hidden = chosen !== 'gif';
     result.textContent = t('export.size', { width: info.width * times, height: info.height * times });
   };
   format.onchange = layout.onchange = scale.oninput = show;
   show();
-  const form = await ask(t('export.title'), [field(t('export.format'), format), set, range, field(t('export.scale'), scale), scales, only, sheet, result, gif], t('export.ok'));
+  const form = await ask(t('export.title'), [field(t('export.format'), format), set, range, ...scaling, only, sheet, result, gif], t('export.ok'));
   if (!form) return null;
   const chosen = form.get('format'), times = Number(form.get('scale')), tag = form.get('tag') ? Number(form.get('tag')) : null;
+  if (chosen === 'aseprite') return { format: chosen };
   if (chosen === 'png') return { format: chosen, scale: times, frame, layer: form.get('only') ? layer : null };
   const numbers = (...names) => Object.fromEntries(names.map((name) => [name, Number(form.get(name))]));
   if (chosen === 'tileset') return { format: chosen, scale: times, tileset: Number(form.get('tileset')), ...numbers('columns', 'spacing', 'extrude') };

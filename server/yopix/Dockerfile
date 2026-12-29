@@ -8,7 +8,8 @@ COPY Cargo.toml Cargo.lock ./
 COPY core/Cargo.toml core/
 COPY files/Cargo.toml files/
 COPY wasm/Cargo.toml wasm/
-RUN mkdir -p /data src core/src files/src wasm/src && echo "fn main() {}" > src/main.rs \
+COPY cli/Cargo.toml cli/
+RUN mkdir -p /data src core/src files/src wasm/src cli/src && echo "fn main() {}" > src/main.rs && cp src/main.rs cli/src/ \
     && touch src/lib.rs core/src/lib.rs files/src/lib.rs wasm/src/lib.rs \
     && cargo build --release --locked -p yopix-server
 

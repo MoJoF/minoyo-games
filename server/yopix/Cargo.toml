@@ -24,8 +24,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tokio = { version = "1", features = ["io-util"] }
 
 [workspace]
-members = ["core", "files", "wasm"]
-default-members = [".", "core", "files", "wasm"]
+members = ["core", "files", "wasm", "cli"]
+default-members = [".", "core", "files", "wasm", "cli"]
 resolver = "2"
 
 [profile.release]

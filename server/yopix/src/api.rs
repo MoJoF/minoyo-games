@@ -4,7 +4,7 @@
 //! GET    /healthz                              проверка, без токена
 //! GET    /api/v1/projects                      список
 //! POST   /api/v1/projects                      новый: {"name", "width", "height", "indexed", "palette"?, "layer"?}
-//! POST   /api/v1/projects/import?name=&layer=  из файла .yopix, PNG или GIF: тело запроса это сам файл
+//! POST   /api/v1/projects/import?name=&layer=  из файла .yopix, .aseprite, PNG или GIF: тело запроса это сам файл
 //! GET    /api/v1/projects/{id}                 описание без пикселей
 //! DELETE /api/v1/projects/{id}                 в корзину
 //! GET    /api/v1/projects/{id}/file            файл .yopix

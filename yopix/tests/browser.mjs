@@ -371,6 +371,28 @@ const checks = {
     return problems;
   },
 
+  async 'файлы Aseprite: открыть, узнать о потерянном, выгрузить'() {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU', serviceWorkers: 'block', acceptDownloads: true });
+    const { page, info, problems } = await open({ context });
+    const sample = (name) => fileURLToPath(new URL(`../../server/yopix/files/tests/aseprite/${name}.aseprite`, import.meta.url));
+    // Через меню: перехват окна включается не мгновенно, и первое же нажатие клавиши могло его обогнать.
+    const opening = page.waitForEvent('filechooser');
+    await page.click('button[aria-label="Меню"]');
+    await page.click('.menu-item:has-text("Открыть…")');
+    await (await opening).setFiles([sample('groups3abc'), sample('file-tests-props')]);
+    await page.waitForFunction(() => window.yopix.workspace.projects.length === 3);
+    const { name, frames, layers, tilesets } = await info();
+    assert.deepEqual([name, frames.length, layers.length, tilesets.length], ['file-tests-props', 6, 4, 1]);
+    await page.waitForSelector('#toast:not(.bad):has-text("заметки и цвета меток")');
+    if (shots) await page.screenshot({ path: join(shots, 'aseprite.png') });
+    await page.keyboard.press('Control+Shift+E');
+    await page.selectOption('[name=format]', 'aseprite');
+    assert.equal(await page.isVisible('[name=scale]'), false, 'проект не увеличивают');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('button[type=submit]')]);
+    assert.equal(file.suggestedFilename(), 'file-tests-props.aseprite');
+    return problems;
+  },
+
   async 'файлы: экспорт, сохранение, вкладки, восстановление'() {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU', serviceWorkers: 'block', acceptDownloads: true });
     await context.addInitScript(() => { delete window.showSaveFilePicker; });   // окно выбора места из проверки не нажать

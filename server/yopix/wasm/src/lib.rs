@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use yopix_core::{compose, info, repeats, seams, ColorMode, Command, Document, Editor, Failure, FrameId, Hex, Kind, LayerId, Limits, Outcome, Rect, TilesetId};
-use yopix_files::{export, open as open_file, yopix, Cut, Export, FileError};
+use yopix_files::{export, open as open_file, yopix, Cut, Export, FileError, Opened};
 
 #[derive(Default)]
 struct State {
@@ -107,9 +107,10 @@ struct New {
     layer: String,
 }
 
-fn open(editors: &mut Vec<Option<Editor>>, doc: Document) -> Reply {
+/// Держит документ открытым и даёт ему номер.
+fn open(editors: &mut Vec<Option<Editor>>, doc: Document) -> usize {
     let editor = Some(Editor::new(doc, Limits::default()));
-    let id = match editors.iter().position(Option::is_none) {
+    match editors.iter().position(Option::is_none) {
         Some(free) => {
             editors[free] = editor;
             free
@@ -118,8 +119,7 @@ fn open(editors: &mut Vec<Option<Editor>>, doc: Document) -> Reply {
             editors.push(editor);
             editors.len() - 1
         }
-    };
-    to_json(&id)
+    }
 }
 
 /// Новый документ: `{"name", "width", "height", "mode", "palette", "layer"}`. Ответ: номер документа.
@@ -135,11 +135,12 @@ pub unsafe extern "C" fn yp_create(address: *mut u8, length: usize) -> i32 {
         let doc = Document::new(&new.name, new.width, new.height, new.mode, palette, &Limits::default())?;
         let mut editor = Editor::new(doc, Limits::default());
         editor.apply(0, &[Command::CreateLayer { name: new.layer, index: None, parent: None, kind: Kind::Paint, tileset: None, alias: None }])?;
-        open(editors, editor.into_document())
+        to_json(&open(editors, editor.into_document()))
     })
 }
 
-/// Открывает `.yopix`, PNG или GIF. Впереди байт файла четыре байта длины и JSON `{"name", "layer", "cut"}`. Ответ: номер документа.
+/// Открывает `.yopix`, `.aseprite`, PNG или GIF. Впереди байт файла четыре байта длины и JSON `{"name", "layer", "cut"}`.
+/// Ответ: `{"id", "lost"}`, номер документа и то, чего YoPix из файла не перенял.
 ///
 /// # Safety
 /// Байты положены в память от `yp_alloc(length)`.
@@ -156,7 +157,8 @@ pub unsafe extern "C" fn yp_open(address: *mut u8, length: usize) -> i32 {
         let (size, rest) = bytes.split_first_chunk::<4>().ok_or_else(|| misuse("нет заголовка"))?;
         let (header, file) = rest.split_at_checked(u32::from_le_bytes(*size) as usize).ok_or_else(|| misuse("заголовок длиннее файла"))?;
         let ask: Ask = from_json(header)?;
-        open(editors, open_file(file, &ask.name, &ask.layer, ask.cut, &Limits::default()).map_err(refused)?)
+        let Opened { doc, lost } = open_file(file, &ask.name, &ask.layer, ask.cut, &Limits::default()).map_err(refused)?;
+        to_json(&json!({ "id": open(editors, doc), "lost": lost }))
     })
 }
 

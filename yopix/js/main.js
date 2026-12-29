@@ -218,7 +218,7 @@ async function start() {
     $('toast').classList.toggle('bad', bad);
     $('toast').hidden = false;
     clearTimeout(hush);
-    hush = setTimeout(() => { $('toast').hidden = true; }, 3500);
+    hush = setTimeout(() => { $('toast').hidden = true; }, 3500 + Math.max(0, $('toast').textContent.length - 60) * 60);   // длинное дольше читать
   });
 
   // ---------- клавиатура ----------

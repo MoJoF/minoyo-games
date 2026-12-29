@@ -77,3 +77,14 @@ test('файлы: туда и обратно, битое не открывает
   assert.throws(() => core.open(doc.save().subarray(0, 90), options), { code: 'broken_file' });
   assert.throws(() => doc.export({ format: 'png', scale: 99 }), { code: 'limit' });
 });
+
+test('файл Aseprite открывается вместе со слоями, а потерянное названо', () => {
+  const sample = (name) => core.open(read(`../../server/yopix/files/tests/aseprite/${name}.aseprite`), { name: `${name}.aseprite`, layer: 'Слой', cut: null });
+  const groups = sample('groups3abc'), { layers } = groups.info();
+  assert.deepEqual([groups.info().name, layers.length, layers.filter((layer) => layer.kind === 'group').length, groups.lost], ['groups3abc', 12, 3, []]);
+  assert.deepEqual(sample('slices-moving').lost, ['user_data', 'moving_slices']);
+  const { name, bytes } = groups.export({ format: 'aseprite' }), again = core.open(bytes, { name, layer: '', cut: null });
+  const { width, height, frames } = groups.info(), all = { x: 0, y: 0, width, height };
+  assert.equal(name, 'groups3abc.aseprite');
+  assert.deepEqual(again.compose(again.info().frames[0].id, all), groups.compose(frames[0].id, all));
+});
