@@ -45,6 +45,17 @@ if ! grep -q '^IDEAS_ADMIN_PASSWORD=.' .env 2>/dev/null; then
   echo "Пароль админ-панели /admin/: $password (лежит в server/.env)"
 fi
 
+# Токен YoPix: с ним подключаются редактор и Claude. Нет в .env — придумываем сами.
+if ! grep -q '^YOPIX_TOKEN=.' .env 2>/dev/null; then
+  token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+  touch .env
+  chmod 600 .env
+  sed -i '/^YOPIX_TOKEN=/d' .env
+  [ -z "$(tail -c1 .env)" ] || echo >> .env
+  echo "YOPIX_TOKEN=$token" >> .env
+  echo "YoPix: создан токен. Посмотреть: grep YOPIX_TOKEN server/.env"
+fi
+
 docker compose up -d --build
 docker image prune -f > /dev/null
 

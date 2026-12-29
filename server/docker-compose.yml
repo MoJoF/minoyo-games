@@ -10,6 +10,7 @@
 #   wss://market.aurora-friend.store/almost/ws    → Almost (almost:8087)
 #   wss://market.aurora-friend.store/one-hour/ws  → Буквально на час (one-hour:8088)
 #   https://market.aurora-friend.store/ideas/     → раздел «Предложения» сайта (ideas:8086)
+#   https://market.aurora-friend.store/yopix/     → пиксельный редактор YoPix: API и MCP (yopix:8122)
 #
 # Имя проекта прежнее — supermarket-paradise: тома с сертификатами Caddy и снимками
 # магазинов (supermarket-paradise_caddy-data, supermarket-paradise_game-data) остаются.
@@ -174,6 +175,29 @@ services:
     pids_limit: 64
     logging: *logging
 
+  yopix:
+    build: ./yopix
+    image: yopix-server
+    restart: unless-stopped
+    environment:
+      PORT: '8122'
+      RUST_LOG: info,rmcp=warn   # иначе rmcp пишет по три строки на каждый запрос
+      ALLOWED_ORIGINS: ${YOPIX_ORIGINS:-https://minoyo-games.pages.dev,*.minoyo-games.pages.dev}
+      # Без токена сервер никого не пускает. Его создаёт update.sh.
+      YOPIX_TOKEN: ${YOPIX_TOKEN:-}
+      # Из этого адреса складываются ссылки на готовые файлы.
+      PUBLIC_URL: https://${DOMAIN:-market.aurora-friend.store}/yopix
+    volumes:
+      - yopix-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Открытые рисунки с историей отмены лежат в памяти: до шести, вместе до 400 МБ.
+    mem_limit: 512m
+    pids_limit: 64
+    logging: *logging
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -186,6 +210,7 @@ services:
       - almost
       - one-hour
       - ideas
+      - yopix
     ports:
       - '80:80'
       - '443:443'
@@ -200,5 +225,6 @@ services:
 volumes:
   game-data:
   ideas-data:
+  yopix-data:
   caddy-data:
   caddy-config:

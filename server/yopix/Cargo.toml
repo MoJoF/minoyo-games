@@ -1,0 +1,58 @@
+[package]
+name = "yopix-server"
+version = "0.1.0"
+edition = "2021"
+description = "Сервер YoPix: рисунки на диске, HTTP API для редактора и MCP для Claude"
+publish = false
+
+[dependencies]
+yopix-core = { path = "core" }
+yopix-files = { path = "files", features = ["schema"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.22"
+getrandom = "0.3"
+rmcp = { version = "3.17", default-features = false, features = ["server", "macros", "base64", "transport-streamable-http-server"] }
+schemars = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = { version = "0.1", default-features = false, features = ["sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util"] }
+
+[workspace]
+members = ["core", "files", "wasm", "cli"]
+default-members = [".", "core", "files", "wasm", "cli"]
+resolver = "2"
+
+[profile.release]
+lto = "thin"   # полная LTO на VPS с 1 ГБ памяти может не влезть
+strip = true
+
+# Ядро для браузера: собирает build-wasm.sh
+[profile.wasm]
+inherits = "release"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# Файлы открывают и сохраняют редко, а качают ядро все: здесь важнее размер.
+[profile.wasm.package.yopix-files]
+opt-level = "s"
+[profile.wasm.package.yopix-wasm]
+opt-level = "s"
+[profile.wasm.package.png]
+opt-level = "s"
+[profile.wasm.package.gif]
+opt-level = "s"
+[profile.wasm.package.weezl]
+opt-level = "s"
+[profile.wasm.package.serde_json]
+opt-level = "s"
+
+# Проверка случайными пакетами без этого идёт в несколько раз дольше
+[profile.test]
+opt-level = 1

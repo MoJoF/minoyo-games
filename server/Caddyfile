@@ -36,6 +36,14 @@
 		reverse_proxy ideas:8086
 	}
 
+	# Редактор YoPix: /yopix/mcp → yopix:8122/mcp, /yopix/api/v1/… → yopix:8122/api/v1/…
+	handle_path /yopix/* {
+		reverse_proxy yopix:8122 {
+			# Поток изменений отдаём сразу, без накопления
+			flush_interval -1
+		}
+	}
+
 	# Всё остальное — Supermarket Paradise
 	handle {
 		reverse_proxy game:8081

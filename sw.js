@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v73';
+const VERSION = 'minoyo-v76';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -529,10 +529,71 @@ const PRECACHE = [
   '/one-hour/js/ui.js',
   '/one-hour/icons/icon.svg',
   '/one-hour/icons/cover.webp',
+
+  // YoPix
+  '/yopix/',
+  '/yopix/core.wasm',
+  '/yopix/css/style.css',
+  '/yopix/icons/icon.svg',
+  '/yopix/index.html',
+  '/yopix/js/actions.js',
+  '/yopix/js/animation.js',
+  '/yopix/js/autosave.js',
+  '/yopix/js/bus.js',
+  '/yopix/js/clipboard.js',
+  '/yopix/js/cloud.js',
+  '/yopix/js/color.js',
+  '/yopix/js/core.js',
+  '/yopix/js/drafts.js',
+  '/yopix/js/edit-actions.js',
+  '/yopix/js/file-actions.js',
+  '/yopix/js/files.js',
+  '/yopix/js/frame-pictures.js',
+  '/yopix/js/handles.js',
+  '/yopix/js/i18n.js',
+  '/yopix/js/icons.js',
+  '/yopix/js/layer-actions.js',
+  '/yopix/js/layer-tree.js',
+  '/yopix/js/main.js',
+  '/yopix/js/onion.js',
+  '/yopix/js/palette-actions.js',
+  '/yopix/js/palette-files.js',
+  '/yopix/js/palettes.js',
+  '/yopix/js/player.js',
+  '/yopix/js/pointer.js',
+  '/yopix/js/project.js',
+  '/yopix/js/renderer.js',
+  '/yopix/js/selection.js',
+  '/yopix/js/server.js',
+  '/yopix/js/session.js',
+  '/yopix/js/shapes.js',
+  '/yopix/js/slices.js',
+  '/yopix/js/stamps.js',
+  '/yopix/js/sync.js',
+  '/yopix/js/tile-actions.js',
+  '/yopix/js/tile-kit.js',
+  '/yopix/js/tile-view.js',
+  '/yopix/js/tiles.js',
+  '/yopix/js/tools.js',
+  '/yopix/js/ui/dialogs.js',
+  '/yopix/js/ui/dom.js',
+  '/yopix/js/ui/layers.js',
+  '/yopix/js/ui/library.js',
+  '/yopix/js/ui/menu.js',
+  '/yopix/js/ui/options.js',
+  '/yopix/js/ui/palette.js',
+  '/yopix/js/ui/panel.js',
+  '/yopix/js/ui/tabs.js',
+  '/yopix/js/ui/tile-dialogs.js',
+  '/yopix/js/ui/tiles.js',
+  '/yopix/js/ui/timeline.js',
+  '/yopix/js/view.js',
+  '/yopix/js/workspace.js',
+  '/yopix/texts.js',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/ually/', '/one-hour/'];
+const GAMES = ['/capture/', '/supermarket/', '/arkanoid/', '/monopoly/', '/onoyo/', '/ually/', '/one-hour/', '/yopix/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
