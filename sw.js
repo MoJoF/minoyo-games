@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v69';
+const VERSION = 'minoyo-v70';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -123,18 +123,18 @@ const PRECACHE = [
   '/capture/js/input.js',
   '/capture/js/ui.js',
   '/capture/js/pwa.js',
-  '/capture/images/persons/avatars/iskra.jpg',
-  '/capture/images/persons/avatars/bor.jpg',
-  '/capture/images/persons/avatars/gaika.jpg',
-  '/capture/images/persons/avatars/ezh.jpg',
-  '/capture/images/persons/avatars/strizh.jpg',
-  '/capture/images/persons/avatars/soyka.jpg',
-  '/capture/images/persons/avatars/buryi.jpg',
-  '/capture/images/persons/avatars/tikhon.jpg',
-  '/capture/images/persons/avatars/kronverk.jpg',
-  '/capture/images/persons/avatars/gorn.jpg',
-  '/capture/images/persons/avatars/sboy.jpg',
-  '/capture/images/persons/avatars/pavel-gaydukov.jpg',
+  '/capture/images/iskra.jpg',
+  '/capture/images/bor.jpg',
+  '/capture/images/gaika.jpg',
+  '/capture/images/ezh.jpg',
+  '/capture/images/strizh.jpg',
+  '/capture/images/soyka.jpg',
+  '/capture/images/buryi.jpg',
+  '/capture/images/tikhon.jpg',
+  '/capture/images/kronverk.jpg',
+  '/capture/images/gorn.jpg',
+  '/capture/images/sboy.jpg',
+  '/capture/images/pavel-gaydukov.jpg',
   '/capture/icons/icon.svg',
   '/capture/icons/icon-192.png',
   '/capture/icons/icon-512.png',

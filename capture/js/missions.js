@@ -42,9 +42,9 @@ export const CAST = {
 
 // Как выглядит реплика по рации (js/ui.js, всплывающее сообщение): кто это, значок и цвет рамки.
 // Сообщение «Имя: текст» с именем из этой таблицы показывается карточкой говорящего, без имени — подсказкой.
-// avatar — круглая аватарка (images/persons/avatars/, 256×256, вырезана из портрета images/persons/*.jpeg);
+// avatar — круглая аватарка (images/, 256×256);
 // icon — запасной значок, если картинка не загрузилась.
-const avatar = (file) => "images/persons/avatars/" + file + ".jpg";
+const avatar = (file) => "images/" + file + ".jpg";
 export const SPEAKERS = {
   [CAST.iskra]: { role: TEXT.roles["iskra.role"], icon: "✦", color: "#ff8a5c", avatar: avatar("iskra") },
   [CAST.bor]: { role: TEXT.roles["bor.role"], icon: "★", color: "#6fb7ff", avatar: avatar("bor") },
