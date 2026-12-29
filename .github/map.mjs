@@ -53,7 +53,7 @@ const users = new Map(); for (const l of links) { if (!users.has(l.to)) users.se
 
 /** Все, до кого дойдёт правка этих файлов, вместе с ними самими. */
 function reach(start) { const seen = new Set(start); for (const f of seen) for (const l of users.get(f) ?? []) seen.add(l.file); return seen; }
-const NAMES = { almost: 'Almost', arkanoid: 'Арканоид', aroyo: 'AR Notepad', capture: 'The Capture', monopoly: 'Монополия', 'one-hour': 'Буквально на час', onoyo: 'Onoyo', supermarket: 'Supermarket', ually: 'Ually' };
+const NAMES = { almost: 'Almost', arkanoid: 'Арканоид', capture: 'The Capture', monopoly: 'Монополия', 'one-hour': 'Буквально на час', onoyo: 'Onoyo', supermarket: 'Supermarket', ually: 'Ually' };
 const gameOf = (f) => { const [a, b] = f.split('/'); return a === 'server' ? b : a; };
 const all = git('ls-files', '-co', '--exclude-standard');
 

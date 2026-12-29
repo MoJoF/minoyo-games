@@ -15,7 +15,7 @@ const tracked = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], {
 
 // ---------- скрипты игр ----------
 
-const scripts = tracked.filter((f) => /^(almost|aroyo|one-hour|supermarket|ually|card|splash)\/.*\.m?js$/.test(f));
+const scripts = tracked.filter((f) => /^(almost|one-hour|supermarket|ually|card|splash)\/.*\.m?js$/.test(f));
 for (const file of scripts) {
   try {
     execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
@@ -39,7 +39,6 @@ for (const path of cached) {
 }
 // Игры, общие части и значки — целиком; кроме заметок, тестов, крупных картинок The Capture и трейлера
 // (они кэшируются, когда их открыли: незачем каждому гостю сайта качать видео).
-// AR Notepad (aroyo) живёт на своём поддомене со своим sw.js, здесь его файлов быть не должно.
 // Almost пока спрятана с главной и в список не входит; вернётся на полку — убрать «^almost\/» из исключений
 const OFFLINE = /^(almost|arkanoid|capture|card|icons|monopoly|one-hour|onoyo|splash|supermarket|ually)\//;
 const ONLINE_ONLY = /^almost\/|^ually\/(itch|crazy-games|licenses)\/|^one-hour\/trailer\.mp4$|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
