@@ -37,6 +37,8 @@ jobs:
         run: node --test ually/tests/*.test.js
       - name: Буквально на час
         run: node --test one-hour/tests/*.test.js
+      - name: AR Notepad
+        run: node --test aroyo/tests/*.test.js
 
   supermarket:
     name: Supermarket
