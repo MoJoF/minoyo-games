@@ -24,6 +24,9 @@ export class Library {
     this.#emit();
   }
 
+  /** Перечитывает базу после загрузки копии и сообщает другим вкладкам. */
+  async reload() { await this.load(); this.#channel?.postMessage('changed'); }
+
   /** @returns {() => void} отписка */
   subscribe(listener) { this.#listeners.add(listener); return () => this.#listeners.delete(listener); }
   #emit() { for (const listener of this.#listeners) listener(); }

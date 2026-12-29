@@ -17,7 +17,7 @@ export function colorPicker(value, onchange) {
 function open(content, props = {}) {
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'dialog', ...props });
-    dialog.append(...content((answer) => { dialog.returnValue = ''; resolve(answer); dialog.close(); }).filter(Boolean));
+    dialog.append(...content((answer) => { dialog.returnValue = ''; resolve(answer); dialog.close(); }).flat().filter(Boolean));
     dialog.addEventListener('close', () => { resolve(null); dialog.remove(); });
     dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });   // щелчок мимо окна
     document.body.append(dialog); dialog.showModal();
@@ -30,6 +30,19 @@ export async function confirmDialog({ title, text, action, cancel = T.cancel }) 
     h('h2', { id: 'dialog-title' }, title), h('p', {}, text),
     h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'button', autofocus: true, onclick: () => close(false) }, cancel), h('button', { type: 'button', class: 'button danger', onclick: () => close(true) }, action)),
   ], { role: 'alertdialog', 'aria-labelledby': 'dialog-title' }));
+}
+
+/**
+ * Выбор из нескольких действий с пояснением у каждого.
+ * @param {{title: string, lines: string[], options: {value: string, label: string, hint: string, danger?: boolean}[]}} content
+ * @returns {Promise<string|null>} null — передумали
+ */
+export function choiceDialog({ title, lines, options }) {
+  return open((close) => [
+    h('h2', { id: 'dialog-title' }, title), lines.map((text) => h('p', {}, text)),
+    h('div', { class: 'choices' }, options.map(({ value, label, hint, danger }) => h('button', { type: 'button', class: `choice${danger ? ' danger' : ''}`, onclick: () => close(value) }, h('strong', {}, label), h('span', {}, hint)))),
+    h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'button', autofocus: true, onclick: () => close(null) }, T.cancel)),
+  ], { 'aria-labelledby': 'dialog-title' });
 }
 
 /**

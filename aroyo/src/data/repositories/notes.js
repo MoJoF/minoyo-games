@@ -2,12 +2,11 @@
 
 import { request, transact } from '../db.js';
 import { DataError, normalizeAttachment, normalizeNote } from '../schema.js';
+import { sweepAttachments } from './attachments.js';
 
-const BOTH = ['notes', 'attachments'];
+const STORES = ['notes', 'attachments', 'backupSnapshots'];
 
-async function dropAttachments(store, noteId, keepId = null) {
-  for (const key of await request(store.index('noteId').getAllKeys(noteId))) if (key !== keepId) await request(store.delete(key));
-}
+const sweepNote = async (stores, noteId) => sweepAttachments(stores, await request(stores.attachments.index('noteId').getAllKeys(noteId)));
 
 export const createNotesRepository = (db) => ({
   all: () => transact(db, ['notes'], 'readonly', ({ notes }) => request(notes.getAll())),
@@ -16,22 +15,22 @@ export const createNotesRepository = (db) => ({
   attachment: (id) => transact(db, ['attachments'], 'readonly', async ({ attachments }) => (await request(attachments.get(id))) ?? null),
 
   /**
-   * Записывает заметку. Новое вложение передаётся вторым; вложения, на которые заметка больше не ссылается, удаляются.
+   * Записывает заметку. Новое вложение передаётся вторым; прежнее удаляется, если оно не нужно снимкам.
    * @returns {Promise<object>} сохранённая заметка
    */
   async save(raw, rawAttachment = null) {
     const note = normalizeNote(raw), attachment = rawAttachment && normalizeAttachment(rawAttachment);
     if (attachment && (attachment.noteId !== note.id || attachment.id !== note.attachmentId)) throw new DataError('Вложение от другой заметки');
-    await transact(db, BOTH, 'readwrite', async ({ notes, attachments }) => {
-      if (attachment) await request(attachments.put(attachment));
-      if (note.type === 'image') await dropAttachments(attachments, note.id, note.attachmentId);
-      await request(notes.put(note));
+    await transact(db, STORES, 'readwrite', async (stores) => {
+      if (attachment) await request(stores.attachments.put(attachment));
+      await request(stores.notes.put(note));
+      if (note.type === 'image') await sweepNote(stores, note.id);
     });
     return note;
   },
 
-  remove: (id) => transact(db, BOTH, 'readwrite', async ({ notes, attachments }) => {
-    await dropAttachments(attachments, id);
-    await request(notes.delete(id));
+  remove: (id) => transact(db, STORES, 'readwrite', async (stores) => {
+    await request(stores.notes.delete(id));
+    await sweepNote(stores, id);
   }),
 });

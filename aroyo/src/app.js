@@ -3,14 +3,17 @@
 import { openDatabase } from './data/db.js';
 import { createNotesRepository } from './data/repositories/notes.js';
 import { createGroupsRepository } from './data/repositories/groups.js';
+import { createArchiveRepository } from './data/repositories/archive.js';
 import { createSettingsRepository } from './data/repositories/settings.js';
 import { NOTE_TYPES } from './data/schema.js';
+import { Backup } from './features/backup/backup.js';
 import { Library } from './features/library.js';
 import { TEXTS } from './texts.js';
 import { h, refill } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { toast } from './ui/components/dialogs.js';
 import { Thumbs } from './ui/components/thumbs.js';
+import { createInstaller } from './core/installer.js';
 import { EditorPanel } from './ui/panels/editor.js';
 import { homeScreen } from './ui/screens/home.js';
 import { notesScreen } from './ui/screens/notes.js';
@@ -18,6 +21,7 @@ import { settingsScreen } from './ui/screens/settings.js';
 import { spaceScreen, spacesScreen } from './ui/screens/spaces.js';
 
 const view = document.getElementById('view'), nav = document.getElementById('nav');
+const installer = createInstaller(window);   // до первого await: браузер предлагает установку один раз
 
 function fatal(title, hint) {
   nav.hidden = true;
@@ -35,7 +39,7 @@ function start(db, saved) {
     spaces: createGroupsRepository(db, { store: 'spaces', noteField: 'spaceId', description: true }),
     categories: createGroupsRepository(db, { store: 'categories', noteField: 'categoryId' }),
   }, { channel });
-  const thumbs = new Thumbs(library);
+  const thumbs = new Thumbs(library), backup = new Backup({ archive: createArchiveRepository(db), library });
 
   /** Выполняет действие и сообщает об ошибке. @returns {Promise<boolean>} */
   const attempt = async (action) => {
@@ -57,8 +61,11 @@ function start(db, saved) {
 
   const route = () => { const [, name = 'home', id = null] = location.hash.split('/'); return { name, id }; };
   const ctx = {
-    library, thumbs, attempt, settings: saved,
+    library, thumbs, attempt, backup, settings: saved, installer,
     setSetting: (key, value) => { ctx.settings = { ...ctx.settings, [key]: value }; if (key === 'theme') applyTheme(value); return attempt(() => settingsRepo.set(key, value)); },
+    /** Настройки могли прийти из загруженной копии. */
+    refreshSettings: async () => { ctx.settings = await settingsRepo.all(); applyTheme(ctx.settings.theme); show(); },
+    closeEditor: () => editor.close(),
     openNote: (id) => { if (editor.noteId !== id) return openEditor(library.notes.get(id)); },
     createNote: (type) => { const { name, id } = route(); return openEditor(library.draftNote(type, { spaceId: name === 'space' ? id : null }), { isNew: true }); },
     toggleFavorite: (id) => {
@@ -91,11 +98,13 @@ function start(db, saved) {
   addEventListener('pagehide', () => editor.flush());
 
   return library.load().then(() => {
-    show(); nav.hidden = false;
+    show(); nav.hidden = false; backup.watch(); installer.subscribe(() => screen.update());
     // Просим не удалять данные, как только есть что терять
     const protect = library.subscribe(() => { if (library.notes.size) { protect(); navigator.storage?.persist?.().catch((error) => console.warn('Постоянное хранение не включилось', error)); } });
   });
 }
+
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((error) => console.error('Работа без интернета не включилась', error));
 
 try {
   const db = await openDatabase({ onBlocked: () => toast(TEXTS.errors.blocked), onOutdated: () => fatal(TEXTS.errors.outdated, TEXTS.errors.outdatedHint) });

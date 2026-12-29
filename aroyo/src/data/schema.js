@@ -99,3 +99,27 @@ export function safeUrl(raw) {
     return null;
   }
 }
+
+const SETTINGS = { theme: ['system', 'light', 'dark'], view: ['grid', 'list'], sort: ['updated', 'created', 'title'] };
+
+/** Оставляет только настройки внешнего вида: их и переносит резервная копия. */
+export function normalizeSettings(raw) {
+  return Object.fromEntries(Object.entries(SETTINGS).filter(([key, values]) => values.includes(raw?.[key])).map(([key]) => [key, raw[key]]));
+}
+
+/**
+ * Проверяет весь набор записей из копии: идентификаторы не повторяются, ссылки ведут на существующие записи.
+ * @throws {DataError}
+ */
+export function normalizeData(raw) {
+  const unique = (rows, normalize) => {
+    if (!Array.isArray(rows)) throw new DataError('В копии нет списка записей');
+    const clean = rows.map((row) => normalize(row));
+    if (new Set(clean.map((row) => row.id)).size !== clean.length) throw new DataError('Идентификаторы повторяются');
+    return clean;
+  };
+  const spaces = unique(raw?.spaces, (row) => normalizeGroup(row, { description: true })), categories = unique(raw.categories, (row) => normalizeGroup(row));
+  const has = (rows) => { const ids = new Set(rows.map((row) => row.id)); return (value) => (ids.has(value) ? value : null); }, space = has(spaces), category = has(categories);
+  const notes = unique(raw.notes, normalizeNote).map((note) => ({ ...note, spaceId: space(note.spaceId), categoryId: category(note.categoryId) }));
+  return { notes, spaces, categories, settings: normalizeSettings(raw.settings) };
+}

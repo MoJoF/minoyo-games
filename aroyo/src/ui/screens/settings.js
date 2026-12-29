@@ -1,5 +1,7 @@
 import { h, refill, segmented } from '../dom.js';
 import { TEXTS, plural } from '../../texts.js';
+import { backupPane, snapshotsPane } from './backup-panes.js';
+import { installPane } from './install-pane.js';
 
 const T = TEXTS.settings;
 
@@ -17,12 +19,15 @@ export function settingsScreen(ctx) {
       !persisted && navigator.storage?.persist && h('button', { type: 'button', class: 'button', dataset: { key: 'persist' }, onclick: async () => showStorage(await navigator.storage.persist() ? null : T.persistDenied) }, T.persist),
       note && h('p', { role: 'status' }, note));
   }
+  const copies = backupPane(ctx), snapshots = snapshotsPane(ctx), install = installPane(ctx);
   const update = () => {
+    copies.update(); snapshots.update(); install.update();
     totals.textContent = `${T.totals}: ${plural(ctx.library.notes.size, TEXTS.count.notes)}`;
     showStorage().catch((error) => console.error('Не удалось узнать состояние хранилища', error));
   };
   const el = h('div', { class: 'screen narrow' }, h('h1', {}, T.title),
     h('section', { class: 'pane' }, h('h2', {}, T.theme), segmented(T.theme, Object.entries(T.themes), ctx.settings.theme ?? 'system', (value) => ctx.setSetting('theme', value))),
+    copies.el, snapshots.el, install.el,
     h('section', { class: 'pane' }, h('h2', {}, T.storage), storage),
     h('section', { class: 'pane' }, h('h2', {}, T.about), h('p', {}, T.local), totals));
   return { el, update };

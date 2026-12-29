@@ -51,7 +51,7 @@
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 4px; }
 .manage-list li { display: flex; align-items: center; gap: 10px; min-height: 48px; }
 
-.toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--nav-space) + 8px); translate: -50% 12px; width: max-content; max-width: min(calc(100vw - 32px), 460px); padding: 12px 18px; border-radius: 16px; background: var(--ink); color: var(--solid); box-shadow: var(--float); opacity: 0; visibility: hidden; }
+.toast { pointer-events: none; position: fixed; z-index: 30; left: 50%; bottom: calc(var(--nav-space) + 8px); translate: -50% 12px; width: max-content; max-width: min(calc(100vw - 32px), 460px); padding: 12px 18px; border-radius: 16px; background: var(--ink); color: var(--solid); box-shadow: var(--float); opacity: 0; visibility: hidden; }
 .toast.on { opacity: 1; visibility: visible; translate: -50%; }
 
 @media (min-width: 900px) {
@@ -63,3 +63,16 @@
   .toast { transition: opacity .2s, translate .2s, visibility .2s; }
   @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 }
+
+/* Резервные копии */
+.choices { display: grid; gap: 10px; }
+.choice { display: grid; gap: 2px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--field); text-align: left; }
+.choice span { font-size: .92rem; color: var(--muted); }
+.choice.danger strong { color: var(--danger); }
+.pane .manage-list { width: 100%; }
+.pane .manage-list li { padding: 6px 0; }
+.manage-list .note { display: block; font-size: .88rem; }
+.reminder { display: grid; gap: 12px; padding: 16px 18px; border-radius: var(--radius); background: var(--glass); box-shadow: var(--lift); }
+.file-button { position: relative; }
+.file-button:focus-within { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+.button:disabled, .file-button:has(:disabled) { opacity: .6; cursor: default; }

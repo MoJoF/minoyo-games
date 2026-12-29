@@ -22,6 +22,8 @@ const PATHS = {
   undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8',
   edit: 'M4 20l1-4L16 5l3 3L8 19z',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  save: 'M12 4v11M7 11l5 5 5-5M4 20h16',
+  load: 'M12 16V5M7 9l5-5 5 5M4 20h16',
   open: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5',
 };

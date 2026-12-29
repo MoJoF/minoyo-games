@@ -9,4 +9,10 @@ export const MIGRATIONS = [
     db.createObjectStore('attachments', { keyPath: 'id' }).createIndex('noteId', 'noteId');
     db.createObjectStore('settings', { keyPath: 'key' });
   },
+  // 2: автоматические снимки. По индексу attachmentIds видно, нужна ли картинка хоть одному снимку
+  (db) => {
+    const snapshots = db.createObjectStore('backupSnapshots', { keyPath: 'id' });
+    snapshots.createIndex('createdAt', 'createdAt');
+    snapshots.createIndex('attachmentIds', 'attachmentIds', { multiEntry: true });
+  },
 ];

@@ -1,18 +1,19 @@
 // Проверка в настоящем Chrome: node tests/browser/run.mjs [папка для снимков экрана]
-// Три части (сценарии, телефоны, большие экраны) идут одновременно, у каждой свой Chrome с чистым профилем.
+// Четыре части (сценарии, копии и офлайн, телефоны, большие экраны) идут одновременно, у каждой свой Chrome с чистым профилем.
 // Путь к браузеру, если он не нашёлся сам, — в переменной CHROME.
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { unpackBackup } from '../../src/data/backup.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), SHOTS = process.argv[2], PART = process.env.PART;
 if (!PART) {
-  const codes = await Promise.all(['scenarios', 'phones', 'large'].map((part) => new Promise((resolve) => { spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, PART: part } }).on('close', resolve); })));
+  const codes = await Promise.all(['scenarios', 'backup', 'phones', 'large'].map((part) => new Promise((resolve) => { spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, PART: part } }).on('close', resolve); })));
   process.exit(codes.some(Boolean) ? 1 : 0);
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -20,7 +21,11 @@ const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/
 if (!CHROME) throw new Error('Chrome не найден, укажите путь в переменной CHROME');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+let network = 'on';   // off — соединение рвётся, hang — сервер молчит
 const server = createServer((req, res) => {
+  if (network === 'off') { req.socket.destroy(); return; }
+  if (network === 'hang') return;
+  if (req.url === '/favicon.ico') { res.writeHead(204).end(); return; }   // его просит страница с manifest.json
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/[\\/]$/, '/index.html'), file = join(ROOT, path);
   if (!file.startsWith(normalize(ROOT)) || !existsSync(file)) { res.writeHead(404).end(); return; }
   res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(readFileSync(file));
@@ -39,7 +44,7 @@ const SETTLED = 'await new Promise((r) => requestAnimationFrame(r)); await Promi
 
 const problems = [];
 /** Вкладка с управлением по CDP. */
-async function openTab(url = URL_) {
+async function openTab(url = URL_, prepare = null) {
   const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map(); let n = 0;
   await new Promise((resolve) => { ws.onopen = resolve; });
@@ -76,7 +81,7 @@ async function openTab(url = URL_) {
     rows: (store) => tab.eval(`const db = await new Promise((ok) => { const r = indexedDB.open('ar-notepad'); r.onsuccess = () => ok(r.result); }); const rows = await new Promise((ok) => { const r = db.transaction('${store}').objectStore('${store}').getAll(); r.onsuccess = () => ok(r.result); }); db.close(); return rows.map((row) => ({ ...row, blob: row.blob?.size, thumb: row.thumb?.size }));`),
     close: () => send('Page.close').catch(() => {}),
   };
-  await tab.size(390, 844); await tab.go(url);
+  await tab.size(390, 844); await prepare?.(tab); await tab.go(url);
   return tab;
 }
 
@@ -89,7 +94,12 @@ const create = async (type) => { await t.click('.create'); await t.click(`.creat
 const done = async () => { await t.click('.editor-head .primary'); await t.until(closed, 'редактор закрылся'); };
 const full = async () => { if (await t.eval("return document.querySelector('.editor').dataset.size") !== 'full') await t.click('.editor-head [aria-expanded]'); };
 
-const t = await openTab();
+/** Оставляет базу такой, какой её создавала первая версия приложения. */
+const oldDatabase = async (tab) => {
+  await tab.send('Page.navigate', { url: `${URL_}manifest.json` }); await tab.until("document.readyState === 'complete' && location.pathname === '/manifest.json'");
+  await tab.eval("const { openDatabase, transact, request } = await import('/src/data/db.js'), { MIGRATIONS } = await import('/src/data/migrations/index.js'); const db = await openDatabase({ migrations: MIGRATIONS.slice(0, 1) }); await transact(db, ['notes'], 'readwrite', ({ notes }) => request(notes.put({ id: 'old', type: 'text', title: 'Из прошлой версии', content: 'цела', color: '#A7B8FF', categoryId: null, spaceId: null, isFavorite: false, isArchived: false, createdAt: 5, updatedAt: 5 }))); db.close();");
+};
+const t = await openTab(URL_, PART === 'backup' ? oldDatabase : null);
 
 if (PART === 'scenarios') {
 await check('пустая главная', async () => { assert.deepEqual(await t.texts('.empty-title'), ['Здесь появятся ваши заметки']); await t.shot('01-пусто'); });
@@ -187,6 +197,67 @@ await check('тема переключается и запоминается', a
   await t.click('.nav [data-route="settings"]'); await t.click('.segmented label:nth-child(3)'); await t.shot('10-настройки'); await t.send('Page.reload'); await t.until("document.documentElement.dataset.theme === 'dark'");
 });
 
+} else if (PART === 'backup') {
+const downloads = join(profile, 'загрузки'); mkdirSync(downloads); await t.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+const settings = async () => { await t.eval("location.hash = '#/settings'"); await t.until("document.querySelector('.pane .manage-list li')"); };
+const choose = async (path) => { const { root } = await t.send('DOM.getDocument'), { nodeId } = await t.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.pane [type=file]' }); await t.send('DOM.setFileInputFiles', { nodeId, files: [path] }); };
+const titles = async () => (await t.rows('notes')).map((n) => n.title).sort();
+const picture = "const c = document.createElement('canvas'); c.width = 300; c.height = 200; c.getContext('2d').fillRect(0, 0, 300, 200); const b = await new Promise((r) => c.toBlob(r, 'image/png')); const d = new DataTransfer(); d.items.add(new File([b], 'a.png', { type: 'image/png' })); const i = document.querySelector('.editor [type=file]'); i.files = d.files; i.dispatchEvent(new Event('change'));";
+let saved;
+
+await check('база прошлой версии обновилась, заметка цела, снимок сделан сам', async () => {
+  assert.deepEqual(await t.texts('.card-title'), ['Из прошлой версии']); await settings(); await t.until("document.querySelectorAll('.pane .manage-list button').length === 1");
+});
+
+await check('напоминание о копии появляется и ведёт в настройки', async () => {
+  await t.eval("location.hash = '#/home'"); assert.equal((await t.texts('.reminder')).length, 0);
+  await create('image'); await t.eval(picture); await t.until("document.querySelector('.editor-status').dataset.status === 'saved'"); await t.type('Фото'); await done();
+  await create('text'); await t.click('.editor-title'); await t.type('Третья'); await done(); await t.until("document.querySelector('.reminder')"); await t.shot('13-напоминание'); await t.click('.reminder a'); await t.until("location.hash === '#/settings'");
+});
+
+await check('копия скачивается и читается', async () => {
+  await t.click('.pane .button.primary'); for (let i = 0; i < 60 && !saved; i += 1) { await sleep(50); saved = readdirSync(downloads).find((f) => /^ARNotepad_Backup_\d{4}-\d\d-\d\d\.zip$/.test(f)); }
+  assert.ok(saved, 'файл не появился'); saved = join(downloads, saved); await sleep(100);
+  const data = await unpackBackup(new Blob([readFileSync(saved)])); assert.deepEqual(data.notes.map((n) => n.title).sort(), ['Из прошлой версии', 'Третья', 'Фото']); assert.equal(data.attachments[0].width, 300);
+  await t.until("document.querySelector('.pane .muted').textContent.startsWith('Последняя копия')"); await t.shot('14-настройки'); await t.eval("location.hash = '#/home'"); await sleep(50); assert.equal((await t.texts('.reminder')).length, 0);
+});
+
+await check('объединение: удалённое возвращается, более поздняя правка побеждает', async () => {
+  await t.eval("location.hash = '#/notes'"); await t.until("document.querySelector('.card-image')");
+  await t.click('.card:has(.card-image) .card-open'); await t.until(`!${closed}`); await full(); await t.click('.editor-actions .danger'); await t.click('.dialog .danger'); await t.until(closed); assert.equal((await t.rows('attachments')).length, 0);
+  await t.eval("[...document.querySelectorAll('.card-open')].find((el) => el.textContent.includes('Третья')).click()"); await t.until(`!${closed}`); await t.click('.editor-title'); await t.type(' поправленная'); await done();
+  await settings(); await choose(saved); await t.until("document.querySelector('.choice')"); await t.shot('15-загрузка'); await t.click('.choice'); await t.until("document.querySelector('.toast.on')");
+  const now = await titles(); assert.equal(now.length, 3); assert.ok(now.includes('Фото') && now.some((x) => x.includes('поправленная')), now.join()); assert.equal((await t.rows('attachments')).length, 1);
+});
+
+await check('сбой снимка: замена отменяется, заметки целы', async () => {
+  const before = await titles(); await t.eval("window.realPut = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (this.name === 'backupSnapshots') throw new DOMException('нет места', 'QuotaExceededError'); return window.realPut.apply(this, a); };");
+  await choose(saved); await t.until("document.querySelector('.choice')"); await t.click('.choice.danger'); await t.until("document.querySelector('.toast').textContent.includes('кончилось место')"); await t.eval('IDBObjectStore.prototype.put = window.realPut;');
+  assert.deepEqual(await titles(), before); const at = problems.findIndex((p) => p.includes('нет места')); assert.ok(at >= 0); problems.splice(at, 1);
+});
+
+await check('замена и возврат к снимку вместе с картинкой', async () => {
+  await choose(saved); await t.until("document.querySelector('.choice')"); await t.click('.choice.danger'); await t.until("document.querySelector('.toast').textContent.includes('Загружено')"); assert.deepEqual(await titles(), ['Из прошлой версии', 'Третья', 'Фото']);
+  await t.eval("location.hash = '#/notes'"); await t.until("document.querySelector('.card-image')"); await t.click('.card:has(.card-image) .card-open'); await t.until(`!${closed}`); await full(); await t.click('.editor-actions .danger'); await t.click('.dialog .danger'); await t.until(closed);
+  assert.equal((await t.rows('attachments')).length, 1, 'картинка нужна снимку'); await settings(); await t.until("document.querySelectorAll('.pane .manage-list button').length === 2"); await t.shot('16-снимки');
+  await t.click('.pane .manage-list button'); await t.click('.dialog .danger'); await t.until("document.querySelector('.toast').textContent.includes('возвращены')");
+  assert.ok((await titles()).some((x) => x.includes('поправленная'))); await t.eval("location.hash = '#/notes'"); await t.until("document.querySelector('.card-image')?.naturalWidth === 300");
+});
+
+await check('чужой файл не загружается', async () => { await settings(); await choose(join(ROOT, 'package.json')); await t.until("document.querySelector('.toast').textContent.includes('не копия')"); assert.equal((await t.rows('notes')).length, 3); });
+
+await check('без интернета приложение открывается, заметки пишутся', async () => {
+  await t.eval('await navigator.serviceWorker.ready'); await t.until('navigator.serviceWorker.controller'); assert.equal((await t.eval("return (await (await caches.open((await caches.keys())[0])).keys()).length")) >= 30, true);
+  network = 'off'; server.closeAllConnections(); await t.go(`${URL_}#/home`); await t.send('Page.reload'); await t.until("document.querySelectorAll('.card').length === 3"); await create('text'); await t.type('Без сети'); await done(); assert.equal((await t.rows('notes')).length, 4);
+});
+
+await check('при зависшей связи открывается за несколько секунд', async () => {
+  network = 'hang'; const from = Date.now(); await t.send('Page.reload'); await sleep(200);
+  while (!await t.eval("return document.querySelectorAll('.card').length === 4").catch(() => false)) { assert.ok(Date.now() - from < 8000, 'дольше 8 секунд'); await sleep(100); }
+  network = 'on'; server.closeAllConnections();
+  // Обрывы сети браузер сам пишет в консоль: в этих двух проверках они и нужны
+  for (let i = problems.length - 1; i >= 0; i -= 1) if (problems[i].includes('net::ERR_') || problems[i].includes('Работа без интернета')) problems.splice(i, 1);
+});
 } else {
 // Неудобные данные: длинные слова, много пунктов, пустые названия, все цвета
 await t.eval(`const db = await new Promise((ok) => { const r = indexedDB.open('ar-notepad'); r.onsuccess = () => ok(r.result); });
@@ -220,7 +291,7 @@ await check('длинный список открывается частями',
 
 await check(`ошибок в консоли нет (${PART})`, async () => assert.deepEqual(problems, []));
 
-await t.send('Browser.close').catch(() => {}); server.close(); chrome.kill();
+await t.send('Browser.close').catch(() => {}); server.closeAllConnections(); server.close(); chrome.kill();
 await sleep(500); try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { console.log(`Не удалось убрать временный профиль: ${profile}`); }
 console.log(`${PART}: ${failed ? `не прошло ${failed}` : 'всё прошло'}`);
 process.exit(failed ? 1 : 0);
