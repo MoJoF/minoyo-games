@@ -1,4 +1,5 @@
 // Открытый документ в редакторе: ядро плюс то, что помнит вкладка (выбранный слой и кадр, вид, выделение).
+import { between } from './animation.js';
 import { Selection } from './selection.js';
 
 let nextKey = 1;
@@ -16,6 +17,8 @@ export class Project {
     this.#bus = bus;
     this.key = nextKey++;
     this.view = null;
+    this.playTag = null;          // какой тег проигрывать; null значит всю анимацию
+    this.anchor = null;           // откуда тянется отрезок, выбранный в таймлайне: { layer, frame }
     this.selection = new Selection(this, bus);
     this.refresh();
     this.layer = this.info.layers.at(-1)?.id ?? null;
@@ -34,6 +37,8 @@ export class Project {
     const keep = (list, old, id) => (list.some((item) => item.id === id) || !old ? id : list[Math.min(old.findIndex((item) => item.id === id), list.length - 1)]?.id ?? null);
     this.layer = keep(this.info.layers, before?.layers, this.layer) ?? this.info.layers.at(-1)?.id ?? null;
     this.frame = keep(this.info.frames, before?.frames, this.frame);
+    const alive = (list, id) => list.some((item) => item.id === id);
+    if (this.anchor && !(alive(this.info.frames, this.anchor.frame) && alive(this.info.layers, this.anchor.layer))) this.anchor = null;
     if (before && (before.width !== this.info.width || before.height !== this.info.height)) this.selection.set(null);
   }
 
@@ -59,10 +64,10 @@ export class Project {
     return this.info.redo ? this.#change(() => this.#doc.redo()) : null;
   }
 
-  /** Как выглядел бы текущий кадр после команд; null, если так же или команды не выполнятся. */
-  preview(commands) {
+  /** Как выглядел бы текущий кадр после команд; null, если так же или команды не выполнятся. region собирает часть кадра, даже если пиксели те же. */
+  preview(commands, region = null) {
     // Причину отказа человек увидит, когда закончит движение и команда откажет по-настоящему.
-    return this.#ask(() => this.#doc.preview(this.frame, commands), false);
+    return this.#ask(() => this.#doc.preview(this.frame, commands, region), false);
   }
 
   /** Как выглядел бы кадр, если рисовать внутри выделения. */
@@ -96,10 +101,18 @@ export class Project {
     return [...this.#doc.compose(this.frame, { x, y, width: 1, height: 1 })];
   }
 
-  /** Выбирает слой и кадр. */
-  select({ layer = this.layer, frame = this.frame }) {
-    if (layer === this.layer && frame === this.frame) return;
+  /** Выбранный в таймлайне отрезок: слои снизу вверх и кадры по порядку. Обычно это один слой и один кадр. */
+  get cells() {
+    const { layers, frames } = this.info, from = this.anchor ?? this, ids = (list) => list.map((item) => item.id);
+    return { layers: this.layer === null ? [] : between(ids(layers), from.layer, this.layer), frames: between(ids(frames), from.frame, this.frame) };
+  }
+
+  /** Выбирает слой и кадр. extend растягивает отрезок от прежнего места. */
+  select({ layer = this.layer, frame = this.frame, extend = false }) {
+    const anchor = extend ? this.anchor ?? { layer: this.layer, frame: this.frame } : null;
+    if (layer === this.layer && frame === this.frame && !anchor && !this.anchor) return;
     this.selection.commit();
+    this.anchor = anchor;
     Object.assign(this, { layer, frame });
     this.#bus.emit('project:cursor', { project: this });
   }

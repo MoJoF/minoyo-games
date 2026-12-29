@@ -11,7 +11,7 @@ const makeCanvas = (width, height) => Object.assign(document.createElement('canv
 
 /** Рисует текущий кадр проекта на canvas. Перерисовка одна на кадр экрана, сколько бы раз её ни попросили. */
 export class Renderer {
-  #canvas; #c; #picture = null; #c2; #project = null; #shown = null; #asked = false; #check = null; #session; #lines = []; #selection = null; #trial;
+  #canvas; #c; #picture = null; #c2; #project = null; #shown = null; #asked = false; #check = null; #session; #lines = []; #selection = null; #trial; #film = null;
 
   constructor(canvas, session) {
     this.#canvas = canvas;
@@ -64,6 +64,12 @@ export class Renderer {
     this.request();
   }
 
+  /** Показывает готовую картинку вместо текущего кадра: так идёт анимация. null возвращает обычный вид. */
+  film(picture) {
+    this.#film = picture;
+    this.request();
+  }
+
   /** Рамка выделения во время выбора: отрезки или null; undefined возвращает настоящее выделение проекта. */
   showSelection(runs) {
     this.#trial = runs;
@@ -93,6 +99,10 @@ export class Renderer {
     if (!seen) return;
     c.imageSmoothingEnabled = view.zoom < 1;
     const part = [seen.x, seen.y, seen.width, seen.height], place = part.map((n) => n * view.zoom);
+    if (this.#film) {
+      c.drawImage(this.#film, ...part, ...place);
+      return;
+    }
     for (const under of this.underlays) under(c, project, part, place);
     c.drawImage(this.#picture, ...part, ...place);
     if (this.#session.get('grid') && view.zoom >= GRID_FROM * dpr) this.#grid(seen, view.zoom, dpr);

@@ -23,7 +23,7 @@ mod transaction;
 pub use color::{hex, Color, ColorMode, Hex, Ink, Rgba};
 pub use command::{Area as Shape, BitmapFormat, Command, Place, Ref, SelectMode};
 pub use compose::compose;
-pub use document::{CelData, DataId, Document, Frame, FrameId, Layer, LayerId};
+pub use document::{CelData, DataId, Direction, Document, Frame, FrameId, Layer, LayerId, Tag, TagId};
 pub use editor::{Area, Created, Editor, Outcome};
 pub use error::{Error, Failure};
 pub use geometry::Rect;

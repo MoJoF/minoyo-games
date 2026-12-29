@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v74';
+const VERSION = 'minoyo-v75';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -537,15 +537,20 @@ const PRECACHE = [
   '/yopix/icons/icon.svg',
   '/yopix/index.html',
   '/yopix/js/actions.js',
+  '/yopix/js/animation.js',
   '/yopix/js/bus.js',
   '/yopix/js/clipboard.js',
   '/yopix/js/color.js',
   '/yopix/js/core.js',
   '/yopix/js/edit-actions.js',
+  '/yopix/js/frame-pictures.js',
   '/yopix/js/i18n.js',
   '/yopix/js/icons.js',
+  '/yopix/js/layer-actions.js',
   '/yopix/js/main.js',
+  '/yopix/js/onion.js',
   '/yopix/js/palettes.js',
+  '/yopix/js/player.js',
   '/yopix/js/pointer.js',
   '/yopix/js/project.js',
   '/yopix/js/renderer.js',
@@ -555,10 +560,12 @@ const PRECACHE = [
   '/yopix/js/tools.js',
   '/yopix/js/ui/dialogs.js',
   '/yopix/js/ui/dom.js',
+  '/yopix/js/ui/layers.js',
   '/yopix/js/ui/menu.js',
   '/yopix/js/ui/options.js',
   '/yopix/js/ui/palette.js',
   '/yopix/js/ui/panel.js',
+  '/yopix/js/ui/timeline.js',
   '/yopix/js/view.js',
   '/yopix/js/workspace.js',
   '/yopix/texts.js',

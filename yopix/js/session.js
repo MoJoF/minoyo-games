@@ -17,6 +17,12 @@ const DEFAULTS = {
   mirrorX: false,
   mirrorY: false,
   selectMode: 'replace',
+  loop: 'forward',           // направление, когда играет вся анимация
+  onion: false,
+  onionBefore: 1,
+  onionAfter: 1,
+  onionOpacity: 50,          // проценты для ближайшего кадра
+  onionTint: true,
   closedPanels: [],
   sheet: '',                 // какая панель выдвинута на телефоне; пусто, если никакая
 };

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::color::{Color, Hex, Ink};
+use crate::document::Direction;
 use crate::mask::Brush;
 
 /// Ссылка на слой или кадр: номер либо временное имя вида `$hair`, данное полем `as` раньше в том же пакете.
@@ -33,6 +34,15 @@ pub enum Command {
     SetLayer { layer: Ref, name: Option<String>, visible: Option<bool>, locked: Option<bool>, opacity: Option<u8> },
     /// Ставит слой на место `index`, считая снизу.
     MoveLayer { layer: Ref, index: usize },
+    /// Копия слоя сразу над ним. Кадры, которые были связаны, связаны и в копии.
+    DuplicateLayer {
+        layer: Ref,
+        name: Option<String>,
+        #[serde(rename = "as")]
+        alias: Option<String>,
+    },
+    /// Сливает слой с тем, что под ним, во всех кадрах. Остаётся нижний слой.
+    MergeLayerDown { layer: Ref },
     /// Удаляет слой вместе с его содержимым во всех кадрах.
     DeleteLayer { layer: Ref },
 
@@ -40,6 +50,14 @@ pub enum Command {
     CreateFrame {
         index: Option<usize>,
         duration_ms: Option<u32>,
+        #[serde(rename = "as")]
+        alias: Option<String>,
+    },
+    /// Копия кадра сразу после него. `link: true` не копирует содержимое, а связывает его.
+    DuplicateFrame {
+        frame: Ref,
+        #[serde(default)]
+        link: bool,
         #[serde(rename = "as")]
         alias: Option<String>,
     },
@@ -51,10 +69,33 @@ pub enum Command {
     /// Двигает Cel и меняет его непрозрачность. У связанных Cel это общее.
     SetCel { layer: Ref, frame: Ref, x: Option<i32>, y: Option<i32>, opacity: Option<u8> },
     DeleteCel { layer: Ref, frame: Ref },
+    /// Копирует Cel на другое место, на другой слой или в другой кадр. `move: true` убирает его с прежнего места.
+    /// Что было на новом месте, удаляется.
+    CopyCel {
+        layer: Ref,
+        frame: Ref,
+        to_layer: Option<Ref>,
+        to_frame: Option<Ref>,
+        #[serde(default, rename = "move")]
+        moves: bool,
+    },
     /// Показывает в кадре `to` то же содержимое, что в кадре `frame`. Правка одного видна в обоих. Прежнее содержимое `to` удаляется.
     LinkCel { layer: Ref, frame: Ref, to: Ref },
     /// Даёт Cel собственную копию содержимого.
     UnlinkCel { layer: Ref, frame: Ref },
+
+    /// Именованный отрезок анимации от кадра `from` до кадра `to` включительно. `repeat`: 0 значит без конца.
+    CreateTag {
+        name: String,
+        from: Ref,
+        to: Ref,
+        #[serde(default)]
+        direction: Direction,
+        #[serde(default)]
+        repeat: u16,
+    },
+    SetTag { tag: u32, name: Option<String>, from: Option<Ref>, to: Option<Ref>, direction: Option<Direction>, repeat: Option<u16> },
+    DeleteTag { tag: u32 },
 
     /// Ломаная: мазок карандаша, отрезок (две точки) или один пиксель (одна точка). `size` это толщина от 1 до 64.
     /// `pixel_perfect` убирает лишние угловые пиксели. Стирание: `"color": "#00000000", "ink": "replace"`.

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::color::{ColorMode, Rgba};
 use crate::{Error, Limits, Pixels, Rect};
@@ -23,6 +23,21 @@ pub struct FrameId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct DataId(pub u32);
 
+/// Номер тега анимации.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct TagId(pub u32);
+
+/// Как проигрывать кадры.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    #[default]
+    Forward,
+    Reverse,
+    /// Туда и обратно, крайние кадры по одному разу.
+    PingPong,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Layer {
     pub id: LayerId,
@@ -36,6 +51,19 @@ pub struct Layer {
 pub struct Frame {
     pub id: FrameId,
     pub duration_ms: u32,
+}
+
+/// Именованный отрезок анимации: «ходьба», «прыжок».
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Tag {
+    pub id: TagId,
+    pub name: String,
+    /// Первый и последний кадр, оба входят.
+    pub from: FrameId,
+    pub to: FrameId,
+    pub direction: Direction,
+    /// Сколько раз проиграть; 0 значит без конца.
+    pub repeat: u16,
 }
 
 /// Содержимое Cel: место на холсте, непрозрачность и пиксели. Может выходить за холст.
@@ -67,8 +95,17 @@ pub(crate) struct Structure {
     pub frames: Vec<Frame>,
     /// Какое содержимое стоит на слое в кадре. Связанные Cel указывают на одно и то же, поэтому циклов не бывает.
     pub cels: BTreeMap<(LayerId, FrameId), DataId>,
-    /// Следующий свободный номер, общий для слоёв, кадров и содержимого.
+    pub tags: Vec<Tag>,
+    /// Следующий свободный номер, общий для слоёв, кадров, тегов и содержимого.
     pub next_id: u32,
+}
+
+impl Structure {
+    /// Места первого и последнего кадра тега в списке кадров.
+    pub fn span(&self, tag: &Tag) -> (usize, usize) {
+        let place = |id: FrameId| self.frames.iter().position(|f| f.id == id).unwrap_or(0);
+        (place(tag.from), place(tag.to))
+    }
 }
 
 /// Графический документ.
@@ -102,6 +139,7 @@ impl Document {
             layers: Vec::new(),
             frames: vec![frame],
             cels: BTreeMap::new(),
+            tags: Vec::new(),
             next_id: 2,
         };
         Ok(Document { structure, data: BTreeMap::new(), revision: 0 })
@@ -134,6 +172,26 @@ impl Document {
         &self.structure.frames
     }
 
+    /// Теги анимации в порядке создания.
+    pub fn tags(&self) -> &[Tag] {
+        &self.structure.tags
+    }
+
+    /// Порядок показа кадров за один проход: всей анимации или одного тега.
+    pub fn play_order(&self, tag: Option<TagId>) -> Result<Vec<FrameId>, Error> {
+        let frames: Vec<FrameId> = self.frames().iter().map(|f| f.id).collect();
+        let Some(id) = tag else { return Ok(frames) };
+        let tag = self.tags().iter().find(|t| t.id == id).ok_or(Error::UnknownTag(id.0))?;
+        let (from, to) = self.structure.span(tag);
+        let mut order = frames[from..=to].to_vec();
+        match tag.direction {
+            Direction::Forward => {}
+            Direction::Reverse => order.reverse(),
+            Direction::PingPong => order.extend(frames[from..=to].iter().rev().skip(1).take((to - from).saturating_sub(1))),
+        }
+        Ok(order)
+    }
+
     /// Растёт на единицу с каждым изменением, в том числе с отменой и повтором.
     pub fn revision(&self) -> u64 {
         self.revision
@@ -162,7 +220,7 @@ impl Document {
         let layers: BTreeSet<_> = s.layers.iter().map(|l| l.id).collect();
         let frames: BTreeSet<_> = s.frames.iter().map(|f| f.id).collect();
         let used: BTreeSet<_> = s.cels.values().copied().collect();
-        let ids: Vec<u32> = layers.iter().map(|l| l.0).chain(frames.iter().map(|f| f.0)).chain(self.data.keys().map(|d| d.0)).collect();
+        let ids: Vec<u32> = layers.iter().map(|l| l.0).chain(frames.iter().map(|f| f.0)).chain(self.data.keys().map(|d| d.0)).chain(s.tags.iter().map(|t| t.id.0)).collect();
         if layers.len() != s.layers.len() || frames.len() != s.frames.len() || ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
             return Err("номера повторяются".into());
         }
@@ -171,6 +229,9 @@ impl Document {
         }
         if frames.is_empty() {
             return Err("нет ни одного кадра".into());
+        }
+        if let Some(tag) = s.tags.iter().find(|t| !frames.contains(&t.from) || !frames.contains(&t.to) || s.span(t).0 > s.span(t).1) {
+            return Err(format!("тег {:?} стоит на несуществующих кадрах", tag.id));
         }
         if let Some((cell, _)) = s.cels.iter().find(|((layer, frame), _)| !layers.contains(layer) || !frames.contains(frame)) {
             return Err(format!("Cel {cell:?} на несуществующем слое или кадре"));

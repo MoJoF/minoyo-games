@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::color::{hex, ColorMode};
-use crate::document::{DataId, Document, Frame, FrameId, Layer, LayerId};
+use crate::document::{DataId, Document, Frame, FrameId, Layer, LayerId, Tag};
 
 /// Документ целиком, кроме пикселей.
 #[derive(Serialize)]
@@ -17,6 +17,7 @@ pub struct Info<'a> {
     /// Снизу вверх.
     pub layers: &'a [Layer],
     pub frames: &'a [Frame],
+    pub tags: &'a [Tag],
     pub cels: Vec<CelInfo>,
 }
 
@@ -49,6 +50,7 @@ pub fn info(doc: &Document) -> Info<'_> {
         palette: doc.palette().iter().map(|&color| hex(color)).collect(),
         layers: doc.layers(),
         frames: doc.frames(),
+        tags: doc.tags(),
         cels: cels.collect(),
     }
 }

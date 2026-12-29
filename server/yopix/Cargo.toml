@@ -12,3 +12,7 @@ inherits = "release"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# Проверка случайными пакетами без этого идёт в несколько раз дольше
+[profile.test]
+opt-level = 1

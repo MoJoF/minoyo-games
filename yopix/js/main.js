@@ -3,7 +3,11 @@ import { Actions, comboOf } from './actions.js';
 import { EventBus } from './bus.js';
 import { loadCore } from './core.js';
 import { currentLanguage, hasText, setLanguage, startLanguage, t } from './i18n.js';
+import { FramePictures } from './frame-pictures.js';
 import { installIcons } from './icons.js';
+import { layerActions } from './layer-actions.js';
+import { createOnion } from './onion.js';
+import { Player } from './player.js';
 import { Clipboard } from './clipboard.js';
 import { editActions } from './edit-actions.js';
 import { connectPointer } from './pointer.js';
@@ -12,10 +16,12 @@ import { Session } from './session.js';
 import { TOOL_ORDER, TOOLS } from './tools.js';
 import { askNew } from './ui/dialogs.js';
 import { actionKey, el, icon, key, showKey } from './ui/dom.js';
+import { createLayers } from './ui/layers.js';
 import { createMenu } from './ui/menu.js';
 import { createOptions } from './ui/options.js';
 import { createPalette } from './ui/palette.js';
 import { createDock } from './ui/panel.js';
+import { createTimeline } from './ui/timeline.js';
 import { fitView, keepVisible, nextZoom, zoomAt } from './view.js';
 import { Workspace } from './workspace.js';
 
@@ -26,6 +32,7 @@ const MENU = [
   ['selectAll', 'deselect', 'invert', 'selectCel', 'grow', 'shrink'],
   ['flipX', 'flipY', 'turnLeft', 'turnRight'],
   ['canvasSize', 'spriteSize', 'crop'],
+  ['layerVisible', 'layerLocked'],
   ['language'],
 ];
 
@@ -47,6 +54,9 @@ async function start() {
   const bus = new EventBus(), session = new Session(bus, storage());
   const workspace = new Workspace(await loadCore(fetch(new URL('../core.wasm', import.meta.url))), bus);
   const canvas = $('canvas'), renderer = new Renderer(canvas, session), current = () => workspace.current;
+
+  const pictures = new FramePictures(bus, current), player = new Player({ bus, session, renderer, pictures, current });
+  renderer.underlays.push(createOnion(session, pictures));
 
   // ---------- вид ----------
   const setView = (view) => {
@@ -81,6 +91,7 @@ async function start() {
     swap: { icon: 'swap', key: 'X', run: () => session.set({ front: session.get('back'), back: session.get('front') }) },
     language: { icon: 'toad', run: () => setLanguage(currentLanguage() === 'ru' ? 'en' : 'ru') },
     ...editActions({ bus, session, current, clipboard: new Clipboard() }),
+    ...layerActions({ session, current, player, renderer }),
   });
 
   // ---------- части интерфейса ----------
@@ -97,9 +108,11 @@ async function start() {
     return node;
   });
   $('tools').append(...tools);
-  const panels = { palette: createPalette({ bus, session, actions, current }).node };
-  $('side').append(...Object.values(panels));
-  $('dock').append(...createDock(bus, session, panels, { palette: 'palette' }));
+  const parts = { bus, session, actions, current, renderer, player };
+  const panels = { palette: createPalette(parts).node, layers: createLayers(parts).node, timeline: createTimeline(parts).node };
+  $('side').append(panels.palette, panels.layers);
+  $('timeline').append(panels.timeline);
+  $('dock').append(...createDock(bus, session, panels, { palette: 'palette', layers: 'layers', timeline: 'timeline' }));
 
   const zoom = el('output'), cell = el('output'), size = el('output');
   $('status').append(size, cell, button('zoomOut'), zoom, button('zoomIn'));
@@ -120,6 +133,8 @@ async function start() {
     if (project === current()) { if (outcome.structure) renderer.show(project); else renderer.update(outcome.areas); }
     refresh();
   });
+  bus.on('project:cursor', ({ project }) => { renderer.show(project); refresh(); });
+  bus.on('player:changed', refresh);
   bus.on('session:changed', () => {
     const { does, options = [] } = TOOLS[session.get('tool')];
     renderer.cursorSize = options.includes('size') ? session.get('size') : 1;
@@ -143,11 +158,17 @@ async function start() {
   // ---------- клавиатура ----------
   const pointer = connectPointer({ canvas, bus, session, renderer, current, setView });
   const typing = (target) => target.closest?.('input, select, textarea, dialog');
+  // Кнопка, нажатая мышью или пальцем, фокус не держит: Enter и пробел остаются за холстом. С клавиатуры всё как обычно.
+  addEventListener('click', (event) => { if (event.detail) event.target.closest?.('button')?.blur(); }, true);
   addEventListener('keydown', (event) => {
     if (typing(event.target)) return;
+    if (event.target.closest?.('button') && ['Enter', 'Space'].includes(event.code)) return;   // с клавиатуры нажимают кнопку, на которой стоят
     if (event.code === 'Space') { pointer.space = true; event.preventDefault(); return; }
     if (event.code === 'Escape' && (pointer.cancel() || current()?.selection.cancel())) return;
-    if (event.code === 'Enter') { if (!pointer.confirm()) current()?.selection.commit(); event.preventDefault(); return; }
+    if (event.code === 'Enter') {
+      if (pointer.confirm()) { event.preventDefault(); return; }
+      if (current()?.selection.floating) { current().selection.commit(); event.preventDefault(); return; }
+    }
     const combo = comboOf(event), tool = TOOL_ORDER.find((id) => TOOLS[id].key === combo), action = actions.find(combo);
     if (tool) session.set({ tool }); else if (action) actions.run(action); else return;
     event.preventDefault();

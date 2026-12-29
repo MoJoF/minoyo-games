@@ -27,6 +27,7 @@ const url = `http://localhost:${server.address().port}/yopix/`, browser = await 
 async function open(options = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU', serviceWorkers: 'block', ...options });
   const page = await context.newPage(), problems = [];
+  page.setDefaultTimeout(8000);
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
   await page.goto(url);
@@ -118,6 +119,66 @@ const checks = {
     await page.click('button[type=submit]');
     await page.waitForSelector('dialog', { state: 'detached' });
     assert.deepEqual([(await info()).width, await pixel(51, 51)], [128, '43,33,55,255']);
+    return problems;
+  },
+
+  async 'анимация: кадры, теги, проигрывание, соседние кадры'() {
+    const { page, drag, pixel, info, problems } = await open();
+    const project = (what) => page.evaluate((what) => { const p = window.yopix.workspace.current; return what === 'cells' ? p.cells : p[what]; }, what);
+    const cell = (layer, frame) => page.evaluate(([layer, frame]) => {
+      const box = document.querySelector('.timeline-grid').getBoundingClientRect(), name = 120, size = 24, head = 40;
+      return [box.left + name + (frame + 0.5) * size, box.top + head + (layer + 0.5) * size];
+    }, [layer, frame]);
+    const dragCell = async (from, to, modifier) => {
+      if (modifier) await page.keyboard.down(modifier);
+      await page.mouse.move(...await cell(...from));
+      await page.mouse.down();
+      await page.mouse.move(...await cell(...to), { steps: 3 });
+      await page.mouse.up();
+      if (modifier) await page.keyboard.up(modifier);
+    };
+    await drag([[4, 4], [8, 4]]);
+    await page.keyboard.press('Shift+D');
+    await page.keyboard.press('Shift+D');
+    await page.keyboard.press('Shift+F');
+    assert.equal((await info()).frames.length, 4);
+    await dragCell([0, 0], [0, 3]);                          // содержимое первого кадра уехало в четвёртый
+    assert.deepEqual((await info()).cels.map((one) => (one.frame)).length, 3);
+    assert.equal(await pixel(4, 4), '43,33,55,255');
+    await dragCell([0, 3], [0, 0], 'Control');               // и скопировано обратно
+    assert.equal((await info()).cels.length, 4);
+    await page.mouse.click(...await cell(0, 1));
+    await page.keyboard.down('Shift');
+    await page.mouse.click(...await cell(0, 2));
+    await page.keyboard.up('Shift');
+    assert.equal((await project('cells')).frames.length, 2);
+    await page.click('button[aria-label="Кадры и клетки"]');
+    await page.click('.menu-item:has-text("Связать")');
+    assert.equal(await page.locator('.cel.linked').count(), 2);
+    await page.click('button[aria-label="Кадры и клетки"]');
+    await page.click('.menu-item:has-text("Новый тег")');
+    await page.fill('[name=name]', 'Шаг');
+    await page.selectOption('[name=direction]', 'ping_pong');
+    await page.fill('[name=repeat]', '2');
+    await page.click('button[type=submit]');
+    assert.equal(await page.textContent('.tag'), 'Шаг');
+    assert.deepEqual((await info()).tags.map(({ from, to }) => [from, to]), [(await project('cells')).frames], 'тег на оба выбранных кадра');
+
+    const frame = await project('frame');
+    await page.selectOption('#timeline select', { label: 'Шаг' });
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.playhead:not([hidden])');
+    if (shots) await page.screenshot({ path: join(shots, 'animation.png') });
+    await page.waitForSelector('.playhead', { state: 'hidden' });   // два прохода по два кадра кончились сами
+    assert.equal(await project('frame'), frame, 'выбранный кадр прежний');
+
+    await page.keyboard.press('Shift+N');
+    assert.equal((await info()).layers.length, 2);
+    await drag([[20, 20], [24, 20]]);
+    await page.keyboard.press('Control+e');
+    assert.deepEqual([(await info()).layers.length, await pixel(22, 20), await pixel(4, 4)], [1, '43,33,55,255', '43,33,55,255']);
+    await page.click('.layer .mini');
+    assert.equal(await pixel(22, 20), '0,0,0,0', 'слой скрыт');
     return problems;
   },
 

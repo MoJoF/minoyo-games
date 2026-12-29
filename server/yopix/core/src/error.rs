@@ -11,6 +11,11 @@ pub enum Error {
     Limit { what: &'static str, max: u64 },
     UnknownLayer(String),
     UnknownFrame(String),
+    UnknownTag(u32),
+    /// Первый кадр тега стоит после последнего.
+    BadRange,
+    /// Сливать не с чем: слой самый нижний.
+    NothingBelow,
     /// На этом слое в этом кадре ничего нет.
     NoCel,
     LayerLocked,
@@ -44,6 +49,9 @@ impl Error {
             Error::Limit { .. } => "limit",
             Error::UnknownLayer(_) => "unknown_layer",
             Error::UnknownFrame(_) => "unknown_frame",
+            Error::UnknownTag(_) => "unknown_tag",
+            Error::BadRange => "bad_range",
+            Error::NothingBelow => "nothing_below",
             Error::NoCel => "no_cel",
             Error::LayerLocked => "layer_locked",
             Error::LastFrame => "last_frame",
@@ -74,6 +82,9 @@ impl fmt::Display for Error {
             Error::Limit { what, max } => write!(f, "Слишком много: {what}, предел {max}"),
             Error::UnknownLayer(name) => write!(f, "Нет слоя {name}"),
             Error::UnknownFrame(name) => write!(f, "Нет кадра {name}"),
+            Error::UnknownTag(id) => write!(f, "Нет тега {id}"),
+            Error::BadRange => f.write_str("Первый кадр отрезка стоит после последнего"),
+            Error::NothingBelow => f.write_str("Под этим слоем ничего нет, слить его не с чем"),
             Error::NoCel => f.write_str("На этом слое в этом кадре ничего нет"),
             Error::LayerLocked => f.write_str("Слой заблокирован"),
             Error::LastFrame => f.write_str("Последний кадр удалить нельзя"),

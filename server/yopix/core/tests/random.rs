@@ -33,7 +33,7 @@ impl Dice {
         let frames: Vec<_> = doc.frames().iter().map(|f| f.id.0).collect();
         let (frame, to) = (self.pick(&frames), self.pick(&frames));
         let ink = if self.roll(2) == 0 { "over" } else { "replace" };
-        match self.roll(32) {
+        match self.roll(40) {
             0 => json!({"type": "create_layer", "name": "Слой", "index": 0}),
             1 => json!({"type": "create_frame"}),
             2 => json!({"type": "delete_layer", "layer": layer}),
@@ -62,6 +62,13 @@ impl Dice {
                 "flip_x": self.roll(2) == 0, "angle": self.roll(12) * 30, "smooth": self.roll(2) == 0, "width": if self.roll(3) == 0 { json!(1 + self.roll(9)) } else { json!(null) }}}),
             25 => json!({"type": "resize_canvas", "width": 8 + self.roll(8), "height": 8 + self.roll(8), "x": self.near(), "y": self.near()}),
             26 if self.roll(3) == 0 => json!({"type": "scale_sprite", "width": 6 + self.roll(10), "height": 6 + self.roll(10)}),
+            28 => json!({"type": "duplicate_layer", "layer": layer}),
+            29 => json!({"type": "duplicate_frame", "frame": frame, "link": self.roll(2) == 0}),
+            30 => json!({"type": "merge_layer_down", "layer": layer}),
+            31 | 32 => json!({"type": "copy_cel", "layer": layer, "frame": frame, "to_frame": to, "move": self.roll(2) == 0}),
+            33 => json!({"type": "create_tag", "name": "Шаг", "from": frame, "to": to, "direction": "ping_pong"}),
+            34 => json!({"type": "delete_tag", "tag": doc.tags().first().map_or(1, |t| t.id.0)}),
+            35 => json!({"type": "set_tag", "tag": doc.tags().first().map_or(1, |t| t.id.0), "to": to}),
             27 => json!({"type": "fill", "layer": layer, "frame": frame, "color": self.color(), "ink": ink}),
             _ => json!({"type": "draw_path", "size": 1 + self.roll(4), "brush": if self.roll(2) == 0 { "round" } else { "square" }, "layer": layer, "frame": frame, "points": (0..1 + self.roll(5)).map(|_| [self.near(), self.near()]).collect::<Vec<_>>(),
                 "closed": self.roll(2) == 0, "color": self.color(), "ink": ink}),
@@ -73,7 +80,7 @@ impl Dice {
 fn portrait(doc: &Document) -> String {
     let cels: Vec<_> = doc.layers().iter().flat_map(|l| doc.frames().iter().map(move |f| doc.cel(l.id, f.id))).collect();
     let pictures: Vec<_> = doc.frames().iter().map(|f| compose(doc, f.id, doc.canvas()).unwrap()).collect();
-    format!("{:?} {:?} {:?} {cels:?} {pictures:?}", doc.layers(), doc.frames(), doc.palette())
+    format!("{:?} {:?} {:?} {:?} {cels:?} {pictures:?}", doc.tags(), doc.layers(), doc.frames(), doc.palette())
 }
 
 fn play(seed: u64, mode: ColorMode) -> (usize, usize) {

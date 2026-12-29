@@ -51,6 +51,13 @@ let pixels = compose(editor.document(), FrameId(1), editor.document().canvas())?
 | `delete_cel` | `layer`, `frame` |
 | `link_cel` | `layer`, `frame`, `to`: кадр `to` показывает то же, что `frame` |
 | `unlink_cel` | `layer`, `frame` |
+| `duplicate_layer` | `layer`, `name?`, `as?`: копия встаёт над образцом |
+| `merge_layer_down` | `layer`: во всех кадрах сразу |
+| `duplicate_frame` | `frame`, `link?`, `as?`: копия встаёт следом; `link` связывает содержимое, а не копирует |
+| `copy_cel` | `layer`, `frame`, `to_layer?`, `to_frame?`, `move?` |
+| `create_tag` | `name`, `from`, `to`, `direction?` (`forward`, `reverse`, `ping_pong`), `repeat?` (0: без конца) |
+| `set_tag` | `tag`, `name?`, `from?`, `to?`, `direction?`, `repeat?` |
+| `delete_tag` | `tag` |
 | `draw_path` | `layer`, `frame`, `points` (`[[x, y], …]`), `color`, `closed?`, `size?` (1–64), `brush?` (`square`, `round`), `pixel_perfect?`, `ink?` |
 | `draw_rectangle`, `draw_ellipse` | `layer`, `frame`, `x`, `y`, `width`, `height`, `color`, `filled?`, `ink?` |
 | `draw_polygon` | `layer`, `frame`, `points`, `color`, `filled?`, `ink?` |

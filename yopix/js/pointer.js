@@ -156,6 +156,7 @@ export function connectPointer({ canvas, bus, session, renderer, current, setVie
     const project = current();
     if (!project) return;
     event.preventDefault();
+    bus.emit('pointer:pressed');
     document.activeElement?.blur?.();   // набирали число в поле: клавиши снова управляют холстом
     canvas.setPointerCapture(event.pointerId);
     const point = spot(event);

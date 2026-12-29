@@ -10,6 +10,7 @@ pub struct Limits {
     pub side: u32,
     pub layers: usize,
     pub frames: usize,
+    pub tags: usize,
     /// Команд в одном пакете.
     pub commands: usize,
     /// Память под пиксели всех Cel документа, в байтах.
@@ -27,6 +28,7 @@ impl Default for Limits {
             side: 1024,
             layers: 64,
             frames: 256,
+            tags: 64,
             commands: 512,
             pixel_bytes: 64 << 20,
             work: 64 << 20,

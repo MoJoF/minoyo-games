@@ -1,8 +1,10 @@
 //! Выполнение одной команды: проверка входных данных и изменение документа через [`Transaction`].
 
+mod copies;
 mod draw;
 mod select;
 mod sprite;
+mod tags;
 mod transform;
 
 pub(crate) use draw::{bounds, color_source};
@@ -10,7 +12,7 @@ pub(crate) use draw::{bounds, color_source};
 use std::collections::HashMap;
 
 use crate::command::{Command, Ref};
-use crate::document::{check_name, check_palette, DataId, Frame, FrameId, Layer, LayerId, DEFAULT_DURATION, MAX_DURATION};
+use crate::document::{check_name, check_palette, Frame, FrameId, Layer, LayerId, DEFAULT_DURATION, MAX_DURATION};
 use crate::mask::Mask;
 use crate::transaction::Transaction;
 use crate::{Error, Rect, MAX_COORDINATE};
@@ -38,20 +40,24 @@ pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<
             tx.structure().layers.remove(at);
             delete_cels(tx, |cell| cell.0 == id);
         }
+        Command::DuplicateLayer { layer, name, alias } => return copies::duplicate_layer(tx, layer, name.as_deref(), alias.as_deref()).map(Some),
+        Command::MergeLayerDown { layer } => copies::merge_down(tx, layer)?,
         Command::CreateFrame { index, duration_ms, alias } => return create_frame(tx, *index, *duration_ms, alias.as_deref()).map(Some),
+        Command::DuplicateFrame { frame, link, alias } => return copies::duplicate_frame(tx, frame, *link, alias.as_deref()).map(Some),
         Command::SetFrame { frame, duration_ms } => {
             let at = frame_at(tx, frame)?;
             tx.structure().frames[at].duration_ms = check_duration(*duration_ms)?;
         }
         Command::MoveFrame { frame, index } => {
             let at = frame_at(tx, frame)?;
-            shift(&mut tx.structure().frames, at, *index)?;
+            tags::follow_move(tx, at, *index)?;
         }
         Command::DeleteFrame { frame } => {
             let at = frame_at(tx, frame)?;
             if tx.doc().frames().len() == 1 {
                 return Err(Error::LastFrame);
             }
+            tags::before_delete(tx, at);
             let id = tx.structure().frames.remove(at).id;
             delete_cels(tx, |cell| cell.1 == id);
         }
@@ -67,6 +73,7 @@ pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<
             tx.doc().cel(cell.0, cell.1).ok_or(Error::NoCel)?;
             delete_cels(tx, |other| other == cell);
         }
+        Command::CopyCel { layer, frame, to_layer, to_frame, moves } => copies::copy_cel(tx, layer, frame, to_layer.as_ref(), to_frame.as_ref(), *moves)?,
         Command::LinkCel { layer, frame, to } => {
             let from = editable_cell(tx, layer, frame)?;
             let to = editable_cell(tx, layer, to)?;
@@ -77,14 +84,17 @@ pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<
         }
         Command::UnlinkCel { layer, frame } => {
             let cell = editable_cell(tx, layer, frame)?;
-            let (id, data) = tx.doc().cel(cell.0, cell.1).ok_or(Error::NoCel)?;
+            let (id, _) = tx.doc().cel(cell.0, cell.1).ok_or(Error::NoCel)?;
             if tx.doc().structure.cels.values().filter(|&&other| other == id).count() > 1 {
-                tx.reserve((tx.doc().pixel_bytes() + data.pixels.bytes().len()) as u64)?;
-                let copy = data.clone();
-                let new = DataId(tx.next_id()?);
-                tx.put(new, copy);
-                tx.structure().cels.insert(cell, new);
+                let copy = copies::duplicate_data(tx, id)?;
+                tx.structure().cels.insert(cell, copy);
             }
+        }
+        Command::CreateTag { name, from, to, direction, repeat } => return tags::create(tx, name, from, to, *direction, *repeat).map(Some),
+        Command::SetTag { tag, name, from, to, direction, repeat } => tags::set(tx, *tag, name.as_deref(), from.as_ref(), to.as_ref(), *direction, *repeat)?,
+        Command::DeleteTag { tag } => {
+            let at = tags::tag_at(tx, *tag)?;
+            tx.structure().tags.remove(at);
         }
         Command::DrawPath { layer, frame, points, closed, size, brush, pixel_perfect, color, ink } => {
             let mask = draw::path(tx, points, *closed, *size, *brush, *pixel_perfect)?;
