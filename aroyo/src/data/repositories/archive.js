@@ -4,7 +4,7 @@ import { request, transact } from '../db.js';
 import { normalizeSettings } from '../schema.js';
 import { sweepAttachments } from './attachments.js';
 
-const RECORDS = ['notes', 'spaces', 'categories'], ALL = [...RECORDS, 'settings', 'attachments', 'backupSnapshots'];
+const RECORDS = ['notes', 'spaces', 'categories', 'layouts', 'placements'], ALL = [...RECORDS, 'settings', 'attachments', 'backupSnapshots'];
 
 export const createArchiveRepository = (db) => ({
   /** Согласованное состояние всей базы. Без вложений читается быстрее. */
@@ -26,7 +26,7 @@ export const createArchiveRepository = (db) => ({
     const files = new Map(attachments.map((row) => [row.id, row])), result = { notes: 0, lostImages: 0 };
     if (replace) for (const name of RECORDS) await request(stores[name].clear());
     const wins = async (store, row) => { const old = await request(store.get(row.id)); return !old || row.updatedAt > old.updatedAt; };
-    for (const name of ['spaces', 'categories']) for (const row of data[name]) if (await wins(stores[name], row)) await request(stores[name].put(row));
+    for (const name of RECORDS) if (name !== 'notes') for (const row of data[name]) if (await wins(stores[name], row)) await request(stores[name].put(row));
     for (const row of data.notes) {
       if (!await wins(stores.notes, row)) continue;
       const note = { ...row };

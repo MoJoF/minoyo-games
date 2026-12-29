@@ -15,4 +15,11 @@ export const MIGRATIONS = [
     snapshots.createIndex('createdAt', 'createdAt');
     snapshots.createIndex('attachmentIds', 'attachmentIds', { multiEntry: true });
   },
+  // 3: раскладки заметок в AR
+  (db) => {
+    db.createObjectStore('layouts', { keyPath: 'id' });
+    const placements = db.createObjectStore('placements', { keyPath: 'id' });
+    placements.createIndex('noteId', 'noteId');
+    placements.createIndex('layoutId', 'layoutId');
+  },
 ];

@@ -8,10 +8,10 @@ const byId = (rows) => new Map(rows.map((row) => [row.id, row]));
 
 export class Library {
   #repos; #now; #uuid; #channel; #listeners = new Set();
-  notes = new Map(); spaces = new Map(); categories = new Map();
+  notes = new Map(); spaces = new Map(); categories = new Map(); layouts = new Map(); placements = new Map();
 
   /**
-   * @param {{notes: object, spaces: object, categories: object}} repos
+   * @param {{notes: object, spaces: object, categories: object, layouts: object}} repos
    * @param {{now?: () => number, uuid?: () => string, channel?: BroadcastChannel|null}} [options] channel — связь с другими вкладками
    */
   constructor(repos, { now = Date.now, uuid = () => crypto.randomUUID(), channel = null } = {}) {
@@ -19,8 +19,8 @@ export class Library {
   }
 
   async load() {
-    const [notes, spaces, categories] = await Promise.all([this.#repos.notes.all(), this.#repos.spaces.all(), this.#repos.categories.all()]);
-    this.notes = byId(notes); this.spaces = byId(spaces); this.categories = byId(categories);
+    const [notes, spaces, categories, { layouts, placements }] = await Promise.all([this.#repos.notes.all(), this.#repos.spaces.all(), this.#repos.categories.all(), this.#repos.layouts.all()]);
+    this.notes = byId(notes); this.spaces = byId(spaces); this.categories = byId(categories); this.layouts = byId(layouts); this.placements = byId(placements);
     this.#emit();
   }
 
@@ -51,7 +51,29 @@ export class Library {
     return saved;
   }
 
-  async removeNote(id) { await this.#repos.notes.remove(id); this.notes.delete(id); this.#changed(); }
+  async removeNote(id) { await this.#repos.notes.remove(id); this.notes.delete(id); this.#dropPlacements('noteId', id); this.#changed(); }
+  #dropPlacements(field, id) { for (const row of this.placements.values()) if (row[field] === id) this.placements.delete(row.id); }
+
+  /** Создаёт или правит раскладку. */
+  async saveLayout(data) {
+    const now = this.#now(), old = this.layouts.get(data.id);
+    const saved = await this.#repos.layouts.save({ platformAnchor: null, ...old, ...data, id: data.id ?? this.#uuid(), createdAt: old?.createdAt ?? now, updatedAt: now });
+    this.layouts.set(saved.id, saved); this.#changed();
+    return saved;
+  }
+
+  /** Удаляет раскладку вместе с размещениями. Заметки остаются. */
+  async removeLayout(id) { await this.#repos.layouts.remove(id); this.layouts.delete(id); this.#dropPlacements('layoutId', id); this.#changed(); }
+
+  async savePlacement(data) {
+    const now = this.#now();
+    const saved = await this.#repos.layouts.savePlacement({ ...data, id: data.id ?? this.#uuid(), createdAt: data.createdAt ?? now, updatedAt: now });
+    this.placements.set(saved.id, saved); this.#changed();
+    return saved;
+  }
+
+  async removePlacement(id) { await this.#repos.layouts.removePlacement(id); this.placements.delete(id); this.#changed(); }
+
   attachment(id) { return this.#repos.notes.attachment(id); }
 
   /** @param {'spaces'|'categories'} group */

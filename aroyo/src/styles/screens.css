@@ -86,5 +86,7 @@
   .create-menu { inset: 50% auto auto 134px; translate: 0 -50%; }
   .quick { max-width: 620px; }
 }
-@media (max-width: 380px) { .nav a { font-size: .64rem; } .quick { gap: 6px; } .quick button { font-size: .84rem; } }
+@media (max-width: 400px) { .nav a { font-size: .62rem; } .create { width: 46px; height: 46px; margin: 0 3px; } }
+@media (max-width: 340px) { .nav a { font-size: .56rem; } }
+@media (max-width: 380px) { .quick { gap: 6px; } .quick button { font-size: .84rem; } }
 @media (hover: hover) { .card:hover, .space:hover { transform: translateY(-2px); } }

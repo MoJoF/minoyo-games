@@ -17,7 +17,7 @@ export class EditorPanel {
   #library; #attempt; #onClosed; #session = null; #imageUrl = null; #opening = 0; #failed = false;
   #body = h('div', { class: 'editor-body' }); #status = h('span', { class: 'editor-status', role: 'status' }); #star; #sizeButton; #links = h('div', { class: 'editor-links' }); #dates = h('p', { class: 'muted' }); #archive;
 
-  /** @param {{library: object, attempt: Function, onClosed: () => void}} options */
+  /** @param {{library: object, attempt: Function, onClosed: (noteId: string) => void}} options */
   constructor({ library, attempt, onClosed }) {
     this.#library = library; this.#attempt = attempt; this.#onClosed = onClosed;
     this.#star = h('button', { type: 'button', class: 'icon-button star', onclick: () => this.toggleFavorite() }, icon('star'));
@@ -76,8 +76,9 @@ export class EditorPanel {
   }
 
   #hide() {
+    const { id } = this.#session.note;
     this.#session = null; this.el.hidden = true; this.#body.replaceChildren(); this.#setImage(null);
-    this.#onClosed();
+    this.#onClosed(id);
   }
 
   // ---------- вид ----------
