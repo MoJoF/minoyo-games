@@ -1962,7 +1962,7 @@ function pauseTanks() {
   const guest = net.inRoom() && !net.isHost();
   const def = game.mission && game.mission.def;
   const pilot = def && def.pilot; // миссия за другого героя (Гайка в «Памяти») — танк свой
-  const loadout = (def && def.loadout) || {}; // общая пушка/модуль миссии («Крестовик», снежки) — не меняются
+  const loadout = (def && def.loadout) || {}; // общая пушка/модуль миссии (снежки) — не меняются
   const fixed = { weapon: Boolean(loadout.weapon), module: "module" in loadout };
   const color = (actor) => Math.max(0, PALETTE.indexOf(actor.palette));
   const loadoutOf = (actor) => ({ hull: actor.hullId, weapon: actor.weaponId, module: actor.moduleId || "dash" });

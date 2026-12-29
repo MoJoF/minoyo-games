@@ -45,10 +45,8 @@ export const PICKUPS = {
   damage: { label: TEXT.config["PICKUPS.damage.label"], short: "×2", color: "#ff8a5c" },
   // Знамя (js/skirmish.js): всей команде двойной урон и скорость; само по полю не разбрасывается
   rally: { label: TEXT.config["PICKUPS.rally.label"], short: "⚑", color: "#ffd15f", team: true },
-  // Урон ×4 (DLC «Защитница Пустошей»): только выпадает из подбитых врагов (dropQuad, js/combat.js)
-  quad: { label: TEXT.config["PICKUPS.quad.label"], short: "×4", color: "#ff4fd8", drop: true }
 };
-export const PICKUP_IDS = Object.keys(PICKUPS).filter((id) => !PICKUPS[id].team && !PICKUPS[id].drop);
+export const PICKUP_IDS = Object.keys(PICKUPS).filter((id) => !PICKUPS[id].team);
 
 export const NAV_STEP = 25;
 
@@ -65,8 +63,6 @@ export const PALETTE = [
   { name: TEXT.config["PALETTE[5].name"], color: "#f08a3c", light: "#ffc79b", dark: "#bf5e1c", flag: "#ff9b4f", zone: "rgba(240,138,60,.09)" },
   { name: TEXT.config["PALETTE[6].name"], color: "#3cc7cf", light: "#a3f1f5", dark: "#24949b", flag: "#58e0e8", zone: "rgba(60,199,207,.09)" },
   { name: TEXT.config["PALETTE[7].name"], color: "#ec6fb4", light: "#ffbde0", dark: "#b8478a", flag: "#ff86c8", zone: "rgba(236,111,180,.09)" },
-  // Чёрный — танки «Чёрных» Колибри (DLC «Защитница Пустошей»); командам не достаётся (paletteSlot)
-  { name: TEXT.config["PALETTE[8].name"], color: "#3b3f4a", light: "#8a90a0", dark: "#1e2027", flag: "#6c7386", zone: "rgba(60,64,74,.10)" },
   // «Каждый за себя» на 20 танков: у каждого свой цвет
   { name: TEXT.config["PALETTE[9].name"], color: "#a3cf3a", light: "#d9f28f", dark: "#74971f", flag: "#b6e24a", zone: "rgba(163,207,58,.09)" },
   { name: TEXT.config["PALETTE[10].name"], color: "#a8714a", light: "#dcb394", dark: "#7a4d2e", flag: "#c0855a", zone: "rgba(168,113,74,.09)" },
@@ -81,8 +77,8 @@ export const PALETTE = [
   { name: TEXT.config["PALETTE[19].name"], color: "#7fe0b8", light: "#c9f7e4", dark: "#4ba884", flag: "#97f0cb", zone: "rgba(127,224,184,.09)" },
   { name: TEXT.config["PALETTE[20].name"], color: "#7a4fd0", light: "#b99cf5", dark: "#52319a", flag: "#8f63e6", zone: "rgba(122,79,208,.09)" }
 ];
-// Цвет команды (или танка, когда каждый сам за себя): чёрный пропускаем
-export const paletteSlot = (team) => (team < 8 ? team : team + 1) % PALETTE.length;
+// Цвет команды (или танка, когда каждый сам за себя)
+export const paletteSlot = (team) => team % PALETTE.length;
 
 // Корпуса: здоровье, скорость, размер.
 export const HULLS = {

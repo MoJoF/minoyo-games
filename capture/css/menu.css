@@ -864,7 +864,6 @@ body.pad-nav .dialog select:focus {
 .mission-banner.factory { --tint: #6d4a3c; }
 .mission-banner.xmas { --tint: #8a3340; }
 .mission-banner.glitch { --tint: #4b3b86; }
-.mission-banner.wastes { --tint: #7a5a36; }
 
 .mission-banner h3 {
   margin: 0;

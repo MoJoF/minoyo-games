@@ -7,14 +7,13 @@ import { viewers } from "./couch.js";
 import { layerOf } from "./layers.js";
 import { game } from "./state.js";
 import { stormHere } from "./terrain.js";
-import { HIT } from "./wastes.js";
 import { weaponOf } from "./weapons.js";
 
 const ARROW_RANGE = 1500; // дальше врагов не показываем
 const ARROW_LIMIT = 8;
 const SHOT_SIGHT = 900; // в буре и под землёй выстрел с такого расстояния выдаёт врага
 const SHOT_TIME = 0.9;
-const FOES = new Set(["tank", "turret", "boss", "queen", "fort", "snowman", "sleigh", "barkhan", "sboy"]);
+const FOES = new Set(["tank", "turret", "boss", "queen", "fort", "snowman", "sleigh", "sboy"]);
 const RED = "#ff4d5e";
 
 // Когда враг стрелял последний раз: по отдаче ствола — она есть и у гостя
@@ -43,10 +42,6 @@ function dangers(team) {
     circles.push({ x: bullet.targetX, y: bullet.targetY, r: bullet.splash, t: Math.min(1, bullet.age / bullet.flight) });
   }
   if (team === 0) {
-    for (const hit of game.wastesHits) {
-      const t = (game.elapsed - hit.at) / HIT.warn;
-      if (t >= 0 && t < 1) circles.push({ x: hit.x, y: hit.y, r: HIT.radius, t });
-    }
     for (const laser of game.lasers) if (laser.warn > 0) circles.push({ x: laser.x, y: laser.y, r: laser.r, t: 1 - Math.min(1, laser.warn / 1.2) });
   }
   for (const actor of game.actors) {

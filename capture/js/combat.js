@@ -1,5 +1,5 @@
 // --- БОЙ: движение танков, стрельба, снаряды, урон, гибель, возрождение, бонусы ---
-import { BEAM_SECTOR, BEND_ANGLE, CROSS_SECTOR, bendAngle, inSector } from "./aim-assist.js";
+import { BEAM_SECTOR, BEND_ANGLE, bendAngle, inSector } from "./aim-assist.js";
 import { markHurt } from "./alerts.js";
 import {
   BUFF_DURATION, INVULNERABLE_AFTER_RESPAWN, PALETTE, PICKUPS, PICKUP_IDS, PICKUP_RADIUS, PICKUP_RESPAWN,
@@ -302,16 +302,7 @@ function shotInterval(weapon, actor) {
 }
 
 function damageMultiplier(actor) {
-  if (actor.mirage) return 0; // мираж (DLC «Защитница Пустошей»): стреляет, но не ранит
-  return actor.buffs.quad > 0 ? 4 : actor.buffs.damage > 0 ? 2 : 1;
-}
-
-// Выпадение «Урон ×4» (DLC «Защитница Пустошей»): бонус лежит на месте подбитого врага life секунд (последние
-// BLINK — мигает), взять его может только отряд; действует time секунд
-export const QUAD = { chance: 0.12, time: 6, life: 10, blink: 3 };
-export function dropQuad(x, y, layer = 0) {
-  game.pickups.push({ x, y, type: "quad", active: true, timer: 0, radius: PICKUP_RADIUS, layer, drop: true, expires: game.elapsed + QUAD.life });
-  pickupBurst(x, y, PICKUPS.quad.color);
+  return actor.buffs.damage > 0 ? 2 : 1;
 }
 
 function afterShot(actor) {
@@ -547,26 +538,10 @@ function fireMender(actor) {
   afterShot(actor);
 }
 
-// «Крестовик» (weapon.cross, DLC «Защитница Пустошей»): тот же разряд сразу в четыре стороны — крестом от прицела
 function fireTesla(actor) {
   const weapon = weaponOf(actor);
-  if (!weapon.cross) {
-    teslaDischarge(actor, weapon, actor.aimX, actor.aimY);
-    return;
-  }
-  let hits = 0;
-  for (let index = 0; index < 4; index += 1) {
-    const angle = Math.atan2(actor.aimY, actor.aimX) + index * Math.PI / 2;
-    hits += teslaDischarge(actor, weapon, Math.cos(angle), Math.sin(angle), true);
-  }
-  afterShot(actor);
-  playSound(hits ? weapon.sound : "teslaFizzle", actor);
-  if (isViewer(actor)) shakeScreen(hits ? 4 : 1);
-}
-
-// Один разряд по направлению (aimX, aimY); вернёт, скольких задел. inBurst — часть залпа «Крестовика» (звук и
-// отдача — один раз на залп)
-function teslaDischarge(actor, weapon, aimX, aimY, inBurst = false) {
+  const aimX = actor.aimX;
+  const aimY = actor.aimY;
   const multiplier = damageMultiplier(actor);
   const tip = actor.radius + 14 * actor.scale;
   const originX = actor.x + aimX * tip;
@@ -574,8 +549,7 @@ function teslaDischarge(actor, weapon, aimX, aimY, inBurst = false) {
   const enemies = [...game.actors.filter((target) => target.alive && target.team !== actor.team), ...hittableGadgets(actor.team), ...liveGuardian()];
   const hit = [];
   let from = actor;
-  let target = teslaTarget(actor, enemies, weapon.range * reachBonus(actor), Math.atan2(aimY, aimX),
-    weapon.cross ? CROSS_SECTOR : BEAM_SECTOR);
+  let target = teslaTarget(actor, enemies, weapon.range * reachBonus(actor), Math.atan2(aimY, aimX));
   let startX = originX;
   let startY = originY;
   while (target && hit.length < weapon.chainDamage.length) {
@@ -609,11 +583,9 @@ function teslaDischarge(actor, weapon, aimX, aimY, inBurst = false) {
     if (ray.obstacle) damageCover(ray.obstacle, weapon.coverDamage * multiplier, endX, endY, actor, actor.team);
   }
   muzzleFlash(originX, originY, Math.atan2(aimY, aimX), 0.8);
-  if (inBurst) return hit.length;
   afterShot(actor);
   playSound(hit.length ? weapon.sound : "teslaFizzle", actor);
   if (isViewer(actor)) shakeScreen(hit.length ? 3 : 1);
-  return hit.length;
 }
 
 // Мина навесом в точку: для босса кампании (у игроков — миномёт в fireProjectile).
@@ -1732,7 +1704,6 @@ export function respawnActor(actor) {
   actor.regenTimer = 0;
   actor.buffs.speed = 0;
   actor.buffs.damage = 0;
-  actor.buffs.quad = 0;
   actor.path = [];
   actor.pathTarget = null;
   actor.lastAttacker = null;
@@ -1755,7 +1726,6 @@ export function updateActorTimers(actor, dt) {
   if (actor.recoil > 0) actor.recoil = Math.max(0, actor.recoil - dt * 8);
   actor.buffs.speed = Math.max(0, actor.buffs.speed - dt);
   actor.buffs.damage = Math.max(0, actor.buffs.damage - dt);
-  if (actor.buffs.quad > 0) actor.buffs.quad = Math.max(0, actor.buffs.quad - dt);
   if (actor.slowTimer > 0) actor.slowTimer = Math.max(0, actor.slowTimer - dt);
   if (actor.burnTimer > 0) {
     // Горит: урон каждую секунду понемногу, огонёк над танком рисует render.js
@@ -1793,10 +1763,6 @@ function randomPickup() {
 }
 
 export function updatePickups(dt) {
-  // Выпавшие бонусы (dropQuad): взятые и пролежавшие своё — пропадают
-  if (game.pickups.some((pickup) => pickup.drop && (!pickup.active || game.elapsed > pickup.expires))) {
-    game.pickups = game.pickups.filter((pickup) => !pickup.drop || (pickup.active && game.elapsed <= pickup.expires));
-  }
   for (const pickup of game.pickups) {
     if (pickup.skirmish) continue; // знамя решает js/skirmish.js
     if (!pickup.active) {
@@ -1810,11 +1776,10 @@ export function updatePickups(dt) {
     for (const actor of game.actors) {
       // Мини-боссы и турели (js/skirmish.js) бонусы не берут
       if (!actor.alive || actor.kind !== "tank" || actor.skirmish) continue;
-      if (pickup.drop && actor.team !== 0) continue; // выпавшее — только отряду
       if (Math.hypot(actor.x - pickup.x, actor.y - pickup.y) > actor.radius + pickup.radius) continue;
       if (pickup.type === "repair" && actor.health >= actor.maxHealth) continue;
       if (pickup.type === "repair") actor.health = Math.min(actor.maxHealth, actor.health + 2);
-      else actor.buffs[pickup.type] = pickup.type === "quad" ? QUAD.time : BUFF_DURATION;
+      else actor.buffs[pickup.type] = BUFF_DURATION;
       pickup.active = false;
       pickup.timer = PICKUP_RESPAWN;
       pickupBurst(pickup.x, pickup.y, PICKUPS[pickup.type].color);

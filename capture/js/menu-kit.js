@@ -46,7 +46,6 @@ const ICONS = {
   factory: "M3 20.5V10l6 4v-4l6 4V3.5h5v17zM7.5 17h2M13 17h2",
   xmas: "M4.5 11h15v9.5h-15zM3 7h18v4H3zM12 7v13.5M12 7c-1-4-6-4.5-5.5-2C6.8 7 9 7 12 7zM12 7c1-4 6-4.5 5.5-2C17.2 7 15 7 12 7z",
   glitch: "M4 6h9M16 6h4M4 10.5h4M11 10.5h9M4 15h7M14 15h6M4 19.5h3M10 19.5h7",
-  wastes: "M2 17c4-6 7-6 10-2 3 4 6 2 10-3M2 21h20M17 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"
 };
 
 export function icon(name, className = "") {

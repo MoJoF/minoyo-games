@@ -372,10 +372,7 @@ function buildCold() {
     points: game.points.map((point) => [
       point.id, point.x, point.y, point.radius, point.owner, round2(point.progress), point.capturingTeam, point.contested ? 1 : 0
     ]),
-    pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0, pickup.layer || 0,
-      pickup.drop ? round2(pickup.expires - game.elapsed) : null]),
-    // Урон ×4 (DLC «Защитница Пустошей»): у кого сейчас (флаги танка заняты)
-    q4: game.actors.filter((actor) => actor.buffs && actor.buffs.quad > 0).map((actor) => actor.netId),
+    pickups: game.pickups.map((pickup) => [round(pickup.x), round(pickup.y), pickup.type, pickup.active ? 1 : 0, pickup.layer || 0]),
     zones: game.zones,
     markers: game.markers.map((marker) => ({ x: round(marker.x), y: round(marker.y), color: marker.color, label: marker.label, ...(marker.side ? { side: 1 } : {}), ...(marker.goal ? { goal: 1 } : {}) })),
     side: game.sideItems,
@@ -428,8 +425,6 @@ function buildCold() {
     ]),
     // Поезда (UPDATE.md, P1): [id, x, голова, скорость, вагонов, длина вагона]
     tr: game.trains.map((train) => [train.id, round(train.x), round(train.front), train.speed, train.cars, train.carLength]),
-    // DLC «Защитница Пустошей» (js/wastes.js): удары с неба [0 камень | 1 солнце, x, y, сколько уже, откуда x, y]
-    qr: game.wastesHits.map((hit) => [hit.kind === "sun" ? 1 : 0, round(hit.x), round(hit.y), round2(game.elapsed - hit.at), round(hit.sx), round(hit.sy)]),
     // Олени («Санный путь», C2): [id, откуда x, y, куда x, y, сколько уже бегут, за сколько, голов]
     // «Ледяное озеро»: трещины и полыньи [вид 0/1, x, y, x2 | r, y2 | netId тонущего, сколько уже], сияние [сколько уже, всего]
     ix: game.iceFx.map((fx) => fx.kind === "hole" ? [1, round(fx.x), round(fx.y), fx.r, fx.sinkId ?? -1, round2(game.elapsed - fx.at)] : [0, round(fx.x), round(fx.y), round(fx.x2), round(fx.y2), round2(game.elapsed - fx.at)]),
@@ -911,11 +906,9 @@ function applyCold(cold) {
   game.points = cold.points.map(([id, x, y, radius, owner, progress, capturingTeam, contested]) => ({
     id, x, y, radius, owner, progress, capturingTeam, contested: Boolean(contested)
   }));
-  game.pickups = cold.pickups.map(([x, y, type, active, layer, left]) => ({
-    x, y, type, active: Boolean(active), radius: 18, layer: layer || 0, ...(left != null ? { drop: true, expires: game.elapsed + left } : {})
+  game.pickups = cold.pickups.map(([x, y, type, active, layer]) => ({
+    x, y, type, active: Boolean(active), radius: 18, layer: layer || 0
   }));
-  const quads = new Set(cold.q4 || []);
-  for (const actor of game.actors) if (actor.buffs) actor.buffs.quad = quads.has(actor.netId) ? 1 : 0;
   game.zones = cold.zones || [];
   game.markers = cold.markers || [];
   game.sideItems = cold.side || [];
@@ -948,7 +941,6 @@ function applyCold(cold) {
   game.fires = (cold.fi || []).map(([x, y, r]) => ({ x, y, r, until: Infinity }));
   applyLogJams(cold.lj || []);
   game.trains = (cold.tr || []).map(([id, x, front, speed, cars, carLength]) => ({ id, x, front, speed, cars, carLength, at: game.elapsed }));
-  game.wastesHits = (cold.qr || []).map(([sun, x, y, ago, sx, sy]) => ({ kind: sun ? "sun" : "rock", x, y, at: game.elapsed - ago, sx, sy, hit: true }));
   game.iceFx = (cold.ix || []).map(([kind, x, y, a, b, ago]) => kind === 1
     ? { kind: "hole", x, y, r: a, sinkId: b < 0 ? null : b, at: game.elapsed - ago }
     : { kind: "crack", x, y, x2: a, y2: b, at: game.elapsed - ago });

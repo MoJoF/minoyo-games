@@ -26,7 +26,7 @@ const counts = {}; // за кадр: сколько источников све�
 // Всё, что посчитано в «всего объектов» (objectCounts), кроме танков и препятствий. Новый список предметов — дописать сюда.
 // Живое: появляется и исчезает в бою (game)
 const LIVE = ["bullets", "beams", "mines", "gadgets", "effects", "pickups", "flags", "points", "sideItems", "zones", "fires",
-  "debris", "trains", "wastesHits", "flares", "lasers", "teleports", "glitchTiles", "helpDrones", "derricks", "oreWrecks",
+  "debris", "trains", "flares", "lasers", "teleports", "glitchTiles", "helpDrones", "derricks", "oreWrecks",
   "avalanches", "deer", "villagers", "iceFx"];
 // Обстановка карты без столкновений (game.map); стены, укрытия и ворота уже есть среди препятствий
 const SCENERY = ["decor", "roads", "rivers", "streams", "cliffs", "bridges", "fords", "caves", "ice", "drifts", "beacons", "lamps",
