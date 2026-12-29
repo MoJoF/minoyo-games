@@ -14,6 +14,7 @@
 | `almost`   | `almost/`      | `wss://market.aurora-friend.store/almost/ws`    |
 | `one-hour` | `one-hour/`    | `wss://market.aurora-friend.store/one-hour/ws`  |
 | `ideas`    | `ideas/`       | `https://market.aurora-friend.store/ideas/` — раздел «Предложения» и админ-панель сайта |
+| `yopix`    | `yopix/`       | `https://market.aurora-friend.store/yopix/` — редактор YoPix: API и MCP |
 
 Наружу открыты только порты 80 и 443 (Caddy). Серверы игр доступны только через него.
 
@@ -55,7 +56,7 @@ sh ~/minoyo-games/server/update.sh ab51399    # откат на коммит
 ## Полезные команды
 
 ```sh
-docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, monopoly, onoyo, almost, one-hour, ideas, caddy)
+docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, monopoly, onoyo, almost, one-hour, ideas, yopix, caddy)
 docker compose restart game
 docker compose ps
 curl https://market.aurora-friend.store/            # Supermarket Paradise server: … rooms
@@ -65,11 +66,12 @@ curl https://market.aurora-friend.store/monopoly/   # monopoly-server ok: rooms 
 curl https://market.aurora-friend.store/onoyo/      # onoyo-server ok: rooms …, connections …
 curl https://market.aurora-friend.store/almost/     # almost-server ok: rooms …, connections …
 curl https://market.aurora-friend.store/one-hour/   # one-hour-server ok: rooms …, connections …
+curl https://market.aurora-friend.store/yopix/healthz  # yopix-server ok
 ```
 
-## Резервные копии магазинов и предложений
+## Резервные копии магазинов, предложений и рисунков YoPix
 
-`sh backup.sh` — архив тома в `/opt/backups/supermarket-paradise`, хранится 7 дней.
+`sh backup.sh` — архив каждого тома в `/opt/backups/supermarket-paradise`, хранится 7 дней.
 Для запуска раз в сутки добавьте в `sudo crontab -e`:
 
 ```
@@ -90,6 +92,38 @@ curl https://market.aurora-friend.store/one-hour/   # one-hour-server ok: rooms 
 | `ONE_HOUR_ORIGINS` | Буквально на час | То же, что для арканоида                    |
 | `IDEAS_ORIGINS`    | Предложения | То же                                            |
 | `IDEAS_ADMIN_PASSWORD` | Предложения | Пароль админ-панели `/admin/`; если его нет, придумает `update.sh` |
+| `YOPIX_TOKEN`      | YoPix       | Токен для редактора и Claude, от 24 знаков; если его нет, придумает `update.sh` |
+| `YOPIX_ORIGINS`    | YoPix       | То же, что для арканоида                         |
+
+## YoPix
+
+После обновления `update.sh` сам создаёт токен. Посмотреть его: `grep YOPIX_TOKEN ~/minoyo-games/server/.env`.
+
+- Редактор: кнопка с облаком, адрес `https://market.aurora-friend.store/yopix` и токен.
+- Claude Code на своём компьютере, один раз:
+
+```sh
+claude mcp add --scope user --transport http yopix https://market.aurora-friend.store/yopix/mcp --header "Authorization: Bearer ТОКЕН"
+```
+
+Проверка с VPS:
+
+```sh
+curl -o /dev/null -w '%{http_code}\n' https://market.aurora-friend.store/yopix/api/v1/projects   # 401: без токена закрыто
+```
+
+Токен утёк: удалите строку `YOPIX_TOKEN` из `.env` и запустите `update.sh`, он сделает новый. Старый сразу перестанет работать.
+
+Восстановить рисунки из копии:
+
+```sh
+docker compose stop yopix
+docker run --rm -v supermarket-paradise_yopix-data:/data -v /opt/backups/supermarket-paradise:/backup alpine \
+  sh -c 'rm -rf /data/* && tar xzf /backup/yopix-ДАТА.tar.gz -C /data'
+docker compose start yopix
+```
+
+Копия из архива заменяет всё, что есть в томе. Один удалённый рисунок проще достать из корзины: 30 дней он лежит в `/data/trash`.
 
 ## Новый сервер игры
 
