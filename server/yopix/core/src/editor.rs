@@ -2,6 +2,9 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
+
+use crate::compose::compose;
 use crate::document::{Document, FrameId};
 use crate::execute::execute;
 use crate::history::{Entry, History};
@@ -16,7 +19,7 @@ pub struct Editor {
 }
 
 /// Что создала команда пакета.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Created {
     /// Номер команды в пакете, с нуля.
     pub command: usize,
@@ -25,14 +28,14 @@ pub struct Created {
 }
 
 /// Изменённая часть холста в одном кадре.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Area {
     pub frame: FrameId,
     pub rect: Rect,
 }
 
 /// Итог пакета, отмены или повтора.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Outcome {
     /// Версия документа после. Не меняется, если пакет ничего не изменил.
     pub revision: u64,
@@ -50,6 +53,11 @@ impl Editor {
 
     pub fn document(&self) -> &Document {
         &self.doc
+    }
+
+    /// Отдаёт документ, забывая историю.
+    pub fn into_document(self) -> Document {
+        self.doc
     }
 
     /// Сколько шагов можно отменить и сколько повторить.
@@ -75,6 +83,17 @@ impl Editor {
         let (tx, _) = self.run(expected, commands)?;
         tx.roll_back();
         Ok(())
+    }
+
+    /// Показывает, как выглядел бы кадр после пакета, и ничего не меняет. Так редактор рисует мазок, пока он не закончен.
+    ///
+    /// Собирает область `region`, а без неё ту часть кадра, где пакет изменил пиксели; None, если таких нет.
+    pub fn preview(&mut self, commands: &[Command], frame: FrameId, region: Option<Rect>) -> Result<Option<(Rect, Vec<u8>)>, Failure> {
+        let (tx, _) = self.run(self.doc.revision, commands)?;
+        let changed = || outcome(tx.doc(), Vec::new(), tx.entry()).areas.iter().find(|area| area.frame == frame).map(|area| area.rect);
+        let picture = region.or_else(changed).map(|rect| compose(tx.doc(), frame, rect).map(|pixels| (rect, pixels)));
+        tx.roll_back();
+        Ok(picture.transpose()?)
     }
 
     /// Отменяет последний шаг. Версия при этом растёт: для других клиентов это такое же изменение.

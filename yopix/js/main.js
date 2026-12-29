@@ -1,0 +1,149 @@
+// Запуск редактора: собирает части вместе.
+import { Actions, comboOf } from './actions.js';
+import { EventBus } from './bus.js';
+import { loadCore } from './core.js';
+import { currentLanguage, hasText, setLanguage, startLanguage, t } from './i18n.js';
+import { installIcons } from './icons.js';
+import { connectPointer } from './pointer.js';
+import { Renderer } from './renderer.js';
+import { Session } from './session.js';
+import { TOOL_ORDER } from './tools.js';
+import { askNew } from './ui/dialogs.js';
+import { actionKey, el, icon, key, showKey } from './ui/dom.js';
+import { createPalette } from './ui/palette.js';
+import { fitView, keepVisible, nextZoom, zoomAt } from './view.js';
+import { Workspace } from './workspace.js';
+
+const $ = (id) => document.getElementById(id);
+
+/** Клавиши инструментов, по порядку панели. */
+const TOOL_KEYS = { pencil: 'B' };
+
+function storage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;   // хранилище запрещено настройками браузера: редактор работает, но настройки не помнит
+  }
+}
+
+async function start() {
+  startLanguage();
+  document.title = t('app.name');
+  $('loading').textContent = t('app.loading');
+  installIcons();
+  const bus = new EventBus(), session = new Session(bus, storage());
+  const workspace = new Workspace(await loadCore(fetch(new URL('../core.wasm', import.meta.url))), bus);
+  const canvas = $('canvas'), renderer = new Renderer(canvas, session), current = () => workspace.current;
+
+  // ---------- вид ----------
+  const setView = (view) => {
+    const project = current(), dpr = devicePixelRatio || 1;
+    project.view = keepVisible(view, renderer.size, project.canvas, 40 * dpr);
+    renderer.request();
+    bus.emit('view:changed');
+  };
+  const fit = () => setView(fitView(renderer.size, current().canvas, 16 * (devicePixelRatio || 1)));
+  const zoomBy = (step) => {
+    const { width, height } = renderer.size, { view } = current();
+    setView(zoomAt(view, nextZoom(view.zoom, step), width / 2, height / 2));
+  };
+  const measure = () => {
+    const box = canvas.parentElement.getBoundingClientRect(), dpr = devicePixelRatio || 1, before = renderer.size;
+    renderer.resize(Math.round(box.width * dpr), Math.round(box.height * dpr));
+    const project = current(), after = renderer.size;
+    if (project?.view) setView({ ...project.view, x: project.view.x + Math.round((after.width - before.width) / 2), y: project.view.y + Math.round((after.height - before.height) / 2) });
+  };
+  new ResizeObserver(measure).observe(canvas.parentElement);
+
+  // ---------- действия ----------
+  const actions = new Actions(), hasProject = () => !!current();
+  actions.add({
+    new: { icon: 'plus', key: 'Alt+N', run: async () => { const options = await askNew(); if (options) workspace.create({ ...options, layerName: t('app.layer', { n: 1 }) }); } },
+    undo: { icon: 'undo', key: 'Ctrl+Z', run: () => current().undo(), ready: () => !!current()?.info.undo },
+    redo: { icon: 'redo', key: 'Ctrl+Shift+Z Ctrl+Y', run: () => current().redo(), ready: () => !!current()?.info.redo },
+    zoomIn: { icon: 'plus', key: 'Equal Ctrl+Equal NumpadAdd', run: () => zoomBy(1), ready: hasProject },
+    zoomOut: { icon: 'minus', key: 'Minus Ctrl+Minus NumpadSubtract', run: () => zoomBy(-1), ready: hasProject },
+    fit: { icon: 'fit', key: '0 Ctrl+0', run: fit, ready: hasProject },
+    grid: { icon: 'grid', key: 'G', run: () => { session.set({ grid: !session.get('grid') }); renderer.request(); }, on: () => session.get('grid') },
+    swap: { icon: 'swap', key: 'X', run: () => session.set({ front: session.get('back'), back: session.get('front') }) },
+    language: { icon: 'toad', run: () => setLanguage(currentLanguage() === 'ru' ? 'en' : 'ru') },
+  });
+
+  // ---------- части интерфейса ----------
+  const live = [];                                            // кнопки, которые гаснут и загораются сами
+  const button = (id) => { const made = actionKey(actions, id); live.push(made.update); return made.node; };
+  $('top').append(button('new'), button('undo'), button('redo'), el('h1', { id: 'title' }), button('grid'), button('fit'), button('language'));
+
+  const tools = TOOL_ORDER.map((id) => {
+    const node = key(id, t(`tools.${id}`), () => session.set({ tool: id }), showKey(TOOL_KEYS[id]));
+    const update = () => node.setAttribute('aria-pressed', String(session.get('tool') === id));
+    update();
+    live.push(update);
+    return node;
+  });
+  $('tools').append(...tools);
+  $('side').append(createPalette({ bus, session, actions, current }).node);
+
+  const zoom = el('output'), cell = el('output'), size = el('output');
+  $('status').append(size, cell, button('zoomOut'), zoom, button('zoomIn'));
+
+  const refresh = () => {
+    live.forEach((update) => update());
+    const project = current();
+    $('title').textContent = project?.info.name ?? '';
+    size.textContent = project ? t('status.size', project.info) : '';
+    zoom.textContent = project?.view ? `${Math.round((project.view.zoom / (devicePixelRatio || 1)) * 100)}%` : '';
+  };
+  bus.on('project:opened', ({ project }) => {
+    renderer.show(project);
+    if (project && !project.view) fit();
+    refresh();
+  });
+  bus.on('project:changed', ({ project, outcome }) => {
+    if (project === current()) { if (outcome.structure) renderer.show(project); else renderer.update(outcome.areas); }
+    refresh();
+  });
+  bus.on('session:changed', refresh);
+  bus.on('view:changed', refresh);
+  bus.on('pointer:cell', (event) => { cell.textContent = event.cell ? t('status.cell', { x: event.cell[0], y: event.cell[1] }) : ''; });
+
+  let hush = 0;
+  bus.on('toast:show', ({ key: name, code, text, bad = false }) => {
+    const known = name ? `toast.${name}` : `errors.${code}`;
+    $('toast').replaceChildren(icon('toad'), hasText(known) ? t(known) : text);
+    $('toast').classList.toggle('bad', bad);
+    $('toast').hidden = false;
+    clearTimeout(hush);
+    hush = setTimeout(() => { $('toast').hidden = true; }, 3500);
+  });
+
+  // ---------- клавиатура ----------
+  const pointer = connectPointer({ canvas, bus, session, renderer, current, setView });
+  const typing = (target) => target.closest?.('input, select, textarea, dialog');
+  addEventListener('keydown', (event) => {
+    if (typing(event.target)) return;
+    if (event.code === 'Space') { pointer.space = true; event.preventDefault(); return; }
+    if (event.code === 'Escape' && pointer.cancel()) return;
+    const combo = comboOf(event), tool = TOOL_ORDER.find((id) => TOOL_KEYS[id] === combo), action = actions.find(combo);
+    if (tool) session.set({ tool }); else if (action) actions.run(action); else return;
+    event.preventDefault();
+  });
+  addEventListener('keyup', (event) => { if (event.code === 'Space') pointer.space = false; });
+  addEventListener('blur', () => { pointer.space = false; });
+
+  measure();
+  workspace.create({ name: t('app.untitled'), width: 64, height: 64, indexed: false, layerName: t('app.layer', { n: 1 }) });
+  $('loading').remove();
+  document.body.classList.add('ready');
+  window.yopix = { workspace, session, actions, renderer };   // для проверок в браузере и для любопытных
+}
+
+start().catch((error) => {
+  console.error(error);
+  $('loading').textContent = t('app.failed');
+});
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => console.warn('Без интернета редактор не откроется', error)));
+}

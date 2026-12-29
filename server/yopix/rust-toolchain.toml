@@ -1,0 +1,6 @@
+# Версия закреплена, чтобы yopix/core.wasm у всех собирался байт в байт одинаково (см. build-wasm.sh).
+# В Docker этот файл не копируется: сервер собирается обычным образом rust:1.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy"]
+targets = ["wasm32-unknown-unknown"]

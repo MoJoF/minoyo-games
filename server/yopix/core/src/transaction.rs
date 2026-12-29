@@ -43,6 +43,11 @@ impl<'a> Transaction<'a> {
         self.doc
     }
 
+    /// Что записано для отмены.
+    pub fn entry(&self) -> &Entry {
+        &self.entry
+    }
+
     /// Всё, кроме пикселей, для изменения.
     pub fn structure(&mut self) -> &mut Structure {
         if !self.entry.changes_structure() {

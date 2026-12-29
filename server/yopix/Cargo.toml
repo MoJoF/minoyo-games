@@ -1,7 +1,14 @@
 [workspace]
-members = ["core"]
+members = ["core", "wasm"]
 resolver = "2"
 
 [profile.release]
 lto = "thin"   # полная LTO на VPS с 1 ГБ памяти может не влезть
 strip = true
+
+# Ядро для браузера: собирает build-wasm.sh
+[profile.wasm]
+inherits = "release"
+lto = true
+codegen-units = 1
+panic = "abort"

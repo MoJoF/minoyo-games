@@ -1,0 +1,130 @@
+// Холст: показывает собранный ядром кадр и поверх него сетку, рамку и курсор. Документ не меняет.
+import { checkSize, visibleCells } from './view.js';
+
+const GRID_FROM = 8;         // сетка видна, когда пиксель рисунка не меньше этого, в CSS-пикселях
+const COLORS = { check: ['#cfd3b4', '#bcc19c'], edge: '#29361f', grid: '#29361f2e', cursor: ['#29361f', '#fff6da'] };
+
+const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
+
+/** Рисует текущий кадр проекта на canvas. Перерисовка одна на кадр экрана, сколько бы раз её ни попросили. */
+export class Renderer {
+  #canvas; #c; #picture = null; #c2; #project = null; #shown = null; #asked = false; #check = null; #session;
+
+  constructor(canvas, session) {
+    this.#canvas = canvas;
+    this.#session = session;
+    this.#c = canvas.getContext('2d');
+    this.cell = null;        // пиксель под курсором
+    this.overlays = [];      // функции (c, project, dpr), которые рисуют поверх: выделение, направляющие
+    this.underlays = [];     // функции (c, project), которые рисуют под кадром: соседние кадры
+  }
+
+  get size() {
+    return { width: this.#canvas.width, height: this.#canvas.height };
+  }
+
+  /** Размер холста в точках экрана. */
+  resize(width, height) {
+    if (this.#canvas.width === width && this.#canvas.height === height) return;
+    Object.assign(this.#canvas, { width, height });
+    this.draw();   // сразу: пустой холст мигнул бы
+  }
+
+  /** Показывает другой проект или другой кадр целиком. */
+  show(project) {
+    this.#project = project;
+    this.#shown = null;
+    if (project) {
+      const { width, height } = project.canvas;
+      if (this.#picture?.width !== width || this.#picture?.height !== height) {
+        this.#picture = makeCanvas(width, height);
+        this.#c2 = this.#picture.getContext('2d', { willReadFrequently: true });
+      }
+      this.#compose(project.canvas);
+    }
+    this.request();
+  }
+
+  /** Пересобирает только указанные области текущего кадра. */
+  update(areas) {
+    this.#shown = null;
+    for (const { rect } of areas.filter((area) => area.frame === this.#project.frame)) this.#compose(rect);
+    this.request();
+  }
+
+  /** Показывает незаконченный мазок; null убирает его. */
+  preview(picture) {
+    if (this.#shown) this.#compose(this.#shown);
+    this.#shown = picture?.rect ?? null;
+    if (picture) this.#put(picture.pixels, picture.rect);
+    this.request();
+  }
+
+  /** Просит перерисовать экран в следующем кадре. */
+  request() {
+    if (this.#asked) return;
+    this.#asked = true;
+    requestAnimationFrame(() => { this.#asked = false; this.draw(); });
+  }
+
+  draw() {
+    const c = this.#c, project = this.#project, screen = this.size;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, screen.width, screen.height);
+    if (!project?.view) return;
+    const { view, canvas } = project, dpr = devicePixelRatio || 1, seen = visibleCells(view, screen, canvas);
+    const width = canvas.width * view.zoom, height = canvas.height * view.zoom, edge = Math.max(1, Math.round(3 * dpr));
+    c.fillStyle = COLORS.edge;
+    c.fillRect(view.x - edge, view.y, width + edge * 2, height);
+    c.fillRect(view.x, view.y - edge, width, height + edge * 2);
+    c.setTransform(1, 0, 0, 1, view.x, view.y);
+    c.fillStyle = this.#checker(checkSize(view.zoom, dpr));
+    c.fillRect(0, 0, width, height);
+    if (!seen) return;
+    c.imageSmoothingEnabled = view.zoom < 1;
+    const part = [seen.x, seen.y, seen.width, seen.height], place = part.map((n) => n * view.zoom);
+    for (const under of this.underlays) under(c, project, part, place);
+    c.drawImage(this.#picture, ...part, ...place);
+    if (this.#session.get('grid') && view.zoom >= GRID_FROM * dpr) this.#grid(seen, view.zoom, dpr);
+    for (const over of this.overlays) over(c, project, dpr);
+    if (this.cell) this.#cursor(this.cell, view.zoom, dpr);
+  }
+
+  #compose(rect) {
+    this.#put(this.#project.compose(this.#project.frame, rect), rect);
+  }
+
+  #put(pixels, { x, y, width, height }) {
+    this.#c2.putImageData(new ImageData(pixels, width, height), x, y);
+  }
+
+  #checker(size) {
+    if (this.#check?.size !== size) {
+      const tile = makeCanvas(size * 2, size * 2), c = tile.getContext('2d');
+      c.fillStyle = COLORS.check[0];
+      c.fillRect(0, 0, size * 2, size * 2);
+      c.fillStyle = COLORS.check[1];
+      c.fillRect(0, 0, size, size);
+      c.fillRect(size, size, size, size);
+      this.#check = { size, pattern: this.#c.createPattern(tile, 'repeat') };
+    }
+    return this.#check.pattern;
+  }
+
+  #grid({ x, y, width, height }, zoom, dpr) {
+    const c = this.#c, line = Math.max(1, Math.round(dpr / 2));
+    c.fillStyle = COLORS.grid;
+    for (let i = x + 1; i < x + width; i++) c.fillRect(i * zoom, y * zoom, line, height * zoom);
+    for (let i = y + 1; i < y + height; i++) c.fillRect(x * zoom, i * zoom, width * zoom, line);
+  }
+
+  #cursor([x, y], zoom, dpr) {
+    const c = this.#c, line = Math.max(1, Math.round(dpr));
+    COLORS.cursor.forEach((color, i) => {
+      const out = line * (i ? 0 : 1);
+      c.strokeStyle = color;
+      c.lineWidth = line;
+      c.strokeRect(x * zoom - out + line / 2, y * zoom - out + line / 2, zoom + out * 2 - line, zoom + out * 2 - line);
+    });
+  }
+}

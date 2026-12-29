@@ -1,7 +1,9 @@
 //! Прямоугольники в пикселях.
 
+use serde::{Deserialize, Serialize};
+
 /// Прямоугольник: левый верхний угол и размер. Правый и нижний край в него не входят.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rect {
     pub x: i32,
     pub y: i32,

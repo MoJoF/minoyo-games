@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Serialize;
+
 use crate::color::{ColorMode, Rgba};
 use crate::{Error, Limits, Pixels, Rect};
 
@@ -10,18 +12,18 @@ pub(crate) const MAX_DURATION: u32 = 65_535;
 const MAX_NAME: usize = 100;
 
 /// Номер слоя: не меняется и не повторяется, пока слой есть в документе или в истории.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct LayerId(pub u32);
 
 /// Номер кадра. Это не место кадра по порядку.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct FrameId(pub u32);
 
 /// Номер содержимого Cel. У связанных Cel он общий.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct DataId(pub u32);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Layer {
     pub id: LayerId,
     pub name: String,
@@ -30,7 +32,7 @@ pub struct Layer {
     pub opacity: u8,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Frame {
     pub id: FrameId,
     pub duration_ms: u32,
@@ -141,6 +143,11 @@ impl Document {
     pub fn cel(&self, layer: LayerId, frame: FrameId) -> Option<(DataId, &CelData)> {
         let id = *self.structure.cels.get(&(layer, frame))?;
         self.data.get(&id).map(|data| (id, data))
+    }
+
+    /// Все занятые клетки: слой, кадр, номер содержимого, содержимое.
+    pub fn cels(&self) -> impl Iterator<Item = (LayerId, FrameId, DataId, &CelData)> {
+        self.structure.cels.iter().filter_map(|(&(layer, frame), &id)| self.data.get(&id).map(|data| (layer, frame, id, data)))
     }
 
     /// Сколько памяти занимают пиксели.

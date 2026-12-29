@@ -1,12 +1,13 @@
 //! Цвета, цветовые режимы и наложение. Только целые числа: сервер и браузер обязаны считать одинаково.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Красный, зелёный, синий, непрозрачность. Цвет не умножен на непрозрачность.
 pub type Rgba = [u8; 4];
 
 /// Чем хранится пиксель документа.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ColorMode {
     /// Четыре байта на пиксель.
     Rgba,
@@ -51,6 +52,11 @@ impl TryFrom<String> for Hex {
         }
         Ok(Hex(if color[3] == 0 { [0; 4] } else { color }))
     }
+}
+
+/// Цвет строкой `#rrggbbaa`; у непрозрачного короче, `#rrggbb`.
+pub fn hex([r, g, b, a]: Rgba) -> String {
+    if a == 255 { format!("#{r:02x}{g:02x}{b:02x}") } else { format!("#{r:02x}{g:02x}{b:02x}{a:02x}") }
 }
 
 /// Цвет в команде: номер в палитре или сам цвет.

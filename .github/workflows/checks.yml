@@ -37,6 +37,25 @@ jobs:
         run: node --test ually/tests/*.test.js
       - name: Буквально на час
         run: node --test one-hour/tests/*.test.js
+      - name: YoPix
+        run: node --test yopix/tests/*.test.js
+
+  yopix-wasm:
+    name: Ядро YoPix для браузера
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            server/yopix/target
+          key: yopix-wasm-${{ runner.os }}-${{ hashFiles('server/yopix/Cargo.lock', 'server/yopix/rust-toolchain.toml') }}
+      - name: yopix/core.wasm собран из нынешних исходников
+        run: |
+          sh server/yopix/build-wasm.sh "$RUNNER_TEMP/core.wasm"
+          cmp yopix/core.wasm "$RUNNER_TEMP/core.wasm" || { echo '::error::Запустите sh server/yopix/build-wasm.sh и закоммитьте yopix/core.wasm'; exit 1; }
 
   supermarket:
     name: Supermarket
