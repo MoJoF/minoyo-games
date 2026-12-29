@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::color::{over, ColorMode, Ink, Rgba};
+use crate::color::{over, ColorMode, Ink, Pixel};
 use crate::document::{CelData, DataId, Document, FrameId, LayerId, Structure};
 use crate::history::{Change, Entry};
 use crate::mask::{cells, Mask};
@@ -24,6 +24,10 @@ pub(crate) struct Transaction<'a> {
     work: u64,
     pub layer_names: HashMap<String, LayerId>,
     pub frame_names: HashMap<String, FrameId>,
+    /// Что выделено: маска размером с холст. None: рисовать можно везде.
+    pub selection: Option<Mask>,
+    /// Оси зеркального рисования: сумма координат двух зеркальных пикселей.
+    pub mirror: (Option<i32>, Option<i32>),
 }
 
 impl<'a> Transaction<'a> {
@@ -36,11 +40,24 @@ impl<'a> Transaction<'a> {
             work: 0,
             layer_names: HashMap::new(),
             frame_names: HashMap::new(),
+            selection: None,
+            mirror: (None, None),
         }
     }
 
     pub fn doc(&self) -> &Document {
         self.doc
+    }
+
+    /// Часть плоскости, где рисование может попасть на холст: сам холст и его отражения.
+    pub fn reach(&self) -> Rect {
+        let canvas = self.doc.canvas();
+        let flip = |axis: Option<i32>, size: u32| axis.map_or((0, size), |sum| {
+            let start = (sum + 1 - size as i32).min(0);
+            (start, ((sum + 1).max(size as i32) - start) as u32)
+        });
+        let ((x, width), (y, height)) = (flip(self.mirror.0, canvas.width), flip(self.mirror.1, canvas.height));
+        Rect::new(x, y, width, height)
     }
 
     /// Что записано для отмены.
@@ -89,6 +106,12 @@ impl<'a> Transaction<'a> {
         }
     }
 
+    /// Отмечает место, которое надо перерисовать, хотя содержимое заменили целиком.
+    pub fn touch(&mut self, id: DataId, area: Rect) {
+        let before = self.doc.data.get(&id).map(CelData::rect);
+        self.entry.touched.push((id, before.map_or(area, |rect| rect.union(&area))));
+    }
+
     /// Двигает содержимое и меняет его непрозрачность.
     pub fn place(&mut self, id: DataId, x: i32, y: i32, opacity: u8) {
         let Some(data) = self.doc.data.get_mut(&id) else { return };
@@ -108,8 +131,8 @@ impl<'a> Transaction<'a> {
     pub fn allocate(&self, rect: Rect, replaces: Option<DataId>) -> Result<Pixels, Error> {
         let freed = replaces.and_then(|id| self.doc.data.get(&id)).map_or(0, |d| d.pixels.bytes().len());
         let blank = self.doc.structure.mode.blank();
-        self.reserve((self.doc.pixel_bytes() - freed) as u64 + rect.area() * blank.len() as u64)?;
-        Ok(Pixels::filled(rect.width, rect.height, &blank))
+        self.reserve((self.doc.pixel_bytes() - freed) as u64 + rect.area() * self.doc.structure.mode.bytes_per_pixel() as u64)?;
+        Ok(Pixels::filled(rect.width, rect.height, &blank[..self.doc.structure.mode.bytes_per_pixel()]))
     }
 
     /// Ошибка, если документ с таким числом байт не помещается в предел.
@@ -133,19 +156,19 @@ impl<'a> Transaction<'a> {
         Ok(())
     }
 
-    /// Красит содержимое по маске. `value` это байты пикселя в режиме документа. Что вне содержимого, пропускается.
-    pub fn paint(&mut self, id: DataId, mask: &Mask, value: &[u8], ink: Ink) {
+    /// Красит содержимое внутри `area`: `value` говорит, какой пиксель поставить; None оставляет прежний.
+    /// Что вне содержимого, пропускается.
+    pub fn paint(&mut self, id: DataId, area: Rect, ink: Ink, value: impl Fn(i32, i32) -> Option<Pixel>) {
         let mode = self.doc.structure.mode;
         let Some(data) = self.doc.data.get_mut(&id) else { return };
-        let Some(area) = mask.rect().intersect(&data.rect()) else { return };
+        let Some(area) = area.intersect(&data.rect()) else { return };
         let local = area.relative_to(data.x, data.y);
         let before = data.pixels.read(local);
-        for (x, y) in cells(area).filter(|&(x, y)| mask.covers(x, y)) {
-            let pixel = data.pixels.at_mut((x - data.x) as u32, (y - data.y) as u32);
-            match (mode, ink) {
-                (ColorMode::Rgba, Ink::Over) => pixel.copy_from_slice(&over(rgba(pixel), rgba(value))),
-                _ => pixel.copy_from_slice(value),
-            }
+        for (x, y) in cells(area) {
+            let Some(new) = value(x, y) else { continue };
+            let (at_x, at_y) = ((x - data.x) as u32, (y - data.y) as u32);
+            let new = if (mode, ink) == (ColorMode::Rgba, Ink::Over) { over(data.pixels.pixel(at_x, at_y), new) } else { new };
+            data.pixels.set(at_x, at_y, new);
         }
         if data.pixels.read(local) != before {
             self.entry.touched.push((id, area));
@@ -189,9 +212,4 @@ impl<'a> Transaction<'a> {
             self.entry.changes.push(Change::Pixels { id, area, bytes });
         }
     }
-}
-
-/// Четыре байта пикселя как цвет.
-fn rgba(bytes: &[u8]) -> Rgba {
-    [bytes[0], bytes[1], bytes[2], bytes[3]]
 }

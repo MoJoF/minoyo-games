@@ -41,3 +41,25 @@ export async function askNew() {
   ], t('create.ok'));
   return form && { name: form.get('name'), width: Number(form.get('width')), height: Number(form.get('height')), indexed: form.get('mode') === 'indexed' };
 }
+
+const size = (name, value) => el('input', { name, type: 'number', min: 1, max: 1024, value, required: true });
+
+/** Спрашивает новый размер холста и к какому краю прижать картинку. Возвращает команду ядра или null. */
+export async function askCanvasSize({ width, height }) {
+  const spots = [0, 0.5, 1].flatMap((y) => [0, 0.5, 1].map((x) => el('input.anchor', { type: 'radio', name: 'anchor', value: `${x} ${y}`, checked: x === 0.5 && y === 0.5, 'aria-label': t('resize.anchor') })));
+  const form = await ask(t('resize.canvas'), [
+    el('div.pair', {}, field(t('create.width'), size('width', width)), field(t('create.height'), size('height', height))),
+    el('div.field', {}, el('span', { textContent: t('resize.anchor') }), el('div.anchors', {}, ...spots)),
+  ], t('resize.ok'));
+  if (!form) return null;
+  const [x, y] = form.get('anchor').split(' ').map(Number), next = { width: Number(form.get('width')), height: Number(form.get('height')) };
+  return { type: 'resize_canvas', ...next, x: Math.floor((next.width - width) * x), y: Math.floor((next.height - height) * y) };
+}
+
+/** Спрашивает, до какого размера растянуть картинку. Возвращает команду ядра или null. */
+export async function askSpriteSize({ width, height }) {
+  const wide = size('width', width), high = size('height', height);
+  const times = [0.5, 2, 3, 4].map((n) => el('button.wide-key.quiet', { type: 'button', textContent: `×${n}`, onclick: () => { wide.value = Math.max(1, Math.round(width * n)); high.value = Math.max(1, Math.round(height * n)); } }));
+  const form = await ask(t('resize.sprite'), [el('div.sizes', {}, ...times), el('div.pair', {}, field(t('create.width'), wide), field(t('create.height'), high))], t('resize.ok'));
+  return form && { type: 'scale_sprite', width: Number(form.get('width')), height: Number(form.get('height')) };
+}

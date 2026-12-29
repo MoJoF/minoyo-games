@@ -7,6 +7,7 @@
  * project:cursor   { project }                      выбран другой слой или кадр
  * session:changed  { keys: string[] }               изменились настройки работы: инструмент, цвета, сетка и другие
  * view:changed     {}                               холст сдвинули или приблизили
+ * selection:changed {}                             изменилось выделение или поднятые пиксели
  * pointer:cell     { cell: [x, y] | null }          курсор над другим пикселем
  * toast:show       { text, bad }                    коротко сказать человеку
  */

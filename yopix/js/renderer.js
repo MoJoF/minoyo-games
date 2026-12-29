@@ -1,20 +1,24 @@
 // Холст: показывает собранный ядром кадр и поверх него сетку, рамку и курсор. Документ не меняет.
+import { outlineOf } from './shapes.js';
 import { checkSize, visibleCells } from './view.js';
 
 const GRID_FROM = 8;         // сетка видна, когда пиксель рисунка не меньше этого, в CSS-пикселях
 const COLORS = { check: ['#cfd3b4', '#bcc19c'], edge: '#29361f', grid: '#29361f2e', cursor: ['#29361f', '#fff6da'] };
 
+const ANTS = 180;            // шаг бегущей рамки выделения, мс
+
 const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
 
 /** Рисует текущий кадр проекта на canvas. Перерисовка одна на кадр экрана, сколько бы раз её ни попросили. */
 export class Renderer {
-  #canvas; #c; #picture = null; #c2; #project = null; #shown = null; #asked = false; #check = null; #session;
+  #canvas; #c; #picture = null; #c2; #project = null; #shown = null; #asked = false; #check = null; #session; #lines = []; #selection = null; #trial;
 
   constructor(canvas, session) {
     this.#canvas = canvas;
     this.#session = session;
     this.#c = canvas.getContext('2d');
     this.cell = null;        // пиксель под курсором
+    this.cursorSize = 1;     // сторона кисти
     this.overlays = [];      // функции (c, project, dpr), которые рисуют поверх: выделение, направляющие
     this.underlays = [];     // функции (c, project), которые рисуют под кадром: соседние кадры
   }
@@ -60,6 +64,12 @@ export class Renderer {
     this.request();
   }
 
+  /** Рамка выделения во время выбора: отрезки или null; undefined возвращает настоящее выделение проекта. */
+  showSelection(runs) {
+    this.#trial = runs;
+    this.request();
+  }
+
   /** Просит перерисовать экран в следующем кадре. */
   request() {
     if (this.#asked) return;
@@ -87,6 +97,7 @@ export class Renderer {
     c.drawImage(this.#picture, ...part, ...place);
     if (this.#session.get('grid') && view.zoom >= GRID_FROM * dpr) this.#grid(seen, view.zoom, dpr);
     for (const over of this.overlays) over(c, project, dpr);
+    this.#ants(this.#trial === undefined ? project.selection.runs : this.#trial, view.zoom, dpr);
     if (this.cell) this.#cursor(this.cell, view.zoom, dpr);
   }
 
@@ -118,13 +129,38 @@ export class Renderer {
     for (let i = y + 1; i < y + height; i++) c.fillRect(x * zoom, i * zoom, width * zoom, line);
   }
 
-  #cursor([x, y], zoom, dpr) {
-    const c = this.#c, line = Math.max(1, Math.round(dpr));
+  /** Бегущая рамка вокруг выделения. Пока она есть, холст перерисовывается сам. */
+  #ants(runs, zoom, dpr) {
+    if (runs !== this.#selection) {
+      this.#selection = runs;
+      this.#lines = runs ? outlineOf(runs) : [];
+    }
+    if (!this.#lines.length) return;
+    const c = this.#c, dash = 4 * dpr, line = Math.max(1, Math.round(dpr)), shift = Math.floor(performance.now() / ANTS) % 8;
+    c.beginPath();
+    for (const [ax, ay, bx, by] of this.#lines) {
+      c.moveTo(ax * zoom, ay * zoom);
+      c.lineTo(bx * zoom, by * zoom);
+    }
+    c.lineWidth = line;
+    c.strokeStyle = COLORS.cursor[1];
+    c.stroke();
+    c.setLineDash([dash, dash]);
+    c.lineDashOffset = -shift * dpr;
+    c.strokeStyle = COLORS.cursor[0];
+    c.stroke();
+    c.setLineDash([]);
+    clearTimeout(this.waiting);
+    this.waiting = setTimeout(() => this.request(), ANTS);
+  }
+
+  #cursor([cellX, cellY], zoom, dpr) {
+    const c = this.#c, line = Math.max(1, Math.round(dpr)), size = this.cursorSize, [x, y] = [cellX - Math.floor(size / 2), cellY - Math.floor(size / 2)];
     COLORS.cursor.forEach((color, i) => {
       const out = line * (i ? 0 : 1);
       c.strokeStyle = color;
       c.lineWidth = line;
-      c.strokeRect(x * zoom - out + line / 2, y * zoom - out + line / 2, zoom + out * 2 - line, zoom + out * 2 - line);
+      c.strokeRect(x * zoom - out + line / 2, y * zoom - out + line / 2, zoom * size + out * 2 - line, zoom * size + out * 2 - line);
     });
   }
 }

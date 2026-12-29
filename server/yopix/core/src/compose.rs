@@ -1,6 +1,6 @@
 //! Сборка кадра из слоёв. Одна на всех: холст редактора, просмотр для Claude и экспорт.
 
-use crate::color::{over, scale, ColorMode, Rgba};
+use crate::color::{over, scale, ColorMode, Pixel, Rgba};
 use crate::document::{Document, FrameId};
 use crate::{Error, Rect};
 
@@ -24,7 +24,7 @@ pub fn compose(doc: &Document, frame: FrameId, region: Rect) -> Result<Vec<u8>, 
             let start = ((y - region.y) as usize * region.width as usize + (area.x - region.x) as usize) * 4;
             let row = &mut out[start..start + area.width as usize * 4];
             for (target, x) in row.as_chunks_mut::<4>().0.iter_mut().zip(area.x..) {
-                let mut top = color_of(doc, cel.pixels.at((x - cel.x) as u32, (y - cel.y) as u32));
+                let mut top = color_of(doc, cel.pixels.pixel((x - cel.x) as u32, (y - cel.y) as u32));
                 top[3] = scale(top[3], opacity);
                 *target = over(*target, top);
             }
@@ -33,10 +33,10 @@ pub fn compose(doc: &Document, frame: FrameId, region: Rect) -> Result<Vec<u8>, 
     Ok(out)
 }
 
-/// Цвет пикселя по его байтам.
-fn color_of(doc: &Document, pixel: &[u8]) -> Rgba {
+/// Цвет пикселя документа.
+pub(crate) fn color_of(doc: &Document, pixel: Pixel) -> Rgba {
     match doc.mode() {
-        ColorMode::Rgba => [pixel[0], pixel[1], pixel[2], pixel[3]],
+        ColorMode::Rgba => pixel,
         ColorMode::Indexed { transparent } if pixel[0] == transparent => [0; 4],
         ColorMode::Indexed { .. } => doc.palette()[usize::from(pixel[0])],
     }

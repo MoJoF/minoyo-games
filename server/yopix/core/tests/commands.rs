@@ -308,11 +308,12 @@ fn bad_input_is_refused() {
         (json!({"type": "draw_path", "layer": 2, "frame": 1, "points": [], "color": 1}), "empty_path"),
         (json!({"type": "draw_path", "layer": 2, "frame": 1, "points": [[2147483647, 0]], "color": 1}), "bad_coordinate"),
         (json!({"type": "draw_rectangle", "layer": 2, "frame": 1, "x": 0, "y": 0, "width": 0, "height": 1, "color": 1}), "bad_size"),
+        (json!({"type": "draw_rectangle", "layer": 2, "frame": 1, "x": 0, "y": 0, "width": u32::MAX, "height": 1, "color": 1}), "bad_coordinate"),
         (json!({"type": "set_cel", "layer": 2, "frame": 1, "x": 1}), "no_cel"),
     ] {
         assert_eq!(error(apply(&mut e, json!([command]))), (Some(0), code), "{command}");
     }
-    let huge = json!([{"type": "draw_rectangle", "layer": 2, "frame": 1, "x": -5, "y": -5, "width": u32::MAX, "height": u32::MAX, "filled": true, "color": 1}]);
+    let huge = json!([{"type": "draw_rectangle", "layer": 2, "frame": 1, "x": -5, "y": -5, "width": 32_768, "height": 32_768, "filled": true, "color": 1}]);
     apply(&mut e, huge).unwrap();
     assert_eq!(picture(&e, 1), ["rrrrrr"; 4]);
 

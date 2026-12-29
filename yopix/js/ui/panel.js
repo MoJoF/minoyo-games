@@ -1,6 +1,6 @@
-// Панель с заголовком, которую можно свернуть. На телефоне видна только одна, её выбирают кнопками внизу.
+// Панель с заголовком, которую можно свернуть. На телефоне панели спрятаны, их по одной выдвигают кнопками внизу.
 import { t } from '../i18n.js';
-import { el, icon } from './dom.js';
+import { el, icon, key } from './dom.js';
 
 /**
  * @param {Session} session здесь помнится, какие панели свёрнуты
@@ -26,4 +26,23 @@ export function createPanel(session, id, ...content) {
   };
   show();
   return { node, head, body };
+}
+
+/**
+ * Кнопки, которые выдвигают панели на телефоне. На большом экране их прячет style.css.
+ * @param {EventBus} bus шина
+ * @param {Session} session здесь помнится, какая панель выдвинута
+ * @param {Record<string, HTMLElement>} panels панели по именам
+ * @param {Record<string, string>} icons значок для каждой
+ */
+export function createDock(bus, session, panels, icons) {
+  const buttons = Object.keys(panels).map((id) => key(icons[id], t(`panels.${id}`), () => session.set({ sheet: session.get('sheet') === id ? '' : id })));
+  const show = () => Object.values(panels).forEach((panel, index) => {
+    const open = panel.dataset.panel === session.get('sheet');
+    panel.classList.toggle('sheet', open);
+    buttons[index].setAttribute('aria-pressed', String(open));
+  });
+  bus.on('session:changed', ({ keys }) => { if (keys.includes('sheet')) show(); });
+  show();
+  return buttons;
 }

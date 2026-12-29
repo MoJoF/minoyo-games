@@ -1,5 +1,6 @@
 //! Прямоугольник пикселей в памяти. Что значат байты, решает [`crate::ColorMode`].
 
+use crate::color::Pixel;
 use crate::Rect;
 
 /// Пиксели строками сверху вниз, без промежутков между строками.
@@ -36,9 +37,18 @@ impl Pixels {
         &self.bytes[start..start + self.bytes_per_pixel]
     }
 
-    pub(crate) fn at_mut(&mut self, x: u32, y: u32) -> &mut [u8] {
+    /// Пиксель вместе с дополнением до четырёх байт. Координаты внутри прямоугольника.
+    pub(crate) fn pixel(&self, x: u32, y: u32) -> Pixel {
+        match *self.at(x, y) {
+            [r, g, b, a] => [r, g, b, a],
+            [index] => [index, 0, 0, 0],
+            _ => unreachable!("в пикселе один байт или четыре"),
+        }
+    }
+
+    pub(crate) fn set(&mut self, x: u32, y: u32, value: Pixel) {
         let start = self.offset(x, y);
-        &mut self.bytes[start..start + self.bytes_per_pixel]
+        self.bytes[start..start + self.bytes_per_pixel].copy_from_slice(&value[..self.bytes_per_pixel]);
     }
 
     /// Копия области, строка за строкой. Область целиком внутри.

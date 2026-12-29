@@ -4,20 +4,32 @@ import { EventBus } from './bus.js';
 import { loadCore } from './core.js';
 import { currentLanguage, hasText, setLanguage, startLanguage, t } from './i18n.js';
 import { installIcons } from './icons.js';
+import { Clipboard } from './clipboard.js';
+import { editActions } from './edit-actions.js';
 import { connectPointer } from './pointer.js';
 import { Renderer } from './renderer.js';
 import { Session } from './session.js';
-import { TOOL_ORDER } from './tools.js';
+import { TOOL_ORDER, TOOLS } from './tools.js';
 import { askNew } from './ui/dialogs.js';
 import { actionKey, el, icon, key, showKey } from './ui/dom.js';
+import { createMenu } from './ui/menu.js';
+import { createOptions } from './ui/options.js';
 import { createPalette } from './ui/palette.js';
+import { createDock } from './ui/panel.js';
 import { fitView, keepVisible, nextZoom, zoomAt } from './view.js';
 import { Workspace } from './workspace.js';
 
-const $ = (id) => document.getElementById(id);
+/** Меню: группы действий. */
+const MENU = [
+  ['new'],
+  ['cut', 'copy', 'paste', 'erase'],
+  ['selectAll', 'deselect', 'invert', 'selectCel', 'grow', 'shrink'],
+  ['flipX', 'flipY', 'turnLeft', 'turnRight'],
+  ['canvasSize', 'spriteSize', 'crop'],
+  ['language'],
+];
 
-/** Клавиши инструментов, по порядку панели. */
-const TOOL_KEYS = { pencil: 'B' };
+const $ = (id) => document.getElementById(id);
 
 function storage() {
   try {
@@ -65,25 +77,29 @@ async function start() {
     zoomIn: { icon: 'plus', key: 'Equal Ctrl+Equal NumpadAdd', run: () => zoomBy(1), ready: hasProject },
     zoomOut: { icon: 'minus', key: 'Minus Ctrl+Minus NumpadSubtract', run: () => zoomBy(-1), ready: hasProject },
     fit: { icon: 'fit', key: '0 Ctrl+0', run: fit, ready: hasProject },
-    grid: { icon: 'grid', key: 'G', run: () => { session.set({ grid: !session.get('grid') }); renderer.request(); }, on: () => session.get('grid') },
+    grid: { icon: 'grid', key: 'Shift+G', run: () => { session.set({ grid: !session.get('grid') }); renderer.request(); }, on: () => session.get('grid') },
     swap: { icon: 'swap', key: 'X', run: () => session.set({ front: session.get('back'), back: session.get('front') }) },
     language: { icon: 'toad', run: () => setLanguage(currentLanguage() === 'ru' ? 'en' : 'ru') },
+    ...editActions({ bus, session, current, clipboard: new Clipboard() }),
   });
 
   // ---------- части интерфейса ----------
   const live = [];                                            // кнопки, которые гаснут и загораются сами
   const button = (id) => { const made = actionKey(actions, id); live.push(made.update); return made.node; };
-  $('top').append(button('new'), button('undo'), button('redo'), el('h1', { id: 'title' }), button('grid'), button('fit'), button('language'));
+  $('top').append(createMenu(actions, MENU), button('undo'), button('redo'), el('h1', { id: 'title' }), button('grid'), button('fit'));
+  $('options').append(createOptions({ bus, session, actions, current }));
 
   const tools = TOOL_ORDER.map((id) => {
-    const node = key(id, t(`tools.${id}`), () => session.set({ tool: id }), showKey(TOOL_KEYS[id]));
+    const node = key(id, t(`tools.${id}`), () => session.set({ tool: id }), showKey(TOOLS[id].key));
     const update = () => node.setAttribute('aria-pressed', String(session.get('tool') === id));
     update();
     live.push(update);
     return node;
   });
   $('tools').append(...tools);
-  $('side').append(createPalette({ bus, session, actions, current }).node);
+  const panels = { palette: createPalette({ bus, session, actions, current }).node };
+  $('side').append(...Object.values(panels));
+  $('dock').append(...createDock(bus, session, panels, { palette: 'palette' }));
 
   const zoom = el('output'), cell = el('output'), size = el('output');
   $('status').append(size, cell, button('zoomOut'), zoom, button('zoomIn'));
@@ -104,7 +120,13 @@ async function start() {
     if (project === current()) { if (outcome.structure) renderer.show(project); else renderer.update(outcome.areas); }
     refresh();
   });
-  bus.on('session:changed', refresh);
+  bus.on('session:changed', () => {
+    const { does, options = [] } = TOOLS[session.get('tool')];
+    renderer.cursorSize = options.includes('size') ? session.get('size') : 1;
+    canvas.dataset.does = does;
+    refresh();
+  });
+  bus.on('selection:changed', () => { renderer.preview(current()?.selection.preview() ?? null); refresh(); });
   bus.on('view:changed', refresh);
   bus.on('pointer:cell', (event) => { cell.textContent = event.cell ? t('status.cell', { x: event.cell[0], y: event.cell[1] }) : ''; });
 
@@ -124,14 +146,16 @@ async function start() {
   addEventListener('keydown', (event) => {
     if (typing(event.target)) return;
     if (event.code === 'Space') { pointer.space = true; event.preventDefault(); return; }
-    if (event.code === 'Escape' && pointer.cancel()) return;
-    const combo = comboOf(event), tool = TOOL_ORDER.find((id) => TOOL_KEYS[id] === combo), action = actions.find(combo);
+    if (event.code === 'Escape' && (pointer.cancel() || current()?.selection.cancel())) return;
+    if (event.code === 'Enter') { if (!pointer.confirm()) current()?.selection.commit(); event.preventDefault(); return; }
+    const combo = comboOf(event), tool = TOOL_ORDER.find((id) => TOOLS[id].key === combo), action = actions.find(combo);
     if (tool) session.set({ tool }); else if (action) actions.run(action); else return;
     event.preventDefault();
   });
   addEventListener('keyup', (event) => { if (event.code === 'Space') pointer.space = false; });
   addEventListener('blur', () => { pointer.space = false; });
 
+  bus.emit('session:changed', { keys: [] });   // курсор и подсветка по сохранённым настройкам
   measure();
   workspace.create({ name: t('app.untitled'), width: 64, height: 64, indexed: false, layerName: t('app.layer', { n: 1 }) });
   $('loading').remove();

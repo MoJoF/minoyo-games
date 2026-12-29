@@ -1,24 +1,53 @@
-// Панель «Цвета»: основной и запасной цвет, палитра документа.
+// Панель «Цвета»: основной и запасной цвет, ползунки, палитра документа.
+import { fromHsv, parseHex, toHex, toHsv } from '../color.js';
 import { t } from '../i18n.js';
 import { el, key } from './dom.js';
 import { createPanel } from './panel.js';
 
-/** Цвет без непрозрачности, для поля выбора цвета: оно понимает только #rrggbb. */
-export const opaque = (color) => color.slice(0, 7);
-
 export function createPalette({ bus, session, actions, current }) {
-  const well = (name) => el('input.well', { type: 'color', title: t(`palette.${name}`), 'aria-label': t(`palette.${name}`), oninput: (e) => session.set({ [name]: e.target.value }) });
+  let which = 'front';                                       // какой из двух цветов правят ползунки
+  let hsv = [0, 0, 0];                                       // помним отдельно: у чёрного и серого тон из цвета не восстановить
+  const well = (name) => el('button.well', { type: 'button', title: t(`palette.${name}`), 'aria-label': t(`palette.${name}`), onclick: () => { which = name; mark(); } });
   const front = well('front'), back = well('back'), list = el('div.swatches');
-  const add = key('plus', t('palette.add'), () => {
+  const hex = el('input.hex', { type: 'text', maxLength: 9, spellcheck: false, 'aria-label': t('palette.hex'), onchange: () => {
+    const color = parseHex(hex.value);
+    if (color) session.set({ [which]: toHex(color) });
+    mark();
+  } });
+  const slider = (name, max) => el('input', { type: 'range', min: 0, max, title: t(`palette.${name}`), 'aria-label': t(`palette.${name}`), oninput: () => {
+    hsv = [hue, saturation, value].map((input) => Number(input.value));
+    session.set({ [which]: toHex([...fromHsv(hsv), Number(alpha.value)]) });
+  } });
+  const hue = slider('hue', 360), saturation = slider('saturation', 100), value = slider('value', 100), alpha = slider('alpha', 255);
+  hue.className = 'hue';
+
+  const setPalette = (change) => {
     const project = current();
-    if (project) project.run([{ type: 'set_palette', colors: [...project.info.palette, session.get('front')] }]);
+    project?.run([{ type: 'set_palette', colors: change(project.info.palette) }]);
+  };
+  const add = key('plus', t('palette.add'), () => setPalette((colors) => [...colors, session.get(which)]));
+  const remove = key('minus', t('palette.remove'), () => {
+    const at = current()?.info.palette.lastIndexOf(session.get(which));
+    if (at >= 0) setPalette((colors) => colors.filter((_, index) => index !== at));
   });
-  const swap = key(actions.get('swap').icon, t('actions.swap'), () => actions.run('swap'), actions.get('swap').key);
-  const panel = createPanel(session, 'palette', el('div.wells', {}, el('div.well-pair', {}, back, front), swap, add), list);
+  const swap = key('swap', t('actions.swap'), () => actions.run('swap'), actions.get('swap').key);
+  const panel = createPanel(session, 'palette', el('div.wells', {}, el('div.well-pair', {}, back, front), hex, swap),
+    el('div.sliders', {}, hue, saturation, value, alpha), list, el('div.palette-keys', {}, add, remove));
 
   function mark() {
-    front.value = opaque(session.get('front'));
-    back.value = opaque(session.get('back'));
+    const color = parseHex(session.get(which)), same = toHex(fromHsv(hsv)) === toHex(color.slice(0, 3));
+    if (!same) hsv = toHsv(color);
+    for (const [node, name] of [[front, 'front'], [back, 'back']]) {
+      node.style.setProperty('--color', session.get(name));
+      node.classList.toggle('chosen', which === name);
+      node.setAttribute('aria-pressed', String(which === name));
+    }
+    if (document.activeElement !== hex) hex.value = session.get(which);
+    [hue.value, saturation.value, value.value, alpha.value] = [...hsv, color[3]];
+    const paint = (input, from, to) => input.style.setProperty('--track', `linear-gradient(90deg, ${toHex(from)}, ${toHex(to)})`);
+    paint(saturation, fromHsv([hsv[0], 0, hsv[2]]), fromHsv([hsv[0], 100, hsv[2]]));
+    paint(value, [0, 0, 0], fromHsv([hsv[0], hsv[1], 100]));
+    paint(alpha, [...color.slice(0, 3), 0], color.slice(0, 3));
     for (const swatch of list.children) {
       swatch.classList.toggle('front', swatch.dataset.color === session.get('front'));
       swatch.classList.toggle('back', swatch.dataset.color === session.get('back'));
@@ -32,7 +61,7 @@ export function createPalette({ bus, session, actions, current }) {
     shown = now;
     list.replaceChildren(...colors.map((color, index) => (index === skip ? null : el('button.swatch', {
       type: 'button', title: color, 'aria-label': t('palette.pick', { color }), 'data-color': color, style: `--color:${color}`,
-      onclick: () => session.set({ front: color }),
+      onclick: () => session.set({ [which]: color }),
       oncontextmenu: (event) => { event.preventDefault(); session.set({ back: color }); },
     }))).filter(Boolean));
     mark();

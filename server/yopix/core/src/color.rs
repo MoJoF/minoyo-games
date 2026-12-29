@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 /// Красный, зелёный, синий, непрозрачность. Цвет не умножен на непрозрачность.
 pub type Rgba = [u8; 4];
 
+/// Пиксель в режиме документа: цвет RGBA либо номер в палитре в первом байте, остальные нули.
+pub(crate) type Pixel = [u8; 4];
+
 /// Чем хранится пиксель документа.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -23,11 +26,11 @@ impl ColorMode {
         }
     }
 
-    /// Байты пустого пикселя.
-    pub fn blank(self) -> Vec<u8> {
+    /// Пустой пиксель.
+    pub(crate) fn blank(self) -> Pixel {
         match self {
-            ColorMode::Rgba => vec![0; 4],
-            ColorMode::Indexed { transparent } => vec![transparent],
+            ColorMode::Rgba => [0; 4],
+            ColorMode::Indexed { transparent } => [transparent, 0, 0, 0],
         }
     }
 }
@@ -50,8 +53,28 @@ impl TryFrom<String> for Hex {
         for (i, byte) in color.iter_mut().enumerate().take(digits.len() / 2) {
             *byte = u8::from_str_radix(&digits[i * 2..i * 2 + 2], 16).map_err(|_| EXPECTED)?;
         }
-        Ok(Hex(if color[3] == 0 { [0; 4] } else { color }))
+        Ok(Hex(tidy(color)))
     }
+}
+
+/// Прозрачный цвет хранится одним способом: четыре нуля.
+pub(crate) fn tidy(color: Rgba) -> Rgba {
+    if color[3] == 0 { [0; 4] } else { color }
+}
+
+/// Насколько цвета различаются: наибольшая разница по каналу.
+pub(crate) fn difference(a: Rgba, b: Rgba) -> u8 {
+    a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0)
+}
+
+/// Номер ближайшего цвета палитры. Зелёный весит больше, синий меньше: примерно так видит глаз. None, если выбирать не из чего.
+pub(crate) fn nearest(palette: &[Rgba], transparent: u8, color: Rgba) -> Option<u8> {
+    let distance = |c: &Rgba| {
+        let d = |i: usize| i32::from(c[i]).abs_diff(i32::from(color[i])).pow(2);
+        d(0) * 3 + d(1) * 6 + d(2) * 2 + d(3) * 6
+    };
+    let usable = palette.iter().enumerate().filter(|&(i, _)| i != usize::from(transparent));
+    usable.min_by_key(|(_, c)| distance(c)).map(|(i, _)| i as u8)
 }
 
 /// Цвет строкой `#rrggbbaa`; у непрозрачного короче, `#rrggbb`.

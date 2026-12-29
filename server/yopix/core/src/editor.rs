@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::compose::compose;
-use crate::document::{Document, FrameId};
-use crate::execute::execute;
+use crate::document::{Document, FrameId, LayerId};
+use crate::execute::{bounds, color_source, execute};
 use crate::history::{Entry, History};
+use crate::mask::cells;
 use crate::transaction::Transaction;
 use crate::{Command, Error, Failure, Limits, Rect};
 
@@ -96,6 +97,24 @@ impl Editor {
         Ok(picture.transpose()?)
     }
 
+    /// Что окажется выделено после пакета: отрезки `[x, y, длина]`. Документ не меняется. None: выделения нет.
+    pub fn selection(&mut self, commands: &[Command]) -> Result<Option<Vec<[i32; 3]>>, Failure> {
+        let (tx, _) = self.run(self.doc.revision, commands)?;
+        let runs = tx.selection.as_ref().map(|mask| mask.runs());
+        tx.roll_back();
+        Ok(runs)
+    }
+
+    /// Копирует выделенное после пакета: прямоугольник и пиксели RGBA. Документ не меняется.
+    ///
+    /// Без `layer` берёт готовую картинку из всех слоёв. None, если копировать нечего.
+    pub fn copy(&mut self, commands: &[Command], frame: FrameId, layer: Option<LayerId>) -> Result<Option<(Rect, Vec<u8>)>, Failure> {
+        let (tx, _) = self.run(self.doc.revision, commands)?;
+        let taken = copy_selected(&tx, frame, layer);
+        tx.roll_back();
+        Ok(taken?)
+    }
+
     /// Отменяет последний шаг. Версия при этом растёт: для других клиентов это такое же изменение.
     pub fn undo(&mut self, expected: u64) -> Result<Outcome, Error> {
         self.expect(expected)?;
@@ -140,6 +159,14 @@ impl Editor {
     fn outcome(&self, created: Vec<Created>, entry: &Entry) -> Outcome {
         outcome(&self.doc, created, entry)
     }
+}
+
+fn copy_selected(tx: &Transaction, frame: FrameId, layer: Option<LayerId>) -> Result<Option<(Rect, Vec<u8>)>, Error> {
+    let doc = tx.doc();
+    let color = color_source(doc, (layer.unwrap_or(LayerId(0)), frame), layer.is_none())?;
+    let taken = |x: i32, y: i32| if tx.selection.as_ref().is_none_or(|mask| mask.covers(x, y)) { color(x, y) } else { [0; 4] };
+    let Some(rect) = bounds(doc.canvas(), |x, y| taken(x, y)[3] > 0) else { return Ok(None) };
+    Ok(Some((rect, cells(rect).flat_map(|(x, y)| taken(x, y)).collect())))
 }
 
 /// Переводит затронутое содержимое в области кадров, где оно показано.

@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use yopix_core::{compose, info, ColorMode, Command, Document, Editor, Failure, FrameId, Hex, Limits, Outcome, Rect};
+use yopix_core::{compose, info, ColorMode, Command, Document, Editor, Failure, FrameId, Hex, LayerId, Limits, Outcome, Rect};
 
 #[derive(Default)]
 struct State {
@@ -188,6 +188,45 @@ pub extern "C" fn yp_compose(id: u32, frame: u32, x: i32, y: i32, width: u32, he
     with_editor(id, |editor| Ok(compose(editor.document(), FrameId(frame), Rect::new(x, y, width, height))?))
 }
 
+/// Что окажется выделено после пакета: отрезки `[x, y, длина]` или null, если выделения нет. Документ не меняется.
+///
+/// # Safety
+/// Байты положены в память от `yp_alloc(length)`.
+#[no_mangle]
+pub unsafe extern "C" fn yp_selection(id: u32, address: *mut u8, length: usize) -> i32 {
+    let bytes = take(address, length);
+    with_editor(id, |editor| {
+        let commands: Vec<Command> = from_json(&bytes)?;
+        to_json(&editor.selection(&commands)?)
+    })
+}
+
+/// Прямоугольник и его пиксели одним куском: четыре числа i32 (x, y, ширина, высота), потом RGBA. Пусто, если картинки нет.
+fn picture(found: Option<(Rect, Vec<u8>)>) -> Reply {
+    let Some((rect, mut pixels)) = found else { return Ok(Vec::new()) };
+    let mut answer: Vec<u8> = [rect.x, rect.y, rect.width as i32, rect.height as i32].iter().flat_map(|n| n.to_le_bytes()).collect();
+    answer.append(&mut pixels);
+    Ok(answer)
+}
+
+/// Копирует выделенное командами: `{"commands", "layer"}`. Без слоя берёт картинку из всех слоёв. Ответ как у [`yp_preview`].
+///
+/// # Safety
+/// Байты положены в память от `yp_alloc(length)`.
+#[no_mangle]
+pub unsafe extern "C" fn yp_copy(id: u32, frame: u32, address: *mut u8, length: usize) -> i32 {
+    #[derive(Deserialize)]
+    struct Ask {
+        commands: Vec<Command>,
+        layer: Option<u32>,
+    }
+    let bytes = take(address, length);
+    with_editor(id, |editor| {
+        let ask: Ask = from_json(&bytes)?;
+        picture(editor.copy(&ask.commands, FrameId(frame), ask.layer.map(LayerId))?)
+    })
+}
+
 /// Показывает кадр после пакета, ничего не меняя: `{"commands", "region"}`.
 /// Ответ: четыре числа i32 (x, y, ширина, высота) и пиксели RGBA; пусто, если картинка не изменилась.
 ///
@@ -203,9 +242,6 @@ pub unsafe extern "C" fn yp_preview(id: u32, frame: u32, address: *mut u8, lengt
     let bytes = take(address, length);
     with_editor(id, |editor| {
         let ask: Ask = from_json(&bytes)?;
-        let Some((rect, mut pixels)) = editor.preview(&ask.commands, FrameId(frame), ask.region)? else { return Ok(Vec::new()) };
-        let mut answer: Vec<u8> = [rect.x, rect.y, rect.width as i32, rect.height as i32].iter().flat_map(|n| n.to_le_bytes()).collect();
-        answer.append(&mut pixels);
-        Ok(answer)
+        picture(editor.preview(&ask.commands, FrameId(frame), ask.region)?)
     })
 }

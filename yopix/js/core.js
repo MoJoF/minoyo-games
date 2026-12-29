@@ -46,6 +46,13 @@ export async function loadCore(source) {
   };
 }
 
+/** Разбирает ответ «прямоугольник и пиксели»: четыре числа i32, потом RGBA. Пустой ответ это null. */
+function readPicture(bytes) {
+  if (!bytes.length) return null;
+  const [x, y, width, height] = new Int32Array(bytes.buffer, 0, 4);
+  return { rect: { x, y, width, height }, pixels: new Uint8ClampedArray(bytes.buffer, 16) };
+}
+
 /** Открытый документ внутри ядра. */
 class CoreDocument {
   #wasm; #id; #io;
@@ -84,10 +91,20 @@ class CoreDocument {
    * @returns {{rect: object, pixels: Uint8ClampedArray} | null} null, если картинка та же
    */
   preview(frame, commands, region = null) {
-    const bytes = this.#io.answer(this.#wasm.yp_preview(this.#id, frame, ...this.#io.giveJson({ commands, region })));
-    if (!bytes.length) return null;
-    const [x, y, width, height] = new Int32Array(bytes.buffer, 0, 4);
-    return { rect: { x, y, width, height }, pixels: new Uint8ClampedArray(bytes.buffer, 16) };
+    return readPicture(this.#io.answer(this.#wasm.yp_preview(this.#id, frame, ...this.#io.giveJson({ commands, region }))));
+  }
+
+  /** Что окажется выделено после команд: отрезки [x, y, длина]; null, если выделения нет. Документ не меняется. */
+  selection(commands) {
+    return this.#io.answerJson(this.#wasm.yp_selection(this.#id, ...this.#io.giveJson(commands)));
+  }
+
+  /**
+   * Копирует выделенное командами. Без слоя берёт картинку из всех слоёв.
+   * @returns {{rect: object, pixels: Uint8ClampedArray} | null} null, если там пусто
+   */
+  copy(frame, commands, layer = null) {
+    return readPicture(this.#io.answer(this.#wasm.yp_copy(this.#id, frame, ...this.#io.giveJson({ commands, layer }))));
   }
 
   close() {

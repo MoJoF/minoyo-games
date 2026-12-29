@@ -66,6 +66,61 @@ const checks = {
     return problems;
   },
 
+  async 'инструменты: спрайт от начала до конца'() {
+    const { page, drag, at, info, pixel, problems } = await open();
+    const tool = (letter) => page.keyboard.press(letter), click = async (x, y, options) => page.mouse.click(...await at(x, y), options);
+    const color = async (value) => { await page.fill('.hex', value); await page.press('.hex', 'Tab'); };
+    await color('#649449');
+    await tool('o');
+    await drag([[10, 14], [53, 51]]);                       // тело контуром
+    await tool('g');
+    await click(30, 30);                                    // заливка внутри
+    assert.equal(await pixel(30, 30), '100,148,73,255');
+    assert.equal(await pixel(2, 2), '0,0,0,0', 'заливка не вытекла');
+    await tool('b');
+    await color('2b2137');
+    await page.click('.options button[aria-label^="Зеркало слева"]');
+    await click(20, 25);                                    // глаза сразу оба
+    assert.deepEqual([await pixel(20, 25), await pixel(43, 25)], ['43,33,55,255', '43,33,55,255']);
+    await page.click('.options button[aria-label^="Зеркало слева"]');
+    await tool('p');
+    for (const point of [[26, 38], [38, 38], [32, 44]]) await click(...point);
+    await page.keyboard.press('Enter');
+    assert.equal(await pixel(32, 38), '43,33,55,255');
+    await tool('e');
+    await click(32, 38);
+    assert.equal(await pixel(32, 38), '0,0,0,0');
+    await page.keyboard.press('Control+z');
+
+    await tool('m');
+    await drag([[18, 23], [22, 27]]);                       // глаз рамкой
+    await drag([[20, 25], [25, 25]]);                       // тянем за выделение: пиксели едут
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await pixel(25, 26), '100,148,73,255', 'пока подняты, документ прежний');
+    await page.keyboard.press('Enter');
+    assert.deepEqual([await pixel(25, 26), await pixel(20, 25)], ['43,33,55,255', '0,0,0,0']);
+    await page.keyboard.press('Control+c');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+v');
+    await page.keyboard.press('Shift+ArrowLeft');           // такого сочетания нет: ничего не случилось
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    assert.equal(await pixel(25, 25), '43,33,55,255');
+    await page.keyboard.press('Alt+x');
+    await tool('i');
+    await click(30, 30);
+    assert.equal(await page.inputValue('.hex'), '#649449', 'пипетка');
+    if (shots) await page.screenshot({ path: join(shots, 'sprite.png') });
+
+    await page.click('button[aria-label="Меню"]');
+    await page.click('.menu-item:has-text("Растянуть картинку")');
+    await page.click('.sizes button:has-text("×2")');
+    await page.click('button[type=submit]');
+    await page.waitForSelector('dialog', { state: 'detached' });
+    assert.deepEqual([(await info()).width, await pixel(51, 51)], [128, '43,33,55,255']);
+    return problems;
+  },
+
   async 'пальцы: одним рисуют, двумя двигают и приближают'() {
     const { page, at, info, problems } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
     const touch = await page.context().newCDPSession(page), send = (type, points) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
@@ -93,6 +148,7 @@ const checks = {
     await page.click('.sizes button:has-text("32")');
     await page.selectOption('[name=mode]', 'indexed');
     await page.click('button[type=submit]');
+    await page.waitForSelector('dialog', { state: 'detached' });
     const { name, width, height, mode, undo } = await info();
     assert.deepEqual({ name, width, height, mode, undo }, { name: 'Жаба', width: 32, height: 32, mode: { indexed: { transparent: 0 } }, undo: 0 });
     return problems;

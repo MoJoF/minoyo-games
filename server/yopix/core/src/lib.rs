@@ -17,10 +17,11 @@ mod info;
 mod limits;
 mod mask;
 mod pixels;
+mod stamp;
 mod transaction;
 
 pub use color::{hex, Color, ColorMode, Hex, Ink, Rgba};
-pub use command::{Command, Ref};
+pub use command::{Area as Shape, BitmapFormat, Command, Place, Ref, SelectMode};
 pub use compose::compose;
 pub use document::{CelData, DataId, Document, Frame, FrameId, Layer, LayerId};
 pub use editor::{Area, Created, Editor, Outcome};
@@ -28,4 +29,5 @@ pub use error::{Error, Failure};
 pub use geometry::Rect;
 pub use info::{info, CelInfo, Info};
 pub use limits::{Limits, MAX_COORDINATE};
+pub use mask::Brush;
 pub use pixels::Pixels;

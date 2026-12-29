@@ -6,6 +6,7 @@ description = "Ядро YoPix: документ, команды, рисован�
 publish = false
 
 [dependencies]
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

@@ -33,7 +33,7 @@ impl Dice {
         let frames: Vec<_> = doc.frames().iter().map(|f| f.id.0).collect();
         let (frame, to) = (self.pick(&frames), self.pick(&frames));
         let ink = if self.roll(2) == 0 { "over" } else { "replace" };
-        match self.roll(20) {
+        match self.roll(32) {
             0 => json!({"type": "create_layer", "name": "Слой", "index": 0}),
             1 => json!({"type": "create_frame"}),
             2 => json!({"type": "delete_layer", "layer": layer}),
@@ -48,7 +48,22 @@ impl Dice {
             13 => json!({"type": "set_palette", "colors": (0..3 + self.roll(3)).map(|_| format!("#{:08x}", self.roll(1 << 31))).collect::<Vec<_>>()}),
             14 | 15 => json!({"type": "draw_rectangle", "layer": layer, "frame": frame, "x": self.near(), "y": self.near(), "width": 1 + self.roll(9),
                 "height": 1 + self.roll(9), "filled": self.roll(2) == 0, "color": self.color(), "ink": ink}),
-            _ => json!({"type": "draw_path", "layer": layer, "frame": frame, "points": (0..1 + self.roll(5)).map(|_| [self.near(), self.near()]).collect::<Vec<_>>(),
+            16 => json!({"type": "draw_ellipse", "layer": layer, "frame": frame, "x": self.near(), "y": self.near(), "width": 1 + self.roll(9),
+                "height": 1 + self.roll(9), "filled": self.roll(2) == 0, "color": self.color(), "ink": ink}),
+            17 => json!({"type": "fill_area", "layer": layer, "frame": frame, "x": self.near(), "y": self.near(), "color": self.color(), "ink": ink,
+                "contiguous": self.roll(2) == 0, "all_layers": self.roll(2) == 0, "tolerance": self.roll(100)}),
+            18 => json!({"type": "draw_rows", "layer": layer, "frame": frame, "x": self.near(), "y": self.near(), "rows": ["ab.", ".ba"],
+                "legend": {"a": self.color(), "b": self.color()}, "ink": ink}),
+            19 => json!({"type": "replace_color", "from": self.color(), "to": self.color(), "layer": if self.roll(2) == 0 { json!(layer) } else { json!(null) }}),
+            20 => json!({"type": "select", "area": {"shape": "rectangle", "x": self.near(), "y": self.near(), "width": 1 + self.roll(9), "height": 1 + self.roll(9)}}),
+            21 => json!({"type": "select", "area": {"shape": "invert"}}),
+            22 => json!({"type": "mirror", "x": self.near(), "y": if self.roll(2) == 0 { json!(self.near()) } else { json!(null) }}),
+            23 | 24 => json!({"type": "transform", "layer": layer, "frame": frame, "copy": self.roll(3) == 0, "place": {"dx": self.near(), "dy": self.near(),
+                "flip_x": self.roll(2) == 0, "angle": self.roll(12) * 30, "smooth": self.roll(2) == 0, "width": if self.roll(3) == 0 { json!(1 + self.roll(9)) } else { json!(null) }}}),
+            25 => json!({"type": "resize_canvas", "width": 8 + self.roll(8), "height": 8 + self.roll(8), "x": self.near(), "y": self.near()}),
+            26 if self.roll(3) == 0 => json!({"type": "scale_sprite", "width": 6 + self.roll(10), "height": 6 + self.roll(10)}),
+            27 => json!({"type": "fill", "layer": layer, "frame": frame, "color": self.color(), "ink": ink}),
+            _ => json!({"type": "draw_path", "size": 1 + self.roll(4), "brush": if self.roll(2) == 0 { "round" } else { "square" }, "layer": layer, "frame": frame, "points": (0..1 + self.roll(5)).map(|_| [self.near(), self.near()]).collect::<Vec<_>>(),
                 "closed": self.roll(2) == 0, "color": self.color(), "ink": ink}),
         }
     }
@@ -71,7 +86,7 @@ fn play(seed: u64, mode: ColorMode) -> (usize, usize) {
     e.apply(0, &from_value::<Vec<_>>(json!([{"type": "create_layer", "name": "Первый"}])).unwrap()).unwrap();
     states.push(portrait(e.document()));
 
-    for _ in 0..120 {
+    for _ in 0..160 {
         let batch: Vec<Value> = (0..1 + dice.roll(4)).map(|_| dice.command(e.document())).collect();
         let commands: Vec<_> = from_value(json!(batch)).unwrap();
         let (revision, before) = (e.document().revision(), states.last().unwrap().clone());

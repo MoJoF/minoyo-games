@@ -1,11 +1,17 @@
 //! Выполнение одной команды: проверка входных данных и изменение документа через [`Transaction`].
 
+mod draw;
+mod select;
+mod sprite;
+mod transform;
+
+pub(crate) use draw::{bounds, color_source};
+
 use std::collections::HashMap;
 
-use crate::color::{Color, ColorMode, Ink};
 use crate::command::{Command, Ref};
-use crate::document::{check_name, check_palette, CelData, DataId, Frame, FrameId, Layer, LayerId, DEFAULT_DURATION, MAX_DURATION};
-use crate::mask::{path_length, Mask};
+use crate::document::{check_name, check_palette, DataId, Frame, FrameId, Layer, LayerId, DEFAULT_DURATION, MAX_DURATION};
+use crate::mask::Mask;
 use crate::transaction::Transaction;
 use crate::{Error, Rect, MAX_COORDINATE};
 
@@ -80,22 +86,48 @@ pub(crate) fn execute(tx: &mut Transaction, command: &Command) -> Result<Option<
                 tx.structure().cels.insert(cell, new);
             }
         }
-        Command::DrawPath { layer, frame, points, closed, color, ink } => {
-            if points.is_empty() {
-                return Err(Error::EmptyPath);
-            }
-            points.iter().try_for_each(|&point| check_point(point))?;
-            tx.spend(path_length(points, *closed))?;
-            let mask = Mask::path(points, *closed, tx.doc().canvas());
-            draw(tx, layer, frame, mask, color, *ink)?;
+        Command::DrawPath { layer, frame, points, closed, size, brush, pixel_perfect, color, ink } => {
+            let mask = draw::path(tx, points, *closed, *size, *brush, *pixel_perfect)?;
+            draw::stroke(tx, layer, frame, mask, color, *ink)?;
         }
         Command::DrawRectangle { layer, frame, x, y, width, height, filled, color, ink } => {
-            if *width == 0 || *height == 0 {
-                return Err(Error::BadSize);
-            }
-            check_point([*x, *y])?;
-            let mask = Mask::rectangle(Rect::new(*x, *y, *width, *height), *filled, tx.doc().canvas());
-            draw(tx, layer, frame, mask, color, *ink)?;
+            let mask = Mask::rectangle(shape(*x, *y, *width, *height)?, *filled, tx.reach());
+            draw::stroke(tx, layer, frame, mask, color, *ink)?;
+        }
+        Command::DrawEllipse { layer, frame, x, y, width, height, filled, color, ink } => {
+            let mask = Mask::ellipse(shape(*x, *y, *width, *height)?, *filled, tx.reach());
+            draw::stroke(tx, layer, frame, mask, color, *ink)?;
+        }
+        Command::DrawPolygon { layer, frame, points, filled, color, ink } => {
+            let mask = draw::polygon(tx, points, *filled)?;
+            draw::stroke(tx, layer, frame, mask, color, *ink)?;
+        }
+        Command::DrawRows { layer, frame, x, y, rows, legend, ink } => draw::rows(tx, layer, frame, [*x, *y], rows, legend, *ink)?,
+        Command::DrawBitmap { layer, frame, x, y, width, height, format, data, nearest, place, ink } => {
+            let stamp = draw::bitmap(tx, shape(*x, *y, *width, *height)?, *format, data, *nearest)?;
+            let stamp = transform::placed(tx, stamp, place)?;
+            let cell = editable_cell(tx, layer, frame)?;
+            draw::lay(tx, cell, stamp.rect, *ink, |x, y| stamp.at(x, y))?;
+            tx.selection = Some(stamp.mask(tx.doc().canvas()));
+        }
+        Command::Fill { layer, frame, color, ink } => {
+            let mask = Mask::rectangle(tx.doc().canvas(), true, tx.doc().canvas());
+            draw::stroke(tx, layer, frame, mask, color, *ink)?;
+        }
+        Command::FillArea { layer, frame, x, y, color, tolerance, contiguous, all_layers, ink } => {
+            let cell = editable_cell(tx, layer, frame)?;
+            let mask = select::similar(tx, cell, [*x, *y], *tolerance, *contiguous, *all_layers)?;
+            draw::stroke(tx, layer, frame, mask, color, *ink)?;
+        }
+        Command::ReplaceColor { from, to, tolerance, layer, frame } => draw::replace_color(tx, from, to, *tolerance, layer.as_ref(), frame.as_ref())?,
+        Command::Select { area, mode } => select::select(tx, area, *mode)?,
+        Command::Mirror { x, y } => tx.mirror = (*x, *y),
+        Command::Transform { layer, frame, place, copy } => transform::transform(tx, layer, frame, place, *copy)?,
+        Command::ResizeCanvas { width, height, x, y } => sprite::resize_canvas(tx, *width, *height, *x, *y)?,
+        Command::ScaleSprite { width, height } => sprite::scale(tx, *width, *height)?,
+        Command::RenameSprite { name } => {
+            let name = check_name(name)?;
+            tx.structure().name = name;
         }
         Command::SetPalette { colors } => {
             let palette: Vec<_> = colors.iter().map(|hex| hex.0).collect();
@@ -125,52 +157,6 @@ fn create_frame(tx: &mut Transaction, index: Option<usize>, duration_ms: Option<
     remember(&mut tx.frame_names, alias, id)?;
     tx.structure().frames.insert(index, Frame { id, duration_ms });
     Ok(id.0)
-}
-
-/// Красит маску на слое в кадре. Если там пусто, создаёт Cel; если не хватает места, расширяет его.
-fn draw(tx: &mut Transaction, layer: &Ref, frame: &Ref, mask: Option<Mask>, color: &Color, ink: Ink) -> Result<(), Error> {
-    let cell = editable_cell(tx, layer, frame)?;
-    let value = pixel_value(tx, color)?;
-    let Some(mask) = mask else { return Ok(()) };
-    tx.spend(mask.rect().area())?;
-    let erases = value == tx.doc().mode().blank();
-    if erases && ink == Ink::Over {
-        return Ok(());
-    }
-    let existing = tx.doc().cel(cell.0, cell.1).map(|(id, _)| id);
-    let id = match existing {
-        Some(id) => id,
-        None if erases => return Ok(()),
-        None => {
-            let rect = mask.rect();
-            let pixels = tx.allocate(rect, None)?;
-            let id = DataId(tx.next_id()?);
-            tx.put(id, CelData { x: rect.x, y: rect.y, opacity: 255, pixels });
-            tx.structure().cels.insert(cell, id);
-            id
-        }
-    };
-    if !erases {
-        tx.grow(id, mask.rect())?;
-    }
-    tx.paint(id, &mask, &value, ink);
-    Ok(())
-}
-
-/// Байты пикселя для цвета из команды в режиме документа.
-fn pixel_value(tx: &Transaction, color: &Color) -> Result<Vec<u8>, Error> {
-    let palette = tx.doc().palette();
-    match (tx.doc().mode(), *color) {
-        (ColorMode::Rgba, Color::Hex(hex)) => Ok(hex.0.to_vec()),
-        (ColorMode::Rgba, Color::Index(index)) => palette.get(usize::from(index)).map(|c| c.to_vec()).ok_or(Error::ColorNotInPalette),
-        (ColorMode::Indexed { .. }, Color::Index(index)) if usize::from(index) < palette.len() => Ok(vec![index]),
-        (ColorMode::Indexed { transparent }, Color::Hex(hex)) if hex.0[3] == 0 => Ok(vec![transparent]),
-        (ColorMode::Indexed { transparent }, Color::Hex(hex)) => {
-            let found = palette.iter().enumerate().position(|(i, c)| *c == hex.0 && i != usize::from(transparent));
-            found.map(|i| vec![i as u8]).ok_or(Error::ColorNotInPalette)
-        }
-        (ColorMode::Indexed { .. }, Color::Index(_)) => Err(Error::ColorNotInPalette),
-    }
 }
 
 /// Убирает Cel, которые подходят под условие, и их содержимое, если оно больше никому не нужно.
@@ -258,4 +244,14 @@ fn check_point(point: [i32; 2]) -> Result<(), Error> {
 
 fn check_duration(ms: u32) -> Result<u32, Error> {
     if (1..=MAX_DURATION).contains(&ms) { Ok(ms) } else { Err(Error::BadDuration) }
+}
+
+/// Прямоугольник фигуры из команды.
+fn shape(x: i32, y: i32, width: u32, height: u32) -> Result<Rect, Error> {
+    if width == 0 || height == 0 {
+        return Err(Error::BadSize);
+    }
+    check_point([x, y])?;
+    let longest = 2 * MAX_COORDINATE as u32;
+    if width.max(height) > longest { Err(Error::BadCoordinate) } else { Ok(Rect::new(x, y, width, height)) }
 }

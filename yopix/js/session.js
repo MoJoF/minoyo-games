@@ -7,8 +7,18 @@ const DEFAULTS = {
   front: '#2b2137',
   back: '#f6edd4',
   grid: true,
+  size: 1,
+  brush: 'square',           // 'square' или 'round'
+  pixelPerfect: false,
+  filled: false,
+  tolerance: 0,
+  contiguous: true,
+  allLayers: false,
+  mirrorX: false,
+  mirrorY: false,
+  selectMode: 'replace',
   closedPanels: [],
-  sheet: 'palette',          // какая панель открыта на телефоне
+  sheet: '',                 // какая панель выдвинута на телефоне; пусто, если никакая
 };
 
 /**
@@ -40,6 +50,11 @@ export class Session {
 
   get(key) {
     return this.#values[key];
+  }
+
+  /** Все настройки разом, только для чтения: их получают инструменты. */
+  get options() {
+    return this.#values;
   }
 
   /** Меняет несколько настроек разом. */
