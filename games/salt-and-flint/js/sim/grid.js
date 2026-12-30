@@ -1,6 +1,6 @@
 // Клетки матча: что где стоит и где можно пройти. Строится из состояния матча, в сохранение не входит.
 import { BUILDINGS } from '../data/rules.js';
-import { GROUND } from './terrain.js';
+import { isSolid } from './terrain.js';
 
 /** Чем занята клетка. */
 export const BLOCK = { free: 0, terrain: 1, tree: 2, building: 3 };
@@ -33,21 +33,27 @@ export function rectDistance(px, py, x, y, size) {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
-/** Собирает клетки матча по земле, деревьям и зданиям. */
-export function buildGrid(terrain, trees, buildings) {
-  const n = terrain.size, grid = { n, ground: terrain.ground, block: new Uint8Array(n * n), owner: new Uint8Array(n * n), at: new Int32Array(n * n), road: new Uint8Array(n * n), version: 1 };
-  for (let i = 0; i < n * n; i++) if (terrain.ground[i] === GROUND.water || terrain.ground[i] === GROUND.rock) grid.block[i] = BLOCK.terrain;
+/** Собирает клетки матча по земле, деревьям и зданиям.
+ * teams — команда каждой стороны. У каждой команды свой вид (views): в нём её ворота открыты, остальное общее.
+ */
+export function buildGrid(terrain, trees, buildings, teams) {
+  const n = terrain.size, grid = { n, teams, ground: terrain.ground, land: terrain.land, high: terrain.high, block: new Uint8Array(n * n), owner: new Uint8Array(n * n), hard: new Uint8Array(n * n), at: new Int32Array(n * n), road: new Uint8Array(n * n), version: 1, views: [] };
+  for (let i = 0; i < n * n; i++) if (isSolid(terrain.ground[i])) grid.block[i] = BLOCK.terrain;
   for (const cell of Object.keys(trees)) grid.block[cell] = BLOCK.tree;
+  grid.views = Array.from({ length: Math.max(...teams) + 1 }, () => Object.create(grid, { block: { value: grid.block.slice() } }));
   for (const b of buildings) stamp(grid, b, true);
   return grid;
 }
 
+/** Меняет занятость клетки для всех команд. */
+export function setBlock(grid, cell, value) { grid.block[cell] = value; for (const v of grid.views) v.block[cell] = value; }
+
 /** Ставит здание на клетки или убирает его. Меняет grid. */
 export function stamp(grid, b, on) {
-  const rule = BUILDINGS[b.kind];
+  const rule = BUILDINGS[b.kind], team = grid.teams[b.side];
   for (const c of footprint(b.x, b.y, rule.size, grid.n)) {
-    grid.at[c] = on ? b.id : 0; grid.owner[c] = on ? b.side + 1 : 0;
-    if (!rule.open) grid.block[c] = on ? BLOCK.building : BLOCK.free;
+    grid.at[c] = on ? b.id : 0; grid.owner[c] = on ? team + 1 : 0; grid.hard[c] = on && rule.stone ? 1 : 0;
+    if (!rule.open) { setBlock(grid, c, on ? BLOCK.building : BLOCK.free); if (on && rule.gate) grid.views[team].block[c] = BLOCK.free; }
     if (b.kind === 'road') grid.road[c] = on && b.done ? 1 : 0;
   }
   grid.version++;

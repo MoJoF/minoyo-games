@@ -2,7 +2,7 @@
 import { RULES, TICKS } from '../data/rules.js';
 import { isLineOpen, isOpen, nearestOpen } from './grid.js';
 import { nextCell } from './field.js';
-import { GROUND } from './terrain.js';
+import { GROUND, LAND } from './terrain.js';
 
 const DIRECT = 12;       // ближе этого идём к точке напрямую, если путь чист
 const BODY = 0.55;       // ближе друг к другу люди не стоят
@@ -13,7 +13,7 @@ const BODY = 0.55;       // ближе друг к другу люди не ст
  * @param {number} cell - Номер клетки.
  * @returns {number} Множитель скорости.
  */
-export const groundSpeed = (grid, cell) => (grid.road[cell] ? RULES.roadSpeed : grid.ground[cell] === GROUND.shallow ? RULES.shallowSpeed : 1);
+export const groundSpeed = (grid, cell) => (grid.road[cell] ? RULES.roadSpeed : grid.ground[cell] === GROUND.shallow ? RULES.shallowSpeed : grid.land[cell] === LAND.sand ? RULES.sandSpeed : 1);
 
 /** Делает шаг к точке, скользя вдоль препятствий. Меняет u. Возвращает true, если дошёл. */
 export function stepTo(grid, u, x, y, speed) {
@@ -33,13 +33,14 @@ export function stepTo(grid, u, x, y, speed) {
  * @param {object} u - Кто идёт.
  * @param {{key: string, x: number, y: number, size: number, cells: () => number[]}} goal - Цель: точка (size 0) или квадрат здания.
  * @param {number} speed - Клеток в секунду.
- * @param {number} [breaker] - Сторона, если идёт на штурм.
+ * @param {number} [breaker] - Команда, если идёт на штурм.
+ * @param {boolean} [ram] - Есть ли чем бить камень.
  * @returns {number} 0 — идёт, -1 — дороги нет, больше нуля — номер чужого здания, которое стоит на пути.
  */
-export function travel(w, u, goal, speed, breaker = -1) {
-  const { grid } = w, dx = goal.x - u.x, dy = goal.y - u.y;
+export function travel(w, u, goal, speed, breaker = -1, ram = false) {
+  const { grid, fields } = w.view(u.side), dx = goal.x - u.x, dy = goal.y - u.y;
   if (!goal.size && dx * dx + dy * dy < DIRECT * DIRECT && isLineOpen(grid, u.x, u.y, goal.x, goal.y)) { stepTo(grid, u, goal.x, goal.y, speed); return 0; }
-  const cell = Math.floor(u.y) * grid.n + Math.floor(u.x), next = nextCell(grid, w.fields.get(goal.key, goal.cells, breaker), cell);
+  const cell = Math.floor(u.y) * grid.n + Math.floor(u.x), field = fields.get(goal.key, goal.cells, breaker, ram); field.reach(cell); const next = nextCell(grid, field.dist, cell);
   if (next < 0) { if (!isOpen(grid, u.x, u.y)) leave(grid, u, speed); return -1; }
   const wall = grid.at[next];
   if (grid.block[next] && breaker >= 0 && wall && grid.owner[next] !== breaker + 1) return wall;
@@ -58,8 +59,8 @@ export function separate(w) {
     if (o.id <= u.id) continue;
     let dx = o.x - u.x, dy = o.y - u.y, d = Math.sqrt(dx * dx + dy * dy); if (d >= BODY) continue;
     if (d < 1e-3) { dx = (u.id * 7) % 5 - 2 || 1; dy = (o.id * 3) % 5 - 2; d = Math.sqrt(dx * dx + dy * dy); }
-    const push = Math.min(0.06, (BODY - Math.min(d, BODY)) * 0.3) / d;
-    if (isOpen(w.grid, u.x - dx * push, u.y - dy * push)) { u.x -= dx * push; u.y -= dy * push; }
-    if (isOpen(w.grid, o.x + dx * push, o.y + dy * push)) { o.x += dx * push; o.y += dy * push; }
+    const push = Math.min(0.06, (BODY - Math.min(d, BODY)) * 0.3) / d, mine = w.view(u.side).grid, his = w.view(o.side).grid;
+    if (isOpen(mine, u.x - dx * push, u.y - dy * push)) { u.x -= dx * push; u.y -= dy * push; }
+    if (isOpen(his, o.x + dx * push, o.y + dy * push)) { o.x += dx * push; o.y += dy * push; }
   }
 }
