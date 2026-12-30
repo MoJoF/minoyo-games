@@ -55,6 +55,8 @@ const MENU = [
 ];
 
 const $ = (id) => document.getElementById(id);
+// Внутри консоли на главной слева вверху лежит её кнопка «извлечь»: стили оставляют ей место.
+if (window.self !== window.top) document.documentElement.classList.add('in-console');
 
 function storage() {
   try {
@@ -251,6 +253,8 @@ async function start() {
     if (picture && !typing(event.target)) files.place(picture);
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) autosave.flush(); });
+  // Дискету вынимают из консоли на главной: страницу уберут, когда рисунки запишутся.
+  addEventListener('minoyo:eject', (event) => event.detail.wait(autosave.flush()));
   addEventListener('online', () => cloud.hurry());
   addEventListener('beforeunload', (event) => { if (workspace.projects.some((project) => project.saved === 'waiting' || project.saved === 'failed')) event.preventDefault(); });
 

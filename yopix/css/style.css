@@ -263,3 +263,9 @@ dialog.wide { width: min(640px, calc(100vw - 32px)); }
   #timeline { bottom: calc(var(--gap) + var(--px)); }
   #options .option input[type='range'] { width: 48px; }
 }
+
+/* ---------- внутри консоли на главной ---------- */
+/* Слева вверху лежит кнопка «извлечь дискету», 34 точки с отступом 6: сдвигаем ряд кнопок, чтобы меню не пряталось под ней. */
+.in-console #top { padding-left: calc(46px - var(--gap)); }
+@media (max-width: 600px) { .in-console #top { gap: 2px; } .in-console #tabs { margin: 0; } .in-console #tabs.single { display: none; } }
+@media (max-width: 380px) { .in-console #top { --key: 42px; } }

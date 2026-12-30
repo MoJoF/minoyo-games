@@ -19,7 +19,7 @@
 Пересобрать все картинки из скриптов (нужны Python, Pillow и numpy):
 
 ```bash
-python coffee-story/tools/build.py
+python games/coffee-story/tools/build.py
 ```
 
 Сборка перезаписывает картинки в этой папке. Если PNG поправлен руками, сначала перенеси правку в скрипт, иначе она пропадёт.

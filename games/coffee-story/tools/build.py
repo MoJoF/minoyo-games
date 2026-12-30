@@ -1,4 +1,4 @@
-"""Пересобирает все картинки кофейни. Запуск: python coffee-story/tools/build.py [папка]."""
+"""Пересобирает все картинки кофейни. Запуск: python games/coffee-story/tools/build.py [папка]."""
 import os, sys
 sys.dont_write_bytecode = True
 import numpy as np

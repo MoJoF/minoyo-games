@@ -140,7 +140,7 @@ Docker и Caddy вживую, подключение настоящего Claude
 | `server/Caddyfile` | `handle_path /yopix/*` перед общим `handle` | 10 |
 | `server/.env.example`, `server/update.sh` | `YOPIX_TOKEN`, `YOPIX_ORIGINS` | 10 |
 | `server/backup.sh`, `server/README.md` | копия `yopix-data`, адреса, восстановление | 10 |
-| `index.html` | ссылка с главной, только по слову автора | после первой версии |
+| `index.html` | дискета на главной (30.12.2026). Когда её вынимают, главная шлёт странице событие `minoyo:eject` и ждёт, пока `Autosave.flush()` допишет рисунки. Класс `in-console` оставляет место кнопке «извлечь» | сделано |
 
 Файлы игр не меняются. Общие файлы, от которых зависят все: `sw.js`, `Caddyfile`, `docker-compose.yml`, `update.sh`.
 Имя `yopix` и порт 8122 в репозитории свободны.

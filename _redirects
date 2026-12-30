@@ -43,5 +43,5 @@
 /server/* /not-found 302
 /.claude/* /not-found 302
 /.github/* /not-found 302
-/coffee-story/* /not-found 302
+/games/coffee-story/* /not-found 302
 /games/ually/crazy-games/* /not-found 302

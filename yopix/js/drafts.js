@@ -25,6 +25,12 @@ const done = (request) => new Promise((resolve, reject) => {
   request.onerror = () => reject(request.error);
 });
 
+/** Ждёт, пока запись закрепится в базе. Успех самого put ещё не значит этого: закрой страницу сразу после него, и запись отменится. */
+const kept = ({ transaction }) => new Promise((resolve, reject) => {
+  transaction.oncomplete = () => resolve();
+  transaction.onabort = () => reject(transaction.error ?? new Error('Браузер отменил запись'));
+});
+
 export class Drafts {
   #db; #locks = new Map();
 
@@ -55,18 +61,22 @@ export class Drafts {
   /** Записывает рисунок. Прежний файл остаётся рядом. Запись целиком удаётся или целиком не удаётся. */
   async save(draft) {
     const store = this.#store('readwrite'), old = await done(store.get(draft.id));
-    const saved = done(store.put({ ...draft, previous: old?.bytes ?? null, savedAt: Date.now() }));
-    await saved;
+    store.put({ ...draft, previous: old?.bytes ?? null, savedAt: Date.now() });
+    await kept(store);
   }
 
   /** Меняет отдельные поля, не трогая файл. */
   async mark(id, fields) {
     const store = this.#store('readwrite'), old = await done(store.get(id));
-    if (old) await done(store.put({ ...old, ...fields }));
+    if (!old) return;
+    store.put({ ...old, ...fields });
+    await kept(store);
   }
 
   remove(id) {
-    return done(this.#store('readwrite').delete(id));
+    const store = this.#store('readwrite');
+    store.delete(id);
+    return kept(store);
   }
 
   /**

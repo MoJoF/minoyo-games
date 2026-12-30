@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { EventBus } from '../js/bus.js';
 import { loadCore } from '../js/core.js';
@@ -10,6 +10,11 @@ import { collide, Sync } from '../js/sync.js';
 
 const core = await loadCore(await readFile(new URL('../core.wasm', import.meta.url)));
 const reopen = (bytes) => core.open(bytes, { name: '', layer: '', cut: null });
+
+// Незакрытая связь переподключается вечно и не даёт проверке закончиться, если тест упал посередине.
+const links = [];
+const opened = (sync) => { links.push(sync); return sync; };
+afterEach(() => { for (const sync of links.splice(0)) sync.close(); });
 
 /** Сервер в памяти с тем же поведением, что у настоящего: версии, ключи, события. Ядро внутри то же самое. */
 class FakeServer {
@@ -73,7 +78,7 @@ function setup() {
   project.run([dot(0, 0)]);
   const server = new FakeServer(project.save());
   server.revision = project.info.revision;
-  const link = (memo) => new Sync(project, server, memo, { reopen, keep: (_, bytes) => kept.push(reopen(bytes)), gone: () => problems.push('gone'), refused: (error) => problems.push(error), changed() {} });
+  const link = (memo) => opened(new Sync(project, server, memo, { reopen, keep: (_, bytes) => kept.push(reopen(bytes)), gone: () => problems.push('gone'), refused: (error) => problems.push(error), changed() {} }));
   project.sync = link({ id: 'x', revision: server.revision });
   server.listeners.add((event) => project.sync.receive(event));
   return { bus, project, server, problems, kept, link };
@@ -83,6 +88,14 @@ function dot(x, y, color = '#ff0000') {
   return { type: 'draw_path', layer: 2, frame: 1, points: [[x, y]], color };
 }
 const seen = (doc) => Buffer.from(doc.compose(1, { x: 0, y: 0, width: 32, height: 32 })).toString('hex');
+/** Ждёт события, а не времени: таймеры в Windows шагают примерно по 15 мс, и «через 20 мс» там значит что угодно. */
+async function until(check, what) {
+  for (let i = 0; i < 600; i++) {
+    if (check()) return;
+    await sleep(5);
+  }
+  assert.fail(`не дождались: ${what}`);
+}
 async function calm({ project, server }) {
   for (let i = 0; i < 600; i++) {
     await sleep(5);
@@ -142,13 +155,13 @@ test('отмена шага, который был до открытия', async
   s.server.draw([dot(3, 3)]);
   await calm(s);
   const fresh = new Project(reopen(s.server.doc.save()), new EventBus());
-  fresh.sync = new Sync(fresh, s.server, { id: 'x', revision: s.server.revision }, { reopen, keep: assert.fail, gone: assert.fail, refused: assert.fail, changed() {} });
+  fresh.sync = opened(new Sync(fresh, s.server, { id: 'x', revision: s.server.revision }, { reopen, keep: assert.fail, gone: assert.fail, refused: assert.fail, changed() {} }));
   fresh.sync.work();
   await calm({ project: fresh, server: s.server });
   assert.deepEqual([fresh.info.undo, fresh.can], [0, { undo: true, redo: false }]);
   fresh.undo();
-  for (let i = 0; i < 100 && !s.server.reloads; i++) await sleep(5);
-  await sleep(30);
+  await until(() => s.server.reloads, 'файл запрошен заново');
+  await calm({ project: fresh, server: s.server });
   assert.equal(seen(fresh), seen(s.server.doc));
 });
 
@@ -182,11 +195,10 @@ test('обрыв связи: правки ждут и уходят один ра
   const s = setup();
   s.server.broken = 'after';                 // сервер всё сделал, но ответ не дошёл
   s.project.run([dot(1, 1)]);
-  await sleep(20);
-  assert.equal(s.project.sync.state, 'offline');
+  await until(() => s.server.done.size && s.project.sync.state === 'offline', 'первая правка выполнена, связь потеряна');
   s.server.broken = 'before';
   s.project.run([dot(2, 2)]);
-  await sleep(20);
+  await until(() => s.project.sync.state === 'offline', 'вторая правка не ушла');
   const { memo } = s.project.sync, saved = s.project.save(), steps = s.server.revision;
   assert.equal(memo.pending.length, 2);
   // Вкладку закрыли и открыли снова: очередь лежит рядом с рисунком.

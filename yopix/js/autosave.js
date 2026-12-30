@@ -15,7 +15,7 @@ export async function thumbnailOf(project, side = 128) {
 }
 
 export class Autosave {
-  #drafts; #bus; #waiting = new Map(); #cost = 0;
+  #drafts; #bus; #waiting = new Map(); #writing = new Set(); #cost = 0;
 
   /**
    * @param {Drafts | null} drafts хранилище; null, если браузер его не дал
@@ -39,7 +39,13 @@ export class Autosave {
   }
 
   /** Записывает прямо сейчас. Ошибку показывает человеку: работа без сохранения не должна быть сюрпризом. */
-  async write(project) {
+  write(project) {
+    const job = this.#write(project).finally(() => this.#writing.delete(job));
+    this.#writing.add(job);
+    return job;
+  }
+
+  async #write(project) {
     clearTimeout(this.#waiting.get(project)?.timer);
     this.#waiting.delete(project);
     if (!this.#drafts) { this.#say(project, 'failed'); return; }
@@ -67,9 +73,10 @@ export class Autosave {
     }
   }
 
-  /** Записывает всё, что ещё ждёт паузы. */
+  /** Записывает всё, что ещё ждёт паузы. Обещание выполнится, когда закончатся и те записи, что уже шли. */
   flush() {
-    return Promise.all([...this.#waiting.keys()].map((project) => this.write(project)));
+    for (const project of [...this.#waiting.keys()]) this.write(project);
+    return Promise.all(this.#writing);
   }
 
   /** Больше не сохранять: рисунок закрыт. */
