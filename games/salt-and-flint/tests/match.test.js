@@ -64,6 +64,31 @@ test('камень без тарана почти не поддаётся, че�
   const { s, m } = start(); s.sides[0].stock = { ...s.sides[0].stock, wood: 200, stone: 200 }; const [x, y] = spot(m, 'gatex', 20, 40); assert.ok(m.command(0, { t: 'build', kind: 'gatex', cells: [[x, y]] }).ok); const c = y * m.grid.n + x; assert.equal(m.view(0).grid.block[c], 0); assert.notEqual(m.view(1).grid.block[c], 0);
   const hit = (breaker) => { const b = s.buildings.at(-1); b.hp = 500; m.world.hurt(b, 50, 1, { breaker }); return 500 - b.hp; }; assert.ok(hit(true) > hit(false) * 3);
 });
+/** Ближайшая к штабу поляна: на reach клеток вокруг нет ни домов, ни скал. Деревья на ней убираются. */
+function meadow(m, reach) {
+  const { n, block } = m.grid, home = m.world.keep(0), around = (x, y) => { const cells = []; for (let j = -reach; j <= reach + 1; j++) for (let i = -reach; i <= reach + 1; i++) cells.push((y + j) * n + x + i); return cells; };
+  let best = null, low = Infinity;
+  for (let y = reach; y < n - reach - 1; y++) for (let x = reach; x < n - reach - 1; x++) { const d = (x - home.x) ** 2 + (y - home.y) ** 2; if (d < low && !around(x, y).some((c) => block[c] === 1 || block[c] === 3)) { low = d; best = [x, y]; } }
+  for (const c of around(...best)) if (block[c]) setBlock(m.grid, c, 0);
+  m.grid.version++; return best;
+}
+for (const [kind, turned] of [['gatex', false], ['gatey', true]]) test(`${kind}: свои проходят только через проём, сквозь кладку никто`, () => {
+  const { s, m } = start(); s.sides[0].stock = { ...s.sides[0].stock, wood: 200, stone: 200 }; const n = m.grid.n, [x, y] = meadow(m, 5); s.teams[0].seen.fill(-1);
+  assert.ok(m.command(0, { t: 'build', kind, cells: [[x, y]] }).ok); m.world.construct(s.buildings.at(-1), 1e5);
+  const inside = (u) => Math.floor(u.x) >= x && Math.floor(u.x) < x + 2 && Math.floor(u.y) >= y && Math.floor(u.y) < y + 2, ids = muster(m, s, 0, ['spearman', 'spearman']); let through = 0;
+  // Вдоль проёма, поперёк и наискосок, туда и обратно
+  for (const [tx, ty] of [[-3, 1], [5, 1], [-3, 1], [1, -3], [1, 5], [1, -3], [-2, -2], [4, 4]]) {
+    m.command(0, { t: 'move', squads: ids, x: x + tx, y: y + ty });
+    for (let i = 0; i < 500; i++) {
+      const before = s.units.map((u) => [u.id, Math.floor(u.x), Math.floor(u.y), inside(u)]); m.step();
+      for (const [id, ox, oy, was] of before) { const u = s.units.find((o) => o.id === id); if (!u || inside(u) === was) continue; through++; const cx = Math.floor(u.x), cy = Math.floor(u.y), row = (v, from) => v >= from && v < from + 2;
+        // По обе стороны порога боец стоит напротив проёма
+        assert.ok(turned ? row(ox, x) && row(cx, x) && cy !== oy : row(oy, y) && row(cy, y) && cx !== ox, `${kind}: вошли сбоку, шаг ${ox},${oy} → ${u.x},${u.y}, ворота ${x},${y}`); }
+    }
+    const men = ids.flatMap((id) => m.members(id)); assert.ok(men.every((u) => Math.hypot(u.x - x - tx, u.y - y - ty) < 6), `${kind}: отряд не дошёл до ${tx}, ${ty}`);
+  }
+  assert.ok(through > 8, `прошли всего ${through}`); assert.equal(m.grid.gate[y * n + x], turned ? 2 : 1);
+});
 test('туман: чужое не видно, увиденная постройка запоминается, на неразведанном не строят', () => {
   const { s, m } = start(), foe = s.buildings[1], v = m.view(0); assert.ok(!v.now[foe.y * 64 + foe.x]); assert.equal(v.memory.known.length, 0); assert.equal(m.place('house', foe.x, foe.y + 8, 0), 'unseen');
   const u = s.units.find((o) => o.side === 0 && o.squad); Object.assign(u, { x: foe.x + 1, y: foe.y + 6 }); run(m, 6); assert.equal(v.memory.known[0]?.id, foe.id); s.units.splice(s.units.indexOf(u), 1); run(m, 12); assert.equal(v.memory.known.length, 1); assert.ok(!v.now[foe.y * 64 + foe.x]);

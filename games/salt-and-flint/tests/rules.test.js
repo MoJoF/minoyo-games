@@ -19,7 +19,7 @@ import { toScreen, toWorld } from '../js/view/iso.js';
 import { BUILDINGS, FORMS, LOT, RULES } from '../js/data/rules.js';
 
 /** Маленькая карта из строк: # занято, B чужое здание. */
-const grid = (rows) => { const n = rows.length, g = { n, block: new Uint8Array(n * n), owner: new Uint8Array(n * n), at: new Int32Array(n * n), road: new Uint8Array(n * n), ground: new Uint8Array(n * n), land: new Uint8Array(n * n), hard: new Uint8Array(n * n), version: 1 }; rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') g.block[y * n + x] = 1; if (c === 'B') { g.block[y * n + x] = 3; g.owner[y * n + x] = 2; g.at[y * n + x] = 9; } })); return g; };
+const grid = (rows) => { const n = rows.length, g = { n, block: new Uint8Array(n * n), owner: new Uint8Array(n * n), at: new Int32Array(n * n), road: new Uint8Array(n * n), ground: new Uint8Array(n * n), land: new Uint8Array(n * n), hard: new Uint8Array(n * n), gate: new Uint8Array(n * n), version: 1 }; rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') g.block[y * n + x] = 1; if (c === 'B') { g.block[y * n + x] = 3; g.owner[y * n + x] = 2; g.at[y * n + x] = 9; } })); return g; };
 
 test('урон не меньше единицы', () => { assert.equal(calculateDamage(9, 2), 7); assert.equal(calculateDamage(1, 50), 1); });
 test('цель: ближний враг, жители позже, за поводок не гонимся', () => {

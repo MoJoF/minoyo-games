@@ -1,6 +1,6 @@
 // Ходьба: шаг к цели, обход препятствий, толкотня.
 import { RULES, TICKS } from '../data/rules.js';
-import { isLineOpen, isOpen, nearestOpen } from './grid.js';
+import { canStep, isLineOpen, isOpen, nearestOpen } from './grid.js';
 import { nextCell } from './field.js';
 import { GROUND, LAND } from './terrain.js';
 
@@ -21,9 +21,9 @@ export function stepTo(grid, u, x, y, speed) {
   const inside = isOpen(grid, u.x, u.y), step = Math.min(d, (speed / TICKS) * (inside ? groundSpeed(grid, Math.floor(u.y) * grid.n + Math.floor(u.x)) : 1));
   const mx = (dx / d) * step, my = (dy / d) * step;
   u.act = 'walk'; u.lx = dx / d; u.ly = dy / d;
-  if (!inside || isOpen(grid, u.x + mx, u.y + my)) { u.x += mx; u.y += my; }
-  else if (isOpen(grid, u.x + mx, u.y)) u.x += mx;
-  else if (isOpen(grid, u.x, u.y + my)) u.y += my;
+  if (!inside || canStep(grid, u.x, u.y, u.x + mx, u.y + my)) { u.x += mx; u.y += my; }
+  else if (canStep(grid, u.x, u.y, u.x + mx, u.y)) u.x += mx;
+  else if (canStep(grid, u.x, u.y, u.x, u.y + my)) u.y += my;
   return d <= step + 1e-6;
 }
 
@@ -60,7 +60,7 @@ export function separate(w) {
     let dx = o.x - u.x, dy = o.y - u.y, d = Math.sqrt(dx * dx + dy * dy); if (d >= BODY) continue;
     if (d < 1e-3) { dx = (u.id * 7) % 5 - 2 || 1; dy = (o.id * 3) % 5 - 2; d = Math.sqrt(dx * dx + dy * dy); }
     const push = Math.min(0.06, (BODY - Math.min(d, BODY)) * 0.3) / d, mine = w.view(u.side).grid, his = w.view(o.side).grid;
-    if (isOpen(mine, u.x - dx * push, u.y - dy * push)) { u.x -= dx * push; u.y -= dy * push; }
-    if (isOpen(his, o.x + dx * push, o.y + dy * push)) { o.x += dx * push; o.y += dy * push; }
+    if (canStep(mine, u.x, u.y, u.x - dx * push, u.y - dy * push)) { u.x -= dx * push; u.y -= dy * push; }
+    if (canStep(his, o.x, o.y, o.x + dx * push, o.y + dy * push)) { o.x += dx * push; o.y += dy * push; }
   }
 }

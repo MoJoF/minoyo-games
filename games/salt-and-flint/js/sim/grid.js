@@ -5,6 +5,9 @@ import { isSolid } from './terrain.js';
 /** Чем занята клетка. */
 export const BLOCK = { free: 0, terrain: 1, tree: 2, building: 3 };
 
+/** Вдоль какой оси карты открыт проём ворот: так хранится в grid.gate, 0 — ворот на клетке нет. */
+const PASS = { x: 1, y: 2 };
+
 /**
  * Клетки под зданием.
  * @param {number} x - Верхняя клетка здания x.
@@ -37,7 +40,7 @@ export function rectDistance(px, py, x, y, size) {
  * teams — команда каждой стороны. У каждой команды свой вид (views): в нём её ворота открыты, остальное общее.
  */
 export function buildGrid(terrain, trees, buildings, teams) {
-  const n = terrain.size, grid = { n, teams, ground: terrain.ground, land: terrain.land, high: terrain.high, block: new Uint8Array(n * n), owner: new Uint8Array(n * n), hard: new Uint8Array(n * n), at: new Int32Array(n * n), road: new Uint8Array(n * n), version: 1, views: [] };
+  const n = terrain.size, grid = { n, teams, ground: terrain.ground, land: terrain.land, high: terrain.high, block: new Uint8Array(n * n), owner: new Uint8Array(n * n), hard: new Uint8Array(n * n), at: new Int32Array(n * n), road: new Uint8Array(n * n), gate: new Uint8Array(n * n), version: 1, views: [] };
   for (let i = 0; i < n * n; i++) if (isSolid(terrain.ground[i])) grid.block[i] = BLOCK.terrain;
   for (const cell of Object.keys(trees)) grid.block[cell] = BLOCK.tree;
   grid.views = Array.from({ length: Math.max(...teams) + 1 }, () => Object.create(grid, { block: { value: grid.block.slice() } }));
@@ -52,7 +55,7 @@ export function setBlock(grid, cell, value) { grid.block[cell] = value; for (con
 export function stamp(grid, b, on) {
   const rule = BUILDINGS[b.kind], team = grid.teams[b.side];
   for (const c of footprint(b.x, b.y, rule.size, grid.n)) {
-    grid.at[c] = on ? b.id : 0; grid.owner[c] = on ? team + 1 : 0; grid.hard[c] = on && rule.stone ? 1 : 0;
+    grid.at[c] = on ? b.id : 0; grid.owner[c] = on ? team + 1 : 0; grid.hard[c] = on && rule.stone ? 1 : 0; grid.gate[c] = on && rule.gate ? PASS[rule.gate] : 0;
     if (!rule.open) { setBlock(grid, c, on ? BLOCK.building : BLOCK.free); if (on && rule.gate) grid.views[team].block[c] = BLOCK.free; }
     if (b.kind === 'road') grid.road[c] = on && b.done ? 1 : 0;
   }
@@ -61,6 +64,51 @@ export function stamp(grid, b, on) {
 
 /** Свободна ли точка для ходьбы. */
 export const isOpen = (grid, x, y) => x >= 0 && y >= 0 && x < grid.n && y < grid.n && grid.block[Math.floor(y) * grid.n + Math.floor(x)] === BLOCK.free;
+
+/**
+ * Стоит ли между соседними по стороне клетками боковая кладка своих ворот. Занятые клетки не в счёт: их и так не пройти.
+ * @param {object} grid - Клетки матча (вид команды).
+ * @param {number} a - Клетка.
+ * @param {number} b - Соседняя клетка: слева, справа, сверху или снизу.
+ * @returns {boolean} Да, если пройти мешает кладка.
+ */
+export function isBarred(grid, a, b) {
+  const { gate, at, block } = grid, one = gate[a], two = gate[b];
+  if ((!one && !two) || at[a] === at[b] || block[a] || block[b]) return false;
+  const way = Math.abs(a - b) === 1 ? PASS.x : PASS.y;
+  return (one > 0 && one !== way) || (two > 0 && two !== way);
+}
+
+/**
+ * Мешает ли кладка ворот шагнуть из клетки наискосок. Мимо угла ворот тоже не срезают.
+ * @param {object} grid - Клетки матча (вид команды).
+ * @param {number} from - Откуда.
+ * @param {number} side - Клетка сбоку от неё по x.
+ * @param {number} next - Клетка рядом с ней по y.
+ * @param {number} to - Куда.
+ * @returns {boolean} Да, если хоть одна из четырёх сторон закрыта.
+ */
+export function isCornerBarred(grid, from, side, next, to) {
+  const { gate } = grid; if (!gate[from] && !gate[side] && !gate[next] && !gate[to]) return false;
+  return isBarred(grid, from, side) || isBarred(grid, from, next) || isBarred(grid, side, to) || isBarred(grid, next, to);
+}
+
+/**
+ * Можно ли сделать короткий шаг, меньше клетки: место свободно, и по дороге нет кладки ворот.
+ * @param {object} grid - Клетки матча (вид команды).
+ * @param {number} x0 - Откуда x.
+ * @param {number} y0 - Откуда y.
+ * @param {number} x1 - Куда x.
+ * @param {number} y1 - Куда y.
+ * @returns {boolean} Можно ли.
+ */
+export function canStep(grid, x0, y0, x1, y1) {
+  if (!isOpen(grid, x1, y1)) return false;
+  const { n } = grid, ax = Math.floor(x0), ay = Math.floor(y0), bx = Math.floor(x1), by = Math.floor(y1);
+  if (ax === bx && ay === by) return true;
+  const a = ay * n + ax, b = by * n + bx;
+  return ax !== bx && ay !== by ? !isCornerBarred(grid, a, ay * n + bx, by * n + ax, b) : !isBarred(grid, a, b);
+}
 
 /**
  * Можно ли пройти от точки до точки по прямой.
@@ -74,10 +122,11 @@ export const isOpen = (grid, x, y) => x >= 0 && y >= 0 && x < grid.n && y < grid
 export function isLineOpen(grid, x0, y0, x1, y1) {
   const dx = x1 - x0, dy = y1 - y0, len = Math.sqrt(dx * dx + dy * dy), steps = Math.ceil(len * 3);
   if (!steps) return true;
-  const sx = (-dy / len) * 0.25, sy = (dx / len) * 0.25;
+  const sx = (-dy / len) * 0.25, sy = (dx / len) * 0.25; let px = x0, py = y0;
   for (let k = 1; k <= steps; k++) {
     const x = x0 + (dx * k) / steps, y = y0 + (dy * k) / steps;
-    if (!isOpen(grid, x + sx, y + sy) || !isOpen(grid, x - sx, y - sy)) return false;
+    if (!canStep(grid, px, py, x, y) || !canStep(grid, x, y, x + sx, y + sy) || !canStep(grid, x, y, x - sx, y - sy)) return false;
+    px = x; py = y;
   }
   return true;
 }
@@ -94,7 +143,7 @@ export function labelAreas(grid) {
     label[s] = ++next; stack.push(s);
     while (stack.length) {
       const c = stack.pop(), x = c % n;
-      for (const d of [x > 0 ? -1 : 0, x < n - 1 ? 1 : 0, -n, n]) { const t = c + d; if (d && t >= 0 && t < n * n && !label[t] && !block[t]) { label[t] = next; stack.push(t); } }
+      for (const d of [x > 0 ? -1 : 0, x < n - 1 ? 1 : 0, -n, n]) { const t = c + d; if (d && t >= 0 && t < n * n && !label[t] && !block[t] && !isBarred(grid, c, t)) { label[t] = next; stack.push(t); } }
     }
   }
   return label;

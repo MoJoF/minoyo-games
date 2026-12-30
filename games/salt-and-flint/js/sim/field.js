@@ -1,5 +1,5 @@
 // Поле расстояний: сколько идти до цели от каждой клетки. Одно поле ведёт весь отряд, поэтому сотня бойцов стоит как один.
-import { BLOCK } from './grid.js';
+import { BLOCK, isBarred, isCornerBarred } from './grid.js';
 import { GROUND, LAND } from './terrain.js';
 
 const SIEGE = 70, STONE = 420;   // во сколько «шагов» обходится пролом через чужое дерево и через камень, если бить его нечем
@@ -49,7 +49,8 @@ export function openField(grid, goals, breaker = -1, ram = false) {
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const nx = x + i, ny = y + j; if ((!i && !j) || nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
       const t = ny * n + nx; if (settled[t]) continue; const cost = stepCost(grid, t, breaker, ram); if (cost === Infinity) continue;
-      if (i && j && (grid.block[y * n + nx] || grid.block[ny * n + x])) continue;   // угол не срезаем
+      const h = y * n + nx, v = ny * n + x;
+      if (i && j ? grid.block[h] || grid.block[v] || isCornerBarred(grid, c, h, v, t) : isBarred(grid, c, t)) continue;   // угол не срезаем
       const d = key + cost * (i && j ? 1.4142 : 1);
       if (d < dist[t]) { dist[t] = d; push(t, d); }
     }
@@ -72,7 +73,8 @@ export function nextCell(grid, dist, cell) {
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
     const nx = x + i, ny = y + j; if ((!i && !j) || nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
     const t = ny * n + nx; if (dist[t] >= low) continue;
-    if (i && j && (block[y * n + nx] || block[ny * n + x])) continue;
+    const h = y * n + nx, v = ny * n + x;
+    if (i && j ? block[h] || block[v] || isCornerBarred(grid, cell, h, v, t) : isBarred(grid, cell, t)) continue;
     low = dist[t]; best = t;
   }
   return best;

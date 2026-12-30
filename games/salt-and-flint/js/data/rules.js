@@ -68,7 +68,7 @@ export const MOOD = {
  * Здания. size — сторона в клетках, work — шагов работы одного строителя, housing — мест для жителей, sight — обзор,
  * tab — раздел стройки, open — по нему можно ходить, line — ставится линией, over — можно ставить поверх своей стены,
  * near — что нужно рядом и в скольких клетках, shoot — здание само стреляет, core — без него сторона проигрывает,
- * stone — каменное, gate — пропускает своих, goods и food — прибавка к вместимости, supply — зона снабжения.
+ * stone — каменное, gate — пропускает своих, но только вдоль этой оси карты, goods и food — прибавка к вместимости, supply — зона снабжения.
  * soil — на песке не растёт. job — работа: count мест, ticks шагов, out что выходит, in что нужно, at где работают (tree, field или у здания), cut — дерево убывает.
  */
 export const BUILDINGS = {
@@ -93,8 +93,8 @@ export const BUILDINGS = {
   workshop: { size: 3, hp: 420, cost: { wood: 50, stone: 15 }, work: 480, sight: 6, tab: 'fort', hires: ['ram', 'trebuchet'] },
   palisade: { size: 1, hp: 170, cost: { wood: 3 }, work: 50, line: true, sight: 2, tab: 'fort' },
   wall: { size: 1, hp: 520, cost: { stone: 4 }, work: 80, line: true, stone: true, sight: 2, tab: 'fort' },
-  gatex: { size: 2, hp: 640, cost: { wood: 15, stone: 12 }, work: 260, stone: true, gate: true, over: true, sight: 4, tab: 'fort', turn: 'gatey' },
-  gatey: { size: 2, hp: 640, cost: { wood: 15, stone: 12 }, work: 260, stone: true, gate: true, over: true, sight: 4, turn: 'gatex' },
+  gatex: { size: 2, hp: 640, cost: { wood: 15, stone: 12 }, work: 260, stone: true, gate: 'x', over: true, sight: 4, tab: 'fort', turn: 'gatey' },
+  gatey: { size: 2, hp: 640, cost: { wood: 15, stone: 12 }, work: 260, stone: true, gate: 'y', over: true, sight: 4, turn: 'gatex' },
   tower: { size: 2, hp: 900, cost: { wood: 5, stone: 32 }, work: 420, stone: true, over: true, sight: 13, tab: 'fort', shoot: { attack: 8, range: 10, cool: 30 } },
   lookout: { size: 1, hp: 120, cost: { wood: 15 }, work: 160, sight: 15, tab: 'fort' },
   depot: { size: 2, hp: 240, cost: { wood: 30 }, work: 260, sight: 6, tab: 'fort', supply: SUPPLY.depot, link: true },
