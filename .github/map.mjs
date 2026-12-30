@@ -18,7 +18,7 @@ const git = (...a) => execFileSync('git', ['-c', 'core.quotePath=false', ...a], 
 const files = git('ls-files', '-co', '--exclude-standard').filter((f) => /\.(m?js|cjs|css|html)$/.test(f) && !f.startsWith('.') && existsSync(f));
 const known = new Set(files);
 // Пути, которые собираются из кусков: здесь связь записана руками.
-const BY_HAND = { 'server/supermarket/tests/parity/trace.mjs': (f) => f.startsWith('supermarket/client/src/game/') };
+const BY_HAND = { 'server/supermarket/tests/parity/trace.mjs': (f) => f.startsWith('games/supermarket/client/src/game/') };
 
 /** Комментарии — пробелами: номера строк не сдвигаются, а import('…') из пояснений к типам связью не считается. */
 const bare = (t) => t.replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, (c) => c.replace(/[^\n]/g, ' '));
@@ -54,7 +54,9 @@ const users = new Map(); for (const l of links) { if (!users.has(l.to)) users.se
 /** Все, до кого дойдёт правка этих файлов, вместе с ними самими. */
 function reach(start) { const seen = new Set(start); for (const f of seen) for (const l of users.get(f) ?? []) seen.add(l.file); return seen; }
 const NAMES = { almost: 'Almost', arkanoid: 'Арканоид', capture: 'The Capture', monopoly: 'Монополия', 'one-hour': 'Буквально на час', onoyo: 'Onoyo', supermarket: 'Supermarket', ually: 'Ually', yopix: 'YoPix' };
-const gameOf = (f) => { const [a, b] = f.split('/'); return a === 'server' ? b : a; };
+const gameOf = (f) => { const [a, b] = f.split('/'); return a === 'server' || a === 'games' ? b : a; };
+/** Папка игры или общей части: игры лежат в games/, YoPix и карта памяти — в корне. */
+const dirOf = (d) => (d === 'card' || d === 'yopix' ? d : `games/${d}`);
 const all = git('ls-files', '-co', '--exclude-standard');
 
 /** Игры и проверки, которых касаются файлы. Проверки — всей игры целиком: они читают файлы и по-своему, карта этого не видит. */
@@ -62,9 +64,9 @@ function verdict(changed) {
   const hit = reach(changed), games = Object.keys(NAMES).filter((g) => [...hit].some((f) => gameOf(f) === g));
   console.log(`\nИгры: ${games.map((g) => NAMES[g]).join(', ') || 'никакие'}`);
   const run = ['node .github/check-site.mjs'], quiet = [];
-  for (const d of ['card', ...Object.keys(NAMES)]) if ([...hit].some((f) => f.startsWith(d + '/'))) all.some((f) => f.startsWith(`${d}/tests/`) && f.endsWith('.test.js')) ? run.push(`node --test ${d}/tests/*.test.js`) : d !== 'supermarket' && quiet.push(NAMES[d]);
-  if ([...hit].some((f) => f.startsWith('supermarket/client/src/game/'))) run.push('cd server/supermarket && node tests/parity/trace.mjs && git diff --exit-code -- tests/parity/trace.jsonl && cargo test --release --locked');
-  else if ([...hit].some((f) => f.startsWith('supermarket/'))) quiet.push(NAMES.supermarket);
+  for (const d of ['card', ...Object.keys(NAMES)]) if ([...hit].some((f) => f.startsWith(dirOf(d) + '/'))) all.some((f) => f.startsWith(`${dirOf(d)}/tests/`) && f.endsWith('.test.js')) ? run.push(`node --test ${dirOf(d)}/tests/*.test.js`) : d !== 'supermarket' && quiet.push(NAMES[d]);
+  if ([...hit].some((f) => f.startsWith('games/supermarket/client/src/game/'))) run.push('cd server/supermarket && node tests/parity/trace.mjs && git diff --exit-code -- tests/parity/trace.jsonl && cargo test --release --locked');
+  else if ([...hit].some((f) => f.startsWith('games/supermarket/'))) quiet.push(NAMES.supermarket);
   for (const s of new Set(changed.filter((f) => /^server\/[^/]+\//.test(f)).map((f) => f.split('/')[1]))) if (existsSync(`server/${s}/Cargo.toml`) && !run.some((r) => r.includes(`server/${s} `))) run.push(`cd server/${s} && cargo test --locked`);
   console.log(`Проверить:\n${run.map((r) => '  ' + r).join('\n')}`);
   if (quiet.length) console.log(`Своих проверок нет, смотреть в браузере: ${quiet.join(', ')}`);

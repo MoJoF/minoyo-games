@@ -3,7 +3,7 @@
 // На карту идёт запись магазина целиком (как в save-store.js, с контрольной суммой) и полученные достижения.
 // Настройки не переносятся: они — дело устройства (settings-store.js).
 
-import { createCardWindow } from '../../../../card/window.js';
+import { createCardWindow } from '../../../../../card/window.js';
 import { SAVE_KEYS, checksum, parseRecord, readEarned } from '../game/save/save-store.js';
 import { restoreGame } from '../game/save/save-format.js';
 import { CARDS } from '../game/achievements/achievements.js';

@@ -1,7 +1,7 @@
 // Главный цикл: меню, бригада, предыстория, игра, сеть, карта памяти.
 // Игру считает один — хозяин комнаты или этот же экран, если играют рядом. Остальным приходит готовое состояние.
 import { T } from '../texts.js';
-import { createCardWindow } from '../../card/window.js';
+import { createCardWindow } from '../../../card/window.js';
 import { LOOKS, cast, person } from './actors.js';
 import { CARDS, LAST, drawCredits, nextCard } from './credits.js';
 import { CUES, LONG, drawCut } from './cut.js';

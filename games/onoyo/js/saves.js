@@ -1,6 +1,6 @@
 // Сохранения истории: три места на этом устройстве и перенос на другое — длинным кодом, который копируют и вставляют.
 // Код — это сжатый текст сохранения (saveOf из story.js) буквами, которые не портит ни одна переписка.
-import { codec } from '../../card/code.js';
+import { codec } from '../../../card/code.js';
 import { readSave } from './story.js';
 
 export const SLOTS = 3, MARK = 'ONOYO1.', PLAIN = 'ONOYO0.';   // PLAIN — без сжатия: для браузеров, которые его не умеют

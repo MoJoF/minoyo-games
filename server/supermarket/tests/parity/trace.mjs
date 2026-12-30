@@ -1,4 +1,4 @@
-// Запись для сверки двух симуляций: браузерной (supermarket/client/src/game) и серверной (src/sim).
+// Запись для сверки двух симуляций: браузерной (games/supermarket/client/src/game) и серверной (src/sim).
 //
 //   node tests/parity/trace.mjs            — записать trace.jsonl заново (после изменения правил игры)
 //   node tests/parity/trace.mjs --seed 5 --ops 9000 --out файл   — другая партия
@@ -37,7 +37,7 @@ function mulberry32(seed) {
 Math.random = mulberry32(SEED);
 const random = mulberry32(SEED ^ 0x5eed);
 
-const CLIENT = '../../../../supermarket/client/src/game';
+const CLIENT = '../../../../games/supermarket/client/src/game';
 const load = (path) => import(new URL(`${CLIENT}/${path}`, import.meta.url));
 const { Game, LOCAL_SESSION_ID, moveIntent } = await load('game.js');
 const { executeCommand } = await load('commands.js');

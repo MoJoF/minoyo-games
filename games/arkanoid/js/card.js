@@ -1,5 +1,5 @@
 // --- КАРТА ПАМЯТИ: что из Арканоида лежит на карте. Окно и картинка — общие, папка /card ---
-import { createCardWindow } from '../../card/window.js';
+import { createCardWindow } from '../../../card/window.js';
 import { WORLDS, LEVELS_PER_WORLD } from './levels/index.js';
 import { packSave, readPack, putSave } from './storage.js';
 import { dropPausedRun } from './game.js';

@@ -9,7 +9,7 @@ import { begun, fresh, readSave, together } from '../js/saves.js';
 import { GLYPHS, glyphOf, speak, width, wrap } from '../js/font.js';
 import { figure } from '../js/juna.js';
 import { pixels } from '../js/iso.js';
-import { TEXT as CARD } from '../../card/text.js';
+import { TEXT as CARD } from '../../../card/text.js';
 import * as people from '../js/people.js';
 import * as forest from '../js/places/forest.js';
 import { SONGS, TRACKS, barOf, lengthOf, wav } from '../js/sound.js';
@@ -146,8 +146,8 @@ test('подписи, вопросы и окошки влезают на сам�
 });
 test('Юна рисуется во всех видах', () => { for (const face of ['front', 'back', 'side']) for (const step of [0, 1, 2, 3, 4]) for (const phones of ['', 'on', 'neck']) { const p = pixels(figure({ face, step, phones })); assert.ok(p.length > 200 && p.length < 600, [face, step, phones].join()); } });
 test('все файлы игры есть в sw.js, и лишних там нет', () => {
-  const root = new URL('../', import.meta.url), walk = (d) => readdirSync(new URL(d, root), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(d + f.name + '/') : [d + f.name])), mine = ['index.html', 'texts.js', ...['css/', 'js/', 'icons/'].flatMap(walk)].map((f) => '/ually/' + f).sort();
-  const listed = [...readFileSync(new URL('../sw.js', root), 'utf8').matchAll(/^\s+'(\/ually\/.+)',/gm)].map((m) => m[1]).sort(); assert.deepEqual(listed, mine);
+  const root = new URL('../', import.meta.url), walk = (d) => readdirSync(new URL(d, root), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(d + f.name + '/') : [d + f.name])), mine = ['index.html', 'texts.js', ...['css/', 'js/', 'icons/'].flatMap(walk)].map((f) => '/games/ually/' + f).sort();
+  const listed = [...readFileSync(new URL('../../sw.js', root), 'utf8').matchAll(/^\s+'(\/games\/ually\/.+)',/gm)].map((m) => m[1]).sort(); assert.deepEqual(listed, mine);
 });
 test('Юна поворачивается туда, куда идёт', () => {
   const w = createWorld(PLACES.room, { awake: 1 }, [60, 95, 0]); for (const [mx, my, face, left] of [[1, 0, 'side', false], [-1, 0, 'side', true], [0.7, 0.7, 'front', false], [-0.7, 0.7, 'front', true], [0.7, -0.7, 'back', false], [-0.7, -0.7, 'back', true], [0, -1, 'back', true], [0, 1, 'front', true], [-1, 0.2, 'side', true]]) { w.walk(mx, my, 0.02); assert.deepEqual([w.face, w.left], [face, left], [mx, my].join()); }

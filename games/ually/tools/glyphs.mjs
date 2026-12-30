@@ -1,7 +1,7 @@
 // Рисунки китайских, японских и корейских знаков для js/cjk.js: только тех, что встречаются в texts.js. Запускать, когда в тексте появился новый знак.
 // Знаки берутся из открытого шрифта Fusion Pixel Font (TakWolf, лицензия OFL 1.1: licenses/fusion-pixel-font.txt).
 //   1. Скачать со страницы https://github.com/TakWolf/fusion-pixel-font/releases архив fusion-pixel-font-10px-proportional-bdf и распаковать.
-//   2. node ually/tools/glyphs.mjs путь/к/распакованной/папке
+//   2. node games/ually/tools/glyphs.mjs путь/к/распакованной/папке
 import { readFileSync, writeFileSync } from 'node:fs';
 import { NAMES, TEXTS } from '../texts.js';
 import { GLYPHS } from '../js/font.js';

@@ -1,0 +1,47 @@
+# Cloudflare Pages: правило срабатывает, даже если файл по этому адресу есть. Точные адреса — раньше правил со звёздочкой.
+
+# Игры переехали в /games/: старые ссылки и приглашения в комнаты ведут на новые адреса
+/almost          /games/almost/            301
+/arkanoid        /games/arkanoid/          301
+/capture         /games/capture/           301
+/monopoly        /games/monopoly/          301
+/one-hour        /games/one-hour/          301
+/onoyo           /games/onoyo/             301
+/supermarket     /games/supermarket/       301
+/ually           /games/ually/             301
+
+# Внутреннее не для посетителей: адреса /not-found нет, гость увидит 404.html.
+# Это список запретов: новую заметку или служебную папку надо вписать сюда.
+/ARCHITECTURE.md /not-found 302
+/CLAUDE.md /not-found 302
+/GLOBAL_IDEAS.md /not-found 302
+/PROBLEMS.md /not-found 302
+/RTS_IDEA.md /not-found 302
+/games/almost/ROADMAP.md /not-found 302
+/games/capture/IDEAS.md /not-found 302
+/games/capture/ROADMAP.md /not-found 302
+/games/one-hour/ROADMAP.md /not-found 302
+/games/onoyo/CHECK.md /not-found 302
+/games/onoyo/IDEAS.md /not-found 302
+/games/onoyo/PROBLEMS.md /not-found 302
+/games/onoyo/ROADMAP.md /not-found 302
+/games/supermarket/README.md /not-found 302
+/games/ually/CONCEPTS.md /not-found 302
+/games/ually/ROADMAP.md /not-found 302
+/yopix/ROADMAP.md /not-found 302
+/yopix/YoPix.md /not-found 302
+
+# То же для целых папок
+/almost/*        /games/almost/:splat      301
+/arkanoid/*      /games/arkanoid/:splat    301
+/capture/*       /games/capture/:splat     301
+/monopoly/*      /games/monopoly/:splat    301
+/one-hour/*      /games/one-hour/:splat    301
+/onoyo/*         /games/onoyo/:splat       301
+/supermarket/*   /games/supermarket/:splat 301
+/ually/*         /games/ually/:splat       301
+/server/* /not-found 302
+/.claude/* /not-found 302
+/.github/* /not-found 302
+/coffee-story/* /not-found 302
+/games/ually/crazy-games/* /not-found 302

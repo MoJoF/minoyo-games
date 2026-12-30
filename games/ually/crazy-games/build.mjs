@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 
 const CHECK = process.argv.includes('--check');
-const HERE = dirname(fileURLToPath(import.meta.url)), GAME = join(HERE, '..'), ROOT = join(GAME, '..'), DIST = join(HERE, CHECK ? 'dist-check' : 'dist');
+const HERE = dirname(fileURLToPath(import.meta.url)), GAME = join(HERE, '..'), ROOT = join(GAME, '..', '..'), DIST = join(HERE, CHECK ? 'dist-check' : 'dist');
 const read = (p) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 const dataUrl = (p, type) => `data:${type};base64,${readFileSync(p).toString('base64')}`;
 /** Замена, которая обязана сработать: если код игры поменялся, сборка скажет об этом, а не соберёт не то. */
@@ -78,18 +78,18 @@ export function t(i) {
 const ENTRY = `require('./crazy-games/sdk.js').boot(() => require('./js/main.js'));`;
 /** Где в игре появляется SDK: [файл, что найти, на что заменить]. */
 const HOOKS = [
-  ['ually/js/saves.js', 'localStorage.getItem(KEY)', 'window.UallyCG.store.getItem(KEY)'],
-  ['ually/js/saves.js', 'localStorage.setItem(KEY, ', 'window.UallyCG.store.setItem(KEY, '],
-  ['ually/texts.js', 'globalThis.navigator?.languages || []', 'window.UallyCG.languages || globalThis.navigator?.languages || []'],
-  ['ually/js/input.js', "dev: matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'", "dev: window.UallyCG.device || (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys')"],
-  ['ually/js/fullscreen.js', /^export const canFull = .*$/m, 'export const canFull = () => false;'],
-  ['ually/js/sound.js', 'limit.connect(C.destination);', 'if (ctx) limit.connect(C.destination); else { const site = C.createGain(); limit.connect(site); site.connect(C.destination); window.UallyCG.audio((off) => { site.gain.value = off ? 0 : 1; }); }'],
-  ['ually/js/main.js', 'update(dt); if (mode !==', "update(dt); window.UallyCG.playing(mode === 'play' || mode === 'pad' || mode === 'dial'); if (mode !=="],
-  ['ually/js/main.js', 'function finish() { ', 'function finish() { window.UallyCG.happy(); '],
+  ['games/ually/js/saves.js', 'localStorage.getItem(KEY)', 'window.UallyCG.store.getItem(KEY)'],
+  ['games/ually/js/saves.js', 'localStorage.setItem(KEY, ', 'window.UallyCG.store.setItem(KEY, '],
+  ['games/ually/texts.js', 'globalThis.navigator?.languages || []', 'window.UallyCG.languages || globalThis.navigator?.languages || []'],
+  ['games/ually/js/input.js', "dev: matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'", "dev: window.UallyCG.device || (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys')"],
+  ['games/ually/js/fullscreen.js', /^export const canFull = .*$/m, 'export const canFull = () => false;'],
+  ['games/ually/js/sound.js', 'limit.connect(C.destination);', 'if (ctx) limit.connect(C.destination); else { const site = C.createGain(); limit.connect(site); site.connect(C.destination); window.UallyCG.audio((off) => { site.gain.value = off ? 0 : 1; }); }'],
+  ['games/ually/js/main.js', 'update(dt); if (mode !==', "update(dt); window.UallyCG.playing(mode === 'play' || mode === 'pad' || mode === 'dial'); if (mode !=="],
+  ['games/ually/js/main.js', 'function finish() { ', 'function finish() { window.UallyCG.happy(); '],
 ];
 
 // Слова (и азбука иероглифов в cjk.js) шифруются заранее: таблица должна быть полной, когда соберётся сам шифр.
-const hidden = new Map(['ually/texts.js', 'ually/js/cjk.js', 'card/text.js', 'card/png.js'].map((f) => [f, encrypt(read(join(ROOT, f)))]));
+const hidden = new Map(['games/ually/texts.js', 'games/ually/js/cjk.js', 'card/text.js', 'card/png.js'].map((f) => [f, encrypt(read(join(ROOT, f)))]));
 const patch = {
   name: 'ually',
   setup(b) {
@@ -99,7 +99,7 @@ const patch = {
       const file = relative(ROOT, a.path).replace(/\\/g, '/');
       let src = hidden.get(file) ?? read(a.path);
       for (const [at, from, to] of HOOKS) if (at === file) src = swap(src, from, to, file);
-      if (file === 'ually/js/main.js') {
+      if (file === 'games/ually/js/main.js') {
         src = swap(src, "'icons/cover.webp'", `'${dataUrl(join(GAME, 'icons/cover.webp'), 'image/webp')}'`, file);
         if (!CHECK) src = swap(src, /^window\.ually = .*$/m, '', file);
       }

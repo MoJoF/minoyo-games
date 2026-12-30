@@ -1,6 +1,6 @@
 // Ually: запуск, главный цикл, разговоры, наушники, меню. Места и дела в них — story.js, слова — ../texts.js.
 import { LANG, NAMES, TEXT, setLang } from '../texts.js';
-import { createCardWindow } from '../../card/window.js';
+import { createCardWindow } from '../../../card/window.js';
 import { createInput, named } from './input.js';
 import { near } from './iso.js';
 import { figure } from './juna.js';

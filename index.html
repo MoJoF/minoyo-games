@@ -99,13 +99,13 @@
 <nav class="sr" id="srnav" aria-label="Игры"></nav>
 <noscript>
   <p>MINOYO PROJECT</p>
-  <a href="/capture/">The Capture</a>
-  <a href="/supermarket/">Supermarket Paradise</a>
-  <a href="/arkanoid/">Арканоид</a>
-  <a href="/monopoly/">Монополия</a>
-  <a href="/onoyo/">Onoyo</a>
-  <a href="/ually/">Ually</a>
-  <a href="/one-hour/">Буквально на час</a>
+  <a href="/games/capture/">The Capture</a>
+  <a href="/games/supermarket/">Supermarket Paradise</a>
+  <a href="/games/arkanoid/">Арканоид</a>
+  <a href="/games/monopoly/">Монополия</a>
+  <a href="/games/onoyo/">Onoyo</a>
+  <a href="/games/ually/">Ually</a>
+  <a href="/games/one-hour/">Буквально на час</a>
 </noscript>
 <script src="/splash/splash.js"></script>
 <script>
@@ -133,49 +133,49 @@ const IDEAS_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http:/
 
 const ALL_GAMES = [
   {
-    id: 'capture', url: '/capture/', name: 'The Capture', label: ['THE', 'CAPTURE'],
+    id: 'capture', url: '/games/capture/', name: 'The Capture', label: ['THE', 'CAPTURE'],
     tag: 'Танки · тактика',
     desc: 'Танковые бои: каждый за себя, команда на команду, захват флага и контроль точек.',
     accent: '#ff6b6b', shell: ['#6b7d45', '#93a865', '#46542c'],
   },
   {
-    id: 'supermarket', url: '/supermarket/', name: 'Supermarket Paradise', label: ['SUPER', 'MARKET', 'PARADISE'],
+    id: 'supermarket', url: '/games/supermarket/', name: 'Supermarket Paradise', label: ['SUPER', 'MARKET', 'PARADISE'],
     tag: 'Тайкун · кооператив',
     desc: 'Симулятор супермаркета. Расставляй товары, обслуживай покупателей и развивай магазин — сам или с друзьями.',
     accent: '#ffd166', shell: ['#c9506a', '#ec8299', '#8e3248'],
   },
   {
-    id: 'arkanoid', url: '/arkanoid/', name: 'Arkanoid', label: ['ARKANOID'],
+    id: 'arkanoid', url: '/games/arkanoid/', name: 'Arkanoid', label: ['ARKANOID'],
     tag: 'Аркада',
     desc: '200 уровней в 10 мирах, боссы, бонусы, бесконечный режим и испытание дня. Сможешь пройти все?',
     accent: '#5ec8ff', shell: ['#3d5bb0', '#6585dc', '#28397a'],
   },
   {
-    id: 'monopoly', url: '/monopoly/', name: 'Монополия', label: ['МОНО', 'ПОЛИЯ'],
+    id: 'monopoly', url: '/games/monopoly/', name: 'Монополия', label: ['МОНО', 'ПОЛИЯ'],
     tag: 'Настольная · 2–6 игроков',
     desc: 'Города мира: покупайте улицы, стройте дома и банкротьте соперников — за одним столом или по сети.',
     accent: '#6fe3a1', shell: ['#2e9e4f', '#6fe3a1', '#186a35'],
   },
   {
-    id: 'onoyo', url: '/onoyo/', name: 'Onoyo', label: ['ONOYO'],
+    id: 'onoyo', url: '/games/onoyo/', name: 'Onoyo', label: ['ONOYO'],
     tag: 'ASCII-рогалик',
     desc: 'Четыре героини, катаны и ночной город из символов. История, два больших дополнения и бои с друзьями.',
     accent: '#ff8fa8', shell: ['#8e1f3c', '#d04a68', '#570f24'],
   },
   {
-    id: 'ually', url: '/ually/', name: 'Ually', label: ['UALLY'],
+    id: 'ually', url: '/games/ually/', name: 'Ually', label: ['UALLY'],
     tag: 'История в два цвета',
     desc: 'Юна проснулась в пустом городе. Людей не видно, но в наушниках слышны их голоса. Семь мест и 21 песня.',
     accent: '#f0c480', shell: ['#a8622c', '#e09a56', '#5e3212'],
   },
   {
-    id: 'one-hour', url: '/one-hour/', name: 'Буквально на час', label: ['НА ЧАС'],
+    id: 'one-hour', url: '/games/one-hour/', name: 'Буквально на час', label: ['НА ЧАС'],
     tag: 'Кооператив · 1–4',
     desc: 'Занесите рояль на девятый этаж. Не уроните. Ругаться можно. На каждом этаже мешает новый сосед.',
     accent: '#e8b04f', shell: ['#8a4a42', '#c47a68', '#4f2826'],
   },
   {
-    id: 'almost', url: '/almost/', name: 'Almost', label: ['ALMOST'], wip: true,
+    id: 'almost', url: '/games/almost/', name: 'Almost', label: ['ALMOST'], wip: true,
     hidden: true,   // автор вернётся к игре позже: убрать эту строку, и картридж снова на полке
     tag: 'Backrooms · 1–3 игрока',
     desc: 'Жёлтые комнаты без конца. Никто не нападёт, но вы здесь не одни. Найдите выход. Готовы два уровня.',

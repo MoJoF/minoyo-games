@@ -1,7 +1,7 @@
 // --- КАРТА ПАМЯТИ: что из The Capture лежит на карте ---
 // Окно, картинка и код переноса — общие для игр сайта, папка /card. На карту идёт прогресс кампании и выбор в меню
 // (имя, танк, правила). Громкость, чёткость, автоприцел и игроки у экрана — дело устройства, их не переносим.
-import { createCardWindow } from "../../card/window.js";
+import { createCardWindow } from "../../../card/window.js";
 import { MISSIONS, WORLDS } from "./missions.js";
 import { TEXT } from "./texts.js";
 
@@ -83,7 +83,7 @@ function write(save) {
 
 export const cardWindow = createCardWindow({
   game: "CAPTURE",
-  look: { cover: "/capture/icons/cover.webp", size: TEXT.ui["card.size"], stripe: "#227db9" },
+  look: { cover: "/games/capture/icons/cover.webp", size: TEXT.ui["card.size"], stripe: "#227db9" },
   main: "button", side: "button quiet",
   read, parse, about, write
 });

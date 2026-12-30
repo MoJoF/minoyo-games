@@ -1,6 +1,6 @@
 // __NAME__: запуск, главный цикл, меню, карта памяти. Правила — game.js, картинка — render.js, слова — ../texts.js.
 import { TEXT } from '../texts.js';
-import { createCardWindow } from '../../card/window.js';
+import { createCardWindow } from '../../../card/window.js';
 import { createGame } from './game.js';
 import { createInput, named } from './input.js';
 import { createRenderer } from './render.js';

@@ -20,7 +20,7 @@ import { createLidar } from './lidar.js';
 import { footstep, loud, SOFT } from './feet.js';
 import { createStory } from './story.js';
 import { createNudge, SHINE } from './nudge.js';
-import { createCardWindow } from '../../card/window.js';
+import { createCardWindow } from '../../../card/window.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('game'), hudRoot = $('hud'), save = load(), inp = createInput(canvas); let R = null;
 try { R = createRenderer(canvas); if (R) R.onBack = () => { if (g) papers(true); }; } catch (e) { console.error(e); }

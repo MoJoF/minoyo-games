@@ -30,13 +30,13 @@ jobs:
       - name: Карта памяти
         run: node --test card/tests/*.test.js
       - name: Onoyo
-        run: node --test onoyo/tests/*.test.js
+        run: node --test games/onoyo/tests/*.test.js
       - name: Almost
-        run: node --test almost/tests/*.test.js
+        run: node --test games/almost/tests/*.test.js
       - name: Ually
-        run: node --test ually/tests/*.test.js
+        run: node --test games/ually/tests/*.test.js
       - name: Буквально на час
-        run: node --test one-hour/tests/*.test.js
+        run: node --test games/one-hour/tests/*.test.js
       - name: YoPix
         run: node --test yopix/tests/*.test.js
 

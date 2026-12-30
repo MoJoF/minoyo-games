@@ -19,12 +19,12 @@
     { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "The Capture", "url": "/#capture", "icons": [{ "src": "/capture/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Supermarket Paradise", "url": "/#supermarket", "icons": [{ "src": "/supermarket/client/assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Арканоид", "url": "/#arkanoid", "icons": [{ "src": "/arkanoid/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Монополия", "url": "/#monopoly", "icons": [{ "src": "/monopoly/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Onoyo (в разработке)", "url": "/#onoyo", "icons": [{ "src": "/onoyo/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
-    { "name": "Ually", "url": "/#ually", "icons": [{ "src": "/ually/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
-    { "name": "Буквально на час (в разработке)", "url": "/#one-hour", "icons": [{ "src": "/one-hour/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+    { "name": "The Capture", "url": "/#capture", "icons": [{ "src": "/games/capture/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Supermarket Paradise", "url": "/#supermarket", "icons": [{ "src": "/games/supermarket/client/assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Арканоид", "url": "/#arkanoid", "icons": [{ "src": "/games/arkanoid/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Монополия", "url": "/#monopoly", "icons": [{ "src": "/games/monopoly/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Onoyo (в разработке)", "url": "/#onoyo", "icons": [{ "src": "/games/onoyo/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Ually", "url": "/#ually", "icons": [{ "src": "/games/ually/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Буквально на час (в разработке)", "url": "/#one-hour", "icons": [{ "src": "/games/one-hour/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
   ]
 }
