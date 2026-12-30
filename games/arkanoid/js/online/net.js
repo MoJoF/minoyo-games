@@ -1,6 +1,6 @@
 // --- ОНЛАЙН: соединение с сервером комнат (WebSocket) ---
-// Сервер (server/arkanoid, Rust) только держит комнаты и пересылает сообщения:
-// хост пишет всем, гости — только хосту. Формат — см. комментарий в server/arkanoid/src/main.rs.
+// Сервер (server/shared/src/rooms.rs, Rust) только держит комнаты и пересылает сообщения:
+// хост пишет всем, гости — только хосту. Формат — см. комментарий там же.
 
 // Сервер игры. Для проверки другого сервера: …/arkanoid/?server=wss://host:port/ws
 const DEFAULT_SERVER = 'wss://market.aurora-friend.store/arkanoid/ws';

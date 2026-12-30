@@ -6,7 +6,7 @@
 
 Запускается вместе с остальными серверами из `server/docker-compose.yml`
 (см. `server/README.md`) за Caddy: `wss://market.aurora-friend.store/onoyo/ws`.
-Адрес в игре — `onoyo/js/net.js`, константа `DEFAULT`.
+Адрес в игре — `net/rooms.js`, порт для своего компьютера — `games/onoyo/js/net.js`.
 
 ## Разработка
 
@@ -44,4 +44,4 @@ cargo run                    # ws://localhost:8085/ws
 - игрок, который не успевает принимать сообщения, отключается, чтобы не копить память;
 - гость может писать только хосту, хост — всем или одному игроку.
 
-Код пересылки тот же, что у Арканоида (`server/arkanoid`); что лежит внутри сообщений Onoyo — в `onoyo/js/coop.js`.
+Комнаты и пересылка — общие, `server/shared/src/rooms.rs`; что лежит внутри сообщений Onoyo — в `onoyo/js/coop.js`.

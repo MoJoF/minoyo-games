@@ -1,5 +1,5 @@
 # Образы игровых серверов: собираются здесь и складываются в ghcr.io, VPS их только скачивает (server/update.sh).
-# Метка образа — хэш папки сервера (git rev-parse HEAD:server/<папка>). Папка не менялась — образ уже есть,
+# Метка образа — хэш исходников сервера (server/image-tag.sh). Исходники не менялись — образ уже есть,
 # сборка пропускается, а на VPS этот контейнер не перезапускается.
 name: Образы серверов
 
@@ -36,7 +36,7 @@ jobs:
         id: image
         run: |
           name="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.server }}"
-          tag=$(git rev-parse "HEAD:server/${{ matrix.server }}")
+          tag=$(sh server/image-tag.sh "${{ matrix.server }}")
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if docker manifest inspect "$name:$tag" > /dev/null 2>&1; then echo "ready=true" >> "$GITHUB_OUTPUT"; fi
@@ -44,6 +44,7 @@ jobs:
         if: steps.image.outputs.ready != 'true'
         with:
           context: server/${{ matrix.server }}
+          build-contexts: shared=server/shared
           push: true
           tags: |
             ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}

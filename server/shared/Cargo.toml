@@ -1,0 +1,21 @@
+[package]
+name = "shared"
+version = "1.0.0"
+edition = "2021"
+description = "Общее для игровых серверов: очередь исходящих и комнаты с пересылкой сообщений"
+publish = false
+
+[features]
+# Готовый сервер комнат: Арканоид, Onoyo, Almost, «Буквально на час». Capture и Монополии нужна только очередь.
+rooms = ["dep:axum-server", "dep:rustls", "dep:serde", "dep:serde_json", "dep:tracing", "dep:tracing-subscriber", "tokio/net", "tokio/rt-multi-thread"]
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+axum-server = { version = "0.7", features = ["tls-rustls-no-provider"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", features = ["raw_value"], optional = true }
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }

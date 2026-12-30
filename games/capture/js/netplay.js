@@ -9,6 +9,7 @@ import { inLayer, layerOf } from "./layers.js";
 import { HULLS, PALETTE, TEAM_NAMES } from "./config.js";
 import { game } from "./state.js";
 import * as net from "./net.js";
+import { ACK_BYTES, ACTOR_BYTES, BULLET_BYTES, BULLET_KINDS, HOT_KIND, SHELL_EXTRA_BYTES, isWholeHotPacket } from "./hot-packet.js";
 import { applyLoadout, createActor } from "./match.js";
 import { MODULE_REWARDS, enterSceneGuest, moduleLocked, placeResult, saveStars } from "./campaign.js";
 import { createBrain } from "./ai.js";
@@ -56,13 +57,6 @@ const CORRECT_STILL = 0.3;
 const CORRECT_FAR = 0.35; // расхождение больше SNAP_DISTANCE
 const TELEPORT_DISTANCE = 500;
 const STALL_TIME = 2.5; // столько секунд без снимков — «нет связи с хостом»
-const ACTOR_BYTES = 19; // + модуль: флаги (щит, рывок, ремонт, запас щита) и перезарядка
-const BULLET_BYTES = 11;
-const SHELL_EXTRA_BYTES = 5; // мина: точка падения и сколько пролетела
-const ACK_BYTES = 6; // друг: номер танка, номер пульта, сколько мс хост по нему едет
-// Вид снаряда в снимке: младшие 3 бита — вид, 8 — отскочил, 16 — ракета захватила цель.
-const BULLET_KINDS = ["", "pellet", "shell", "rocket", "bouncer", "tracer", "slag", "snow"];
-const HOT_KIND = 1;
 
 export const session = {
   role: null, // null | "host" | "guest"
@@ -694,9 +688,7 @@ function applyRoster(roster) {
 
 function decodeHot(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let at = 0;
-  if (view.getUint8(at) !== HOT_KIND) return;
-  at += 1;
+  let at = 1; // вид снимка уже проверен
   const hostTime = view.getFloat32(at); at += 4;
   const now = performance.now();
   guest.lastHotAt = now;
@@ -1185,7 +1177,13 @@ export function guestReceive(data) {
 }
 
 export function guestReceiveBinary(bytes) {
-  if (session.role !== "guest" || bytes.length < 7) return;
+  if (session.role !== "guest") return;
+  // Проверяем до чтения: иначе от испорченного снимка часть танков успела бы сдвинуться
+  if (!isWholeHotPacket(bytes)) {
+    if (!guest.warned) console.warn(`Снимок боя испорчен и пропущен, байт: ${bytes.length}`);
+    guest.warned = true;
+    return;
+  }
   decodeHot(bytes);
 }
 

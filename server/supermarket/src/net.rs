@@ -3,6 +3,7 @@
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -135,10 +136,11 @@ fn client_address(peer: IpAddr, headers: &HeaderMap) -> String {
 async fn connection(app: App, socket: WebSocket, address: String) {
     let (mut sink, mut stream) = socket.split();
     let (queue, mut outgoing) = mpsc::channel(OUTBOX);
-    let kill = Arc::new(Notify::new());
-    let Some(id) = app.server().connect(queue, kill.clone(), address) else { return };
+    let (waiting, kill) = (Arc::new(AtomicUsize::new(0)), Arc::new(Notify::new()));
+    let Some(id) = app.server().connect(queue, waiting.clone(), kill.clone(), address) else { return };
     let write = async {
         while let Some(out) = outgoing.recv().await {
+            waiting.fetch_sub(out.size(), Ordering::Relaxed);
             let (message, is_last) = match out {
                 Out::Text(text) => (Message::Text(text), false),
                 Out::Close(code, reason) => (Message::Close(Some(CloseFrame { code, reason: reason.into() })), true),

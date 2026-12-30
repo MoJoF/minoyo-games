@@ -45,7 +45,10 @@ services:
     logging: *logging
 
   arkanoid:
-    build: ./arkanoid
+    build:
+      context: ./arkanoid
+      additional_contexts:
+        shared: ./shared
     image: ghcr.io/mojof/minoyo-games/arkanoid:${TAG_ARKANOID:-latest}
     restart: unless-stopped
     environment:
@@ -63,7 +66,10 @@ services:
     logging: *logging
 
   capture:
-    build: ./capture
+    build:
+      context: ./capture
+      additional_contexts:
+        shared: ./shared
     image: ghcr.io/mojof/minoyo-games/capture:${TAG_CAPTURE:-latest}
     restart: unless-stopped
     environment:
@@ -83,7 +89,10 @@ services:
     logging: *logging
 
   monopoly:
-    build: ./monopoly
+    build:
+      context: ./monopoly
+      additional_contexts:
+        shared: ./shared
     image: ghcr.io/mojof/minoyo-games/monopoly:${TAG_MONOPOLY:-latest}
     restart: unless-stopped
     environment:
@@ -102,7 +111,10 @@ services:
     logging: *logging
 
   onoyo:
-    build: ./onoyo
+    build:
+      context: ./onoyo
+      additional_contexts:
+        shared: ./shared
     image: ghcr.io/mojof/minoyo-games/onoyo:${TAG_ONOYO:-latest}
     restart: unless-stopped
     environment:
@@ -120,7 +132,10 @@ services:
     logging: *logging
 
   almost:
-    build: ./almost
+    build:
+      context: ./almost
+      additional_contexts:
+        shared: ./shared
     image: ghcr.io/mojof/minoyo-games/almost:${TAG_ALMOST:-latest}
     restart: unless-stopped
     environment:
@@ -138,7 +153,10 @@ services:
     logging: *logging
 
   one-hour:
-    build: ./one-hour
+    build:
+      context: ./one-hour
+      additional_contexts:
+        shared: ./shared
     image: ghcr.io/mojof/minoyo-games/one-hour:${TAG_ONE_HOUR:-latest}
     restart: unless-stopped
     environment:

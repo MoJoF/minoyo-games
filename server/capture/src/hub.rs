@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use axum::body::Bytes;
 use axum::extract::ws::{Message, Utf8Bytes};
 use serde_json::json;
-use tokio::sync::mpsc;
+use shared::outbox::Outbox;
 use tracing::info;
 
 pub const MAX_PLAYERS: u8 = 20; // свободный бой — до 20 человек (capture/js/couch.js, MAX_HUMANS)
@@ -24,7 +24,7 @@ const ROOM_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 /// Сколько место ждёт игрока после обрыва связи (телефон сменил сеть, заснул экран).
 pub const RECONNECT_GRACE: Duration = Duration::from_secs(30);
 
-pub type Tx = mpsc::Sender<Message>;
+pub type Tx = Outbox;
 pub type Fail = (&'static str, &'static str);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -114,12 +114,10 @@ impl Room {
     }
 }
 
-/// Отправить в очередь игрока. Очередь переполнена — он не успевает читать: закрываем ему соединение.
+/// Отправить в очередь игрока. Очередь переполнена — он не успевает читать, и соединение обрывается само (см. shared::outbox).
 fn deliver(player: &Player, msg: Message) {
     if let Some(conn) = &player.conn {
-        if conn.tx.try_send(msg).is_err() {
-            let _ = conn.tx.try_send(Message::Close(None));
-        }
+        let _ = conn.tx.try_send(msg);
     }
 }
 
@@ -553,13 +551,14 @@ impl Hub {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::outbox::Inbox;
 
-    fn conn() -> (Tx, mpsc::Receiver<Message>) {
-        mpsc::channel(64)
+    fn conn() -> (Tx, Inbox) {
+        shared::outbox::channel()
     }
 
     /// Все текстовые сообщения из очереди как JSON.
-    fn drain(rx: &mut mpsc::Receiver<Message>) -> Vec<serde_json::Value> {
+    fn drain(rx: &mut Inbox) -> Vec<serde_json::Value> {
         let mut out = Vec::new();
         while let Ok(msg) = rx.try_recv() {
             if let Message::Text(t) = msg {
@@ -569,7 +568,7 @@ mod tests {
         out
     }
 
-    fn last_room(rx: &mut mpsc::Receiver<Message>) -> serde_json::Value {
+    fn last_room(rx: &mut Inbox) -> serde_json::Value {
         drain(rx).into_iter().rfind(|m| m["t"] == "room").expect("есть сообщение room")
     }
 

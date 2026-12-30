@@ -1,5 +1,5 @@
 # Проверки каждого pull request и ветки main: сайт, Supermarket (браузерная и серверная симуляции играют одинаково),
-# остальные серверы.
+# остальные серверы, настройки VPS.
 name: Проверки
 
 on:
@@ -27,18 +27,40 @@ jobs:
           node-version: 22
       - name: Файлы игр и список для работы без интернета
         run: node .github/check-site.mjs
-      - name: Карта памяти
-        run: node --test card/tests/*.test.js
-      - name: Onoyo
-        run: node --test games/onoyo/tests/*.test.js
-      - name: Almost
-        run: node --test games/almost/tests/*.test.js
-      - name: Ually
-        run: node --test games/ually/tests/*.test.js
-      - name: Буквально на час
-        run: node --test games/one-hour/tests/*.test.js
-      - name: YoPix
-        run: node --test yopix/tests/*.test.js
+      - name: Карта проекта и заготовка новой игры
+        run: node --test .github/tests/*.test.mjs .claude/skills/minoyo/tests/*.test.mjs
+      # Все папки с тестами: новая игра попадает сюда сама
+      - name: Тесты игр и общих частей
+        run: |
+          failed=
+          for tests in card/tests net/tests yopix/tests games/*/tests; do
+            echo "::group::$tests"
+            node --test "$tests"/*.test.js || failed="$failed $tests"
+            echo '::endgroup::'
+          done
+          [ -z "$failed" ] || { echo "::error::Не прошли:$failed"; exit 1; }
+
+  settings:
+    name: Настройки серверов
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - name: Скрипты VPS
+        run: |
+          shellcheck update.sh backup.sh
+          shellcheck image-tag.sh tests/*.sh
+          sh tests/update.test.sh
+          sh tests/backup.test.sh
+      - name: docker-compose.yml
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Caddyfile
+        run: docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   yopix-wasm:
     name: Ядро YoPix для браузера
@@ -99,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [almost, arkanoid, capture, ideas, monopoly, one-hour, onoyo, yopix]
+        game: [shared, almost, arkanoid, capture, ideas, monopoly, one-hour, onoyo, yopix]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -109,5 +131,5 @@ jobs:
             server/${{ matrix.game }}/target
           key: ${{ matrix.game }}-${{ runner.os }}-${{ hashFiles(format('server/{0}/Cargo.lock', matrix.game)) }}
       - name: Сборка и тесты
-        run: cargo test --locked
+        run: cargo test --locked ${{ matrix.game == 'shared' && '--all-features' || '' }}
         working-directory: server/${{ matrix.game }}

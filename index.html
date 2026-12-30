@@ -191,8 +191,8 @@ const ALL_GAMES = [
   },
 ];
 // на главной — только не спрятанные; спрятанная игра по прямой ссылке по-прежнему открывается
-const GAMES = ALL_GAMES.filter(g => !g.hidden);
-const ONLY_GAMES = GAMES.filter(g => !g.tool);
+const ONLY_GAMES = ALL_GAMES.filter(g => !g.hidden && !g.tool), TOOLS = ALL_GAMES.filter(g => !g.hidden && g.tool);
+const GAMES = [...ONLY_GAMES, ...TOOLS];   // сначала картриджи, потом дискеты: у них своя полка
 OWNER.stats[2][1] = String(ONLY_GAMES.length);
 
 // Скриншоты игр для наклеек картриджей и экрана консоли (186x102, WebP/SVG; пиксельные — 62x34)
@@ -399,17 +399,31 @@ function sprite(rows, pal, x, y, sc) {
   }
 }
 
-// картриджи в два ряда по центру cx: если их нечётное число, лишний — в верхнем
-// видно VIEW столбцов; если их больше, полка листается (SCROLLS), и ряды тогда выровнены по левому краю
-const COLS = Math.ceil(GAMES.length / 2), VIEW = 4, SCROLLS = COLS > VIEW;
-function shelf(cx, y, gapX, gapY) {
-  return GAMES.map((g, i) => {
-    const row = Math.floor(i / COLS), n = SCROLLS ? VIEW : row ? GAMES.length - COLS : COLS;
-    return { x: Math.round(cx - (n * (CW + gapX) - gapX) / 2) + (i % COLS) * (CW + gapX), y: y + row * (CH + gapY) };
-  });
+// Две полки. Картриджи — два ряда по VIEW, но в нижнем справа стоит отдельная полка дискет: по месту на дискету.
+// Не поместились картриджи — их полка листается страницами по PAGE штук, дискеты стоят на месте.
+const VIEW = 4, LOW = Math.max(0, VIEW - TOOLS.length), PAGE = VIEW + LOW, PAGES = Math.ceil(ONLY_GAMES.length / PAGE), SCROLLS = PAGES > 1;
+const pageOf = i => Math.floor(i / PAGE), isTool = i => i >= ONLY_GAMES.length;
+// место предмета: ряд, столбец среди видимых и страница
+function cellOf(i) {
+  if (isTool(i)) return { row: 1, col: LOW + i - ONLY_GAMES.length, page: 0 };
+  const k = i % PAGE;
+  return { row: k < VIEW ? 0 : 1, col: k % VIEW, page: pageOf(i) };
 }
-// полка чуть шире верхнего ряда картриджей
-const tray = (cx, y, gapX, side) => { const w = Math.min(COLS, VIEW) * (CW + gapX) - gapX + side * 2; return { x: cx - (w >> 1), y, w }; };
+// что стоит на видимом месте; в ряду меньше предметов — последний в нём, ряд пуст — null
+function atCell(row, col) {
+  const all = GAMES.map((g, i) => i).filter(i => cellOf(i).row === row && (isTool(i) || pageOf(i) === pageAt));
+  return all.filter(i => cellOf(i).col <= col).pop() ?? all[0] ?? null;
+}
+// side — на сколько полка шире предметов; дискеты отодвинуты вправо, чтобы между полками был просвет
+function shelves(cx, y, gapX, gapY, side, shift) {
+  const step = CW + gapX, x = cx - ((VIEW * step - gapX) >> 1), low = y + CH + gapY;
+  const tray = (from, n, ty, pad, tool) => ({ x: from - pad, y: ty + CH - 4, w: n * step - gapX + pad * 2, tool });
+  return {
+    step,
+    carts: GAMES.map((g, i) => { const { row, col, page } = cellOf(i); return { x: x + (page * VIEW + col) * step + (g.tool ? shift : 0), y: row ? low : y }; }),
+    trays: [tray(x, VIEW, y, side), LOW && tray(x, LOW, low, side), TOOLS.length && tray(x + LOW * step + shift, TOOLS.length, low, 7, true)],
+  };
+}
 function makeLayout(portrait) {
   if (!portrait) return {
     W: 640, H: 360, portrait,
@@ -420,8 +434,7 @@ function makeLayout(portrait) {
     links: { x: 17, y: 222, w: 138, h: 18, gap: 25, big: 23 },
     info: { x: 476, y: 56, w: 156, h: 268 },
     cx: 320, hy: 66,
-    carts: shelf(320, 179, 10, 4), step: CW + 10,
-    trays: [251, 331].map(y => tray(320, y, 10, 7)),
+    ...shelves(320, 179, 10, 4, 7, 10),
     footer: 350, horizon: 206,
   };
   return {
@@ -433,8 +446,7 @@ function makeLayout(portrait) {
     links: { x: 197, y: 515, w: 138, h: 20, gap: 25, big: 25 },
     info: { x: 16, y: 372, w: 328, h: 124 },
     cx: 180, hy: 78,
-    carts: shelf(180, 193, 22, 5), step: CW + 22,
-    trays: [265, 346].map(y => tray(180, y, 22, 15)),
+    ...shelves(180, 193, 22, 5, 15, 12),
     footer: 651, horizon: 206,
   };
 }
@@ -610,7 +622,7 @@ function snowCap(x, y, w, seed = 0) {
 
 // провисшая гирлянда вдоль полки картриджей
 function drawTrayLights() {
-  const t = L.trays[1], y = q => t.y + 6 + Math.round(Math.abs(Math.sin(q / 31 * Math.PI)) * 5);
+  const t = { ...L.trays[0], y: L.trays[0].y + L.carts.at(-1).y - L.carts[0].y }, y = q => t.y + 6 + Math.round(Math.abs(Math.sin(q / 31 * Math.PI)) * 5);
   for (let q = 0; q < t.w; q += 2) R(t.x + q, y(q), 2, 1, '#2f7a4d');
   for (let q = 8, i = 0; q < t.w; q += 13, i++) lamp(t.x + q, y(q) + 1, i, 2, 3);
 }
@@ -1008,29 +1020,36 @@ function drawShot(g, x, y, w, h) {
 
 /* ---------- футляр для картриджей ---------- */
 function drawTrayBack() {
-  for (const t of L.trays) roundRect(t.x + 4, t.y - 4, t.w - 8, 8, 3, '#14101f');
+  for (const t of L.trays) if (t && !t.tool) roundRect(t.x + 4, t.y - 4, t.w - 8, 8, 3, '#14101f');
+  const t = L.trays[2]; if (!t) return;
+  // полка дискет: своя стенка, цвет и вывеска
+  const y = L.carts[ONLY_GAMES.length].y, [, hi, lo] = TOOLS[0].shell, accent = TOOLS[0].accent;
+  R(t.x + 2, y + 4, t.w - 4, CH - 4, 'rgba(12,20,10,0.55)');
+  roundRect(t.x, t.y - 4, t.w, 8, 3, lo); R(t.x + 3, t.y - 4, t.w - 6, 1, hi);
+  R(t.x, y, t.w, 11, accent); R(t.x, y + 10, t.w, 1, lo);
+  text('Программы', t.x + t.w / 2, y + 2, '#140a26', 1, 'center');
 }
 
-/* ---------- полка листается, когда картриджей больше, чем помещается ---------- */
-let shelfAt = 0, scroll = 0;   // первый видимый столбец; где полка сейчас (в столбцах, по пути к shelfAt)
-const homeOf = i => ({ x: L.carts[i].x - Math.round(scroll * L.step), y: L.carts[i].y });   // место картриджа на полке
-const canPage = dir => SCROLLS && (dir < 0 ? shelfAt > 0 : shelfAt < COLS - VIEW);
-const onShelf = p => p.x >= L.trays[0].x && p.x < L.trays[0].x + L.trays[0].w && p.y >= L.carts[0].y - 7 && p.y < L.trays[1].y + 8;
-// стрелка сбоку от полки; нажимается вся полоса вдоль двух рядов
-const pageRect = dir => ({ x: dir < 0 ? L.trays[0].x - 18 : L.trays[0].x + L.trays[0].w, y: L.carts[0].y, w: 18, h: L.trays[1].y - L.carts[0].y });
+/* ---------- полка картриджей листается, когда их больше, чем помещается ---------- */
+let pageAt = 0, scroll = 0;   // открытая страница; где полка сейчас (в страницах, по пути к pageAt)
+const homeOf = i => ({ x: L.carts[i].x - (isTool(i) ? 0 : Math.round(scroll * VIEW * L.step)), y: L.carts[i].y });   // место на полке
+const canPage = dir => pageAt + dir >= 0 && pageAt + dir < PAGES;
+// ряд полки картриджей целиком, по высоте вместе с приподнятым картриджем
+const rowRect = row => { const t = L.trays[row]; return t && { x: t.x, y: t.y - CH - 3, w: t.w, h: CH + 11 }; };
+const onShelf = p => inRect(p, rowRect(0)) || inRect(p, rowRect(1));
+// стрелка сбоку от верхнего ряда: справа внизу стоят дискеты
+const pageRect = dir => { const t = L.trays[0]; return { x: dir < 0 ? t.x - 18 : t.x + t.w, y: L.carts[0].y, w: 18, h: CH }; };
 function page(dir) {
   if (!canPage(dir)) return;
-  shelfAt = Math.max(0, Math.min(COLS - VIEW, shelfAt + dir * VIEW));
-  const col = Math.max(shelfAt, Math.min(shelfAt + VIEW - 1, sel % COLS));
-  link = -1; sel = Math.min((sel >= COLS ? COLS : 0) + col, GAMES.length - 1); sfx('blip');
+  const { row, col } = cellOf(sel); pageAt += dir;
+  link = -1; if (!isTool(sel)) sel = Math.min(pageAt * PAGE + row * VIEW + col, ONLY_GAMES.length - 1); sfx('blip');
 }
 // выбранный картридж всегда на виду
 function moveShelf(dt) {
   if (!SCROLLS) return;
-  const col = sel % COLS;
-  shelfAt = Math.max(Math.min(shelfAt, col), col - VIEW + 1);
-  scroll += (shelfAt - scroll) * Math.min(1, dt * 12);
-  if (calm.matches || Math.abs(shelfAt - scroll) < 0.004) scroll = shelfAt;
+  if (!isTool(sel)) pageAt = pageOf(sel);
+  scroll += (pageAt - scroll) * Math.min(1, dt * 12);
+  if (calm.matches || Math.abs(pageAt - scroll) < 0.001) scroll = pageAt;
 }
 function drawPages() {
   for (const dir of [-1, 1]) {
@@ -1140,12 +1159,6 @@ function drawDisk(g, x, y, hl, c) {
   b.drawImage(diskBuf, -DS / 2 - 4, -DS / 2 - 4);
   b.restore();
 }
-// табличка на полке: стоит на месте, даже когда дискету забрали
-function drawToolTag(g, h) {
-  R(h.x, h.y, CW, 9, g.accent); R(h.x, h.y + 8, CW, 1, g.shell[0]);
-  text('Программа', h.x + CW / 2 - 0.5, h.y + 1, '#140a26', 1, 'center');
-}
-
 /* ---------- портативная консоль ---------- */
 const HW = 224, HH = 104;
 // Отсек для дискеты: корпус раздвигается по стыку справа от экрана (SEAM от середины) на BAY точек
@@ -1778,19 +1791,19 @@ function render() {
   drawInfo();
   drawTrayBack();
   if (NY) drawTrayLights();
-  b.save();
-  if (SCROLLS) { b.beginPath(); b.rect(L.trays[0].x, 0, L.trays[0].w, L.H); b.clip(); }
   GAMES.forEach((g, i) => {
     const c = carts[i], h = homeOf(i);
-    if (g.tool) drawToolTag(g, h);
     if (c.state !== 'shelf') return;
+    const t = SCROLLS && !g.tool && L.trays[cellOf(i).row];   // листаясь, картридж не вылезает за свою полку
+    if (t && (h.x >= t.x + t.w || h.x + CW <= t.x)) return;
+    if (t) { b.save(); b.beginPath(); b.rect(t.x, 0, t.w, L.H); b.clip(); }
     drawCart(g, h.x, h.y - c.lift, mode === 'menu' && i === sel, c);
+    if (t) b.restore();
   });
   if (mode === 'menu' && Math.floor(T * 3) % 2) {
     const h = homeOf(sel);
     text('▲', h.x + CW / 2, h.y + CH - 4, '#ffd166', 1, 'center');
   }
-  b.restore();
   drawPages();
   if (Pad.on) Pad.hints();
   else text(coarse ? 'Тапни картридж или перетащи его в консоль' : 'Стрелки — выбор   Enter вставить   M звук', L.W / 2, L.footer, DIM, 1, 'center');
@@ -2031,8 +2044,8 @@ function toDesign(e) {
 }
 const inRect = (p, r) => r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 function cartAt(p) {
-  if (SCROLLS && !onShelf(p)) return -1;
   for (let i = 0; i < GAMES.length; i++) {
+    if (SCROLLS && !isTool(i) && !inRect(p, rowRect(cellOf(i).row))) continue;
     const c = carts[i], h = homeOf(i);
     if (c.state === 'shelf' && inRect(p, { x: h.x, y: h.y - c.lift, w: CW, h: CH })) return i;
   }
@@ -2145,9 +2158,9 @@ function pick(step) { link = -1; sel = (sel + step + GAMES.length) % GAMES.lengt
 
 // вверх и вниз: верхний ряд → нижний ряд → «Предложить игру» → «Поддержать» и по кругу
 function pickLink(step) {
-  const low = sel >= COLS ? 1 : 0, spot = ((link < 0 ? low : link + 2) + step + LINKS.length + 2) % (LINKS.length + 2);
+  const { row: low, col } = cellOf(sel), spot = ((link < 0 ? low : link + 2) + step + LINKS.length + 2) % (LINKS.length + 2);
   link = spot - 2 < 0 ? -1 : spot - 2;
-  if (link < 0 && spot !== low) sel = spot ? Math.min(sel + COLS, GAMES.length - 1) : sel - COLS;
+  if (link < 0 && spot !== low) sel = atCell(spot, col) ?? sel;
   sfx('blip');
 }
 function enter() { if (link >= 0) { sfx('blip'); LINKS[link].run(); } else launch(sel); }

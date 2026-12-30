@@ -5,9 +5,12 @@
 # Снимки магазинов лежат в томе и не теряются; при остановке сервер сам сохраняет комнаты.
 # Перезапускаются только изменившиеся серверы, остальные игры продолжают работать.
 # Изменённый Caddyfile применяется сам, других команд вводить не нужно.
+# Ошибка в docker-compose.yml или Caddyfile — ничего не применяется, папка возвращается на прежнюю версию.
 set -eu
 cd "$(dirname "$0")"
 before=$(cksum < update.sh)
+# Версия, которая работает сейчас: к ней возвращаемся, если новые настройки с ошибкой.
+working=${WORKING_COMMIT:-$(git rev-parse HEAD)}
 git fetch --quiet origin
 if [ "${1:-}" != "" ]; then
   git checkout --quiet --detach "$1"
@@ -17,9 +20,23 @@ else
 fi
 # Обновился сам скрипт — дальше работает его новая версия, второй раз запускать не нужно.
 if [ "$(cksum < update.sh)" != "$before" ]; then
-  exec sh ./update.sh "$@"
+  WORKING_COMMIT=$working exec sh ./update.sh "$@"
 fi
 echo "Версия: $(git log --oneline -1)"
+
+# Настройки проверяем до любых изменений: Caddy один на все игры, и с ошибкой в Caddyfile он не запустится.
+# Вернуть папку на прежнюю версию нужно и потому, что после перезагрузки VPS Caddy прочитал бы файл с диска.
+check_settings() {
+  docker compose config --quiet &&
+    docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile < /dev/null
+}
+if ! report=$(check_settings 2>&1); then
+  echo "$report" >&2
+  git checkout --quiet --detach "$working"
+  echo "Настройки не прошли проверку (причина выше). Ничего не применено, игры работают на прежней версии:" >&2
+  echo "  $(git log --oneline -1)" >&2
+  exit 1
+fi
 
 # Пароль админ-панели раздела «Предложения». Нет в .env — спрашиваем один раз и записываем; файл создаётся сам.
 # Просто Enter или запуск без терминала (cron) — случайный пароль.
@@ -57,7 +74,7 @@ if ! grep -q '^YOPIX_TOKEN=.' .env 2>/dev/null; then
 fi
 
 # Серверы здесь не компилируются: образы собирает GitHub Actions (.github/workflows/server-images.yml).
-# Метка образа — хэш папки сервера в нынешней версии, поэтому откат берёт прежние образы.
+# Метка образа — хэш исходников сервера в нынешней версии (image-tag.sh), поэтому откат берёт прежние образы.
 # Метки записываются в .env, чтобы и ручной «docker compose up -d» брал те же образы.
 touch .env
 chmod 600 .env
@@ -66,7 +83,7 @@ sed -i '/^TAG_/d' .env
 for dir in */; do
   dir=${dir%/}
   [ -f "$dir/Dockerfile" ] || continue
-  echo "TAG_$(echo "$dir" | tr 'a-z-' 'A-Z_')=$(git rev-parse "HEAD:server/$dir")" >> .env
+  echo "TAG_$(echo "$dir" | tr 'a-z-' 'A-Z_')=$(sh ./image-tag.sh "$dir")" >> .env
 done
 if ! docker compose pull; then
   echo "Образы не скачались. Если коммит только что запушен, дождитесь конца «Образы серверов»:" >&2

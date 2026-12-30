@@ -6,6 +6,7 @@
 //! на паузе, пока не вернётся Host. Игроков узнаём по хешу токена.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -62,19 +63,37 @@ pub enum Out {
     Close(u16, &'static str),
 }
 
+impl Out {
+    pub fn size(&self) -> usize {
+        match self {
+            Out::Text(text) => text.len(),
+            Out::Close(..) => 0,
+        }
+    }
+}
+
+/// Сколько байт может ждать отправки одному игроку. Вдвое больше самого крупного сообщения, которое сервер принимает.
+const MAX_WAITING_BYTES: usize = 4 * 1024 * 1024;
+
 /// Очередь сообщений одного соединения.
 #[derive(Clone)]
 pub struct Outbox {
     pub conn: u64,
     pub queue: mpsc::Sender<Out>,
+    /// Байт в очереди: прибавляет push, вычитает тот, кто отправляет (net.rs).
+    pub waiting: Arc<AtomicUsize>,
     /// Оборвать соединение.
     pub kill: Arc<Notify>,
 }
 
 impl Outbox {
     /// Очередь полна — клиент не успевает читать: соединение обрывается, он вернётся сам.
+    /// Одно сообщение проходит всегда, каким бы большим ни было.
     fn push(&self, out: Out) {
-        if self.queue.try_send(out).is_err() {
+        let size = out.size();
+        let waiting = self.waiting.fetch_add(size, Ordering::Relaxed);
+        if (waiting > 0 && waiting + size > MAX_WAITING_BYTES) || self.queue.try_send(out).is_err() {
+            self.waiting.fetch_sub(size, Ordering::Relaxed);
             self.kill.notify_one();
         }
     }
@@ -1073,7 +1092,18 @@ mod tests {
 
     fn outbox(conn: u64) -> (Outbox, Inbox) {
         let (queue, inbox) = mpsc::channel(1000);
-        (Outbox { conn, queue, kill: Arc::new(Notify::new()) }, inbox)
+        (Outbox { conn, queue, waiting: Arc::default(), kill: Arc::new(Notify::new()) }, inbox)
+    }
+
+    #[test]
+    fn slow_player_does_not_fill_memory() {
+        let (outbox, mut inbox) = outbox(1);
+        let big = || Utf8Bytes::from("x".repeat(MAX_WAITING_BYTES / 2));
+        outbox.text(big());
+        outbox.text(big());
+        outbox.text("x".into());
+        assert_eq!(std::iter::from_fn(|| inbox.try_recv().ok()).count(), 2, "лишнее в очередь не попало");
+        assert!(futures_util::FutureExt::now_or_never(outbox.kill.notified()).is_some(), "соединение обрывается");
     }
 
     /// Всё, что пришло соединению с прошлого раза.

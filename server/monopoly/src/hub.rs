@@ -8,14 +8,13 @@ use std::collections::HashMap;
 
 use axum::extract::ws::{CloseFrame, Message};
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use shared::outbox::Outbox;
 use tracing::info;
 
 use crate::{clean_name, clean_str};
 
-/// Очередь исходящих одного соединения: как буфер ws.send в прежнем сервере,
-/// сообщения копятся и не теряются, пока клиент их читает.
-pub type Tx = mpsc::UnboundedSender<Message>;
+/// Очередь исходящих одного соединения. Переполнилась — клиент не читает, и соединение обрывается.
+pub type Tx = Outbox;
 
 /// Мест в комнате: хост — 0, остальные — по порядку входа.
 pub const MAX_PLAYERS: usize = 6;
@@ -82,13 +81,13 @@ fn roster_of(room: &Room) -> Value {
 
 fn send(conns: &HashMap<u64, Tx>, id: u64, msg: Value) {
     if let Some(tx) = conns.get(&id) {
-        let _ = tx.send(Message::Text(msg.to_string().into()));
+        let _ = tx.try_send(Message::Text(msg.to_string().into()));
     }
 }
 
 fn send_close(conns: &HashMap<u64, Tx>, id: u64, code: u16, reason: &'static str) {
     if let Some(tx) = conns.get(&id) {
-        let _ = tx.send(Message::Close(Some(CloseFrame { code, reason: reason.into() })));
+        let _ = tx.try_send(Message::Close(Some(CloseFrame { code, reason: reason.into() })));
     }
 }
 

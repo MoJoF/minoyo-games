@@ -48,6 +48,7 @@ use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::Value;
+use shared::outbox;
 use tracing::{info, warn};
 
 use hub::Hub;
@@ -226,20 +227,11 @@ async fn client(socket: WebSocket, app: Arc<App>, origin: Option<String>) {
         return;
     }
 
-    let (mut sink, mut stream) = socket.split();
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
+    let (sink, mut stream) = socket.split();
+    // Писатель закрывает соединение после Close, поздние сообщения отбрасываются.
+    let (tx, inbox) = outbox::channel();
     let id = app.hub.lock().unwrap().connect(tx.clone());
-
-    // Писатель: очередь исходящих; после Close — соединение закрывается,
-    // как readyState = CLOSING в прежнем сервере (поздние сообщения отбрасываются).
-    let writer = tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
-            let close = matches!(msg, Message::Close(_));
-            if sink.send(msg).await.is_err() || close {
-                break;
-            }
-        }
-    });
+    let writer = tokio::spawn(inbox.write_to(sink, None));
 
     let mut bad: u32 = 0;
     let mut awaiting_pong = false;
@@ -253,7 +245,7 @@ async fn client(socket: WebSocket, app: Arc<App>, origin: Option<String>) {
                 // Бинарные кадры в node тоже попадают в JSON.parse — принимаем и их.
                 Some(Ok(Message::Binary(frame))) => String::from_utf8_lossy(&frame).into_owned(),
                 Some(Ok(Message::Ping(data))) => {
-                    let _ = tx.send(Message::Pong(data));
+                    let _ = tx.try_send(Message::Pong(data));
                     continue;
                 }
                 Some(Ok(Message::Pong(_))) => {
@@ -262,13 +254,14 @@ async fn client(socket: WebSocket, app: Arc<App>, origin: Option<String>) {
                 }
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
             },
+            () = tx.overflowed() => break, // не успевает читать — отключаем, чтобы не держать память
             _ = ping.tick() => {
                 // Два ping'а без ответа — соединение мёртвое, умерщвляем (как terminate в node).
                 if awaiting_pong {
                     break;
                 }
                 awaiting_pong = true;
-                if tx.send(Message::Ping(Vec::new().into())).is_err() {
+                if tx.try_send(Message::Ping(Vec::new().into())).is_err() {
                     break;
                 }
                 continue;
@@ -281,7 +274,7 @@ async fn client(socket: WebSocket, app: Arc<App>, origin: Option<String>) {
             Err(_) => {
                 bad += 1;
                 if bad > MAX_BAD_MESSAGES {
-                    let _ = tx.send(Message::Close(Some(CloseFrame { code: 1008, reason: "bad messages".into() })));
+                    let _ = tx.try_send(Message::Close(Some(CloseFrame { code: 1008, reason: "bad messages".into() })));
                     break;
                 }
                 continue;
@@ -297,7 +290,7 @@ async fn client(socket: WebSocket, app: Arc<App>, origin: Option<String>) {
             Outcome::Bad => {
                 bad += 1;
                 if bad > MAX_BAD_MESSAGES {
-                    let _ = tx.send(Message::Close(Some(CloseFrame { code: 1008, reason: "bad messages".into() })));
+                    let _ = tx.try_send(Message::Close(Some(CloseFrame { code: 1008, reason: "bad messages".into() })));
                     break;
                 }
             }
@@ -305,7 +298,7 @@ async fn client(socket: WebSocket, app: Arc<App>, origin: Option<String>) {
                 warn!("ошибка сообщения: {error}");
                 bad += 1;
                 if bad > MAX_BAD_MESSAGES {
-                    let _ = tx.send(Message::Close(Some(CloseFrame { code: 1011, reason: "error".into() })));
+                    let _ = tx.try_send(Message::Close(Some(CloseFrame { code: 1011, reason: "error".into() })));
                     break;
                 }
             }
@@ -316,7 +309,7 @@ async fn client(socket: WebSocket, app: Arc<App>, origin: Option<String>) {
     // затем дождаться писателя (после удаления из коннектов rx закроется).
     app.hub.lock().unwrap().disconnect(id);
     drop(tx);
-    let _ = writer.await;
+    outbox::finish(writer).await;
 }
 
 /// Обрабатывает одно сообщение — в точности как handle в прежнем сервере.

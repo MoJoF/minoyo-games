@@ -5,7 +5,9 @@
 //   node .github/map.mjs createCardWindow    где функция и кто её подключает
 //
 // Видит import, export … from, Worker, new URL('…', import.meta.url), теги script и link, @import в стилях.
-// Не видит: путь, собранный из кусков (такие места называет сама), картинки и звуки, связь игры с её сервером по сети.
+// Не видит: путь, собранный из кусков (такие места называет сама), картинки и звуки, связь игры с её сервером по сети,
+// модули внутри сервера на Rust (знает только, какие серверы собраны с server/shared). Это подсказка, что проверить,
+// а не сама проверка: ошибки находят компилятор и тесты.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -22,7 +24,7 @@ const BY_HAND = { 'server/supermarket/tests/parity/trace.mjs': (f) => f.startsWi
 
 /** Комментарии — пробелами: номера строк не сдвигаются, а import('…') из пояснений к типам связью не считается. */
 const bare = (t) => t.replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, (c) => c.replace(/[^\n]/g, ' '));
-const from = (file, path) => { const p = path.replace(/[?#].*$/, ''), at = normalize(p.startsWith('/') ? p.slice(1) : join(dirname(file), p)); return known.has(at) ? at : null; };
+const from = (file, path) => { const p = path.replace(/[?#].*$/, ''), at = normalize(p.startsWith('/') ? p.slice(1) : join(dirname(file), p)).replaceAll('\\', '/'); return known.has(at) ? at : null; };
 const lineAt = (t, i) => t.slice(0, i).split('\n').length;
 
 const links = [], exported = [], blind = [];   // { file, to, line, names }, { file, name, line }, 'файл:строка'
@@ -55,8 +57,8 @@ const users = new Map(); for (const l of links) { if (!users.has(l.to)) users.se
 function reach(start) { const seen = new Set(start); for (const f of seen) for (const l of users.get(f) ?? []) seen.add(l.file); return seen; }
 const NAMES = { almost: 'Almost', arkanoid: 'Арканоид', capture: 'The Capture', monopoly: 'Монополия', 'one-hour': 'Буквально на час', onoyo: 'Onoyo', supermarket: 'Supermarket', ually: 'Ually', yopix: 'YoPix' };
 const gameOf = (f) => { const [a, b] = f.split('/'); return a === 'server' || a === 'games' ? b : a; };
-/** Папка игры или общей части: игры лежат в games/, YoPix и карта памяти — в корне. */
-const dirOf = (d) => (d === 'card' || d === 'yopix' ? d : `games/${d}`);
+/** Папка игры или общей части: игры лежат в games/, YoPix и карта памяти и комнаты по сети — в корне. */
+const dirOf = (d) => (['card', 'net', 'yopix'].includes(d) ? d : `games/${d}`);
 const all = git('ls-files', '-co', '--exclude-standard');
 
 /** Игры и проверки, которых касаются файлы. Проверки — всей игры целиком: они читают файлы и по-своему, карта этого не видит. */
@@ -64,10 +66,13 @@ function verdict(changed) {
   const hit = reach(changed), games = Object.keys(NAMES).filter((g) => [...hit].some((f) => gameOf(f) === g));
   console.log(`\nИгры: ${games.map((g) => NAMES[g]).join(', ') || 'никакие'}`);
   const run = ['node .github/check-site.mjs'], quiet = [];
-  for (const d of ['card', ...Object.keys(NAMES)]) if ([...hit].some((f) => f.startsWith(dirOf(d) + '/'))) all.some((f) => f.startsWith(`${dirOf(d)}/tests/`) && f.endsWith('.test.js')) ? run.push(`node --test ${dirOf(d)}/tests/*.test.js`) : d !== 'supermarket' && quiet.push(NAMES[d]);
+  for (const d of ['card', 'net', ...Object.keys(NAMES)]) if ([...hit].some((f) => f.startsWith(dirOf(d) + '/'))) all.some((f) => f.startsWith(`${dirOf(d)}/tests/`) && f.endsWith('.test.js')) ? run.push(`node --test ${dirOf(d)}/tests/*.test.js`) : d !== 'supermarket' && quiet.push(NAMES[d]);
   if ([...hit].some((f) => f.startsWith('games/supermarket/client/src/game/'))) run.push('cd server/supermarket && node tests/parity/trace.mjs && git diff --exit-code -- tests/parity/trace.jsonl && cargo test --release --locked');
   else if ([...hit].some((f) => f.startsWith('games/supermarket/'))) quiet.push(NAMES.supermarket);
-  for (const s of new Set(changed.filter((f) => /^server\/[^/]+\//.test(f)).map((f) => f.split('/')[1]))) if (existsSync(`server/${s}/Cargo.toml`) && !run.some((r) => r.includes(`server/${s} `))) run.push(`cd server/${s} && cargo test --locked`);
+  const servers = new Set(changed.filter((f) => /^server\/[^/]+\//.test(f)).map((f) => f.split('/')[1]));
+  if (servers.has('shared')) for (const f of all.filter((f) => /^server\/[^/]+\/Cargo\.toml$/.test(f))) if (readFileSync(f, 'utf8').includes('"../shared"')) servers.add(f.split('/')[1]);
+  if ([...servers].some((s) => s === 'tests') || changed.some((f) => /^server\/[^/]+\.(sh|yml)$/.test(f))) run.push('sh server/tests/update.test.sh', 'sh server/tests/backup.test.sh');
+  for (const s of servers) if (existsSync(`server/${s}/Cargo.toml`) && !run.some((r) => r.includes(`server/${s} `))) run.push(`cd server/${s} && cargo test --locked${s === 'shared' ? ' --all-features' : ''}`);
   console.log(`Проверить:\n${run.map((r) => '  ' + r).join('\n')}`);
   if (quiet.length) console.log(`Своих проверок нет, смотреть в браузере: ${quiet.join(', ')}`);
 }

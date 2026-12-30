@@ -6,6 +6,7 @@ description = "Комнаты по коду, снимки состояния и 
 publish = false
 
 [dependencies]
+shared = { path = "../shared" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal", "io-util"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

@@ -39,7 +39,7 @@ function clean(from) {
   };
 }
 
-function read() {
+export function read() {
   const save = clean(Object.fromEntries(Object.entries(KEYS).map(([name, key]) => [name, stored(key)])));
   if (PROGRESS.every((name) => !Object.keys(save[name]).length)) return null;
   // На этикетке — последняя пройденная миссия
@@ -48,7 +48,7 @@ function read() {
   return { text: JSON.stringify(save), lines: [(world ? world.title + " · " : "") + "«" + last.title + "»", about(save)], tag: last.id };
 }
 
-function parse(text) {
+export function parse(text) {
   try {
     const save = JSON.parse(text);
     return isMap(save) && save.v === 1 && isMap(save.campaign) ? clean(save) : null;
@@ -66,7 +66,7 @@ let loaded = false;
 // Карту вставили: страницу надо открыть заново, чтобы меню прочитало новое сохранение
 export const cardLoaded = () => loaded;
 
-function write(save) {
+export function write(save) {
   const before = Object.values(KEYS).map((key) => [key, localStorage.getItem(key)]);
   try {
     for (const [name, key] of Object.entries(KEYS)) localStorage.setItem(key, JSON.stringify(save[name]));

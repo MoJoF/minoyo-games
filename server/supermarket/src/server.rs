@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -139,14 +140,14 @@ impl Server {
     // ---------- соединения ----------
 
     /// None — сервер полон или останавливается.
-    pub fn connect(&mut self, queue: mpsc::Sender<Out>, kill: Arc<Notify>, address: String) -> Option<u64> {
+    pub fn connect(&mut self, queue: mpsc::Sender<Out>, waiting: Arc<AtomicUsize>, kill: Arc<Notify>, address: String) -> Option<u64> {
         if self.is_stopping || self.conns.len() >= MAX_CONNECTIONS {
             return None;
         }
         let id = self.next_conn;
         self.next_conn += 1;
         let conn = Conn {
-            outbox: Outbox { conn: id, queue, kill },
+            outbox: Outbox { conn: id, queue, waiting, kill },
             address,
             nickname: String::new(),
             token_hash: None,

@@ -72,11 +72,12 @@ const TABS = [
 ];
 const $ = id => document.getElementById(id);
 let token = null, ideas = [], tab = 0, editing = null;
-try { token = localStorage.getItem(KEY); } catch { /* вход запомнится до закрытия страницы */ }
+// Вход помнит только эта вкладка: localStorage общий со всеми играми сайта, и ошибка в любой из них открыла бы панель
+try { localStorage.removeItem(KEY); token = sessionStorage.getItem(KEY); } catch { /* вход запомнится до закрытия страницы */ }
 
 function setToken(value) {
   token = value;
-  try { if (value) localStorage.setItem(KEY, value); else localStorage.removeItem(KEY); } catch { /* см. выше */ }
+  try { if (value) sessionStorage.setItem(KEY, value); else sessionStorage.removeItem(KEY); } catch { /* см. выше */ }
 }
 
 /** Запрос к серверу. Вход устарел — показываем форму входа. */
@@ -168,7 +169,9 @@ $('login').addEventListener('submit', async (e) => {
   send.disabled = false;
 });
 $('refresh').addEventListener('click', load);
-$('logout').addEventListener('click', () => { setToken(null); ideas = []; $('list').replaceChildren(); show(); });
+$('logout').addEventListener('click', () => {
+  ask('/admin/logout', { token }).catch(() => { /* нет связи: вход сам истечёт через сутки */ });
+  setToken(null); ideas = []; $('list').replaceChildren(); show(); });
 show();
 if (token) load();
 </script>

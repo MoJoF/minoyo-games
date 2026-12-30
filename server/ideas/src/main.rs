@@ -8,6 +8,7 @@
 //!   GET  /list         что видно всем: [{"id":3,"text":"…","status":"planned","at":1766563200000}]
 //!   POST /add          {"text":"…"}
 //!   POST /admin/login  {"password":"…"} → {"token":"…"}
+//!   POST /admin/logout {"token":"…"} → вход больше не действует
 //!   POST /admin/list   {"token":"…"} → все предложения, новые тоже
 //!   POST /admin/set    {"token":"…","id":3,"status":"shown","text":"…"}  status и text — что меняем
 //!   POST /admin/delete {"token":"…","id":3}
@@ -37,7 +38,7 @@ use store::{Status, Store};
 
 const MAX_BODY: usize = 8 * 1024;
 const MIN_PASSWORD: usize = 10;
-const SESSION: Duration = Duration::from_secs(30 * 24 * 3600);
+const SESSION: Duration = Duration::from_secs(24 * 3600);
 const MAX_SESSIONS: usize = 20;
 /// Предложений с одного адреса и со всех вместе за час; неверных паролей с одного адреса — за четверть часа.
 const ADD_LIMIT: (usize, Duration) = (5, Duration::from_secs(3600));
@@ -175,6 +176,11 @@ impl App {
         Ok(json!({ "token": token }))
     }
 
+    fn logout(&self, token: &str) -> Reply {
+        lock(&self.sessions).remove(token);
+        Ok(json!({ "ok": true }))
+    }
+
     fn admin(&self, token: &str) -> Result<(), (StatusCode, &'static str)> {
         match lock(&self.sessions).get(token) {
             Some(since) if since.elapsed() < SESSION => Ok(()),
@@ -228,6 +234,10 @@ fn router(app: Arc<App>) -> Router {
         }))
         .route("/admin/login", post(|(State(app), ConnectInfo(addr), h, body): Request| async move {
             let reply = app.parse::<Login>(&h, &body).and_then(|r| app.login(&client_ip(&h, addr), &r.password));
+            app.answer(&h, reply)
+        }))
+        .route("/admin/logout", post(|(State(app), _, h, body): Request| async move {
+            let reply = app.parse::<Token>(&h, &body).and_then(|r| app.logout(&r.token));
             app.answer(&h, reply)
         }))
         .route("/admin/list", post(|(State(app), _, h, body): Request| async move {
@@ -350,6 +360,10 @@ mod tests {
         assert!(lock(&a.store).public().is_empty());
         a.set(set(&token)).unwrap();
         assert_eq!(lock(&a.store).public().len(), 1);
+        let other = a.login("1.1.1.1", "длинный пароль").unwrap()["token"].as_str().unwrap().to_string();
+        a.logout(&token).unwrap();
+        assert_eq!(a.set(set(&token)).unwrap_err().0, StatusCode::UNAUTHORIZED, "после выхода старый токен не годится");
+        a.set(set(&other)).unwrap();
     }
 
     #[test]

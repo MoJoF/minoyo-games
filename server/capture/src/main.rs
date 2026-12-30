@@ -45,10 +45,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::serve::ListenerExt;
 use axum::Router;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::value::RawValue;
-use tokio::sync::mpsc;
+use shared::outbox;
 use tracing::{info, warn};
 
 use hub::{error_msg, Hub, Tx, ROOM_CODE_LEN};
@@ -56,7 +56,6 @@ use hub::{error_msg, Hub, Tx, ROOM_CODE_LEN};
 const MAX_ROOMS: usize = 500;
 const MAX_CONNECTIONS: usize = 2000;
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
-const OUTBOX: usize = 512; // очередь исходящих на игрока; переполнилась — клиент не успевает
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
 const PING_EVERY: Duration = Duration::from_secs(15);
 const SWEEP_EVERY: Duration = Duration::from_secs(5);
@@ -139,26 +138,9 @@ async fn ws_handler(ws: WebSocketUpgrade, headers: HeaderMap, State(app): State<
 async fn client(socket: WebSocket, app: Arc<App>) {
     app.connections.fetch_add(1, Ordering::Relaxed);
     let cid = app.next_id.fetch_add(1, Ordering::Relaxed);
-    let (mut sink, mut stream) = socket.split();
-    let (tx, mut rx) = mpsc::channel::<Message>(OUTBOX);
-
-    // Писатель: очередь исходящих + пинг, чтобы прокси и мобильные сети не рвали тишину
-    let writer = tokio::spawn(async move {
-        let mut ping = tokio::time::interval(PING_EVERY);
-        ping.tick().await;
-        loop {
-            tokio::select! {
-                msg = rx.recv() => {
-                    let Some(msg) = msg else { break };
-                    let close = matches!(msg, Message::Close(_));
-                    if sink.send(msg).await.is_err() || close { break; }
-                }
-                _ = ping.tick() => {
-                    if sink.send(Message::Ping(Vec::new().into())).await.is_err() { break; }
-                }
-            }
-        }
-    });
+    let (sink, mut stream) = socket.split();
+    let (tx, inbox) = outbox::channel();
+    let writer = tokio::spawn(inbox.write_to(sink, Some(PING_EVERY)));
 
     let mut tokens = RATE_BURST;
     let mut last_refill = Instant::now();
@@ -166,13 +148,16 @@ async fn client(socket: WebSocket, app: Arc<App>) {
     let mut kick: Option<(u16, &'static str)> = None;
 
     loop {
-        let next = match tokio::time::timeout(IDLE_TIMEOUT, stream.next()).await {
-            Ok(Some(Ok(msg))) => msg,
-            Ok(_) => break, // обрыв или ошибка
-            Err(_) => {
-                kick = Some((1001, "idle"));
-                break;
-            }
+        let next = tokio::select! {
+            next = tokio::time::timeout(IDLE_TIMEOUT, stream.next()) => match next {
+                Ok(Some(Ok(msg))) => msg,
+                Ok(_) => break, // обрыв или ошибка
+                Err(_) => {
+                    kick = Some((1001, "idle"));
+                    break;
+                }
+            },
+            () = tx.overflowed() => break, // не успевает читать — отключаем, чтобы не держать память
         };
         let counted = matches!(next, Message::Text(_) | Message::Binary(_));
         if counted {
@@ -197,7 +182,6 @@ async fn client(socket: WebSocket, app: Arc<App>) {
             _ => true, // Ping/Pong — только как признак жизни
         };
         if !keep || tx.is_closed() {
-            kick = Some((1008, "too slow")); // клиент не успевает читать — отключаем, чтобы не держать память
             break;
         }
     }
@@ -212,7 +196,7 @@ async fn client(socket: WebSocket, app: Arc<App>) {
     // Обрыв — место ещё подождёт игрока (см. hub::RECONNECT_GRACE); после "leave" его уже нет.
     app.hub.lock().unwrap().disconnect(cid);
     drop(tx);
-    let _ = writer.await;
+    outbox::finish(writer).await;
     app.connections.fetch_sub(1, Ordering::Relaxed);
 }
 
