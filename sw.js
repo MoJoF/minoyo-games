@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v78';
+const VERSION = 'minoyo-v79';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -594,10 +594,70 @@ const PRECACHE = [
   '/yopix/js/view.js',
   '/yopix/js/workspace.js',
   '/yopix/texts.js',
+
+  // Salt & Flint
+  '/games/salt-and-flint/',
+  '/games/salt-and-flint/assets/archer.png',
+  '/games/salt-and-flint/assets/barracks.png',
+  '/games/salt-and-flint/assets/decor.png',
+  '/games/salt-and-flint/assets/emblem.png',
+  '/games/salt-and-flint/assets/flag.png',
+  '/games/salt-and-flint/assets/garden.png',
+  '/games/salt-and-flint/assets/ground.png',
+  '/games/salt-and-flint/assets/house.png',
+  '/games/salt-and-flint/assets/icons.png',
+  '/games/salt-and-flint/assets/keep.png',
+  '/games/salt-and-flint/assets/lumber.png',
+  '/games/salt-and-flint/assets/palisade.png',
+  '/games/salt-and-flint/assets/rock.png',
+  '/games/salt-and-flint/assets/spearman.png',
+  '/games/salt-and-flint/assets/spruce.png',
+  '/games/salt-and-flint/assets/tent.png',
+  '/games/salt-and-flint/assets/villager.png',
+  '/games/salt-and-flint/css/style.css',
+  '/games/salt-and-flint/index.html',
+  '/games/salt-and-flint/js/core/event-bus.js',
+  '/games/salt-and-flint/js/core/saves.js',
+  '/games/salt-and-flint/js/core/sound.js',
+  '/games/salt-and-flint/js/data/maps.js',
+  '/games/salt-and-flint/js/data/rules.js',
+  '/games/salt-and-flint/js/input/gamepad.js',
+  '/games/salt-and-flint/js/input/keyboard.js',
+  '/games/salt-and-flint/js/input/pointer.js',
+  '/games/salt-and-flint/js/main.js',
+  '/games/salt-and-flint/js/play/advice.js',
+  '/games/salt-and-flint/js/play/session.js',
+  '/games/salt-and-flint/js/sim/battle.js',
+  '/games/salt-and-flint/js/sim/economy.js',
+  '/games/salt-and-flint/js/sim/field.js',
+  '/games/salt-and-flint/js/sim/formation.js',
+  '/games/salt-and-flint/js/sim/grid.js',
+  '/games/salt-and-flint/js/sim/match.macro.js',
+  '/games/salt-and-flint/js/sim/movement.js',
+  '/games/salt-and-flint/js/sim/placement.js',
+  '/games/salt-and-flint/js/sim/raiders.js',
+  '/games/salt-and-flint/js/sim/random.js',
+  '/games/salt-and-flint/js/sim/soldiers.js',
+  '/games/salt-and-flint/js/sim/state-check.js',
+  '/games/salt-and-flint/js/sim/terrain.js',
+  '/games/salt-and-flint/js/sim/villagers.js',
+  '/games/salt-and-flint/js/ui/dom.js',
+  '/games/salt-and-flint/js/ui/hud.js',
+  '/games/salt-and-flint/js/view/camera.js',
+  '/games/salt-and-flint/js/view/effects.js',
+  '/games/salt-and-flint/js/view/ground.js',
+  '/games/salt-and-flint/js/view/iso.js',
+  '/games/salt-and-flint/js/view/looks.js',
+  '/games/salt-and-flint/js/view/minimap.js',
+  '/games/salt-and-flint/js/view/pick.js',
+  '/games/salt-and-flint/js/view/renderer.js',
+  '/games/salt-and-flint/js/view/shore.js',
+  '/games/salt-and-flint/js/view/sprites.js',
+  '/games/salt-and-flint/texts.js',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/games/capture/', '/games/supermarket/', '/games/arkanoid/', '/games/monopoly/', '/games/onoyo/', '/games/ually/', '/games/one-hour/', '/yopix/'];
+const GAMES = ['/games/salt-and-flint/', '/games/capture/', '/games/supermarket/', '/games/arkanoid/', '/games/monopoly/', '/games/onoyo/', '/games/ually/', '/games/one-hour/', '/yopix/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
