@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { buildPatch, FLOATS, GRID, height, onSphere, patchIndex } from '../tools/probe/surface.js';
-import { choose, keyOf } from '../tools/probe/quadtree.js';
+import { buildPatch, FLOATS, GRID, height, onSphere, patchIndex } from '../js/terrain/surface.js';
+import { choose, keyOf } from '../js/terrain/quadtree.js';
 
-const PLANET = { radius: 3389500, seed: 7, relief: 5000 }, SIDE = GRID + 1;
+const PLANET = { radius: 3389500, seed: 7, relief: 5000, pits: [0.62], bowl: 0.15 }, SIDE = GRID + 1;
 const point = (patch, i, j) => { const o = (j * SIDE + i) * FLOATS; return [0, 1, 2].map((k) => patch.center[k] + patch.data[o + k]); };
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 

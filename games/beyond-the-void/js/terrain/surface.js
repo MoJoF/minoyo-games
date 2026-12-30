@@ -46,19 +46,20 @@ export function noise(x, y, z, seed) {
  * @param {number} x - Место в метрах от центра планеты.
  * @param {number} y - Место в метрах от центра планеты.
  * @param {number} z - Место в метрах от центра планеты.
- * @param {number} size - Сторона клетки в метрах; кратер до половины этой стороны.
+ * @param {number} size - Сторона клетки в метрах; воронка с валом и выбросами занимает от трети до девяти десятых этой стороны.
  * @param {number} seed - Целое зерно.
  * @param {number} share - Доля клеток с кратером, от 0 до 1.
+ * @param {number} bowl - Глубина свежего маленького кратера в долях его радиуса: на Луне около 0.35, на Марсе их сгладили ветер и пыль.
  * @returns {number} Прибавка высоты в метрах.
  */
-export function craters(x, y, z, size, seed, share) {
+export function craters(x, y, z, size, seed, share, bowl) {
   const i = Math.floor(x / size), j = Math.floor(y / size), k = Math.floor(z / size);
   if (cell(i, j, k, seed) >= share) return 0;
-  const big = 0.12 + 0.13 * cell(i, j, k, seed + 1);
-  const dx = x / size - i - 0.25 - 0.5 * cell(i, j, k, seed + 2), dy = y / size - j - 0.25 - 0.5 * cell(i, j, k, seed + 3), dz = z / size - k - 0.25 - 0.5 * cell(i, j, k, seed + 4);
+  const lot = cell(i, j, k, seed + 1), big = 0.16 + 0.3 * lot * lot, room = 1 - 2 * big;   // мелких больше, чем крупных
+  const dx = x / size - i - big - room * cell(i, j, k, seed + 2), dy = y / size - j - big - room * cell(i, j, k, seed + 3), dz = z / size - k - big - room * cell(i, j, k, seed + 4);
   const r = Math.sqrt(dx * dx + dy * dy + dz * dz) / big; if (r >= 1) return 0;
-  const deep = size * big * (size > 5e4 ? 0.035 : 0.16);
-  return deep * (r < 0.6 ? 1.35 * (r / 0.6) * (r / 0.6) - 1 : 0.35 * ((1 - r) / 0.4) * ((1 - r) / 0.4));
+  const rim = size * big * 0.6, deep = bowl * rim / (1 + rim / 12000) * (0.3 + 0.7 * cell(i, j, k, seed + 5)), q = r / 0.6;   // крупные кратеры мельче относительно ширины, старые сглажены
+  return deep * (r < 0.6 ? Math.max(rim > 8000 ? -0.72 : -1, 1.25 * q * q - 1) : 0.25 * ((1 - r) / 0.4) * ((1 - r) / 0.4));   // у крупных плоское дно
 }
 
 /**
@@ -67,12 +68,13 @@ export function craters(x, y, z, size, seed, share) {
  * @param {number} x - Направление от центра, единичный вектор.
  * @param {number} y - Направление от центра.
  * @param {number} z - Направление от центра.
- * @param {{radius: number, seed: number, relief: number}} planet - Радиус в метрах, зерно, размах рельефа в метрах.
+ * @param {{radius: number, seed: number, relief: number, pits: number[], bowl: number}} planet - Радиус в метрах, зерно, размах рельефа в метрах
+ *   и кратеры: каждое число в pits это ещё один слой, доля клеток с кратером от 0 до 1; bowl — их глубина, см. craters.
  * @param {number} finest - Самая короткая волна в метрах: мельче на этом уровне не видно. Для ходьбы — 1.
  * @returns {number} Высота в метрах.
  */
 export function height(x, y, z, planet, finest = 1) {
-  const { radius, seed, relief } = planet, px = x * radius, py = y * radius, pz = z * radius;
+  const { radius, seed, relief, pits, bowl } = planet, px = x * radius, py = y * radius, pz = z * radius;
   const rough = 0.5 + 0.5 * noise(px / 9e5, py / 9e5, pz / 9e5, seed + 91), peaks = Math.max(0, noise(px / 6e5, py / 6e5, pz / 6e5, seed + 92) - 0.15);
   let h = 0, wave = radius * 1.1, amp = relief;
   for (let o = 0; wave >= finest; o++, wave *= 0.5, amp *= 0.58) {
@@ -80,7 +82,7 @@ export function height(x, y, z, planet, finest = 1) {
     h += o < 5 ? n * amp : n * amp * (0.35 + 0.9 * rough);
     if (o > 3 && o < 13 && peaks > 0) h += (1 - Math.abs(n)) * amp * 3.2 * peaks;
   }
-  for (let size = 9e5, n = 200; size > finest * 4 && size > 40; size /= 3.1, n += 10) h += craters(px, py, pz, size, seed + n, 0.62);
+  for (let size = 5e5, n = 200; size > finest * 4 && size > 40; size /= 3.1, n += 10) for (let i = 0; i < pits.length; i++) h += craters(px + i * size * 0.37, py + i * size * 0.61, pz + i * size * 0.23, size, seed + n + i * 1000, pits[i], bowl);
   return h;
 }
 

@@ -54,7 +54,7 @@
 
 ## 4. Поверхность планет
 
-Проверено на стенде в `tools/probe/`.
+Проверено на стенде, потом код переехал в `js/terrain/` и `js/render/`.
 
 - Куб, натянутый на сферу, у каждой грани дерево участков. Участок 32×32 клетки, у ног игрока клетка около 1,3 м, до 17 уровней.
 - Крупные формы из карт высот NASA (LOLA для Луны, MOLA для Марса), мелочь считается по зерну. Точки посадки аппаратов стоят на настоящих широте и долготе.
@@ -84,7 +84,7 @@
 
 Разброс между запусками до 20%, поэтому близкие числа в таблице считаем равными. Спуск с 12 000 км до грунта за 12 с и полёт над ним при обычной частоте экрана: 130 к/с, самый долгий кадр 21 мс. Участок строится 2–5 мс в фоне, память рельефа около 40 МБ.
 
-**Чего замеры не говорят:** в сцене нет корабля, теней, камней и частиц. **На iPhone не проверено.** Для этого на стенде кнопка «Замер».
+**Чего замеры не говорят:** в сцене нет корабля, теней, камней и частиц. **На iPhone не проверено.** Для этого в настройках игры есть «Замер скорости».
 
 ## 7. Телефон: риски
 
@@ -129,15 +129,14 @@ games/beyond-the-void/
   index.html  texts.js  css/  icons/  assets/models/  assets/maps/
   js/
     main.js                 запуск, игровой цикл: ввод, правила с шагом 1/60 с, картинка
-    core/                   event-bus.js, state.js, vector.js
+    core/                   event-bus.js, clock.js, vector.js
     sky/                    orbits.js, frames.js
     terrain/                surface.js, quadtree.js, builder.js (фоновый поток)
-    flight/                 flight.macro.js, thrust.js, assist.js, landing.js, cruise.js
+    flight/                 drift.js (свободный полёт до этапа 4), flight.macro.js, thrust.js, assist.js, landing.js, cruise.js
     walker/  suit/  trails/
-    render/                 gl.js, ground.js, air.js, models.js, shadows.js, quality.js
+    render/                 planet.js, shaders.js, camera.js, glb.js, quality.js, measure.js, models.js, shadows.js
     input/  audio/  saves/  net/  ui/
     data/                   bodies.js, probes.js
-  tools/probe/              стенд
   tools/blender/            исходники моделей
   tests/
 ```

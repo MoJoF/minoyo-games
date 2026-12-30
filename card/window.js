@@ -12,7 +12,7 @@ const el = (tag, name, text = '') => { const e = document.createElement(tag); e.
 /**
  * game — имя из GAMES; look — { cover, size, stripe }: обложка, строка под «КАРТА ПАМЯТИ», цвет полоски;
  * main, side — классы кнопок этой игры; limits — см. codec.
- * words и locale — слова окна и формат даты, если игра говорит не по-русски.
+ * words и locale — слова окна и формат даты, если игра говорит не по-русски. words.hand, если есть, — что сказать, когда файл выбирают геймпадом: браузер этого не разрешает.
  * read() — { text, lines, tag } или null, если сохранять нечего: lines — две строки на этикетку, tag — кусочек имени файла.
  * parse(text) — проверенное сохранение или null; about(save) — что на карте, коротко; write(save) — записать, false — не вышло.
  */
@@ -29,7 +29,7 @@ export function createCardWindow({ game, look, main, side, limits, read, parse, 
     if (!card) return; if (APPLE && navigator.canShare?.({ files: [card] })) { try { await navigator.share({ files: [card] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = link; a.download = card.name; a.click(); told(T.saved);
   });
-  const pick = button(main, T.pick, () => file.click()), swap = button(main, T.swap, () => { if (spare) land(spare); });
+  const pick = button(main, T.pick, () => { if (T.hand && navigator.userActivation?.isActive === false) told(T.hand); else file.click(); }), swap = button(main, T.swap, () => { if (spare) land(spare); });
   const by = button(side, T.by, () => { box.hidden = !box.hidden; by.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) box.scrollIntoView({ block: 'nearest' }); });
   const copy = button(side, T.copy, async () => { const now = read(); if (!now) return; const text = code.value = await toCode(now.text); try { await navigator.clipboard.writeText(text); told(T.copied); } catch { code.focus(); code.select(); told(T.byHand); } });
   const load = button(side, T.load, () => take(code.value, T.bad));

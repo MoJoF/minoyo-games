@@ -5,7 +5,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v80';
+const VERSION = 'minoyo-v81';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -704,10 +704,43 @@ const PRECACHE = [
   '/games/salt-and-flint/js/view/sprites.js',
   '/games/salt-and-flint/js/view/surface.js',
   '/games/salt-and-flint/texts.js',
+
+  // Beyond the Void
+  '/games/beyond-the-void/',
+  '/games/beyond-the-void/assets/models/ship.glb',
+  '/games/beyond-the-void/css/style.css',
+  '/games/beyond-the-void/icons/icon.svg',
+  '/games/beyond-the-void/index.html',
+  '/games/beyond-the-void/js/audio/sound.js',
+  '/games/beyond-the-void/js/core/clock.js',
+  '/games/beyond-the-void/js/core/event-bus.js',
+  '/games/beyond-the-void/js/core/vector.js',
+  '/games/beyond-the-void/js/data/bodies.js',
+  '/games/beyond-the-void/js/data/camp.js',
+  '/games/beyond-the-void/js/flight/drift.js',
+  '/games/beyond-the-void/js/input/bindings.js',
+  '/games/beyond-the-void/js/input/gamepad.js',
+  '/games/beyond-the-void/js/input/input.js',
+  '/games/beyond-the-void/js/main.js',
+  '/games/beyond-the-void/js/render/camera.js',
+  '/games/beyond-the-void/js/render/glb.js',
+  '/games/beyond-the-void/js/render/measure.js',
+  '/games/beyond-the-void/js/render/model-shaders.js',
+  '/games/beyond-the-void/js/render/models.js',
+  '/games/beyond-the-void/js/render/planet.js',
+  '/games/beyond-the-void/js/render/quality.js',
+  '/games/beyond-the-void/js/render/shaders.js',
+  '/games/beyond-the-void/js/saves/saves.js',
+  '/games/beyond-the-void/js/terrain/builder.js',
+  '/games/beyond-the-void/js/terrain/quadtree.js',
+  '/games/beyond-the-void/js/terrain/surface.js',
+  '/games/beyond-the-void/js/ui/hud.js',
+  '/games/beyond-the-void/js/ui/menu.js',
+  '/games/beyond-the-void/texts.js',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/games/salt-and-flint/', '/games/capture/', '/games/supermarket/', '/games/arkanoid/', '/games/monopoly/', '/games/onoyo/', '/games/ually/', '/games/one-hour/', '/yopix/'];
+const GAMES = ['/games/beyond-the-void/', '/games/salt-and-flint/', '/games/capture/', '/games/supermarket/', '/games/arkanoid/', '/games/monopoly/', '/games/onoyo/', '/games/ually/', '/games/one-hour/', '/yopix/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
