@@ -2,6 +2,7 @@
 import { COMMANDERS, LEVELS } from '../data/commanders.js';
 import { BUILDINGS, DUTY, FORMS, RATIONS, RULES, STOCKS, TAXES, UNITS } from '../data/rules.js';
 import { MAPS } from '../data/maps.js';
+import { readBrain } from './bots/brain.js';
 
 const ORDERS = ['hold', 'move', 'assault', 'patrol', 'guard', 'attack'];
 const LIMIT = { units: 700, buildings: 4000, squads: 200, shots: 700, sides: 4, tick: 1e8, id: 1e7 };
@@ -34,7 +35,7 @@ function clean(o) {
     map: o.map, level: one(o.level, Object.keys(LEVELS)), tick: int(o.tick, 0, LIMIT.tick), rng: int(o.rng, -(2 ** 31), 2 ** 31), nextId: int(o.nextId, 1, LIMIT.id), over: o.over === null ? null : { winner: int(obj(o.over).winner, -1, count - 1) }, trees: {},
     sides: list(o.sides, LIMIT.sides, (v) => ({
       team: int(obj(v).team, 0, count - 1), who: v.who === null ? null : one(v.who, Object.keys(COMMANDERS)), stock: stock(v.stock), made: made(v.made), killed: int(v.killed, 0, 1e6), lost: int(v.lost, 0, 1e6), squads: int(v.squads, 0, 1e6), mood: int(v.mood, 0, 100),
-      tax: int(v.tax, 0, TAXES.length - 1), ration: int(v.ration, 0, RATIONS.length - 1), owed: num(v.owed, 0, 1e4), grow: num(v.grow, 0, RULES.growTicks), alarm: int(v.alarm, 0, LIMIT.tick), out: bool(v.out), brain: null,
+      tax: int(v.tax, 0, TAXES.length - 1), ration: int(v.ration, 0, RATIONS.length - 1), owed: num(v.owed, 0, 1e4), grow: num(v.grow, 0, RULES.growTicks), alarm: int(v.alarm, 0, LIMIT.tick), out: bool(v.out), brain: v.brain === null ? null : readBrain(v.brain, { id: LIMIT.id, tick: LIMIT.tick }) ?? need(false),
     })),
     teams: list(o.teams, LIMIT.sides, (v) => { need(Array.isArray(obj(v).seen) && v.seen.length === Math.ceil((n * n) / 32)); return { seen: v.seen.map((k) => int(k, -(2 ** 31), 2 ** 31 - 1)), known: list(v.known, LIMIT.buildings, place) }; }),
     buildings: list(o.buildings, LIMIT.buildings, (b) => ({ ...place(b), cool: int(b.cool, 0, 1000), alarm: big(b.alarm), mend: bool(b.mend), duty: one(b.duty, Object.values(DUTY)), queue: list(b.queue, RULES.queueLimit, (q) => ({ kind: one(obj(q).kind, fighters), squad: id(q.squad), left: int(q.left, 1, RULES.armyLimit) })) })),
@@ -46,7 +47,7 @@ function clean(o) {
         wait: num(u.wait, 0, 1e5), spot: int(u.spot, -1, n * n - 1), flee: int(u.flee, 0, 1000) };
     }),
     squads: list(o.squads, LIMIT.squads, (q) => ({ id: id(obj(q).id), no: int(q.no, 0, 1e6), side: sideOf(q.side), kind: one(q.kind, fighters), form: one(q.form, FORMS), dx: dir(q.dx), dy: dir(q.dy), food: num(q.food, 0, 1000), grit: num(q.grit, 0, 100), order: readOrder(obj(q.order), wide) })),
-    shots: list(o.shots, LIMIT.shots, (a) => ({ x: wide(obj(a).x), y: wide(a.y), tx: wide(a.tx), ty: wide(a.ty), left: int(a.left, 1, 1000), time: int(a.time, 1, 1000), damage: num(a.damage, 0, 1000), side: sideOf(a.side), splash: num(a.splash, 0, 10), breaker: bool(a.breaker), target: link(obj(a.target)) })),
+    shots: list(o.shots, LIMIT.shots, (a) => ({ x: wide(obj(a).x), y: wide(a.y), tx: wide(a.tx), ty: wide(a.ty), left: int(a.left, 1, 1000), time: int(a.time, 1, 1000), damage: num(a.damage, 0, 1000), side: sideOf(a.side), splash: num(a.splash, 0, 10), breaker: bool(a.breaker), heavy: a.heavy === undefined ? false : bool(a.heavy), target: link(obj(a.target)) })),
   };
   for (const [c, wood] of Object.entries(obj(o.trees))) s.trees[cell(Number(c))] = num(wood, 1e-9, 1000);
   need(s.sides.length === count && s.teams.length === Math.max(...s.sides.map((v) => v.team)) + 1);

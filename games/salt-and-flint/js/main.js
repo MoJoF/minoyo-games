@@ -1,4 +1,4 @@
-// Salt & Flint: запуск, экраны, главный цикл. Правила — js/sim, картинка — js/view, панели — js/ui, слова — texts.js.
+// Opportunity: запуск, экраны, главный цикл. Правила — js/sim, картинка — js/view, панели — js/ui, слова — texts.js.
 import { TEXT, named } from '../texts.js';
 import { createCardWindow } from '../../../card/window.js';
 import { MAPS } from './data/maps.js';
@@ -78,7 +78,7 @@ function settings(from, focus = 0) {
 function card(from) {
   screen = 'card'; back = from;
   cardWindow ||= createCardWindow({
-    game: 'SALTANDFLINT', look: { cover: 'assets/emblem.png', size: TEXT.card.size, stripe: '#d19a4e' }, main: 'main', side: 'side', limits: { longest: 4e5, heaviest: 4e6 },
+    game: 'SALTANDFLINT', look: { cover: 'assets/emblem.png', size: TEXT.card.size, stripe: '#ff3c9d' }, main: 'main', side: 'side', limits: { longest: 4e5, heaviest: 4e6 },
     read: () => (save.match || save.won || save.lost ? { text: JSON.stringify(save), lines: TEXT.card.lines(save), tag: 'save' } : null), parse: readSave, about: TEXT.card.about,
     write: (s) => { Object.assign(save.set, s.set); Object.assign(save, s, { set: save.set }); openScene(save.match ?? newMatch(FIRST, 1)); back = title; return store(save); },
   });
@@ -168,7 +168,7 @@ function frame(now) {
 // ---------------------------------------------------------------- запуск
 async function boot() {
   screen = 'loading'; box.className = 'title'; panel(TEXT.name, el('p', 'lead', TEXT.menu.loading));
-  try { sprites = await loadSprites(); } catch (error) { console.error('Salt & Flint:', error); panel(TEXT.name, el('p', 'lead', TEXT.menu.failed), item(TEXT.menu.retry, boot, 'main')); return; }
+  try { sprites = await loadSprites(); } catch (error) { console.error('Opportunity:', error); panel(TEXT.name, el('p', 'lead', TEXT.menu.failed), item(TEXT.menu.retry, boot, 'main')); return; }
   openScene(save.match && !save.match.over ? save.match : newMatch(FIRST, 1)); title();
 }
 $('turn').textContent = TEXT.menu.turn; addEventListener('resize', resize); addEventListener('pagehide', () => { if (scene && save.match) keep(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'play') pause(); });

@@ -1,4 +1,5 @@
-// Земля с рельефом: рисуется попиксельно заранее, кусками 8×8 клеток. Перерисовываются только куски, где что-то поменялось.
+// Земля с рельефом: рисуется заранее, кусками 8×8 клеток. Перерисовываются только куски, где что-то поменялось.
+// Точка здесь микро-пиксель, на холсте он занимает 2×2: ромб клетки 32×16 таких точек, высоты округляются до целой точки.
 import { CLIMB, GROUND, LAND } from '../sim/terrain.js';
 import { cellNoise } from '../sim/random.js';
 import { FACE, pack, paintWall, wallOf } from './cliffs.js';
@@ -12,45 +13,35 @@ export { roadTile };
 
 const SIDE = 8, EDGE = 28, WIDE = SIDE * HALF_W * 2;      // клеток в куске; толщина края карты; ширина куска в пикселях
 const KEEP = 14e6, BUDGET = 10;                            // сколько пикселей кусков держать в памяти; миллисекунд в кадр на новые куски
-const TEXELS = HALF_W * HALF_H * 4, STRIP = 64;            // пикселей в плитке атласа; строк в таблице света на одну высоту
+const TEXELS = HALF_W * HALF_H, DOT = 2;                   // точек в плитке атласа; сторона точки в пикселях
+const rise = (high) => DOT * Math.round(high * LIFT / DOT);   // высота в пикселях, кратная точке
+const hex = (c) => pack(c >> 16, c >> 8 & 255, c & 255);
 /** Яркость по ступеням света из slopeLight: тень холоднее, свет теплее. */
-const LIGHT = [[0.68, 0.73, 0.89], [0.85, 0.86, 0.93], [1, 1, 1], [1.07, 1.06, 1.01], [1.13, 1.11, 1.03]];
-const HEIGHTS = 8, FLAT = 2, PEBBLE = [pack(154, 147, 140), pack(87, 82, 95), pack(196, 185, 160)], PALE_PEBBLE = [pack(216, 160, 108), pack(125, 74, 58), pack(230, 200, 142)];
-/** Приглушённые цвета пёстрой степной травы: рыжие точки спорят с предметами. */
-const CALM = [[0xa8703f, 0xa58a52], [0xefc978, 0xc9bb72], [0x86a557, 0x93a061], [0xa0b562, 0xa8ad6a], [0x3f6d46, 0x71804c], [0x6a9250, 0x86965a]];
-const PLACEHOLDER = ['#507c48', '#ab8d58', '#d6b377'];
+const LIGHT = [[0.6, 0.62, 0.78], [0.8, 0.82, 0.92], [1, 1, 1], [1.14, 1.17, 1.18], [1.3, 1.34, 1.34]];
+const HEIGHTS = 8, FLAT = 2, PEBBLE = [0x566489, 0x262d49, 0x9db3d0].map(hex), PALE_PEBBLE = [0xab7a90, 0x4a2f4c, 0xc79aa8].map(hex);
+const PLACEHOLDER = ['#1d3a45', '#302748', '#633f64'];
 /** Заготовки света: на каждую ступень яркости и высоту по таблице на три цвета. Выше земля чуть светлее. */
 const SHADE = (() => {
   const out = new Uint8ClampedArray(LIGHT.length * HEIGHTS * 3 * 256);
-  for (let level = 0; level < LIGHT.length; level++) for (let high = 0; high < HEIGHTS; high++) for (let k = 0; k < 3; k++) for (let v = 0; v < 256; v++) out[((level * HEIGHTS + high) * 3 + k) * 256 + v] = v * LIGHT[level][k] * (1 + high * (k === 2 ? 0.02 : 0.03));
+  for (let level = 0; level < LIGHT.length; level++) for (let high = 0; high < HEIGHTS; high++) for (let k = 0; k < 3; k++) for (let v = 0; v < 256; v++) out[((level * HEIGHTS + high) * 3 + k) * 256 + v] = v * LIGHT[level][k] * (1 + high * 0.045);
   return out;
 })();
 const shaded = (c, level, high) => { const at = (level * HEIGHTS + high) * 768; return (255 << 24 | SHADE[at + 512 + (c >> 16 & 255)] << 16 | SHADE[at + 256 + (c >> 8 & 255)] << 8 | SHADE[at + (c & 255)]) >>> 0; };
 
 /** Пиксели картинки числами, в порядке байтов ImageData. */
 function readPixels(img) { const c = makeCanvas(img.width, img.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); return new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer); }
-/** Приближает пиксели плитки к их среднему цвету: пестрота стихает. */
-function soften(tile, part) {
-  const mean = [0, 8, 16].map((shift) => tile.reduce((sum, c) => sum + (c >> shift & 255), 0) / tile.length);
-  for (let i = 0; i < tile.length; i++) tile[i] = pack(...mean.map((m, k) => (tile[i] >> k * 8 & 255) * (1 - part) + m * part));
-}
-/** Плитки двух листов подряд. Пустые углы ромба заполняются ближним пикселем той же строки. */
+/** Плитки двух листов подряд, точка за точкой. Пустые углы ромба заполняются ближней точкой той же строки. */
 function atlas(ground, sands) {
-  const out = new Uint32Array(48 * TEXELS), calm = new Map(CALM.map(([from, to]) => [pack(from >> 16, from >> 8 & 255, from & 255), pack(to >> 16, to >> 8 & 255, to & 255)]));
+  const out = new Uint32Array(48 * TEXELS);
   for (let tile = 0; tile < 48; tile++) {
-    const sheet = tile < TILE.sand ? ground : sands, k = tile % TILE.sand, x0 = (k % 8) * 64, y0 = Math.floor(k / 8) * 32, muted = tile >= TILE.steppe && tile < TILE.cracked;
-    for (let j = 0; j < 32; j++) for (let i = 0; i < 64; i++) {
-      const edge = 2 * Math.min(j, 31 - j), at = Math.max(30 - edge, Math.min(33 + edge, i)); let c = sheet[(y0 + j) * 512 + x0 + at];
-      if (muted) c = calm.get(c) ?? c;
-      out[tile * TEXELS + j * 64 + i] = c;
-    }
-    if (muted) soften(out.subarray(tile * TEXELS, (tile + 1) * TEXELS), 0.4);
+    const sheet = tile < TILE.sand ? ground : sands, k = tile % TILE.sand, x0 = (k % 8) * 64, y0 = Math.floor(k / 8) * 32;
+    for (let q = 0; q < 16; q++) for (let p = 0; p < 32; p++) { const edge = 2 * Math.min(q, 15 - q), at = Math.max(14 - edge, Math.min(17 + edge, p)); out[tile * TEXELS + q * 32 + p] = sheet[(y0 + q * DOT) * 512 + x0 + at * DOT]; }
   }
   return out;
 }
 
 export function createGround(match, sprites, relief, eyes) {
-  const { grid, terrain } = match, n = grid.n, wide = Math.ceil(n / SIDE), corners = relief.corners, wasTree = new Set(terrain.trees), tex = atlas(readPixels(sprites.ground), readPixels(sprites.sands)), rock = readPixels(sprites.cliff);
+  const { grid, terrain } = match, n = grid.n, wide = Math.ceil(n / SIDE), corners = relief.corners, wasTree = new Set(terrain.trees), tex = atlas(readPixels(sprites.ground), readPixels(sprites.sands)), rock = readPixels(sprites.cliff), meadow = new Set(tex.subarray(0, TEXELS));
   const codes = new Uint8Array(n * n), kept = new Map(), shores = new Map(); let version = -1, stamp = -1, started = false, used = 0;
 
   const clamp = (v) => (v < 0 ? 0 : v >= n ? n - 1 : v), cellOf = (x, y) => clamp(y) * n + clamp(x);   // за краем карты то же, что у края
@@ -93,7 +84,7 @@ export function createGround(match, sprites, relief, eyes) {
   }
 
   // Рабочие массивы одного куска: не создаются заново на каждый пиксель
-  const rows = new Int32Array(40), colors = [new Uint32Array(40), new Uint32Array(40)], marks = [new Int32Array(40), new Int32Array(40)], tiles = new Int16Array(MAT.count);
+  const rows = new Int32Array(20), colors = new Uint32Array(20), marks = new Int32Array(20), tiles = new Int16Array(MAT.count);
   let scratch = new Int32Array(0);
 
   /** Клетка: поверхность по столбцам, стены под передними рёбрами, срез на краю карты. */
@@ -116,26 +107,22 @@ export function createGround(match, sprites, relief, eyes) {
 
     // Ровная сухая клетка одного материала без соседних неожиданностей: плитка переносится целиком
     const even = c0 === c1 && c0 === c2 && c0 === c3;
-    if (even && simple && !slopy && !coast && !water && !stump && !brink && !west && !north) flat(out, left, Math.round(top - c0 * LIFT), tileFor(own || land) * TEXELS, Math.min(HEIGHTS - 1, Math.round(c0)));
+    if (even && simple && !slopy && !coast && !water && !stump && !brink && !west && !north) flat(out, left, top - rise(c0), tileFor(own || land) * TEXELS, Math.min(HEIGHTS - 1, Math.round(c0)));
     else for (let p = 0; p < 32; p++) {
-      const i = p * 2, k = Math.min(i, 63 - i) >> 1, first = 15 - k, count = 2 * k + 2;
+      const k = Math.min(p, 31 - p) >> 1, first = 7 - k, count = 2 * k + 2;
       for (let s = 0; s < count; s++) {
-        const j = first + s, u0 = (j + 0.5) / 32 + (i + 1 - 32) / 64, v0 = (j + 0.5) / 32 - (i + 1 - 32) / 64, u = u0 < 0 ? 0 : u0 > 1 ? 1 : u0, v = v0 < 0 ? 0 : v0 > 1 ? 1 : v0, px = x + u0, py = y + v0;
+        const q = first + s, texel = q * 32 + p, u0 = (q + 0.5) / 16 + (p - 15.5) / 32, v0 = (q + 0.5) / 16 - (p - 15.5) / 32, u = u0 < 0 ? 0 : u0 > 1 ? 1 : u0, v = v0 < 0 ? 0 : v0 > 1 ? 1 : v0, px = x + u0, py = y + v0;
         let kind = 0;
-        if (coast) kind = coast[j * 64 + i]; else if (water) kind = water === 2 ? SHORE.deep : SHORE.shallow;
+        if (coast) kind = coast[texel]; else if (water) kind = water === 2 ? SHORE.deep : SHORE.shallow;
         const high = kind > SHORE.dry ? 0 : (c0 * (1 - u) + c1 * u) * (1 - v) + (c2 * (1 - u) + c3 * u) * v;
-        rows[s] = Math.round(top + j - high * LIFT);
+        rows[s] = top + q * DOT - rise(high);
         if (kind === SHORE.shallow || kind === SHORE.deep) {
           const phase = Math.floor(cellNoise(x, y, 9) * 4);
-          for (let side = 0; side < 2; side++) {
-            const texel = j * 64 + i + side;
-            colors[side][s] = kind === SHORE.deep ? tex[(TILE.water + phase) * TEXELS + texel] : tex[(TILE.shallow + Math.floor(noise * 997) % 2) * TEXELS + texel];
-            marks[side][s] = kind === SHORE.deep ? 1 + phase * TEXELS + texel : 0;
-          }
-          continue;
+          colors[s] = kind === SHORE.deep ? tex[(TILE.water + phase) * TEXELS + texel] : tex[(TILE.shallow + Math.floor(noise * 997) % 2) * TEXELS + texel];
+          marks[s] = kind === SHORE.deep ? 1 + phase * TEXELS + texel : 0; continue;
         }
         if (kind >= SHORE.bank) {
-          const [r, g, b] = SHADES[land][kind - SHORE.bank]; colors[0][s] = colors[1][s] = pack(r, g, b); marks[0][s] = marks[1][s] = 0; continue;
+          const [r, g, b] = SHADES[land][kind - SHORE.bank]; colors[s] = pack(r, g, b); marks[s] = 0; continue;
         }
         // Материал точки
         let mat = land, road = null, outline = false, loose = false;
@@ -172,20 +159,15 @@ export function createGround(match, sprites, relief, eyes) {
         if (dim && light > 1) light = 1; if (contact) light = 0;
         const step = Math.min(HEIGHTS - 1, Math.round(high));
         if (pebble || loose) { const chip = cellNoise(Math.floor(px * 13), Math.floor(py * 13), 89); pebble = chip > (loose ? 0.84 : 0.9) ? (sandy ? PALE_PEBBLE : PEBBLE)[Math.floor(chip * 997) % 3] : 0; }
-        for (let side = 0; side < 2; side++) {
-          let texel = j * 64 + i + side; const tile = road ? roadOf(road[0], road[1]) : mat === MAT.rock && scree && !sandy ? TILE.rock : tileFor(mat);
-          if (mat >= MAT.dirt && mat < MAT.road && (cellNoise(x, y, 15) > 0.5)) texel = j * 64 + 63 - i - side;   // отражение прячет повтор
-          let c = tex[tile * TEXELS + texel];
-          if (stump && !road && !own) { const s0 = tex[TILE.stump * TEXELS + j * 64 + i + side]; if (mat === MAT.grass) c = s0; else if ((s0 & 255) > (s0 >> 8 & 255)) c = s0; }
-          colors[side][s] = pebble || shaded(c, light, step); marks[side][s] = 0;
-        }
+        const tile = road ? roadOf(road[0], road[1]) : mat === MAT.rock && scree && !sandy ? TILE.rock : tileFor(mat);
+        let c = tex[tile * TEXELS + (mat >= MAT.dirt && mat < MAT.road && cellNoise(x, y, 15) > 0.5 ? q * 32 + 31 - p : texel)];   // отражение прячет повтор
+        if (stump && !road && !own) { const s0 = tex[TILE.stump * TEXELS + texel]; if (mat === MAT.grass || !meadow.has(s0)) c = s0; }
+        colors[s] = pebble || shaded(c, light, step); marks[s] = 0;
       }
-      for (let side = 0; side < 2; side++) {
-        const cx = left + i + side; if (cx < 0 || cx >= w) continue;
-        for (let s = 0; s < count; s++) {
-          const from = rows[s], to = s + 1 < count && rows[s + 1] > from + 1 ? rows[s + 1] : from + 1, color = colors[side][s], water = marks[side][s];
-          for (let row = Math.max(0, from); row < to && row < h; row++) { buf[row * w + cx] = color; mark[row * w + cx] = water; }
-        }
+      const cx = left + p * DOT; if (cx < 0 || cx >= w) continue;
+      for (let s = 0; s < count; s++) {
+        const from = rows[s], to = s + 1 < count && rows[s + 1] > from + DOT ? rows[s + 1] : from + DOT;
+        for (let row = Math.max(0, from); row < to && row < h; row++) { const at = row * w + cx; buf[at] = buf[at + 1] = colors[s]; mark[at] = mark[at + 1] = marks[s]; }
       }
     }
     if (south) paintWall(out, rock, south, FACE.south, left, top, x, sandy);
@@ -200,23 +182,23 @@ export function createGround(match, sprites, relief, eyes) {
     return (near[at] * (1 - fu) + near[at + 2] * fu) * (1 - fv) + (near[at + 6] * (1 - fu) + near[at + 8] * fu) * fv;
   }
 
-  /** Плитка на ровном месте: ромб с повтором нижней строки столбца, чтобы не было щелей. */
+  /** Плитка на ровном месте. */
   function flat({ buf, mark, w, h }, left, top, tile, high) {
-    for (let i = 0; i < 64; i++) {
-      const k = Math.min(i, 63 - i) >> 1, x = left + i; if (x < 0 || x >= w) continue;
-      for (let j = 15 - k; j <= 17 + k; j++) { const row = top + j; if (row < 0 || row >= h) continue; buf[row * w + x] = shaded(tex[tile + Math.min(j, 16 + k) * 64 + i], FLAT, high); mark[row * w + x] = 0; }
+    for (let p = 0; p < 32; p++) {
+      const k = Math.min(p, 31 - p) >> 1, x = left + p * DOT; if (x < 0 || x >= w) continue;
+      for (let q = 7 - k; q <= 8 + k; q++) { const color = shaded(tex[tile + q * 32 + p], FLAT, high); for (let row = Math.max(0, top + q * DOT), to = Math.min(h, top + q * DOT + DOT); row < to; row++) { const at = row * w + x; buf[at] = buf[at + 1] = color; mark[at] = mark[at + 1] = 0; } }
     }
   }
 
   /** Срез земли на ближних краях карты: идёт от высоты крайней клетки до общего низа. */
   function rim(out, left, top, from, to, west) {
-    const { buf, mark, w, h } = out, shades = west ? [0x7a4a32, 0x5f3a2e, 0x4a2f2a, 0x6f6a74] : [0x5f3a2e, 0x4a2f2a, 0x36232a, 0x57525f];
-    const [soil, deeper, deepest, stone] = shades.map((c) => pack(c >> 16, c >> 8 & 255, c & 255));
+    const { buf, mark, w, h } = out, shades = west ? [0x313a5b, 0x262d49, 0x16132c, 0x16cdee] : [0x262d49, 0x1c2440, 0x0b0a1a, 0x0d5f80];
+    const [soil, deeper, deepest, stone] = shades.map(hex);
     for (let k = 0; k < 32; k++) {
-      const i = west ? k : 32 + k, x = left + i, flat = top + 17 + ((west ? i : 63 - i) >> 1), y0 = Math.round(flat - (from + (to - from) * (k + 0.5) / 32) * LIFT), bump = ((k >> 1) * 5) % 3; if (x < 0 || x >= w) continue;
+      const p = (west ? k : 32 + k) >> 1, x = left + (west ? k : 32 + k), flat = top + 18 + 2 * (Math.min(p, 31 - p) >> 1), y0 = flat - rise(from + (to - from) * ((k >> 1) + 0.5) / 16), bump = 2 * ((k >> 1) * 5 % 3); if (x < 0 || x >= w) continue;
       for (let y = y0; y < flat + EDGE - 1 && y < h; y++) {
         const d = y - y0, at = y * w + x;
-        buf[at] = d > 12 + bump && d < 16 + bump && (k >> 2) % 7 === 3 ? stone : d < 9 + bump ? soil : d < 17 + bump ? deeper : deepest; mark[at] = 0;
+        buf[at] = d >= 12 && d < 14 && (k >> 1) % 8 > 4 ? stone : d < 8 + bump ? soil : d < 16 + bump ? deeper : deepest; mark[at] = 0;
       }
     }
   }
@@ -225,7 +207,7 @@ export function createGround(match, sprites, relief, eyes) {
   function paint(cx, cy, frames) {
     const x0 = cx * SIDE, y0 = cy * SIDE, x1 = Math.min(n, x0 + SIDE), y1 = Math.min(n, y0 + SIDE);
     let most = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let k = 0; k < 4; k++) most = Math.max(most, corners[(y * n + x) * 4 + k]);
-    const head = Math.ceil(most * LIFT) + 2, w = WIDE, h = head + SIDE * HALF_H * 2 + (x1 === n || y1 === n ? EDGE : 1);
+    const head = rise(most) + 2 * DOT, w = WIDE, h = head + SIDE * HALF_H * 2 + (x1 === n || y1 === n ? EDGE : 1);
     if (scratch.length < w * h) scratch = new Int32Array(w * h); else scratch.fill(0, 0, w * h);
     const image = new ImageData(w, h), out = { buf: new Uint32Array(image.data.buffer), mark: scratch, w, h };
     for (let d = 0; d <= x1 - x0 + y1 - y0 - 2; d++) for (let y = y0; y < y1; y++) {   // от дальних клеток к ближним

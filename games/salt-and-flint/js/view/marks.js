@@ -5,10 +5,11 @@ import { HALF_H, HALF_W, toScreen } from './iso.js';
 import { ICON } from './looks.js';
 import { LIFT } from './relief.js';
 import { footOf } from './pick.js';
+import { SIDES } from './sprites.js';
 
-const GOOD = '#b9c46c', BAD = '#e0602f', LIGHT = '#e9dfc2', DARK = '#1d1a26', OCHRE = '#d19a4e';
+const GOOD = '#2fe08c', BAD = '#ff4a5c', LIGHT = '#b0f8ff', DARK = '#0b0a1a', OCHRE = '#ffb52e';
 /** Высота полоски здоровья над ногами. */
-const HEAD = { ram: 62, trebuchet: 90 };
+const HEAD = { ram: 54, trebuchet: 94 };
 
 /**
  * Точки круга на карте.
@@ -26,7 +27,7 @@ export function circlePoints(x, y, r, n) {
 }
 
 /**
- * Где сейчас камень или стрела.
+ * Где сейчас снаряд.
  * @param {object} a - Снаряд из состояния матча.
  * @param {number} alpha - Доля шага.
  * @returns {number} Доля пути от 0 до 1.
@@ -49,7 +50,7 @@ export function createMarks(match, relief, eyes, sprites, camera) {
     return path;
   }
   function dashed(c, path, color, zoom) {
-    const k = zoom < 1 ? 1 / zoom : 1; c.setLineDash([7 * k, 6 * k]); c.lineWidth = 3 * k; c.strokeStyle = 'rgba(29,26,38,0.45)'; c.stroke(path); c.lineWidth = 1.5 * k; c.strokeStyle = color; c.stroke(path); c.setLineDash([]);
+    const k = zoom < 1 ? 1 / zoom : 1; c.setLineDash([7 * k, 6 * k]); c.lineWidth = 3 * k; c.strokeStyle = 'rgba(5,4,18,0.55)'; c.stroke(path); c.lineWidth = 1.5 * k; c.strokeStyle = color; c.stroke(path); c.setLineDash([]);
   }
   /** Угол клетки в пикселях рисунка по высотам самой клетки; за краем карты земля ровная. */
   function corner(c, x, y, i, j, first) {
@@ -58,6 +59,9 @@ export function createMarks(match, relief, eyes, sprites, camera) {
   }
   function cell(c, x, y) { c.beginPath(); corner(c, x, y, 0, 0, true); corner(c, x, y, 1, 0); corner(c, x, y, 1, 1); corner(c, x, y, 0, 1); c.closePath(); }
   function ring(c, px, py, color, w) { c.strokeStyle = color; c.lineWidth = 2; c.beginPath(); c.ellipse(px, py, w, w / 2, 0, 0, Math.PI * 2); c.stroke(); }
+  const even = (v) => 2 * Math.round(v / 2);
+  /** Сгусток плазмы: тёмный край, цвет, светлая середина. */
+  function ball(c, x, y, r, rim, body, core) { c.fillStyle = rim; c.fillRect(x - r, y - r + 2, r * 2, r * 2 - 4); c.fillRect(x - r + 2, y - r, r * 2 - 4, r * 2); c.fillStyle = body; c.fillRect(x - r + 2, y - r + 2, r * 2 - 4, r * 2 - 4); c.fillStyle = core; c.fillRect(x - 2, y - 2, r > 4 ? 4 : 2, r > 4 ? 4 : 2); }
   function bar(c, px, py, part, own, w, snap) { const x = snap(px - w / 2), y = snap(py); c.fillStyle = DARK; c.fillRect(x - 1, y - 1, w + 2, 5); c.fillStyle = own ? GOOD : BAD; c.fillRect(x, y, Math.max(1, Math.round(w * part)), 3); }
   const icon = (c, name, x, y, s) => c.drawImage(sprites.icons, ICON[name] * 32, 0, 32, 32, x, y, s, s);
 
@@ -75,25 +79,26 @@ export function createMarks(match, relief, eyes, sprites, camera) {
         if (!path) rangePaths.set(key, (path = circle(b.x + size / 2, b.y + size / 2, shoot.range + highBonus(relief.high[b.y * n + b.x]))));
         dashed(c, path, LIGHT, zoom);
       }
-      c.beginPath(); c.moveTo(px, mid - h); c.lineTo(px + w, mid); c.lineTo(px, mid + h); c.lineTo(px - w, mid); c.closePath(); c.fillStyle = 'rgba(233,223,194,0.2)'; c.fill(); c.strokeStyle = DARK; c.lineWidth = 4; c.stroke(); c.strokeStyle = LIGHT; c.lineWidth = 2; c.stroke();
+      c.beginPath(); c.moveTo(px, mid - h); c.lineTo(px + w, mid); c.lineTo(px, mid + h); c.lineTo(px - w, mid); c.closePath(); c.fillStyle = 'rgba(176,248,255,0.16)'; c.fill(); c.strokeStyle = DARK; c.lineWidth = 4; c.stroke(); c.strokeStyle = LIGHT; c.lineWidth = 2; c.stroke();
     },
     /** Круг под выбранным бойцом или целью; под машиной шире. */
     select(c, o, chosen, snap) { ring(c, snap(o.px), snap(o.py), chosen ? LIGHT : BAD, UNITS[o.u.kind].machine ? 36 : 15); },
     /** Дорога, которую ещё не проложили. */
     roadSite(c, x, y) { cell(c, x, y); c.fillStyle = OCHRE; c.globalAlpha = 0.45; c.fill(); c.globalAlpha = 1; },
-    /** Стрелы и камни требюше. */
+    /** Болты бластеров цвета своей стороны, сгустки плазмы и заряды мортиры. */
     shots(c, list, alpha) {
       for (const a of list) {
         const k = flight(a, alpha), x = a.x + (a.tx - a.x) * k, y = a.y + (a.ty - a.y) * k; if (!eyes.sees(x, y)) continue;
         const [px, py] = toScreen(x, y), from = relief.lift(a.x, a.y), level = from + (relief.lift(a.tx, a.ty) - from) * k;
         if (a.splash > 0) {
-          const far = Math.hypot(a.tx - a.x, a.ty - a.y), high = Math.sin(k * Math.PI) * (20 + far * 9), up = level + 34 * (1 - k) + high, ground = py - relief.lift(x, y), wide = 10 - Math.min(5, high / 30);
-          c.fillStyle = 'rgba(29,26,38,0.4)'; c.beginPath(); c.ellipse(px, ground, wide, wide / 2, 0, 0, Math.PI * 2); c.fill();
-          const sx = Math.round(px), sy = Math.round(py - up); c.fillStyle = DARK; c.fillRect(sx - 4, sy - 5, 8, 11); c.fillRect(sx - 5, sy - 4, 11, 8); c.fillStyle = '#847d86'; c.fillRect(sx - 3, sy - 4, 7, 9); c.fillRect(sx - 4, sy - 3, 9, 6); c.fillStyle = '#c4b9a0'; c.fillRect(sx - 3, sy - 3, 3, 3);
-          continue;
+          const far = Math.hypot(a.tx - a.x, a.ty - a.y), high = Math.sin(k * Math.PI) * (20 + far * 9), up = level + 34 * (1 - k) + high, ground = py - relief.lift(x, y), wide = 2 * Math.round(5 - Math.min(2, high / 60));
+          c.fillStyle = 'rgba(255,60,157,0.35)'; c.fillRect(px - wide, ground - 2, wide * 2, 4); c.fillRect(px - wide + 4, ground - 4, wide * 2 - 8, 8);
+          ball(c, even(px), even(py - up), 6, '#7d1c66', '#ff3c9d', '#ffb4dc'); continue;
         }
-        const up = level + 20 + Math.sin(k * Math.PI) * 28, ex = (a.tx - a.x - (a.ty - a.y)) * HALF_W, ey = (a.tx - a.x + (a.ty - a.y)) * HALF_H, len = Math.hypot(ex, ey) || 1;
-        const bx = px - (ex / len) * 13, by = py - up - (ey / len) * 13 + Math.cos(k * Math.PI) * 6; c.lineWidth = 2; c.strokeStyle = '#efc978'; c.beginPath(); c.moveTo(px, py - up); c.lineTo(bx, by); c.stroke(); c.fillStyle = '#d3dde0'; c.fillRect(px - 1, py - up - 1, 3, 3); c.fillStyle = LIGHT; c.fillRect(bx - 1, by - 1, 3, 3);
+        const up = level + 22, ex = (a.tx - a.x - (a.ty - a.y)) * HALF_W, ey = (a.tx - a.x + (a.ty - a.y)) * HALF_H, len = Math.hypot(ex, ey) || 1;
+        if (a.heavy) { for (let i = 3; i > 0; i--) { c.fillStyle = i > 1 ? '#93301f' : '#ff7431'; c.fillRect(even(px - (ex / len) * i * 6), even(py - up - (ey / len) * i * 6), 4 - (i >> 1) * 2 || 2, 2); } ball(c, even(px), even(py - up), 4, '#ff7431', '#ffb52e', '#ffeaa0'); continue; }
+        const [, , soft, pale] = SIDES[a.side]; for (let i = 0; i < 7; i++) { const bx = even(px - (ex / len) * i * 2), by = even(py - up - (ey / len) * i * 2); c.fillStyle = soft; c.fillRect(bx, by - (Math.abs(ex) > Math.abs(ey) ? 2 : 0), Math.abs(ex) > Math.abs(ey) ? 2 : 4, Math.abs(ex) > Math.abs(ey) ? 4 : 2); }
+        for (let i = 0; i < 6; i++) { c.fillStyle = i < 3 ? '#f6fcff' : pale; c.fillRect(even(px - (ex / len) * i * 2), even(py - up - (ey / len) * i * 2), 2, 2); }
       }
     },
     /** Здоровье людей: у раненых и у выбранных бойцов. */
@@ -131,7 +136,7 @@ export function createMarks(match, relief, eyes, sprites, camera) {
     screen(c, notes, box, cursor) {
       c.setTransform(1, 0, 0, 1, 0, 0); const ratio = camera.ratio, font = Math.round(13 * ratio); c.font = `bold ${font}px ui-monospace, Menlo, Consolas, monospace`; c.textAlign = 'left'; c.textBaseline = 'middle';
       for (const o of notes) { const [x, y] = camera.toView(o.px, o.py - 52 - (1100 - o.left) / 30), s = Math.round(20 * ratio); c.globalAlpha = Math.min(1, o.left / 400); icon(c, o.icon, Math.round(x - s), Math.round(y - s / 2), s); c.lineWidth = 3 * ratio; c.strokeStyle = DARK; c.strokeText(o.text, x + 2, y); c.fillStyle = LIGHT; c.fillText(o.text, x + 2, y); } c.globalAlpha = 1;
-      if (box) { const [x0, y0, x1, y1] = box; c.lineWidth = Math.max(1, ratio); c.strokeStyle = LIGHT; c.fillStyle = 'rgba(233,223,194,0.14)'; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.strokeRect(x0, y0, x1 - x0, y1 - y0); }
+      if (box) { const [x0, y0, x1, y1] = box; c.lineWidth = Math.max(1, ratio); c.strokeStyle = LIGHT; c.fillStyle = 'rgba(176,248,255,0.12)'; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.strokeRect(x0, y0, x1 - x0, y1 - y0); }
       if (cursor) {
         const [x, y] = cursor, k = Math.max(2, Math.round(2 * ratio));
         for (const [grow, color] of [[2, DARK], [0, LIGHT]]) { c.fillStyle = color; for (const [i, j, w, h] of [[-7, -1, 5, 2], [2, -1, 5, 2], [-1, -7, 2, 5], [-1, 2, 2, 5]]) c.fillRect(x + i * k - grow, y + j * k - grow, w * k + grow * 2, h * k + grow * 2); }

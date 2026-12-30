@@ -1,6 +1,6 @@
 // Бойцы и отряды: приказ, строй, погоня, удар.
 import { BUILDINGS, RULES, SUPPLY, UNITS } from '../data/rules.js';
-import { chooseTarget, highBonus } from './battle.js';
+import { chooseTarget, highBonus, weaponFor } from './battle.js';
 import { foodTotal } from './economy.js';
 import { assignPlaces, formationSlots, turnSlot } from './formation.js';
 import { nearestOpen, rectDistance } from './grid.js';
@@ -61,16 +61,16 @@ const linkTo = (t) => (t ? (sizeOf(t) ? { building: t.id } : { unit: t.id }) : n
 
 /** Один шаг бойца. Меняет u. */
 export function soldierStep(w, u) {
-  const rule = UNITS[u.kind], squad = w.squad(u.squad), { order } = squad, home = Math.sqrt((u.x - u.gx) ** 2 + (u.y - u.gy) ** 2), { grid } = w.view(u.side), was = u.act;
-  u.act = 'idle'; if (u.cool > 0) u.cool--;
-  if ((w.s.tick + u.id) % 8 === 0 || (u.target && !w.target(u.target))) u.target = think(w, u, rule, order, home);
-  const t = u.target ? w.target(u.target) : null;
+  const self = UNITS[u.kind], squad = w.squad(u.squad), { order } = squad, home = Math.sqrt((u.x - u.gx) ** 2 + (u.y - u.gy) ** 2), { grid } = w.view(u.side), was = u.act;
+  u.act = 'idle'; if (u.cool > 0) u.cool--; if (self.charge && u.wait > 0) u.wait--;   // wait у героя это время до нового заряда
+  if ((w.s.tick + u.id) % 8 === 0 || (u.target && !w.target(u.target))) u.target = think(w, u, self, order, home);
+  const t = u.target ? w.target(u.target) : null, rule = weaponFor(self, !!t && sizeOf(t) > 0, u.wait);
   if (t) {
     const d = distanceTo(u, t), up = riseOver(w, u, t), range = rule.range > 2 ? rule.range + highBonus(up) : rule.range;
     if (d <= range && (rule.range > 2 || Math.abs(up) <= REACH_UP) && d >= (rule.near ?? 0)) { if (rule.setup && was !== 'idle' && was !== 'fight') u.ready = 0; fight(w, u, t, rule, squad); return; }
     u.ready = 0; if (d < (rule.near ?? 0)) { u.target = null; return; }
     const breaker = SIEGE.has(order.t) ? w.teams[u.side] : -1, wall = travel(w, u, sizeOf(t) ? w.goalOf(t) : w.pointGoal(t.x, t.y), rule.speed, breaker, !!rule.breaker);
-    if (wall > 0) { const b = w.building(wall); if (distanceTo(u, b) <= rule.range) fight(w, u, b, rule, squad); } else if (wall < 0 && order.t !== 'attack') u.target = null;
+    if (wall > 0) { const b = w.building(wall), arm = weaponFor(self, true, u.wait); if (distanceTo(u, b) <= arm.range) fight(w, u, b, arm, squad); } else if (wall < 0 && order.t !== 'attack') u.target = null;
     return;
   }
   u.ready = 0;
@@ -101,5 +101,6 @@ function fight(w, u, t, rule, squad) {
   const half = sizeOf(t) / 2, dx = t.x + half - u.x, dy = t.y + half - u.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
   u.act = 'fight'; u.lx = dx / d; u.ly = dy / d; if (rule.setup && u.ready < rule.setup) { u.ready++; return; } if (u.cool > 0) return;
   u.cool = Math.round(rule.cool / gritPace(squad.grit)); const damage = half ? rule.siege : rule.attack;
+  if (rule.charging) { u.wait = rule.rest; u.ready = 0; w.emit('battle:blast', { x: t.x + half, y: t.y + half, side: u.side }); }
   if (rule.range > 2) w.shoot(u, t, damage, rule); else w.hurt(t, damage, u.side, { melee: true, breaker: !!rule.breaker });
 }

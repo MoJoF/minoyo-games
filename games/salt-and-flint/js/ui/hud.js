@@ -26,7 +26,7 @@ export function createHud(root, { match, session, sprites, act, novice }) {
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   const cost = (price, times = 1) => { const box = el('span', 'cost'); for (const [what, n] of Object.entries(price)) { const one = el('span', 'price', String(n * times)); one.dataset.what = what; one.dataset.n = n * times; one.prepend(icon(what)); box.append(one); } return box; };
   const poor = () => { const { stock } = match.state.sides[ME]; for (const p of panel.querySelectorAll('.price')) p.classList.toggle('short', stock[p.dataset.what] < Number(p.dataset.n)); };
-  function formIcon(form) { const c = makeCanvas(28, 28), g = c.getContext('2d'); c.className = 'thumb'; g.fillStyle = '#e9dfc2'; for (const [x, y] of formationSlots(form, 10)) g.fillRect(Math.round(12.5 + x * 5.5), Math.round(12.5 - y * 5.5), 3, 3); return c; }
+  function formIcon(form) { const c = makeCanvas(28, 28), g = c.getContext('2d'); c.className = 'thumb'; g.fillStyle = '#b0f8ff'; for (const [x, y] of formationSlots(form, 10)) g.fillRect(Math.round(12.5 + x * 5.5), Math.round(12.5 - y * 5.5), 3, 3); return c; }
 
   /** Строка с названием кнопки со значком: под курсором, под пальцем или выбранной с геймпада. */
   let pointed = null; const point = (b) => { pointed = b; const name = b?.isConnected && b.getAttribute('aria-label'); tip.hidden = !name; if (name) text(tip, name); };

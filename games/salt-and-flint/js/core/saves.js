@@ -22,8 +22,8 @@ export function readSave(text) {
  * @returns {{ save: object, broken: boolean }} broken — сохранение было, но не прочиталось: игроку об этом говорят.
  */
 export function load() {
-  try { const text = localStorage.getItem(KEY); if (!text) return { save: fresh(), broken: false }; const s = readSave(text); if (s) return { save: s, broken: false }; console.warn('Salt & Flint: сохранённый матч не прочитался'); return { save: rest(text) ?? fresh(), broken: true }; } catch (error) { console.warn('Salt & Flint: сохранение недоступно', error); return { save: fresh(), broken: false }; }
+  try { const text = localStorage.getItem(KEY); if (!text) return { save: fresh(), broken: false }; const s = readSave(text); if (s) return { save: s, broken: false }; console.warn('Opportunity: сохранённый матч не прочитался'); return { save: rest(text) ?? fresh(), broken: true }; } catch (error) { console.warn('Opportunity: сохранение недоступно', error); return { save: fresh(), broken: false }; }
 }
 /** То, что уцелело без матча. */
 function rest(text) { try { return readSave({ ...JSON.parse(text), match: null }); } catch { return null; } }   // не разобрался даже JSON: спасать нечего
-export function store(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (error) { console.warn('Salt & Flint: не сохранилось', error); return false; } }
+export function store(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (error) { console.warn('Opportunity: не сохранилось', error); return false; } }

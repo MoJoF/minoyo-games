@@ -1,7 +1,7 @@
 // Мир матча: справочники и действия, которыми пользуются жители, бойцы, командиры и приказы.
 // Всё, что меняет состояние в ходе матча, проходит через эти функции.
 import { BUILDINGS, FOODS, RULES, SUPPLY, UNITS } from '../data/rules.js';
-import { calculateDamage, siegeDamage } from './battle.js';
+import { calculateDamage, deflects, siegeDamage } from './battle.js';
 import { capacity, changeStock, room } from './economy.js';
 import { createFields } from './field.js';
 import { formationSlots } from './formation.js';
@@ -120,12 +120,17 @@ export function createWorld(s, terrain, emit) {
     /** Стрела, болт или камень полетели. rule — кто стреляет. */
     shoot(from, t, damage, rule = {}) {
       const half = (BUILDINGS[t.kind]?.size ?? 0) / 2, tx = t.x + half, ty = t.y + half, d = Math.sqrt((tx - from.x) ** 2 + (ty - from.y) ** 2), time = Math.max(3, Math.ceil(d * (rule.splash ? 2.6 : 1.6)));
-      s.shots.push({ x: from.x, y: from.y, tx, ty, left: time, time, damage, side: from.side, splash: rule.splash ?? 0, breaker: !!rule.breaker, target: half ? { building: t.id } : { unit: t.id } }); emit('battle:shot', { x: from.x, y: from.y, stone: !!rule.splash });
+      s.shots.push({ x: from.x, y: from.y, tx, ty, left: time, time, damage, side: from.side, splash: rule.splash ?? 0, breaker: !!rule.breaker, heavy: !!(rule.heavy || rule.splash), target: half ? { building: t.id } : { unit: t.id } }); emit('battle:shot', { x: from.x, y: from.y, side: from.side, kind: from.kind, stone: !!rule.splash, heavy: !!rule.heavy });
     },
     /** Снаряд долетел. Камень задевает всех врагов вокруг. */
     land(a) {
-      const t = w.target(a.target); if (t) w.hurt(t, a.damage, a.side, { breaker: a.breaker }); if (!a.splash) return; emit('battle:crash', { x: a.tx, y: a.ty });
+      const t = w.target(a.target); if (t && !w.deflected(t, a)) w.hurt(t, a.damage, a.side, { breaker: a.breaker }); if (!a.splash) return; emit('battle:crash', { x: a.tx, y: a.ty });
       for (const o of w.near(a.tx, a.ty, a.splash)) if (w.foe(a.side, o.side)) w.hurt(o, 18, a.side, {});
+    },
+    /** Отбил ли боец выстрел клинком. */
+    deflected(t, a) {
+      const chance = UNITS[t.kind]?.deflect; if (!chance || !deflects(chance, a.heavy, [t.lx, t.ly], [a.x - t.x, a.y - t.y], w.random())) return false;
+      emit('battle:deflect', { x: t.x, y: t.y, side: t.side }); return true;
     },
     /** Удар дошёл до цели. */
     hurt(t, attack, side, { melee = false, breaker = false } = {}) {

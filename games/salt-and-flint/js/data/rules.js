@@ -89,7 +89,7 @@ export const BUILDINGS = {
   fishery: { size: 2, hp: 200, cost: { wood: 18 }, work: 220, sight: 6, tab: 'food', near: { what: 'water', r: 3 }, job: { count: 2, ticks: 120, out: { fish: 5 } } },
   granary: { size: 2, hp: 260, cost: { wood: 25 }, work: 240, sight: 5, tab: 'food', food: 200 },
   chapel: { size: 2, hp: 400, cost: { wood: 15, stone: 30 }, work: 420, stone: true, sight: 6, tab: 'food' },
-  barracks: { size: 3, hp: 480, cost: { wood: 45 }, work: 420, sight: 7, tab: 'fort', hires: ['spearman', 'archer', 'swordsman', 'crossbow'] },
+  barracks: { size: 3, hp: 480, cost: { wood: 45 }, work: 420, sight: 7, tab: 'fort', hires: ['spearman', 'archer', 'swordsman', 'crossbow', 'iskra'] },
   workshop: { size: 3, hp: 420, cost: { wood: 50, stone: 15 }, work: 480, sight: 6, tab: 'fort', hires: ['ram', 'trebuchet'] },
   palisade: { size: 1, hp: 170, cost: { wood: 3 }, work: 50, line: true, sight: 2, tab: 'fort' },
   wall: { size: 1, hp: 520, cost: { stone: 4 }, work: 80, line: true, stone: true, sight: 2, tab: 'fort' },
@@ -105,14 +105,17 @@ export const BUILD_MENU = Object.fromEntries(TABS.map((tab) => [tab, Object.keys
 
 /**
  * Люди и машины. siege — урон зданиям, breaker — бьёт камень в полную силу, only — бьёт только здания, cool — шагов между ударами,
- * cost — цена одного, train — шагов обучения, squad — сколько в отряде, near — ближе стрелять не может, setup — шагов на подготовку, splash — радиус осколков.
+ * cost — цена одного, train — шагов обучения, squad — сколько в отряде, near — ближе стрелять не может, setup — шагов на подготовку, splash — радиус осколков,
+ * deflect — какую долю лёгких выстрелов спереди отбивает клинком, heavy — тяжёлый выстрел, его не отбить, hero — именной герой: у стороны он один,
+ * charge — заряд по зданию вплотную: siege урон, setup шагов на закладку, rest шагов до следующего.
  */
 export const UNITS = {
   villager: { hp: 20, speed: 1.7, armor: 0, sight: 5 },
   spearman: { hp: 42, speed: 1.6, armor: 2, attack: 9, siege: 7, range: 1.1, cool: 22, sight: 8, train: 50, squad: 6, cost: { coins: 5, wood: 2 } },
   archer: { hp: 26, speed: 1.75, armor: 0, attack: 7, siege: 2, range: 7, cool: 34, sight: 9, train: 50, squad: 6, cost: { coins: 6, wood: 3 } },
-  swordsman: { hp: 72, speed: 1.35, armor: 5, attack: 14, siege: 9, range: 1.1, cool: 26, sight: 8, train: 80, squad: 6, cost: { coins: 11, iron: 3 } },
-  crossbow: { hp: 34, speed: 1.5, armor: 1, attack: 15, siege: 3, range: 8, cool: 66, sight: 9, train: 80, squad: 6, cost: { coins: 10, iron: 2, wood: 2 } },
+  swordsman: { hp: 72, speed: 1.35, armor: 5, attack: 14, siege: 9, range: 1.1, cool: 26, sight: 8, train: 80, squad: 6, deflect: 0.45, cost: { coins: 11, iron: 3 } },
+  crossbow: { hp: 34, speed: 1.5, armor: 1, attack: 15, siege: 3, range: 8, cool: 66, sight: 9, train: 80, squad: 6, heavy: true, cost: { coins: 10, iron: 2, wood: 2 } },
+  iskra: { hp: 160, speed: 2.1, armor: 2, attack: 11, siege: 3, range: 6.5, cool: 9, sight: 11, train: 260, squad: 1, hero: true, charge: { siege: 450, setup: 60, rest: 500, range: 1.2 }, cost: { coins: 90, iron: 10 } },
   ram: { hp: 300, speed: 0.95, armor: 6, siege: 55, breaker: true, only: 'building', range: 1.2, cool: 50, sight: 6, train: 300, squad: 1, cost: { coins: 25, wood: 45 }, machine: true },
   trebuchet: { hp: 130, speed: 0.8, armor: 2, siege: 85, breaker: true, only: 'building', range: 14, near: 4, cool: 150, setup: 80, splash: 1.4, sight: 7, train: 420, squad: 1, cost: { coins: 45, wood: 55, iron: 8 }, machine: true },
 };

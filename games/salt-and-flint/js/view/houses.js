@@ -1,4 +1,4 @@
-// Здания: рисунок, цоколь у склона, флаги и крылья, дым, стройка и проход ворот.
+// Здания: рисунок, цоколь у склона, флаги и голограммы, дым, стройка и проход шлюза.
 import { BUILDINGS } from '../data/rules.js';
 import { CHIMNEYS, FLAGS, SAILS } from './looks.js';
 import { HALF_H, HALF_W, toScreen } from './iso.js';
@@ -6,7 +6,7 @@ import { LIFT } from './relief.js';
 import { footOf } from './pick.js';
 import { SECTIONS } from './sprites.js';
 
-const DARK = '#1d1a26', POLE = '#91583a', LIT = '#d19a4e', ROPE = '#c4b9a0';
+const DARK = '#0b0a1a', POLE = '#8c4f16', LIT = '#ffb52e', ROPE = '#16cdee';
 
 /**
  * Какую секцию стены или частокола ставить на клетку: соседи по сторонам получают разные.
@@ -49,7 +49,7 @@ export function builtShape(w, h, tall, part) {
 }
 
 /** Проход в рисунке ворот вдоль оси x: то, что видно сквозь арку. Для другой оси отражается. */
-const ARCH = [[72, 173], [72, 128], [80, 115], [92, 108], [104, 106], [114, 113], [114, 153]];
+const ARCH = [[76, 170], [76, 118], [116, 98], [116, 150]];
 
 /**
  * @param {object} relief - Рельеф из createRelief.
@@ -77,7 +77,7 @@ export function createHouses(relief, sprites, effects) {
   /** Стройка: площадка с кольями, растущий снизу рисунок и невысокие леса у уровня кладки. */
   function site(c, o) {
     const { img, left, top, px, py, size, h } = o, w = img.width, half = size * HALF_W, part = h.work / BUILDINGS[h.kind].work, full = tall(h.kind), north = py - size * HALF_H * 2, side = py - size * HALF_H;
-    c.fillStyle = 'rgba(95,58,46,0.6)'; c.beginPath(); c.moveTo(px, north); c.lineTo(px + half, side); c.lineTo(px, py); c.lineTo(px - half, side); c.fill();
+    c.fillStyle = 'rgba(28,36,64,0.8)'; c.beginPath(); c.moveTo(px, north); c.lineTo(px + half, side); c.lineTo(px, py); c.lineTo(px - half, side); c.fill();
     line(c, ROPE, 1, px - half, side - 7, px, north - 7, px + half, side - 7); post(c, px, north, 9);
     const shape = builtShape(w, img.height, full, part);
     c.save(); c.beginPath(); shape.forEach(([x, y], i) => (i ? c.lineTo(left + x, top + y) : c.moveTo(left + x, top + y))); c.closePath(); c.clip(); c.drawImage(img, left, top); c.restore();
@@ -98,7 +98,7 @@ export function createHouses(relief, sprites, effects) {
     /** Здание целиком. spin и wave — номера кадров крыльев и полотнища. */
     draw(c, o, spin, wave) {
       const { h, img, left, top } = o, faces = plinth(h.x, h.y, o.size);
-      if (faces) { c.fillStyle = '#7a4a32'; c.fill(faces[0]); c.fillStyle = '#4a2f2a'; c.fill(faces[1]); }
+      if (faces) { c.fillStyle = '#313a5b'; c.fill(faces[0]); c.fillStyle = '#1c2440'; c.fill(faces[1]); }
       if (!h.done) { site(c, o); return; }
       c.drawImage(img, left, top);
       const flag = FLAGS[h.kind]; if (flag) c.drawImage(sprites.flag(h.side), (h.old ? 0 : wave) * 40, 0, 40, 32, left + flag[0], top + flag[1], 40, 32);

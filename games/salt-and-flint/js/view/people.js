@@ -3,7 +3,7 @@ import { SUPPLY, UNITS } from '../data/rules.js';
 import { ICON } from './looks.js';
 import { SIDES, frameSize, makeCanvas } from './sprites.js';
 
-const DARK = '#1d1a26', LIGHT = '#e9dfc2';
+const DARK = '#0b0a1a', LIGHT = '#b0f8ff';
 
 /**
  * Кадр листа для человека или машины.
@@ -65,19 +65,20 @@ export function bannerWidth(shape, row, w, h) {
   return w;
 }
 
-/** Груз в руках: рисунок точками. Буквы — цвета из INK, точка пустая. */
+/** Груз в руках: рисунок микро-пикселями, игра увеличивает его вдвое. Буквы — цвета из INK, точка пустая. */
 export const LOADS = {
-  stone: ['......kkkkk.......', '....kkGGGGGkk.....', '...kGGGGGGGggk....', '..kGGGGGGggggsk...', '.kGGGGggggsgsssk..', '.kGGgggggsdsssssk.', 'kGggggssssdssssddk', 'kggsssssssssdddddk', 'ksssssdddddddddddk', '.kkddddddddddddkk.', '...kkkkkkkkkkkk...'],
-  iron: ['......kkkkk.......', '....kkssdddkk.....', '...ksrrddddddk....', '..kssdrrrdsdddk...', '.kssddddrrssrrdk..', '.ksdddsdddrrrdddk.', 'kdrrdsssdddrddsddk', 'kddrrrdddddddssddk', 'kdddrrrdddddrrdddk', '.kkdddddddrrddkk..', '...kkkkkkkkkkkk...'],
-  salt: ['........kk........', '.......kWWk.......', '......kWWWWk......', '.....kWWWWWwk.....', '....kWWWWWwwwk....', '...kWWWWWWwwwwk...', '.kkkkkkkkkkkkkkkk.', '.kmmmmmmmmmmmmmmk.', '.kmnmnmnmnmnmnmnk.', '.knmnmnmnmnmnmnmk.', '..kkkkkkkkkkkkkk..'],
-  grain: ['.y..y...y..y..y...', 'yYy.Yy.yYy.Yy.yYy.', '.yYy.YyYyYyY.yYy..', '..yYyYYyYYyYyYy...', '...yYYYYYYYYYy....', '....kmmmmmmmk.....', '....kyYyYyYyk.....', '...yYyYyYyYyYy....', '..yYy.Yy.Yy.yYy...', '.yYy..y...y..yYy..', '.y....y...y....y..'],
-  flour: ['......kk..kk......', '.....kWWkkWWk.....', '......kkbbkk......', '.....kWWbbWwk.....', '...kkWWWWWWwwkk...', '..kWWWWWWWWWwwwk..', '.kWWWWbbbbWWWwwwk.', '.kWWWWWbbWWWWwwwk.', '.kWWWWbbbbWWwwwwk.', '.kwwwwwwwwwwwwwwk.', '..kkkkkkkkkkkkkk..'],
-  bread: ['..................', '.....kkkkkkkk.....', '...kkOOOOOOOOkk...', '..kOOoOOOoOOOoOk..', '.kOOoOOOoOOOoOOOk.', '.kOoOOOoOOOoOOOok.', 'kooooooooooooooook', 'koooooooooooooooob', '.kbbbbbbbbbbbbbbk.', '..kkkkkkkkkkkkkk..', '..................'],
-  meat: ['..............kk..', '.............kWWk.', '.....kkkkk..kWWkk.', '...kkRRRRRkkWWk...', '..kRRRRRpRRkWk....', '.kRRRppppRRRk.....', '.kRRpppRRRRRk.....', '.kRRRRRRRRRk......', '..kRRRRRRkk.......', '...kkRRkk.........', '.....kk...........'],
-  fish: ['..................', '......kkkkkk......', '....kkFFFFFFkk....', 'kk.kffffffffffk...', 'kfkffffffffffffk..', 'kffffffffffffekfk.', 'kffffccccccccccck.', 'kfkccccccccccckk..', 'kk.kkccccccckk....', '.....kkkkkkk......', '..................'],
-  veg: ['..................', '...a.....ee...a...', '..aaa...eeee.aaa..', '.aaaaa.eeeeeeaa...', '..eaaaaaaeeaaaee..', 'kkkkkkkkkkkkkkkkkk', 'koooooooooooooooob', '.kbobobobobobobok.', '.kobobobobobobobk.', '..kbbbbbbbbbbbbk..', '...kkkkkkkkkkkk...'],
+  wood: ['.kkkk.....', 'ksSSrkkk..', 'kSkkrrRok.', 'krRRkSSsok', 'kRkRRSkSrk', 'kkrrsSSrrk', '.kkkrrrkk.', '....kkk...'],
+  stone: ['..kkkkkk..', '.kGGGGGGk.', 'kGGGGGGGGk', 'kggggggggk', 'kgsggggsgk', 'kggggsgggk', 'kssssssssk', '.kkkkkkkk.'],
+  iron: ['....kkkk..', '..kkoOOOk.', '.koOOOOok.', 'koooooorrk', 'kGGkoorrrk', 'kSSSkrrrk.', '.kssSkkk..', '..kkk.....'],
+  salt: ['....k.....', '...kWk.k..', '.kkCWkkWk.', 'kWkCCkCWk.', 'kCkcCkcCkk', 'kckcCkcCCk', '.kckckkck.', '..k.k..k..'],
+  grain: ['..kkkkkk..', '.kSSSSSSk.', '.kaAaEAak.', '.kEaAaaAk.', '.kaaEAaEk.', '.kAaaaAak.', '.kssssssk.', '..kkkkkk..'],
+  flour: ['...kkkk...', '..kWWWWk..', '.kkpppPkk.', 'kWWWWWWWGk', 'kWWpppWWGk', 'kWWWWWWWGk', 'kGGGGGGGGk', '.kkkkkkkk.'],
+  bread: ['.kkkkkkkk.', 'kYYYYYYYYk', 'kyyyyyyyyk', 'kkkkkkkkkk', 'kyyWWWWybk', 'kyyWkkWybk', 'kybWWWWbbk', '.kkkkkkkk.'],
+  meat: ['.kkkkkkkk.', 'kSSSSSSSSk', 'kPpPPpPpsk', 'kppPpPppsk', 'kpPPpppPsk', 'kssssssssk', 'kskkkkkssk', '.kkkkkkkk.'],
+  fish: ['.....kkk..', '.k.kkCCCk.', 'kCkCCCCkCk', 'kcCCCCCCCk', 'kckcccccck', '.k.kkccck.', '.....kkk..', '..........'],
+  veg: ['..k..kk...', '.kAkkAAk..', 'kAEAAEAAk.', 'kaAAaAEAAk', 'kkkkkkkkkk', 'kSssssssSk', '.kSsssSSk.', '..kkkkkk..'],
 };
-const INK = { k: DARK, G: '#d7ccae', g: '#b0a698', s: '#847d86', d: '#57525f', r: '#c9655a', W: '#f4efdc', w: '#c4b9a0', m: '#91583a', n: '#7a4a32', y: '#d19a4e', Y: '#efc978', b: '#7a4a32', O: '#e8a94f', o: '#bd8545', R: '#a83f32', p: '#e28a6a', f: '#8a98a8', F: '#b0bcc5', c: '#d3dde0', e: '#e0602f', a: '#86a557' };
+const INK = { k: DARK, G: '#d6e6f5', g: '#9db3d0', s: '#43557f', S: '#6a80a8', W: '#f6fcff', C: '#16cdee', c: '#0d5f80', o: '#ff7431', O: '#ffc08a', r: '#653447', R: '#93504f', y: '#ffb52e', Y: '#ffeaa0', b: '#8c4f16', P: '#ffb4dc', p: '#ff3c9d', a: '#0f5a48', A: '#2fe08c', E: '#c2ffd9' };
 
 /** Тень под машиной: половина ширины и высоты в пикселях. */
 const SHADOW = { ram: [34, 13], trebuchet: [44, 18] };
@@ -93,10 +94,6 @@ export function createPeople(sprites, relief, eyes) {
     let img = loads.get(stock); if (img) return img; const rows = LOADS[stock]; img = makeCanvas(rows[0].length, rows.length); const g = img.getContext('2d');
     rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { g.fillStyle = INK[ch]; g.fillRect(x, y, 1, 1); } })); loads.set(stock, img); return img;
   }
-  /** Вязанка брёвен на плече. */
-  function logs(c, x, y, left) {
-    for (let i = 0; i < 2; i++) { const ly = y - 25 + i * 5, lx = x - 13 + i * 2, end = left ? lx : lx + 20; c.fillStyle = DARK; c.fillRect(lx - 1, ly - 1, 26, 7); c.fillStyle = '#7a4a32'; c.fillRect(lx, ly, 24, 5); c.fillStyle = '#a8703f'; c.fillRect(lx, ly, 24, 2); c.fillStyle = '#91583a'; c.fillRect(lx + 6, ly + 3, 5, 1); c.fillRect(lx + 14, ly + 2, 4, 1); c.fillStyle = '#efc978'; c.fillRect(end, ly, 4, 5); c.fillStyle = '#bd8545'; c.fillRect(end + 1, ly + 1, 2, 3); }
-  }
 
   /** Полотнище с древком и значком войска; делается один раз для каждого вида. */
   function flag(side, kind, selected) {
@@ -104,7 +101,7 @@ export function createPeople(sprites, relief, eyes) {
     const w = shape ? 19 : 24, h = shape ? 15 : 18, mark = shape ? 12 : 16, [dark, main, soft, light] = SIDES[side];
     img = makeCanvas(w + 4, h + 16); const g = img.getContext('2d'); g.imageSmoothingEnabled = false;
     g.fillStyle = DARK; g.fillRect(0, 0, 4, h + 16); for (let row = -1; row <= h; row++) g.fillRect(2, row + 2, bannerWidth(shape, Math.max(0, Math.min(h - 1, row)), w, h) + 2, 1);
-    g.fillStyle = '#a8703f'; g.fillRect(1, 2, 2, h + 13); g.fillStyle = '#ffc94a'; g.fillRect(1, 0, 2, 2);
+    g.fillStyle = '#6a80a8'; g.fillRect(1, 2, 2, h + 13); g.fillStyle = '#ffb52e'; g.fillRect(1, 0, 2, 2);
     for (let row = 0; row < h; row++) { g.fillStyle = row === 0 ? (selected ? LIGHT : light) : row >= h - 2 ? dark : selected ? soft : main; g.fillRect(3, row + 2, bannerWidth(shape, row, w, h), 1); }
     g.drawImage(sprites.icons, ICON[kind] * 32, 0, 32, 32, 3, 2 + (h - mark) / 2, mark, mark);
     flags.set(key, img); return img;
@@ -114,12 +111,12 @@ export function createPeople(sprites, relief, eyes) {
     /** Один человек или машина: o — { u, px, py, frame }. */
     draw(c, o, snap) {
       const { u } = o, { back, left } = facing(u.lx, u.ly), sheet = sprites.unit(u.kind, u.side)[left], { size, feet } = frameSize(u.kind), x = snap(o.px), y = snap(o.py), wide = SHADOW[u.kind];
-      c.fillStyle = 'rgba(29,26,38,0.35)';
-      if (wide) { c.beginPath(); c.ellipse(x, y - 4, wide[0], wide[1], 0, 0, Math.PI * 2); c.fill(); }
-      else { c.fillRect(x - 11, y - 2, 22, 4); c.fillRect(x - 8, y - 4, 16, 8); }
+      c.fillStyle = 'rgba(5,4,18,0.45)';
+      if (wide) for (let k = -wide[1]; k < wide[1]; k += 2) { const w = 2 * Math.round((wide[0] * Math.sqrt(1 - ((k + 1) / wide[1]) ** 2)) / 2); c.fillRect(x - w, y - 2 + k, w * 2, 2); }
+      else { c.fillRect(x - 12, y - 2, 24, 4); c.fillRect(x - 8, y - 4, 16, 8); }
       c.drawImage(sheet, o.frame * size, back * size, size, size, x - size / 2, y - feet, size, size);
       if (!u.load) return;
-      if (u.load.stock === 'wood') logs(c, x, y, left); else if (LOADS[u.load.stock]) c.drawImage(load(u.load.stock), x - 9 + (left ? 8 : -8), y - 32);
+      if (LOADS[u.load.stock]) c.drawImage(load(u.load.stock), x - 10 + (left ? 8 : -8), y - 34, 20, 16);
     },
     /** Павшие и обломки машин: лежат на земле и тают. */
     fallen(c, list) {

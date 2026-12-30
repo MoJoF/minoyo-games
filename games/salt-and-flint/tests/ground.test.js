@@ -68,10 +68,10 @@ test('берег не меняет природу середины клетки:
     const n = terrain.size, level = levelOf(terrain), wet = (x, y) => (level(x, y) ? 1 : 0), deep = (x, y) => (level(x, y) === 2 ? 1 : 0);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       let mixed = false; for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) if (level(x + i, y + j) !== level(x, y)) mixed = true; if (!mixed) continue;
-      const tile = shoreTile(wet, deep, x, y), middle = [14, 15, 16, 17].flatMap((j) => [30, 32].map((i) => tile[j * 64 + i])), where = `${map.seed}: клетка ${x},${y}`;
+      const tile = shoreTile(wet, deep, x, y), middle = [7, 8].flatMap((j) => [15, 16].map((i) => tile[j * 32 + i])), where = `${map.seed}: клетка ${x},${y}`;
       if (!level(x, y)) assert.ok(middle.every((c) => c === SHORE.dry), `суша залита, ${where}`);
       else assert.ok(middle.every((c) => c !== SHORE.dry), `вода высохла, ${where}`);
-      if (level(x, y) === 1) assert.ok(middle.filter((c) => c === SHORE.deep).length <= 2, `мель выглядит глубиной, ${where}`);
+      if (level(x, y) === 1) assert.ok(middle.filter((c) => c === SHORE.deep).length <= 1, `мель выглядит глубиной, ${where}`);
     }
   }
 });

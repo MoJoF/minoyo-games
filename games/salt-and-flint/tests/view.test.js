@@ -45,7 +45,7 @@ test('флажки: у четырёх сторон четыре разные ф�
 });
 
 test('груз: есть рисунок на всё, что носят, и строки ровные', () => {
-  for (const stock of STOCKS) if (stock !== 'wood' && stock !== 'coins') { assert.ok(LOADS[stock], stock); assert.equal(new Set(LOADS[stock].map((row) => row.length)).size, 1, stock); }
+  for (const stock of STOCKS) if (stock !== 'coins') { assert.ok(LOADS[stock], stock); assert.equal(new Set(LOADS[stock].map((row) => row.length)).size, 1, stock); }
 });
 
 test('деревья и скалы выбираются по краю и не меняются', () => {

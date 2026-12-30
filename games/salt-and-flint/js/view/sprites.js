@@ -1,13 +1,15 @@
-// Загрузка рисунков и перекраска в цвета сторон.
+// Загрузка рисунков, увеличение вдвое и перекраска в цвета сторон.
 import { BUILDINGS, UNITS } from '../data/rules.js';
 
 /** Цвета стороны на рисунках: тёмный, основной, мягкий, светлый. Рисунки сделаны в синем, остальные стороны перекрашиваются. */
-const CLOTH = ['#24406e', '#3a6fb0', '#5790c8', '#7fb2e0'];
-export const SIDES = [CLOTH, ['#6e2433', '#b0413e', '#c9655a', '#e28a6a'], ['#7a5316', '#d39a1e', '#edbd45', '#ffe08a'], ['#43295f', '#7a4f9e', '#9c74bd', '#c4a3da']];
+const CLOTH = ['#14307a', '#2160e8', '#3fa9ff', '#bfe9ff'];
+export const SIDES = [CLOTH, ['#6b0f2e', '#e0234e', '#ff6178', '#ffc9cc'], ['#6b4208', '#e69a0c', '#ffcf3a', '#fff2b0'], ['#0c5236', '#17b566', '#58f59b', '#d2ffdf']];
+/** Во сколько раз игра увеличивает рисунки: они хранятся в микро-размере, а все размеры в коде уже увеличенные. */
+export const GROW = 2;
 
 /** Кадры людей и машин: size — сторона кадра, feet — ряд, на котором стоят, fallen — кадр упавшего или обломков. */
 const PERSON = { size: 48, feet: 43, fallen: 12 };
-export const FRAMES = { ram: { size: 96, feet: 80, fallen: 8 }, trebuchet: { size: 128, feet: 108, fallen: 9 } };
+export const FRAMES = { ram: { size: 96, feet: 72, fallen: 8 }, trebuchet: { size: 128, feet: 98, fallen: 9 } };
 export const frameSize = (kind) => FRAMES[kind] ?? PERSON;
 /** Сколько разных секций в рисунке: стена и частокол не повторяют один и тот же кусок. */
 export const SECTIONS = { wall: 3, palisade: 3 };
@@ -34,7 +36,7 @@ export function recolor(data, from, to) {
 
 export function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function load(name) {
-  return new Promise((done, fail) => { const img = new Image(); img.onload = () => done(img); img.onerror = () => fail(new Error(`не загрузилась картинка ${name}`)); img.src = new URL(`../../assets/${name}.png`, import.meta.url).href; });
+  return new Promise((done, fail) => { const img = new Image(); img.onload = () => { const c = makeCanvas(img.width * GROW, img.height * GROW), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height); done(c); }; img.onerror = () => fail(new Error(`не загрузилась картинка ${name}`)); img.src = new URL(`../../assets/${name}.png`, import.meta.url).href; });
 }
 function copy(img, colors, { flip = 0, from = 0, w = img.width } = {}) {
   const c = makeCanvas(w, img.height), g = c.getContext('2d', { willReadFrequently: true });

@@ -7,11 +7,11 @@ import { HALF_W, toScreen, toWorld } from './iso.js';
 import { SIDES, makeCanvas } from './sprites.js';
 
 export const WIDTH = 192, HEIGHT = 96;
-const DARK = [29, 26, 38], LIGHT = '#e9dfc2', RIM = '#8a6a44', ROAD = [209, 154, 78], TREE = [31, 58, 50];
-const MEADOW = { [LAND.grass]: [79, 127, 72], [LAND.steppe]: [150, 142, 78], [LAND.sand]: [217, 182, 121] };
+const DARK = [11, 10, 26], LIGHT = '#f6fcff', RIM = '#16cdee', ROAD = [106, 128, 168], TREE = [147, 80, 79];
+const MEADOW = { [LAND.grass]: [39, 73, 79], [LAND.steppe]: [59, 49, 87], [LAND.sand]: [117, 77, 112] };
 const EARTH = {
-  [GROUND.water]: [60, 115, 150], [GROUND.shallow]: [130, 186, 190], [GROUND.rock]: [154, 147, 140], [GROUND.crag]: [176, 166, 150], [GROUND.iron]: [168, 80, 62],
-  [GROUND.salt]: [233, 223, 194], [GROUND.dirt]: [145, 88, 58], [GROUND.cracked]: [176, 138, 85], [GROUND.cliff]: [54, 35, 42],
+  [GROUND.water]: [14, 58, 104], [GROUND.shallow]: [39, 132, 160], [GROUND.rock]: [157, 179, 208], [GROUND.crag]: [106, 128, 168], [GROUND.iron]: [255, 116, 49],
+  [GROUND.salt]: [176, 248, 255], [GROUND.dirt]: [63, 74, 111], [GROUND.cracked]: [92, 58, 86], [GROUND.cliff]: [22, 19, 44],
 };
 
 /**
@@ -107,7 +107,8 @@ export function createMinimap(canvas, match, camera, relief, eyes) {
       marks(list); marks(keeps); c.fillStyle = LIGHT;
       for (const [x, y] of keeps) { const [px, py] = miniSpot(x, y, n).map(Math.round); c.fillRect(px - 1, py - 1, 3, 3); }
       const [l, t, r, b] = camera.view(), k = WIDTH / 2 / n / HALF_W;
-      c.strokeStyle = LIGHT; c.lineWidth = 1; c.strokeRect(Math.round(WIDTH / 2 + l * k) + 0.5, Math.round(t * k) + 0.5, Math.round((r - l) * k), Math.round((b - t) * k));
+      // У края карты рамка камеры не уходит за холст, а прижимается к нему
+      const x0 = Math.max(0, Math.round(WIDTH / 2 + l * k)), y0 = Math.max(0, Math.round(t * k)), x1 = Math.min(WIDTH - 1, Math.round(WIDTH / 2 + r * k)), y1 = Math.min(HEIGHT - 1, Math.round(b * k)); c.strokeStyle = LIGHT; c.lineWidth = 1; c.strokeRect(x0 + 0.5, y0 + 0.5, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
     },
     /** Точка мини-карты (доли от 0 до 1) в клетки. */
     at: (fx, fy) => miniWorld(fx, fy, n),

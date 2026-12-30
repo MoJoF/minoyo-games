@@ -1,7 +1,8 @@
 // Картинка матча на Canvas 2D: сборка кадра. Только читает состояние, правила матча о ней не знают.
-// Слои: земля, лежачее, стоячее по глубине, снаряды и частицы, туман, верх зданий над ним, полоски и флажки, призрак стройки, надписи.
+// Слои: земля, отсвет неона, лежачее, стоячее по глубине, снаряды и частицы, туман, верх зданий над ним, полоски и флажки, призрак стройки, надписи.
 import { BUILDINGS } from '../data/rules.js';
 import { createFog } from './fog.js';
+import { createGlow } from './glow.js';
 import { createGround } from './ground.js';
 import { HALF_H, HALF_W } from './iso.js';
 import { createHouses, sectionAt } from './houses.js';
@@ -17,7 +18,7 @@ const byDepth = (a, b) => a.d - b.d;
 
 export function createRenderer(canvas, camera, match, { sprites, effects, relief, eyes }) {
   const c = canvas.getContext('2d', { alpha: false }), { grid } = match, n = grid.n;
-  const ground = createGround(match, sprites, relief, eyes), fog = createFog(relief, eyes), scenery = createScenery(match, relief, eyes, sprites), houses = createHouses(relief, sprites, effects), people = createPeople(sprites, relief, eyes), marks = createMarks(match, relief, eyes, sprites, camera), lids = createLids(relief, eyes, fog, houses);
+  const ground = createGround(match, sprites, relief, eyes), fog = createFog(relief, eyes), scenery = createScenery(match, relief, eyes, sprites), houses = createHouses(relief, sprites, effects), people = createPeople(sprites, relief, eyes), marks = createMarks(match, relief, eyes, sprites, camera), lids = createLids(relief, eyes, fog, houses), glow = createGlow();
   // Списки переиспользуются, чтобы не создавать объекты в каждом кадре
   const pool = [], flat = [], standing = [], gates = [], units = [], walkers = [], shown = [];
   let listed = null, turned = 0, sails = 0, wave = 0, last = 0;
@@ -81,10 +82,11 @@ export function createRenderer(canvas, camera, match, { sprites, effects, relief
     draw(alpha, time, scene) {
       const { state } = match, view = camera.view(), z = camera.zoom;
       if (scene.playing) turned += Math.max(0, Math.min(100, time - last)) / 150; last = time; sails = Math.floor(turned) % 4; wave = Math.floor(time / 170) % 4;
-      c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = z < 1; c.fillStyle = '#1d1a26'; c.fillRect(0, 0, camera.w, camera.h);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = z < 1; c.fillStyle = '#0b0a1a'; c.fillRect(0, 0, camera.w, camera.h);
       c.setTransform(z, 0, 0, z, Math.round(camera.w / 2 - camera.x * z), Math.round(camera.h / 2 - camera.y * z));
       ground.draw(c, view, time, z);
       if (listed !== eyes.buildings) arrange(); scenery.cover(); muster(alpha, time, view); shown.length = 0;
+      glow.draw(c, flat, inView, view); glow.draw(c, standing, inView, view);
       // Лежачее
       const picked = scene.building ? eyes.buildings.find((h) => h.id === scene.building) : null;
       for (const o of flat) {
@@ -98,7 +100,7 @@ export function createRenderer(canvas, camera, match, { sprites, effects, relief
       stand(view);
       if (scene.playing) for (const o of shown) houses.smoke(o);
       marks.shots(c, state.shots, alpha);
-      for (const p of effects.bits) { c.fillStyle = p.color; c.fillRect(snap(p.x), snap(p.y), p.size ?? 2, p.size ?? 2); }
+      effects.rings(c); for (const p of effects.bits) { c.fillStyle = p.color; c.fillRect(snap(p.x), snap(p.y), p.size ?? 2, p.size ?? 2); }
       fog.draw(c, view, z, time); lids.draw(c, shown, sails, wave);
 
       // Поверх тумана

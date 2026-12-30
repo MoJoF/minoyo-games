@@ -19,6 +19,26 @@ export const calculateDamage = (attack, armor) => Math.max(1, attack - armor);
 export const siegeDamage = (siege, breaker, stone) => (stone && !breaker ? siege * RULES.stoneGuard : siege);
 
 /**
+ * Отбит ли выстрел клинком. Тяжёлые выстрелы и выстрелы в спину не отбить.
+ * @param {number} chance - Доля отбитых выстрелов у этого бойца, от 0 до 1.
+ * @param {boolean} heavy - Тяжёлый ли выстрел: плазма или снаряд мортиры.
+ * @param {number[]} look - Куда смотрит боец [x, y].
+ * @param {number[]} from - Направление от бойца на стрелка [x, y].
+ * @param {number} roll - Случайное число от 0 до 1.
+ * @returns {boolean} Да, если выстрел отбит.
+ */
+export const deflects = (chance, heavy, look, from, roll) => !heavy && look[0] * from[0] + look[1] * from[1] > 0 && roll < chance;
+
+/**
+ * Каким оружием боец бьёт: герой по зданию зарядом, если тот готов, остальные как обычно.
+ * @param {object} rule - Правила бойца из UNITS.
+ * @param {boolean} building - Здание ли цель.
+ * @param {number} rest - Сколько шагов до следующего заряда.
+ * @returns {object} Правила на этот удар; charging — это закладка заряда.
+ */
+export const weaponFor = (rule, building, rest) => (building && rule.charge && rest <= 0 ? { ...rule, ...rule.charge, breaker: true, charging: true } : rule);
+
+/**
  * Что даёт высота: сверху стреляют и видят дальше.
  * @param {number} up - На сколько ступеней стрелок выше цели (или смотрящий выше низины).
  * @returns {number} Прибавка в клетках, целая, не меньше нуля.

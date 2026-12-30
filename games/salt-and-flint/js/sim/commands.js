@@ -118,9 +118,12 @@ export function createCommands(w) {
     },
   };
 
+  /** Есть ли у стороны этот герой: живой, на обучении или в очереди. */
+  const heroOf = (side, kind) => s.units.some((u) => u.side === side && (u.kind === kind || u.enlist?.kind === kind)) || s.buildings.some((b) => b.side === side && b.queue.some((o) => o.kind === kind));
+
   /** Почему нельзя нанять столько людей; null — можно. */
   function canHire(side, b, kind, count) {
-    if (b.queue.length >= RULES.queueLimit) return 'queue'; const waiting = s.buildings.filter((o) => o.side === side).reduce((sum, o) => sum + o.queue.reduce((a, q) => a + q.left, 0), 0);
+    if (b.queue.length >= RULES.queueLimit) return 'queue'; if (UNITS[kind].hero && heroOf(side, kind)) return 'hero'; const waiting = s.buildings.filter((o) => o.side === side).reduce((sum, o) => sum + o.queue.reduce((a, q) => a + q.left, 0), 0);
     if (s.units.filter((u) => u.side === side && (u.kind !== 'villager' || u.enlist)).length + waiting + count > RULES.armyLimit) return 'army';
     return lacks(s.sides[side].stock, UNITS[kind].cost, count);
   }
