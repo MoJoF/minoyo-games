@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0820">
+<meta name="robots" content="noindex">
+<title>404 — картридж не найден · Minoyo Project</title>
+<!-- Страницу показывают по любому несуществующему адресу, в том числе вложенному: пути только от корня -->
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<style>
+  html, body { margin: 0; min-height: 100%; background: #0b0820; color: #f4f0ff; font: 16px/1.5 monospace; }
+  main {
+    box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; text-align: center; overflow-wrap: anywhere;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  svg { width: min(160px, 40vw, 30vh); height: auto; }
+  h1 { margin: 0; font-size: clamp(48px, 14vw, 96px); line-height: 1; color: #ffd166; text-shadow: 4px 4px 0 #000; }
+  h2 { margin: 0; font-size: 20px; color: #62e5ed; }
+  p { margin: 0; max-width: 34em; color: #b8b2dc; }
+  a {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; margin-top: 8px;
+    background: #ffd166; color: #140a26; font-weight: bold; text-decoration: none; box-shadow: 4px 4px 0 #000;
+  }
+  a:focus-visible { outline: 3px solid #62e5ed; outline-offset: 3px; }
+  a:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
+  #pad { visibility: hidden; font-size: 14px; }
+  #pad.on { visibility: visible; }
+  @media (max-height: 480px) { main { gap: 6px; } svg { width: 72px; } h1 { font-size: 44px; } a { margin-top: 2px; } }
+</style>
+</head>
+<body>
+<main>
+  <!-- пустой слот для картриджа -->
+  <svg viewBox="0 0 32 26" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="#a08bff" d="M6 1h20v1h1v15H5V2h1z"/>
+    <path fill="#574aa0" d="M9 3h14v1H9z"/>
+    <path fill="#fff1e2" d="M8 6h16v9H8z"/>
+    <path fill="#140a26" d="M13 8h6v1h1v2h-1v1h-2v1h-2v-2h2v-1h1V9h-4v1h-2V9h1zM15 14h2v1h-2z"/>
+    <path fill="#1d1244" d="M2 20h28v5H2z"/>
+    <path fill="#000" d="M5 21h22v2H5z"/>
+    <path fill="#62e5ed" d="M2 19h3v1H2zM27 19h3v1h-3z"/>
+  </svg>
+  <h1>404</h1>
+  <h2>Картридж не найден</h2>
+  <p>По этому адресу ничего нет. Возможно, в ссылке опечатка или страницу убрали.</p>
+  <a id="home" href="/">К выбору игр</a>
+  <p id="pad" role="status"></p>
+</main>
+<script>
+(() => {
+  'use strict';
+  const home = document.getElementById('home'), hint = document.getElementById('pad');
+  home.focus();
+
+  // Геймпад: A (на PlayStation — крест) или Start ведёт на главную. Только новое нажатие:
+  // кнопка, зажатая ещё на прошлой странице, не считается.
+  let held = true, frame = 0;
+  const pads = () => [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
+  function poll() {
+    const list = pads();
+    if (!list.length) { frame = 0; held = true; hint.classList.remove('on'); return; }
+    const sony = /054c|playstation|dualshock|dualsense|wireless controller/i.test(list[0].id);
+    hint.textContent = `Геймпад: ${sony ? '✕' : 'A'} — к выбору игр`;
+    hint.classList.add('on');
+    const down = list.some((p) => p.buttons[0]?.pressed || p.buttons[9]?.pressed);
+    if (down && !held) { location.assign(home.href); return; }
+    held = down;
+    frame = requestAnimationFrame(poll);
+  }
+  const start = () => { if (!frame) frame = requestAnimationFrame(poll); };
+  addEventListener('gamepadconnected', start);
+  addEventListener('pageshow', () => { cancelAnimationFrame(frame); frame = 0; held = true; start(); });
+})();
+</script>
+</body>
+</html>
