@@ -42,7 +42,8 @@ version() { git -C "$tmp/vps" rev-parse HEAD; }
 
 echo 'ok 2' > server/Caddyfile; commit 'исправные настройки'
 update || fail 'исправная версия не применилась'
-grep -q 'compose up' "$LOG" && grep -q 'restart caddy' "$LOG" || fail 'Caddy не получил новые настройки'
+grep -q 'compose up' "$LOG" || fail 'Caddy не получил новые настройки'
+grep -q 'restart caddy' "$LOG" || fail 'Caddy не получил новые настройки'
 good=$(version)
 
 for file in Caddyfile docker-compose.yml; do

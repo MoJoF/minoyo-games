@@ -22,5 +22,5 @@ for name in shops:game-data ideas:ideas-data yopix:yopix-data; do
     failed=1
   fi
 done
-echo "$(date '+%F %T') копия: $(ls -1 "$DIR" | wc -l) архивов в $DIR"
+echo "$(date '+%F %T') копия: $(find "$DIR" -type f | wc -l) архивов в $DIR"
 [ -z "$failed" ]
