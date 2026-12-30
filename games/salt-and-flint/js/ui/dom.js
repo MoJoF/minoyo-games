@@ -1,8 +1,6 @@
 // Мелочи для панелей: элемент, кнопка, значок.
+import { ICON } from '../view/looks.js';
 import { makeCanvas } from '../view/sprites.js';
-
-/** Номера значков в assets/icons.png. */
-export const ICON = { wood: 0, food: 1, coins: 2, people: 3, army: 4, build: 5, spearman: 6, archer: 7, stop: 8, raze: 9, attack: 10, raid: 11, pause: 12, play: 13, menu: 14, cancel: 15, accept: 16, move: 17, unhire: 18 };
 
 export function el(tag, name = '', text = '') { const e = document.createElement(tag); if (name) e.className = name; if (text) e.textContent = text; return e; }
 export function icon(name) { const e = el('i', 'icon'); e.style.setProperty('--n', ICON[name]); e.setAttribute('aria-hidden', 'true'); return e; }
@@ -14,7 +12,7 @@ export function button(key, text, onclick, { pic = null, name = '', title = '' }
   const b = el('button', name); b.type = 'button'; b.dataset.key = key; if (pic) { b.append(pic); label(b, text, title); } else { b.append(el('span', '', text)); if (title) b.title = title; } b.onclick = onclick; return b;
 }
 /** Название кнопки со значком: его читает экранный диктор и показывает строка подсказки. title — пояснение, если оно нужно. */
-export function label(b, text, title = '') { b.setAttribute('aria-label', title ? `${text}. ${title}` : text); }
+export function label(b, text, title = '') { b.setAttribute('aria-label', title ? `${text}. ${title}` : text); b.title = text; }
 /** Меняет значок и название кнопки, если они другие. */
 export function reface(b, name, text) { if (b.getAttribute('aria-label') === text) return; b.firstChild.style.setProperty('--n', ICON[name]); label(b, text); }
 /** Кнопка и строка под ней: название, цена. */

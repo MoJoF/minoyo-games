@@ -1,11 +1,16 @@
 // Загрузка рисунков и перекраска в цвета сторон.
 import { BUILDINGS, UNITS } from '../data/rules.js';
 
-/** Цвета стороны на рисунках и то, чем их заменить. Первая сторона остаётся синей. */
+/** Цвета стороны на рисунках: тёмный, основной, мягкий, светлый. Рисунки сделаны в синем, остальные стороны перекрашиваются. */
 const CLOTH = ['#24406e', '#3a6fb0', '#5790c8', '#7fb2e0'];
-/** Сторона кадра человека. */
-export const PERSON = 48;
-export const SIDES = [CLOTH, ['#6e2433', '#b0413e', '#c9655a', '#e28a6a']];
+export const SIDES = [CLOTH, ['#6e2433', '#b0413e', '#c9655a', '#e28a6a'], ['#7a5316', '#d39a1e', '#edbd45', '#ffe08a'], ['#43295f', '#7a4f9e', '#9c74bd', '#c4a3da']];
+
+/** Кадры людей и машин: size — сторона кадра, feet — ряд, на котором стоят, fallen — кадр упавшего или обломков. */
+const PERSON = { size: 48, feet: 43, fallen: 12 };
+export const FRAMES = { ram: { size: 96, feet: 80, fallen: 8 }, trebuchet: { size: 128, feet: 108, fallen: 9 } };
+export const frameSize = (kind) => FRAMES[kind] ?? PERSON;
+/** Сколько разных секций в рисунке: стена и частокол не повторяют один и тот же кусок. */
+export const SECTIONS = { wall: 3, palisade: 3 };
 
 /**
  * Цвет из записи #rrggbb.
@@ -31,25 +36,32 @@ export function makeCanvas(w, h) { const c = document.createElement('canvas'); c
 function load(name) {
   return new Promise((done, fail) => { const img = new Image(); img.onload = () => done(img); img.onerror = () => fail(new Error(`не загрузилась картинка ${name}`)); img.src = new URL(`../../assets/${name}.png`, import.meta.url).href; });
 }
-function copy(img, colors, flip = false, frame = img.width) {
-  const c = makeCanvas(img.width, img.height), g = c.getContext('2d', { willReadFrequently: true });
-  if (flip) for (let x = 0; x < img.width; x += frame) { g.save(); g.translate(x + frame, 0); g.scale(-1, 1); g.drawImage(img, x, 0, frame, img.height, 0, 0, frame, img.height); g.restore(); }
-  else g.drawImage(img, 0, 0);
+function copy(img, colors, { flip = 0, from = 0, w = img.width } = {}) {
+  const c = makeCanvas(w, img.height), g = c.getContext('2d', { willReadFrequently: true });
+  if (flip) for (let x = 0; x < w; x += flip) { g.save(); g.translate(x + flip, 0); g.scale(-1, 1); g.drawImage(img, x, 0, flip, img.height, 0, 0, flip, img.height); g.restore(); }
+  else g.drawImage(img, from, 0, w, img.height, 0, 0, w, img.height);
   if (colors !== CLOTH) { const p = g.getImageData(0, 0, c.width, c.height); p.data.set(recolor(p.data, CLOTH, colors)); g.putImageData(p, 0, 0); }
   return c;
 }
+/** Готовит рисунок один раз, при первой просьбе: сторон четыре, а нужны не все. */
+function once(make) { const kept = new Map(); return (...args) => { const key = args.join('|'); let v = kept.get(key); if (!v) { v = make(...args); kept.set(key, v); } return v; }; }
+function maskOf(img, w) { const g = makeCanvas(w, img.height).getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const { data } = g.getImageData(0, 0, w, img.height); return { w, h: img.height, at: (x, y) => x >= 0 && y >= 0 && x < w && y < img.height && data[(y * w + x) * 4 + 3] > 0 }; }
+
+/** Рисунки, которые не меняют цвет: земля, растения, скалы, значки. */
+const PLAIN = ['ground', 'sands', 'cliff', 'decor', 'wild', 'spruce', 'oak', 'palm', 'rock', 'sandrock', 'ironrock', 'crag', 'sails', 'icons'];
 
 /**
- * Загружает всё. У зданий и людей по рисунку на сторону, у людей ещё и отражённые.
- * @returns {Promise<object>} { ground, decor, spruce, rock, icons, flags: [сторона], buildings: { вид: [сторона] }, units: { вид: [сторона][0 вправо, 1 влево] }, masks }
+ * Загружает всё.
+ * @returns {Promise<object>} Рисунки из PLAIN под своими именами и четыре функции:
+ *   building(вид, сторона, секция = 0) — рисунок здания; flag(сторона) — лист полотнища; unit(вид, сторона) — [лист вправо, лист влево]; mask(вид) — непрозрачные пиксели здания { w, h, at(x, y) } или null.
  */
 export async function loadSprites() {
-  const kinds = Object.keys(BUILDINGS).filter((k) => k !== 'road'), people = Object.keys(UNITS), names = ['ground', 'decor', 'spruce', 'rock', 'icons', 'flag', ...kinds, ...people];
-  const got = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await load(n)]))), masks = {};
-  for (const kind of kinds) { const img = got[kind], g = makeCanvas(img.width, img.height).getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const { data } = g.getImageData(0, 0, img.width, img.height); masks[kind] = { w: img.width, h: img.height, at: (x, y) => x >= 0 && y >= 0 && x < img.width && y < img.height && data[(y * img.width + x) * 4 + 3] > 0 }; }
+  const kinds = Object.keys(BUILDINGS).filter((k) => k !== 'road'), names = [...PLAIN, 'flag', ...kinds, ...Object.keys(UNITS)], got = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await load(n)]))), wide = (kind) => got[kind].width / (SECTIONS[kind] ?? 1);
   return {
-    ground: got.ground, decor: got.decor, flags: SIDES.map((s) => copy(got.flag, s)), spruce: got.spruce, rock: got.rock, icons: got.icons, masks,
-    buildings: Object.fromEntries(kinds.map((k) => [k, SIDES.map((s) => copy(got[k], s))])),
-    units: Object.fromEntries(people.map((k) => [k, SIDES.map((s) => [copy(got[k], s), copy(got[k], s, true, PERSON)])])),
+    ...Object.fromEntries(PLAIN.map((n) => [n, got[n]])),
+    building: once((kind, side, section = 0) => copy(got[kind], SIDES[side], { from: section * wide(kind), w: wide(kind) })),
+    flag: once((side) => copy(got.flag, SIDES[side])),
+    unit: once((kind, side) => [copy(got[kind], SIDES[side]), copy(got[kind], SIDES[side], { flip: frameSize(kind).size })]),
+    mask: once((kind) => (kind === 'road' ? { w: 0, h: 0, at: () => false } : maskOf(got[kind], wide(kind)))),
   };
 }
