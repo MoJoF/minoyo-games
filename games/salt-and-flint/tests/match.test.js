@@ -5,6 +5,8 @@ import { fresh, readSave } from '../js/core/saves.js';
 import { MAPS } from '../js/data/maps.js';
 import { BUILDINGS, RULES, SUPPLY, UNITS } from '../js/data/rules.js';
 import { nearestOpen, setBlock } from '../js/sim/grid.js';
+import { createSession } from '../js/play/session.js';
+import { gateAxis } from '../js/sim/placement.js';
 import { createMatch, duel, newMatch } from '../js/sim/match.macro.js';
 
 const start = (emit, map = 'ford', slots = duel()) => { const s = newMatch(map, 1, slots); return { s, m: createMatch(s, emit) }; };
@@ -102,3 +104,20 @@ test('приказы: патруль ходит туда и обратно, ох
 test('без снабжения отряд устаёт, у штаба отдыхает', () => { const { s, m } = start(), [q] = army(s), squad = m.squad(q); s.sides[0].stock.veg = 2000; m.command(0, { t: 'move', squads: [q], x: 30, y: 60 }); squad.food = 0; m.step(); for (const u of m.members(q)) Object.assign(u, { x: u.x + 34, y: 60, gx: u.x + 34, gy: 60 }); run(m, 600); assert.ok(squad.grit < 100 - 20); const low = squad.grit; m.command(0, { t: 'retreat', squads: [q] }); run(m, 1600); assert.ok(squad.grit > low); assert.ok(squad.food > 0 && squad.food <= SUPPLY.carried); });
 test('починка стоит запасов и возвращает прочность', () => { const { s, m } = start(); s.sides[0].stock.wood = 200; build(m, 'house', 8, 50); run(m, 700); const b = s.buildings.find((o) => o.kind === 'house'); assert.ok(b.done); assert.equal(m.command(0, { t: 'mend', building: b.id }).ok, false); b.hp = 50; const had = s.sides[0].stock.wood; assert.ok(m.command(0, { t: 'mend', building: b.id }).ok); assert.ok(s.sides[0].stock.wood < had); run(m, 900); assert.equal(b.hp, BUILDINGS.house.hp); assert.equal(b.mend, false); });
 test('480 бойцов считаются быстрее, чем идёт время', () => { const { s, m } = start(); for (let i = 0; i < 40; i++) for (const b of s.buildings.slice(0, 2)) m.world.muster(b, i % 2 ? 'archer' : 'spearman', 6); m.command(0, { t: 'attack', squads: army(s), building: 2 }); const t = performance.now(); run(m, 400); const ms = (performance.now() - t) / 400; assert.ok(ms < 25, `${ms.toFixed(1)} мс на шаг`); console.log(`бойцов ${s.units.length}, ${ms.toFixed(2)} мс на шаг`); });
+
+test('ворота смотрят проёмом поперёк стены', () => {
+  const at = (...cells) => (x, y) => cells.some(([i, j]) => i === x && j === y), rowX = [3, 4, 5, 6, 7, 8].map((i) => [i, 5]), rowY = rowX.map(([i, j]) => [j, i]);
+  assert.equal(gateAxis(at(...rowX), 5, 5), 'y'); assert.equal(gateAxis(at(...rowX), 5, 4), 'y'); assert.equal(gateAxis(at(...rowY), 5, 5), 'x');
+  assert.equal(gateAxis(at([4, 5]), 5, 5), 'y', 'конец стены'); assert.equal(gateAxis(at([5, 5], [6, 5]), 5, 5), 'y', 'короткая стена целиком под воротами');
+  assert.equal(gateAxis(at(), 5, 5), null); assert.equal(gateAxis(at([4, 5], [5, 7]), 5, 5), null, 'угол');
+});
+test('стройка сама поворачивает ворота к стене, рука сильнее', () => {
+  const { s, m } = start(); s.sides[0].stock = { ...s.sides[0].stock, wood: 300, stone: 300 }; const [x, y] = meadow(m, 5); s.teams[0].seen.fill(-1);
+  assert.ok(m.command(0, { t: 'build', kind: 'wall', cells: [-4, -3, -2, -1, 0, 1, 2, 3].map((i) => [x + i, y]) }).ok);
+  const me = createSession(m, { world: () => [x + 1, y + 1] }, {}, () => {}), kind = () => me.plan.kind;
+  me.startPlan('gatex', 0, 0); assert.equal(kind(), 'gatey'); assert.equal(me.plan.cells[0].why, null);
+  me.turn(); assert.equal(kind(), 'gatex'); me.refresh(); assert.equal(kind(), 'gatex', 'повёрнутое рукой не сбивается');
+  me.aim(x, y + 4); me.aim(x, y); assert.equal(kind(), 'gatex', 'и когда вернулись к стене');
+  me.cancel(); me.startPlan('gatex', 0, 0); assert.equal(kind(), 'gatey');
+  assert.ok(me.commit()); assert.equal(s.buildings.at(-1).kind, 'gatey');
+});

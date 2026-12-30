@@ -1,6 +1,6 @@
 // Что игрок сейчас делает: кого выбрал, что ставит, какой приказ ждёт подтверждения. Переводит намерения в команды матча.
 import { BUILDINGS } from '../data/rules.js';
-import { lineCells } from '../sim/placement.js';
+import { gateAxis, lineCells } from '../sim/placement.js';
 import { lacks } from '../sim/economy.js';
 import { pickBuilding, pickUnit, squadsInBox } from '../view/pick.js';
 
@@ -15,7 +15,7 @@ const ME = 0;
 export function createSession(match, camera, { sprites, relief, eyes }, emit) {
   const me = {
     squads: new Set(), building: 0, focus: 0,
-    plan: null,        // { kind, from, x, y, cells: [{ x, y, why }], why }
+    plan: null,        // { kind, from, x, y, cells: [{ x, y, why }], why, hand }: hand — ворота повернули рукой, сами они больше не крутятся
     wish: null,        // приказ пальцем, который ждёт подтверждения: { x, y, kind, order }
     box: null,
   };
@@ -71,13 +71,19 @@ export function createSession(match, camera, { sprites, relief, eyes }, emit) {
     raze() { if (send({ t: 'raze', building: me.building }).ok) me.building = 0; },
 
     // ---------------------------------------------------------------- стройка
-    startPlan(kind, sx, sy) { me.clear(); me.plan = { kind, from: null, x: 0, y: 0, cells: [], why: null }; me.aimAt(sx, sy); },
+    startPlan(kind, sx, sy) { me.clear(); me.plan = { kind, from: null, x: 0, y: 0, cells: [], why: null, hand: false }; me.aimAt(sx, sy); },
+    /** Ворота рядом со своей стеной встают проёмом поперёк неё. Повёрнутые рукой остаются как есть. */
+    face(x, y) {
+      const { plan } = me, rule = BUILDINGS[plan.kind]; if (!rule.gate || plan.hand) return;
+      const walls = match.state.buildings.filter((b) => !match.foe(ME, b.side) && ((BUILDINGS[b.kind].line && !BUILDINGS[b.kind].flat) || BUILDINGS[b.kind].over)), isWall = (i, j) => walls.some((b) => { const { size } = BUILDINGS[b.kind]; return i >= b.x && j >= b.y && i < b.x + size && j < b.y + size; });
+      const axis = gateAxis(isWall, x, y); if (axis && axis !== rule.gate) plan.kind = rule.turn;
+    },
     /** Повернуть здание, если у него есть второй рисунок: ворота. */
-    turn() { const { plan } = me, next = plan && BUILDINGS[plan.kind].turn; if (!next) return false; plan.kind = next; me.aim(plan.x, plan.y); return true; },
+    turn() { const { plan } = me, next = plan && BUILDINGS[plan.kind].turn; if (!next) return false; plan.kind = next; plan.hand = true; me.aim(plan.x, plan.y); return true; },
     /** Здание держится серединой под курсором. */
     aimAt(sx, sy) { const [x, y] = camera.world(sx, sy), half = BUILDINGS[me.plan.kind].size / 2; me.aim(Math.round(x - half), Math.round(y - half)); },
     aim(x, y) {
-      const { plan } = me, rule = BUILDINGS[plan.kind], { stock } = match.state.sides[ME], line = rule.line && plan.from ? lineCells(plan.from, [x, y]) : [[x, y]]; let paid = 0; plan.x = x; plan.y = y; plan.why = null;
+      me.face(x, y); const { plan } = me, rule = BUILDINGS[plan.kind], { stock } = match.state.sides[ME], line = rule.line && plan.from ? lineCells(plan.from, [x, y]) : [[x, y]]; let paid = 0; plan.x = x; plan.y = y; plan.why = null;
       plan.cells = line.map(([i, j]) => { const why = match.place(plan.kind, i, j, ME) ?? lacks(stock, rule.cost, paid + 1); if (!why) paid++; else plan.why ??= why; return { x: i, y: j, why }; });
     },
     /** Начать линию стены или дороги отсюда. */

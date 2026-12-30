@@ -68,3 +68,18 @@ export function lineCells(a, b, limit = 48) {
   }
   return cells;
 }
+
+/**
+ * Вдоль какой оси карты должен смотреть проём ворот, чтобы стена шла поперёк него.
+ * @param {(x: number, y: number) => boolean} isWall - Есть ли на клетке стена, частокол, башня или другие ворота.
+ * @param {number} x - Верхняя клетка ворот x.
+ * @param {number} y - Верхняя клетка ворот y.
+ * @returns {'x'|'y'|null} Ось проёма; null, если стены рядом нет или она подходит с двух сторон поровну.
+ */
+export function gateAxis(isWall, x, y) {
+  let alongX = 0, alongY = 0; const side = [0, 1];
+  for (const k of side) for (const d of [-1, 2]) { if (isWall(x + d, y + k)) alongX++; if (isWall(x + k, y + d)) alongY++; }
+  // Рядом поровну или пусто: смотрим на стену под самими воротами
+  if (alongX === alongY) for (const k of side) { if (side.every((i) => isWall(x + i, y + k))) alongX++; if (side.every((i) => isWall(x + k, y + i))) alongY++; }
+  return alongX === alongY ? null : alongX > alongY ? 'y' : 'x';
+}
