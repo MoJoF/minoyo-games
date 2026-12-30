@@ -24,7 +24,7 @@
 git clone https://github.com/MoJoF/minoyo-games.git
 cd minoyo-games/server
 cp .env.example .env        # при необходимости поправить
-docker compose up -d --build
+sh update.sh                # скачать образы и запустить
 docker compose ps           # game, arkanoid и capture — healthy, caddy — Up
 ```
 
@@ -38,7 +38,7 @@ docker compose -f /opt/supermarket-paradise/deploy/docker-compose.yml down   # �
 docker rm -f $(docker ps -aq --filter "name=arkanoid")                        # прошлый пробный арканоид на 8082, если остался
 ```
 
-После этого запустите `docker compose up -d --build`, как выше. Снимки магазинов не пропадут:
+После этого запустите `sh update.sh`, как выше. Снимки магазинов не пропадут:
 они лежат в томе `supermarket-paradise_game-data`, а `down` без `-v` тома не трогает.
 
 Порт 8082 больше не нужен, его можно закрыть в файрволе.
@@ -50,7 +50,8 @@ sh ~/minoyo-games/server/update.sh            # последняя версия 
 sh ~/minoyo-games/server/update.sh ab51399    # откат на коммит
 ```
 
-Пересобираются только изменившиеся контейнеры. Изменённый `Caddyfile` скрипт применяет сам (перечитывает настройки Caddy
+VPS ничего не компилирует: после пуша в `main` образы собирает GitHub Actions (workflow «Образы серверов»)
+и кладёт в `ghcr.io`. Запускайте скрипт, когда он закончился. Перезапускаются только изменившиеся контейнеры. Изменённый `Caddyfile` скрипт применяет сам (перечитывает настройки Caddy
 или, если контейнер видит старый файл, перезапускает Caddy на пару секунд).
 
 ## Полезные команды

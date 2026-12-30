@@ -2,30 +2,27 @@
 FROM rust:1-slim-bookworm AS build
 WORKDIR /app
 
-# Реестр crates.io и папка target хранятся в кэше BuildKit между сборками: cargo компилирует
-# только изменившееся, а не все зависимости заново, даже если Docker потерял слои образа.
+# Сначала только зависимости: пока Cargo.toml и Cargo.lock не менялись,
+# Docker берёт этот слой из кэша, и пересборка занимает секунды.
 COPY Cargo.toml Cargo.lock ./
 COPY core/Cargo.toml core/
 COPY files/Cargo.toml files/
 COPY wasm/Cargo.toml wasm/
 COPY cli/Cargo.toml cli/
+RUN mkdir -p /data src core/src files/src wasm/src cli/src && echo "fn main() {}" > src/main.rs && cp src/main.rs cli/src/ \
+    && touch src/lib.rs core/src/lib.rs files/src/lib.rs wasm/src/lib.rs \
+    && cargo build --release --locked -p yopix-server
+
 COPY core/src core/src
 COPY files/src files/src
 COPY docs docs
 COPY src src
-# wasm и cli серверу не нужны, но cargo требует файлы всех членов workspace: хватает заглушек.
-# touch: у скопированных файлов старая дата, и без него cargo мог бы взять из кэша прежнюю сборку.
-# Готовый файл копируем из кэша в образ: сама папка target в слой не попадает.
-RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
-    --mount=type=cache,id=yopix-target,target=/app/target \
-    mkdir -p /data wasm/src cli/src && touch wasm/src/lib.rs && echo "fn main() {}" > cli/src/main.rs \
-    && find src core/src files/src docs -type f -exec touch {} + \
-    && cargo build --release --locked -p yopix-server \
-    && cp target/release/yopix-server /yopix-server
+# touch: у скопированных файлов старая дата, и без него cargo оставил бы заглушки
+RUN find src core/src files/src docs -type f -exec touch {} + && cargo build --release --locked -p yopix-server
 
 # Запуск: минимальный образ без shell и пакетного менеджера
 FROM gcr.io/distroless/cc-debian12
-COPY --from=build /yopix-server /yopix-server
+COPY --from=build /app/target/release/yopix-server /yopix-server
 # Рисунки в томе /data: переживают пересборку и перезапуск.
 COPY --from=build --chown=1000:1000 /data /data
 VOLUME /data

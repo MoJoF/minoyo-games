@@ -80,6 +80,6 @@ wss://<домен>/monopoly/ws  →  monopoly:8084/ws
 Origin (не браузер) пропускаются всегда. Чужой Origin — подключение закрывается с кодом 4403.
 
 ```sh
-docker compose up -d --build monopoly
+sh update.sh   # образ должен быть уже собран в GitHub Actions
 docker compose logs -f monopoly
 ```

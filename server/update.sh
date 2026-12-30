@@ -3,7 +3,7 @@
 #   без аргумента — последняя версия ветки main с GitHub;
 #   с коммитом — откат на эту версию (например, sh server/update.sh ab51399). Вернуться к main — без аргумента.
 # Снимки магазинов лежат в томе и не теряются; при остановке сервер сам сохраняет комнаты.
-# Пересобираются только изменившиеся серверы, остальные игры продолжают работать.
+# Перезапускаются только изменившиеся серверы, остальные игры продолжают работать.
 # Изменённый Caddyfile применяется сам, других команд вводить не нужно.
 set -eu
 cd "$(dirname "$0")"
@@ -56,16 +56,26 @@ if ! grep -q '^YOPIX_TOKEN=.' .env 2>/dev/null; then
   echo "YoPix: создан токен. Посмотреть: grep YOPIX_TOKEN server/.env"
 fi
 
-# Серверы собираются по одному: девять cargo сразу на маленьком VPS упираются в память и процессор.
-# Неизменившийся сервер Docker берёт из кэша за секунды.
-for service in $(awk '/^  [a-z0-9-]+:$/ { name = substr($1, 1, length($1) - 1) } /^    build:/ { print name }' docker-compose.yml); do
-  echo "Сборка: $service"
-  docker compose build "$service"
+# Серверы здесь не компилируются: образы собирает GitHub Actions (.github/workflows/server-images.yml).
+# Метка образа — хэш папки сервера в нынешней версии, поэтому откат берёт прежние образы.
+# Метки записываются в .env, чтобы и ручной «docker compose up -d» брал те же образы.
+touch .env
+chmod 600 .env
+sed -i '/^TAG_/d' .env
+[ -z "$(tail -c1 .env)" ] || echo >> .env
+for dir in */; do
+  dir=${dir%/}
+  [ -f "$dir/Dockerfile" ] || continue
+  echo "TAG_$(echo "$dir" | tr 'a-z-' 'A-Z_')=$(git rev-parse "HEAD:server/$dir")" >> .env
 done
-docker compose up -d
-docker image prune -f > /dev/null
-# Кэш сборки, не нужный больше 30 дней: остатки удалённых серверов и старые слои.
-docker builder prune -f --filter until=720h > /dev/null
+if ! docker compose pull; then
+  echo "Образы не скачались. Если коммит только что запушен, дождитесь конца «Образы серверов»:" >&2
+  echo "https://github.com/MoJoF/minoyo-games/actions  Игры продолжают работать на прежней версии." >&2
+  exit 1
+fi
+docker compose up -d --no-build
+# Прежние версии образов занимают диск; при откате они скачаются снова.
+docker image prune -af > /dev/null
 
 # Caddyfile подключён к Caddy файлом с диска, и `up` его изменения не подхватывает.
 # Если Caddy видит старый текст — git заменил файл новым, а контейнер держит прежний: тогда перезапуск

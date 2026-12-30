@@ -1,7 +1,7 @@
 # Игровые серверы на VPS: Supermarket Paradise, Арканоид и The Capture за одним Caddy (HTTPS).
 # Запуск из этой папки:
 #   cp .env.example .env
-#   docker compose up -d --build
+#   sh update.sh      — скачивает готовые образы (их собирает GitHub Actions) и запускает
 #
 #   wss://market.aurora-friend.store/             → Supermarket Paradise (game:8081)
 #   wss://market.aurora-friend.store/arkanoid/ws  → Арканоид (arkanoid:8082)
@@ -25,7 +25,7 @@ x-logging: &logging
 services:
   game:
     build: ./supermarket
-    image: supermarket-paradise-server
+    image: ghcr.io/mojof/minoyo-games/supermarket:${TAG_SUPERMARKET:-latest}
     restart: unless-stopped
     environment:
       PORT: '8081'
@@ -46,7 +46,7 @@ services:
 
   arkanoid:
     build: ./arkanoid
-    image: arkanoid-server
+    image: ghcr.io/mojof/minoyo-games/arkanoid:${TAG_ARKANOID:-latest}
     restart: unless-stopped
     environment:
       PORT: '8082'
@@ -64,7 +64,7 @@ services:
 
   capture:
     build: ./capture
-    image: capture-server
+    image: ghcr.io/mojof/minoyo-games/capture:${TAG_CAPTURE:-latest}
     restart: unless-stopped
     environment:
       PORT: '8083'
@@ -84,7 +84,7 @@ services:
 
   monopoly:
     build: ./monopoly
-    image: monopoly-server
+    image: ghcr.io/mojof/minoyo-games/monopoly:${TAG_MONOPOLY:-latest}
     restart: unless-stopped
     environment:
       PORT: '8084'
@@ -103,7 +103,7 @@ services:
 
   onoyo:
     build: ./onoyo
-    image: onoyo-server
+    image: ghcr.io/mojof/minoyo-games/onoyo:${TAG_ONOYO:-latest}
     restart: unless-stopped
     environment:
       PORT: '8085'
@@ -121,7 +121,7 @@ services:
 
   almost:
     build: ./almost
-    image: almost-server
+    image: ghcr.io/mojof/minoyo-games/almost:${TAG_ALMOST:-latest}
     restart: unless-stopped
     environment:
       PORT: '8087'
@@ -139,7 +139,7 @@ services:
 
   one-hour:
     build: ./one-hour
-    image: one-hour-server
+    image: ghcr.io/mojof/minoyo-games/one-hour:${TAG_ONE_HOUR:-latest}
     restart: unless-stopped
     environment:
       PORT: '8088'
@@ -157,7 +157,7 @@ services:
 
   ideas:
     build: ./ideas
-    image: ideas-server
+    image: ghcr.io/mojof/minoyo-games/ideas:${TAG_IDEAS:-latest}
     restart: unless-stopped
     environment:
       PORT: '8086'
@@ -177,7 +177,7 @@ services:
 
   yopix:
     build: ./yopix
-    image: yopix-server
+    image: ghcr.io/mojof/minoyo-games/yopix:${TAG_YOPIX:-latest}
     restart: unless-stopped
     environment:
       PORT: '8122'
