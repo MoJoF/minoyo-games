@@ -1,0 +1,436 @@
+[
+ {
+  "controller": "Light 2D",
+  "clip": "MainMenuLighting",
+  "seconds": 20.017,
+  "sampleRate": 60.0,
+  "frames": []
+ },
+ {
+  "controller": "GlobalLighting",
+  "clip": "Night",
+  "seconds": 0.167,
+  "sampleRate": 60.0,
+  "frames": []
+ },
+ {
+  "controller": "PC_14",
+  "clip": "Idle",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "textures_49"
+  ]
+ },
+ {
+  "controller": "PC_14",
+  "clip": "Working",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "milk-pitcher-animation_0",
+   "milk-pitcher-animation_1",
+   "milk-pitcher-animation_2",
+   "milk-pitcher-animation_3",
+   "milk-pitcher-animation_4"
+  ]
+ },
+ {
+  "controller": "PC_15",
+  "clip": "Idle",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "textures_36"
+  ]
+ },
+ {
+  "controller": "PC_15",
+  "clip": "Working",
+  "seconds": 0.517,
+  "sampleRate": 60.0,
+  "frames": [
+   "coffee-maker_animation_0",
+   "coffee-maker_animation_1",
+   "coffee-maker_animation_2",
+   "coffee-maker_animation_3"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Idle_Bottom",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_0"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Idle_Left",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_1"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Idle_Top",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_2"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Run_Bottom",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_Run_0",
+   "P0_Run_1",
+   "P0_Run_2",
+   "P0_Run_3",
+   "P0_Run_0"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Run_Left",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_Run_4",
+   "P0_Run_5",
+   "P0_Run_6",
+   "P0_Run_7",
+   "P0_Run_4"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Run_Top",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_Run_8",
+   "P0_Run_9",
+   "P0_Run_10",
+   "P0_Run_11",
+   "P0_Run_8"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Walk_Bottom",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_3",
+   "P0_4",
+   "P0_5",
+   "P0_6",
+   "P0_3"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Walk_Left",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_7",
+   "P0_8",
+   "P0_9",
+   "P0_10",
+   "P0_7"
+  ]
+ },
+ {
+  "controller": "P0",
+  "clip": "Walk_Top",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P0_11",
+   "P0_12",
+   "P0_13",
+   "P0_14",
+   "P0_11"
+  ]
+ },
+ {
+  "controller": "P1",
+  "clip": "Idle",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "16x32charset_0"
+  ]
+ },
+ {
+  "controller": "P1",
+  "clip": "Sit_Bottom",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "16x32charset_5"
+  ]
+ },
+ {
+  "controller": "P1",
+  "clip": "Sit_Left",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "16x32charset_4"
+  ]
+ },
+ {
+  "controller": "P1",
+  "clip": "Sit_Right",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "16x32charset_4"
+  ]
+ },
+ {
+  "controller": "P1",
+  "clip": "Sit_Top",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "16x32charset_3"
+  ]
+ },
+ {
+  "controller": "P1",
+  "clip": "Walk_Bottom",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "16x32charset_9",
+   "16x32charset_10",
+   "16x32charset_11",
+   "16x32charset_12",
+   "16x32charset_9"
+  ]
+ },
+ {
+  "controller": "P1",
+  "clip": "Walk_Left",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "16x32charset_13",
+   "16x32charset_14",
+   "16x32charset_15",
+   "16x32charset_16",
+   "16x32charset_13"
+  ]
+ },
+ {
+  "controller": "P1",
+  "clip": "Walk_Top",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "16x32charset_17",
+   "16x32charset_18",
+   "16x32charset_19",
+   "16x32charset_20",
+   "16x32charset_17"
+  ]
+ },
+ {
+  "controller": "P2",
+  "clip": "Idle",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "P2P3_0"
+  ]
+ },
+ {
+  "controller": "P2",
+  "clip": "Sit_Bottom",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "image-2_2"
+  ]
+ },
+ {
+  "controller": "P2",
+  "clip": "Sit_Left",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "image-2_1"
+  ]
+ },
+ {
+  "controller": "P2",
+  "clip": "Sit_Right",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "image-2_1"
+  ]
+ },
+ {
+  "controller": "P2",
+  "clip": "Sit_Top",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "image-2_0"
+  ]
+ },
+ {
+  "controller": "P2",
+  "clip": "Walk_Bottom",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P2P3_3",
+   "P2P3_4",
+   "P2P3_5",
+   "P2P3_6",
+   "P2P3_3"
+  ]
+ },
+ {
+  "controller": "P2",
+  "clip": "Walk_Left",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P2P3_7",
+   "P2P3_8",
+   "P2P3_9",
+   "P2P3_10",
+   "P2P3_7"
+  ]
+ },
+ {
+  "controller": "P2",
+  "clip": "Walk_Top",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P2P3_11",
+   "P2P3_12",
+   "P2P3_13",
+   "P2P3_14",
+   "P2P3_11"
+  ]
+ },
+ {
+  "controller": "P3",
+  "clip": "Idle",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "P2P3_15"
+  ]
+ },
+ {
+  "controller": "P3",
+  "clip": "Sit_Bottom",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "image_2"
+  ]
+ },
+ {
+  "controller": "P3",
+  "clip": "Sit_Left",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "image_1"
+  ]
+ },
+ {
+  "controller": "P3",
+  "clip": "Sit_Right",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "image_1"
+  ]
+ },
+ {
+  "controller": "P3",
+  "clip": "Sit_Top",
+  "seconds": 0.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "image_0"
+  ]
+ },
+ {
+  "controller": "P3",
+  "clip": "Walk_Bottom",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P2P3_18",
+   "P2P3_19",
+   "P2P3_20",
+   "P2P3_21",
+   "P2P3_18"
+  ]
+ },
+ {
+  "controller": "P3",
+  "clip": "Walk_Left",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P2P3_22",
+   "P2P3_23",
+   "P2P3_24",
+   "P2P3_25",
+   "P2P3_22"
+  ]
+ },
+ {
+  "controller": "P3",
+  "clip": "Walk_Top",
+  "seconds": 0.683,
+  "sampleRate": 60.0,
+  "frames": [
+   "P2P3_26",
+   "P2P3_27",
+   "P2P3_28",
+   "P2P3_29",
+   "P2P3_26"
+  ]
+ },
+ {
+  "controller": "EndDay",
+  "clip": "EndPanelShow",
+  "seconds": 0.5,
+  "sampleRate": 60.0,
+  "frames": []
+ },
+ {
+  "controller": "Button",
+  "clip": "PressE",
+  "seconds": 1.017,
+  "sampleRate": 60.0,
+  "frames": [
+   "pressE_animation_0",
+   "pressE_animation_1",
+   "pressE_animation_2",
+   "pressE_animation_1",
+   "pressE_animation_0"
+  ]
+ }
+]

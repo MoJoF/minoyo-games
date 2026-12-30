@@ -1,0 +1,807 @@
+{
+    "languages": [
+        "RU"
+    ],
+    "entries": [
+        {
+            "id": "d0084",
+            "signature": "409952fdd113936de31a589b35511e4157892221",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Привет"
+                }
+            ]
+        },
+        {
+            "id": "d0002",
+            "signature": "0a3bbf422b38663b472a5b3be4830e1b387cf4fc",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Привет, девчонки"
+                }
+            ]
+        },
+        {
+            "id": "d0003",
+            "signature": "c6b0ed67343c396a01e9839cd61bc90031797d32",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Тебя неделю не было в универе."
+                }
+            ]
+        },
+        {
+            "id": "d0004",
+            "signature": "2c73a046ed5f51d5377ab7b7ddfff3e825fe0679",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Ты куда пропал?"
+                }
+            ]
+        },
+        {
+            "id": "d0005",
+            "signature": "9867e03baebba4b275f22a948ac71acfb0e10e42",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "По семейным обстоятельствам отстутствовал."
+                }
+            ]
+        },
+        {
+            "id": "d0006",
+            "signature": "135a28841b10255023faf2f4c068809e35101104",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Ты похудел."
+                }
+            ]
+        },
+        {
+            "id": "d0007",
+            "signature": "ea9972151ddf474a95e643e3d4935e61e2829dab",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "И выглядишь ужасно."
+                }
+            ]
+        },
+        {
+            "id": "d0008",
+            "signature": "abc8749e89aba46a63690051107c545c75517c9e",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Думаешь, клиенты будут приходить."
+                }
+            ]
+        },
+        {
+            "id": "d0009",
+            "signature": "cb91af0eb0f947f2e0c1ef44ad966955767625c9",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Когда их обслуживает человек с такой кислой миной?"
+                }
+            ]
+        },
+        {
+            "id": "d0010",
+            "signature": "4213e86e803b8b8ce6aee5dbff00c95d80e90403",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Я в порядке."
+                }
+            ]
+        },
+        {
+            "id": "d0011",
+            "signature": "f7f0cea211e1694dbd5ca861fe29bee59e06d3f5",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Когда ты последний раз ел?"
+                }
+            ]
+        },
+        {
+            "id": "d0012",
+            "signature": "db9143d25302d6797f722f38daa02afc6328680b",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "А… ну… утром."
+                }
+            ]
+        },
+        {
+            "id": "d0013",
+            "signature": "7512115c1254e8a0070febb0b5e62fa10ee862a5",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Хлеб с маслом перекусил."
+                }
+            ]
+        },
+        {
+            "id": "d0014",
+            "signature": "4b82011e9072e9f6e89a02c232c64490c18f5c85",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Держи."
+                }
+            ]
+        },
+        {
+            "id": "d0015",
+            "signature": "b3073f792c36680b27ebe6d0be3b3b573c5002cf",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Ты ведь опять на обед ничего не взял, да?"
+                }
+            ]
+        },
+        {
+            "id": "d0016",
+            "signature": "e302130e79f4c60b13d5acf1ee50f13512b99d6e",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Нет. Я не могу взять."
+                }
+            ]
+        },
+        {
+            "id": "d0017",
+            "signature": "4b9539dc02597e62b9071b098c957b91392f23a4",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Держи!"
+                }
+            ]
+        },
+        {
+            "id": "d0018",
+            "signature": "700238f0f7283a1fcf52ba914cb30cadbc02d89e",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Лулуко…"
+                }
+            ]
+        },
+        {
+            "id": "d0019",
+            "signature": "bf5fde02a0e1fe4e36537d16d14ef42f6542fa42",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "ИЛИ ТЫ СЕЙЧАС ВОЗЬМЁШЬ И НОРМАЛЬНО ПОЕШЬ,"
+                }
+            ]
+        },
+        {
+            "id": "d0020",
+            "signature": "7c602cbcdf8304a49662728786189edb69322e21",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "ИЛИ Я ТЕБЯ ПРЯМО ЗДЕСЬ НАКОРМЛЮ."
+                }
+            ]
+        },
+        {
+            "id": "d0021",
+            "signature": "c569fd7f14d64a8ca4287edb2a61b1a3b7026a6a",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Понял?"
+                }
+            ]
+        },
+        {
+            "id": "d0022",
+            "signature": "3762c231041414bbe4b84cbecafbc7994b14dce3",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Она может."
+                }
+            ]
+        },
+        {
+            "id": "d0023",
+            "signature": "744bc9a6a6ee065507be96981947208a4a74f2e3",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "С… спасибо."
+                }
+            ]
+        },
+        {
+            "id": "d0024",
+            "signature": "65c37abe6c189c0abf10ce77c8957f836d47a72a",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Вот молодец."
+                }
+            ]
+        },
+        {
+            "id": "d0025",
+            "signature": "850354242473d2c261afd235fc83456068932a4a",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Что будешь ужинать сегодня?"
+                }
+            ]
+        },
+        {
+            "id": "d0026",
+            "signature": "25c109d474fb2d608d75b797c6a2d2d2cf1f7265",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Ниче…"
+                }
+            ]
+        },
+        {
+            "id": "d0027",
+            "signature": "7737880d1a1bdbdb4ed0b94af8e42bdff2438e26",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Яоми обещала прийти."
+                }
+            ]
+        },
+        {
+            "id": "d0028",
+            "signature": "6e093c54b6b1a5c2439b7c08b34c61a69d03d58f",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Испечь пирог."
+                }
+            ]
+        },
+        {
+            "id": "d0029",
+            "signature": "7090df7fc5122d48e8a6fd85bcde4a41670a0436",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Нам пора, Лулуко."
+                }
+            ]
+        },
+        {
+            "id": "d0030",
+            "signature": "9e418e46ea980ae042d2d498d55130dcc74835e4",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Чтобы всё съел."
+                }
+            ]
+        },
+        {
+            "id": "d0031",
+            "signature": "f4418f829449c0a794d8be8bff0bf99b1a22aa6a",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Да."
+                }
+            ]
+        },
+        {
+            "id": "d0032",
+            "signature": "272f700135affad80ed8562a23259679f9310b28",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Спасибо."
+                }
+            ]
+        },
+        {
+            "id": "d0033",
+            "signature": "17af8dbf2645d52ec04616b40a660d620e9d45f8",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Подождите-ка..."
+                }
+            ]
+        },
+        {
+            "id": "d0034",
+            "signature": "0ffb91deea54b10823f38ff2c2a2397f2b572eaf",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Это не то что я заказывала"
+                }
+            ]
+        },
+        {
+            "id": "d0035",
+            "signature": "ed041a3a88aa61181bc0fd937471ca52d6cb008c",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Извините я переделаю"
+                }
+            ]
+        },
+        {
+            "id": "d0036",
+            "signature": "5977995fb4e46c5554457459e8cee84a6650cca1",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Уже не надо, спасибо!"
+                }
+            ]
+        },
+        {
+            "id": "d0037",
+            "signature": "5edb4ae19ae53cc74336765a1e71bed1526ba092",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Я не заказывала"
+                }
+            ]
+        },
+        {
+            "id": "d0038",
+            "signature": "264978266ad591ac0695fa1997d763ba88f07c28",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "За счет заведения"
+                }
+            ]
+        },
+        {
+            "id": "d0039",
+            "signature": "15f353d75edf09d4f313059d9a5b86cd291f05ad",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Спасибо"
+                }
+            ]
+        },
+        {
+            "id": "d0040",
+            "signature": "5fc42b50e32d5041d0998ca598892af269ddbb15",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Я все еще жду заказ"
+                }
+            ]
+        },
+        {
+            "id": "d0041",
+            "signature": "7ddaf1a871096c059095434073369da0c6ca9d8d",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Я не желаю что либо заказывать"
+                }
+            ]
+        },
+        {
+            "id": "d0042",
+            "signature": "fc7b52b68ae808f40ac60005ff80f5c8ab7a4d34",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Я хочу побыть одна"
+                }
+            ]
+        },
+        {
+            "id": "d0043",
+            "signature": "990d4ac9a1a2f046b0eb1713ec2cbf4d13e142bc",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Что случилось?"
+                }
+            ]
+        },
+        {
+            "id": "d0044",
+            "signature": "26869d1f01af652836da52bb1af8c9cb25b0d8ee",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Не спрашивать"
+                }
+            ]
+        },
+        {
+            "id": "d0045",
+            "signature": "123a06d87ee587d1c82bd589fbee6885094082a8",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Из своего опыта могу сказать, что двойной эспрессо заказывают либо люди, которые пьют кофе раз в неделю"
+                }
+            ]
+        },
+        {
+            "id": "d0046",
+            "signature": "4cda625b0b4581d0f31d4d04816cc4f01904e276",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "либо те, у которых что-то случилось."
+                }
+            ]
+        },
+        {
+            "id": "d0047",
+            "signature": "0292761ae248ed00c163c8bc2836671fc94f30c1",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "..."
+                }
+            ]
+        },
+        {
+            "id": "d0048",
+            "signature": "a0ac4540402f027c5d6b187a3f1ffc3161999a8a",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Кое-что и правда случилось."
+                }
+            ]
+        },
+        {
+            "id": "d0049",
+            "signature": "5db0e5f3ecb7fe996b4fb9853cc8a732b9e47eaf",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Можно на ты?"
+                }
+            ]
+        },
+        {
+            "id": "d0050",
+            "signature": "e4c5fd381136cc14d9a959107741f3302c13ebc7",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Меня парень бросил."
+                }
+            ]
+        },
+        {
+            "id": "d0051",
+            "signature": "b3117dd3455ef118d924500849716eea0936fcd3",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Знаешь, что самое мерзкое?"
+                }
+            ]
+        },
+        {
+            "id": "d0052",
+            "signature": "9493ee1c23ff2872e5ac6d98b41f3bce778ad875",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Он позвал меня на свидание, а сам был с другой."
+                }
+            ]
+        },
+        {
+            "id": "d0053",
+            "signature": "17a68297be2efa4e144b0d1e3ff50d5e2d624a10",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "И при ней сказал, что у него больше ничего ко мне нет."
+                }
+            ]
+        },
+        {
+            "id": "d0054",
+            "signature": "e207ff7fb365d5ad52a6757b6c93587826a81894",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Ужасно."
+                }
+            ]
+        },
+        {
+            "id": "d0055",
+            "signature": "e822830422dd1a7ab17d7efaccad9767ba713c3d",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Угу. И вот я здесь."
+                }
+            ]
+        },
+        {
+            "id": "d0056",
+            "signature": "d1621616face9558717b9490c2e1c4c96f5fabce",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Ты обязательно встретишь кого-нибудь получше."
+                }
+            ]
+        },
+        {
+            "id": "d0057",
+            "signature": "4726cbd2b81be1b6e3532104c524b94e0532266f",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Эх..."
+                }
+            ]
+        },
+        {
+            "id": "d0058",
+            "signature": "d3db95b6f7eb6d6156c94d41eb232466ccee4c42",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Где же вы, нормальные парни?"
+                }
+            ]
+        },
+        {
+            "id": "d0059",
+            "signature": "0dab3fd36c03e17bb8d1626faac9be2b7a048853",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Скоро выйдут."
+                }
+            ]
+        },
+        {
+            "id": "d0060",
+            "signature": "b47e2c1b34eff8749502ce5d207c928c2d523ec2",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Не все ещё поняли, что ковид закончился."
+                }
+            ]
+        },
+        {
+            "id": "d0061",
+            "signature": "55b8b52f601e2697c813e1ccee6103c80fffad16",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "А ты забавный."
+                }
+            ]
+        },
+        {
+            "id": "d0062",
+            "signature": "8e972eb3863fd60815f9f466c2a10a45bb1e482d",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Меня Рэйчел зовут"
+                }
+            ]
+        },
+        {
+            "id": "d0063",
+            "signature": "76a5558c540a7db3571d332135d7b0610111b999",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Мэлн."
+                }
+            ]
+        },
+        {
+            "id": "d0064",
+            "signature": "af3a518bc84981222dd52786e70e2d138d0ae891",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Очень приятно."
+                }
+            ]
+        },
+        {
+            "id": "d0065",
+            "signature": "c664959da1552abc766e099ebbb5e65e2fb26722",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Ты всегда так разговариваешь с клиентами?"
+                }
+            ]
+        },
+        {
+            "id": "d0066",
+            "signature": "63c7a7bf42e90360d3fc20d62c710be4dfc3b644",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Только с теми, кто берёт двойной эспрессо."
+                }
+            ]
+        },
+        {
+            "id": "d0067",
+            "signature": "1f5fae0c4020d8a4654bb7ec888faca4a26a6f6b",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Ахаха."
+                }
+            ]
+        },
+        {
+            "id": "d0068",
+            "signature": "fbf6bcbc7f38488665cb901de74441090e8192d4",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Смешно."
+                }
+            ]
+        },
+        {
+            "id": "d0069",
+            "signature": "f456719ed5f7e9d04986c3f70df4c91ec04b602a",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Мне пора. "
+                }
+            ]
+        },
+        {
+            "id": "d0070",
+            "signature": "6fcf442587c8a2ab1c1fe7182a987952362e7b7a",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Спасибо тебе, Мэлн, за кофе..."
+                }
+            ]
+        },
+        {
+            "id": "d0071",
+            "signature": "1f0e360d01fdcd828798e638681a2b2e4cbb1870",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "И за поддержку."
+                }
+            ]
+        },
+        {
+            "id": "d0072",
+            "signature": "263c5d59099df5a20b94dfc49f0fc20fb404f65b",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Заходи ещё."
+                }
+            ]
+        },
+        {
+            "id": "d0073",
+            "signature": "bac08529f3948c2bb31669318eca48db7eedd0cd",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Зайду."
+                }
+            ]
+        },
+        {
+            "id": "d0074",
+            "signature": "4f760150d5747789195757668b0a4ea0d5404d1b",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Доброе утро"
+                }
+            ]
+        },
+        {
+            "id": "d0075",
+            "signature": "486b9c287ab6ef5b7f7d2130ff7d9a7d5f8b1f79",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Доброе...\r"
+                }
+            ]
+        },
+        {
+            "id": "d0076",
+            "signature": "84b6d3357bae945a3260615daafc65a7338482a2",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Можно двойной эспрессо?"
+                }
+            ]
+        },
+        {
+            "id": "d0077",
+            "signature": "4402c126139eb5fdfbca62f5f6ec6393a0817c9e",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Пару минут"
+                }
+            ]
+        },
+        {
+            "id": "d0083",
+            "signature": "5292860f80fb0c67261caad56f149b5e4605903c",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Выберите язык!3"
+                }
+            ]
+        },
+        {
+            "id": "d0079",
+            "signature": "20d1276b13b9849ad90f47998738af09b1b34006",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "Русский1"
+                }
+            ]
+        },
+        {
+            "id": "d0080",
+            "signature": "7044ea99d12c08c4753b4be9b704d6dbba4eaafa",
+            "translations": [
+                {
+                    "lang": "RU",
+                    "text": "English2"
+                }
+            ]
+        }
+    ]
+}
