@@ -56,8 +56,16 @@ if ! grep -q '^YOPIX_TOKEN=.' .env 2>/dev/null; then
   echo "YoPix: создан токен. Посмотреть: grep YOPIX_TOKEN server/.env"
 fi
 
-docker compose up -d --build
+# Серверы собираются по одному: девять cargo сразу на маленьком VPS упираются в память и процессор.
+# Неизменившийся сервер Docker берёт из кэша за секунды.
+for service in $(awk '/^  [a-z0-9-]+:$/ { name = substr($1, 1, length($1) - 1) } /^    build:/ { print name }' docker-compose.yml); do
+  echo "Сборка: $service"
+  docker compose build "$service"
+done
+docker compose up -d
 docker image prune -f > /dev/null
+# Кэш сборки, не нужный больше 30 дней: остатки удалённых серверов и старые слои.
+docker builder prune -f --filter until=720h > /dev/null
 
 # Caddyfile подключён к Caddy файлом с диска, и `up` его изменения не подхватывает.
 # Если Caddy видит старый текст — git заменил файл новым, а контейнер держит прежний: тогда перезапуск

@@ -2,20 +2,22 @@
 FROM rust:1-slim-bookworm AS build
 WORKDIR /app
 
-# Сначала только зависимости: пока Cargo.toml/Cargo.lock не менялись,
-# Docker берёт этот слой из кэша, и пересборка занимает секунды.
+# Реестр crates.io и папка target хранятся в кэше BuildKit между сборками: cargo компилирует
+# только изменившееся, а не все зависимости заново, даже если Docker потерял слои образа.
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src /data && echo "fn main() {}" > src/main.rs \
-    && cargo build --release --locked \
-    && rm -rf src target/release/deps/ideas_server* target/release/ideas-server*
-
 COPY src ./src
-# touch: у скопированного файла старая дата, и без него cargo оставил бы заглушку
-RUN touch src/main.rs && cargo build --release --locked
+# touch: у скопированных файлов старая дата, и без него cargo мог бы взять из кэша прежнюю сборку.
+# Готовый файл копируем из кэша в образ: сама папка target в слой не попадает.
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=ideas-target,target=/app/target \
+    mkdir -p /data \
+    && find src -type f -exec touch {} + \
+    && cargo build --release --locked \
+    && cp target/release/ideas-server /ideas-server
 
 # Запуск: минимальный образ без shell и пакетного менеджера
 FROM gcr.io/distroless/cc-debian12
-COPY --from=build /app/target/release/ideas-server /ideas-server
+COPY --from=build /ideas-server /ideas-server
 # Предложения — в томе /data: переживают пересборку и перезапуск.
 COPY --from=build --chown=1000:1000 /data /data
 VOLUME /data
