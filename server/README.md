@@ -11,7 +11,6 @@
 | `capture`  | `capture/`     | `wss://market.aurora-friend.store/capture/ws`   |
 | `monopoly` | `monopoly/`    | `wss://market.aurora-friend.store/monopoly/ws`  |
 | `onoyo`    | `onoyo/`       | `wss://market.aurora-friend.store/onoyo/ws`     |
-| `almost`   | `almost/`      | `wss://market.aurora-friend.store/almost/ws`    |
 | `one-hour` | `one-hour/`    | `wss://market.aurora-friend.store/one-hour/ws`  |
 | `ideas`    | `ideas/`       | `https://market.aurora-friend.store/ideas/` — раздел «Предложения» и админ-панель сайта |
 | `yopix`    | `yopix/`       | `https://market.aurora-friend.store/yopix/` — редактор YoPix: API и MCP |
@@ -60,7 +59,7 @@ VPS ничего не компилирует: после пуша в `main` об
 ## Полезные команды
 
 ```sh
-docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, monopoly, onoyo, almost, one-hour, ideas, yopix, caddy)
+docker compose logs -f arkanoid       # журнал одного сервиса (game, arkanoid, capture, monopoly, onoyo, one-hour, ideas, yopix, caddy)
 docker compose restart game
 docker compose ps
 curl https://market.aurora-friend.store/            # Supermarket Paradise server: … rooms
@@ -68,7 +67,6 @@ curl https://market.aurora-friend.store/arkanoid/   # arkanoid-server ok: rooms 
 curl https://market.aurora-friend.store/capture/    # capture-server ok: rooms …, players …, connections …
 curl https://market.aurora-friend.store/monopoly/   # monopoly-server ok: rooms …, connections …
 curl https://market.aurora-friend.store/onoyo/      # onoyo-server ok: rooms …, connections …
-curl https://market.aurora-friend.store/almost/     # almost-server ok: rooms …, connections …
 curl https://market.aurora-friend.store/one-hour/   # one-hour-server ok: rooms …, connections …
 curl https://market.aurora-friend.store/yopix/healthz  # yopix-server ok
 ```
@@ -94,7 +92,6 @@ curl https://market.aurora-friend.store/yopix/healthz  # yopix-server ok
 | `CAPTURE_ORIGINS`  | The Capture | То же для Capture; `http://localhost:*` — любой порт |
 | `MONOPOLY_ORIGINS` | Монополия  | То же для Монополии; `http://localhost:*` — любой порт |
 | `ONOYO_ORIGINS`    | Onoyo       | То же, что для арканоида                         |
-| `ALMOST_ORIGINS`   | Almost      | То же, что для арканоида                         |
 | `ONE_HOUR_ORIGINS` | Буквально на час | То же, что для арканоида                    |
 | `IDEAS_ORIGINS`    | Предложения | То же                                            |
 | `IDEAS_ADMIN_PASSWORD` | Предложения | Пароль админ-панели `/admin/`; если его нет, придумает `update.sh` |
@@ -136,7 +133,6 @@ docker compose start yopix
 | Сервер | Кто считает игру | Комната | Связь оборвалась | Сообщение и частота | Очередь игроку |
 |---|---|---|---|---|---|
 | `onoyo`, `one-hour` | браузер хоста | до 4 | место ждёт 20 с, возврат по `key` | 64 КБ, 120 в секунду | 512 штук, 1 МБ |
-| `almost` | браузер хоста | до 3 | то же | то же | то же |
 | `arkanoid` | браузер хоста | до 4 | место сразу свободно | то же | то же |
 | `capture` | браузер хоста | до 20 | место ждёт 30 с, возврат по `token` | то же, снимки двоичные | то же |
 | `monopoly` | браузер хоста | до 6 | возврат на место по имени | 64 КБ, 20 неверных — отключение | то же |
@@ -146,7 +142,7 @@ docker compose start yopix
 с сайтов из `*_ORIGINS`. Пароль или токен есть у админ-панели (`ideas`) и `yopix`, в комнаты игр входят по коду.
 
 Общее лежит в `shared/`: `outbox.rs` — очередь с лимитами (все, кроме Supermarket), `rooms.rs` — готовый сервер комнат
-для Арканоида, Onoyo, Almost и «Буквально на час»: у них в `main.rs` только имя, порт, число игроков и ожидание.
+для Арканоида, Onoyo и «Буквально на час»: у них в `main.rs` только имя, порт, число игроков и ожидание.
 Правка `shared/` меняет метку образа у всех, кто им пользуется (`image-tag.sh`).
 
 ## Новый сервер игры

@@ -79,9 +79,9 @@ for (const path of cached) {
 }
 // Игры, общие части и значки — целиком; кроме заметок, тестов, крупных картинок The Capture и трейлера
 // (они кэшируются, когда их открыли: незачем каждому гостю сайта качать видео).
-// Almost пока спрятана с главной и в список не входит; вернётся на полку — убрать almost из исключений. У coffee-story пока одни рисунки, самой игры нет
+// У coffee-story пока одни рисунки, самой игры нет
 const OFFLINE = /^(games|card|net|icons|splash|yopix)\//;
-const ONLINE_ONLY = /^games\/(almost|coffee-story)\/|^games\/ually\/(itch|crazy-games|licenses)\/|^games\/one-hour\/trailer\.mp4$|^yopix\/ref\.jpg$|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^games\/capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
+const ONLINE_ONLY = /^games\/coffee-story\/|^games\/ually\/(itch|crazy-games|licenses)\/|^games\/one-hour\/trailer\.mp4$|^yopix\/ref\.jpg$|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^games\/capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
 for (const file of tracked) {
   if (OFFLINE.test(file) && !ONLINE_ONLY.test(file) && !cached.has(`/${file}`)) problems.push(`sw.js: ${file} не попал в PRECACHE`);
 }

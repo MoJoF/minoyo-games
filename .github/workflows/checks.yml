@@ -121,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [shared, almost, arkanoid, capture, ideas, monopoly, one-hour, onoyo, yopix]
+        game: [shared, arkanoid, capture, ideas, monopoly, one-hour, onoyo, yopix]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4

@@ -27,9 +27,9 @@ beforeEach(() => {
 });
 
 test('адрес сервера', () => {
-  assert.equal(serverUrl('almost', 8087, { hostname: 'minoyo-games.pages.dev', search: '' }), 'wss://market.aurora-friend.store/almost/ws');
-  assert.equal(serverUrl('almost', 8087, { hostname: 'localhost', search: '' }), 'ws://localhost:8087/ws');
-  assert.equal(serverUrl('almost', 8087, { hostname: 'localhost', search: '?server=wss://x/ws' }), 'wss://x/ws');
+  assert.equal(serverUrl('onoyo', 8085, { hostname: 'minoyo-games.pages.dev', search: '' }), 'wss://market.aurora-friend.store/onoyo/ws');
+  assert.equal(serverUrl('onoyo', 8085, { hostname: 'localhost', search: '' }), 'ws://localhost:8085/ws');
+  assert.equal(serverUrl('onoyo', 8085, { hostname: 'localhost', search: '?server=wss://x/ws' }), 'wss://x/ws');
 });
 test('создать комнату, войти, переслать', () => {
   const { log, net } = start(); net.enter('Аня'); last().open(); assert.deepEqual(last().sent, [{ t: 'create', name: 'Аня' }, { t: 'ping' }]);

@@ -6,7 +6,7 @@ description = "Общее для игровых серверов: очередь
 publish = false
 
 [features]
-# Готовый сервер комнат: Арканоид, Onoyo, Almost, «Буквально на час». Capture и Монополии нужна только очередь.
+# Готовый сервер комнат: Арканоид, Onoyo, «Буквально на час». Capture и Монополии нужна только очередь.
 rooms = ["dep:axum-server", "dep:rustls", "dep:serde", "dep:serde_json", "dep:tracing", "dep:tracing-subscriber", "tokio/net", "tokio/rt-multi-thread"]
 
 [dependencies]

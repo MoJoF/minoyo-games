@@ -21,11 +21,6 @@
 		reverse_proxy onoyo:8085
 	}
 
-	# Almost: /almost/ws → almost:8087/ws
-	handle_path /almost/* {
-		reverse_proxy almost:8087
-	}
-
 	# Буквально на час: /one-hour/ws → one-hour:8088/ws
 	handle_path /one-hour/* {
 		reverse_proxy one-hour:8088

@@ -1,7 +1,6 @@
 # Cloudflare Pages: правило срабатывает, даже если файл по этому адресу есть. Точные адреса — раньше правил со звёздочкой.
 
 # Игры переехали в /games/: старые ссылки и приглашения в комнаты ведут на новые адреса
-/almost          /games/almost/            301
 /arkanoid        /games/arkanoid/          301
 /capture         /games/capture/           301
 /monopoly        /games/monopoly/          301
@@ -23,7 +22,6 @@
 /games/beyond-the-void/ART.md /not-found 302
 /games/beyond-the-void/PROJECT.md /not-found 302
 /games/beyond-the-void/ROADMAP.md /not-found 302
-/games/almost/ROADMAP.md /not-found 302
 /games/capture/IDEAS.md /not-found 302
 /games/capture/ROADMAP.md /not-found 302
 /games/one-hour/ROADMAP.md /not-found 302
@@ -38,7 +36,6 @@
 /yopix/YoPix.md /not-found 302
 
 # То же для целых папок
-/almost/*        /games/almost/:splat      301
 /arkanoid/*      /games/arkanoid/:splat    301
 /capture/*       /games/capture/:splat     301
 /monopoly/*      /games/monopoly/:splat    301
