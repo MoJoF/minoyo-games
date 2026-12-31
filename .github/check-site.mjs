@@ -66,7 +66,7 @@ rmSync(inline, { recursive: true });
 
 // У каждой игры с тестами они должны запускаться и на GitHub
 for (const file of own.filter((f) => /\/tests\/[^/]+\.test\.m?js$/.test(f))) {
-  if (!/^(card|net|yopix|games\/[^/]+|\.github|\.claude\/skills\/minoyo)\/tests\//.test(file)) problems.push(`${file}: этот тест не запускается в .github/workflows/checks.yml`);
+  if (!/^(card|net|yopix|games\/[^/]+|\.github|\.claude\/skills\/(minoyo|sound-studio))\/tests\//.test(file)) problems.push(`${file}: этот тест не запускается в .github/workflows/checks.yml`);
 }
 
 // ---------- sw.js ----------
@@ -78,10 +78,10 @@ for (const path of cached) {
   if (!existsSync(file)) problems.push(`sw.js: нет файла ${path}`);
 }
 // Игры, общие части и значки — целиком; кроме заметок, тестов, крупных картинок The Capture и трейлера
-// (они кэшируются, когда их открыли: незачем каждому гостю сайта качать видео).
+// (скрипты art/ только собирают картинки; крупное кэшируется, когда его открыли: незачем каждому гостю сайта качать видео).
 // У coffee-story пока одни рисунки, самой игры нет
 const OFFLINE = /^(games|card|net|icons|splash|yopix)\//;
-const ONLINE_ONLY = /^games\/coffee-story\/|^games\/ually\/(itch|crazy-games|licenses)\/|^games\/one-hour\/trailer\.mp4$|^yopix\/ref\.jpg$|\.md$|\/(tests|tools)\/|\/package\.json$|\/\.git(keep|ignore)$|^games\/capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
+const ONLINE_ONLY = /^games\/coffee-story\/|^games\/ually\/(itch|crazy-games|licenses)\/|^games\/one-hour\/trailer\.mp4$|^yopix\/ref\.jpg$|\.md$|\/(tests|tools)\/|\/art\/[^/]+\.mjs$|\/package\.json$|\/\.git(keep|ignore)$|^games\/capture\/images\/(arts|dialogs|persons)\/[^/]+$/;
 for (const file of tracked) {
   if (OFFLINE.test(file) && !ONLINE_ONLY.test(file) && !cached.has(`/${file}`)) problems.push(`sw.js: ${file} не попал в PRECACHE`);
 }

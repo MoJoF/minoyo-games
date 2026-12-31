@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v81';
+const VERSION = 'minoyo-v82';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -702,6 +702,33 @@ const PRECACHE = [
   '/games/salt-and-flint/js/view/shore.js',
   '/games/salt-and-flint/js/view/sprites.js',
   '/games/salt-and-flint/js/view/surface.js',
+  '/games/salt-and-flint/assets/iskra-face.png',
+  '/games/salt-and-flint/assets/iskra.png',
+  '/games/salt-and-flint/js/audio/audio.js',
+  '/games/salt-and-flint/js/audio/heat.js',
+  '/games/salt-and-flint/js/audio/songs.js',
+  '/games/salt-and-flint/js/audio/studio/arp.js',
+  '/games/salt-and-flint/js/audio/studio/drums.js',
+  '/games/salt-and-flint/js/audio/studio/dsp.js',
+  '/games/salt-and-flint/js/audio/studio/instruments.js',
+  '/games/salt-and-flint/js/audio/studio/mixer.js',
+  '/games/salt-and-flint/js/audio/studio/player.js',
+  '/games/salt-and-flint/js/audio/studio/random.js',
+  '/games/salt-and-flint/js/audio/studio/render.js',
+  '/games/salt-and-flint/js/audio/studio/rhythm.js',
+  '/games/salt-and-flint/js/audio/studio/score.js',
+  '/games/salt-and-flint/js/audio/studio/sounds.js',
+  '/games/salt-and-flint/js/audio/studio/synth.js',
+  '/games/salt-and-flint/js/audio/studio/theory.js',
+  '/games/salt-and-flint/js/audio/table.js',
+  '/games/salt-and-flint/js/sim/bots/army.js',
+  '/games/salt-and-flint/js/sim/bots/bots.macro.js',
+  '/games/salt-and-flint/js/sim/bots/brain.js',
+  '/games/salt-and-flint/js/sim/bots/economy.js',
+  '/games/salt-and-flint/js/sim/bots/fort.js',
+  '/games/salt-and-flint/js/sim/bots/site.js',
+  '/games/salt-and-flint/js/sim/bots/talk.js',
+  '/games/salt-and-flint/js/view/glow.js',
   '/games/salt-and-flint/texts.js',
 
   // Beyond the Void

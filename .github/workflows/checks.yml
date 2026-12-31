@@ -28,7 +28,7 @@ jobs:
       - name: Файлы игр и список для работы без интернета
         run: node .github/check-site.mjs
       - name: Карта проекта и заготовка новой игры
-        run: node --test .github/tests/*.test.mjs .claude/skills/minoyo/tests/*.test.mjs
+        run: node --test .github/tests/*.test.mjs .claude/skills/minoyo/tests/*.test.mjs .claude/skills/sound-studio/tests/*.test.js
       # Все папки с тестами: новая игра попадает сюда сама
       - name: Тесты игр и общих частей
         run: |
