@@ -37,7 +37,7 @@ edit('sw.js', /const GAMES = \[/, `const GAMES = ['/games/${id}/', `);
 edit('sw.js', /const VERSION = 'minoyo-v(\d+)'/, (all, n) => `const VERSION = 'minoyo-v${Number(n) + 1}'`);
 edit('card/png.js', /export const GAMES = \{ /, `export const GAMES = { ${mark}: '${name}', `);
 edit('.github/map.mjs', /const NAMES = \{ /, `const NAMES = { '${id}': '${name}', `);
-edit('_redirects', /(?=\/games\/almost\/ROADMAP\.md )/, `/${dir}/ROADMAP.md /not-found 302\n`);   // заметки на сайте не показываем
+edit('_redirects', /(?=\/games\/capture\/IDEAS\.md )/, `/${dir}/ROADMAP.md /not-found 302\n`);   // заметки на сайте не показываем
 
 const before = new Map([...planned.keys()].filter((f) => !f.startsWith(`${dir}/`)).map((f) => [f, readFileSync(f)]));
 try {
