@@ -1,0 +1,12 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1b24; color: #efe6d4; font: 16px/1.4 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+button { font: inherit; color: inherit; background: #2c2a38; border: 2px solid #efe6d4; min-height: 46px; padding: 8px 16px; cursor: pointer; touch-action: manipulation; }
+button:is(:hover, :focus-visible) { outline: 3px solid #f5d76e; outline-offset: 2px; }
+#pause { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); right: calc(env(safe-area-inset-right, 0px) + 10px); }
+#act { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); right: calc(env(safe-area-inset-right, 0px) + 24px); width: 76px; height: 76px; border-radius: 50%; }
+#menu { position: fixed; inset: 0; overflow: auto; display: flex; background: rgba(20, 19, 27, 0.94); padding: calc(env(safe-area-inset-top, 0px) + 20px) calc(env(safe-area-inset-right, 0px) + 20px) calc(env(safe-area-inset-bottom, 0px) + 20px) calc(env(safe-area-inset-left, 0px) + 20px); }
+#menu > div { width: 100%; max-width: 560px; margin: auto; display: grid; gap: 12px; }
+#menu h1 { margin: 0 0 8px; font-size: 28px; text-align: center; }
+#live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }

@@ -1,0 +1,9 @@
+[mcp_servers.blender]
+command = 'C:\Users\Максим\.blender-mcp\venv\Scripts\python.exe'
+args = [
+    "-m",
+    "blmcp",
+]
+
+[mcp_servers.blender.env]
+BLENDER_PATH = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
