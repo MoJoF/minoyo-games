@@ -14,10 +14,10 @@ test('каждая игра есть на карте', () => {
 });
 test('правка общей части задевает все игры, которые ею пользуются', () => {
   const card = games(map('card/window.js')); for (const name of ['The Capture', 'Арканоид', 'Ually', 'Supermarket']) assert.ok(card.includes(name), name);
-  const net = map('net/rooms.js'); assert.deepEqual(games(net), ['Могильщик', 'Буквально на час', 'Onoyo']); assert.match(net, /node --test net\/tests/);
+  const net = map('net/rooms.js'); assert.deepEqual(games(net), ['Буквально на час', 'Onoyo']); assert.match(net, /node --test net\/tests/);
 });
 test('правка общей части серверов — проверить их все', () => {
   const out = map('server/shared/src/outbox.rs'); assert.match(out, /server\/shared && cargo test --locked --all-features/);
-  for (const s of ['arkanoid', 'capture', 'gravedigger', 'monopoly', 'onoyo', 'one-hour']) assert.match(out, new RegExp(`server/${s} && cargo test`));
+  for (const s of ['arkanoid', 'capture', 'monopoly', 'onoyo', 'one-hour']) assert.match(out, new RegExp(`server/${s} && cargo test`));
   assert.doesNotMatch(out, /server\/ideas/);
 });

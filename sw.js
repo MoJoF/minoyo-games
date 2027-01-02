@@ -4,7 +4,7 @@
 // без сети всё открывается из кэша. VERSION меняем, только когда меняется список файлов ниже
 // (добавили или удалили файл в любой игре) — тогда новый список докачается при обновлении.
 // Крупные файлы, которых нет в списке (арты и диалоги The Capture, трейлер «Буквально на час»), кэшируются, когда их открыли.
-const VERSION = 'minoyo-v90';
+const VERSION = 'minoyo-v91';
 
 // Старые отдельные приложения игр: их кэши удаляем
 const OLD_PREFIXES = ['capture-', 'arkanoid-', 'supermarket-paradise-'];
@@ -602,48 +602,10 @@ const PRECACHE = [
   '/games/castle/client.js',
   '/games/castle/icons/icon.svg',
   '/games/castle/index.html',
-
-  // Могильщик
-  '/games/gravedigger/',
-  '/games/gravedigger/assets/armor.webp',
-  '/games/gravedigger/assets/ascent.webp',
-  '/games/gravedigger/assets/bridge.webp',
-  '/games/gravedigger/assets/chapel.webp',
-  '/games/gravedigger/assets/court.webp',
-  '/games/gravedigger/assets/cover.png',
-  '/games/gravedigger/assets/crypt.webp',
-  '/games/gravedigger/assets/faces.webp',
-  '/games/gravedigger/assets/gallery.webp',
-  '/games/gravedigger/assets/grove.webp',
-  '/games/gravedigger/assets/relics.webp',
-  '/games/gravedigger/assets/turns.webp',
-  '/games/gravedigger/assets/watchers.webp',
-  '/games/gravedigger/assets/weapons.webp',
-  '/games/gravedigger/assets/yard.webp',
-  '/games/gravedigger/js/battle.macro.js',
-  '/games/gravedigger/js/foes.js',
-  '/games/gravedigger/js/game.js',
-  '/games/gravedigger/js/geometry.js',
-  '/games/gravedigger/js/input.js',
-  '/games/gravedigger/js/main.js',
-  '/games/gravedigger/js/map.js',
-  '/games/gravedigger/js/motion.js',
-  '/games/gravedigger/js/network.js',
-  '/games/gravedigger/js/puppet.js',
-  '/games/gravedigger/js/render.js',
-  '/games/gravedigger/js/saves.js',
-  '/games/gravedigger/js/scene.js',
-  '/games/gravedigger/js/sound.js',
-  '/games/gravedigger/js/world.js',
-  '/games/gravedigger/css/map.css',
-  '/games/gravedigger/css/style.css',
-  '/games/gravedigger/icons/icon.svg',
-  '/games/gravedigger/index.html',
-  '/games/gravedigger/texts.js',
 ];
 
 // Без сети адрес, которого нет в кэше, ведёт на страницу своей игры, а остальные — на главную
-const GAMES = ['/games/gravedigger/', '/games/castle/', '/games/capture/', '/games/supermarket/', '/games/arkanoid/', '/games/monopoly/', '/games/onoyo/', '/games/ually/', '/games/one-hour/', '/yopix/'];
+const GAMES = ['/games/castle/', '/games/capture/', '/games/supermarket/', '/games/arkanoid/', '/games/monopoly/', '/games/onoyo/', '/games/ually/', '/games/one-hour/', '/yopix/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
