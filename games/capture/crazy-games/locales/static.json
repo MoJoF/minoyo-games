@@ -1,0 +1,1064 @@
+{
+  "Звук: вкл": {
+    "en": "Sound: on",
+    "de": "Ton: an",
+    "es": "Sonido: sí",
+    "fr": "Son : oui",
+    "zh": "音效：开",
+    "ja": "効果音：オン",
+    "ko": "효과음: 켜짐"
+  },
+  "Музыка: вкл": {
+    "en": "Music: on",
+    "de": "Musik: an",
+    "es": "Música: sí",
+    "fr": "Musique : oui",
+    "zh": "音乐：开",
+    "ja": "音楽：オン",
+    "ko": "음악: 켜짐"
+  },
+  "Пауза": {
+    "en": "Pause",
+    "de": "Pause",
+    "es": "Pausa",
+    "fr": "Pause",
+    "zh": "暂停",
+    "ja": "一時停止",
+    "ko": "일시 정지"
+  },
+  "Игровое поле": {
+    "en": "Playfield",
+    "de": "Spielfeld",
+    "es": "Campo de juego",
+    "fr": "Terrain de jeu",
+    "zh": "游戏区域",
+    "ja": "ゲーム画面",
+    "ko": "게임 화면"
+  },
+  "Приготовься к бою": {
+    "en": "Get ready for battle",
+    "de": "Mach dich kampfbereit",
+    "es": "Prepárate para el combate",
+    "fr": "Prépare-toi au combat",
+    "zh": "准备战斗",
+    "ja": "戦闘準備",
+    "ko": "전투 준비"
+  },
+  "Счёт": {
+    "en": "Score",
+    "de": "Punktestand",
+    "es": "Puntuación",
+    "fr": "Score",
+    "zh": "比分",
+    "ja": "スコア",
+    "ko": "점수"
+  },
+  "Поле боя": {
+    "en": "Battlefield",
+    "de": "Schlachtfeld",
+    "es": "Campo de batalla",
+    "fr": "Champ de bataille",
+    "zh": "战场",
+    "ja": "戦場",
+    "ko": "전장"
+  },
+  "Для этой игры нужен браузер с поддержкой HTML Canvas.": {
+    "en": "This game requires a browser that supports HTML Canvas.",
+    "de": "Dieses Spiel benötigt einen Browser mit HTML-Canvas-Unterstützung.",
+    "es": "Este juego requiere un navegador compatible con HTML Canvas.",
+    "fr": "Ce jeu nécessite un navigateur compatible avec HTML Canvas.",
+    "zh": "本游戏需要支持 HTML Canvas 的浏览器。",
+    "ja": "このゲームには HTML Canvas 対応のブラウザーが必要です。",
+    "ko": "이 게임에는 HTML Canvas를 지원하는 브라우저가 필요합니다."
+  },
+  "Сенсорное управление": {
+    "en": "Touch controls",
+    "de": "Touch-Steuerung",
+    "es": "Controles táctiles",
+    "fr": "Commandes tactiles",
+    "zh": "触屏操作",
+    "ja": "タッチ操作",
+    "ko": "터치 조작"
+  },
+  "Движение: коснись левой половины экрана": {
+    "en": "Move: touch the left half of the screen",
+    "de": "Bewegen: Berühre die linke Bildschirmhälfte",
+    "es": "Moverse: toca la mitad izquierda de la pantalla",
+    "fr": "Déplacement : touche la moitié gauche de l’écran",
+    "zh": "移动：触摸屏幕左半边",
+    "ja": "移動：画面の左半分をタッチ",
+    "ko": "이동: 화면 왼쪽을 터치"
+  },
+  "Ехать": {
+    "en": "Move",
+    "de": "Fahren",
+    "es": "Mover",
+    "fr": "Avancer",
+    "zh": "移动",
+    "ja": "移動",
+    "ko": "이동"
+  },
+  "Прицел и стрельба: коснись правой половины экрана": {
+    "en": "Aim and shoot: touch the right half of the screen",
+    "de": "Zielen und schießen: Berühre die rechte Bildschirmhälfte",
+    "es": "Apuntar y disparar: toca la mitad derecha de la pantalla",
+    "fr": "Viser et tirer : touche la moitié droite de l’écran",
+    "zh": "瞄准和射击：触摸屏幕右半边",
+    "ja": "照準と射撃：画面の右半分をタッチ",
+    "ko": "조준 및 사격: 화면 오른쪽을 터치"
+  },
+  "Огонь": {
+    "en": "Fire",
+    "de": "Feuer",
+    "es": "Disparar",
+    "fr": "Tir",
+    "zh": "射击",
+    "ja": "射撃",
+    "ko": "사격"
+  },
+  "Модуль": {
+    "en": "Module",
+    "de": "Modul",
+    "es": "Módulo",
+    "fr": "Module",
+    "zh": "模块",
+    "ja": "モジュール",
+    "ko": "모듈"
+  },
+  "Перезарядка": {
+    "en": "Reload",
+    "de": "Nachladen",
+    "es": "Recargar",
+    "fr": "Recharger",
+    "zh": "装填",
+    "ja": "リロード",
+    "ko": "재장전"
+  },
+  "Звук": {
+    "en": "Sound",
+    "de": "Ton",
+    "es": "Sonido",
+    "fr": "Son",
+    "zh": "音效",
+    "ja": "効果音",
+    "ko": "효과음"
+  },
+  "Музыка": {
+    "en": "Music",
+    "de": "Musik",
+    "es": "Música",
+    "fr": "Musique",
+    "zh": "音乐",
+    "ja": "音楽",
+    "ko": "음악"
+  },
+  "Свободный бой": {
+    "en": "Skirmish",
+    "de": "Gefecht",
+    "es": "Escaramuza",
+    "fr": "Escarmouche",
+    "zh": "自由对战",
+    "ja": "自由戦闘",
+    "ko": "자유 전투"
+  },
+  "Против ботов": {
+    "en": "Against bots",
+    "de": "Gegen Bots",
+    "es": "Contra bots",
+    "fr": "Contre des bots",
+    "zh": "对战机器人",
+    "ja": "対ボット戦",
+    "ko": "봇 상대"
+  },
+  "С друзьями": {
+    "en": "With friends",
+    "de": "Mit Freunden",
+    "es": "Con amigos",
+    "fr": "Avec des amis",
+    "zh": "与好友同玩",
+    "ja": "友達と遊ぶ",
+    "ko": "친구와 함께"
+  },
+  "Настройки": {
+    "en": "Settings",
+    "de": "Einstellungen",
+    "es": "Ajustes",
+    "fr": "Paramètres",
+    "zh": "设置",
+    "ja": "設定",
+    "ko": "설정"
+  },
+  "Карта памяти": {
+    "en": "Memory card",
+    "de": "Speicherkarte",
+    "es": "Tarjeta de memoria",
+    "fr": "Carte mémoire",
+    "zh": "记忆卡",
+    "ja": "メモリーカード",
+    "ko": "메모리 카드"
+  },
+  "Забрать прогресс на другое устройство": {
+    "en": "Transfer your progress to another device",
+    "de": "Spielfortschritt auf ein anderes Gerät übertragen",
+    "es": "Lleva tu progreso a otro dispositivo",
+    "fr": "Transfère ta progression sur un autre appareil",
+    "zh": "将进度转移到其他设备",
+    "ja": "別の端末に進行状況を移す",
+    "ko": "다른 기기로 진행 상황 옮기기"
+  },
+  "Новый бой": {
+    "en": "New battle",
+    "de": "Neues Gefecht",
+    "es": "Nueva batalla",
+    "fr": "Nouvelle bataille",
+    "zh": "新战斗",
+    "ja": "新しい戦闘",
+    "ko": "새 전투"
+  },
+  "Твоё имя": {
+    "en": "Your name",
+    "de": "Dein Name",
+    "es": "Tu nombre",
+    "fr": "Ton nom",
+    "zh": "你的名字",
+    "ja": "名前",
+    "ko": "이름"
+  },
+  "Например, Алекс": {
+    "en": "E.g. Alex",
+    "de": "Z. B. Alex",
+    "es": "P. ej., Alex",
+    "fr": "Ex. : Alex",
+    "zh": "例如：Alex",
+    "ja": "例：アレックス",
+    "ko": "예: 알렉스"
+  },
+  "Что играем": {
+    "en": "Game mode",
+    "de": "Spielmodus",
+    "es": "Modo de juego",
+    "fr": "Mode de jeu",
+    "zh": "游戏模式",
+    "ja": "ゲームモード",
+    "ko": "게임 모드"
+  },
+  "Режим": {
+    "en": "Mode",
+    "de": "Modus",
+    "es": "Modo",
+    "fr": "Mode",
+    "zh": "模式",
+    "ja": "モード",
+    "ko": "모드"
+  },
+  "Состав": {
+    "en": "Lineup",
+    "de": "Aufstellung",
+    "es": "Alineación",
+    "fr": "Composition",
+    "zh": "阵容",
+    "ja": "編成",
+    "ko": "편성"
+  },
+  "До победы": {
+    "en": "Win target",
+    "de": "Siegziel",
+    "es": "Objetivo de victoria",
+    "fr": "Objectif de victoire",
+    "zh": "胜利目标",
+    "ja": "勝利条件",
+    "ko": "승리 조건"
+  },
+  "Время боя": {
+    "en": "Battle time",
+    "de": "Kampfzeit",
+    "es": "Duración del combate",
+    "fr": "Durée du combat",
+    "zh": "战斗时间",
+    "ja": "戦闘時間",
+    "ko": "전투 시간"
+  },
+  "Карта": {
+    "en": "Map",
+    "de": "Karte",
+    "es": "Mapa",
+    "fr": "Carte",
+    "zh": "地图",
+    "ja": "マップ",
+    "ko": "지도"
+  },
+  "Время года": {
+    "en": "Season",
+    "de": "Jahreszeit",
+    "es": "Estación",
+    "fr": "Saison",
+    "zh": "季节",
+    "ja": "季節",
+    "ko": "계절"
+  },
+  "Время суток": {
+    "en": "Time of day",
+    "de": "Tageszeit",
+    "es": "Hora del día",
+    "fr": "Moment de la journée",
+    "zh": "时段",
+    "ja": "時間帯",
+    "ko": "시간대"
+  },
+  "Сложность": {
+    "en": "Difficulty",
+    "de": "Schwierigkeit",
+    "es": "Dificultad",
+    "fr": "Difficulté",
+    "zh": "难度",
+    "ja": "難易度",
+    "ko": "난이도"
+  },
+  "Новички": {
+    "en": "Rookie",
+    "de": "Anfänger",
+    "es": "Principiantes",
+    "fr": "Débutants",
+    "zh": "新手",
+    "ja": "初心者",
+    "ko": "초보"
+  },
+  "Бывалые": {
+    "en": "Experienced",
+    "de": "Erfahrene",
+    "es": "Experimentados",
+    "fr": "Confirmés",
+    "zh": "老手",
+    "ja": "経験者",
+    "ko": "숙련자"
+  },
+  "Ветераны": {
+    "en": "Veteran",
+    "de": "Veteranen",
+    "es": "Veteranos",
+    "fr": "Vétérans",
+    "zh": "老兵",
+    "ja": "ベテラン",
+    "ko": "베테랑"
+  },
+  "Корпус": {
+    "en": "Hull",
+    "de": "Wanne",
+    "es": "Casco",
+    "fr": "Châssis",
+    "zh": "车体",
+    "ja": "車体",
+    "ko": "차체"
+  },
+  "Пушка": {
+    "en": "Gun",
+    "de": "Kanone",
+    "es": "Cañón",
+    "fr": "Canon",
+    "zh": "主炮",
+    "ja": "主砲",
+    "ko": "주포"
+  },
+  "Танк": {
+    "en": "Tank",
+    "de": "Panzer",
+    "es": "Tanque",
+    "fr": "Char",
+    "zh": "坦克",
+    "ja": "戦車",
+    "ko": "전차"
+  },
+  "Уничтожил": {
+    "en": "Kills",
+    "de": "Abschüsse",
+    "es": "Bajas",
+    "fr": "Éliminations",
+    "zh": "击毁",
+    "ja": "撃破",
+    "ko": "격파"
+  },
+  "Погиб": {
+    "en": "Deaths",
+    "de": "Tode",
+    "es": "Muertes",
+    "fr": "Morts",
+    "zh": "阵亡",
+    "ja": "被撃破",
+    "ko": "사망"
+  },
+  "Игрок": {
+    "en": "Player",
+    "de": "Spieler",
+    "es": "Jugador",
+    "fr": "Joueur",
+    "zh": "玩家",
+    "ja": "プレイヤー",
+    "ko": "플레이어"
+  },
+  "Башня сама целится во врага, до которого достаёт пушка; стреляешь ты": {
+    "en": "The turret automatically aims at an enemy within range; you fire",
+    "de": "Der Turm zielt automatisch auf einen Feind in Reichweite; du schießt",
+    "es": "La torreta apunta automáticamente a un enemigo al alcance; tú disparas",
+    "fr": "La tourelle vise automatiquement un ennemi à portée ; à toi de tirer",
+    "zh": "炮塔自动瞄准射程内的敌人，由你开火",
+    "ja": "砲塔が射程内の敵を自動で狙い、射撃は自分で行う",
+    "ko": "포탑이 사거리 내 적을 자동으로 조준하며, 사격은 직접 합니다"
+  },
+  "Автоприцел": {
+    "en": "Auto-aim",
+    "de": "Zielautomatik",
+    "es": "Autoapuntado",
+    "fr": "Visée auto",
+    "zh": "自动瞄准",
+    "ja": "自動照準",
+    "ko": "자동 조준"
+  },
+  "башня целится сама, стреляешь ты": {
+    "en": "the turret aims, you shoot",
+    "de": "der Turm zielt, du schießt",
+    "es": "la torreta apunta, tú disparas",
+    "fr": "la tourelle vise, tu tires",
+    "zh": "自动瞄准，手动射击",
+    "ja": "照準は自動、射撃は手動",
+    "ko": "조준은 자동, 사격은 직접"
+  },
+  "выкл": {
+    "en": "off",
+    "de": "aus",
+    "es": "no",
+    "fr": "non",
+    "zh": "关",
+    "ja": "オフ",
+    "ko": "꺼짐"
+  },
+  "вкл": {
+    "en": "on",
+    "de": "an",
+    "es": "sí",
+    "fr": "oui",
+    "zh": "开",
+    "ja": "オン",
+    "ko": "켜짐"
+  },
+  "Эффекты": {
+    "en": "Effects",
+    "de": "Effekte",
+    "es": "Efectos",
+    "fr": "Effets",
+    "zh": "音效",
+    "ja": "効果音",
+    "ko": "효과음"
+  },
+  "Картинка": {
+    "en": "Graphics",
+    "de": "Grafik",
+    "es": "Gráficos",
+    "fr": "Graphismes",
+    "zh": "画面",
+    "ja": "グラフィック",
+    "ko": "그래픽"
+  },
+  "Меньше — легче видеокарте: выше и ровнее FPS, картинка мягче": {
+    "en": "Lower settings ease GPU load for higher, steadier FPS, with a softer image",
+    "de": "Niedrigere Werte entlasten die GPU für höhere, stabilere FPS, das Bild wird weicher",
+    "es": "Un valor menor reduce la carga gráfica y estabiliza los FPS, con una imagen menos nítida",
+    "fr": "Réduire ce réglage soulage le GPU pour des FPS plus élevés et stables, avec une image moins nette",
+    "zh": "降低此设置可减轻显卡负担，让帧率更高、更稳定，但画面较模糊",
+    "ja": "下げるとGPU負荷が減ってFPSが安定・向上しますが、画面がややぼやけます",
+    "ko": "낮추면 GPU 부하가 줄고 FPS가 높아지고 안정되지만 화면이 흐려집니다"
+  },
+  "Чёткость": {
+    "en": "Sharpness",
+    "de": "Schärfe",
+    "es": "Nitidez",
+    "fr": "Netteté",
+    "zh": "清晰度",
+    "ja": "鮮明度",
+    "ko": "선명도"
+  },
+  "Выключить — кадры не ждут экран: управление отзывчивее, но картинка может рваться и расходуется больше батареи": {
+    "en": "Off: frames no longer wait for the display. Controls respond faster, but screen tearing and higher battery use are possible",
+    "de": "Aus: Frames warten nicht auf den Bildschirm. Die Steuerung reagiert schneller, aber Bildrisse und höherer Akkuverbrauch sind möglich",
+    "es": "Desactivado: los fotogramas no esperan a la pantalla. La respuesta mejora, pero puede haber desgarros de imagen y mayor consumo de batería",
+    "fr": "Désactivé : les images n’attendent plus l’écran. Les commandes réagissent plus vite, mais l’image peut se déchirer et la batterie s’épuiser plus vite",
+    "zh": "关闭后帧不再等待屏幕刷新。操作更灵敏，但可能出现画面撕裂并增加耗电",
+    "ja": "オフにすると画面更新を待たずに描画します。操作の反応が速くなりますが、画面の乱れや電池消費が増える場合があります",
+    "ko": "끄면 화면 갱신을 기다리지 않아 조작 반응이 빨라지지만 화면이 찢어지거나 배터리 소모가 늘 수 있습니다"
+  },
+  "Верт. синхронизация": {
+    "en": "VSync",
+    "de": "VSync",
+    "es": "Sinc. vertical",
+    "fr": "Synchro verticale",
+    "zh": "垂直同步",
+    "ja": "垂直同期",
+    "ko": "수직 동기화"
+  },
+  "Сколько кадров в секунду рисует игра — в левом нижнем углу поля": {
+    "en": "Show frames per second in the bottom-left corner of the field",
+    "de": "Bilder pro Sekunde unten links auf dem Spielfeld anzeigen",
+    "es": "Muestra los fotogramas por segundo en la esquina inferior izquierda del campo",
+    "fr": "Affiche les images par seconde en bas à gauche du terrain",
+    "zh": "在战场左下角显示每秒帧数",
+    "ja": "画面左下に1秒あたりのフレーム数を表示",
+    "ko": "화면 왼쪽 아래에 초당 프레임 수 표시"
+  },
+  "Показывать FPS": {
+    "en": "Show FPS",
+    "de": "FPS anzeigen",
+    "es": "Mostrar FPS",
+    "fr": "Afficher les FPS",
+    "zh": "显示帧率",
+    "ja": "FPSを表示",
+    "ko": "FPS 표시"
+  },
+  "Управление": {
+    "en": "Controls",
+    "de": "Steuerung",
+    "es": "Controles",
+    "fr": "Commandes",
+    "zh": "操作",
+    "ja": "操作",
+    "ko": "조작"
+  },
+  "Мой танк": {
+    "en": "My tank",
+    "de": "Mein Panzer",
+    "es": "Mi tanque",
+    "fr": "Mon char",
+    "zh": "我的坦克",
+    "ja": "マイ戦車",
+    "ko": "내 전차"
+  },
+  "В меню": {
+    "en": "To menu",
+    "de": "Zum Menü",
+    "es": "Al menú",
+    "fr": "Au menu",
+    "zh": "返回菜单",
+    "ja": "メニューへ",
+    "ko": "메뉴로"
+  },
+  "Ещё раз": {
+    "en": "Play again",
+    "de": "Noch einmal",
+    "es": "Repetir",
+    "fr": "Rejouer",
+    "zh": "再来一次",
+    "ja": "もう一度",
+    "ko": "다시 하기"
+  },
+  "В бой": {
+    "en": "To battle",
+    "de": "In die Schlacht",
+    "es": "Al combate",
+    "fr": "Au combat",
+    "zh": "开始战斗",
+    "ja": "戦闘開始",
+    "ko": "전투 시작"
+  },
+  "движение": {
+    "en": "move",
+    "de": "bewegen",
+    "es": "movimiento",
+    "fr": "déplacement",
+    "zh": "移动",
+    "ja": "移動",
+    "ko": "이동"
+  },
+  "мышь — прицел, левая кнопка — огонь": {
+    "en": "mouse to aim, left click to fire",
+    "de": "Maus zum Zielen, Linksklick zum Feuern",
+    "es": "ratón para apuntar, clic izquierdo para disparar",
+    "fr": "souris pour viser, clic gauche pour tirer",
+    "zh": "鼠标瞄准，左键射击",
+    "ja": "マウスで照準、左クリックで射撃",
+    "ko": "마우스로 조준, 왼쪽 클릭으로 사격"
+  },
+  "или колёсико перезарядка": {
+    "en": "or mouse wheel to reload",
+    "de": "oder Mausrad zum Nachladen",
+    "es": "o rueda del ratón para recargar",
+    "fr": "ou molette pour recharger",
+    "zh": "或鼠标滚轮装填",
+    "ja": "またはマウスホイールでリロード",
+    "ko": "또는 마우스 휠로 재장전"
+  },
+  "Пробел": {
+    "en": "Space",
+    "de": "Leertaste",
+    "es": "Espacio",
+    "fr": "Espace",
+    "zh": "空格键",
+    "ja": "スペース",
+    "ko": "스페이스"
+  },
+  "или": {
+    "en": "or",
+    "de": "oder",
+    "es": "o",
+    "fr": "ou",
+    "zh": "或",
+    "ja": "または",
+    "ko": "또는"
+  },
+  "ПКМ": {
+    "en": "RMB",
+    "de": "RMT",
+    "es": "BDM",
+    "fr": "Clic droit",
+    "zh": "鼠标右键",
+    "ja": "右クリック",
+    "ko": "마우스 우클릭"
+  },
+  "модуль": {
+    "en": "module",
+    "de": "Modul",
+    "es": "módulo",
+    "fr": "module",
+    "zh": "模块",
+    "ja": "モジュール",
+    "ko": "모듈"
+  },
+  "приказ ботам в точку курсора,": {
+    "en": "order bots to the cursor position,",
+    "de": "Bots zur Cursorposition beordern,",
+    "es": "ordena a los bots ir al cursor,",
+    "fr": "donner l’ordre aux bots d’aller au curseur,",
+    "zh": "命令机器人前往光标位置，",
+    "ja": "カーソル位置へボットを指示、",
+    "ko": "커서 위치로 봇 명령,"
+  },
+  "кому": {
+    "en": "recipient",
+    "de": "Empfänger",
+    "es": "destinatario",
+    "fr": "destinataire",
+    "zh": "选择对象",
+    "ja": "指示先",
+    "ko": "대상"
+  },
+  "звук": {
+    "en": "sound",
+    "de": "Ton",
+    "es": "sonido",
+    "fr": "son",
+    "zh": "音效",
+    "ja": "効果音",
+    "ko": "효과음"
+  },
+  "музыка": {
+    "en": "music",
+    "de": "Musik",
+    "es": "música",
+    "fr": "musique",
+    "zh": "音乐",
+    "ja": "音楽",
+    "ko": "음악"
+  },
+  "пауза": {
+    "en": "pause",
+    "de": "Pause",
+    "es": "pausa",
+    "fr": "pause",
+    "zh": "暂停",
+    "ja": "一時停止",
+    "ko": "일시 정지"
+  },
+  "🎮 геймпад: стики — ехать и целиться,": {
+    "en": "🎮 gamepad: sticks to move and aim,",
+    "de": "🎮 Gamepad: Sticks zum Fahren und Zielen,",
+    "es": "🎮 mando: palancas para mover y apuntar,",
+    "fr": "🎮 manette : joysticks pour avancer et viser,",
+    "zh": "🎮 手柄：摇杆移动和瞄准，",
+    "ja": "🎮 ゲームパッド：スティックで移動・照準、",
+    "ko": "🎮 게임패드: 스틱으로 이동 및 조준,"
+  },
+  "огонь,": {
+    "en": "fire,",
+    "de": "Feuer,",
+    "es": "disparar,",
+    "fr": "tir,",
+    "zh": "射击，",
+    "ja": "射撃、",
+    "ko": "사격,"
+  },
+  "перезарядка,": {
+    "en": "reload,",
+    "de": "nachladen,",
+    "es": "recargar,",
+    "fr": "recharger,",
+    "zh": "装填，",
+    "ja": "リロード、",
+    "ko": "재장전,"
+  },
+  "модуль,": {
+    "en": "module,",
+    "de": "Modul,",
+    "es": "módulo,",
+    "fr": "module,",
+    "zh": "模块，",
+    "ja": "モジュール、",
+    "ko": "모듈,"
+  },
+  "Поверни устройство горизонтально, чтобы играть.": {
+    "en": "Rotate your device to landscape to play.",
+    "de": "Drehe dein Gerät ins Querformat, um zu spielen.",
+    "es": "Gira el dispositivo en horizontal para jugar.",
+    "fr": "Tourne ton appareil à l’horizontale pour jouer.",
+    "zh": "请横屏游戏。",
+    "ja": "端末を横向きにしてプレイしてください。",
+    "ko": "기기를 가로로 돌려 플레이하세요."
+  },
+  "КАРТА ПАМЯТИ": {
+    "en": "MEMORY CARD",
+    "de": "SPEICHERKARTE",
+    "es": "TARJETA DE MEMORIA",
+    "fr": "CARTE MÉMOIRE",
+    "zh": "记忆卡",
+    "ja": "メモリーカード",
+    "ko": "메모리 카드"
+  },
+  "Внутри этой картинки лежит сохранение. Отправлять её нужно файлом, а не фоткой: фото мессенджеры сжимают, и запись пропадает.": {
+    "en": "This image contains your save. Send it as a file, not a photo: messaging apps compress photos and erase the save.",
+    "de": "Dieses Bild enthält deinen Spielstand. Sende es als Datei, nicht als Foto: Messenger komprimieren Fotos und der Spielstand geht verloren.",
+    "es": "Esta imagen contiene tu partida guardada. Envíala como archivo, no como foto: las apps de mensajería comprimen las fotos y se pierde la partida.",
+    "fr": "Cette image contient ta sauvegarde. Envoie-la en tant que fichier, pas comme photo : les messageries compressent les photos et effacent la sauvegarde.",
+    "zh": "这张图片包含存档。请作为文件发送，不要作为照片发送：聊天软件会压缩照片，导致存档丢失。",
+    "ja": "この画像にセーブデータが入っています。写真ではなくファイルとして送信してください。メッセージアプリは写真を圧縮し、データが消えることがあります。",
+    "ko": "이 이미지에 저장 데이터가 들어 있습니다. 사진이 아닌 파일로 보내세요. 메신저에서 사진을 압축하면 저장 데이터가 사라집니다."
+  },
+  "Здесь пока нечего сохранять. Но карту с другого устройства можно вставить.": {
+    "en": "Nothing to save here yet. You can still insert a card from another device.",
+    "de": "Hier gibt es noch nichts zu speichern. Du kannst aber eine Karte von einem anderen Gerät einstecken.",
+    "es": "Aún no hay nada que guardar aquí. Puedes insertar una tarjeta de otro dispositivo.",
+    "fr": "Rien à sauvegarder pour l’instant. Tu peux toutefois insérer une carte d’un autre appareil.",
+    "zh": "目前无可保存的进度，但可以导入其他设备的记忆卡。",
+    "ja": "まだ保存できるデータがありません。別の端末のカードを読み込むことはできます。",
+    "ko": "아직 저장할 데이터가 없습니다. 다른 기기의 카드는 불러올 수 있습니다."
+  },
+  "Вынуть карту: сохранить файл": {
+    "en": "Eject card: save file",
+    "de": "Karte auswerfen: Datei speichern",
+    "es": "Extraer tarjeta: guardar archivo",
+    "fr": "Éjecter la carte : enregistrer le fichier",
+    "zh": "取出记忆卡：保存文件",
+    "ja": "カードを取り出す：ファイル保存",
+    "ko": "카드 빼기: 파일 저장"
+  },
+  "Вставить карту: выбрать файл": {
+    "en": "Insert card: select file",
+    "de": "Karte einstecken: Datei auswählen",
+    "es": "Insertar tarjeta: seleccionar archivo",
+    "fr": "Insérer la carte : choisir un fichier",
+    "zh": "插入记忆卡：选择文件",
+    "ja": "カードを挿入：ファイルを選択",
+    "ko": "카드 삽입: 파일 선택"
+  },
+  "Перенести текстом, без картинки": {
+    "en": "Transfer as text, without image",
+    "de": "Als Text übertragen, ohne Bild",
+    "es": "Transferir como texto, sin imagen",
+    "fr": "Transférer en texte, sans image",
+    "zh": "使用文本转移，无需图片",
+    "ja": "画像を使わずテキストで移行",
+    "ko": "이미지 없이 텍스트로 전송"
+  },
+  "Сюда — код с другого устройства": {
+    "en": "Paste the code from another device here",
+    "de": "Code von einem anderen Gerät hier einfügen",
+    "es": "Pega aquí el código de otro dispositivo",
+    "fr": "Colle ici le code d’un autre appareil",
+    "zh": "在此粘贴其他设备的代码",
+    "ja": "別の端末のコードをここに貼り付け",
+    "ko": "다른 기기의 코드를 여기에 붙여넣기"
+  },
+  "Скопировать моё сохранение кодом": {
+    "en": "Copy my save as a code",
+    "de": "Meinen Spielstand als Code kopieren",
+    "es": "Copiar mi partida como código",
+    "fr": "Copier ma sauvegarde sous forme de code",
+    "zh": "将存档复制为代码",
+    "ja": "セーブデータをコードとしてコピー",
+    "ko": "내 저장 데이터를 코드로 복사"
+  },
+  "Загрузить код из поля": {
+    "en": "Load code from field",
+    "de": "Code aus dem Feld laden",
+    "es": "Cargar código del campo",
+    "fr": "Charger le code saisi",
+    "zh": "加载输入框中的代码",
+    "ja": "入力したコードを読み込む",
+    "ko": "입력한 코드 불러오기"
+  },
+  "Записано ${date}": {
+    "en": "Saved ${date}",
+    "de": "Gespeichert ${date}",
+    "es": "Guardado ${date}",
+    "fr": "Enregistré le ${date}",
+    "zh": "保存于 ${date}",
+    "ja": "保存日時：${date}",
+    "ko": "저장 날짜: ${date}"
+  },
+  "Карта сохранена.": {
+    "en": "Card saved.",
+    "de": "Karte gespeichert.",
+    "es": "Tarjeta guardada.",
+    "fr": "Carte enregistrée.",
+    "zh": "记忆卡已保存。",
+    "ja": "カードを保存しました。",
+    "ko": "카드를 저장했습니다."
+  },
+  "Картинку пережали, запись пропала. Нужна карта, отправленная файлом, а не фото.": {
+    "en": "The image was compressed and the save is gone. Send the card as a file, not a photo.",
+    "de": "Das Bild wurde komprimiert, der Spielstand ist verloren. Sende die Karte als Datei, nicht als Foto.",
+    "es": "La imagen se comprimió y se perdió la partida. Envía la tarjeta como archivo, no como foto.",
+    "fr": "L’image a été compressée et la sauvegarde a disparu. Envoie la carte en tant que fichier, pas comme photo.",
+    "zh": "图片被压缩，存档已丢失。请提供作为文件发送的记忆卡，而非照片。",
+    "ja": "画像が圧縮され、セーブデータが消えました。写真ではなくファイルとして送信されたカードが必要です。",
+    "ko": "이미지가 압축되어 저장 데이터가 사라졌습니다. 사진이 아닌 파일로 보낸 카드가 필요합니다."
+  },
+  "Картинка хорошая, но сохранения в ней нет. Нужен сам файл из игры.": {
+    "en": "The image is valid, but contains no save. Use the original file from the game.",
+    "de": "Das Bild ist gültig, enthält aber keinen Spielstand. Verwende die Originaldatei aus dem Spiel.",
+    "es": "La imagen es válida, pero no contiene ninguna partida. Usa el archivo original del juego.",
+    "fr": "L’image est valide, mais ne contient aucune sauvegarde. Utilise le fichier d’origine du jeu.",
+    "zh": "图片有效，但不包含存档。请使用游戏生成的原始文件。",
+    "ja": "画像は正常ですがセーブデータがありません。ゲームが出力した元のファイルを使用してください。",
+    "ko": "이미지는 정상이지만 저장 데이터가 없습니다. 게임에서 생성한 원본 파일을 사용하세요."
+  },
+  "Карта повреждена: файл скачался не целиком. Стоит попробовать ещё раз.": {
+    "en": "The card is damaged: the file did not download completely. Try again.",
+    "de": "Die Karte ist beschädigt: Die Datei wurde nicht vollständig heruntergeladen. Versuche es erneut.",
+    "es": "La tarjeta está dañada: el archivo no se descargó por completo. Inténtalo de nuevo.",
+    "fr": "La carte est endommagée : le fichier n’a pas été entièrement téléchargé. Réessaie.",
+    "zh": "记忆卡已损坏：文件下载不完整。请重试。",
+    "ja": "カードが破損しています。ファイルのダウンロードが不完全です。もう一度お試しください。",
+    "ko": "카드가 손상되었습니다. 파일이 완전히 다운로드되지 않았습니다. 다시 시도하세요."
+  },
+  "Это не карта памяти. Нужна картинка, которую дала игра.": {
+    "en": "This is not a memory card. Use the image provided by the game.",
+    "de": "Dies ist keine Speicherkarte. Verwende das vom Spiel erzeugte Bild.",
+    "es": "Esto no es una tarjeta de memoria. Usa la imagen que genera el juego.",
+    "fr": "Ceci n’est pas une carte mémoire. Utilise l’image fournie par le jeu.",
+    "zh": "这不是记忆卡。请使用游戏生成的图片。",
+    "ja": "これはメモリーカードではありません。ゲームが出力した画像を使用してください。",
+    "ko": "메모리 카드가 아닙니다. 게임에서 생성한 이미지를 사용하세요."
+  },
+  "Эта карта от другой игры: ${game}. Её место там.": {
+    "en": "This card belongs to another game: ${game}. Load it in that game.",
+    "de": "Diese Karte gehört zu einem anderen Spiel: ${game}. Lade sie dort.",
+    "es": "Esta tarjeta pertenece a otro juego: ${game}. Cárgala en ese juego.",
+    "fr": "Cette carte appartient à un autre jeu : ${game}. Charge-la dans ce jeu.",
+    "zh": "这张记忆卡属于其他游戏：${game}。请在对应游戏中加载。",
+    "ja": "このカードは別のゲーム（${game}）用です。そちらで読み込んでください。",
+    "ko": "이 카드는 다른 게임(${game})용입니다. 해당 게임에서 불러오세요."
+  },
+  "Карта читается, но это сохранение игра не понимает. Возможно, её пора обновить.": {
+    "en": "The card is readable, but the game doesn't recognize this save. You may need to update the game.",
+    "de": "Die Karte ist lesbar, aber das Spiel erkennt den Spielstand nicht. Aktualisiere gegebenenfalls das Spiel.",
+    "es": "La tarjeta se puede leer, pero el juego no reconoce la partida guardada. Quizá debas actualizar el juego.",
+    "fr": "La carte est lisible, mais le jeu ne reconnaît pas cette sauvegarde. Il faut peut-être mettre le jeu à jour.",
+    "zh": "记忆卡可以读取，但游戏无法识别存档。可能需要更新游戏。",
+    "ja": "カードは読み取れますが、ゲームがセーブデータを認識できません。ゲームの更新が必要かもしれません。",
+    "ko": "카드는 읽을 수 있지만 게임이 저장 데이터를 인식하지 못합니다. 게임 업데이트가 필요할 수 있습니다."
+  },
+  "Браузер не дал записать сохранение. Может, это приватное окно?": {
+    "en": "The browser blocked saving. Are you using a private window?",
+    "de": "Der Browser hat das Speichern blockiert. Verwendest du ein privates Fenster?",
+    "es": "El navegador impidió guardar. ¿Estás usando una ventana privada?",
+    "fr": "Le navigateur a bloqué la sauvegarde. Utilises-tu une fenêtre privée ?",
+    "zh": "浏览器阻止了保存。是否正在使用无痕窗口？",
+    "ja": "ブラウザーが保存をブロックしました。プライベートウィンドウを使用していますか？",
+    "ko": "브라우저가 저장을 차단했습니다. 시크릿 창을 사용 중인가요?"
+  },
+  "Код не подошёл. Проверь, что он вставлен целиком.": {
+    "en": "Invalid code. Make sure you've pasted the whole code.",
+    "de": "Ungültiger Code. Prüfe, ob du den vollständigen Code eingefügt hast.",
+    "es": "Código no válido. Comprueba que lo has pegado entero.",
+    "fr": "Code invalide. Vérifie qu’il est collé en entier.",
+    "zh": "代码无效。请确认已完整粘贴。",
+    "ja": "コードが無効です。すべて貼り付けたか確認してください。",
+    "ko": "코드가 올바르지 않습니다. 전체 코드를 붙여넣었는지 확인하세요."
+  },
+  "Код скопирован.": {
+    "en": "Code copied.",
+    "de": "Code kopiert.",
+    "es": "Código copiado.",
+    "fr": "Code copié.",
+    "zh": "代码已复制。",
+    "ja": "コードをコピーしました。",
+    "ko": "코드를 복사했습니다."
+  },
+  "Браузер не дал скопировать сам. Код выделен — осталось скопировать вручную.": {
+    "en": "The browser blocked automatic copying. The code is selected; copy it manually.",
+    "de": "Der Browser hat das automatische Kopieren blockiert. Der Code ist markiert; kopiere ihn manuell.",
+    "es": "El navegador impidió la copia automática. El código está seleccionado; cópialo manualmente.",
+    "fr": "Le navigateur a bloqué la copie automatique. Le code est sélectionné ; copie-le manuellement.",
+    "zh": "浏览器阻止了自动复制。代码已选中，请手动复制。",
+    "ja": "ブラウザーが自動コピーをブロックしました。コードは選択済みなので手動でコピーしてください。",
+    "ko": "브라우저가 자동 복사를 차단했습니다. 선택된 코드를 직접 복사하세요."
+  },
+  "На карте: ${what}. Здесь уже есть своё сохранение — заменить? Вернуть старое будет нельзя.": {
+    "en": "On the card: ${what}. A save already exists here. Replace it? The old save cannot be restored.",
+    "de": "Auf der Karte: ${what}. Hier gibt es bereits einen Spielstand. Ersetzen? Der alte Spielstand kann nicht wiederhergestellt werden.",
+    "es": "En la tarjeta: ${what}. Ya hay una partida guardada aquí. ¿Reemplazarla? No podrás recuperar la anterior.",
+    "fr": "Sur la carte : ${what}. Une sauvegarde existe déjà ici. La remplacer ? L’ancienne ne pourra pas être récupérée.",
+    "zh": "记忆卡内容：${what}。已有存档，是否覆盖？旧存档将无法恢复。",
+    "ja": "カードの内容：${what}。既存のセーブデータを上書きしますか？元のデータは復元できません。",
+    "ko": "카드 내용: ${what}. 기존 저장 데이터가 있습니다. 덮어쓸까요? 기존 데이터는 복구할 수 없습니다."
+  },
+  "Да, заменить": {
+    "en": "Yes, replace",
+    "de": "Ja, ersetzen",
+    "es": "Sí, reemplazar",
+    "fr": "Oui, remplacer",
+    "zh": "是，覆盖",
+    "ja": "はい、上書きする",
+    "ko": "예, 덮어쓰기"
+  },
+  "Готово: ${what}. Можно продолжать.": {
+    "en": "Done: ${what}. You can continue playing.",
+    "de": "Fertig: ${what}. Du kannst weiterspielen.",
+    "es": "Listo: ${what}. Puedes seguir jugando.",
+    "fr": "Terminé : ${what}. Tu peux continuer à jouer.",
+    "zh": "完成：${what}。可以继续游戏。",
+    "ja": "完了：${what}。プレイを続けられます。",
+    "ko": "완료: ${what}. 계속 플레이할 수 있습니다."
+  },
+  "The Capture — танковые бои: каждый за себя, команда на команду, захват флага и контроль точек.": {
+    "en": "The Capture: tank battles, free-for-all, team battles, capture the flag and control points.",
+    "de": "The Capture: Panzergefechte, Jeder gegen jeden, Teamkämpfe, Flaggeneroberung und Kontrollpunkte.",
+    "es": "The Capture: combates de tanques, todos contra todos, batallas por equipos, captura de bandera y control de puntos.",
+    "fr": "The Capture : combats de chars, chacun pour soi, batailles en équipe, capture du drapeau et contrôle de points.",
+    "zh": "The Capture：坦克大战、个人混战、团队对战、夺旗和据点争夺。",
+    "ja": "The Capture：戦車バトル、個人戦、チーム戦、旗取り、陣地争奪。",
+    "ko": "The Capture: 전차 전투, 개인전, 팀전, 깃발 뺏기 및 거점 점령."
+  },
+  " движение": {
+    "en": " move",
+    "de": " bewegen",
+    "es": " movimiento",
+    "fr": " déplacement",
+    "zh": " 移动",
+    "ja": " 移動",
+    "ko": " 이동"
+  },
+  " мышь — прицел, левая кнопка — огонь": {
+    "en": " mouse to aim, left click to fire",
+    "de": " Maus zum Zielen, Linksklick zum Feuern",
+    "es": " ratón para apuntar, clic izquierdo para disparar",
+    "fr": " souris pour viser, clic gauche pour tirer",
+    "zh": " 鼠标瞄准，左键射击",
+    "ja": " マウスで照準、左クリックで射撃",
+    "ko": " 마우스로 조준, 왼쪽 클릭으로 사격"
+  },
+  " или колёсико перезарядка": {
+    "en": " or mouse wheel to reload",
+    "de": " oder Mausrad zum Nachladen",
+    "es": " o rueda del ratón para recargar",
+    "fr": " ou molette pour recharger",
+    "zh": " 或鼠标滚轮装填",
+    "ja": " またはマウスホイールでリロード",
+    "ko": " 또는 마우스 휠로 재장전"
+  },
+  " или ": {
+    "en": " or ",
+    "de": " oder ",
+    "es": " o ",
+    "fr": " ou ",
+    "zh": " 或 ",
+    "ja": " または ",
+    "ko": " 또는 "
+  },
+  " модуль": {
+    "en": " module",
+    "de": " Modul",
+    "es": " módulo",
+    "fr": " module",
+    "zh": " 模块",
+    "ja": " モジュール",
+    "ko": " 모듈"
+  },
+  " приказ ботам в точку курсора, ": {
+    "en": " order bots to the cursor position, ",
+    "de": " Bots zur Cursorposition beordern, ",
+    "es": " ordena a los bots ir al cursor, ",
+    "fr": " donner l’ordre aux bots d’aller au curseur, ",
+    "zh": " 命令机器人前往光标位置， ",
+    "ja": " カーソル位置へボットを指示、 ",
+    "ko": " 커서 위치로 봇 명령, "
+  },
+  " кому": {
+    "en": " recipient",
+    "de": " Empfänger",
+    "es": " destinatario",
+    "fr": " destinataire",
+    "zh": " 选择对象",
+    "ja": " 指示先",
+    "ko": " 대상"
+  },
+  " звук": {
+    "en": " sound",
+    "de": " Ton",
+    "es": " sonido",
+    "fr": " son",
+    "zh": " 音效",
+    "ja": " 効果音",
+    "ko": " 효과음"
+  },
+  " музыка": {
+    "en": " music",
+    "de": " Musik",
+    "es": " música",
+    "fr": " musique",
+    "zh": " 音乐",
+    "ja": " 音楽",
+    "ko": " 음악"
+  },
+  " пауза": {
+    "en": " pause",
+    "de": " Pause",
+    "es": " pausa",
+    "fr": " pause",
+    "zh": " 暂停",
+    "ja": " 一時停止",
+    "ko": " 일시 정지"
+  },
+  "🎮 геймпад: стики — ехать и целиться, ": {
+    "en": "🎮 gamepad: sticks to move and aim, ",
+    "de": "🎮 Gamepad: Sticks zum Fahren und Zielen, ",
+    "es": "🎮 mando: palancas para mover y apuntar, ",
+    "fr": "🎮 manette : joysticks pour avancer et viser, ",
+    "zh": "🎮 手柄：摇杆移动和瞄准， ",
+    "ja": "🎮 ゲームパッド：スティックで移動・照準、 ",
+    "ko": "🎮 게임패드: 스틱으로 이동 및 조준, "
+  },
+  " огонь, ": {
+    "en": " fire, ",
+    "de": " Feuer, ",
+    "es": " disparar, ",
+    "fr": " tir, ",
+    "zh": " 射击， ",
+    "ja": " 射撃、 ",
+    "ko": " 사격, "
+  },
+  " перезарядка, ": {
+    "en": " reload, ",
+    "de": " nachladen, ",
+    "es": " recargar, ",
+    "fr": " recharger, ",
+    "zh": " 装填， ",
+    "ja": " リロード、 ",
+    "ko": " 재장전, "
+  },
+  " модуль, ": {
+    "en": " module, ",
+    "de": " Modul, ",
+    "es": " módulo, ",
+    "fr": " module, ",
+    "zh": " 模块， ",
+    "ja": " モジュール、 ",
+    "ko": " 모듈, "
+  }
+}

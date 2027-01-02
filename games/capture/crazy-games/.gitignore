@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-check/
+dist.zip
+dist-check.zip
+source-strings.json
+dedup-strings.json
+__pycache__/
+
+videos/
+catalog-audit.json

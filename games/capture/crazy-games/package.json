@@ -1,0 +1,1 @@
+{"name":"capture-crazygames-export","private":true,"type":"module","scripts":{"build":"python3 build.py","bundle":"node bundle.mjs"},"devDependencies":{"esbuild":"0.28.2","acorn":"8.15.0","javascript-obfuscator":"5.4.3"}}
