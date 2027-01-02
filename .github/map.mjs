@@ -55,7 +55,7 @@ const users = new Map(); for (const l of links) { if (!users.has(l.to)) users.se
 
 /** Все, до кого дойдёт правка этих файлов, вместе с ними самими. */
 function reach(start) { const seen = new Set(start); for (const f of seen) for (const l of users.get(f) ?? []) seen.add(l.file); return seen; }
-const NAMES = { arkanoid: 'Арканоид', capture: 'The Capture', monopoly: 'Монополия', 'one-hour': 'Буквально на час', onoyo: 'Onoyo', supermarket: 'Supermarket', ually: 'Ually', yopix: 'YoPix' };
+const NAMES = { 'gravedigger': 'Могильщик', 'castle': 'Castle', arkanoid: 'Арканоид', capture: 'The Capture', monopoly: 'Монополия', 'one-hour': 'Буквально на час', onoyo: 'Onoyo', supermarket: 'Supermarket', ually: 'Ually', yopix: 'YoPix' };
 const gameOf = (f) => { const [a, b] = f.split('/'); return a === 'server' || a === 'games' ? b : a; };
 /** Папка игры или общей части: игры лежат в games/, YoPix и карта памяти и комнаты по сети — в корне. */
 const dirOf = (d) => (['card', 'net', 'yopix'].includes(d) ? d : `games/${d}`);

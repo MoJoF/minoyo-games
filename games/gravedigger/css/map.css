@@ -1,0 +1,144 @@
+/* Подписи идут отдельной строкой под печатями. Сетка соединяет их центры. */
+.grave-map{
+  --gold:#efb473;
+  --bone:#f3e5c6;
+  --line:#b38f69;
+  --ink:#181510;
+  --seal:clamp(42px,min(7vw,8vh),78px);
+  --type:clamp(14px,min(2vw,2.45vh),21px);
+  margin:auto;
+  padding:6px;
+  width:min(96vw,980px);
+  height:min(94dvh,900px);
+  max-width:100vw;
+  max-height:100dvh;
+  border:1px solid var(--line);
+  color:var(--bone);
+  background:radial-gradient(ellipse at center,#261e16e6,#0e0c0bf7),url(../assets/cover.png) center/cover;
+}
+.grave-map::backdrop{background:#070605c9}
+.grave-map>div{
+  height:100%;
+  border:1px solid #906e4e;
+  display:grid;
+  grid-template-rows:auto minmax(268px,1fr) auto;
+  text-align:center;
+  padding:clamp(8px,1.6vw,20px);
+}
+.grave-map header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding-bottom:9px;
+  border-bottom:1px solid #987353bb;
+}
+.grave-map h2{font-weight:400;font-size:clamp(20px,3vw,38px);margin:0;letter-spacing:.04em}
+.grave-map header button{font-size:clamp(15px,2vw,20px);padding:6px 14px}
+.grave-map .gm-plan{
+  display:grid;
+  grid-template:repeat(3,1fr) / repeat(3,1fr);
+  min-height:268px;
+  padding-top:4px;
+  font-size:var(--type);
+}
+.grave-map svg{width:68%;height:68%;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.grave-map .gm-site,.grave-map .gm-road{position:relative;align-self:center;justify-self:center;top:calc(var(--type) * -.84)}
+.grave-map .gm-road{
+  display:grid;
+  place-items:center;
+  border:0 solid var(--line);
+}
+.grave-map .gm-v{width:1px;height:100%;transform:translateY(50%);border-left-width:2px}
+.grave-map .gm-h{width:100%;height:1px;transform:translateX(50%);border-top-width:2px}
+.grave-map .gm-road.gm-dim{border-style:dashed}
+.grave-map .gm-road.gm-locked{border-color:#936247}
+.grave-map .gm-road svg{
+  position:absolute;
+  width:24px;
+  height:24px;
+  border-radius:50%;
+  background:var(--ink);
+  color:var(--gold);
+  stroke-width:2;
+}
+.grave-map .gm-v svg{top:calc(50% + 3px)}
+.grave-map .gm-site{z-index:1;cursor:pointer}
+.grave-map .gm-site button{
+  display:grid;
+  place-items:center;
+  background:radial-gradient(#342a1e,var(--ink));
+  border:3px double currentColor;
+  color:var(--bone);
+  width:var(--seal);
+  height:var(--seal);
+  min-height:0;
+  border-radius:50%;
+  padding:0;
+  outline:none;
+}
+.grave-map .gm-dim button{color:#c0a98a;border:1px dashed currentColor}
+.grave-map button[aria-current]{background:radial-gradient(#ae6731,#522a13);color:#ffdb9d;box-shadow:0 0 22px #e9954a77}
+.grave-map .gm-site button:is(:hover,:focus-visible,[aria-pressed=true]){
+  color:var(--gold);
+  outline:1px solid var(--gold);
+  outline-offset:4px;
+}
+.grave-map .gm-site span{
+  position:absolute;
+  top:calc(100% + 6px);
+  left:50%;
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:min(29vw,260px);
+  font-size:inherit;
+  line-height:1.1;
+  background:var(--ink);
+  box-shadow:0 0 8px 2px var(--ink);
+  text-wrap:balance;
+}
+.grave-map [aria-pressed=true]+span{color:var(--gold)}
+.grave-map footer{border-top:1px solid #987353bb;padding-top:10px;font-size:clamp(15px,2.2vh,20px)}
+.grave-map footer strong{color:var(--gold);font-size:1.13em;font-weight:400}
+.grave-map footer p{margin:4px 0 10px;line-height:1.22;text-wrap:balance}
+.grave-map footer .gm-foes{font-style:italic;color:#ddc8a5}
+.grave-map footer .gm-foes:empty{display:none}
+.grave-map footer div{display:flex;justify-content:center;gap:1.2em;font-size:.94em;color:#ad9d84}
+.grave-map footer span::before{
+  content:'';
+  display:inline-block;
+  width:.48em;
+  height:.48em;
+  margin:0 .45em .06em .1em;
+  border:1px solid currentColor;
+  transform:rotate(45deg);
+}
+.grave-map footer .gm-owned{color:var(--gold)}
+.grave-map footer .gm-owned::before{background:currentColor}
+@media(max-width:530px){
+  .grave-map{width:100vw;height:100dvh;--seal:44px;--type:14px;padding:3px}
+  .grave-map>div{padding:max(8px,env(safe-area-inset-top)) 5px max(10px,env(safe-area-inset-bottom))}
+  .grave-map footer div{gap:.4em;align-items:center;font-size:14px}
+  .grave-map .gm-site span{max-width:31vw}
+}
+@media(orientation:landscape) and (max-height:550px){
+  .grave-map{height:100dvh;width:100vw;--type:14px;--seal:42px;padding:3px}
+  .grave-map>div{
+    grid-template-columns:1fr minmax(172px,27%);
+    grid-template-rows:auto 1fr;
+    gap:4px 12px;
+    padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));
+  }
+  .grave-map .gm-plan{grid-area:1/1/3/2}
+  .grave-map header,.grave-map footer{grid-column:2;border:0}
+  .grave-map header,.grave-map footer div{display:grid;justify-content:stretch;gap:2px}
+  .grave-map header{padding:0}
+  .grave-map header button{grid-row:1}
+  .grave-map footer{padding:0;align-self:center}
+  .grave-map footer p{font-size:13px;margin:3px 0 5px}
+  .grave-map footer strong{font-size:14px}
+  .grave-map header h2{display:none}
+  .grave-map .gm-plan{min-height:0}
+  .grave-map .gm-site span{max-width:21vw}
+  .grave-map .gm-v svg{top:calc(50% + 1px);width:20px;height:20px}
+}

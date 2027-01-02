@@ -27,6 +27,10 @@ jobs:
           node-version: 22
       - name: Файлы игр и список для работы без интернета
         run: node .github/check-site.mjs
+      - name: Сборка Castle и проверка поставки
+        run: |
+          npm ci --prefix .github/castle --ignore-scripts
+          node .github/castle/build.mjs --check
       - name: Карта проекта и заготовка новой игры
         run: node --test .github/tests/*.test.mjs .claude/skills/minoyo/tests/*.test.mjs .claude/skills/sound-studio/tests/*.test.js .agents/skills/minoyo/tests/*.test.mjs .agents/skills/sound-studio/tests/*.test.js
       # Все папки с тестами: новая игра попадает сюда сама
@@ -121,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [shared, arkanoid, capture, ideas, monopoly, one-hour, onoyo, yopix]
+        game: [shared, arkanoid, capture, castle, ideas, monopoly, one-hour, onoyo, yopix]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -133,3 +137,17 @@ jobs:
       - name: Сборка и тесты
         run: cargo test --locked ${{ matrix.game == 'shared' && '--all-features' || '' }}
         working-directory: server/${{ matrix.game }}
+      - uses: actions/setup-node@v4
+        if: matrix.game == 'castle'
+        with:
+          node-version: 22
+      - name: Castle без отладки и с тестовыми комнатами
+        if: matrix.game == 'castle'
+        working-directory: server/castle
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo build --release --locked
+          cargo clippy --all-targets --locked --features test-room -- -D warnings
+          cargo test --locked --features test-room
+          node ../../.github/castle/clock.mjs
